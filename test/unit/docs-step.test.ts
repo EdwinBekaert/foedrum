@@ -1,6 +1,6 @@
 // The documentation step's skip: the decision from plain data, the reads of the base's docs part and
-// of the changed paths through an injected map reader and a fake git, and the driver that ends a
-// skipped attempt with no session.
+// of the changed paths through an injected map reader and a fake git over the batch's commits, and
+// the driver that ends a skipped attempt with no session.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -15,12 +15,13 @@ import { fold } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { renderStatus } from '../../src/engine/status-comment.ts';
 import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
-import type { TestMap } from '../../src/schemas/test-map.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { docsMapOf } from '../helpers/docs-map.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { type Commit, type FileChange, historyGit, historyOf } from '../helpers/history-git.ts';
 
 const batchId = '12-1';
 const at = '2026-12-19T12:00:00.000Z';
@@ -30,6 +31,10 @@ const start = 'a'.repeat(40);
 const built = '1'.repeat(40);
 const documented = '2'.repeat(40);
 const fixed = '3'.repeat(40);
+/** Where the branch of a docs attempt that did not succeed ends. */
+const halfway = '4'.repeat(40);
+const documentedAgain = '5'.repeat(40);
+const fixedAgain = '6'.repeat(40);
 
 const docs: Docs = {
   decisions: 'docs/adr',
@@ -41,24 +46,9 @@ const docs: Docs = {
 const described = 'src/checks/survey.ts';
 const undescribed = 'src/engine/driver.ts';
 
-const testMap = {
-  derivedFrom: { globs: ['**/package.json'], paths: ['package.json'] },
-  modules: [
-    {
-      name: 'api',
-      code: ['src/**'],
-      tests: { paths: ['test/**'] },
-      testReport: { format: 'tap', path: 'reports/test.tap' },
-      coverage: 'none',
-    },
-  ],
-};
-
-/** The test map as it is read, with `part` as its docs part, or without one. */
-const mapOf = (part?: Docs): MapRead => ({
-  kind: 'map',
-  map: (part === undefined ? testMap : { ...testMap, docs: part }) as unknown as TestMap,
-});
+/** A design page a docs step wrote, which no page describes. */
+const page = 'docs/design/checks/test-map.md';
+const atStart = [described, undescribed, page, 'README.md', 'package.json'];
 
 describe('docsSkip: why the docs step has nothing to do', () => {
   it('docsSkip says there is no docs part, or that no page describes what changed', () => {
@@ -153,30 +143,42 @@ interface Setup {
   /** The map at every later commit, the batch's own. */
   later?: MapRead;
   keptIn?: 'repo' | 'brewery';
-  /** The paths git says changed since a commit, by the commit. */
-  changed?: Readonly<Record<string, readonly string[]>>;
-  /** What every diff answers instead. */
+  /** What each commit of the batch changed, by the commit. */
+  changed?: Readonly<Record<string, readonly FileChange[]>>;
+  /** What every git read answers instead. */
   diff?: GitResult;
 }
+
+/** The commits and branches the finished attempts of `events` left, each changing `changed`. */
+const historyFrom = (events: Event[], changed: NonNullable<Setup['changed']>) => {
+  const startedAt = new Map<string, string>();
+  const commits: Commit[] = [];
+  const branches: Record<string, string> = {};
+  for (const event of events) {
+    if (event.type === 'step.started' && event.worktree !== undefined) {
+      startedAt.set(`${event.stepId}/${event.attempt}`, event.worktree.commit);
+    }
+    if (event.type !== 'step.finished' || event.tip === undefined) continue;
+    const name = `${event.stepId}/${event.attempt}`;
+    const parent = startedAt.get(name) ?? assert.fail(`${name} has a tip and no start`);
+    commits.push([event.tip, parent, changed[event.tip] ?? []]);
+    branches[`foedrum/${batchId}/${name}`] = event.tip;
+  }
+  return historyOf(start, atStart, commits, branches);
+};
 
 /** How the latest scheduled attempt of the batch is skipped, and what git was asked. */
 const skipOf = async ({
   events = firstRound,
-  atBase = mapOf(docs),
+  atBase = docsMapOf(docs),
   later = atBase,
   keptIn = 'repo',
-  changed = { [start]: [described] },
+  changed = { [built]: [described] },
   diff,
 }: Setup = {}): Promise<{ skip: DocsSkip | undefined; asked: string[] }> => {
   const asked: string[] = [];
-  const git: Git = async (_cwd, args) => {
-    asked.push(args.join(' '));
-    if (!args.includes('diff')) return { code: 0, stdout: '', stderr: '' };
-    if (diff !== undefined) return diff;
-    const from = Object.keys(changed).find((sha) => args.some((arg) => arg.startsWith(sha)));
-    const paths = changed[from ?? ''] ?? [];
-    return { code: 0, stdout: paths.map((path) => `${path}\0`).join(''), stderr: '' };
-  };
+  const failing: Git = async () => diff as GitResult;
+  const git = diff === undefined ? historyGit(historyFrom(events, changed), asked) : failing;
   const skip = createDocsSkip({
     state: () => fold(events),
     docsStep: ({ stepId }) => stepId === 'docs',
@@ -194,14 +196,25 @@ const skipOf = async ({
 
 describe('createDocsSkip: how a scheduled docs attempt is skipped', () => {
   it('the docs step is skipped when no changed path is described by a page', async () => {
-    const { skip } = await skipOf({ changed: { [start]: [undescribed, 'docs/notes.md'] } });
+    const { skip } = await skipOf({ changed: { [built]: [undescribed, 'docs/notes.md'] } });
     assert.equal(skip?.when, 'no doc describes the change');
-    const running = await skipOf({ changed: { [start]: [undescribed, described] } });
+    const running = await skipOf({ changed: { [built]: [undescribed, described] } });
     assert.equal(running.skip, undefined);
   });
 
+  it('the docs step runs when the change moved a described file away or deleted it', async () => {
+    const moves: FileChange[] = [
+      ['R', described, 'src/engine/survey.ts'],
+      ['D', described],
+    ];
+    for (const change of moves) {
+      const { skip } = await skipOf({ changed: { [built]: [change] } });
+      assert.equal(skip, undefined, JSON.stringify(change));
+    }
+  });
+
   it('the docs step is skipped when the base has no docs part', async () => {
-    const bases: MapRead[] = [mapOf(), mapOf('none'), { kind: 'none' }];
+    const bases: MapRead[] = [docsMapOf(), docsMapOf('none'), { kind: 'none' }];
     for (const atBase of bases) {
       const { skip } = await skipOf({ atBase });
       assert.equal(skip?.when, 'no docs part', JSON.stringify(atBase));
@@ -211,21 +224,21 @@ describe('createDocsSkip: how a scheduled docs attempt is skipped', () => {
   });
 
   it('a docs step skipped for a Brewery map with no docs part names the Brewery file', async () => {
-    const { skip } = await skipOf({ atBase: mapOf(), keptIn: 'brewery' });
+    const { skip } = await skipOf({ atBase: docsMapOf(), keptIn: 'brewery' });
     assert.equal(skip?.when, 'no docs part');
     assert.match(skip?.note ?? '', /test-maps\/acme\/api\.jsonc/);
   });
 
   it('a docs part only the batch added does not run the docs step', async () => {
-    const { skip } = await skipOf({ atBase: mapOf(), later: mapOf(docs) });
+    const { skip } = await skipOf({ atBase: docsMapOf(), later: docsMapOf(docs) });
     assert.equal(skip?.when, 'no docs part');
   });
 
   it('a page the batch added to the docs part does not run the docs step', async () => {
     const widened: Docs = { pages: [{ paths: ['README.md'], describes: ['**'] }] };
     const { skip } = await skipOf({
-      later: mapOf(widened),
-      changed: { [start]: [undescribed] },
+      later: docsMapOf(widened),
+      changed: { [built]: [undescribed] },
     });
     assert.equal(skip?.when, 'no doc describes the change');
   });
@@ -234,7 +247,7 @@ describe('createDocsSkip: how a scheduled docs attempt is skipped', () => {
     const { skip } = await skipOf({
       events: fixRound,
       // The whole change still holds a described path: the docs step documented it already.
-      changed: { [start]: [described, undescribed], [documented]: [undescribed] },
+      changed: { [built]: [described, undescribed], [documented]: [page], [fixed]: [undescribed] },
     });
     assert.equal(skip?.when, 'no doc describes the change');
   });
@@ -242,9 +255,74 @@ describe('createDocsSkip: how a scheduled docs attempt is skipped', () => {
   it('a fix round that changed a described path runs the docs step again', async () => {
     const { skip } = await skipOf({
       events: fixRound,
-      changed: { [start]: [described], [documented]: [described] },
+      changed: { [built]: [described], [documented]: [page], [fixed]: [described] },
     });
     assert.equal(skip, undefined);
+  });
+
+  it('a docs attempt that did not succeed does not move where the next one compares from', async () => {
+    const failed: Outcome = { kind: 'failed', retryable: true, reason: 'docsOnly' };
+    const afterNone: Event[] = [
+      ...firstRound,
+      ...ran('docs', 1, built, halfway, failed),
+      scheduled('docs', 2, { retry: true }),
+    ];
+    const first = await skipOf({
+      events: afterNone,
+      changed: { [built]: [described], [halfway]: [page] },
+    });
+    assert.equal(first.skip, undefined);
+    const afterOne: Event[] = [
+      ...fixRound,
+      ...ran('docs', 2, fixed, halfway, failed),
+      scheduled('docs', 3, { retry: true }),
+    ];
+    const next = await skipOf({
+      events: afterOne,
+      changed: { [documented]: [page], [fixed]: [described], [halfway]: [page] },
+    });
+    assert.equal(next.skip, undefined);
+  });
+
+  it('a third round compares from the tip of the latest docs run, not of the first', async () => {
+    const thirdRound: Event[] = [
+      ...fixRound,
+      ...ran('docs', 2, fixed, documentedAgain),
+      scheduled('implement', 3, { route: { from: 'taste', why: 'findings' } }),
+      ...ran('implement', 3, documentedAgain, fixedAgain),
+      scheduled('docs', 3),
+    ];
+    const { skip } = await skipOf({
+      events: thirdRound,
+      changed: { [fixed]: [described], [documentedAgain]: [page], [fixedAgain]: [undescribed] },
+    });
+    assert.equal(skip?.when, 'no doc describes the change');
+  });
+
+  it('a docs step skipped after a docs run keeps comparing from that run', async () => {
+    const events: Event[] = [
+      ...fixRound,
+      eventBuilders['step.skipped']({
+        batchId,
+        stepId: 'docs',
+        when: 'no doc describes the change',
+      }),
+      eventBuilders['step.started']({ at, batchId, stepId: 'docs', attempt: 2 }),
+      eventBuilders['step.finished']({ at, batchId, stepId: 'docs', attempt: 2, outcome: done }),
+      scheduled('implement', 3, { route: { from: 'taste', why: 'findings' } }),
+      ...ran('implement', 3, fixed, fixedAgain),
+      scheduled('docs', 3),
+    ];
+    const { skip } = await skipOf({
+      events,
+      changed: {
+        [built]: [described],
+        [documented]: [page],
+        [fixed]: [undescribed],
+        [fixedAgain]: [undescribed],
+      },
+    });
+    assert.equal(skip?.when, 'no doc describes the change');
   });
 
   it('a docs step that was only skipped before reads the change from where it starts', async () => {
@@ -261,9 +339,12 @@ describe('createDocsSkip: how a scheduled docs attempt is skipped', () => {
       ...ran('implement', 2, built, fixed),
       scheduled('docs', 2),
     ];
-    const still = await skipOf({ events, changed: { [start]: [undescribed] } });
+    const still = await skipOf({
+      events,
+      changed: { [built]: [undescribed], [fixed]: [undescribed] },
+    });
     assert.equal(still.skip?.when, 'no doc describes the change');
-    const now = await skipOf({ events, changed: { [start]: [described] } });
+    const now = await skipOf({ events, changed: { [built]: [described], [fixed]: [undescribed] } });
     assert.equal(now.skip, undefined);
   });
 
@@ -271,8 +352,8 @@ describe('createDocsSkip: how a scheduled docs attempt is skipped', () => {
     const route = { from: 'taste', why: 'findings' } as const;
     const before = firstRound.slice(0, -1);
     const sent: Event[] = [...before, scheduled('docs', 1, { route })];
-    for (const atBase of [mapOf(docs), mapOf()]) {
-      const { skip } = await skipOf({ events: sent, atBase, changed: { [start]: [undescribed] } });
+    for (const atBase of [docsMapOf(docs), docsMapOf()]) {
+      const { skip } = await skipOf({ events: sent, atBase, changed: { [built]: [undescribed] } });
       assert.equal(skip, undefined);
     }
     // A retry in the round the route sent back is of that round.
@@ -281,16 +362,16 @@ describe('createDocsSkip: how a scheduled docs attempt is skipped', () => {
       ...ran('docs', 1, built, undefined, { kind: 'failed', retryable: true, reason: 'docsOnly' }),
       scheduled('docs', 2, { retry: true }),
     ];
-    const again = await skipOf({ events: retried, changed: { [start]: [undescribed] } });
+    const again = await skipOf({ events: retried, changed: { [built]: [undescribed] } });
     assert.equal(again.skip, undefined);
     // The same change with no route is skipped.
-    const unsent = await skipOf({ changed: { [start]: [undescribed] } });
+    const unsent = await skipOf({ changed: { [built]: [undescribed] } });
     assert.equal(unsent.skip?.when, 'no doc describes the change');
   });
 
   it('a step that is not the docs step is never skipped for the docs, and git is not read', async () => {
     const events: Event[] = [...ordered, scheduled('implement', 1)];
-    const { skip, asked } = await skipOf({ events, atBase: mapOf() });
+    const { skip, asked } = await skipOf({ events, atBase: docsMapOf() });
     assert.equal(skip, undefined);
     assert.deepEqual(asked, []);
   });

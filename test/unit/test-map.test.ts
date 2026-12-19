@@ -211,29 +211,35 @@ describe('readTestMap: the docs part of a map', () => {
   it('a test map whose docs part holds an unknown key is refused', () => {
     assert.equal(readTestMap(withDocs(part)).kind, 'map');
     const [page] = part.pages;
-    for (const docs of [
-      { ...part, folder: 'docs' },
-      { ...part, pages: [{ ...page, command: 'npm run docs' }] },
-    ]) {
+    const refused: [unknown, RegExp, RegExp][] = [
+      [{ ...part, folder: 'docs' }, /\bdocs\b/, /folder/],
+      [{ ...part, pages: [{ ...page, command: 'npm run docs' }] }, /docs\.pages/, /command/],
+    ];
+    for (const [docs, at, key] of refused) {
       const read = readTestMap(withDocs(docs));
       assert.equal(read.kind, 'unreadable', JSON.stringify(docs));
-      assert.match(read.kind === 'unreadable' ? read.reason : '', /docs/);
+      assert.match(read.kind === 'unreadable' ? read.reason : '', at);
+      assert.match(read.kind === 'unreadable' ? read.reason : '', key);
     }
   });
 
   it('a test map whose docs part leads out of the repository or lacks a key is refused', () => {
     assert.equal(readTestMap(withDocs(part)).kind, 'map');
-    for (const docs of [
-      { ...part, decisions: '../adr' },
-      { ...part, decisions: '/etc' },
-      { pages: [{ paths: ['../README.md'], describes: ['src/**'] }] },
-      { pages: [{ paths: ['README.md'], describes: ['/**'] }] },
-      { pages: [{ paths: ['README.md'] }] },
-      { pages: [{ describes: ['src/**'] }] },
-      { decisions: 'docs/adr' },
-      'some',
-    ]) {
-      assert.equal(readTestMap(withDocs(docs)).kind, 'unreadable', JSON.stringify(docs));
+    // Each with the path the reason names.
+    const refused: [unknown, RegExp][] = [
+      [{ ...part, decisions: '../adr' }, /docs\.decisions/],
+      [{ ...part, decisions: '/etc' }, /docs\.decisions/],
+      [{ pages: [{ paths: ['../README.md'], describes: ['src/**'] }] }, /docs\.pages\[0\]\.paths/],
+      [{ pages: [{ paths: ['README.md'], describes: ['/**'] }] }, /docs\.pages\[0\]\.describes/],
+      [{ pages: [{ paths: ['README.md'] }] }, /docs\.pages\[0\]\.describes/],
+      [{ pages: [{ describes: ['src/**'] }] }, /docs\.pages\[0\]\.paths/],
+      [{ decisions: 'docs/adr' }, /docs\.pages/],
+      ['some', /at docs\b/],
+    ];
+    for (const [docs, at] of refused) {
+      const read = readTestMap(withDocs(docs));
+      assert.equal(read.kind, 'unreadable', JSON.stringify(docs));
+      assert.match(read.kind === 'unreadable' ? read.reason : '', at, JSON.stringify(docs));
     }
   });
 

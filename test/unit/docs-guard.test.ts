@@ -1,6 +1,6 @@
 // The docsOnly guard around the brewer runner: the documentation step's commits change the base's
 // docs part only, and never a decision record it already held. Through an injected map reader, an
-// inner runner and a fake git that answers from the files before the attempt and what it changed.
+// inner runner and a fake git over the batch's commits.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -12,15 +12,18 @@ import type { Docs } from '../../src/engine/docs-step.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
-import type { TestMap } from '../../src/schemas/test-map.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { docsMapOf } from '../helpers/docs-map.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { type FileChange, historyGit, historyOf } from '../helpers/history-git.ts';
 
 const batchId = '12-1';
 const at = '2026-12-19T12:00:00.000Z';
 const deadlineAt = '2026-12-19T13:00:00.000Z';
+// Where the batch started, where the docs attempt did, and where the attempt's commits end.
 const start = 'a'.repeat(40);
 const built = '1'.repeat(40);
+const tip = '2'.repeat(40);
 const ref = { batchId, stepId: 'docs', attempt: 1 };
 
 const worktreeAt = (stepId: string, commit: string) => ({
@@ -61,18 +64,7 @@ const docs: Docs = {
   ],
 };
 
-/** The test map as it is read, with `part` as its docs part, or without one. */
-const mapOf = (part?: Docs): MapRead => ({
-  kind: 'map',
-  map: {
-    derivedFrom: { globs: ['**/package.json'], paths: ['package.json'] },
-    modules: [],
-    ...(part === undefined ? {} : { docs: part }),
-  } as unknown as TestMap,
-});
-
-/** The files the worktree held before the attempt. */
-const before = [
+const atStart = [
   '.foedrum/test-map.jsonc',
   'README.md',
   'docs/adr/0001-first.md',
@@ -81,60 +73,35 @@ const before = [
   'src/app.ts',
 ];
 
-type Change = readonly ['A' | 'M' | 'D', string];
+/** What the steps before the docs step changed: code, and a decision record of their own. */
+const implemented: FileChange[] = ['src/app.ts', 'src/feature.ts', 'docs/adr/0002-built.md'];
 
-const under = (path: string, spec: string): boolean =>
-  spec.includes('*') || path === spec || path.startsWith(`${spec.replace(/\/$/, '')}/`);
-
-/** git's answers for a worktree that held `before` and whose attempt made `changes`. */
-const answerOf = (changes: readonly Change[], args: readonly string[]): string | undefined => {
-  const end = args.indexOf('--');
-  const specs = end === -1 ? [] : args.slice(end + 1).map((s) => s.replace(/^:\([a-z,]+\)/, ''));
-  const wanted = (path: string) => specs.length === 0 || specs.some((spec) => under(path, spec));
-  const nul = (values: readonly string[]) => values.map((value) => `${value}\0`).join('');
-  if (args.includes('diff')) {
-    const filter = args.find((arg) => arg.startsWith('--diff-filter='))?.split('=')[1];
-    const kept = changes.filter(
-      ([status, path]) => (filter === undefined || filter.includes(status)) && wanted(path),
-    );
-    if (args.includes('--name-status'))
-      return nul(kept.flatMap(([status, path]) => [status, path]));
-    return nul(kept.map(([, path]) => path));
-  }
-  if (args.includes('ls-tree')) {
-    const folder = specs.length > 0 ? specs : [args.at(-1) ?? ''];
-    const held = before.filter((path) => folder.some((spec) => under(path, spec)));
-    if (args.includes('--name-only')) return nul(held);
-    return nul(held.map((path) => `100644 blob ${'e'.repeat(40)}\t${path}`));
-  }
-  if (args.includes('cat-file')) {
-    const path = args.at(-1)?.split(':').slice(1).join(':') ?? '';
-    return before.includes(path) ? '' : undefined;
-  }
-  return '';
-};
-
-const committed: AttemptEnd = {
+const succeeded: AttemptEnd = {
   ending: { kind: 'succeeded', output: { status: 'done', summary: 'Documented' } },
 };
 
 const guarded = async ({
-  changes = [] as readonly Change[],
-  atBase = mapOf(docs),
+  changes = [] as readonly FileChange[],
+  atBase = docsMapOf(docs),
   later = undefined as MapRead | undefined,
-  inner = committed,
+  inner = succeeded,
   docsOnly = true,
   /** git's stderr when every read fails. */
   broken = undefined as string | undefined,
 } = {}) => {
   const asked: string[] = [];
-  const git: Git = async (_cwd, args) => {
+  const history = historyOf(
+    start,
+    atStart,
+    [
+      [built, start, implemented],
+      [tip, built, changes],
+    ],
+    { [`foedrum/${batchId}/implement/1`]: built, [`foedrum/${batchId}/docs/1`]: tip },
+  );
+  const failing: Git = async (_cwd, args) => {
     asked.push(args.join(' '));
-    if (broken !== undefined) return { code: 128, stdout: '', stderr: broken };
-    const stdout = answerOf(changes, args);
-    return stdout === undefined
-      ? { code: 128, stdout: '', stderr: 'fatal: no such path\n' }
-      : { code: 0, stdout, stderr: '' };
+    return { code: 128, stdout: '', stderr: broken ?? '' };
   };
   const runner: BrewerRunner = {
     start: () => ({ ended: Promise.resolve(inner), stop: () => {} }),
@@ -145,7 +112,7 @@ const guarded = async ({
     state: () => fold(events),
     docsOnly: () => docsOnly,
     mapAt: async (_repo, commit) => (commit === start ? atBase : (later ?? atBase)),
-    git,
+    git: broken === undefined ? historyGit(history, asked) : failing,
     clone: () => join('/work', 'acme.api', 'clone.git'),
   });
   const limits = { outDoc: { file: 'docs.md', schema: OutDocFrontmatter } };
@@ -163,74 +130,82 @@ const refused = (end: AttemptEnd): string => {
 
 describe('docsGuarded: the docs step changes documentation only', () => {
   it('the docs-only guard fails an attempt that changed a code file', async () => {
-    const changes: Change[] = [
-      ['M', 'README.md'],
-      ['M', 'src/app.ts'],
-    ];
-    const reason = refused((await guarded({ changes })).end);
+    const reason = refused((await guarded({ changes: ['README.md', 'src/app.ts'] })).end);
     assert.match(reason, /docsOnly/);
     assert.match(reason, /src\/app\.ts/);
     assert.doesNotMatch(reason, /README\.md/);
+    // What the steps before the attempt changed is not its own.
+    assert.doesNotMatch(reason, /src\/feature\.ts/);
   });
 
   it('the docs-only guard fails an attempt that edited an existing decision record', async () => {
-    const changes: Change[] = [['M', 'docs/adr/0001-first.md']];
-    const reason = refused((await guarded({ changes })).end);
+    const reason = refused((await guarded({ changes: ['docs/adr/0001-first.md'] })).end);
     assert.match(reason, /docsOnly/);
     assert.match(reason, /docs\/adr\/0001-first\.md/);
   });
 
+  it('the docs-only guard fails an attempt that edited a record an earlier step of the batch added', async () => {
+    const reason = refused((await guarded({ changes: ['docs/adr/0002-built.md'] })).end);
+    assert.match(reason, /docs\/adr\/0002-built\.md/);
+  });
+
   it('the docs-only guard fails an attempt that deleted an existing decision record', async () => {
-    const changes: Change[] = [['D', 'docs/adr/0001-first.md']];
-    assert.match(refused((await guarded({ changes })).end), /docs\/adr\/0001-first\.md/);
+    const { end } = await guarded({ changes: [['D', 'docs/adr/0001-first.md']] });
+    assert.match(refused(end), /docs\/adr\/0001-first\.md/);
+  });
+
+  it('the docs-only guard fails an attempt that moved a code file into the documentation', async () => {
+    const { end } = await guarded({
+      changes: [['R', 'src/app.ts', 'docs/design/checks/app.md']],
+    });
+    assert.match(refused(end), /src\/app\.ts/);
+  });
+
+  it('the docs-only guard fails an attempt that renamed an existing decision record', async () => {
+    const { end } = await guarded({
+      changes: [['R', 'docs/adr/0001-first.md', 'docs/adr/0009-renamed.md']],
+    });
+    assert.match(refused(end), /docs\/adr\/0001-first\.md/);
   });
 
   it('the docs-only guard passes a new decision record and an edited design page', async () => {
-    const changes: Change[] = [
-      ['A', 'docs/adr/0002-second.md'],
-      ['M', 'docs/design/checks/test-map.md'],
-      ['M', 'README.md'],
-    ];
+    const changes = ['docs/adr/0003-second.md', 'docs/design/checks/test-map.md', 'README.md'];
     const { end, asked } = await guarded({ changes });
-    assert.deepEqual(end, committed);
+    assert.deepEqual(end, succeeded);
     assert.ok(asked.length > 0, "the attempt's commits were not read");
   });
 
   it('the docs-only guard passes an attempt that committed nothing', async () => {
-    assert.deepEqual((await guarded()).end, committed);
+    assert.deepEqual((await guarded()).end, succeeded);
   });
 
   it('the docs-only guard holds a page glob and the decisions folder to their own paths', async () => {
     for (const path of ['docs/design/checks/more/deep.md', 'docs/adr-notes/a.md', 'CLAUDE.md']) {
-      const { end } = await guarded({ changes: [['A', path]] });
+      const { end } = await guarded({ changes: [path] });
       assert.ok(refused(end).includes(path), path);
     }
   });
 
   it('the docs-only guard reads the base docs part, so a part the batch widened lets nothing through', async () => {
     const widened: Docs = { pages: [{ paths: ['src/**', '.foedrum/**'], describes: ['**'] }] };
-    const changes: Change[] = [
-      ['M', '.foedrum/test-map.jsonc'],
-      ['M', 'src/app.ts'],
-    ];
-    const reason = refused((await guarded({ changes, later: mapOf(widened) })).end);
+    const changes = ['.foedrum/test-map.jsonc', 'src/app.ts'];
+    const reason = refused((await guarded({ changes, later: docsMapOf(widened) })).end);
     assert.match(reason, /\.foedrum\/test-map\.jsonc/);
     assert.match(reason, /src\/app\.ts/);
   });
 
   it('the docs-only guard fails any change where the base has no docs part', async () => {
-    for (const atBase of [mapOf(), mapOf('none')]) {
-      const { end } = await guarded({ changes: [['M', 'README.md']], atBase });
+    for (const atBase of [docsMapOf(), docsMapOf('none')]) {
+      const { end } = await guarded({ changes: ['README.md'], atBase });
       assert.match(refused(end), /README\.md/);
     }
   });
 
   it('the docs-only guard names ten of the paths it refuses and counts the rest', async () => {
-    const files = Array.from({ length: 12 }, (_, n) => `src/f${n + 1}.ts`);
-    const changes = files.map((path): Change => ['A', path]);
-    const reason = refused((await guarded({ changes })).end);
+    const files = Array.from({ length: 12 }, (_, n) => `src/g${n + 10}.ts`);
+    const reason = refused((await guarded({ changes: files })).end);
     for (const path of files.slice(0, 10)) assert.ok(reason.includes(path), path);
-    assert.ok(!reason.includes('src/f11.ts'), reason);
+    assert.ok(!reason.includes(files[10] ?? ''), reason);
     assert.match(reason, /and 2 more/);
   });
 
@@ -242,14 +217,14 @@ describe('docsGuarded: the docs step changes documentation only', () => {
   });
 
   it('leaves a brewer without docsOnly unguarded, and reads no commits of it', async () => {
-    const { end, asked } = await guarded({ changes: [['M', 'src/app.ts']], docsOnly: false });
-    assert.deepEqual(end, committed);
+    const { end, asked } = await guarded({ changes: ['src/app.ts'], docsOnly: false });
+    assert.deepEqual(end, succeeded);
     assert.deepEqual(asked, []);
   });
 
   it('leaves a docs attempt that did not succeed as it ended', async () => {
     const inner: AttemptEnd = { ending: { kind: 'cancelled' } };
-    const { end } = await guarded({ changes: [['M', 'src/app.ts']], inner });
+    const { end } = await guarded({ changes: ['src/app.ts'], inner });
     assert.deepEqual(end, inner);
   });
 });

@@ -19,11 +19,11 @@ import type { RouteWhy } from '../../src/engine/recipes.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { durationMs } from '../../src/schemas/primitives.ts';
-import type { TestMap } from '../../src/schemas/test-map.ts';
-import type { Git } from '../../src/workspace/git.ts';
 import { createBrewing, defaultLimits } from '../helpers/brewing.ts';
+import { docsMapOf } from '../helpers/docs-map.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { behave, fakeBrewerRunner, outDoc } from '../helpers/fake-brewer-runner.ts';
+import { type FileChange, historyGit, historyOf } from '../helpers/history-git.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { shippedBrewer } from '../helpers/shipped-brewer.ts';
 
@@ -226,30 +226,23 @@ const docsPart: Docs = {
   ],
 };
 
-const mapOf = (part: Docs): MapRead => ({
-  kind: 'map',
-  map: {
-    derivedFrom: { globs: ['**/package.json'], paths: ['package.json'] },
-    modules: [],
-    docs: part,
-  } as unknown as TestMap,
-});
-
-/** The plans of the batch's docs attempt, whose change holds `paths`. */
+/** The plans of the batch's docs attempt, whose change did `changes`. */
 const plansOf = ({
-  paths = ['src/checks/survey.ts', 'src/engine/driver.ts'] as readonly string[],
-  atBase = mapOf(docsPart),
+  changes = ['src/checks/survey.ts', 'src/engine/driver.ts'] as readonly FileChange[],
+  atBase = docsMapOf(docsPart),
   later = undefined as MapRead | undefined,
 } = {}) => {
   const { brewers } = loaded();
   assert.ok(brewers.find('nip', 'docs') !== undefined, 'the default nip has no docs step');
-  const git: Git = async (_cwd, args) => {
+  const history = historyOf(start, ['src/checks/survey.ts'], [[built, start, changes]], {
+    [`foedrum/${batchId}/nip/1`]: built,
+  });
+  const git = historyGit(history, [], (args) => {
     const ok = (stdout: string) => ({ code: 0, stdout, stderr: '' });
-    if (args.includes('--name-only')) return ok(paths.map((path) => `${path}\0`).join(''));
     if (args.includes('diff')) return ok('diff --git a/src/checks/survey.ts\n+the new line\n');
     if (args.includes('log')) return ok('1111111 Change the survey\n');
     return ok('');
-  };
+  });
   return createAttemptPlans({
     state: () => fold(events),
     brewers,
@@ -289,25 +282,52 @@ describe("the docs attempt's inputs and end", () => {
     assert.doesNotMatch(given, /src\/engine\/driver\.ts/);
   });
 
+  it('gives each page of the docs input only the changed paths it matched', async () => {
+    const changes = [
+      'src/cli/doctor.ts',
+      'src/checks/survey.ts',
+      'src/cli/main.ts',
+      'src/checks/test-map.ts',
+    ];
+    const given = inputOf(await promptOf({ changes }), 'docs') ?? '';
+    // Each page entry names its globs, then what it matched, up to the next page entry.
+    const checks = given.indexOf('docs/design/checks/*.md');
+    const cli = given.indexOf('docs/manual/cli.md');
+    assert.ok(checks >= 0 && cli >= 0, given);
+    const entryAt = (from: number) =>
+      given.slice(from, from === Math.min(checks, cli) ? Math.max(checks, cli) : undefined);
+    const matched = (entry: string) =>
+      changes.filter((path) => entry.includes(path)).sort((a, b) => a.localeCompare(b));
+    assert.deepEqual(matched(entryAt(checks)), ['src/checks/survey.ts', 'src/checks/test-map.ts']);
+    assert.deepEqual(matched(entryAt(cli)), ['src/cli/doctor.ts', 'src/cli/main.ts']);
+  });
+
+  it('names in the docs input a described file the change moved away', async () => {
+    const changes: FileChange[] = [['R', 'src/checks/survey.ts', 'src/engine/survey.ts']];
+    const given = inputOf(await promptOf({ changes }), 'docs') ?? '';
+    assert.match(given, /docs\/design\/checks\/\*\.md/);
+    assert.match(given, /src\/checks\/survey\.ts/);
+  });
+
   it("lists the base's pages only in the docs input, not a page the batch added", async () => {
     const widened: Docs = {
       pages: [{ paths: ['docs/added.md'], describes: ['**'] }],
     };
-    const given = inputOf(await promptOf({ later: mapOf(widened) }), 'docs') ?? '';
+    const given = inputOf(await promptOf({ later: docsMapOf(widened) }), 'docs') ?? '';
     assert.match(given, /docs\/design\/checks\/\*\.md/);
     assert.doesNotMatch(given, /docs\/added\.md/);
   });
 
   it('keeps the docs input within 256 KiB when very many changed paths match a page', async () => {
-    const paths = Array.from({ length: 20_000 }, (_, n) => `src/checks/generated-${n}.ts`);
-    const given = inputOf(await promptOf({ paths }), 'docs') ?? '';
+    const changes = Array.from({ length: 20_000 }, (_, n) => `src/checks/generated-${n}.ts`);
+    const given = inputOf(await promptOf({ changes }), 'docs') ?? '';
     assert.ok(Buffer.byteLength(given) <= 256 * 1024, `${Buffer.byteLength(given)} bytes`);
     assert.match(given, /docs\/adr/);
     assert.match(given, /docs\/design\/checks\/\*\.md/);
   });
 
   it('leaves the docs input out of an attempt whose base has no docs part', async () => {
-    const prompt = await promptOf({ atBase: mapOf('none') });
+    const prompt = await promptOf({ atBase: docsMapOf('none') });
     assert.equal(inputOf(prompt, 'docs'), undefined);
     assert.match(prompt, /Document the survey\./);
   });
