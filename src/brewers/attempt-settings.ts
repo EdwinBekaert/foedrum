@@ -120,6 +120,7 @@ export function attemptSettings({
   toolchain = {},
   agentKeys = [],
   agentSettings = {},
+  additionalDirectories,
 }: AttemptPermissions): AttemptSettings {
   const allowRead = toolchainReads(toolchain);
   // Parsed apart, so an agent's key never takes the place of one the runner writes.
@@ -132,6 +133,9 @@ export function attemptSettings({
       deny: [...new Set([...deny, ...alwaysDenied(allow)])],
       // Sandboxed commands lose the home directory and the other user roots.
       ...(sandbox ? { blockReadsOutsideWorkingDirectories: true } : {}),
+      ...(additionalDirectories === undefined
+        ? {}
+        : { additionalDirectories: [...additionalDirectories] }),
     },
     // No Co-Authored-By trailer, pull request footer or session URL from the tool.
     attribution: { commit: '', pr: '', sessionUrl: false },

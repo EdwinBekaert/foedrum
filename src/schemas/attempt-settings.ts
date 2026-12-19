@@ -141,6 +141,12 @@ export const AttemptSettings = z
       // Sandboxed commands lose the home directory and the other user roots. Needs Claude Code
       // v2.1.257.
       blockReadsOutsideWorkingDirectories: z.literal(true).optional(),
+      // An interactive session's one folder beyond its worktree: the folder that holds its prompt,
+      // an absolute path (a Windows one too, where there is no sandbox).
+      additionalDirectories: z
+        .array(z.string().regex(/^(?:\/|[A-Za-z]:[\\/])/, 'Must be an absolute path'))
+        .refine((folders) => folders.length <= 1, 'At most one folder')
+        .optional(),
     }),
     // Only where the isolation level relies on Claude Code's sandbox: it must run, or nothing does,
     // and the allow rules decide for sandboxed commands too. It names no login place: the sandbox
