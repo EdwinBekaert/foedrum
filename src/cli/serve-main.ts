@@ -14,7 +14,7 @@ import { runGit } from '../workspace/git.ts';
 import { diagnose, githubHostOfConfig } from './doctor.ts';
 import { type DoctorShell, gatherDoctorFacts } from './doctor-facts.ts';
 import { foedrumVersion } from './foedrum-version.ts';
-import { liveLinesTerminal, type TerminalStream } from './live-terminal.ts';
+import { liveLinesTerminal, separated, type TerminalStream } from './live-terminal.ts';
 import type { CliResult } from './run.ts';
 import { runServe } from './serve.ts';
 import {
@@ -154,9 +154,10 @@ export const serveReady = async (
 ): Promise<CliResult> => {
   const listening = listenWhileServing(host);
   try {
-    // Live lines only where standard output is a terminal that takes them; on
+    // Live lines only where standard output is a terminal that takes them, under a separator; on
     // one, every lasting line, the state branch's too, goes above them.
-    const liveLines = liveLinesTerminal(host.stdout, host.env);
+    const terminal = liveLinesTerminal(host.stdout, host.env);
+    const liveLines = terminal && separated(terminal);
     const print = liveLines?.print ?? ((line: string) => host.stdout.write(`${line}\n`));
     const serveLog = openServeLog({
       checkout: cwd,

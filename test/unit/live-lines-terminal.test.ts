@@ -12,6 +12,7 @@ import {
   type TerminalStream,
 } from '../../src/cli/live-terminal.ts';
 import { cuedTimers } from '../helpers/load.ts';
+import { tmuxScreen } from '../helpers/tmux-screen.ts';
 
 /** The one write of a frame of `lines`, after going `up` screen rows to the first line before. */
 const frame = (lines: readonly string[], up = 0): string =>
@@ -221,7 +222,7 @@ describe('liveLinesTerminal: what it does to the stream', () => {
     assert.deepEqual(calls, [frameCall(['/ a', '/ b', '/ c'], 2)]);
   });
 
-  it('goes back up by the screen rows the lines before take at the width now, as a terminal rewraps them when it gets narrower (ADR 0189)', () => {
+  it('goes back up by the screen rows the lines before take at the width now, on a terminal that rewraps them when it gets narrower and keeps every row on screen (ADR 0189)', () => {
     const { terminal, calls, stream } = terminalOf({ columns: 100 });
     terminal.redraw(['x'.repeat(50), '', 'y'.repeat(40)]);
     stream.columns = 20;
@@ -317,6 +318,82 @@ describe('liveLinesTerminal: what it does to the stream', () => {
     calls.length = 0;
     terminal.print('second');
     assert.deepEqual(calls, ['write("second\\n")']);
+  });
+});
+
+describe('liveLinesTerminal: tmux gets narrower and pushes the first rows of the lines into its scrollback (#1993)', () => {
+  const numbers = [12, 13, 14];
+  /** A batch's live line, `length` characters long. */
+  const batchLine = (number: number, length: number, mark = '|'): string =>
+    `${mark} #${number} brewed 5m 3s / brew #1 / `.padEnd(length, '.');
+  /** The three lines at 185 columns: about 130 characters each, as the recipe column makes them. */
+  const wide = (mark = '|'): string[] => numbers.map((number) => batchLine(number, 130, mark));
+  /** The three lines cut to the width less one, as the live lines fit them to `columns`. */
+  const fitted = (columns: number): string[] =>
+    numbers.map((number) => batchLine(number, columns - 1, '/'));
+  /** Every row of the scrollback and the screen that holds text. */
+  const held = (screen: ReturnType<typeof tmuxScreen>): string[] =>
+    [...screen.scrollback(), ...screen.visible()].filter((row) => row !== '');
+
+  const started = () => {
+    const screen = tmuxScreen(185);
+    const timers = cuedTimers();
+    const terminal = liveLinesTerminal(screen.stream, { TERM: 'xterm' }, 'linux', timers);
+    assert.ok(terminal, 'a terminal is given');
+    terminal.redraw(wide());
+    return { screen, timers, terminal };
+  };
+
+  it('leaves no copy of the live lines when tmux gets narrower and pushes their first rows into the scrollback', () => {
+    const { screen, terminal } = started();
+    screen.resize(100);
+    terminal.redraw(fitted(100));
+    assert.deepEqual(held(screen), fitted(100));
+  });
+
+  it('leaves no copy of the live lines when tmux gets narrower, and wider again', () => {
+    const { screen, terminal } = started();
+    screen.resize(100);
+    terminal.redraw(fitted(100));
+    screen.resize(185);
+    terminal.redraw(wide('/'));
+    assert.deepEqual(held(screen), wide('/'));
+  });
+
+  it('leaves no copy of the live lines when they are cleared to stop after tmux got narrower', () => {
+    const { screen, terminal } = started();
+    screen.resize(100);
+    terminal.redraw(fitted(100));
+    terminal.clear();
+    assert.deepEqual(held(screen), []);
+  });
+
+  it('leaves no copy of the live lines when a lasting line is printed after tmux got narrower', () => {
+    const { screen, terminal, timers } = started();
+    const lasting = 'foedrum serve: #14 opened pull request #3';
+    screen.resize(100);
+    terminal.redraw(fitted(100));
+    terminal.clear();
+    terminal.print(lasting);
+    terminal.redraw(fitted(100));
+    timers.fire();
+    assert.deepEqual(held(screen), [lasting, ...fitted(100)]);
+  });
+
+  it('redraws the lines in place at a steady width, with nothing in the scrollback', () => {
+    const { screen, terminal } = started();
+    terminal.redraw(wide('/'));
+    terminal.redraw(wide('-'));
+    assert.deepEqual(screen.scrollback(), []);
+    assert.deepEqual(held(screen), wide('-'));
+  });
+
+  it('redraws the lines in place when the window gets narrower and no line wraps', () => {
+    const { screen, terminal } = started();
+    screen.resize(140);
+    terminal.redraw(wide('/'));
+    assert.deepEqual(screen.scrollback(), []);
+    assert.deepEqual(held(screen), wide('/'));
   });
 });
 

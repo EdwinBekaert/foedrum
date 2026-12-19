@@ -36,7 +36,9 @@ export interface BoardTerminal {
 /**
  * Moves the cursor from the end of the last of the `shown` lines on screen to the start of the
  * first. A terminal that got narrower has rewrapped them, so the way up counts the screen rows each
- * takes at the width now.
+ * takes at the width now. That is right for a terminal that keeps every rewrapped row on screen; one
+ * that keeps the cursor on its screen row (tmux) pushes the rows above the screen into its
+ * scrollback, out of reach of the cursor, and `liveLinesTerminal` clears them.
  */
 const backUp = (stream: TerminalStream, shown: readonly string[]): void => {
   const up = rowsUp(stream.columns, shown);
@@ -67,6 +69,9 @@ const frameOver = (
   const up = rowsUp(width, shown);
   return `${up > 0 ? `\x1b[${up}A` : ''}\r${lines.map((line) => `${line}\x1b[K`).join('\n')}\x1b[J`;
 };
+
+/** The escape that clears the scrollback: the rows a terminal pushed above its screen. */
+const CLEAR_SCROLLBACK = '\x1b[3J';
 
 /** How long a burst of lasting lines lasts: the lines are drawn again once, when it is over. */
 const BURST_MS = 50;
@@ -174,23 +179,88 @@ export const liveLinesTerminal = (
   if (!takesLive(stream, env)) return undefined;
   // The lines on screen now, so a lasting line from anywhere can go above them.
   let shown: readonly string[] = [];
+  // The width they were drawn at.
+  let drawnAt = stream.columns;
+  // The least screen row the first of the lines is on, or the cursor when none are on screen. Where
+  // the cursor keeps its screen row on a narrower window (tmux), rows of the lines that no longer
+  // fit above it go into the scrollback; the lines are the only rows to clear when they reach up
+  // above row 0, and the rows above them are lasting lines worth keeping. The bound grows with each
+  // lasting line, which takes a row at least, and stops at the bottom row.
+  let floor = 0;
+  // Whether the window got narrower so that rows of the lines may be in the scrollback: the cursor
+  // cannot reach them, so the next frame or clear takes the scrollback with it (#1993).
+  let pushed = false;
+  // Whether the lines may start at row 0, after such a frame or a narrower window that brought them
+  // exactly there. tmux moves the whole screen into the scrollback when it is cleared from its top
+  // left corner, so a clear starts one column on.
+  let top = false;
   // While a burst of lasting lines is on, the lines to draw once it is over, if any (#1771).
   let burst: { lines: readonly string[] | undefined } | undefined;
+  // One listener on the stream, which looks at the lines before any handler draws them again. It
+  // stays while lines are on screen, so a resize between the last handler and the clear counts.
+  const handlers = new Set<() => void>();
+  let listening = false;
+  const bottom = (): number => Math.max(0, (stream.rows ?? 0) - 1);
+  const cursorAtLeast = (): number => Math.min(floor + rowsUp(drawnAt, shown), bottom());
+  const firstAtLeast = (): number => Math.max(0, cursorAtLeast() - rowsUp(stream.columns, shown));
+  const resized = (): void => {
+    const now = rowsUp(stream.columns, shown);
+    if (cursorAtLeast() < now) pushed = true;
+    // Rows that exactly fill the screen above the cursor leave nothing in the scrollback of the
+    // lines, but they start at row 0 now.
+    if (cursorAtLeast() === now && now > rowsUp(drawnAt, shown)) top = true;
+    for (const handler of [...handlers]) handler();
+  };
+  const listen = (): void => {
+    if (listening) return;
+    stream.on('resize', resized);
+    listening = true;
+  };
+  const settle = (): void => {
+    if (handlers.size > 0 || shown.length > 0) return;
+    stream.off('resize', resized);
+    listening = false;
+  };
   const erase = (): void => {
     if (shown.length === 0) return;
+    const first = firstAtLeast();
     backUp(stream, shown);
-    stream.clearScreenDown();
+    if (top) {
+      stream.moveCursor(1, 0);
+      stream.clearScreenDown();
+      stream.cursorTo(0);
+      stream.clearLine(1);
+    } else {
+      stream.clearScreenDown();
+    }
+    if (pushed) stream.write(CLEAR_SCROLLBACK);
+    pushed = false;
+    floor = first;
     shown = [];
+    settle();
   };
   const draw = (lines: readonly string[]): void => {
-    stream.write(frameOver(stream.columns, shown, lines));
+    listen();
+    const first = firstAtLeast();
+    stream.write(`${pushed ? CLEAR_SCROLLBACK : ''}${frameOver(stream.columns, shown, lines)}`);
+    if (pushed) top = true;
+    pushed = false;
+    drawnAt = stream.columns;
+    floor = Math.max(0, Math.min(first, bottom() + 1 - lines.length));
     shown = lines;
   };
   return {
     marks: marksOf(env, platform),
     columns: () => stream.columns,
     rows: () => stream.rows,
-    onResize: resizing(stream),
+    onResize: (handler) => {
+      handlers.add(handler);
+      listen();
+      return () => {
+        handlers.delete(handler);
+        settle();
+      };
+    },
     // Cleared to stop, the lines are not drawn again when the burst is over.
     clear: () => {
       if (burst !== undefined) burst.lines = undefined;
@@ -205,6 +275,8 @@ export const liveLinesTerminal = (
       const live = shown;
       erase();
       stream.write(`${line}\n`);
+      floor = Math.min(floor + 1, bottom());
+      top = false;
       if (burst === undefined) {
         const started: { lines: readonly string[] | undefined } = { lines: undefined };
         burst = started;
@@ -220,6 +292,37 @@ export const liveLinesTerminal = (
     },
   };
 };
+
+/** The width of a terminal that does not say. */
+const UNKNOWN_COLUMNS = 80;
+
+/**
+ * The row between serve's history and its live lines: a rule one column short of the width, as the
+ * lines are fitted, so it never wraps; `-` where the marks are ASCII, since a terminal that cannot
+ * show the braille mark may not show `─` either.
+ */
+export const separatorOf = (marks: readonly string[], columns: number | undefined): string =>
+  (marks.some((mark) => /[^ -~]/.test(mark)) ? '─' : '-').repeat(
+    Math.max(0, (columns ?? UNKNOWN_COLUMNS) - 1),
+  );
+
+/**
+ * `terminal` with the separator drawn above its lines, in the same frame: it is erased, counted
+ * going back up and drawn again at the width now with them, and shows only while they do. It takes
+ * a row of the height the lines are given, so the terminal's last row stays free.
+ */
+export const separated = (terminal: StdoutLinesTerminal): StdoutLinesTerminal => ({
+  ...terminal,
+  rows: () => {
+    const rows = terminal.rows();
+    return rows === undefined ? undefined : rows - 1;
+  },
+  redraw: (lines) => {
+    terminal.redraw(
+      lines.length === 0 ? lines : [separatorOf(terminal.marks, terminal.columns()), ...lines],
+    );
+  },
+});
 
 /** The live terminal over `stream` when the rule above holds in `env`, else none. */
 export const liveTerminal = (
