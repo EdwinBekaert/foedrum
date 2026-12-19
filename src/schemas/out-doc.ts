@@ -71,12 +71,11 @@ export type MissingCapability = z.infer<typeof MissingCapability>;
 
 /** An entry of a `missing` list as written: made one line, its other keys dropped, cut later. */
 export const ReportedCapability = z.object({
+  ...MissingCapability.shape,
   capability: z
     .string()
     .transform((text) => text.replace(/\s+/g, ' ').trim())
     .pipe(NonEmpty),
-  file: onePath,
-  line: z.int().positive(),
 });
 
 /** What a declared field holds: text, a number or yes/no, never free-form data. */

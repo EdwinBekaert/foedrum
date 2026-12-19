@@ -3,6 +3,7 @@
 // missing. Each opens through the ledger and is found by its key before it is applied, with no brew
 // label (docs/design/recipes/follow-on-issues.md).
 
+import { flatLine } from '../brewers/input-text.ts';
 import { IssueNumber, pullRequestOf } from '../schemas/events.ts';
 import { type KeptFinding, lensFirst, placeOf } from '../schemas/out-doc.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
@@ -16,6 +17,7 @@ import type { Batch, State } from './fold.ts';
 import type { LaneLabelHost } from './lane-labels.ts';
 import { lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
 import { cutTitle, endShownIn, issueWriter, longestWhy, merged } from './pre-existing-issues.ts';
+import { sameRepo } from './task-tree.ts';
 
 /** The label of every follow-on issue: it names no recipe, so the intake does not order it. */
 const FOLLOW_ON = 'foedrum:follow-on';
@@ -72,9 +74,7 @@ export const followOnText = (found: FollowOn): string =>
 const itemOf = (finding: KeptFinding): string =>
   JSON.stringify([
     lensFirst(finding),
-    finding.file === undefined
-      ? finding.why.replace(/\s+/g, ' ').trim().slice(0, longest)
-      : placeOf(finding),
+    finding.file === undefined ? flatLine(finding.why).slice(0, longest) : placeOf(finding),
   ]);
 
 /**
@@ -178,7 +178,7 @@ const issueOf = (
   const of = order === undefined ? '' : ` of ${brewery}#${order}`;
   const here = urls
     .map(pullRequestOf)
-    .filter((each) => each.repo.toLowerCase() === repo.toLowerCase())
+    .filter((each) => sameRepo(each.repo, repo))
     .map((each) => `${each.repo}#${each.number}`);
   const merge =
     here.length === 0 ? 'whose pull requests merged' : `which merged as ${here.join(', ')}`;
