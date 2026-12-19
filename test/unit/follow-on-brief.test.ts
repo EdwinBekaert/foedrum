@@ -12,10 +12,19 @@ import type { MissingCapability } from '../../src/engine/handover.ts';
 import { type MergeBriefHost, mergeBriefEffects } from '../../src/engine/merge-brief-post.ts';
 import { pullRequestKey, pushKey } from '../../src/engine/pull-request.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import type { Disposition, TastingFinding } from '../../src/schemas/out-doc.ts';
+import type { TastingFinding } from '../../src/schemas/out-doc.ts';
 import type { PushResult } from '../../src/schemas/store.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import {
+  absent,
+  approved,
+  blocked,
+  done,
+  fixed,
+  inPart,
+  leftAsPreExisting,
+} from '../helpers/follow-on-endings.ts';
 
 const url = 'https://github.com/acme/web/pull/12';
 const now = new Date('2026-12-19T09:00:00.000Z');
@@ -29,40 +38,6 @@ const recipes = fakeRecipes({
     maxRounds: 1,
     pullRequests: [],
   }),
-});
-
-const inPart = {
-  file: 'src/status.ts',
-  line: 40,
-  severity: 'minor',
-  why: 'The ordering code is not shared with the handler',
-  introduced: true,
-  confidence: 0.8,
-  unmet: 'part',
-} as TastingFinding;
-const absent = {
-  file: 'src/flags.ts',
-  line: 7,
-  severity: 'major',
-  why: 'No yaml flag is built',
-  introduced: true,
-  confidence: 0.9,
-  unmet: 'missing',
-} as TastingFinding;
-
-const done = (dispositions: Disposition[] = []): Ending => ({
-  kind: 'succeeded',
-  output: { status: 'done', summary: 'Done', assumptions: [], dispositions },
-});
-const approved = (findings: TastingFinding[] = []): Ending => ({
-  kind: 'succeeded',
-  output: {
-    status: 'done',
-    summary: 'Tasted',
-    assumptions: [],
-    verdict: 'approve',
-    findings: JSON.parse(JSON.stringify(findings)),
-  },
 });
 
 describe('the merge brief on what is filed once it merges (#840)', () => {
@@ -168,23 +143,30 @@ describe('the merge brief on what is filed once it merges (#840)', () => {
 
   it('leaves an item a fix round closed out of Filed, and lists the one still unmet', async () => {
     run('implement', done());
-    run('acceptance', {
-      kind: 'blocked',
-      blockerKind: 'findings',
-      summary: 'Changes asked',
-      findings: [absent, inPart],
-    });
-    run(
-      'implement',
-      done([
-        { file: 'src/flags.ts', line: 7, disposition: 'fixed' },
-        { file: 'src/status.ts', line: 40, disposition: 'fixed' },
-      ]),
-    );
+    run('acceptance', blocked([absent, inPart]));
+    run('implement', done([fixed(absent), fixed(inPart)]));
     run('acceptance', approved([inPart]));
     const filed = filedOf(await brief());
     assert.match(filed, /src\/status\.ts:40/);
     assert.doesNotMatch(filed, /src\/flags\.ts/);
+  });
+
+  it('lists an unmet item an approval also marks as there before the change under Filed only', async () => {
+    run('implement', done());
+    run('acceptance', approved([{ ...absent, introduced: false }]));
+    const body = await brief();
+    assert.equal(filedOf(body).match(/src\/flags\.ts:7/g)?.length, 1);
+    assert.doesNotMatch(body, /filed in the Brewery/);
+  });
+
+  it('says of no unmet item a fix round leaves as pre-existing that the Brewery gets it', async () => {
+    run('implement', done());
+    run('acceptance', blocked([absent]));
+    run('implement', done([leftAsPreExisting(absent)]));
+    run('acceptance', approved([absent]));
+    const body = await brief();
+    assert.equal(filedOf(body).match(/src\/flags\.ts:7/g)?.length, 1);
+    assert.doesNotMatch(body, /filed in the Brewery/);
   });
 
   it('leaves a secret out of Filed and shows a mention as text', async () => {

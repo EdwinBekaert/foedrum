@@ -24,11 +24,20 @@ import {
 } from '../../src/engine/pre-existing-issues.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { type StatusComments, statusEffects } from '../../src/engine/status-comment.ts';
-import type { Disposition, TastingFinding } from '../../src/schemas/out-doc.ts';
+import type { TastingFinding } from '../../src/schemas/out-doc.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import {
+  absent,
+  approved,
+  blocked,
+  done,
+  fixed,
+  inPart,
+  leftAsPreExisting,
+} from '../helpers/follow-on-endings.ts';
 
 const brewery = 'alice/brewery';
 const target = 'acme/web';
@@ -54,29 +63,11 @@ const recipes = fakeRecipes({
     maxRounds: 0,
     pullRequests: [web],
   }),
-  both: fakeRecipe({ steps: ['implement', 'acceptance'], pullRequests: [web, lib] }),
+  // The target's pull request is listed second, so the first one does not name the target.
+  both: fakeRecipe({ steps: ['implement', 'acceptance'], pullRequests: [lib, web] }),
   none: fakeRecipe({ steps: ['implement', 'acceptance'], pullRequests: [] }),
 });
 
-/** An acceptance item the change left built in part, and one it left out. */
-const inPart = {
-  file: 'src/status.ts',
-  line: 40,
-  severity: 'minor',
-  why: 'The item "share the ordering code with the pr handler" is built in part',
-  introduced: true,
-  confidence: 0.8,
-  unmet: 'part',
-} as TastingFinding;
-const absent = {
-  file: 'src/flags.ts',
-  line: 7,
-  severity: 'major',
-  why: 'The item "add a --yaml flag" is not built',
-  introduced: true,
-  confidence: 0.9,
-  unmet: 'missing',
-} as TastingFinding;
 /** What the acceptance lens reports as built though nothing asked for it: no item is unmet. */
 const unasked: TastingFinding = {
   file: 'src/extra.ts',
@@ -91,34 +82,6 @@ const capability: MissingCapability = {
   file: 'src/order.ts',
   line: 12,
 };
-
-const SUMMARY = 'Added the --json flag to status';
-const done = (dispositions: Disposition[] = [], summary = SUMMARY): Ending => ({
-  kind: 'succeeded',
-  output: { status: 'done', summary, assumptions: [], dispositions },
-});
-const fixed = ({ file, line }: TastingFinding): Disposition => ({
-  ...(file === undefined ? {} : { file }),
-  ...(line === undefined ? {} : { line }),
-  disposition: 'fixed',
-});
-const blocked = (findings: TastingFinding[]): Ending => ({
-  kind: 'blocked',
-  blockerKind: 'findings',
-  summary: 'Changes asked',
-  findings,
-});
-const approved = (findings: TastingFinding[] = []): Ending => ({
-  kind: 'succeeded',
-  // Through JSON, as the event log keeps it: a finding's optional keys are left out.
-  output: {
-    status: 'done',
-    summary: 'Tasted',
-    assumptions: [],
-    verdict: 'approve',
-    findings: JSON.parse(JSON.stringify(findings)),
-  },
-});
 
 interface Opened {
   repo: string;
@@ -147,6 +110,20 @@ const repositoriesInMemory = (lost = 0) => {
     createLabel: async () => {},
   };
   return { host, issues };
+};
+
+/** The Brewery's issues in memory, numbered from 70, by the titles opened. */
+const breweryInMemory = () => {
+  const titles: string[] = [];
+  const host: PreExistingHost = {
+    findIssue: async () => undefined,
+    openIssue: async (title) => {
+      titles.push(title);
+      return { number: 69 + titles.length, id: 6999 + titles.length };
+    },
+    createLabel: async () => {},
+  };
+  return { host, titles };
 };
 
 /** Status comments kept in memory, and their latest body. */
@@ -366,6 +343,64 @@ describe('followOnIssueEffects (#840)', () => {
     assert.match(bodies(issues), /add a --yaml flag/);
   });
 
+  it('opens a follow-on for an item still unmet when the fix rounds are used up and a person skips on', async () => {
+    ordered('pair');
+    run('implement', done());
+    run('acceptance', blocked([absent]));
+    run('implement', done([fixed(absent)]));
+    run('acceptance', blocked([absent]));
+    assert.equal(log.state().batches.get('12-1')?.lane.kind, 'stuck');
+    accept({ kind: 'skip', batchId: '12-1', by: 'ann', via: 'terminal' });
+    run('audit', approved());
+    ended('merged');
+    const issues = await opened();
+    assert.equal(issues.length, 1);
+    assert.match(bodies(issues), /add a --yaml flag/);
+  });
+
+  /** What both filing paths open, over two passes. */
+  const filedByBoth = async () => {
+    const onTarget = repositoriesInMemory();
+    const inBrewery = breweryInMemory();
+    const driver = await drive(
+      combineEffects(
+        preExistingIssueEffects({ host: inBrewery.host, brewery }),
+        followOnIssueEffects({ host: onTarget.host, brewery }),
+      ),
+    );
+    await driver.tick();
+    await driver.tick();
+    return { onTarget: onTarget.issues, inBrewery: inBrewery.titles };
+  };
+
+  it('files an unmet item an approval also marks as there before the change once, on the target', async () => {
+    approvedOnce([{ ...absent, introduced: false }]);
+    ended('merged');
+    const { onTarget, inBrewery } = await filedByBoth();
+    assert.deepStrictEqual(
+      onTarget.map(({ repo }) => repo),
+      [target],
+    );
+    assert.match(bodies(onTarget), /add a --yaml flag/);
+    assert.deepStrictEqual(inBrewery, []);
+  });
+
+  it('files an unmet item a fix round leaves as pre-existing once, on the target', async () => {
+    ordered('lined');
+    run('implement', done());
+    run('acceptance', blocked([absent]));
+    run('implement', done([leftAsPreExisting(absent)]));
+    run('acceptance', approved([absent]));
+    ended('merged');
+    const { onTarget, inBrewery } = await filedByBoth();
+    assert.deepStrictEqual(
+      onTarget.map(({ repo }) => repo),
+      [target],
+    );
+    assert.match(bodies(onTarget), /add a --yaml flag/);
+    assert.deepStrictEqual(inBrewery, []);
+  });
+
   it('opens one follow-on each for two unmet items at the same place', async () => {
     const whole = { severity: 'major', introduced: true, confidence: 0.9, unmet: 'missing' };
     approvedOnce([
@@ -544,15 +579,10 @@ describe('followOnIssueEffects (#840)', () => {
     run('acceptance', approved([old, inPart]));
     ended('merged');
     const host = repositoriesInMemory();
-    const pre: PreExistingHost = {
-      findIssue: async () => undefined,
-      openIssue: async () => ({ number: 70, id: 7000 }),
-      createLabel: async () => {},
-    };
     const { comments, latest } = commentsInMemory();
     const driver = await drive(
       combineEffects(
-        preExistingIssueEffects({ host: pre, brewery }),
+        preExistingIssueEffects({ host: breweryInMemory().host, brewery }),
         followOnIssueEffects({ host: host.host, brewery }),
         statusOf(comments),
       ),

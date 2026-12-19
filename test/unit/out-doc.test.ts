@@ -851,11 +851,15 @@ describe('the missing capabilities of an out doc (#840)', () => {
 
   it('takes at most three missing entries, each a capability of 300 characters at a file and line', () => {
     assert.equal(takes([entry, entry, { ...entry, capability: 'x'.repeat(300) }]), true);
-    assert.equal(takes([entry, entry, entry, entry]), false);
-    assert.equal(takes([{ ...entry, capability: 'x'.repeat(301) }]), false);
-    assert.equal(takes([{ ...entry, file: 'x'.repeat(1_001) }]), false);
-    assert.equal(takes([{ capability: 'c', file: 'a.ts' }]), false);
-    assert.equal(takes([{ capability: 'c', line: 1 }]), false);
+    const refusedAt = (missing: unknown) =>
+      OutDocFrontmatter.safeParse({ ...done, missing }).error?.issues.map(({ path }) => path);
+    assert.deepEqual(refusedAt([entry, entry, entry, entry]), [['missing']]);
+    assert.deepEqual(refusedAt([{ ...entry, capability: 'x'.repeat(301) }]), [
+      ['missing', 0, 'capability'],
+    ]);
+    assert.deepEqual(refusedAt([{ ...entry, file: 'x'.repeat(1_001) }]), [['missing', 0, 'file']]);
+    assert.deepEqual(refusedAt([{ capability: 'c', file: 'a.ts' }]), [['missing', 0, 'line']]);
+    assert.deepEqual(refusedAt([{ capability: 'c', line: 1 }]), [['missing', 0, 'file']]);
   });
 
   it('never fails an out doc over the shape of its missing list, and keeps it out of the output', () => {
@@ -885,8 +889,14 @@ describe("a finding of an order's item built in part or missing (#840)", () => {
   it('takes `unmet` on a finding as part or missing, and no other value', () => {
     assert.equal(takes('part'), true);
     assert.equal(takes('missing'), true);
-    assert.equal(takes('built'), false);
-    assert.equal(takes(true), false);
+    for (const unmet of ['built', true]) {
+      const read = TastingOutDoc.safeParse({ ...approved, findings: [{ ...finding, unmet }] });
+      assert.deepEqual(
+        read.error?.issues.map(({ path }) => path),
+        [['findings', 0, 'unmet']],
+        String(unmet),
+      );
+    }
   });
 
   it('keeps `unmet` on the findings tastingOf gives back from a stored output', () => {
