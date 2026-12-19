@@ -252,6 +252,37 @@ describe('what a person reads of a pilot scope that waits for its review (#1981)
     });
   }
 
+  it('ends the points with a blank line in the status comment, before the next step', () => {
+    assert.match(
+      surfaces(waiting()).comment,
+      /\n2\. Measure the slowest query \(tokens: under 15k\)\n\nNext: /,
+    );
+  });
+
+  it('lists no points at a stop that is not a review, though it names the scope attempt', () => {
+    // A held proof is the one other stop that names an attempt, as a review does.
+    const held = eventBuilders['batch.stuck']({
+      batchId: 'b1',
+      reason: {
+        kind: 'proof_changed',
+        stepId: 'formulate',
+        attempt: 1,
+        repo: 'acme/web',
+        issue: 908,
+        changes: [{ what: 'body', by: 'stranger', at: atNow }],
+        more: 0,
+        upTo: atNow,
+      },
+      options: ['answer', 'cancel'],
+    });
+    const texts = surfaces([...waiting(), held]);
+    for (const name of surfaceNames) {
+      const text = texts[name];
+      assert.match(text, /908/, `${name} does not show the stop:\n${text}`);
+      assert.ok(!text.includes(firstPoint.text), `${name} lists a point:\n${text}`);
+    }
+  });
+
   for (const name of ['comment', 'stuck'] as const) {
     it(`offers approve, retry, recipe and cancel as commands in ${commandOf[name]}`, () => {
       const text = surfaces(waiting())[name];

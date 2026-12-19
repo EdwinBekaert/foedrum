@@ -6,13 +6,7 @@ import { describe, it } from 'node:test';
 import { attemptLimits } from '../../src/brewers/attempt-session.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
-import {
-  MAX_POINT,
-  MAX_TOKEN_HINT,
-  MOST_POINTS,
-  PILOT_SCOPE,
-  PilotScopeOutDoc,
-} from '../../src/schemas/pilot-scope.ts';
+import { PILOT_SCOPE, PilotScopeOutDoc } from '../../src/schemas/pilot-scope.ts';
 import { readDoc } from '../../src/schemas/read.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
@@ -120,16 +114,17 @@ describe('the pilot scope out doc (#1981)', () => {
     }
   }
 
-  it('takes as many points as its cap and refuses one more', () => {
-    assert.deepEqual(issuePaths(doc({ points: numbered(MOST_POINTS) })), []);
-    refusedAt(doc({ points: numbered(MOST_POINTS + 1) }), 'points');
+  // The caps as numbers, not the schema's constants, which would move with them.
+  it('takes 20 points and refuses 21', () => {
+    assert.deepEqual(issuePaths(doc({ points: numbered(20) })), []);
+    refusedAt(doc({ points: numbered(21) }), 'points');
   });
 
   for (const [field, most] of [
-    ['text', MAX_POINT],
-    ['tokenHint', MAX_TOKEN_HINT],
+    ['text', 300],
+    ['tokenHint', 100],
   ] as const) {
-    it(`takes a point's ${field} at its cap and refuses it past`, () => {
+    it(`takes a point's ${field} of ${most} characters and refuses one more`, () => {
       assert.deepEqual(issuePaths(doc({ points: [point(1, { [field]: 'x'.repeat(most) })] })), []);
       refusedAt(
         doc({ points: [point(1, { [field]: 'x'.repeat(most + 1) })] }),
