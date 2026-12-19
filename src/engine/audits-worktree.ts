@@ -48,15 +48,14 @@ export const oneCallerAt = (worktree: LearningWorktree, branch: string): Learnin
       }
     },
     async read(path, file, signal, keep) {
-      let text: string | undefined;
       try {
-        text = await worktree.read(path, file, signal);
+        const text = await worktree.read(path, file, signal);
+        if (keep !== true) drop(path);
+        return text;
       } catch (error) {
         drop(path);
         throw error;
       }
-      if (keep !== true) drop(path);
-      return text;
     },
     async commit(path, message, signal) {
       try {

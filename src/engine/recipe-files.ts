@@ -1787,7 +1787,7 @@ function stocktakeOf(name: string, steps: readonly LoadedStep[]): Pick<Recipe, '
   const grouped = steps.filter(({ line }) => line.group === STOCKTAKING_GROUP);
   // A Stocktaker's step loads only with a lens.
   const lenses = grouped.flatMap(({ brewer }) =>
-    brewer?.brewer.output.schema === STOCKTAKING ? [String(brewer.lens)] : [],
+    brewer !== undefined && isStocktaker(brewer.brewer) ? [String(brewer.lens)] : [],
   );
   const reports = steps.some(({ line }) => line.action === 'writeReport');
   return reports && lenses.length > 0 && lenses.length === grouped.length
