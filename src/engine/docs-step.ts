@@ -7,7 +7,7 @@ import { isAncestorIn } from '../workspace/clone-git.ts';
 import { type Git, rereadingGit } from '../workspace/git.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import { mergedBaseOnLine } from './base-merge.ts';
-import { type Batch, roundRouteOf, type State } from './fold.ts';
+import { type Batch, roundRouteOf, type State, type Step } from './fold.ts';
 import { matchesWithDots } from './path-globs.ts';
 import { inCurrentRun, taskTreeStart } from './task-tree.ts';
 
@@ -79,8 +79,8 @@ const noDocsNote = (repo: string, keptIn: 'repo' | 'brewery'): string =>
     : 'the test map where the batch started names none: a "docs" part the survey proposes takes effect once a person merged it';
 
 /** The tip the latest run of the step in the current run of the batch succeeded at. */
-const documentedUpTo = (batch: Batch, stepId: string): string | undefined =>
-  [...(batch.steps.get(stepId)?.attempts.values() ?? [])]
+const documentedUpTo = (batch: Batch, stepId: string, step: Step): string | undefined =>
+  [...step.attempts.values()]
     .flatMap((attempt) =>
       attempt.phase === 'finished' &&
       attempt.outcome.kind === 'succeeded' &&
@@ -114,7 +114,7 @@ export const createDocsSkip =
     // With no commit since the batch started, the task tree is the base, and nothing changed.
     const head = taskTreeStart(batch, { repo, base: start });
     const from =
-      documentedUpTo(batch, ref.stepId) ??
+      documentedUpTo(batch, ref.stepId, step) ??
       (await mergedBaseOnLine(state, batch.id, {
         head,
         isAncestor: isAncestorIn(sources.git, cwd),

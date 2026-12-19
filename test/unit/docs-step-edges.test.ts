@@ -1,0 +1,301 @@
+// The documentation step where its batch, its map or its git say little: a batch or step the state
+// does not hold, a claimed pull request, a map that cannot be read, a stop while the guard reads,
+// and a docs part that matches nothing.
+
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+import { docsPartText } from '../../src/brewers/attempt-inputs.ts';
+import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
+import { createCheckRunner } from '../../src/checks/check-runner.ts';
+import { docsGuarded } from '../../src/checks/docs-guard.ts';
+import type { ReadTestMapAt } from '../../src/checks/test-map.ts';
+import { readDoctorMap } from '../../src/cli/doctor-map.ts';
+import type { AttemptEnd, BrewerRunner } from '../../src/engine/brewer-runner.ts';
+import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
+import { createDocsSkip, type Docs } from '../../src/engine/docs-step.ts';
+import { fold } from '../../src/engine/fold.ts';
+import { loadRecipes, type StepChecks } from '../../src/engine/recipe-files.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
+import type { Git } from '../../src/workspace/git.ts';
+import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
+import { docsMapOf } from '../helpers/docs-map.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { claudeModels } from '../helpers/models.ts';
+import { claimOrigin } from '../helpers/pull-request-claim.ts';
+
+const batchId = '12-1';
+const at = '2026-12-19T12:00:00.000Z';
+const deadlineAt = '2026-12-19T13:00:00.000Z';
+const start = 'a'.repeat(40);
+const ref = { batchId, stepId: 'docs', attempt: 1 };
+const docs: Docs = { pages: [{ paths: ['README.md'], describes: ['src/**'] }] };
+
+const worktreeOf = (stepId: string) => ({
+  repo: 'acme/api',
+  path: join('/work', stepId, '1'),
+  branch: `foedrum/${batchId}/${stepId}/1`,
+  commit: start,
+});
+
+const ordered = (more: Partial<Extract<Event, { type: 'batch.ordered' }>> = {}): Event[] => [
+  eventBuilders['batch.ordered']({ batchId, order: { issue: 12 }, routeBy: deadlineAt, ...more }),
+  recipeChosenBy.label({ batchId, recipe: 'nip', reason: 'l' }),
+];
+const scheduled = eventBuilders['step.scheduled']({ ...ref, deadlineAt });
+const started = eventBuilders['step.started']({ at, ...ref, worktree: worktreeOf('docs') });
+const running: Event[] = [...ordered(), scheduled, started];
+
+const clone = () => join('/work', 'acme.api', 'clone.git');
+const answering = (stdout: string): Git => {
+  return async () => ({ code: 0, stdout, stderr: '' });
+};
+
+describe('createDocsSkip, on a batch that says little', () => {
+  const skipOf = (events: Event[], target = ref) =>
+    createDocsSkip({
+      state: () => fold(events),
+      docsStep: () => true,
+      repository: () => 'acme/api',
+      keptIn: () => 'repo',
+      mapAt: async () => docsMapOf(docs),
+      git: answering(''),
+      clone,
+    })(target);
+
+  it('leaves an attempt of a batch or a step the state does not hold to the driver', async () => {
+    assert.equal(await skipOf([]), undefined);
+    assert.equal(await skipOf(ordered()), undefined);
+  });
+
+  it('runs the step when no attempt ran in the repository, so no change has a start', async () => {
+    assert.equal(await skipOf([...ordered(), scheduled]), undefined);
+  });
+
+  it('confirms no docs part for a claimed pull request, whose head is not its own work', async () => {
+    const claimed = ordered({
+      claimedPullRequest: claimOrigin(),
+    });
+    const events: Event[] = [
+      ...claimed,
+      eventBuilders['step.scheduled']({ batchId, stepId: 'implement', attempt: 1, deadlineAt }),
+      eventBuilders['step.started']({
+        at,
+        batchId,
+        stepId: 'implement',
+        attempt: 1,
+        worktree: worktreeOf('implement'),
+      }),
+      scheduled,
+    ];
+    assert.equal((await skipOf(events))?.when, 'no docs part');
+  });
+});
+
+describe('docsGuarded, where there is little to read', () => {
+  const done: AttemptEnd = {
+    ending: { kind: 'succeeded', output: { status: 'done', summary: 'Documented' } },
+  };
+  const guarded = (events: Event[], mapAt: ReadTestMapAt, stopped: string[] = []) => {
+    const runner: BrewerRunner = {
+      start: () => ({ ended: Promise.resolve(done), stop: () => stopped.push('inner') }),
+      progress: () => undefined,
+    };
+    return docsGuarded({
+      runner,
+      state: () => fold(events),
+      docsOnly: () => true,
+      mapAt,
+      git: answering('M\0src/app.ts\0'),
+      clone,
+    });
+  };
+  const limits = { outDoc: { file: 'docs.md', schema: OutDocFrontmatter } };
+
+  it('leaves an attempt with no record, or no worktree to have committed in, as it ended', async () => {
+    for (const events of [[], [...ordered(), scheduled]]) {
+      const runner = guarded(events, async () => docsMapOf(docs));
+      assert.deepEqual(await runner.start({ ref, limits }).ended, done);
+    }
+  });
+
+  it('blocks on the environment when the base map cannot be read', async () => {
+    const runner = guarded(running, async () => {
+      throw new Error('the clone is gone');
+    });
+    const { ending } = await runner.start({ ref, limits }).ended;
+    assert.ok(ending.kind === 'blocked', JSON.stringify(ending));
+    assert.equal(ending.blockerKind, 'environment');
+    assert.match(ending.summary, /docsOnly.*the clone is gone/);
+  });
+
+  it('reports progress while it reads, and ends cancelled when stopped meanwhile', async () => {
+    const reading = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const stopped: string[] = [];
+    const runner = guarded(
+      running,
+      async () => {
+        reading.resolve();
+        await release.promise;
+        return docsMapOf(docs);
+      },
+      stopped,
+    );
+    const run = runner.start({ ref, limits });
+    await reading.promise;
+    assert.ok(runner.progress(ref) !== undefined);
+    run.stop();
+    release.resolve();
+    assert.deepEqual((await run.ended).ending, { kind: 'cancelled' });
+    assert.deepEqual(stopped, ['inner']);
+    assert.equal(runner.progress(ref), undefined);
+  });
+});
+
+describe('docsPartText', () => {
+  it('says that the part names no decisions folder, matched no page and saw a cut list', () => {
+    const text = docsPartText(docs, ['lib/a.ts'], true);
+    assert.match(text, /names no folder of decision records/);
+    assert.match(text, /No page describes what the change touched/);
+    assert.match(text, /list of changed files is cut/);
+  });
+});
+
+describe('the survey check with no test map to read', () => {
+  it('runs its check, since nothing shows that only the docs part changed', async () => {
+    const survey = { batchId, stepId: 'survey', attempt: 1 };
+    const check = { batchId, stepId: 'survey-check', attempt: 1 };
+    const events: Event[] = [
+      ...ordered(),
+      eventBuilders['step.scheduled']({ ...survey, deadlineAt }),
+      eventBuilders['step.started']({ at, ...survey, worktree: worktreeOf('survey') }),
+      eventBuilders['step.finished']({
+        at,
+        ...survey,
+        outcome: {
+          kind: 'succeeded',
+          output: { status: 'done', summary: 'Proposed', map: 'stale' },
+        },
+      }),
+      eventBuilders['step.scheduled']({ ...check, deadlineAt }),
+      eventBuilders['step.started']({ at, ...check, worktree: worktreeOf('survey-check') }),
+    ];
+    const checks: StepChecks = {
+      find: () => ['test'],
+      any: () => true,
+      proves: () => undefined,
+      redProof: () => undefined,
+      surveys: () => ({ of: 'survey', maxRounds: 1 }),
+      surveyCheck: () => ({ id: 'survey-check', of: 'survey' }),
+    };
+    const ran: string[] = [];
+    const runner = createCheckRunner({
+      state: () => fold(events),
+      checks,
+      repositoryChecks: () => ({
+        build: null,
+        typecheck: null,
+        lint: null,
+        format: null,
+        test: 'npm test',
+      }),
+      testReport: () => undefined,
+      exec: async (file) => {
+        ran.push(file);
+        return { exitCode: 0, stdout: '', stderr: '', output: '' };
+      },
+      git: answering(''),
+      reports: { clear: () => {}, read: () => ({ kind: 'missing' }) },
+      clone,
+      env: { base: {}, forced: {} },
+      clock: () => new Date(at),
+      platform: 'linux',
+    });
+    await runner.start({
+      ref: check,
+      limits: { outDoc: { file: 'out.md', schema: undefined as never } },
+    }).ended;
+    assert.deepEqual(ran, ['npm test']);
+  });
+});
+
+describe('foedrum doctor, a Brewery that keeps a map it has not written', () => {
+  it('names no map file that is not there', async () => {
+    const cwd = join('/brewery');
+    const config = JSON.stringify(
+      breweryConfig({
+        brewery: 'acme/brewery',
+        repositories: { 'acme/api': repositoryConfig({ testMap: 'brewery' }) },
+      }),
+    );
+    const found = await readDoctorMap({
+      git: answering(''),
+      home: join('/home', 'ann'),
+      cwd,
+      readFile: (path) => (path === join(cwd, 'foedrum.jsonc') ? config : undefined),
+      exists: () => false,
+    });
+    assert.deepEqual(
+      found.map(({ repo, undocumented }) => [repo, undocumented]),
+      [['acme/api', undefined]],
+    );
+  });
+});
+
+describe('the docs attempt where no test map can be read', () => {
+  it('gets no docs input', async () => {
+    const recipes = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
+    assert.ok(recipes.valid);
+    const earlier = ['map', 'nip'].flatMap((stepId): Event[] => {
+      const step = { batchId, stepId, attempt: 1 };
+      return [
+        eventBuilders['step.scheduled']({ ...step, deadlineAt }),
+        eventBuilders['step.started']({ at, ...step, worktree: worktreeOf(stepId) }),
+        eventBuilders['step.finished']({
+          at,
+          ...step,
+          outcome: {
+            kind: 'succeeded',
+            output: { status: 'done', summary: 'Done', assumptions: [] },
+          },
+          tip: start,
+        }),
+      ];
+    });
+    const events: Event[] = [
+      ...ordered(),
+      ...earlier,
+      scheduled,
+      eventBuilders['step.started']({
+        at,
+        ...ref,
+        session: {
+          id: '0f8fad5b-d9cb-469f-a165-70867728950e',
+          agent: 'claude_sub',
+          worktree: join('/work', 'docs', '1'),
+        },
+        worktree: worktreeOf('docs'),
+      }),
+    ];
+    const plans = createAttemptPlans({
+      state: () => fold(events),
+      brewers: recipes.brewers,
+      models: claudeModels({ light: 'm-light', standard: 'm-standard', strong: 'm-strong' }),
+      repoTools: () => [],
+      clone,
+      sandbox: false,
+      workRoot: join('/root'),
+      env: { base: { PATH: '/usr/bin' }, forced: {} },
+      platform: 'linux',
+      orderText: async () => 'Document the survey.',
+      orderComments: async () => [],
+      files: { read: () => ({ kind: 'text', text: '# Map' }), makeFolder: () => {} },
+      git: answering(''),
+    });
+    const { prompt } = await plans.plan({ ref, limits: plans.limits(ref) });
+    assert.match(prompt, /Document the survey\./);
+    assert.doesNotMatch(prompt, / name="docs">/);
+  });
+});
