@@ -399,14 +399,14 @@ describe('npm run demo', () => {
 
   // Step 12: an issue mashed: the Innkeeper's question, an answer, and the Brewmaster's
   // plan waiting Stuck for its review.
-  it("step 12 prints the Innkeeper's question with its two choices", () => {
+  it("step 12 prints the Innkeeper's question with its two choices and infection-check added", () => {
     const mash = part('mash');
     assert.ok(mash.includes('$ foedrum mash 3 --as ann\n'), mash);
     assert.match(mash, /foedrum mash: routed #3 to the recipe mash-in$/m);
     assert.match(mash, /foedrum mash: #3 needs input at innkeep:$/m);
     assert.match(
       mash,
-      /foedrum mash: {3}1\. Which recipe brews #3\? [^\n]*\(mash, nip-parallel; recommended: mash\)$/m,
+      /foedrum mash: {3}1\. Which recipe brews #3\? [^\n]*\(mash, nip-parallel, infection-check; recommended: mash\)$/m,
     );
   });
 
