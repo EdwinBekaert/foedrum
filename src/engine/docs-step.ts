@@ -1,6 +1,7 @@
 // The documentation step's skip, decided before its session: no confirmed docs part, or no changed
 // path that a page of it describes. The rules are docs/design/checks/test-map.md's.
 
+import { LIST_MS } from '../checks/survey.ts';
 import { breweryMapPath, type ReadTestMapAt } from '../checks/test-map.ts';
 import type { Docs } from '../schemas/test-map.ts';
 import { isAncestorIn } from '../workspace/clone-git.ts';
@@ -69,9 +70,6 @@ export interface DocsSkipSources {
   /** The clone a repository's attempt worktrees are added to, where git reads the commits. */
   clone: (repo: string) => string;
 }
-
-/** How long git may take to list the files the change touched. */
-const LIST_MS = 30_000;
 
 const noDocsNote = (repo: string, keptIn: 'repo' | 'brewery'): string =>
   keptIn === 'brewery'

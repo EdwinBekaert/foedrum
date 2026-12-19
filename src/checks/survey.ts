@@ -38,8 +38,8 @@ export interface SurveyOptions {
   clock?: () => Date;
 }
 
-/** How long git may take to list the files an attempt's commits changed. */
-const LIST_MS = 30_000;
+/** How long git may take to list the files commits changed. */
+export const LIST_MS = 30_000;
 
 /** The most files a guard names. */
 const MOST_NAMED = 10;

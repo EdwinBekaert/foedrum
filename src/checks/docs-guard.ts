@@ -17,7 +17,7 @@ import { gitWhy } from '../engine/system-map.ts';
 import { messageOf } from '../platform/errors.ts';
 import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import { type Git, rereadingGit } from '../workspace/git.ts';
-import { attemptReads, namedPaths } from './survey.ts';
+import { attemptReads, LIST_MS, namedPaths } from './survey.ts';
 import type { ReadTestMapAt } from './test-map.ts';
 
 export interface DocsGuardOptions {
@@ -33,9 +33,6 @@ export interface DocsGuardOptions {
   /** Default the system clock. */
   clock?: () => Date;
 }
-
-/** How long git may take to list the files an attempt's commits changed. */
-const LIST_MS = 30_000;
 
 /** Whether the docs step may make the change `status` to `path`. */
 const allowed = (docs: Docs | undefined, status: string, path: string): boolean => {
