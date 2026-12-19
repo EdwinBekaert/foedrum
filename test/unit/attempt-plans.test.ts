@@ -142,10 +142,42 @@ describe('createAttemptPlans: plan', () => {
     assert.match(planned.prompt, /Plan it with me\./);
     assert.equal(
       planned.interactive?.file,
-      join(workRoot, 'attempt-settings', '12-1', 'brew', '1.prompt.md'),
+      join(workRoot, 'attempt-settings', '12-1', 'brew', '1.prompt', 'prompt.md'),
     );
     const plain = await setup().plans.plan(start);
     assert.equal(plain.interactive, undefined);
+  });
+
+  describe("an interactive step's prompt folder", () => {
+    const promptFolder = join(workRoot, 'attempt-settings', '12-1', 'brew', '1.prompt');
+    const settingsFolder = join(workRoot, 'attempt-settings', '12-1', 'brew');
+    const interactiveBrewers = {
+      find: (recipe: string, stepId: string) => {
+        const found = loaded.brewers.find(recipe, stepId);
+        return found && { ...found, interactive: { prompt: 'Plan it with me.' } };
+      },
+      has: (recipe: string, stepId: string) => loaded.brewers.has(recipe, stepId),
+    };
+
+    it("makes the prompt's folder before the prompt can be written there, beside the settings folder", async () => {
+      const { plans, folders } = setup(undefined, {}, undefined, interactiveBrewers);
+      const planned = await plans.plan(start);
+      assert.deepEqual(folders.toSorted(), [promptFolder, settingsFolder].toSorted());
+      assert.equal(dirname(planned.interactive?.file ?? ''), promptFolder);
+    });
+
+    it("hands the plan's permissions the folder it made, the one the prompt is in", async () => {
+      const { plans } = setup(undefined, {}, undefined, interactiveBrewers);
+      const planned = await plans.plan(start);
+      assert.deepEqual(planned.permissions.additionalDirectories, [promptFolder]);
+    });
+
+    it('makes only the settings folder for a step that is not interactive: regression test', async () => {
+      const { plans, folders } = setup();
+      const planned = await plans.plan(start);
+      assert.deepEqual(folders, [settingsFolder]);
+      assert.equal('additionalDirectories' in planned.permissions, false);
+    });
   });
 
   it('puts the recipes a step that chooses may offer in its prompt, and holds its question to them (ADR 0232)', async () => {
