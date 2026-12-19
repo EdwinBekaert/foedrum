@@ -944,6 +944,16 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
       assert.ok(body.length < 65_536, String(body.length));
     });
 
+    it('cuts a why of 2,001 characters to 2,000, the last an ellipsis', async () => {
+      // Words, since one long run of a letter is left out as a secret.
+      const why = `${'word '.repeat(400)}x`;
+      assert.equal(why.length, 2_001);
+      finedOnce([{ ...weak, why }]);
+      const [issue] = await opened();
+      const line = (issue?.body ?? '').split('\n').find((each) => each.startsWith('- The Finer: '));
+      assert.equal(line, `- The Finer: ${why.slice(0, 1_999)}…`);
+    });
+
     it('cuts the title of a long file at 200 characters', async () => {
       finedOnce([{ ...weak, file: `test/${'one-two '.repeat(60)}.ts` }]);
       const [issue] = await opened();
