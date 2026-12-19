@@ -9,7 +9,7 @@ import type { BaseCheckRepository } from '../engine/base-check.ts';
 import type { WorktreeMerge } from '../engine/base-merge.ts';
 import type { AttemptStart, BrewerRunner } from '../engine/brewer-runner.ts';
 import { createCommandLog } from '../engine/command-log.ts';
-import type { EngineCommand } from '../engine/decide.ts';
+import type { EngineCommand, HumanCommand } from '../engine/decide.ts';
 import type { DriverNotice } from '../engine/driver.ts';
 import type { DriverLock, DriverLockOptions } from '../engine/driver-lock.ts';
 import { effectKey } from '../engine/effect-key.ts';
@@ -29,7 +29,7 @@ import { archivedIds, type StateBranch } from '../engine/state-branch-git.ts';
 import { brewingCount, windDownLine } from '../engine/wind-down.ts';
 import { githubCheckReader } from '../github/checks.ts';
 import { GitHubRateLimited } from '../github/client.ts';
-import { githubPullRequestDrafts } from '../github/pull-requests.ts';
+import { githubBumpOrderReads, githubPullRequestDrafts } from '../github/pull-requests.ts';
 import { githubLearningIssues, githubRackIssues } from '../github/rack-issues.ts';
 import { githubReleaseReader } from '../github/releases.ts';
 import { githubReviewReader } from '../github/reviews.ts';
@@ -65,6 +65,8 @@ import {
   leadingCells,
   readFailureLine,
   stopsIn,
+  waitingLine,
+  waitWords,
 } from './serve-lines.ts';
 import { HEARTBEAT_MS } from './serve-seen.ts';
 import { slowLoopLine, slowLoopOf } from './serve-slow-loop.ts';
@@ -226,7 +228,7 @@ const COMMAND_LINES_MS = 2000;
 const BUSY_REMINDER_MS = 5 * 60_000;
 
 /** A command as a notice names it: its kind, and its batch when it has one. */
-const commandName = (command: EngineCommand): string => {
+const commandName = (command: EngineCommand | HumanCommand): string => {
   const batchId =
     'batchId' in command
       ? command.batchId
@@ -253,6 +255,8 @@ export const formatNotice = (notice: DriverNotice): string => {
       return `batch ${notice.batchId} is driven by ${notice.holder.owner} now`;
     case 'effect_failed':
       return `the effect ${effectKey.encode(notice.key)} failed: ${messageOf(notice.error)}`;
+    case 'waiting_for_evaluation':
+      return `batch ${notice.batchId} ${waitWords(notice.issue)}`;
     case 'batch_failed': {
       const what = {
         supervisor: `batch ${notice.batchId} could not be read by the supervisor`,
@@ -438,6 +442,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   const cleanups: string[] = [];
   const report = (notice: DriverNotice): void => {
     if (notice.kind === 'cleaned') cleanups.push(cleanedLine(notice, stateOf()));
+    else if (notice.kind === 'waiting_for_evaluation') say(waitingLine(notice, stateOf()));
     else say(formatNotice(notice));
   };
   // The lock first: a second Cellar is refused before it touches the store or the state branch.
@@ -565,6 +570,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
           {
             id,
             lead: (at) => liveLead(state, batch, new Date(at), names),
+            waitsFor: driver.evaluationAwaited(id),
             running: runningAttempts(batch),
             progressOf: (ref) => driver.progress(ref),
           },
@@ -660,6 +666,13 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         }
       },
       queued: holding.keep,
+      bumps: {
+        reads: githubBumpOrderReads(reads),
+        repositories: setup.intake.repositories.filter(
+          ({ repo }) =>
+            setup.repositories.find((each) => each.repo === repo)?.orderDependabot !== false,
+        ),
+      },
       ...(shell.intakeDeadlineMs === undefined ? {} : { deadlineMs: shell.intakeDeadlineMs }),
       bases,
       checks: githubCheckReader(reads, client),
