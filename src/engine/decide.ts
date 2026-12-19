@@ -2732,9 +2732,11 @@ function rewind(draft: Draft, command: Extract<Command, { kind: 'rewind' }>): vo
     );
   }
   if (!batch.steps.has(toStepId)) {
-    const before = pathBefore(recipe, batch, recipe.group(toStepId) ?? toStepId);
-    // A step the batch skipped never runs: the rewind has nothing to go back to.
-    if (before === undefined || batch.skipped?.has(toStepId) === true) {
+    const goal = recipe.group(toStepId) ?? toStepId;
+    const before = pathBefore(recipe, batch, goal);
+    // A step or group the batch skipped, or the recipe passes over for it, never runs: a rewind
+    // schedules without `enter`, so only the recipe can say so for a step the batch never reached.
+    if (before === undefined || [toStepId, goal].some((id) => passedOver(batch, recipe, id))) {
       throw new Refusal(`step ${toStepId} of batch ${batchId} was never scheduled`);
     }
     const unfinished = before.find((stepId) => !finishedWork(batch, recipe, stepId));
@@ -2775,15 +2777,19 @@ function pathBefore(recipe: Recipe, batch: Batch, goal: string): string[] | unde
   return before;
 }
 
+/** Whether `stepId` never runs for the batch: it skipped it, or its recipe passes over it. */
+const passedOver = (batch: Batch, recipe: Recipe, stepId: string): boolean =>
+  batch.skipped?.has(stepId) === true || recipe.skip(batch, stepId) !== undefined;
+
 /**
- * Whether the batch holds finished work of `stepId`: it was skipped, or an attempt of it succeeded,
- * though a later one failed. A gate's attempt succeeds before a person looks at the plan, so a gate
- * is finished only once its latest attempt is the one a person approved. A parallel group is
- * finished once each child is.
+ * Whether the batch holds finished work of `stepId`: it never runs for the batch, or an attempt of
+ * it succeeded, though a later one failed. A gate's attempt succeeds before a person looks at the
+ * plan, so a gate is finished only once its latest attempt is the one a person approved. A parallel
+ * group is finished once each child is.
  */
 function finishedWork(batch: Batch, recipe: Recipe, stepId: string): boolean {
   const done = (id: string) => {
-    if (batch.skipped?.has(id) === true) return true;
+    if (passedOver(batch, recipe, id)) return true;
     const step = batch.steps.get(id);
     if (recipe.action(id) === 'gate') {
       const latest = step === undefined ? undefined : latestAttempt(step);

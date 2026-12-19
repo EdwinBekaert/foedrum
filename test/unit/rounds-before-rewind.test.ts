@@ -57,6 +57,19 @@ describe('roundsBeforeRewind (#1935)', () => {
     );
   });
 
+  it('finds no round in a batch no attempt of which started: its path is empty', () => {
+    const batch = batchOf([
+      eventBuilders['step.scheduled']({
+        batchId: '12-1',
+        stepId: 'taste-a',
+        attempt: 1,
+        deadlineAt,
+      }),
+    ]);
+    assert.ok(batch.path === undefined);
+    assert.equal(roundsBeforeRewind(batch, tasters), undefined);
+  });
+
   it('gives nothing when no round before the rewind asked for changes', () => {
     const batch = batchOf([...attemptOf('implement', 1), rewoundTo('implement')]);
     assert.equal(roundsBeforeRewind(batch, tasters), undefined);
