@@ -17,7 +17,7 @@ A security stocktake runs hunters, Stocktakers that each look for some attack cl
 - A skipped hunter's earlier findings stay open, as those of a lens the order leaves out do.
 - A findings file written before this decision is not read and not migrated.
 - Two drivers that report at once can still race: the second push is refused and its batch is blocked, as before.
-- A hunter's step id is still its lens's name; which step found a finding, and several hunters of one lens, are #1987.
+- A hunter's step id is still its lens's name and the sceptic's is `refute`, since the report reads their out docs by those ids: the loader refuses a stocktake recipe that names them otherwise. Which step found a finding, and several hunters of one lens, are future work of #1987.
 
 ## Alternatives considered
 - **Run every hunter.** A repository with no web input pays for the web hunter at each stocktake.

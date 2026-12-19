@@ -37,7 +37,8 @@ const outputOf = (
 /**
  * Whether the plan of attempt `ref` is a stocktake's walk-through's: its orders wait for a person.
  * Its batch recorded a stocktake as a batch of the attempt's recipe, or its out doc has the
- * walk-through's decisions, which no other plan has.
+ * walk-through's decisions, which no other plan has: the second holds a walk-through whose batch
+ * has no record, so its orders are never filed ready.
  */
 export const isHeld = (state: State, ref: AttemptRef): boolean => {
   const recipe = attemptRecipeOf(state, ref);

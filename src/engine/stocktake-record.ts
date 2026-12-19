@@ -75,3 +75,6 @@ export const earlierRecorded = (state: State, batchId: string): EarlierRecorded 
 
 /** The id of the step that runs `lens`. */
 export const stepOfLens = (lens: string): string => lens.replace(/^diff\//, '');
+
+/** The id of the sceptic's step. */
+export const REFUTE_STEP = 'refute';

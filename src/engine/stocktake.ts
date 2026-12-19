@@ -14,6 +14,7 @@ import { plainWithin } from './plain-within.ts';
 import {
   type EarlierRecorded,
   FiledFinding,
+  REFUTE_STEP,
   recordedStocktake,
   STOCKTAKE_RECIPE,
   stepOfLens,
@@ -481,9 +482,6 @@ export interface StocktakePlan {
   lenses: readonly string[];
   findings: readonly ReportFinding[];
 }
-
-/** The id of the sceptic's step. */
-const REFUTE_STEP = 'refute';
 
 /** The out doc of `stepId` that succeeded last, as `schema` reads it, or why there is none. */
 const outDocOf = <T>(batch: Batch, stepId: string, schema: z.ZodType<T>, who: string): T => {

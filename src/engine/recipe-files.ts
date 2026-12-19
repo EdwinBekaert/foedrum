@@ -55,6 +55,7 @@ import {
   type Stall,
 } from './recipes.ts';
 import { resolveRecipe } from './resolve-recipe.ts';
+import { REFUTE_STEP, stepOfLens } from './stocktake-record.ts';
 
 /** A file of the Brewery, by its path from the Brewery's root with `/`: its text, or why not. */
 export type BreweryFile = { path: string } & ({ text: string } | { unreadable: string });
@@ -1796,6 +1797,31 @@ function stocktakeOf(name: string, steps: readonly LoadedStep[]): Pick<Recipe, '
 }
 
 /**
+ * Why the report of the stocktake recipe of `order`, loaded as `steps`, could not read it: it finds
+ * each Stocktaker's findings in the step named for its lens, and the sceptic's answers in `refute`.
+ */
+function unreportable(
+  order: readonly Step[],
+  steps: readonly LoadedStep[],
+  refutes: (step: Step) => boolean,
+): string[] {
+  const misnamed = steps.flatMap(({ line: { id, group }, brewer }) => {
+    const lens = String(brewer?.lens);
+    return group !== STOCKTAKING_GROUP || id === stepOfLens(lens)
+      ? []
+      : [
+          `step "${id}" is a Stocktaker of the lens "${lens}": the stocktake's report finds its findings by the lens's name, so give the step the id "${stepOfLens(lens)}"`,
+        ];
+  });
+  return order.some((step) => stepId(step) === REFUTE_STEP && refutes(step))
+    ? misnamed
+    : [
+        ...misnamed,
+        `it is a stocktake with no step "${REFUTE_STEP}" whose brewer answers with the out doc schema "${REFUTATION}", where the report reads the sceptic's answers`,
+      ];
+}
+
+/**
  * The brewer of the step `id`, a Watchman's given the hunters among `steps` that read its fields:
  * its out doc must say yes or no for each, and hold no other field. Any other brewer as it is.
  */
@@ -1893,7 +1919,11 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     // A survey whose guard keeps it to the test map commits no code a red proof would prove.
     const mapOnly = (step: Step): boolean =>
       surveys(step) && brewerOfStep(step, shelf)?.guards.includes('testMapOnly') === true;
+    const stocktake = stocktakeOf(value.name, steps);
     const refused = [
+      ...(stocktake.stocktakes === undefined
+        ? []
+        : unreportable(order, steps, answers(REFUTATION))),
       ...misfolded(order, commits, stocktakes, value.guest === true),
       ...ofNothing(order, commits),
       ...(testFirst ? unproven(value, (step) => commits(step) && !mapOnly(step)) : []),
@@ -1917,7 +1947,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       groups,
       value.concurrency,
     );
-    recipes.set(value.name, { ...line, ...stocktakeOf(value.name, steps) });
+    recipes.set(value.name, { ...line, ...stocktake });
     const { name, type, description, guidance } = value;
     offered.set(name, { name, type, description, guidance, path });
     if (value.guest === true) guests.add(name);
