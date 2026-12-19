@@ -211,17 +211,16 @@ interface BodyFrom {
 /** The base the latest merge on the line to `commit` brought in. */
 type Merged = (commit: string, signal?: AbortSignal) => Promise<string | undefined>;
 
-/** The files changed up to `revision`, since the base merged on its line or else since `start`. */
-const changedAt = async (
+/** The files changed up to `commit`, since the base merged on its line or else since `start`. */
+const changedUpTo = async (
   push: BranchPush,
-  revision: string,
+  commit: string,
   start: string,
   merged: Merged,
   signal?: AbortSignal,
 ) => {
-  const commit = await push.commit(revision, signal);
   const since = (await merged(commit, signal)) ?? start;
-  return { since, commit, files: await push.touchedFiles(since, commit, signal) };
+  return { since, files: await push.touchedFiles(since, commit, signal) };
 };
 
 /** What one of the action's effects does, as `due` worked it out. */
@@ -541,8 +540,13 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         const touched = async (commit: string, signal?: AbortSignal) => {
           if (change === undefined) return {};
           const { paths, unmeasured } = change;
-          const since = (await change.merged(commit, signal)) ?? change.start;
-          const changed = await push.touchedFiles(since, commit, signal);
+          const { since, files: changed } = await changedUpTo(
+            push,
+            commit,
+            change.start,
+            change.merged,
+            signal,
+          );
           const size = sizeOf(await push.changedLines(since, commit, signal));
           const look = await lookOf(changed, since, commit, (at, path) =>
             push.fileAt(at, path, signal),
@@ -688,7 +692,8 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         return {
           find: async () => undefined,
           apply: async (_key, signal): Promise<Changes> => {
-            const { since, commit, files } = await changedAt(push, revision, start, merged, signal);
+            const commit = await push.commit(revision, signal);
+            const { since, files } = await changedUpTo(push, commit, start, merged, signal);
             const needing = await textNeedingCode(files, since, commit, (at, path) =>
               push.fileAt(at, path, signal),
             );
@@ -809,7 +814,8 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       // Read as the body is written, from the tip it describes: a later round may add a file.
       const unmeasuredText = async (signal?: AbortSignal) => {
         if (start === undefined) return [];
-        const { files } = await changedAt(repository.push, revision, start, merged, signal);
+        const commit = await repository.push.commit(revision, signal);
+        const { files } = await changedUpTo(repository.push, commit, start, merged, signal);
         return files.filter((file) => isText(file) && !isMeasured(file));
       };
       const from = (key: BatchEffectKey): BodyFrom => ({
