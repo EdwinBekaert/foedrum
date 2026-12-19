@@ -3,6 +3,7 @@
 // does. Foedrum's defaults lie under the Brewery's files: a Brewery file replaces the default of
 // its name, a lens the default of its folder and name. brewery-files.ts reads the files.
 
+import { storedFieldsOf } from '../brewers/attempt-inputs.ts';
 import { BrewerFrontmatter } from '../schemas/brewer.ts';
 import { INFECTION_VERDICT } from '../schemas/infection-verdict.ts';
 import { LEARNING_LIST } from '../schemas/learning-list.ts';
@@ -13,7 +14,6 @@ import {
   LAB_TECH,
   MUTANTS,
   NIP,
-  OutDocFields,
   POLISHING,
   PULL_REQUEST,
   REFUTATION,
@@ -943,12 +943,7 @@ function lineRecipe(
   // Whether the latest out doc of the Watchman's step that `when` names says no for its field.
   const saidNo = (batch: Batch, when: string): boolean => {
     const { step, field } = partsOf(when);
-    const outputs = attemptsOf(batch, step).flatMap((attempt) =>
-      attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded'
-        ? [attempt.outcome.output]
-        : [],
-    );
-    return OutDocFields.safeParse(outputs.at(-1)).data?.fields?.[field] === false;
+    return storedFieldsOf(batch, step)?.[field] === false;
   };
   // A group's children share its findings route's rounds, whichever child sent the batch back.
   const line = steps.map(({ id }) => id);

@@ -164,6 +164,17 @@ describe('a gated hunter of a batch whose Watchman ran twice', () => {
       ['watch.web', undefined],
     );
   });
+
+  it('is not skipped while the Watchman has no out doc', () => {
+    const recipe = loadedWith(GATED).recipes.find(SECURITY);
+    assert.ok(recipe, `the recipe ${SECURITY} did not load`);
+    const batch = fold([
+      eventBuilders['batch.ordered']({ batchId: BATCH, order: { issue: 12 } }),
+      recipeChosenBy.label({ batchId: BATCH, recipe: SECURITY, reason: 'label' }),
+    ]).batches.get(BATCH);
+    assert.ok(batch !== undefined);
+    assert.equal(recipe.skip(batch, 'security'), undefined);
+  });
 });
 
 describe('the input hunters', () => {
