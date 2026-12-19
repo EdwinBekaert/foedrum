@@ -36,7 +36,9 @@ export interface BoardTerminal {
 /**
  * Moves the cursor from the end of the last of the `shown` lines on screen to the start of the
  * first. A terminal that got narrower has rewrapped them, so the way up counts the screen rows each
- * takes at the width now.
+ * takes at the width now. That is right for a terminal that keeps every rewrapped row on screen; one
+ * that keeps the cursor on its screen row (tmux) pushes the rows above the screen into its
+ * scrollback, out of reach of the cursor, and `liveLinesTerminal` clears them.
  */
 const backUp = (stream: TerminalStream, shown: readonly string[]): void => {
   const up = rowsUp(stream.columns, shown);
@@ -67,6 +69,9 @@ const frameOver = (
   const up = rowsUp(width, shown);
   return `${up > 0 ? `\x1b[${up}A` : ''}\r${lines.map((line) => `${line}\x1b[K`).join('\n')}\x1b[J`;
 };
+
+/** The escape that clears the scrollback: the rows a terminal pushed above its screen. */
+const CLEAR_SCROLLBACK = '\x1b[3J';
 
 /** How long a burst of lasting lines lasts: the lines are drawn again once, when it is over. */
 const BURST_MS = 50;
@@ -174,23 +179,55 @@ export const liveLinesTerminal = (
   if (!takesLive(stream, env)) return undefined;
   // The lines on screen now, so a lasting line from anywhere can go above them.
   let shown: readonly string[] = [];
+  // The width they were drawn at.
+  let drawnAt = stream.columns;
+  // Whether the window got narrower so that they take more rows than they did: where the cursor
+  // keeps its screen row, the rows that no longer fit above it are in the scrollback. The cursor
+  // cannot reach them, so the next frame or clear takes the scrollback with it (#1993).
+  let pushed = false;
   // While a burst of lasting lines is on, the lines to draw once it is over, if any (#1771).
   let burst: { lines: readonly string[] | undefined } | undefined;
+  // One listener on the stream, which looks at the lines before any handler draws them again.
+  const handlers = new Set<() => void>();
+  let listening = false;
+  const resized = (): void => {
+    if (rowsUp(stream.columns, shown) > rowsUp(drawnAt, shown)) pushed = true;
+    for (const handler of [...handlers]) handler();
+  };
+  const listen = (): void => {
+    if (listening) return;
+    stream.on('resize', resized);
+    listening = true;
+  };
   const erase = (): void => {
     if (shown.length === 0) return;
     backUp(stream, shown);
     stream.clearScreenDown();
+    if (pushed) stream.write(CLEAR_SCROLLBACK);
+    pushed = false;
     shown = [];
   };
   const draw = (lines: readonly string[]): void => {
-    stream.write(frameOver(stream.columns, shown, lines));
+    listen();
+    stream.write(`${pushed ? CLEAR_SCROLLBACK : ''}${frameOver(stream.columns, shown, lines)}`);
+    pushed = false;
+    drawnAt = stream.columns;
     shown = lines;
   };
   return {
     marks: marksOf(env, platform),
     columns: () => stream.columns,
     rows: () => stream.rows,
-    onResize: resizing(stream),
+    onResize: (handler) => {
+      handlers.add(handler);
+      listen();
+      return () => {
+        handlers.delete(handler);
+        if (handlers.size > 0) return;
+        stream.off('resize', resized);
+        listening = false;
+      };
+    },
     // Cleared to stop, the lines are not drawn again when the burst is over.
     clear: () => {
       if (burst !== undefined) burst.lines = undefined;
