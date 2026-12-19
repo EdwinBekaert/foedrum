@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { readOutDoc } from '../../src/schemas/out-doc.ts';
-import { PlanOutDoc, planOf, planOutDocOf } from '../../src/schemas/plan.ts';
+import { MAX_PLAN_LINE, PlanOutDoc, planOf, planOutDocOf } from '../../src/schemas/plan.ts';
 
 const outDoc = (frontmatter: unknown): string =>
   `---\n${JSON.stringify(frontmatter, null, 2)}\n---\n# Plan\n`;
@@ -274,6 +274,72 @@ describe('PlanOutDoc (ADR 0233)', () => {
       whyThis: 'one',
     };
     assert.equal(refused(done([atLimits], { alternatives })), undefined);
+  });
+});
+
+describe("a sub-order's doneWhen that does not fit its line (#2031)", () => {
+  /** What the reason says of the field at `path`: the message of each of its issues. */
+  const saidOf = (reason: string | undefined, path: string): string => {
+    const lines = (reason ?? '').split('\n');
+    return lines.filter((_, i) => lines[i + 1]?.trim() === `→ at ${path}`).join('\n');
+  };
+  // As the Brewmaster's own out doc is read, so this is what it is sent back with.
+  const sentBack = (more: Record<string, unknown>): string | undefined =>
+    refused(done([subOrder('api', more)]), planOutDocOf(['tdd']));
+
+  it('refuses a doneWhen of 301 characters, giving the limit and saying to split the sub-order', () => {
+    const said = saidOf(sentBack({ doneWhen: 'd'.repeat(301) }), 'subOrders[0].doneWhen');
+    assert.match(said, /\b300\b/);
+    // The whole phrase: advice not to split names the split and the sub-order too.
+    assert.match(said, /\bsub-order should be split\b/i);
+  });
+
+  it('says that the checks which do not fit are the ones that mean a split', () => {
+    const said = saidOf(sentBack({ doneWhen: 'd'.repeat(301) }), 'subOrders[0].doneWhen');
+    assert.match(said, /\bchecks that do not fit mean the sub-order should be split\b/i);
+  });
+
+  it('says that a doneWhen that does not fit is no reason to drop a check', () => {
+    const said = saidOf(sentBack({ doneWhen: 'd'.repeat(301) }), 'subOrders[0].doneWhen');
+    assert.match(said, /\bnot that one is dropped\b/i);
+  });
+
+  it('refuses a doneWhen of 301 characters with exactly the message that advises the split', () => {
+    assert.equal(
+      saidOf(sentBack({ doneWhen: 'd'.repeat(301) }), 'subOrders[0].doneWhen'),
+      `✖ Too long: a doneWhen is at most ${MAX_PLAN_LINE} characters. Checks that do not fit mean the sub-order should be split, not that one is dropped`,
+    );
+  });
+
+  it('takes a doneWhen of 300 characters: regression test', () => {
+    assert.equal(sentBack({ doneWhen: 'd'.repeat(300) }), undefined);
+  });
+
+  const otherLines: [string, Record<string, unknown>, string][] = [
+    ['why', { why: 'w'.repeat(301) }, 'subOrders[0].why'],
+    [
+      'mechanism',
+      { size: { lines: 1, mechanism: 'm'.repeat(301) } },
+      'subOrders[0].size.mechanism',
+    ],
+  ];
+  for (const [field, more, path] of otherLines) {
+    it(`refuses a ${field} of 301 characters with the length alone: regression test`, () => {
+      assert.equal(
+        saidOf(sentBack(more), path),
+        '✖ Too big: expected string to have <=300 characters',
+      );
+    });
+  }
+
+  it('refuses a short doneWhen of two lines for its lines alone: regression test', () => {
+    const said = saidOf(sentBack({ doneWhen: 'a\nb' }), 'subOrders[0].doneWhen');
+    assert.equal(said, '✖ Must be one line');
+  });
+
+  it('refuses a doneWhen broken by a carriage return alone: regression test', () => {
+    const said = saidOf(sentBack({ doneWhen: 'a\rb' }), 'subOrders[0].doneWhen');
+    assert.equal(said, '✖ Must be one line');
   });
 });
 

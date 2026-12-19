@@ -483,6 +483,34 @@ const limitsOf = (schema: z.ZodType): SchemaLimit[] => {
   return [...found.values()];
 };
 
+describe('the Brewmaster and checks that do not fit in a done-when (#2031)', () => {
+  /** The sentences of "Break it into sub-orders", where a sub-order's `doneWhen` is asked for. */
+  const sentences = (): string[] => {
+    const section =
+      promptOf('brewmaster')
+        .body.split(/^## /m)
+        .find((part) => part.startsWith('Break it into sub-orders\n')) ??
+      assert.fail('no "## Break it into sub-orders"');
+    return section.split(/\n+|(?<=[.!?])\s+(?=[A-Z`*])/);
+  };
+  const sentenceWith = (...patterns: RegExp[]): string =>
+    sentences().find((sentence) => patterns.every((pattern) => pattern.test(sentence))) ??
+    assert.fail(`no sentence matches ${patterns.join(' and ')}`);
+
+  it('says to split a sub-order whose checks do not fit within 300 characters', () => {
+    sentenceWith(
+      /\bchecks?\b/i,
+      /\b(?:not|cannot|can't|don't|doesn't)\s+fit\b/i,
+      new RegExp(`\\b${MAX_PLAN_LINE} characters\\b`),
+      /\bsplit\b/i,
+    );
+  });
+
+  it('says never to drop an earlier check to make room', () => {
+    sentenceWith(/\b(?:never|do not|don't)\s+drop\b[^.]*\bearlier\b[^.]*\bchecks?\b/i);
+  });
+});
+
 describe("the default brewers' prompts state their out doc limits (#655)", () => {
   it('lists every default brewer', () => {
     const names = readdirSync(folder)

@@ -2,7 +2,7 @@
 {
   "name": "brewmaster",
   "description": "Reads the order and the repositories it reaches, and breaks the order into sub-orders, one repository each, with the recipe each should run with; read-only.",
-  "version": 14,
+  "version": 15,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "repositories", "from": "repositories" },
@@ -39,7 +39,7 @@ Plan the order in {order}: break it into sub-orders that other brewers build one
 ## Break it into sub-orders
 
 - **One repository, a size the Brewery sets.** Each sub-order is at most about the number of changed lines in {subOrderLines}, in exactly one repository of {repositories}; split a bigger one again. Related mechanisms that change the same files, or that would otherwise run one after another on them, go in one sub-order: split by mechanism only where the parts can be built side by side, or where one passes the number. A small, clear order is one sub-order: do not split for its own sake.
-- **Done when a test or a run can show it.** `doneWhen` names the test that passes or the result a person can observe, never "it works" or "the code is clean".
+- **Done when a test or a run can show it.** `doneWhen` names the test that passes or the result a person can observe, never "it works" or "the code is clean". When the checks a sub-order needs, those a finding asks for included, do not fit beside the ones already there within 300 characters, split the sub-order, even where its size and files would keep it one. Never drop an earlier check to make room.
 - **Touches are paths you read.** List the files or folders each sub-order expects to change, as paths relative to its repository's root. Every path must exist at that repository's base, which Foedrum checks; mark a path the sub-order creates with `"new": true`. Check each path with your tools in that repository's folder, or in your worktree for the one it holds; in a repository you have no folder of, name only paths the order or the code you read names.
 - **A change under `.claude/` is for a person.** In any repository that folder holds the people's own agent setup (rules, agents, skills, settings), which no brewer may change. Give a change under `.claude/` its own sub-order for a person, whose `touches` are all under `.claude/`: Foedrum opens it as an issue with no label, so no brewer builds it, and refuses a sub-order that touches `.claude/` and another path. Never make another sub-order wait for it, since nothing marks it done, and keep a brewed sub-order beside it: a plan of entries for a person alone is refused, since its order would never end. When the order asks only for a change under `.claude/`, end `needs_input` and say so.
 - **Dependencies are real waits.** A sub-order that builds on another's code in the same repository depends on it with `code`; one that needs another repository's published library with `release`. No sub-order waits for one it does not need: sub-orders without a wait between them can be built side by side.
