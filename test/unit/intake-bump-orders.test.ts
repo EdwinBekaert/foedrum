@@ -154,6 +154,24 @@ describe('createIntake: the order of a Dependabot bump', () => {
     assert.equal(github.refs.size, 0);
   });
 
+  it('orders no more bumps in a pass than the capacity leaves, reads the facts of none it leaves, and orders the next when the capacity grows', async () => {
+    const lists = { [web]: [listed(7), listed(8)] };
+    const polling = intake(reads(lists, { 7: read(7), 8: read(8) }), { capacity: 1 });
+    await polling.poll();
+    assert.deepStrictEqual(ids(), ['web-7']);
+    assert.deepStrictEqual(asked, ['list acme/web', 'read 7', 'list acme/api']);
+    polling.setCapacity(2);
+    await polling.poll();
+    assert.deepStrictEqual(ids(), ['web-7', 'web-8']);
+  });
+
+  it('orders no bump while the capacity is nothing, and reads the facts of none', async () => {
+    const lists = { [web]: [listed(7)] };
+    await intake(reads(lists, { 7: read(7) }), { capacity: 0 }).poll();
+    assert.deepStrictEqual(ids(), []);
+    assert.equal(asked.includes('read 7'), false);
+  });
+
   it('orders nothing late when its deadline passed while it claimed', async () => {
     const claims = {
       ...github.host,
