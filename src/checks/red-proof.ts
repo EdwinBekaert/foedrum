@@ -485,15 +485,17 @@ export function testsAddedBy(
       countOf(added, TEST_OPENING) <= countOf(removed, TEST_OPENING),
   );
   const editedPaths = new Set(editing.map(({ newPath }) => newPath));
-  const editedText = editing.flatMap(({ added }) => added).join('\n');
+  const gainedText = editing.flatMap(({ added }) => added).join('\n');
+  const lostText = editing.flatMap(({ removed }) => removed).join('\n');
   const reported = new Map<string, number>();
   for (const name of unplacedNames(reports)) reported.set(name, (reported.get(name) ?? 0) + 1);
-  const undeclared = [...reported].flatMap(([name, count]) =>
-    count >
-    atStart.reduce((sum, text) => sum + declarations(text, name), declarations(editedText, name))
+  const undeclared = [...reported].flatMap(([name, count]) => {
+    // `atStart` holds the edited files already, so only what their edit adds beyond what it drops is new.
+    const gained = Math.max(0, declarations(gainedText, name) - declarations(lostText, name));
+    return count > atStart.reduce((sum, text) => sum + declarations(text, name), gained)
       ? [name]
-      : [],
-  );
+      : [];
+  });
   const removedIn = new Map(
     diff.flatMap(({ newPath, removed }) =>
       newPath === undefined ? [] : [[newPath, removed] as const],

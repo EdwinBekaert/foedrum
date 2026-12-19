@@ -16,5 +16,6 @@ A round that adds a net new `test(` or `it(` call keeps the proof of an added te
 
 ## Consequences
 - No Brewery has to change anything by hand: this is a rule in the red proof's verdict, with no new key or file.
-- A round a mutant step sent back keeps the kill proof of a net new test; a pure rename in it adds none, so it owes no kill.
+- A round a mutant step sent back keeps the kill proof of a net new test; a rename in it adds none, so it owes no kill.
+- The reading counts opening lines, so a file that drops one test and adds another in its place reads as a rename: a mutant round that does so owes no kill.
 - Code: `testsAddedBy` in `src/checks/red-proof.ts`.
