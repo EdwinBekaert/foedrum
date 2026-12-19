@@ -145,6 +145,9 @@ describe('readBreweryFiles', () => {
     const both = [
       { name: 'stocktaker', schema: 'stocktaking' },
       { name: 'stocktaker-refute', schema: 'refutation' },
+      // The walk-through explains each finding from the code and writes a plan, an out doc: it too
+      // changes nothing and treats what it reads, the findings included, as data.
+      { name: 'stocktaker-walkthrough', schema: 'stocktake-plan' },
     ];
 
     for (const { name, schema } of both) {
@@ -380,7 +383,7 @@ describe('breweryRecipes', () => {
   it("throws doctor's line when a file is not valid", () => {
     write('recipes', 'pale.jsonc', recipeText('pale', [brewerStep(undefined, 'roaster')]));
     assert.throws(() => breweryRecipes(brewery.path), {
-      message: `${INVALID_RECIPES}: recipes/pale.jsonc: it names no brewer "roaster" that the Brewery's brewers/ or Foedrum's defaults have (ADR 0098)`,
+      message: `${INVALID_RECIPES}: recipes/pale.jsonc: it names no brewer "roaster" that the Brewery's brewers/ or Foedrum's defaults have`,
     });
   });
 });

@@ -3,6 +3,7 @@
 // (docs/design/recipes/how-a-brewer-runs.md). Pure: the driver recreates the worktree.
 
 import type { CheckoutRef, HeardComments, Usage, WorktreeRef } from '../schemas/events.ts';
+import type { StepOutcome } from '../schemas/step-outcome.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import { UNRESUMED_REASON } from './brewer-runner.ts';
 import { type Attempt, attemptBefore, type Batch, type Step } from './fold.ts';
@@ -182,6 +183,32 @@ export function afterDriverStop(batch: Batch, ref: AttemptRef): boolean {
   );
 }
 
+// How `settleAttempt` words a missing or an invalid out doc, from the start of the reason only: a
+// failure that quotes those words later is another failure.
+const REFUSED_OUT_DOC = /^the out doc .+ (?:is missing$|is invalid: )/;
+
+/**
+ * Whether `outcome` is a session's end whose out doc was missing or invalid: the session ran and
+ * its work is in its worktree, though no claude report says so, as an interactive session has none.
+ */
+const refusedOutDoc = (outcome: StepOutcome): boolean =>
+  outcome.kind === 'failed' && REFUSED_OUT_DOC.test(outcome.reason);
+
+/**
+ * Whether `ref` of `batch` is the retry of an interactive attempt whose out doc was refused, judged
+ * by the attempt right before it: then `ref` resumes that session whatever the brewer's `retryMode`,
+ * so what the engineer settled in it is kept.
+ */
+export function afterRefusedOutDoc(batch: Batch | undefined, ref: AttemptRef): boolean {
+  const step = batch?.steps.get(ref.stepId);
+  const previous = step && attemptBefore(step, ref.attempt);
+  return (
+    step?.attempts.get(ref.attempt)?.retry === true &&
+    previous?.phase === 'finished' &&
+    refusedOutDoc(previous.outcome)
+  );
+}
+
 /**
  * Whether the finished `attempt` of `step` is the retry of an attempt lost because its driver
  * stopped, and claude could not resume its session: the stop came before claude set the session up,
@@ -237,11 +264,13 @@ export function followsResumedAnswer(batch: Batch, ref: AttemptRef): boolean {
 /**
  * Whether `attempt` has a session claude started: it finished through its runner's end, which
  * carries claude's report, or the supervisor stopped it at a limit, or its driver stopped and its
- * lease ran out with a session recorded.
+ * lease ran out with a session recorded, or its out doc was refused after the session ended.
  */
 const claudeStarted = (attempt: Exclude<Attempt, { phase: 'scheduled' }>): boolean =>
   attempt.phase === 'finished'
-    ? attempt.claude !== undefined || lostToStoppedDriver(attempt.outcome)
+    ? attempt.claude !== undefined ||
+      lostToStoppedDriver(attempt.outcome) ||
+      refusedOutDoc(attempt.outcome)
     : attempt.phase === 'started' && attempt.limitStopped === true;
 
 /** The attempt `ref` of `batch` is, or the first before it that is no retry. */

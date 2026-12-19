@@ -138,6 +138,38 @@ export const GitHubClaimedPullRequest = GitHubPullRequest.pick({
   base: z.object({ ref: z.string().min(1) }),
 });
 
+/**
+ * `GET /repos/{owner}/{repo}/pulls/{n}` as far as the Dependabot skip reads it: who opened it, the
+ * repositories its head and base branches live in (the head's is null once its fork is deleted),
+ * and how many commits and files it has. Its title and body are left out.
+ */
+export const GitHubBumpPullRequest = z.object({
+  user: Account,
+  head: z.object({ repo: z.object({ full_name: z.string() }).nullable() }),
+  base: z.object({ repo: z.object({ full_name: z.string() }) }),
+  commits: z.number().int().nonnegative(),
+  changed_files: z.number().int().nonnegative(),
+});
+
+/**
+ * One item of `GET /repos/{owner}/{repo}/pulls/{n}/commits`: its author and its committer, each
+ * null when GitHub links the commit to no account, and whether GitHub verified its signature.
+ */
+export const GitHubPullCommit = z.object({
+  author: Account.nullable(),
+  committer: Account.nullable(),
+  commit: z.object({ verification: z.object({ verified: z.boolean() }) }),
+});
+
+/** One item of `GET /repos/{owner}/{repo}/pulls/{n}/files`. */
+export const GitHubPullFile = z.object({ filename: z.string() });
+
+/** One item of the same list as a change: the lines it adds and deletes. */
+export const GitHubPullFileChange = GitHubPullFile.extend({
+  additions: z.int().min(0),
+  deletions: z.int().min(0),
+});
+
 /** `GET /repos/{owner}/{repo}/releases/latest`: its tag and when it was published. */
 export const GitHubLatestRelease = z.object({
   tag_name: z.string(),

@@ -34,3 +34,31 @@ describe('inCheckout read', () => {
     });
   });
 });
+
+// The sandbox's placeholders are character devices (#1957); the real check is lstat's.
+describe('inCheckout isCharacterDevice', () => {
+  let dir: TempDir;
+  before(() => {
+    dir = makeTempDir('real-device');
+    writeFileSync(join(dir.path, 'there.json'), '{}\n');
+    mkdirSync(join(dir.path, 'folder'));
+  });
+  after(() => dir.remove());
+
+  // /dev/null is a character device where the sandbox puts its placeholders: Linux and macOS.
+  it('says a character device is one', { skip: process.platform === 'win32' }, async () => {
+    const { isCharacterDevice } = await inCheckout(dir.path);
+    assert.equal(await isCharacterDevice?.('/dev/null'), true);
+  });
+
+  it('says a regular file and a folder are none', async () => {
+    const { isCharacterDevice } = await inCheckout(dir.path);
+    assert.equal(await isCharacterDevice?.(join(dir.path, 'there.json')), false);
+    assert.equal(await isCharacterDevice?.(join(dir.path, 'folder')), false);
+  });
+
+  it('says a path that is not there is none, as an untracked file gone since git listed it', async () => {
+    const { isCharacterDevice } = await inCheckout(dir.path);
+    assert.equal(await isCharacterDevice?.(join(dir.path, 'gone.json')), false);
+  });
+});

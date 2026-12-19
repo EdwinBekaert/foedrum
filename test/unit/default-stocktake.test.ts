@@ -2,9 +2,11 @@
 // stands. One parallel group of Stocktaker steps, one per `diff/` lens (correctness, security,
 // design conformance, test design, necessity, cross-platform) on the standard level at larger
 // effort, with no findings route; then the sceptic, which reads each Stocktaker's out doc; then the
-// report action. No branch, no pull request, nothing changed in the repository. These pin the
-// recipe's shape, what the sceptic is given, and that a chosen set of lenses leaves the rest out; no
-// test can show a model takes good stock.
+// report action; then the walk-through, an interactive step that takes the findings through with the
+// engineer into a plan (docs/design/recipes/defaults.md). No branch, no pull request, nothing
+// changed in the repository.
+// These pin the recipe's shape, what the sceptic is given, and that a chosen set of lenses leaves
+// the rest out; no test can show a model takes good stock.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -50,10 +52,10 @@ const emptyBatch = (): Batch => ({
 });
 
 describe('the default stocktake recipe (#1888)', () => {
-  it('is a recipe of type brew: one group of the six lens steps, then the sceptic, then the report', () => {
+  it('is a recipe of type brew: one group of the six lens steps, then the sceptic, then the report, then the walk-through', () => {
     const recipe = stocktake();
     assert.equal(recipe.type, 'brew');
-    assert.deepEqual(recipe.steps, [...LENS_STEPS, 'refute', 'report']);
+    assert.deepEqual(recipe.steps, [...LENS_STEPS, 'refute', 'report', 'walk-through']);
     assert.equal(recipe.group('security'), recipe.group('correctness'));
     assert.notEqual(recipe.group('correctness'), undefined);
     assert.deepEqual(recipe.children(recipe.group('correctness') ?? ''), LENS_STEPS);
@@ -111,10 +113,41 @@ describe('the default stocktake recipe (#1888)', () => {
     assert.ok(recipe.steps.every((id) => !recipe.mergesBase(id)));
   });
 
-  it('goes on from the sceptic to the report, and puts the batch on tap after it with no pull request', () => {
+  it('goes on from the sceptic to the report and from the report to the walk-through, which ends it with no pull request', () => {
     const recipe = stocktake();
     assert.deepEqual(recipe.after(emptyBatch(), 'refute'), { kind: 'step', stepId: 'report' });
-    assert.deepEqual(recipe.after(emptyBatch(), 'report'), { kind: 'done', pullRequests: [] });
+    assert.deepEqual(recipe.after(emptyBatch(), 'report'), {
+      kind: 'step',
+      stepId: 'walk-through',
+    });
+    assert.deepEqual(recipe.after(emptyBatch(), 'walk-through'), {
+      kind: 'done',
+      pullRequests: [],
+    });
+  });
+
+  it('walks the findings through with the engineer in an interactive step of its own after the report, outside the group and with no lens (ADR 1881b)', () => {
+    const recipe = stocktake();
+    const { brewers } = loaded();
+    const step = brewers.find('stocktake', 'walk-through') ?? assert.fail('no walk-through brewer');
+    assert.equal(recipe.interactive('walk-through'), true);
+    assert.equal(recipe.group('walk-through'), undefined);
+    assert.equal(step.lens, undefined);
+    assert.equal(step.brewer.name, 'stocktaker-walkthrough');
+    assert.match(step.interactive?.prompt ?? '', /\S/);
+    assert.equal(step.brewer.output.schema, 'stocktake-plan');
+    // It reads the code to explain a finding and changes none: the plan is its out doc.
+    assert.equal(step.brewer.access, 'read');
+    assert.equal(recipe.check('walk-through'), false);
+    assert.equal(recipe.mergesBase('walk-through'), false);
+  });
+
+  it('lets the walk-through plan its orders with the recipes a sub-order may run with, those of type brew, as the Brewmaster is given (ADR 1881b)', () => {
+    const step = loaded().brewers.find('stocktake', 'walk-through');
+    assert.deepEqual(
+      step?.choices?.map(({ name }) => name),
+      ['deep-brew', 'dry-hop', 'infection-check', 'nip', 'pint', 'split-batch'],
+    );
   });
 
   it('is never offered to the Innkeeper as a recipe to brew an order, a person labels it', () => {

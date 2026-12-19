@@ -3,6 +3,8 @@
 // the Brewery's own login opened, and opened through the REST API; a later round reads and updates
 // the body only.
 
+import type { GuestBriefHost } from '../engine/guest-brief.ts';
+import type { BumpReads } from '../engine/guest-tasting.ts';
 import { same } from '../engine/issue-claims.ts';
 import type { FoundPullRequest, PullRequestHost } from '../engine/pull-request-actions.ts';
 import type { PullRequestReads } from '../engine/pull-request-claims.ts';
@@ -10,8 +12,12 @@ import type { PullRequestDrafts } from '../engine/ready-for-review.ts';
 import { pullRequestOf } from '../schemas/events.ts';
 import {
   ConvertedToDraft,
+  GitHubBumpPullRequest,
   GitHubClaimedPullRequest,
   GitHubOpenedPullRequest,
+  GitHubPullCommit,
+  GitHubPullFile,
+  GitHubPullFileChange,
   GitHubPullRequest,
   GitHubValidationErrors,
   MarkedReady,
@@ -135,6 +141,68 @@ export const githubPullRequestReads = (reads: GitHubReads): PullRequestReads => 
     };
   },
 });
+
+/**
+ * The most commits or files of a pull request the Dependabot skip reads: a bump has few, and past
+ * either no list is read and nothing proves it a bump. GitHub's list of a pull request's commits
+ * stops at 250, so a higher cap would let commits it never gives go unread.
+ */
+export const MAX_BUMP_ITEMS = 250;
+
+/**
+ * What the Dependabot skip reads of a pull request: its author, the repositories of its head and
+ * base, and its commits and files, which a pull request over `MAX_BUMP_ITEMS` of either gives none
+ * of. Never its title or body.
+ */
+export const githubBumpReads =
+  (reads: GitHubReads): BumpReads =>
+  async (repo, number, signal) => {
+    const what = `the pull request ${repo}#${number}`;
+    const path = `/repos/${repoPath(repo)}/pulls/${number}`;
+    const answer = await reads.get(path, signal);
+    if (answer.status !== 200) throw refused(answer.status, answer.body, what);
+    const pull = checked(GitHubBumpPullRequest, answer.body, what);
+    const facts = {
+      author: pull.user.login,
+      headRepo: pull.head.repo?.full_name ?? '',
+      baseRepo: pull.base.repo.full_name,
+    };
+    if (pull.commits > MAX_BUMP_ITEMS || pull.changed_files > MAX_BUMP_ITEMS) {
+      return { ...facts, commits: [], files: [] };
+    }
+    const query = new URLSearchParams({ per_page: String(pageSize) });
+    const commits = await reads.pages(`${path}/commits?${query}`, `the commits of ${what}`, signal);
+    const files = await reads.pages(`${path}/files?${query}`, `the files of ${what}`, signal);
+    return {
+      ...facts,
+      commits: commits.map((item) => {
+        const commit = checked(GitHubPullCommit, item, `a commit of ${what}`);
+        return {
+          author: commit.author?.login ?? '',
+          committer: commit.committer?.login ?? '',
+          verified: commit.commit.verification.verified,
+        };
+      }),
+      files: files.map((item) => checked(GitHubPullFile, item, `a file of ${what}`).filename),
+    };
+  };
+
+/**
+ * The files `GET /repos/{owner}/{repo}/pulls/{n}/files` lists of a pull request, each with the lines
+ * it adds and deletes: GitHub lists at most 3,000, which `reads.pages` reads page after page.
+ */
+export const githubPullRequestFiles =
+  (reads: GitHubReads): GuestBriefHost['changedFiles'] =>
+  async (repo, number, signal) => {
+    const what = `the files of the pull request ${repo}#${number}`;
+    const query = new URLSearchParams({ per_page: String(pageSize) });
+    const path = `/repos/${repoPath(repo)}/pulls/${number}/files?${query}`;
+    const files = await reads.pages(path, what, signal);
+    return files.map((item) => {
+      const { filename, additions, deletions } = checked(GitHubPullFileChange, item, what);
+      return { path: filename, lines: additions + deletions };
+    });
+  };
 
 export interface GitHubPullRequestDraftsOptions {
   client: GitHubClient;

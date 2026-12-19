@@ -227,6 +227,9 @@ const isDone = (plan: Plan, { blockedBy, kind }: Dependency): boolean => {
         releasedBefore(plan, blockedBy) ||
         releasedInPass(plan, plan.subOrders.get(blockedBy)?.repo as string)
       );
+    case 'branch':
+      // Only a person's entry waits for a branch, and it is never in the ready set.
+      return true;
     default:
       return kind satisfies never;
   }

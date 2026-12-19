@@ -56,14 +56,15 @@ const HEADERS = [
 ];
 /** When the headers read shows other commits than the messages read, something bent its output. */
 const UNREAD_HEADERS = 'headers git did not show as stored';
-// How a patch prints, whatever the clone's configuration says.
+// How a patch prints, whatever the clone's configuration says. A renamed file prints against its
+// old path, so only the lines the rename changed are added ones.
 const DIFF = [
   '--unified=0',
   '--inter-hunk-context=0',
   '--no-ext-diff',
   '--no-textconv',
   '--no-color',
-  '--no-renames',
+  '--find-renames',
   '--no-relative',
   '--ignore-submodules=none',
   '--submodule=short',

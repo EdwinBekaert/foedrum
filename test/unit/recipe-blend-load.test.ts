@@ -75,7 +75,7 @@ describe('loadRecipes: a step that runs only when sent, in a parallel group (#14
   it('refuses a child of a group that runs only when sent: the group schedules every child', () => {
     const sent = { ...tasting, parallel: [{ ...security, onlyWhenSent: true }] };
     assert.deepEqual(problemsOf([implement, sent, opens]), [
-      'recipes/pint.jsonc: step "security" in the parallel group "tasting" has "onlyWhenSent", which the engine does not follow in a parallel group (ADR 1402)',
+      'recipes/pint.jsonc: step "security" in the parallel group "tasting" has "onlyWhenSent", which the engine does not follow in a parallel group',
     ]);
   });
 
@@ -86,7 +86,7 @@ describe('loadRecipes: a step that runs only when sent, in a parallel group (#14
 
 describe('loadRecipes: a conflict route on a check that merges no base (#1402, ADR 1402)', () => {
   const unmerged = (name: string) =>
-    `recipes/pint.jsonc: step "${name}" has "onConflict", which only the last passing check before the openPullRequest action follows, since the base merges there (ADR 1402)`;
+    `recipes/pint.jsonc: step "${name}" has "onConflict", which only the last passing check before the openPullRequest action follows, since the base merges there`;
 
   it('refuses it on a passing check that is not the last before the pull request', () => {
     const lint = checkStep('lint', 'lint', { onConflict: toBlend });
@@ -130,7 +130,7 @@ describe('loadRecipes: a conflict route on a check that merges no base (#1402, A
 describe('loadRecipes: a conflict route back to a parallel group (#1402, ADR 1402)', () => {
   const steps = (...after: unknown[]) => [implement, blend, tasting, ...after];
   const route = (name: string) =>
-    `recipes/pint.jsonc: step "${name}" routes back to the parallel group "tasting": route to one of the steps before it (ADR 0168)`;
+    `recipes/pint.jsonc: step "${name}" routes back to the parallel group "tasting": route to one of the steps before it`;
 
   it("refuses a check's conflict route back to a group", () => {
     const recheck = checkStep('recheck', 'test', {

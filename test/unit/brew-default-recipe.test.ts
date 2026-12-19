@@ -413,8 +413,11 @@ describe('runServe on a claimed order whose Brewery issue has no recipe label (A
       f.lines.join('\n'),
     );
     assert.deepStrictEqual(batch()?.recipe, byDefault('mash-in'));
+    // The routing line names the batch, then its recipe, then what happened to it (#1970).
     assert.ok(
-      f.lines.includes('foedrum serve: routed batch web-7 to the recipe mash-in'),
+      f.lines.some((line) =>
+        /^foedrum serve: (?:#\d+ \(web#7\)|web#7) +mash-in +routed\b/.test(line),
+      ),
       f.lines.join('\n'),
     );
     const labels = github.issue('acme/brewery', 40)?.labels ?? [];

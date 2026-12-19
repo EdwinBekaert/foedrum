@@ -40,6 +40,8 @@ import { evaluationHost } from '../engine/evaluation-host.ts';
 import type { EventStore, LoopPart } from '../engine/event-store.ts';
 import { attemptRecipeOf, batchOf, type State, type Taught } from '../engine/fold.ts';
 import { gaugerInRecipe } from '../engine/guard-refusal.ts';
+import { guestBriefEffects } from '../engine/guest-brief.ts';
+import { createBumpCheck } from '../engine/guest-tasting.ts';
 import { type Claimant, type ClaimHost, same } from '../engine/issue-claims.ts';
 import { keepOutDocs, markOutDocs } from '../engine/kept-out-docs.ts';
 import { laneLabelEffects } from '../engine/lane-labels.ts';
@@ -87,7 +89,9 @@ import { githubOrderEdit } from '../github/order-edit.ts';
 import { githubOrderParts } from '../github/order-parts.ts';
 import { githubOrderComments, githubOrderText, githubOrderTitle } from '../github/order-text.ts';
 import {
+  githubBumpReads,
   githubPullRequestDrafts,
+  githubPullRequestFiles,
   githubPullRequestReads,
   githubPullRequests,
 } from '../github/pull-requests.ts';
@@ -445,6 +449,17 @@ export const wireDriver = async (
     login,
     proofUrl,
   });
+  // A claimed pull request's guest brief, posted on it once a person answers post.
+  const guestBriefs = guestBriefEffects({
+    host: {
+      find: comments.find,
+      create: comments.create,
+      title: marks.title,
+      changedFiles: githubPullRequestFiles(reads),
+    },
+    recipes: setup.recipes,
+    proofUrl,
+  });
   // What a review round did with each remark, replied on the pull request.
   const replies = reviewReplyEffects({
     host: { find: comments.find, create: comments.create },
@@ -496,6 +511,7 @@ export const wireDriver = async (
     recipeLabels,
     conflicts,
     briefs,
+    guestBriefs,
     replies,
     reruns,
     drafts,
@@ -707,6 +723,8 @@ export const wireDriver = async (
     clone,
     env: setup.brewerEnv,
     clock,
+    // A claimed pull request's head runs only where the checks are sandboxed.
+    sandbox: setup.sandbox,
     ...(shell.textMeasure === undefined ? {} : { textMeasure: shell.textMeasure }),
   });
   // A brewer's test run finds the Brewery's slots from its folder, beside the store, and holds one
@@ -878,8 +896,8 @@ export const wireDriver = async (
     // recipe its attempt was scheduled under.
     reads: attempts.reads,
     // A retry continues the session of a brewer that resumes, but an interactive step's: its
-    // session opens anew, with the whole prompt. An answer continues it for every brewer, with no
-    // say of this.
+    // session opens anew, with the whole prompt, unless its out doc was refused. An answer
+    // continues it for every brewer except an interactive step's, with no say of this.
     resumes: resumes ?? attempts.resumes,
     alsoCleans: [attemptSettingsCleaner(setup.workRoot)],
     effects,
@@ -912,6 +930,8 @@ export const wireDriver = async (
     // Before any attempt of a pull request a person claimed, whether it is still at the head they
     // approved.
     headCheck: createPullRequestHeadCheck({ reads: githubPullRequestReads(reads) }),
+    // And whether it is a Dependabot bump whose Tasters need not run.
+    bumpCheck: createBumpCheck(githubBumpReads(reads)),
     // Then the secret scan of the text its brewers read, a commit of the repository's clone being no key.
     orderSecrets: createOrderSecretGate({
       parts: githubOrderParts(reads, client, { login, ...approvers }),

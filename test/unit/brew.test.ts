@@ -1392,13 +1392,16 @@ describe('runBrew', () => {
       wait: async () => {
         waits++;
         if (waits === 1) {
-          log().issue({ kind: 'cancel', batchId: '12-1', by: 'bob', via: 'terminal' }, t0);
+          log().issue(
+            { kind: 'cancel', batchId: '12-1', by: 'bob as foedrum-consultant', via: 'terminal' },
+            t0,
+          );
         }
         if (waits > 20) assert.fail(`brew did not stop:\n${f.lines.join('\n')}`);
       },
     });
     assert.equal(await runBrew(f.setup, cancelled, request), 6);
-    assert.equal(f.lines.at(-1), 'foedrum brew: #12 was cancelled by bob via terminal');
+    assert.equal(f.lines.at(-1), 'foedrum brew: #12 was cancelled by foedrum-consultant');
   });
 
   it('refuses the batch, naming its new driver, when another driver takes it while it brews: exit 5', async () => {

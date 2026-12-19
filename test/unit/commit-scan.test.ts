@@ -373,6 +373,75 @@ describe('scanPatches', () => {
     ]);
   });
 
+  /** The patch of a commit that renames `from` to `to` and changes the third line of the file. */
+  const renamed = (from: string, to: string, added: string): string =>
+    [
+      `diff --git a/${from} b/${to}`,
+      'similarity index 89%',
+      `rename from ${from}`,
+      `rename to ${to}`,
+      'index 1111111..2222222 100644',
+      `--- a/${from}`,
+      `+++ b/${to}`,
+      '@@ -3 +3 @@',
+      '-const x = 1;',
+      `+${added}`,
+    ].join('\n');
+
+  it("a renamed file's new line that looks like a secret is still a finding", () => {
+    const log = patch(C1, renamed('src/old.ts', 'src/renamed-app.ts', `const key = '${token}';`));
+    assert.deepEqual(scanPatches(log, none), [
+      { commit: C1, place: 'src/renamed-app.ts', line: 3, kind: 'GitHub token' },
+    ]);
+  });
+
+  it('names a renamed file by its new path when both names have the same length', () => {
+    const log = patch(C1, renamed('old.ts', 'new.ts', `const key = '${token}';`));
+    assert.deepEqual(scanPatches(log, none), [
+      { commit: C1, place: 'new.ts', line: 3, kind: 'GitHub token' },
+    ]);
+  });
+
+  it('names a renamed file whose names hold spaces by its new path, which git does not quote', () => {
+    const log = patch(C1, renamed('my old notes.txt', 'my new notes.txt', `key ${token}`));
+    assert.deepEqual(scanPatches(log, none), [
+      { commit: C1, place: 'my new notes.txt', line: 3, kind: 'GitHub token' },
+    ]);
+  });
+
+  it('refuses a renamed binary file whose content changed, by its new path', () => {
+    const log = patch(
+      C1,
+      [
+        'diff --git a/img/old.png b/img/renamed-logo.png',
+        'similarity index 80%',
+        'rename from img/old.png',
+        'rename to img/renamed-logo.png',
+        'index 88768ef..99879ff 100644',
+        'Binary files a/img/old.png and b/img/renamed-logo.png differ',
+      ].join('\n'),
+    );
+    assert.deepEqual(scanPatches(log, none), [
+      { commit: C1, place: 'img/renamed-logo.png', kind: 'binary file' },
+    ]);
+  });
+
+  it('reads a rename that changes no line as nothing, and the file after it as before (regression test)', () => {
+    const log = patch(
+      C1,
+      [
+        'diff --git a/src/old.ts b/src/renamed-app.ts',
+        'similarity index 100%',
+        'rename from src/old.ts',
+        'rename to src/renamed-app.ts',
+      ].join('\n'),
+      newFile('b.txt', token),
+    );
+    assert.deepEqual(scanPatches(log, none), [
+      { commit: C1, place: 'b.txt', line: 1, kind: 'GitHub token' },
+    ]);
+  });
+
   it("leaves out a package lock's integrity hashes, which look random", () => {
     const sri = `sha512-${'Ab1+'.repeat(21)}Q==`;
     const log = patch(C1, newFile('package-lock.json', `      "integrity": "${sri}",`));

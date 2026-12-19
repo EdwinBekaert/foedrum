@@ -28,6 +28,7 @@ import {
   type Rank,
   type State,
 } from '../engine/fold.ts';
+import { GUEST_BRIEF_QUESTION } from '../engine/guest-brief.ts';
 import { type Handover, handoverLines, handoversOf } from '../engine/handover.ts';
 import {
   intakeQueue,
@@ -121,6 +122,7 @@ import {
 import { behindOrNothing, notRunningLine, scheduleLinesOrNothing } from './serve-seen.ts';
 import { lastSlowLoopLine } from './serve-slow-loop.ts';
 import {
+  byName,
   describeLane,
   formatOrderStatus,
   formatStatus,
@@ -763,9 +765,9 @@ const notQueued = (
 /** How `rank` shows an order's rank, or that it has none. */
 const rankText = (rank: Rank | undefined): string => {
   if (rank === undefined) return 'by its arrival';
-  const { place, by, via, why } = rank;
+  const { place, by, why } = rank;
   const what = place.kind === 'first' ? 'marked to finish first' : `ranked ${place.position}`;
-  return `${what} by ${by} via ${via}${why === undefined ? '' : `: ${why}`}`;
+  return `${what}${byName(by)}${why === undefined ? '' : `: ${why}`}`;
 };
 
 /**
@@ -789,6 +791,7 @@ const questionsOf = (state: State, batchId: string): readonly string[] => {
   if (lane.reason.kind === 'order_changed') return [ORDER_CHANGED_QUESTION];
   if (lane.reason.kind === 'proof_changed') return [PROOF_CHANGED_QUESTION];
   if (lane.reason.kind === 'push_refused') return [PUSH_REFUSED_QUESTION];
+  if (lane.reason.kind === 'guest_brief') return [GUEST_BRIEF_QUESTION];
   if (lane.reason.kind === 'sanitize') {
     return [lane.reason.cleaning === undefined ? ORDER_SECRET_QUESTION : ORDER_CLEANED_QUESTION];
   }

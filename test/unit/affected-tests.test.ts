@@ -266,6 +266,78 @@ describe('affectedByChange from a passing green with a merge of main after it', 
   });
 });
 
+// Inside Claude Code's sandbox, a protected name the checkout lacks (`.mcp.json`, `.bashrc`,
+// `.claude/hooks`) is covered by a character device like /dev/null, which git lists as untracked: it
+// is the sandbox's placeholder, no change of the batch (#1957).
+describe('affectedByChange with the sandbox placeholders of a checkout', () => {
+  const placed: Record<string, string> = {
+    ...files,
+    'test/unit/mcp.test.ts': "readFileSync('.mcp.json');\n",
+    'test/unit/shell.test.ts': "readFileSync('.bashrc');\n",
+  };
+  const readPlaced = async (path: string): Promise<string | undefined> =>
+    Object.entries(placed).find(([name]) => join(cwd, name) === path)?.[1];
+  const placeholders = ['.bashrc', '.claude/hooks', '.mcp.json'].map((name) => join(cwd, name));
+  const aDevice = async (path: string): Promise<boolean> => placeholders.includes(path);
+
+  // git's answers for a change with no tracked file in it, `untracked` listed as untracked.
+  const gitWith = (tracked: string[], untracked: string[]) =>
+    fakeGit({
+      [DIFF]: ok(z(...tracked)),
+      [UNTRACKED]: ok(z(...untracked)),
+      [TYPESCRIPT]: ok(z(...Object.keys(placed))),
+    }).git;
+
+  it('reaches no test file when the only untracked paths are character devices', async () => {
+    const git = gitWith([], ['.mcp.json']);
+    assert.deepEqual(
+      await affectedByChange({ cwd, git, read: readPlaced, base, isCharacterDevice: aDevice }),
+      { kind: 'some', files: [] },
+    );
+  });
+
+  it('leaves every untracked character device out of the change, and keeps an untracked file beside them', async () => {
+    const git = gitWith([], ['.bashrc', '.claude/hooks', '.mcp.json', 'src/cli/new.ts']);
+    assert.deepEqual(
+      await affectedByChange({ cwd, git, read: readPlaced, base, isCharacterDevice: aDevice }),
+      { kind: 'some', files: ['test/unit/new.test.ts'] },
+    );
+  });
+
+  it('asks about each untracked path by its absolute path, and about no tracked one', async () => {
+    const asked: string[] = [];
+    const git = gitWith(['src/cli/format.ts'], ['.mcp.json', 'src/cli/new.ts']);
+    await affectedByChange({
+      cwd,
+      git,
+      read: readPlaced,
+      base,
+      isCharacterDevice: async (path) => {
+        asked.push(path);
+        return aDevice(path);
+      },
+    });
+    assert.deepEqual(asked.sort(), [join(cwd, '.mcp.json'), join(cwd, 'src/cli/new.ts')].sort());
+  });
+
+  it('keeps an untracked path that is not a character device in the change: regression test', async () => {
+    const git = gitWith([], ['.mcp.json']);
+    const aFile = async () => false;
+    assert.deepEqual(
+      await affectedByChange({ cwd, git, read: readPlaced, base, isCharacterDevice: aFile }),
+      { kind: 'some', files: ['test/unit/mcp.test.ts'] },
+    );
+  });
+
+  it('keeps a tracked change in the change, whatever the device check says of its path: regression test', async () => {
+    const git = gitWith(['.mcp.json'], []);
+    assert.deepEqual(
+      await affectedByChange({ cwd, git, read: readPlaced, base, isCharacterDevice: aDevice }),
+      { kind: 'some', files: ['test/unit/mcp.test.ts'] },
+    );
+  });
+});
+
 // node scripts/affected-tests.ts --untested: the src files no unit, property or chaos test
 // imports, from the whole tree and not from a change.
 describe('untestedByTree', () => {

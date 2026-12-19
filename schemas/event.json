@@ -1397,7 +1397,7 @@
               "const": true
             },
             "costUsd": {
-              "description": "Recorded before ADR 0181, and never read",
+              "description": "Claude's list price, which older events hold, and which nothing reads",
               "type": "number",
               "minimum": 0
             },
@@ -1432,7 +1432,7 @@
                     "maximum": 9007199254740991
                   },
                   "costUsd": {
-                    "description": "Recorded before ADR 0181, and never read",
+                    "description": "Claude's list price, which older events hold, and which nothing reads",
                     "type": "number",
                     "minimum": 0
                   }
@@ -3656,6 +3656,24 @@
               "properties": {
                 "kind": {
                   "type": "string",
+                  "const": "guest_brief"
+                },
+                "stepId": {
+                  "type": "string",
+                  "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+                }
+              },
+              "required": [
+                "kind",
+                "stepId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
                   "const": "stopped"
                 },
                 "stepId": {
@@ -4011,7 +4029,8 @@
                 "type": "string",
                 "enum": [
                   "code",
-                  "release"
+                  "release",
+                  "branch"
                 ]
               }
             },

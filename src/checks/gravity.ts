@@ -140,6 +140,9 @@ const SUPPORT_NAME = /^(?:helpers?|conftest|__init__)(?:\.[^.]+)?$/i;
 /** A folder of helpers, fixtures or mocks, which holds no test. */
 const SUPPORT_FOLDER = /(?:^|\/)(?:helpers|fixtures|__fixtures__|__mocks__)\//i;
 
+/** Whether `path` lies in a folder of helpers, fixtures or mocks. */
+export const inSupportFolder = (path: string): boolean => SUPPORT_FOLDER.test(path);
+
 /** The extension of a file of code a test runner loads: any other file of a test area is data. */
 const CODE_NAME =
   /\.(?:[cm]?[jt]sx?|py|rb|go|java|kt|kts|scala|groovy|cs|fs|vb|php|rs|swift|c|cc|cpp|h|hpp|ex|exs|clj|dart|lua|pl|r|sh|ps1)$/i;
@@ -155,7 +158,7 @@ export const isTestSupportFile = (path: string, own?: readonly string[]): boolea
     !CODE_NAME.test(name) ||
     (own !== undefined && !own.some((extension) => lower.endsWith(`.${extension}`))) ||
     SUPPORT_NAME.test(name) ||
-    SUPPORT_FOLDER.test(path)
+    inSupportFolder(path)
   );
 };
 

@@ -4,6 +4,7 @@
 
 import { calledAs, orderName } from '../engine/claim-orders.ts';
 import type { Batch, State } from '../engine/fold.ts';
+import { GUEST_BRIEF_QUESTION } from '../engine/guest-brief.ts';
 import {
   issueUrl,
   ORDER_CHANGED_QUESTION,
@@ -180,6 +181,8 @@ export const formatStuck = (state: State): string => {
                 `  1. ${PUSH_REFUSED_QUESTION} (allow "<why>", stop)`,
               ]
             : []),
+          // The one question of a brief that waits to be posted.
+          ...(reason.kind === 'guest_brief' ? [`  1. ${GUEST_BRIEF_QUESTION} (post, stop)`] : []),
           ...read(
             () => openLines(state, batch, reason, lane.options),
             () => [],

@@ -9,12 +9,17 @@ import { z } from './zod.ts';
 
 const Count = z.int().positive();
 
-/** A camelCase name: a `{variable}` in the prompt, or a named out-doc schema. */
+/** A camelCase name: a `{variable}` in the prompt, or a declared field. */
 const Identifier = z.string().regex(/^[a-z][A-Za-z0-9]*$/, 'Must be a camelCase name');
+
+/** An out-doc schema's name: a camelCase name, or `stocktake-plan`, the one built-in name with a dash. */
+const SchemaName = z
+  .string()
+  .regex(/^(?:[a-z][A-Za-z0-9]*|stocktake-plan)$/, 'Must be a camelCase name or stocktake-plan');
 
 // What each source holds, and when it is left out, is on the brewers page.
 const source =
-  /^(?:order|repositories|recipes|sub-order-lines|earlier-sections|plan|plan-entry|release|checks|test-line|test-changed|older-tests|learnings|orders|open-pull-requests|earlier-findings|changed-files|step:(.+)|file:(.+)|lens:(.+))$/;
+  /^(?:order|repositories|recipes|sub-order-lines|earlier-sections|plan|plan-entry|release|checks|test-line|test-changed|older-tests|learnings|orders|open-pull-requests|earlier-findings|changed-files|stocktake-findings|step:(.+)|file:(.+)|lens:(.+))$/;
 
 const Input = z.strictObject({
   name: Identifier,
@@ -22,7 +27,7 @@ const Input = z.strictObject({
     .string()
     .regex(
       source,
-      'Must be "order", "repositories", "recipes", "sub-order-lines", "earlier-sections", "earlier-findings", "changed-files", "plan", "plan-entry", "release", "checks", "test-line", "test-changed", "older-tests", "learnings", "orders", "open-pull-requests", "step:<step id>", "file:<path in the repository>" or "lens:<folder>/<lens name>"',
+      'Must be "order", "repositories", "recipes", "sub-order-lines", "earlier-sections", "earlier-findings", "changed-files", "stocktake-findings", "plan", "plan-entry", "release", "checks", "test-line", "test-changed", "older-tests", "learnings", "orders", "open-pull-requests", "step:<step id>", "file:<path in the repository>" or "lens:<folder>/<lens name>"',
     )
     .refine((from) => {
       const [, step, file, lens] = source.exec(from) ?? [];
@@ -32,7 +37,7 @@ const Input = z.strictObject({
       if (lens !== undefined)
         return lens.split(',').every((each) => LensName.safeParse(each).success);
       return file === undefined || RelativePath.safeParse(file).success;
-    }, 'Must name a path-safe step id, lenses as diff/<name> or plan/<name> (ADR 0143), joined by commas, or a relative path'),
+    }, 'Must name a path-safe step id, lenses as diff/<name> or plan/<name>, joined by commas, or a relative path'),
   // Untrusted input goes between per-prompt nonce tags, as data. Every source is
   // untrusted for now: out docs of earlier steps read the order, so they carry its text.
   trusted: z
@@ -57,10 +62,7 @@ const EnvName = z
   .string()
   .regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'Must be letters, digits and "_", not starting with a digit')
   .refine((name) => !reservedEnv.test(name), 'Reserved: the brewer runner sets this variable')
-  .refine(
-    (name) => !gitHubToken.test(name),
-    'Reserved: a GitHub token, which a push could carry (ADR 0109)',
-  );
+  .refine((name) => !gitHubToken.test(name), 'Reserved: a GitHub token, which a push could carry');
 
 const Guard = z.enum([
   'requiresOutDoc',
@@ -136,7 +138,7 @@ const shared = {
   toolbox: NonEmpty.optional(),
   output: z.strictObject({
     doc: PathSafeId,
-    schema: Identifier,
+    schema: SchemaName,
     fields: FieldDeclarations.exactOptional(),
   }),
   produces: z.enum(['commits', 'report', 'comment', 'none']),

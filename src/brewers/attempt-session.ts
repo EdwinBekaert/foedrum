@@ -39,7 +39,7 @@ import {
   TastingOutDoc,
   tastingOutDocOf,
 } from '../schemas/out-doc.ts';
-import { PLAN, planOutDocOf } from '../schemas/plan.ts';
+import { PLAN, planOutDocOf, STOCKTAKE_PLAN, stocktakePlanOutDocOf } from '../schemas/plan.ts';
 import { parseRule } from '../schemas/primitives.ts';
 import { RECIPE_CHOICE, recipeChoiceOutDocOf } from '../schemas/recipe-choice.ts';
 import { SANITIZED, SanitizedOutDoc } from '../schemas/sanitized.ts';
@@ -53,7 +53,8 @@ import { type AttemptPermissions, toolchainOf } from './attempt-settings.ts';
  * `changes` verdict blocks it by findings. Each finding that names a lens names one of the step's
  * `lenses`. A recipe choice's question offers only the step's `choices`, a plan's sub-orders run
  * only with them, and so does each proposal of a learning list, which `check` also holds to the store,
- * and each rule of it to the Brewery or one of the `repositories`.
+ * and each rule of it to the Brewery or one of the `repositories`. A walk-through's plan decides each
+ * of the `open` findings it was given.
  */
 export function attemptLimits(
   brewer: BrewerFrontmatter,
@@ -63,6 +64,7 @@ export function attemptLimits(
   choices: readonly string[] = [],
   check?: (proposals: readonly Proposed[]) => ProposalCheck,
   repositories: readonly string[] = [],
+  open = 0,
 ): AttemptLimits {
   const { maxTurns, maxDenials } = brewer;
   // Each out doc schema a brewer names is read with what it holds beyond the contract
@@ -86,31 +88,33 @@ export function attemptLimits(
                 ? GaugeOutDoc
                 : name === PLAN
                   ? planOutDocOf(choices)
-                  : name === RECIPE_CHOICE
-                    ? recipeChoiceOutDocOf(choices)
-                    : name === LEARNING_LIST
-                      ? learningListOutDocOf(choices, check, repositories)
-                      : name === INFECTION_VERDICT
-                        ? infectionVerdictOutDoc()
-                        : name === SURVEY
-                          ? SurveyOutDoc
-                          : name === MUTANTS
-                            ? MutantsOutDoc
-                            : name === LAB_TECH
-                              ? LabTechOutDoc
-                              : name === STOCKTAKING
-                                ? StocktakingOutDoc
-                                : name === REFUTATION
-                                  ? RefutationOutDoc
-                                  : name === SANITIZED
-                                    ? SanitizedOutDoc
-                                    : brewer.output.fields === undefined
-                                      ? OutDocFrontmatter
-                                      : declaredOutDoc(brewer.output.fields);
+                  : name === STOCKTAKE_PLAN
+                    ? stocktakePlanOutDocOf(choices, open)
+                    : name === RECIPE_CHOICE
+                      ? recipeChoiceOutDocOf(choices)
+                      : name === LEARNING_LIST
+                        ? learningListOutDocOf(choices, check, repositories)
+                        : name === INFECTION_VERDICT
+                          ? infectionVerdictOutDoc()
+                          : name === SURVEY
+                            ? SurveyOutDoc
+                            : name === MUTANTS
+                              ? MutantsOutDoc
+                              : name === LAB_TECH
+                                ? LabTechOutDoc
+                                : name === STOCKTAKING
+                                  ? StocktakingOutDoc
+                                  : name === REFUTATION
+                                    ? RefutationOutDoc
+                                    : name === SANITIZED
+                                      ? SanitizedOutDoc
+                                      : brewer.output.fields === undefined
+                                        ? OutDocFrontmatter
+                                        : declaredOutDoc(brewer.output.fields);
   return {
     outDoc: { file: brewer.output.doc, schema },
     ...(blocking ? { blocking } : {}),
-    ...(name === PLAN ? { readableBody: true as const } : {}),
+    ...(name === PLAN || name === STOCKTAKE_PLAN ? { readableBody: true as const } : {}),
     ...(brewer.output.fields === undefined ? {} : { declaresFields: true as const }),
     ...(maxTurns === undefined ? {} : { maxTurns }),
     ...(maxDenials === undefined ? {} : { maxDenials }),
@@ -346,7 +350,8 @@ export function attemptSystemPrompt(
 
 /**
  * What an attempt of `brewer` may do: the permissions its settings file is written from, with the
- * extra settings of the agent it runs on.
+ * extra settings of the agent it runs on. `testChanged`, the line its input holds, is allowed whole
+ * and never with a star, so the shell runs that one command and no other `node`.
  */
 export function attemptPermissions(
   brewer: BrewerFrontmatter,
@@ -354,8 +359,16 @@ export function attemptPermissions(
   sandbox: boolean,
   base: Env,
   agent: Pick<Agent, 'settings'>,
+  testChanged?: string,
 ): AttemptPermissions {
-  const allow = [...new Set([...brewer.tools.allow, ...gitRulesOf(brewer), ...repoTools])];
+  const allow = [
+    ...new Set([
+      ...brewer.tools.allow,
+      ...gitRulesOf(brewer),
+      ...repoTools,
+      ...(testChanged === undefined ? [] : [`Bash(${testChanged})`]),
+    ]),
+  ];
   return {
     allow,
     deny: brewer.tools.deny,
@@ -370,9 +383,10 @@ export function attemptPermissions(
 
 /**
  * Why an attempt resumes the session before it: a retry, an answer, a retry after the run before
- * ran out of turns, or a retry after Foedrum stopped while the run before it ran.
+ * ran out of turns, a retry after Foedrum stopped while the run before it ran, or a retry of an
+ * interactive session whose out doc was refused.
  */
-export type Resumed = 'retry' | 'answered' | 'turns' | 'stopped';
+export type Resumed = 'retry' | 'answered' | 'turns' | 'stopped' | 'refused';
 
 /**
  * What a resumed attempt is told: to go on in the session that holds the rest, with the answers
@@ -396,6 +410,8 @@ function goOnWith(doc: string, why: Resumed): string {
       return `The run before this one ran out of turns. Finish what is left of the step, write ${doc} as your instructions say, and end.`;
     case 'stopped':
       return `Foedrum was stopped while this step ran, so your last action may not have finished. Run \`git status\` to see what the worktree holds, then go on with the step where it stopped and write ${doc} as your instructions say.`;
+    case 'refused':
+      return `Foedrum refused ${doc} when this session ended: the input named retry below says why. Fix ${doc} so its frontmatter is valid, as your instructions say, and change nothing else unless the engineer says so, then end.`;
     default: {
       const unhandled: never = why;
       throw new Error(`Unhandled resume ${JSON.stringify(unhandled)}`);

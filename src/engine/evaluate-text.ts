@@ -76,6 +76,8 @@ export interface EvaluateInput {
   changes: readonly TextChange[];
   /** Whether the original is marked as blocked by the evaluation issue. */
   wait: boolean;
+  /** The repository the text came from, `owner/name`, which the issue's body names. */
+  repo?: string;
 }
 
 /** The label that sends an issue to the recipe split-batch. */
@@ -93,43 +95,55 @@ const CUT = '*The text is cut: it is too long for an issue. The batch’s commit
 
 const clean = (text: string): string => withoutSecrets(text, '', () => false);
 
-const named = (files: readonly string[]): string => {
+const listed = (files: readonly string[]): string => {
   const shown = files
     .slice(0, MOST_NAMED)
     .map((file) => oneLine(file).slice(0, MAX_NAME))
     .join(', ');
   const more = files.length - MOST_NAMED;
-  return clean(`${files.length} files: ${shown}${more > 0 ? ` and ${more} more` : ''}`);
+  return clean(`${shown}${more > 0 ? ` and ${more} more` : ''}`);
 };
 
-const questionsOf = (textFiles: readonly string[]): [Question, Question] => [
-  {
-    q: `Evaluate the text a model reads in this change (${named(textFiles)})? Foedrum takes it off this branch and hands it to its own issue of the recipe split-batch, which measures it and makes it better.`,
-    options: ['evaluate', 'no'],
-    recommended: 'evaluate',
-    whyBlocking:
-      'The change holds text a model reads and also code: the recipe split-batch measures such text and this recipe does not.',
-  },
-  {
-    q: 'Should this order wait until that issue is closed, so it goes on from the improved text?',
-    options: ['yes', 'no'],
-    recommended: 'yes',
-    whyBlocking:
-      'Foedrum marks this order as blocked by the new issue when it waits, and goes on at once when it does not.',
-  },
-];
+const named = (files: readonly string[]): string => `${files.length} files: ${listed(files)}`;
+
+// With `needing` files, no evaluation is recommended and the order never waits for one: an issue
+// for text that needs this change's code could merge only after this order.
+const questionsOf = (
+  textFiles: readonly string[],
+  needing: readonly string[],
+): [Question, Question] => {
+  const needs = needing.length > 0;
+  return [
+    {
+      q: `Evaluate the text a model reads in this change (${named(textFiles)})? Foedrum takes it off this branch and hands it to its own issue of the recipe split-batch, which measures it and makes it better.${needs ? ` It needs the code of this change in ${listed(needing)}, so that issue could not merge before this order.` : ''}`,
+      options: ['evaluate', 'no'],
+      recommended: needs ? 'no' : 'evaluate',
+      whyBlocking:
+        'The change holds text a model reads and also code: the recipe split-batch measures such text and this recipe does not.',
+    },
+    {
+      q: 'Should this order wait until that issue is closed, so it goes on from the improved text?',
+      options: ['yes', 'no'],
+      recommended: needs ? 'no' : 'yes',
+      whyBlocking:
+        'Foedrum marks this order as blocked by the new issue when it waits, and goes on at once when it does not.',
+    },
+  ];
+};
 
 /**
- * What the action does for a change of `changed` files and the `answers` the person gave to the
- * questions of the same files, or none.
+ * What the action does for a change of `changed` files, of which `needing` are text that needs the
+ * code of the same change, and the `answers` the person gave to the questions of the same files, or
+ * none.
  */
 export const evaluateStep = (
   changed: readonly string[],
   answers: readonly StopAnswer[] | undefined,
+  needing: readonly string[] = [],
 ): EvaluateStep => {
   const textFiles = changed.filter(isText);
   if (textFiles.length === 0 || textFiles.length === changed.length) return { kind: 'proceed' };
-  const questions = questionsOf(textFiles);
+  const questions = questionsOf(textFiles, needing);
   const [evaluate, wait] = questions;
   const answered = (question: Question) => answers?.findLast(({ q }) => q === question.q)?.answer;
   const choice = answered(evaluate);
@@ -180,14 +194,19 @@ const textOf = ({ old, new: now }: TextChange, room: number): { text: string; cu
 };
 
 /** The issue that asks to change each file into its new text, evaluate it and make it better. */
-export const evaluationOf = (changes: readonly TextChange[], original: number): Evaluation => {
+export const evaluationOf = (
+  changes: readonly TextChange[],
+  original: number,
+  repo?: string,
+): Evaluation => {
   const [only] = changes;
   const title = clean(
     changes.length === 1 && only !== undefined
       ? `Evaluate the text of ${oneLine(only.path).slice(0, MAX_NAME)}`
       : `Evaluate ${changes.length} changes to text a model reads`,
   ).slice(0, TITLE_MAX);
-  const intro = `The batch of order #${original} changed text a model reads and also code (ADR 1896). Foedrum took the text off its branch: change each file below from its old text into its new text, evaluate it and make it better.`;
+  const from = repo === undefined ? '' : ` The files are in the repository ${spanOf(repo)}.`;
+  const intro = `The batch of order #${original} changed text a model reads and also code. Foedrum took the text off its branch: change each file below from its old text into its new text, evaluate it and make it better.${from}`;
   // Every file is named while its heading fits; what is left is shared out by the files after it.
   let used = intro.length + 200;
   const shown: { change: TextChange; heading: string }[] = [];
@@ -226,9 +245,9 @@ export const evaluateText = async (
   signal?: AbortSignal,
 ): Promise<{ issue: BreweryIssue }> => {
   const { issues, restore, log, now } = deps;
-  const { original, marker, changes, wait } = input;
+  const { original, marker, changes, wait, repo } = input;
   const found = await issues.findIssue(marker, signal);
-  const { title, body, labels } = evaluationOf(changes, original);
+  const { title, body, labels } = evaluationOf(changes, original, repo);
   const issue = found ?? (await issues.openIssue(title, `${body}\n\n${marker}`, labels, signal));
   // A rank the log refuses (the intake claimed the issue already) leaves the rest to do.
   log.issue(
@@ -238,7 +257,7 @@ export const evaluateText = async (
       place: { kind: 'first' },
       by: 'foedrum',
       via: 'terminal',
-      why: `the text of order #${original} to evaluate (ADR 1896)`,
+      why: `the text of order #${original} to evaluate`,
     },
     now(),
   );

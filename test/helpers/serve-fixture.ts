@@ -181,11 +181,14 @@ export const serveFixture = (): ServeFixture => {
     setup: () => Promise.reject(new Error('no repository setup runs here')),
     gh: ghOver(fetch).exec,
     // A check step looks for the test map: the clone has none. It asks whether a recorded merge
-    // is on the line to its tip: it is.
+    // is on the line to its tip: it is. A claimed pull request's change starts at the commit its head
+    // branched from its base, which is a commit of its own here.
     git: (_cwd, args) =>
-      args[0] === 'ls-tree' || args[0] === 'merge-base'
-        ? Promise.resolve({ code: 0, stdout: '', stderr: '' })
-        : Promise.reject(new Error('no red proof or guarded step runs here')),
+      args[0] === 'merge-base' && args[1] !== '--is-ancestor'
+        ? Promise.resolve({ code: 0, stdout: `${'b'.repeat(40)}\n`, stderr: '' })
+        : args[0] === 'ls-tree' || args[0] === 'merge-base'
+          ? Promise.resolve({ code: 0, stdout: '', stderr: '' })
+          : Promise.reject(new Error('no red proof or guarded step runs here')),
     ...overrides,
   });
 

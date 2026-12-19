@@ -840,9 +840,9 @@ export interface Batch {
    */
   pullRequestReviews?: Readonly<Record<string, { reviews: readonly AskedReview[]; more?: number }>>;
   /**
-   * Every review recorded for each open pull request, by URL, each as it was recorded (ADR
-   * 0432): the latest record drops a review once a round answered it, and the remarks of that round
-   * are read after it; absent while none was.
+   * Every review recorded for each open pull request, by URL, each as it was recorded: the
+   * latest record drops a review once a round answered it, and the remarks of that round are read
+   * after it; absent while none was.
    */
   reviewsKept?: Readonly<Record<string, readonly AskedReview[]>>;
   /**
@@ -2485,6 +2485,7 @@ const NOT_THE_STEPS_WORK: ReadonlySet<StuckReason['kind']> = new Set([
   'sanitize',
   'proof_changed',
   'waiting_for_session',
+  'guest_brief',
 ]);
 
 const stepOfReason = (reason: StuckReason): string | undefined =>

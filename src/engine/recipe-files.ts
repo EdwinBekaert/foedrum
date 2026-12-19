@@ -20,7 +20,7 @@ import {
   SURVEY,
   TASTING,
 } from '../schemas/out-doc.ts';
-import { PLAN } from '../schemas/plan.ts';
+import { PLAN, STOCKTAKE_PLAN } from '../schemas/plan.ts';
 import { durationMs } from '../schemas/primitives.ts';
 import { readDoc, readJsonc } from '../schemas/read.ts';
 import {
@@ -127,16 +127,16 @@ export interface StepBrewer {
   choices?: readonly RecipeChoice[];
 }
 
-/** What a step's `chooses` needs of its brewer: the out doc schema it answers with, and the record. */
+/** What a step's `chooses` needs of its brewer: the out doc schema it answers with. */
 const CHOOSES = {
-  recipe: { schema: RECIPE_CHOICE, adr: 'ADR 0232' },
-  proposals: { schema: LEARNING_LIST, adr: 'ADR 0908a' },
-  verdict: { schema: INFECTION_VERDICT, adr: 'ADR 1730' },
+  recipe: RECIPE_CHOICE,
+  proposals: LEARNING_LIST,
+  verdict: INFECTION_VERDICT,
 } as const;
 
 /** Why a recipe offered as a choice without guidance is refused, and the fix. */
 const unguidedLine = (name: string): string =>
-  `the recipe ${name} is offered as a choice, so it needs "guidance": add "guidance": { "chooseWhen": "<the orders it is for>", "notWhen": "<the orders it is not for, and what to choose for them>", "bestUsed": "<how it is best used>" }, each one line of at most 300 characters (ADR 0375)`;
+  `the recipe ${name} is offered as a choice, so it needs "guidance": add "guidance": { "chooseWhen": "<the orders it is for>", "notWhen": "<the orders it is not for, and what to choose for them>", "bestUsed": "<how it is best used>" }, each one line of at most 300 characters`;
 
 /** Every brewer and lens in use, and what names them: what doctor reports on. */
 export interface Catalog {
@@ -515,10 +515,10 @@ function unfollowedWhen(id: string, when: string): string | undefined {
   const { step, field } = partsOf(when);
   // A step's result is not recorded for a when to read.
   if (step !== 'recipe') {
-    return `step "${id}" has a "when" that reads step "${step}", which the engine does not follow yet (ADR 0064)`;
+    return `step "${id}" has a "when" that reads step "${step}", which the engine does not follow yet`;
   }
   if (!SETTINGS.has(field)) {
-    return `step "${id}" has a "when" that reads recipe.${field}, which is not a recipe setting (ADR 0064)`;
+    return `step "${id}" has a "when" that reads recipe.${field}, which is not a recipe setting`;
   }
   return undefined;
 }
@@ -558,7 +558,7 @@ function runnableStep(
         ? step
         : undefined;
   if (runs === undefined) {
-    return `step "${id}" is a ${stepKind(step)} step, which the engine does not brew yet (ADR 0053)`;
+    return `step "${id}" is a ${stepKind(step)} step, which the engine does not brew yet`;
   }
   const when = runs.when === undefined ? undefined : unfollowedWhen(id, runs.when);
   if (when !== undefined) return when;
@@ -582,17 +582,17 @@ function unstocked(step: BrewerStep, brewer: BrewerFrontmatter): string[] {
   const id = stepId(step);
   if (step.lens === undefined) {
     return [
-      `step "${id}" has the Stocktaker "${brewer.name}" and no "lens": name the diff/ lens it reads the code through (ADR 0143)`,
+      `step "${id}" has the Stocktaker "${brewer.name}" and no "lens": name the diff/ lens it reads the code through`,
     ];
   }
   if (!step.lens.startsWith('diff/')) {
     return [
-      `step "${id}" names the lens "${step.lens}" for the Stocktaker "${brewer.name}", which reads through a lens of lenses/diff/ (ADR 0143)`,
+      `step "${id}" names the lens "${step.lens}" for the Stocktaker "${brewer.name}", which reads through a lens of lenses/diff/`,
     ];
   }
   return brewer.inputs.some(({ name }) => name === LENS_INPUT)
     ? [
-        `step "${id}" gives the Stocktaker "${brewer.name}" its lens as the input "${LENS_INPUT}", which the brewer has already (ADR 0161)`,
+        `step "${id}" gives the Stocktaker "${brewer.name}" its lens as the input "${LENS_INPUT}", which the brewer has already`,
       ]
     : [];
 }
@@ -609,24 +609,24 @@ function untasted(step: BrewerStep, brewer: BrewerFrontmatter): string[] {
       ...(step.lens === undefined || isStocktaker(brewer)
         ? []
         : [
-            `step "${id}" has a "lens", but its brewer "${brewer.name}" is no Taster: a lens step's brewer answers with the out doc schema "${TASTING}" (ADR 0161)`,
+            `step "${id}" has a "lens", but its brewer "${brewer.name}" is no Taster: a lens step's brewer answers with the out doc schema "${TASTING}"`,
           ]),
       ...(step.lenses === undefined
         ? []
         : [
-            `step "${id}" has "lenses", but its brewer "${brewer.name}" is no Taster: a lens step's brewer answers with the out doc schema "${TASTING}" (ADR 0161, ADR 0220)`,
+            `step "${id}" has "lenses", but its brewer "${brewer.name}" is no Taster: a lens step's brewer answers with the out doc schema "${TASTING}"`,
           ]),
       ...(step.blocking === undefined || isBrett(brewer)
         ? []
-        : [`step "${id}" has "blocking", which the engine does not follow yet (ADR 0053)`]),
+        : [`step "${id}" has "blocking", which the engine does not follow yet`]),
       ...(step.onFindings === undefined
         ? []
         : [
-            `step "${id}" has "onFindings", but its brewer "${brewer.name}" is no Taster: only a Taster's findings take that route (ADR 0354)`,
+            `step "${id}" has "onFindings", but its brewer "${brewer.name}" is no Taster: only a Taster's findings take that route`,
           ]),
       ...(step.everyRound === true
         ? [
-            `step "${id}" has "everyRound", but its brewer "${brewer.name}" is no Taster: only a Taster's step in a parallel group with "onFindings" runs again every round; take "everyRound" off (ADR 0357)`,
+            `step "${id}" has "everyRound", but its brewer "${brewer.name}" is no Taster: only a Taster's step in a parallel group with "onFindings" runs again every round; take "everyRound" off`,
           ]
         : []),
       ...(isStocktaker(brewer) ? unstocked(step, brewer) : []),
@@ -634,12 +634,12 @@ function untasted(step: BrewerStep, brewer: BrewerFrontmatter): string[] {
   }
   if (step.lens === undefined && step.lenses === undefined) {
     return [
-      `step "${id}" has the Taster "${brewer.name}" and no "lens": name the lens it reviews through (ADR 0161)`,
+      `step "${id}" has the Taster "${brewer.name}" and no "lens": name the lens it reviews through`,
     ];
   }
   if (brewer.inputs.some(({ name }) => name === LENS_INPUT)) {
     return [
-      `step "${id}" gives the Taster "${brewer.name}" its lens as the input "${LENS_INPUT}", which the brewer has already (ADR 0161)`,
+      `step "${id}" gives the Taster "${brewer.name}" its lens as the input "${LENS_INPUT}", which the brewer has already`,
     ];
   }
   return [];
@@ -658,12 +658,12 @@ function unrouted(step: BrewerStep, group: string | undefined): string[] {
     ...(step.blocking === undefined
       ? []
       : [
-          `step "${id}" has "blocking": a Taster's findings always go back, along "onFindings" on ${where} (ADR 0354)`,
+          `step "${id}" has "blocking": a Taster's findings always go back, along "onFindings" on ${where}`,
         ]),
     ...(step.onBlocked === undefined
       ? []
       : [
-          `step "${id}" has "onBlocked": a Taster's findings go back along "onFindings" on ${where} (ADR 0354)`,
+          `step "${id}" has "onBlocked": a Taster's findings go back along "onFindings" on ${where}`,
         ]),
   ];
   if (fields.length > 0) return fields;
@@ -671,18 +671,18 @@ function unrouted(step: BrewerStep, group: string | undefined): string[] {
     return step.onFindings === undefined
       ? []
       : [
-          `step "${id}" in the parallel group "${group}" has "onFindings": put it on the group, whose children share its rounds (ADR 0354)`,
+          `step "${id}" in the parallel group "${group}" has "onFindings": put it on the group, whose children share its rounds`,
         ];
   }
   // Only a group leaves out a child after a round back.
   if (step.everyRound === true) {
     return [
-      `step "${id}" has "everyRound", but is in no parallel group: a Taster's step on its own runs again after every round back; take "everyRound" off (ADR 0357)`,
+      `step "${id}" has "everyRound", but is in no parallel group: a Taster's step on its own runs again after every round back; take "everyRound" off`,
     ];
   }
   return step.onFindings === undefined
     ? [
-        `step "${id}" is a Taster's step without "onFindings": add "onFindings": { "goto": <a step before it>, "maxRounds": 2 }, where its findings send the batch back (ADR 0354)`,
+        `step "${id}" is a Taster's step without "onFindings": add "onFindings": { "goto": <a step before it>, "maxRounds": 2 }, where its findings send the batch back`,
       ]
     : [];
 }
@@ -734,7 +734,7 @@ function unproven(recipe: RecipeFile, commits: (step: Step) => boolean): string[
   const proof = order[at];
   if (proven === undefined || proof === undefined) {
     return [
-      'it is a test-first recipe without a red proof: add a check step with "expect": "fail" whose "of" names the step that commits the failing tests, or set testFirst: false (ADR 0064)',
+      'it is a test-first recipe without a red proof: add a check step with "expect": "fail" whose "of" names the step that commits the failing tests, or set testFirst: false',
     ];
   }
   return order
@@ -742,7 +742,7 @@ function unproven(recipe: RecipeFile, commits: (step: Step) => boolean): string[
     .filter((step) => commits(step) && stepId(step) !== proven)
     .map(
       (step) =>
-        `step "${stepId(step)}" commits before the red proof "${stepId(proof)}" of step "${proven}" (ADR 0064)`,
+        `step "${stepId(step)}" commits before the red proof "${stepId(proof)}" of step "${proven}"`,
     );
 }
 
@@ -986,13 +986,13 @@ function unproposed(order: readonly Step[]): string[] {
     );
     if (listed === undefined) {
       return [
-        `step "${step.id}" proves the list of step "${step.prove}", which does not have "chooses": "proposals" (ADR 1192e)`,
+        `step "${step.id}" proves the list of step "${step.prove}", which does not have "chooses": "proposals"`,
       ];
     }
     return order[index - 1] === listed
       ? []
       : [
-          `step "${step.id}" proves the list of step "${step.prove}", so it comes right after it: the answer to the list goes on after the prove step (ADR 1192e)`,
+          `step "${step.id}" proves the list of step "${step.prove}", so it comes right after it: the answer to the list goes on after the prove step`,
         ];
   });
 }
@@ -1007,7 +1007,7 @@ function chosenTwice(order: readonly Step[]): string[] {
   return [...chosen].flatMap(([option, [first, ...rest]]) =>
     rest.map(
       (other) =>
-        `steps "${first}" and "${other}" are both chosen by ${option}: a person's choice schedules one step (ADR 0286)`,
+        `steps "${first}" and "${other}" are both chosen by ${option}: a person's choice schedules one step`,
     ),
   );
 }
@@ -1047,7 +1047,7 @@ function tooLong(id: string, deadline: string): string | undefined {
 
 /** Why a step that is not a delete may not have `olderThan`. */
 const strayOlderThan = (id: string): string =>
-  `step "${id}" has "olderThan", which only deleteArchives and deleteTemporary read (ADR 0383)`;
+  `step "${id}" has "olderThan", which only deleteArchives and deleteTemporary read`;
 
 /**
  * The line of an action other than openPullRequest: a delete needs its `olderThan`, and no other
@@ -1059,7 +1059,7 @@ function rackLine(step: ActionStep): StepLoad {
   if (deletes !== (step.olderThan !== undefined)) {
     return [
       deletes
-        ? `step "${id}" is a ${step.action} action with no "olderThan": say how old what it deletes is (ADR 0383)`
+        ? `step "${id}" is a ${step.action} action with no "olderThan": say how old what it deletes is`
         : strayOlderThan(id),
     ];
   }
@@ -1124,9 +1124,7 @@ function actionLine(step: ActionStep, last: boolean): StepLoad {
   if (step.olderThan !== undefined) return [strayOlderThan(id)];
   // The pull request holds the commits of the steps before it; none may come after it.
   if (!last) {
-    return [
-      `step "${id}" opens the pull request, so it must be the last step of the recipe (ADR 0071)`,
-    ];
+    return [`step "${id}" opens the pull request, so it must be the last step of the recipe`];
   }
   const line: LineStep = {
     id,
@@ -1203,16 +1201,16 @@ function measureLine(step: MeasureStep): StepLoad {
  */
 function ungrouped(step: BrewerStep, brewer: BrewerFrontmatter): string | undefined {
   if (step.interactive === true) {
-    return 'is interactive: a parallel group runs its children side by side, and a session needs the terminal to itself (ADR 0222)';
+    return 'is interactive: a parallel group runs its children side by side, and a session needs the terminal to itself';
   }
   if (step.chooses !== undefined) {
-    return `has "chooses": "${step.chooses}": a step whose answer a person gives cannot be a child of a parallel group, which goes on only when every child has ended, and a question is no end (ADR 1752)`;
+    return `has "chooses": "${step.chooses}": a step whose answer a person gives cannot be a child of a parallel group, which goes on only when every child has ended, and a question is no end`;
   }
   if (!isTaster(brewer) && !isStocktaker(brewer)) {
-    return `has the brewer "${brewer.name}", which is no Taster: a parallel group runs Tasters' lens steps (ADR 0168)`;
+    return `has the brewer "${brewer.name}", which is no Taster: a parallel group runs Tasters' lens steps`;
   }
   if (brewer.produces === 'commits') {
-    return `has the Taster "${brewer.name}", which produces commits: no child of a parallel group writes the task tree (ADR 0168)`;
+    return `has the Taster "${brewer.name}", which produces commits: no child of a parallel group writes the task tree`;
   }
   return undefined;
 }
@@ -1227,6 +1225,7 @@ function brewerLine(
   group: string | undefined,
   groupRoute: Route | undefined,
   shelf: Shelf,
+  guest: boolean,
 ): StepLoad {
   const id = stepId(step);
   const shelved = shelf.brewers.get(step.brewer);
@@ -1234,7 +1233,7 @@ function brewerLine(
     return shelf.brewerNames.has(step.brewer)
       ? []
       : [
-          `it names no brewer "${step.brewer}" that the Brewery's brewers/ or Foedrum's defaults have (ADR 0098)`,
+          `it names no brewer "${step.brewer}" that the Brewery's brewers/ or Foedrum's defaults have`,
         ];
   }
   // The step's model and effort are the brewer's on this step, the one place they are named: all
@@ -1246,7 +1245,7 @@ function brewerLine(
       ...(effort === undefined ? ['effort'] : []),
     ].map(
       (field) =>
-        `step "${id}" of the brewer "${step.brewer}" names no "${field}": every brewer step names its model level and its effort (ADR 0397)`,
+        `step "${id}" of the brewer "${step.brewer}" names no "${field}": every brewer step names its model level and its effort`,
     );
   }
   const found: StepBrewer = { ...shelved, brewer: { ...shelved.brewer, model, effort } };
@@ -1255,7 +1254,7 @@ function brewerLine(
   if (refused.length > 0) {
     return refused.map(
       (what) =>
-        `step "${id}" has the brewer "${brewer.name}", with ${what}, which the engine does not follow yet (ADR 0059)`,
+        `step "${id}" has the brewer "${brewer.name}", with ${what}, which the engine does not follow yet`,
     );
   }
   const apart = group === undefined ? undefined : ungrouped(step, brewer);
@@ -1263,7 +1262,7 @@ function brewerLine(
   if (step.interactive === true && (step.lens ?? step.lenses) !== undefined) {
     const field = step.lens === undefined ? 'lenses' : 'lens';
     return [
-      `step "${id}" is interactive and has a "${field}": a lens step is a Taster's headless review (ADR 0222)`,
+      `step "${id}" is interactive and has a "${field}": a lens step is a Taster's headless review`,
     ];
   }
   // Only a person's answer to a recipe choice's question chooses the recipe, only one to a
@@ -1277,20 +1276,21 @@ function brewerLine(
           ? 'verdict'
           : undefined;
   if (choosing !== undefined && choosing !== step.chooses) {
-    const { schema, adr } = CHOOSES[choosing];
+    const schema = CHOOSES[choosing];
     return [
-      `step "${id}" has the brewer "${brewer.name}", which answers with the out doc schema "${schema}": give the step "chooses": "${choosing}" (${adr})`,
+      `step "${id}" has the brewer "${brewer.name}", which answers with the out doc schema "${schema}": give the step "chooses": "${choosing}"`,
     ];
   }
   if (choosing === undefined && step.chooses !== undefined) {
-    const { schema, adr } = CHOOSES[step.chooses];
+    const schema = CHOOSES[step.chooses];
     return [
-      `step "${id}" has "chooses", but its brewer "${brewer.name}" does not answer with the out doc schema "${schema}" (${adr})`,
+      `step "${id}" has "chooses", but its brewer "${brewer.name}" does not answer with the out doc schema "${schema}"`,
     ];
   }
   const refusedLens = [
     ...untasted(step, brewer),
-    ...(isTaster(brewer) ? unrouted(step, group) : []),
+    // A guest recipe's findings go nowhere: nothing in it writes.
+    ...(isTaster(brewer) && !guest ? unrouted(step, group) : []),
   ];
   const named = lensesOf(step);
   if (refusedLens.length === 0) {
@@ -1298,7 +1298,7 @@ function brewerLine(
       // A lens whose file or folder has a problem of its own is reported once, as that.
       if (shelf.lenses.has(name) || !shelf.unreported(name)) continue;
       refusedLens.push(
-        `step "${id}" names the lens "${name}", which neither the Brewery's lenses/ nor Foedrum's defaults have (ADR 0161)`,
+        `step "${id}" names the lens "${name}", which neither the Brewery's lenses/ nor Foedrum's defaults have`,
       );
     }
   }
@@ -1368,17 +1368,25 @@ interface ListedStep {
   groupRoute?: Route;
 }
 
-/** The step `listed` as the engine runs it, when it does; `last` when it is the recipe's last. */
-function loadStep({ step, group, groupRoute }: ListedStep, last: boolean, shelf: Shelf): StepLoad {
+/**
+ * The step `listed` as the engine runs it, when it does; `last` when it is the recipe's last,
+ * `guest` when the recipe is a guest's.
+ */
+function loadStep(
+  { step, group, groupRoute }: ListedStep,
+  last: boolean,
+  shelf: Shelf,
+  guest: boolean,
+): StepLoad {
   if (group !== undefined && step.when !== undefined) {
     return [
-      `step "${stepId(step)}" in the parallel group "${group}" has a "when", which the engine does not follow in a parallel group yet (ADR 0168)`,
+      `step "${stepId(step)}" in the parallel group "${group}" has a "when", which the engine does not follow in a parallel group yet`,
     ];
   }
   // A group schedules every child at once: no child waits for a route to send the batch.
   if (group !== undefined && 'onlyWhenSent' in step && step.onlyWhenSent === true) {
     return [
-      `step "${stepId(step)}" in the parallel group "${group}" has "onlyWhenSent", which the engine does not follow in a parallel group (ADR 1402)`,
+      `step "${stepId(step)}" in the parallel group "${group}" has "onlyWhenSent", which the engine does not follow in a parallel group`,
     ];
   }
   const runnable = runnableStep(step);
@@ -1391,7 +1399,7 @@ function loadStep({ step, group, groupRoute }: ListedStep, last: boolean, shelf:
   if ('check' in runnable) {
     return runnable.check === MEASURE_TEXT ? measureLine(runnable) : checkLine(runnable);
   }
-  return brewerLine(runnable, group, groupRoute, shelf);
+  return brewerLine(runnable, group, groupRoute, shelf, guest);
 }
 
 /** Where a step's route back goes, when it has one. */
@@ -1418,7 +1426,7 @@ function groupRoutes(recipe: RecipeFile): string[] {
       goto === undefined || !groupIds.has(goto)
         ? []
         : [
-            `step "${stepId(step)}" routes back to the parallel group "${goto}": route to one of the steps before it (ADR 0168)`,
+            `step "${stepId(step)}" routes back to the parallel group "${goto}": route to one of the steps before it`,
           ],
     ),
   );
@@ -1451,7 +1459,7 @@ function listSteps(
     });
     if (onFindings === undefined && tasters) {
       problems.push(
-        `step "${step.id}" is a parallel group of Tasters without "onFindings": add "onFindings": { "goto": <a step before the group>, "maxRounds": 2 }, where their findings send the batch back (ADR 0354)`,
+        `step "${step.id}" is a parallel group of Tasters without "onFindings": add "onFindings": { "goto": <a step before the group>, "maxRounds": 2 }, where their findings send the batch back`,
       );
     }
     return step.parallel.map((child) => ({
@@ -1467,29 +1475,32 @@ function listSteps(
 /**
  * Why a lens of a step in `order` is in the wrong folder: a step with a lens reviews a
  * diff once a step before it commits, else a plan, and each of its lenses must say the
- * same. A Stocktaker's step reviews no change or plan, only reads the code through its diff/ lens,
- * wherever it stands.
+ * same; a guest recipe's always reviews a diff, the pull request's. A Stocktaker's step reviews no
+ * change or plan, only reads the code through its diff/ lens, wherever it stands.
  */
 function misfolded(
   order: readonly Step[],
   commits: (step: Step) => boolean,
   stocktakes: (step: Step) => boolean,
+  guest: boolean,
 ): string[] {
   return order.flatMap((step, at) => {
     if (!('brewer' in step) || stocktakes(step)) return [];
     const named = lensesOf(step);
     const committed = order.slice(0, at).find(commits);
-    const reviews = committed === undefined ? 'plan' : 'diff';
+    const reviews = guest || committed !== undefined ? 'diff' : 'plan';
     const since =
-      committed === undefined
-        ? 'no step before it commits'
-        : `step "${stepId(committed)}" before it commits`;
+      committed !== undefined
+        ? `step "${stepId(committed)}" before it commits`
+        : guest
+          ? 'the recipe is a guest recipe'
+          : 'no step before it commits';
     const other = reviews === 'plan' ? 'diff' : 'plan';
     return named
       .filter((lens) => !lens.startsWith(`${reviews}/`))
       .map(
         (lens) =>
-          `step "${stepId(step)}" reviews a ${reviews}, since ${since}, and names the lens "${lens}", which reviews a ${other}: name a lens of lenses/${reviews}/ (ADR 0143)`,
+          `step "${stepId(step)}" reviews a ${reviews}, since ${since}, and names the lens "${lens}", which reviews a ${other}: name a lens of lenses/${reviews}/`,
       );
   });
 }
@@ -1519,12 +1530,12 @@ function unsurveyed(order: readonly Step[], surveys: (step: Step) => boolean): s
       ...(surveyed !== undefined && surveys(surveyed)
         ? []
         : [
-            `step "${id}" reads the test map of step "${of}", which is no earlier step whose brewer answers with the out doc schema "${SURVEY}" (ADR 0298)`,
+            `step "${id}" reads the test map of step "${of}", which is no earlier step whose brewer answers with the out doc schema "${SURVEY}"`,
           ]),
       ...(checks.includes('test')
         ? []
         : [
-            `step "${id}" reads the test map of survey "${of}" against one run, so its checks must include "test" (ADR 0298)`,
+            `step "${id}" reads the test map of survey "${of}" against one run, so its checks must include "test"`,
           ]),
     ];
   });
@@ -1541,8 +1552,7 @@ function ofNothing(order: readonly Step[], commits: (step: Step) => boolean): st
       return proven === undefined || !commits(proven);
     })
     .map(
-      ({ id, of }) =>
-        `step "${id}" proves the tests of step "${of}", whose brewer commits nothing (ADR 0078)`,
+      ({ id, of }) => `step "${id}" proves the tests of step "${of}", whose brewer commits nothing`,
     );
 }
 
@@ -1559,7 +1569,7 @@ function unopened(
   const opens = recipe.steps.some((step) => 'action' in step && step.action === 'openPullRequest');
   return (opens ? [] : order.filter(commits)).map(
     (step) =>
-      `step "${stepId(step)}" has the brewer "${stepBrewerName(step)}", which produces commits, and no step opens a pull request with them: end the recipe with { "action": "openPullRequest" } (ADR 0084)`,
+      `step "${stepId(step)}" has the brewer "${stepBrewerName(step)}", which produces commits, and no step opens a pull request with them: end the recipe with { "action": "openPullRequest" }`,
   );
 }
 
@@ -1586,7 +1596,7 @@ function unmergedConflicts(
     .filter((step) => 'check' in step && 'onConflict' in step && step !== merges)
     .map(
       (step) =>
-        `step "${stepId(step)}" has "onConflict", which only the last passing check before the openPullRequest action follows, since the base merges there (ADR 1402)`,
+        `step "${stepId(step)}" has "onConflict", which only the last passing check before the openPullRequest action follows, since the base merges there`,
     );
 }
 
@@ -1613,14 +1623,14 @@ function readLenses(files: readonly BreweryFile[]): {
       // A lens directly in lenses/: its folder says what it reviews, and it has none.
       const folder = file.path.slice(0, file.path.lastIndexOf('/'));
       problems.push(
-        `${file.path}: a lens belongs in ${folder}/diff/, to review a diff, or ${folder}/plan/, to review a plan (ADR 0143)`,
+        `${file.path}: a lens belongs in ${folder}/diff/, to review a diff, or ${folder}/plan/, to review a plan`,
       );
     } else if ('unreadable' in file) {
       problems.push(`${file.path}: ${file.unreadable}`);
       brokenLenses.add(name);
     } else if (Buffer.byteLength(file.text, 'utf8') > MAX_INPUT_BYTES) {
       problems.push(
-        `${file.path}: it is larger than ${MAX_INPUT_BYTES} bytes, the limit of a brewer's input (ADR 0098)`,
+        `${file.path}: it is larger than ${MAX_INPUT_BYTES} bytes, the limit of a brewer's input`,
       );
       brokenLenses.add(name);
     } else {
@@ -1640,6 +1650,7 @@ const BUILT_IN_OUT_DOCS: ReadonlySet<string> = new Set([
   NIP,
   GAUGE,
   PLAN,
+  STOCKTAKE_PLAN,
   RECIPE_CHOICE,
   LEARNING_LIST,
   INFECTION_VERDICT,
@@ -1683,7 +1694,7 @@ function readBrewers(
           if (found !== undefined) named.set(lens, found);
           else {
             unknown.push(
-              `the brewer "${brewer.name}" has the input "${input.name}" from the lens "${lens}", which neither the Brewery's lenses/ nor Foedrum's defaults have (ADR 0098)`,
+              `the brewer "${brewer.name}" has the input "${input.name}" from the lens "${lens}", which neither the Brewery's lenses/ nor Foedrum's defaults have`,
             );
           }
         }
@@ -1734,6 +1745,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     Omit<RecipeChoice, 'guidance'> & { guidance: RecipeGuidance | undefined; path: string }
   >();
   const choosingSteps = new Map<string, readonly string[]>();
+  const guests = new Set<string>();
   for (const { path, value } of readAll(
     files.recipes,
     'recipe',
@@ -1743,7 +1755,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     const routes = groupRoutes(value);
     const { listed, groups, problems: unlisted } = listSteps(value, shelf);
     const loads = listed.map((entry) =>
-      loadStep(entry, entry.index === value.steps.length - 1, shelf),
+      loadStep(entry, entry.index === value.steps.length - 1, shelf, value.guest === true),
     );
     const refusals = loads.flatMap((load) => (Array.isArray(load) ? load : []));
     problems.push(...[...routes, ...unlisted, ...refusals].map((line) => `${path}: ${line}`));
@@ -1789,7 +1801,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       );
     };
     const refused = [
-      ...misfolded(order, commits, stocktakes),
+      ...misfolded(order, commits, stocktakes, value.guest === true),
       ...ofNothing(order, commits),
       ...(testFirst ? unproven(value, (step) => commits(step) && !mapOnly(step)) : []),
       ...unsurveyed(order, surveys),
@@ -1817,6 +1829,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     );
     const { name, type, description, guidance } = value;
     offered.set(name, { name, type, description, guidance, path });
+    if (value.guest === true) guests.add(name);
     // A verdict step offers no recipe, and its recipe is one a person may choose to brew.
     const choosing = steps.flatMap(({ line }) =>
       line.chooses === undefined || line.chooses === 'verdict' ? [] : [line.id],
@@ -1840,8 +1853,9 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
   const choices: RecipeChoice[] = [];
   for (const { path, guidance, ...choice } of offered.values()) {
     if (choosingSteps.has(choice.name)) continue;
-    // A recipe with no brewer, as rack, or one that takes stock, as stocktake, is a person's to
-    // start, never a model's choice.
+    // A recipe with no brewer, as rack, one that takes stock, as stocktake, or a guest's, which
+    // `foedrum pr` chooses, is a person's to start, never a model's choice.
+    if (guests.has(choice.name)) continue;
     const brewing = [...(stepBrewers.get(choice.name)?.values() ?? [])];
     if (
       brewing.length === 0 ||
@@ -1860,7 +1874,8 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     const given = [...steps].map(([id, found]): [string, StepBrewer] => {
       if (chooses.includes(id)) return [id, { ...found, choices }];
       const names = found.brewer.inputs.some(({ from }) => from === 'recipes');
-      const plans = found.brewer.output.schema === PLAN;
+      const plans =
+        found.brewer.output.schema === PLAN || found.brewer.output.schema === STOCKTAKE_PLAN;
       const tastesPlan = (found.together?.[0] ?? found.lens)?.startsWith('plan/') === true;
       return names || plans || tastesPlan ? [id, { ...found, choices: building }] : [id, found];
     });

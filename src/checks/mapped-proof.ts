@@ -47,6 +47,7 @@ import {
 import { DEADLINE_MARGIN_MS, lineEdit, readBlob, runInTree, unmutatedRuns } from './mutant-run.ts';
 import { unreportedNames, unreportedRecord } from './named-tests.ts';
 import {
+  declaresMoreTests,
   judgeMapped,
   type MappedReport,
   type RoundKills,
@@ -56,6 +57,7 @@ import {
 } from './red-proof.ts';
 import type { TimedRun } from './setup.ts';
 import {
+  dismissedSurvivorsSentBack,
   keptPaths,
   type Rounds,
   readDiff,
@@ -65,6 +67,7 @@ import {
   sentBackRound,
   sentFromCellarman,
   spanOf,
+  startedOnCode,
   stepCommits,
   stepTests,
   survivorsSentBack,
@@ -273,7 +276,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     if (trx !== undefined) {
       return blocked(
         'environment',
-        `module "${trx.module.name}" of the test map writes a TRX test report, which Foedrum does not read yet: make its tests write JUnit XML to a file and name that file in the test map (ADR 0274)`,
+        `module "${trx.module.name}" of the test map writes a TRX test report, which Foedrum does not read yet: make its tests write JUnit XML to a file and name that file in the test map`,
       );
     }
     return modules;
@@ -493,9 +496,22 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         atStart.push(text.text);
       }
     }
-    const changesKind =
-      sentBack !== undefined &&
-      kindFiles(modules, keptPaths(sentBack.diff), foldCase).some(({ files }) => files.length > 0);
+    // A kind's run names no test, so a file of a kind the round changed is proven by the kind failing,
+    // unless the Cellarman's code ran and the round only edited a held file where it declares no
+    // more tests than before.
+    const kindPaths = new Set(
+      sentBack === undefined
+        ? []
+        : kindFiles(modules, keptPaths(sentBack.diff), foldCase).flatMap(({ files }) => files),
+    );
+    const changesKind = (sentBack?.diff ?? []).some(
+      (file) =>
+        file.newPath !== undefined &&
+        kindPaths.has(file.newPath) &&
+        (sentBack?.corrects !== true ||
+          !sentBack.held.includes(file.newPath) ||
+          declaresMoreTests(file)),
+    );
     const added =
       sentBack === undefined
         ? []
@@ -510,9 +526,10 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
           );
     const survivors = sentBack?.survivors ?? [];
     // Each new test of a round sent back for survivors passes on the round's code, so a failing test
-    // leaves nothing to run the survivors for: the verdict refuses the round.
+    // leaves nothing to run the survivors for: the verdict refuses the round. A round that dismissed
+    // every survivor owes no kill.
     let kills: RoundKills | undefined;
-    if (added.length > 0 && survivors.length > 0) {
+    if (added.length > 0 && survivors.length > 0 && sentBack?.dismissed !== true) {
       const found = judged.some(({ tests }) => tests.some(({ result }) => result === 'failed'))
         ? { killing: [], unjudged: [] }
         : await killedSurvivors(survivors, added, worktree, modules, {
@@ -540,8 +557,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         ? undefined
         : {
             ...sentBack,
-            // A kind's run names no test: a round that changed a test file of a kind, even an older
-            // one, is proven by the kind failing, never taken on trust, started on code or not.
+            // A kind's run names no test, so a round that added or changed one is proven by the kind
+            // failing, never taken on trust; only an edit of a held file that `changesKind` lets
+            // through is proven by passing.
             onCode: sentBack.onCode && !changesKind,
             addsTest: changesKind || added.length > 0,
             ...(kills === undefined ? {} : { kills }),
@@ -591,9 +609,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   };
 
   /**
-   * The round of step `of` its latest success ends, when a findings route or the Cellarman's
-   * hand-over sent it back and it kept the first round's lines, or a rewind scheduled it with a
-   * note, or with none when it starts on code; else undefined.
+   * The round of step `of` its latest success ends, when a findings route, the Cellarman's
+   * hand-over or the red step `red`'s own failure sent it back and it kept the first round's lines,
+   * or a rewind scheduled it with a note, or with none when it starts on code; else undefined.
    */
   const sentBackOf = async (
     batch: Batch,
@@ -602,6 +620,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     rounds: Rounds,
     base: string | undefined,
     repo: string,
+    red: string,
     signal: AbortSignal,
   ): Promise<StartedRound | AttemptEnd | undefined> => {
     const { cellarman } = options;
@@ -611,11 +630,11 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       of,
       (id, scheduledUnder) => cellarman(scheduledUnder, id),
       true,
+      red,
     );
     if (round === undefined) return undefined;
-    // The round starts on code when the round before it ended elsewhere: commits no Gauger round
-    // wrote lie between. A rewind with no note asked for nothing, so only such a round is proven here.
-    const onCode = rounds.slice(-2, -1).some(({ to }) => to !== round.from);
+    // A rewind with no note asked for nothing, so only a round that starts on code is proven here.
+    const onCode = startedOnCode(batch, of, rounds, round.from, red);
     if (round.noted === false && !onCode) return undefined;
     const changed = await readDiff(git, clone(repo), { from: round.from, to }, { signal });
     if ('error' in changed) {
@@ -626,7 +645,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const [opening] = rounds;
     const firstRound =
       round.first ?? (round.noted === false && rounds.length > 1 ? opening : undefined);
-    const survivors = survivorsSentBack(batch, of);
+    const survivors = survivorsSentBack(batch, of, red);
     let rewrites = false;
     let corrects = false;
     if (firstRound !== undefined) {
@@ -643,7 +662,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       corrects =
         onCode &&
         round.first !== undefined &&
-        sentFromCellarman(batch, of, (id, scheduledUnder) => cellarman(scheduledUnder, id));
+        sentFromCellarman(batch, of, (id, scheduledUnder) => cellarman(scheduledUnder, id), red);
       // A round sent for survivors is judged by its kills, which a rewrite does not waive.
       if (rewrites && !corrects && survivors.length === 0) return undefined;
     }
@@ -675,6 +694,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       rewrites,
       corrects,
       survivors,
+      dismissed: dismissedSurvivorsSentBack(batch, of, red),
     };
   };
 
@@ -724,6 +744,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       rounds,
       maps.base?.commit,
       worktree.repo,
+      ref.stepId,
       signal,
     );
     if (sentBack !== undefined && 'ending' in sentBack) return sentBack;

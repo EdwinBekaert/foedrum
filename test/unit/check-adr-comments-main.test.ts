@@ -93,15 +93,37 @@ describe('node scripts/check-adr-comments.ts, its main', () => {
     assert.deepEqual(out, []);
   });
 
-  it('exits 0 for files whose comments name no ADR and whose strings do', () => {
+  it('exits 1 for files whose comments name no ADR and whose strings do, in src/ and defaults/', () => {
     file('src/a.ts', "// Says why.\nexport const a = 'see ADR 1893';\n");
     file('defaults/a.jsonc', '// Says why.\n{ "note": "see ADR 1893" }\n');
+    const out: string[] = [];
+    assert.equal(
+      exitCodeWhenMain(true, dir.path, (text) => out.push(text)),
+      1,
+    );
+    assert.deepEqual(named(out), ['defaults/a.jsonc:2', 'src/a.ts:2']);
+  });
+
+  it('exits 0 for a string that names an ADR in scripts/ or test/', () => {
+    file('scripts/a.ts', "export const a = 'see ADR 1893';\n");
+    file('test/unit/a.test.ts', "it('a record (ADR 1893)', () => {});\n");
     const out: string[] = [];
     assert.equal(
       exitCodeWhenMain(true, dir.path, (text) => out.push(text)),
       0,
     );
     assert.deepEqual(out, []);
+  });
+
+  it('reads a Markdown file under defaults/, folders below it too, and none under src/', () => {
+    file('defaults/brewers/a.md', '# A brewer\nNever raise it again (ADR 1893).\n');
+    file('src/notes.md', 'See ADR 1893.\n');
+    const out: string[] = [];
+    assert.equal(
+      exitCodeWhenMain(true, dir.path, (text) => out.push(text)),
+      1,
+    );
+    assert.deepEqual(named(out), ['defaults/brewers/a.md:2']);
   });
 });
 
@@ -114,6 +136,21 @@ describe('this repository', () => {
     // The first ten, so a failure shows where to start, not 1,100 lines.
     assert.deepEqual(named(out).slice(0, 10), []);
     assert.equal(code, 0);
+  });
+});
+
+describe('the two comments of main that wrapped between "ADR" and its number', () => {
+  const root = join(import.meta.dirname, '..', '..');
+
+  // The guard under test cannot vouch for these two files until it joins wrapped lines, so the
+  // test reads their text itself: "ADR" at the end of a line, the number first on the next one.
+  it('leave no "ADR" at a line end with a number starting the next comment line in src/engine/decide.ts and src/engine/fold.ts', () => {
+    for (const path of ['src/engine/decide.ts', 'src/engine/fold.ts']) {
+      const wrapped = readFileSync(join(root, path), 'utf8').match(
+        /\bADRs?[ \t]*\r?\n[ \t]*(?:\/\/|\*)?[ \t]*(?:\d{3,4}|\$\{)/g,
+      );
+      assert.equal(wrapped, null, path);
+    }
   });
 });
 

@@ -316,7 +316,7 @@ const stuckText = (
     case 'deadline_passed':
       return `${code(reason.stepId)} passed its deadline of ${utcMinute(reason.deadlineAt)}`;
     case 'waiting_for_session':
-      return `${code(reason.stepId)} waits for its session: run ${code(sessionCommand(called))} in a terminal (ADR 0222)`;
+      return `${code(reason.stepId)} waits for its session: run ${code(sessionCommand(called))} in a terminal`;
     // What failed and since when, never blaming the batch: an outage fails it too.
     case 'failing':
       return `${code(reason.stepId)} could not go on: the ${reason.pass} pass has failed since ${utcMinute(reason.since)}: ${told(reason.summary, reason.stepId)}`;
@@ -413,7 +413,9 @@ const stuckText = (
     }
     // Its findings follow, a line each.
     case 'push_refused':
-      return `${code(reason.stepId)}: the push of ${code(shortSha(reason.commit))} was refused before anything left the machine: its commits hold what looks like a secret, or what the scan cannot read (ADR 0079)`;
+      return `${code(reason.stepId)}: the push of ${code(shortSha(reason.commit))} was refused before anything left the machine: its commits hold what looks like a secret, or what the scan cannot read`;
+    case 'guest_brief':
+      return `${code(reason.stepId)}: the guest tasting ended, and its brief waits for your say whether it is posted on ${link(claimedPullRequestUrl(repo ?? '', issue))}`;
     default:
       return reason satisfies never;
   }
@@ -959,6 +961,12 @@ const nextLines = (
         return [
           `Next: look at each finding above, then let the push of this commit go with ${code(`foedrum answer ${called} allow "<why>"`)}, or end the batch with ${code(`foedrum answer ${called} stop`)}.`,
         ];
+      case 'guest_brief': {
+        const answer = (word: string) => code(`foedrum answer ${called} ${word}`);
+        return [
+          `Next: answer with ${answer('post')} to comment the brief on the pull request, or ${answer('stop')} to end the batch and post nothing.`,
+        ];
+      }
       case 'order_changed': {
         const answer = (word: string) => code(`foedrum answer ${called} ${word}`);
         return [

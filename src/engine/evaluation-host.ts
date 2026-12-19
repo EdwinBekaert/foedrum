@@ -23,8 +23,7 @@ import type { SubIssues } from './sub-issues.ts';
 import { taskTreeStart } from './task-tree.ts';
 
 /** The commit the text files go back in, which the batch's pull request then holds. */
-const RESTORED =
-  'Put the text a model reads back as the base has it, for its evaluation (ADR 1896)';
+const RESTORED = 'Put the text a model reads back as the base has it, for its evaluation';
 
 export interface EvaluationHostOptions {
   /** The folded state of the Brewery's store. */
@@ -99,6 +98,7 @@ export const evaluationHost = (options: EvaluationHostOptions): EvaluationHost =
           marker: effectMarker(effectKey.encode(evaluateKey(batchId, revision))),
           changes,
           wait,
+          repo: repository.repo,
         },
         signal,
       );

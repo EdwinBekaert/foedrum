@@ -61,7 +61,7 @@ const claimed: Event[] = [
 const batchOf = (state: State, id: string): Batch => state.batches.get(id) ?? assert.fail(id);
 
 describe('liveLead (#1908)', () => {
-  it('leads with the Brewery issue, the issue it brews, its pull request and its total: attempts, wall, turns, tokens and denied, each an amount and its unit', () => {
+  it('leads with the Brewery issue, the issue it brews, its recipe, its pull request and its total: attempts, wall, turns, tokens and denied, each an amount and its unit (#1970)', () => {
     const state = fold([
       ...claimed,
       effectOf('app-7', 'pull_request', 'https://github.com/acme/app/pull/40'),
@@ -73,6 +73,7 @@ describe('liveLead (#1908)', () => {
       [
         '#45',
         'app#7',
+        'stout',
         'PR #40',
         { amount: '1', unit: 'attempt' },
         { amount: '3m 0s', unit: 'wall' },
@@ -91,17 +92,17 @@ describe('liveLead (#1908)', () => {
       ...started('app-7', 'review', 1, T0 + 200_000),
     ]);
     const at = (ms: number) => liveLead(state, batchOf(state, 'app-7'), new Date(T0 + ms), names);
-    assert.deepStrictEqual(at(600_000).slice(3), [
+    assert.deepStrictEqual(at(600_000).slice(4), [
       { amount: '1', unit: 'attempt' },
       { amount: '10m 0s', unit: 'wall' },
       { amount: '7', unit: 'turns' },
       { amount: '1.5k', unit: 'tokens' },
       { amount: '2', unit: 'denied' },
     ]);
-    assert.deepStrictEqual(at(1_200_000)[4], { amount: '20m 0s', unit: 'wall' });
+    assert.deepStrictEqual(at(1_200_000)[5], { amount: '20m 0s', unit: 'wall' });
   });
 
-  it('leaves blank what a Brewery issue has none of: another issue, a pull request, a total', () => {
+  it('leaves blank what a Brewery issue has none of: another issue, a pull request, a total, and shows a dash for a recipe not chosen yet', () => {
     const state = fold([
       eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: ROUTE_BY }),
       ...started('12-1', 'implement', 1, T0),
@@ -109,6 +110,7 @@ describe('liveLead (#1908)', () => {
     assert.deepStrictEqual(liveLead(state, batchOf(state, '12-1'), new Date(T0), names), [
       '#12',
       '',
+      '-',
       '',
       '',
       '',
@@ -124,16 +126,27 @@ describe('liveLead (#1908)', () => {
       effectOf('12-1', 'pull_request', 'https://github.com/acme/brewery/pull/40'),
     ]);
     assert.deepStrictEqual(
-      liveLead(state, batchOf(state, '12-1'), new Date(T0), names).slice(0, 3),
-      ['#12', '', 'PR #40'],
+      liveLead(state, batchOf(state, '12-1'), new Date(T0), names).slice(0, 4),
+      ['#12', '', '-', 'PR #40'],
     );
   });
 
   it('names a claimed issue once, as the number, while its Brewery issue is not open', () => {
     const state = fold([claimed[0] as Event]);
     assert.deepStrictEqual(
-      liveLead(state, batchOf(state, 'app-7'), new Date(T0), names).slice(0, 2),
-      ['app#7', ''],
+      liveLead(state, batchOf(state, 'app-7'), new Date(T0), names).slice(0, 3),
+      ['app#7', '', '-'],
+    );
+  });
+
+  it('shows the recipe of a batch in a cell after its issue cells, whichever it is, as the batch has it now (#1970)', () => {
+    const state = fold([
+      ...claimed,
+      recipeChosenBy.human({ batchId: 'app-7', recipe: 'deep-brew', reason: 'a person chose it' }),
+    ]);
+    assert.deepStrictEqual(
+      liveLead(state, batchOf(state, 'app-7'), new Date(T0), names).slice(0, 3),
+      ['#45', 'app#7', 'deep-brew'],
     );
   });
 });

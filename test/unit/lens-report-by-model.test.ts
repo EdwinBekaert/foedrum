@@ -91,7 +91,7 @@ describe('lensModels of lenses run together (#847)', () => {
         '    1 round, no findings',
         '    tokens: none reported',
         '',
-        'Lenses together, their tokens not split (ADR 0220):',
+        'Lenses together, their tokens not split:',
         'diff/correctness + diff/security',
         `  ${opus}`,
         '    2 rounds',

@@ -6,6 +6,7 @@ import { posix } from 'node:path';
 import { isAbsolutePath, reportPath } from '../formats/coverage-report.ts';
 import type { ReportedTest, TestReport } from '../formats/test-report.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
+import { inSupportFolder } from './gravity.ts';
 import { areaOf, type EffectiveModule, kindFiles } from './test-map.ts';
 
 /**
@@ -70,8 +71,19 @@ export interface SentBackRound {
   onCode: boolean;
   /** The red tests the batch's first round named, which still show the behaviour missing. */
   redTests: readonly string[];
+  /**
+   * Whether the Cellarman's code ran the round's start and its findings sent it back: it updates
+   * older tests to that code's behaviour, so a helper or fixture it holds outside every area is
+   * test support, not code.
+   */
+  corrects?: boolean;
   /** Set for a round a mutant step's findings route sent back that added tests: how they fared. */
   kills?: RoundKills;
+  /**
+   * Set for a round a mutant step's findings route sent back that dismissed every survivor, which
+   * commits no test and needs no failing one.
+   */
+  dismissed?: boolean;
 }
 
 /**
@@ -213,6 +225,13 @@ export function judgeMapped(
   // code: it changed nothing, or added tests in test areas, which the code it started on passes.
   const heldKeys = new Set(run.round?.held.map((path) => keyOf(path, foldCase)));
   const addsOnCode = run.round?.addsTest === true && run.round.onCode;
+  // A helper in a code area is code, so only one in no area counts as test support, and only one
+  // the batch holds: a new one is code the round wrote.
+  const supports = (path: string): boolean =>
+    run.round?.corrects === true &&
+    heldKeys.has(keyOf(path, foldCase)) &&
+    inSupportFolder(path) &&
+    areaOf(modules, path, foldCase) === undefined;
   const updatesOlderTests =
     run.round !== undefined &&
     (!run.round.addsTest || addsOnCode) &&
@@ -220,7 +239,9 @@ export function judgeMapped(
     run.round.diff.every(({ oldPath, newPath }) => {
       const path = newPath ?? oldPath;
       return (
-        path !== undefined && (addsOnCode || heldKeys.has(keyOf(path, foldCase))) && inTests(path)
+        path !== undefined &&
+        (addsOnCode || heldKeys.has(keyOf(path, foldCase))) &&
+        (inTests(path) || supports(path))
       );
     });
   const kills = run.round?.kills;
@@ -237,7 +258,12 @@ export function judgeMapped(
   if (kills?.killing.length === 0) {
     return refused(`no new test fails on a surviving mutant: ${kills.survivors.join('; ')}`);
   }
-  if (failing.length === 0 && !updatesOlderTests && kills === undefined) {
+  if (
+    failing.length === 0 &&
+    !updatesOlderTests &&
+    kills === undefined &&
+    run.round?.dismissed !== true
+  ) {
     return refused(hinted('no test fails, so none shows the behaviour missing'));
   }
   // By file: the report places a test at its declaration, which a row added to a table leaves as
@@ -387,6 +413,28 @@ const nameLiterals = (text: string): string[] =>
     }
     return literals;
   });
+
+/** A line that opens a test call, with a modifier such as `.only` or `.skip` or none. */
+const TEST_OPENING = /^\s*(?:test|it)(?:\.\w+)?\(/;
+
+/**
+ * A line that skips a test or a suite, leaves it to run alone or marks it as to do: by a modifier or
+ * an option on the line that opens the call, or an option on a line of its own.
+ */
+const NARROWED_OPENING =
+  /^\s*(?:(?:describe|suite|test|it)(?:\.(?:skip|only|todo)\(|\(.*[{,]\s*(?:skip|todo)\s*:)|\{?\s*(?:skip|todo)\s*:)/;
+
+const countOf = (lines: readonly string[], opening: RegExp): number =>
+  lines.filter((line) => opening.test(line)).length;
+
+/**
+ * Whether `file`'s change adds more lines that open a test call than it removes, or more that skip
+ * or narrow one: a kind's run names no test and passes on a skipped one, so this tells a test added
+ * or switched off in an older file from one edited or renamed there.
+ */
+export const declaresMoreTests = ({ added, removed }: DiffFile): boolean =>
+  countOf(added, TEST_OPENING) > countOf(removed, TEST_OPENING) ||
+  countOf(added, NARROWED_OPENING) > countOf(removed, NARROWED_OPENING);
 
 /** How many times `text` declares `name`, each quoting and each fitting template literal once. */
 export const declarations = (text: string, name: string): number =>

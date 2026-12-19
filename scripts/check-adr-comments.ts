@@ -1,5 +1,6 @@
 // Part of `npm run check`: fails when a comment in the code names an ADR, naming the file and the
-// line. Strings, regular expressions and Markdown may name one; only comments may not.
+// line. In src/ and defaults/ no text at all may name one (strings, regular expressions and
+// Markdown too), since Foedrum outputs it; scripts/ and test/ may name one in a string.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
@@ -53,8 +54,9 @@ const commentsOf = (text: string, { quotes, comments }: Syntax): [number, number
   return found;
 };
 
-// A record's name and its number in three or four digits, with a space, a hyphen or nothing between.
-const ADR = /\bADRs?[ -]?\d{3,4}/;
+// A record's name and its number in three or four digits, or the start of a template's
+// placeholder where the number is filled in, with a space, a hyphen or nothing between.
+const ADR = /\bADRs?[ -]?(?:\d{3,4}|\$\{)/;
 
 // The comments of a file by its kind; none for a file the guard does not read.
 const commentsIn = (path: string, text: string): [number, number][] => {
@@ -63,32 +65,82 @@ const commentsIn = (path: string, text: string): [number, number][] => {
   return extname(path) === '.ts' ? scan(text).comments : [];
 };
 
-/** The 1-based numbers of the lines of a source file's text where a comment names an ADR. */
-export const adrCommentLines = (path: string, text: string): number[] => {
-  const found = new Set<number>();
+// One line of a comment, without its `//`, `#` or ` *` sign. `joinsPrevious` says it goes on the
+// line above: the next line of a block comment, or a comment that starts its own line right under
+// another.
+interface Piece {
+  line: number;
+  text: string;
+  joinsPrevious: boolean;
+}
+
+const SIGN = /^\s*(?:\/\/+|#+|\/\*+|\*+)?/;
+
+const piecesOf = (path: string, text: string): Piece[] => {
+  const pieces: Piece[] = [];
   // `at` is where the previous comment starts and `line` the line it starts on.
   let line = 1;
   let at = 0;
   for (const [from, to] of commentsIn(path, text)) {
     line += text.slice(at, from).split('\n').length - 1;
     at = from;
+    const ownLine = text.slice(text.lastIndexOf('\n', from - 1) + 1, from).trim() === '';
     text
       .slice(from, to)
+      .replace(/\n$/, '')
       .split('\n')
       .forEach((part, index) => {
-        if (ADR.test(part)) found.add(line + index);
+        const joinsPrevious = index > 0 || (ownLine && pieces.at(-1)?.line === line - 1);
+        pieces.push({ line: line + index, text: part.replace(SIGN, '').trim(), joinsPrevious });
       });
   }
-  return [...found];
+  return pieces;
 };
 
-// The command without the process: 1 when a comment names an ADR, else 0.
+// The numbers of the lines where an ADR's name starts, with its number on that line or on the line
+// joined below it.
+const namedLines = (pieces: Piece[]): number[] => {
+  const named = pieces.flatMap((piece, index) => {
+    const next = pieces[index + 1];
+    const joined = next?.joinsPrevious ? `${piece.text} ${next.text}` : piece.text;
+    const match = ADR.exec(joined);
+    return match && match.index < piece.text.length ? [piece.line] : [];
+  });
+  return [...new Set(named)];
+};
+
+/**
+ * The 1-based numbers of the lines of a source file's text where a comment names an ADR. A
+ * comment that wraps joins its lines first, so "ADR" ending one line and its number starting the
+ * next is found, and the line of "ADR" is named.
+ */
+export const adrCommentLines = (path: string, text: string): number[] =>
+  namedLines(piecesOf(path, text));
+
+// What Foedrum prints and ships is read whole: a string, a template, a regular expression or a
+// Markdown line of src/ or defaults/ names no ADR either.
+const readsWhole = (path: string): boolean =>
+  (path.startsWith('src/') && extname(path) === '.ts') ||
+  (path.startsWith('defaults/') && (isCode(path) || extname(path) === '.md'));
+
+// Every line joins the one above, so a name that wraps in a comment there is found as in a comment.
+const wholeLines = (text: string): number[] =>
+  namedLines(
+    text.split('\n').map((part, index) => ({
+      line: index + 1,
+      text: part.replace(SIGN, '').trim(),
+      joinsPrevious: true,
+    })),
+  );
+
+// The command without the process: 1 when a comment, or text Foedrum outputs, names an ADR, else 0.
 export const run = ({ list, read, out }: RunDeps): number => {
   let code = 0;
-  for (const path of list().filter(isCode)) {
-    for (const number of adrCommentLines(path, read(path))) {
+  for (const path of list().filter((name) => isCode(name) || readsWhole(name))) {
+    const text = read(path);
+    for (const number of readsWhole(path) ? wholeLines(text) : adrCommentLines(path, text)) {
       out(
-        `${path}:${number}: a comment names an ADR; say why in its own words, and point to the design page when a reader needs more\n`,
+        `${path}:${number}: names an ADR; give the why in plain words, and point to the design page when a reader needs more\n`,
       );
       code = 1;
     }

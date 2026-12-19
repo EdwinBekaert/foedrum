@@ -55,7 +55,14 @@ import { readFirstLine } from './read-first.ts';
 import type { Recipe, Recipes } from './recipes.ts';
 import { endedText, pastBySkip } from './skip-past.ts';
 import { capped, checkOf, link, plain, readingText, shortSha } from './status-comment.ts';
-import { leftOutOf, notCoveredOf, survivorsOf, survivorText, unjudgedTexts } from './survivors.ts';
+import {
+  dismissedTexts,
+  leftOutOf,
+  notCoveredOf,
+  survivorsOf,
+  survivorText,
+  unjudgedTexts,
+} from './survivors.ts';
 
 /** The pull request's comments and title on the code host, as the Brewery's own identity has them. */
 export interface MergeBriefHost {
@@ -94,13 +101,13 @@ const mostFindings = MOST_FINDINGS_LISTED;
 const mostDispositions = 30;
 
 /** A text a brewer wrote at `stepId` as one inert line. */
-type Told = (text: string, stepId: string) => string;
+export type Told = (text: string, stepId: string) => string;
 
 /**
  * The output of the latest attempt of `stepId` when it finished and succeeded, with the mutants
  * the engine judged when it was Brett's.
  */
-const succeededOutput = (
+export const succeededOutput = (
   batch: Batch,
   stepId: string,
 ): { attempt: number; output: unknown; mutants: readonly MutantRecord[] } | undefined => {
@@ -201,7 +208,7 @@ const pairLines = (state: State, batch: Batch): string[] => {
 };
 
 /** The facts of one batch's steps the brief reads, in its recipe's order. */
-interface Steps {
+export interface Steps {
   batch: Batch;
   recipe: Recipe | undefined;
   ids: readonly string[];
@@ -298,7 +305,7 @@ const checkStepLines = (steps: Steps, proof: string | undefined): string[] =>
  * Each step that did not run, with the `when` that was false, and each whose latest attempt did not
  * succeed that a person's skip went past; a step blocked by findings is the Findings section's.
  */
-const notRunLines = (steps: Steps, proof: string | undefined, told: Told): string[] =>
+export const notRunLines = (steps: Steps, proof: string | undefined, told: Told): string[] =>
   steps.ids.flatMap((stepId) => {
     if (stepId === proof || steps.recipe?.action(stepId) !== undefined) return [];
     const skipped = skippedBy(steps, stepId);
@@ -396,7 +403,7 @@ const dispositionLines = (steps: Steps, told: Told): string[] => {
  * pull request merges, as are those an earlier approving round marked that no later round raised
  * again.
  */
-const openLines = (steps: Steps, told: Told): string[] =>
+export const openLines = (steps: Steps, told: Told): string[] =>
   steps.ids.flatMap((stepId) => {
     const succeeded = succeededOutput(steps.batch, stepId);
     const { rounds, latest, marks, filed } = markedFindings(steps.batch, stepId);
@@ -469,7 +476,7 @@ const ignoredLines = ({ batch }: Steps, told: Told, login: string | undefined): 
  * The file of each finding every finished attempt of a Taster's step recorded, once per round, as
  * a later round's input reads them.
  */
-const findingFiles = (steps: Steps): (string | undefined)[] =>
+export const findingFiles = (steps: Steps): (string | undefined)[] =>
   tastingSteps(steps).flatMap((stepId) =>
     [...(steps.batch.steps.get(stepId)?.attempts.values() ?? [])].flatMap((attempt) =>
       attempt.phase === 'finished' ? roundFindings(attempt).map(({ file }) => file) : [],
@@ -477,7 +484,7 @@ const findingFiles = (steps: Steps): (string | undefined)[] =>
   );
 
 /** The last Taster's risk left, each item after its step. */
-const riskLines = (steps: Steps, told: Told): string[] =>
+export const riskLines = (steps: Steps, told: Told): string[] =>
   lastTasters(steps).flatMap((stepId) =>
     (tastingOf(succeededOutput(steps.batch, stepId)?.output)?.riskLeft ?? []).map(
       (risk) => `- ${code(stepId)}: ${told(risk, stepId)}`,
@@ -487,7 +494,8 @@ const riskLines = (steps: Steps, told: Told): string[] =>
 /**
  * Each confirmed survivor of a Brett step whose latest attempt succeeded: a gap in the change's
  * tests that the merge leaves, and after them each mutant no test covers, each mutant left
- * unjudged and the test files Brett named that no run used.
+ * unjudged, each mutant a round dismissed as equivalent and the test files Brett named that no run
+ * used.
  */
 const survivorLines = (steps: Steps, told: Told): string[] =>
   steps.ids.flatMap((stepId) => {
@@ -503,6 +511,9 @@ const survivorLines = (steps: Steps, told: Told): string[] =>
       ...unjudgedTexts(mutants, (text) => told(text, stepId)).map(
         (text) => `- ${code(stepId)}: ${text}`,
       ),
+      ...dismissedTexts(mutants, (text) => told(text, stepId)).map(
+        (text) => `- ${code(stepId)}: ${text}`,
+      ),
       ...(leftOut === undefined ? [] : [`- ${code(stepId)}: ${told(leftOut, stepId)}`]),
     ];
   });
@@ -515,6 +526,77 @@ const unreportedLines = ({ batch }: Steps, told: Told): string[] => {
   return [`- ${code(stepId)}: ${unreportedLine(unreported, (name) => told(name, stepId))}`];
 };
 
+/**
+ * How a brief writes a text a brewer or a stranger wrote: `told` reads only what can be shown, on one
+ * line, so no secret, keyword, mention or markup is left; `toldClaim` shows a claim the engine left
+ * out as its own fixed mark, as it is, and any other text `told`. `unlink` takes out what GitHub
+ * would act on before `plain` writes the rest as text: a brief that shows a mention as text takes
+ * out the closing keywords alone.
+ */
+export const toldFrame = (
+  state: State,
+  batch: Batch,
+  unlink: (text: string) => string = unlinked,
+): { told: Told; toldClaim: (text: string, stepId: string) => string } => {
+  const isCommit: IsCommit = knownCommits(state, batch.id);
+  const told: Told = (text, stepId) =>
+    plain(
+      unlink(withoutSecrets(text.replace(/\s+/g, ' ').trim().slice(0, scanned), stepId, isCommit)),
+    );
+  const toldClaim = (text: string, stepId: string): string => {
+    const shown = text.replace(/\s+/g, ' ').trim().slice(0, scanned);
+    const kept = withoutSecrets(shown, stepId, isCommit);
+    return kept === shown ? told(text, stepId) : kept;
+  };
+  return { told, toldClaim };
+};
+
+/**
+ * The steps a brief reads: those of the current recipe's attempts, and those of the whole batch.
+ * A brief is about this head, so what a step's latest attempt says reads only the current recipe's
+ * attempts, also of a step id an earlier recipe shares. A recipe choice keeps the task tree, so the
+ * commits of every run the batch brewed are on this head: the rounds that fixed them and the map a
+ * survey committed read the whole batch.
+ */
+export const stepsOf = (
+  state: State,
+  batch: Batch,
+  recipes: Recipes,
+): { steps: Steps; onHead: Steps } => {
+  const name = batch.recipe?.name;
+  const recipe = name === undefined ? undefined : recipes.find(name);
+  const current = ofCurrentRecipe(state, batch);
+  const ran = [...current.steps.keys()].filter((stepId) => ofRecipe(recipe, stepId));
+  const steps: Steps = {
+    batch: current,
+    recipe,
+    ids: [...new Set([...(recipe?.steps ?? []), ...ran])],
+  };
+  const onHead: Steps = {
+    batch,
+    recipe,
+    ids: [...new Set([...steps.ids, ...(batch.path ?? []).map(({ stepId }) => stepId)])],
+  };
+  return { steps, onHead };
+};
+
+/** A Lab tech's report, once its files are on the proof branch: its claims and where to see them. */
+export const proofSections = (
+  steps: Steps,
+  batchId: string,
+  proofUrl: string | undefined,
+  toldClaim: (text: string, stepId: string) => string,
+): string[][] =>
+  proofUrl === undefined
+    ? []
+    : steps.ids.flatMap((stepId) => {
+        const report = labTechOf(succeededOutput(steps.batch, stepId)?.output);
+        const where = { proofUrl, batchId, stepId };
+        return report === undefined
+          ? []
+          : [proofLines(report, where, (text) => toldClaim(text, stepId))];
+      });
+
 /** The brief after its title line, for `ready`, the record that makes `batch` ready. */
 const briefRest = (
   state: State,
@@ -525,32 +607,9 @@ const briefRest = (
   login: string | undefined,
   proofUrl: string | undefined,
 ): string => {
-  const isCommit: IsCommit = knownCommits(state, batch.id);
-  // Only what can be shown is read, on one line: then no secret, no keyword or mention, no markup.
-  const told: Told = (text, stepId) =>
-    plain(
-      unlinked(
-        withoutSecrets(text.replace(/\s+/g, ' ').trim().slice(0, scanned), stepId, isCommit),
-      ),
-    );
+  const { told, toldClaim } = toldFrame(state, batch);
+  const { steps, onHead } = stepsOf(state, batch, recipes);
   const name = batch.recipe?.name;
-  const recipe = name === undefined ? undefined : recipes.find(name);
-  // A merge brief is about this head: what a step's latest attempt says reads only the current
-  // recipe's attempts, also of a step id an earlier recipe shares.
-  const current = ofCurrentRecipe(state, batch);
-  const ran = [...current.steps.keys()].filter((stepId) => ofRecipe(recipe, stepId));
-  const steps: Steps = {
-    batch: current,
-    recipe,
-    ids: [...new Set([...(recipe?.steps ?? []), ...ran])],
-  };
-  // A recipe choice keeps the task tree, so the commits of every run the batch brewed are on this
-  // head: the rounds that fixed them and the map a survey committed read the whole batch.
-  const onHead: Steps = {
-    batch,
-    recipe,
-    ids: [...new Set([...steps.ids, ...(batch.path ?? []).map(({ stepId }) => stepId)])],
-  };
   const proof = name === undefined ? undefined : redProof(name);
   const head = code(shortSha(ready.head));
   const pushed = latestPush(state, batch.id);
@@ -568,23 +627,7 @@ const briefRest = (
     ...survivorLines(steps, told),
     ...unreportedLines(steps, told),
   ];
-  // A claim the engine left out is its own fixed mark, shown as it is; any other text is `told`.
-  const toldClaim = (text: string, stepId: string): string => {
-    const shown = text.replace(/\s+/g, ' ').trim().slice(0, scanned);
-    const kept = withoutSecrets(shown, stepId, isCommit);
-    return kept === shown ? told(text, stepId) : kept;
-  };
-  // A Lab tech's report, once its files are on the proof branch: its claims and where to see them.
-  const proofs =
-    proofUrl === undefined
-      ? []
-      : steps.ids.flatMap((stepId) => {
-          const report = labTechOf(succeededOutput(steps.batch, stepId)?.output);
-          const where = { proofUrl, batchId: batch.id, stepId };
-          return report === undefined
-            ? []
-            : [proofLines(report, where, (text) => toldClaim(text, stepId))];
-        });
+  const proofs = proofSections(steps, batch.id, proofUrl, toldClaim);
   const sections = [
     [`Foedrum · batch ${code(batch.id)} · ${link(ready.pullRequest)}`],
     [

@@ -92,6 +92,9 @@ const SAYS: Readonly<Record<string, string>> = {
   'push_refused:answer allow': 'let the push of this commit go',
   'push_refused:answer stop': 'end the batch',
   'push_refused:cancel': 'end the batch',
+  'guest_brief:answer post': 'comment the brief on the pull request',
+  'guest_brief:answer stop': 'end the batch',
+  'guest_brief:cancel': 'end the batch',
   'needs_input:answer "<answer': 'answer the question',
 };
 
@@ -136,6 +139,8 @@ const commandsOf = (each: StuckCase, called: string): string[] => {
       ];
     case 'push_refused':
       return [`foedrum answer ${n} allow "..."`, `foedrum answer ${n} stop`, `foedrum cancel ${n}`];
+    case 'guest_brief':
+      return [`foedrum answer ${n} post`, `foedrum answer ${n} stop`, `foedrum cancel ${n}`];
     default:
       return [
         `foedrum retry ${n}`,
@@ -236,9 +241,24 @@ for (const surface of surfaces) {
 
     const never = surface.neverNames;
     if (never === undefined) {
-      it('keeps the recorded user name of who stopped the step: regression test', () => {
-        const { happened = '' } = surface.read(caseOf('stopped')).parts;
-        assert.ok(happened.includes(`by ${surface.who} `), happened);
+      it('names no person and no surface for a step stopped by the user alone', () => {
+        const { happened } = surface.read(caseOf('stopped')).parts;
+        assert.equal(happened, 'stopped at implement: lunch');
+      });
+
+      it('names only the agent for a step stopped with --as, never the person or the surface', () => {
+        const batch = stuckBatch(
+          {
+            kind: 'stopped',
+            stepId: 'implement',
+            by: 'ann as foedrum-consultant',
+            via: 'terminal',
+            why: 'lunch',
+          },
+          ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
+        );
+        const { happened } = surface.read({ name: 'stopped', batch, facts: [], reads: '' }).parts;
+        assert.equal(happened, 'stopped at implement by foedrum-consultant: lunch');
       });
     } else {
       it('names the gh login of who stopped the step, never the recorded user name (ADR 0497)', () => {

@@ -10,6 +10,7 @@ import { runServe } from '../../src/cli/serve.ts';
 import { serveSetup } from '../../src/cli/serve-config.ts';
 import type { AttemptEnd, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeScreen } from '../helpers/fake-screen.ts';
 import { fakeWorktrees } from '../helpers/fake-worktrees.ts';
@@ -56,14 +57,28 @@ describe('runServe', () => {
     /** How many seconds of the virtual clock serve runs before it is stopped. */
     seconds?: number;
     overrides?: Parameters<typeof f.shell>[0];
+    /** Called as each pass ends, before serve waits for the next one: what a person does between. */
+    between?: () => void;
   }
 
-  const served = async ({ terminal, runner = brewed, seconds = 60, overrides }: Served) => {
+  const served = async ({
+    terminal,
+    runner = brewed,
+    seconds = 60,
+    overrides,
+    between,
+  }: Served) => {
     const screen = fakeScreen(120);
     const timeline = virtualTimeline(t0, seconds * 1000);
+    // The id of the last stored event at the end of each pass: a pass holds the events after one.
+    const passEnds: number[] = [];
     const shell = f.shell({
       clock: timeline.clock,
-      wait: timeline.wait,
+      wait: (ms, signal) => {
+        passEnds.push(f.store.lastEventId());
+        between?.();
+        return timeline.wait(ms, signal);
+      },
       signal: timeline.controller.signal,
       out: (line) => {
         f.lines.push(line);
@@ -75,7 +90,7 @@ describe('runServe', () => {
     });
     const code = await runServe(f.setup, shell);
     assert.equal(code, 0, f.lines.join('\n'));
-    return { screen };
+    return { screen, passEnds };
   };
   const state = () =>
     createCommandLog({ store: f.store, recipes: f.setup.recipes }).state().batches.get('12-1');
@@ -86,7 +101,9 @@ describe('runServe', () => {
       it(`prints a line for the step that ended, with its time and its tokens, ${mode}`, async () => {
         await served({ terminal });
         assert.equal(state()?.lane.kind, 'on_tap', f.lines.join('\n'));
-        const ended = f.lines.filter((line) => line.startsWith('foedrum serve: #12 brew #1 '));
+        const ended = f.lines.filter((line) =>
+          line.startsWith('foedrum serve: #12  stout  brew #1 '),
+        );
         assert.equal(ended.length, 1, f.lines.join('\n'));
         assert.match(ended[0] ?? '', /\bsucceeded\b/);
         assert.match(ended[0] ?? '', /\b2m 5s\b/);
@@ -101,8 +118,10 @@ describe('runServe', () => {
         const link = `https://github.com/acme/web/pull/${pull.number}`;
         const lines = f.lines.filter((line) => line.includes('opened pull request'));
         assert.deepStrictEqual(
-          lines.filter((line) => line.startsWith('foedrum serve: #12 opened pull request ')),
-          [`foedrum serve: #12 opened pull request ${link}`],
+          lines.filter((line) =>
+            line.startsWith('foedrum serve: #12  stout  opened pull request '),
+          ),
+          [`foedrum serve: #12  stout  opened pull request ${link}`],
           f.lines.join('\n'),
         );
       });
@@ -119,7 +138,7 @@ describe('runServe', () => {
               'removed batch folder 12-1',
             ],
             kept: [
-              'kept branch foedrum/12-1/brew/2: it holds the task tree of batch 12-1, whose pull request is open (ADR 0219)',
+              'kept branch foedrum/12-1/brew/2: it holds the task tree of batch 12-1, whose pull request is open',
             ],
             failed: [],
           }),
@@ -130,7 +149,7 @@ describe('runServe', () => {
         assert.deepStrictEqual(
           f.lines.filter((line) => line.includes('cleaned')),
           [
-            `foedrum serve: #12 opened pull request #${pull.number}; cleaned its 3 working copies, keeping its last branch in case a check on the pull request fails`,
+            `foedrum serve: #12  stout  opened pull request #${pull.number}; cleaned its 3 working copies, keeping its last branch in case a check on the pull request fails`,
           ],
         );
       });
@@ -144,7 +163,9 @@ describe('runServe', () => {
         await served({ terminal, runner: failing, seconds: 120 });
         const lane = state()?.lane;
         assert.equal(lane?.kind, 'stuck', f.lines.join('\n'));
-        const lines = f.lines.filter((line) => line.startsWith('foedrum serve: #12 is stuck'));
+        const lines = f.lines.filter((line) =>
+          line.startsWith('foedrum serve: #12  stout  is stuck'),
+        );
         assert.equal(lines.length, 1, f.lines.join('\n'));
         assert.match(lines[0] ?? '', /\bat brew\b/);
         const options = lane?.kind === 'stuck' ? lane.options : [];
@@ -161,10 +182,165 @@ describe('runServe', () => {
     await served({ terminal: true, runner: hanging, seconds: 120 });
     assert.equal(state()?.lane.kind, 'brewing');
     assert.deepStrictEqual(
-      f.lines.filter((line) => /#12 (is stuck|opened|brew #1)/.test(line)),
+      f.lines.filter((line) => /#12 +stout +(is stuck|opened|brew #1)/.test(line)),
       [],
       f.lines.join('\n'),
     );
+  });
+
+  describe('a batch that got Stuck and was resumed inside one pass (#1983)', () => {
+    const failing = ending({
+      kind: 'failed',
+      retryable: false,
+      reason: 'claude was not found on PATH',
+    });
+    /** A runner whose first attempt of each batch fails and whose later ones brew. */
+    const failingFirst = (): BrewerRunner => {
+      const started = new Set<string>();
+      return {
+        start: (start) => {
+          const first = !started.has(start.ref.batchId);
+          started.add(start.ref.batchId);
+          return (first ? failing : brewed).start(start);
+        },
+        progress: () => undefined,
+      };
+    };
+    /**
+     * A fetch of the fake GitHub that has a person retry each of `batchIds`, once, at the first
+     * call after the batch got Stuck: the tick that stuck it is still running then, so the command
+     * resumes it before the pass ends. The decisions of the commands are told in `decisions`.
+     */
+    const retryingWhenStuck = (batchIds: string[]) => {
+      const person = createCommandLog({ store: f.store, recipes: f.setup.recipes });
+      const retried = new Set<string>();
+      const decisions: string[] = [];
+      const fetch: typeof globalThis.fetch = (input, init) => {
+        const { batches } = person.state();
+        for (const batchId of batchIds) {
+          if (retried.has(batchId) || batches.get(batchId)?.lane.kind !== 'stuck') continue;
+          retried.add(batchId);
+          const retry = { kind: 'retry', batchId, by: 'ann', via: 'terminal' } as const;
+          decisions.push(person.issue(retry, t0).kind);
+        }
+        return f.api.fetch(input, init);
+      };
+      return { fetch, decisions };
+    };
+    /** Fails unless the Stuck of `batchId` and the command that resumed it lie in one pass. */
+    const inOnePass = (batchId: string, passEnds: number[]): void => {
+      const events = f.store.eventsAfter(0);
+      const stuckAt = events.find(
+        ({ event }) => event.type === 'batch.stuck' && event.batchId === batchId,
+      )?.id;
+      const resumedAt = events.find(
+        ({ event }) => event.type === 'batch.resumed' && event.batchId === batchId,
+      )?.id;
+      assert.ok(stuckAt !== undefined && resumedAt !== undefined, f.types().join('\n'));
+      assert.deepStrictEqual(
+        passEnds.filter((end) => end >= stuckAt && end < resumedAt),
+        [],
+        `a pass ended between the Stuck and the retry of ${batchId}`,
+      );
+    };
+    const stuckLines = (name: string) =>
+      f.lines.filter((line) => line.startsWith(`foedrum serve: ${name}  stout  is stuck`));
+
+    for (const terminal of [true, false]) {
+      const mode = terminal ? 'with a live line' : 'without a live line';
+      it(`prints one is stuck line for a batch that a command resumed in the pass that stuck it, ${mode}`, async () => {
+        const person = retryingWhenStuck(['12-1']);
+        const { passEnds } = await served({
+          terminal,
+          runner: failingFirst(),
+          overrides: { fetch: person.fetch },
+        });
+        assert.deepStrictEqual(person.decisions, ['accepted'], f.lines.join('\n'));
+        inOnePass('12-1', passEnds);
+        // It was resumed and brewed, so it is not Stuck when the pass ends.
+        assert.equal(state()?.lane.kind, 'on_tap', f.lines.join('\n'));
+        const lines = stuckLines('#12');
+        assert.equal(lines.length, 1, f.lines.join('\n'));
+        assert.match(lines[0] ?? '', /\bat brew\b/);
+        assert.ok((lines[0] ?? '').endsWith(' (foedrum stuck)'), lines[0]);
+      });
+    }
+
+    it('prints the line of each batch that got Stuck and was resumed in one pass', async () => {
+      const issued = createCommandLog({ store: f.store, recipes: f.setup.recipes });
+      issued.issue({ kind: 'order', batchId: '13-1', order: { issue: 13 } }, t0);
+      issued.issue(
+        { kind: 'route', batchId: '13-1', recipe: 'stout', reason: 'label', source: 'label' },
+        t0,
+      );
+      const person = retryingWhenStuck(['12-1', '13-1']);
+      const { passEnds } = await served({
+        terminal: false,
+        runner: failingFirst(),
+        overrides: { fetch: person.fetch },
+      });
+      assert.deepStrictEqual(person.decisions, ['accepted', 'accepted'], f.lines.join('\n'));
+      inOnePass('12-1', passEnds);
+      inOnePass('13-1', passEnds);
+      assert.equal(stuckLines('#12').length, 1, f.lines.join('\n'));
+      assert.equal(stuckLines('#13').length, 1, f.lines.join('\n'));
+    });
+
+    it('prints a line for the stop it was resumed from and another for the stop it is Stuck at when the pass ends', async () => {
+      const person = retryingWhenStuck(['12-1']);
+      const { passEnds } = await served({
+        terminal: false,
+        runner: failing,
+        seconds: 120,
+        overrides: { fetch: person.fetch },
+      });
+      assert.deepStrictEqual(person.decisions, ['accepted'], f.lines.join('\n'));
+      inOnePass('12-1', passEnds);
+      assert.equal(state()?.lane.kind, 'stuck', f.lines.join('\n'));
+      assert.equal(stuckLines('#12').length, 2, f.lines.join('\n'));
+    });
+
+    it('prints no second line for a reminder of the stop it already said: regression test', async () => {
+      let reminded = false;
+      await served({
+        terminal: false,
+        runner: failing,
+        seconds: 120,
+        // Between two passes, the engine's reminder of the stop the batch is Stuck at.
+        between: () => {
+          const lane = state()?.lane;
+          if (reminded || lane?.kind !== 'stuck') return;
+          reminded = true;
+          const reminder = eventBuilders['batch.stuck']({
+            batchId: '12-1',
+            reason: lane.reason,
+            options: [...lane.options],
+            remindAt: lane.remindAt,
+          });
+          f.store.withTransaction((tx) => tx.append(reminder));
+        },
+      });
+      assert.ok(reminded, 'the reminder was stored');
+      assert.equal(
+        f.store.eventsAfter(0).filter(({ event }) => event.type === 'batch.stuck').length,
+        2,
+        f.types().join('\n'),
+      );
+      assert.equal(stuckLines('#12').length, 1, f.lines.join('\n'));
+    });
+
+    it('prints no line for a stop that was stored before serve started: regression test', async () => {
+      const earlier = eventBuilders['batch.stuck']({
+        batchId: '12-1',
+        reason: { kind: 'routing', deadlineAt: t0.toISOString() },
+        options: ['retry'],
+        remindAt: new Date(t0.getTime() + 86_400_000).toISOString(),
+      });
+      f.store.withTransaction((tx) => tx.append(earlier));
+      await served({ terminal: false, seconds: 30 });
+      assert.equal(state()?.lane.kind, 'stuck', f.lines.join('\n'));
+      assert.deepStrictEqual(stuckLines('#12'), [], f.lines.join('\n'));
+    });
   });
 
   describe('a lasting line goes over the live line (ADR 0434)', () => {
@@ -190,7 +366,7 @@ describe('runServe', () => {
       };
       const { screen } = await served({ terminal: true, runner: mixed });
       const at = screen.events.findIndex((event) =>
-        event.startsWith('out: foedrum serve: #14 opened pull request '),
+        event.startsWith('out: foedrum serve: #14  stout  opened pull request '),
       );
       assert.ok(at > 0, f.lines.join('\n'));
       assert.equal(screen.events[at - 1], 'clear');
@@ -213,7 +389,7 @@ describe('runServe', () => {
     it('clears the live line before it prints a line of a batch', async () => {
       const { screen } = await served({ terminal: true });
       const at = screen.events.findIndex((event) =>
-        event.startsWith('out: foedrum serve: #12 opened pull request '),
+        event.startsWith('out: foedrum serve: #12  stout  opened pull request '),
       );
       assert.ok(at > 0, f.lines.join('\n'));
       assert.equal(screen.events[at - 1], 'clear');

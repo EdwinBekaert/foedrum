@@ -4,17 +4,33 @@
 import { attemptKey } from '../engine/attempt-key.ts';
 import { calledAs, orderName, orderSaid } from '../engine/claim-orders.ts';
 import type { DriverNotice } from '../engine/driver.ts';
-import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
+import { type Batch, fold, foldedBatch, type State } from '../engine/fold.ts';
 import type { IntakeNotice } from '../engine/intake.ts';
 import { counted, testRunsOf, timeOf } from '../engine/receipt.ts';
 import { messageOf } from '../platform/errors.ts';
-import { type Event, type OrderRef, pullRequestOf } from '../schemas/events.ts';
+import { type Event, type OrderRef, pullRequestOf, type StuckReason } from '../schemas/events.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { openTaskTreeReason } from '../workspace/attempt-worktrees.ts';
 import { number } from './brewer-report.ts';
 import { numberedFindings } from './finding-lines.ts';
 import { elapsed, runningAttempts } from './live-line.ts';
-import { cutOneLine, markNewKind, stuckOn, stuckOneLine } from './status.ts';
+import { byName, cutOneLine, markNewKind, stuckOn, stuckOneLine } from './status.ts';
+
+/**
+ * What leads a line about a batch: its name, then its recipe (`-` before one is chosen), each
+ * padded to the widest of `state`'s batches and followed by two spaces, so the text after them
+ * starts in one place on the lines of one tick.
+ */
+export const leadingCells = (state: State): ((batch: Batch) => string) => {
+  const batches = [...state.batches.values()];
+  const named = (batch: Batch): string => orderName(state, batch);
+  const recipeOf = (batch: Batch): string => batch.recipe?.name ?? '-';
+  const wide = (said: (batch: Batch) => string): number =>
+    Math.max(...batches.map((batch) => said(batch).length));
+  const nameWidth = wide(named);
+  const recipeWidth = wide(recipeOf);
+  return (batch) => `${named(batch).padEnd(nameWidth)}  ${recipeOf(batch).padEnd(recipeWidth)}  `;
+};
 
 /** The attempts of `batch`, each named `<step> #<n>`; none for a batch the other tick did not know. */
 const attemptNames = (batch: Batch | undefined): Set<string> =>
@@ -37,7 +53,7 @@ const OUTCOME_WORDS: Record<StepOutcome['kind'], string> = {
 };
 
 /** The lines for the attempts of `batch` that ended since `before`, in the order of its steps. */
-const endedLines = (name: string, batch: Batch, before: Batch | undefined): string[] =>
+const endedLines = (lead: string, batch: Batch, before: Batch | undefined): string[] =>
   [...batch.steps.values()].flatMap(({ id, attempts }) =>
     [...attempts.values()].flatMap((attempt) => {
       if (attempt.phase !== 'finished') return [];
@@ -57,7 +73,7 @@ const endedLines = (name: string, batch: Batch, before: Batch | undefined): stri
           ? []
           : [`${number(usage.inputTokens)} input, ${number(usage.outputTokens)} output tokens`]),
       ];
-      const said = `${name} ${id} #${attempt.attempt} ${OUTCOME_WORDS[attempt.outcome.kind]}`;
+      const said = `${lead}${id} #${attempt.attempt} ${OUTCOME_WORDS[attempt.outcome.kind]}`;
       return [took.length === 0 ? said : `${said} (${took.join(', ')})`];
     }),
   );
@@ -79,32 +95,66 @@ export const announcedIn = (events: readonly Event[]): Set<string> =>
     ),
   );
 
+/** What follows `is stuck: ` for `batch`, which `state` holds Stuck for `reason`. */
+const stuckText = (state: State, batch: Batch, reason: StuckReason): string =>
+  [
+    markNewKind(state, batch, stuckOneLine(stuckOn(reason, calledAs(state, batch), batch))),
+    ...numberedFindings(state, batch),
+  ].join('; ');
+
+/**
+ * The `events` folded onto `state`, and what each batch got Stuck for among them, in order, as
+ * `lastingLines` takes it: a stop is told from its event, so a batch a command resumed before the
+ * events end still has its line. A `batch.stuck` that finds its batch Stuck is a reminder of that
+ * stop and tells nothing.
+ */
+export const stopsIn = (
+  state: State,
+  events: readonly Event[],
+): { state: State; stops: Map<string, string[]> } => {
+  const stops = new Map<string, string[]>();
+  // One set for the pass, so each map of the state is copied once, not for every event.
+  const owned = new WeakSet<ReadonlyMap<unknown, unknown>>();
+  let current = state;
+  for (const event of events) {
+    const reminder =
+      event.type === 'batch.stuck' && current.batches.get(event.batchId)?.lane.kind === 'stuck';
+    current = fold([event], current, 0, owned);
+    if (event.type !== 'batch.stuck' || reminder) continue;
+    const batch = foldedBatch(current, event.batchId);
+    stops.set(batch.id, [...(stops.get(batch.id) ?? []), stuckText(current, batch, event.reason)]);
+  }
+  return { state: current, stops };
+};
+
 /**
  * The lines for what changed in each batch from `before` to `after`, the folded states of two ticks:
  * a step that ended, a batch that got Stuck, a pull request that opened, merged or closed. No line
  * for a batch that stays as it was. `announced` is the memory of the pull requests said opened,
- * which the caller keeps from tick to tick.
+ * which the caller keeps from tick to tick. A caller that has the `stops` between the two ticks
+ * (`stopsIn`) gets a line for each; without them a batch is Stuck when `after` has it so.
  */
 export const lastingLines = (
   before: State,
   after: State,
   announced: Set<string> = new Set(),
-): string[] =>
-  [...after.batches.values()].flatMap((batch) => {
+  stops?: ReadonlyMap<string, readonly string[]>,
+): string[] => {
+  const leading = leadingCells(after);
+  return [...after.batches.values()].flatMap((batch) => {
     const earlier = before.batches.get(batch.id);
-    const name = orderName(after, batch);
-    const called = calledAs(after, batch);
+    const lead = leading(batch);
     const { lane } = batch;
     // A batch that was Stuck, moved on and got Stuck again for the same reason started an attempt
     // between the two ticks; a reminder of the same stop started none.
     const known = attemptNames(earlier);
     const movedOn = [...attemptNames(batch)].some((attempt) => !known.has(attempt));
     const stuck =
-      lane.kind !== 'stuck' || (earlier?.lane.kind === 'stuck' && !movedOn)
-        ? []
-        : [
-            `${name} is stuck: ${[markNewKind(after, batch, stuckOneLine(stuckOn(lane.reason, called, batch))), ...numberedFindings(after, batch)].join('; ')}`,
-          ];
+      stops !== undefined
+        ? (stops.get(batch.id) ?? []).map((text) => `${lead}is stuck: ${text}`)
+        : lane.kind !== 'stuck' || (earlier?.lane.kind === 'stuck' && !movedOn)
+          ? []
+          : [`${lead}is stuck: ${stuckText(after, batch, lane.reason)}`];
     // A batch sent back to brew a fix, or skipped back from Stuck, goes on tap again with the pull
     // request it had: `announced` holds each one a tick has shown on tap, so it opens once.
     for (const url of onTap(earlier)) announced.add(announcedKey(batch.id, url));
@@ -112,16 +162,17 @@ export const lastingLines = (
       .filter((url) => !announced.has(announcedKey(batch.id, url)))
       .map((url) => {
         announced.add(announcedKey(batch.id, url));
-        return `${name} opened pull request ${url}`;
+        return `${lead}opened pull request ${url}`;
       });
     const ended = Object.entries(batch.pullRequestEnds ?? {})
       .filter(([url]) => earlier?.pullRequestEnds?.[url] === undefined)
       .map(
         ([url, end]) =>
-          `${name} pull request ${url} was ${end === 'merged' ? 'merged' : 'closed without merging'}`,
+          `${lead}pull request ${url} was ${end === 'merged' ? 'merged' : 'closed without merging'}`,
       );
-    return [...endedLines(name, batch, earlier), ...stuck, ...opened, ...ended];
+    return [...endedLines(lead, batch, earlier), ...stuck, ...opened, ...ended];
   });
+};
 
 /**
  * The lines for the commands a person typed, from the `events` they wrote, in the order they were
@@ -147,15 +198,8 @@ const after = (...texts: (string | undefined)[]): string => {
 const numbered = (what: string, list: readonly number[]): string | undefined =>
   list.length === 0 ? undefined : `${what} ${list.join(',')}`;
 
-/**
- * Who typed it, as a command line ends: ` by <name>` for a command typed with `--as <name>`, whose
- * `by` reads `<user> as <name>` and whose name is one word, and nothing without it, since a
- * Brewery has one user.
- */
-const who = ({ by }: { by: string }): string => {
-  const as = by.lastIndexOf(' as ');
-  return as < 0 ? '' : ` by ${by.slice(as + ' as '.length)}`;
-};
+/** Who typed it, as a command line ends: the by-line `foedrum status` and the replies share. */
+const who = ({ by }: { by: string }): string => byName(by);
 
 /** An answer to a Stuck batch says what it answered by the event of its command before it. */
 const resumedLine = (
@@ -367,7 +411,7 @@ export const cleanedLine = (
   const pullRequests = onTap(batch);
   const opened =
     copies > 0 && pullRequests.length > 0
-      ? ` opened pull request ${pullRequests.map(shortLink).join(', ')};`
+      ? `opened pull request ${pullRequests.map(shortLink).join(', ')}; `
       : '';
   const cleaned =
     copies === 0
@@ -378,12 +422,13 @@ export const cleanedLine = (
       ? ''
       : ', keeping its last branch in case a check on the pull request fails';
   const more = rest.length === 0 ? '' : `; ${rest.join('; ')}`;
-  return `${orderName(state, batch)}${opened} ${cleaned}${keeping}${more}`;
+  return `${leadingCells(state)(batch)}${opened}${cleaned}${keeping}${more}`;
 };
 
 /**
  * An intake read that failed, in one line that says what failed and that the next pass tries
- * again; the raw error follows it only where no live line is drawn.
+ * again; the raw error follows it only where no live line is drawn, and the serve log always
+ * keeps that form.
  */
 export const readFailureLine = (
   notice: Extract<IntakeNotice, { kind: 'failed' }>,

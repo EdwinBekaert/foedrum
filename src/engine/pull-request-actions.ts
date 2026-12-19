@@ -50,6 +50,7 @@ import { type Brewed, brewedOf } from './receipt.ts';
 import { repositoryOf } from './repository-of.ts';
 import { siblingSection, type VisibilityOf } from './sibling-pull-requests.ts';
 import { taskTreeStart } from './task-tree.ts';
+import { textNeedingCode } from './text-needs-code.ts';
 
 /** What Foedrum asks the code host to open. */
 export interface PullRequestRequest {
@@ -299,7 +300,7 @@ const refusal = (batchId: string, findings: readonly ScanFinding[]): string => {
     .slice(0, NAMED_FINDINGS)
     .map(({ commit, place, kind }) => `commit ${commit}, ${kind} in ${place}`);
   const more = findings.length - named.length;
-  return `the push of batch ${batchId} stopped before anything left the machine: its commits hold what looks like a secret, or what the scan cannot read (ADR 0079): ${[
+  return `the push of batch ${batchId} stopped before anything left the machine: its commits hold what looks like a secret, or what the scan cannot read: ${[
     ...named,
     ...(more > 0 ? [`and ${more} more`] : []),
   ].join('; ')}`;
@@ -308,11 +309,11 @@ const refusal = (batchId: string, findings: readonly ScanFinding[]): string => {
 // A first push found the branch another's: whose it is, and the line to type. A retry looks at the
 // branch again, so it pushes once the branch is gone.
 const heldText = (batchId: string, branch: string, pullRequest: string): string =>
-  `the push of batch ${batchId} stopped: the bottle branch ${branch} is not left by an ended batch, since ${pullRequest} holds it, so nothing was pushed (ADR 0507). If it is a leftover, delete the branch with "git push origin --delete ${branch}", then run foedrum retry: it checks the branch again and pushes (ADR 1758)`;
+  `the push of batch ${batchId} stopped: the bottle branch ${branch} is not left by an ended batch, since ${pullRequest} holds it, so nothing was pushed. If it is a leftover, delete the branch with "git push origin --delete ${branch}", then run foedrum retry: it checks the branch again and pushes`;
 
 // The remote refused a push, and said why; a retry pushes it once more.
 const rejectedText = (batchId: string, branch: string, reason: string): string =>
-  `the push of batch ${batchId} to ${branch} was refused by the remote, so nothing was pushed (ADR 0507): ${reason}`;
+  `the push of batch ${batchId} to ${branch} was refused by the remote, so nothing was pushed: ${reason}`;
 
 // The URL the code host answered, which the ledger keeps for good and `batch.on_tap` carries.
 const pullRequestUrl = (url: string): string => {
@@ -410,7 +411,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       if (why !== undefined && why.from !== revision) {
         return {
           kind: 'fail',
-          reason: `batch ${batchId} pushed ${why.from} for its pull request, and its task tree has moved to ${revision} since: updating an open bottle is not supported yet (ADR 0071)`,
+          reason: `batch ${batchId} pushed ${why.from} for its pull request, and its task tree has moved to ${revision} since: updating an open bottle is not supported yet`,
         };
       }
       const run: Plan = {
@@ -467,7 +468,8 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
     const scanned = state.effects.get(effectKey.encode(changesKey(batch.id, revision)));
     if (scanned === undefined) return { kind: 'scan', start };
     const answers = (batch.steps.get(stepId)?.inputs ?? []).flatMap((input) => input.answers);
-    const step = evaluateStep(Changes.parse(scanned).files, answers);
+    const { files, needing } = Changes.parse(scanned);
+    const step = evaluateStep(files, answers, needing);
     if (step.kind === 'proceed') return { kind: 'go' };
     if (step.kind === 'ask') return { kind: 'ask', questions: step.questions };
     const handed = state.effects.get(effectKey.encode(evaluateKey(batch.id, revision)));
@@ -669,7 +671,11 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
           apply: async (_key, signal): Promise<Changes> => {
             const commit = await push.commit(revision, signal);
             const since = (await merged(commit, signal)) ?? start;
-            return { since, commit, files: await push.touchedFiles(since, commit, signal) };
+            const files = await push.touchedFiles(since, commit, signal);
+            const needing = await textNeedingCode(files, since, commit, (at, path) =>
+              push.fileAt(at, path, signal),
+            );
+            return { since, commit, files, ...(needing.length > 0 ? { needing } : {}) };
           },
         };
       }
