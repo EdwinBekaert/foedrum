@@ -217,7 +217,11 @@ describe('runServe, the screen groups the lines of one batch (#2005)', () => {
     assert.equal(lines[at + 1], led(12, `pull request ${link()} was merged`), f.lines.join('\n'));
   });
 
-  it('starts a new group with the new recipe in the prefix after a recipe change', async () => {
+  /**
+   * Runs serve over a batch whose brews fail, sets its recipe to `recipe` once it is Stuck, and
+   * gives the screen's lines of the two brews.
+   */
+  const rebrewed = async (recipe: string): Promise<string[]> => {
     let waits = 0;
     let changedAt: number | undefined;
     const code = await runServe(
@@ -232,7 +236,7 @@ describe('runServe, the screen groups the lines of one batch (#2005)', () => {
             type({
               kind: 'recipe',
               batchId: '12-1',
-              recipe: 'porter',
+              recipe,
               reason: 'its change is to be tested',
               by: 'ada',
               via: 'terminal',
@@ -245,14 +249,27 @@ describe('runServe, the screen groups the lines of one batch (#2005)', () => {
       }),
     );
     assert.equal(code, 0, f.lines.join('\n'));
-    // What follows `is stuck: ` is the stop's own text, which this test does not pin.
-    const lines = between(f.lines).map((line) => line.replace(/is stuck: .*/, 'is stuck'));
-    assert.deepStrictEqual(lines, [
+    // What follows `is stuck: ` is the stop's own text, which these tests do not pin.
+    return between(f.lines).map((line) => line.replace(/is stuck: .*/, 'is stuck'));
+  };
+
+  it('starts a new group with the new recipe in the prefix after a recipe change', async () => {
+    assert.deepStrictEqual(await rebrewed('porter'), [
       led(12, 'brew #1 failed'),
       grouped('is stuck'),
       led(12, 'recipe set to porter', 'porter'),
       grouped('brew #2 failed', 'porter'),
       grouped('is stuck', 'porter'),
+    ]);
+  });
+
+  it('goes on with the group when a person sets the recipe the batch already has', async () => {
+    assert.deepStrictEqual(await rebrewed('stout'), [
+      led(12, 'brew #1 failed'),
+      grouped('is stuck'),
+      grouped('recipe set to stout'),
+      grouped('brew #2 failed'),
+      grouped('is stuck'),
     ]);
   });
 
