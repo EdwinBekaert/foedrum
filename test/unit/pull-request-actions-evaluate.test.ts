@@ -168,6 +168,20 @@ describe('the openPullRequest action: a change of text and code', () => {
     assert.equal(evaluations.length, 1);
   });
 
+  it('ends a step reached while the order still waits as a failure that may be retried: regression test', async () => {
+    const { settle } = setup([CORRECTNESS, CODE]);
+    const stopped = await settle([]);
+    const { ending } = await settle([
+      ...stopped.events,
+      answered(stopped.ending, 'evaluate', 'yes'),
+    ]);
+    assert.deepEqual(ending, {
+      kind: 'failed',
+      retryable: true,
+      reason: 'the order waits for its evaluation issue #31 to be closed',
+    });
+  });
+
   it('stops again, asking the same questions, when the files changed after the answer', async () => {
     const first = setup([CORRECTNESS, CODE]);
     const stopped = await first.settle([]);

@@ -102,6 +102,30 @@ describe('createLiveLines: one line for each batch (#1667)', () => {
     ]);
   });
 
+  it('says what the driver does for one batch on the line of that batch alone: regression test', async () => {
+    const { screen, line } = await lines([
+      { ...batch(12), id: '12-1' },
+      { ...batch(13), id: '13-1' },
+    ]);
+    line.doing('writing the status comment', '13-1');
+    assert.deepStrictEqual(screen.frames().at(-1), [
+      '| #12  brew #1                     0s',
+      '| #13  writing the status comment',
+    ]);
+  });
+
+  it('says what the driver does for no one batch on the lines of batches it knows by their id: regression test', async () => {
+    const { screen, line } = await lines([
+      { ...batch(12), id: '12-1' },
+      { ...batch(13), id: '13-1' },
+    ]);
+    line.doing('writing the status comment');
+    assert.deepStrictEqual(screen.frames().at(-1), [
+      '| #12  writing the status comment',
+      '| #13  writing the status comment',
+    ]);
+  });
+
   it('counts an attempt from when it was first seen, by its batch: two batches that share a label do not share a start', async () => {
     const screen = fakeScreen(200);
     let now = t0.getTime();
