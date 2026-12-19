@@ -5,6 +5,7 @@
 // modules it wires read the state, the inputs and the files. The rules are
 // docs/design/recipes/how-a-brewer-runs.md's.
 
+import { dirname } from 'node:path';
 import { buildBrewerEnv, type Env } from '../engine/brewer-env.ts';
 import type { BrewerOnStep } from '../engine/recipe-files.ts';
 import type { Agent } from '../schemas/models.ts';
@@ -17,7 +18,6 @@ import {
   WRITES_AGAIN_TEXT,
 } from './attempt-rounds.ts';
 import {
-  absoluteReadRule,
   attemptPermissions,
   attemptSystemPrompt,
   commits,
@@ -97,13 +97,13 @@ export function planAttempt(facts: PlanFacts): ClaudeAttemptPlan {
     models,
     facts.testChanged,
   );
-  // An interactive session reads its prompt from its file beside the settings, and no other file
-  // outside the worktree.
+  // An interactive session reads its prompt through the one folder that holds it: the read block
+  // refuses a file outside the worktree whatever the allow rules say, but not an added folder.
   const promptFile = facts.interactive && promptFileOf(facts.settingsFile);
   const permissions =
     promptFile === undefined
       ? granted
-      : { ...granted, allow: [...granted.allow, absoluteReadRule(promptFile)] };
+      : { ...granted, additionalDirectories: [dirname(promptFile)] };
   const { allow } = permissions;
   const contract = outDocContract(brewer.output.doc, commits(brewer));
   // The engine's text for a later round, for every lens alike, never one lens's file.

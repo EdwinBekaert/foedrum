@@ -3,7 +3,7 @@
 // the attempt before it failed for. Any other resumed retry keeps its words.
 
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { goOn } from '../../src/brewers/attempt-session.ts';
@@ -135,10 +135,17 @@ describe('the plan of the retry of an interactive attempt whose out doc was refu
     const plan = await plansOf(resumedAfter(refusal), true, 'fresh').plan(startOf(2));
     const file = plan.interactive?.file ?? '';
     const message = plan.interactive?.firstMessage ?? '';
-    assert.ok(file.endsWith('.prompt.md'), file);
+    assert.ok(file.endsWith(join('2.prompt', 'prompt.md')), file);
     assert.ok(message.includes(file), message);
     assert.match(message, /refused/);
     assert.doesNotMatch(message, /[\r\n]/);
+  });
+
+  it("opens the prompt's folder to the continued session, so it can read the file its first message names", async () => {
+    const plan = await plansOf(resumedAfter(refusal), true, 'fresh').plan(startOf(2));
+    assert.deepEqual(plan.permissions.additionalDirectories, [
+      dirname(plan.interactive?.file ?? ''),
+    ]);
   });
 
   it('tells a retry the reason the attempt before it failed, quoting a refusal as it was recorded: regression test', async () => {

@@ -3,7 +3,7 @@
 // each input's text is read from.
 
 import assert from 'node:assert/strict';
-import { join, win32 } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 import { inputsOf } from '../../src/brewers/attempt-inputs.ts';
 import { answersOf, readNote } from '../../src/brewers/attempt-notes.ts';
@@ -11,12 +11,12 @@ import { planAttempt } from '../../src/brewers/attempt-plan.ts';
 import { retryInputOf, scanRetryOf } from '../../src/brewers/attempt-retries.ts';
 import { changeStart } from '../../src/brewers/attempt-rounds.ts';
 import {
-  absoluteReadRule,
   attemptLimits,
   gitRulesOf,
   goOn,
   modelOf,
   outDocContract,
+  outDocCopyOf,
   promptFileOf,
   settingsFileOf,
   systemPromptFileOf,
@@ -27,6 +27,7 @@ import { type CommitsSeen, scannedEnding, settleAttempt } from '../../src/engine
 import { fold } from '../../src/engine/fold.ts';
 import type { BrewerOnStep, StepBrewer } from '../../src/engine/recipe-files.ts';
 import { findSecrets } from '../../src/formats/secrets.ts';
+import type { AttemptSettings } from '../../src/schemas/attempt-settings.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { type Agent, Effort, ModelLevel } from '../../src/schemas/models.ts';
@@ -1560,7 +1561,11 @@ describe('planAttempt', () => {
 
   describe('an interactive step (ADR 0222)', () => {
     const interactive = { prompt: 'Plan it with me.' };
-    const promptFile = join('/root', 'attempt-settings', '12-1', 'brew', '1.prompt.md');
+    // The prompt sits in a folder of its own, which holds nothing else.
+    const promptFolder = join('/root', 'attempt-settings', '12-1', 'brew', '1.prompt');
+    const promptFile = join(promptFolder, 'prompt.md');
+    const foldersOf = (settings: AttemptSettings): unknown =>
+      (settings.permissions as { additionalDirectories?: unknown }).additionalDirectories;
 
     it("puts the recipe's prompt after the brewer's body and before the out doc contract", () => {
       const { prompt } = planAttempt({ ...facts(), interactive });
@@ -1577,12 +1582,66 @@ describe('planAttempt', () => {
         file: promptFile,
         firstMessage: `Read ${promptFile}: it is your task in this session.`,
       });
-      const rule = 'Read(//root/attempt-settings/12-1/brew/1.prompt.md)';
-      assert.equal(plan.permissions.allow.at(-1), rule);
-      assert.ok(attemptSettings(plan.permissions).permissions.allow.includes(rule));
+      assert.equal(planAttempt(facts()).interactive, undefined);
+    });
+
+    it("adds its prompt's folder to an interactive attempt's permissions and settings, and no other", () => {
+      const plan = planAttempt({ ...facts(), interactive });
+      assert.deepEqual(plan.permissions.additionalDirectories, [promptFolder]);
+      assert.deepEqual(foldersOf(attemptSettings(plan.permissions)), [promptFolder]);
+    });
+
+    it("keeps the prompt's folder to the prompt: not the settings folder, nor any file beside the settings", () => {
+      const plan = planAttempt({ ...facts(), interactive });
+      const [folder, ...others] = plan.permissions.additionalDirectories ?? [];
+      assert.equal(folder, promptFolder);
+      assert.deepEqual(others, []);
+      assert.equal(dirname(plan.interactive?.file ?? ''), folder);
+      // Beside the prompt folder, never in it: the settings, the system prompt, the out doc copy.
+      const beside = [
+        plan.settingsFile,
+        plan.systemPrompt?.file ?? '',
+        outDocCopyOf(plan.settingsFile),
+      ];
+      assert.ok(
+        beside.every((file) => file !== '' && dirname(file) !== folder),
+        beside.join('\n'),
+      );
+      assert.notEqual(folder, dirname(plan.settingsFile));
+    });
+
+    it('allows no rule for the prompt file any more, the folder opens it: the tools stay', () => {
       const plain = planAttempt(facts());
-      assert.equal(plain.interactive, undefined);
-      assert.ok(!plain.permissions.allow.some((allowed) => allowed.includes('prompt.md')));
+      const plan = planAttempt({ ...facts(), interactive });
+      assert.deepEqual(plan.permissions.allow, plain.permissions.allow);
+      assert.deepEqual(plan.call.tools, plain.call.tools);
+    });
+
+    it('keeps the read block and the sandbox on beside the added folder', () => {
+      const plan = planAttempt({ ...facts(), interactive });
+      const settings = attemptSettings(plan.permissions);
+      assert.deepEqual(foldersOf(settings), [promptFolder]);
+      assert.equal(
+        (settings.permissions as { blockReadsOutsideWorkingDirectories?: unknown })
+          .blockReadsOutsideWorkingDirectories,
+        true,
+      );
+      assert.equal(settings.sandbox?.enabled, true);
+    });
+
+    it('gives the session resumed after a refused out doc the same folder, which holds the prompt file its first message names', () => {
+      const plan = planAttempt({ ...facts(), interactive, resumes: 'refused' });
+      assert.deepEqual(plan.permissions.additionalDirectories, [promptFolder]);
+      assert.equal(plan.interactive?.file, promptFile);
+      assert.equal(dirname(plan.interactive?.file ?? ''), promptFolder);
+    });
+
+    it("adds no folder to a headless attempt's permissions or settings: regression test", () => {
+      for (const given of [facts(), { ...facts(), resumes: 'retry' as const }]) {
+        const plan = planAttempt(given);
+        assert.equal('additionalDirectories' in plan.permissions, false);
+        assert.equal(foldersOf(attemptSettings(plan.permissions)), undefined);
+      }
     });
 
     // A session resumed because its out doc was refused (#1977): its prompt file holds the words
@@ -1606,16 +1665,6 @@ describe('planAttempt', () => {
       const plan = planAttempt({ ...facts(), interactive, resumes: 'retry' });
       assert.ok(plan.prompt.startsWith(goOn('brew.md', 'retry')), plan.prompt);
       assert.ok(!plan.prompt.includes('Plan it with me.'), plan.prompt);
-    });
-
-    it('writes a Windows path in the POSIX form Claude Code matches, its drive in lower case', () => {
-      assert.equal(
-        absoluteReadRule(
-          win32.join('D:', 'work', 'attempt-settings', '12-1', 'brew', '1.prompt.md'),
-        ),
-        'Read(//d/work/attempt-settings/12-1/brew/1.prompt.md)',
-      );
-      assert.equal(absoluteReadRule('/root/a/1.prompt.md'), 'Read(//root/a/1.prompt.md)');
     });
   });
 

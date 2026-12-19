@@ -263,18 +263,12 @@ export function systemPromptFileOf(settingsFile: string): string {
   return join(dirname(settingsFile), `${basename(settingsFile, '.json')}.system.md`);
 }
 
-/** An interactive step's prompt file, beside its settings file: `<attempt>.prompt.md`. */
+/**
+ * An interactive step's prompt file: `prompt.md` in a folder of its own beside its settings file,
+ * `<attempt>.prompt/`. The session may read that folder, so it holds nothing but the prompt.
+ */
 export function promptFileOf(settingsFile: string): string {
-  return join(dirname(settingsFile), `${basename(settingsFile, '.json')}.prompt.md`);
-}
-
-/** A Read rule for the one file at the absolute `path`, as Claude Code matches it. */
-export function absoluteReadRule(path: string): string {
-  // Claude Code matches a Windows path in POSIX form, `C:\x` as `/c/x`; `//` makes it absolute.
-  const posixPath = path
-    .replaceAll('\\', '/')
-    .replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`);
-  return `Read(/${posixPath})`;
+  return join(dirname(settingsFile), `${basename(settingsFile, '.json')}.prompt`, 'prompt.md');
 }
 
 /**
