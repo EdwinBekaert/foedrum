@@ -343,15 +343,13 @@ describe('liveLinesTerminal: the scrollback is cleared only for rows of the line
 
 describe('liveLinesTerminal: the resize handlers on the stream (#1993)', () => {
   it('adds its listener to the stream once, however often it draws and takes a handler', () => {
-    const screen = tmuxScreen(185);
+    const { screen, terminal } = recorded(185);
     let added = 0;
     const on = screen.stream.on;
     screen.stream.on = (event, handler) => {
       added += 1;
       return on(event, handler);
     };
-    const terminal = liveLinesTerminal(screen.stream, { TERM: 'xterm' });
-    assert.ok(terminal, 'a terminal is given');
     terminal.onResize(() => {});
     terminal.redraw(lines(130));
     terminal.redraw(lines(130, '/'));
@@ -401,9 +399,7 @@ describe('liveLinesTerminal: the resize handlers on the stream (#1993)', () => {
   });
 
   it('keeps its one listener on the stream while a handler is left, and drops it with the last', () => {
-    const screen = tmuxScreen(185);
-    const terminal = liveLinesTerminal(screen.stream, { TERM: 'xterm' });
-    assert.ok(terminal, 'a terminal is given');
+    const { screen, terminal } = recorded(185);
     const called: string[] = [];
     const stopFirst = terminal.onResize(() => called.push('first'));
     const stopSecond = terminal.onResize(() => called.push('second'));
@@ -417,9 +413,7 @@ describe('liveLinesTerminal: the resize handlers on the stream (#1993)', () => {
   });
 
   it('does not call, in the same resize, a handler that another handler adds during it', () => {
-    const screen = tmuxScreen(185);
-    const terminal = liveLinesTerminal(screen.stream, { TERM: 'xterm' });
-    assert.ok(terminal, 'a terminal is given');
+    const { screen, terminal } = recorded(185);
     const called: string[] = [];
     terminal.onResize(() => {
       called.push('first');
@@ -430,9 +424,7 @@ describe('liveLinesTerminal: the resize handlers on the stream (#1993)', () => {
   });
 
   it('listens again to a resize when it draws after its last handler stopped', () => {
-    const screen = tmuxScreen(185);
-    const terminal = liveLinesTerminal(screen.stream, { TERM: 'xterm' });
-    assert.ok(terminal, 'a terminal is given');
+    const { screen, terminal } = recorded(185);
     terminal.onResize(() => {})();
     terminal.redraw(lines(130));
     screen.resize(100);
