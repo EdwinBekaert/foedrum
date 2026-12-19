@@ -898,4 +898,24 @@ describe('judgeMapped: a sent-back round that switches a test off in the lines i
     const step = [editing(opening, "it.skip('clamps', () => {")];
     assert.deepEqual(run([report], step), { proven: true });
   });
+
+  it('leaves a sent-back round whose new test fails to that failing test, whatever skip its lines add', () => {
+    // The round adds a test that fails and skips an older one: a failing test shows the behaviour
+    // missing, so the proof does not need the round's lines read for a skip.
+    const added: DiffFile = {
+      oldPath: calc,
+      newPath: calc,
+      added: ["it.skip('clamps', () => {", "it('clamps above', () => {"],
+      addedAt: [12, 20],
+      removed: [opening],
+    };
+    const sent = round({ diff: [added], addsTest: true });
+    const report = tap(
+      'ok 1 - multiplies',
+      'ok 2 - clamps # SKIP',
+      ...fails(3, 'clamps above', 'test\\calc.test.ts:20:1'),
+      '1..3',
+    );
+    assert.deepEqual(run([report], [added], { round: sent }), { proven: true });
+  });
 });
