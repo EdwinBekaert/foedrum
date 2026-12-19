@@ -84,11 +84,17 @@ describe('a batch on tap under a pause of its order (#2042)', () => {
     assert.doesNotMatch(detail, /fix round waits|paused/);
   });
 
-  it('shows a pause of the whole Brewery, and that its fix round waits on it', () => {
+  // Under a pause of the whole Brewery, `continue` of one order is refused, so the line names
+  // `continue --all`, as `foedrum brew` does in that case.
+  it('shows a pause of the whole Brewery, and that its fix round waits for continue --all', () => {
     const all = eventBuilders['order.paused']({ by: 'ann', via: 'terminal', why: 'release' });
     const detail = detailOf(fold([...openedOnTap('b1'), all, checksFinished('b1', firstHead)]));
     assert.match(detail, /paused by ann: release/);
-    assert.ok(detail.includes('fix round waits: paused'), detail);
+    assert.ok(
+      detail.includes('fix round waits: paused, `foedrum continue --all` lets it run'),
+      detail,
+    );
+    assert.doesNotMatch(detail, /foedrum continue #/);
   });
 
   it('says neither paused nor continue while only a wind-down holds its fix round: regression test', () => {
