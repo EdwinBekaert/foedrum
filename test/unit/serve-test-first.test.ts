@@ -33,7 +33,12 @@ describe('runServe', () => {
       steps: [
         brewerStep('gauge', 'gauger', { model: 'light', effort: 'small' }),
         checkStep('red', 'test', { expect: 'fail', of: 'gauge' }),
-        brewerStep('implement', 'cellarman', { model: 'light', effort: 'small' }),
+        brewerStep('implement', 'cellarman', {
+          model: 'light',
+          effort: 'small',
+          // The route to the Gauger, along which the guard hands its refusal over.
+          onBlocked: { findings: { goto: 'gauge', maxRounds: 3 } },
+        }),
         { action: 'openPullRequest' },
       ],
     });

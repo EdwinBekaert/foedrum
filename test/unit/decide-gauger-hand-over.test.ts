@@ -249,6 +249,47 @@ describe('the Cellarman attempt the tests guard refused goes to the Gauger once 
   });
 });
 
+describe('a refused attempt of the Finer, whose step has no findings route to the Gauger', () => {
+  const upToFine: Event[] = [...beforeImplement, ...done('implement', 1, SECOND)];
+  const finished = (attempt: number): Command => ({
+    kind: 'finish',
+    ...roundRef('fine', attempt),
+    ending: guardRefusedOutcome,
+  });
+
+  it('tries the Finer again in its step instead of going to the Gauger', () => {
+    const running = [...upToFine, scheduledAttempt('fine', 1), startedAttempt('fine', 1, SECOND)];
+    assert.deepEqual(scheduledBy(running, finished(1)), [
+      { step: 'fine#2', route: undefined, retry: true },
+    ]);
+  });
+
+  it("stops the batch at the Finer's step once its retry is refused too", () => {
+    const again = [
+      ...upToFine,
+      scheduledAttempt('fine', 1),
+      startedAttempt('fine', 1, SECOND),
+      guardRefusedAttempt('fine', 1),
+      retriedAttempt('fine', 2),
+      startedAttempt('fine', 2, SECOND),
+    ];
+    const decision = decide(fold([...head, ...again]), finished(2), context);
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+    const events = decision.kind === 'accepted' ? decision.events : [];
+    assert.deepEqual(
+      events.filter((event) => event.type === 'step.scheduled'),
+      [],
+    );
+    const stuck = events.flatMap((event) => (event.type === 'batch.stuck' ? [event.reason] : []));
+    assert.deepEqual(
+      stuck.map((reason) =>
+        reason.kind === 'attempts_exhausted' ? [reason.kind, reason.stepId] : [reason.kind],
+      ),
+      [['attempts_exhausted', 'fine']],
+    );
+  });
+});
+
 describe("the Gauger's success goes back along the route of the round it was handed over from (ADR 0528 amended)", () => {
   const recipe = loaded.recipes.find('deep-brew');
   assert.ok(recipe !== undefined);
