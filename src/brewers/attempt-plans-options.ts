@@ -45,9 +45,15 @@ export interface AttemptPlansOptions {
   clone: (repo: string) => string;
   /**
    * The Brewery's repositories and the base each attempt starts from (`origin/<base>`): a plan's
-   * paths are checked in each once it is done.
+   * paths are checked in each once it is done. A repository's `sensitivePaths` are named in the
+   * repositories input of the brewers that read it.
    */
-  repositories?: readonly { repo: string; base: string; description?: string }[];
+  repositories?: readonly {
+    repo: string;
+    base: string;
+    description?: string;
+    sensitivePaths?: readonly string[];
+  }[];
   /**
    * Records a repository's system map entry at its base commit, read when an attempt that reads the
    * repositories (its brewer names them, or its lenses review a plan) is planned and the base moved

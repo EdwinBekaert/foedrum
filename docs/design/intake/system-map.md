@@ -31,6 +31,7 @@ A manifest that cannot be parsed, or that git cannot read, is kept as a line say
 
 Under each repository's line of the `repositories` input ([brewers](../recipes/brewers.md)) come, indented:
 
+- its `Sensitive paths:` line, when it has any, kept whole beyond the size the map's lines are held to ([configuration files](../recipes/configuration.md), [ADR 2028](../../adr/2028-the-repositories-input-names-each-repository-s-sensitive-paths.md));
 - its `description` from `foedrum.jsonc` ([configuration files](../recipes/configuration.md));
 - its manifests, each with its ecosystem;
 - each package it publishes, with its ecosystem;

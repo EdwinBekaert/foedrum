@@ -12,7 +12,7 @@ import { latestPlan } from '../engine/plan-comment.ts';
 import type { Lens, RecipeChoice, StepBrewer } from '../engine/recipe-files.ts';
 import type { ReleaseInput } from '../engine/release-input.ts';
 import { outDocPath } from '../engine/state-branch.ts';
-import { cappedMap, type MappedRepository, mapLines } from '../engine/system-map.ts';
+import { cappedMap, type MappedRepository, mapLines, mapName } from '../engine/system-map.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import { OutDocFields } from '../schemas/out-doc.ts';
@@ -79,7 +79,12 @@ export const storedFieldsOf = (batch: Batch, step: string): Record<string, unkno
  * Brewery order's folder of checkouts, whose `checkouts` say where each one is.
  */
 interface BreweryRepositories {
-  repositories: readonly { repo: string; base: string; description?: string }[];
+  repositories: readonly {
+    repo: string;
+    base: string;
+    description?: string;
+    sensitivePaths?: readonly string[];
+  }[];
   /** Each repository's recorded system map entry, by lower-case name. */
   map?: State['systemMap'];
   own: string | undefined;
@@ -88,8 +93,8 @@ interface BreweryRepositories {
 
 /**
  * The text of an input `from: "repositories"`: one line per repository, its own marked, or in a
- * folder of checkouts the folder each one is read in, each followed by its lines of the system map,
- * held to its size.
+ * folder of checkouts the folder each one is read in, each followed by its sensitive paths, kept
+ * whole, and its lines of the system map, held to its size.
  */
 const repositoriesText = ({ repositories, map, own, checkouts }: BreweryRepositories): string => {
   const line = ({ repo, base }: { repo: string; base: string }): string => {
@@ -114,8 +119,13 @@ const repositoriesText = ({ repositories, map, own, checkouts }: BreweryReposito
       ...(entry === undefined ? {} : { entry }),
     };
   });
+  // Each glob is the owner's text on its way to a prompt: it stays on this one line.
+  const sensitive = ({ sensitivePaths = [] }: { sensitivePaths?: readonly string[] }): string =>
+    sensitivePaths.length === 0
+      ? ''
+      : `\n  Sensitive paths: ${sensitivePaths.map(mapName).join(', ')}`;
   const blocks = repositories.map((repository, at) => ({
-    line: line(repository),
+    line: line(repository) + sensitive(repository),
     map: mapLines(mapped[at] ?? repository, mapped),
   }));
   return [heading, ...cappedMap(blocks)].join('\n');
