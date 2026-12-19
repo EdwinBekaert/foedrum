@@ -19,7 +19,6 @@ const opened = effectKey.encode(pullRequestKey('12-1'));
 const bodyOf = async (
   state: State,
   touchedFiles: BranchPush['touchedFiles'] = async () => [BREWER],
-  signal?: AbortSignal,
 ): Promise<string> => {
   const bodies: string[] = [];
   const actions = pullRequestActions({
@@ -38,7 +37,7 @@ const bodyOf = async (
     visibility: () => 'public',
   });
   actions.due(state, OPENING_ACTION);
-  await actions.target.apply(opened, signal);
+  await actions.target.apply(opened);
   return bodies[0] ?? '';
 };
 
@@ -63,21 +62,5 @@ describe('the openPullRequest action: unmeasured text and where the batch starte
     );
 
     assert.ok(body.includes(BREWER), body);
-  });
-
-  it("reads the unmeasured text under the signal of the step's deadline", async () => {
-    const { signal } = new AbortController();
-    const signals: (AbortSignal | undefined)[] = [];
-    await bodyOf(
-      brewingToOpen(),
-      async (_since, _commit, given) => {
-        signals.push(given);
-        return [BREWER];
-      },
-      signal,
-    );
-
-    assert.equal(signals.length, 1);
-    assert.equal(signals[0], signal);
   });
 });
