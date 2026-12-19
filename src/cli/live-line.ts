@@ -227,6 +227,11 @@ export interface LiveBatch {
   id?: string;
   /** The cells that lead the batch's line at `at`, its Brewery number as the line says it first: `#34`. */
   lead: (at: number) => readonly LeadCell[];
+  /**
+   * The evaluation issue the batch's order waits for, which the line says in place of anything the
+   * batch does.
+   */
+  waitsFor?: number | undefined;
   /** The attempts of the batch that run now. */
   running: Running[];
   /** What the driver reports of one of them. */
@@ -362,14 +367,16 @@ const createLive = (
       held.flatMap((batch) => batch.running.map(({ ref }) => attemptKey.encode(ref))),
     );
     for (const key of seenAt.keys()) if (!running.has(key)) seenAt.delete(key);
-    const shown = held.map(({ id, lead, running, progressOf }) => {
+    const shown = held.map(({ id, lead, waitsFor, running, progressOf }) => {
       noticed(running, at);
-      // What it does for the batch now, else the attempts that run now, else that nothing runs
-      // between two steps.
+      // What the order waits for, else what it does for the batch now, else the attempts that run
+      // now, else that nothing runs between two steps.
       const said =
-        doing !== undefined && (doing.batchId === undefined || doing.batchId === id)
-          ? doing.words
-          : undefined;
+        waitsFor !== undefined
+          ? `waits for #${waitsFor}`
+          : doing !== undefined && (doing.batchId === undefined || doing.batchId === id)
+            ? doing.words
+            : undefined;
       const attempts =
         said !== undefined
           ? [[said]]

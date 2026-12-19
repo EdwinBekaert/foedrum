@@ -52,6 +52,7 @@ import type { DriverLock } from './driver-lock.ts';
 import { type DriverStart, startDriver } from './driver-start.ts';
 import { effectKey } from './effect-key.ts';
 import { applyEffect, type EffectTarget, type Ledger, UnreadSources } from './effects.ts';
+import { AwaitsEvaluation } from './evaluate-effects.ts';
 import type {
   BatchLease,
   EffectKey,
@@ -171,6 +172,8 @@ export type DriverNotice =
   | { kind: 'batch_lost'; batchId: string; holder: BatchLease }
   /** Applying an effect failed; the batch's other effects wait for the next pass. */
   | { kind: 'effect_failed'; key: EffectKey; error: unknown }
+  /** The batch's order now waits for its evaluation issue to be closed; said once for a wait. */
+  | { kind: 'waiting_for_evaluation'; batchId: string; issue: number }
   /**
    * A pass over a batch's effects threw, reading them or finishing what they call for, outside any
    * one effect: what the pass already recorded stays, the next pass goes on from there, and the
@@ -377,6 +380,8 @@ export interface Driver {
   readonly starts: (ref: AttemptRef) => boolean;
   /** What the runner reports of the running attempt `ref`, for display. */
   progress(ref: AttemptRef): AttemptProgress | undefined;
+  /** The evaluation issue the order of `batchId` waits for, for display. */
+  evaluationAwaited(batchId: string): number | undefined;
   /**
    * Resolves once every cleanup of an ended batch's worktrees that a drive handed over, running
    * beside the tick, has settled: none runs or waits then. Never rejects: a cleanup that throws is
@@ -621,6 +626,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   const failureLines = createFailureLines();
   // Since when its passes fail on each batch, which marks a batch after an hour.
   const failing = createFailingBatches();
+  // The waits for an evaluation issue it has said, each by its effect's key. Kept while that key is
+  // due, so a pass that could not read the issue does not say the wait again.
+  const evaluationWaits = new Map<string, { key: string; issue: number }>();
   const noteFailing = (
     batchId: string,
     pass: FailingPass,
@@ -2082,6 +2090,10 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         latest.unread = error;
       });
       latest.read = { state, found };
+      const wait = evaluationWaits.get(batchId);
+      if (wait !== undefined && !found.some(({ key }) => effectKey.encode(key) === wait.key)) {
+        evaluationWaits.delete(batchId);
+      }
       const next = found.find(({ key }) => !tried.has(effectKey.encode(key)));
       if (next === undefined) break;
       const { key, target } = next;
@@ -2092,9 +2104,17 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       try {
         await withinDeadline(key, (signal) => applyEffect(ledger, key, target, signal));
       } catch (error) {
-        noteFailing(batchId, 'effects', error, false);
-        if (failureLines.failed('effect', effectKey.encode(key), rejectionText(error))) {
-          report({ kind: 'effect_failed', key, error });
+        if (error instanceof AwaitsEvaluation) {
+          const waited = effectKey.encode(key);
+          if (evaluationWaits.get(batchId)?.key !== waited) {
+            evaluationWaits.set(batchId, { key: waited, issue: error.issue });
+            report({ kind: 'waiting_for_evaluation', batchId, issue: error.issue });
+          }
+        } else {
+          noteFailing(batchId, 'effects', error, false);
+          if (failureLines.failed('effect', effectKey.encode(key), rejectionText(error))) {
+            report({ kind: 'effect_failed', key, error });
+          }
         }
         if (latest.unread !== undefined) throw latest.unread;
         return false;
@@ -2332,6 +2352,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     },
     starts,
     progress: (ref) => runner.progress(ref),
+    evaluationAwaited: (batchId) => evaluationWaits.get(batchId)?.issue,
     cleaning: async (leaveRest = false) => {
       if (leaveRest) stopCleaning = true;
       while (cleaningRun !== undefined) await cleaningRun;
