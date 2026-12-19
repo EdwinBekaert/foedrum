@@ -47,11 +47,15 @@ export const recordedKey = (batchId: string, recipe = STOCKTAKE_RECIPE): BatchEf
 });
 
 /**
- * What the batch recorded at its first attempt, or `undefined` before, or once a person moved the
- * batch to another recipe: the attempts of that recipe read no recorded commit.
+ * What the batch recorded at its first attempt as a batch of `name`, its own recipe when not given,
+ * or `undefined` before, or once a person moved the batch to another recipe: the attempts of that
+ * recipe read no recorded commit.
  */
-export const recordedStocktake = (state: State, batchId: string): StocktakeRecorded | undefined => {
-  const name = state.batches.get(batchId)?.recipe?.name;
+export const recordedStocktake = (
+  state: State,
+  batchId: string,
+  name = state.batches.get(batchId)?.recipe?.name,
+): StocktakeRecorded | undefined => {
   if (name === undefined) return undefined;
   const read = StocktakeRecorded.safeParse(
     state.effects.get(effectKey.encode(recordedKey(batchId, name))),

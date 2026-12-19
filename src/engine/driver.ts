@@ -1448,7 +1448,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     source: StocktakeSource,
     { name, lenses }: NonNullable<Recipe['stocktakes']>,
   ): Promise<StocktakeRecorded | { reason: string }> => {
-    const recorded = recordedStocktake(log.state(), ref.batchId);
+    const recorded = recordedStocktake(log.state(), ref.batchId, name);
     if (recorded !== undefined) return recorded;
     const order = readStocktakeOrder(
       await source.orderText(ref.batchId),
