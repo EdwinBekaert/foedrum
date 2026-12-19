@@ -1507,11 +1507,6 @@ describe('fold of an inconsistent log', () => {
       /step plan of batch b1 was never scheduled/,
     ],
     [
-      'a rewind to a step that never ran',
-      [ordered, rewound],
-      /step plan of batch b1 was never scheduled/,
-    ],
-    [
       'a sub-order that already belongs to another order',
       [
         ordered,
@@ -1649,6 +1644,19 @@ describe('fold of an inconsistent log', () => {
       });
     });
   }
+
+  // The decider decides whether the work before the step is finished (#1935): the log of a rewind to
+  // a step the batch never scheduled is a log the fold takes, and it schedules the step's first attempt.
+  it('takes a rewind to a step that never ran, and names its first attempt as the one the rewind schedules', () => {
+    const { batches } = fold([ordered, rewound]);
+    assert.deepStrictEqual(batches.get('b1')?.rewindAttempt, { stepId: 'plan', attempt: 1 });
+    assert.equal(batches.get('b1')?.lane.kind, 'brewing');
+  });
+
+  it('still numbers the attempt a rewind schedules for a step that ran before one above its latest: regression test', () => {
+    const { batches } = fold([ordered, scheduled, started, finished, rewound]);
+    assert.deepStrictEqual(batches.get('b1')?.rewindAttempt, { stepId: 'plan', attempt: 2 });
+  });
 
   it('names the index, type and reason of the event that broke the log', () => {
     assert.throws(() => fold([ordered, scheduled, scheduled]), {

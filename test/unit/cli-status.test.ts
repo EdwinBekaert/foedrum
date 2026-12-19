@@ -184,7 +184,16 @@ describe('foedrum status of a batch on tap, by how its pull requests ended', () 
 
   it('foedrum status of a batch whose pull request merged says so', () => {
     const batch = onTap([first], { [first]: 'merged' });
-    const text = formatStatus(stateOf(batch));
+    const text = formatStatus(
+      stateOf(batch),
+      [],
+      new Map(),
+      [],
+      undefined,
+      undefined,
+      undefined,
+      true,
+    );
     const row = text.split('\n').find((line) => line.includes('7-1')) ?? '';
     assert.match(row, /^ {2}7-1 +#7 +done +/);
     assert.ok(row.includes(first), row);
@@ -343,5 +352,150 @@ describe('foedrum status shows a time as a person reads it (ADR 0386)', () => {
       detail,
     );
     assert.doesNotMatch(detail, /\bann\b|\bvia\b/);
+  });
+});
+
+describe('foedrum status lists the open batches, and every batch with --all', () => {
+  const pullRequest = 'https://github.com/acme/api/pull/7';
+  const batchOf = (id: string, lane: Batch['lane'], fields: Partial<Batch> = {}): Batch => ({
+    id,
+    issue: Number.parseInt(id, 10),
+    steps: new Map(),
+    rewinds: [],
+    lane,
+    ...fields,
+  });
+  const running = (id: string): Batch => batchOf(id, { kind: 'brewing' });
+  const queued = (id: string): Batch =>
+    batchOf(id, { kind: 'ordered', routeBy: '2026-12-31T00:00:00.000Z' });
+  /** Done: its only pull request merged. */
+  const merged = (id: string): Batch =>
+    batchOf(
+      id,
+      { kind: 'on_tap', pullRequests: [pullRequest] },
+      { pullRequestEnds: { [pullRequest]: 'merged' } },
+    );
+  /** Done: a person cancelled it. */
+  const cancelled = (id: string): Batch =>
+    batchOf(id, { kind: 'cancelled', by: 'ann', via: 'terminal' });
+  /** Waiting for you: Stuck on a stall. */
+  const stuck = (id: string): Batch =>
+    batchOf(id, {
+      kind: 'stuck',
+      reason: {
+        kind: 'stalled',
+        stepId: 'plan',
+        lastProgressAt: '2026-11-06T11:00:00.000Z',
+        turnsWithoutProgress: 30,
+      },
+      options: ['retry', 'cancel'],
+      remindAt: '2026-11-08T12:00:00.000Z',
+    });
+  /** A batch whose state cannot be read: a lane no reader knows. */
+  const unreadable = (id: string): Batch =>
+    batchOf(id, { kind: 'unknown' } as unknown as Batch['lane']);
+  const stateOf = (...batches: readonly Batch[]): State => ({
+    ...emptyState,
+    batches: new Map(batches.map((one) => [one.id, one])),
+  });
+
+  /** What `foedrum status --all` prints. */
+  const showAll = (state: State): string =>
+    formatStatus(state, [], new Map(), [], undefined, undefined, undefined, true);
+  /** The ids of the batches a text has a row for, in its order. */
+  const rowIds = (text: string): string[] =>
+    text.split('\n').flatMap((line) => /^ {2}(\d+-\d+) /.exec(line)?.[1] ?? []);
+  const finishedLine = (count: number): string =>
+    `${count} finished batches (foedrum status --all)`;
+
+  it('lists only the batches that are not done, and says under them how many finished', () => {
+    const state = stateOf(
+      running('1-1'),
+      merged('2-1'),
+      queued('3-1'),
+      cancelled('4-1'),
+      stuck('5-1'),
+    );
+    const lines = formatStatus(state).split('\n');
+    assert.deepStrictEqual(rowIds(lines.join('\n')), ['1-1', '3-1', '5-1']);
+    // Under the list: the last line of the text, which ends with a newline.
+    assert.equal(lines.at(-2), finishedLine(2));
+    assert.equal(lines.at(-1), '');
+  });
+
+  it('counts only the batches it shows in the line above the board', () => {
+    const state = stateOf(running('1-1'), merged('2-1'), merged('3-1'), cancelled('4-1'));
+    assert.equal(formatStatus(state).split('\n')[0], '1 batch');
+  });
+
+  it('lists every batch with --all, finished ones included, and no finished line', () => {
+    const state = stateOf(running('1-1'), merged('2-1'), queued('3-1'), cancelled('4-1'));
+    const text = showAll(state);
+    assert.deepStrictEqual(rowIds(text), ['1-1', '2-1', '3-1', '4-1']);
+    assert.equal(text.split('\n')[0], '4 batches');
+    assert.match(text, /^ {2}2-1 +#2 +done +.*\bmerged\b/m);
+    assert.match(text, /^ {2}4-1 +#4 +done +cancelled/m);
+    assert.doesNotMatch(text, /finished/);
+  });
+
+  it('says that no batch is open, and still says how many finished', () => {
+    const lines = formatStatus(stateOf(merged('1-1'), cancelled('2-1'))).split('\n');
+    const none = lines.indexOf('No open batches.');
+    assert.ok(none >= 0, lines.join('\n'));
+    assert.deepStrictEqual(rowIds(lines.join('\n')), []);
+    assert.ok(lines.indexOf(finishedLine(2)) > none, lines.join('\n'));
+    assert.doesNotMatch(lines.join('\n'), /^\d+ batch(es)?$/m);
+  });
+
+  it('prints the board as before when no batch is finished: regression test', () => {
+    const text = formatStatus(stateOf(running('1-1'), queued('2-1')));
+    assert.equal(text.split('\n')[0], '2 batches');
+    assert.deepStrictEqual(rowIds(text), ['1-1', '2-1']);
+    assert.doesNotMatch(text, /finished/);
+  });
+
+  it('lists a Stuck batch by default, since it waits for you', () => {
+    const lines = formatStatus(stateOf(stuck('1-1'), merged('2-1'), cancelled('3-1'))).split('\n');
+    assert.deepStrictEqual(rowIds(lines.join('\n')), ['1-1']);
+    assert.match(lines.join('\n'), /^ {2}1-1 +#1 +waiting for you +/m);
+    assert.equal(lines.at(-2), finishedLine(2));
+  });
+
+  it('lists a batch whose state cannot be read by default, as it does not know it is done', () => {
+    const lines = formatStatus(stateOf(unreadable('1-1'), merged('2-1'), cancelled('3-1'))).split(
+      '\n',
+    );
+    assert.deepStrictEqual(rowIds(lines.join('\n')), ['1-1']);
+    assert.match(lines.join('\n'), /^ {2}1-1 .*cannot be read/m);
+    assert.equal(lines.at(-2), finishedLine(2));
+  });
+
+  it('puts the lines of the limits that hold above the count of the batches it shows', () => {
+    const limit = 'recipe nip: 1 of 1 at once (1-1); its next orders wait';
+    const lines = formatStatus(
+      stateOf(running('1-1'), merged('2-1'), cancelled('3-1')),
+      [],
+      new Map(),
+      [limit],
+    ).split('\n');
+    assert.deepStrictEqual(lines.slice(0, 3), [limit, '', '1 batch']);
+  });
+
+  it('still lists the kept branches of ended batches when every batch is finished: regression test', () => {
+    const kept = [
+      '1 kept branch: commits of ended batches that no push recorded; take them, then drop the branch',
+      '',
+      '  1-1  foedrum/1-1/brew/1  2 commits past the start  in /src/app: git branch -D foedrum/1-1/brew/1',
+    ];
+    const lines = formatStatus(stateOf(cancelled('1-1'), merged('2-1')), kept).split('\n');
+    for (const line of kept) assert.ok(lines.includes(line), line);
+  });
+
+  it('says there are no batches in an empty store with --all', () => {
+    assert.equal(showAll(emptyState), 'No batches.\n');
+  });
+
+  it('says there are no batches in an empty store, and nothing of finished ones: regression test', () => {
+    assert.equal(formatStatus(emptyState), 'No batches.\n');
   });
 });
