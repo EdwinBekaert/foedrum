@@ -8,7 +8,7 @@ Pint's and Deep-brew's guidance send a report nobody has confirmed to it, but th
 A question without `infection-check` leaves the person no way to choose it short of a `recipe:infection-check` label.
 
 ## Decision
-- **The Innkeeper's text (version 13) suggests the recipe whose guidance is for an unconfirmed report** when the order reports a bug whose cause it does not name and nobody has reproduced, whatever the change could reach. A report that names its cause or a failing test goes by the older rules.
+- **The Innkeeper's text (version 13, #2003) suggests the verdict recipe for a bug report without evidence of the bug**, whatever the change could reach. A cause the report names is not evidence: only a failing test, a repro the Brewery itself ran, or a confirming comment whose author is `OWNER`, `MEMBER` or `COLLABORATOR` counts.
 - **A recipe with a verdict step is always an option of a recipe choice's question.** `loadRecipes` names, on the step that chooses the recipe, the choices whose recipe has a step that `chooses` a `verdict` (`StepBrewer.verdicts`, in the order of the choices); the step's out doc schema adds each to the question's options when the model left it out, after the options as written, and lists one the question already has once.
 - **A Brewery with no verdict recipe keeps the options as written**, and an option the Brewery lacks is refused as before.
 - **Only the step that chooses the recipe is given the list**: a plan's recipes and the recipes input of other brewers are unchanged.
