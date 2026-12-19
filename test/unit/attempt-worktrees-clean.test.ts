@@ -435,47 +435,7 @@ describe('openAttemptWorktrees with a fake git', () => {
       };
 
       // The clone's own gits take no lock of Foedrum's, so the lock's age is what tells a stopped
-      // git's lock from a running one's. Its default is the one the same cleanup gives a stale
-      // index.lock, 60 s, and a caller may set another through `packedRefsLockAgeMs`.
-      // The option is spread in from a plain object, which the compiler does not check against
-      // the options' type, so these tests compile before the option is declared.
-      const openWithAge = (git: Git, now: () => number, packedRefsLockAgeMs: number) => {
-        const age = { packedRefsLockAgeMs };
-        return openAttemptWorktrees({
-          git,
-          workRoot,
-          repo: 'acme/app',
-          clone,
-          own: { url: 'https://github.com/acme/app.git', root: join(workRoot, 'git-dirs') },
-          now,
-          ...age,
-        });
-      };
-
-      it('removes a lock 5 s old under a configured 5 s limit, then deletes every leftover branch', async () => {
-        plantLock(at);
-        const { git } = branchesOnly();
-
-        const report = await openWithAge(git, () => (at + 5) * 1000, 5_000).clean(ended);
-
-        assert.deepEqual(report.failed, []);
-        assert.equal(existsSync(lockIn()), false);
-        for (const name of leftover) assert.ok(report.done.includes(`deleted branch ${name}`));
-      });
-
-      it('keeps a lock 119 s old under a configured 120 s limit, and says to delete it once no git runs', async () => {
-        plantLock(at);
-        const { git } = branchesOnly();
-
-        const report = await openWithAge(git, () => (at + 119) * 1000, 120_000).clean(ended);
-
-        assert.ok(existsSync(lockIn()));
-        assert.equal(report.failed.length, leftover.length, report.failed.join('\n'));
-        for (const line of report.failed) {
-          assert.ok(line.includes(`delete ${lockIn()} once no git runs in ${clone}`), line);
-        }
-      });
-
+      // git's lock from a running one's: the fixed 60 s the same cleanup gives a stale index.lock.
       it('removes a lock a stopped git left a day ago, reports it, then deletes every leftover branch', async () => {
         plantLock(at);
         const { git } = branchesOnly();
