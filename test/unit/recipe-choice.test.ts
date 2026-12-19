@@ -97,7 +97,7 @@ describe('recipeChoiceOutDocOf (ADR 0232)', () => {
 });
 
 describe('recipeChoiceOutDocOf: a verdict recipe is always offered (ADR 1996a)', () => {
-  const names = [...choices.map(({ name }) => name), 'infection-check'];
+  const names = [...choices.map(({ name }) => name), 'pint', 'deep-brew', 'infection-check'];
   const schema = (verdicts: readonly string[] = ['infection-check']) =>
     recipeChoiceOutDocOf(names, verdicts);
   const optionsRead = (doc: unknown, verdicts?: readonly string[]) => {
@@ -107,15 +107,16 @@ describe('recipeChoiceOutDocOf: a verdict recipe is always offered (ADR 1996a)',
     return read.data.status === 'needs_input' ? read.data.questions : [];
   };
 
-  it('adds a verdict recipe the question lacks, after the options as written', () => {
-    const [question] = optionsRead(needs([asked(['nip', 'mash'])]));
-    assert.deepEqual(question?.options, ['nip', 'mash', 'infection-check']);
+  // The options and suggestions the Innkeeper gave for two of the reports in docs/milestones/m5.md.
+  it("adds infection-check after lib#6's options, pint, nip and deep-brew", () => {
+    const [question] = optionsRead(needs([asked(['pint', 'nip', 'deep-brew'], 'pint')]));
+    assert.deepEqual(question?.options, ['pint', 'nip', 'deep-brew', 'infection-check']);
   });
 
-  it('adds it to a question of two options, whichever recipe it recommends', () => {
-    const [question] = optionsRead(needs([asked(['mash', 'nip'], 'nip')]));
-    assert.deepEqual(question?.options, ['mash', 'nip', 'infection-check']);
-    assert.equal(question?.recommended, 'nip');
+  it("adds infection-check after app#4's options, pint, nip, deep-brew and mash, pint still recommended", () => {
+    const [question] = optionsRead(needs([asked(['pint', 'nip', 'deep-brew', 'mash'], 'pint')]));
+    assert.deepEqual(question?.options, ['pint', 'nip', 'deep-brew', 'mash', 'infection-check']);
+    assert.equal(question?.recommended, 'pint');
   });
 
   it('lists a verdict recipe the question already offers once, the options otherwise as written', () => {
