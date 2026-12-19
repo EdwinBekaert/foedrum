@@ -4,7 +4,8 @@
 // nothing. Every fact comes from the ledger and every model text goes through the merge brief's
 // frame, since the pull request can be public (docs/design/humans/github.md).
 
-import type { SystemRun } from '../schemas/brewery-config.ts';
+import { passed } from '../checks/gravity.ts';
+import { DEFAULT_SYSTEM_RUN, type SystemRun } from '../schemas/brewery-config.ts';
 import { type GravityReading, pullRequestOf } from '../schemas/events.ts';
 import { labTechOf, OutDocSummary } from '../schemas/out-doc.ts';
 import { checkReadings } from './check-readings.ts';
@@ -53,18 +54,30 @@ export type GuestBriefEffectsOptions = Pick<MergeBriefEffectsOptions, 'recipes' 
   systemRun?: (repo: string) => SystemRun | undefined;
 };
 
+const READY = '**Ready to merge.** Every check and the system run passed.';
+
 const INTRO =
   'Foedrum tasted this head as a guest. What ran is read from its own record; the findings are a model’s reading of the change, advice only.';
+
+/**
+ * The id of the step of the guest-tasting recipe that runs the system of a proven Dependabot bump:
+ * the recipe skips it for any other pull request.
+ */
+const SYSTEM_RUN_STEP = 'run';
+
+/** The most characters of the log of the system run, and of the build's output, a brief shows. */
+const MOST_BLOCK = 2_000;
 
 /** How each check ended, a failed one first: 0 failed, 1 passed, 2 skipped. */
 const rank = (reading: GravityReading): number => {
   if (reading.result === 'skipped') return 2;
-  return reading.result === 'exited' && reading.exitCode === 0 ? 1 : 0;
+  return passed(reading) ? 1 : 0;
 };
 
 /** Each check step's readings as they ended, with the tail a check that did not pass printed. */
 const checkLines = (steps: Steps, told: Told): string[] =>
   steps.ids.flatMap((stepId) => {
+    if (stepId === SYSTEM_RUN_STEP) return [];
     const readings = checkReadings(steps.batch, stepId);
     if (readings === undefined) return [];
     const words = [...readings]
@@ -77,6 +90,78 @@ const checkLines = (steps: Steps, told: Told): string[] =>
       });
     return [`- ${code(stepId)}: ${words.join('; ')}`];
   });
+
+/** Whether the batch ran the system, which only a proven Dependabot bump's guest tasting does. */
+const ranSystem = ({ batch, recipe }: Steps): boolean =>
+  recipe?.has(SYSTEM_RUN_STEP) === true && batch.skipped?.has(SYSTEM_RUN_STEP) !== true;
+
+/**
+ * Why a bump is not ready to merge: the first check, or the system run, that failed or did not run;
+ * undefined when every one passed.
+ */
+const notReady = (steps: Steps, told: Told): string | undefined => {
+  for (const stepId of steps.ids) {
+    if (steps.recipe?.check(stepId) !== true) continue;
+    const readings = checkReadings(steps.batch, stepId);
+    if (readings === undefined) {
+      return `${stepId === SYSTEM_RUN_STEP ? 'the system run' : `the check step ${code(stepId)}`} did not run`;
+    }
+    const failed = readings.find((reading) => !passed(reading));
+    if (failed !== undefined) return told(readingText(failed), stepId);
+  }
+  return undefined;
+};
+
+/**
+ * The last `most` lines of `tail` that are not blank, each as one inert line of a list and all of
+ * them within `MOST_BLOCK` characters, the end of the log kept.
+ */
+const logLines = (tail: string, most: number, told: Told, stepId: string): string[] => {
+  const lines = tail
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .slice(-most)
+    // An `@` right after a letter or digit (`left-pad@1.0.0`) is no mention to GitHub: it stays.
+    .map((line) => `- ${told(line, stepId).replace(/(?<=[A-Za-z0-9])&#64;/g, '@')}`);
+  const kept: string[] = [];
+  let size = 0;
+  for (const line of lines.reverse()) {
+    size += line.length + 1;
+    if (size > MOST_BLOCK) break;
+    kept.unshift(line);
+  }
+  return kept;
+};
+
+/** The tail of a reading that ran, as the log its section shows. */
+const tailOfReading = (reading: GravityReading | undefined): string =>
+  reading === undefined || reading.result === 'skipped' ? '' : reading.tail;
+
+/**
+ * The sections of a proven bump's brief about the system: the build's output as its warnings, even
+ * when it passed, and the run's log with how the run ended; each is left out when it has nothing.
+ */
+const systemSections = (steps: Steps, told: Told, most: number): string[][] => {
+  const build = steps.ids
+    .flatMap((stepId) =>
+      (checkReadings(steps.batch, stepId) ?? []).map((reading) => ({ stepId, reading })),
+    )
+    .find(({ reading }) => reading.result !== 'skipped' && reading.check === 'build');
+  const warnings = logLines(tailOfReading(build?.reading), most, told, build?.stepId ?? '');
+  const run = checkReadings(steps.batch, SYSTEM_RUN_STEP)?.at(-1);
+  return [
+    ...(warnings.length === 0 ? [] : [['**Build warnings**', ...warnings]]),
+    ...(run === undefined
+      ? []
+      : [
+          [
+            '**System run**',
+            told(passed(run) ? `${checkOf(run)} passed` : readingText(run), SYSTEM_RUN_STEP),
+            ...logLines(tailOfReading(run), most, told, SYSTEM_RUN_STEP),
+          ],
+        ]),
+  ];
+};
 
 /** The summary of each Lab tech's report: what the change does, in the Lab tech's words. */
 const doesLines = (steps: Steps, told: Told): string[] =>
@@ -93,23 +178,32 @@ interface DueBrief {
   render: (title: string, files: readonly ChangedFile[]) => string;
 }
 
-/** The text of the brief of `batch`, less what only the code host knows: the title and the files. */
+/**
+ * The text of the brief of `batch` of `repo`, less what only the code host knows: the title and the
+ * files. The brief of a proven Dependabot bump opens with its verdict and shows the system.
+ */
 const renderOf =
-  (state: State, batch: Batch, head: string, options: GuestBriefEffectsOptions) =>
+  (state: State, batch: Batch, repo: string, head: string, options: GuestBriefEffectsOptions) =>
   (title: string, files: readonly ChangedFile[]): string => {
     const { told, toldClaim } = toldFrame(state, batch, withoutClosingKeywords);
     const { steps, onHead } = stepsOf(state, batch, options.recipes);
     const size = sizeOf(files);
     const does = doesLines(steps, told);
-    const checks = [...checkLines(steps, told), ...notRunLines(steps, undefined, told)];
+    // The run step has its own section, so it is no line of the checks.
+    const checks = [...checkLines(steps, told), ...notRunLines(steps, SYSTEM_RUN_STEP, told)];
     const findings = openLines(steps, told);
     const risks = riskLines(steps, told);
+    const bump = ranSystem(steps);
+    const most = (options.systemRun?.(repo) ?? DEFAULT_SYSTEM_RUN).briefLines;
+    const why = bump ? notReady(steps, told) : undefined;
     const sections = [
       [`### Guest tasting: ${plain(title)} @ ${code(shortSha(head))}`],
+      ...(bump ? [[why === undefined ? READY : `**Not ready.** ${why}.`]] : []),
       [INTRO],
       ...(does.length === 0 ? [] : [['**What it does**', ...does]]),
       ...(size === undefined ? [] : [[readFirstLine(size, findingFiles(onHead))]]),
       ...(checks.length === 0 ? [] : [['**Checks**', ...checks]]),
+      ...(bump ? systemSections(steps, told, most) : []),
       ...proofSections(steps, batch.id, options.proofUrl, toldClaim),
       ['**Findings**', ...(findings.length === 0 ? ['No finding was recorded.'] : findings)],
       ...(risks.length === 0 ? [] : [['**Risk left**', ...risks]]),
@@ -164,9 +258,11 @@ export const guestBriefEffects = (options: GuestBriefEffectsOptions): DriverEffe
       const key = { batchId, effect: 'guest-brief' };
       const text = effectKey.encode(key);
       if (state.effects.has(text)) return [];
+      const { repo, number } = pullRequestOf(claimed.url);
       briefs.set(text, {
-        ...pullRequestOf(claimed.url),
-        render: renderOf(state, batch, claimed.head, options),
+        repo,
+        number,
+        render: renderOf(state, batch, repo, claimed.head, options),
       });
       return [key];
     },
