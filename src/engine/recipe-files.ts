@@ -1872,6 +1872,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
   // such as a plan's for its sub-orders, what a plan's out doc may name, and what a plan lens step
   // judges those by.
   const choices: RecipeChoice[] = [];
+  const scoping = new Set<string>();
   for (const { path, guidance, ...choice } of offered.values()) {
     if (choosingSteps.has(choice.name)) continue;
     // A recipe with no brewer, as rack, one that takes stock, as stocktake, or a guest's, which
@@ -1884,16 +1885,14 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     ) {
       continue;
     }
+    if (brewing.some(({ brewer }) => brewer.output.schema === PILOT_SCOPE))
+      scoping.add(choice.name);
     // Every recipe offered says when to choose it: a model choosing it reads that.
     if (guidance === undefined) problems.push(`${path}: ${unguidedLine(choice.name)}`);
     else choices.push({ ...choice, guidance });
   }
   if (problems.length > 0) return { valid: false, problems };
-  const scopes = (name: string): boolean =>
-    [...(stepBrewers.get(name)?.values() ?? [])].some(
-      ({ brewer }) => brewer.output.schema === PILOT_SCOPE,
-    );
-  const building = choices.filter(({ name, type }) => type === 'brew' && !scopes(name));
+  const building = choices.filter(({ name, type }) => type === 'brew' && !scoping.has(name));
   const verdicts = choices.map(({ name }) => name).filter((name) => verdictRecipes.has(name));
   for (const [recipe, steps] of stepBrewers) {
     const chooses = choosingSteps.get(recipe) ?? [];

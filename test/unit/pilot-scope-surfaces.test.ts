@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { boardRow, describeLane } from '../../src/cli/status.ts';
+import { check } from '../../src/engine/admit.ts';
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
@@ -176,6 +177,15 @@ describe("a pilot scope beside a plan's review", () => {
       boardRow(state, batch, context.now).message,
       /1\. Cache the lookup of a route \(tokens: about 40k\)/,
     );
+  });
+});
+
+describe('a recorded lauter', () => {
+  it('of a batch the log never ordered is refused, as the fold refuses it', () => {
+    const resumed = eventBuilders['batch.resumed']({ batchId: 'b2', ...by, action: 'lauter' });
+    const checked = check(fold(waiting()), resumed);
+    assert.equal(checked.kind, 'refused');
+    assert.match(checked.kind === 'refused' ? checked.reason : '', /b2/);
   });
 });
 
