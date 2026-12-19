@@ -13,6 +13,7 @@ import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { type Batch, fold } from '../../src/engine/fold.ts';
 import { laneLabel } from '../../src/engine/lane-labels.ts';
 import { plainWhole } from '../../src/engine/plain-within.ts';
+import { knownCommits } from '../../src/engine/pull-request.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { renderStatus } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
@@ -351,6 +352,32 @@ describe('what a person reads of a pilot scope that waits for its review (#1981)
       for (const kept of ['about 40k', 'Measure the slowest query', 'Write up what was learned']) {
         assert.ok(text.includes(kept), `${kept} is not in ${name}:\n${text}`);
       }
+    });
+
+    it(`shows a commit the batch knows, and no other hex word, in ${commandOf[name]}`, () => {
+      const known = '0a'.repeat(20);
+      const unknown = '1b'.repeat(20);
+      const inWorktree = eventBuilders['step.started']({
+        at: atNow,
+        batchId: 'b1',
+        stepId: 'formulate',
+        attempt: 1,
+        worktree: { repo: 'acme/api', path: '/work/scope', branch: 'foedrum/scope', commit: known },
+      });
+      const output = scopeOf(
+        point(1, `Start from ${known}`, `as ${known} did`),
+        point(2, `Compare with ${unknown}`, 'under 5k'),
+      );
+      const events = run([...running().slice(0, -1), inWorktree], finish('formulate', 1, output));
+      const state = fold(events);
+      const text = {
+        comment: renderStatus(batchOf(events), undefined, knownCommits(state, 'b1')),
+        status: formatStatus(state),
+        stuck: formatStuck(state),
+      }[name];
+      assert.ok(text.includes(`Start from ${known} (tokens: as ${known} did)`), text);
+      assert.match(text, /left out: a text of step formulate that looks like a secret/);
+      assert.ok(!text.includes(unknown), text);
     });
 
     it(`shows every point whole at the caps in ${commandOf[name]}`, () => {

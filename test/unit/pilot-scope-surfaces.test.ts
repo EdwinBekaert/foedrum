@@ -74,8 +74,8 @@ const plan = {
   subOrders: [plannedOrder('one', { title: 'Cache the lookup' })],
 };
 
-/** Batch b1 Stuck for the review of its scope, after a plan step that wrote `planned`. */
-const waiting = (planned: unknown = { status: 'done', summary: 'Read', assumptions: [] }) => {
+/** Batch b1 with its scope step running, after a plan step that wrote `planned`. */
+const scoping = (planned: unknown = { status: 'done', summary: 'Read', assumptions: [] }) => {
   const ordered: Event[] = [
     eventBuilders['batch.ordered']({
       batchId: 'b1',
@@ -91,9 +91,11 @@ const waiting = (planned: unknown = { status: 'done', summary: 'Read', assumptio
     }),
     started('plan'),
   ];
-  const planDone = run(ordered, finish('plan', 1, planned));
-  return run([...planDone, started('formulate')], finish('formulate', 1, scope));
+  return [...run(ordered, finish('plan', 1, planned)), started('formulate')];
 };
+
+/** Batch b1 Stuck for the review of its scope, after a plan step that wrote `planned`. */
+const waiting = (planned?: unknown) => run(scoping(planned), finish('formulate', 1, scope));
 
 /** The plan comment due for batch b1 of `events`. */
 const planComment = async (events: readonly Event[]): Promise<string> => {
@@ -203,6 +205,28 @@ describe('a rewind past a pilot scope', () => {
       ending: { kind: 'blocked', blockerKind: 'environment', summary: 'No order to scope' },
     });
     const decision = decide(fold(blocked), rewind, context);
+    assert.equal(decision.kind, 'refused', JSON.stringify(decision));
+    assert.match(
+      decision.kind === 'refused' ? decision.reason : '',
+      /step formulate, before it, is unfinished/,
+    );
+  });
+
+  it('is refused while the scope a later attempt wrote is not approved, its first having failed', () => {
+    const block = (attempt: number): Command => ({
+      kind: 'finish',
+      batchId: 'b1',
+      stepId: 'formulate',
+      attempt,
+      ending: { kind: 'blocked', blockerKind: 'environment', summary: 'No order to scope' },
+    });
+    const again: Command = { kind: 'retry', batchId: 'b1', ...by };
+    const second = [...run(run(scoping(), block(1)), again), started('formulate', 2)];
+    const reviewed = run(second, finish('formulate', 2, scope));
+    const third = [...run(reviewed, again), started('formulate', 3)];
+    // With a commit to go back to, only the unapproved scope can refuse the rewind.
+    const shas = { 'acme/api': 'a'.repeat(40) };
+    const decision = decide(fold(run(third, block(3))), { ...rewind, shas }, context);
     assert.equal(decision.kind, 'refused', JSON.stringify(decision));
     assert.match(
       decision.kind === 'refused' ? decision.reason : '',
