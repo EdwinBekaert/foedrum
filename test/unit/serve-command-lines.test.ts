@@ -10,6 +10,7 @@ import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { Event, Surface } from '../../src/schemas/events.ts';
 import { eventBuilders, proofApprovedEvent, recipeChosenBy } from '../helpers/events.ts';
+import { checkedAt, issuePart, keptEvent } from '../helpers/order-secrets.ts';
 
 const at = '2026-10-17T12:00:00.000Z';
 
@@ -306,6 +307,142 @@ describe('commandLines', () => {
           eventBuilders['batch.cancelled']({ batchId: '12-1', by: 'bea', via }),
         ]);
         assert.equal(line, '#12  stout  cancelled');
+      });
+    }
+  });
+
+  describe('the by-name of a command typed with --as (#2005)', () => {
+    const by = 'bea as foedrum-consultant';
+    const order = { issue: 12 };
+    const named: { name: string; events: Event[]; setup?: Event[]; line: string }[] = [
+      {
+        name: 'an order given by hand',
+        events: [
+          eventBuilders['batch.ordered']({
+            batchId: '12-1',
+            order,
+            routeBy: at,
+            by,
+            via: 'terminal',
+          }),
+        ],
+        line: '#12  stout  ordered by foedrum-consultant',
+      },
+      {
+        name: 'a chosen recipe',
+        setup: underPorter,
+        events: [recipeChosenBy.human({ batchId: '12-1', recipe: 'porter', by })],
+        line: '#12  porter  recipe set to porter by foedrum-consultant',
+      },
+      {
+        name: 'a retry',
+        events: [resumed({ action: 'retry', by })],
+        line: '#12  stout  retried by foedrum-consultant',
+      },
+      {
+        name: 'a skip',
+        events: [resumed({ action: 'skip', by })],
+        line: '#12  stout  skipped by foedrum-consultant',
+      },
+      {
+        name: "a lauter's correction",
+        events: [resumed({ action: 'lauter', by })],
+        line: "#12  stout  lauter's correction of the plan applied by foedrum-consultant",
+      },
+      {
+        name: 'an answer to findings',
+        events: [resumed({ action: 'answer', findings: { fix: [1], ignore: [] }, by })],
+        line: '#12  stout  findings answered by foedrum-consultant: fix 1',
+      },
+      {
+        name: 'an answer to questions',
+        events: [
+          eventBuilders['input.received']({ batchId: '12-1', by }),
+          resumed({ action: 'answer', by }),
+        ],
+        line: '#12  stout  answered by foedrum-consultant (1 answer)',
+      },
+      {
+        name: 'an answer with no other event',
+        events: [resumed({ action: 'answer', by })],
+        line: '#12  stout  answered by foedrum-consultant',
+      },
+      {
+        name: 'a plan approval',
+        events: [eventBuilders['batch.approved']({ batchId: '12-1', by })],
+        line: '#12  stout  plan approved by foedrum-consultant',
+      },
+      {
+        name: 'a rank',
+        events: [eventBuilders['order.ranked']({ order, by })],
+        line: '#12  stout  ranked first by foedrum-consultant',
+      },
+      {
+        name: 'a rewind',
+        events: [eventBuilders['batch.rewound']({ batchId: '12-1', toStepId: 'gauge', by })],
+        line: '#12  stout  rewound to gauge by foedrum-consultant',
+      },
+      {
+        name: 'a cancel',
+        events: [eventBuilders['batch.cancelled']({ batchId: '12-1', by })],
+        line: '#12  stout  cancelled by foedrum-consultant',
+      },
+      {
+        name: 'an approval of issue changes',
+        events: [eventBuilders['order.approved']({ batchId: '12-1', by })],
+        line: '#12  stout  changes to its issue approved by foedrum-consultant',
+      },
+      {
+        name: 'a keep of what the scan found',
+        events: [{ ...keptEvent('12-1', [checkedAt(issuePart, at)]), by }],
+        line: '#12  stout  what the scan found in its issue kept as no secret by foedrum-consultant',
+      },
+      {
+        name: "the approval of a proof's third attempt",
+        events: [proofApprovedEvent({ batchId: '12-1', attempt: 3, by })],
+        line: '#12  stout  changes to the source issue of proof prove #3 approved by foedrum-consultant',
+      },
+      {
+        name: 'a push let go',
+        events: [eventBuilders['push.allowed']({ batchId: '12-1', why: 'a build output', by })],
+        line: '#12  stout  refused push allowed by foedrum-consultant: a build output',
+      },
+      {
+        name: 'a takeover',
+        events: [eventBuilders['batch.taken_over']({ batchId: '12-1', by })],
+        line: '#12  stout  taken over from cellar-1 to cellar-2 by foedrum-consultant',
+      },
+      {
+        name: 'a sub-order recorded as merged',
+        events: [eventBuilders['sub_order.merged']({ batchId: '12-1', issue: 7, by })],
+        line: '#12  stout  sub-order #7 recorded as merged by foedrum-consultant',
+      },
+      {
+        name: 'a dropped sub-order',
+        events: [
+          eventBuilders['sub_order.dropped']({ batchId: '12-1', issue: 7, reason: 'late', by }),
+        ],
+        line: '#12  stout  sub-order #7 dropped by foedrum-consultant: late',
+      },
+      {
+        name: 'a pause of one order',
+        events: [eventBuilders['order.paused']({ order, by })],
+        line: '#12  stout  paused by foedrum-consultant',
+      },
+      {
+        name: 'a continue of one order',
+        events: [eventBuilders['order.continued']({ order, by })],
+        line: '#12  stout  continued by foedrum-consultant',
+      },
+      {
+        name: 'a wind-down',
+        events: [eventBuilders['wind_down.started']({ by })],
+        line: 'wind-down started by foedrum-consultant',
+      },
+    ];
+    for (const row of named) {
+      it(`ends the line of ${row.name} with who typed it`, () => {
+        assert.equal(oneLine(row.events, row.setup), row.line);
       });
     }
   });
