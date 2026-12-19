@@ -281,6 +281,7 @@ export function inputsOf(
   openPullRequests?: OpenPullRequestsInput,
   recheck?: RecheckInputs,
   walkThrough?: WalkThroughInput,
+  hunters?: StepBrewer['hunters'],
 ): PlannedInput[] {
   // A step the batch skipped, or one its recipe does not have, gives the input nothing.
   const stepLeftOut = (step: string): boolean =>
@@ -303,6 +304,7 @@ export function inputsOf(
     (from === 'earlier-findings' && recheck === undefined) ||
     (from === 'changed-files' && recheck?.changedFiles === undefined) ||
     (from === 'stocktake-findings' && walkThrough === undefined) ||
+    (from === 'hunters' && hunters === undefined) ||
     // Read after the out doc of the map it lists the tests of, so the caller adds it.
     from === 'older-tests' ||
     (from.startsWith('step:') && stepLeftOut(from.slice('step:'.length)));
@@ -389,6 +391,10 @@ export function inputsOf(
       if (from === 'stocktake-findings' && walkThrough !== undefined) {
         const source = { kind: 'stocktake-findings', commit: walkThrough.commit } as const;
         return { name, source, read: { kind: 'text', text: walkThrough.findings } };
+      }
+      if (from === 'hunters' && hunters !== undefined) {
+        const text = hunters.map(({ field, lens }) => `${field}: ${lens}`).join('\n');
+        return { name, source: { kind: 'hunters' }, read: { kind: 'text', text } };
       }
       if (from === 'plan') return planInput(name, batch, stepBrewer);
       if (from.startsWith('step:')) {

@@ -9,7 +9,7 @@ import type { AttemptRef } from './attempt-key.ts';
 import { effectKey } from './effect-key.ts';
 import { attemptRecipeOf, type Batch, type State } from './fold.ts';
 import { GATE_OUTPUT } from './recipes.ts';
-import { STOCKTAKE_RECIPE } from './stocktake-record.ts';
+import { recordedKey } from './stocktake-record.ts';
 
 /**
  * A stocktake's order as its issue tells it: not ready, whatever the plan marked, for the reason
@@ -23,9 +23,27 @@ export const heldEntry = (subOrder: PlannedSubOrder): PlannedSubOrder => ({
     "it came from a stocktake's walk-through: refine it, add its recipe label and take needs-refinement off",
 });
 
-/** Whether the plan of attempt `ref` is a stocktake's walk-through's: its orders wait for a person. */
-export const isHeld = (state: State, ref: AttemptRef): boolean =>
-  attemptRecipeOf(state, ref) === STOCKTAKE_RECIPE;
+/**
+ * Whether the plan of attempt `ref` is a stocktake's walk-through's: its orders wait for a person.
+ * Its batch recorded a stocktake as a batch of the attempt's recipe, or its out doc has the
+ * walk-through's decisions, which no other plan has.
+ */
+export const isHeld = (state: State, ref: AttemptRef): boolean => {
+  const recipe = attemptRecipeOf(state, ref);
+  if (recipe !== undefined) {
+    const stocktaken = effectKey.encode(recordedKey(ref.batchId, recipe));
+    if (state.effects.has(stocktaken)) return true;
+  }
+  const ran = state.batches.get(ref.batchId)?.steps.get(ref.stepId)?.attempts.get(ref.attempt);
+  return (
+    ran?.phase === 'finished' &&
+    ran.outcome.kind === 'succeeded' &&
+    Decided.safeParse(ran.outcome.output).success
+  );
+};
+
+/** An out doc with a walk-through's decision on each finding. */
+const Decided = z.looseObject({ decisions: z.array(z.unknown()) });
 
 /**
  * `plan` as everything that reads it must show it: a stocktake's orders all not ready, as their

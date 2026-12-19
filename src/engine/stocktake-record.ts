@@ -8,11 +8,13 @@ import { effectKey } from './effect-key.ts';
 import type { State } from './fold.ts';
 import type { ReportFinding } from './stocktake.ts';
 
-/** The recipe whose batches record it. */
+/** The general stocktake recipe, the one a caller that names none means. */
 export const STOCKTAKE_RECIPE = 'stocktake';
 
 /** A finding as the findings file holds it and as the batch records it. */
 export const FiledFinding: z.ZodType<ReportFinding> = z.object({
+  // The stocktake recipe that found it: stocktakes of one repository share the findings file.
+  recipe: z.string().min(1),
   lens: z.string().min(1),
   file: z.string().min(1),
   line: z.int().positive(),
@@ -38,10 +40,10 @@ export const StocktakeRecorded = z.strictObject({
 });
 export type StocktakeRecorded = z.infer<typeof StocktakeRecorded>;
 
-/** The ledger key of what the batch `batchId` recorded. */
-export const recordedKey = (batchId: string): BatchEffectKey => ({
+/** The ledger key of what the batch `batchId` recorded as a batch of `recipe`. */
+export const recordedKey = (batchId: string, recipe = STOCKTAKE_RECIPE): BatchEffectKey => ({
   batchId,
-  effect: STOCKTAKE_RECIPE,
+  effect: `stocktaken.${recipe}`,
 });
 
 /**
@@ -49,9 +51,10 @@ export const recordedKey = (batchId: string): BatchEffectKey => ({
  * batch to another recipe: the attempts of that recipe read no recorded commit.
  */
 export const recordedStocktake = (state: State, batchId: string): StocktakeRecorded | undefined => {
-  if (state.batches.get(batchId)?.recipe?.name !== STOCKTAKE_RECIPE) return undefined;
+  const name = state.batches.get(batchId)?.recipe?.name;
+  if (name === undefined) return undefined;
   const read = StocktakeRecorded.safeParse(
-    state.effects.get(effectKey.encode(recordedKey(batchId))),
+    state.effects.get(effectKey.encode(recordedKey(batchId, name))),
   );
   return read.success ? read.data : undefined;
 };
