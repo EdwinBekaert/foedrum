@@ -24,6 +24,7 @@ import { defaultLimits } from '../helpers/brewing.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { statusCommentOf } from '../helpers/status-comment.ts';
 
 const brewery = 'alice/brewery';
 const web = 'https://github.com/acme/web/pull/31';
@@ -64,6 +65,13 @@ const recipes = fakeRecipes({
   refined: fakeRecipe({
     steps: ['implement', 'fine', 'taste'],
     routes: { taste: { findings: 'implement' } },
+    maxRounds: 1,
+    pullRequests: [web],
+  }),
+  // A Finer that sends findings back to implement itself.
+  sentBack: fakeRecipe({
+    steps: ['implement', 'fine'],
+    routes: { fine: { findings: 'implement' } },
     maxRounds: 1,
     pullRequests: [web],
   }),
@@ -954,6 +962,53 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
       assert.equal(brewery.issues.length, 1);
       assert.match(latest(), /\*\*Filed\*\*\n- #40: [^\n]*test\/old\.test\.ts:4/);
       assert.equal(shown(), true);
+    });
+
+    it('says in the body of its issue that it is about a test, and nothing of before the change', async () => {
+      finedOnce([weak]);
+      const [issue] = await opened();
+      const body = issue?.body ?? '';
+      assert.match(body, /^A finding about a test, from batch /);
+      assert.doesNotMatch(body, /before the change/);
+    });
+
+    it('is named a test finding on its Filed line of the status comment', async () => {
+      finedOnce([weak]);
+      ended('merged');
+      const brewery = breweryInMemory();
+      const { comments, latest } = commentsInMemory();
+      const driver = await open(brewery.host, comments);
+      await driver.tick();
+      assert.match(latest(), /\*\*Filed\*\*\n- #40: a test finding in test\/old\.test\.ts:4(\n|$)/);
+    });
+
+    it("files a step's Taster finding before its test finding", async () => {
+      ordered('sentBack');
+      run('implement', done());
+      run('fine', blocked([old]));
+      run('implement', done([leftAsIt]));
+      run('fine', reported([weak]));
+      const issues = await opened();
+      assert.deepStrictEqual(
+        issues.map(({ title }) => /src\/old\.ts:9|test\/old\.test\.ts:4/.exec(title)?.[0]),
+        ['src/old.ts:9', 'test/old.test.ts:4'],
+      );
+    });
+
+    it('shows what a Filed line names as text, and leaves a secret in it out', () => {
+      finedOnce([weak]);
+      const batch = log.state().batches.get('12-1');
+      assert.ok(batch);
+      const leaked = ['ghp', 'a1B2'.repeat(9)].join('_');
+      const comment = statusCommentOf(batch, {
+        filed: [
+          { number: 40, stepId: 'fine', what: 'a test finding in test/<i>.test.ts' },
+          { number: 41, stepId: 'fine', what: `a test finding in test/${leaked}.ts` },
+        ],
+      });
+      assert.match(comment, /\*\*Filed\*\*\n- #40: a test finding in test\/&lt;i&gt;\.test\.ts\n/);
+      assert.match(comment, /- #41: [^\n]*left out: a text of step fine that looks like a secret/);
+      assert.doesNotMatch(comment, /<i>|ghp_/);
     });
   });
 
