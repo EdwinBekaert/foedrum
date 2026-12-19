@@ -163,8 +163,9 @@ describe('docsPartText', () => {
   });
 });
 
-describe('the survey check with no test map to read', () => {
-  it('runs its check, since nothing shows that only the docs part changed', async () => {
+describe('the survey check, with and without a test map to read', () => {
+  /** What the survey check ran after a survey that proposed a map. */
+  const checked = async (mapAt?: ReadTestMapAt) => {
     const survey = { batchId, stepId: 'survey', attempt: 1 };
     const check = { batchId, stepId: 'survey-check', attempt: 1 };
     const events: Event[] = [
@@ -212,12 +213,24 @@ describe('the survey check with no test map to read', () => {
       env: { base: {}, forced: {} },
       clock: () => new Date(at),
       platform: 'linux',
+      ...(mapAt === undefined ? {} : { testMap: { at: mapAt } }),
     });
     await runner.start({
       ref: check,
       limits: { outDoc: { file: 'out.md', schema: undefined as never } },
     }).ended;
-    assert.deepEqual(ran, ['npm test']);
+    return ran;
+  };
+
+  it('runs its check, since nothing shows that only the docs part changed', async () => {
+    assert.deepEqual(await checked(), ['npm test']);
+  });
+
+  it('runs nothing where the map it reads shows that only the docs part changed', async () => {
+    const ran = await checked(async (_repo, commit) =>
+      docsMapOf(commit === start ? undefined : docs),
+    );
+    assert.deepEqual(ran, []);
   });
 });
 

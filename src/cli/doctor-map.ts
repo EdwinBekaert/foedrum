@@ -47,7 +47,6 @@ export const readDoctorMap = async (sources: DoctorMapSources): Promise<DoctorMa
   const keptIn = (repo: string) =>
     read.value.repositories[repo]?.testMap === 'brewery' ? 'brewery' : 'repo';
   const brewery = (repo: string) => readFile(join(cwd, breweryMapPath(repo)));
-  const mapAt = testMaps({ git, clone: (repo) => clones.get(repo) ?? cwd, keptIn, brewery });
   const undocumented = (repo: string): string | undefined => {
     const text = keptIn(repo) === 'brewery' ? brewery(repo) : undefined;
     const map = text === undefined ? undefined : readTestMap(text);
@@ -83,6 +82,7 @@ export const readDoctorMap = async (sources: DoctorMapSources): Promise<DoctorMa
         }
         const manifests = await manifestsAt(git)(clone, commit);
         if ('again' in manifests) return { ...named, read: { unread: manifests.again } };
+        const mapAt = testMaps({ git, clone: () => clone, keptIn, brewery });
         const modules = modulesOf(await mapAt(repo, commit));
         const entry = entryOf(manifests.files, modules, manifests.left);
         return { ...named, read: { commit, entry } };
