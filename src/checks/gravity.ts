@@ -66,7 +66,15 @@ export type PlannedCheck =
   | { kind: 'skip'; check: CheckName }
   /** `check` is absent for a Brewery's literal command and a repository's setup. */
   /** `changed`: the repository's testChanged in place of its test. */
-  | { kind: 'run'; check?: CheckName; setup?: true; changed?: true; command: string };
+  /** `settleMs`: a started app, which the start rule reads. */
+  | {
+      kind: 'run';
+      check?: CheckName;
+      setup?: true;
+      changed?: true;
+      settleMs?: number;
+      command: string;
+    };
 
 /** What the process runner answered for one command. */
 export interface CheckRun {
@@ -355,9 +363,27 @@ const failingReason = ({ tests, more }: Failing): string => {
 export const failingText = ({ tests, more }: Failing): string =>
   `${tests.join(', ')}${more === 0 ? '' : ` (and ${more} more)`}`;
 
-/** Whether a reading lets the step go on: a skip, or an exit with code 0. */
+/**
+ * What a started app prints that the start rule takes for a failure: an error of npm's, an uncaught
+ * throw, or an `Error:` of any name at the start of a line.
+ */
+const ERROR_LINE = /^(?:npm ERR!|npm error|Uncaught)|^\s*\w*Error:/;
+
+/** The first error line among the lines of `outputs`, as a reading keeps it, or undefined. */
+export const errorLineOf = (...outputs: readonly string[]): string | undefined => {
+  for (const output of outputs) {
+    const line = output.split('\n').find((each) => ERROR_LINE.test(each));
+    if (line !== undefined) return keptName(line.slice(0, 2 * MAX_TEST_NAME_LENGTH));
+  }
+  return undefined;
+};
+
+/** Whether a reading lets the step go on: a skip, or an exit with code 0 that printed no error line. */
 export function passed(reading: GravityReading): boolean {
-  return reading.result === 'skipped' || (reading.result === 'exited' && reading.exitCode === 0);
+  return (
+    reading.result === 'skipped' ||
+    (reading.result === 'exited' && reading.exitCode === 0 && reading.errorLine === undefined)
+  );
 }
 
 /** A check as a reason names it: its name and command, or a literal command alone. */

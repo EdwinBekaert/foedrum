@@ -632,6 +632,8 @@ export const readingText = (reading: GravityReading): string => {
     case 'skipped':
       return `${what} was skipped`;
     case 'exited': {
+      if (reading.errorLine !== undefined)
+        return `${what} printed the error line: ${reading.errorLine}`;
       const failed = `${what} failed with exit code ${reading.exitCode}`;
       return reading.failing === undefined ? failed : `${failed}, ${failingCount(reading.failing)}`;
     }
