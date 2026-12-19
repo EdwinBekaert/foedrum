@@ -26,6 +26,9 @@ export const PRE_EXISTING = 'foedrum:pre-existing';
 /** The longest a Taster's or a brewer's words are in an issue's body. */
 export const longestWhy = 2_000;
 
+/** The last line of an issue's body that opens with no recipe label. */
+export const NOT_ORDERED = 'It has no recipe label, so the intake does not order it.';
+
 /** Where the issues open: the Brewery's issues, and its labels. */
 export interface PreExistingHost extends Pick<SubIssues, 'findIssue' | 'openIssue'> {
   /** Creates the label `label` in `repo`; one there already counts as made. */
@@ -154,7 +157,7 @@ const issueOf = (state: State, batch: Batch, found: PreExisting) => {
       ? '- Marked by the Taster as there before the change, so it sent no round.'
       : `- Left as pre-existing: ${told(left.why, by, longestWhy)}`,
     '',
-    'It has no recipe label, so the intake does not order it.',
+    NOT_ORDERED,
   ].join('\n');
   return { title, body };
 };

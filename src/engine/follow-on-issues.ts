@@ -16,7 +16,14 @@ import { effectKey } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
 import type { LaneLabelHost } from './lane-labels.ts';
 import { lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
-import { cutTitle, endShownIn, issueWriter, longestWhy, merged } from './pre-existing-issues.ts';
+import {
+  cutTitle,
+  endShownIn,
+  issueWriter,
+  longestWhy,
+  merged,
+  NOT_ORDERED,
+} from './pre-existing-issues.ts';
 import { sameRepo } from './task-tree.ts';
 
 /** The label of every follow-on issue: it names no recipe, so the intake does not order it. */
@@ -201,7 +208,7 @@ const issueOf = (
     '',
     `- [ ] ${told(asked, stepId, longestWhy)}`,
     '',
-    'It has no recipe label, so the intake does not order it.',
+    NOT_ORDERED,
   ].join('\n');
   return { title, body };
 };
