@@ -33,6 +33,7 @@ import {
 import { withoutClosingKeywords } from './plain-within.ts';
 import { claimedPullRequestOf } from './pull-request-claims.ts';
 import { type ChangedFile, readFirstLine, sizeOf } from './read-first.ts';
+import { pastBySkip } from './skip-past.ts';
 import { checkOf, plain, readingText, shortSha } from './status-comment.ts';
 
 /** The one question a batch whose guest tasting ended asks, which `foedrum answer` answers. */
@@ -111,15 +112,21 @@ const ranSystem = ({ batch }: Steps, systemStep: string | undefined): string | u
   systemStep !== undefined && batch.skipped?.has(systemStep) !== true ? systemStep : undefined;
 
 /**
- * Why a bump is not ready to merge: the first check, or the system run, that failed or did not run;
- * undefined when every one passed.
+ * Why a bump is not ready to merge: the first check, or the system run, that failed, did not run or
+ * was skipped by a person; undefined when every one passed.
  */
 const notReady = (steps: Steps, told: Told, systemStep: string | undefined): string | undefined => {
   for (const stepId of steps.ids) {
     if (steps.recipe?.check(stepId) !== true) continue;
     const readings = checkReadings(steps.batch, stepId);
     if (readings === undefined) {
-      return `${stepId === systemStep ? 'the system run' : `the check step ${code(stepId)}`} did not run`;
+      const step = stepId === systemStep ? 'the system run' : `the check step ${code(stepId)}`;
+      const skipper = pastBySkip(steps.batch).some((past) => past.stepId === stepId)
+        ? steps.batch.stops?.findLast((stop) => stop.resolution?.command === 'skip')?.resolution?.by
+        : undefined;
+      return skipper === undefined
+        ? `${step} did not run`
+        : `${step} was skipped by ${told(skipper, stepId)}`;
     }
     const failed = readings.find((reading) => !passed(reading));
     if (failed !== undefined) return told(readingText(failed), stepId);
@@ -162,7 +169,12 @@ const systemSections = (steps: Steps, told: Told, most: number, systemStep: stri
       (checkReadings(steps.batch, stepId) ?? []).map((reading) => ({ stepId, reading })),
     )
     .find(({ reading }) => reading.result !== 'skipped' && reading.check === 'build');
-  const warnings = logLines(tailOfReading(build?.reading), most, told, build?.stepId ?? '');
+  // npm echoes each script it runs as a `> name@version script` header: no warning of the build.
+  const output = tailOfReading(build?.reading)
+    .split('\n')
+    .filter((line) => !line.startsWith('> '))
+    .join('\n');
+  const warnings = logLines(output, most, told, build?.stepId ?? '');
   const run = checkReadings(steps.batch, systemStep)?.at(-1);
   return [
     ...(warnings.length === 0 ? [] : [['**Build warnings**', ...warnings]]),
