@@ -459,6 +459,8 @@ export const wireDriver = async (
     },
     recipes: setup.recipes,
     proofUrl,
+    systemRun: (repo) => repositoryNamed(repo)?.systemRun,
+    runsSystem: (recipe, stepId) => setup.checks.runsSystem?.(recipe, stepId) === true,
   });
   // What a review round did with each remark, replied on the pull request.
   const replies = reviewReplyEffects({

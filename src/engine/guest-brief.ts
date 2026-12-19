@@ -52,6 +52,11 @@ export type GuestBriefEffectsOptions = Pick<MergeBriefEffectsOptions, 'recipes' 
    * of the run's log and of the build's output a bump's brief shows; without it, 30.
    */
   systemRun?: (repo: string) => SystemRun | undefined;
+  /**
+   * Whether step `stepId` of recipe `recipe` is the recipe's system run, as its check says; without
+   * it, the step named `run`.
+   */
+  runsSystem?: (recipe: string, stepId: string) => boolean;
 };
 
 const READY = '**Ready to merge.** Every check and the system run passed.';
@@ -60,10 +65,20 @@ const INTRO =
   'Foedrum tasted this head as a guest. What ran is read from its own record; the findings are a model’s reading of the change, advice only.';
 
 /**
- * The id of the step of the guest-tasting recipe that runs the system of a proven Dependabot bump:
- * the recipe skips it for any other pull request.
+ * The id of the step of the guest-tasting recipe that runs the system of a proven Dependabot bump,
+ * where nothing says which step does.
  */
 const SYSTEM_RUN_STEP = 'run';
+
+/** The step of the batch's recipe that runs the system of a proven Dependabot bump, when it has one. */
+const systemStepOf = (steps: Steps, options: GuestBriefEffectsOptions): string | undefined => {
+  const name = steps.batch.recipe?.name;
+  const runs =
+    options.runsSystem ?? ((_recipe: string, stepId: string) => stepId === SYSTEM_RUN_STEP);
+  return name === undefined
+    ? undefined
+    : steps.ids.find((stepId) => steps.recipe?.has(stepId) === true && runs(name, stepId));
+};
 
 /** The most characters of the log of the system run, and of the build's output, a brief shows. */
 const MOST_BLOCK = 2_000;
@@ -75,9 +90,9 @@ const rank = (reading: GravityReading): number => {
 };
 
 /** Each check step's readings as they ended, with the tail a check that did not pass printed. */
-const checkLines = (steps: Steps, told: Told): string[] =>
+const checkLines = (steps: Steps, told: Told, systemStep: string | undefined): string[] =>
   steps.ids.flatMap((stepId) => {
-    if (stepId === SYSTEM_RUN_STEP) return [];
+    if (stepId === systemStep) return [];
     const readings = checkReadings(steps.batch, stepId);
     if (readings === undefined) return [];
     const words = [...readings]
@@ -92,19 +107,19 @@ const checkLines = (steps: Steps, told: Told): string[] =>
   });
 
 /** Whether the batch ran the system, which only a proven Dependabot bump's guest tasting does. */
-const ranSystem = ({ batch, recipe }: Steps): boolean =>
-  recipe?.has(SYSTEM_RUN_STEP) === true && batch.skipped?.has(SYSTEM_RUN_STEP) !== true;
+const ranSystem = ({ batch }: Steps, systemStep: string | undefined): boolean =>
+  systemStep !== undefined && batch.skipped?.has(systemStep) !== true;
 
 /**
  * Why a bump is not ready to merge: the first check, or the system run, that failed or did not run;
  * undefined when every one passed.
  */
-const notReady = (steps: Steps, told: Told): string | undefined => {
+const notReady = (steps: Steps, told: Told, systemStep: string | undefined): string | undefined => {
   for (const stepId of steps.ids) {
     if (steps.recipe?.check(stepId) !== true) continue;
     const readings = checkReadings(steps.batch, stepId);
     if (readings === undefined) {
-      return `${stepId === SYSTEM_RUN_STEP ? 'the system run' : `the check step ${code(stepId)}`} did not run`;
+      return `${stepId === systemStep ? 'the system run' : `the check step ${code(stepId)}`} did not run`;
     }
     const failed = readings.find((reading) => !passed(reading));
     if (failed !== undefined) return told(readingText(failed), stepId);
@@ -141,23 +156,28 @@ const tailOfReading = (reading: GravityReading | undefined): string =>
  * The sections of a proven bump's brief about the system: the build's output as its warnings, even
  * when it passed, and the run's log with how the run ended; each is left out when it has nothing.
  */
-const systemSections = (steps: Steps, told: Told, most: number): string[][] => {
+const systemSections = (
+  steps: Steps,
+  told: Told,
+  most: number,
+  systemStep: string | undefined,
+): string[][] => {
   const build = steps.ids
     .flatMap((stepId) =>
       (checkReadings(steps.batch, stepId) ?? []).map((reading) => ({ stepId, reading })),
     )
     .find(({ reading }) => reading.result !== 'skipped' && reading.check === 'build');
   const warnings = logLines(tailOfReading(build?.reading), most, told, build?.stepId ?? '');
-  const run = checkReadings(steps.batch, SYSTEM_RUN_STEP)?.at(-1);
+  const run = systemStep === undefined ? undefined : checkReadings(steps.batch, systemStep)?.at(-1);
   return [
     ...(warnings.length === 0 ? [] : [['**Build warnings**', ...warnings]]),
-    ...(run === undefined
+    ...(run === undefined || systemStep === undefined
       ? []
       : [
           [
             '**System run**',
-            told(passed(run) ? `${checkOf(run)} passed` : readingText(run), SYSTEM_RUN_STEP),
-            ...logLines(tailOfReading(run), most, told, SYSTEM_RUN_STEP),
+            told(passed(run) ? `${checkOf(run)} passed` : readingText(run), systemStep),
+            ...logLines(tailOfReading(run), most, told, systemStep),
           ],
         ]),
   ];
@@ -190,12 +210,16 @@ const renderOf =
     const size = sizeOf(files);
     const does = doesLines(steps, told);
     // The run step has its own section, so it is no line of the checks.
-    const checks = [...checkLines(steps, told), ...notRunLines(steps, SYSTEM_RUN_STEP, told)];
+    const systemStep = systemStepOf(steps, options);
+    const checks = [
+      ...checkLines(steps, told, systemStep),
+      ...notRunLines(steps, systemStep, told),
+    ];
     const findings = openLines(steps, told);
     const risks = riskLines(steps, told);
-    const bump = ranSystem(steps);
+    const bump = ranSystem(steps, systemStep);
     const most = (options.systemRun?.(repo) ?? DEFAULT_SYSTEM_RUN).briefLines;
-    const why = bump ? notReady(steps, told) : undefined;
+    const why = bump ? notReady(steps, told, systemStep) : undefined;
     const sections = [
       [`### Guest tasting: ${plain(title)} @ ${code(shortSha(head))}`],
       ...(bump ? [[why === undefined ? READY : `**Not ready.** ${why}.`]] : []),
@@ -203,7 +227,7 @@ const renderOf =
       ...(does.length === 0 ? [] : [['**What it does**', ...does]]),
       ...(size === undefined ? [] : [[readFirstLine(size, findingFiles(onHead))]]),
       ...(checks.length === 0 ? [] : [['**Checks**', ...checks]]),
-      ...(bump ? systemSections(steps, told, most) : []),
+      ...(bump ? systemSections(steps, told, most, systemStep) : []),
       ...proofSections(steps, batch.id, options.proofUrl, toldClaim),
       ['**Findings**', ...(findings.length === 0 ? ['No finding was recorded.'] : findings)],
       ...(risks.length === 0 ? [] : [['**Risk left**', ...risks]]),
