@@ -395,24 +395,28 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     lead: () => leading(),
   });
   // Notices may carry text a model wrote: never a control character on the terminal. A lasting
-  // line goes over the live line. The log may keep a longer line than the screen shows: it has the
-  // whole line where the screen blanks the lead of a group (docs/design/humans/commands.md).
+  // line goes over the live line. Only a terminal's screen drops the prefix and blanks the lead of
+  // a group; the log and a stream that is no terminal keep the whole line (docs/design/humans/commands.md).
   let saidAt = startedAt;
   // The batch and recipe of the line printed just before, and the width of its group's lead.
   let group: { of: string; width: number } | undefined;
   const prefixed = (text: string): string => `foedrum serve: ${text}`;
   const say = (line: ServeLine, logged = lineText(line)): void => {
     saidAt = clock().getTime();
-    let shown = prefixed(lineText(line));
-    if (typeof line === 'string') {
-      group = undefined;
-    } else {
-      const of = JSON.stringify([line.batch.id, line.batch.recipe?.name]);
-      // The first line's width, so the group stays aligned when the columns widen under it.
-      if (group?.of === of) shown = `${' '.repeat(group.width)}${line.text}`;
-      else group = { of, width: prefixed(line.lead).length };
+    const kept = prefixed(logged);
+    let shown = kept;
+    if (liveLines) {
+      shown = lineText(line);
+      if (typeof line === 'string') {
+        group = undefined;
+      } else {
+        const of = JSON.stringify([line.batch.id, line.batch.recipe?.name]);
+        // The first line's width, so the group stays aligned when the columns widen under it.
+        if (group?.of === of) shown = `${' '.repeat(group.width)}${line.text}`;
+        else group = { of, width: line.lead.length };
+      }
     }
-    drawing.over(() => out(printable(shown), printable(prefixed(logged))));
+    drawing.over(() => out(printable(shown), printable(kept)));
   };
   // The driver's state, once it is wired: a cleanup notice names its batch's pull request from it.
   let stateOf: () => State;

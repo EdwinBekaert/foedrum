@@ -26,7 +26,7 @@ const partWords = ({ part, batchId, ms }: LoopPart): string =>
 
 const slowestWords = ({ slowest }: SlowLoop): string => slowest.map(partWords).join(', ');
 
-/** What serve prints, after `foedrum serve: `, when a loop was slow. */
+/** What serve prints when a loop was slow, the text of the line without serve's prefix. */
 export const slowLoopLine = (slow: SlowLoop): string =>
   `a loop took ${seconds(slow.ms)}; slowest: ${slowestWords(slow)}`;
 
