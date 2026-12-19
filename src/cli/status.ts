@@ -34,7 +34,7 @@ import { batchRows } from '../engine/order-end.ts';
 import { cleanedWhat, SECRET_TO_DO, secretLines } from '../engine/order-secrets.ts';
 import { stopAtText } from '../engine/pauses.ts';
 import { atGate } from '../engine/plan-applied.ts';
-import { totalParts } from '../engine/receipt.ts';
+import { counted, totalParts } from '../engine/receipt.ts';
 import { byHandText } from '../engine/sibling-pull-requests.ts';
 import { issueNumbers, refusedLines, sessionCommand, shortSha } from '../engine/status-comment.ts';
 import { oneLine, verdictAt } from '../engine/stuck-text.ts';
@@ -578,16 +578,16 @@ export const formatStatus = (
     batches.length === 0
       ? ['No open batches.']
       : [
-          `${batches.length} ${batches.length === 1 ? 'batch' : 'batches'}`,
+          counted(batches.length, 'batch', 'batches'),
           '',
           ...columns(batches.map((batch) => statusRow(state, batch, interactive, now, slots))),
         ];
-  const counted =
+  const hidden =
     finished === 0
       ? []
-      : ['', `${finished} finished ${finished === 1 ? 'batch' : 'batches'} (foedrum status --all)`];
+      : ['', `${counted(finished, 'finished batch', 'finished batches')} (foedrum status --all)`];
   const after = kept.length === 0 ? [] : ['', ...kept];
-  return `${[...window, ...board, ...counted, ...after].join('\n')}\n`;
+  return `${[...window, ...board, ...hidden, ...after].join('\n')}\n`;
 };
 
 /**
