@@ -86,6 +86,13 @@ const outcomeOf = ({ driver }: Taken, stepId: string): StepOutcome | undefined =
   return latest?.phase === 'finished' ? latest.outcome : undefined;
 };
 
+const summaryOf = (taken: Taken, stepId: string): string => {
+  const outcome = outcomeOf(taken, stepId);
+  assert.equal(outcome?.kind, 'succeeded');
+  const said = z.looseObject({ summary: z.string() });
+  return said.parse(outcome?.kind === 'succeeded' && outcome.output).summary;
+};
+
 /** The report ran to its end and nothing asks a person. */
 const assertReported = (taken: Taken): void => {
   assert.equal(outcomeOf(taken, 'report')?.kind, 'succeeded');
@@ -229,14 +236,18 @@ describe('a hunter is skipped when its threat-model field is no (#1986)', () => 
       body: 'acme/web\nlenses: necessity\n',
       answer: answering({ web: true, paths: false }),
     });
-    const summaryOf = (stepId: string): string => {
-      const outcome = outcomeOf(taken, stepId);
-      assert.equal(outcome?.kind, 'succeeded');
-      const said = z.looseObject({ summary: z.string() });
-      return said.parse(outcome?.kind === 'succeeded' && outcome.output).summary;
-    };
-    assert.match(summaryOf('security'), /order leaves this lens out/);
-    assert.match(summaryOf('necessity'), /threat model/);
+    assert.match(summaryOf(taken, 'security'), /order leaves this lens out/);
+    assert.match(summaryOf(taken, 'necessity'), /threat model/);
+  });
+
+  it("records the order as the reason when the order leaves out a hunter's lens and its field is no", async () => {
+    const taken = await takeStock(f, {
+      ...gated(),
+      body: 'acme/web\nlenses: necessity\n',
+      answer: answering({ web: false, paths: true }),
+    });
+    assert.deepEqual(skips(taken), [['security', 'lenses']]);
+    assert.match(summaryOf(taken, 'security'), /order leaves this lens out/);
   });
 
   it("gives the Watchman each hunter step's field and the lens it hunts through, as data", async () => {
