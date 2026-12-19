@@ -6,6 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
+import { measureText } from '../../src/checks/text-measure.ts';
 import { commandLines } from '../../src/cli/serve-lines.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import {
@@ -25,7 +26,7 @@ import { Question } from '../../src/schemas/step-outcome.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { type FakeIssuesOptions, fakeIssues } from '../helpers/fake-evaluation-issues.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
-import { ACCEPTANCE, CORRECTNESS } from '../helpers/text-comparison.ts';
+import { ACCEPTANCE, CORRECTNESS, fake, NEVER } from '../helpers/text-comparison.ts';
 
 const CODE = 'src/engine/route.ts';
 
@@ -71,8 +72,12 @@ describe('the stop of a mixed change: what it asks', () => {
     assert.deepEqual(second?.options, ['yes', 'no']);
   });
 
+  it(`counts ${CORRECTNESS} as text a model reads, so with code the batch stops`, () => {
+    const questions = asked([CODE, CORRECTNESS]);
+    assert.ok(questions[0]?.q.includes(CORRECTNESS));
+  });
+
   for (const text of [
-    'defaults/lenses/diff/correctness.md',
     'defaults/brewers/cellarman.md',
     'defaults/recipes/split-batch.jsonc',
     'defaults/models.jsonc',
@@ -80,11 +85,55 @@ describe('the stop of a mixed change: what it asks', () => {
     '.claude/skills/brew-last-call/SKILL.md',
     '.claude/rules/cli.md',
   ]) {
-    it(`counts ${text} as text a model reads, so with code the batch stops`, () => {
-      const questions = asked([CODE, text]);
-      assert.ok(questions[0]?.q.includes(text));
+    it(`asks nothing of ${text} beside code: split-batch cannot measure it`, () => {
+      assert.deepEqual(evaluateStep([CODE, text], undefined), { kind: 'proceed' });
     });
   }
+
+  it('the evaluation question and measureText take a file as measurable by the same rule', async () => {
+    const lenses = [
+      CORRECTNESS,
+      'defaults/lenses/plan/coverage.md',
+      'defaults/lenses/guest.md',
+    ] as const;
+    const files = [
+      ...lenses,
+      'defaults/lenses/diff/notes.jsonc',
+      'defaults/lenses/../../src/x.md',
+      'defaults/brewers/cellarman.md',
+      'defaults/recipes/split-batch.jsonc',
+      'defaults/models.jsonc',
+      '.foedrum/house-yeast/a-rule.md',
+      '.claude/skills/brew-last-call/SKILL.md',
+      '.claude/rules/cli.md',
+    ];
+    // A case for every lens above, so measureText skips none of them for want of a case.
+    const keys = Object.fromEntries(
+      ['diff/correctness', 'plan/coverage', 'guest'].map((lens, at) => [
+        `case-${at}`,
+        { defects: [{ id: 'one', lens, file: CODE, lines: [], what: 'a defect' }] },
+      ]),
+    );
+    const askedAbout: string[] = [];
+    const measured: string[] = [];
+    for (const file of files) {
+      if (evaluateStep([file, CODE], undefined).kind === 'ask') askedAbout.push(file);
+      const { compare } = fake(NEVER);
+      const measuring = await measureText({ changed: [file], keys, runs: 1 }, compare);
+      if (measuring.kind === 'measured') measured.push(file);
+    }
+    assert.deepEqual(measured, lenses);
+    assert.deepEqual(askedAbout, measured);
+  });
+
+  it('recommends no for both questions when a lens file needs the code of this change', () => {
+    const step = evaluateStep([CORRECTNESS, CODE], undefined, [CORRECTNESS]);
+    assert.ok(step.kind === 'ask', JSON.stringify(step));
+    assert.deepEqual(
+      step.questions.map(({ recommended }) => recommended),
+      ['no', 'no'],
+    );
+  });
 
   for (const [name, changed] of [
     ['code alone', [CODE, 'test/unit/a.test.ts']],
