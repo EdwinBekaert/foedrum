@@ -1,18 +1,21 @@
-// The limits of the pull request's section of text that was not measured: how many files it names,
-// how long a path it shows, and when it says that it left names out.
+// The pull request's section of text that was not measured: what it says, how many files it names,
+// how long a path it shows, when it says that it left names out, and which paths it takes for a
+// secret.
 // Pure: pullRequestText over the list of files.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { pullRequestText } from '../../src/engine/pull-request.ts';
+import type { IsCommit } from '../../src/formats/secrets.ts';
 
-const bodyNaming = (unmeasuredText: readonly string[]): string =>
+const bodyNaming = (unmeasuredText: readonly string[], isCommit: IsCommit = () => false): string =>
   pullRequestText({
     title: 'Reword the brewers',
     closes: { repo: 'acme/brewery', issue: 12 },
     login: 'ann',
     reports: [],
     unmeasuredText,
+    isCommit,
   }).body;
 
 const brewers = (count: number): string[] =>
@@ -54,5 +57,29 @@ describe("the pull request's section of text not measured, at its limits", () =>
   it('shows two spaces in a row in an unmeasured path as one', () => {
     const body = bodyNaming(['.claude/rules/a  b.md']);
     assert.ok(body.split('\n').includes('- ``` .claude/rules/a b.md ```'), body);
+  });
+});
+
+describe("the pull request's section of text not measured, as it reads", () => {
+  it('names an unmeasured file under a heading and a line saying its text was not measured', () => {
+    const body = bodyNaming(['defaults/brewers/innkeeper.md']);
+    const section = [
+      '## Text not measured',
+      'The text a model reads in these files of the change was not measured:',
+      '- ``` defaults/brewers/innkeeper.md ```',
+      '## How this was brewed',
+    ].join('\n\n');
+    assert.ok(body.includes(section), body);
+  });
+
+  it('names an unmeasured path holding a commit of the batch and leaves out another hash', () => {
+    const known = 'a'.repeat(40);
+    const unknown = 'b'.repeat(40);
+    const body = bodyNaming(
+      [`.claude/rules/${known}.md`, `.claude/rules/${unknown}.md`],
+      (sha) => sha === known,
+    );
+    assert.ok(body.split('\n').includes(`- \`\`\` .claude/rules/${known}.md \`\`\``), body);
+    assert.ok(!body.includes(unknown), body);
   });
 });
