@@ -15,6 +15,9 @@ import { inCurrentRun, taskTreeStart } from './task-tree.ts';
 
 export type { Docs };
 
+/** A docs part that says where the documentation is. */
+export type DocsPart = Exclude<Docs, 'none'>;
+
 type DocsSkipWhen = 'no docs part' | 'no doc describes the change';
 
 export interface DocsSkip {
@@ -24,7 +27,7 @@ export interface DocsSkip {
 }
 
 /** Each page of `docs` whose `describes` matches a path of `changed`, with those paths. */
-export const describedPages = (changed: readonly string[], docs: Exclude<Docs, 'none'>) =>
+export const describedPages = (changed: readonly string[], docs: DocsPart) =>
   docs.pages.flatMap((page) => {
     const matched = changed.filter((path) =>
       page.describes.some((glob) => matchesWithDots(path, glob)),
@@ -44,18 +47,19 @@ export const docsSkip = (
 /**
  * The docs part a batch's documentation step obeys: that of the test map where the batch started,
  * so a part the batch adds or widens takes effect once a person merged it. A claimed pull
- * request's batch starts at a stranger's head, where no map is confirmed.
+ * request's batch starts at a stranger's head, where no map is confirmed. A part that says
+ * `"none"` is none.
  */
 export const confirmedDocs = async (
   batch: Batch,
   repo: string,
   mapAt: ReadTestMapAt,
   signal?: AbortSignal,
-): Promise<Docs | undefined> => {
+): Promise<DocsPart | undefined> => {
   const start = changeStart(batch, repo);
   if (start === undefined || batch.claimedPullRequest !== undefined) return undefined;
   const read = await mapAt(repo, start, signal);
-  return read.kind === 'map' ? read.map.docs : undefined;
+  return read.kind === 'map' && read.map.docs !== 'none' ? read.map.docs : undefined;
 };
 
 export interface DocsSkipSources {
@@ -106,7 +110,7 @@ export const createDocsSkip =
     // No attempt ran in the repository yet, so nothing says where the change starts.
     if (start === undefined) return undefined;
     const docs = await confirmedDocs(batch, repo, sources.mapAt);
-    if (docs === undefined || docs === 'none') {
+    if (docs === undefined) {
       return { when: 'no docs part', note: noDocsNote(repo, sources.keptIn(repo)) };
     }
     const cwd = sources.clone(repo);

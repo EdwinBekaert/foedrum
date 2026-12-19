@@ -9,7 +9,7 @@ import {
   type BrewerRunner,
   leavesCode,
 } from '../engine/brewer-runner.ts';
-import { confirmedDocs, type Docs } from '../engine/docs-step.ts';
+import { confirmedDocs, type DocsPart } from '../engine/docs-step.ts';
 import type { State } from '../engine/fold.ts';
 import { matchesWithDots } from '../engine/path-globs.ts';
 import { ranIn } from '../engine/ran-in.ts';
@@ -35,8 +35,8 @@ export interface DocsGuardOptions {
 }
 
 /** Whether the docs step may make the change `status` to `path`. */
-const allowed = (docs: Docs | undefined, status: string, path: string): boolean => {
-  if (docs === undefined || docs === 'none') return false;
+const allowed = (docs: DocsPart | undefined, status: string, path: string): boolean => {
+  if (docs === undefined) return false;
   // A change of mind is a new record: one the folder holds is never changed.
   if (docs.decisions !== undefined && path.startsWith(`${docs.decisions}/`)) return status === 'A';
   return docs.pages.some(({ paths }) => paths.some((glob) => matchesWithDots(path, glob)));
@@ -74,7 +74,7 @@ export function docsGuarded(options: DocsGuardOptions): BrewerRunner {
     // Without renames, a moved file is its old path's deletion and its new path's addition.
     const args = ['diff', '--name-status', '-z', '--no-renames', commit, tip];
     let listed: Awaited<ReturnType<Git>>;
-    let docs: Docs | undefined;
+    let docs: DocsPart | undefined;
     try {
       listed = await rereadingGit(git)(clone(repo), args, { timeoutMs: LIST_MS, signal });
       docs = await confirmedDocs(batch, repo, mapAt, signal);

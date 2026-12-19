@@ -3,7 +3,7 @@
 
 import { basename, join } from 'node:path';
 import type { ChecksInput } from '../engine/check-readings.ts';
-import { type Docs, describedPages } from '../engine/docs-step.ts';
+import { type DocsPart, describedPages } from '../engine/docs-step.ts';
 import type { EarlierSectionsInput } from '../engine/earlier-sections.ts';
 import type { Attempt, Batch, State } from '../engine/fold.ts';
 import type { LearningsInput } from '../engine/learnings.ts';
@@ -211,11 +211,7 @@ export interface DocsPartInput {
 const MOST_MATCHED = 200;
 
 /** The docs-part input's text; `cut` when the changed paths were more than git's answer holds. */
-export const docsPartText = (
-  docs: Exclude<Docs, 'none'>,
-  changed: readonly string[],
-  cut: boolean,
-): string => {
+export const docsPartText = (docs: DocsPart, changed: readonly string[], cut: boolean): string => {
   const globs = (named: readonly string[]) => named.map(flatLine).join(', ');
   const entries = describedPages(changed, docs).map(({ page, matched }) => {
     const more = matched.length - MOST_MATCHED;

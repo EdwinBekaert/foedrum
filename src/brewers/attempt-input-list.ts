@@ -251,7 +251,7 @@ export function createInputsFor(
     const { testMapAt } = options;
     if (own === undefined || start === undefined || testMapAt === undefined) return undefined;
     const docs = await confirmedDocs(batch, own.repo, testMapAt);
-    if (docs === undefined || docs === 'none') return undefined;
+    if (docs === undefined) return undefined;
     const { names, cut } = await changedFilesFor(own.repo, start, own.commit);
     return { repo: own.repo, since: start, text: docsPartText(docs, names, cut) };
   };
