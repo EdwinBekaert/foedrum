@@ -74,14 +74,25 @@ type PreExisting = Found & { key: BatchEffectKey; stepId: string; attempt: numbe
 const kindOf = (found: Found): string =>
   found.by === 'finer' ? 'a test finding' : `${lensFirst(found.finding)}${found.finding.severity}`;
 
+/** The number and output of the latest attempt of `stepId` that succeeded; else undefined. */
+export const latestSucceeded = (
+  batch: Batch,
+  stepId: string,
+): { attempt: number; output: unknown } | undefined => {
+  for (const attempt of latestFirst(batch, stepId)) {
+    if (attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded') {
+      return { attempt: attempt.attempt, output: attempt.outcome.output };
+    }
+  }
+  return undefined;
+};
+
 /** The test findings of the latest done attempt of `stepId`, when it is a Finer's step. */
 const testFindingsIn = (batch: Batch, stepId: string): PreExisting[] => {
-  const done = latestFirst(batch, stepId).find(
-    (attempt) => attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded',
-  );
-  if (done?.phase !== 'finished' || done.outcome.kind !== 'succeeded') return [];
-  const { attempt } = done;
-  return testFindingsOf(done.outcome.output).map((finding, at) => {
+  const done = latestSucceeded(batch, stepId);
+  if (done === undefined) return [];
+  const { attempt, output } = done;
+  return testFindingsOf(output).map((finding, at) => {
     const key = { batchId: batch.id, effect: `pre-existing.${stepId}.${attempt}.${at + 1}` };
     return { by: 'finer', key, stepId, attempt, finding };
   });

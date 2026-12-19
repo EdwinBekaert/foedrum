@@ -6,10 +6,30 @@ import { describe, it } from 'node:test';
 import { fold } from '../../src/engine/fold.ts';
 import { filedIssues } from '../../src/engine/pre-existing-issues.ts';
 import { testFindingsOf } from '../../src/schemas/out-doc.ts';
+import { onTap } from '../helpers/claimed-orders.ts';
+import { eventBuilders } from '../helpers/events.ts';
 
 describe('filedIssues', () => {
   it('names none for a batch the state does not have', () => {
     assert.deepStrictEqual(filedIssues(fold([]), '12-1'), []);
+  });
+
+  it('names none for a merged batch whose step never succeeded', () => {
+    const batchId = '12-1';
+    const pullRequest = 'https://github.com/acme/web/pull/31';
+    const state = fold([
+      eventBuilders['batch.ordered']({ batchId }),
+      eventBuilders['step.scheduled']({ batchId, stepId: 'fine' }),
+      eventBuilders['step.started']({ batchId, stepId: 'fine' }),
+      eventBuilders['step.finished']({
+        batchId,
+        stepId: 'fine',
+        outcome: { kind: 'failed', retryable: true, reason: 'the run broke' },
+      }),
+      onTap(batchId, pullRequest),
+      eventBuilders['pull_request.ended']({ batchId, pullRequest, state: 'merged' }),
+    ]);
+    assert.deepStrictEqual(filedIssues(state, batchId), []);
   });
 });
 
