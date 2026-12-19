@@ -6,26 +6,24 @@ import { describe, it } from 'node:test';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import type { State } from '../../src/engine/fold.ts';
 import { pullRequestKey } from '../../src/engine/pull-request.ts';
-import { pullRequestActions } from '../../src/engine/pull-request-actions.ts';
+import { type BranchPush, pullRequestActions } from '../../src/engine/pull-request-actions.ts';
 import { brewingToOpen, OPENING_ACTION } from '../helpers/brewing-to-open.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
+import { FAKE_COMMIT } from '../helpers/fake-worktrees.ts';
 
 const BREWER = 'defaults/brewers/cellarman.md';
 const url = 'https://github.com/acme/api/pull/9';
 const opened = effectKey.encode(pullRequestKey('12-1'));
 
-/** The body the pull request of `state` opens with, over a change that touches a brewer file. */
-const bodyOf = async (state: State): Promise<string> => {
+/** The body the pull request of `state` opens with, by default over a change of a brewer file. */
+const bodyOf = async (
+  state: State,
+  touchedFiles: BranchPush['touchedFiles'] = async () => [BREWER],
+): Promise<string> => {
   const bodies: string[] = [];
   const actions = pullRequestActions({
     brewery: 'acme/brewery',
-    repositories: [
-      {
-        repo: 'acme/api',
-        base: 'main',
-        push: fakeBranchPush({ touchedFiles: async () => [BREWER] }),
-      },
-    ],
+    repositories: [{ repo: 'acme/api', base: 'main', push: fakeBranchPush({ touchedFiles }) }],
     host: {
       find: async () => [],
       open: async (_repo, request) => {
@@ -54,5 +52,15 @@ describe('the openPullRequest action: unmeasured text and where the batch starte
     const body = await bodyOf(unstarted);
     assert.match(body, /^## How this was brewed$/m);
     assert.doesNotMatch(body, /not measured/i);
+  });
+
+  it('reads the unmeasured text from where the batch started to the commit it pushes', async () => {
+    // The start of `brewingToOpen`'s batch, and the tip the fake push answers with.
+    const start = 'd'.repeat(40);
+    const body = await bodyOf(brewingToOpen(), async (since, commit) =>
+      since === start && commit === FAKE_COMMIT ? [BREWER] : [],
+    );
+
+    assert.ok(body.includes(BREWER), body);
   });
 });
