@@ -177,13 +177,13 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
       mkdirSync(dirname(path), { recursive: true });
       return openSqliteEventStore(path);
     },
-    stateBranch: (store) =>
+    stateBranch: (store, say) =>
       openStateBranch({
         store,
         git,
         clone: root,
         worktree: setup.stateWorktree,
-        out: (line) => out(`foedrum ${command}: ${line}`),
+        out: say ?? ((line) => out(`foedrum ${command}: ${line}`)),
         // A local repository whose clone is the Brewery's checkout deletes refs there outside the
         // writer lock, so its packed-refs.lock is never stale for certain. Compared by
         // real path, so a link or another spelling of the checkout counts too.

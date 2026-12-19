@@ -58,12 +58,14 @@ import { defaultRefusal, type ServeRepository, type ServeSetup } from './serve-c
 import {
   announcedIn,
   cleanedLine,
-  commandLines,
+  commandServeLines,
   cutOffLine,
   heldIssues,
-  lastingLines,
+  lastingBatchLines,
   leadingCells,
+  lineText,
   readFailureLine,
+  type ServeLine,
   stopsIn,
 } from './serve-lines.ts';
 import { HEARTBEAT_MS } from './serve-seen.ts';
@@ -115,9 +117,13 @@ export interface ServeShell {
   configText?: () => string;
   /** Opens the event store at `path`, making it when missing. */
   openStore: (path: string) => EventStore;
-  /** The state branch; one without the archive's moves runs no rack action. */
+  /**
+   * The state branch; one without the archive's moves runs no rack action. `say`, when given,
+   * prints the branch's own lines in place of `out`.
+   */
   stateBranch: (
     store: EventStore,
+    say?: (line: string) => void,
   ) => Pick<StateBranch, 'start' | 'flush'> &
     Partial<Pick<StateBranch, 'shelve' | 'dates' | 'drop'>>;
   /**
@@ -385,13 +391,23 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     lead: () => leading(),
   });
   // Notices may carry text a model wrote: never a control character on the terminal. A lasting
-  // line goes over the live line. The log may keep a longer line than the screen shows.
+  // line goes over the live line. The log may keep a longer line than the screen shows: it has the
+  // whole line where the screen blanks the lead of a group (docs/design/humans/commands.md).
   let saidAt = startedAt;
-  const say = (line: string, logged = line): void => {
+  // The batch and recipe of the line printed just before, and the width of its group's lead.
+  let group: { of: string; width: number } | undefined;
+  const say = (line: ServeLine, logged = lineText(line)): void => {
     saidAt = clock().getTime();
-    drawing.over(() =>
-      out(printable(`foedrum serve: ${line}`), printable(`foedrum serve: ${logged}`)),
-    );
+    let shown = `foedrum serve: ${lineText(line)}`;
+    if (typeof line === 'string') {
+      group = undefined;
+    } else {
+      const of = JSON.stringify([line.batch.id, line.batch.recipe?.name]);
+      // The first line's width, so the group stays aligned when the columns widen under it.
+      if (group?.of === of) shown = `${' '.repeat(group.width)}${line.text}`;
+      else group = { of, width: `foedrum serve: ${line.lead}`.length };
+    }
+    drawing.over(() => out(printable(shown), printable(`foedrum serve: ${logged}`)));
   };
   // The driver's state, once it is wired: a cleanup notice names its batch's pull request from it.
   let stateOf: () => State;
@@ -497,7 +513,8 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     drawing.start();
     const { store, driver, reads, client, claims, claimant, pushes, checkTree } = await wireDriver(
       setup,
-      shell,
+      // The state branch's own lines go through `say` too: each ends the group before it.
+      { ...shell, stateBranch: (store) => shell.stateBranch(store, say) },
       opened,
       {
         // The Cellar takes every free batch.
@@ -537,7 +554,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     const sayTyped = (): void => {
       // Read before the state: the state holds every batch these events name.
       const typed = store.eventsAfter(typedThrough);
-      const lines = commandLines(
+      const lines = commandServeLines(
         driver.state(),
         typed.map(({ event }) => event),
       );
@@ -651,7 +668,8 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         if (notice.kind === 'ordered') holding.release(notice);
         if (notice.kind === 'routed') {
           const state = log.state();
-          return say(`${leadingCells(state)(foldedBatch(state, notice.batchId))}routed`);
+          const batch = foldedBatch(state, notice.batchId);
+          return say({ batch, lead: leadingCells(state)(batch), text: 'routed' });
         }
         if (notice.kind === 'failed') {
           say(readFailureLine(notice, liveLines !== undefined), readFailureLine(notice, false));
@@ -837,7 +855,8 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       );
       stopped = told.state;
       stoppedThrough = stored.at(-1)?.id ?? stoppedThrough;
-      const lines = [...lastingLines(seen, now, announced, told.stops), ...cleanups.splice(0)];
+      // A cleanup's line is a plain one: it ends its batch's group.
+      const lines = [...lastingBatchLines(seen, now, announced, told.stops), ...cleanups.splice(0)];
       for (const line of lines) say(line);
       await sayLongCleanups();
       seen = now;
