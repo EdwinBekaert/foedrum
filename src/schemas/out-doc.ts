@@ -54,8 +54,9 @@ export type Disposition = z.infer<typeof Disposition>;
 /** One line of any length. */
 const OneLine = NonEmpty.regex(/^[^\r\n]*$/, 'Must be one line');
 
-/** One line of at most `max` characters. */
-export const lineOf = (max: number) => NonEmpty.max(max).regex(/^[^\r\n]*$/, 'Must be one line');
+/** One line of at most `max` characters; `tooLong` replaces what a longer one is told. */
+export const lineOf = (max: number, tooLong?: string) =>
+  NonEmpty.max(max, tooLong).regex(/^[^\r\n]*$/, 'Must be one line');
 
 /** What a declared field holds: text, a number or yes/no, never free-form data. */
 const FieldValue = z.union([z.string(), z.number(), z.boolean()]);

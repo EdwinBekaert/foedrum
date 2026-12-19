@@ -29,6 +29,11 @@ export const MAX_TOUCH_PATH = 300;
 
 // One line, so the plan comment stays within GitHub's length.
 const line = lineOf(MAX_PLAN_LINE);
+// The length alone invites the planner to drop a check until the rest fit.
+const doneWhenLine = lineOf(
+  MAX_PLAN_LINE,
+  `Too long: a doneWhen is at most ${MAX_PLAN_LINE} characters. Checks that do not fit mean the sub-order should be split, not that one is dropped`,
+);
 
 /** A path a sub-order expects to change, `new` when it does not exist yet. */
 export const Touch = z.strictObject({
@@ -48,7 +53,7 @@ export const PlannedSubOrder = z
     repo: Repo,
     // An estimate, with no cap: the sizing lens and the gate judge it.
     size: z.strictObject({ lines: z.int().positive(), mechanism: line }),
-    doneWhen: line,
+    doneWhen: doneWhenLine,
     touches: z.array(Touch).min(1).max(MOST_TOUCHES),
     dependencies: z.array(PlanDependency).default([]),
     recipe: PathSafeId,

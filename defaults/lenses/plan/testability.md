@@ -16,15 +16,22 @@ Read each `doneWhen` and ask what would have to run, and what it would have to p
 
 An entry marked `"ready": false` already says what it lacks in `refinement`: report only what its `refinement` does not name.
 
+## One line
+
+A `doneWhen` is one line of at most 300 characters, so what you ask of it has to fit there.
+
+- When the checks a sub-order needs cannot fit in that line, report a finding that asks to split the sub-order, and say which checks go to which part, rather than ask for more in the same line.
+- When a check an earlier round asked for is gone from a `doneWhen`, name it as dropped and ask for a split, rather than for it to be added back.
+
 ## Do not
 
 - judge whether the `doneWhen` covers what the order asks: coverage does;
-- judge whether a sub-order is too big: sizing does;
+- judge whether a sub-order is too big: sizing does, though a split for checks that do not fit its line is yours to ask;
 - judge whether a brewer understands the entry's other fields: naive reader does;
 - judge the order of the sub-orders, or whether two touch the same files: order and overlap does;
 - judge the recipe each sub-order names: recipe fit does;
 - judge a trust boundary: security does;
-- write the test: say what cannot be shown, and what one line would make it showable.
+- write the test: say what cannot be shown, and what would make it showable.
 
 ## Reporting
 
