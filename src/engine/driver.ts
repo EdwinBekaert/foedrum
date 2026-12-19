@@ -317,8 +317,9 @@ export interface DriverOptions {
   headCheck?: PullRequestHeadCheck;
   /**
    * Whether the pull request a batch claimed is a proven Dependabot bump, read before each of its
-   * brewer attempts starts: such an attempt, a Taster's, is skipped. A read that fails starts
-   * nothing and spends no attempt, as `headCheck`'s. Without it, nothing is read or skipped.
+   * brewer attempts and its system run starts: a bump skips the Taster's attempt, any other pull
+   * request the system run. A read that fails starts nothing and spends no attempt, as
+   * `headCheck`'s. Without it, nothing is read or skipped.
    */
   bumpCheck?: BumpCheck;
   /**

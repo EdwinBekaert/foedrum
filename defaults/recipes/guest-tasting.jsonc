@@ -1,8 +1,9 @@
 // Guest tasting: the recipe a claimed pull request, one someone else wrote, is brewed with by
 // `foedrum pr`, which only reviews it. Every step starts at the head a person approved: the
-// repository's checks run on that head, then one Taster reads the change from where the head
-// branched from the base to the head, through every diff lens. No brewer writes, and no finding goes
-// anywhere. It is never offered as a choice, so it carries no guidance.
+// repository's checks run on that head, then a Dependabot bump GitHub proves also runs the system
+// once, and one Taster reads the change from where the head branched from the base to the head,
+// through every diff lens. No brewer writes, and no finding goes anywhere. It is never offered as
+// a choice, so it carries no guidance.
 // docs/design/recipes/defaults.md owns its steps.
 {
   "$schema": "../../schemas/recipe.json",
