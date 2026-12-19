@@ -4,6 +4,8 @@
 // nothing. Every fact comes from the ledger and every model text goes through the merge brief's
 // frame, since the pull request can be public (docs/design/humans/github.md).
 
+import { passed } from '../checks/gravity.ts';
+import { DEFAULT_SYSTEM_RUN, type SystemRun } from '../schemas/brewery-config.ts';
 import { type GravityReading, pullRequestOf } from '../schemas/events.ts';
 import { labTechOf, OutDocSummary } from '../schemas/out-doc.ts';
 import { checkReadings } from './check-readings.ts';
@@ -31,6 +33,7 @@ import {
 import { withoutClosingKeywords } from './plain-within.ts';
 import { claimedPullRequestOf } from './pull-request-claims.ts';
 import { type ChangedFile, readFirstLine, sizeOf } from './read-first.ts';
+import { pastBySkip } from './skip-past.ts';
 import { checkOf, plain, readingText, shortSha } from './status-comment.ts';
 
 /** The one question a batch whose guest tasting ended asks, which `foedrum answer` answers. */
@@ -45,20 +48,52 @@ export interface GuestBriefHost extends Pick<MergeBriefHost, 'find' | 'create' |
 
 export type GuestBriefEffectsOptions = Pick<MergeBriefEffectsOptions, 'recipes' | 'proofUrl'> & {
   host: GuestBriefHost;
+  /**
+   * A repository's system run (`foedrum.jsonc`'s `systemRun`), whose `briefLines` is how many lines
+   * of the run's log and of the build's output a bump's brief shows; without it, 30.
+   */
+  systemRun?: (repo: string) => SystemRun | undefined;
+  /**
+   * Whether step `stepId` of recipe `recipe` is the recipe's system run, as its check says; without
+   * it, the step named `run`.
+   */
+  runsSystem?: (recipe: string, stepId: string) => boolean;
 };
+
+const READY = '**Ready to merge.** Every check and the system run passed.';
 
 const INTRO =
   'Foedrum tasted this head as a guest. What ran is read from its own record; the findings are a model’s reading of the change, advice only.';
 
+/**
+ * The id of the step of the guest-tasting recipe that runs the system of a proven Dependabot bump,
+ * where nothing says which step does.
+ */
+const SYSTEM_RUN_STEP = 'run';
+
+/** The step of the batch's recipe that runs the system of a proven Dependabot bump, when it has one. */
+const systemStepOf = (steps: Steps, options: GuestBriefEffectsOptions): string | undefined => {
+  const name = steps.batch.recipe?.name;
+  const runs =
+    options.runsSystem ?? ((_recipe: string, stepId: string) => stepId === SYSTEM_RUN_STEP);
+  return name === undefined
+    ? undefined
+    : steps.ids.find((stepId) => steps.recipe?.has(stepId) === true && runs(name, stepId));
+};
+
+/** The most characters of the log of the system run, and of the build's output, a brief shows. */
+const MOST_BLOCK = 2_000;
+
 /** How each check ended, a failed one first: 0 failed, 1 passed, 2 skipped. */
 const rank = (reading: GravityReading): number => {
   if (reading.result === 'skipped') return 2;
-  return reading.result === 'exited' && reading.exitCode === 0 ? 1 : 0;
+  return passed(reading) ? 1 : 0;
 };
 
 /** Each check step's readings as they ended, with the tail a check that did not pass printed. */
-const checkLines = (steps: Steps, told: Told): string[] =>
+const checkLines = (steps: Steps, told: Told, systemStep: string | undefined): string[] =>
   steps.ids.flatMap((stepId) => {
+    if (stepId === systemStep) return [];
     const readings = checkReadings(steps.batch, stepId);
     if (readings === undefined) return [];
     const words = [...readings]
@@ -71,6 +106,89 @@ const checkLines = (steps: Steps, told: Told): string[] =>
       });
     return [`- ${code(stepId)}: ${words.join('; ')}`];
   });
+
+/** The step that ran the system, which only a proven Dependabot bump's guest tasting has. */
+const ranSystem = ({ batch }: Steps, systemStep: string | undefined): string | undefined =>
+  systemStep !== undefined && batch.skipped?.has(systemStep) !== true ? systemStep : undefined;
+
+/**
+ * Why a bump is not ready to merge: the first check, or the system run, that failed, did not run or
+ * was skipped by a person; undefined when every one passed.
+ */
+const notReady = (steps: Steps, told: Told, systemStep: string | undefined): string | undefined => {
+  for (const stepId of steps.ids) {
+    if (steps.recipe?.check(stepId) !== true) continue;
+    const readings = checkReadings(steps.batch, stepId);
+    if (readings === undefined) {
+      const step = stepId === systemStep ? 'the system run' : `the check step ${code(stepId)}`;
+      const skipper = pastBySkip(steps.batch).some((past) => past.stepId === stepId)
+        ? steps.batch.stops?.findLast((stop) => stop.resolution?.command === 'skip')?.resolution?.by
+        : undefined;
+      return skipper === undefined
+        ? `${step} did not run`
+        : `${step} was skipped by ${told(skipper, stepId)}`;
+    }
+    const failed = readings.find((reading) => !passed(reading));
+    if (failed !== undefined) return told(readingText(failed), stepId);
+  }
+  return undefined;
+};
+
+/**
+ * The last `most` lines of `tail` that are not blank, each as one inert line of a list and all of
+ * them within `MOST_BLOCK` characters, the end of the log kept.
+ */
+const logLines = (tail: string, most: number, told: Told, stepId: string): string[] => {
+  const lines = tail
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .slice(-most)
+    // An `@` right after a letter or digit (`left-pad@1.0.0`) is no mention to GitHub: it stays.
+    .map((line) => `- ${told(line, stepId).replace(/(?<=[A-Za-z0-9])&#64;/g, '@')}`);
+  const kept: string[] = [];
+  let size = 0;
+  for (const line of lines.reverse()) {
+    size += line.length + 1;
+    if (size > MOST_BLOCK) break;
+    kept.unshift(line);
+  }
+  return kept;
+};
+
+/** The tail of a reading that ran, as the log its section shows. */
+const tailOfReading = (reading: GravityReading | undefined): string =>
+  reading === undefined || reading.result === 'skipped' ? '' : reading.tail;
+
+/**
+ * The sections of a proven bump's brief about the system: the build's output as its warnings, even
+ * when it passed, and the run's log with how the run ended; each is left out when it has nothing.
+ */
+const systemSections = (steps: Steps, told: Told, most: number, systemStep: string): string[][] => {
+  const build = steps.ids
+    .flatMap((stepId) =>
+      (checkReadings(steps.batch, stepId) ?? []).map((reading) => ({ stepId, reading })),
+    )
+    .find(({ reading }) => reading.result !== 'skipped' && reading.check === 'build');
+  // npm echoes each script it runs as a `> name@version script` header: no warning of the build.
+  const output = tailOfReading(build?.reading)
+    .split('\n')
+    .filter((line) => !line.startsWith('> '))
+    .join('\n');
+  const warnings = logLines(output, most, told, build?.stepId ?? '');
+  const run = checkReadings(steps.batch, systemStep)?.at(-1);
+  return [
+    ...(warnings.length === 0 ? [] : [['**Build warnings**', ...warnings]]),
+    ...(run === undefined
+      ? []
+      : [
+          [
+            '**System run**',
+            told(passed(run) ? `${checkOf(run)} passed` : readingText(run), systemStep),
+            ...logLines(tailOfReading(run), most, told, systemStep),
+          ],
+        ]),
+  ];
+};
 
 /** The summary of each Lab tech's report: what the change does, in the Lab tech's words. */
 const doesLines = (steps: Steps, told: Told): string[] =>
@@ -87,23 +205,36 @@ interface DueBrief {
   render: (title: string, files: readonly ChangedFile[]) => string;
 }
 
-/** The text of the brief of `batch`, less what only the code host knows: the title and the files. */
+/**
+ * The text of the brief of `batch` of `repo`, less what only the code host knows: the title and the
+ * files. The brief of a proven Dependabot bump opens with its verdict and shows the system.
+ */
 const renderOf =
-  (state: State, batch: Batch, head: string, options: GuestBriefEffectsOptions) =>
+  (state: State, batch: Batch, repo: string, head: string, options: GuestBriefEffectsOptions) =>
   (title: string, files: readonly ChangedFile[]): string => {
     const { told, toldClaim } = toldFrame(state, batch, withoutClosingKeywords);
     const { steps, onHead } = stepsOf(state, batch, options.recipes);
     const size = sizeOf(files);
     const does = doesLines(steps, told);
-    const checks = [...checkLines(steps, told), ...notRunLines(steps, undefined, told)];
+    // The run step has its own section, so it is no line of the checks.
+    const systemStep = systemStepOf(steps, options);
+    const checks = [
+      ...checkLines(steps, told, systemStep),
+      ...notRunLines(steps, systemStep, told),
+    ];
     const findings = openLines(steps, told);
     const risks = riskLines(steps, told);
+    const ran = ranSystem(steps, systemStep);
+    const most = (options.systemRun?.(repo) ?? DEFAULT_SYSTEM_RUN).briefLines;
+    const why = ran === undefined ? undefined : notReady(steps, told, ran);
     const sections = [
       [`### Guest tasting: ${plain(title)} @ ${code(shortSha(head))}`],
+      ...(ran === undefined ? [] : [[why === undefined ? READY : `**Not ready.** ${why}.`]]),
       [INTRO],
       ...(does.length === 0 ? [] : [['**What it does**', ...does]]),
       ...(size === undefined ? [] : [[readFirstLine(size, findingFiles(onHead))]]),
       ...(checks.length === 0 ? [] : [['**Checks**', ...checks]]),
+      ...(ran === undefined ? [] : systemSections(steps, told, most, ran)),
       ...proofSections(steps, batch.id, options.proofUrl, toldClaim),
       ['**Findings**', ...(findings.length === 0 ? ['No finding was recorded.'] : findings)],
       ...(risks.length === 0 ? [] : [['**Risk left**', ...risks]]),
@@ -158,9 +289,11 @@ export const guestBriefEffects = (options: GuestBriefEffectsOptions): DriverEffe
       const key = { batchId, effect: 'guest-brief' };
       const text = effectKey.encode(key);
       if (state.effects.has(text)) return [];
+      const { repo, number } = pullRequestOf(claimed.url);
       briefs.set(text, {
-        ...pullRequestOf(claimed.url),
-        render: renderOf(state, batch, claimed.head, options),
+        repo,
+        number,
+        render: renderOf(state, batch, repo, claimed.head, options),
       });
       return [key];
     },

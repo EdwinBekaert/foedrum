@@ -32,6 +32,7 @@ import {
   type RecipeType,
   readExpression,
   type Step,
+  SYSTEM_RUN,
   stepBrewerName,
   stepId,
   stepKind,
@@ -196,6 +197,8 @@ export interface StepChecks {
   surveyCheck?(recipe: string): { id: string; of: string } | undefined;
   /** Whether step `stepId` of recipe `recipe` measures the batch's change to text. */
   measures?(recipe: string, stepId: string): boolean;
+  /** Whether step `stepId` of recipe `recipe` runs the system of a proven Dependabot bump. */
+  runsSystem?(recipe: string, stepId: string): boolean;
 }
 
 /**
@@ -208,6 +211,8 @@ interface StepCheck {
   surveys?: { of: string; maxRounds: number };
   /** The step measures the batch's change to text a model reads, and runs no command. */
   measures?: true;
+  /** The step runs the system of a claimed pull request, as its repository's `systemRun` says. */
+  runsSystem?: true;
 }
 
 export type LoadedRecipes =
@@ -368,7 +373,7 @@ function readAll<T extends { name: string }>(
 
 type BrewerStep = Extract<Step, { brewer: string }>;
 type CheckStep = Extract<Step, { check: unknown; expect: unknown }>;
-type MeasureStep = Extract<Step, { check: typeof MEASURE_TEXT }>;
+type OwnCheckStep = Extract<Step, { check: typeof MEASURE_TEXT | typeof SYSTEM_RUN }>;
 type ActionStep = Extract<Step, { action: string }>;
 type GateStep = Extract<Step, { gate: string }>;
 type ProveStep = Extract<Step, { prove: string }>;
@@ -554,7 +559,7 @@ const DELETES: ReadonlySet<string> = new Set(['deleteArchives', 'deleteTemporary
  */
 function runnableStep(
   step: Step,
-): BrewerStep | CheckStep | MeasureStep | ActionStep | GateStep | ProveStep | string {
+): BrewerStep | CheckStep | OwnCheckStep | ActionStep | GateStep | ProveStep | string {
   const id = stepId(step);
   const runs =
     'brewer' in step || 'check' in step || 'gate' in step || 'prove' in step
@@ -1152,7 +1157,7 @@ function actionLine(step: ActionStep, last: boolean): StepLoad {
 }
 
 /** The line of a check step of either kind, or why its deadline is too long. */
-function checkStepLine(step: CheckStep | MeasureStep): LineStep | string {
+function checkStepLine(step: CheckStep | OwnCheckStep): LineStep | string {
   const id = stepId(step);
   const deadline = step.deadline ?? CHECK_DEADLINE;
   const long = tooLong(id, deadline);
@@ -1189,14 +1194,20 @@ function checkLine(step: CheckStep): StepLoad {
   return { line, check: { checks, surveys: { of: step.of, maxRounds } } };
 }
 
+const isOwnCheck = (step: CheckStep | OwnCheckStep): step is OwnCheckStep =>
+  step.check === MEASURE_TEXT || step.check === SYSTEM_RUN;
+
 /**
- * The measuring step's line and check: it runs none of the repository's commands, and it is no
- * passing check that merges the base, since the files it reads are the batch's own.
+ * The line and check of a step that measures text or runs the system: it runs none of the
+ * repository's check commands, and it is no passing check that merges the base, since what it reads
+ * is the batch's own or a claimed pull request's head.
  */
-function measureLine(step: MeasureStep): StepLoad {
+function ownCheckLine(step: OwnCheckStep): StepLoad {
   const line = checkStepLine(step);
   if (typeof line === 'string') return [line];
-  return { line, check: { checks: [], measures: true } };
+  const own =
+    step.check === MEASURE_TEXT ? { measures: true as const } : { runsSystem: true as const };
+  return { line, check: { checks: [], ...own } };
 }
 
 /**
@@ -1402,7 +1413,7 @@ function loadStep(
     return runnable.action === 'openPullRequest' ? actionLine(runnable, last) : rackLine(runnable);
   }
   if ('check' in runnable) {
-    return runnable.check === MEASURE_TEXT ? measureLine(runnable) : checkLine(runnable);
+    return isOwnCheck(runnable) ? ownCheckLine(runnable) : checkLine(runnable);
   }
   return brewerLine(runnable, group, groupRoute, shelf, guest);
 }
@@ -1920,6 +1931,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       redProof: (recipe) => redProofs.get(recipe),
       surveys: (recipe, id) => stepChecks.get(recipe)?.get(id)?.surveys,
       measures: (recipe, id) => stepChecks.get(recipe)?.get(id)?.measures === true,
+      runsSystem: (recipe, id) => stepChecks.get(recipe)?.get(id)?.runsSystem === true,
       surveyCheck: (recipe) => {
         const found = [...(stepChecks.get(recipe) ?? [])].find(([, check]) => check.surveys);
         return found?.[1].surveys === undefined

@@ -469,6 +469,8 @@ export const GravityReading = z.discriminatedUnion('result', [
         more: Count,
       })
       .optional(),
+    // The first error line a started app printed, which fails the run of a start that exited 0.
+    errorLine: NonEmpty.max(MAX_TEST_NAME_LENGTH).optional(),
   }),
   // The process runner killed its tree: the step's deadline, a stop, or too much output.
   z.strictObject({

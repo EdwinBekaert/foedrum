@@ -186,12 +186,25 @@ describe('serve and a claimed pull request brewed with guest-tasting', () => {
   });
 
   // The fixture's git cannot plan a Taster's attempt, so it ends failed: it was started, not skipped.
+  // Its system run is skipped, which is the only step it skips.
   it('starts the Taster of a pull request whose commit another account committed', {
     skip: sandboxed,
   }, async () => {
-    const { batch } = await serve(DEPENDABOT, true, [commit('mallory')], bumpFiles);
-    assert.equal(batch?.skipped, undefined, f.lines.join('\n'));
+    const { batch, ran } = await serve(DEPENDABOT, true, [commit('mallory')], bumpFiles);
+    assert.deepEqual([...(batch?.skipped ?? [])], ['run'], f.lines.join('\n'));
+    assert.ok(!ran.includes('npm start'), ran.join('\n'));
     assert.match(f.lines.join('\n'), /taste #1 failed/);
+  });
+
+  it('runs the system of a Dependabot bump GitHub proves after its checks, as npm start when the repository names no systemRun', {
+    skip: sandboxed,
+  }, async () => {
+    const { batch, ran } = await serve(DEPENDABOT, true, [commit(WEB_FLOW)], bumpFiles);
+    assert.equal(batch?.skipped?.has('taste'), true, f.lines.join('\n'));
+    assert.equal(batch?.skipped?.has('run'), false, f.lines.join('\n'));
+    // The run is the last thing started: every check ran before it.
+    assert.equal(ran.at(-1), 'npm start', ran.join('\n'));
+    assert.ok(ran.length > 1, ran.join('\n'));
   });
 
   it('ends the check step blocked, runs no check and plans no Taster at the permissions-only level', async () => {

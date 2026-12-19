@@ -9,7 +9,7 @@ import type { ExecProcess, ExecResult } from '../platform/processes.ts';
 import type { RepositorySetup } from '../schemas/brewery-config.ts';
 import type { GravityReading } from '../schemas/events.ts';
 import { durationMs } from '../schemas/primitives.ts';
-import { commandLine, type PlannedCheck, readingOf } from './gravity.ts';
+import { commandLine, errorLineOf, type PlannedCheck, readingOf } from './gravity.ts';
 
 /**
  * How long before the attempt's deadline a command line is killed: the process runner's grace
@@ -54,6 +54,8 @@ export interface LineRun {
   signal: AbortSignal;
   /** Its own limit, when that is sooner than the deadline's. */
   timeoutMs?: number;
+  /** A started app's settle time: the line is stopped then, and reads as a clean exit. */
+  settleMs?: number | undefined;
   maxOutputBytes?: number | undefined;
 }
 
@@ -69,7 +71,7 @@ export async function runLine(
   command: string,
   run: LineRun,
 ): Promise<TimedRun> {
-  const { cwd, env, deadlineAt, now, signal, timeoutMs = Infinity, maxOutputBytes } = run;
+  const { cwd, env, deadlineAt, now, signal, timeoutMs = Infinity, settleMs, maxOutputBytes } = run;
   // Killed early enough that the reading is recorded before a tick expires the attempt and loses it.
   const start = now().getTime();
   const left = Date.parse(deadlineAt) - start;
@@ -80,6 +82,7 @@ export async function runLine(
     signal,
     shell: true,
     jobObject: true,
+    ...(settleMs === undefined ? {} : { settleMs }),
     ...(maxOutputBytes === undefined ? {} : { maxOutputBytes }),
   });
   // The engine's own work in the step, its time on the receipt.
@@ -131,7 +134,14 @@ export function readingOn(
   result: TimedRun,
   unsandboxed: boolean,
 ): GravityReading {
-  const reading = readingOf(check, result);
+  const read = readingOf(check, result);
+  // The start rule: a started app that printed an error line did not start without errors.
+  const errorLine =
+    check.settleMs === undefined ? undefined : errorLineOf(result.stdout, result.stderr);
+  const reading =
+    read.result === 'exited' && read.exitCode === 0 && errorLine !== undefined
+      ? { ...read, errorLine }
+      : read;
   return unsandboxed && reading.result !== 'skipped'
     ? { ...reading, unsandboxed: true as const }
     : reading;

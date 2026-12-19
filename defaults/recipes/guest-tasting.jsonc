@@ -1,8 +1,9 @@
 // Guest tasting: the recipe a claimed pull request, one someone else wrote, is brewed with by
 // `foedrum pr`, which only reviews it. Every step starts at the head a person approved: the
-// repository's checks run on that head, then one Taster reads the change from where the head
-// branched from the base to the head, through every diff lens. No brewer writes, and no finding goes
-// anywhere. It is never offered as a choice, so it carries no guidance.
+// repository's checks run on that head, then a Dependabot bump GitHub proves also runs the system
+// once, and one Taster reads the change from where the head branched from the base to the head,
+// through every diff lens. No brewer writes, and no finding goes anywhere. It is never offered as
+// a choice, so it carries no guidance.
 // docs/design/recipes/defaults.md owns its steps.
 {
   "$schema": "../../schemas/recipe.json",
@@ -18,6 +19,15 @@
       "check": ["build", "typecheck", "lint", "format", "test"],
       // The same deadline as the checks of the recipes that build.
       "deadline": "60m"
+    },
+    {
+      // The repository's systemRun, once at the head: only for a Dependabot bump GitHub proves, the
+      // reverse of the Taster's skip below. A failed run is read in the brief, never a stop.
+      // Blocked on the environment before the setup, where nothing sandboxes the head.
+      "id": "run",
+      "check": "systemRun",
+      // The setup and the longest settle time of a start, with room to spare.
+      "deadline": "30m"
     },
     {
       // Skipped only for a Dependabot bump GitHub proves; see src/engine/guest-tasting.ts.
