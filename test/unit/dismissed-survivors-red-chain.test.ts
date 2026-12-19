@@ -60,7 +60,9 @@ describe('dismissedSurvivorsSentBack for survivors on one line', () => {
     assert.equal(dismissed(two, [dismissalAt(1), dismissalAt(1)]), true);
   });
 
-  it('holds when the dismissals of the two survivors come from two rounds of the chain', () => {
-    assert.equal(dismissed(two, [dismissalAt(1)], [dismissalAt(1)]), true);
+  // The round red sent back repeats the one dismissal the round it refused made: no round said the
+  // second survivor is equivalent, so red refuses it again (#1992).
+  it('does not hold when the round red sent back repeats the one dismissal of the round it refused', () => {
+    assert.equal(dismissed(two, [dismissalAt(1)], [dismissalAt(1)]), false);
   });
 });

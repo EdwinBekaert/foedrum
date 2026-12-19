@@ -24,6 +24,14 @@ const recipes = fakeRecipes({
     actions: { open: 'openPullRequest' },
     pullRequests: [],
   }),
+  // The mutant step's findings go back to the Gauger once.
+  gauged: fakeRecipe({
+    steps: ['gauge', 'implement', 'mutants', 'open'],
+    actions: { open: 'openPullRequest' },
+    routes: { mutants: { findings: 'gauge' } },
+    maxRounds: 1,
+    pullRequests: [],
+  }),
 });
 const saying = (summary: string): Ending => ({
   kind: 'succeeded',
@@ -54,28 +62,36 @@ describe('the mutants a round dismissed as equivalent, in the merge brief (#1965
     const decision = log.issue(command, now);
     assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
   };
-  const run = (stepId: string, mutants: MutantRecord[]): void => {
+  const run = (stepId: string, mutants: MutantRecord[], ending = saying('Done')): void => {
     const attempts = log.state().batches.get('web-7')?.steps.get(stepId)?.attempts;
     const attempt = Math.max(...(attempts?.keys() ?? []));
+    assert.equal(attempts?.get(attempt)?.phase, 'scheduled', `${stepId} is scheduled`);
     const ref = { batchId: 'web-7', stepId, attempt };
+    const worktree = {
+      repo: 'acme/web',
+      path: `/w/${stepId}/${attempt}`,
+      branch: stepId,
+      commit: head,
+    };
     accept({
       kind: 'record',
-      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref, worktree }),
     });
-    accept({ kind: 'finish', ...ref, ending: saying('Done'), mutants });
+    accept({ kind: 'finish', ...ref, ending, mutants });
+  };
+  const ordered = (recipe: string): void => {
+    accept({ kind: 'order', batchId: 'web-7', order: { issue: 7 } });
+    accept({ kind: 'route', batchId: 'web-7', recipe, reason: 'label', source: 'label' });
   };
   /** The brief of a batch whose mutants step ended with `mutants`. */
   const briefOf = async (mutants: MutantRecord[]): Promise<string> => {
-    accept({ kind: 'order', batchId: 'web-7', order: { issue: 7 } });
-    accept({
-      kind: 'route',
-      batchId: 'web-7',
-      recipe: 'mutated',
-      reason: 'label',
-      source: 'label',
-    });
+    ordered('mutated');
     run('implement', []);
     run('mutants', mutants);
+    return posted();
+  };
+  /** The brief posted once the open step, scheduled, opens the pull request and its checks pass. */
+  const posted = async (): Promise<string> => {
     const attempt = 1;
     accept({
       kind: 'record',
@@ -141,6 +157,50 @@ describe('the mutants a round dismissed as equivalent, in the merge brief (#1965
     const body = await briefOf([mutantAt(3, 'the edit changes no line the batch added')]);
     assert.doesNotMatch(body, /dismissed as equivalent/);
   });
+
+  // The round's dismissal is what red passed the round on, so the brief names it whatever mutants
+  // the later attempt of the mutant step proposes (#1992).
+  it('names the mutant a round dismissed when the later attempt of the mutant step proposes another', async () => {
+    ordered('gauged');
+    run('gauge', []);
+    run('implement', []);
+    const survivor: MutantRecord = { ...mutantAt(3, ''), verdict: { kind: 'survived' } };
+    run('mutants', [survivor], {
+      kind: 'blocked',
+      blockerKind: 'findings',
+      summary: 'A mutant survives',
+      findings: [
+        { severity: 'major', why: 'The mutant is alive', introduced: true, file: 'src/clamp.ts' },
+      ],
+    });
+    run('gauge', [], {
+      kind: 'succeeded',
+      output: {
+        status: 'done',
+        summary: 'Answered',
+        assumptions: [],
+        dispositions: [
+          {
+            disposition: 'dismissed',
+            file: 'src/clamp.ts',
+            line: 3,
+            why: 'the clamp is never above ten',
+          },
+        ],
+      },
+    });
+    run('implement', []);
+    const other: MutantRecord = {
+      ...mutantAt(5, ''),
+      verdict: { kind: 'killed', by: 'clamps at ten' },
+    };
+    run('mutants', [other]);
+    const body = await posted();
+    assert.match(
+      body,
+      /- `mutants`: dismissed as equivalent: src\/clamp\.ts:3 return n &gt; 10 \? 10 : n; → return n &gt;= 3 \? 10 : n;: the clamp is never above ten\n/,
+    );
+  });
 });
 
 describe('dismissedTexts', () => {
@@ -160,10 +220,12 @@ describe('dismissedTexts', () => {
     assert.equal(texts[10], 'and 2 more dismissed as equivalent');
   });
 
-  it('leaves the edit empty for a record that carries none', () => {
+  // Since #1988 no dismissal is written without its edit, so the empty `→ :` shape is gone; a
+  // record with no edit is named by its place and reason alone (#1992).
+  it('names a record that carries no edit by its place and reason alone', () => {
     const { original, replacement, ...plain } = mutantAt(4, `${DISMISSED_AS_EQUIVALENT}no change`);
     assert.deepStrictEqual(dismissedTexts([plain], same), [
-      'dismissed as equivalent: src/clamp.ts:4  → : no change',
+      'dismissed as equivalent: src/clamp.ts:4: no change',
     ]);
   });
 
