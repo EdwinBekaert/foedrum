@@ -533,8 +533,12 @@ export const boardRow = (
   }
 };
 
-/** Whether a batch is done; one whose state cannot be read is not known to be, so it is open. */
+/**
+ * Whether a batch is done. A batch with a failing mark is not: `foedrum status` is where that mark
+ * shows when the status comment cannot carry it. One whose state cannot be read is not known to be.
+ */
 const isFinished = (state: State, batch: Batch): boolean => {
+  if (batch.failing !== undefined) return false;
   try {
     return batchState(batch, batchRows(state, batch)).kind === 'done';
   } catch {
@@ -578,7 +582,10 @@ export const formatStatus = (
           '',
           ...columns(batches.map((batch) => statusRow(state, batch, interactive, now, slots))),
         ];
-  const counted = finished === 0 ? [] : ['', `${finished} finished batches (foedrum status --all)`];
+  const counted =
+    finished === 0
+      ? []
+      : ['', `${finished} finished ${finished === 1 ? 'batch' : 'batches'} (foedrum status --all)`];
   const after = kept.length === 0 ? [] : ['', ...kept];
   return `${[...window, ...board, ...counted, ...after].join('\n')}\n`;
 };
