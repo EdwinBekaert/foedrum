@@ -201,6 +201,49 @@ describe('serveReady with its log', () => {
       );
       assert.ok(written.includes(`${step}\n`), written.join(''));
     });
+
+    it('keeps the whole prefix on every line of a group in the log file, while the screen blanks it (#2005)', async () => {
+      const checkout = checkoutOf('grouped');
+      const { host, written } = hostOf(false);
+      const timeline = virtualTimeline(t0, 60_000);
+      await serveReady(
+        f.setup,
+        checkout,
+        undefined,
+        host,
+        (serving, shell) =>
+          runServe(
+            serving,
+            f.shell({
+              out: shell.out,
+              clock: timeline.clock,
+              wait: timeline.wait,
+              signal: timeline.controller.signal,
+              runner: () => brewed,
+            }),
+          ),
+        { clock, version: '1.2.3' },
+      );
+      const [pull] = f.api.pulls;
+      assert.ok(pull !== undefined, 'a pull request is opened');
+      const lead = 'foedrum serve: #12  stout  ';
+      const texts = [
+        'brew #1 succeeded',
+        'open-pull-request #1 succeeded',
+        `opened pull request https://github.com/acme/web/pull/${pull.number}`,
+      ];
+      const stamped = texts.map((text) => `2026-12-08T10:15:30Z ${lead}${text}`);
+      assert.deepStrictEqual(
+        logLines(checkout).filter((line) => stamped.includes(line)),
+        stamped,
+        logLines(checkout).join('\n'),
+      );
+      const blank = ' '.repeat(lead.length);
+      assert.ok(
+        written.join('').includes(`${lead}${texts[0]}\n${blank}${texts[1]}\n${blank}${texts[2]}\n`),
+        written.join(''),
+      );
+    });
   });
 
   it('still writes the lines serve printed when the run fails', async () => {

@@ -40,7 +40,11 @@ describe('runServe, the order of a tick’s lines (ADR 0434)', () => {
     assert.equal(await runServe(f.setup, shell), 0, f.lines.join('\n'));
     const at = (needle: string) => f.lines.findIndex((line) => line.includes(needle));
     const step = at('#12  stout  brew #1 succeeded');
-    const opened = at('#12  stout  opened pull request https://');
+    // Grouped under the step's line, with blank padding for its prefix (#2005).
+    const under = ' '.repeat('foedrum serve: #12  stout  '.length);
+    const opened = f.lines.findIndex((line) =>
+      line.startsWith(`${under}opened pull request https://`),
+    );
     const cleaned = at('cleaned its 1 working copy');
     assert.ok(step >= 0 && opened >= 0 && cleaned >= 0, f.lines.join('\n'));
     assert.ok(step < cleaned && opened < cleaned, f.lines.join('\n'));

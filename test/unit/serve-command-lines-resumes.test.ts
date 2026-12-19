@@ -19,19 +19,19 @@ const answered = eventBuilders['batch.resumed']({ batchId: '12-1', action: 'answ
 
 describe('commandLines of an answer', () => {
   it('says an answer with no event before it in its command, with no count', () => {
-    assert.deepStrictEqual(said([answered]), ['#12 answered']);
+    assert.deepStrictEqual(said([answered]), ['#12  -  answered']);
   });
 
   it('says an answer after an event that is not its own command, as an answer of its own', () => {
     assert.deepStrictEqual(said([eventBuilders['batch.on_tap']({ batchId: '12-1' }), answered]), [
-      '#12 answered',
+      '#12  -  answered',
     ]);
   });
 
   it('leaves the resume of a continue to the line of the approval it follows', () => {
     const lines = said([eventBuilders['order.approved']({ batchId: '12-1' }), answered]);
     assert.equal(lines.length, 1, lines.join('\n'));
-    assert.match(lines[0] ?? '', /^#12 changes to its issue approved$/);
+    assert.match(lines[0] ?? '', /^#12 {2}- {2}changes to its issue approved$/);
   });
 
   it('leaves the resume of an allow to the line of the push it lets go', () => {
@@ -39,12 +39,13 @@ describe('commandLines of an answer', () => {
       eventBuilders['push.allowed']({ batchId: '12-1', why: 'a fixture' }),
       answered,
     ]);
-    assert.deepStrictEqual(lines, ['#12 refused push allowed: a fixture']);
+    assert.deepStrictEqual(lines, ['#12  -  refused push allowed: a fixture']);
   });
 
   it('leaves the resume of a recipe the answer chose to the line of the recipe', () => {
-    const lines = said([recipeChosenBy.human({ batchId: '12-1', recipe: 'porter' }), answered]);
-    assert.deepStrictEqual(lines, ['#12 recipe set to porter']);
+    const chosen = recipeChosenBy.human({ batchId: '12-1', recipe: 'porter' });
+    const lines = commandLines(fold([chosen], state), [chosen, answered]);
+    assert.deepStrictEqual(lines, ['#12  porter  recipe set to porter']);
   });
 
   it('says no line for a recipe a label or the router chose', () => {
@@ -62,7 +63,7 @@ describe('commandLines of an answer', () => {
       eventBuilders['input.received']({ batchId: '12-1' }),
       eventBuilders['batch.resumed']({ batchId: '12-1', action: 'answer', accepted: [] }),
     ]);
-    assert.deepStrictEqual(lines, ['#12 answered (1 answer)']);
+    assert.deepStrictEqual(lines, ['#12  -  answered (1 answer)']);
   });
 
   it('says an order given by hand with who and from where only when both are there', () => {

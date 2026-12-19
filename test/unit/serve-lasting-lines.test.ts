@@ -47,6 +47,8 @@ const hanging: BrewerRunner = {
   start: () => ({ ended: new Promise(() => {}), stop: () => {} }),
   progress: () => undefined,
 };
+/** What the screen shows for the prefix of a line that follows one of the same batch (#2005). */
+const under = ' '.repeat('foedrum serve: #12  stout  '.length);
 
 describe('runServe', () => {
   const f = serveFixture();
@@ -80,8 +82,9 @@ describe('runServe', () => {
         return timeline.wait(ms, signal);
       },
       signal: timeline.controller.signal,
-      out: (line) => {
+      out: (line, logged = line) => {
         f.lines.push(line);
+        f.logged.push(logged);
         screen.print(line);
       },
       runner: () => runner,
@@ -116,12 +119,12 @@ describe('runServe', () => {
         const [pull] = f.api.pulls;
         assert.ok(pull !== undefined, 'a pull request is opened');
         const link = `https://github.com/acme/web/pull/${pull.number}`;
-        const lines = f.lines.filter((line) => line.includes('opened pull request'));
+        // Its cleanup names the pull request too; the line of the opening follows its step's line.
         assert.deepStrictEqual(
-          lines.filter((line) =>
-            line.startsWith('foedrum serve: #12  stout  opened pull request '),
+          f.lines.filter(
+            (line) => line.includes('opened pull request') && !line.includes('cleaned'),
           ),
-          [`foedrum serve: #12  stout  opened pull request ${link}`],
+          [`${under}opened pull request ${link}`],
           f.lines.join('\n'),
         );
       });
@@ -163,9 +166,8 @@ describe('runServe', () => {
         await served({ terminal, runner: failing, seconds: 120 });
         const lane = state()?.lane;
         assert.equal(lane?.kind, 'stuck', f.lines.join('\n'));
-        const lines = f.lines.filter((line) =>
-          line.startsWith('foedrum serve: #12  stout  is stuck'),
-        );
+        // The line follows the one of the attempt that failed.
+        const lines = f.lines.filter((line) => line.startsWith(`${under}is stuck`));
         assert.equal(lines.length, 1, f.lines.join('\n'));
         assert.match(lines[0] ?? '', /\bat brew\b/);
         const options = lane?.kind === 'stuck' ? lane.options : [];
@@ -243,8 +245,9 @@ describe('runServe', () => {
         `a pass ended between the Stuck and the retry of ${batchId}`,
       );
     };
+    // Read from the log, which names the batch on every line, grouped on the screen or not.
     const stuckLines = (name: string) =>
-      f.lines.filter((line) => line.startsWith(`foedrum serve: ${name}  stout  is stuck`));
+      f.logged.filter((line) => line.startsWith(`foedrum serve: ${name}  stout  is stuck`));
 
     for (const terminal of [true, false]) {
       const mode = terminal ? 'with a live line' : 'without a live line';
@@ -366,7 +369,7 @@ describe('runServe', () => {
       };
       const { screen } = await served({ terminal: true, runner: mixed });
       const at = screen.events.findIndex((event) =>
-        event.startsWith('out: foedrum serve: #14  stout  opened pull request '),
+        event.startsWith(`out: ${under}opened pull request `),
       );
       assert.ok(at > 0, f.lines.join('\n'));
       assert.equal(screen.events[at - 1], 'clear');
@@ -389,7 +392,7 @@ describe('runServe', () => {
     it('clears the live line before it prints a line of a batch', async () => {
       const { screen } = await served({ terminal: true });
       const at = screen.events.findIndex((event) =>
-        event.startsWith('out: foedrum serve: #12  stout  opened pull request '),
+        event.startsWith(`out: ${under}opened pull request `),
       );
       assert.ok(at > 0, f.lines.join('\n'));
       assert.equal(screen.events[at - 1], 'clear');

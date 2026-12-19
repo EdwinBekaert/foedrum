@@ -144,7 +144,7 @@ describe("serve's line for a keep", () => {
 
   it('says that what the scan found was judged no secret, once for the keep and its resume, naming no user typed without --as (#1908)', () => {
     const lines = commandLines(state, [kept, answered]);
-    assert.deepStrictEqual(lines, ['#12 what the scan found in its issue kept as no secret']);
+    assert.deepStrictEqual(lines, ['#12  -  what the scan found in its issue kept as no secret']);
   });
 
   it("says no line for the gate's own pass, which no person typed", () => {
