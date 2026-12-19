@@ -461,7 +461,9 @@ export const unplacedNames = (reports: readonly MappedReport[]): string[] =>
   );
 
 /**
- * The tests a Gauger round's `diff`, run as `reports`, added, each name once. A test in an added
+ * The tests a Gauger round's `diff`, run as `reports`, added, each name once. A file whose change
+ * drops a line that opens a test call and opens no more is an edit of its tests, a rename included:
+ * a test placed in it, or a name only its added lines declare, is an older test. A test in an added
  * line whose name a removed line of that file quotes is an older test whose declaration the round
  * edited. A test placed at no line is an older one when a file of `atStart`, the files the round
  * changed and the test files of the step's change that the round did not add, as they were at the
@@ -477,10 +479,20 @@ export function testsAddedBy(
   realRoot?: string,
   moduleOf?: (path: string) => string | undefined,
 ): string[] {
+  const editing = diff.filter(
+    ({ added, removed }) =>
+      countOf(removed, TEST_OPENING) > 0 &&
+      countOf(added, TEST_OPENING) <= countOf(removed, TEST_OPENING),
+  );
+  const editedPaths = new Set(editing.map(({ newPath }) => newPath));
+  const editedText = editing.flatMap(({ added }) => added).join('\n');
   const reported = new Map<string, number>();
   for (const name of unplacedNames(reports)) reported.set(name, (reported.get(name) ?? 0) + 1);
   const undeclared = [...reported].flatMap(([name, count]) =>
-    count > atStart.reduce((sum, text) => sum + declarations(text, name), 0) ? [name] : [],
+    count >
+    atStart.reduce((sum, text) => sum + declarations(text, name), declarations(editedText, name))
+      ? [name]
+      : [],
   );
   const removedIn = new Map(
     diff.flatMap(({ newPath, removed }) =>
@@ -495,6 +507,7 @@ export function testsAddedBy(
     realRoot,
     moduleOf,
   ).flatMap(({ name, path }) =>
+    editedPaths.has(path) ||
     removedIn.get(path)?.some((line) => QUOTES.some((quote) => line.includes(quote + name + quote)))
       ? []
       : [name],
