@@ -177,7 +177,13 @@ const builtIn = (batch: Batch, repo: string): { stepId: string; summary: string 
  * text in both with what looks like a secret left out, and in the body escaped as the status
  * comment's. It names pull requests and work of its own repository only, which its readers can see.
  */
-const issueOf = (state: State, batch: Batch, found: FollowOn, brewery: string) => {
+const issueOf = (
+  state: State,
+  batch: Batch,
+  urls: readonly string[],
+  found: FollowOn,
+  brewery: string,
+) => {
   const isCommit = knownCommits(state, batch.id);
   const told = (text: string, stepId: string, most: number): string =>
     plainWithin(withoutSecrets(text, stepId, isCommit), most);
@@ -188,7 +194,6 @@ const issueOf = (state: State, batch: Batch, found: FollowOn, brewery: string) =
   const title = [...`Follow-on: ${oneLine}`].slice(0, longest).join('');
   const order = breweryIssueOf(state, batch);
   const of = order === undefined ? '' : ` of ${brewery}#${order}`;
-  const urls = batch.lane.kind === 'on_tap' ? batch.lane.pullRequests : [];
   const here = urls
     .map(pullRequestOf)
     .filter((each) => each.repo.toLowerCase() === repo.toLowerCase())
@@ -237,9 +242,10 @@ export const followOnIssueEffects = (options: FollowOnIssueEffectsOptions): Driv
     // A batch whose end its status comment showed, before this record too, opens none.
     due: (state, batchId) => {
       const batch = state.batches.get(batchId);
-      if (batch === undefined || !merged(batch) || endShownIn(state, batchId)) return [];
+      if (batch?.lane.kind !== 'on_tap' || !merged(batch) || endShownIn(state, batchId)) return [];
+      const { pullRequests } = batch.lane;
       return followOnsOf(batch).map((found) => {
-        const issue = { repo: found.repo, ...issueOf(state, batch, found, brewery) };
+        const issue = { repo: found.repo, ...issueOf(state, batch, pullRequests, found, brewery) };
         issues.set(effectKey.encode(found.key), issue);
         return found.key;
       });
