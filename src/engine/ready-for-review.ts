@@ -12,7 +12,7 @@ import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { State } from './fold.ts';
 import { briefNow, latestBrief } from './merge-brief.ts';
-import { someoneElsePushed } from './pull-request.ts';
+import { headNotPushed, someoneElsePushed } from './pull-request.ts';
 
 /** The draft state of a pull request on the code host, by its URL. */
 export interface PullRequestDrafts {
@@ -78,8 +78,8 @@ interface DueDraftState {
 /**
  * The draft state of each batch's pull request, for the driver: ready for review while its latest
  * merge brief is current, a draft again once it is not, after a mark that made it ready. Never once
- * someone else pushed to it, nor for a brief a later one replaced, whose pull request the later one
- * marks.
+ * someone else pushed to it, which the head its checks were read on can show before any base check
+ * does, nor for a brief a later one replaced, whose pull request the later one marks.
  */
 export const readyForReviewEffects = (options: ReadyForReviewEffectsOptions): DriverEffects => {
   const { host } = options;
@@ -117,7 +117,8 @@ export const readyForReviewEffects = (options: ReadyForReviewEffectsOptions): Dr
       if (
         ready > drafted &&
         batch.pullRequestEnds?.[pullRequest] === undefined &&
-        !someoneElsePushed(state, batch, pullRequest)
+        !someoneElsePushed(state, batch, pullRequest) &&
+        !headNotPushed(state, batch, pullRequest)
       ) {
         return due(markKey(batchId, n, 'draft', drafted + 1), latest.pullRequest, 'draft');
       }
