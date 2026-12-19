@@ -281,6 +281,15 @@ describe('liveLinesTerminal: the scrollback is cleared only for rows of the line
     assert.deepEqual(held(screen), lines(49, '-'));
   });
 
+  it('counts the rows of the lines from where a narrower window left them once they were drawn again', () => {
+    const { screen, terminal } = afterHistory(4);
+    screen.resize(100);
+    terminal.redraw(lines(99, '/'));
+    screen.resize(50);
+    terminal.redraw(lines(49, '-'));
+    assert.deepEqual(held(screen), lines(49, '-'));
+  });
+
   it('keeps the lasting lines in the scrollback when a narrower window only just brings lines at the bottom of the screen to row 0', () => {
     const { screen, terminal, lasting } = afterHistory(10, 6);
     screen.resize(100);
