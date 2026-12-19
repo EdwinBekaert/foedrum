@@ -4,7 +4,7 @@
 // label (docs/design/recipes/follow-on-issues.md).
 
 import { pullRequestOf } from '../schemas/events.ts';
-import { type KeptFinding, lensFirst, placeOf, StoredFinding } from '../schemas/out-doc.ts';
+import { type KeptFinding, lensFirst, placeOf } from '../schemas/out-doc.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
 import { effectMarker, type IssueMarks } from './claim-effects.ts';
@@ -14,7 +14,7 @@ import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
 import type { LaneLabelHost } from './lane-labels.ts';
-import { type LensRound, lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
+import { lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWithin } from './plain-within.ts';
 import { endShownIn, merged } from './pre-existing-issues.ts';
@@ -81,12 +81,6 @@ const itemOf = (finding: KeptFinding): string =>
       : placeOf(finding),
   ]);
 
-const Judged = z.looseObject({ findings: z.array(StoredFinding).catch([]) });
-
-/** The findings of a round, whatever its verdict: only `unmet` says what to file. */
-const findingsOf = ({ ran }: LensRound): readonly KeptFinding[] =>
-  ran.outcome.kind === 'succeeded' ? Judged.parse(ran.outcome.output).findings : roundFindings(ran);
-
 /**
  * The unmet items of `stepId`. The latest round says what still stands, less what a disposition
  * fixed or dismissed. An item of an earlier round that no later one raised stands only when it was
@@ -94,14 +88,13 @@ const findingsOf = ({ ran }: LensRound): readonly KeptFinding[] =>
  */
 const unmetItems = (batch: Batch, stepId: string): FollowOn[] => {
   const rounds = lensRounds(batch, stepId);
-  const raised = rounds.map((round) => findingsOf(round).map(itemOf));
+  const raised = rounds.map(({ ran }) => roundFindings(ran).map(itemOf));
   return rounds
-    .flatMap((round, nth) => {
-      const { attempt, ran, dispositions } = round;
+    .flatMap(({ attempt, ran, dispositions }, nth) => {
       const repo = ran.worktree?.repo;
       if (repo === undefined) return [];
       const latest = nth === rounds.length - 1;
-      return withDispositions(findingsOf(round), dispositions).flatMap(
+      return withDispositions(roundFindings(ran), dispositions).flatMap(
         ({ finding, disposition }, at): FollowOn[] => {
           const { unmet, why, file, line } = finding;
           if (unmet === undefined) return [];
