@@ -486,7 +486,8 @@ export const waitWords = (issue: number): string => `waits for its evaluation is
 export const waitingLine = (
   notice: Extract<DriverNotice, { kind: 'waiting_for_evaluation' }>,
   state: State,
-): string => `${leadingCells(state)(foldedBatch(state, notice.batchId))}${waitWords(notice.issue)}`;
+): string =>
+  lineText(batchLine(state, foldedBatch(state, notice.batchId), waitWords(notice.issue)));
 
 /**
  * An intake read that failed, in one line that says what failed and that the next pass tries
