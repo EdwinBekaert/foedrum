@@ -264,6 +264,16 @@ describe('liveLinesTerminal: the scrollback is cleared only for rows of the line
     assert.deepEqual(held(screen), lines(99, '/'));
   });
 
+  it('keeps the lasting lines in the scrollback when the window gets narrower, no line wrapping, after a frame drawn while its height was not known', () => {
+    const { screen, terminal, lasting } = afterHistory(40);
+    screen.stream.rows = undefined;
+    terminal.redraw(lines(130, '-'));
+    screen.stream.rows = 30;
+    screen.resize(140);
+    terminal.redraw(lines(130, '/'));
+    assert.deepEqual(held(screen), [...lasting, ...lines(130, '/')]);
+  });
+
   it('counts the rows of the lines from where a narrower window left them once they were cleared', () => {
     const { screen, terminal } = afterHistory(3);
     screen.resize(100);
@@ -369,6 +379,19 @@ describe('liveLinesTerminal: the resize handlers on the stream (#1993)', () => {
     assert.deepEqual(called, ['second']);
     stopSecond();
     assert.equal(screen.handlers.size, 0);
+  });
+
+  it('does not call, in the same resize, a handler that another handler adds during it', () => {
+    const screen = tmuxScreen(185);
+    const terminal = liveLinesTerminal(screen.stream, { TERM: 'xterm' });
+    assert.ok(terminal, 'a terminal is given');
+    const called: string[] = [];
+    terminal.onResize(() => {
+      called.push('first');
+      terminal.onResize(() => called.push('added'));
+    });
+    screen.resize(100);
+    assert.deepEqual(called, ['first']);
   });
 
   it('listens again to a resize when it draws after its last handler stopped', () => {
