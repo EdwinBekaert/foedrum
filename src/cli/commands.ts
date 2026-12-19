@@ -972,7 +972,7 @@ export const commands: readonly RegisteredCommand[] = [
     handler: async (input, context) => {
       if (input.order !== undefined) {
         if (input.watch === true) {
-          return failed('status', '--watch shows every batch; give it without an order');
+          return failed('status', '--watch shows the live batches; give it without an order');
         }
         if (input.all === true) {
           return failed('status', '--all shows every batch; give it without an order');
@@ -980,7 +980,8 @@ export const commands: readonly RegisteredCommand[] = [
         return orderStatus(input.order, context);
       }
       if (input.watch === true) {
-        if (input.all === true) return failed('status', '--watch shows every batch; drop --all');
+        if (input.all === true)
+          return failed('status', '--watch shows the live batches; drop --all');
         // A board on the terminal, run by it as brew's live line is.
         return context.watch();
       }
