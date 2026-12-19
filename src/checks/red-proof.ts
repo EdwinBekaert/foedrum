@@ -448,7 +448,7 @@ export const declaresMoreTests = (file: DiffFile): boolean =>
  * a skipped test no line, so the report cannot show it. Undefined when no file adds more such lines
  * than it removes.
  */
-export function switchedOffIn(diff: readonly DiffFile[]): string | undefined {
+function switchedOffIn(diff: readonly DiffFile[]): string | undefined {
   const file = diff.find(narrowsMore);
   if (file === undefined) return undefined;
   const { newPath = '', added, addedAt = [] } = file;
