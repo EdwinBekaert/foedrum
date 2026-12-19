@@ -45,6 +45,13 @@ describe('dismissedTexts with the dismissals themselves', () => {
     ]);
   });
 
+  it('names an edit that has an original and no replacement with an empty replacement', () => {
+    const { replacement: _left, ...noReplacement } = record(3);
+    assert.deepStrictEqual(dismissedTexts([noReplacement], same), [
+      'dismissed as equivalent: src/a.ts:3 return a; → : never differs',
+    ]);
+  });
+
   it('names a different edit at the same place and reason apart', () => {
     const other = { ...record(3), replacement: 'return c;' };
     assert.equal(dismissedTexts([other], same, [dismissal(3)]).length, 2);
