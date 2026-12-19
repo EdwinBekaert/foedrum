@@ -9,13 +9,16 @@ The way up then leaves the top of the lines in the scrollback, where nothing can
 It showed on 18 December, when #1976's recipe column made a batch's line about 130 characters in a window of 185 columns, so any narrower client wrapped it (#1993).
 
 ## Decision
-- The live lines' terminal listens to the stream's resize before any handler of serve does. When the lines on screen take more rows at the width now than at the width they were drawn at, it marks the scrollback as holding rows of them.
+- The live lines' terminal listens to the stream's resize before any handler of serve does, and keeps listening while lines are on screen, so a resize between the last handler stopping and the clear still counts. It keeps a lower bound of the screen row the lines start on: it grows by a row with each lasting line, up to the bottom row, and is cut to what the lines leave room for when they are drawn.
+- When the cursor, at that bound, has fewer rows above it than the lines take at the width now, rows of the lines may be in the scrollback, and it marks it so. When the lines sit far enough down, the rows pushed are lasting lines above them and the scrollback is left alone.
 - The next frame, or the next clear that takes the lines off, then also writes `ESC [ 3 J`, which clears the scrollback; a frame is still one write, with the escape first. The mark is dropped once it is written.
+- A frame after such a mark started at row 0, and tmux (`scroll-on-clear`, on by default) moves the whole screen into the scrollback when it is cleared from its top left corner. A clear of the lines that may start at row 0 therefore starts one column on, clears down, and then clears the first column; the lines stay that way until a lasting line is written over their first row.
 - A terminal that keeps every rewrapped row on screen is not told apart from one that does not: for it the clear only empties a scrollback that held no rows of the lines. The count of rows going back up is unchanged.
 - The board of `foedrum status --watch` and the one live line of `foedrum brew` are unchanged.
 
 ## Consequences
-- After a narrower resize that makes the lines wrap more, the terminal's whole scrollback is gone, not only the copies: lasting lines serve printed before it can no longer be scrolled back to. A resize that does not make the lines take more rows, and a wider one, clears nothing.
+- After a narrower resize that pushes rows of the lines into the scrollback, the terminal's whole scrollback is gone, not only the copies: lasting lines serve printed before it can no longer be scrolled back to. A resize that leaves the lines their rows, and a wider one, clears nothing.
+- The bound is a lower bound: until serve has printed lasting lines enough to fill the screen, a window that started with serve low on its screen may be taken for one with the lines near the top, and its scrollback is cleared when it need not be.
 - No cursor move reaches a row above the screen, so counting rows better cannot remove the copy; clearing the scrollback is the only way to leave none.
 - No event, schema or engine change; a Brewery has nothing to change by hand.
 

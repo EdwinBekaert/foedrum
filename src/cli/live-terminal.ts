@@ -181,17 +181,29 @@ export const liveLinesTerminal = (
   let shown: readonly string[] = [];
   // The width they were drawn at.
   let drawnAt = stream.columns;
-  // Whether the window got narrower so that they take more rows than they did: where the cursor
-  // keeps its screen row, the rows that no longer fit above it are in the scrollback. The cursor
+  // The least screen row the first of the lines is on, or the cursor when none are on screen. Where
+  // the cursor keeps its screen row on a narrower window (tmux), rows of the lines that no longer
+  // fit above it go into the scrollback; the lines are the only rows to clear when they reach up
+  // above row 0, and the rows above them are lasting lines worth keeping. The bound grows with each
+  // lasting line, which takes a row at least, and stops at the bottom row.
+  let floor = 0;
+  // Whether the window got narrower so that rows of the lines may be in the scrollback: the cursor
   // cannot reach them, so the next frame or clear takes the scrollback with it (#1993).
   let pushed = false;
+  // Whether the lines may start at row 0 after such a frame. tmux moves the whole screen into the
+  // scrollback when it is cleared from its top left corner, so a clear starts one column on.
+  let top = false;
   // While a burst of lasting lines is on, the lines to draw once it is over, if any (#1771).
   let burst: { lines: readonly string[] | undefined } | undefined;
-  // One listener on the stream, which looks at the lines before any handler draws them again.
+  // One listener on the stream, which looks at the lines before any handler draws them again. It
+  // stays while lines are on screen, so a resize between the last handler and the clear counts.
   const handlers = new Set<() => void>();
   let listening = false;
+  const bottom = (): number => Math.max(0, (stream.rows ?? 0) - 1);
+  const cursorAtLeast = (): number => Math.min(floor + rowsUp(drawnAt, shown), bottom());
+  const firstAtLeast = (): number => Math.max(0, cursorAtLeast() - rowsUp(stream.columns, shown));
   const resized = (): void => {
-    if (rowsUp(stream.columns, shown) > rowsUp(drawnAt, shown)) pushed = true;
+    if (cursorAtLeast() < rowsUp(stream.columns, shown)) pushed = true;
     for (const handler of [...handlers]) handler();
   };
   const listen = (): void => {
@@ -199,19 +211,37 @@ export const liveLinesTerminal = (
     stream.on('resize', resized);
     listening = true;
   };
+  const settle = (): void => {
+    if (handlers.size > 0 || shown.length > 0) return;
+    stream.off('resize', resized);
+    listening = false;
+  };
   const erase = (): void => {
     if (shown.length === 0) return;
+    const first = firstAtLeast();
     backUp(stream, shown);
-    stream.clearScreenDown();
+    if (top) {
+      stream.moveCursor(1, 0);
+      stream.clearScreenDown();
+      stream.cursorTo(0);
+      stream.clearLine(1);
+    } else {
+      stream.clearScreenDown();
+    }
     if (pushed) stream.write(CLEAR_SCROLLBACK);
     pushed = false;
+    floor = first;
     shown = [];
+    settle();
   };
   const draw = (lines: readonly string[]): void => {
     listen();
+    const first = firstAtLeast();
     stream.write(`${pushed ? CLEAR_SCROLLBACK : ''}${frameOver(stream.columns, shown, lines)}`);
+    if (pushed) top = true;
     pushed = false;
     drawnAt = stream.columns;
+    floor = Math.max(0, Math.min(first, bottom() + 1 - lines.length));
     shown = lines;
   };
   return {
@@ -223,9 +253,7 @@ export const liveLinesTerminal = (
       listen();
       return () => {
         handlers.delete(handler);
-        if (handlers.size > 0) return;
-        stream.off('resize', resized);
-        listening = false;
+        settle();
       };
     },
     // Cleared to stop, the lines are not drawn again when the burst is over.
@@ -242,6 +270,8 @@ export const liveLinesTerminal = (
       const live = shown;
       erase();
       stream.write(`${line}\n`);
+      floor = Math.min(floor + 1, bottom());
+      top = false;
       if (burst === undefined) {
         const started: { lines: readonly string[] | undefined } = { lines: undefined };
         burst = started;

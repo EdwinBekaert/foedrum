@@ -3,6 +3,8 @@
 // the top of the screen go into a scrollback that the cursor cannot reach, and cursor-up stops at
 // the top row. A terminal that keeps every rewrapped row on screen is `fakeRows` in
 // test/unit/live-lines-terminal.test.ts.
+// Its `scroll-on-clear` is on, as tmux's is by default: a clear below from the top left corner moves
+// the rows that hold text into the scrollback.
 
 import type { TerminalStream } from '../../src/cli/live-terminal.ts';
 
@@ -80,7 +82,19 @@ export const tmuxScreen = (columns: number, height = 30) => {
     current.text =
       ' '.repeat(Math.min(column + 1, current.text.length)) + current.text.slice(column + 1);
   };
+  // tmux's `scroll-on-clear`, on unless a person turns it off: a clear below from the top left
+  // corner moves the rows of the screen that hold text into the scrollback.
+  const scrollIntoHistory = (): void => {
+    let used = 0;
+    for (let i = top; i < top + height; i += 1) {
+      if ((buffer[i]?.text ?? '') !== '') used = i - top + 1;
+    }
+    top += used;
+    row = top;
+    at(row);
+  };
   const eraseDown = (): void => {
+    if (column === 0 && row === top) scrollIntoHistory();
     eraseRight();
     buffer.length = row + 1;
   };

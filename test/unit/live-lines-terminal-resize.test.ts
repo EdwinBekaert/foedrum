@@ -126,7 +126,133 @@ describe('liveLinesTerminal: the scrollback a narrower window pushed rows into (
   });
 });
 
+/** `count` lasting lines of 90 characters, which a window of 100 columns does not rewrap. */
+const history = (count: number): string[] =>
+  Array.from({ length: count }, (_, index) =>
+    `foedrum serve: #${index + 100} opened pull request`.padEnd(90, '.'),
+  );
+
+/** Serve that printed `count` lasting lines, then drew its three lines under them at 185 columns. */
+const afterHistory = (count: number) => {
+  const screen = tmuxScreen(185);
+  const writes: string[] = [];
+  const write = screen.stream.write;
+  screen.stream.write = (text) => {
+    writes.push(text);
+    return write(text);
+  };
+  const timers = cuedTimers();
+  const terminal = liveLinesTerminal(screen.stream, { TERM: 'xterm' }, 'linux', timers);
+  assert.ok(terminal, 'a terminal is given');
+  const lasting = history(count);
+  for (const line of lasting) terminal.print(line);
+  terminal.redraw(lines(130));
+  timers.fire();
+  writes.length = 0;
+  return { screen, terminal, timers, writes, lasting };
+};
+
+describe('liveLinesTerminal: a lasting line over lines drawn at the top of the screen (#1993)', () => {
+  it('leaves no copy of the lines when a lasting line is printed over lines a narrower window drew from row 0', () => {
+    const { screen, terminal, timers } = started();
+    const lasting = 'foedrum serve: #14 opened pull request #3';
+    screen.resize(100);
+    terminal.redraw(lines(99, '/'));
+    terminal.print(lasting);
+    terminal.redraw(lines(99, '-'));
+    timers.fire();
+    assert.deepEqual(held(screen), [lasting, ...lines(99, '-')]);
+  });
+
+  it('clears the lines with the clear below from the top left corner only while they may start at row 0', () => {
+    const { screen, terminal, timers } = started();
+    screen.resize(100);
+    terminal.redraw(lines(99, '/'));
+    terminal.print('first');
+    timers.fire();
+    const moves: string[] = [];
+    const move = screen.stream.moveCursor;
+    screen.stream.moveCursor = (dx, dy) => {
+      moves.push(`${dx},${dy}`);
+      return move(dx, dy);
+    };
+    terminal.print('second');
+    assert.deepEqual(moves, ['0,-2']);
+    timers.fire();
+    assert.deepEqual(held(screen), ['first', 'second', ...lines(99, '/')]);
+  });
+});
+
+describe('liveLinesTerminal: the scrollback is cleared only for rows of the lines (#1993)', () => {
+  it('keeps the lasting lines in the scrollback when a narrower window pushes only them above the screen', () => {
+    const { screen, terminal, writes, lasting } = afterHistory(40);
+    assert.ok(screen.scrollback().length > 0, 'the history went above the screen');
+    screen.resize(100);
+    terminal.redraw(lines(99, '/'));
+    assert.deepEqual(
+      writes.filter((text) => text.includes(CLEAR_SCROLLBACK)),
+      [],
+    );
+    assert.deepEqual(held(screen), [...lasting, ...lines(99, '/')]);
+  });
+
+  it('keeps the lasting lines in the scrollback when the lines are cleared after such a window', () => {
+    const { screen, terminal, lasting } = afterHistory(40);
+    screen.resize(100);
+    terminal.clear();
+    assert.deepEqual(held(screen), lasting);
+  });
+
+  it('clears the scrollback when the window is so short that the lines reach above its top', () => {
+    const { screen, terminal, writes } = afterHistory(40);
+    screen.stream.rows = 4;
+    screen.resize(100);
+    terminal.redraw(lines(99, '/'));
+    assert.ok(writes[0]?.startsWith(CLEAR_SCROLLBACK));
+  });
+
+  it('clears the scrollback when the height of the window is not known', () => {
+    const { screen, terminal, writes } = afterHistory(40);
+    screen.stream.rows = undefined;
+    screen.resize(100);
+    terminal.redraw(lines(99, '/'));
+    assert.ok(writes[0]?.startsWith(CLEAR_SCROLLBACK));
+  });
+
+  it('clears the scrollback when too few lasting lines went before the lines to keep them from the top', () => {
+    const { screen, terminal, writes } = afterHistory(1);
+    screen.resize(100);
+    terminal.redraw(lines(99, '/'));
+    assert.ok(writes[0]?.startsWith(CLEAR_SCROLLBACK));
+  });
+});
+
+describe('liveLinesTerminal: the resize handlers on the stream (#1993)', () => {});
+
 describe('liveLinesTerminal: the resize handlers on the stream (#1993)', () => {
+  it('counts a resize between the last handler stopping and the lines being cleared', () => {
+    const { screen, terminal } = started();
+    terminal.onResize(() => {})();
+    assert.equal(screen.handlers.size, 1);
+    screen.resize(100);
+    terminal.clear();
+    assert.deepEqual(held(screen), []);
+  });
+
+  it('drops its listener when the lines are cleared and no handler is left', () => {
+    const { screen, terminal } = started();
+    terminal.onResize(() => {})();
+    terminal.clear();
+    assert.equal(screen.handlers.size, 0);
+  });
+
+  it('keeps its listener when the lines are cleared and a handler is left', () => {
+    const { screen, terminal } = started();
+    terminal.onResize(() => {});
+    terminal.clear();
+    assert.equal(screen.handlers.size, 1);
+  });
+
   it('has the lines know the window got narrower before a handler that draws them again runs', () => {
     const { screen, terminal } = started();
     terminal.onResize(() => {
