@@ -252,6 +252,18 @@ describe('what a person reads of a pilot scope that waits for its review (#1981)
     });
   }
 
+  const toDecide = 'whether the batch may go on with the scope as it is, or must be scoped again';
+
+  it('asks in the status comment to decide on the scope or have it scoped again', () => {
+    const { comment } = surfaces(waiting());
+    assert.ok(comment.includes(`\n**You decide**: ${toDecide}\n`), comment);
+  });
+
+  it('asks in foedrum stuck to decide on the scope or have it scoped again', () => {
+    const { stuck } = surfaces(waiting());
+    assert.ok(stuck.includes(`\n  you decide: ${toDecide}\n`), stuck);
+  });
+
   it('ends the points with a blank line in the status comment, before the next step', () => {
     assert.match(
       surfaces(waiting()).comment,
