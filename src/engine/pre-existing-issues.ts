@@ -1,10 +1,18 @@
 // A pre-existing finding as a Brewery issue once its batch's pull requests merged: one issue per
 // finding a Taster raised and the step its findings route went back to left as there before the
-// change, or a Taster's approval marked so, each through the ledger and found by its key before it
-// is applied, with the label that marks it and no recipe (docs/design/recipes/tasting.md).
+// change, or a Taster's approval marked so, and one per test finding of a Finer, each through the
+// ledger and found by its key before it is applied, with the label that marks it and no recipe
+// (docs/design/recipes/tasting.md).
 
 import { pullRequestOf } from '../schemas/events.ts';
-import { type Disposition, type KeptFinding, lensFirst, placeOf } from '../schemas/out-doc.ts';
+import {
+  type Disposition,
+  type FiningChange,
+  type KeptFinding,
+  lensFirst,
+  placeOf,
+  testFindingsOf,
+} from '../schemas/out-doc.ts';
 import { StatusRevision } from '../schemas/status-comment.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import { effectMarker } from './claim-effects.ts';
@@ -17,7 +25,8 @@ import { markedFindings, roundFindings, withDispositions } from './lens-rounds.t
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWithin } from './plain-within.ts';
 import { OpenedIssue, openedIssue } from './plan-applied.ts';
-import { knownCommits } from './pull-request.ts';
+import { findingText, knownCommits } from './pull-request.ts';
+import { latestFirst } from './stuck-text.ts';
 import type { SubIssues } from './sub-issues.ts';
 
 /** The label of every issue a pre-existing finding opens. */
@@ -38,24 +47,45 @@ export interface PreExistingIssueEffectsOptions {
   brewery: string;
 }
 
-/** An issue the ledger has for a pre-existing finding of a batch, and the finding. */
+/** An issue the ledger has for a pre-existing finding of a batch, and the finding as a line. */
 export interface FiledIssue {
   number: number;
   stepId: string;
-  finding: KeptFinding;
+  /** Model text, untrusted. */
+  what: string;
 }
 
-/** A pre-existing finding: the Taster's step and round, the finding, and what was said of it. */
-interface PreExisting {
-  key: BatchEffectKey;
-  stepId: string;
-  attempt: number;
-  finding: KeptFinding;
-  /** The disposition that left it as pre-existing; none when only the Taster's mark did. */
-  left: Extract<Disposition, { disposition: 'pre-existing' }> | undefined;
-  /** The step that left it as pre-existing. */
-  by: string;
-}
+/** What an issue is filed for: a Taster's finding and what was said of it, or a Finer's test finding. */
+type Found =
+  | {
+      by: 'taster';
+      finding: KeptFinding;
+      /** The disposition that left it as pre-existing; none when only the Taster's mark did. */
+      left: Extract<Disposition, { disposition: 'pre-existing' }> | undefined;
+      /** The step that left it as pre-existing. */
+      leftBy: string;
+    }
+  | { by: 'finer'; finding: FiningChange };
+
+/** A finding to file, with the step and attempt that raised it. */
+type PreExisting = Found & { key: BatchEffectKey; stepId: string; attempt: number };
+
+/** What a finding is, before its place. */
+const kindOf = (found: Found): string =>
+  found.by === 'finer' ? 'a test finding' : `${lensFirst(found.finding)}${found.finding.severity}`;
+
+/** The test findings of the latest done attempt of `stepId`, when it is a Finer's step. */
+const testFindingsIn = (batch: Batch, stepId: string): PreExisting[] => {
+  const done = latestFirst(batch, stepId).find(
+    (attempt) => attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded',
+  );
+  if (done?.phase !== 'finished' || done.outcome.kind !== 'succeeded') return [];
+  const { attempt } = done;
+  return testFindingsOf(done.outcome.output).map((finding, at) => {
+    const key = { batchId: batch.id, effect: `pre-existing.${stepId}.${attempt}.${at + 1}` };
+    return { by: 'finer', key, stepId, attempt, finding };
+  });
+};
 
 /** Whether every pull request of `batch` merged. */
 const merged = (batch: Batch): boolean => {
@@ -83,31 +113,38 @@ const endShownIn = (state: State, batchId: string): boolean =>
  * before the change, which sent no round and which no disposition answered, keyed by its step, its round and its place among the round's findings: none until
  * every pull request of it merged. Every approving round's mark counts, a finding a later round
  * raised again once, from that round, and only as many as the merge brief lists (`markedFindings`).
+ * A Finer's test findings follow its step's, each of them, keyed the same way.
  */
 const preExistingOf = (batch: Batch): PreExisting[] => {
   if (!merged(batch)) return [];
   return [...batch.steps.keys()].flatMap((stepId) => {
     const { rounds, filed } = markedFindings(batch, stepId);
-    return rounds.flatMap((round, nth) => {
-      const { attempt, ran, dispositions, by = stepId } = round;
+    const tasted = rounds.flatMap((round, nth) => {
+      const { attempt, ran, dispositions, by: leftBy = stepId } = round;
       return withDispositions(roundFindings(ran), dispositions).flatMap(
         ({ finding, disposition }, at): PreExisting[] => {
           const left = disposition?.disposition === 'pre-existing' ? disposition : undefined;
           if (left === undefined && filed[nth]?.[at] !== true) return [];
           const key = { batchId: batch.id, effect: `pre-existing.${stepId}.${attempt}.${at + 1}` };
-          return [{ key, stepId, attempt, finding, left, by }];
+          return [{ by: 'taster', key, stepId, attempt, finding, left, leftBy }];
         },
       );
     });
+    return [...tasted, ...testFindingsIn(batch, stepId)];
   });
 };
 
 /** The issues the ledger has for the pre-existing findings of `batchId`, in the order they are due. */
 export const filedIssues = (state: State, batchId: string): FiledIssue[] => {
   const batch = state.batches.get(batchId);
-  return (batch === undefined ? [] : preExistingOf(batch)).flatMap(({ key, stepId, finding }) => {
-    const opened = openedIssue(state, key);
-    return opened === undefined ? [] : [{ number: opened.number, stepId, finding }];
+  return (batch === undefined ? [] : preExistingOf(batch)).flatMap((found) => {
+    const opened = openedIssue(state, found.key);
+    if (opened === undefined) return [];
+    const what =
+      found.by === 'finer'
+        ? `${kindOf(found)} in ${placeOf(found.finding)}`
+        : findingText(found.finding);
+    return [{ number: opened.number, stepId: found.stepId, what }];
   });
 };
 
@@ -120,13 +157,24 @@ const issueOf = (state: State, batch: Batch, found: PreExisting) => {
   const isCommit = knownCommits(state, batch.id);
   const told = (text: string, stepId: string, most: number): string =>
     plainWithin(withoutSecrets(text, stepId, isCommit), most);
-  const { stepId, attempt, finding, left, by } = found;
+  const { stepId, attempt, finding } = found;
   const place = withoutSecrets(placeOf(finding), stepId, isCommit).replace(/\s+/g, ' ');
   // Cut between characters, never inside one.
-  const title = [...`Pre-existing: ${lensFirst(finding)}${finding.severity} in ${place}`]
-    .slice(0, longest)
-    .join('');
+  const title = [...`Pre-existing: ${kindOf(found)} in ${place}`].slice(0, longest).join('');
   const where = told(placeOf(finding), stepId, longest);
+  const why = told(finding.why, stepId, longestWhy);
+  // A test finding may be about a test the batch added, so it claims nothing of before the change.
+  const about =
+    found.by === 'finer' ? 'A finding about a test' : 'A finding there before the change';
+  const said =
+    found.by === 'finer'
+      ? [`- The Finer: ${why}`]
+      : [
+          `- The Taster: ${why}`,
+          found.left === undefined
+            ? '- Marked by the Taster as there before the change, so it sent no round.'
+            : `- Left as pre-existing: ${told(found.left.why, found.leftBy, longestWhy)}`,
+        ];
   const order = breweryIssueOf(state, batch);
   const names = batch.lane.kind === 'on_tap' ? batch.lane.pullRequests : [];
   const pullRequests = names.map((url) => {
@@ -134,13 +182,10 @@ const issueOf = (state: State, batch: Batch, found: PreExisting) => {
     return `${repo}#${number}`;
   });
   const body = [
-    `A finding there before the change, from batch ${code(batch.id)}${order === undefined ? '' : ` of #${order}`}, which merged as ${pullRequests.join(', ')}.`,
+    `${about}, from batch ${code(batch.id)}${order === undefined ? '' : ` of #${order}`}, which merged as ${pullRequests.join(', ')}.`,
     '',
-    `- Found by ${code(stepId)} in its attempt ${attempt}: ${told(`${lensFirst(finding)}${finding.severity}`, stepId, longest)} in ${where}`,
-    `- The Taster: ${told(finding.why, stepId, longestWhy)}`,
-    left === undefined
-      ? '- Marked by the Taster as there before the change, so it sent no round.'
-      : `- Left as pre-existing: ${told(left.why, by, longestWhy)}`,
+    `- Found by ${code(stepId)} in its attempt ${attempt}: ${told(kindOf(found), stepId, longest)} in ${where}`,
+    ...said,
     '',
     'It has no recipe label, so the intake does not order it.',
   ].join('\n');

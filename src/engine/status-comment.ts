@@ -1821,9 +1821,7 @@ export const renderStatus = (
   if (filed.length > 0) {
     sections.push([
       '**Filed**',
-      ...filed.map(
-        ({ number, stepId, finding }) => `- #${number}: ${told(findingText(finding), stepId)}`,
-      ),
+      ...filed.map(({ number, stepId, what }) => `- #${number}: ${told(what, stepId)}`),
     ]);
   }
   const risksLeft = riskLeftLines(batch, stepIds, told);
