@@ -1,6 +1,7 @@
 // The documentation step's skip, decided before its session: no confirmed docs part, or no changed
 // path that a page of it describes. The rules are docs/design/checks/test-map.md's.
 
+import { changeStart } from '../brewers/attempt-rounds.ts';
 import { LIST_MS } from '../checks/survey.ts';
 import { breweryMapPath, type ReadTestMapAt } from '../checks/test-map.ts';
 import type { Docs } from '../schemas/test-map.ts';
@@ -51,7 +52,7 @@ export const confirmedDocs = async (
   mapAt: ReadTestMapAt,
   signal?: AbortSignal,
 ): Promise<Docs | undefined> => {
-  const start = batch.starts?.[repo.toLowerCase()]?.commit;
+  const start = changeStart(batch, repo);
   if (start === undefined || batch.claimedPullRequest !== undefined) return undefined;
   const read = await mapAt(repo, start, signal);
   return read.kind === 'map' ? read.map.docs : undefined;
@@ -101,7 +102,7 @@ export const createDocsSkip =
     if (batch === undefined || step === undefined) return undefined;
     if (roundRouteOf(step, ref.attempt) !== undefined) return undefined;
     const repo = sources.repository(ref.batchId);
-    const start = batch.starts?.[repo.toLowerCase()]?.commit;
+    const start = changeStart(batch, repo);
     // No attempt ran in the repository yet, so nothing says where the change starts.
     if (start === undefined) return undefined;
     const docs = await confirmedDocs(batch, repo, sources.mapAt);
