@@ -204,15 +204,34 @@ const RepositoryAfterRules = RepositorySetup.extend({
   ),
 });
 
+/** The longest time a started app is given to fail before it counts as running. */
+const MAX_SETTLE_MS = 300_000;
+
+// A text that is no duration reads as NaN here and passes, which `Duration` already refuses.
+const Settle = Duration.refine(
+  (duration) => !(durationMs(duration) > MAX_SETTLE_MS),
+  'Must be at most "5m"',
+);
+
+const BriefLines = z
+  .int()
+  .min(1)
+  .default(30)
+  .describe("How many of the last lines of the run's log and of the build's output a guest brief shows");
+
 /**
- * What a repository's system run is, with its defaults filled in: a `command` that runs the system
- * and ends, or a `start` that starts the app and `settle`s, and how many lines of the run's log and
- * of the build's output a guest brief shows. The tests give this type its first readers; the schema
- * that reads it from foedrum.jsonc follows with the behaviour.
+ * What a repository's system run is: a `command` that runs the system and ends, or a `start` that
+ * starts the app and gives it `settle` to fail (docs/design/checks/check-steps.md).
  */
-export type SystemRun =
-  | { command: Command; briefLines: number }
-  | { start: Command; settle: string; briefLines: number };
+const SystemRun = z.union([
+  z.strictObject({ command: Command, briefLines: BriefLines }),
+  z.strictObject({
+    start: Command,
+    settle: Settle.default('10s').describe('How long a started app is given to fail; at most "5m"'),
+    briefLines: BriefLines,
+  }),
+]);
+export type SystemRun = z.infer<typeof SystemRun>;
 
 /** The most changed lines a sub-order holds when `planning.subOrderLines` is not set. */
 export const DEFAULT_SUB_ORDER_LINES = 1500;
@@ -234,6 +253,9 @@ const RepositoryConfig = z
     ),
     afterRules: RepositoryAfterRules.optional().describe(
       'Runs in a worktree with a shell after its rules are written, in the check sandbox with the network kept; what it changes is committed',
+    ),
+    systemRun: SystemRun.optional().describe(
+      "What the system run of a proven Dependabot bump is, once on its head after its checks: a command that runs the system and ends, or a start that starts the app; default start npm start with a settle of 10s",
     ),
     tools: z
       .array(CeilingTool)
