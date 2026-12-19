@@ -294,6 +294,16 @@ describe("a sub-order's doneWhen that does not fit its line (#2031)", () => {
     assert.match(said, /\bsub-order should be split\b/i);
   });
 
+  it('says that the checks which do not fit are the ones that mean a split', () => {
+    const said = saidOf(sentBack({ doneWhen: 'd'.repeat(301) }), 'subOrders[0].doneWhen');
+    assert.match(said, /\bchecks that do not fit mean the sub-order should be split\b/i);
+  });
+
+  it('says that a doneWhen that does not fit is no reason to drop a check', () => {
+    const said = saidOf(sentBack({ doneWhen: 'd'.repeat(301) }), 'subOrders[0].doneWhen');
+    assert.match(said, /\bnot that one is dropped\b/i);
+  });
+
   it('takes a doneWhen of 300 characters: regression test', () => {
     assert.equal(sentBack({ doneWhen: 'd'.repeat(300) }), undefined);
   });
