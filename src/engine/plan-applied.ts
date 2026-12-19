@@ -49,10 +49,12 @@ export const atGate = (
 };
 
 /** `batch`'s approval when it signed off a plan; none for a human gate's go or a pilot's scope. */
-export const planApproval = ({ approval, ...batch }: Batch): Batch['approval'] =>
-  approval === undefined || atGate(batch, approval) || scopeAt(batch, approval) !== undefined
+export const planApproval = (batch: Batch): Batch['approval'] => {
+  const { approval } = batch;
+  return approval === undefined || atGate(batch, approval) || scopeAt(batch, approval) !== undefined
     ? undefined
     : approval;
+};
 
 /** A sub-issue the ledger has for an approved plan's entry `id`. */
 export interface OpenedSubIssue {
