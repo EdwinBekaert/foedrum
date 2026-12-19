@@ -680,7 +680,13 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     if ('error' in earlier) {
       return blocked('environment', `the commits of step ${of} cannot be read: ${earlier.error}`);
     }
-    const files = new Set([...atBase.files, ...addedPaths(earlier.files)]);
+    // The rounds hold the Gauger's commits only: a file another step added is there as the round
+    // starts.
+    const atStart = await readFilesAt(git, clone(repo), round.from, signal);
+    if ('error' in atStart) {
+      return blocked('environment', `the files at ${round.from} cannot be read: ${atStart.error}`);
+    }
+    const files = new Set([...atBase.files, ...addedPaths(earlier.files), ...atStart.files]);
     const held = changed.files.flatMap(({ oldPath, newPath }) => {
       const path = newPath ?? oldPath;
       return path !== undefined && files.has(path) ? [path] : [];

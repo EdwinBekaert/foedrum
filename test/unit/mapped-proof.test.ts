@@ -11,6 +11,7 @@ import { moduleReports, type ReportFiles } from '../../src/checks/module-reports
 import { readingOn } from '../../src/checks/setup.ts';
 import type { MapRead } from '../../src/checks/test-map.ts';
 import { type Batch, fold } from '../../src/engine/fold.ts';
+import { survivorText } from '../../src/engine/survivors.ts';
 import type { BoundedRead } from '../../src/platform/bounded-read.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { TestMapModule } from '../../src/schemas/test-map.ts';
@@ -85,6 +86,28 @@ const changing = (...files: string[]): string =>
     )
     .join('');
 
+/** A removed test file as git diffs it. */
+const removing = (...files: string[]): string =>
+  files
+    .map((file) =>
+      [
+        `diff --git a/${file} b/${file}`,
+        `--- a/${file}`,
+        '+++ /dev/null',
+        '@@ -1 +0,0 @@',
+        "-test('adds two numbers', () => {});",
+        '',
+      ].join('\n'),
+    )
+    .join('');
+
+/** A step attempt that started at `from`, committed up to `tip` and succeeded. */
+const committed = (stepId: string, attempt: number, from: string, tip: string): Event[] => {
+  const [scheduled, started, finished] = attemptStartedAt(stepId, attempt, from);
+  assert.ok(scheduled && started && finished?.type === 'step.finished');
+  return [scheduled, started, { ...finished, tip }];
+};
+
 /** Node's TAP: a failing test has its error and its location in the file, passing ones neither. */
 const failingTap = (file = 'test/add.test.mjs'): string =>
   [
@@ -158,10 +181,15 @@ const prove = async ({
   /** Where the batch's change starts: what its base read gives. */
   base = start as string | undefined,
   checks = repository,
-  /** The diff of each range `from..to` git is asked for: another range is a bad revision. */
+  /**
+   * The diff of each range `from..to` git is asked for. A range it lacks is read from `trees` when
+   * they hold both ends, else it adds nothing when it starts at the base, else is a bad revision.
+   */
   diffs = { [whole]: changing('test/add.test.mjs') } as Record<string, string | GitResult>,
   deleted = '' as string | GitResult,
   atBase = '' as string | GitResult,
+  /** The paths git holds at a commit: a commit it lacks lists as the base does. */
+  trees = {} as Record<string, string[] | GitResult>,
   found = {} as Record<string, string[]>,
   files = {} as Record<string, BoundedRead>,
   /** Why a pattern is refused, by pattern: before the run, and only once the run is over. */
@@ -178,18 +206,46 @@ const prove = async ({
   cellarman = undefined as MappedProofOptions['cellarman'],
   /** The history git answers `merge-base --is-ancestor` from: a commit it lacks fails git. */
   history = {} as Parents,
+  /** The attempt's abort signal. */
+  signal = new AbortController().signal,
+  /** Commits only the batch's clone holds: git asked in any other folder does not know them. */
+  cloneOnly = [] as string[],
 } = {}) => {
   const order: string[] = [];
   let over = false;
   const listing = (answer: string | GitResult): GitResult =>
     typeof answer === 'string' ? ok(answer) : answer;
-  const { git: reading, calls } = fakeGit((_cwd, args) => {
+  const {
+    git: reading,
+    calls,
+    options,
+  } = fakeGit((cwd, args) => {
     order.push(`git ${args.join(' ')}`);
+    const unknown = cwd === clone ? undefined : cloneOnly.find((commit) => args.includes(commit));
+    if (unknown !== undefined) return gitFailure(`fatal: Not a valid object name ${unknown}\n`);
     if (args.includes('--diff-filter=D')) return listing(deleted);
-    if (args[0] === 'ls-tree') return listing(atBase);
-    // `git diff <from> <to> --`: a range the repository does not have is a bad revision.
-    const range = `${args.at(-3)}..${args.at(-2)}`;
-    return listing(diffs[range] ?? gitFailure(`fatal: bad revision '${range}'\n`));
+    if (args[0] === 'ls-tree') {
+      const held = trees[args.find((arg) => arg in trees) ?? ''];
+      if (held === undefined) return listing(atBase);
+      return Array.isArray(held) ? ok(nul(...held)) : held;
+    }
+    // `git diff <from> <to>`: a range the repository does not have is a bad revision.
+    const [from = '', to = ''] = args
+      .flatMap((arg) => arg.split(/\.{2,3}/))
+      .filter((arg) => /^[0-9a-f]{40}$/.test(arg));
+    const range = `${from}..${to}`;
+    const [before, after] = [trees[from], trees[to]];
+    if (Array.isArray(before) && Array.isArray(after)) {
+      const named = args.includes('--name-only');
+      if (!named && diffs[range] !== undefined) return listing(diffs[range]);
+      const added = after.filter((path) => !before.includes(path));
+      const removed = before.filter((path) => !after.includes(path));
+      const only = args.find((arg) => arg.startsWith('--diff-filter='))?.split('=')[1];
+      if (!named) return ok(changing(...added) + removing(...removed));
+      return ok(nul(...(only === 'A' ? added : [...added, ...removed])));
+    }
+    const answer = diffs[range] ?? (from === base ? '' : undefined);
+    return listing(answer ?? gitFailure(`fatal: bad revision '${range}'\n`));
   });
   const { git } = gitOnHistory(history, reading);
   const reports: ReportFiles = {
@@ -260,10 +316,10 @@ const prove = async ({
     worktree,
     deadlineAt,
     'gauge',
-    new AbortController().signal,
+    signal,
     async () => base,
   );
-  return { end, order, calls };
+  return { end, order, calls, options };
 };
 
 /** The lines of the log that are no git call. */
@@ -1123,10 +1179,23 @@ describe('createMappedProof: a Gauger round the Cellarman sent back (ADR 0474, A
     assert.ok(!ranges.includes(`${start}..${tipOf(2)}`));
   });
 
-  it("refuses a round that updated a test file only the Cellarman's code between the rounds added", async () => {
+  it("proves a round that updated a test file only the Cellarman's code between the rounds added by passing, naming the first round's red tests", async () => {
     const { end } = await prove({
       ...round,
       ...wrote({ 'web.tap': olderTap(1) }),
+      events: [
+        ...ordered,
+        ...firstRound,
+        ...committed('implement', 1, tipOf(1), roundStart),
+        ...sentBack('implement'),
+        ...redStarted,
+      ],
+      trees: {
+        [start]: ['README.md'],
+        [tipOf(1)]: ['README.md', 'test/add.test.mjs'],
+        [roundStart]: ['README.md', 'test/add.test.mjs', 'test/old.test.mjs'],
+        [tipOf(2)]: ['README.md', 'test/add.test.mjs', 'test/old.test.mjs'],
+      },
       diffs: {
         ...round.diffs,
         // The two rounds and the Cellarman's code, which added the test file the second round updates.
@@ -1135,7 +1204,7 @@ describe('createMappedProof: a Gauger round the Cellarman sent back (ADR 0474, A
       },
       atBase: nul('README.md'),
     });
-    assert.deepEqual(end.ending, green);
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: { shownBy: ['adds two numbers'] } });
   });
 
   it('refuses a round that changed a test file the base does not hold', async () => {
@@ -2035,5 +2104,405 @@ describe('createMappedProof: a Gauger round that committed nothing', () => {
         "SyntaxError: The requested module '../src/add.mjs' does not provide an export named 'add'",
       ),
     );
+  });
+});
+
+// A test file a code step added is neither one the base holds nor one an earlier Gauger round
+// added. It was there when a later round started all the same, so a round that only edits or
+// removes its tests has no new test to make fail.
+describe('createMappedProof: a sent-back Gauger round on a test file a step of the batch added', () => {
+  /** Where the code step that added the file ended, and where the Finer's ended. */
+  const coded = 'c'.repeat(40);
+  const fined = 'f'.repeat(40);
+  const file = 'test/unmeasured.test.mjs';
+  const atStartOfBatch = ['README.md', 'src/add.mjs'];
+  const gaugedPaths = [...atStartOfBatch, 'test/add.test.mjs'];
+  const codedPaths = [...gaugedPaths, file];
+  const firstRound = attemptStartedAt('gauge', 1, start, {
+    output: { tests: ['adds two numbers'], regressionTests: [] },
+  });
+  const cellarman = (_recipe: string, stepId: string): boolean =>
+    stepId === 'implement' || stepId === 'fine';
+
+  const survivor = {
+    file: 'src/add.mjs',
+    line: 1,
+    description: 'add subtracts',
+    original: 'export const add = (a, b) => a + b;',
+    replacement: 'export const add = (a, b) => a - b;',
+    verdict: { kind: 'survived' as const },
+    durationMs: 0,
+  };
+  /** The mutant step's findings on the code at `at`: one mutant survived. */
+  const mutated = (at: string): Event[] => {
+    const attempt = { batchId: '12-1', stepId: 'mutants', attempt: 1 };
+    const [scheduled, started] = attemptStartedAt('mutants', 1, at);
+    assert.ok(scheduled && started);
+    return [
+      scheduled,
+      started,
+      eventBuilders['step.finished']({
+        ...attempt,
+        outcome: {
+          kind: 'failed',
+          retryable: false,
+          reason: 'blocked (findings): a mutant survived',
+        },
+        mutants: [survivor],
+      }),
+    ];
+  };
+  /** The Finer's attempt the tests guard failed: its commits are not on the batch's branch. */
+  const guarded = (attempt: number, at: string): Event[] => {
+    const [scheduled, started] = attemptStartedAt('fine', attempt, at);
+    assert.ok(scheduled && started);
+    return [
+      scheduled,
+      started,
+      eventBuilders['step.finished']({
+        batchId: '12-1',
+        stepId: 'fine',
+        attempt,
+        outcome: { kind: 'failed', retryable: true, reason: 'testsUnchanged: tests were changed' },
+      }),
+    ];
+  };
+  const sentBack = (
+    attempt: number,
+    at: string,
+    from: string,
+    why: 'findings' | 'failed' = 'findings',
+  ): Event[] => attemptStartedAt('gauge', attempt, at, { route: { from, why } });
+
+  const patch = (path: string, ...hunks: string[]): string =>
+    [`diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`, ...hunks, ''].join('\n');
+  /** A round that removes a test the newer ones made redundant and a parameter of the helper. */
+  const removal = patch(
+    file,
+    '@@ -3 +3 @@',
+    '-const open = (url, late) => actions(url, { late });',
+    '+const open = (url) => actions(url);',
+    '@@ -8,3 +7,0 @@',
+    "-test('opens late', async () => {",
+    '-  await open(url, true);',
+    '-});',
+  );
+  const added = patch(
+    file,
+    '@@ -12,0 +10,3 @@',
+    "+test('kills the mutant', () => {",
+    '+  assert.equal(add(1, 2), 3);',
+    '+});',
+  );
+  const passingAt = (...places: [name: string, path: string, line: number][]): string =>
+    [
+      'TAP version 13',
+      ...places.flatMap(([name, path, line], index) => [
+        `ok ${index + 1} - ${name}`,
+        '  ---',
+        `  location: '${path}:${line}:1'`,
+        '  ...',
+      ]),
+      `1..${places.length}`,
+    ].join('\n');
+  const passing = passingAt(
+    ['adds two numbers', 'test/add.test.mjs', 1],
+    ['reads no measure', file, 5],
+  );
+
+  const world = {
+    cellarman,
+    ...wrote({ 'web.tap': passing }),
+    runs: { 'npm test': { exitCode: 0 } },
+    atBase: nul(...atStartOfBatch),
+  };
+  const shownBy = { kind: 'succeeded', output: { shownBy: ['adds two numbers'] } };
+
+  /**
+   * The implement step adds the test file, a mutants round adds tests to it and is proven by a
+   * kill, the Finer fails on the guard and hands over, and the round after removes from the file.
+   */
+  const handedOver = (roundChange = removal, roundPaths = codedPaths) => ({
+    ...world,
+    events: [
+      ...ordered,
+      ...firstRound,
+      ...committed('implement', 1, tipOf(1), coded),
+      ...mutated(coded),
+      ...sentBack(2, coded, 'mutants'),
+      ...attemptStartedAt('red', 1, redStart, { output: { shownBy: ['kills the mutant'] } }),
+      ...committed('implement', 2, tipOf(2), tipOf(2)),
+      ...guarded(1, tipOf(2)),
+      ...sentBack(3, tipOf(2), 'fine', 'failed'),
+      ...attemptStartedAt('red', 2, redStart).slice(0, 2),
+    ],
+    history: lineOf(start, tipOf(1), coded, tipOf(2), tipOf(3)),
+    trees: {
+      [start]: atStartOfBatch,
+      [tipOf(1)]: gaugedPaths,
+      [coded]: codedPaths,
+      [tipOf(2)]: codedPaths,
+      [tipOf(3)]: roundPaths,
+    } as Record<string, string[] | GitResult>,
+    diffs: {
+      [`${start}..${tipOf(1)}`]: changing('test/add.test.mjs'),
+      [`${coded}..${tipOf(2)}`]: added,
+      [`${tipOf(2)}..${tipOf(3)}`]: roundChange,
+    } as Record<string, string | GitResult>,
+  });
+
+  /** The same when the Finer's earlier attempt added the file, not the implement step. */
+  const addedByFine = () => ({
+    ...handedOver(),
+    events: [
+      ...ordered,
+      ...firstRound,
+      ...committed('implement', 1, tipOf(1), coded),
+      ...committed('fine', 1, coded, fined),
+      ...sentBack(2, fined, 'mutants'),
+      ...guarded(2, tipOf(2)),
+      ...sentBack(3, tipOf(2), 'fine', 'failed'),
+      ...redStarted,
+    ],
+    history: lineOf(start, tipOf(1), coded, fined, tipOf(2), tipOf(3)),
+    trees: {
+      [start]: atStartOfBatch,
+      [tipOf(1)]: gaugedPaths,
+      [coded]: gaugedPaths,
+      [fined]: codedPaths,
+      [tipOf(2)]: codedPaths,
+      [tipOf(3)]: codedPaths,
+    },
+    diffs: {
+      [`${start}..${tipOf(1)}`]: changing('test/add.test.mjs'),
+      [`${fined}..${tipOf(2)}`]: added,
+      [`${tipOf(2)}..${tipOf(3)}`]: removal,
+    },
+  });
+
+  /** Step `stepId` adds the test file and the findings route of `from` sends a round back to it. */
+  const sentToCode = (roundChange: string, { stepId = 'implement', from = 'mutants' } = {}) => ({
+    ...world,
+    events: [
+      ...ordered,
+      ...firstRound,
+      ...committed(stepId, 1, tipOf(1), coded),
+      ...mutated(coded),
+      ...sentBack(2, coded, from),
+      ...redStarted,
+    ],
+    history: lineOf(start, tipOf(1), coded, tipOf(2)),
+    trees: {
+      [start]: atStartOfBatch,
+      [tipOf(1)]: gaugedPaths,
+      [coded]: codedPaths,
+      [tipOf(2)]: codedPaths,
+    },
+    diffs: {
+      [`${start}..${tipOf(1)}`]: changing('test/add.test.mjs'),
+      [`${coded}..${tipOf(2)}`]: roundChange,
+    },
+  });
+
+  it("proves the guard's hand-over from fine that only removed a redundant test and a helper parameter from the test file implement added, by passing, naming the first round's red tests", async () => {
+    const { end } = await prove(handedOver());
+    assert.deepEqual(end.ending, shownBy);
+  });
+
+  it('proves such a hand-over round when fine added the test file, by passing', async () => {
+    const { end } = await prove(addedByFine());
+    assert.deepEqual(end.ending, shownBy);
+  });
+
+  it('proves a mutants findings round that only removed a test from a test file the Cellarman added, by passing', async () => {
+    const { end } = await prove(sentToCode(removal));
+    assert.deepEqual(end.ending, shownBy);
+  });
+
+  it('proves a Taster findings round that only removed a test from a test file a Blender added, by passing', async () => {
+    const { end } = await prove(sentToCode(removal, { stepId: 'blend', from: 'taste-tests' }));
+    assert.deepEqual(end.ending, shownBy);
+  });
+
+  it("proves the round red's own failed route sent back after such a hand-over, that only removed from the file", async () => {
+    const again = handedOver();
+    const { end } = await prove({
+      ...again,
+      events: [
+        ...again.events,
+        eventBuilders['step.finished']({
+          batchId: '12-1',
+          stepId: 'red',
+          attempt: 2,
+          outcome: { kind: 'failed', retryable: false, reason: 'no test fails' },
+        }),
+        ...sentBack(4, tipOf(3), 'red', 'failed'),
+        ...attemptStartedAt('red', 3, redStart).slice(0, 2),
+      ],
+      history: lineOf(start, tipOf(1), coded, tipOf(2), tipOf(3), tipOf(4)),
+      trees: { ...again.trees, [tipOf(4)]: codedPaths },
+      diffs: { ...again.diffs, [`${tipOf(3)}..${tipOf(4)}`]: removal },
+    });
+    assert.deepEqual(end.ending, shownBy);
+  });
+
+  it("keeps a mutants findings round that removed a test from the Cellarman's file and added one on the proof by kills: regression test", async () => {
+    const { end } = await prove({
+      ...sentToCode(removal + added),
+      ...wrote({
+        'web.tap': passingAt(
+          ['adds two numbers', 'test/add.test.mjs', 1],
+          ['kills the mutant', file, 10],
+        ),
+      }),
+    });
+    assert.deepEqual(
+      end.ending,
+      refusal(`no new test fails on a surviving mutant: ${survivorText(survivor)}`),
+    );
+  });
+
+  it("refuses a hand-over round that removed a test from the Cellarman's file and added one, with no code between: regression test", async () => {
+    const { end } = await prove({
+      ...handedOver(removal + added),
+      ...wrote({
+        'web.tap': passingAt(
+          ['adds two numbers', 'test/add.test.mjs', 1],
+          ['kills the mutant', file, 10],
+        ),
+      }),
+    });
+    assert.deepEqual(end.ending, green);
+  });
+
+  it('refuses such a round that also wrote a file in a test area that the batch never held: regression test', async () => {
+    const extra = 'test/helpers/extra.mjs';
+    const { end } = await prove(handedOver(removal + changing(extra), [...codedPaths, extra]));
+    assert.deepEqual(end.ending, green);
+  });
+
+  it('refuses such a hand-over round that also changed code: regression test', async () => {
+    const code = patch(
+      'src/add.mjs',
+      '@@ -1 +1 @@',
+      '-export const a = 1;',
+      '+export const a = 2;',
+    );
+    const { end } = await prove(handedOver(removal + code));
+    assert.deepEqual(end.ending, green);
+  });
+
+  it('refuses a round that wrote again a test file the Finer had removed before it started: regression test', async () => {
+    const removed = sentToCode(changing(file));
+    const { end } = await prove({
+      ...removed,
+      ...wrote({ 'web.tap': passingAt(['adds two numbers', 'test/add.test.mjs', 1]) }),
+      events: [
+        ...ordered,
+        ...firstRound,
+        ...committed('implement', 1, tipOf(1), coded),
+        ...committed('fine', 1, coded, fined),
+        ...sentBack(2, fined, 'mutants'),
+        ...redStarted,
+      ],
+      history: lineOf(start, tipOf(1), coded, fined, tipOf(2)),
+      trees: { ...removed.trees, [fined]: gaugedPaths },
+      diffs: {
+        [`${start}..${tipOf(1)}`]: changing('test/add.test.mjs'),
+        [`${fined}..${tipOf(2)}`]: changing(file),
+      },
+    });
+    assert.deepEqual(end.ending, green);
+  });
+
+  it('proves a round that wrote again a test file the base holds, removed before it started, by passing', async () => {
+    const rewritten = sentToCode(changing(file));
+    const { end } = await prove({
+      ...rewritten,
+      ...wrote({ 'web.tap': passingAt(['adds two numbers', 'test/add.test.mjs', 1]) }),
+      trees: {
+        [start]: [...atStartOfBatch, file],
+        [tipOf(1)]: codedPaths,
+        [coded]: gaugedPaths,
+        [tipOf(2)]: codedPaths,
+      },
+    });
+    assert.deepEqual(end.ending, shownBy);
+  });
+
+  it('proves a round that wrote again a test file an earlier Gauger round added, removed before it started, by passing', async () => {
+    const { end } = await prove({
+      ...world,
+      events: [
+        ...ordered,
+        ...firstRound,
+        ...committed('implement', 1, tipOf(1), coded),
+        ...mutated(coded),
+        ...sentBack(2, coded, 'mutants'),
+        ...attemptStartedAt('red', 1, redStart, { output: { shownBy: ['kills the mutant'] } }),
+        ...committed('blend', 1, tipOf(2), fined),
+        ...sentBack(3, fined, 'taste-tests'),
+        ...attemptStartedAt('red', 2, redStart).slice(0, 2),
+      ],
+      history: lineOf(start, tipOf(1), coded, tipOf(2), fined, tipOf(3)),
+      trees: {
+        [start]: atStartOfBatch,
+        [tipOf(1)]: gaugedPaths,
+        [coded]: gaugedPaths,
+        [tipOf(2)]: codedPaths,
+        [fined]: gaugedPaths,
+        [tipOf(3)]: codedPaths,
+      },
+      diffs: {
+        [`${start}..${tipOf(1)}`]: changing('test/add.test.mjs'),
+        [`${coded}..${tipOf(2)}`]: changing(file),
+        [`${fined}..${tipOf(3)}`]: changing(file),
+      },
+      ...wrote({ 'web.tap': passingAt(['adds two numbers', 'test/add.test.mjs', 1]) }),
+    });
+    assert.deepEqual(end.ending, shownBy);
+  });
+
+  it('names the commit git could not list when it cannot read what the round started with', async () => {
+    const base = handedOver();
+    const { end } = await prove({
+      ...base,
+      trees: { ...base.trees, [tipOf(2)]: gitFailure('fatal: bad tree\n') },
+    });
+    assert.deepEqual(
+      end.ending,
+      blockedOn('environment', `the files at ${tipOf(2)} cannot be read: fatal: bad tree`),
+    );
+  });
+
+  it("reads what the round started with in the batch's clone, which alone holds the commit the round started at", async () => {
+    const { end } = await prove({ ...handedOver(), cloneOnly: [tipOf(2)] });
+    assert.deepEqual(end.ending, shownBy);
+  });
+
+  it("reads what the round started with under the attempt's abort signal", async () => {
+    const { signal } = new AbortController();
+    const { end, calls, options } = await prove({ ...handedOver(), signal });
+    assert.deepEqual(end.ending, shownBy);
+    const reads = options.filter(
+      (_given, index) => calls[index]?.includes('ls-tree') && calls[index]?.includes(tipOf(2)),
+    );
+    assert.ok(reads.length > 0);
+    assert.ok(reads.every((given) => given?.signal === signal));
+  });
+
+  it('is blocked on the environment, running nothing, when git cannot read what the round started with', async () => {
+    const base = handedOver();
+    const unreadable = gitFailure('fatal: bad tree\n');
+    const { end, order } = await prove({
+      ...base,
+      trees: { ...base.trees, [tipOf(2)]: unreadable },
+      diffs: { ...base.diffs, [`${start}..${tipOf(2)}`]: unreadable },
+    });
+    const { ending } = end;
+    assert.ok(ending.kind === 'blocked', JSON.stringify(ending));
+    assert.equal(ending.blockerKind, 'environment');
+    assert.match(ending.summary, /cannot be read: fatal: bad tree$/);
+    assert.deepEqual(ran(order), []);
   });
 });
