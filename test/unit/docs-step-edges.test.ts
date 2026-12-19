@@ -152,6 +152,23 @@ describe('docsGuarded, where there is little to read', () => {
     assert.deepEqual(stopped, ['inner']);
     assert.equal(runner.progress(ref), undefined);
   });
+
+  it("aborts the signal of the base map's read when the attempt is stopped", async () => {
+    const reading = Promise.withResolvers<AbortSignal | undefined>();
+    const release = Promise.withResolvers<void>();
+    const runner = guarded(running, async (_repo, _commit, signal) => {
+      reading.resolve(signal);
+      await release.promise;
+      return docsMapOf(docs);
+    });
+    const run = runner.start({ ref, limits });
+    const signal = await reading.promise;
+    assert.equal(signal?.aborted, false);
+    run.stop();
+    assert.equal(signal?.aborted, true);
+    release.resolve();
+    await run.ended;
+  });
 });
 
 describe('docsPartText', () => {

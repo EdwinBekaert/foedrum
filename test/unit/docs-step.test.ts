@@ -23,7 +23,13 @@ import { docsMapOf } from '../helpers/docs-map.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
-import { type Commit, type FileChange, historyGit, historyOf } from '../helpers/history-git.ts';
+import {
+  type Commit,
+  type FileChange,
+  historyGit,
+  historyOf,
+  killedOnce,
+} from '../helpers/history-git.ts';
 
 const batchId = '12-1';
 const at = '2026-12-19T12:00:00.000Z';
@@ -153,6 +159,8 @@ interface Setup {
   also?: readonly Commit[];
   /** What git answers to the commands the history does not. */
   rest?: (args: readonly string[]) => GitResult;
+  /** What stands between the skip and that git. */
+  through?: (git: Git) => Git;
 }
 
 /** The commits and branches the finished attempts of `events` left, each changing `changed`. */
@@ -187,6 +195,7 @@ const skipOf = async ({
   diff,
   also = [],
   rest,
+  through = (git) => git,
 }: Setup = {}): Promise<{ skip: DocsSkip | undefined; asked: string[] }> => {
   const asked: string[] = [];
   const failing: Git = async () => diff as GitResult;
@@ -198,7 +207,7 @@ const skipOf = async ({
     repository: () => 'acme/api',
     keptIn: () => keptIn,
     mapAt: async (_repo, commit) => (commit === start ? atBase : later),
-    git,
+    git: through(git),
     clone: () => join('/work', 'acme.api', 'clone.git'),
   });
   const last = events.findLast((event) => event.type === 'step.scheduled');
@@ -467,6 +476,24 @@ describe('createDocsSkip: how a scheduled docs attempt is skipped', () => {
     const { skip, asked } = await skipOf({ events, atBase: docsMapOf() });
     assert.equal(skip, undefined);
     assert.deepEqual(asked, []);
+  });
+
+  it('the skip asks git again for the changed files when the deadline killed the listing', async () => {
+    const changed = { [built]: [undescribed] };
+    const { skip } = await skipOf({ changed, through: killedOnce });
+    assert.equal(skip?.when, 'no doc describes the change');
+  });
+
+  it('the skip gives git 30 seconds to list the changed files', async () => {
+    const limits: (number | undefined)[] = [];
+    const through =
+      (git: Git): Git =>
+      async (cwd, args, options) => {
+        limits.push(options?.timeoutMs);
+        return git(cwd, args, options);
+      };
+    await skipOf({ through });
+    assert.deepEqual(limits, [30_000]);
   });
 
   it('a change git cannot list skips no docs step: the read rejects with why', async () => {

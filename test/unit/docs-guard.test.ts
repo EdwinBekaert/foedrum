@@ -15,7 +15,7 @@ import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { docsMapOf } from '../helpers/docs-map.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
-import { type FileChange, historyGit, historyOf } from '../helpers/history-git.ts';
+import { type FileChange, historyGit, historyOf, killedOnce } from '../helpers/history-git.ts';
 
 const batchId = '12-1';
 const at = '2026-12-19T12:00:00.000Z';
@@ -88,6 +88,10 @@ const guarded = async ({
   docsOnly = true,
   /** git's stderr when every read fails. */
   broken = undefined as string | undefined,
+  /** The batch's events, and the attempt of them the guard ends. */
+  batch = events,
+  target = ref,
+  through = (git: Git): Git => git,
 } = {}) => {
   const asked: string[] = [];
   const history = historyOf(
@@ -109,14 +113,14 @@ const guarded = async ({
   };
   const brewers = docsGuarded({
     runner,
-    state: () => fold(events),
+    state: () => fold(batch),
     docsOnly: () => docsOnly,
     mapAt: async (_repo, commit) => (commit === start ? atBase : (later ?? atBase)),
-    git: broken === undefined ? historyGit(history, asked) : failing,
+    git: through(broken === undefined ? historyGit(history, asked) : failing),
     clone: () => join('/work', 'acme.api', 'clone.git'),
   });
   const limits = { outDoc: { file: 'docs.md', schema: OutDocFrontmatter } };
-  const end = await brewers.start({ ref, limits }).ended;
+  const end = await brewers.start({ ref: target, limits }).ended;
   return { end, asked };
 };
 
@@ -214,6 +218,31 @@ describe('docsGuarded: the docs step changes documentation only', () => {
     assert.ok(end.ending.kind === 'blocked', JSON.stringify(end.ending));
     assert.equal(end.ending.blockerKind, 'environment');
     assert.match(end.ending.summary, /docsOnly.*fatal: bad object/);
+  });
+
+  it("reads a resumed attempt's commits on the branch of the attempt it continues", async () => {
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    const worktree = worktreeAt('docs', built);
+    const session = { id, agent: 'claude_sub', worktree: worktree.path };
+    const second = { ...ref, attempt: 2 };
+    const resumed: Event[] = [
+      ...events.slice(0, -1),
+      eventBuilders['step.started']({ at, ...ref, session, worktree }),
+      eventBuilders['step.finished']({
+        at,
+        ...ref,
+        outcome: { kind: 'failed', retryable: true, reason: 'the brewer process exited' },
+      }),
+      eventBuilders['step.scheduled']({ ...second, deadlineAt, retry: true }),
+      eventBuilders['step.started']({ at, ...second, session: { ...session, resumes: id } }),
+    ];
+    const { end } = await guarded({ changes: ['src/app.ts'], batch: resumed, target: second });
+    assert.match(refused(end), /src\/app\.ts/);
+  });
+
+  it("asks git again for the docs step's commits when the deadline killed the listing", async () => {
+    const { end } = await guarded({ changes: ['src/app.ts'], through: killedOnce });
+    assert.match(refused(end), /src\/app\.ts/);
   });
 
   it('leaves a brewer without docsOnly unguarded, and reads no commits of it', async () => {

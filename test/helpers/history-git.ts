@@ -178,6 +178,16 @@ const answer = (history: History, args: readonly string[]): GitResult | undefine
 
 const refused = (args: readonly string[]): GitResult => fatal(`no answer to git ${args.join(' ')}`);
 
+/** `git`, but its deadline kills the first call, as on a busy machine. */
+export const killedOnce = (git: Git): Git => {
+  let kills = 1;
+  return async (cwd, args, options) => {
+    if (kills === 0) return git(cwd, args, options);
+    kills -= 1;
+    return { code: null, stdout: '', stderr: 'git timed out', killed: 'timed-out' };
+  };
+};
+
 /** A git over `history`, keeping each command in `asked`; `rest` answers what it does not. */
 export const historyGit = (
   history: History,
