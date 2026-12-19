@@ -1426,6 +1426,10 @@ interface ListedStep {
   watchmen?: ReadonlySet<string>;
 }
 
+/** The brewer `step` names, when the shelf has it. */
+const brewerOfStep = (step: Step, { brewers }: Shelf): BrewerFrontmatter | undefined =>
+  brewers.get(String(stepBrewerName(step)))?.brewer;
+
 /**
  * The step `listed` as the engine runs it, when it does; `last` when it is the recipe's last,
  * `guest` when the recipe is a guest's.
@@ -1437,8 +1441,7 @@ function loadStep(
   guest: boolean,
 ): StepLoad {
   if (group !== undefined && step.when !== undefined) {
-    const brewer = shelf.brewers.get(String(stepBrewerName(step)))?.brewer;
-    const why = ungated(step.when, brewer, watchmen);
+    const why = ungated(step.when, brewerOfStep(step, shelf), watchmen);
     if (why !== undefined)
       return [`step "${stepId(step)}" in the parallel group "${group}" ${why}`];
   }
@@ -1522,7 +1525,7 @@ function listSteps(
       );
     }
     const watches = (earlier: Step): boolean =>
-      shelf.brewers.get(String(stepBrewerName(earlier)))?.brewer.output.schema === THREAT_MODEL;
+      brewerOfStep(earlier, shelf)?.output.schema === THREAT_MODEL;
     const watchmen = new Set(recipe.steps.slice(0, index).filter(watches).map(stepId));
     return step.parallel.map((child) => ({
       step: child,
