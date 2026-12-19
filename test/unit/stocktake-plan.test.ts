@@ -82,6 +82,31 @@ describe('stocktakePlan: what the report says of a stocktake (#1888)', () => {
     );
   });
 
+  it('gives each finding, new or rechecked, the recipe of the batch', () => {
+    const earlier = { ...found('WHAT-earlier'), lens: 'diff/security', recipe: 'stocktake' };
+    const state = stateOf([
+      eventBuilders['effect.applied']({
+        key: effectKey.encode(recordedKey(batchId)),
+        result: {
+          repo: 'acme/web',
+          commit,
+          lenses: ['diff/security'],
+          earlier: {
+            commit: 'b'.repeat(40),
+            findings: [{ ...earlier, refuted: false, fixed: false, reason: 'no check' }],
+          },
+        },
+      }),
+      ...succeeded('security', [security]),
+      ...succeeded('refute', [{ ...security, refuted: false, reason: 'nothing rules it out' }]),
+    ]);
+    const findings = stocktakePlan(state, ref).findings as readonly object[];
+    assert.deepEqual(
+      findings.map((each) => Object.entries(each).find(([key]) => key === 'recipe')?.[1]),
+      ['stocktake', 'stocktake'],
+    );
+  });
+
   it('reads no step of a lens the order left out', () => {
     const state = stateOf([
       recorded(['diff/security']),

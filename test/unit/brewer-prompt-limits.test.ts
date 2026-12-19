@@ -17,6 +17,7 @@ import {
 } from '../../src/schemas/learning-list.ts';
 import { MOST_SOURCES } from '../../src/schemas/lesson.ts';
 import {
+  declaredOutDoc,
   FINING,
   FiningOutDoc,
   GAUGE,
@@ -396,6 +397,13 @@ const brewers: Record<string, Expected> = {
   'stocktaker-refute': {
     name: 'refutation',
     schema: RefutationOutDoc,
+    stated: handover,
+    unstated: noDispositions,
+  },
+  // The Watchman's yes/no fields are the hunters of its recipe: one stands for them here.
+  watchman: {
+    name: 'threat-model',
+    schema: declaredOutDoc({ web: { type: 'boolean' } }),
     stated: handover,
     unstated: noDispositions,
   },
