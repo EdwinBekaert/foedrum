@@ -348,6 +348,44 @@ describe('liveLinesTerminal: the scrollback is cleared only for rows of the line
     );
     assert.deepEqual(held(screen).slice(-3), lines(99, '/'));
   });
+
+  it('leaves no copy of the lines when a three-row window that lasting lines filled grew taller before the lines were drawn, then got narrower', () => {
+    const { screen, terminal, timers } = recorded(185, 3);
+    for (const line of history(40)) terminal.print(line);
+    screen.grow(30);
+    terminal.redraw(lines(130));
+    timers.fire();
+    screen.resize(100);
+    assert.equal(
+      screen.scrollback().at(-1),
+      lines(130)[0]?.slice(0, 100),
+      'one row of the lines went above the screen',
+    );
+    terminal.redraw(lines(99, '/'));
+    assert.deepEqual(
+      held(screen).filter((row) => row.startsWith('|')),
+      [],
+      'no row of the lines drawn at 185 columns is left',
+    );
+    assert.deepEqual(held(screen).slice(-3), lines(99, '/'));
+  });
+
+  it('keeps the lasting lines in the scrollback when the height of the window is not known and a narrower window wraps no line', () => {
+    const { screen, terminal, timers, writes } = recorded(185);
+    screen.stream.rows = undefined;
+    const lasting = history(40);
+    for (const line of lasting) terminal.print(line);
+    terminal.redraw([batchLine(12, 130)]);
+    timers.fire();
+    screen.resize(140);
+    writes.length = 0;
+    terminal.redraw([batchLine(12, 130, '/')]);
+    assert.deepEqual(
+      writes.filter((text) => text.includes(CLEAR_SCROLLBACK)),
+      [],
+    );
+    assert.deepEqual(held(screen), [...lasting, batchLine(12, 130, '/')]);
+  });
 });
 
 describe('liveLinesTerminal: the resize handlers on the stream (#1993)', () => {
