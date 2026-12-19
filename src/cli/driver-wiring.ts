@@ -160,6 +160,13 @@ export interface LearningDestinations {
 /** The branch a repository's `origin/<branch>` base names. */
 const branchOf = (base: string): string => base.slice(base.indexOf('/') + 1);
 
+/** A repository's sensitive paths, its test map's among them where the repository keeps it. */
+const sensitivePathsFor = (repository: ServeSetup['repositories'][number]): string[] =>
+  sensitivePathsOf({
+    ...repository,
+    testMap: repository.testMap === undefined ? 'repo' : 'brewery',
+  });
+
 /**
  * The Brewery's clone and each target repository's, as the writeLearnings action has them, each
  * with its own push, which carries git's credentials and is given to no other destination; none
@@ -367,11 +374,7 @@ export const wireDriver = async (
     // The last check before the pull request merges that branch as the push fetches it.
     const merge = { base: into, push, worktree: shell.merge(repository) };
     worktrees.push({ repo, base, ...(alias === undefined ? {} : { alias }), manager, merge });
-    // The test map is a sensitive path where the repository keeps it.
-    const sensitivePaths = sensitivePathsOf({
-      ...repository,
-      testMap: repository.testMap === undefined ? 'repo' : 'brewery',
-    });
+    const sensitivePaths = sensitivePathsFor(repository);
     pushes.push({
       repo,
       base: into,
@@ -658,8 +661,12 @@ export const wireDriver = async (
     provenStep: (recipe) => setup.checks.redProof(recipe)?.of,
     // Where a commit-producing attempt's commits are counted.
     clone,
-    // A plan's paths are checked in each repository once it is done.
-    repositories: setup.repositories,
+    // A plan's paths are checked in each repository once it is done; the brewers that read the
+    // repositories see each one's sensitive paths.
+    repositories: setup.repositories.map((repository) => ({
+      ...repository,
+      sensitivePaths: sensitivePathsFor(repository),
+    })),
     // A base its clone has no ref of yet is fetched once, by its worktree manager.
     fetchBase: async (repo) => {
       const fetch = fetches.get(repo.toLowerCase());

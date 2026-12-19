@@ -71,6 +71,18 @@ describe('mash-in and the Innkeeper (ADR 0232)', () => {
     assert.match(text, /`deep-mash` for a deep one/);
   });
 
+  it("the Innkeeper judges a change that would touch a repository's sensitive paths as one that can reach a lot, naming no recipe for it", () => {
+    const text = readFileSync(join(root, 'brewers', 'innkeeper.md'), 'utf8');
+    const lines = text.split('\n').filter((line) => /sensitive paths?/i.test(line));
+    assert.ok(lines.length > 0, 'the Innkeeper says nothing of sensitive paths');
+    assert.ok(
+      lines.some((line) => /reach a lot/.test(line)),
+      lines.join('\n'),
+    );
+    // A fact to judge with, not a rule: the recipes' guidance still chooses.
+    assert.doesNotMatch(lines.join('\n'), /deep-brew/);
+  });
+
   it("the Innkeeper gets the Brewery's repositories as an input", () => {
     const loaded = loadRecipes(readBreweryFiles(join(root, '..', 'no-brewery')));
     assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
