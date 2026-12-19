@@ -979,8 +979,11 @@ export const commands: readonly RegisteredCommand[] = [
         }
         return orderStatus(input.order, context);
       }
-      // A board on the terminal, run by it as brew's live line is.
-      if (input.watch === true) return context.watch();
+      if (input.watch === true) {
+        if (input.all === true) return failed('status', '--watch shows every batch; drop --all');
+        // A board on the terminal, run by it as brew's live line is.
+        return context.watch();
+      }
       return readBrewery(
         'status',
         context,

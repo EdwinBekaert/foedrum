@@ -1,5 +1,5 @@
-// `foedrum status`: every batch with its issue and state, and what it is doing or waiting for, and
-// what its attempts took. The lane's words are shared with replay and brew. The states are
+// `foedrum status`: the open batches (every batch with --all) with their issue and state, and what
+// each is doing or waiting for, and what its attempts took. The lane's words are shared with replay and brew. The states are
 // docs/design/humans/states.md's.
 
 import {
