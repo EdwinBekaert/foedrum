@@ -30,7 +30,13 @@ import {
   tableMarkdown,
   tasterLine,
 } from './tasting-compare/core.ts';
-import { appendHistory, historyLinesOf, lensFilesIn, readCase } from './tasting-compare/escaped.ts';
+import {
+  appendHistory,
+  escapedHeadOf,
+  historyLinesOf,
+  lensFilesIn,
+  readCase,
+} from './tasting-compare/escaped.ts';
 import {
   compare,
   type Mode,
@@ -63,9 +69,9 @@ import {
   brewerScript,
   brewerStop,
   brewerTable,
-  changedFiles,
   codeDiffArgs,
   comparisonStop,
+  headBetween,
   keptFiles,
   nextBrewerRun,
   orderFileOf,
@@ -230,8 +236,11 @@ const targetAt = async (commit: string, scratch: string, git: RunGit): Promise<v
 };
 
 /** The target of a real mode's run: its order's base alone on main. */
-const realTarget = (setup: RealSetup | BrewerSetup, scratch: string, git: RunGit): Promise<void> =>
-  targetAt(orderOf(setup).base, scratch, git);
+const realTarget = (
+  setup: Parameters<typeof orderOf>[0],
+  scratch: string,
+  git: RunGit,
+): Promise<void> => targetAt(orderOf(setup).base, scratch, git);
 
 /** The folder of a mode whose `folders` are these, where its records and files stay. */
 const modeFolder = (folders: readonly string[]): string =>
@@ -244,23 +253,13 @@ const seedIn = (reportFolder: string): string => {
   return readFileSync(seedFile, 'utf8');
 };
 
-/** A head as brewed, read from this checkout: its commit, the files it changed from `base`, its subject, and a reader of their texts. */
-const headBetween = async ({ base, head }: { base: string; head: string }, git: RunGit) => {
-  const changed = changedFiles(
-    await git(root, ['diff', '--name-status', '-z', '--no-renames', base, head]),
-  );
-  const subject = (await git(root, ['log', '-1', '--format=%s', head])).trim();
-  const textsOf = async (paths: readonly string[]): Promise<Record<string, string>> => {
-    const texts: Record<string, string> = {};
-    for (const path of paths) texts[path] = await git(root, ['show', `${head}:${path}`]);
-    return texts;
-  };
-  return { head, changed, subject, textsOf };
-};
-
 /** What the scripted Cellarman plays: the head's files committed as they were brewed, then the Tasters' round ends the run. */
-const scriptHead = async (place: { base: string; head: string }, git: RunGit) => {
-  const { head, changed, subject, textsOf } = await headBetween(place, git);
+const scriptHead = async ({
+  head,
+  changed,
+  subject,
+  textsOf,
+}: Awaited<ReturnType<typeof headBetween>>) => {
   const implement: Scripted = {
     files: await textsOf(changed),
     message: subject,
@@ -303,7 +302,8 @@ const realMode = async (
         ? realBreweryFiles(setup as RealSetup, tasters)
         : tasterBreweryFiles(settings, tasters),
     target: realTarget,
-    script: (setup, _scratch, git) => scriptHead(orderOf(setup), git),
+    script: async (setup, _scratch, git) =>
+      scriptHead(await headBetween(root, orderOf(setup), git)),
     scriptedStep: IMPLEMENT,
     next: (records, runCount) => nextRunOf(setups, records, runCount, runFailure),
     recordOf: async (events, _setup, planned) =>
@@ -362,7 +362,7 @@ const brewerMode = async ({
     breweryFiles: () => brewerBreweryFiles(settings, names),
     target: realTarget,
     script: async (setup, _scratch, git) => {
-      const { head, changed, subject, textsOf } = await headBetween(orderOf(setup), git);
+      const { head, changed, subject, textsOf } = await headBetween(root, orderOf(setup), git);
       const { tests, code } = splitHead(changed);
       return brewerScript(
         { head, subject, tests: await textsOf(tests), code: await textsOf(code) },
@@ -496,7 +496,7 @@ const escapedRun = async ({ cases: chosenCases, text }: ModeOf<'escaped'>): Prom
       ...(text === undefined ? {} : lensFilesIn(text.texts)),
     }),
     target: (name, scratch, git) => targetAt(caseOf(name).start, scratch, git),
-    script: (name, _scratch, git) => scriptHead(caseOf(name), git),
+    script: async (name, _scratch, git) => scriptHead(await escapedHeadOf(root, caseOf(name), git)),
     scriptedStep: IMPLEMENT,
     next: (records, runCount) => nextRunOf(names, records, runCount, runFailure),
     recordOf: async (events, _setup, planned) =>

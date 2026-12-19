@@ -8,6 +8,8 @@ import { foundIn, type Key, ofRun } from '../../src/checks/escaped-defects.ts';
 import { errorCode } from '../../src/platform/errors.ts';
 import { z } from '../../src/schemas/zod.ts';
 import { type RunRecord, tokensOf } from './core.ts';
+import type { RunGit } from './harness.ts';
+import { headBetween } from './real.ts';
 
 export { foundIn };
 
@@ -18,6 +20,10 @@ export type EscapedCase = z.infer<typeof CaseFile>;
 
 /** The case of `case.json`'s text; throws when it is not one. */
 export const readCase = (text: string): EscapedCase => CaseFile.parse(JSON.parse(text));
+
+/** The case's head as brewed, read from the checkout at `root`: its change is the one from `start`. */
+export const escapedHeadOf = (root: string, { start, head }: EscapedCase, git: RunGit) =>
+  headBetween(root, { base: start, head }, git);
 
 /** The names in `folder`; none when it is not there, and any other failure is thrown. */
 const namesIn = (folder: string): string[] => {
