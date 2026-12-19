@@ -58,6 +58,11 @@ export const blocked = (findings: TastingFinding[]): Ending => ({
   findings,
 });
 
+// A stored approval holds no introduced blocker or major: the engine refuses that out doc.
+const heldAsMinor = (finding: TastingFinding): TastingFinding =>
+  finding.introduced ? { ...finding, severity: 'minor' } : finding;
+
+/** A Taster's approval with `findings`, each one the change introduced kept as a minor. */
 export const approved = (findings: TastingFinding[] = []): Ending => ({
   kind: 'succeeded',
   // Through JSON, as the event log keeps it: a finding's optional keys are left out.
@@ -66,6 +71,6 @@ export const approved = (findings: TastingFinding[] = []): Ending => ({
     summary: 'Tasted',
     assumptions: [],
     verdict: 'approve',
-    findings: JSON.parse(JSON.stringify(findings)),
+    findings: JSON.parse(JSON.stringify(findings.map(heldAsMinor))),
   },
 });
