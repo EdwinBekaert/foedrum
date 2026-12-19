@@ -273,6 +273,36 @@ describe('liveLinesTerminal: the scrollback is cleared only for rows of the line
     terminal.redraw(lines(49, '-'));
     assert.deepEqual(held(screen), lines(49, '-'));
   });
+
+  it('keeps the lasting lines in the scrollback when a narrower window only just brings lines at the bottom of the screen to row 0', () => {
+    const { screen, terminal, lasting } = afterHistory(10, 6);
+    screen.resize(100);
+    assert.deepEqual(screen.scrollback(), lasting, 'the lines fill the screen, the history above');
+    terminal.redraw(lines(99, '/'));
+    assert.deepEqual(held(screen), [...lasting, ...lines(99, '/')]);
+  });
+
+  it('counts each lasting line from the top row after lines that reached above it were cleared', () => {
+    const { screen, terminal, timers } = started();
+    screen.resize(100);
+    terminal.clear();
+    for (const line of ['one', 'two', 'three']) terminal.print(line);
+    terminal.redraw(lines(99, '/'));
+    timers.fire();
+    screen.resize(50);
+    assert.deepEqual(screen.scrollback(), ['one', 'two', 'three'], 'the history went above');
+    terminal.redraw(lines(49, '-'));
+    assert.deepEqual(held(screen), ['one', 'two', 'three', ...lines(49, '-')]);
+  });
+
+  it('clears the lines without the move off the left edge when a narrower window rewraps them far below row 0', () => {
+    const { screen, terminal, lasting } = afterHistory(10);
+    screen.resize(100);
+    const moves = movesOf(screen);
+    terminal.print('foedrum serve: #14 opened pull request #3');
+    assert.deepEqual(moves, ['0,-5']);
+    assert.deepEqual(held(screen), [...lasting, 'foedrum serve: #14 opened pull request #3']);
+  });
 });
 
 describe('liveLinesTerminal: the resize handlers on the stream (#1993)', () => {
