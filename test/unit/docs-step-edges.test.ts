@@ -161,6 +161,18 @@ describe('docsPartText', () => {
     assert.match(text, /No page describes what the change touched/);
     assert.match(text, /list of changed files is cut/);
   });
+
+  it('says how many matched paths a page leaves out past its 200, and nothing of more below', () => {
+    const matched = (count: number) => Array.from({ length: count }, (_, i) => `src/file-${i}.ts`);
+    const past = docsPartText(docs, matched(205), false);
+    assert.match(past, /\n {2}- src\/file-199\.ts\n {2}- and 5 more\n/);
+    assert.doesNotMatch(past, /file-200\.ts/);
+    for (const count of [3, 200]) {
+      const all = docsPartText(docs, matched(count), false);
+      assert.match(all, new RegExp(`\\n {2}- src/file-${count - 1}\\.ts\\n`));
+      assert.doesNotMatch(all, /and -?\d+ more/);
+    }
+  });
 });
 
 describe('the survey check, with and without a test map to read', () => {

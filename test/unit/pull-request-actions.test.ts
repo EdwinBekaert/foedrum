@@ -902,15 +902,19 @@ describe('pullRequestActions: the pull request', () => {
       }),
     ];
   };
-  /** The body batch 12-1 opens with after `planned`, its recipe skipping `skips`. */
-  const openedAfter = async (planned: Event[], skips: string[]): Promise<string> => {
+  /** The body batch 12-1 opens with after `planned`, its recipe skipping `skips`, then `more`. */
+  const openedAfter = async (
+    planned: Event[],
+    skips: string[],
+    more: Event[] = [],
+  ): Promise<string> => {
     const { actions, requests } = actionsWith();
     const [chosen, ...rest] = brewed;
     assert.ok(chosen);
     const skipped = skips.map((stepId) =>
       eventBuilders['step.skipped']({ batchId: '12-1', stepId, when: 'recipe.testFirst' }),
     );
-    keysOf(fold([...planned, chosen, ...skipped, ...rest, ...opening]), actions);
+    keysOf(fold([...planned, chosen, ...skipped, ...more, ...rest, ...opening]), actions);
     await actions.target.apply(open);
     return requests[0]?.request.body ?? '';
   };
@@ -920,6 +924,24 @@ describe('pullRequestActions: the pull request', () => {
     const line =
       'Test-first was off, as the approved plan says: it only rewords the help. Not run: `gauge`, `red`.';
     assert.ok(body.split('\n').includes(line), body);
+  });
+
+  it('lists no docs step, skipped for its own reason, among the steps test-first off skipped', async () => {
+    const when = 'no doc describes the change';
+    const docs = eventBuilders['step.skipped']({
+      batchId: '12-1',
+      stepId: 'docs',
+      when,
+      note: when,
+    });
+    const reason = 'it only rewords the help';
+    const body = await openedAfter(subOrderOff(reason), ['gauge'], [docs]);
+    const line = `Test-first was off, as the approved plan says: ${reason}. Not run: \`gauge\`.`;
+    assert.ok(body.split('\n').includes(line), body);
+
+    const onlyDocs = await openedAfter(subOrderOff(reason), [], [docs]);
+    assert.match(onlyDocs, /\nBrewed by Foedrum with the recipe ale\.\n/);
+    assert.doesNotMatch(onlyDocs, /Test-first was off/);
   });
 
   it('says nothing of test-first for a sub-order that skipped no step, as one that ran them before the plan could turn them off (ADR 0371)', async () => {

@@ -6,10 +6,12 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { MapRead } from '../../src/checks/test-map.ts';
+import { baseMergeKey } from '../../src/engine/base-merge.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import { createDocsSkip, type Docs, type DocsSkip, docsSkip } from '../../src/engine/docs-step.ts';
 import { type Driver, openDriver } from '../../src/engine/driver.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
@@ -147,10 +149,18 @@ interface Setup {
   changed?: Readonly<Record<string, readonly FileChange[]>>;
   /** What every git read answers instead. */
   diff?: GitResult;
+  /** Commits no attempt of the batch made, such as the base's own. */
+  also?: readonly Commit[];
+  /** What git answers to the commands the history does not. */
+  rest?: (args: readonly string[]) => GitResult;
 }
 
 /** The commits and branches the finished attempts of `events` left, each changing `changed`. */
-const historyFrom = (events: Event[], changed: NonNullable<Setup['changed']>) => {
+const historyFrom = (
+  events: Event[],
+  changed: NonNullable<Setup['changed']>,
+  also: readonly Commit[],
+) => {
   const startedAt = new Map<string, string>();
   const commits: Commit[] = [];
   const branches: Record<string, string> = {};
@@ -164,7 +174,7 @@ const historyFrom = (events: Event[], changed: NonNullable<Setup['changed']>) =>
     commits.push([event.tip, parent, changed[event.tip] ?? []]);
     branches[`foedrum/${batchId}/${name}`] = event.tip;
   }
-  return historyOf(start, atStart, commits, branches);
+  return historyOf(start, atStart, [...also, ...commits], branches);
 };
 
 /** How the latest scheduled attempt of the batch is skipped, and what git was asked. */
@@ -175,10 +185,13 @@ const skipOf = async ({
   keptIn = 'repo',
   changed = { [built]: [described] },
   diff,
+  also = [],
+  rest,
 }: Setup = {}): Promise<{ skip: DocsSkip | undefined; asked: string[] }> => {
   const asked: string[] = [];
   const failing: Git = async () => diff as GitResult;
-  const git = diff === undefined ? historyGit(historyFrom(events, changed), asked) : failing;
+  const git =
+    diff === undefined ? historyGit(historyFrom(events, changed, also), asked, rest) : failing;
   const skip = createDocsSkip({
     state: () => fold(events),
     docsStep: ({ stepId }) => stepId === 'docs',
@@ -346,6 +359,86 @@ describe('createDocsSkip: how a scheduled docs attempt is skipped', () => {
     assert.equal(still.skip?.when, 'no doc describes the change');
     const now = await skipOf({ events, changed: { [built]: [described], [fixed]: [undescribed] } });
     assert.equal(now.skip, undefined);
+  });
+
+  it('a docs run before a later recipe choice does not say where the next one compares from', async () => {
+    const rounds = (chosen: Event[]): Event[] => [
+      ...firstRound,
+      ...ran('docs', 1, built, documented),
+      ...chosen,
+      scheduled('implement', 2),
+      ...ran('implement', 2, documented, fixed),
+      scheduled('docs', 2),
+    ];
+    const changed = { [built]: [described], [documented]: [page], [fixed]: [undescribed] };
+    const choice = recipeChosenBy.human({ batchId, recipe: 'nip' });
+    const rechosen = await skipOf({ events: rounds([choice]), changed });
+    assert.equal(rechosen.skip, undefined);
+    // Within one run, the earlier docs run has documented the described path.
+    const sameRun = await skipOf({ events: rounds([]), changed });
+    assert.equal(sameRun.skip?.when, 'no doc describes the change');
+  });
+
+  it("a first docs run reads the change from the base merged into its line, not the base's own files", async () => {
+    const mainTip = '7'.repeat(40);
+    const merged = '8'.repeat(40);
+    const attempt = { batchId, stepId: 'implement', attempt: 2 };
+    const before: Event[] = [
+      ...firstRound.slice(0, -1),
+      scheduled('implement', 2, { route: { from: 'taste', why: 'findings' } }),
+    ];
+    const after: Event[] = [...ran('implement', 2, built, merged), scheduled('docs', 1)];
+    const merge = eventBuilders['effect.applied']({
+      key: effectKey.encode(baseMergeKey(attempt)),
+      result: { base: mainTip, merged },
+    });
+    const head = `refs/heads/foedrum/${batchId}/implement/2`;
+    // The merge commit is on the line to the head of the task tree, and to no other revision.
+    const rest = (args: readonly string[]): GitResult => {
+      const [commit, of] = args.slice(args.indexOf('--is-ancestor') + 1);
+      return { code: commit === merged && of === head ? 0 : 1, stdout: '', stderr: '' };
+    };
+    // The base removed a described file, and the merge commit brought that into the line.
+    const setup = {
+      also: [[mainTip, start, [['D', described]]]] satisfies Commit[],
+      changed: { [built]: [undescribed], [merged]: [['D', described]] } satisfies Setup['changed'],
+      rest,
+    };
+    const counted = await skipOf({ ...setup, events: [...before, merge, ...after] });
+    assert.equal(counted.skip?.when, 'no doc describes the change');
+    // With no merge recorded, the same removal is the batch's own change.
+    const own = await skipOf({ ...setup, events: [...before, ...after] });
+    assert.equal(own.skip, undefined);
+  });
+
+  it('a step skipped again without a note, or scheduled to run, keeps no note of its old skip', () => {
+    const note = 'no docs part, add one to the map';
+    const noted: Event[] = [
+      ...firstRound,
+      eventBuilders['step.skipped']({ batchId, stepId: 'docs', when: 'no docs part', note }),
+    ];
+    const batchOf = (events: Event[]) =>
+      fold(events).batches.get(batchId) ?? assert.fail('no batch');
+    assert.equal(batchOf(noted).skipNotes?.get('docs'), note);
+
+    const rescheduled = batchOf([
+      ...noted,
+      eventBuilders['step.started']({ at, batchId, stepId: 'docs', attempt: 1 }),
+      eventBuilders['step.finished']({ at, batchId, stepId: 'docs', attempt: 1, outcome: done }),
+      scheduled('docs', 2),
+    ]);
+    assert.equal(rescheduled.skipped, undefined);
+    assert.equal(rescheduled.skipNotes, undefined);
+
+    const again = batchOf([
+      ...noted,
+      eventBuilders['step.skipped']({ batchId, stepId: 'docs', when: 'recipe.testFirst' }),
+    ]);
+    assert.equal(again.skipNotes, undefined);
+    const status = renderStatus(again, ['implement', 'docs']);
+    const line = status.split('\n').find((each) => each.includes('`docs`')) ?? '';
+    assert.match(line, /skipped/);
+    assert.doesNotMatch(line, /add one to the map/);
   });
 
   it('an attempt a route scheduled to the docs step is not skipped', async () => {
