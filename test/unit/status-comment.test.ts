@@ -2584,6 +2584,23 @@ describe('statusEffects', () => {
     assert.doesNotMatch(only().body, /Paused/);
   });
 
+  it('edits the comment of a batch on tap to say Paused when its order is paused, since the pause holds its fix round (#2042)', async () => {
+    order();
+    const driver = await open();
+    await driver.tick();
+    brew();
+    // Paused while it brews, as a pause is refused for an order whose batches are all on tap.
+    issue({ kind: 'pause', order: { issue: 7 }, by: 'ada', via: 'terminal', why: 'lunch' });
+    later(minute);
+    await driver.tick();
+    assert.match(only().body, /Paused\*\* by a person \(terminal\): lunch\./);
+    finish();
+    later(minute);
+    await driver.tick();
+    assert.match(only().body, /Waiting for you\*\*: merge a pull request/);
+    assert.match(only().body, /Paused\*\* by a person \(terminal\): lunch\./);
+  });
+
   it('edits the comment of a batch that hit a usage limit to say it waits for the engineer, with what to do (ADR 1597)', async () => {
     order();
     const driver = await open();

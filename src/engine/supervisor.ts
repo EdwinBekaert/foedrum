@@ -12,9 +12,8 @@ import { lostBecause, lostReason } from './lost-reason.ts';
 import {
   causeOf,
   fixHeld,
-  judgedNotOurs,
   mergedWhileStuck,
-  neverRanDue,
+  onlyReruns,
   pullRequestProblem,
   pullRequestRoute,
 } from './pull-request-fix.ts';
@@ -288,10 +287,7 @@ function fixCommand(state: State, batch: Batch, recipes: Recipes): BatchCommand 
   const { pullRequest, head } = problem;
   // A failure its round's brewer judged not this change's runs again once instead, and so do
   // checks that never ran the tests, with no round counted.
-  if (
-    problem.kind === 'checks' &&
-    (neverRanDue(batch, problem) !== undefined || judgedNotOurs(batch, problem))
-  ) {
+  if (onlyReruns(batch, problem)) {
     return { kind: 'rerun_checks', batchId: batch.id, pullRequest, head };
   }
   return {

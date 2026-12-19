@@ -18,10 +18,12 @@ import {
   type BaseCheck,
   type Batch,
   baseChecksOn,
-  orderKey,
-  orderOfBatch,
+  type Pause,
+  pauseOf,
+  pauseOn,
   roundRouteOf,
   type State,
+  unendedPullRequests,
 } from './fold.ts';
 import { checkPassed, neverRan } from './pr-checks.ts';
 import { askedOf } from './pr-reviews.ts';
@@ -278,14 +280,33 @@ export const mergedWhileStuck = (batch: Batch): string[] => {
 };
 
 /**
- * Whether a person's pause holds the order of `batch` or the whole Brewery. `pauseOf` passes over a
- * batch on tap, which runs nothing; this is the pause of the fix it would start. A wind-down holds
- * it too: the fix round waits for the next serve.
+ * Whether a person's pause holds the fix round `batch` would start: `pauseOn`, since `pauseOf`
+ * passes over a batch on tap. A wind-down holds it too: the fix round waits for the next serve.
  */
 export const fixHeld = (state: State, batch: Batch): boolean =>
-  state.pauses.all !== undefined ||
-  state.windDown !== undefined ||
-  state.pauses.orders.has(orderKey(orderOfBatch(state, batch)));
+  state.windDown !== undefined || pauseOn(state, batch) !== undefined;
+
+/**
+ * The pause a person is shown on `batch`: `pauseOf`'s, or on tap the one that holds its fix rounds
+ * (`fixHeld`) while a pull request of it has not ended.
+ */
+export const shownPause = (state: State, batch: Batch): Pause | undefined =>
+  unendedPullRequests(batch).length > 0 ? pauseOn(state, batch) : pauseOf(state, batch);
+
+/**
+ * Whether `problem` only runs the failed checks again, with no fix round: they never ran the tests,
+ * or a round judged the failure not this change's.
+ */
+export const onlyReruns = (batch: Batch, problem: PullRequestProblem): boolean =>
+  problem.kind === 'checks' &&
+  (neverRanDue(batch, problem) !== undefined || judgedNotOurs(batch, problem));
+
+/** Whether a fix round of `batch` waits on a pause: without it, its pull request would start one. */
+export const fixRoundPaused = (state: State, batch: Batch): boolean => {
+  if (pauseOn(state, batch) === undefined) return false;
+  const problem = pullRequestProblem(state, batch);
+  return problem !== undefined && !onlyReruns(batch, problem);
+};
 
 /** The step of `recipe` that opens the pull request, when it has a route back. */
 export const pullRequestRoute = (recipe: Recipe): string | undefined => {
