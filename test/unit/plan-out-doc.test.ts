@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { readOutDoc } from '../../src/schemas/out-doc.ts';
-import { PlanOutDoc, planOf, planOutDocOf } from '../../src/schemas/plan.ts';
+import { MAX_PLAN_LINE, PlanOutDoc, planOf, planOutDocOf } from '../../src/schemas/plan.ts';
 
 const outDoc = (frontmatter: unknown): string =>
   `---\n${JSON.stringify(frontmatter, null, 2)}\n---\n# Plan\n`;
@@ -302,6 +302,13 @@ describe("a sub-order's doneWhen that does not fit its line (#2031)", () => {
   it('says that a doneWhen that does not fit is no reason to drop a check', () => {
     const said = saidOf(sentBack({ doneWhen: 'd'.repeat(301) }), 'subOrders[0].doneWhen');
     assert.match(said, /\bnot that one is dropped\b/i);
+  });
+
+  it('refuses a doneWhen of 301 characters with exactly the message that advises the split', () => {
+    assert.equal(
+      saidOf(sentBack({ doneWhen: 'd'.repeat(301) }), 'subOrders[0].doneWhen'),
+      `✖ Too long: a doneWhen is at most ${MAX_PLAN_LINE} characters. Checks that do not fit mean the sub-order should be split, not that one is dropped`,
+    );
   });
 
   it('takes a doneWhen of 300 characters: regression test', () => {
