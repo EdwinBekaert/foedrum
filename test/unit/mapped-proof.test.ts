@@ -208,6 +208,8 @@ const prove = async ({
   history = {} as Parents,
   /** The attempt's abort signal. */
   signal = new AbortController().signal,
+  /** Commits only the batch's clone holds: git asked in any other folder does not know them. */
+  cloneOnly = [] as string[],
 } = {}) => {
   const order: string[] = [];
   let over = false;
@@ -217,8 +219,10 @@ const prove = async ({
     git: reading,
     calls,
     options,
-  } = fakeGit((_cwd, args) => {
+  } = fakeGit((cwd, args) => {
     order.push(`git ${args.join(' ')}`);
+    const unknown = cwd === clone ? undefined : cloneOnly.find((commit) => args.includes(commit));
+    if (unknown !== undefined) return gitFailure(`fatal: Not a valid object name ${unknown}\n`);
     if (args.includes('--diff-filter=D')) return listing(deleted);
     if (args[0] === 'ls-tree') {
       const held = trees[args.find((arg) => arg in trees) ?? ''];
@@ -2469,6 +2473,11 @@ describe('createMappedProof: a sent-back Gauger round on a test file a step of t
       end.ending,
       blockedOn('environment', `the files at ${tipOf(2)} cannot be read: fatal: bad tree`),
     );
+  });
+
+  it("reads what the round started with in the batch's clone, which alone holds the commit the round started at", async () => {
+    const { end } = await prove({ ...handedOver(), cloneOnly: [tipOf(2)] });
+    assert.deepEqual(end.ending, shownBy);
   });
 
   it("reads what the round started with under the attempt's abort signal", async () => {
