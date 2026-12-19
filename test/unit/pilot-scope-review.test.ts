@@ -271,22 +271,36 @@ describe('what a person reads of a pilot scope that waits for its review (#1981)
     );
   });
 
+  // A held proof is the one other stop that names an attempt, as a review does.
+  const held = eventBuilders['batch.stuck']({
+    batchId: 'b1',
+    reason: {
+      kind: 'proof_changed',
+      stepId: 'formulate',
+      attempt: 1,
+      repo: 'acme/web',
+      issue: 908,
+      changes: [{ what: 'body', by: 'stranger', at: atNow }],
+      more: 0,
+      upTo: atNow,
+    },
+    options: ['answer', 'cancel'],
+  });
+
+  it("asks and offers a held proof's own words, not the scope review's, though it names the scope attempt", () => {
+    const { comment, stuck } = surfaces([...waiting(), held]);
+    const asked =
+      'whether the issue as it is now is still the one to prove, or the proof is left out';
+    assert.ok(comment.includes(`\n**You decide**: ${asked}\n`), comment);
+    assert.ok(stuck.includes(`\n  you decide: ${asked}\n`), stuck);
+    for (const text of [comment, stuck]) {
+      assert.match(text, /run the proof on the issue as it is now/);
+      assert.match(text, /leave this proof out/);
+      assert.doesNotMatch(text, /scoped again|scope it again|sign off the scope/);
+    }
+  });
+
   it('lists no points at a stop that is not a review, though it names the scope attempt', () => {
-    // A held proof is the one other stop that names an attempt, as a review does.
-    const held = eventBuilders['batch.stuck']({
-      batchId: 'b1',
-      reason: {
-        kind: 'proof_changed',
-        stepId: 'formulate',
-        attempt: 1,
-        repo: 'acme/web',
-        issue: 908,
-        changes: [{ what: 'body', by: 'stranger', at: atNow }],
-        more: 0,
-        upTo: atNow,
-      },
-      options: ['answer', 'cancel'],
-    });
     const texts = surfaces([...waiting(), held]);
     for (const name of surfaceNames) {
       const text = texts[name];
