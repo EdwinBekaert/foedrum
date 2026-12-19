@@ -2664,8 +2664,9 @@ function chooseRecipe(
 }
 
 /**
- * Goes back to an earlier step, only from Stuck: the attempts in flight were abandoned
- * there and the batch's deadlines replaced by its reminder.
+ * Goes to a step, back to an earlier one or on to the next the batch never reached once the work
+ * before it is finished, only from Stuck: the attempts in flight were abandoned there and the
+ * batch's deadlines replaced by its reminder.
  */
 function rewind(draft: Draft, command: Extract<Command, { kind: 'rewind' }>): void {
   const { batchId, by, via, toStepId, shas, note } = command;
@@ -2744,14 +2745,26 @@ function pathBefore(recipe: Recipe, batch: Batch, goal: string): string[] | unde
 
 /**
  * Whether the batch holds finished work of `stepId`: it was skipped, or an attempt of it succeeded,
- * though a later one failed. A parallel group is finished once each child is.
+ * though a later one failed. A gate's attempt succeeds before a person looks at the plan, so a gate
+ * is finished only once its latest attempt is the one a person approved. A parallel group is
+ * finished once each child is.
  */
 function finishedWork(batch: Batch, recipe: Recipe, stepId: string): boolean {
-  const done = (id: string) =>
-    batch.skipped?.has(id) === true ||
-    [...(batch.steps.get(id)?.attempts.values() ?? [])].some(
+  const done = (id: string) => {
+    if (batch.skipped?.has(id) === true) return true;
+    const step = batch.steps.get(id);
+    if (recipe.action(id) === 'gate') {
+      const latest = step === undefined ? undefined : latestAttempt(step);
+      return (
+        latest !== undefined &&
+        batch.approval?.stepId === id &&
+        batch.approval.attempt === latest.attempt
+      );
+    }
+    return [...(step?.attempts.values() ?? [])].some(
       (attempt) => attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded',
     );
+  };
   return done(stepId) || (recipe.children(stepId)?.every(done) ?? false);
 }
 

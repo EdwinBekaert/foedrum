@@ -115,3 +115,46 @@ describe('decide rewind to a step the batch never reached, along a recipe with a
     });
   });
 });
+
+describe('decide rewind to a step the batch never reached, past a human gate (#1935)', () => {
+  // A gate's attempt succeeds at once, before a person has looked at the plan.
+  const gated: Context = {
+    ...context,
+    recipes: fakeRecipes({
+      pint: fakeRecipe({ steps: ['plan', 'approval', 'implement'], actions: { approval: 'gate' } }),
+    }),
+  };
+  const answerPast = (events: Event[]) =>
+    decide(fold([ordered, chosen, ...events, stuckOnImplement]), rewindTo('implement'), gated);
+  const approvedAt = (attempt: number) =>
+    eventBuilders['batch.approved']({ batchId: 'b1', stepId: 'approval', attempt });
+  const planned = [...ranTo('plan', 'succeeded'), ...ranTo('approval', 'succeeded')];
+
+  it('refuses a step past a gate no person approved, naming the gate', () => {
+    const decision = answerPast(planned);
+    assert.equal(decision.kind, 'refused', JSON.stringify(decision));
+    assert.equal(
+      decision.kind === 'refused' ? decision.reason : '',
+      'step implement was never reached and step approval, before it, is unfinished: rewind to approval or an earlier step',
+    );
+  });
+
+  it('goes past a gate whose latest attempt a person approved', () => {
+    assert.deepStrictEqual(answerPast([...planned, approvedAt(1)]), {
+      kind: 'accepted',
+      events: [rewound('implement'), scheduled('implement')],
+    });
+  });
+
+  it('refuses a step past a gate whose approved attempt a later attempt of it replaced', () => {
+    const again = eventBuilders['step.scheduled']({
+      batchId: 'b1',
+      stepId: 'approval',
+      attempt: 2,
+      deadlineAt: inAnHour,
+    });
+    const decision = answerPast([...planned, approvedAt(1), again]);
+    assert.equal(decision.kind, 'refused', JSON.stringify(decision));
+    assert.match(decision.kind === 'refused' ? decision.reason : '', /step approval, before it/);
+  });
+});

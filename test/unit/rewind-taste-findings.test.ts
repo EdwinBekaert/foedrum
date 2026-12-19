@@ -427,3 +427,169 @@ describe('a rewound attempt that gets no findings stays as it is (#1935)', () =>
     assert.ok(inputText(prompt, 'rewind').includes(NOTE));
   });
 });
+
+describe('a rewound Cellarman answers the taste findings, and a later rewind shows how (#1935)', () => {
+  const answered: Disposition[] = [
+    { file: 'src/audit.ts', line: 7, disposition: 'fixed' },
+    { disposition: 'dismissed', why: 'The order\nasks for no log line' },
+  ];
+  // The rewound Cellarman fixed the audit finding and dismissed the log one, and a second rewind
+  // went to it again.
+  const rewoundTwice = [
+    ...STUCK_AFTER_TASTE,
+    rewoundTo('implement', I2, NOTE),
+    ...running('implement', 3, I2),
+    eventBuilders['step.finished'](doneAt('implement', 3, I3, { dispositions: answered })),
+    rewoundTo('implement', I3),
+    ...running('implement', 4, I3),
+  ];
+
+  it("credits the dispositions of the Cellarman's rewound round to the round it answered", async () => {
+    const text = inputText(await planRound(rewoundTwice, 'implement', 4), 'route');
+    assert.match(aboutFinding(text, 'The audit trail drops the actor'), /\bfixed\b/);
+    assert.match(
+      aboutFinding(text, 'The order asks for a log line'),
+      /\bdismissed\b.*asks for no log/s,
+    );
+    assert.doesNotMatch(aboutFinding(text, 'The audit trail drops the actor'), /\bopen\b/);
+  });
+
+  it('leaves a finding open that the rewound Cellarman gave no disposition', async () => {
+    const events = [
+      ...STUCK_AFTER_TASTE,
+      rewoundTo('implement', I2),
+      ...running('implement', 3, I2),
+      eventBuilders['step.finished'](doneAt('implement', 3, I3, { dispositions: [answered[0]] })),
+      rewoundTo('implement', I3),
+      ...running('implement', 4, I3),
+    ];
+    const text = inputText(await planRound(events, 'implement', 4), 'route');
+    assert.match(aboutFinding(text, 'The audit trail drops the actor'), /\bfixed\b/);
+    assert.match(aboutFinding(text, 'The order asks for a log line'), /\bopen\b/);
+  });
+});
+
+describe('a Cellarman gets the findings of a taste round only in the round a rewind scheduled (#1935)', () => {
+  it('gives the Cellarman round after a rewind to the Gauger no findings input', async () => {
+    // The rewind went to the Gauger: the Cellarman that runs after it is no rewound round.
+    const events = [
+      ...STUCK_AFTER_TASTE,
+      rewoundTo('gauge', I2),
+      ...running('gauge', 3, I2),
+      eventBuilders['step.finished'](doneAt('gauge', 3, G1, { tests: ['waits'] })),
+      ...running('implement', 3, G1),
+    ];
+    assert.ok(!hasInput(await planRoundIn(files, events, 'implement', 3), 'route'));
+  });
+});
+
+/** The recipe of `STUCK_AFTER_TASTE`, with a Taster of the plan before the code. */
+const withPlanTaster = {
+  ...noFiles,
+  recipes: [
+    {
+      path: 'recipes/stout.jsonc',
+      text: recipeText(
+        'stout',
+        [
+          brewerStep('plan', 'brewmaster'),
+          brewerStep('taste-plan', 'taster', {
+            lens: 'plan/coverage',
+            onFindings: { goto: 'plan', maxRounds: 1 },
+          }),
+          brewerStep('implement', 'cellarman'),
+          brewerStep('taste', 'taster', {
+            lens: 'diff/correctness',
+            onFindings: { goto: 'implement', maxRounds: 1 },
+          }),
+          { action: 'openPullRequest' },
+        ],
+        { testFirst: false },
+      ),
+    },
+  ],
+};
+
+/** The prompt of attempt `attempt` of `stepId` after `events`, in the recipe of `recipeFiles`. */
+const planRoundIn = async (
+  recipeFiles: typeof files,
+  events: readonly Event[],
+  stepId: string,
+  attempt: number,
+) => {
+  const loaded = loadRecipes(recipeFiles);
+  assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
+  const plans = createAttemptPlans({
+    state: () => fold(events),
+    brewers: loaded.brewers,
+    models: claudeModels({ standard: 'claude-sonnet-5-5' }),
+    repoTools: () => [],
+    clone: (repo) => join('/clones', repo),
+    sandbox: false,
+    workRoot: join('/root'),
+    env: { base: { PATH: '/usr/bin' }, forced: {} },
+    platform: 'linux',
+    orderText: async () => 'Wait for a bottle to be merged.',
+    orderComments: async () => [],
+    git: commitGraphGit(graph),
+    files: {
+      // Every Gauger's attempt wrote the same out doc.
+      read: (file): OutDocRead => {
+        const text = GAUGE_DOCS[join(pathOf('gauge', 1), 'gauge.md')];
+        return file.endsWith('gauge.md') && text !== undefined
+          ? { kind: 'text', text }
+          : { kind: 'missing' };
+      },
+      makeFolder: () => {},
+    },
+    random: () => Buffer.from('0123456789abcdef'.repeat(2), 'hex'),
+  });
+  const ref = at(stepId, attempt);
+  return (await plans.plan({ ref, limits: plans.limits(ref) })).prompt;
+};
+
+describe('a rewound Cellarman is given the findings of the change, never those of a plan (#1935)', () => {
+  const planFinding: TastingFinding = {
+    severity: 'minor',
+    why: 'The plan names no owner',
+    introduced: true,
+    confidence: 0.9,
+  };
+
+  it('gives the findings of the diff Taster, though a plan Taster before it also found something', async () => {
+    const events = [
+      ...ORDERED,
+      eventBuilders['step.scheduled'](toRun('taste-plan', 1)),
+      eventBuilders['step.started'](inTree('taste-plan', 1, BASE)),
+      eventBuilders['step.finished'](
+        doneAt('taste-plan', 1, undefined, { verdict: 'approve', findings: [planFinding] }),
+      ),
+      ...running('implement', 1, BASE),
+      eventBuilders['step.finished'](doneAt('implement', 1, I1)),
+      eventBuilders['step.scheduled'](toRun('taste', 1)),
+      eventBuilders['step.started'](inTree('taste', 1, I1)),
+      eventBuilders['step.finished'](changesAsked('taste', 1, [audit])),
+      rewoundTo('implement', I1),
+      ...running('implement', 2, I1),
+    ];
+    const text = inputText(await planRoundIn(withPlanTaster, events, 'implement', 2), 'route');
+    assert.ok(text.includes('The audit trail drops the actor'), text);
+    assert.ok(!text.includes('The plan names no owner'), text);
+  });
+
+  it('gives no findings input when only a plan Taster found something', async () => {
+    const events = [
+      ...ORDERED,
+      eventBuilders['step.scheduled'](toRun('taste-plan', 1)),
+      eventBuilders['step.started'](inTree('taste-plan', 1, BASE)),
+      eventBuilders['step.finished'](
+        doneAt('taste-plan', 1, undefined, { verdict: 'approve', findings: [planFinding] }),
+      ),
+      ...running('implement', 1, BASE),
+      eventBuilders['step.finished'](doneAt('implement', 1, I1)),
+      rewoundTo('implement', I1),
+      ...running('implement', 2, I1),
+    ];
+    assert.ok(!hasInput(await planRoundIn(withPlanTaster, events, 'implement', 2), 'route'));
+  });
+});

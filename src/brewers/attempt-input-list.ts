@@ -414,6 +414,10 @@ export function createInputsFor(
     // does not make.
     if (rebuilding !== undefined) return { inputs };
     const isTaster = (of: string) => stepBrewer(of)?.brewer.output.schema === TASTING;
+    const reviewsPlan = (of: string) => {
+      const reviewer = stepBrewer(of);
+      return (reviewer?.together ?? [reviewer?.lens])[0]?.startsWith('plan/') === true;
+    };
     const rewrite =
       own !== undefined && routedStep !== undefined && found.brewer.output.schema === PULL_REQUEST
         ? await writesAgainInputs(batch, routedStep, ref, own, (id) => {
@@ -469,7 +473,11 @@ export function createInputsFor(
       found.brewer.output.schema === PULL_REQUEST &&
       inRewindRound(batch, ref.stepId, ref.attempt)
     ) {
-      const tasted = roundsBeforeRewind(batch, [...batch.steps.keys()].filter(isTaster));
+      // The findings of the change: a plan Taster's are the plan's, which the code no longer answers.
+      const tasted = roundsBeforeRewind(
+        batch,
+        [...batch.steps.keys()].filter((of) => isTaster(of) && !reviewsPlan(of)),
+      );
       if (tasted !== undefined) {
         inputs.push(rewoundFindingsInput(ref.stepId, tasted.from, tasted.rounds));
       }
