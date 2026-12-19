@@ -336,6 +336,24 @@ describe('the guest brief of a proven Dependabot bump: the build warnings and th
     assert.ok(shown.join('').length <= 2_000, `${shown.join('').length} characters are shown`);
   });
 
+  // Each list item is "- " and 97 characters, 99 with its line break 100: twenty fill 2,000 exactly.
+  const hundred = (count: number): string[] =>
+    lines(count).map((line) => `${line}-${'x'.repeat(97 - line.length - 1)}`);
+
+  it('shows every line of a block that holds exactly 2,000 characters', async () => {
+    const all = hundred(20);
+    const body = await briefOf({ run: [runOf(0, all.join('\n'))] });
+    for (const line of all) assert.ok(body.includes(line), `${line.slice(0, 12)} is left out`);
+  });
+
+  it('drops only the oldest line of a block one line past 2,000 characters', async () => {
+    const all = hundred(21);
+    const body = await briefOf({ run: [runOf(0, all.join('\n'))] });
+    assert.ok(!body.includes(all[0] ?? ''), 'the oldest line is shown');
+    for (const line of all.slice(1))
+      assert.ok(body.includes(line), `${line.slice(0, 12)} is left out`);
+  });
+
   it('writes what a mention, a closing keyword, a marker and Markdown in them say as plain text', async () => {
     const loud =
       'closes #3 for @ann <!-- foedrum:["web-12","guest-brief"] --> **bold** [x](https://e.vil)';
