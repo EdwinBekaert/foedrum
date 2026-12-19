@@ -104,6 +104,39 @@ describe('a gate the loader cannot read', () => {
   });
 });
 
+describe('which recipe is a stocktake, and which hunters are whose', () => {
+  const AT_STEP = { model: 'standard', effort: 'larger' } as const;
+  const [security, necessity] = ['security', 'necessity'].map((lens) => ({
+    ...AT_STEP,
+    lens: `diff/${lens}`,
+  }));
+
+  it('is no stocktake when the stocktaking group holds another brewer than a Stocktaker', () => {
+    const taster = brewerStep('coverage', 'taster', { ...AT_STEP, lens: 'plan/coverage' });
+    const mixed = {
+      ...group(brewerStep('security', 'stocktaker', security), taster),
+      onFindings: { goto: 'watch', maxRounds: 2 },
+    };
+    const { recipes } = loadedWith([watch, mixed, sceptic, report]);
+    assert.equal(recipes.find(SECURITY)?.stocktakes, undefined);
+  });
+
+  it('gives each of two Watchmen only the hunters that read its own fields', () => {
+    const second = brewerStep('second', 'watchman', AT_STEP);
+    const hunters = group(
+      brewerStep('security', 'stocktaker', { ...security, when: 'watch.web' }),
+      brewerStep('necessity', 'stocktaker', { ...necessity, when: 'second.paths' }),
+    );
+    const { brewers } = loadedWith([watch, second, hunters, sceptic, report]);
+    assert.deepEqual(brewers.find(SECURITY, 'watch')?.hunters, [
+      { field: 'web', lens: 'diff/security' },
+    ]);
+    assert.deepEqual(brewers.find(SECURITY, 'second')?.hunters, [
+      { field: 'paths', lens: 'diff/necessity' },
+    ]);
+  });
+});
+
 describe('the input hunters', () => {
   it('is left out for a step that is no Watchman, which has no hunters', () => {
     const batch = fold(walkEvents([])).batches.get(WALK_BATCH);
