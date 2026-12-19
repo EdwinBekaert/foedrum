@@ -186,6 +186,16 @@ describe('wireDriver with a batch whose change holds text a model reads and code
     assert.equal(f.store.eventsAfter(0).filter((e) => e.event.type === 'batch.failing').length, 1);
   });
 
+  it('marks a batch whose wait cannot be read for an hour and leaves it brewing, never Stuck: regression test', async () => {
+    const run = await wired();
+    await evaluateAndWait(run);
+    blockersUnread = true;
+    for (const count of [1, 30, 62, 63]) await run.tickAt(count);
+    // The hour passed: the mark is written, and a failed effect is no failed reading.
+    assert.equal(f.store.eventsAfter(0).filter((e) => e.event.type === 'batch.failing').length, 1);
+    assert.equal(run.lane()?.kind, 'brewing', JSON.stringify(run.lane()));
+  });
+
   it('opens the pull request of an order that waited for its evaluation issue once that issue is closed: regression test', async () => {
     const run = await wired();
     const issue = await evaluateAndWait(run);
