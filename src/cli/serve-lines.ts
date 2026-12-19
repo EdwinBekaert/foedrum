@@ -38,21 +38,19 @@ export const lineText = (line: ServeLine): string =>
  * padded to the widest of `state`'s batches and followed by two spaces, so the text after them
  * starts in one place on the lines of one tick.
  */
-const leadingCells = (state: State): ((batch: Batch) => string) => {
+const leadingCells = (state: State, batch: Batch): string => {
   const batches = [...state.batches.values()];
-  const named = (batch: Batch): string => orderName(state, batch);
-  const recipeOf = (batch: Batch): string => batch.recipe?.name ?? '-';
-  const wide = (said: (batch: Batch) => string): number =>
-    Math.max(...batches.map((batch) => said(batch).length));
-  const nameWidth = wide(named);
-  const recipeWidth = wide(recipeOf);
-  return (batch) => `${named(batch).padEnd(nameWidth)}  ${recipeOf(batch).padEnd(recipeWidth)}  `;
+  const named = (each: Batch): string => orderName(state, each);
+  const recipeOf = (each: Batch): string => each.recipe?.name ?? '-';
+  const wide = (said: (each: Batch) => string): number =>
+    Math.max(...batches.map((each) => said(each).length));
+  return `${named(batch).padEnd(wide(named))}  ${recipeOf(batch).padEnd(wide(recipeOf))}  `;
 };
 
 /** The line that says `text` of `batch`, led as the batches of `state` are. */
 export const batchLine = (state: State, batch: Batch, text: string): BatchLine => ({
   batch,
-  lead: leadingCells(state)(batch),
+  lead: leadingCells(state, batch),
   text,
 });
 
@@ -478,7 +476,7 @@ export const cleanedLine = (
       ? ''
       : ', keeping its last branch in case a check on the pull request fails';
   const more = rest.length === 0 ? '' : `; ${rest.join('; ')}`;
-  return `${leadingCells(state)(batch)}${opened}${cleaned}${keeping}${more}`;
+  return `${leadingCells(state, batch)}${opened}${cleaned}${keeping}${more}`;
 };
 
 /**

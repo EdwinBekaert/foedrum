@@ -396,18 +396,19 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   let saidAt = startedAt;
   // The batch and recipe of the line printed just before, and the width of its group's lead.
   let group: { of: string; width: number } | undefined;
+  const prefixed = (text: string): string => `foedrum serve: ${text}`;
   const say = (line: ServeLine, logged = lineText(line)): void => {
     saidAt = clock().getTime();
-    let shown = `foedrum serve: ${lineText(line)}`;
+    let shown = prefixed(lineText(line));
     if (typeof line === 'string') {
       group = undefined;
     } else {
       const of = JSON.stringify([line.batch.id, line.batch.recipe?.name]);
       // The first line's width, so the group stays aligned when the columns widen under it.
       if (group?.of === of) shown = `${' '.repeat(group.width)}${line.text}`;
-      else group = { of, width: `foedrum serve: ${line.lead}`.length };
+      else group = { of, width: prefixed(line.lead).length };
     }
-    drawing.over(() => out(printable(shown), printable(`foedrum serve: ${logged}`)));
+    drawing.over(() => out(printable(shown), printable(prefixed(logged))));
   };
   // The driver's state, once it is wired: a cleanup notice names its batch's pull request from it.
   let stateOf: () => State;
