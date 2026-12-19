@@ -404,6 +404,75 @@ describe('openAttemptWorktrees with a fake git', () => {
       assert.ok(calls.some(([, ...args]) => args[0] === 'worktree' && args[2] === review));
     });
 
+    describe('a packed-refs.lock left in the repository clone (#2034)', () => {
+      const leftover = ['foedrum/12-1/fine/1', 'foedrum/12-1/fine/2', 'foedrum/12-1/review/1'];
+      // In seconds, as utimesSync takes them.
+      const at = 1_800_000_000;
+      const lockIn = () => join(clone, '.git', 'packed-refs.lock');
+      // An ended batch's branches and no worktree; as git does, every ref's delete fails while the
+      // clone's packed-refs.lock is there, and succeeds otherwise.
+      const branchesOnly = (refuse: (ref: string) => boolean = () => false) =>
+        fakeGit((_cwd, args) => {
+          if (args[0] === 'rev-parse') return ok(`${join(clone, '.git')}\n`);
+          if (args[0] === 'worktree' && args[1] === 'list') {
+            return ok(porcelain([{ path: clone, branch: 'main' }]));
+          }
+          if (args[0] === 'for-each-ref') {
+            return ok(leftover.map((name) => `${name}\0${TIP}\n`).join(''));
+          }
+          if (args[0] === 'update-ref' && args[1] === '-d') {
+            if (existsSync(lockIn())) {
+              return failed(`error: Unable to create '${lockIn()}': File exists.\n`);
+            }
+            if (refuse(args[2] ?? '')) return failed('fatal: cannot lock ref\n');
+          }
+          return undefined;
+        });
+      // A 0-byte lock as a stopped git leaves it, written at `writtenAt` seconds.
+      const plantLock = (writtenAt: number) => {
+        writeFileSync(lockIn(), '');
+        utimesSync(lockIn(), writtenAt, writtenAt);
+      };
+
+      it('removes a lock a stopped git left a day ago, then deletes every leftover branch', async () => {
+        plantLock(at);
+        const { git } = branchesOnly();
+
+        const report = await open(git, () => (at + 24 * 3600) * 1000).clean(ended);
+
+        assert.deepEqual(report.failed, []);
+        for (const name of leftover) assert.ok(report.done.includes(`deleted branch ${name}`));
+        assert.equal(existsSync(lockIn()), false);
+      });
+
+      it('keeps a lock a running git has just taken, and each failure says to delete that file', async () => {
+        plantLock(at);
+        const { git } = branchesOnly();
+
+        const report = await open(git, () => at * 1000).clean(ended);
+
+        assert.ok(existsSync(lockIn()));
+        assert.equal(report.failed.length, leftover.length, report.failed.join('\n'));
+        for (const line of report.failed) {
+          assert.ok(line.includes(`delete ${lockIn()}`), line);
+        }
+      });
+
+      it('goes on to the next branch after one branch delete fails (regression test)', async () => {
+        const { git } = branchesOnly((ref) => ref === `refs/heads/${leftover[0]}`);
+
+        const report = await open(git).clean(ended);
+
+        assert.deepEqual(report.failed, [
+          `could not clean branch ${leftover[0]}: git update-ref failed: fatal: cannot lock ref`,
+        ]);
+        assert.deepEqual(report.done, [
+          `deleted branch ${leftover[1]}`,
+          `deleted branch ${leftover[2]}`,
+        ]);
+      });
+    });
+
     describe("the attempt's own out doc (ADR 0081, ADR 0260)", () => {
       const withOutDoc = { ...ended, outDocs: new Map([['12-1/implement/1', 'brew.md']]) };
       // git status lists `status`; git worktree remove refuses while anything is untracked.
