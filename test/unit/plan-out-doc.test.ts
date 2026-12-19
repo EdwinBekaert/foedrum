@@ -290,8 +290,8 @@ describe("a sub-order's doneWhen that does not fit its line (#2031)", () => {
   it('refuses a doneWhen of 301 characters, giving the limit and saying to split the sub-order', () => {
     const said = saidOf(sentBack({ doneWhen: 'd'.repeat(301) }), 'subOrders[0].doneWhen');
     assert.match(said, /\b300\b/);
-    assert.match(said, /\bsplit\b/i);
-    assert.match(said, /\bsub-order\b/i);
+    // The whole phrase: advice not to split names the split and the sub-order too.
+    assert.match(said, /\bsub-order should be split\b/i);
   });
 
   it('takes a doneWhen of 300 characters: regression test', () => {
@@ -317,6 +317,11 @@ describe("a sub-order's doneWhen that does not fit its line (#2031)", () => {
 
   it('refuses a short doneWhen of two lines for its lines alone: regression test', () => {
     const said = saidOf(sentBack({ doneWhen: 'a\nb' }), 'subOrders[0].doneWhen');
+    assert.equal(said, '✖ Must be one line');
+  });
+
+  it('refuses a doneWhen broken by a carriage return alone: regression test', () => {
+    const said = saidOf(sentBack({ doneWhen: 'a\rb' }), 'subOrders[0].doneWhen');
     assert.equal(said, '✖ Must be one line');
   });
 });
