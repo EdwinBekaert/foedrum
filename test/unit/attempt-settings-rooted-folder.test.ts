@@ -6,7 +6,11 @@ import { describe, it } from 'node:test';
 import { AttemptSettings } from '../../src/schemas/attempt-settings.ts';
 
 const filed = (folder: string) => ({
-  permissions: { allow: ['Read(./**)'], deny: ['AskUserQuestion'], additionalDirectories: [folder] },
+  permissions: {
+    allow: ['Read(./**)'],
+    deny: ['AskUserQuestion'],
+    additionalDirectories: [folder],
+  },
 });
 
 describe('the added folder of the attempt settings, rooted without a drive', () => {
