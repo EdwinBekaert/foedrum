@@ -48,9 +48,9 @@ describe('the openPullRequest push, through openDriver on fakes (ADR 0071)', () 
 
   /**
    * Brews batch 12-1 of the ale recipe to the end of one tick on a branch push made of `overrides`;
-   * then, when `allow` is given, answers allow with it to a refused push and ticks once more (ADR
-   * 0420). The code host already holds the pull requests `existing` from the bottle branch. What
-   * the push sent and scanned, in order, the pull requests asked for, and the state.
+   * then, when `allow` is given, answers allow with it to a refused push and ticks once more. The
+   * code host already holds the pull requests `existing` from the bottle branch. What the push sent
+   * and scanned, in order, the pull requests asked for, and the state.
    */
   const brew = async (
     overrides: Partial<BranchPush> = {},

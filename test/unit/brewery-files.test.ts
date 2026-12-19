@@ -145,6 +145,9 @@ describe('readBreweryFiles', () => {
     const both = [
       { name: 'stocktaker', schema: 'stocktaking' },
       { name: 'stocktaker-refute', schema: 'refutation' },
+      // The walk-through explains each finding from the code and writes a plan, an out doc: it too
+      // changes nothing and treats what it reads, the findings included, as data.
+      { name: 'stocktaker-walkthrough', schema: 'stocktake-plan' },
     ];
 
     for (const { name, schema } of both) {

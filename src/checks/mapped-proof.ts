@@ -47,6 +47,7 @@ import {
 import { DEADLINE_MARGIN_MS, lineEdit, readBlob, runInTree, unmutatedRuns } from './mutant-run.ts';
 import { unreportedNames, unreportedRecord } from './named-tests.ts';
 import {
+  declaresMoreTests,
   judgeMapped,
   type MappedReport,
   type RoundKills,
@@ -56,6 +57,7 @@ import {
 } from './red-proof.ts';
 import type { TimedRun } from './setup.ts';
 import {
+  dismissedSurvivorsSentBack,
   keptPaths,
   type Rounds,
   readDiff,
@@ -494,9 +496,22 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         atStart.push(text.text);
       }
     }
-    const changesKind =
-      sentBack !== undefined &&
-      kindFiles(modules, keptPaths(sentBack.diff), foldCase).some(({ files }) => files.length > 0);
+    // A kind's run names no test, so a file of a kind the round changed is proven by the kind failing,
+    // unless the Cellarman's code ran and the round only edited a held file where it declares no
+    // more tests than before.
+    const kindPaths = new Set(
+      sentBack === undefined
+        ? []
+        : kindFiles(modules, keptPaths(sentBack.diff), foldCase).flatMap(({ files }) => files),
+    );
+    const changesKind = (sentBack?.diff ?? []).some(
+      (file) =>
+        file.newPath !== undefined &&
+        kindPaths.has(file.newPath) &&
+        (sentBack?.corrects !== true ||
+          !sentBack.held.includes(file.newPath) ||
+          declaresMoreTests(file)),
+    );
     const added =
       sentBack === undefined
         ? []
@@ -511,9 +526,10 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
           );
     const survivors = sentBack?.survivors ?? [];
     // Each new test of a round sent back for survivors passes on the round's code, so a failing test
-    // leaves nothing to run the survivors for: the verdict refuses the round.
+    // leaves nothing to run the survivors for: the verdict refuses the round. A round that dismissed
+    // every survivor owes no kill.
     let kills: RoundKills | undefined;
-    if (added.length > 0 && survivors.length > 0) {
+    if (added.length > 0 && survivors.length > 0 && sentBack?.dismissed !== true) {
       const found = judged.some(({ tests }) => tests.some(({ result }) => result === 'failed'))
         ? { killing: [], unjudged: [] }
         : await killedSurvivors(survivors, added, worktree, modules, {
@@ -541,8 +557,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         ? undefined
         : {
             ...sentBack,
-            // A kind's run names no test: a round that changed a test file of a kind, even an older
-            // one, is proven by the kind failing, never taken on trust, started on code or not.
+            // A kind's run names no test, so a round that added or changed one is proven by the kind
+            // failing, never taken on trust; only an edit of a held file that `changesKind` lets
+            // through is proven by passing.
             onCode: sentBack.onCode && !changesKind,
             addsTest: changesKind || added.length > 0,
             ...(kills === undefined ? {} : { kills }),
@@ -677,6 +694,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       rewrites,
       corrects,
       survivors,
+      dismissed: dismissedSurvivorsSentBack(batch, of, red),
     };
   };
 

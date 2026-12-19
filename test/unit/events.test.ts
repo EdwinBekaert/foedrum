@@ -1058,6 +1058,23 @@ describe('Event', () => {
       ],
     });
   });
+
+  it('accepts a branch dependency, beside a code one (issue #1940)', () => {
+    accepts(Event, {
+      ...threeSubOrders,
+      dependencies: [
+        { subOrder: 102, blockedBy: 101, kind: 'code' },
+        { subOrder: 103, blockedBy: 101, kind: 'branch' },
+      ],
+    });
+  });
+
+  it('still refuses a dependency kind it does not know (issue #1940): regression test', () => {
+    rejects(Event, {
+      ...threeSubOrders,
+      dependencies: [{ subOrder: 102, blockedBy: 101, kind: 'merge' }],
+    });
+  });
 });
 
 describe('SessionRef', () => {

@@ -139,6 +139,21 @@ describe('this repository', () => {
   });
 });
 
+describe('the two comments of main that wrapped between "ADR" and its number', () => {
+  const root = join(import.meta.dirname, '..', '..');
+
+  // The guard under test cannot vouch for these two files until it joins wrapped lines, so the
+  // test reads their text itself: "ADR" at the end of a line, the number first on the next one.
+  it('leave no "ADR" at a line end with a number starting the next comment line in src/engine/decide.ts and src/engine/fold.ts', () => {
+    for (const path of ['src/engine/decide.ts', 'src/engine/fold.ts']) {
+      const wrapped = readFileSync(join(root, path), 'utf8').match(
+        /\bADRs?[ \t]*\r?\n[ \t]*(?:\/\/|\*)?[ \t]*(?:\d{3,4}|\$\{)/g,
+      );
+      assert.equal(wrapped, null, path);
+    }
+  });
+});
+
 describe('the house rule on a code comment', () => {
   const root = join(import.meta.dirname, '..', '..');
   const read = (path: string): string => readFileSync(join(root, path), 'utf8');

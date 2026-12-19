@@ -17,6 +17,8 @@ import { withoutSecrets } from './out-doc-text.ts';
 import { plainWhole } from './plain-within.ts';
 import {
   approvedPlan,
+  asHeld,
+  isHeld,
   issueKey,
   linkKey,
   OpenedIssue,
@@ -27,7 +29,7 @@ import {
 import { plain } from './status-comment.ts';
 import type { SubIssues } from './sub-issues.ts';
 
-export { openedSubIssues } from './plan-applied.ts';
+export { heldEntry, openedSubIssues } from './plan-applied.ts';
 
 /** The label of a sub-order the plan marked not ready: the intake leaves it to a person. */
 export const NEEDS_REFINEMENT = 'needs-refinement';
@@ -70,13 +72,29 @@ const adrIdOf = (batch: Batch, place: number): string | undefined =>
     ? `${String(batch.issue).padStart(4, '0')}${String.fromCharCode(97 + place)}`
     : undefined;
 
-/** The sub-issue's text: what it builds, when it is done, why its recipe, its ADR id and its order. */
+/** A person's entry waits for the Brewery issue `number`, in the way its `kind` says. */
+interface Wait {
+  number: number;
+  kind: PlannedSubOrder['dependencies'][number]['kind'];
+}
+
+const WAITS: Record<Wait['kind'], string> = {
+  code: 'start once its pull request has merged',
+  release: 'start once its repository has released',
+  branch: 'push to the branch of its pull request, before it merges',
+};
+
+/**
+ * The sub-issue's text: what it builds, when it is done, why its recipe, its ADR id and its order;
+ * for a person's entry, also each issue it waits for.
+ */
 export const bodyOf = (
   batch: Batch,
   order: number,
   stepId: string,
   subOrder: PlannedSubOrder,
   place: number,
+  waits: readonly Wait[] = [],
 ): string => {
   const told = (text: string): string => plainWhole(withoutSecrets(text, stepId, () => false));
   const { id, repo, size, doneWhen, recipe, why } = subOrder;
@@ -89,6 +107,7 @@ export const bodyOf = (
       `- Changes in ${plain(repo)}: ${told(size.mechanism)}, about ${size.lines} lines`,
       `- Done when: ${told(doneWhen)}`,
       `- Why a person: no brewer may change a file under ${code('.claude/')}, so no batch brews this entry`,
+      ...waits.map(({ number, kind }) => `- Blocked by #${number}: ${WAITS[kind]}`),
     ].join('\n');
   }
   return [
@@ -140,6 +159,8 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
     stepId: string,
     subOrder: PlannedSubOrder,
     place: number,
+    waits: readonly Wait[],
+    held: boolean,
   ): EffectTarget => ({
     find: async (key, signal) => {
       const found = await subIssues.findIssue(effectMarker(key), signal);
@@ -147,12 +168,15 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
     },
     apply: async (key, signal) => {
       const recipe = `recipe:${subOrder.recipe}`;
-      // A person's entry opens with no label, so the intake never reads it.
+      // A person's entry opens with no label, so the intake never reads it. A held one has no
+      // recipe label either: its person adds it once they have refined the order.
       const labels = isPersons(subOrder)
         ? []
-        : [SUB_ORDER, recipe, ...(subOrder.ready ? [] : [NEEDS_REFINEMENT])];
+        : held
+          ? [SUB_ORDER, NEEDS_REFINEMENT]
+          : [SUB_ORDER, recipe, ...(subOrder.ready ? [] : [NEEDS_REFINEMENT])];
       const title = withoutSecrets(subOrder.title, stepId, () => false);
-      const body = `${bodyOf(batch, order, stepId, subOrder, place)}\n\n${effectMarker(key)}`;
+      const body = `${bodyOf(batch, order, stepId, subOrder, place, waits)}\n\n${effectMarker(key)}`;
       return OpenedIssue.parse(await subIssues.openIssue(title, body, labels, signal));
     },
   });
@@ -180,15 +204,25 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
   const keysOf = (state: State, batchId: string) => {
     const applied = applying(state, batchId);
     if (applied === undefined) return undefined;
-    const { batch, order, stepId, plan } = applied;
+    const { batch, order, stepId, attempt } = applied;
+    // A stocktake's walk-through plans orders for a person to refine before anything brews them.
+    const ref = { batchId, stepId, attempt };
+    const held = isHeld(state, ref);
+    const plan = asHeld(state, ref, applied.plan);
     const issues = new Map(
       plan.subOrders.map(({ id }) => [id, openedIssue(state, issueKey(batchId, id))]),
     );
     const due: { key: ReturnType<typeof issueKey>; target: () => EffectTarget }[] = [];
     for (const [place, subOrder] of plan.subOrders.entries()) {
+      const waits = subOrder.dependencies.flatMap(({ on, kind }) => {
+        const blocker = issues.get(on);
+        return blocker === undefined ? [] : [{ number: blocker.number, kind }];
+      });
+      // A person's entry names the issues it waits for, so it opens after them.
+      if (isPersons(subOrder) && waits.length < subOrder.dependencies.length) continue;
       due.push({
         key: issueKey(batchId, subOrder.id),
-        target: () => issueTarget(batch, order, stepId, subOrder, place),
+        target: () => issueTarget(batch, order, stepId, subOrder, place, waits, held),
       });
     }
     for (const { id } of plan.subOrders) {
@@ -223,8 +257,10 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
       if (keys === undefined) return [];
       const { applied, issues, due } = keys;
       const { plan, stepId, attempt } = applied;
-      // Every issue key is due from the start, and its parent and links once it is recorded, so a
-      // key not yet in the ledger is the only sign that something is left.
+      // An issue key is due from the start, except a person's entry's, which is due once the issues
+      // it waits for are recorded; a parent and its links are due once their issues are. A key not
+      // yet in the ledger is the only sign that something is left: while the entry's key is not due,
+      // a blocker's is due and unrecorded.
       if (due.some(({ key }) => !state.effects.has(effectKey.encode(key)))) {
         return [];
       }

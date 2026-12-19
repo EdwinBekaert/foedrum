@@ -306,8 +306,7 @@ export const gate = async (
   // Where gh pr ready and the check run: the directory the command changes into, if any. The gate
   // runs that tree's code (npm run check, git, gh) before the command is approved, so a
   // directory outside the project blocks the command instead.
-  // A push is held to it also where the hook runs, which lasts between a session's commands (ADR
-  // 0246).
+  // A push is held to it also where the hook runs, which lasts between a session's commands.
   const dirOf = async (
     dirs: readonly string[],
     what: string,

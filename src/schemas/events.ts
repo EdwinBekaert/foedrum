@@ -359,11 +359,14 @@ export const PullRequestOrigin = z.strictObject({
 export type PullRequestOrigin = z.infer<typeof PullRequestOrigin>;
 export type SubOrderRef = z.infer<typeof SubOrderRef>;
 
-/** `subOrder` waits for `blockedBy`'s branch (`code`) or for its release (`release`). */
+/**
+ * `subOrder` waits for `blockedBy`'s code once it merged (`code`), for its release (`release`), or
+ * is done on its open pull request's branch (`branch`, a person's entry only).
+ */
 export const Dependency = z.strictObject({
   subOrder: IssueNumber,
   blockedBy: IssueNumber,
-  kind: z.enum(['code', 'release']),
+  kind: z.enum(['code', 'release', 'branch']),
 });
 export type Dependency = z.infer<typeof Dependency>;
 
@@ -598,9 +601,9 @@ export const MutantRecord = z.strictObject({
   file: MutantText,
   line: z.int().positive(),
   description: MutantText,
-  // The edit of a survivor or of a mutant left unjudged, the line it replaced and the line that
-  // replaced it (empty to delete it), so the reports can show it; optional, so a record without
-  // them still reads.
+  // The edit of a survivor, of a mutant left unjudged or of one a round dismissed as equivalent,
+  // the line it replaced and the line that replaced it (empty to delete it), so the reports can
+  // show it; optional, so a record without them still reads.
   original: z.string().max(MAX_MUTANT_TEXT).optional(),
   replacement: z.string().max(MAX_MUTANT_TEXT).optional(),
   verdict: MutantVerdict,

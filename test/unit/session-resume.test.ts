@@ -358,6 +358,93 @@ describe('resumeOf', () => {
       why: `no attempt of session ${id(1)} has a worktree`,
     });
   });
+
+  // An interactive step's session is the engineer's own claude: no init reaches the engine, so the
+  // attempt has no claude report. A session that exited normally and left an out doc its schema
+  // refuses (or none) still ran, and its retry goes on in it (#1977).
+  describe('after an interactive attempt whose session left an out doc that was refused (#1977)', () => {
+    /** Attempt `n` of an interactive step: a session in a worktree of its own, ended with `outcome`, no claude report. */
+    const ended = (n: number, outcome: StepOutcome, recorded = true): Event[] => [
+      scheduled(n, n > 1),
+      eventBuilders['step.started']({
+        ...plan(n),
+        ...(recorded
+          ? { session: { id: id(n), agent: 'claude_sub', worktree: worktree(n).path } }
+          : {}),
+        worktree: worktree(n),
+      }),
+      eventBuilders['step.finished']({ ...plan(n), outcome }),
+    ];
+    const refusedBecause = (reason: string): StepOutcome => ({
+      kind: 'failed',
+      retryable: true,
+      reason,
+    });
+    const refusals = [
+      ['is missing', 'the out doc plan.md is missing'],
+      [
+        'is invalid',
+        'the out doc plan.md is invalid: Unrecognized key: alternatives at subOrders[0]',
+      ],
+    ] as const;
+
+    for (const [what, reason] of refusals) {
+      it(`resumes the session of the attempt before, in its worktree, when its out doc ${what}`, () => {
+        const batch = batchOf([...ended(1, refusedBecause(reason)), scheduled(2)]);
+        assert.deepStrictEqual(resumeOf(batch, plan(2)), {
+          kind: 'resume',
+          session: id(1),
+          from: plan(1),
+          worktree: worktree(1),
+        });
+      });
+    }
+
+    it('resumes the same session again when the attempt that continued it was refused too, in the worktree that made it', () => {
+      // plan#2 continued plan#1's session, so it has no worktree of its own.
+      const again: Event[] = [
+        scheduled(2),
+        eventBuilders['step.started']({
+          ...plan(2),
+          session: { id: id(1), agent: 'claude_sub', resumes: id(1), worktree: worktree(1).path },
+        }),
+        eventBuilders['step.finished']({ ...plan(2), outcome: refusedBecause(refusals[1][1]) }),
+        scheduled(3),
+      ];
+      const batch = batchOf([...ended(1, refusedBecause(refusals[0][1])), ...again]);
+      assert.deepStrictEqual(resumeOf(batch, plan(3)), {
+        kind: 'resume',
+        session: id(1),
+        from: plan(1),
+        worktree: worktree(1),
+      });
+    });
+
+    it('has nothing to resume when the refused attempt recorded no session: regression test', () => {
+      const batch = batchOf([...ended(1, refusedBecause(refusals[0][1]), false), scheduled(2)]);
+      assert.equal(resumeOf(batch, plan(2)), undefined);
+    });
+
+    // Every other ending of an interactive attempt has no claude report either, and its retry is
+    // fresh: nothing says its session ran and left the work.
+    const others = [
+      'the brewer could not start: claude was not found on PATH',
+      'the brewer process exited with code 3',
+      'the brewer process was killed by SIGSEGV',
+      'the brewer failed: The migration does not apply',
+      // The words of a refusal, quoted in the middle of another reason, are no refusal.
+      'crashed while reading: the out doc plan.md is missing',
+    ];
+    for (const reason of others) {
+      it(`starts fresh after an attempt that ended "${reason}", which has no session claude started: regression test`, () => {
+        const batch = batchOf([...ended(1, refusedBecause(reason)), scheduled(2)]);
+        assert.deepStrictEqual(resumeOf(batch, plan(2)), {
+          kind: 'fresh',
+          why: 'plan#1 has no session claude started',
+        });
+      });
+    }
+  });
 });
 
 describe('ranIn', () => {

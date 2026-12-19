@@ -166,6 +166,42 @@ describe('sibling pull requests (ADR 0292)', () => {
     ]);
   });
 
+  it("leaves out a person's entry that waits for a branch: it has no pull request to merge (issue #1940)", () => {
+    // #4 is a person's entry in the repository of #2, and it waits for #2's branch.
+    const withEntry = [
+      ordered1,
+      eventBuilders['order.decomposed']({
+        batchId: '1-1',
+        subOrders: [
+          { issue: 3, repo: web },
+          { issue: 2, repo: lib },
+          { issue: 4, repo: lib, touches: ['.claude/rules/demo.md'] },
+        ],
+        dependencies: [
+          { subOrder: 3, blockedBy: 2, kind: 'release' },
+          { subOrder: 4, blockedBy: 2, kind: 'branch' },
+        ],
+      }),
+      eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [] }),
+      ordered2,
+      ordered3,
+      ...opened('2-1', libPull),
+      ...opened('3-1', webPull),
+    ];
+    const state = fold(withEntry);
+    assert.deepEqual(
+      subOrderPullRequests(state, 1).map(({ subOrder }) => subOrder),
+      [2, 3],
+    );
+    // As in the order with no entry: the waiter of #2 is #3 alone, and no line is #4's.
+    const section = (siblingSection(state, '2-1', allPublic) ?? '').split('\n');
+    assert.deepEqual(section.slice(2, 4), [
+      '1. This pull request, in acme/lib-core: merge first (acme/web#12 waits for its release).',
+      '2. acme/web#12: open, merge after this pull request merges and acme/lib-core has a release after it.',
+    ]);
+    assert.ok(!section.some((line) => line.startsWith('3. ')), section.join('\n'));
+  });
+
   it("renders the open's section as the next pass finds it, so the open needs no second write", async () => {
     const before = fold([...decomposed, ...opened('2-1', libPull)]);
     const atOpen = siblingSection(before, '3-1', allPublic) ?? assert.fail('no section');

@@ -28,6 +28,8 @@ import { planEntryPaths, planEntryText } from '../engine/plan-comment.ts';
 import { changedFilesText, earlierFindingsText } from '../engine/recheck-input.ts';
 import { MAX_INPUT_BYTES, type StepBrewer } from '../engine/recipe-files.ts';
 import { releaseInput } from '../engine/release-input.ts';
+import { stocktakePlan } from '../engine/stocktake.ts';
+import { walkThroughText } from '../engine/stocktake-decisions.ts';
 import { earlierRecorded } from '../engine/stocktake-record.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import type { WorktreeRef } from '../schemas/events.ts';
@@ -44,7 +46,12 @@ import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import type { createChangeReads } from './attempt-changes.ts';
 import type { createHouseYeastReads } from './attempt-house-yeast.ts';
 import type { createInputTexts } from './attempt-input-texts.ts';
-import { inputsOf, planLensInputs, type RecheckInputs } from './attempt-inputs.ts';
+import {
+  inputsOf,
+  planLensInputs,
+  type RecheckInputs,
+  type WalkThroughInput,
+} from './attempt-inputs.ts';
 import {
   answerNoteOf,
   answersOf,
@@ -324,6 +331,12 @@ export function createInputsFor(
               ? {}
               : { changedFiles: changedFilesText(filesRead.names, filesRead.cut) }),
           };
+    // The walk-through of a stocktake: what the report left open, as the batch's steps settled it.
+    const stocked = asksFrom('stocktake-findings') ? stocktakePlan(state(), ref) : undefined;
+    const walkThrough: WalkThroughInput | undefined =
+      stocked === undefined
+        ? undefined
+        : { commit: stocked.commit, findings: walkThroughText(stocked.findings) };
     const planned = inputsOf(
       found.brewer.inputs,
       batch,
@@ -350,6 +363,7 @@ export function createInputsFor(
       lists?.orders,
       lists?.pulls,
       recheck,
+      walkThrough,
     );
     // A step's lenses together share one folder. A Stocktaker reads the code as it stands through
     // its diff/ lens, so it gets no change.

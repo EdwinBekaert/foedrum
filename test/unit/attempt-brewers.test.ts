@@ -32,6 +32,13 @@ const loaded = loadRecipes({
         }),
       ]),
     },
+    {
+      // An interactive step of a brewer that starts every retry fresh.
+      path: 'recipes/talkfresh.jsonc',
+      text: recipeText('talkfresh', [
+        brewerStep('brew', 'builder', { interactive: true, prompt: 'Talk it over.' }),
+      ]),
+    },
   ],
   brewers: [
     {
@@ -114,6 +121,109 @@ describe('attemptBrewers (ADR 0310)', () => {
 
   it('an interactive step never resumes, though its brewer does (ADR 0222): regression test', () => {
     assert.equal(lookups([ordered, chosen('talk'), scheduled]).resumes(ref), false);
+  });
+
+  // The retry of an interactive attempt whose session ended normally but left an out doc that was
+  // refused continues that session (#1977); every other retry of an interactive step opens anew.
+  describe('the retry of an interactive attempt (#1977)', () => {
+    const refusal =
+      'the out doc brew.md is invalid: Unrecognized key: alternatives at subOrders[0]';
+    const retry = { ...ref, attempt: 2 };
+    const session = {
+      id: '0f8fad5b-d9cb-469f-a165-70867728950e',
+      agent: 'claude_sub',
+      worktree: 'work/12-1/brew/1',
+    } as const;
+    /** Attempt 1 ran a session and ended with `reason`; attempt 2 is its retry. */
+    const retried = (recipe: string, reason: string): Event[] => [
+      ordered,
+      chosen(recipe),
+      scheduled,
+      eventBuilders['step.started']({ ...ref, session }),
+      eventBuilders['step.finished']({
+        ...ref,
+        outcome: { kind: 'failed', retryable: true, reason },
+      }),
+      eventBuilders['step.scheduled']({
+        ...retry,
+        deadlineAt: '2026-10-17T13:00:00.000Z',
+        retry: true,
+      }),
+    ];
+
+    for (const [what, reason] of [
+      ['missing', 'the out doc brew.md is missing'],
+      ['invalid', refusal],
+    ] as const) {
+      it(`resumes when the out doc of the attempt before was ${what}`, () => {
+        assert.equal(lookups(retried('talk', reason)).resumes(retry), true);
+      });
+    }
+
+    it('resumes after a refusal also for a brewer that starts its retries fresh', () => {
+      assert.equal(lookups(retried('talkfresh', refusal)).resumes(retry), true);
+    });
+
+    it('resumes again when the attempt that continued the session was refused too, judging by the attempt right before it', () => {
+      const third = { ...ref, attempt: 3 };
+      const events = [
+        ...retried('talk', 'the brewer process exited with code 3'),
+        eventBuilders['step.started']({ ...retry, session: { ...session, resumes: session.id } }),
+        eventBuilders['step.finished']({
+          ...retry,
+          outcome: { kind: 'failed', retryable: true, reason: refusal },
+        }),
+        eventBuilders['step.scheduled']({
+          ...third,
+          deadlineAt: '2026-10-17T13:00:00.000Z',
+          retry: true,
+        }),
+      ];
+      assert.equal(lookups(events).resumes(third), true);
+    });
+
+    it('opens anew when the attempt before refused its out doc but the one right before this retry failed otherwise: regression test', () => {
+      const third = { ...ref, attempt: 3 };
+      const events = [
+        ...retried('talk', refusal),
+        eventBuilders['step.started']({ ...retry, session: { ...session, resumes: session.id } }),
+        eventBuilders['step.finished']({
+          ...retry,
+          outcome: {
+            kind: 'failed',
+            retryable: true,
+            reason: 'the brewer process exited with code 3',
+          },
+        }),
+        eventBuilders['step.scheduled']({
+          ...third,
+          deadlineAt: '2026-10-17T13:00:00.000Z',
+          retry: true,
+        }),
+      ];
+      assert.equal(lookups(events).resumes(third), false);
+    });
+
+    for (const reason of [
+      'the brewer could not start: claude was not found on PATH',
+      'the brewer process exited with code 3',
+      'the brewer failed: The migration does not apply',
+      'the brewer process was killed by SIGSEGV',
+    ]) {
+      it(`opens anew after "${reason}", though its brewer resumes: regression test`, () => {
+        assert.equal(lookups(retried('talk', reason)).resumes(retry), false);
+      });
+    }
+
+    it('opens anew after a failure that quotes the words of a refusal in the middle: regression test', () => {
+      const quoted = 'crashed while reading: the out doc brew.md is missing';
+      assert.equal(lookups(retried('talk', quoted)).resumes(retry), false);
+    });
+
+    it('still resumes the retry of a step that is not interactive, by its brewer, after a refusal: regression test', () => {
+      assert.equal(lookups(retried('first', refusal)).resumes(retry), true);
+      assert.equal(lookups(retried('second', refusal)).resumes(retry), false);
+    });
   });
 
   it('an attempt of a step its recipe does not have answers nothing: regression test', () => {

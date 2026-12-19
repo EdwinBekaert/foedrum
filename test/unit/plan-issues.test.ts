@@ -106,6 +106,8 @@ describe('planIssueEffects (ADR 0285)', () => {
     // One plan step and no pull request: its plan waits for review.
     pale: fakeRecipe({ steps: ['plan'], pullRequests: [] }),
     half: fakeRecipe({ steps: ['build'] }),
+    // A stocktake ends in its walk-through, whose plan waits for review as a plan step's does.
+    stocktake: fakeRecipe({ steps: ['walk-through'], pullRequests: [] }),
   });
   let store: EventStore;
   let log: CommandLog;
@@ -515,6 +517,92 @@ describe('planIssueEffects (ADR 0285)', () => {
       await (await open()).applyEffects();
       assert.deepStrictEqual(failed(), []);
       assert.deepStrictEqual(readySubOrders(log.state()), []);
+    });
+
+    describe("what a person's entry waits on (issue #1940)", () => {
+      const body = (number: number): string => api.issue(brewery, number)?.body ?? '';
+      const PUSH = /push to the branch of its pull request/i;
+      // Typed as the kinds the plan has, so this file typechecks before and after `branch` is one.
+      const branch = 'branch' as PlannedSubOrder['dependencies'][number]['kind'];
+
+      it("a person's entry with a branch dependency gets a blocked-by link and a body that names the blocker's branch", async () => {
+        approve({
+          subOrders: [subOrder('api'), page({ dependencies: [{ on: 'api', kind: branch }] })],
+        });
+        await (await open()).applyEffects();
+        assert.deepStrictEqual(failed(), []);
+        assert.deepStrictEqual(api.issue(brewery, 9)?.blockedBy, [8]);
+        assert.match(body(9), /#8\b/);
+        assert.match(body(9), PUSH);
+        assert.deepStrictEqual(log.state().orders.get(7)?.dependencies, [
+          { subOrder: 9, blockedBy: 8, kind: 'branch' },
+        ]);
+      });
+
+      it("a person's entry with a code dependency names the blocker's issue and no branch to push to", async () => {
+        approve({
+          subOrders: [subOrder('api'), page({ dependencies: [{ on: 'api', kind: 'code' }] })],
+        });
+        await (await open()).applyEffects();
+        assert.deepStrictEqual(failed(), []);
+        assert.deepStrictEqual(api.issue(brewery, 9)?.blockedBy, [8]);
+        assert.match(body(9), /#8\b/);
+        assert.doesNotMatch(body(9), PUSH);
+      });
+
+      it("opens the entry after the blocker it is listed before, so its body names the blocker's issue", async () => {
+        approve({
+          subOrders: [page({ dependencies: [{ on: 'api', kind: branch }] }), subOrder('api')],
+        });
+        await (await open()).applyEffects();
+        assert.deepStrictEqual(failed(), []);
+        // The blocker opens first as #8, so the entry is #9 and can name it.
+        assert.deepStrictEqual(api.issue(brewery, 9)?.blockedBy, [8]);
+        assert.match(body(9), /#8\b/);
+        assert.match(body(9), PUSH);
+        assert.match(body(8), /Sub-order `api` of #7/);
+        assert.doesNotMatch(body(8), PUSH);
+      });
+
+      it('names each blocker of an entry that waits for two, one by code and one by branch', async () => {
+        approve({
+          subOrders: [
+            subOrder('api'),
+            subOrder('lib'),
+            page({
+              dependencies: [
+                { on: 'api', kind: 'code' },
+                { on: 'lib', kind: branch },
+              ],
+            }),
+          ],
+        });
+        await (await open()).applyEffects();
+        assert.deepStrictEqual(failed(), []);
+        assert.deepStrictEqual(api.issue(brewery, 10)?.blockedBy, [8, 9]);
+        assert.match(body(10), /#8\b/);
+        assert.match(body(10), /#9\b/);
+        assert.match(body(10), PUSH);
+      });
+
+      it("a person's entry that waits on nothing names no blocker and no branch: regression test", async () => {
+        approve(withPage);
+        await (await open()).applyEffects();
+        assert.deepStrictEqual(failed(), []);
+        assert.match(body(9), /Why a person: no brewer may change a file under `\.claude\/`/);
+        assert.doesNotMatch(body(9), PUSH);
+        assert.doesNotMatch(body(9), /#8\b/);
+        assert.equal(api.issue(brewery, 9)?.blockedBy, undefined);
+      });
+
+      it("the blocker's own body does not tell it to push to a branch: regression test", async () => {
+        approve({
+          subOrders: [subOrder('api'), page({ dependencies: [{ on: 'api', kind: 'code' }] })],
+        });
+        await (await open()).applyEffects();
+        assert.match(body(8), /Sub-order `api` of #7/);
+        assert.doesNotMatch(body(8), PUSH);
+      });
     });
 
     it('opens an entry that touches only a path that starts like .claude/ as a brewed sub-order: regression test', async () => {
@@ -928,5 +1016,150 @@ describe('planIssueEffects (ADR 0285)', () => {
     const onTap =
       '🍺 **Running**: the sub-orders brew (#8, #9, #10); plan approved by a person (terminal)';
     assert.ok(status.split('\n').includes(onTap), status);
+  });
+
+  // The plan the engineer and the walk-through of a stocktake end with: its orders, and a decision
+  // for each finding. Each order is filed as an issue a person refines first.
+  describe('the approved plan of a walk-through of a stocktake (ADR 1881b)', () => {
+    const decided = (finding: number, action: string, order?: string) => ({
+      finding,
+      action,
+      ...(order === undefined ? {} : { order }),
+      why: `the engineer's reason for finding ${finding}`,
+    });
+    const walked = (plan: PlanReport, decisions: readonly unknown[]): Ending => ({
+      kind: 'succeeded',
+      output: JSON.parse(
+        JSON.stringify({
+          status: 'done',
+          summary: 'Walked through',
+          assumptions: [],
+          ...plan,
+          decisions,
+        }),
+      ),
+    });
+    /** Order 7 walked through into `plan` with `decisions`, and the plan approved. */
+    const approvedWalk = (plan: PlanReport, decisions: readonly unknown[]): void => {
+      issue({ kind: 'order', batchId: '7-1', order: { issue: 7 } });
+      issue({
+        kind: 'route',
+        batchId: '7-1',
+        recipe: 'stocktake',
+        reason: 'label',
+        source: 'label',
+      });
+      const ref = { batchId: '7-1', stepId: 'walk-through', attempt: 1 };
+      issue({
+        kind: 'record',
+        event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
+      });
+      issue({ kind: 'finish', ...ref, ending: walked(plan, decisions) });
+      issue({ kind: 'approve', batchId: '7-1', by: 'grace', via: 'terminal' });
+      assert.equal(log.state().batches.get('7-1')?.lane.kind, 'on_tap');
+    };
+    const HELD = ['foedrum:sub-order', 'needs-refinement'];
+    const orders: PlanReport = {
+      subOrders: [
+        subOrder('api'),
+        subOrder('ui', { repo: 'acme/web', dependencies: [{ on: 'api', kind: 'code' }] }),
+        subOrder('cli', { ready: false, refinement: 'the flags are open' }),
+      ],
+    };
+    const FIVE = [
+      decided(1, 'fix', 'api'),
+      decided(2, 'fold', 'api'),
+      decided(3, 'fix', 'ui'),
+      decided(4, 'fix', 'cli'),
+      decided(5, 'leave'),
+      decided(6, 'question'),
+    ];
+
+    it('opens one issue for each order, held by needs-refinement with no recipe label, and none for a finding, a fold, a leave or a question', async () => {
+      approvedWalk(orders, FIVE);
+      await (await open()).applyEffects();
+      assert.deepStrictEqual(failed(), []);
+      assert.deepStrictEqual(opened(), [
+        { number: 8, title: 'Build api', labels: HELD, blockedBy: undefined },
+        { number: 9, title: 'Build ui', labels: HELD, blockedBy: [8] },
+        { number: 10, title: 'Build cli', labels: HELD, blockedBy: undefined },
+      ]);
+      assert.equal(posts('issues'), 3);
+      assert.deepStrictEqual(api.issue(brewery, 7)?.subIssues, [8, 9, 10]);
+      assert.deepStrictEqual(
+        api.issues[brewery]?.flatMap(({ labels }) =>
+          labels.filter((label) => label.startsWith('recipe:')),
+        ),
+        ['recipe:pale'],
+        'only the order itself has a recipe label',
+      );
+    });
+
+    it('holds an order the plan marked ready too, and never an order twice over: needs-refinement is one label', async () => {
+      approvedWalk(orders, FIVE);
+      await (await open()).applyEffects();
+      for (const number of [8, 9, 10]) {
+        const labels = api.issue(brewery, number)?.labels ?? [];
+        assert.equal(
+          labels.filter((label) => label === 'needs-refinement').length,
+          1,
+          `#${number}`,
+        );
+      }
+    });
+
+    it('records the breakdown, so the order ends with its issues, and files them once when applied twice', async () => {
+      approvedWalk(orders, FIVE);
+      const driver = await open();
+      await driver.applyEffects();
+      await driver.applyEffects();
+      assert.deepStrictEqual(failed(), []);
+      assert.equal(posts('issues'), 3);
+      assert.deepStrictEqual(log.state().orders.get(7)?.subOrders, [8, 9, 10]);
+      assert.deepStrictEqual(allSubIssues(log.state(), '7-1'), [8, 9, 10]);
+    });
+
+    it('opens nothing for a stocktake plan that waits for its review', async () => {
+      issue({ kind: 'order', batchId: '7-1', order: { issue: 7 } });
+      issue({
+        kind: 'route',
+        batchId: '7-1',
+        recipe: 'stocktake',
+        reason: 'label',
+        source: 'label',
+      });
+      const ref = { batchId: '7-1', stepId: 'walk-through', attempt: 1 };
+      issue({
+        kind: 'record',
+        event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
+      });
+      issue({ kind: 'finish', ...ref, ending: walked(orders, FIVE) });
+      assert.equal(log.state().batches.get('7-1')?.lane.kind, 'stuck');
+      await (await open()).applyEffects();
+      assert.deepStrictEqual(api.requests, []);
+    });
+
+    it('leaves what looks like a secret out of an issue, the engineer’s reasons included, and still files the other orders', async () => {
+      // Built at run time, so no scanner takes this file for one that holds a token.
+      const token = ['ghp', 'A1b2'.repeat(9)].join('_');
+      const leaky: PlanReport = {
+        subOrders: [
+          subOrder('api', { title: token, doneWhen: `answers 200 with ${token}` }),
+          subOrder('ui', { repo: 'acme/web' }),
+        ],
+      };
+      approvedWalk(leaky, [
+        { ...decided(1, 'fix', 'api'), why: `the header carries ${token}` },
+        decided(2, 'fix', 'ui'),
+      ]);
+      await (await open()).applyEffects();
+      assert.deepStrictEqual(failed(), []);
+      assert.equal(
+        api.issue(brewery, 8)?.title,
+        '[left out: a text of step walk-through that looks like a secret]',
+      );
+      assert.equal(api.issue(brewery, 9)?.title, 'Build ui');
+      assert.ok(!JSON.stringify(api.issues).includes(token), 'a key reached GitHub');
+    });
   });
 });

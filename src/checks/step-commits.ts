@@ -10,7 +10,7 @@ import {
   roundStartOf,
   type Step,
 } from '../engine/fold.ts';
-import { survivorRoundOf } from '../engine/mutant-rounds.ts';
+import { dismissalsOf, dismissedAmong, survivorRoundOf } from '../engine/mutant-rounds.ts';
 import { inCurrentRun } from '../engine/task-tree.ts';
 import { type DiffFile, parseDiff } from '../formats/unified-diff.ts';
 import { lastLine } from '../platform/errors.ts';
@@ -176,24 +176,28 @@ export const spanOf = ([first, ...rest]: Rounds): CommitRange => ({
  * The route that sent round attempt `attempt` of `step` back, with the attempt of the round it
  * scheduled. A round the red step's failure sent back is the round red refused, with that round's
  * sender: the walk goes back over such rounds to the latest success before each, and ends with no
- * route when none is left.
+ * route when none is left. `refused` holds the rounds red refused that it passed, the latest first.
  */
 const senderOf = (
   step: Step,
   attempt: number,
   redStepId: string | undefined,
-): { route: ScheduleRoute; attempt: number } | undefined => {
+): { route: ScheduleRoute; attempt: number; refused: readonly Succeeded[] } | undefined => {
   let at = attempt;
+  const passed: Succeeded[] = [];
   for (;;) {
     const route = roundRouteOf(step, at);
     if (route === undefined) return undefined;
-    if (route.why !== 'failed' || route.from !== redStepId) return { route, attempt: at };
+    if (route.why !== 'failed' || route.from !== redStepId) {
+      return { route, attempt: at, refused: passed };
+    }
     const start = roundStartOf(step, at);
     const refused = [...step.attempts.values()]
       .filter(succeeded)
       .findLast((each) => each.attempt < start);
     if (refused === undefined) return undefined;
     at = refused.attempt;
+    passed.push(refused);
   }
 };
 
@@ -379,6 +383,31 @@ export function survivorsSentBack(
   if (sent === undefined) return [];
   const ref = { batchId: batch.id, stepId, attempt: sent.attempt };
   return survivorRoundOf(batch, ref)?.survivors ?? [];
+}
+
+/**
+ * Whether the round step `stepId`'s latest success ends dismissed every survivor the mutant step's
+ * findings route sent it back for (as `survivorsSentBack` finds them): the out docs of the round and
+ * of the rounds red refused before it have a `dismissed` disposition for each survivor, at its place,
+ * for the mutant step or with no step named. A survivor no test can tell from the code is answered
+ * by that reason alone, so the round commits no test.
+ */
+export function dismissedSurvivorsSentBack(
+  batch: Batch,
+  stepId: string,
+  redStepId?: string,
+): boolean {
+  const step = batch.steps.get(stepId);
+  const done = [...(step?.attempts.values() ?? [])].findLast(succeeded);
+  if (step === undefined || done === undefined) return false;
+  const sent = senderOf(step, done.attempt, redStepId);
+  if (sent === undefined) return false;
+  const round = survivorRoundOf(batch, { batchId: batch.id, stepId, attempt: sent.attempt });
+  if (round === undefined) return false;
+  const given = [done, ...sent.refused].flatMap((won) =>
+    dismissalsOf(won.outcome.output, round.from),
+  );
+  return dismissedAmong(round.survivors, given).length === round.survivors.length;
 }
 
 /** More than the runner's default 4 MiB: a large but ordinary change (fixtures, a lock file). */

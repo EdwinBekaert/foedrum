@@ -1585,6 +1585,29 @@ describe('planAttempt', () => {
       assert.ok(!plain.permissions.allow.some((allowed) => allowed.includes('prompt.md')));
     });
 
+    // A session resumed because its out doc was refused (#1977): its prompt file holds the words
+    // for it, and its first message, one line, points at that file and says what happened.
+    it('resumes the session with the words for a refused out doc, and a first message that points at the prompt file', () => {
+      const plan = planAttempt({ ...facts(), interactive, resumes: 'refused' });
+      assert.equal(plan.call.session.kind, 'resume');
+      assert.equal(plan.call.session.id, '0f8fad5b-d9cb-469f-a165-70867728950e');
+      assert.ok(plan.prompt.startsWith(goOn('brew.md', 'refused')), plan.prompt);
+      assert.equal(plan.interactive?.file, promptFile);
+      const message = plan.interactive?.firstMessage ?? '';
+      assert.ok(message.includes(promptFile), message);
+      assert.match(message, /refused/);
+      assert.match(message, /brew\.md/);
+      // One line, and no option: claude reads it as its first message.
+      assert.doesNotMatch(message, /[\r\n]/);
+      assert.ok(!message.startsWith('-'), message);
+    });
+
+    it("gives a resumed interactive session the words of its resume and not the recipe's prompt, which it holds: regression test", () => {
+      const plan = planAttempt({ ...facts(), interactive, resumes: 'retry' });
+      assert.ok(plan.prompt.startsWith(goOn('brew.md', 'retry')), plan.prompt);
+      assert.ok(!plan.prompt.includes('Plan it with me.'), plan.prompt);
+    });
+
     it('writes a Windows path in the POSIX form Claude Code matches, its drive in lower case', () => {
       assert.equal(
         absoluteReadRule(
@@ -2210,6 +2233,20 @@ describe('goOn: what a resumed attempt is told', () => {
       goOn('brew.md', 'stopped', 'order'),
       `Foedrum was stopped while this step ran, so your last action may not have finished. Run \`git status\` to see what the worktree holds, then go on with the step where it stopped and write brew.md as your instructions say. The inputs named order below are comments made on the order's issue since this session last read them, each source saying who wrote it: they are part of the order.`,
     );
+  });
+
+  it('tells a session whose out doc was refused to fix that out doc, and nothing else unless the engineer says so (#1977)', () => {
+    const told = goOn('plan.md', 'refused');
+    assert.match(told, /plan\.md/);
+    assert.match(told, /refused/);
+    assert.match(told, /engineer/);
+    assert.notEqual(told, goOn('plan.md', 'retry'));
+  });
+
+  it('adds what the comments are after the words of a refused out doc, as for any resumed session (#1977)', () => {
+    const told = goOn('plan.md', 'refused', 'order');
+    assert.ok(told.startsWith(goOn('plan.md', 'refused')), told);
+    assert.match(told, /The inputs named order below are comments made on the order's issue/);
   });
 
   it('says a retry ended before the step was done: regression test', () => {

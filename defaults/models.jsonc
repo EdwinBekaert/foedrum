@@ -38,6 +38,29 @@
         },
         "date": "2026-11-19",
         "report": "https://github.com/EdwinBekaert/foedrum/pull/1186"
+      },
+      {
+        "brewer": "nipper",
+        "recipe": "nip",
+        "level": "standard",
+        "effort": "moderate",
+        "model": "claude-sonnet-5-5",
+        "passed": 10,
+        "runs": 10,
+        "baseline": {
+          "passed": 10,
+          "runs": 10,
+          "model": "claude-opus-5-5"
+        },
+        "tokensPerOrder": 399683,
+        "tokensPerOrderSplit": {
+          "output": 10058,
+          "cacheRead": 347488,
+          "cacheWrite": 42104,
+          "input": 33
+        },
+        "date": "2026-12-18",
+        "report": "https://github.com/EdwinBekaert/foedrum/pull/1995"
       }
     ]
   }

@@ -27,7 +27,7 @@ import type { Approval, Batch, State } from './fold.ts';
 import { lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWhole } from './plain-within.ts';
-import { type OpenedSubIssue, openedSubIssues, SKIPS_TEST_FIRST } from './plan-applied.ts';
+import { asHeld, type OpenedSubIssue, openedSubIssues, SKIPS_TEST_FIRST } from './plan-applied.ts';
 import { digestOf, findingText, knownCommits, quoted } from './pull-request.ts';
 import { outDocLink, outDocPlace } from './state-branch.ts';
 import { labelled, person, plain, planNextLine, type StatusComments } from './status-comment.ts';
@@ -425,16 +425,20 @@ const revisions = commentRevisions('plan', 'plan comment');
 
 /**
  * The plan of the latest attempt of `batch` that succeeded with one, its step and attempt; of a
- * step `include` takes, when given.
+ * step `include` takes, when given. A step's latest succeeded attempt decides for the step: a
+ * walk-through planned again that files no order leaves no plan, never the one an attempt before it
+ * wrote.
  */
 export const latestPlan = (
   batch: Batch,
   include: (stepId: string) => boolean = () => true,
 ): { stepId: string; attempt: number; plan: PlanReport } | undefined => {
+  const decided = new Set<string>();
   for (const { stepId, attempt } of [...(batch.path ?? [])].reverse()) {
-    if (!include(stepId)) continue;
+    if (!include(stepId) || decided.has(stepId)) continue;
     const ended = batch.steps.get(stepId)?.attempts.get(attempt);
     if (ended?.phase !== 'finished' || ended.outcome.kind !== 'succeeded') continue;
+    decided.add(stepId);
     const plan = planOf(ended.outcome.output);
     if (plan !== undefined) return { stepId, attempt, plan };
   }
@@ -501,8 +505,9 @@ const planDue = (
   }
   const { next, latest: own } = revisions.latest(state, batchId);
   const previous = own ?? orderRevision(state, batch, issue);
-  const { stepId, attempt, plan } = latest;
+  const { stepId, attempt } = latest;
   const ref = { batchId, stepId, attempt };
+  const plan = asHeld(state, ref, latest.plan);
   const fullPlan =
     stateBranchUrl === undefined
       ? undefined

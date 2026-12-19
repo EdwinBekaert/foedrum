@@ -209,6 +209,31 @@ describe('renderPlan (ADR 0233)', () => {
     );
   });
 
+  it("shows what a person's entry waits for by branch, in its row and as an edge of the graph (issue #1940)", () => {
+    const text = renderPlan('7-1', 'plan', {
+      subOrders: [
+        subOrder('api'),
+        subOrder('page', {
+          touches: [{ path: '.claude/rules/demo.md' }],
+          dependencies: [{ on: 'api', kind: 'branch' }],
+        }),
+      ],
+    });
+    const lines = text.split('\n');
+    assert.ok(
+      lines.includes(
+        '| `page`: Build page | acme/api | about 300 lines | `tdd` | `api` (branch) | yes |',
+      ),
+      text,
+    );
+    assert.ok(lines.includes('  s1 -->|"branch"| s2'), text);
+    // The brewed sub-order's own row has no wait, so the kind belongs to the entry's row alone.
+    assert.ok(
+      lines.includes('| `api`: Build api | acme/api | about 300 lines | `tdd` | none | yes |'),
+      text,
+    );
+  });
+
   it('names the repository each sub-order builds in, in the row of that sub-order, for a plan in two repositories (#1411)', () => {
     const rows = renderPlan('7-1', 'plan', three)
       .split('\n')

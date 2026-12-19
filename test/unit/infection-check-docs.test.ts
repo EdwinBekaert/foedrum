@@ -98,7 +98,7 @@ describe('the roadmap pages and the architecture index after the infection check
   it('says a claimed bug report is brewed to a pull request or stops with a verdict, not that it becomes a Brewery order', () => {
     const rows = [
       rowOf(read('ROADMAP.md'), '| **M5'),
-      rowOf(read('docs', 'milestones', 'README.md'), '| M5'),
+      rowOf(read('docs', 'milestones', 'README.md'), '| [M5'),
     ];
     for (const row of rows) {
       assert.doesNotMatch(row, /bug reports become Brewery orders/i, row);

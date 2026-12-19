@@ -57,6 +57,96 @@ describe('adrCommentLines in a .ts file', () => {
     );
   });
 
+  it('names the line of "ADR" when a line comment wraps between "ADR" and its number', () => {
+    assert.deepEqual(
+      adrCommentLines(
+        'src/a.ts',
+        lines(
+          'const a = 1;',
+          '  // Plans again in the same step (ADR',
+          '  // 0286).',
+          'const b = 2;',
+        ),
+      ),
+      [2],
+    );
+  });
+
+  it('names the line of "ADR" when a block comment wraps between "ADR" and its number', () => {
+    assert.deepEqual(
+      adrCommentLines(
+        'src/a.ts',
+        lines('/**', ' * It follows ADR', ' * 1856.', ' */', 'export const a = 1;'),
+      ),
+      [2],
+    );
+  });
+
+  it('names a wrapped ADR beside a one-line ADR in the same run of comment lines', () => {
+    assert.deepEqual(
+      adrCommentLines(
+        'src/a.ts',
+        lines('// First (ADR', '// 0299) and more.', '// Third (ADR 0300).'),
+      ),
+      [1, 3],
+    );
+  });
+
+  it('names a wrapped ADR whose number is followed by a letter or starts with a zero', () => {
+    assert.deepEqual(
+      adrCommentLines(
+        'src/a.ts',
+        lines('// the fold (ADR', '// 1308a) and', '// the rest (ADR', '// 0299)'),
+      ),
+      [1, 3],
+    );
+  });
+
+  it('names a wrapped ADR in a test file by the same rule', () => {
+    assert.deepEqual(
+      adrCommentLines(
+        'test/unit/a.test.ts',
+        lines('// npm run demo (ADR', '// 0097)', 'const a = 1;'),
+      ),
+      [1],
+    );
+  });
+
+  it('passes a comment that ends a line with ADR and goes on with a word, not a number', () => {
+    assert.deepEqual(
+      adrCommentLines(
+        'src/a.ts',
+        lines('// The design page owns the rule, not an ADR', '// that a reader must open.'),
+      ),
+      [],
+    );
+  });
+
+  it('passes a comment that ends with ADR when the next line is code that holds a number', () => {
+    assert.deepEqual(adrCommentLines('src/a.ts', lines('// not an ADR', 'const a = 1893;')), []);
+  });
+
+  it('passes a comment that ends with ADR when a blank line parts it from a comment that starts with a number', () => {
+    assert.deepEqual(
+      adrCommentLines('src/a.ts', lines('// not an ADR', '', '// 1893 is just a year.')),
+      [],
+    );
+  });
+
+  it('passes a comment that ends with ADR when code parts it from a comment that starts with a number', () => {
+    assert.deepEqual(
+      adrCommentLines(
+        'src/a.ts',
+        lines('// not an ADR', 'const a = 1;', '// 1893 is just a year.'),
+      ),
+      [],
+    );
+  });
+
+  it('passes a wrapped comment whose number after ADR has fewer than three digits', () => {
+    assert.deepEqual(adrCommentLines('src/a.ts', lines('// ADR', '// 12 of the batch')), []);
+  });
+
   it('finds the comment after a string that holds two slashes', () => {
     assert.deepEqual(
       adrCommentLines('src/a.ts', lines("const u = 'https://example.test'; // ADR 1893")),
@@ -170,6 +260,23 @@ describe('adrCommentLines in a .jsonc file', () => {
     );
   });
 
+  it('names the line of "ADR" when a line comment wraps between "ADR" and its number', () => {
+    assert.deepEqual(
+      adrCommentLines(
+        'defaults/models.jsonc',
+        lines('{', '  // What the levels are for (ADR', '  // 0153).', '}'),
+      ),
+      [2],
+    );
+  });
+
+  it('names the line of "ADR" when a block comment wraps between "ADR" and its number', () => {
+    assert.deepEqual(
+      adrCommentLines('foedrum.jsonc', lines('{', '  /* the cap (ADR', '     0023) */', '}')),
+      [2],
+    );
+  });
+
   it('passes a string value that names an ADR', () => {
     assert.deepEqual(
       adrCommentLines(
@@ -205,6 +312,16 @@ describe('adrCommentLines in a .grit file', () => {
     );
   });
 
+  it('names the line of "ADR" when a comment wraps between "ADR" and its number', () => {
+    assert.deepEqual(
+      adrCommentLines(
+        'biome-plugins/errno-cast.grit',
+        lines('// A cast assumes a code it may lack (ADR', '// 0299).', 'language js'),
+      ),
+      [1],
+    );
+  });
+
   it('passes a file whose comments name no ADR', () => {
     assert.deepEqual(
       adrCommentLines(
@@ -221,6 +338,23 @@ describe('adrCommentLines in a shell file', () => {
     assert.deepEqual(
       adrCommentLines('scripts/a.sh', lines('#!/bin/sh', '# Runs the check (ADR 1893).', 'true')),
       [2],
+    );
+  });
+
+  it('names the line of "ADR" when a # comment wraps between "ADR" and its number', () => {
+    assert.deepEqual(
+      adrCommentLines(
+        'scripts/a.sh',
+        lines('#!/bin/sh', '# Runs the check (ADR', '# 1893).', 'true'),
+      ),
+      [2],
+    );
+  });
+
+  it('passes a # comment that ends with ADR when the next comment line starts with a word', () => {
+    assert.deepEqual(
+      adrCommentLines('scripts/a.sh', lines('# Not an ADR', '# that anyone reads.', 'true')),
+      [],
     );
   });
 
@@ -315,6 +449,14 @@ describe('node scripts/check-adr-comments.ts', () => {
       'defaults/models.jsonc:1',
       'scripts/a.sh:1',
     ]);
+  });
+
+  it('exits 1 naming the line of "ADR" for a comment that wraps between "ADR" and its number', () => {
+    const { code, out } = runWith({
+      'src/a.ts': lines('const a = 1;', '// Plans again (ADR', '// 0286).'),
+    });
+    assert.equal(code, 1);
+    assert.match(out, /^src\/a\.ts:2: [^\n]+\n$/);
   });
 
   it('exits 0 and prints nothing when no comment names an ADR', () => {
