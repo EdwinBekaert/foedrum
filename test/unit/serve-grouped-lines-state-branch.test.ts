@@ -90,6 +90,35 @@ describe('what ends a group on the screen (#2005)', () => {
     assert.equal(f.logged.at(-2), 'foedrum serve: #12  stout   continued');
   });
 
+  it("keeps the width of the group's first line on a third line, past a wider second one", async () => {
+    let waits = 0;
+    const shell = f.shell({
+      runner: () => hanging,
+      wait: async () => {
+        waits += 1;
+        if (waits === 1) type(pauseCommand(12));
+        if (waits === 3) {
+          const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
+          log.issue({ kind: 'order', batchId: '13-1', order: { issue: 13 } }, t0);
+          log.issue(
+            { kind: 'route', batchId: '13-1', recipe: 'porter', reason: 'label', source: 'label' },
+            t0,
+          );
+          type(continueCommand(12));
+          type(pauseCommand(12));
+        }
+        if (waits >= 5) f.controller.abort();
+      },
+    });
+    assert.equal(await runServe(f.setup, shell), 0, f.lines.join('\n'));
+    const blank = ' '.repeat('foedrum serve: #12  stout  '.length);
+    assert.deepStrictEqual(f.lines.slice(1, -1), [
+      'foedrum serve: #12  stout  paused',
+      `${blank}continued`,
+      `${blank}paused`,
+    ]);
+  });
+
   it("gives the state branch of serveShell the print point serve passes, not serve's output", async () => {
     const workRoot = f.dir.path;
     const gitDir = join(workRoot, 'brewery-git', 'worktrees', 'state');

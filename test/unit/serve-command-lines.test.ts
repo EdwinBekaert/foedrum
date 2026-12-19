@@ -663,6 +663,18 @@ describe('commandLines', () => {
       assert.equal(Array.from(line.slice(line.indexOf(': ') + 2)).length, 120, line);
     });
 
+    it('puts the reason typed with a rank after who typed it, on one line', () => {
+      const line = oneLine([
+        eventBuilders['order.ranked']({
+          order: { issue: 12 },
+          place: { kind: 'first' },
+          why: 'ahead of\nthe release',
+          by: 'bea as foedrum-consultant',
+        }),
+      ]);
+      assert.equal(line, '#12  stout  ranked first by foedrum-consultant: ahead of the release');
+    });
+
     it('puts the note of a findings answer on the line, on one line', () => {
       const line = oneLine([
         resumed({
