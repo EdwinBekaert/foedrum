@@ -142,9 +142,10 @@ export const AttemptSettings = z
       // v2.1.257.
       blockReadsOutsideWorkingDirectories: z.literal(true).optional(),
       // An interactive session's one folder beyond its worktree: the folder that holds its prompt,
-      // an absolute path (a Windows one too, where there is no sandbox).
+      // an absolute path (a Windows one too, where there is no sandbox: a drive letter, or a
+      // root with no drive, which is how `path.join('/root', …)` reads there).
       additionalDirectories: z
-        .array(z.string().regex(/^(?:\/|[A-Za-z]:[\\/])/, 'Must be an absolute path'))
+        .array(z.string().regex(/^(?:[\\/]|[A-Za-z]:[\\/])/, 'Must be an absolute path'))
         .refine((folders) => folders.length <= 1, 'At most one folder')
         .optional(),
     }),
