@@ -20,14 +20,13 @@ import {
 import { atGate } from '../engine/plan-applied.ts';
 import { knownCommits } from '../engine/pull-request.ts';
 import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
-import { scopeAt, scopeLines } from '../engine/scope-review.ts';
+import { scopeLines } from '../engine/scope-review.ts';
 import {
   gateNextStep,
-  planNextStep,
   refusedLines,
+  reviewNextStep,
   roundsText,
   STEP_BACK,
-  scopeNextStep,
 } from '../engine/status-comment.ts';
 import { remediesFor } from '../engine/stop-history.ts';
 import {
@@ -84,12 +83,6 @@ const verdictLines = (reason: StuckReason): string[] => {
   return shown === undefined
     ? []
     : [`  verdict: ${shown.verdict}`, ...shown.evidence.map((line) => `    ${oneLine(line)}`)];
-};
-
-/** What a person does next with a `plan_review` stop, by what it waits with. */
-const reviewNextStep = (batch: Batch, reason: Extract<StuckReason, { kind: 'plan_review' }>) => {
-  if (atGate(batch, reason)) return gateNextStep;
-  return scopeAt(batch, reason) === undefined ? planNextStep : scopeNextStep;
 };
 
 /** What `foedrum stuck` prints: each Stuck batch, in the order they were ordered. */
@@ -200,7 +193,9 @@ export const formatStuck = (state: State): string => {
           ),
           // What to do with a plan or a scope that waits for its review.
           ...(reason.kind === 'plan_review'
-            ? [`  next: ${reviewNextStep(batch, reason)(called, (command) => command)}`]
+            ? [
+                `  next: ${(atGate(batch, reason) ? gateNextStep : reviewNextStep(batch, reason))(called, (command) => command)}`,
+              ]
             : []),
           `  you decide: ${decidesWhat(reason, batch)}`,
           ...offered,

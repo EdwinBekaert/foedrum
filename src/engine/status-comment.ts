@@ -174,8 +174,12 @@ export const planNextStep = (called: string, command: (text: string) => string):
   `read the plan and its assumptions; sign it off with ${command(`foedrum approve ${called}`)}, correct it in a session with ${command(`foedrum lauter ${called}`)}, plan it again with ${command(`foedrum retry ${called}`)}, or end it with ${command(`foedrum cancel ${called}`)}.`;
 
 /** What a person does with a pilot's scope that waits for its review. */
-export const scopeNextStep = (called: string, command: (text: string) => string): string =>
+const scopeNextStep = (called: string, command: (text: string) => string): string =>
   `read the scope's points; sign it off with ${command(`foedrum approve ${called}`)}, scope it again with ${command(`foedrum retry ${called}`)}, or end it with ${command(`foedrum cancel ${called}`)}.`;
+
+/** The next step of a review of attempt `ref`: a plan's or a pilot's scope's. */
+export const reviewNextStep = (batch: Batch, ref: { stepId: string; attempt: number }) =>
+  scopeAt(batch, ref) === undefined ? planNextStep : scopeNextStep;
 
 /** What a person does with a batch that waits at a human gate. */
 export const gateNextStep = (called: string, command: (text: string) => string): string =>
@@ -952,14 +956,7 @@ const nextLines = (
       case 'plan_review':
         return atGate(batch, reason)
           ? [`Next: ${gateNextStep(called, code)}`]
-          : [
-              planNextLine(
-                called,
-                options,
-                batch.id,
-                scopeAt(batch, reason) === undefined ? planNextStep : scopeNextStep,
-              ),
-            ];
+          : [planNextLine(called, options, batch.id, reviewNextStep(batch, reason))];
       case 'needs_input': {
         // A recipe choice, a verdict and a list of proposals take the forms their Options list gives.
         const verdict = reason.choosesVerdict === true;
