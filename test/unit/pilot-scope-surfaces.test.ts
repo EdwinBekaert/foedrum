@@ -1,0 +1,201 @@
+// What a pilot's scope must not be taken for: a plan, its approval included, or finished work
+// before a person approved it. Loaded recipes and plain events: no process starts.
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { boardRow, describeLane } from '../../src/cli/status.ts';
+import { type Command, type Context, decide } from '../../src/engine/decide.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
+import { fold } from '../../src/engine/fold.ts';
+import { planEffects } from '../../src/engine/plan-comment.ts';
+import { loadRecipes } from '../../src/engine/recipe-files.ts';
+import { renderStatus } from '../../src/engine/status-comment.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import { PilotScopeOutDoc } from '../../src/schemas/pilot-scope.ts';
+import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { scopeDoc } from '../helpers/pilot-scope.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
+import { plannedOrder } from '../helpers/stocktake-walk.ts';
+
+const brewer = (name: string, fields: Record<string, unknown> = {}) => ({
+  path: `brewers/${name}.md`,
+  text: brewerText(name, fields),
+});
+const loaded = loadRecipes({
+  recipes: [
+    {
+      path: 'recipes/spike.jsonc',
+      text: recipeText('spike', [
+        brewerStep('plan', 'trial'),
+        brewerStep('formulate', 'scoper'),
+        brewerStep('trial', 'trial'),
+      ]),
+    },
+  ],
+  brewers: [
+    brewer('scoper', { output: { doc: 'scope.md', schema: 'pilotScope' } }),
+    brewer('trial'),
+  ],
+});
+assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
+
+const context: Context = {
+  now: new Date('2026-10-15T12:00:00.000Z'),
+  reminderMs: 48 * 3_600_000,
+  routingMs: 3_600_000,
+  recipes: loaded.recipes,
+};
+const at = '2026-10-15T12:00:00.000Z';
+const by = { by: 'octocat', via: 'comment' } as const;
+
+/** `events` and what the engine records for `command` after them. */
+const run = (events: readonly Event[], command: Command): Event[] => {
+  const decision = decide(fold([...events]), command, context);
+  assert.ok(decision.kind === 'accepted', JSON.stringify(decision));
+  return [...events, ...decision.events];
+};
+const started = (stepId: string, attempt = 1) =>
+  eventBuilders['step.started']({ at, batchId: 'b1', stepId, attempt });
+const finish = (stepId: string, attempt: number, output: unknown): Command => ({
+  kind: 'finish',
+  batchId: 'b1',
+  stepId,
+  attempt,
+  ending: { kind: 'succeeded', output: output as null },
+});
+const scope = scopeDoc(['Cache the lookup of a route', 'about 40k']);
+const plan = {
+  status: 'done',
+  summary: 'Planned',
+  assumptions: [],
+  subOrders: [plannedOrder('one', { title: 'Cache the lookup' })],
+};
+
+/** Batch b1 Stuck for the review of its scope, after a plan step that wrote `planned`. */
+const waiting = (planned: unknown = { status: 'done', summary: 'Read', assumptions: [] }) => {
+  const ordered: Event[] = [
+    eventBuilders['batch.ordered']({
+      batchId: 'b1',
+      order: { issue: 100 },
+      routeBy: '2026-12-31T00:00:00.000Z',
+    }),
+    recipeChosenBy.label({ batchId: 'b1', recipe: 'spike', reason: 'feature label' }),
+    eventBuilders['step.scheduled']({
+      batchId: 'b1',
+      stepId: 'plan',
+      attempt: 1,
+      deadlineAt: '2026-10-15T12:30:00.000Z',
+    }),
+    started('plan'),
+  ];
+  const planDone = run(ordered, finish('plan', 1, planned));
+  return run([...planDone, started('formulate')], finish('formulate', 1, scope));
+};
+
+/** The plan comment due for batch b1 of `events`. */
+const planComment = async (events: readonly Event[]): Promise<string> => {
+  const bodies: string[] = [];
+  const effects = planEffects({
+    brewery: 'acme/brewery',
+    comments: {
+      find: async () => undefined,
+      read: async () => undefined,
+      create: async (_repo, _issue, body) => bodies.push(String(body)),
+      edit: async () => 'edited',
+    },
+  });
+  const [key] = effects.due(fold([...events]), 'b1');
+  assert.ok(key !== undefined, 'no plan comment is due');
+  await effects.target.apply(effectKey.encode(key));
+  return bodies.join('\n');
+};
+
+describe("a pilot scope's out doc", () => {
+  for (const [what, character] of [
+    ['a line separator', '\u2028'],
+    ['a paragraph separator', '\u2029'],
+    ['a bidirectional override', '\u202e'],
+    ['an invisible tag character', '\u{e0041}'],
+  ] as const) {
+    it(`refuses ${what} in a point`, () => {
+      const read = PilotScopeOutDoc.safeParse(scopeDoc([`one${character}two`, 'about 40k']));
+      assert.deepEqual(
+        read.error?.issues.map(({ path }) => path.join('.')),
+        ['points.0.text'],
+      );
+    });
+  }
+});
+
+describe("a pilot scope beside a plan's review", () => {
+  it('leaves the plan comment waiting for no review', async () => {
+    const text = await planComment(waiting(plan));
+    assert.match(text, /Cache the lookup/);
+    assert.doesNotMatch(text, /Waiting for you|foedrum approve/);
+  });
+
+  it("never shows its approval as the plan's in the plan comment", async () => {
+    const approved = run(waiting(plan), { kind: 'approve', batchId: 'b1', ...by });
+    assert.doesNotMatch(await planComment(approved), /Approved by/);
+  });
+
+  it('is on tap with no approved plan in the lane line', () => {
+    const approved = run(waiting(), { kind: 'approve', batchId: 'b1', ...by });
+    const done = run(
+      [...approved, started('trial')],
+      finish('trial', 1, { status: 'done', summary: 'Tried it', assumptions: [] }),
+    );
+    const batch = fold(done).batches.get('b1') ?? assert.fail('no batch b1');
+    assert.deepEqual(describeLane(batch, '100'), { lane: 'on tap', detail: '' });
+  });
+
+  it('links no plan comment from the status comment, since none shows the scope', () => {
+    const batch = fold(waiting(plan)).batches.get('b1') ?? assert.fail('no batch b1');
+    const url = 'https://github.com/acme/brewery/issues/100#issuecomment-1';
+    const text = renderStatus(
+      batch,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      url,
+    );
+    assert.match(text, /approve the scope: `formulate` #1\n1\. Cache the lookup/);
+  });
+
+  it('shows the points on the watch board', () => {
+    const state = fold(waiting());
+    const batch = state.batches.get('b1') ?? assert.fail('no batch b1');
+    assert.match(
+      boardRow(state, batch, context.now).message,
+      /1\. Cache the lookup of a route \(tokens: about 40k\)/,
+    );
+  });
+});
+
+describe('a rewind past a pilot scope', () => {
+  const rewind: Command = { kind: 'rewind', batchId: 'b1', toStepId: 'trial', shas: {}, ...by };
+
+  it('is refused while no scope of the step is approved, though one succeeded', () => {
+    const retried = run(waiting(), { kind: 'retry', batchId: 'b1', ...by });
+    const blocked = run([...retried, started('formulate', 2)], {
+      kind: 'finish',
+      batchId: 'b1',
+      stepId: 'formulate',
+      attempt: 2,
+      ending: { kind: 'blocked', blockerKind: 'environment', summary: 'No order to scope' },
+    });
+    const decision = decide(fold(blocked), rewind, context);
+    assert.equal(decision.kind, 'refused', JSON.stringify(decision));
+    assert.match(
+      decision.kind === 'refused' ? decision.reason : '',
+      /step formulate, before it, is unfinished/,
+    );
+  });
+});

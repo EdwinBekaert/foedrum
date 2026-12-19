@@ -39,12 +39,14 @@ import {
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import type { ProposalSource } from '../schemas/lesson.ts';
 import { type BlockerKind, type StoredFinding, tastingOf } from '../schemas/out-doc.ts';
+import { scopeOf } from '../schemas/pilot-scope.ts';
 import { ChosenBy } from '../schemas/recipe.ts';
 import type { InfectionVerdict, Question, StepOutcome } from '../schemas/step-outcome.ts';
 import {
   check,
   type Decision,
   laneRefusal,
+  noLauterOfScope,
   nonTerminal,
   noPlanToReview,
   notAllowed,
@@ -117,6 +119,7 @@ import { PUSH_REFUSED_QUESTION, type PushRefusal, pushRefusedReason } from './pu
 import { ranIn } from './ran-in.ts';
 import { rankRefusal } from './ranks.ts';
 import { type Recipe, type Recipes, skippedByWhen } from './recipes.ts';
+import { scopeAt } from './scope-review.ts';
 import { unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
 import {
@@ -1145,8 +1148,9 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
   const batch = draft.batch(batchId);
   switch (ending.kind) {
     case 'succeeded': {
-      // A gate's attempt ends at once, and the batch waits for a person's approve.
-      if (recipe.action(stepId) === 'gate') {
+      // A gate's attempt ends at once, and a pilot's scope is for a person to sign off: the batch
+      // waits for their approve.
+      if (recipe.action(stepId) === 'gate' || scopeOf(ending.output) !== undefined) {
         stick(draft, batchId, { kind: 'plan_review', stepId, attempt });
         return;
       }
@@ -2789,9 +2793,9 @@ const passedOver = (batch: Batch, recipe: Recipe, stepId: string): boolean =>
 /**
  * Whether the batch holds finished work of `stepId`: it never runs for the batch, or an attempt of
  * it succeeded, though a later one failed. A step the recipe passes over has run when a route sent
- * the batch there, so then its attempts decide. A gate's attempt succeeds before a person looks at
- * the plan, so a gate is finished only once its latest attempt is the one a person approved. A
- * parallel group is finished once each child is.
+ * the batch there, so then its attempts decide. A gate's or a scope's attempt succeeds before a
+ * person looks at it, so such a step is finished only once its latest attempt is the one a person
+ * approved. A parallel group is finished once each child is.
  */
 function finishedWork(batch: Batch, recipe: Recipe, stepId: string): boolean {
   const done = (id: string) => {
@@ -2800,7 +2804,10 @@ function finishedWork(batch: Batch, recipe: Recipe, stepId: string): boolean {
     if (batch.skipped?.has(id) === true || (!sent && recipe.skip(batch, id) !== undefined)) {
       return true;
     }
-    if (recipe.action(id) === 'gate') {
+    const scoped = [...(step?.attempts.keys() ?? [])].some(
+      (attempt) => scopeAt(batch, { stepId: id, attempt }) !== undefined,
+    );
+    if (recipe.action(id) === 'gate' || scoped) {
       const latest = step === undefined ? undefined : latestAttempt(step);
       return (
         latest !== undefined &&
@@ -2931,8 +2938,8 @@ function approve(draft: Draft, { batchId, by, via }: Extract<HumanCommand, { kin
     via,
     at: draft.after(0),
   });
-  // An approved gate lets the batch go on to its next step.
-  if (recipeOf(draft, batch).action(stepId) === 'gate') {
+  // An approved gate or scope lets the batch go on to its next step.
+  if (recipeOf(draft, batch).action(stepId) === 'gate' || scopeAt(batch, reason) !== undefined) {
     continueAfter(draft, batchId, stepId);
     return;
   }
@@ -2948,6 +2955,7 @@ function lauter(draft: Draft, { batchId, by, via }: Extract<HumanCommand, { kind
   const batch = draft.batch(batchId);
   const { reason } = requireStuck(batch, 'lauter');
   if (reason.kind !== 'plan_review') throw new Refusal(noPlanToReview(batchId, reason.kind));
+  if (scopeAt(batch, reason) !== undefined) throw new Refusal(noLauterOfScope(batchId));
   const stepId = recipeOf(draft, batch).chosen('lauter');
   if (stepId === undefined) {
     throw new Refusal(
@@ -3250,11 +3258,13 @@ function stick(draft: Draft, batchId: string, reason: StuckReason): void {
     const goesTo = skipsTo(recipeOf(draft, batch), batch, reason.stepId);
     if (goesTo !== undefined) stuck = { ...reason, skipsTo: goesTo };
   }
+  // No session corrects a scope: it is approved, or scoped again.
+  const scoped = stuck.kind === 'plan_review' && scopeAt(draft.batch(batchId), stuck) !== undefined;
   draft.push({
     type: 'batch.stuck',
     batchId,
     reason: stuck,
-    options: stuckOptions(stuck),
+    options: stuckOptions(stuck).filter((option) => !scoped || option !== 'lauter'),
     remindAt: draft.after(draft.context.reminderMs),
     at: draft.after(0),
   });
