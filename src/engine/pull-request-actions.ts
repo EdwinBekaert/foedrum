@@ -864,8 +864,8 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       const stage = stageOf(state, stepId, planned);
       if (stage.kind === 'ask') return { kind: 'needs_input', questions: stage.questions };
       if (stage.kind === 'wait') {
-        const reason = `the order waits for its evaluation issue #${stage.issue} to be closed`;
-        return { kind: 'failed', retryable: true, reason };
+        const { message } = new AwaitsEvaluation(stage.issue);
+        return { kind: 'failed', retryable: true, reason: message };
       }
       const url = openedPullRequest(state, batchId);
       if (url === undefined) {

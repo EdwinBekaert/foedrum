@@ -231,7 +231,7 @@ export interface LiveBatch {
    * The evaluation issue the batch's order waits for, which the line says in place of anything the
    * batch does.
    */
-  waitsFor?: number;
+  waitsFor?: number | undefined;
   /** The attempts of the batch that run now. */
   running: Running[];
   /** What the driver reports of one of them. */

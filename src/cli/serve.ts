@@ -66,6 +66,7 @@ import {
   readFailureLine,
   stopsIn,
   waitingLine,
+  waitWords,
 } from './serve-lines.ts';
 import { HEARTBEAT_MS } from './serve-seen.ts';
 import { slowLoopLine, slowLoopOf } from './serve-slow-loop.ts';
@@ -255,7 +256,7 @@ export const formatNotice = (notice: DriverNotice): string => {
     case 'effect_failed':
       return `the effect ${effectKey.encode(notice.key)} failed: ${messageOf(notice.error)}`;
     case 'waiting_for_evaluation':
-      return `batch ${notice.batchId} waits for its evaluation issue #${notice.issue}`;
+      return `batch ${notice.batchId} ${waitWords(notice.issue)}`;
     case 'batch_failed': {
       const what = {
         supervisor: `batch ${notice.batchId} could not be read by the supervisor`,
@@ -565,12 +566,11 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         const state = driver.state();
         const batch = foldedBatch(state, id);
         if (batch.lane.kind !== 'brewing') return [];
-        const waitsFor = driver.evaluationAwaited(id);
         return [
           {
             id,
             lead: (at) => liveLead(state, batch, new Date(at), names),
-            ...(waitsFor === undefined ? {} : { waitsFor }),
+            waitsFor: driver.evaluationAwaited(id),
             running: runningAttempts(batch),
             progressOf: (ref) => driver.progress(ref),
           },
