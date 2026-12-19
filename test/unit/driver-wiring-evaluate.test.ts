@@ -44,12 +44,21 @@ describe('wireDriver with a batch whose change holds text a model reads and code
   const minutes = (count: number): Date => new Date(t0.getTime() + count * 60_000);
   const notices: DriverNotice[] = [];
 
+  // Whether GitHub fails to answer what an issue is blocked by, which a test sets once it waits.
+  let blockersUnread = false;
+  const fetch: typeof globalThis.fetch = async (input, init) =>
+    blockersUnread && String(input).includes('/dependencies/blocked_by')
+      ? new Response('{"message":"Server Error"}', { status: 502 })
+      : f.api.fetch(input, init);
+
   const wired = async () => {
     gitCalls.length = 0;
     now = t0;
     notices.length = 0;
+    blockersUnread = false;
     const opened: Opened = { lock: f.lock };
     const shell = f.shell({
+      fetch,
       clock: () => now,
       git,
       push: () =>
@@ -141,17 +150,14 @@ describe('wireDriver with a batch whose change holds text a model reads and code
     assert.equal(f.pushes.length, 1);
   });
 
-  it('holds the batch through every pass while the issue is open: it says the wait once, and hands the text over once', async () => {
+  const failedEffects = (): DriverNotice[] =>
+    notices.filter((notice) => notice.kind === 'effect_failed');
+
+  it('holds the batch through every pass while the issue is open, with no failed effect, and hands the text over once', async () => {
     const run = await wired();
     const issue = await evaluateAndWait(run);
     for (const count of [1, 2, 3, 4]) await run.tickAt(count);
-    const waits = notices.filter(
-      (notice) => notice.kind === 'effect_failed' && notice.key.effect.startsWith('evaluate.wait'),
-    );
-    assert.equal(waits.length, 1, JSON.stringify(notices));
-    const [wait] = waits;
-    assert.ok(wait?.kind === 'effect_failed');
-    assert.match(String(wait.error), new RegExp(`#${issue.number}\\b`));
+    assert.deepEqual(failedEffects(), []);
     // Many passes later: one issue, one block, nothing pushed, the batch not Stuck.
     assert.equal(
       f.api.issues[BREWERY]?.filter(({ labels }) => labels.includes('recipe:split-batch')).length,
@@ -160,6 +166,35 @@ describe('wireDriver with a batch whose change holds text a model reads and code
     assert.deepEqual(f.api.issue(BREWERY, 12)?.blockedBy, [issue.number]);
     assert.deepEqual(f.pushes, []);
     assert.notEqual(run.lane()?.kind, 'stuck');
+  });
+
+  it('does not note the waiting batch as failing, however long past an hour it waits', async () => {
+    const run = await wired();
+    await evaluateAndWait(run);
+    // Past the hour after which a batch that keeps failing is marked, short of the step's deadline.
+    for (const count of [1, 30, 61, 62, 90]) await run.tickAt(count);
+    assert.equal(run.lane()?.kind, 'brewing');
+    assert.equal(f.store.eventsAfter(0).filter((e) => e.event.type === 'batch.failing').length, 0);
+  });
+
+  it('still notes the batch as failing when whether it waits cannot be read for an hour: regression test', async () => {
+    const run = await wired();
+    await evaluateAndWait(run);
+    blockersUnread = true;
+    for (const count of [1, 30, 62, 63]) await run.tickAt(count);
+    assert.ok(failedEffects().length > 0, JSON.stringify(notices));
+    assert.equal(f.store.eventsAfter(0).filter((e) => e.event.type === 'batch.failing').length, 1);
+  });
+
+  it('opens the pull request of an order that waited for its evaluation issue once that issue is closed: regression test', async () => {
+    const run = await wired();
+    const issue = await evaluateAndWait(run);
+    for (const count of [1, 2, 3]) await run.tickAt(count);
+    assert.deepEqual(f.api.pulls, []);
+    issue.state = 'closed';
+    await run.until(() => run.lane()?.kind === 'on_tap');
+    assert.equal(run.lane()?.kind, 'on_tap');
+    assert.equal(f.api.pulls.length, 1, f.api.requests.join('\n'));
   });
 
   it("goes Stuck on the step's deadline when the issue is still open, and not before it", async () => {
