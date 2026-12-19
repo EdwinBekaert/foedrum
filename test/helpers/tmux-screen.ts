@@ -249,3 +249,15 @@ export const tmuxScreen = (columns: number, height = 30) => {
     cursor: () => ({ row: row - top, column }),
   };
 };
+
+/** A batch's live line, `length` characters long. */
+export const batchLine = (number: number, length: number, mark = '|'): string =>
+  `${mark} #${number} brewed 5m 3s / brew #1 / `.padEnd(length, '.');
+
+/** Three batches' lines of `length` characters. */
+export const batchLines = (length: number, mark = '|'): string[] =>
+  [12, 13, 14].map((number) => batchLine(number, length, mark));
+
+/** The screen and the scrollback together, rows that hold text. */
+export const held = (screen: ReturnType<typeof tmuxScreen>): string[] =>
+  [...screen.scrollback(), ...screen.visible()].filter((row) => row !== '');

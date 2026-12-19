@@ -8,19 +8,7 @@ import { createLiveLines, type LiveBatch } from '../../src/cli/live-line.ts';
 import { liveLinesTerminal, separated, separatorOf } from '../../src/cli/live-terminal.ts';
 import { cuedTimers } from '../helpers/load.ts';
 import { t0 } from '../helpers/serve-fixture.ts';
-import { tmuxScreen } from '../helpers/tmux-screen.ts';
-
-/** A batch's live line, `length` characters long. */
-const batchLine = (number: number, length: number, mark = '|'): string =>
-  `${mark} #${number} brewed 5m 3s / brew #1 / `.padEnd(length, '.');
-
-/** Three lines of `length` characters. */
-const lines = (length: number, mark = '|'): string[] =>
-  [12, 13, 14].map((number) => batchLine(number, length, mark));
-
-/** The screen and the scrollback together, rows that hold text. */
-const held = (screen: ReturnType<typeof tmuxScreen>): string[] =>
-  [...screen.scrollback(), ...screen.visible()].filter((row) => row !== '');
+import { held, batchLines as lines, tmuxScreen } from '../helpers/tmux-screen.ts';
 
 /** Serve's live lines, under their separator, over a tmux screen `columns` wide and `height` high. */
 const separatedLines = (columns: number, height?: number, env: Record<string, string> = {}) => {
