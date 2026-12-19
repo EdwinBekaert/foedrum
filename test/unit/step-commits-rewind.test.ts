@@ -199,6 +199,39 @@ describe('stepCommits after a rewind past a round with no tip (#1930)', () => {
     ]);
   });
 
+  it('keeps a round with no tip up to where the next attempt started when the rewind went to a step the batch never scheduled (#1935)', async () => {
+    const commits = await commitsAfter(
+      [
+        ...roundOne,
+        ...attempt('gauge', 2, CODE, cancelled),
+        ...attempt('implement', 1, LEFT, succeeded),
+        rewoundTo('green', undefined, LATER),
+      ],
+      line,
+    );
+    assert.deepEqual(commits, [
+      { from: START, to: FIRST_TIP },
+      { from: CODE, to: LEFT },
+    ]);
+  });
+
+  it('keeps the rounds of the run after a rewind to a step never scheduled, once its first attempt ran (#1935)', async () => {
+    const commits = await commitsAfter(
+      [
+        ...roundOne,
+        ...attempt('implement', 1, FIRST_TIP, succeeded),
+        rewoundTo('green', undefined, CODE),
+        ...attempt('green', 1, CODE, succeeded),
+        ...attempt('gauge', 2, CODE, succeeded, LATER),
+      ],
+      line,
+    );
+    assert.deepEqual(commits, [
+      { from: START, to: FIRST_TIP },
+      { from: CODE, to: LATER },
+    ]);
+  });
+
   it('ends a round with no tip where the rewind put the batch when that lies before the next attempt started', async () => {
     const commits = await commitsAfter(
       [
