@@ -427,14 +427,18 @@ const NARROWED_OPENING =
 const countOf = (lines: readonly string[], opening: RegExp): number =>
   lines.filter((line) => opening.test(line)).length;
 
+/** Whether `file`'s change adds more lines that open a test call than it removes. */
+const opensMoreTests = ({ added, removed }: DiffFile): boolean =>
+  countOf(added, TEST_OPENING) > countOf(removed, TEST_OPENING);
+
 /**
  * Whether `file`'s change adds more lines that open a test call than it removes, or more that skip
  * or narrow one: a kind's run names no test and passes on a skipped one, so this tells a test added
  * or switched off in an older file from one edited or renamed there.
  */
-export const declaresMoreTests = ({ added, removed }: DiffFile): boolean =>
-  countOf(added, TEST_OPENING) > countOf(removed, TEST_OPENING) ||
-  countOf(added, NARROWED_OPENING) > countOf(removed, NARROWED_OPENING);
+export const declaresMoreTests = (file: DiffFile): boolean =>
+  opensMoreTests(file) ||
+  countOf(file.added, NARROWED_OPENING) > countOf(file.removed, NARROWED_OPENING);
 
 /** How many times `text` declares `name`, each quoting and each fitting template literal once. */
 export const declarations = (text: string, name: string): number =>
@@ -461,12 +465,14 @@ export const unplacedNames = (reports: readonly MappedReport[]): string[] =>
   );
 
 /**
- * The tests a Gauger round's `diff`, run as `reports`, added, each name once. A test in an added
- * line whose name a removed line of that file quotes is an older test whose declaration the round
- * edited. A test placed at no line is an older one when a file of `atStart`, the files the round
- * changed and the test files of the step's change that the round did not add, as they were at the
- * round's start, declares its name once for each such test of the run: a name built at run time by
- * anything but a template literal is never quoted, so it counts as added.
+ * The tests a Gauger round's `diff`, run as `reports`, added, each name once. A file that drops a
+ * line opening a test call and opens no more than it drops adds none: its tests are renamed or
+ * rewritten ones. A test in an added line whose name a removed line of that file
+ * quotes is an older test whose declaration the round edited. A test placed at no line is an older
+ * one when a file of `atStart`, the files the round changed and the test files of the step's change
+ * that the round did not add, as they were at the round's start, declares its name once for each
+ * such test of the run: a name built at run time by anything but a template literal is never
+ * quoted, so it counts as added.
  */
 export function testsAddedBy(
   reports: readonly MappedReport[],
@@ -479,8 +485,21 @@ export function testsAddedBy(
 ): string[] {
   const reported = new Map<string, number>();
   for (const name of unplacedNames(reports)) reported.set(name, (reported.get(name) ?? 0) + 1);
+  // A file that drops a line opening a test call and opens no more than it drops edits its tests.
+  const editing = diff.filter(
+    (file) => countOf(file.removed, TEST_OPENING) > 0 && !opensMoreTests(file),
+  );
+  const editedPaths = new Set(editing.map(({ newPath }) => newPath));
+  // A name only edited files declare in their added lines is a renamed test; one no added line
+  // declares is built at run time.
+  const renamed = (name: string): boolean => {
+    const declaring = diff.filter(({ added }) => declares(added.join('\n'), name));
+    return declaring.length > 0 && declaring.every((file) => editing.includes(file));
+  };
   const undeclared = [...reported].flatMap(([name, count]) =>
-    count > atStart.reduce((sum, text) => sum + declarations(text, name), 0) ? [name] : [],
+    count > atStart.reduce((sum, text) => sum + declarations(text, name), 0) && !renamed(name)
+      ? [name]
+      : [],
   );
   const removedIn = new Map(
     diff.flatMap(({ newPath, removed }) =>
@@ -495,6 +514,7 @@ export function testsAddedBy(
     realRoot,
     moduleOf,
   ).flatMap(({ name, path }) =>
+    editedPaths.has(path) ||
     removedIn.get(path)?.some((line) => QUOTES.some((quote) => line.includes(quote + name + quote)))
       ? []
       : [name],
