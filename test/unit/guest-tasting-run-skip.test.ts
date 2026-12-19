@@ -121,7 +121,8 @@ describe('the driver and the system run of a claimed pull request', () => {
     const [skipped, ...rest] = skippedEvents();
     assert.deepEqual(rest, []);
     assert.equal(skipped?.stepId, 'run');
-    assert.match(skipped?.when ?? '', /dependabot/i);
+    // The Taster's own skip says `dependabot`: the run's says the opposite, that no bump was proven.
+    assert.equal(skipped?.when, 'not a Dependabot bump');
   });
 
   it('starts no system run and spends no attempt while GitHub cannot be read, and reads again at the next tick', async () => {

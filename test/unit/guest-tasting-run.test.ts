@@ -324,6 +324,10 @@ describe('the system run step of a claimed pull request: a start', () => {
         const reading = runReading(await app.ended);
         assert.ok(!passed(reading), JSON.stringify(reading));
         assert.ok(tailOf(reading).includes(line), tailOf(reading));
+        // The reason names the error line itself, not the 'starting' line printed before it.
+        const said = readingText(reading);
+        assert.ok(said.includes(line.trim()), said);
+        assert.ok(!said.includes('starting'), said);
       });
     }
   }
