@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 import { attemptLimits } from '../../src/brewers/attempt-session.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
-import { PILOT_SCOPE, PilotScopeOutDoc } from '../../src/schemas/pilot-scope.ts';
+import { PILOT_SCOPE, PilotScopeOutDoc, scopeOf } from '../../src/schemas/pilot-scope.ts';
 import { readDoc } from '../../src/schemas/read.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
@@ -101,6 +101,13 @@ describe('the pilot scope out doc (#1981)', () => {
       blockerKind: 'environment',
     };
     assert.deepEqual(issuePaths(blocked), []);
+  });
+
+  it('counts a scope that is not done as no scope, though it lists points', () => {
+    const blocked = doc({ status: 'blocked', blockerKind: 'environment' });
+    assert.deepEqual(issuePaths(blocked), []);
+    assert.equal(scopeOf(blocked), undefined);
+    assert.deepEqual(scopeOf(doc()), [point(1), point(2)]);
   });
 
   for (const field of ['text', 'tokenHint'] as const) {

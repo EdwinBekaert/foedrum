@@ -271,6 +271,14 @@ describe('what a person reads of a pilot scope that waits for its review (#1981)
     );
   });
 
+  it("writes the scope review's whole Next line in the status comment", () => {
+    const { comment } = surfaces(waiting());
+    assert.equal(
+      comment.split('\n').find((line) => line.startsWith('Next: ')),
+      "Next: read the scope's points; sign it off with `foedrum approve 100`, scope it again with `foedrum retry 100`, or end it with `foedrum cancel 100`. Its other option: `recipe`.",
+    );
+  });
+
   // A held proof is the one other stop that names an attempt, as a review does.
   const held = eventBuilders['batch.stuck']({
     batchId: 'b1',
