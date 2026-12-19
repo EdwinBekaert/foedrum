@@ -6,7 +6,7 @@ import { type Dirent, existsSync } from 'node:fs';
 import { lstat, mkdir, readdir, readFile, realpath, rm, rmdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { errorCode, messageOf } from '../platform/errors.ts';
-import { removeStaleIndexLock } from '../platform/index-lock.ts';
+import { removeStaleIndexLock, removeStaleLock } from '../platform/index-lock.ts';
 import { pathInside, samePath } from '../platform/paths.ts';
 import { removeTree } from '../platform/remove.ts';
 import { type Rename, replaceFile } from '../platform/replace-file.ts';
@@ -58,7 +58,7 @@ export interface AttemptWorktreesOptions {
    * which the cleanup clears of what a stopped call left.
    */
   own: OwnRemote;
-  /** The clock for the age of a stale index.lock. */
+  /** The clock for the age of a stale lock file of git's. */
   now?: () => number;
 }
 
@@ -421,6 +421,19 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
     }
   };
 
+  // Every ref's delete takes packed-refs.lock. The clone's own gits take no lock of Foedrum's, so
+  // only its age tells a stopped git's lock from a running one's
+  // (docs/design/engine/worktrees.md).
+  const removeStalePackedRefsLock = async (lock: string, report: CleanReport): Promise<void> => {
+    try {
+      if ((await removeStaleLock(lock, { now })) === 'removed') {
+        report.done.push(`removed a stale packed-refs.lock of the clone: ${lock}`);
+      }
+    } catch (error) {
+      report.failed.push(`could not clean ${lock}: ${messageOf(error)}`);
+    }
+  };
+
   // Removes this clone's checkouts of the Brewery orders that ended, then each such order's folder
   // once nothing is left in it: the last repository's cleanup empties it.
   const cleanCheckouts = async (
@@ -607,6 +620,8 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
       const plan = planClean({ worktrees, branches, folders }, claims, root, scope);
 
       const report: CleanReport = { done: [], kept: plan.kept, failed: [] };
+      const packedRefsLock = join(await commonDir(), 'packed-refs.lock');
+      await removeStalePackedRefsLock(packedRefsLock, report);
       for (const action of plan.actions) {
         // A worktree's branch is deleted only once the worktree is gone.
         const steps: Action[] = [action];
@@ -620,7 +635,12 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
             if (line !== undefined) report.done.push(line);
           } catch (error) {
             const item = step.kind === 'delete-branch' ? `branch ${step.branch}` : step.label;
-            report.failed.push(`could not clean ${item}: ${messageOf(error)}`);
+            const message = messageOf(error);
+            // git writes the path its own way, so the file's name is what is matched.
+            const what = message.includes('packed-refs.lock')
+              ? `. A git that runs in the clone holds it, or a stopped one left it: delete ${packedRefsLock} once no git runs in ${clone}`
+              : '';
+            report.failed.push(`could not clean ${item}: ${message}${what}`);
             break;
           }
         }
