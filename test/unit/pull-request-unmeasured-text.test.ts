@@ -50,4 +50,9 @@ describe("the pull request's section of text not measured, at its limits", () =>
     const body = bodyNaming(['defaults/brewers/a b\n## Injected.md']);
     assert.ok(body.split('\n').includes('- ``` defaults/brewers/a b ## Injected.md ```'), body);
   });
+
+  it('shows two spaces in a row in an unmeasured path as one', () => {
+    const body = bodyNaming(['.claude/rules/a  b.md']);
+    assert.ok(body.split('\n').includes('- ``` .claude/rules/a b.md ```'), body);
+  });
 });
