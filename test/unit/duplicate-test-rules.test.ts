@@ -1,0 +1,55 @@
+// The rules against a duplicate test: the Gauger replaces one in the round that writes it, the
+// test-design lens flags one in the Gauger's round only, and a planted sample checks the lens. The
+// prompts and the patches are read as they ship, never applied.
+
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+import { FOEDRUM_DEFAULTS } from '../../src/engine/brewery-files.ts';
+import { findSecrets } from '../../src/formats/secrets.ts';
+
+const defaultFile = (...path: string[]): string =>
+  readFileSync(join(FOEDRUM_DEFAULTS, ...path), 'utf8');
+const sample = join(FOEDRUM_DEFAULTS, '..', 'tasting-room', 'lenses', 'planted-duplicate-test');
+const patches = readdirSync(sample)
+  .filter((name) => name.endsWith('.patch'))
+  .sort()
+  .map((name) => readFileSync(join(sample, name), 'utf8'));
+
+describe('a duplicate test', () => {
+  it('is replaced by the Gauger in the round that writes it', () => {
+    const gauger = defaultFile('brewers', 'gauger.md');
+    assert.match(gauger, /"version": 33\b/);
+    assert.match(gauger, /^- \*\*One behaviour, one test\.\*\*/m);
+    assert.match(gauger, /^- \*\*A duplicate goes in the same round\.\*\*/m);
+  });
+
+  it('is flagged by the test-design lens only on tests and throwing stubs', () => {
+    assert.match(
+      defaultFile('lenses', 'diff', 'test-design.md'),
+      /^\*\*The same test twice\.\*\* Only when the change is tests and stubs that throw `not implemented` alone\b/m,
+    );
+  });
+});
+
+describe('the planted duplicate-test sample', () => {
+  it('changes only tests and stubs that throw', () => {
+    const files = (patches.at(-1) ?? '').split(/^diff --git /m).slice(1);
+    const code = files.filter((file) => !file.startsWith('a/test/'));
+    assert.ok(code.length > 0 && code.length < files.length, 'the change needs a test and a stub');
+    for (const file of code) {
+      assert.match(file, /^\+ {2}throw new Error\('not implemented'\);$/m);
+      assert.doesNotMatch(file, /^\+.*\breturn\b/m);
+    }
+  });
+
+  // The commit scan refuses the sha a `git format-patch` header carries.
+  it('holds nothing the commit scan reads as a secret', () => {
+    assert.equal(patches.length, 2);
+    assert.deepEqual(
+      patches.flatMap((patch) => findSecrets(patch, () => false)),
+      [],
+    );
+  });
+});
