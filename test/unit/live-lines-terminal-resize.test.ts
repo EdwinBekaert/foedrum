@@ -22,7 +22,23 @@ const lines = (length: number, mark = '|'): string[] =>
 const held = (screen: ReturnType<typeof tmuxScreen>): string[] =>
   [...screen.scrollback(), ...screen.visible()].filter((row) => row !== '');
 
-const started = (columns = 185, length = 130) => {
+/** The bytes of a frame of `drawn` that first goes `up` screen rows back. */
+const frame = (drawn: readonly string[], up: number): string =>
+  `\x1b[${up}A\r${drawn.map((line) => `${line}\x1b[K`).join('\n')}\x1b[J`;
+
+/** The cursor moves that reach `screen` from now on. */
+const movesOf = (screen: ReturnType<typeof tmuxScreen>): string[] => {
+  const moves: string[] = [];
+  const move = screen.stream.moveCursor;
+  screen.stream.moveCursor = (dx, dy) => {
+    moves.push(`${dx},${dy}`);
+    return move(dx, dy);
+  };
+  return moves;
+};
+
+/** Live lines over a tmux screen `columns` wide, and every write that reaches it. */
+const recorded = (columns: number) => {
   const screen = tmuxScreen(columns);
   const writes: string[] = [];
   const write = screen.stream.write;
@@ -33,9 +49,14 @@ const started = (columns = 185, length = 130) => {
   const timers = cuedTimers();
   const terminal = liveLinesTerminal(screen.stream, { TERM: 'xterm' }, 'linux', timers);
   assert.ok(terminal, 'a terminal is given');
-  terminal.redraw(lines(length));
-  writes.length = 0;
   return { screen, terminal, timers, writes };
+};
+
+const started = (columns = 185, length = 130) => {
+  const live = recorded(columns);
+  live.terminal.redraw(lines(length));
+  live.writes.length = 0;
+  return live;
 };
 
 describe('liveLinesTerminal: the scrollback a narrower window pushed rows into (#1993)', () => {
@@ -43,22 +64,14 @@ describe('liveLinesTerminal: the scrollback a narrower window pushed rows into (
     const { screen, terminal, writes } = started();
     screen.resize(100);
     terminal.redraw(lines(99, '/'));
-    assert.deepEqual(writes, [
-      `${CLEAR_SCROLLBACK}\x1b[5A\r${lines(99, '/')
-        .map((line) => `${line}\x1b[K`)
-        .join('\n')}\x1b[J`,
-    ]);
+    assert.deepEqual(writes, [`${CLEAR_SCROLLBACK}${frame(lines(99, '/'), 5)}`]);
   });
 
   it('leaves the scrollback alone when the window gets narrower and the lines take no more rows', () => {
     const { screen, terminal, writes } = started();
     screen.resize(140);
     terminal.redraw(lines(130, '/'));
-    assert.deepEqual(writes, [
-      `\x1b[2A\r${lines(130, '/')
-        .map((line) => `${line}\x1b[K`)
-        .join('\n')}\x1b[J`,
-    ]);
+    assert.deepEqual(writes, [frame(lines(130, '/'), 2)]);
   });
 
   it('clears the scrollback once, not again at a frame after it', () => {
@@ -134,22 +147,13 @@ const history = (count: number): string[] =>
 
 /** Serve that printed `count` lasting lines, then drew its three lines under them at 185 columns. */
 const afterHistory = (count: number) => {
-  const screen = tmuxScreen(185);
-  const writes: string[] = [];
-  const write = screen.stream.write;
-  screen.stream.write = (text) => {
-    writes.push(text);
-    return write(text);
-  };
-  const timers = cuedTimers();
-  const terminal = liveLinesTerminal(screen.stream, { TERM: 'xterm' }, 'linux', timers);
-  assert.ok(terminal, 'a terminal is given');
+  const live = recorded(185);
   const lasting = history(count);
-  for (const line of lasting) terminal.print(line);
-  terminal.redraw(lines(130));
-  timers.fire();
-  writes.length = 0;
-  return { screen, terminal, timers, writes, lasting };
+  for (const line of lasting) live.terminal.print(line);
+  live.terminal.redraw(lines(130));
+  live.timers.fire();
+  live.writes.length = 0;
+  return { ...live, lasting };
 };
 
 describe('liveLinesTerminal: a lasting line over lines drawn at the top of the screen (#1993)', () => {
@@ -170,12 +174,7 @@ describe('liveLinesTerminal: a lasting line over lines drawn at the top of the s
     terminal.redraw(lines(99, '/'));
     terminal.print('first');
     timers.fire();
-    const moves: string[] = [];
-    const move = screen.stream.moveCursor;
-    screen.stream.moveCursor = (dx, dy) => {
-      moves.push(`${dx},${dy}`);
-      return move(dx, dy);
-    };
+    const moves = movesOf(screen);
     terminal.print('second');
     assert.deepEqual(moves, ['0,-2']);
     timers.fire();
@@ -185,12 +184,7 @@ describe('liveLinesTerminal: a lasting line over lines drawn at the top of the s
   it('clears the lines from the top left corner when a narrower window rewraps no more rows of them, though they fill to row 0', () => {
     const { screen, terminal } = started();
     screen.resize(140);
-    const moves: string[] = [];
-    const move = screen.stream.moveCursor;
-    screen.stream.moveCursor = (dx, dy) => {
-      moves.push(`${dx},${dy}`);
-      return move(dx, dy);
-    };
+    const moves = movesOf(screen);
     terminal.print('first');
     assert.deepEqual(moves, ['0,-2']);
   });
