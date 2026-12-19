@@ -10,6 +10,25 @@ import { batchLine, held, batchLines as lines, tmuxScreen } from '../helpers/tmu
 
 const CLEAR_SCROLLBACK = '\x1b[3J';
 
+/** The writes among `writes` that clear the scrollback. */
+const scrollbackClears = (writes: readonly string[]): string[] =>
+  writes.filter((text) => text.includes(CLEAR_SCROLLBACK));
+
+/**
+ * Asserts that `screen` ends in the three lines drawn at 100 columns with nothing but lasting lines
+ * above them: no row of the lines drawn at 185, their wrapped ends included.
+ */
+const assertRedrawnAt100 = (screen: ReturnType<typeof tmuxScreen>): void => {
+  assert.deepEqual(
+    held(screen)
+      .slice(0, -3)
+      .filter((row) => !row.startsWith('foedrum serve:')),
+    [],
+    'no row of the lines drawn at 185 columns is left',
+  );
+  assert.deepEqual(held(screen).slice(-3), lines(99, '/'));
+};
+
 /** The bytes of a frame of `drawn` that first goes `up` screen rows back. */
 const frame = (drawn: readonly string[], up: number): string =>
   `\x1b[${up}A\r${drawn.map((line) => `${line}\x1b[K`).join('\n')}\x1b[J`;
@@ -68,10 +87,7 @@ describe('liveLinesTerminal: the scrollback a narrower window pushed rows into (
     terminal.redraw(lines(99, '/'));
     writes.length = 0;
     terminal.redraw(lines(99, '-'));
-    assert.deepEqual(
-      writes.filter((text) => text.includes(CLEAR_SCROLLBACK)),
-      [],
-    );
+    assert.deepEqual(scrollbackClears(writes), []);
   });
 
   it('clears the scrollback while the lines are taken off, before any frame draws them again', () => {
@@ -216,10 +232,7 @@ describe('liveLinesTerminal: the scrollback is cleared only for rows of the line
     assert.ok(screen.scrollback().length > 0, 'the history went above the screen');
     screen.resize(100);
     terminal.redraw(lines(99, '/'));
-    assert.deepEqual(
-      writes.filter((text) => text.includes(CLEAR_SCROLLBACK)),
-      [],
-    );
+    assert.deepEqual(scrollbackClears(writes), []);
     assert.deepEqual(held(screen), [...lasting, ...lines(99, '/')]);
   });
 
@@ -325,12 +338,7 @@ describe('liveLinesTerminal: the scrollback is cleared only for rows of the line
     screen.stream.rows = 30;
     screen.resize(100);
     terminal.redraw(lines(99, '/'));
-    assert.deepEqual(
-      held(screen).filter((row) => row.startsWith('|')),
-      [],
-      'no row of the lines drawn at 185 columns is left',
-    );
-    assert.deepEqual(held(screen).slice(-3), lines(99, '/'));
+    assertRedrawnAt100(screen);
   });
 
   it('leaves no copy of the lines when lasting lines filled a short window that grew taller before the lines were drawn, then got narrower', () => {
@@ -341,12 +349,7 @@ describe('liveLinesTerminal: the scrollback is cleared only for rows of the line
     timers.fire();
     screen.resize(100);
     terminal.redraw(lines(99, '/'));
-    assert.deepEqual(
-      held(screen).filter((row) => row.startsWith('|')),
-      [],
-      'no row of the lines drawn at 185 columns is left',
-    );
-    assert.deepEqual(held(screen).slice(-3), lines(99, '/'));
+    assertRedrawnAt100(screen);
   });
 
   it('leaves no copy of the lines when a three-row window that lasting lines filled grew taller before the lines were drawn, then got narrower', () => {
@@ -362,12 +365,7 @@ describe('liveLinesTerminal: the scrollback is cleared only for rows of the line
       'one row of the lines went above the screen',
     );
     terminal.redraw(lines(99, '/'));
-    assert.deepEqual(
-      held(screen).filter((row) => row.startsWith('|')),
-      [],
-      'no row of the lines drawn at 185 columns is left',
-    );
-    assert.deepEqual(held(screen).slice(-3), lines(99, '/'));
+    assertRedrawnAt100(screen);
   });
 
   it('keeps the lasting lines in the scrollback when the height of the window is not known and a narrower window wraps no line', () => {
@@ -380,10 +378,7 @@ describe('liveLinesTerminal: the scrollback is cleared only for rows of the line
     screen.resize(140);
     writes.length = 0;
     terminal.redraw([batchLine(12, 130, '/')]);
-    assert.deepEqual(
-      writes.filter((text) => text.includes(CLEAR_SCROLLBACK)),
-      [],
-    );
+    assert.deepEqual(scrollbackClears(writes), []);
     assert.deepEqual(held(screen), [...lasting, batchLine(12, 130, '/')]);
   });
 });
