@@ -403,7 +403,6 @@ export const execProcessWith =
         settleMs === undefined
           ? undefined
           : timers.set(() => {
-              if (finished) return;
               tearDown();
               finish(ended(0));
             }, settleMs);
