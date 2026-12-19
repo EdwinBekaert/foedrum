@@ -27,8 +27,9 @@ const blank = (): Row => ({ text: '', wrapped: false });
  * reads the escapes that move the cursor and clear, and throws on any other, so a test never passes
  * for an escape the screen ignored.
  */
-export const tmuxScreen = (columns: number, height = 30) => {
+export const tmuxScreen = (columns: number, rows = 30) => {
   let width = columns;
+  let height = rows;
   let autowrap = true;
   let buffer: Row[] = [blank()];
   // The buffer index of the first row of the screen: the rows before it are the scrollback.
@@ -239,6 +240,15 @@ export const tmuxScreen = (columns: number, height = 30) => {
     resize: (to: number): void => {
       reflow(to);
       stream.columns = to;
+      for (const handler of [...handlers]) handler();
+    },
+    /**
+     * Makes the window `to` rows high, no lower than it is: the rows are added below and none come
+     * back from the scrollback, so the cursor stays on its screen row. Then calls the handlers.
+     */
+    grow: (to: number): void => {
+      height = to;
+      stream.rows = to;
       for (const handler of [...handlers]) handler();
     },
     /** The rows that went above the top of the screen, which the cursor cannot reach. */

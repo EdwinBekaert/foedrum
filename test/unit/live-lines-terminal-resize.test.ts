@@ -323,6 +323,22 @@ describe('liveLinesTerminal: the scrollback is cleared only for rows of the line
     );
     assert.deepEqual(held(screen).slice(-3), lines(99, '/'));
   });
+
+  it('leaves no copy of the lines when lasting lines filled a short window that grew taller before the lines were drawn, then got narrower', () => {
+    const { screen, terminal, timers } = recorded(185, 2);
+    for (const line of history(40)) terminal.print(line);
+    screen.grow(30);
+    terminal.redraw(lines(130));
+    timers.fire();
+    screen.resize(100);
+    terminal.redraw(lines(99, '/'));
+    assert.deepEqual(
+      held(screen).filter((row) => row.startsWith('|')),
+      [],
+      'no row of the lines drawn at 185 columns is left',
+    );
+    assert.deepEqual(held(screen).slice(-3), lines(99, '/'));
+  });
 });
 
 describe('liveLinesTerminal: the resize handlers on the stream (#1993)', () => {
