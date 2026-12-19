@@ -181,4 +181,20 @@ describe('testsAddedBy: a test is added only by a net new line that opens a test
       'subtracts two numbers',
     ]);
   });
+
+  it('reads an unplaced test as older when a file at the start declared its name as often as the run reports it, beside a net new test', () => {
+    // The older test sits in a file the round did not change, so no added line declares it.
+    const diff = [edit('test/b.test.ts', ["it('subtracts two numbers', () => {"], [])];
+    const reports = unplaced('adds two numbers', 'subtracts two numbers');
+    assert.deepEqual(testsAddedBy(reports, diff, root, false, atStart), ['subtracts two numbers']);
+  });
+
+  it('reads an unplaced test as added when the run reports its name more often than a file at the start declared it', () => {
+    const diff = [edit('test/b.test.ts', ["it('subtracts two numbers', () => {"], [])];
+    const reports = unplaced('adds two numbers', 'adds two numbers', 'subtracts two numbers');
+    assert.deepEqual(testsAddedBy(reports, diff, root, false, atStart), [
+      'adds two numbers',
+      'subtracts two numbers',
+    ]);
+  });
 });
