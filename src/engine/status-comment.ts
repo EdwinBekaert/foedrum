@@ -45,6 +45,7 @@ import {
   type State,
   stuckOnFailing,
 } from './fold.ts';
+import { type FiledFollowOn, filedFollowOns, followOnText } from './follow-on-issues.ts';
 import { handoversOf } from './handover.ts';
 import { keptRound } from './lens-rounds.ts';
 import { briefLine } from './merge-brief.ts';
@@ -1758,6 +1759,8 @@ export const renderStatus = (
   remedies: readonly Remedy[] = [],
   /** The proof branch on the code host, whose folder a Lab tech's step links. */
   proofUrl?: string,
+  /** The issues opened on target repositories once its pull requests merged. */
+  followOns: readonly FiledFollowOn[] = [],
 ): string => {
   // Only what can be shown is read, on one line: an out doc of 1 MiB would cost a second a pass.
   const told: Told = (text, stepId, most = longest, cut = (kept) => kept) => {
@@ -1818,14 +1821,15 @@ export const renderStatus = (
   if (tests.length > 0) sections.push(['**Tests**', ...tests]);
   const findings = [...findingLines(batch, stepIds, told), ...survivorLines(batch, stepIds, told)];
   if (findings.length > 0) sections.push(['**Findings**', ...findings]);
-  if (filed.length > 0) {
-    sections.push([
-      '**Filed**',
-      ...filed.map(
-        ({ number, stepId, finding }) => `- #${number}: ${told(findingText(finding), stepId)}`,
-      ),
-    ]);
-  }
+  const filedLines = [
+    ...filed.map(
+      ({ number, stepId, finding }) => `- #${number}: ${told(findingText(finding), stepId)}`,
+    ),
+    ...followOns.map(
+      (found) => `- ${found.repo}#${found.number}: ${told(followOnText(found), found.stepId)}`,
+    ),
+  ];
+  if (filedLines.length > 0) sections.push(['**Filed**', ...filedLines]);
   const risksLeft = riskLeftLines(batch, stepIds, told);
   if (risksLeft.length > 0) sections.push(['**Risk left**', ...risksLeft]);
   // How many, never what they say: an earlier login's comment may be let back into an order.
@@ -1943,6 +1947,7 @@ const statusDue = (
     login,
     remediesFor(state, batch),
     proofUrl,
+    filedFollowOns(state, batchId),
   );
   const digest = digestOf(text);
   if (previous?.digest === digest) return undefined;

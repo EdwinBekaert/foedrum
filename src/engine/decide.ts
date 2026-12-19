@@ -1066,6 +1066,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     commentsHeard,
     read,
     handover,
+    missing,
     wroteOutDoc,
     paused,
   } = command;
@@ -1125,6 +1126,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(houseYeast === undefined ? {} : { houseYeast }),
     ...(commentsHeard === undefined ? {} : { commentsHeard: [...commentsHeard] }),
     ...(handover === undefined ? {} : { handover: [...handover] }),
+    ...(missing === undefined ? {} : { missing: [...missing] }),
     ...(wroteOutDoc === undefined ? {} : { outDoc: true }),
     ...(stopped ? { paused: true } : {}),
     ...(byStop ? { stopped: true } : {}),

@@ -2,7 +2,7 @@
 {
   "name": "lab-tech",
   "description": "Proves that a change does what its description says: walks through each claim with agent-browser on the base and on the head, and reports each as seen or not seen, with screenshots and one video.",
-  "version": 1,
+  "version": 2,
   "inputs": [{ "name": "order", "from": "order" }],
   "output": { "doc": "lab-tech.md", "schema": "labTech" },
   "produces": "report",
@@ -77,3 +77,7 @@ End with `done`, the `mode` (`browser` or `text`), and the `claims`, in the orde
 ## Your handover
 
 Your out doc's frontmatter may add the key `handover`, at most 3 lines, each at most 300 characters: what surprised you, what cost you time, or what you would tell the next brewer who works here. Leave it out when nothing did. A person reads it; no later brewer does, so put nothing there this batch needs.
+
+## Missing capabilities
+
+Your out doc's frontmatter may add the key `missing`: a list of at most 3 entries `{ "capability": "…", "file": "src/order.ts", "line": 12 }`, one for each thing your work rests on that the repository does not have and your order does not ask for. In each, `capability` says what is missing, in at most 300 characters on one line, and `file` and `line` show where it is absent. Once the batch's pull requests merged, each becomes an issue on the target repository, so report it rather than build it. Leave the key out when nothing is missing.

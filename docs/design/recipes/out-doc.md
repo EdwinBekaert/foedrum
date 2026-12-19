@@ -87,6 +87,9 @@ The field is optional, so every older out doc still reads; an older Foedrum cann
 Every out doc may also end with `handover`, at most 3 lines of at most 300 characters each, which the default brewers' own files ask for and the contract does not ([ADR 0340](../../adr/0340-a-brewer-s-handover-is-kept-as-a-proposal-and-reaches-no-later-prompt.md)).
 It never fails an attempt, a line past its limit being cut with a mark: `readOutDoc` takes it out before any schema reads it, so no `output` holds it, and a later prompt reads the out doc without it.
 `step.finished` records its lines, each read for a secret, whatever the ending; a person reads them through `foedrum handover`, which the Brewery issue's status comment names, the pull request's body holding none ([ADR 0451](../../adr/0451-how-this-was-brewed-is-one-line-and-the-merge-brief-counts-its-checks-in-one.md)), and an older Foedrum cannot read an event that has them.
+Every out doc may also list `missing`, at most 3 entries of a `capability` of at most 300 characters on one line, the `file` and the `line` that show it is absent, which the default brewers' own files ask for and the contract does not ([ADR 0840](../../adr/0840-an-unmet-item-and-a-missing-capability-become-follow-on-issues-on-the-target-repository.md)).
+It is read as the handover is: it never fails an attempt, no `output` holds it, a later prompt reads the out doc without it, and `step.finished` records its entries, each read for a secret, whatever the ending; each becomes a [follow-on issue](follow-on-issues.md).
+A Taster's finding about an item of the order built in part or missing may say so in `unmet`, `part` or `missing`, and an older Foedrum cannot read an out doc or an event that has either field.
 
 ## How the engine routes an out doc
 
@@ -100,4 +103,4 @@ It never fails an attempt, a line past its limit being cut with a mark: `readOut
 | `blocked` + `unchanged` | Stuck: a brewer held to a commit has nothing to change, and the stop leads with its reason ([ADR 1689](../../adr/1689-a-brewer-held-to-a-commit-may-end-with-nothing-to-change-and-its-stop-leads-with-the-reason.md)); a step that runs only when sent whose merge of the base is concluded already, with no merge in progress and no change in its worktree but its out doc, succeeds instead ([ADR 1785](../../adr/1785-a-merged-stuck-batch-ends-a-concluded-blend-succeeds-a-reply-is-no-review-and-a-waiting-sibling-is-named.md)) |
 | `failed` / missing / invalid | Retry per `maxAttempts`, then Stuck |
 
-**Code, handovers:** `src/engine/handover.ts` (`handoverOf`, `withoutHandover`, `handoversOf`; [ADR 0340](../../adr/0340-a-brewer-s-handover-is-kept-as-a-proposal-and-reaches-no-later-prompt.md))
+**Code, handovers and missing lists:** `src/engine/handover.ts` (`handoverOf`, `missingOf`, `withoutHandover`, `handoversOf`; [ADR 0340](../../adr/0340-a-brewer-s-handover-is-kept-as-a-proposal-and-reaches-no-later-prompt.md))

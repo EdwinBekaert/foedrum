@@ -31,6 +31,28 @@ const place = {
 };
 const said = NonEmpty.max(MAX_DISPOSITION_WHY);
 
+/** The most capabilities an out doc reports missing, and the longest one. */
+export const MOST_MISSING = 3;
+export const MAX_CAPABILITY = 300;
+
+/** A capability a brewer found missing, and the file and line that show it is absent. */
+export const MissingCapability = z.strictObject({
+  capability: NonEmpty.max(MAX_CAPABILITY).regex(/^[^\r\n]*$/, 'Must be one line'),
+  file: onePath,
+  line: z.int().positive(),
+});
+export type MissingCapability = z.infer<typeof MissingCapability>;
+
+/** An entry of a `missing` list as written: made one line, its other keys dropped, cut later. */
+export const ReportedCapability = z.object({
+  capability: z
+    .string()
+    .transform((text) => text.replace(/\s+/g, ' ').trim())
+    .pipe(NonEmpty),
+  file: onePath,
+  line: z.int().positive(),
+});
+
 /**
  * What the brewer a findings route brought back did with one finding of its route input,
  * at the finding's place as the Taster wrote it, or the change as a whole without a file: fixed, or
@@ -65,9 +87,10 @@ const shared = {
   assumptions: z.array(NonEmpty).default([]),
   // Optional: only a brewer a findings route brought back writes them.
   dispositions: z.array(Disposition).max(MOST_DISPOSITIONS).exactOptional(),
-  // What a brewer may write, and what the JSON Schema shows. `readOutDoc` takes it out before any
-  // schema reads it, so it fails no attempt, and no `output` holds it.
+  // What a brewer may write, and what the JSON Schema shows. `readOutDoc` takes both out before any
+  // schema reads them, so they fail no attempt, and no `output` holds them.
   handover: z.array(lineOf(MAX_HANDOVER_LINE)).max(MOST_HANDOVER_LINES).exactOptional(),
+  missing: z.array(MissingCapability).max(MOST_MISSING).exactOptional(),
   // The brewer's own values. This reads their shape only: `declaredOutDoc` checks them against what
   // the brewer file declares, and the runner refuses them for a brewer that declares none.
   fields: z.record(z.string(), FieldValue).exactOptional(),
@@ -165,18 +188,19 @@ export type ReadOutDoc =
       questions: Question[];
     });
 
-/** A frontmatter, always an object, without its handover. */
-const withoutHandoverField = (data: unknown): unknown => {
-  const { handover: _, ...rest } = z.record(z.string(), z.unknown()).parse(data);
+/** A frontmatter, always an object, without its handover and missing list. */
+const withoutNoteFields = (data: unknown): unknown => {
+  const { handover: _, missing: _missing, ...rest } = z.record(z.string(), z.unknown()).parse(data);
   return rest;
 };
 
 /**
  * Reads an out doc; a syntax error or a frontmatter that breaks `schema` makes it invalid, with the
- * reason. Its handover is not read here: `handoverOf` reads that, and it never makes one invalid.
+ * reason. Its handover and missing list are not read here: `handoverOf` and `missingOf` read those,
+ * and neither makes one invalid.
  */
 export function readOutDoc<T>(text: string, schema: z.ZodType<T>): DocResult<T> {
-  return readDoc(text, z.preprocess(withoutHandoverField, schema));
+  return readDoc(text, z.preprocess(withoutNoteFields, schema));
 }
 
 /**
@@ -202,6 +226,8 @@ export const TastingFinding = z.strictObject({
   confidence: z.number().min(0).max(1),
   // Optional: a one-lens step's findings are its lens's.
   lens: LensName.optional(),
+  // Optional: only a finding that judges an item of the order built in part or missing has it.
+  unmet: z.enum(['part', 'missing']).optional(),
   // The engine's, never the Taster's: its file, or its line, does not exist at the head the
   // Taster reviewed.
   missing: z.enum(['file', 'line']).optional(),
@@ -216,7 +242,7 @@ export const KeptFinding = TastingFinding.omit({ confidence: true });
 export type KeptFinding = z.infer<typeof KeptFinding>;
 
 /** A finding in an out doc as the engine reads it back: one stored without a confidence has none. */
-const StoredFinding = TastingFinding.extend({
+export const StoredFinding = TastingFinding.extend({
   confidence: TastingFinding.shape.confidence.optional(),
 });
 export type StoredFinding = z.infer<typeof StoredFinding>;

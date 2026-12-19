@@ -58,7 +58,7 @@ interface PreExisting {
 }
 
 /** Whether every pull request of `batch` merged. */
-const merged = (batch: Batch): boolean => {
+export const merged = (batch: Batch): boolean => {
   const { lane } = batch;
   if (lane.kind !== 'on_tap' || lane.pullRequests.length === 0) return false;
   return lane.pullRequests.every((url) => batch.pullRequestEnds?.[url] === 'merged');
@@ -69,7 +69,7 @@ const merged = (batch: Batch): boolean => {
  * one rendered after it ended, or before that record, which said nothing of it. Unlike
  * `endShown`, which a mark and its recovery clear, the ledger keeps it.
  */
-const endShownIn = (state: State, batchId: string): boolean =>
+export const endShownIn = (state: State, batchId: string): boolean =>
   numberedEffects(
     state,
     (n) => ({ batchId, effect: `status.${n}` }),
@@ -80,7 +80,8 @@ const endShownIn = (state: State, batchId: string): boolean =>
 /**
  * The findings of `batch` the step a findings route went back to left as pre-existing, each paired
  * with its disposition as the merge brief pairs them, and those a Taster's approval marked as there
- * before the change, which sent no round and which no disposition answered, keyed by its step, its round and its place among the round's findings: none until
+ * before the change, which sent no round and which no disposition answered, but no unmet item,
+ * keyed by its step, its round and its place among the round's findings: none until
  * every pull request of it merged. Every approving round's mark counts, a finding a later round
  * raised again once, from that round, and only as many as the merge brief lists (`markedFindings`).
  */
@@ -92,6 +93,8 @@ const preExistingOf = (batch: Batch): PreExisting[] => {
       const { attempt, ran, dispositions, by = stepId } = round;
       return withDispositions(roundFindings(ran), dispositions).flatMap(
         ({ finding, disposition }, at): PreExisting[] => {
+          // An unmet item is a follow-on on the target repository, however it was left.
+          if (finding.unmet !== undefined) return [];
           const left = disposition?.disposition === 'pre-existing' ? disposition : undefined;
           if (left === undefined && filed[nth]?.[at] !== true) return [];
           const key = { batchId: batch.id, effect: `pre-existing.${stepId}.${attempt}.${at + 1}` };
