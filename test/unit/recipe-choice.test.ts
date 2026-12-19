@@ -320,6 +320,26 @@ describe('loadRecipes: the verdict recipes a step that chooses always offers (AD
     assert.deepEqual(step?.verdicts, ['tainted', 'porter']);
   });
 
+  it("names no verdict recipe that is not among the choices, such as a guest's", () => {
+    const visitor = {
+      path: 'recipes/visitor.jsonc',
+      text: recipeText('visitor', [brewerStep('validate', 'validator', { chooses: 'verdict' })], {
+        guest: true,
+      }),
+    };
+    const loaded = loadRecipes({
+      recipes: [mashIn, visitor, tainted],
+      brewers: [innkeeperFile, brewmasterFile, validatorFile],
+    });
+    assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
+    const step = loaded.brewers.find('mash-in', 'innkeep');
+    assert.deepEqual(
+      step?.choices?.map(({ name }) => name),
+      ['tainted'],
+    );
+    assert.deepEqual(step?.verdicts, ['tainted']);
+  });
+
   it('names none for a Brewery with no verdict recipe, the choices as before', () => {
     const loaded = loadRecipes({
       recipes: [mashIn, stout],
