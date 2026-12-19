@@ -111,6 +111,21 @@ describe('a paused batch on tap: whether its fix round is said to wait (#2042)',
     assert.ok(detail.includes('`foedrum continue #90` lets it run'), detail);
   });
 
+  it("names a target repository's issue by its alias, though a sub-order has its number", () => {
+    const state = fold([...openedOnTap('web-100'), checksFinished('web-100', firstHead)]);
+    const brewed = state.batches.get('web-100') ?? assert.fail('web-100 is ordered');
+    const claimed = { ...brewed, repo: 'acme/api' };
+    const held: State = {
+      ...state,
+      pauses: { orders: new Map([['acme/api#100', { by: 'ann', via: 'terminal' }]]) },
+      subOrders: new Map([
+        [100, { order: 90, issue: 100, repo: 'acme/api', batchIds: [], cancelled: false }],
+      ]),
+    };
+    const detail = statusRow(held, claimed, new Map(), now)[3] ?? '';
+    assert.ok(detail.includes('`foedrum continue web#100` lets it run'), detail);
+  });
+
   it('says no pause once the pull request merged, under a pause of the whole Brewery', () => {
     const state = fold([
       ...openedOnTap('b1'),

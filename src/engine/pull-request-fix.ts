@@ -286,11 +286,16 @@ export const fixHeld = (state: State, batch: Batch): boolean =>
   state.windDown !== undefined || pauseOn(state, batch) !== undefined;
 
 /**
- * The pause a person is shown on `batch`: `pauseOf`'s, or the one that holds the fix rounds of its
- * open pull request on tap (`fixHeld`).
+ * The pause a person is shown on `batch`: `pauseOf`'s, or on tap the one that holds its fix rounds
+ * (`fixHeld`) while a pull request of it has not ended.
  */
-export const shownPause = (state: State, batch: Batch): Pause | undefined =>
-  openOf(state, batch) === undefined ? pauseOf(state, batch) : pauseOn(state, batch);
+export const shownPause = (state: State, batch: Batch): Pause | undefined => {
+  const { lane } = batch;
+  const awaited =
+    lane.kind === 'on_tap' &&
+    lane.pullRequests.some((url) => batch.pullRequestEnds?.[url] === undefined);
+  return awaited ? pauseOn(state, batch) : pauseOf(state, batch);
+};
 
 /**
  * Whether `problem` only runs the failed checks again, with no fix round: they never ran the tests,
