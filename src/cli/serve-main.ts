@@ -9,12 +9,12 @@ import { join } from 'node:path';
 import { readBreweryFiles, readHouseYeast, readTestMaps } from '../engine/brewery-files.ts';
 import { resolveExecutable } from '../platform/executables.ts';
 import { awakeMechanism } from '../platform/keep-awake.ts';
-import { execProcess } from '../platform/processes.ts';
+import { type ExecProcess, execProcess } from '../platform/processes.ts';
 import { runGit } from '../workspace/git.ts';
 import { diagnose, githubHostOfConfig } from './doctor.ts';
 import { type DoctorShell, gatherDoctorFacts } from './doctor-facts.ts';
 import { foedrumVersion } from './foedrum-version.ts';
-import { liveLinesTerminal, separated, type TerminalStream } from './live-terminal.ts';
+import { liveLinesTerminal, separated, type TerminalStream, tmuxHintOf } from './live-terminal.ts';
 import type { CliResult } from './run.ts';
 import { runServe } from './serve.ts';
 import {
@@ -140,9 +140,23 @@ export interface ServeHost extends SignalSource {
   env: Readonly<Record<string, string | undefined>>;
 }
 
+/** How long the one read of tmux's prefix may take before serve takes the default. */
+const TMUX_READ_MS = 2000;
+
+/** The separator's hint for the prefix tmux reports, or for tmux's default when it does not say. */
+const tmuxHintIn = async (exec: ExecProcess, cwd: string): Promise<string> => {
+  const read = await exec('tmux', ['show', '-gv', 'prefix'], {
+    cwd,
+    timeoutMs: TMUX_READ_MS,
+  }).catch(() => undefined);
+  return tmuxHintOf(read?.exitCode === 0 ? read.stdout : '');
+};
+
 /**
  * Runs the Cellar of `setup` with `run` over `host` until a stop signal. The stop signals are
- * listened for while serve runs, and no longer once it returns.
+ * listened for while serve runs, and no longer once it returns. Inside tmux (`TMUX` set) the live
+ * lines' separator carries how to stop serve and how to leave it running, with tmux's prefix read
+ * once, here.
  */
 export const serveReady = async (
   setup: ServeSetup,
@@ -157,7 +171,9 @@ export const serveReady = async (
     // Live lines only where standard output is a terminal that takes them, under a separator; on
     // one, every lasting line, the state branch's too, goes above them.
     const terminal = liveLinesTerminal(host.stdout, host.env);
-    const liveLines = terminal && separated(terminal);
+    const { exec = execProcess } = options ?? {};
+    const hint = terminal && host.env.TMUX ? await tmuxHintIn(exec, cwd) : undefined;
+    const liveLines = terminal && separated(terminal, hint);
     const print = liveLines?.print ?? ((line: string) => host.stdout.write(`${line}\n`));
     const serveLog = openServeLog({
       checkout: cwd,

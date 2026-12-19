@@ -296,22 +296,50 @@ export const liveLinesTerminal = (
 /** The width of a terminal that does not say. */
 const UNKNOWN_COLUMNS = 80;
 
+/** The rule characters the hint needs on each side of it, besides the space next to the words. */
+const HINT_RULE_MIN = 2;
+
 /**
  * The row between serve's history and its live lines: a rule one column short of the width, as the
  * lines are fitted, so it never wraps; `-` where the marks are ASCII, since a terminal that cannot
- * show the braille mark may not show `─` either.
+ * show the braille mark may not show `─` either, nor the `·` of the hint. The `hint`, when it fits
+ * with two rule characters on each side, is centred in the rule, an odd remainder going on the right.
  */
-export const separatorOf = (marks: readonly string[], columns: number | undefined): string =>
-  (marks.some((mark) => /[^ -~]/.test(mark)) ? '─' : '-').repeat(
-    Math.max(0, (columns ?? UNKNOWN_COLUMNS) - 1),
-  );
+export const separatorOf = (
+  marks: readonly string[],
+  columns: number | undefined,
+  hint?: string,
+): string => {
+  const ascii = !marks.some((mark) => /[^ -~]/.test(mark));
+  const rule = ascii ? '-' : '─';
+  const width = Math.max(0, (columns ?? UNKNOWN_COLUMNS) - 1);
+  if (hint !== undefined) {
+    const words = ` ${ascii ? hint.replaceAll('·', '-') : hint} `;
+    const rest = width - words.length;
+    if (rest >= 2 * HINT_RULE_MIN) {
+      const left = Math.floor(rest / 2);
+      return `${rule.repeat(left)}${words}${rule.repeat(rest - left)}`;
+    }
+  }
+  return rule.repeat(width);
+};
+
+/**
+ * The hint the separator carries inside tmux, with the words for tmux's `prefix` key name (`C-a`
+ * becomes `Ctrl+A`); a name that is no `C-<letter>` key gives tmux's default, `Ctrl+B`.
+ */
+export const tmuxHintOf = (prefix: string): string => {
+  const letter = /^C-([a-z])$/i.exec(prefix.trim())?.[1] ?? 'b';
+  return `Ctrl+C stops serve · Ctrl+${letter.toUpperCase()} D leaves it running`;
+};
 
 /**
  * `terminal` with the separator drawn above its lines, in the same frame: it is erased, counted
  * going back up and drawn again at the width now with them, and shows only while they do. It takes
- * a row of the height the lines are given, so the terminal's last row stays free.
+ * a row of the height the lines are given, so the terminal's last row stays free. A `hint` goes in
+ * the separator at every width it fits.
  */
-export const separated = (terminal: StdoutLinesTerminal): StdoutLinesTerminal => ({
+export const separated = (terminal: StdoutLinesTerminal, hint?: string): StdoutLinesTerminal => ({
   ...terminal,
   rows: () => {
     const rows = terminal.rows();
@@ -319,7 +347,9 @@ export const separated = (terminal: StdoutLinesTerminal): StdoutLinesTerminal =>
   },
   redraw: (lines) => {
     terminal.redraw(
-      lines.length === 0 ? lines : [separatorOf(terminal.marks, terminal.columns()), ...lines],
+      lines.length === 0
+        ? lines
+        : [separatorOf(terminal.marks, terminal.columns(), hint), ...lines],
     );
   },
 });
