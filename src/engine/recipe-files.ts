@@ -1427,8 +1427,10 @@ interface ListedStep {
 }
 
 /** The brewer `step` names, when the shelf has it. */
-const brewerOfStep = (step: Step, { brewers }: Shelf): BrewerFrontmatter | undefined =>
-  brewers.get(String(stepBrewerName(step)))?.brewer;
+const brewerOfStep = (step: Step, { brewers }: Shelf): BrewerFrontmatter | undefined => {
+  const name = stepBrewerName(step);
+  return name === undefined ? undefined : brewers.get(name)?.brewer;
+};
 
 /**
  * The step `listed` as the engine runs it, when it does; `last` when it is the recipe's last,
@@ -1881,27 +1883,16 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     for (const name of named) if (name !== undefined) namedBrewers.add(name);
     if (named.some((name) => name !== undefined && brewerOf(name) === undefined)) continue;
     const { testFirst } = resolveRecipe(value, brewerOf);
-    const commits = (step: Step): boolean => {
-      const name = stepBrewerName(step);
-      return name !== undefined && brewerOf(name)?.produces === 'commits';
-    };
+    const commits = (step: Step): boolean => brewerOfStep(step, shelf)?.produces === 'commits';
     const answers =
       (schema: string) =>
-      (step: Step): boolean => {
-        const name = stepBrewerName(step);
-        return name !== undefined && brewerOf(name)?.output.schema === schema;
-      };
+      (step: Step): boolean =>
+        brewerOfStep(step, shelf)?.output.schema === schema;
     const surveys = answers(SURVEY);
     const stocktakes = answers(STOCKTAKING);
     // A survey whose guard keeps it to the test map commits no code a red proof would prove.
-    const mapOnly = (step: Step): boolean => {
-      const name = stepBrewerName(step);
-      return (
-        surveys(step) &&
-        name !== undefined &&
-        brewerOf(name)?.guards.includes('testMapOnly') === true
-      );
-    };
+    const mapOnly = (step: Step): boolean =>
+      surveys(step) && brewerOfStep(step, shelf)?.guards.includes('testMapOnly') === true;
     const refused = [
       ...misfolded(order, commits, stocktakes, value.guest === true),
       ...ofNothing(order, commits),
