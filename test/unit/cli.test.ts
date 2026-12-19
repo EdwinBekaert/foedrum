@@ -1563,6 +1563,14 @@ describe('foedrum status <order> (ADR 0295)', () => {
     });
   });
 
+  it('status --watch with --all is refused, since the board already shows every batch', async () => {
+    assert.deepEqual(await run(['status', '--watch', '--all']), {
+      exitCode: 1,
+      stdout: '',
+      stderr: 'foedrum status: --watch shows every batch; drop --all\n',
+    });
+  });
+
   it('status without an order prints the board as before', async () => {
     const result = await run(['status'], { openStore: () => storeWith(mashed), config: roomy });
     assert.equal(result.exitCode, 0);
