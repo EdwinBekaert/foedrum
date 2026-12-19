@@ -479,7 +479,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const route = routedStep === undefined ? undefined : roundRouteOf(routedStep, ref.attempt);
       const sentBack = route !== undefined && (cellarman !== undefined || route.why !== 'failed');
       // The docs step may find nothing stale.
-      const unrouted =
+      const mayFindNothing =
         cellarman !== undefined ||
         found.brewer.output.schema === GAUGE ||
         found.brewer.guards.includes('docsOnly');
@@ -512,7 +512,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         (batch && handBackInputOf(batch, ref) !== undefined)
           ? { afterCommittedRound: true as const }
           : {}),
-        ...(unrouted && !sentBack ? { mayCommitNothing: true as const } : {}),
+        ...(mayFindNothing && !sentBack ? { mayCommitNothing: true as const } : {}),
       };
     },
     outDoc: outDocOf,

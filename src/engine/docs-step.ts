@@ -13,7 +13,7 @@ import { inCurrentRun, taskTreeStart } from './task-tree.ts';
 
 export type { Docs };
 
-export type DocsSkipWhen = 'no docs part' | 'no doc describes the change';
+type DocsSkipWhen = 'no docs part' | 'no doc describes the change';
 
 export interface DocsSkip {
   when: DocsSkipWhen;

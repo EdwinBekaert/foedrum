@@ -44,18 +44,14 @@ export const readDoctorMap = async (sources: DoctorMapSources): Promise<DoctorMa
   if (!read.valid) return [];
   const repositories = Object.entries(read.value.repositories);
   const clones = new Map(repositories.map(([repo]) => [repo, attemptClone(files, home, repo)]));
-  const mapAt = testMaps({
-    git,
-    clone: (repo) => clones.get(repo) ?? cwd,
-    keptIn: (repo) => (read.value.repositories[repo]?.testMap === 'brewery' ? 'brewery' : 'repo'),
-    brewery: (repo) => readFile(join(cwd, breweryMapPath(repo))),
-  });
+  const keptIn = (repo: string) =>
+    read.value.repositories[repo]?.testMap === 'brewery' ? 'brewery' : 'repo';
+  const brewery = (repo: string) => readFile(join(cwd, breweryMapPath(repo)));
+  const mapAt = testMaps({ git, clone: (repo) => clones.get(repo) ?? cwd, keptIn, brewery });
   const undocumented = (repo: string): string | undefined => {
-    if (read.value.repositories[repo]?.testMap !== 'brewery') return undefined;
-    const path = breweryMapPath(repo);
-    const text = readFile(join(cwd, path));
+    const text = keptIn(repo) === 'brewery' ? brewery(repo) : undefined;
     const map = text === undefined ? undefined : readTestMap(text);
-    return map?.kind === 'map' && map.map.docs === undefined ? path : undefined;
+    return map?.kind === 'map' && map.map.docs === undefined ? breweryMapPath(repo) : undefined;
   };
   return Promise.all(
     repositories.map(async ([repo, repository]): Promise<DoctorMapRepository> => {

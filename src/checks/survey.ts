@@ -41,8 +41,31 @@ export interface SurveyOptions {
 /** How long git may take to list the files an attempt's commits changed. */
 const LIST_MS = 30_000;
 
-/** The most files the guard names. */
+/** The most files a guard names. */
 const MOST_NAMED = 10;
+
+/** `paths` as a guard's reason names them: the first ten, and a count of the rest. */
+export const namedPaths = (paths: readonly string[]): string => {
+  const more = paths.length - MOST_NAMED;
+  return `${paths.slice(0, MOST_NAMED).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
+};
+
+/** The attempts a wrapper is reading for: it reports their progress, so their leases hold. */
+export const attemptReads = (clock: () => Date) => {
+  const reading = new Map<string, AttemptProgress>();
+  return {
+    read: async <T>(ref: AttemptRef, work: () => Promise<T>): Promise<T> => {
+      const key = attemptKey.encode(ref);
+      reading.set(key, { lastProgressAt: clock(), turnsWithoutProgress: 0 });
+      try {
+        return await work();
+      } finally {
+        reading.delete(key);
+      }
+    },
+    progress: (ref: AttemptRef): AttemptProgress | undefined => reading.get(attemptKey.encode(ref)),
+  };
+};
 
 /** A survey's end with no session: its out doc, as a brewer would have written it. */
 const noSession = (map: Extract<SurveyMap, 'fresh' | 'brewery'>, summary: string): AttemptEnd => {
@@ -65,8 +88,8 @@ export function surveyed(options: SurveyOptions): BrewerRunner {
   const { runner, state, surveys, mapOnly, testMap, keptIn, git, clone } = options;
   const { clock = () => new Date() } = options;
   const manifests = options.manifests ?? manifestFreshness(git);
-  // The attempts whose map or commits it is reading: it reports their progress, so their leases hold.
-  const reading = new Map<string, AttemptProgress>();
+  // The attempts whose map or commits it is reading.
+  const reads = attemptReads(clock);
 
   const worktreeOf = (ref: AttemptRef) => {
     const current = state()
@@ -156,22 +179,10 @@ export function surveyed(options: SurveyOptions): BrewerRunner {
       .split('\0')
       .filter((path) => path !== '' && path !== TEST_MAP_PATH);
     if (others.length === 0) return end;
-    const more = others.length - MOST_NAMED;
-    const named = `${others.slice(0, MOST_NAMED).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
     // Another attempt starts afresh at the task tree.
     return failed(
-      `the guard testMapOnly: the attempt changed ${named}; it may change ${TEST_MAP_PATH} only`,
+      `the guard testMapOnly: the attempt changed ${namedPaths(others)}; it may change ${TEST_MAP_PATH} only`,
     );
-  };
-
-  const read = async <T>(ref: AttemptRef, work: () => Promise<T>): Promise<T> => {
-    const key = attemptKey.encode(ref);
-    reading.set(key, { lastProgressAt: clock(), turnsWithoutProgress: 0 });
-    try {
-      return await work();
-    } finally {
-      reading.delete(key);
-    }
   };
 
   return {
@@ -181,12 +192,14 @@ export function surveyed(options: SurveyOptions): BrewerRunner {
       const stop = new AbortController();
       let running: ReturnType<BrewerRunner['start']> | undefined;
       const ended = (async (): Promise<AttemptEnd> => {
-        const early = surveys(ref) ? await read(ref, () => before(ref, stop.signal)) : undefined;
+        const early = surveys(ref)
+          ? await reads.read(ref, () => before(ref, stop.signal))
+          : undefined;
         if (stop.signal.aborted) return { ending: { kind: 'cancelled' } };
         if (early !== undefined) return early;
         running = runner.start(attempt);
         const end = await running.ended;
-        return read(ref, () => after(ref, end, stop.signal));
+        return reads.read(ref, () => after(ref, end, stop.signal));
       })();
       return {
         ended,
@@ -196,6 +209,6 @@ export function surveyed(options: SurveyOptions): BrewerRunner {
         },
       };
     },
-    progress: (ref) => runner.progress(ref) ?? reading.get(attemptKey.encode(ref)),
+    progress: (ref) => runner.progress(ref) ?? reads.progress(ref),
   };
 }

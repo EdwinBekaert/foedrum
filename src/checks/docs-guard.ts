@@ -2,7 +2,7 @@
 // outside the base's docs part, or change a decision record it already held. The rules are
 // docs/design/checks/test-map.md's.
 
-import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
+import type { AttemptRef } from '../engine/attempt-key.ts';
 import {
   type AttemptEnd,
   type AttemptStart,
@@ -13,10 +13,11 @@ import { confirmedDocs, type Docs } from '../engine/docs-step.ts';
 import type { State } from '../engine/fold.ts';
 import { matchesWithDots } from '../engine/path-globs.ts';
 import { ranIn } from '../engine/ran-in.ts';
-import type { AttemptProgress } from '../engine/supervisor.ts';
-import { lastLine, messageOf } from '../platform/errors.ts';
+import { gitWhy } from '../engine/system-map.ts';
+import { messageOf } from '../platform/errors.ts';
 import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import { type Git, rereadingGit } from '../workspace/git.ts';
+import { attemptReads, namedPaths } from './survey.ts';
 import type { ReadTestMapAt } from './test-map.ts';
 
 export interface DocsGuardOptions {
@@ -36,9 +37,6 @@ export interface DocsGuardOptions {
 /** How long git may take to list the files an attempt's commits changed. */
 const LIST_MS = 30_000;
 
-/** The most files the guard names. */
-const MOST_NAMED = 10;
-
 /** Whether the docs step may make the change `status` to `path`. */
 const allowed = (docs: Docs | undefined, status: string, path: string): boolean => {
   if (docs === undefined || docs === 'none') return false;
@@ -49,8 +47,8 @@ const allowed = (docs: Docs | undefined, status: string, path: string): boolean 
 
 export function docsGuarded(options: DocsGuardOptions): BrewerRunner {
   const { runner, state, docsOnly, mapAt, git, clone, clock = () => new Date() } = options;
-  // The attempts whose commits it is reading: it reports their progress, so their leases hold.
-  const reading = new Map<string, AttemptProgress>();
+  // The attempts whose commits it is reading.
+  const reads = attemptReads(clock);
 
   /** `end`, or how the guard ends the attempt instead. */
   const after = async (
@@ -87,9 +85,7 @@ export function docsGuarded(options: DocsGuardOptions): BrewerRunner {
       return unreadable(messageOf(error));
     }
     if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
-    if (listed.code !== 0) {
-      return unreadable(lastLine(listed.stderr) ?? `git exited with ${listed.code ?? 'no code'}`);
-    }
+    if (listed.code !== 0) return unreadable(gitWhy(listed));
     const fields = listed.stdout.split('\0');
     const refused: string[] = [];
     for (let at = 0; at + 1 < fields.length; at += 2) {
@@ -97,9 +93,7 @@ export function docsGuarded(options: DocsGuardOptions): BrewerRunner {
       if (!allowed(docs, status, path)) refused.push(path);
     }
     if (refused.length === 0) return end;
-    const more = refused.length - MOST_NAMED;
-    const named = `${refused.slice(0, MOST_NAMED).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
-    const reason = `the guard docsOnly: the attempt changed ${named}; it may change the pages of the test map's docs part and add new decision records only`;
+    const reason = `the guard docsOnly: the attempt changed ${namedPaths(refused)}; it may change the pages of the test map's docs part and add new decision records only`;
     // Another attempt starts afresh at the task tree.
     return { ...end, ending: { kind: 'failed', retryable: true, reason } };
   };
@@ -110,15 +104,9 @@ export function docsGuarded(options: DocsGuardOptions): BrewerRunner {
       if (!docsOnly(ref)) return runner.start(attempt);
       const stop = new AbortController();
       const running = runner.start(attempt);
-      const ended = running.ended.then(async (end) => {
-        const key = attemptKey.encode(ref);
-        reading.set(key, { lastProgressAt: clock(), turnsWithoutProgress: 0 });
-        try {
-          return await after(ref, end, stop.signal);
-        } finally {
-          reading.delete(key);
-        }
-      });
+      const ended = running.ended.then((end) =>
+        reads.read(ref, () => after(ref, end, stop.signal)),
+      );
       return {
         ended,
         stop: () => {
@@ -127,6 +115,6 @@ export function docsGuarded(options: DocsGuardOptions): BrewerRunner {
         },
       };
     },
-    progress: (ref) => runner.progress(ref) ?? reading.get(attemptKey.encode(ref)),
+    progress: (ref) => runner.progress(ref) ?? reads.progress(ref),
   };
 }
