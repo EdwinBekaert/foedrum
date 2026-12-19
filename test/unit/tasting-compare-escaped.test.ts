@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { isAbsolute, join, relative, sep } from 'node:path';
 import { describe, it } from 'node:test';
 import { type Key, type RunRecord, readKey } from '../../scripts/tasting-compare/core.ts';
+import * as escapedModule from '../../scripts/tasting-compare/escaped.ts';
 import {
+  type EscapedCase,
   foundIn,
   historyLinesOf,
   historyPathOf,
   readCase,
 } from '../../scripts/tasting-compare/escaped.ts';
+import type { RunGit } from '../../scripts/tasting-compare/harness.ts';
 import { tastingModeOf } from '../../scripts/tasting-compare/options.ts';
 
 const repo = join(import.meta.dirname, '..', '..');
@@ -107,6 +110,77 @@ describe('readCase', () => {
 
   it('refuses a text that is not JSON', () => {
     assert.throws(() => readCase('start: x'), SyntaxError);
+  });
+});
+
+/**
+ * The escaped mode's head as its script reads it from the checkout: the files it changed from the
+ * case's start, its subject, and a reader of their texts. Looked up by name, so that the test runs
+ * and fails on its assertion while scripts/tasting-compare.ts still reads the head itself.
+ */
+type EscapedHeadOf = (
+  root: string,
+  escapedCase: EscapedCase,
+  git: RunGit,
+) => Promise<{ head: string; changed: string[]; subject: string }>;
+const escapedHeadOf = (escapedModule as Record<string, unknown>).escapedHeadOf;
+
+describe('escapedHeadOf', () => {
+  const root = join(repo, 'checkout');
+  const start = 'a'.repeat(40);
+  const head = 'b'.repeat(40);
+
+  // Batch #458: the escaped script passed the case, which has no base, to a diff of `base` and `head`,
+  // so git was given the word `undefined` (scripts/tasting-compare.ts:499, 262 and 250).
+  it("diffs a case's head against its start, the commit its change started from", async () => {
+    assert.equal(
+      typeof escapedHeadOf,
+      'function',
+      'scripts/tasting-compare/escaped.ts exports no escapedHeadOf(root, case, git)',
+    );
+    const calls: { cwd: string; args: unknown[] }[] = [];
+    const git: RunGit = async (cwd, args) => {
+      calls.push({ cwd, args: [...args] });
+      if (args[0] === 'diff') return 'M\0src/a.ts\0';
+      if (args[0] === 'log') return 'Read the side of a finding\n';
+      return 'export const a = 1;\n';
+    };
+    const read = await (escapedHeadOf as EscapedHeadOf)(
+      root,
+      readCase(JSON.stringify({ start, head })),
+      git,
+    );
+    assert.deepEqual(
+      calls.filter(({ args }) => args[0] === 'diff'),
+      [{ cwd: root, args: ['diff', '--name-status', '-z', '--no-renames', start, head] }],
+    );
+    for (const { args } of calls) {
+      assert.ok(
+        args.every((arg) => typeof arg === 'string' && arg !== 'undefined'),
+        `git ${args.join(' ')}`,
+      );
+    }
+    assert.deepEqual(read.changed, ['src/a.ts']);
+    assert.equal(read.head, head);
+  });
+});
+
+describe('npm run typecheck', () => {
+  // tsc reads what tsconfig.json includes; scripts/tasting-compare.ts was left out, so the case
+  // passed where a base was required compiled unseen (TS2741 at line 499).
+  it('reads scripts/tasting-compare.ts', () => {
+    const config = JSON.parse(readFileSync(join(repo, 'tsconfig.json'), 'utf8')) as {
+      include?: string[];
+      files?: string[];
+    };
+    const script = join(repo, 'scripts', 'tasting-compare.ts');
+    const covers = (entry: string) => {
+      const path = relative(join(repo, entry), script);
+      return !path.startsWith('..') && !isAbsolute(path);
+    };
+    const entries = [...(config.include ?? []), ...(config.files ?? [])];
+    assert.ok(entries.length > 0, 'tsconfig.json names no file');
+    assert.ok(entries.some(covers), `tsconfig.json reads ${entries.join(', ')}`);
   });
 });
 
