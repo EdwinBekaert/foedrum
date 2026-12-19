@@ -1,6 +1,7 @@
 // Out-doc frontmatter: how a brewer reports its outcome (docs/brewers-and-recipes.md, §2), and the
 // fields each built-in brewer's out doc schema adds to it.
 
+import { flatLine } from '../brewers/input-text.ts';
 import { findSecrets } from '../formats/secrets.ts';
 import type { FieldDeclaration, FieldDeclarations } from './brewer.ts';
 import { LensName, PathSafeId } from './ids.ts';
@@ -72,10 +73,7 @@ export type MissingCapability = z.infer<typeof MissingCapability>;
 /** An entry of a `missing` list as written: made one line, its other keys dropped, cut later. */
 export const ReportedCapability = z.object({
   ...MissingCapability.shape,
-  capability: z
-    .string()
-    .transform((text) => text.replace(/\s+/g, ' ').trim())
-    .pipe(NonEmpty),
+  capability: z.string().transform(flatLine).pipe(NonEmpty),
 });
 
 /** What a declared field holds: text, a number or yes/no, never free-form data. */

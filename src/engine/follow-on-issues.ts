@@ -5,7 +5,7 @@
 
 import { flatLine } from '../brewers/input-text.ts';
 import { IssueNumber, pullRequestOf } from '../schemas/events.ts';
-import { type KeptFinding, lensFirst, placeOf } from '../schemas/out-doc.ts';
+import { type KeptFinding, lensFirst, OutDocSummary, placeOf } from '../schemas/out-doc.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
 import { effectMarker, type IssueMarks } from './claim-effects.ts';
@@ -144,7 +144,7 @@ export const filedFollowOns = (state: State, batchId: string): FiledFollowOn[] =
 };
 
 /** A summary of an attempt that built: a Taster's out doc, which has findings, is none. */
-const Built = z.looseObject({ summary: z.string(), findings: z.never().optional() });
+const Built = OutDocSummary.extend({ findings: z.never().optional() });
 
 /** Each step's latest summary of work in `repo`. */
 const builtIn = (batch: Batch, repo: string): { stepId: string; summary: string }[] =>
