@@ -71,10 +71,11 @@ describe('serveReady', () => {
         .filter((event) => event.startsWith('write '))
         .map((event) => event.replace(CURSOR_ESCAPES, ''));
     await waitUntil('the lines drawn again', () => writes().length >= 3);
+    const separator = '-'.repeat(79);
     assert.deepStrictEqual(writes(), [
-      'write live one\nlive two',
+      `write ${separator}\nlive one\nlive two`,
       'write lasting\n',
-      'write live one\nlive two',
+      `write ${separator}\nlive one\nlive two`,
     ]);
   });
 
@@ -105,6 +106,16 @@ describe('serveReady', () => {
       assert.ok(seen !== undefined && seen.liveLines === undefined, name);
       assert.deepStrictEqual(events, ['write lasting\n'], name);
     }
+  });
+
+  it('prints no separator where standard output is not a TTY', async () => {
+    const { host, events } = hostOf(false);
+    await serveReady(setup, checkout.path, undefined, host, async (_setup, shell) => {
+      shell.liveLines?.redraw(['live one']);
+      shell.out('lasting');
+      return 0;
+    });
+    assert.deepStrictEqual(events, ['write lasting\n']);
   });
 
   it('gives serve no terminal where the rule of ADR 0174 fails, and prints plain lines', async () => {

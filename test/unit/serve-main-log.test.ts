@@ -117,6 +117,31 @@ describe('serveReady with its log', () => {
     ]);
   });
 
+  it('writes no separator of the live lines to the day log', async () => {
+    const checkout = checkoutOf('separator');
+    const { host, written } = hostOf(true);
+    await serveReady(
+      setup,
+      checkout,
+      undefined,
+      host,
+      async (_setup, shell) => {
+        shell.liveLines?.redraw(['brewing 1 batch, live']);
+        shell.out('foedrum serve: a batch moved to review');
+        return 0;
+      },
+      { clock, version: '1.2.3' },
+    );
+    assert.ok(
+      written.some((text) => text.includes('-'.repeat(79))),
+      'the screen has it',
+    );
+    assert.deepStrictEqual(logLines(checkout), [
+      '2026-12-08T10:15:30Z foedrum serve: started, version 1.2.3',
+      '2026-12-08T10:15:30Z foedrum serve: a batch moved to review',
+    ]);
+  });
+
   it('writes the start line before the first lasting line, once serve runs', async () => {
     const checkout = checkoutOf('order');
     const { host } = hostOf(false);
