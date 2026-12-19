@@ -43,6 +43,8 @@ const brewery = 'alice/brewery';
 const target = 'acme/web';
 const web = 'https://github.com/acme/web/pull/31';
 const lib = 'https://github.com/acme/lib/pull/8';
+/** The target's pull request, its repository in another case than the worktree names it. */
+const cased = 'https://github.com/Acme/Web/pull/31';
 const now = new Date('2026-12-19T09:00:00.000Z');
 const recipes = fakeRecipes({
   lined: fakeRecipe({
@@ -66,6 +68,7 @@ const recipes = fakeRecipes({
   // The target's pull request is listed second, so the first one does not name the target.
   both: fakeRecipe({ steps: ['implement', 'acceptance'], pullRequests: [lib, web] }),
   none: fakeRecipe({ steps: ['implement', 'acceptance'], pullRequests: [] }),
+  cased: fakeRecipe({ steps: ['implement', 'acceptance'], pullRequests: [cased] }),
 });
 
 /** What the acceptance lens reports as built though nothing asked for it: no item is unmet. */
@@ -431,6 +434,61 @@ describe('followOnIssueEffects (#840)', () => {
     assert.equal(host.issues.length, 2);
     assert.match(bodies(host.issues), /No decision record/);
     assert.match(bodies(host.issues), /No design page/);
+  });
+
+  it('opens both follow-ons when one attempt leaves an item unmet and reports a capability', async () => {
+    ordered('lined');
+    run('implement', done());
+    run('acceptance', approved([inPart]), { missing: [capability] });
+    ended('merged');
+    const issues = await opened();
+    assert.equal(issues.length, 2);
+    assert.match(bodies(issues), /share the ordering code/);
+    assert.match(bodies(issues), /A repository of its own/);
+  });
+
+  it("quotes a step's latest summary as what the batch built, not an earlier one", async () => {
+    ordered('lined');
+    run('implement', done([], 'Built the first cut'));
+    run('acceptance', blocked([absent]));
+    run('implement', done([fixed(absent)], 'Reworked the flags'));
+    run('acceptance', approved([inPart]));
+    ended('merged');
+    const [issue] = await opened();
+    assert.match(issue?.body ?? '', /^- `implement`: Reworked the flags$/m);
+    assert.doesNotMatch(issue?.body ?? '', /Built the first cut/);
+  });
+
+  it("lists no Taster's review summary as work the batch built", async () => {
+    approvedOnce([inPart]);
+    ended('merged');
+    const [issue] = await opened();
+    assert.match(issue?.body ?? '', /^- `implement`: Added the --json flag to status$/m);
+    assert.doesNotMatch(issue?.body ?? '', /Tasted|^- `acceptance`:/m);
+  });
+
+  it('names a pull request whose URL differs in case from the repository of the work', async () => {
+    ordered('cased');
+    run('implement', done());
+    run('acceptance', approved([inPart]));
+    ended('merged', '12-1', cased);
+    const [issue] = await opened();
+    assert.equal(issue?.repo, target);
+    assert.match(issue?.body ?? '', /which merged as Acme\/Web#31\./);
+  });
+
+  it('says an unmet item was judged and a missing capability was reported', async () => {
+    ordered('lined');
+    run('implement', done(), { missing: [capability] });
+    run('acceptance', approved([inPart]));
+    ended('merged');
+    const issues = await opened();
+    assert.equal(issues.length, 2);
+    assert.match(bodies(issues), /built in part, as `acceptance` judged it in its attempt 1\./);
+    assert.match(
+      bodies(issues),
+      /missing capability, as `implement` reported it in its attempt 1\./,
+    );
   });
 
   it('opens at most ten follow-ons for the unmet items of one step', async () => {
