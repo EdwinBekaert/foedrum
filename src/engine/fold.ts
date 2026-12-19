@@ -758,6 +758,8 @@ export interface Batch {
   steps: ReadonlyMap<string, Step>;
   /** The steps whose latest record is a skip; absent while none is. */
   skipped?: ReadonlySet<string>;
+  /** The line the status comment says of a skipped step, by step; absent while none has one. */
+  skipNotes?: ReadonlyMap<string, string>;
   /**
    * The steps a person's skip went past that had not passed, with the latest attempt each had then,
    * none when it never ran; absent while there were none.
@@ -1357,7 +1359,7 @@ function apply(state: State, event: Event): State {
       return updateBatch(
         state,
         event.batchId,
-        ({ skipped: _, skips: _past, answered: _answered, ...batch }) => ({
+        ({ skipped: _, skipNotes: _notes, skips: _past, answered: _answered, ...batch }) => ({
           ...batch,
           ...(batch.path === undefined ? {} : { runFrom: batch.path.length }),
           runStarts: runStartsOf(batch),
@@ -1467,7 +1469,7 @@ function apply(state: State, event: Event): State {
     }
     case 'step.skipped':
       return updateBatch(state, event.batchId, (batch) => ({
-        ...skipping(batch, event.stepId, true),
+        ...skipping(batch, event.stepId, true, event.note),
         lane: { kind: 'brewing' },
       }));
     case 'step.started': {
@@ -2407,13 +2409,23 @@ const decided = (
 ): Pick<Batch, 'decisions'> =>
   note === undefined ? {} : { decisions: [...(batch.decisions ?? []), { note, with: given }] };
 
-/** `batch` with `stepId` added to or taken out of its skipped steps; none is kept as absent. */
-function skipping(batch: Batch, stepId: string, skipped: boolean): Batch {
+/**
+ * `batch` with `stepId` added to its skipped steps, with the note of the skip when it has one, or
+ * taken out of them; none is kept as absent.
+ */
+function skipping(batch: Batch, stepId: string, skipped: boolean, note?: string): Batch {
   const steps = new Set(batch.skipped);
+  const notes = new Map(batch.skipNotes);
+  notes.delete(stepId);
   if (skipped) steps.add(stepId);
   else steps.delete(stepId);
-  const { skipped: _, ...rest } = batch;
-  return steps.size === 0 ? rest : { ...rest, skipped: steps };
+  if (note !== undefined) notes.set(stepId, note);
+  const { skipped: _, skipNotes: _notes, ...rest } = batch;
+  return {
+    ...rest,
+    ...(steps.size === 0 ? {} : { skipped: steps }),
+    ...(notes.size === 0 ? {} : { skipNotes: notes }),
+  };
 }
 
 function updateBatch(state: State, batchId: string, update: (batch: Batch) => Batch): State {

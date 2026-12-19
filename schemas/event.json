@@ -405,6 +405,10 @@
         "when": {
           "type": "string",
           "pattern": "\\S"
+        },
+        "note": {
+          "type": "string",
+          "pattern": "\\S"
         }
       },
       "required": [

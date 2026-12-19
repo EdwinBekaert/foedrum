@@ -1,18 +1,17 @@
 // The documentation step's skip, decided before its session: no confirmed docs part, or no changed
 // path that a page of it describes. The rules are docs/design/checks/test-map.md's.
 
-import type { ReadTestMapAt } from '../checks/test-map.ts';
-import type { Git } from '../workspace/git.ts';
+import { breweryMapPath, type ReadTestMapAt } from '../checks/test-map.ts';
+import type { Docs } from '../schemas/test-map.ts';
+import { isAncestorIn } from '../workspace/clone-git.ts';
+import { type Git, rereadingGit } from '../workspace/git.ts';
 import type { AttemptRef } from './attempt-key.ts';
-import type { State } from './fold.ts';
+import { mergedBaseOnLine } from './base-merge.ts';
+import { type Batch, roundRouteOf, type State } from './fold.ts';
+import { matchesWithDots } from './path-globs.ts';
+import { inCurrentRun, taskTreeStart } from './task-tree.ts';
 
-/** A test map's `docs` part, or `"none"` for a repository with no documentation. */
-export type Docs =
-  | 'none'
-  | {
-      decisions?: string;
-      pages: readonly { paths: readonly string[]; describes: readonly string[] }[];
-    };
+export type { Docs };
 
 export type DocsSkipWhen = 'no docs part' | 'no doc describes the change';
 
@@ -22,12 +21,39 @@ export interface DocsSkip {
   note?: string;
 }
 
+/** Each page of `docs` whose `describes` matches a path of `changed`, with those paths. */
+export const describedPages = (changed: readonly string[], docs: Exclude<Docs, 'none'>) =>
+  docs.pages.flatMap((page) => {
+    const matched = changed.filter((path) =>
+      page.describes.some((glob) => matchesWithDots(path, glob)),
+    );
+    return matched.length === 0 ? [] : [{ page, matched }];
+  });
+
 /** Why the documentation step ends with no session, or undefined when it runs. */
 export const docsSkip = (
-  _changed: readonly string[],
-  _docs: Docs | undefined,
+  changed: readonly string[],
+  docs: Docs | undefined,
 ): DocsSkipWhen | undefined => {
-  throw new Error('not implemented');
+  if (docs === undefined || docs === 'none') return 'no docs part';
+  return describedPages(changed, docs).length === 0 ? 'no doc describes the change' : undefined;
+};
+
+/**
+ * The docs part a batch's documentation step obeys: that of the test map where the batch started,
+ * so a part the batch adds or widens takes effect once a person merged it. A claimed pull
+ * request's batch starts at a stranger's head, where no map is confirmed.
+ */
+export const confirmedDocs = async (
+  batch: Batch,
+  repo: string,
+  mapAt: ReadTestMapAt,
+  signal?: AbortSignal,
+): Promise<Docs | undefined> => {
+  const start = batch.starts?.[repo.toLowerCase()]?.commit;
+  if (start === undefined || batch.claimedPullRequest !== undefined) return undefined;
+  const read = await mapAt(repo, start, signal);
+  return read.kind === 'map' ? read.map.docs : undefined;
 };
 
 export interface DocsSkipSources {
@@ -44,9 +70,66 @@ export interface DocsSkipSources {
   clone: (repo: string) => string;
 }
 
+/** How long git may take to list the files the change touched. */
+const LIST_MS = 30_000;
+
+const noDocsNote = (repo: string, keptIn: 'repo' | 'brewery'): string =>
+  keptIn === 'brewery'
+    ? `add or change "docs" in the Brewery's ${breweryMapPath(repo)}`
+    : 'the test map where the batch started names none: a "docs" part the survey proposes takes effect once a person merged it';
+
+/** The tip the latest run of the step in the current run of the batch succeeded at. */
+const documentedUpTo = (batch: Batch, stepId: string): string | undefined =>
+  [...(batch.steps.get(stepId)?.attempts.values() ?? [])]
+    .flatMap((attempt) =>
+      attempt.phase === 'finished' &&
+      attempt.outcome.kind === 'succeeded' &&
+      attempt.tip !== undefined &&
+      inCurrentRun(batch, stepId, attempt.attempt)
+        ? [attempt.tip]
+        : [],
+    )
+    .at(-1);
+
 /** How the scheduled attempt `ref` is skipped, or undefined when it starts as any other. */
 export const createDocsSkip =
-  (_sources: DocsSkipSources) =>
-  async (_ref: AttemptRef): Promise<DocsSkip | undefined> => {
-    throw new Error('not implemented');
+  (sources: DocsSkipSources) =>
+  async (ref: AttemptRef): Promise<DocsSkip | undefined> => {
+    if (!sources.docsStep(ref)) return undefined;
+    const state = sources.state();
+    const batch = state.batches.get(ref.batchId);
+    const step = batch?.steps.get(ref.stepId);
+    // A round a route sent back has findings to answer.
+    if (batch === undefined || step === undefined) return undefined;
+    if (roundRouteOf(step, ref.attempt) !== undefined) return undefined;
+    const repo = sources.repository(ref.batchId);
+    const start = batch.starts?.[repo.toLowerCase()]?.commit;
+    // No attempt ran in the repository yet, so nothing says where the change starts.
+    if (start === undefined) return undefined;
+    const docs = await confirmedDocs(batch, repo, sources.mapAt);
+    if (docs === undefined || docs === 'none') {
+      return { when: 'no docs part', note: noDocsNote(repo, sources.keptIn(repo)) };
+    }
+    const cwd = sources.clone(repo);
+    // With no commit since the batch started, the task tree is the base, and nothing changed.
+    const head = taskTreeStart(batch, { repo, base: start });
+    const from =
+      documentedUpTo(batch, ref.stepId) ??
+      (await mergedBaseOnLine(state, batch.id, {
+        head,
+        isAncestor: isAncestorIn(sources.git, cwd),
+      })) ??
+      start;
+    const listed = await rereadingGit(sources.git)(
+      cwd,
+      ['diff', '--name-only', '-z', '--no-renames', from, head],
+      { timeoutMs: LIST_MS },
+    );
+    if (listed.code !== 0) {
+      const why = listed.stderr.trim() || `git exited with ${listed.code ?? 'no code'}`;
+      throw new Error(`the files the documentation step's change touched cannot be read: ${why}`);
+    }
+    const changed = listed.stdout.split('\0').filter((path) => path !== '');
+    const when = docsSkip(changed, docs);
+    return when === undefined ? undefined : { when };
   };

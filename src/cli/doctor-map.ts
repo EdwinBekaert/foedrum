@@ -3,7 +3,7 @@
 // read, and at which commit. The rules are docs/design/intake/system-map.md's.
 
 import { join } from 'node:path';
-import { breweryMapPath, testMaps } from '../checks/test-map.ts';
+import { breweryMapPath, readTestMap, testMaps } from '../checks/test-map.ts';
 import { entryOf, gitWhy, manifestsAt, modulesOf } from '../engine/system-map.ts';
 import { messageOf } from '../platform/errors.ts';
 import { BreweryConfig } from '../schemas/brewery-config.ts';
@@ -17,6 +17,8 @@ export interface DoctorMapRepository {
   repo: string;
   base: string;
   description?: string;
+  /** The Brewery's test map of the repository, when it names no docs part. */
+  undocumented?: string;
   read: { commit: string; entry: SystemMapEntry } | { unread: string };
 }
 
@@ -48,13 +50,22 @@ export const readDoctorMap = async (sources: DoctorMapSources): Promise<DoctorMa
     keptIn: (repo) => (read.value.repositories[repo]?.testMap === 'brewery' ? 'brewery' : 'repo'),
     brewery: (repo) => readFile(join(cwd, breweryMapPath(repo))),
   });
+  const undocumented = (repo: string): string | undefined => {
+    if (read.value.repositories[repo]?.testMap !== 'brewery') return undefined;
+    const path = breweryMapPath(repo);
+    const text = readFile(join(cwd, path));
+    const map = text === undefined ? undefined : readTestMap(text);
+    return map?.kind === 'map' && map.map.docs === undefined ? path : undefined;
+  };
   return Promise.all(
     repositories.map(async ([repo, repository]): Promise<DoctorMapRepository> => {
       const base = `origin/${repository.base ?? 'main'}`;
+      const path = undocumented(repo);
       const named = {
         repo,
         base,
         ...(repository.description === undefined ? {} : { description: repository.description }),
+        ...(path === undefined ? {} : { undocumented: path }),
       };
       const clone = clones.get(repo);
       if (clone === undefined || !exists(clone)) {

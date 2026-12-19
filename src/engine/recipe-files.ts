@@ -711,6 +711,8 @@ const ENFORCED_GUARDS: ReadonlySet<string> = new Set([
   'testsUnchanged',
   // The survey's wrapper checks the attempt's commits.
   'testMapOnly',
+  // The docs guard checks the attempt's commits.
+  'docsOnly',
 ]);
 
 /** What `brewer` asks for that the attempt plan does not carry yet. */

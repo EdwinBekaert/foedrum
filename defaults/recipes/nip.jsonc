@@ -25,6 +25,7 @@
       "deadline": "60m",
       "onFail": { "goto": "nip", "maxRounds": 2 }
     },
+    { "id": "docs", "brewer": "scrivener-docs", "model": "standard", "effort": "larger" },
     {
       "action": "openPullRequest",
       "onPullRequestFail": { "goto": "nip", "maxRounds": 2 }

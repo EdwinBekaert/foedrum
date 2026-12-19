@@ -823,6 +823,8 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         const { files } = await changedUpTo(repository.push, commit, start, merged, signal);
         return files.filter((file) => isText(file) && !isMeasured(file));
       };
+      // A skip with a note of its own, such as the documentation step's, was not for the plan.
+      const testSteps = [...(batch.skipped ?? [])].filter((id) => !batch.skipNotes?.has(id));
       const from = (key: BatchEffectKey): BodyFrom => ({
         unmeasuredText,
         order,
@@ -835,15 +837,13 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         ...(siblings === undefined ? {} : { siblings }),
         // Only a batch that skipped a step for it: one that ran them before the plan could turn
         // them off says nothing of it.
-        ...(batch.testFirstOff === undefined ||
-        batch.plan === undefined ||
-        batch.skipped === undefined
+        ...(batch.testFirstOff === undefined || batch.plan === undefined || testSteps.length === 0
           ? {}
           : {
               testFirstOff: {
                 reason: batch.testFirstOff,
                 stepId: batch.plan.stepId,
-                skipped: [...batch.skipped],
+                skipped: testSteps,
               },
             }),
       });

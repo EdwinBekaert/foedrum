@@ -478,6 +478,11 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const routedStep = batch?.steps.get(ref.stepId);
       const route = routedStep === undefined ? undefined : roundRouteOf(routedStep, ref.attempt);
       const sentBack = route !== undefined && (cellarman !== undefined || route.why !== 'failed');
+      // The docs step may find nothing stale.
+      const unrouted =
+        cellarman !== undefined ||
+        found.brewer.output.schema === GAUGE ||
+        found.brewer.guards.includes('docsOnly');
       // The walk-through decides each finding it was listed, so its out doc is read against them.
       const open =
         found.brewer.output.schema === STOCKTAKE_PLAN
@@ -507,9 +512,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         (batch && handBackInputOf(batch, ref) !== undefined)
           ? { afterCommittedRound: true as const }
           : {}),
-        ...((cellarman || found.brewer.output.schema === GAUGE) && !sentBack
-          ? { mayCommitNothing: true as const }
-          : {}),
+        ...(unrouted && !sentBack ? { mayCommitNothing: true as const } : {}),
       };
     },
     outDoc: outDocOf,

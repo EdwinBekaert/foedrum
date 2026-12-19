@@ -3,6 +3,7 @@
 
 import { basename, join } from 'node:path';
 import type { ChecksInput } from '../engine/check-readings.ts';
+import { type Docs, describedPages } from '../engine/docs-step.ts';
 import type { EarlierSectionsInput } from '../engine/earlier-sections.ts';
 import type { Attempt, Batch, State } from '../engine/fold.ts';
 import type { LearningsInput } from '../engine/learnings.ts';
@@ -17,6 +18,8 @@ import { sameRepo } from '../engine/task-tree.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import { OutDocFields } from '../schemas/out-doc.ts';
 import type { Command } from '../schemas/primitives.ts';
+import { MAX_CHANGE_INPUT_BYTES } from './attempt-rounds.ts';
+import { bounded, flatLine } from './input-text.ts';
 import type { InputSource } from './prompt.ts';
 
 /**
@@ -194,6 +197,47 @@ export interface TestChangedInput {
   line: string;
 }
 
+/**
+ * The docs part where the batch started, against the change from `since`: the decision records'
+ * folder and each page whose `describes` matched, with what it matched.
+ */
+export interface DocsPartInput {
+  repo: string;
+  since: string;
+  text: string;
+}
+
+/** The most matched paths a page of the docs input lists, so no page crowds out the next. */
+const MOST_MATCHED = 200;
+
+/** The docs-part input's text; `cut` when the changed paths were more than git's answer holds. */
+export const docsPartText = (
+  docs: Exclude<Docs, 'none'>,
+  changed: readonly string[],
+  cut: boolean,
+): string => {
+  const globs = (named: readonly string[]) => named.map(flatLine).join(', ');
+  const entries = describedPages(changed, docs).map(({ page, matched }) => {
+    const more = matched.length - MOST_MATCHED;
+    const listed = matched.slice(0, MOST_MATCHED).map((path) => `  - ${flatLine(path)}\n`);
+    return `\n- pages ${globs(page.paths)}, which describe ${globs(page.describes)}; the change matched:\n${listed.join('')}${more > 0 ? `  - and ${more} more\n` : ''}`;
+  });
+  const folder =
+    docs.decisions === undefined
+      ? 'The docs part names no folder of decision records.'
+      : `The decision records are in the folder ${flatLine(docs.decisions)}.`;
+  const heading =
+    entries.length === 0
+      ? '\n\nNo page describes what the change touched.'
+      : '\n\nThe pages that describe what the change touched:\n';
+  const partial = cut ? '\nThe list of changed files is cut: a page may be missing.\n' : '';
+  return bounded(
+    `${folder}${heading}${entries.join('')}${partial}`,
+    MAX_CHANGE_INPUT_BYTES,
+    'docs input',
+  );
+};
+
 /** The test-line input's text: the line as written, or each platform's line of it, named. */
 const testLineText = (command: Command): string =>
   typeof command === 'string'
@@ -281,6 +325,7 @@ export function inputsOf(
   openPullRequests?: OpenPullRequestsInput,
   recheck?: RecheckInputs,
   walkThrough?: WalkThroughInput,
+  docsPart?: DocsPartInput,
 ): PlannedInput[] {
   // A step the batch skipped, or one its recipe does not have, gives the input nothing.
   const stepLeftOut = (step: string): boolean =>
@@ -303,6 +348,7 @@ export function inputsOf(
     (from === 'earlier-findings' && recheck === undefined) ||
     (from === 'changed-files' && recheck?.changedFiles === undefined) ||
     (from === 'stocktake-findings' && walkThrough === undefined) ||
+    (from === 'docs-part' && docsPart === undefined) ||
     // Read after the out doc of the map it lists the tests of, so the caller adds it.
     from === 'older-tests' ||
     (from.startsWith('step:') && stepLeftOut(from.slice('step:'.length)));
@@ -347,6 +393,14 @@ export function inputsOf(
       if (from === 'earlier-sections' && earlierSections !== undefined) {
         const source = { kind: 'earlier-sections', attempt: earlierSections.attempt } as const;
         return { name, source, read: { kind: 'text', text: earlierSections.text } };
+      }
+      if (from === 'docs-part' && docsPart !== undefined) {
+        const { repo, since, text } = docsPart;
+        return {
+          name,
+          source: { kind: 'docs-part', repo, since },
+          read: { kind: 'text', text },
+        };
       }
       if (from === 'test-line' && testLine !== undefined) {
         const source = { kind: 'test-line', repo: testLine.repo } as const;

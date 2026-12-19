@@ -19,7 +19,7 @@ const SchemaName = z
 
 // What each source holds, and when it is left out, is on the brewers page.
 const source =
-  /^(?:order|repositories|recipes|sub-order-lines|earlier-sections|plan|plan-entry|release|checks|test-line|test-changed|older-tests|learnings|orders|open-pull-requests|earlier-findings|changed-files|stocktake-findings|step:(.+)|file:(.+)|lens:(.+))$/;
+  /^(?:order|repositories|recipes|sub-order-lines|earlier-sections|plan|plan-entry|release|checks|test-line|test-changed|older-tests|learnings|orders|open-pull-requests|earlier-findings|changed-files|stocktake-findings|docs-part|step:(.+)|file:(.+)|lens:(.+))$/;
 
 const Input = z.strictObject({
   name: Identifier,
@@ -27,7 +27,7 @@ const Input = z.strictObject({
     .string()
     .regex(
       source,
-      'Must be "order", "repositories", "recipes", "sub-order-lines", "earlier-sections", "earlier-findings", "changed-files", "stocktake-findings", "plan", "plan-entry", "release", "checks", "test-line", "test-changed", "older-tests", "learnings", "orders", "open-pull-requests", "step:<step id>", "file:<path in the repository>" or "lens:<folder>/<lens name>"',
+      'Must be "order", "repositories", "recipes", "sub-order-lines", "earlier-sections", "earlier-findings", "changed-files", "stocktake-findings", "plan", "plan-entry", "release", "checks", "test-line", "test-changed", "older-tests", "learnings", "orders", "open-pull-requests", "docs-part", "step:<step id>", "file:<path in the repository>" or "lens:<folder>/<lens name>"',
     )
     .refine((from) => {
       const [, step, file, lens] = source.exec(from) ?? [];
@@ -73,6 +73,8 @@ const Guard = z.enum([
   'diffLimits',
   // The attempt's commits change the test map only: the Maltster's.
   'testMapOnly',
+  // The attempt's commits change documentation only: the docs step's.
+  'docsOnly',
 ]);
 
 /** The most values a field that is a fixed list names, and the longest one. */

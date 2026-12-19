@@ -568,6 +568,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     headCheck,
     bumpCheck,
     runsSystem,
+    docsSkip,
     orderSecrets,
     actions,
     free = (run) => run(),
@@ -1546,6 +1547,25 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
 
   /**
+   * Whether attempt `ref` of the documentation step ended before it started: nothing it documents
+   * changed, or the repository has no docs part. A read that fails throws, as `bumpSkips`' does.
+   */
+  const docsSkips = async (ref: AttemptRef, key: string): Promise<boolean> => {
+    const skip = await docsSkip?.(ref);
+    if (skip === undefined) return false;
+    const { batchId, stepId } = ref;
+    const { when } = skip;
+    const note = skip.note === undefined ? when : `${when}, ${skip.note}`;
+    const event = { type: 'step.skipped', batchId, stepId, when, note } as const;
+    issue({ kind: 'record', event });
+    const bare = { type: 'step.started', ...ref, at: clock().toISOString() } as const;
+    const summary = `the documentation step was skipped: ${when}`;
+    const output = { status: 'done', summary, assumptions: [] };
+    endUnrun(ref, key, bare, { kind: 'succeeded', output });
+    return true;
+  };
+
+  /**
    * The live one of `leases` that another attempt of `ref`'s step holds, if any: one Stuck abandoned,
    * whose stopped run has not ended. `ref` starts once that lease is released or expired, which
    * the heartbeat no longer renews, and never beside it (I2). The wait lasts one lease at
@@ -1833,6 +1853,11 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       }
       // A proven Dependabot bump's Tasters never run.
       if (await bumpSkips(batch, ref, key)) {
+        if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
+        continue;
+      }
+      // A documentation step with nothing to document never runs.
+      if (await docsSkips(ref, key)) {
         if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
         continue;
       }

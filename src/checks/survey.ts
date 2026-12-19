@@ -93,8 +93,8 @@ export function surveyed(options: SurveyOptions): BrewerRunner {
     const step = state().batches.get(ref.batchId)?.steps.get(ref.stepId);
     if (step !== undefined && roundRouteOf(step, ref.attempt) !== undefined) return undefined;
     const read = await testMap(repo, worktree.commit, signal);
-    // No map, or one that cannot be read: the Maltster proposes one.
-    if (read.kind !== 'map') return undefined;
+    // No map, one that cannot be read, or one with no docs part: the Maltster proposes it.
+    if (read.kind !== 'map' || read.map.docs === undefined) return undefined;
     const found = await manifests(worktree.path, read.map, signal);
     switch (found.kind) {
       case 'fresh':
