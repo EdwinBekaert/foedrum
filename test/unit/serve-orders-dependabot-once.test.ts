@@ -84,6 +84,18 @@ describe('serve orders a head of a pull request once', () => {
     assert.equal(github.refs.has(CLAIM_REF(7)), false);
   });
 
+  it('orders a pull request whose number is the start of an archived pull request number', async () => {
+    const github = d.fresh();
+    d.open(github, 7);
+    // The archive holds web-70 and web-70-2, which are batches of the pull request 70, not of 7.
+    await d.serve(github, {
+      archived: ['2026-09-01/web-70', '2026-09-02/web-70-2'],
+      until: d.settledAfter(github, () => d.batchOf('web-7') !== undefined),
+    });
+    assert.deepStrictEqual(d.idsOf(7), ['web-7']);
+    assert.deepStrictEqual(claimsOf7(github), [CLAIM_REF(7)]);
+  });
+
   it('leaves alone a pull request whose claim another Brewery holds, and orders the next', async () => {
     const github = d.fresh();
     d.open(github, 7);
