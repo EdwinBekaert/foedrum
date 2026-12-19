@@ -1555,19 +1555,19 @@ describe('foedrum status <order> (ADR 0295)', () => {
     );
   });
 
-  it('status --watch with an order is refused, since the board shows every batch', async () => {
+  it('status --watch with an order is refused, since the board shows the live batches', async () => {
     assert.deepEqual(await run(['status', '11', '--watch']), {
       exitCode: 1,
       stdout: '',
-      stderr: 'foedrum status: --watch shows every batch; give it without an order\n',
+      stderr: 'foedrum status: --watch shows the live batches; give it without an order\n',
     });
   });
 
-  it('status --watch with --all is refused, since the board already shows every batch', async () => {
+  it('status --watch with --all is refused, since the board shows only the live batches', async () => {
     assert.deepEqual(await run(['status', '--watch', '--all']), {
       exitCode: 1,
       stdout: '',
-      stderr: 'foedrum status: --watch shows every batch; drop --all\n',
+      stderr: 'foedrum status: --watch shows the live batches; drop --all\n',
     });
   });
 
