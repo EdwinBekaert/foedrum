@@ -1095,6 +1095,193 @@
             ],
             "additionalProperties": false
           },
+          "systemRun": {
+            "description": "What the system run of a proven Dependabot bump is, once on its head after its checks: a command that runs the system and ends, or a start that starts the app; default start npm start with a settle of 10s",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "command": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "allOf": [
+                          {
+                            "pattern": "\\S"
+                          },
+                          {
+                            "pattern": "^[^\\r\\n]*$"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "run": {
+                            "type": "string",
+                            "allOf": [
+                              {
+                                "pattern": "\\S"
+                              },
+                              {
+                                "pattern": "^[^\\r\\n]*$"
+                              }
+                            ]
+                          },
+                          "windows": {
+                            "type": "string",
+                            "allOf": [
+                              {
+                                "pattern": "\\S"
+                              },
+                              {
+                                "pattern": "^[^\\r\\n]*$"
+                              }
+                            ]
+                          },
+                          "macos": {
+                            "type": "string",
+                            "allOf": [
+                              {
+                                "pattern": "\\S"
+                              },
+                              {
+                                "pattern": "^[^\\r\\n]*$"
+                              }
+                            ]
+                          },
+                          "linux": {
+                            "type": "string",
+                            "allOf": [
+                              {
+                                "pattern": "\\S"
+                              },
+                              {
+                                "pattern": "^[^\\r\\n]*$"
+                              }
+                            ]
+                          },
+                          "files": {
+                            "type": "boolean",
+                            "const": true
+                          }
+                        },
+                        "required": [
+                          "run"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "briefLines": {
+                    "default": 30,
+                    "description": "How many of the last lines of the run's log and of the build's output a guest brief shows",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "command"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "start": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "allOf": [
+                          {
+                            "pattern": "\\S"
+                          },
+                          {
+                            "pattern": "^[^\\r\\n]*$"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "run": {
+                            "type": "string",
+                            "allOf": [
+                              {
+                                "pattern": "\\S"
+                              },
+                              {
+                                "pattern": "^[^\\r\\n]*$"
+                              }
+                            ]
+                          },
+                          "windows": {
+                            "type": "string",
+                            "allOf": [
+                              {
+                                "pattern": "\\S"
+                              },
+                              {
+                                "pattern": "^[^\\r\\n]*$"
+                              }
+                            ]
+                          },
+                          "macos": {
+                            "type": "string",
+                            "allOf": [
+                              {
+                                "pattern": "\\S"
+                              },
+                              {
+                                "pattern": "^[^\\r\\n]*$"
+                              }
+                            ]
+                          },
+                          "linux": {
+                            "type": "string",
+                            "allOf": [
+                              {
+                                "pattern": "\\S"
+                              },
+                              {
+                                "pattern": "^[^\\r\\n]*$"
+                              }
+                            ]
+                          },
+                          "files": {
+                            "type": "boolean",
+                            "const": true
+                          }
+                        },
+                        "required": [
+                          "run"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "settle": {
+                    "default": "10s",
+                    "description": "How long a started app is given to fail; at most \"5m\"",
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]*[smhd]$"
+                  },
+                  "briefLines": {
+                    "default": 30,
+                    "description": "How many of the last lines of the run's log and of the build's output a guest brief shows",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "start"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
           "tools": {
             "default": [],
             "description": "Toolchain rules added to every brewer's allowlist, within the permission ceiling",

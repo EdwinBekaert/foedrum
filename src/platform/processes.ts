@@ -169,6 +169,11 @@ export interface ExecOptions {
   env?: NodeJS.ProcessEnv | undefined;
   /** Kills the process and every process it started after this long. */
   timeoutMs?: number | undefined;
+  /**
+   * For an app that is meant to keep running: the process and every process it started are stopped
+   * after this long, and the run reads as an exit with code 0 when it was still running by then.
+   */
+  settleMs?: number | undefined;
   /** Kills the process and every process it started when it aborts. */
   signal?: AbortSignal | undefined;
   /**
@@ -307,6 +312,7 @@ export const execProcessWith =
       cwd,
       env = process.env,
       timeoutMs,
+      settleMs,
       signal,
       maxOutputBytes = DEFAULT_MAX_OUTPUT_BYTES,
       jobObject = false,
@@ -375,6 +381,7 @@ export const execProcessWith =
         if (finished) return;
         finished = true;
         if (timer !== undefined) timers.clear(timer);
+        if (settleTimer !== undefined) timers.clear(settleTimer);
         signal?.removeEventListener('abort', stop);
         done(result);
       };
@@ -392,6 +399,13 @@ export const execProcessWith =
       const stop = (): void => kill('stopped');
       const timer =
         timeoutMs === undefined ? undefined : timers.set(() => kill('timed-out'), timeoutMs);
+      const settleTimer =
+        settleMs === undefined
+          ? undefined
+          : timers.set(() => {
+              tearDown();
+              finish(ended(0));
+            }, settleMs);
       signal?.addEventListener('abort', stop, { once: true });
       // Whether the chunk fits within the limit; the one that passes it is dropped.
       const fits = (chunk: string): boolean => {

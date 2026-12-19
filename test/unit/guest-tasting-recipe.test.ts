@@ -95,6 +95,17 @@ describe('the default recipe guest-tasting (ADR 1208b)', () => {
     );
   });
 
+  it('runs the system of a proven bump at a check step `run` between its checks and its Taster, which sends nothing back', () => {
+    const { checks } = loaded();
+    const recipe = guest();
+    assert.deepEqual(recipe.steps.slice(0, 3), ['checks', 'run', 'taste']);
+    assert.equal(recipe.check('run'), true);
+    assert.equal(checks.runsSystem?.(NAME, 'run'), true);
+    assert.equal(checks.runsSystem?.(NAME, 'checks'), false);
+    assert.equal(checks.runsSystem?.(NAME, 'taste'), false);
+    assert.equal(recipe.routesTo('run', 'failed'), undefined);
+  });
+
   it('sends no finding of a Taster anywhere, since nothing in the recipe could write a fix', () => {
     const recipe = guest();
     for (const id of tasters()) assert.equal(recipe.routesTo(id, 'findings'), undefined, id);

@@ -493,7 +493,10 @@
             },
             "check": {
               "type": "string",
-              "const": "measureText"
+              "enum": [
+                "measureText",
+                "systemRun"
+              ]
             },
             "when": {
               "description": "Run the step only when this expression is true",

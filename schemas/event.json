@@ -1160,6 +1160,11 @@
                       "more"
                     ],
                     "additionalProperties": false
+                  },
+                  "errorLine": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "pattern": "\\S"
                   }
                 },
                 "required": [
@@ -5321,6 +5326,11 @@
                     "more"
                   ],
                   "additionalProperties": false
+                },
+                "errorLine": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "pattern": "\\S"
                 }
               },
               "required": [

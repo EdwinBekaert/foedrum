@@ -21,6 +21,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
       "testReport": { "format": "junit", "path": "tests/TestResults/results.xml" },
       "setup": { "command": "dotnet restore", "timeout": "15m" },  // before a brewer attempt and a check step's checks (ADR 0163)
       "afterRules": { "command": "dotnet run --project tools/index", "timeout": "5m" }, // after the repository's rules are written (ADR 1190b)
+      "systemRun": { "start": "dotnet run", "settle": "20s" },   // the system run of a proven Dependabot bump (ADR 2008)
       "tools": ["Bash(dotnet test*)", "Bash(dotnet build*)"],    // added to every brewer's allowlist
       "houseYeast": "repo",                                      // or "brewery" (ADR 0018)
       "testMap": "repo",                                         // or "brewery" (ADR 0274)
@@ -95,6 +96,12 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   Format through the repository's own script (`npm run lint -- --write <path>`), not `npx` or `npm exec`: they run the rest of their line as a command, so `Bash(npx biome format --write *)` and `Bash(npm exec biome format --write *)` pass the ceiling but fail each attempt when it is planned, since their star could start git or gh ([ADR 0062](../../adr/0062-brewers-never-allow-git-with-no-fixed-subcommand.md), [ADR 0082](../../adr/0082-brewers-never-allow-gh.md), [ADR 0165](../../adr/0165-a-brewer-s-tool-rules-read-a-package-manager-s-runner-as-a-wrapper.md)).
 - `afterRules` is written as `setup` is, with a timeout of at most an hour, and is optional: the command line a repository names to run in a worktree after its rules are written, so a file that must follow them can be regenerated.
   `runAfterRules` starts it through the platform shell in a Job Object, in the check sandbox with the network kept, and says so when no sandbox held it (native Windows); a Brewery sets it by hand ([ADR 1190b](../../adr/1190b-a-repository-names-a-command-to-run-after-its-rules-are-written.md)).
+- `systemRun` says what the system run of a proven Dependabot bump is, and is optional: exactly one of `command` and `start`, each a command line as a check's is, with a per-platform form too.
+  A `command` runs the system and ends, and passes when it exits 0 within the step's deadline: `"systemRun": { "command": "npm run demo" }` needs no network and no tool outside the repository.
+  A `start` starts the app and passes by the start rule of [check steps](../checks/check-steps.md): it exits 0 before `settle` ends or is still running once `settle` has passed, and prints no error line before then; `settle` goes only with `start`, is `"10s"` by default and at most `"5m"`.
+  A repository that names no `systemRun` runs `{ "start": "npm start", "settle": "10s" }`, which fits every npm repository, the only ones that have a proven bump: it runs the `start` script, or `node server.js` when there is none.
+  `briefLines`, 30 by default, is how many of the last lines of the run's log and of the build's output the bump's brief shows, each within 2,000 characters.
+  A Brewery sets it by hand: give a repository whose `start` script does not start its app a `systemRun` of its own ([ADR 2008](../../adr/2008-a-proven-dependabot-bump-runs-the-system-once-before-its-brief-says-ready.md)).
 - Repository keys are `owner/name`, unique regardless of case.
 - `intake` (`labels`, at least one, and an optional `milestone`) makes the intake claim and brew the repository's open issues that pass it (ADR 0043).
   It needs an `alias`: a lower-case letter, then letters and digits, at most 20, unique in the Brewery; the batch of a claimed issue is `<alias>-<issue>` ([ADR 0050](../../adr/0050-the-intake-of-target-repository-issues.md)).
@@ -103,7 +110,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   A glob that is blank, starts at `/` or `!`, holds a `\` or has a `.` or `..` segment is refused.
   When a batch's pull request is pushed, the files its change adds, alters or deletes (a rename at both paths), from where its change starts to the commit pushed, are matched once, and the push's ledger result keeps how many matched and the first 50 ([openPullRequest](open-pull-request.md)).
   The status comment then names the first 10 in one line after its steps, `Touches sensitive paths: …`, with a count of the rest, in every lane from then on.
-- `orderDependabot` is a boolean of a repository's own entry, and true unless the entry says false: while it is true and the entry has an `intake`, serve orders by itself each Dependabot bump of the repository that GitHub proves (`skipsTasters`), as `foedrum pr` would, and orders it again at a new head after a rebase; a person's pull request is never ordered by serve.
+- `orderDependabot` is a boolean of a repository's own entry, and true unless the entry says false: while it is true and the entry has an `intake`, serve orders by itself each Dependabot bump of the repository that GitHub proves (`skipsTasters`), as `foedrum pr` would, and orders it again at a new head after a rebase, and its guest tasting runs the system once at that head (`systemRun`); a person's pull request is never ordered by serve.
   False orders nothing by itself for that repository, and `foedrum pr` still works ([open pull requests](../intake/open-pull-requests.md), [ADR 1880](../../adr/1880-serve-orders-a-dependabot-bump-github-proves-and-orders-it-again-at-a-moved-head.md)).
   It is a fact for the person who merges, never an approval or a block: tasting does not change.
   The repository's test map, `.foedrum/test-map.jsonc`, is matched as though it were listed, unless the Brewery keeps the map; the line after names each module its map adds with `coverage: none` ([the test map](../checks/test-map.md)).
