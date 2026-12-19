@@ -67,6 +67,14 @@ describe('foedrum status', () => {
     assert.doesNotMatch(showAll(stateOf(batch('1-1', 1))), /failing/);
   });
 
+  it('lists a marked batch that is still open, with its mark, by default', () => {
+    const marked = batch('1-1', 1, { failing, lane: { kind: 'brewing' } });
+    const text = formatStatus(stateOf(batch('2-1', 2), marked));
+    assert.match(text, /^1 batch$/m);
+    assert.match(text, /1-1 .*running.*failing in effects since 2026-11-06 11:00 UTC/);
+    assert.match(text, /^1 finished batch.* \(foedrum status --all\)$/m);
+  });
+
   it('shows a marked batch whose rendering throws, with its mark', () => {
     const text = formatStatus(stateOf(unreadable('1-1', 1, { failing })));
     assert.match(text, /1-1/);
