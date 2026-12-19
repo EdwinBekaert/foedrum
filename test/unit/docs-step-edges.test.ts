@@ -97,7 +97,12 @@ describe('docsGuarded, where there is little to read', () => {
   const done: AttemptEnd = {
     ending: { kind: 'succeeded', output: { status: 'done', summary: 'Documented' } },
   };
-  const guarded = (events: Event[], mapAt: ReadTestMapAt, stopped: string[] = []) => {
+  const guarded = (
+    events: Event[],
+    mapAt: ReadTestMapAt,
+    stopped: string[] = [],
+    git = answering('M\0src/app.ts\0'),
+  ) => {
     const runner: BrewerRunner = {
       start: () => ({ ended: Promise.resolve(done), stop: () => stopped.push('inner') }),
       progress: () => undefined,
@@ -107,7 +112,7 @@ describe('docsGuarded, where there is little to read', () => {
       state: () => fold(events),
       docsOnly: () => true,
       mapAt,
-      git: answering('M\0src/app.ts\0'),
+      git,
       clone,
     });
   };
@@ -163,6 +168,23 @@ describe('docsGuarded, where there is little to read', () => {
     });
     const run = runner.start({ ref, limits });
     const signal = await reading.promise;
+    assert.equal(signal?.aborted, false);
+    run.stop();
+    assert.equal(signal?.aborted, true);
+    release.resolve();
+    await run.ended;
+  });
+
+  it("aborts the signal of the commits' listing when the attempt is stopped", async () => {
+    const listing = Promise.withResolvers<AbortSignal | undefined>();
+    const release = Promise.withResolvers<void>();
+    const git: Git = async (cwd, args, options) => {
+      listing.resolve(options?.signal);
+      await release.promise;
+      return answering('M\0src/app.ts\0')(cwd, args, options);
+    };
+    const run = guarded(running, async () => docsMapOf(docs), [], git).start({ ref, limits });
+    const signal = await listing.promise;
     assert.equal(signal?.aborted, false);
     run.stop();
     assert.equal(signal?.aborted, true);

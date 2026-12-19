@@ -19,6 +19,7 @@ import type { RouteWhy } from '../../src/engine/recipes.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { durationMs } from '../../src/schemas/primitives.ts';
+import type { Git } from '../../src/workspace/git.ts';
 import { createBrewing, defaultLimits } from '../helpers/brewing.ts';
 import { docsMapOf } from '../helpers/docs-map.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
@@ -231,6 +232,8 @@ const plansOf = ({
   changes = ['src/checks/survey.ts', 'src/engine/driver.ts'] as readonly FileChange[],
   atBase = docsMapOf(docsPart),
   later = undefined as MapRead | undefined,
+  /** Whether git is stopped for printing too much once it has listed the changed names. */
+  cut = false,
 } = {}) => {
   const { brewers } = loaded();
   assert.ok(brewers.find('nip', 'docs') !== undefined, 'the default nip has no docs step');
@@ -243,6 +246,12 @@ const plansOf = ({
     if (args.includes('log')) return ok('1111111 Change the survey\n');
     return ok('');
   });
+  const stopped: Git = async (cwd, args, options) => {
+    const answered = await git(cwd, args, options);
+    return args.includes('--name-only') && args.includes('diff')
+      ? { ...answered, code: null, killed: 'too-much-output' }
+      : answered;
+  };
   return createAttemptPlans({
     state: () => fold(events),
     brewers,
@@ -256,7 +265,7 @@ const plansOf = ({
     orderText: async () => 'Document the survey.',
     orderComments: async () => [],
     files: { read: () => ({ kind: 'text', text: '# Map' }), makeFolder: () => {} },
-    git,
+    git: cut ? stopped : git,
     testMapAt: async (_repo, commit) => (commit === start ? atBase : (later ?? atBase)),
   });
 };
@@ -300,6 +309,14 @@ describe("the docs attempt's inputs and end", () => {
       changes.filter((path) => entry.includes(path)).sort((a, b) => a.localeCompare(b));
     assert.deepEqual(matched(entryAt(checks)), ['src/checks/survey.ts', 'src/checks/test-map.ts']);
     assert.deepEqual(matched(entryAt(cli)), ['src/cli/doctor.ts', 'src/cli/main.ts']);
+  });
+
+  it('says in the docs input that the changed list is cut only when git cut it', async () => {
+    for (const cut of [false, true]) {
+      const given = inputOf(await promptOf({ cut }), 'docs') ?? '';
+      assert.match(given, /src\/checks\/survey\.ts/);
+      assert.equal(/list of changed files is cut/.test(given), cut, given);
+    }
   });
 
   it('names in the docs input a described file the change moved away', async () => {
