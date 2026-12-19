@@ -26,6 +26,7 @@ import {
   hunter,
   loadedWith,
   PLAIN,
+  report,
   SECURITY,
   SHORT_GENERAL,
   SHORT_SECURITY,
@@ -333,6 +334,16 @@ describe('a stocktake recipe of any name (#1986)', () => {
       'SECURITY-open',
     ]);
     assert.deepEqual(whatsOf(ofRecipe(filedIn(written).findings, 'stocktake')), ['GENERAL-open']);
+  });
+
+  it('counts no recipe with a writeReport step and no stocktaking group as a stocktake', () => {
+    const stocktakesOf = (steps: readonly unknown[]) => {
+      const recipe = loadedWith(steps).recipes.find(SECURITY);
+      assert.ok(recipe, `the recipe ${SECURITY} did not load`);
+      return recipe.stocktakes;
+    };
+    assert.equal(stocktakesOf(PLAIN)?.name, SECURITY);
+    assert.equal(stocktakesOf([sceptic, report]), undefined);
   });
 
   it('records no stocktake for a recipe of Stocktakers with no writeReport step', async () => {

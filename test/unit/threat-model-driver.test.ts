@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { z } from 'zod';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import {
   type AttemptFacts,
@@ -212,6 +213,30 @@ describe('a hunter is skipped when its threat-model field is no (#1986)', () => 
     assert.deepEqual(taken.started, ['watch', 'necessity', 'refute']);
     assert.deepEqual(skips(taken), [['security', 'lenses']]);
     assertReported(taken);
+  });
+
+  it("runs a hunter whose field the Watchman's out doc does not hold", async () => {
+    // As an out doc stored before the recipe gained the field `web` reads: only a no skips.
+    const taken = await takeStock(f, { ...gated(), answer: answering({ paths: false }) });
+    assert.deepEqual(skips(taken), [['necessity', 'watch.paths']]);
+    assert.deepEqual(taken.started, ['watch', 'security', 'refute']);
+    assertReported(taken);
+  });
+
+  it('says of each skipped hunter whether the order or the threat model left it out', async () => {
+    const taken = await takeStock(f, {
+      ...gated(),
+      body: 'acme/web\nlenses: necessity\n',
+      answer: answering({ web: true, paths: false }),
+    });
+    const summaryOf = (stepId: string): string => {
+      const outcome = outcomeOf(taken, stepId);
+      assert.equal(outcome?.kind, 'succeeded');
+      const said = z.looseObject({ summary: z.string() });
+      return said.parse(outcome?.kind === 'succeeded' && outcome.output).summary;
+    };
+    assert.match(summaryOf('security'), /order leaves this lens out/);
+    assert.match(summaryOf('necessity'), /threat model/);
   });
 
   it("gives the Watchman each hunter step's field and the lens it hunts through, as data", async () => {
