@@ -211,6 +211,15 @@ describe('liveLinesTerminal: a lasting line over lines drawn at the top of the s
     terminal.clear();
     assert.deepEqual(held(screen), []);
   });
+
+  it('leaves no copy of the lines when a wider window takes back rows of lines a narrower one drew from row 0', () => {
+    const { screen, terminal } = started();
+    screen.resize(100);
+    terminal.redraw(lines(99, '/'));
+    screen.resize(185);
+    terminal.clear();
+    assert.deepEqual(held(screen), []);
+  });
 });
 
 describe('liveLinesTerminal: the scrollback is cleared only for rows of the lines (#1993)', () => {
@@ -313,6 +322,19 @@ describe('liveLinesTerminal: the scrollback is cleared only for rows of the line
     assert.deepEqual(moves, ['0,-5']);
     assert.deepEqual(held(screen), [...lasting, 'foedrum serve: #14 opened pull request #3']);
   });
+
+  it('leaves no copy of the lines when the window grows taller and then narrower', () => {
+    const { screen, terminal } = afterHistory(3, 5);
+    screen.stream.rows = 30;
+    screen.resize(100);
+    terminal.redraw(lines(99, '/'));
+    assert.deepEqual(
+      held(screen).filter((row) => row.startsWith('|')),
+      [],
+      'no row of the lines drawn at 185 columns is left',
+    );
+    assert.deepEqual(held(screen).slice(-3), lines(99, '/'));
+  });
 });
 
 describe('liveLinesTerminal: the resize handlers on the stream (#1993)', () => {
@@ -337,6 +359,15 @@ describe('liveLinesTerminal: the resize handlers on the stream (#1993)', () => {
     const { screen, terminal } = started();
     terminal.onResize(() => {})();
     assert.equal(screen.handlers.size, 1);
+    screen.resize(100);
+    terminal.clear();
+    assert.deepEqual(held(screen), []);
+  });
+
+  it('counts a resize between the last handler stopping and one live line being cleared', () => {
+    const { screen, terminal } = recorded(185);
+    terminal.redraw([batchLine(12, 150)]);
+    terminal.onResize(() => {})();
     screen.resize(100);
     terminal.clear();
     assert.deepEqual(held(screen), []);
