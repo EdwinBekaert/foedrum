@@ -15,7 +15,9 @@ import {
   firstHead,
   fixPullRequest,
   openedOnTap,
+  passedCheck,
 } from '../helpers/open-pull-request.ts';
+import { windDownStarted } from '../helpers/wind-down.ts';
 
 const now = new Date('2026-12-19T19:00:00.000Z');
 /** The pause of #100, the order `openedOnTap` brews. */
@@ -44,6 +46,13 @@ describe('a batch on tap under a pause of its order (#2042)', () => {
     const detail = detailOf(onTap());
     assert.ok(detail.includes(fixPullRequest), detail);
     assert.match(detail, /paused by ann: end of the day/);
+    assert.doesNotMatch(detail, /fix round waits/);
+  });
+
+  it('says nothing of a fix round waiting while every check on its pull request passed', () => {
+    const detail = detailOf(onTap(checksFinished('b1', firstHead, [passedCheck])));
+    assert.match(detail, /paused by ann: end of the day/);
+    assert.doesNotMatch(detail, /fix round waits/);
   });
 
   it('shows the pause on its row of the watch board', () => {
@@ -51,6 +60,9 @@ describe('a batch on tap under a pause of its order (#2042)', () => {
     assert.equal(boardRow(state, batchOf(state), now).paused, 'paused by ann: end of the day');
   });
 
+  // A recipe with no way back from an open pull request starts no fix round either, but
+  // `statusRow` is given no recipes, only the folded state, so these tests do not tell that case
+  // apart: pinning it would choose the fix's interface. Both use the default `ale`, which has one.
   it('says its fix round waits on the pause while a check on its pull request failed', () => {
     const detail = detailOf(onTap(checksFinished('b1', firstHead)));
     assert.ok(detail.includes(waits), detail);
@@ -70,6 +82,20 @@ describe('a batch on tap under a pause of its order (#2042)', () => {
     const detail = detailOf(onTap(checksFinished('b1', firstHead), continued));
     assert.ok(detail.includes(fixPullRequest), detail);
     assert.doesNotMatch(detail, /fix round waits|paused/);
+  });
+
+  it('shows a pause of the whole Brewery, and that its fix round waits on it', () => {
+    const all = eventBuilders['order.paused']({ by: 'ann', via: 'terminal', why: 'release' });
+    const detail = detailOf(fold([...openedOnTap('b1'), all, checksFinished('b1', firstHead)]));
+    assert.match(detail, /paused by ann: release/);
+    assert.ok(detail.includes('fix round waits: paused'), detail);
+  });
+
+  it('says neither paused nor continue while only a wind-down holds its fix round: regression test', () => {
+    const state = fold([...openedOnTap('b1'), windDownStarted(), checksFinished('b1', firstHead)]);
+    const detail = detailOf(state);
+    assert.ok(detail.includes(fixPullRequest), detail);
+    assert.doesNotMatch(detail, /paused|foedrum continue/);
   });
 
   it('keeps pauseOf passing over the batch on tap, which runs nothing: regression test', () => {
