@@ -33,8 +33,10 @@ import { changesText } from '../engine/order-changes.ts';
 import { batchRows } from '../engine/order-end.ts';
 import { cleanedWhat, SECRET_TO_DO, secretLines } from '../engine/order-secrets.ts';
 import { stopAtText } from '../engine/pauses.ts';
-import { atGate } from '../engine/plan-applied.ts';
+import { atGate, planApproval } from '../engine/plan-applied.ts';
+import { knownCommits } from '../engine/pull-request.ts';
 import { counted, totalParts } from '../engine/receipt.ts';
+import { reviewedAt, scopeLines } from '../engine/scope-review.ts';
 import { byHandText } from '../engine/sibling-pull-requests.ts';
 import { issueNumbers, refusedLines, sessionCommand, shortSha } from '../engine/status-comment.ts';
 import { oneLine, verdictAt } from '../engine/stuck-text.ts';
@@ -134,7 +136,7 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
     case 'plan_review':
       // A human gate waits for a go, with no plan.
       if (atGate(batch, reason)) return `${reason.stepId} waits for your go`;
-      return `the plan of ${reason.stepId} #${reason.attempt} is ready for your review`;
+      return `the ${reviewedAt(batch, reason)} of ${reason.stepId} #${reason.attempt} is ready for your review`;
     case 'stopped':
       return `stopped at ${reason.stepId}${byName(reason.by)}${reason.why === undefined ? '' : `: ${reason.why}`}`;
     case 'order_changed':
@@ -302,7 +304,7 @@ export const describeLane = (
       };
     case 'on_tap': {
       // A plan a person signed off is on tap with no pull request.
-      const { approval } = batch;
+      const approval = planApproval(batch);
       const approved = approval === undefined ? [] : [`plan approved${byName(approval.by)}`];
       return { lane: 'on tap', detail: [...lane.pullRequests, ...approved].join(' ') };
     }
@@ -489,11 +491,13 @@ export const statusRow = (
     const total = parts.length === 0 ? [] : [`batch total: ${parts.join(' / ')}`];
     // A findings stop numbers its open findings and says the line to type.
     const open = numberedFindings(state, batch);
+    // A scope that waits for its review lists its points.
+    const points = scopeLines(batch, knownCommits(state, batch.id));
     return [
       batch.id,
       orderName(state, batch),
       now,
-      [detail, ...open, ...failing, ...paused, ...by, ...total]
+      [detail, ...points, ...open, ...failing, ...paused, ...by, ...total]
         .filter((part) => part !== '')
         .join('; '),
     ];
@@ -520,7 +524,8 @@ export const boardRow = (
     const pause = pauseOf(state, batch);
     // A findings stop numbers its open findings and says the line to type, as the status row does.
     const open = numberedFindings(state, batch);
-    const rest = [message, ...open, ...failing].filter((part) => part !== '').join('; ');
+    const points = scopeLines(batch, knownCommits(state, batch.id));
+    const rest = [message, ...points, ...open, ...failing].filter((part) => part !== '').join('; ');
     // The total short, without its splits, so the columns stay in view. The pause goes on a line
     // of its own, so a long Stuck reason never cuts it off.
     return {
