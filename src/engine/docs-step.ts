@@ -102,8 +102,8 @@ export const createDocsSkip =
     const state = sources.state();
     const batch = state.batches.get(ref.batchId);
     const step = batch?.steps.get(ref.stepId);
-    // A round a route sent back has findings to answer.
     if (batch === undefined || step === undefined) return undefined;
+    // A round a route sent back has findings to answer.
     if (roundRouteOf(step, ref.attempt) !== undefined) return undefined;
     const repo = sources.repository(ref.batchId);
     const start = changeStart(batch, repo);
