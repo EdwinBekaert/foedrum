@@ -8,10 +8,13 @@ import { type Batch, runningAttempt } from './fold.ts';
 import type { SubOrderRow } from './order-end.ts';
 import { droppedOf, orderEnd } from './order-end-rows.ts';
 import { atGate, planApproval } from './plan-applied.ts';
+import { scopeAt } from './scope-review.ts';
 
 /** What a batch waits for a person to do. */
 export type WaitingFor =
   | { kind: 'approve' }
+  /** The approve of a pilot's scope. */
+  | { kind: 'approve_scope' }
   /** A human gate's go. */
   | { kind: 'go' }
   | { kind: 'answer' }
@@ -128,7 +131,8 @@ const stuckFor = (
 ): WaitingFor => {
   switch (reason.kind) {
     case 'plan_review':
-      return atGate(batch, reason) ? { kind: 'go' } : { kind: 'approve' };
+      if (atGate(batch, reason)) return { kind: 'go' };
+      return { kind: scopeAt(batch, reason) === undefined ? 'approve' : 'approve_scope' };
     case 'needs_input':
     case 'order_changed':
     case 'sanitize':
@@ -164,6 +168,8 @@ export const waitingWords = (waiting: WaitingFor, name: (text: string) => string
   switch (waiting.kind) {
     case 'approve':
       return 'approve the plan';
+    case 'approve_scope':
+      return 'approve the scope';
     case 'go':
       return 'give your go';
     case 'answer':

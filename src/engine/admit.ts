@@ -17,6 +17,7 @@ import { sameReviews } from './pr-reviews.ts';
 import { digestOf, openedPullRequest } from './pull-request.ts';
 import { claimedPullRequestsOf } from './pull-request-claims.ts';
 import { mergedWhileStuck, sentBackFrom } from './pull-request-fix.ts';
+import { scopeAt } from './scope-review.ts';
 import { whyNoAnswer } from './stuck-text.ts';
 
 /** What the command layer appends, or why it appends nothing. */
@@ -244,12 +245,17 @@ function lanes(
   return batch && laneRefusal(batch, event.type, allowed);
 }
 
-/** Why a batch takes no lauter: it is Stuck for a reason other than its plan's review. */
+/** Why a batch Stuck for a pilot's scope takes no lauter. */
+export const noLauterOfScope = (batchId: string): string =>
+  `batch ${batchId} waits for a review of a pilot's scope, which takes no lauter`;
+
+/** Why a batch takes no lauter: it is Stuck for something other than its plan's review. */
 function lauterable(state: State, batchId: string): string | undefined {
-  const lane = state.batches.get(batchId)?.lane;
-  return lane?.kind === 'stuck' && lane.reason.kind !== 'plan_review'
-    ? noPlanToReview(batchId, lane.reason.kind)
-    : undefined;
+  const batch = state.batches.get(batchId);
+  if (batch?.lane.kind !== 'stuck') return undefined;
+  const { reason } = batch.lane;
+  if (reason.kind !== 'plan_review') return noPlanToReview(batchId, reason.kind);
+  return scopeAt(batch, reason) === undefined ? undefined : noLauterOfScope(batchId);
 }
 
 function offered(state: State, batchId: string, option: string): string | undefined {

@@ -11,6 +11,7 @@ import type { InfectionVerdict, Question } from '../schemas/step-outcome.ts';
 import type { Attempt, Batch } from './fold.ts';
 import { issueUrl } from './order-changes.ts';
 import { atGate } from './plan-applied.ts';
+import { atScope } from './scope-review.ts';
 import type { Remedy } from './stop-history.ts';
 import { plainReason } from './supervisor.ts';
 
@@ -212,8 +213,17 @@ const DECIDES_CLEANED =
 const DECIDES_VERDICT =
   'whether to close the report with its verdict, or brew it anyway, or the batch goes another way';
 
-/** What the person decides at a stop of `reason`. */
-export const decidesWhat = (reason: StuckReason): string => {
+/** A pilot's scope stops as `plan_review` does, with words of its own. */
+const DECIDES_SCOPE =
+  'whether the batch may go on with the scope as it is, or must be scoped again';
+const SCOPE_DOES: Partial<Record<Moving, string>> = {
+  approve: 'sign off the scope',
+  retry: 'scope it again',
+};
+
+/** What the person decides at a stop of `reason`; `batch` tells a scope's review from a plan's. */
+export const decidesWhat = (reason: StuckReason, batch?: Batch): string => {
+  if (atScope(reason, batch)) return DECIDES_SCOPE;
   if (reason.kind === 'needs_input' && reason.choosesVerdict === true) return DECIDES_VERDICT;
   return reason.kind === 'sanitize' && reason.cleaning !== undefined
     ? DECIDES_CLEANED
@@ -341,8 +351,10 @@ export const stuckLines = (
   reason: StuckReason,
   options: readonly StuckOption[],
   called: string,
-): StuckLine[] =>
-  options.flatMap((option) =>
+  batch?: Batch,
+): StuckLine[] => {
+  const scope = atScope(reason, batch) ? SCOPE_DOES : undefined;
+  return options.flatMap((option) =>
     option === 'answer'
       ? answerLines(reason, called)
       : [
@@ -351,10 +363,11 @@ export const stuckLines = (
             does:
               option === 'retry' && reason.kind === 'blocked' && reason.pushRejected === true
                 ? PUSH_AGAIN
-                : (DOES_IN[reason.kind]?.[option] ?? optionDoes(reason, option)),
+                : (scope?.[option] ?? DOES_IN[reason.kind]?.[option] ?? optionDoes(reason, option)),
           },
         ],
   );
+};
 
 type Exhausted = Extract<StuckReason, { kind: 'attempts_exhausted' }>;
 
@@ -436,7 +449,8 @@ export const cannotTellText = (
       case 'blocked':
         return reason.roundsOut === undefined ? replay : 'the open findings above';
       case 'plan_review':
-        return atGate(batch, reason) ? replay : 'the plan and its assumptions';
+        if (atGate(batch, reason)) return replay;
+        return atScope(reason, batch) ? "the scope's points above" : 'the plan and its assumptions';
       case 'order_changed':
       case 'sanitize':
         return batch.repo === undefined

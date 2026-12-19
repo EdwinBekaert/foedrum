@@ -27,8 +27,15 @@ import type { Approval, Batch, State } from './fold.ts';
 import { lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWhole } from './plain-within.ts';
-import { asHeld, type OpenedSubIssue, openedSubIssues, SKIPS_TEST_FIRST } from './plan-applied.ts';
+import {
+  asHeld,
+  type OpenedSubIssue,
+  openedSubIssues,
+  planApproval,
+  SKIPS_TEST_FIRST,
+} from './plan-applied.ts';
 import { digestOf, findingText, knownCommits, quoted } from './pull-request.ts';
+import { scopeAt } from './scope-review.ts';
 import { outDocLink, outDocPlace } from './state-branch.ts';
 import { labelled, person, plain, planNextLine, type StatusComments } from './status-comment.ts';
 
@@ -512,8 +519,13 @@ const planDue = (
     stateBranchUrl === undefined
       ? undefined
       : { place: outDocPlace(ref), url: outDocLink(stateBranchUrl, ref, true) };
-  const { lane, approval } = batch;
-  const review = lane.kind === 'stuck' && lane.reason.kind === 'plan_review';
+  const { lane } = batch;
+  // A scope's review and its approval are not the plan's.
+  const approval = planApproval(batch);
+  const review =
+    lane.kind === 'stuck' &&
+    lane.reason.kind === 'plan_review' &&
+    scopeAt(batch, lane.reason) === undefined;
   // An approved batch is on tap, which nothing leaves: its latest plan is the one approved.
   const commits = knownCommits(state, batchId);
   const ran = batch.steps.get(stepId)?.attempts.get(attempt);
