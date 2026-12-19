@@ -962,16 +962,20 @@ export const commands: readonly RegisteredCommand[] = [
   }),
   define({
     name: 'status',
-    summary: "List the batches and their lanes, or an order's with its planning and brewing tokens",
+    summary:
+      "List the open batches and their lanes (--all: every batch), or an order's with its planning and brewing tokens",
     changesState: false,
     positionals: [],
     optional: ['order'],
-    flags: ['watch'],
+    flags: ['watch', 'all'],
     schema: StatusCommand,
     handler: async (input, context) => {
       if (input.order !== undefined) {
         if (input.watch === true) {
           return failed('status', '--watch shows every batch; give it without an order');
+        }
+        if (input.all === true) {
+          return failed('status', '--all shows every batch; give it without an order');
         }
         return orderStatus(input.order, context);
       }
@@ -1009,6 +1013,7 @@ export const commands: readonly RegisteredCommand[] = [
             context.now(),
             openOrdersLimit(context),
             slots,
+            input.all === true,
           );
           return done(above.length === 0 ? text : `${above.join('\n')}\n\n${text}`);
         },

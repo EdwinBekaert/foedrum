@@ -533,10 +533,20 @@ export const boardRow = (
   }
 };
 
+/** Whether a batch is done; one whose state cannot be read is not known to be, so it is open. */
+const isFinished = (state: State, batch: Batch): boolean => {
+  try {
+    return batchState(batch, batchRows(state, batch)).kind === 'done';
+  } catch {
+    return false;
+  }
+};
+
 /**
- * What `foedrum status` prints: one line per batch, in the order they were ordered, with the
- * owner of an `interactive` driver that holds it, then the `kept` lines of the task-tree branches
- * the cleanup keeps; above the board, the `held` lines of the limits that hold.
+ * What `foedrum status` prints: one line per open batch, in the order they were ordered, with the
+ * owner of an `interactive` driver that holds it, and under them how many batches finished, then
+ * the `kept` lines of the task-tree branches the cleanup keeps; above the board, the `held` lines
+ * of the limits that hold.
  */
 export const formatStatus = (
   state: State,
@@ -552,17 +562,25 @@ export const formatStatus = (
   /** `--all`: every batch, the finished ones too, and no line that counts them. */
   all?: boolean,
 ): string => {
-  if (all === true) throw new Error('not implemented');
-  const batches = [...state.batches.values()];
+  const every = [...state.batches.values()];
+  const batches = all === true ? every : every.filter((batch) => !isFinished(state, batch));
+  const finished = every.length - batches.length;
   // Above the board: a wind-down, then each limit that holds what the intake starts.
   const winding = windDownLine(state, openOrders);
   const lines = [...(winding === undefined ? [] : [winding]), ...held];
   const window = lines.length === 0 ? [] : [...lines, ''];
-  if (batches.length === 0) return `${[...window, 'No batches.'].join('\n')}\n`;
-  const rows = batches.map((batch) => statusRow(state, batch, interactive, now, slots));
-  const count = `${batches.length} ${batches.length === 1 ? 'batch' : 'batches'}`;
+  if (every.length === 0) return `${[...window, 'No batches.'].join('\n')}\n`;
+  const board =
+    batches.length === 0
+      ? ['No open batches.']
+      : [
+          `${batches.length} ${batches.length === 1 ? 'batch' : 'batches'}`,
+          '',
+          ...columns(batches.map((batch) => statusRow(state, batch, interactive, now, slots))),
+        ];
+  const counted = finished === 0 ? [] : ['', `${finished} finished batches (foedrum status --all)`];
   const after = kept.length === 0 ? [] : ['', ...kept];
-  return `${[...window, count, '', ...columns(rows), ...after].join('\n')}\n`;
+  return `${[...window, ...board, ...counted, ...after].join('\n')}\n`;
 };
 
 /**
