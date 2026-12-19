@@ -31,6 +31,19 @@ describe('testsAddedBy: a name an edited file keeps is declared once, not twice'
     assert.deepEqual(testsAddedBy(reports, diff, root, false, atStart), ['returns nothing']);
   });
 
+  it('does not let the declarations an edit drops cancel the ones the start files hold', () => {
+    const startFile = ["it('old name', () => {});\nconst label = 'returns nothing';"];
+    const droppingEdit = change(
+      'test/a.test.ts',
+      ["it('new name', () => {"],
+      ["it('old name', () => {", "const label = 'returns nothing';"],
+    );
+    assert.deepEqual(
+      testsAddedBy(unplaced('returns nothing'), [droppingEdit], root, false, startFile),
+      [],
+    );
+  });
+
   it('reads the one test of a name an edited file keeps as no added test: regression test', () => {
     assert.deepEqual(
       testsAddedBy(unplaced('returns nothing'), [madeAsync], root, false, atStart),
