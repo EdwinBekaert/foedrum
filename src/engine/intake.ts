@@ -14,6 +14,9 @@
 //   `<alias>-<issue>`, each Ordered until it is routed by its deadline, skipping what a recipe's
 //   `concurrency` or the open-order limit holds, and an issue, a sub-order too, that an open issue
 //   blocks on GitHub, whose links it reads only when its listing counts some;
+// - then, within what is left of that capacity and the limits, orders each Dependabot bump of a
+//   repository in `bumps` that GitHub proves, as `<alias>-<pull request>` at the head it read, and
+//   cancels a batch it ordered that stopped at a moved head once the new head is proven;
 // - routes every Ordered batch whose Brewery issue it read by that issue's one `recipe:<name>`
 //   label, whoever ordered it: this pass, a pass killed before it routed, or a retry. A claimed
 //   batch's Brewery issue is its order, never the target issue; with no label it is routed to the
@@ -22,11 +25,19 @@
 // Everything it reads from the tracker is untrusted input; it decides nothing by asking a model.
 
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
-import type { Event, OrderRef } from '../schemas/events.ts';
+import type { Event, OrderRef, PullRequestOrigin } from '../schemas/events.ts';
 import { type BaseCheckRepository, checkBases } from './base-check.ts';
 import { nextBatchId, targetBatchId } from './batch-id.ts';
 import { defaultLeaseMs } from './batch-leases.ts';
-import type { BumpOrderReads } from './bump-orders.ts';
+import {
+  archivedFor,
+  type BumpOrderReads,
+  type ListedBump,
+  movedBatchOf,
+  openedByDependabot,
+  orderedAt,
+  type ReadBump,
+} from './bump-orders.ts';
 import { breweryIssueOf, claimOfOrder, orderRefOf } from './claim-order-of.ts';
 import {
   breweryNumberOf,
@@ -36,8 +47,9 @@ import {
   openingClaims,
 } from './claim-orders.ts';
 import type { CommandLog } from './command-log.ts';
-import type { EngineCommand } from './decide.ts';
+import { type EngineCommand, type HumanCommand, orderRefusal } from './decide.ts';
 import { type Batch, emptyState, orderKey, type State } from './fold.ts';
+import { skipsTasters } from './guest-tasting.ts';
 import {
   type Blocker,
   type Claimant,
@@ -53,7 +65,14 @@ import {
   type TargetIssue,
   unapprovedLabels,
 } from './issue-claims.ts';
-import { type HoldingLink, holdText, type Limits, routeHold, startTally } from './limits.ts';
+import {
+  type HoldingLink,
+  holdText,
+  type Limits,
+  routeHold,
+  type StartTally,
+  startTally,
+} from './limits.ts';
 import { NEEDS_REFINEMENT, SUB_ORDER } from './plan-issues.ts';
 import { type PullRequestCheckReader, recordChecks } from './pr-checks.ts';
 import { type PullRequestReviewReader, recordReviews } from './pr-reviews.ts';
@@ -100,7 +119,7 @@ export type IntakeNotice =
   | { kind: 'ordered'; repo: string; issue: number; batchId: string }
   /** `by`: the Brewery the claim's record names, or undefined when it cannot be read. */
   | { kind: 'taken'; repo: string; issue: number; by: string | undefined }
-  | { kind: 'refused'; command: EngineCommand; reason: string }
+  | { kind: 'refused'; command: EngineCommand | HumanCommand; reason: string }
   /** An Ordered batch routed by its issue's `recipe:<name>` label. */
   | { kind: 'routed'; batchId: string; recipe: string }
   /** An Ordered batch whose label names no one recipe it can brew; reported once per reason. */
@@ -517,8 +536,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
     releases,
     limits = NO_LIMITS,
   } = options;
-  const { defaultRecipe } = options;
-  if (options.bumps !== undefined) throw new Error('not implemented');
+  const { defaultRecipe, bumps } = options;
   const { archived = () => new Set<string>() } = options;
   if (!Number.isSafeInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > most) {
     throw new RangeError(
@@ -533,7 +551,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
       options.report?.(notice);
     } catch {}
   };
-  const issue = (command: EngineCommand): boolean => {
+  const issue = (command: EngineCommand | HumanCommand): boolean => {
     const decision = log.issue(command, clock());
     if (decision.kind === 'refused') report({ kind: 'refused', command, reason: decision.reason });
     return decision.kind === 'accepted';
@@ -677,46 +695,147 @@ export const createIntake = (options: IntakeOptions): Intake => {
       // A wind-down that came while the walk waited claims nothing more: its order would be refused
       // after the claim wrote on the code host.
       if (log.state().windDown !== undefined) break;
+      const held = await claimHeld(repository, order.issue, now, signal);
+      if (held === 'failed') failed.add(repository);
+      if (held !== 'held') continue;
+      if (signal.aborted) return ordered;
+      const title = listedTitle(read, repository.repo, order.issue);
+      if (orderClaimed(repository, order.issue, title === undefined ? {} : { title })) {
+        ordered++;
+        tally.start(entry);
+      }
+    }
+    return ordered + (await orderBumps(free - ordered, tally, signal));
+  };
+
+  /**
+   * Claims `repo#number`: `held` when this Brewery holds the claim now, `taken` when another one
+   * does, said, and `failed` when the code host failed, said.
+   */
+  const claimHeld = async (
+    { repo }: IntakeRepository,
+    number: number,
+    now: string,
+    signal: AbortSignal,
+  ): Promise<'held' | 'taken' | 'failed'> => {
+    let outcome: ClaimOutcome;
+    try {
+      signal.throwIfAborted();
+      outcome = await claimIssue(claims, {
+        repo,
+        issue: number,
+        brewery: claimant.brewery,
+        now,
+        signal,
+      });
+    } catch (error) {
+      report({ kind: 'failed', what: `claiming ${repo}#${number}`, error });
+      return 'failed';
+    }
+    if (outcome.kind === 'taken') {
+      report({ kind: 'taken', repo, issue: number, by: outcome.by });
+      return 'taken';
+    }
+    return 'held';
+  };
+
+  /** Orders `repo#number`, whose claim this Brewery holds, as `<alias>-<number>`. */
+  const orderClaimed = (
+    { repo, alias }: IntakeRepository,
+    number: number,
+    more: { title?: string; claimedPullRequest?: PullRequestOrigin },
+  ): boolean => {
+    const batchId = targetBatchId(log.state(), alias, number, archived());
+    const accepted = issue({ kind: 'order', batchId, order: { issue: number, repo }, ...more });
+    if (accepted) report({ kind: 'ordered', repo, issue: number, batchId });
+    return accepted;
+  };
+
+  // The pull requests whose bump facts a read failed on, until one reads them: each said once.
+  const bumpsUnread = new Set<string>();
+
+  /**
+   * Orders by itself the Dependabot bumps GitHub proves (docs/design/intake/open-pull-requests.md),
+   * up to `free` of them: one listing of each repository whose bumps it orders, and a read of the
+   * facts of each pull request Dependabot opened at a head no batch recorded. A batch it ordered
+   * that stopped at a moved head is cancelled once the new head is proven, which frees the claim
+   * for a later pass to order that head. Anything a person ordered, or must answer, it leaves alone.
+   */
+  const orderBumps = async (
+    free: number,
+    tally: StartTally,
+    signal: AbortSignal,
+  ): Promise<number> => {
+    if (bumps === undefined) return 0;
+    let ordered = 0;
+    for (const repository of bumps.repositories) {
+      if (signal.aborted) return ordered;
       const { repo, alias } = repository;
-      let outcome: ClaimOutcome;
+      let listed: readonly ListedBump[];
       try {
-        signal.throwIfAborted();
-        outcome = await claimIssue(claims, {
-          repo,
-          issue: order.issue,
-          brewery: claimant.brewery,
-          now,
-          signal,
-        });
+        listed = await bumps.reads.list(repo, signal);
       } catch (error) {
-        failed.add(repository);
-        report({ kind: 'failed', what: `claiming ${repo}#${order.issue}`, error });
+        report({ kind: 'failed', what: `listing the pull requests of ${repo}`, error });
         continue;
       }
-      switch (outcome.kind) {
-        case 'won':
-        case 'ours': {
-          if (signal.aborted) return ordered;
-          const batchId = targetBatchId(log.state(), alias, order.issue, archived());
-          const title = listedTitle(read, repo, order.issue);
-          const claimed = {
-            kind: 'order' as const,
-            batchId,
-            order: { issue: order.issue, repo },
-            ...(title === undefined ? {} : { title }),
-          };
-          if (issue(claimed)) {
-            ordered++;
-            tally.start(entry);
-            report({ kind: 'ordered', repo, issue: order.issue, batchId });
-          }
-          break;
+      for (const found of listed.filter(openedByDependabot)) {
+        // A pass given up at its deadline, or a wind-down that came while it waited, orders nothing.
+        if (signal.aborted || log.state().windDown !== undefined) return ordered;
+        const { number, head } = found;
+        const order = { issue: number, repo };
+        const name = `${repo}#${number}`;
+        const before = log.state();
+        if (orderedAt(before, repo, number, head) || archivedFor(archived(), alias, number)) {
+          continue;
         }
-        case 'taken':
-          report({ kind: 'taken', repo, issue: order.issue, by: outcome.by });
-          break;
-        default:
-          outcome satisfies never;
+        const moved = movedBatchOf(before, repo, number);
+        const entry = { order, created: clock().toISOString(), source: 0 };
+        // A moved head is cancelled whatever the limits hold. Anything else that a live batch, a
+        // claim being released or a limit holds waits for a later pass, before its facts are read.
+        if (
+          moved === undefined &&
+          (orderRefusal(before, order) !== undefined ||
+            ordered === free ||
+            tally.hold(entry) !== undefined)
+        ) {
+          continue;
+        }
+        let read: ReadBump;
+        try {
+          read = await bumps.reads.read(repo, number, signal);
+          bumpsUnread.delete(name);
+        } catch (error) {
+          if (!bumpsUnread.has(name)) {
+            bumpsUnread.add(name);
+            report({ kind: 'failed', what: `reading the pull request ${name}`, error });
+          }
+          continue;
+        }
+        if (
+          read.state !== 'open' ||
+          orderedAt(log.state(), repo, number, read.head) ||
+          !skipsTasters(read.facts)
+        ) {
+          continue;
+        }
+        // A wind-down that came while the facts were read claims nothing more: its order would be
+        // refused after the claim wrote on the code host.
+        if (log.state().windDown !== undefined) return ordered;
+        if (moved !== undefined) {
+          issue({ kind: 'cancel', batchId: moved.id, by: 'foedrum', via: 'terminal' });
+          continue;
+        }
+        const held = await claimHeld(repository, number, clock().toISOString(), signal);
+        // The claims of this repository failed: the next pass tries again.
+        if (held === 'failed') break;
+        if (held !== 'held' || signal.aborted) continue;
+        const { head: approved, base, author } = read;
+        if (
+          orderClaimed(repository, number, { claimedPullRequest: { head: approved, base, author } })
+        ) {
+          ordered++;
+          tally.start(entry);
+        }
       }
     }
     return ordered;
