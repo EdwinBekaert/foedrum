@@ -52,6 +52,26 @@ describe('dismissedTexts with the dismissals themselves', () => {
     ]);
   });
 
+  it('names a dismissal with a long reason once, as the record cut it', () => {
+    const why = 'x'.repeat(600);
+    const kept = `${DISMISSED_AS_EQUIVALENT}${why}`.replace(/\s+/g, ' ').slice(0, 499);
+    const cut: MutantRecord = {
+      ...record(3),
+      verdict: { kind: 'invalid', reason: `${kept}…` },
+    };
+    const texts = dismissedTexts([cut], same, [dismissal(3, why)]);
+    assert.deepStrictEqual(texts, [
+      `dismissed as equivalent: src/a.ts:3 return a; → return b;: ${kept.slice(DISMISSED_AS_EQUIVALENT.length)}…`,
+    ]);
+  });
+
+  it('leaves out the reason of a dismissal that looks like a secret', () => {
+    const why = ['ghp', 'A1b2'.repeat(9)].join('_');
+    assert.deepStrictEqual(dismissedTexts([], same, [dismissal(3, why)]), [
+      'dismissed as equivalent: src/a.ts:3 return a; → return b;: [left out: a name that looks like a secret]',
+    ]);
+  });
+
   it('names a different edit at the same place and reason apart', () => {
     const other = { ...record(3), replacement: 'return c;' };
     assert.equal(dismissedTexts([other], same, [dismissal(3)]).length, 2);

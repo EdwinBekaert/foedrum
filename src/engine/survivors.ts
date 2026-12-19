@@ -2,7 +2,8 @@
 // them, and as a blocking Brett step's findings: each on one line, with its edit as a
 // one-line diff, and a count of the other verdicts.
 
-import type { MutantRecord, MutantVerdict } from '../schemas/events.ts';
+import { keptName } from '../checks/gravity.ts';
+import { MAX_MUTANT_TEXT, type MutantRecord, type MutantVerdict } from '../schemas/events.ts';
 import type { TastingFinding } from '../schemas/out-doc.ts';
 import type { DismissedSurvivor } from './mutant-rounds.ts';
 
@@ -78,7 +79,17 @@ export const dismissedTexts = (
       ? [{ mutant, why: mutant.verdict.reason.slice(DISMISSED_AS_EQUIVALENT.length) }]
       : [],
   );
-  const all = [...dismissed.map((mutant) => ({ mutant, why: mutant.why })), ...recorded];
+  // A record keeps the reason as keptName cuts it, so a dismissal's is compared in that form.
+  const recordedWhy = (why: string): string => {
+    const kept = keptName(`${DISMISSED_AS_EQUIVALENT}${why}`, MAX_MUTANT_TEXT);
+    return kept.startsWith(DISMISSED_AS_EQUIVALENT)
+      ? kept.slice(DISMISSED_AS_EQUIVALENT.length)
+      : kept;
+  };
+  const all = [
+    ...dismissed.map((mutant) => ({ mutant, why: recordedWhy(mutant.why) })),
+    ...recorded,
+  ];
   const key = ({ mutant, why }: (typeof all)[number]) =>
     JSON.stringify([mutant.file, mutant.line, mutant.original, mutant.replacement, why]);
   return mutantTexts(
