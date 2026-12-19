@@ -2215,6 +2215,13 @@ describe('createMappedProof: a sent-back Gauger round on a test file a step of t
     '+  assert.equal(add(2, 2), 4);',
     '+});',
   );
+  /** A test of the file renamed: the line that opens it goes and one that opens it under a new name comes. */
+  const renamed = patch(
+    file,
+    '@@ -8 +8 @@',
+    "-test('opens late', async () => {",
+    "+test('opens at night', async () => {",
+  );
   const passingAt = (...places: [name: string, path: string, line: number][]): string =>
     [
       'TAP version 13',
@@ -2394,6 +2401,19 @@ describe('createMappedProof: a sent-back Gauger round on a test file a step of t
       }),
     });
     assert.deepEqual(end.ending, green);
+  });
+
+  it("proves a mutants findings round that renamed a test of the Cellarman's file by passing, as it owes no kill for a rename", async () => {
+    const { end } = await prove({
+      ...sentToCode(renamed),
+      ...wrote({
+        'web.tap': passingAt(
+          ['adds two numbers', 'test/add.test.mjs', 1],
+          ['opens at night', file, 8],
+        ),
+      }),
+    });
+    assert.deepEqual(end.ending, shownBy);
   });
 
   it('refuses such a round that also wrote a file in a test area that the batch never held: regression test', async () => {

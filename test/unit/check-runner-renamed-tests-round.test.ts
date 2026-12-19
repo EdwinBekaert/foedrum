@@ -5,37 +5,21 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { OutDocRead } from '../../src/brewers/claude-runner.ts';
-import { createCheckRunner } from '../../src/checks/check-runner.ts';
-import type { MapRead } from '../../src/checks/test-map.ts';
-import { fold } from '../../src/engine/fold.ts';
-import type { StepChecks } from '../../src/engine/recipe-files.ts';
-import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
-import type { Git, GitResult } from '../../src/workspace/git.ts';
+import type { ScheduleRoute } from '../../src/schemas/events.ts';
+import type { Git } from '../../src/workspace/git.ts';
 import { gitOnHistory, lineOf, type Parents } from '../helpers/commit-history.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { attemptStartedAt, tipOf } from '../helpers/gauge-attempts.ts';
+import { gitAnswer, orderedBatch, proveRedStep } from '../helpers/red-proof-runner.ts';
 
-const redTree = '/work/acme.api/attempts/12-1/red/1';
-const testTap = `${redTree}/test.tap`;
 const baseCommit = 'a'.repeat(40);
 /** Where a round on code started: the Cellarman's code, which the first round's tip is not. */
 const codeAt = 'd'.repeat(40);
-const ref = { batchId: '12-1', stepId: 'red', attempt: 1 };
 
 const firstTests = [
   'adds a verdict recipe the question lacks',
   'adds it to a question of two options',
 ];
 
-const ordered: Event[] = [
-  eventBuilders['batch.ordered']({
-    batchId: '12-1',
-    order: { issue: 12 },
-    routeBy: '2026-10-18T12:30:00.000Z',
-  }),
-  recipeChosenBy.label({ batchId: '12-1', reason: 'l' }),
-];
 const redStarted = attemptStartedAt('red', 1, 'b'.repeat(40)).slice(0, 2);
 const firstRound = attemptStartedAt('gauge', 1, baseCommit, {
   output: { tests: firstTests, regressionTests: [] },
@@ -130,24 +114,6 @@ const renamedNames = [
   'adds infection-check after five options, pint still recommended',
 ];
 
-const moduleMap: MapRead = {
-  kind: 'map',
-  map: {
-    derivedFrom: { globs: ['**/package.json'], paths: ['package.json'] },
-    modules: [
-      {
-        name: 'api',
-        code: ['src/**'],
-        tests: { paths: ['test/**'] },
-        testReport: { format: 'tap', path: 'test.tap' },
-        coverage: 'none',
-      },
-    ],
-  },
-};
-
-const answer = (stdout: string): GitResult => ({ code: 0, stdout, stderr: '' });
-
 /** The red proof of a second round that started at `start`, sent back by `route`, which changed `roundDiff`. */
 const proveRound = (options: {
   route: ScheduleRoute;
@@ -157,18 +123,18 @@ const proveRound = (options: {
 }) => {
   const { route, start, roundDiff, tap } = options;
   const events = [
-    ...ordered,
+    ...orderedBatch,
     ...firstRound,
     ...attemptStartedAt('gauge', 2, start, { route }),
     ...redStarted,
   ];
   const reading: Git = (_cwd, args) => {
     if (args.some((arg) => arg.startsWith(`${start}:`)))
-      return Promise.resolve(answer(textAtStart));
-    if (args.includes('--diff-filter=D')) return Promise.resolve(answer(''));
-    if (args[0] === 'ls-tree') return Promise.resolve(answer('README.md\0test/old.test.mjs\0'));
-    if (args.at(-3) === start) return Promise.resolve(answer(roundDiff));
-    return Promise.resolve(answer(firstDiff));
+      return Promise.resolve(gitAnswer(textAtStart));
+    if (args.includes('--diff-filter=D')) return Promise.resolve(gitAnswer(''));
+    if (args[0] === 'ls-tree') return Promise.resolve(gitAnswer('README.md\0test/old.test.mjs\0'));
+    if (args.at(-3) === start) return Promise.resolve(gitAnswer(roundDiff));
+    return Promise.resolve(gitAnswer(firstDiff));
   };
   const history = (
     start === codeAt
@@ -176,46 +142,12 @@ const proveRound = (options: {
       : lineOf(baseCommit, tipOf(1), tipOf(2))
   ) as Parents;
   const { git } = gitOnHistory(history, reading);
-  const checks: StepChecks = {
-    find: (recipe, stepId) => (recipe === 'nip' && stepId === 'red' ? ['test'] : undefined),
-    any: () => true,
-    proves: (recipe, stepId) => (recipe === 'nip' && stepId === 'red' ? 'gauge' : undefined),
-    redProof: (recipe) => (recipe === 'nip' ? { id: 'red', of: 'gauge' } : undefined),
-  };
-  const runner = createCheckRunner({
-    state: () => fold(events),
-    checks,
-    repositoryChecks: () => ({
-      build: null,
-      typecheck: null,
-      lint: null,
-      format: null,
-      test: 'npm test',
-    }),
-    testReport: () => ({ format: 'tap' }),
-    exec: () => Promise.resolve({ exitCode: 1, stdout: '', stderr: '', output: '' }),
+  return proveRedStep({
+    events,
     git,
-    clone: () => '/work/acme.api/clone.git',
-    reports: {
-      clear: () => {},
-      read: (file): OutDocRead =>
-        file === testTap ? { kind: 'text', text: tap } : { kind: 'missing' },
-    },
-    env: { base: {}, forced: {} },
-    clock: () => new Date('2026-10-18T12:00:00.000Z'),
-    platform: 'linux',
-    testMap: {
-      at: async () => moduleMap,
-      reports: (pattern) => ({ paths: pattern === 'test.tap' ? [testTap] : [] }),
-      realPath: (path) => path,
-      isFolder: () => false,
-      manifests: async () => ({ kind: 'fresh' }),
-      touched: async () => ({ paths: [] }),
-    },
-    cellarman: (_recipe: string, stepId: string) => stepId === 'implement' || stepId === 'fine',
+    tap,
+    cellarman: (_recipe, stepId) => stepId === 'implement' || stepId === 'fine',
   });
-  return runner.start({ ref, limits: { outDoc: { file: 'out.md', schema: undefined as never } } })
-    .ended;
 };
 
 const refusal =
