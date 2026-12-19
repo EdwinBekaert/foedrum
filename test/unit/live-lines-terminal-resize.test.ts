@@ -92,6 +92,30 @@ describe('liveLinesTerminal: the scrollback a narrower window pushed rows into (
     assert.deepEqual(held(screen), [lasting, ...lines(99, '/')]);
   });
 
+  it('keeps the lasting lines that went into the scrollback when the lines are drawn again after the clear for a narrower window', () => {
+    const { screen, terminal, timers } = started();
+    const lasting = Array.from(
+      { length: 40 },
+      (_, index) => `foedrum serve: #${index + 100} opened pull request`,
+    );
+    screen.resize(100);
+    terminal.print(lasting[0] ?? '');
+    terminal.redraw(lines(99, '/'));
+    for (const line of lasting.slice(1)) terminal.print(line);
+    assert.ok(screen.scrollback().length > 0, 'the lasting lines went above the screen');
+    timers.fire();
+    assert.deepEqual(held(screen), [...lasting, ...lines(99, '/')]);
+  });
+
+  it('clears the scrollback against the width the lines were drawn at last, not the width they were first drawn at', () => {
+    const { screen, terminal } = started(100, 99);
+    screen.resize(185);
+    terminal.redraw(lines(150));
+    screen.resize(100);
+    terminal.redraw(lines(99, '/'));
+    assert.deepEqual(held(screen), lines(99, '/'));
+  });
+
   it('clears the scrollback of a window that got narrower and wider again before the lines were drawn', () => {
     const { screen, terminal, writes } = started();
     screen.resize(100);
