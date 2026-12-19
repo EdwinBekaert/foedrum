@@ -45,6 +45,18 @@ export const handoverOf = (outDoc: string, stepId: string): string[] => {
     );
 };
 
+/** A capability a brewer found missing, and the file and line that show it is absent. */
+export interface MissingCapability {
+  capability: string;
+  file: string;
+  line: number;
+}
+
+/** The entries of an out doc's `missing` list, as `step.finished` records them. */
+export const missingOf = (_outDoc: string, _stepId: string): MissingCapability[] => {
+  throw new Error('not implemented');
+};
+
 /** Why an out doc that opens a frontmatter cannot be given to a later prompt. */
 export const UNREADABLE_FRONTMATTER = 'its frontmatter does not read';
 

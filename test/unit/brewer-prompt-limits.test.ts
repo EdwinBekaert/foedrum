@@ -126,11 +126,19 @@ const noDispositions = {
 const testFileCopied =
   "it names the repository's own test file and cannot shorten it; no prompt states its cap";
 
-// Every default brewer may end its out doc with a handover.
+// Every default brewer may end its out doc with a handover, and report capabilities missing.
 const handover: readonly Limit[] = [
   ['handover', MOST_HANDOVER_LINES, 'lines'],
   ['handover', MAX_HANDOVER_LINE, 'characters'],
+  ['missing', 3, 'entries'],
+  ['capability', 300, 'characters'],
 ];
+
+// The file a missing capability names is the repository's, which the brewer cannot shorten.
+const everyUnstated: Readonly<Record<string, string>> = {
+  'missing.file':
+    'it names a file of the repository and cannot shorten it; no prompt states its cap',
+};
 
 /** Every default brewer, by its file's name. */
 const brewers: Record<string, Expected> = {
@@ -513,14 +521,14 @@ describe("the default brewers' prompts state their out doc limits (#655)", () =>
         .filter(({ path, most, characters }) => {
           const field = path.split('.').at(-1);
           return (
-            !(path in unstated) &&
+            !(path in { ...unstated, ...everyUnstated }) &&
             !stated.some(
               ([f, m, unit]) => f === field && m === most && (unit === 'characters') === characters,
             )
           );
         })
         .map(({ path, most }) => `${path}: ${most}`);
-      const stale = Object.keys(unstated).filter(
+      const stale = Object.keys({ ...unstated, ...everyUnstated }).filter(
         (path) => !limits.some((limit) => limit.path === path),
       );
       assert.deepEqual(
