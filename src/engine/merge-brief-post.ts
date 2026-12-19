@@ -37,6 +37,7 @@ import {
   type ReadyRecord,
   readyOf,
 } from './merge-brief.ts';
+import { dismissedSurvivorsOf } from './mutant-rounds.ts';
 import { unreportedLine, unreportedOf } from './named-tests.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { proofLines } from './proof.ts';
@@ -511,9 +512,11 @@ const survivorLines = (steps: Steps, told: Told): string[] =>
       ...unjudgedTexts(mutants, (text) => told(text, stepId)).map(
         (text) => `- ${code(stepId)}: ${text}`,
       ),
-      ...dismissedTexts(mutants, (text) => told(text, stepId)).map(
-        (text) => `- ${code(stepId)}: ${text}`,
-      ),
+      ...dismissedTexts(
+        mutants,
+        (text) => told(text, stepId),
+        dismissedSurvivorsOf(steps.batch, stepId),
+      ).map((text) => `- ${code(stepId)}: ${text}`),
       ...(leftOut === undefined ? [] : [`- ${code(stepId)}: ${told(leftOut, stepId)}`]),
     ];
   });

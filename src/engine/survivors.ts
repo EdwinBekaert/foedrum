@@ -39,13 +39,19 @@ export const unjudgedTexts = (mutants: readonly MutantRecord[] = [], told: Told)
  * a count of the rest, which ends as `start` does without its colon.
  */
 const mutantTexts = (
-  all: readonly { mutant: MutantRecord; why: string }[],
+  all: readonly {
+    mutant: Pick<MutantRecord, 'file' | 'line' | 'original' | 'replacement'>;
+    why: string;
+  }[],
   start: string,
   told: Told,
 ): string[] => {
   const shown = all.slice(0, MOST_UNJUDGED).map(({ mutant, why }) => {
-    const edit = `${told(mutant.original ?? '')} → ${told(mutant.replacement ?? '')}`;
-    return `${start}${told(mutant.file)}:${mutant.line} ${edit}: ${told(why)}`;
+    const edit =
+      mutant.original === undefined
+        ? ''
+        : ` ${told(mutant.original)} → ${told(mutant.replacement ?? '')}`;
+    return `${start}${told(mutant.file)}:${mutant.line}${edit}: ${told(why)}`;
   });
   const more = all.length - shown.length;
   return more > 0 ? [...shown, `and ${more} more ${start.slice(0, -2)}`] : shown;
@@ -57,18 +63,38 @@ export const DISMISSED_AS_EQUIVALENT = 'dismissed as equivalent: ';
 /**
  * The mutants a round dismissed as equivalent, each as `dismissed as equivalent: file:line original
  * → replacement: why`, at most `MOST_UNJUDGED` and then a count of the rest: red takes the reason on
- * trust, so a reader sees each.
+ * trust, so a reader sees each. A mutant with no edit is named by its place and reason alone. The
+ * `dismissed` survivors come from the dismissals themselves, which a later attempt that proposes
+ * other mutants records nowhere; one the attempt records again is named once.
  */
-export const dismissedTexts = (mutants: readonly MutantRecord[] = [], told: Told): string[] =>
-  mutantTexts(
-    mutants.flatMap((mutant) =>
-      mutant.verdict.kind === 'invalid' && mutant.verdict.reason.startsWith(DISMISSED_AS_EQUIVALENT)
-        ? [{ mutant, why: mutant.verdict.reason.slice(DISMISSED_AS_EQUIVALENT.length) }]
-        : [],
-    ),
+export const dismissedTexts = (
+  mutants: readonly MutantRecord[] = [],
+  told: Told,
+  dismissed: readonly DismissedMutant[] = [],
+): string[] => {
+  const recorded = mutants.flatMap((mutant) =>
+    mutant.verdict.kind === 'invalid' && mutant.verdict.reason.startsWith(DISMISSED_AS_EQUIVALENT)
+      ? [{ mutant, why: mutant.verdict.reason.slice(DISMISSED_AS_EQUIVALENT.length) }]
+      : [],
+  );
+  const all = [...dismissed.map((mutant) => ({ mutant, why: mutant.why })), ...recorded];
+  const key = ({ mutant, why }: (typeof all)[number]) =>
+    JSON.stringify([mutant.file, mutant.line, mutant.original, mutant.replacement, why]);
+  return mutantTexts(
+    all.filter((each, at) => all.findIndex((other) => key(other) === key(each)) === at),
     DISMISSED_AS_EQUIVALENT,
     told,
   );
+};
+
+/** A survivor a round dismissed as equivalent, with its edit and the round's reason. */
+interface DismissedMutant {
+  file: string;
+  line: number;
+  original: string;
+  replacement: string;
+  why: string;
+}
 
 /** What the engine adds to a Brett step's summary before the test files Brett named that no run used. */
 export const LEFT_OUT_SAYS = ' Test files Brett named that no run used: ';

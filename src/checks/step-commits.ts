@@ -10,7 +10,12 @@ import {
   roundStartOf,
   type Step,
 } from '../engine/fold.ts';
-import { dismissalsOf, dismissedAmong, survivorRoundOf } from '../engine/mutant-rounds.ts';
+import {
+  dismissalsOf,
+  dismissedAmong,
+  latestDismissals,
+  survivorRoundOf,
+} from '../engine/mutant-rounds.ts';
 import { inCurrentRun } from '../engine/task-tree.ts';
 import { type DiffFile, parseDiff } from '../formats/unified-diff.ts';
 import { lastLine } from '../platform/errors.ts';
@@ -389,8 +394,9 @@ export function survivorsSentBack(
  * Whether the round step `stepId`'s latest success ends dismissed every survivor the mutant step's
  * findings route sent it back for (as `survivorsSentBack` finds them): the out docs of the round and
  * of the rounds red refused before it have a `dismissed` disposition for each survivor, at its place,
- * for the mutant step or with no step named. A survivor no test can tell from the code is answered
- * by that reason alone, so the round commits no test.
+ * for the mutant step or with no step named, each place's from the latest of those rounds that
+ * dismisses there. A survivor no test can tell from the code is answered by that reason alone, so
+ * the round commits no test.
  */
 export function dismissedSurvivorsSentBack(
   batch: Batch,
@@ -404,8 +410,8 @@ export function dismissedSurvivorsSentBack(
   if (sent === undefined) return false;
   const round = survivorRoundOf(batch, { batchId: batch.id, stepId, attempt: sent.attempt });
   if (round === undefined) return false;
-  const given = [done, ...sent.refused].flatMap((won) =>
-    dismissalsOf(won.outcome.output, round.from),
+  const given = latestDismissals(
+    [...sent.refused.toReversed(), done].map((won) => dismissalsOf(won.outcome.output, round.from)),
   );
   return dismissedAmong(round.survivors, given).length === round.survivors.length;
 }

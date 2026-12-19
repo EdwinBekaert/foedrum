@@ -126,7 +126,8 @@ export interface AnsweredSurvivor {
  * so it runs the same mutant with the file again.
  */
 export function answeredSurvivorsBefore(state: State, ref: AttemptRef): AnsweredSurvivor[] {
-  return roundsAfterEarlierAttempts(state, ref).flatMap(({ survivors, rounds }) => {
+  const { batch, here } = placeOf(state, ref);
+  return roundsAfterEarlierAttempts(batch, ref.stepId, here).flatMap(({ survivors, rounds }) => {
     const answers = rounds.flatMap(({ attempt }) => attempt.survivorAnswers ?? []);
     return survivors.flatMap(({ file, line, original, replacement }) => {
       const killed = answers.find(
@@ -168,15 +169,31 @@ export function dismissalsOf(output: unknown, from: string) {
  * raise it; a line that changed is another edit, which it does.
  */
 export function dismissedSurvivorsBefore(state: State, ref: AttemptRef): DismissedSurvivor[] {
-  return roundsAfterEarlierAttempts(state, ref).flatMap(({ survivors, rounds }) => {
+  const { batch, here } = placeOf(state, ref);
+  return dismissedSurvivorsUntil(batch, ref.stepId, here);
+}
+
+/** The survivors of every attempt of the step `stepId` that a round after it dismissed, as above. */
+export function dismissedSurvivorsOf(batch: Batch, stepId: string): DismissedSurvivor[] {
+  return dismissedSurvivorsUntil(batch, stepId, batch.path?.length ?? 0);
+}
+
+function dismissedSurvivorsUntil(
+  batch: Batch | undefined,
+  stepId: string,
+  here: number,
+): DismissedSurvivor[] {
+  return roundsAfterEarlierAttempts(batch, stepId, here).flatMap(({ survivors, rounds }) => {
     const sentByStep = (route: ScheduleRoute | undefined) =>
-      route?.why === 'findings' && route.from === ref.stepId;
+      route?.why === 'findings' && route.from === stepId;
     const answering = new Set(rounds.filter(({ route }) => sentByStep(route)).map((r) => r.stepId));
-    const dismissals = rounds.flatMap(({ stepId, attempt, route }) =>
-      (sentByStep(route) || (route?.why === 'failed' && answering.has(stepId))) &&
-      attempt.outcome.kind === 'succeeded'
-        ? dismissalsOf(attempt.outcome.output, ref.stepId)
-        : [],
+    const dismissals = latestDismissals(
+      rounds.map(({ stepId: roundStep, attempt, route }) =>
+        (sentByStep(route) || (route?.why === 'failed' && answering.has(roundStep))) &&
+        attempt.outcome.kind === 'succeeded'
+          ? dismissalsOf(attempt.outcome.output, stepId)
+          : [],
+      ),
     );
     return dismissedAmong(survivors, dismissals).flatMap(
       ({ file, line, original, replacement, why }) =>
@@ -185,6 +202,19 @@ export function dismissedSurvivorsBefore(state: State, ref: AttemptRef): Dismiss
           : [{ file, line, original, replacement, why }],
     );
   });
+}
+
+/**
+ * The dismissals of `rounds`, oldest round first, with each place's from the latest round that
+ * dismisses there: a round that answers a place again says what that place holds, so the dismissal
+ * it repeats from an earlier round does not count a second time.
+ */
+export function latestDismissals<D extends Place>(rounds: readonly (readonly D[])[]): D[] {
+  return rounds.reduce<D[]>((kept, round) => {
+    const repeated = (each: D) =>
+      round.some(({ file, line }) => each.file === file && each.line === line);
+    return [...kept.filter((each) => !repeated(each)), ...round];
+  }, []);
 }
 
 /** Where a finding is, as a disposition may leave it out. */
@@ -213,18 +243,24 @@ export function dismissedAmong<S extends { file: string; line: number }>(
   });
 }
 
-/**
- * Each finished attempt of `ref`'s step before it, with its survivors and the finished attempts of
- * the other steps between it and the next attempt of the step, or `ref`: the rounds that answer them.
- */
-function roundsAfterEarlierAttempts(state: State, ref: AttemptRef) {
+/** The batch of `ref` and where `ref` is on its path; -1 when it is not on it. */
+function placeOf(state: State, ref: AttemptRef) {
   const batch = state.batches.get(ref.batchId);
-  const path = batch?.path ?? [];
-  const here = path.findIndex(
+  const here = (batch?.path ?? []).findIndex(
     ({ stepId, attempt }) => stepId === ref.stepId && attempt === ref.attempt,
   );
+  return { batch, here };
+}
+
+/**
+ * Each finished attempt of step `stepId` before the path's index `here`, with its survivors and the
+ * finished attempts of the other steps between it and the next attempt of the step, or `here`: the
+ * rounds that answer them.
+ */
+function roundsAfterEarlierAttempts(batch: Batch | undefined, stepId: string, here: number) {
+  const path = batch?.path ?? [];
   const brett = [...path.entries()].filter(
-    ([index, { stepId }]) => index < here && stepId === ref.stepId,
+    ([index, entry]) => index < here && entry.stepId === stepId,
   );
   return brett.flatMap(([at, entry], position) => {
     const found = batch?.steps.get(entry.stepId)?.attempts.get(entry.attempt);
