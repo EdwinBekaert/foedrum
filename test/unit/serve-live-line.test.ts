@@ -295,9 +295,9 @@ describe('runServe', () => {
       );
       assert.ok(over > 0, screen.events.join('\n'));
       assert.equal(screen.events[over - 1], 'clear');
-      assert.equal(f.lines.at(-1), 'foedrum serve: stopped');
+      assert.equal(f.lines.at(-1), 'stopped');
       assert.equal(screen.drawn(), undefined);
-      assert.equal(screen.events.at(-1), 'out: foedrum serve: stopped');
+      assert.equal(screen.events.at(-1), 'out: stopped');
     });
 
     it('prints no still-running line while its live line moves, however long it is quiet', async () => {

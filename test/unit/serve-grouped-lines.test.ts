@@ -1,7 +1,8 @@
-// How `foedrum serve` groups the consecutive lines of one batch on the screen (#2005), through
-// runServe: the first line of a group leads with the batch and its recipe, each line after it with
-// blank padding of the same width, and what the log keeps has the lead on every line. A group ends
-// at a line of another batch, a serve-wide line or a recipe change. serve's shell of serve.test.ts
+// How `foedrum serve` groups the consecutive lines of one batch on the screen of a terminal (#2005),
+// through runServe: the first line of a group leads with the batch and its recipe and no prefix,
+// each line after it with blank padding of the lead's width, and what the log keeps has the prefix
+// and the lead on every line. A group ends at a line of another batch, a serve-wide line or a
+// recipe change. Off a terminal serve prints the log's line (#2018). serve's shell of serve.test.ts
 // over an in-memory store: nothing starts.
 
 import assert from 'node:assert/strict';
@@ -17,6 +18,7 @@ import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeWorktrees } from '../helpers/fake-worktrees.ts';
 import { continueCommand, pauseCommand } from '../helpers/pause-commands.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
+import { pausing as pausingOn, terminalShell } from '../helpers/serve-terminal.ts';
 import { virtualTimeline } from '../helpers/virtual-timeline.ts';
 
 // A batch that brews for good: serve ends by the test's own stop, never by the batch.
@@ -34,19 +36,30 @@ const failing: BrewerRunner = {
   progress: () => undefined,
 };
 
-/** A line of Brewery issue `issue`'s batch with its whole prefix. */
-const led = (issue: number, text: string, recipe = 'stout'): string =>
-  `foedrum serve: #${issue}  ${recipe}  ${text}`;
+/** The lead of Brewery issue `issue`'s batch: its number and its recipe. */
+const lead = (issue: number, recipe = 'stout'): string => `#${issue}  ${recipe}  `;
 
-/** A line grouped under the one before it: blank padding of that prefix's width, then `text`. */
+/** A line of Brewery issue `issue`'s batch as a terminal's screen shows it first: no prefix. */
+const led = (issue: number, text: string, recipe = 'stout'): string =>
+  `${lead(issue, recipe)}${text}`;
+
+/** The same line as the log keeps it, and as serve prints it off a terminal: with its prefix. */
+const logLine = (issue: number, text: string, recipe = 'stout'): string =>
+  `foedrum serve: ${led(issue, text, recipe)}`;
+
+/** A line grouped under the one before it: blank padding of the lead's width, then `text`. */
 const grouped = (text: string, recipe = 'stout'): string =>
-  `${' '.repeat(`foedrum serve: #12  ${recipe}  `.length)}${text}`;
+  `${' '.repeat(lead(12, recipe).length)}${text}`;
 
 describe('runServe, the screen groups the lines of one batch (#2005)', () => {
   const f = serveFixture();
 
   /** The lines of the screen, or of the log, between the start's line and the stop's. */
   const between = (lines: readonly string[]): string[] => lines.slice(1, -1);
+
+  // The shell's wait on a terminal: `step` runs at each pause between two passes.
+  const pausing = (step: (nth: number) => void | Promise<void>) => pausingOn(f.controller, step);
+  const terminal = terminalShell;
 
   const type = (command: Command): void => {
     const person = createCommandLog({ store: f.store, recipes: f.setup.recipes });
@@ -73,22 +86,34 @@ describe('runServe, the screen groups the lines of one batch (#2005)', () => {
     const code = await runServe(
       f.setup,
       f.shell({
+        ...terminal(),
         runner: () => hanging,
-        wait: async () => {
-          waits += 1;
-          for (const command of typed[waits] ?? []) type(command);
-          if (waits >= stopAfter) f.controller.abort();
-        },
+        wait: pausing((nth) => {
+          waits = nth;
+          for (const command of typed[nth] ?? []) type(command);
+          if (nth >= stopAfter) f.controller.abort();
+        }),
       }),
     );
     assert.equal(code, 0, f.lines.join('\n'));
     assert.ok(waits >= stopAfter, `serve waited ${waits} times`);
   };
 
-  it('prints no prefix on a second line of the same batch, only blank padding of its width, a tick later', async () => {
+  it('prints no prefix on the screen of a terminal, and only the batch and its recipe on a first line', async () => {
+    await served({ 1: [pauseCommand(12)] }, 3);
+    assert.deepStrictEqual(between(f.lines), [led(12, 'paused')]);
+    assert.ok(!f.lines.some((line) => line.includes('foedrum serve:')), f.lines.join('\n'));
+  });
+
+  it('keeps the prefix on the logged line of a line the terminal shows without it', async () => {
+    await served({ 1: [pauseCommand(12)] }, 3);
+    assert.deepStrictEqual(between(f.logged), [logLine(12, 'paused')]);
+  });
+
+  it('prints no prefix on a second line of the same batch, only blank padding of the lead width, a tick later', async () => {
     await served({ 1: [pauseCommand(12)], 3: [continueCommand(12)] }, 5);
     assert.deepStrictEqual(between(f.lines), [led(12, 'paused'), grouped('continued')]);
-    assert.deepStrictEqual(between(f.logged), [led(12, 'paused'), led(12, 'continued')]);
+    assert.deepStrictEqual(between(f.logged), [logLine(12, 'paused'), logLine(12, 'continued')]);
   });
 
   it('keeps a control character of a grouped line as an escape in the log, after the whole prefix', async () => {
@@ -99,13 +124,13 @@ describe('runServe, the screen groups the lines of one batch (#2005)', () => {
     ];
     await served({ 2: typed }, 4);
     assert.deepStrictEqual(between(f.logged), [
-      led(12, 'paused'),
-      led(12, 'continued'),
-      led(12, 'paused: night\\u001b[2J'),
+      logLine(12, 'paused'),
+      logLine(12, 'continued'),
+      logLine(12, 'paused: night\\u001b[2J'),
     ]);
   });
 
-  it('prints its own prefix on a line of another batch, and again on a line back to the first', async () => {
+  it('leads with its own batch on a line of another batch, and again on a line back to the first', async () => {
     alsoBatch13();
     await served(
       {
@@ -127,21 +152,27 @@ describe('runServe, the screen groups the lines of one batch (#2005)', () => {
       led(12, 'paused'),
     ]);
     assert.deepStrictEqual(between(f.logged), [
-      led(12, 'paused'),
-      led(12, 'continued'),
-      led(13, 'paused'),
-      led(13, 'continued'),
-      led(12, 'paused'),
+      logLine(12, 'paused'),
+      logLine(12, 'continued'),
+      logLine(13, 'paused'),
+      logLine(13, 'continued'),
+      logLine(12, 'paused'),
     ]);
   });
 
-  it('prints the prefix again after a serve-wide command line between two lines of one batch', async () => {
+  it('prints the lead again after a serve-wide command line between two lines of one batch, the serve-wide lines with no prefix', async () => {
     await served({ 2: [pauseCommand(12), pauseCommand(), continueCommand(), pauseCommand(12)] }, 4);
     assert.deepStrictEqual(between(f.lines), [
       led(12, 'paused'),
+      'paused all',
+      'continued all',
+      led(12, 'paused'),
+    ]);
+    assert.deepStrictEqual(between(f.logged), [
+      logLine(12, 'paused'),
       'foedrum serve: paused all',
       'foedrum serve: continued all',
-      led(12, 'paused'),
+      logLine(12, 'paused'),
     ]);
   });
 
@@ -165,10 +196,11 @@ describe('runServe, the screen groups the lines of one batch (#2005)', () => {
       }),
     );
     assert.equal(code, 0, f.lines.join('\n'));
+    // Off a terminal: each line is the log's line, so the lead is on every one.
     assert.deepStrictEqual(between(f.lines), [
-      led(12, 'paused'),
+      logLine(12, 'paused'),
       'foedrum serve: still running for Acme/Brewery',
-      led(12, 'continued'),
+      logLine(12, 'continued'),
     ]);
   });
 
@@ -179,12 +211,13 @@ describe('runServe, the screen groups the lines of one batch (#2005)', () => {
     const code = await runServe(
       f.setup,
       f.shell({
+        ...terminal(),
         worktrees: async () => ({
           ...fakeWorktrees({ root: join(f.dir.path, 'acme.web', 'attempts') }),
           clean: async () => ({ done: ['removed worktree 12-1/brew/1'], kept: [], failed: [] }),
         }),
-        wait: async () => {
-          waits += 1;
+        wait: pausing((nth) => {
+          waits = nth;
           // Between two passes, after the cleanup: the pull request is merged.
           if (mergedAt === undefined && f.lines.some((line) => line.includes('cleaned its'))) {
             mergedAt = waits;
@@ -198,7 +231,7 @@ describe('runServe, the screen groups the lines of one batch (#2005)', () => {
           if (waits > 40 || (mergedAt !== undefined && waits >= mergedAt + 1)) {
             f.controller.abort();
           }
-        },
+        }),
       }),
     );
     assert.equal(code, 0, f.lines.join('\n'));
@@ -227,9 +260,10 @@ describe('runServe, the screen groups the lines of one batch (#2005)', () => {
     const code = await runServe(
       f.setup,
       f.shell({
+        ...terminal(),
         runner: () => failing,
-        wait: async () => {
-          waits += 1;
+        wait: pausing((nth) => {
+          waits = nth;
           const state = createCommandLog({ store: f.store, recipes: f.setup.recipes }).state();
           if (changedAt === undefined && state.batches.get('12-1')?.lane.kind === 'stuck') {
             changedAt = waits;
@@ -245,7 +279,7 @@ describe('runServe, the screen groups the lines of one batch (#2005)', () => {
           if (waits > 40 || (changedAt !== undefined && waits >= changedAt + 3)) {
             f.controller.abort();
           }
-        },
+        }),
       }),
     );
     assert.equal(code, 0, f.lines.join('\n'));
@@ -253,7 +287,7 @@ describe('runServe, the screen groups the lines of one batch (#2005)', () => {
     return between(f.lines).map((line) => line.replace(/is stuck: .*/, 'is stuck'));
   };
 
-  it('starts a new group with the new recipe in the prefix after a recipe change', async () => {
+  it('starts a new group with the new recipe in the lead after a recipe change', async () => {
     assert.deepStrictEqual(await rebrewed('porter'), [
       led(12, 'brew #1 failed'),
       grouped('is stuck'),
@@ -280,11 +314,12 @@ describe('runServe, the screen groups the lines of one batch (#2005)', () => {
     const code = await runServe(
       f.setup,
       f.shell({
+        ...terminal(),
         timer: timeline.wait,
-        wait: async () => {
-          waits += 1;
+        wait: pausing((nth) => {
+          waits = nth;
           if (waits >= 4) f.controller.abort();
-        },
+        }),
         worktrees: async () => {
           const inner = fakeWorktrees({ root: join(f.dir.path, 'acme.web', 'attempts') });
           return {
@@ -329,19 +364,63 @@ describe('runServe, the screen groups the lines of one batch (#2005)', () => {
     const code = await runServe(
       f.setup,
       f.shell({
+        ...terminal(),
         fetch: github.fetch,
-        wait: async () => {
-          waits += 1;
+        wait: pausing(async (nth) => {
+          waits = nth;
           // Lets the intake's pass underway go on between ticks, as the real wait does.
           await new Promise(setImmediate);
           if (waits > 40 || f.lines.some((line) => line.includes('brew #1'))) f.controller.abort();
-        },
+        }),
       }),
     );
     assert.equal(code, 0, f.lines.join('\n'));
     const routed = f.lines.indexOf(led(12, 'routed'));
     assert.ok(routed >= 0, f.lines.join('\n'));
     assert.equal(f.lines[routed + 1], grouped('brew #1 succeeded'), f.lines.join('\n'));
-    assert.ok(f.logged.includes(led(12, 'brew #1 succeeded')), f.logged.join('\n'));
+    assert.ok(f.logged.includes(logLine(12, 'brew #1 succeeded')), f.logged.join('\n'));
+  });
+});
+
+describe('runServe, off a terminal it prints the log (#2018)', () => {
+  const f = serveFixture();
+
+  /** Serves over a batch that brews for good, with the commands typed at the pass `nth`. */
+  const served = async (typed: Record<number, Command[]>, stopAfter: number): Promise<string[]> => {
+    let waits = 0;
+    const code = await runServe(
+      f.setup,
+      f.shell({
+        runner: () => hanging,
+        wait: async () => {
+          waits += 1;
+          for (const command of typed[waits] ?? []) {
+            const person = createCommandLog({ store: f.store, recipes: f.setup.recipes });
+            assert.equal(person.issue(command, t0).kind, 'accepted');
+          }
+          if (waits >= stopAfter) f.controller.abort();
+        },
+      }),
+    );
+    assert.equal(code, 0, f.lines.join('\n'));
+    return f.lines.slice(1, -1);
+  };
+
+  it('prints the line the log keeps, prefix and lead on every line of a batch, with no blank padding', async () => {
+    const printed = await served({ 1: [pauseCommand(12)], 3: [continueCommand(12)] }, 5);
+    assert.deepStrictEqual(printed, [logLine(12, 'paused'), logLine(12, 'continued')]);
+  });
+
+  it('prints exactly what it logs, for each line of a run', async () => {
+    const printed = await served(
+      { 1: [pauseCommand(12)], 3: [continueCommand(12), pauseCommand()] },
+      5,
+    );
+    assert.deepStrictEqual(printed, f.logged.slice(1, -1));
+    assert.ok(printed.length >= 3, printed.join('\n'));
+    assert.ok(
+      printed.every((line) => line.startsWith('foedrum serve: ')),
+      printed.join('\n'),
+    );
   });
 });
