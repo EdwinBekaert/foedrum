@@ -632,19 +632,23 @@ export const FiningOutDoc = outDocFrontmatter({
   });
 });
 
+/** An attempt's `output` as a Finer's out doc, when it is one and was done; else undefined. */
+const doneFiningOf = (output: unknown) => {
+  const read = FiningOutDoc.safeParse(output);
+  return read.success && read.data.status === 'done' ? read.data : undefined;
+};
+
 /** The changes of an attempt's `output` when a Finer wrote it and was done; else undefined. */
 export const finingOf = (output: unknown): FiningReport | undefined => {
-  const read = FiningOutDoc.safeParse(output);
-  if (!read.success || read.data.status !== 'done') return undefined;
-  const { changes, unchanged } = read.data;
+  const done = doneFiningOf(output);
+  if (done === undefined) return undefined;
+  const { changes, unchanged } = done;
   return unchanged === undefined ? { changes } : { changes, unchanged };
 };
 
 /** The test findings of an attempt's `output` when a Finer wrote it and was done; else none. */
-export const testFindingsOf = (output: unknown): readonly FiningChange[] => {
-  const read = FiningOutDoc.safeParse(output);
-  return read.success && read.data.status === 'done' ? (read.data.testFindings ?? []) : [];
-};
+export const testFindingsOf = (output: unknown): readonly FiningChange[] =>
+  doneFiningOf(output)?.testFindings ?? [];
 
 /** The name of the Gauger's out doc schema (`output.schema`): the default Gauger's. */
 export const GAUGE = 'gauge';
