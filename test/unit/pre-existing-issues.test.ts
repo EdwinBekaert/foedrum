@@ -840,7 +840,7 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
       assert.deepStrictEqual(notices, []);
     });
 
-    it('finds an issue whose answer was lost and opens it no second time', async () => {
+    it('finds the issue of a test finding whose answer was lost, and opens no second', async () => {
       finedOnce([weak]);
       ended('merged');
       const brewery = breweryInMemory(1);
@@ -851,7 +851,7 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
       assert.equal(brewery.issues.length, 1);
     });
 
-    it('opens none when the pull request closed without merging: regression test', async () => {
+    it('opens none for a test finding when the pull request closed without merging: regression test', async () => {
       finedOnce([weak]);
       ended('closed');
       const brewery = breweryInMemory();
