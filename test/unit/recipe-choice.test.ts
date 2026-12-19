@@ -2,15 +2,20 @@
 // Brewery's recipes it may offer, and the input that names them. Pure: no process starts.
 
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { inputsOf } from '../../src/brewers/attempt-inputs.ts';
 import { attemptLimits } from '../../src/brewers/attempt-session.ts';
 import { settleAttempt } from '../../src/engine/brewer-runner.ts';
+import { readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { fold } from '../../src/engine/fold.ts';
+import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import { recipeChoiceOutDocOf } from '../../src/schemas/recipe-choice.ts';
+import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const choices = [
   {
@@ -91,6 +96,109 @@ describe('recipeChoiceOutDocOf (ADR 0232)', () => {
   });
 });
 
+describe('recipeChoiceOutDocOf: a verdict recipe is always offered (ADR 1996a)', () => {
+  const names = [...choices.map(({ name }) => name), 'pint', 'deep-brew', 'infection-check'];
+  const schema = (verdicts: readonly string[] = ['infection-check']) =>
+    recipeChoiceOutDocOf(names, verdicts);
+  const optionsRead = (doc: unknown, verdicts?: readonly string[]) => {
+    const read = schema(verdicts).safeParse(doc);
+    assert.ok(read.success, JSON.stringify(read.error?.issues));
+    assert.equal(read.data.status, 'needs_input');
+    return read.data.status === 'needs_input' ? read.data.questions : [];
+  };
+
+  // The options and suggestions the Innkeeper gave for two of the reports in docs/milestones/m5.md.
+  it("adds infection-check after lib#6's options, pint, nip and deep-brew", () => {
+    const [question] = optionsRead(needs([asked(['pint', 'nip', 'deep-brew'], 'pint')]));
+    assert.deepEqual(question?.options, ['pint', 'nip', 'deep-brew', 'infection-check']);
+  });
+
+  it("adds infection-check after app#4's options, pint, nip, deep-brew and mash, pint still recommended", () => {
+    const [question] = optionsRead(needs([asked(['pint', 'nip', 'deep-brew', 'mash'], 'pint')]));
+    assert.deepEqual(question?.options, ['pint', 'nip', 'deep-brew', 'mash', 'infection-check']);
+    assert.equal(question?.recommended, 'pint');
+  });
+
+  it('lists a verdict recipe the question already offers once, the options otherwise as written', () => {
+    const [question] = optionsRead(needs([asked(['infection-check', 'mash'], 'infection-check')]));
+    assert.deepEqual(question?.options, ['infection-check', 'mash']);
+    assert.equal(question?.recommended, 'infection-check');
+  });
+
+  it('lists it once when it sits among other options as written', () => {
+    const [question] = optionsRead(needs([asked(['nip', 'infection-check', 'mash'])]));
+    assert.deepEqual(question?.options, ['nip', 'infection-check', 'mash']);
+  });
+
+  it('adds each verdict recipe of the Brewery that the question lacks, once, in the Brewery order', () => {
+    const several = recipeChoiceOutDocOf([...names, 'tainted'], ['tainted', 'infection-check']);
+    const read = several.safeParse(needs([asked(['nip', 'infection-check'], 'nip')]));
+    assert.ok(read.success, JSON.stringify(read.error?.issues));
+    assert.deepEqual(read.data.status === 'needs_input' && read.data.questions[0]?.options, [
+      'nip',
+      'infection-check',
+      'tainted',
+    ]);
+  });
+
+  it('adds every verdict recipe the question lacks, not only the first, in the Brewery order', () => {
+    const several = recipeChoiceOutDocOf([...names, 'tainted'], ['tainted', 'infection-check']);
+    const read = several.safeParse(needs([asked(['nip', 'mash'])]));
+    assert.ok(read.success, JSON.stringify(read.error?.issues));
+    assert.deepEqual(read.data.status === 'needs_input' && read.data.questions[0]?.options, [
+      'nip',
+      'mash',
+      'tainted',
+      'infection-check',
+    ]);
+  });
+
+  it('keeps the question, its suggestion and its reason as written', () => {
+    const question = asked(['nip', 'mash']);
+    const [read] = optionsRead(needs([question]));
+    assert.deepEqual(read, { ...question, options: ['nip', 'mash', 'infection-check'] });
+  });
+
+  it('still refuses an option the Brewery lacks, and a second question, naming each', () => {
+    const lacking = schema().safeParse(needs([asked(['nip', 'stoutt'])]));
+    assert.equal(lacking.success, false);
+    assert.match(JSON.stringify(lacking.error?.issues), /stoutt/);
+    const two = schema().safeParse(needs([asked(['nip', 'mash']), asked(['nip', 'mash'])]));
+    assert.equal(two.success, false);
+    assert.match(JSON.stringify(two.error?.issues), /one question/);
+  });
+
+  it('still refuses a done, and reads blocked and failed as for any brewer', () => {
+    const done = schema().safeParse({ status: 'done', summary: 'Chose mash' });
+    assert.equal(done.success, false);
+    assert.match(JSON.stringify(done.error?.issues), /needs_input/);
+    for (const doc of [
+      { status: 'blocked', summary: 'The issue is gone', blockerKind: 'environment' },
+      { status: 'failed', summary: 'Could not read the issue' },
+    ]) {
+      assert.ok(schema().safeParse(doc).success, JSON.stringify(doc));
+    }
+  });
+
+  it('keeps the options as written for a Brewery with no verdict recipe', () => {
+    const read = recipeChoiceOutDocOf(['nip', 'mash'], []).safeParse(
+      needs([asked(['nip', 'mash'])]),
+    );
+    assert.ok(read.success, JSON.stringify(read.error?.issues));
+    assert.deepEqual(read.data.status === 'needs_input' && read.data.questions, [
+      asked(['nip', 'mash']),
+    ]);
+  });
+
+  it('keeps the options as written when no verdict recipes are given at all', () => {
+    const read = recipeChoiceOutDocOf(['nip', 'mash']).safeParse(needs([asked(['nip', 'mash'])]));
+    assert.ok(read.success, JSON.stringify(read.error?.issues));
+    assert.deepEqual(read.data.status === 'needs_input' && read.data.questions, [
+      asked(['nip', 'mash']),
+    ]);
+  });
+});
+
 describe("attemptLimits: a recipe choice's question (ADR 0232)", () => {
   const ended = (frontmatter: Record<string, unknown>) =>
     settleAttempt(
@@ -119,6 +227,159 @@ describe("attemptLimits: a recipe choice's question (ADR 0232)", () => {
       assert.match(ending.reason, /^the out doc mash-in\.md is invalid: /);
     });
   }
+});
+
+describe("attemptLimits: a verdict recipe in a recipe choice's question (ADR 1996a)", () => {
+  const ended = (frontmatter: Record<string, unknown>, verdicts: readonly string[]) =>
+    settleAttempt(
+      {
+        exit: { kind: 'exited', code: 0 },
+        outDoc: outDoc(frontmatter),
+        denials: 0,
+        deniedTools: [],
+        turns: 3,
+      },
+      attemptLimits(
+        innkeeper(),
+        undefined,
+        false,
+        undefined,
+        ['nip', 'mash', 'infection-check'],
+        undefined,
+        [],
+        0,
+        verdicts,
+      ),
+    );
+
+  it('ends needing input with the verdict recipe added to the options the model gave', () => {
+    const question = asked(['nip', 'mash']);
+    assert.deepEqual(ended(needs([question]), ['infection-check']), {
+      kind: 'needs_input',
+      questions: [{ ...question, options: ['nip', 'mash', 'infection-check'] }],
+    });
+  });
+
+  it('ends needing input with the verdict recipe listed once when the model gave it', () => {
+    const question = asked(['infection-check', 'nip'], 'infection-check');
+    assert.deepEqual(ended(needs([question]), ['infection-check']), {
+      kind: 'needs_input',
+      questions: [question],
+    });
+  });
+
+  it('ends needing input with the options as written when the Brewery has no verdict recipe', () => {
+    const question = asked(['nip', 'mash']);
+    assert.deepEqual(ended(needs([question]), []), { kind: 'needs_input', questions: [question] });
+  });
+
+  it('fails an option the Brewery lacks retryably, whatever verdict recipe it offers', () => {
+    const ending = ended(needs([asked(['nip', 'stoutt'])]), ['infection-check']);
+    assert.ok(ending.kind === 'failed' && ending.retryable, JSON.stringify(ending));
+    assert.match(ending.reason, /^the out doc mash-in\.md is invalid: /);
+    assert.match(ending.reason, /stoutt/);
+  });
+});
+
+describe('loadRecipes: the verdict recipes a step that chooses always offers (ADR 1996a)', () => {
+  const innkeeperFile = {
+    path: 'brewers/innkeeper.md',
+    text: brewerText('innkeeper', {
+      inputs: [{ name: 'recipes', from: 'recipes' }],
+      output: { doc: 'mash-in.md', schema: 'recipeChoice' },
+    }),
+  };
+  const brewmasterFile = { path: 'brewers/brewmaster.md', text: brewerText('brewmaster') };
+  const validatorFile = {
+    path: 'brewers/validator.md',
+    text: brewerText('validator', { output: { doc: 'validate.md', schema: 'infectionVerdict' } }),
+  };
+  const recipeFile = (name: string, steps: readonly unknown[]) => ({
+    path: `recipes/${name}.jsonc`,
+    text: recipeText(name, steps),
+  });
+  const mashIn = recipeFile('mash-in', [brewerStep('innkeep', 'innkeeper', { chooses: 'recipe' })]);
+  const stout = recipeFile('stout', [brewerStep(undefined, 'brewmaster')]);
+  const tainted = recipeFile('tainted', [
+    brewerStep('validate', 'validator', { chooses: 'verdict' }),
+    brewerStep('brew', 'brewmaster'),
+  ]);
+
+  it("names the Foedrum default Brewery's verdict recipe on the Innkeeper's step", () => {
+    const loaded = loadRecipes(
+      readBreweryFiles(join(import.meta.dirname, '..', '..', 'no-brewery')),
+    );
+    assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
+    assert.deepEqual(loaded.brewers.find('mash-in', 'innkeep')?.verdicts, ['infection-check']);
+  });
+
+  it('names each verdict recipe among the choices, in the order of the choices', () => {
+    const loaded = loadRecipes({
+      recipes: [
+        mashIn,
+        stout,
+        tainted,
+        recipeFile('porter', [brewerStep('check', 'validator', { chooses: 'verdict' })]),
+      ],
+      brewers: [innkeeperFile, brewmasterFile, validatorFile],
+    });
+    assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
+    const step = loaded.brewers.find('mash-in', 'innkeep');
+    assert.deepEqual(
+      step?.choices?.map(({ name }) => name),
+      ['stout', 'tainted', 'porter'],
+    );
+    assert.deepEqual(step?.verdicts, ['tainted', 'porter']);
+  });
+
+  it("names no verdict recipe that is not among the choices, such as a guest's", () => {
+    const visitor = {
+      path: 'recipes/visitor.jsonc',
+      text: recipeText('visitor', [brewerStep('validate', 'validator', { chooses: 'verdict' })], {
+        guest: true,
+      }),
+    };
+    const loaded = loadRecipes({
+      recipes: [mashIn, visitor, tainted],
+      brewers: [innkeeperFile, brewmasterFile, validatorFile],
+    });
+    assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
+    const step = loaded.brewers.find('mash-in', 'innkeep');
+    assert.deepEqual(
+      step?.choices?.map(({ name }) => name),
+      ['tainted'],
+    );
+    assert.deepEqual(step?.verdicts, ['tainted']);
+  });
+
+  it('names none for a Brewery with no verdict recipe, the choices as before', () => {
+    const loaded = loadRecipes({
+      recipes: [mashIn, stout],
+      brewers: [innkeeperFile, brewmasterFile],
+    });
+    assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
+    const step = loaded.brewers.find('mash-in', 'innkeep');
+    assert.deepEqual(
+      step?.choices?.map(({ name }) => name),
+      ['stout'],
+    );
+    assert.deepEqual(step?.verdicts ?? [], []);
+  });
+
+  it('names a verdict recipe on no step but the one that chooses the recipe', () => {
+    const planner = {
+      path: 'brewers/planner.md',
+      text: brewerText('planner', { inputs: [{ name: 'recipes', from: 'recipes' }] }),
+    };
+    const loaded = loadRecipes({
+      recipes: [mashIn, stout, tainted, recipeFile('plans', [brewerStep(undefined, 'planner')])],
+      brewers: [innkeeperFile, brewmasterFile, validatorFile, planner],
+    });
+    assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
+    assert.deepEqual(loaded.brewers.find('mash-in', 'innkeep')?.verdicts, ['tainted']);
+    assert.equal(loaded.brewers.find('plans', 'planner')?.verdicts, undefined);
+    assert.equal(loaded.brewers.find('stout', 'brewmaster')?.verdicts, undefined);
+  });
 });
 
 describe('inputsOf: the recipes a step may offer (ADR 0232)', () => {

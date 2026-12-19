@@ -89,7 +89,7 @@ describe('runBrew', () => {
       assert.ok(f.lines.includes('foedrum mash: ordered #13'), f.lines.join('\n'));
       assert.deepStrictEqual(f.lines.slice(-4), [
         'foedrum mash: #13 needs input at innkeep:',
-        'foedrum mash:   1. Which recipe brews #13? Suggested: mild: one small change (stout, mild; recommended: mild)',
+        'foedrum mash:   1. Which recipe brews #13? Suggested: mild: one small change (stout, mild, infection-check; recommended: mild)',
         'foedrum mash:      why it blocks: The recipe decides what runs next',
         'foedrum mash: answer them in order with foedrum answer 13 <answer 1>, then brew again',
       ]);

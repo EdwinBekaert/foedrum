@@ -51,7 +51,8 @@ import { type AttemptPermissions, toolchainOf } from './attempt-settings.ts';
  * `start`: a brewer that produces commits needs one after it for a `done`. A Taster's out doc is
  * read with its findings and verdict, and on a `blocking` step, one with a findings route, a
  * `changes` verdict blocks it by findings. Each finding that names a lens names one of the step's
- * `lenses`. A recipe choice's question offers only the step's `choices`, a plan's sub-orders run
+ * `lenses`. A recipe choice's question offers only the step's `choices`, with each of its `verdicts`
+ * added when the question lacks it, a plan's sub-orders run
  * only with them, and so does each proposal of a learning list, which `check` also holds to the store,
  * and each rule of it to the Brewery or one of the `repositories`. A walk-through's plan decides each
  * of the `open` findings it was given.
@@ -65,6 +66,7 @@ export function attemptLimits(
   check?: (proposals: readonly Proposed[]) => ProposalCheck,
   repositories: readonly string[] = [],
   open = 0,
+  verdicts: readonly string[] = [],
 ): AttemptLimits {
   const { maxTurns, maxDenials } = brewer;
   // Each out doc schema a brewer names is read with what it holds beyond the contract
@@ -91,7 +93,7 @@ export function attemptLimits(
                   : name === STOCKTAKE_PLAN
                     ? stocktakePlanOutDocOf(choices, open)
                     : name === RECIPE_CHOICE
-                      ? recipeChoiceOutDocOf(choices)
+                      ? recipeChoiceOutDocOf(choices, verdicts)
                       : name === LEARNING_LIST
                         ? learningListOutDocOf(choices, check, repositories)
                         : name === INFECTION_VERDICT
