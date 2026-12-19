@@ -2783,14 +2783,18 @@ const passedOver = (batch: Batch, recipe: Recipe, stepId: string): boolean =>
 
 /**
  * Whether the batch holds finished work of `stepId`: it never runs for the batch, or an attempt of
- * it succeeded, though a later one failed. A gate's attempt succeeds before a person looks at the
- * plan, so a gate is finished only once its latest attempt is the one a person approved. A parallel
- * group is finished once each child is.
+ * it succeeded, though a later one failed. A step the recipe passes over has run when a route sent
+ * the batch there, so then its attempts decide. A gate's attempt succeeds before a person looks at
+ * the plan, so a gate is finished only once its latest attempt is the one a person approved. A
+ * parallel group is finished once each child is.
  */
 function finishedWork(batch: Batch, recipe: Recipe, stepId: string): boolean {
   const done = (id: string) => {
-    if (passedOver(batch, recipe, id)) return true;
     const step = batch.steps.get(id);
+    const sent = (step?.attempts.size ?? 0) > 0;
+    if (batch.skipped?.has(id) === true || (!sent && recipe.skip(batch, id) !== undefined)) {
+      return true;
+    }
     if (recipe.action(id) === 'gate') {
       const latest = step === undefined ? undefined : latestAttempt(step);
       return (
