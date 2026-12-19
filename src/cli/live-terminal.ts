@@ -301,28 +301,42 @@ const UNKNOWN_COLUMNS = 80;
  * lines are fitted, so it never wraps; `-` where the marks are ASCII, since a terminal that cannot
  * show the braille mark may not show `─` either.
  */
-export const separatorOf = (marks: readonly string[], columns: number | undefined): string =>
-  (marks.some((mark) => /[^ -~]/.test(mark)) ? '─' : '-').repeat(
+export const separatorOf = (
+  marks: readonly string[],
+  columns: number | undefined,
+  hint?: string,
+): string => {
+  if (hint !== undefined) throw new Error('not implemented');
+  return (marks.some((mark) => /[^ -~]/.test(mark)) ? '─' : '-').repeat(
     Math.max(0, (columns ?? UNKNOWN_COLUMNS) - 1),
   );
+};
+
+/** The hint the separator carries inside tmux, with the words for tmux's `prefix` key name. */
+export const tmuxHintOf = (_prefix: string): string => {
+  throw new Error('not implemented');
+};
 
 /**
  * `terminal` with the separator drawn above its lines, in the same frame: it is erased, counted
  * going back up and drawn again at the width now with them, and shows only while they do. It takes
  * a row of the height the lines are given, so the terminal's last row stays free.
  */
-export const separated = (terminal: StdoutLinesTerminal): StdoutLinesTerminal => ({
-  ...terminal,
-  rows: () => {
-    const rows = terminal.rows();
-    return rows === undefined ? undefined : rows - 1;
-  },
-  redraw: (lines) => {
-    terminal.redraw(
-      lines.length === 0 ? lines : [separatorOf(terminal.marks, terminal.columns()), ...lines],
-    );
-  },
-});
+export const separated = (terminal: StdoutLinesTerminal, hint?: string): StdoutLinesTerminal => {
+  if (hint !== undefined) throw new Error('not implemented');
+  return {
+    ...terminal,
+    rows: () => {
+      const rows = terminal.rows();
+      return rows === undefined ? undefined : rows - 1;
+    },
+    redraw: (lines) => {
+      terminal.redraw(
+        lines.length === 0 ? lines : [separatorOf(terminal.marks, terminal.columns()), ...lines],
+      );
+    },
+  };
+};
 
 /** The live terminal over `stream` when the rule above holds in `env`, else none. */
 export const liveTerminal = (

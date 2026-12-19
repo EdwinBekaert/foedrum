@@ -10,6 +10,7 @@ import { runServe } from '../../src/cli/serve.ts';
 import { type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
 import { type ServeHost, serveReady } from '../../src/cli/serve-main.ts';
 import type { BrewerRunner } from '../../src/engine/brewer-runner.ts';
+import type { ExecProcess } from '../../src/platform/processes.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { config, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
@@ -26,7 +27,10 @@ after(() => {
   for (const dir of dirs) dir.remove();
 });
 
-const hostOf = (tty: boolean): { host: ServeHost; written: string[] } => {
+const hostOf = (
+  tty: boolean,
+  env: Record<string, string | undefined> = {},
+): { host: ServeHost; written: string[] } => {
   const written: string[] = [];
   const host: ServeHost = {
     stdout: {
@@ -40,7 +44,7 @@ const hostOf = (tty: boolean): { host: ServeHost; written: string[] } => {
       clearScreenDown: () => true,
       write: (text) => written.push(text) > 0,
     },
-    env: {},
+    env,
     on: () => undefined,
     off: () => undefined,
   };
@@ -135,6 +139,37 @@ describe('serveReady with its log', () => {
     assert.ok(
       written.some((text) => text.includes('-'.repeat(79))),
       'the screen has it',
+    );
+    assert.deepStrictEqual(logLines(checkout), [
+      '2026-12-08T10:15:30Z foedrum serve: started, version 1.2.3',
+      '2026-12-08T10:15:30Z foedrum serve: a batch moved to review',
+    ]);
+  });
+
+  it('writes no tmux hint of the separator to the day log', async () => {
+    const checkout = checkoutOf('tmux-hint');
+    const { host, written } = hostOf(true, { TMUX: '/tmp/tmux-1000/default,4242,0' });
+    const exec: ExecProcess = async () => ({
+      exitCode: 0,
+      stdout: 'C-b\n',
+      stderr: '',
+      output: 'C-b\n',
+    });
+    await serveReady(
+      setup,
+      checkout,
+      { exec },
+      host,
+      async (_setup, shell) => {
+        shell.liveLines?.redraw(['brewing 1 batch, live']);
+        shell.out('foedrum serve: a batch moved to review');
+        return 0;
+      },
+      { clock, version: '1.2.3' },
+    );
+    assert.ok(
+      written.some((text) => text.includes('Ctrl+C stops serve')),
+      'the screen has the hint',
     );
     assert.deepStrictEqual(logLines(checkout), [
       '2026-12-08T10:15:30Z foedrum serve: started, version 1.2.3',
