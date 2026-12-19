@@ -25,6 +25,19 @@ export const waitKey = (batchId: string, revision: string): BatchEffectKey => ({
   effect: `evaluate.wait.${revision}`,
 });
 
+/**
+ * What the wait effect throws while the evaluation issue is open: nothing is recorded, so the key is
+ * due again at the next pass. A person's wait, so the driver never counts it as a failure.
+ */
+export class AwaitsEvaluation extends Error {
+  readonly issue: number;
+
+  constructor(issue: number) {
+    super(`the order waits for its evaluation issue #${issue} to be closed`);
+    this.issue = issue;
+  }
+}
+
 /** What the ledger keeps of the files a change touches: where it starts and ends, and its files. */
 export const Changes = z.strictObject({
   /** The commit the change starts from: the base the batch started at or merged last. */

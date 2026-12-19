@@ -19,7 +19,14 @@ import type { Ending } from './decide.ts';
 import type { DriverActions } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
-import { Changes, changesKey, Evaluated, evaluateKey, waitKey } from './evaluate-effects.ts';
+import {
+  AwaitsEvaluation,
+  Changes,
+  changesKey,
+  Evaluated,
+  evaluateKey,
+  waitKey,
+} from './evaluate-effects.ts';
 import { type EvaluationHost, type EvaluationRequest, evaluateStep } from './evaluate-text.ts';
 import type { Batch, State } from './fold.ts';
 import { type FileAt, lookOf } from './look-before-merging.ts';
@@ -695,9 +702,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
           find: async () => undefined,
           // A throw leaves the key for the driver's next pass, until the step's deadline.
           apply: async (_key, signal) => {
-            if (await host.open(batchId, issue, signal)) {
-              throw new Error(`the order waits for its evaluation issue #${issue} to be closed`);
-            }
+            if (await host.open(batchId, issue, signal)) throw new AwaitsEvaluation(issue);
             return null;
           },
         };
