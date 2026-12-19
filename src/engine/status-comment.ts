@@ -77,6 +77,7 @@ import { shownPause } from './pull-request-fix.ts';
 import { type PairConflict, pairsOf } from './pull-request-pairs.ts';
 import { counted, engineParts, receiptLinesOf, receiptParts, totalParts } from './receipt.ts';
 import type { Recipe, Recipes } from './recipes.ts';
+import { reviewedAt, scopeAt, scopeLines } from './scope-review.ts';
 import { resumedAfterOverrun } from './session-resume.ts';
 import { stateText } from './sibling-pull-requests.ts';
 import { pastBySkip, pastLine } from './skip-past.ts';
@@ -172,6 +173,14 @@ export { FINDINGS_ANSWER };
 export const planNextStep = (called: string, command: (text: string) => string): string =>
   `read the plan and its assumptions; sign it off with ${command(`foedrum approve ${called}`)}, correct it in a session with ${command(`foedrum lauter ${called}`)}, plan it again with ${command(`foedrum retry ${called}`)}, or end it with ${command(`foedrum cancel ${called}`)}.`;
 
+/** What a person does with a pilot's scope that waits for its review. */
+const scopeNextStep = (called: string, command: (text: string) => string): string =>
+  `read the scope's points; sign it off with ${command(`foedrum approve ${called}`)}, scope it again with ${command(`foedrum retry ${called}`)}, or end it with ${command(`foedrum cancel ${called}`)}.`;
+
+/** The next step of a review of attempt `ref`: a plan's or a pilot's scope's. */
+export const reviewNextStep = (batch: Batch, ref: { stepId: string; attempt: number }) =>
+  scopeAt(batch, ref) === undefined ? planNextStep : scopeNextStep;
+
 /** What a person does with a batch that waits at a human gate. */
 export const gateNextStep = (called: string, command: (text: string) => string): string =>
   `go on with ${command(`foedrum approve ${called}`)}, or end it with ${command(`foedrum cancel ${called}`)}.`;
@@ -197,19 +206,21 @@ const planCommands: ReadonlySet<string> = new Set(['approve', 'lauter', 'retry',
 
 /**
  * The text of the `Next:` line of a plan that waits for its review, in the status comment and the
- * plan comment alike: `planNextStep`, then the lane's `options` it does not name.
+ * plan comment alike: `planNextStep`, then the lane's `options` it does not name. A pilot's scope
+ * has its `scopeNextStep` instead.
  */
 export const planNextLine = (
   called: string,
   options: readonly string[],
   batchId: string,
+  nextStep = planNextStep,
 ): string => {
   const others = options.filter((option) => !planCommands.has(option));
   const also =
     others.length === 0
       ? ''
       : ` Its other ${others.length === 1 ? 'option' : 'options'}: ${others.map((option) => code(optionOffered(option, called, batchId))).join(', ')}.`;
-  return `Next: ${planNextStep(called, code)}${also}`;
+  return `Next: ${nextStep(called, code)}${also}`;
 };
 
 /** `rounds` rounds of a findings route, in words. */
@@ -372,7 +383,8 @@ const stuckText = (
     case 'plan_review': {
       // A human gate waits for a go, with no plan.
       if (atGate(batch, reason)) return `run ${code(`foedrum approve ${called}`)}`;
-      return planComment === undefined
+      // The plan comment shows no scope: its points are in this comment.
+      return planComment === undefined || scopeAt(batch, reason) !== undefined
         ? `${code(reason.stepId)} #${reason.attempt}`
         : labelled('plan comment', planComment);
     }
@@ -441,7 +453,7 @@ const happenedText = (
     case 'plan_review':
       return atGate(batch, reason)
         ? `${code(reason.stepId)} waits for your go`
-        : `the plan of ${code(reason.stepId)} #${reason.attempt} is ready for your review`;
+        : `the ${reviewedAt(batch, reason)} of ${code(reason.stepId)} #${reason.attempt} is ready for your review`;
     case 'stopped': {
       const why = reason.why === undefined ? '' : `: ${plain(reason.why)}`;
       return `stopped at ${code(reason.stepId)} by ${person(login)} from the ${reason.via}${why}`;
@@ -469,9 +481,9 @@ const stuckSection = (
   const { reason, options } = lane;
   return [
     `**What happened**: ${happenedText(reason, told, called, batch, login, planComment)}`,
-    `**You decide**: ${decidesWhat(reason)}`,
+    `**You decide**: ${decidesWhat(reason, batch)}`,
     '**Options**:',
-    ...stuckLines(reason, options, called).map(
+    ...stuckLines(reason, options, called, batch).map(
       ({ command, does }) => `- ${code(command)} (${does})`,
     ),
     // A blank line ends the list: after the last bullet, GitHub would read this line as part of it.
@@ -944,7 +956,7 @@ const nextLines = (
       case 'plan_review':
         return atGate(batch, reason)
           ? [`Next: ${gateNextStep(called, code)}`]
-          : [planNextLine(called, options, batch.id)];
+          : [planNextLine(called, options, batch.id, reviewNextStep(batch, reason))];
       case 'needs_input': {
         // A recipe choice, a verdict and a list of proposals take the forms their Options list gives.
         const verdict = reason.choosesVerdict === true;
@@ -1776,10 +1788,13 @@ export const renderStatus = (
     ...new Set([...before, ...(steps ?? []), ...batch.steps.keys(), ...(batch.skipped ?? [])]),
   ];
   const stuck = stuckSection(batch, told, called, login, remedies, planComment);
+  // A blank line ends the list, or GitHub would read the line after it as part of the last point.
+  const points = scopeLines(batch, isCommit);
   const sections = [
     [`### Foedrum · batch ${code(batch.id)}`],
     [
       ...laneText(batch, told, String(order), login, planComment, subIssues, subOrderPulls),
+      ...(points.length === 0 ? [] : [...points, '']),
       ...failingLines(batch, told),
       ...orderEndLines(subOrderPulls),
       ...subOrderPulls.map((row) => subOrderPullLine(row, login)),
