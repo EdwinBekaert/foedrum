@@ -33,6 +33,8 @@ export interface ServeFixture {
   closed: number;
   calls: string[];
   lines: string[];
+  /** What the serve log keeps of each of `lines`. */
+  logged: string[];
   controller: AbortController;
   lock: ReturnType<typeof fakeLock>;
   plans: ClaudeAttemptPlan[];
@@ -73,6 +75,7 @@ export const serveFixture = (): ServeFixture => {
     };
     f.calls = [];
     f.lines = [];
+    f.logged = [];
     f.controller = new AbortController();
     f.lock = fakeLock('cellar');
     f.plans = [];
@@ -131,7 +134,10 @@ export const serveFixture = (): ServeFixture => {
     fetch = f.api.fetch,
     ...overrides
   }: Partial<ServeShell> & { fetch?: typeof globalThis.fetch } = {}): ServeShell => ({
-    out: (line) => f.lines.push(line),
+    out: (line, logged = line) => {
+      f.lines.push(line);
+      f.logged.push(logged);
+    },
     signal: f.controller.signal,
     clock: () => t0,
     // Stops serve one tick after the batch went on tap, or after 20 ticks: the openPullRequest

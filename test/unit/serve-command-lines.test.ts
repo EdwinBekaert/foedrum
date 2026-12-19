@@ -1,14 +1,16 @@
 // The lasting line `foedrum serve` prints for each command a person typed (#1680): what was done,
-// to which batch, by whom and from where, for every event type a person can cause. Pure: states
-// folded from events, no store, no process.
+// to which batch, by whom and from where, for every event type a person can cause. A line about one
+// batch leads with the batch and its recipe, as a step line does (#2005). Pure: states folded from
+// events, no store, no process.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { commandLines } from '../../src/cli/serve-lines.ts';
+import { commandLines, lastingLines } from '../../src/cli/serve-lines.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { Event, Surface } from '../../src/schemas/events.ts';
 import { eventBuilders, proofApprovedEvent, recipeChosenBy } from '../helpers/events.ts';
+import { checkedAt, issuePart, keptEvent } from '../helpers/order-secrets.ts';
 
 const at = '2026-10-17T12:00:00.000Z';
 
@@ -20,6 +22,12 @@ const ordered = (batchId: string, issue: number): Event[] => [
 
 /** The state the lines name their batch from: the Brewery's issue 12. */
 const known = ordered('12-1', 12);
+
+/** The state once a person chose the recipe porter for batch 12. */
+const underPorter = [
+  ...known,
+  recipeChosenBy.human({ batchId: '12-1', recipe: 'porter', reason: 'a person chose it' }),
+];
 
 /** The lines for `typed`, with the batches of `setup` known. */
 const said = (typed: Event[], setup: Event[] = known): string[] => commandLines(fold(setup), typed);
@@ -61,24 +69,26 @@ const rows: Row[] = [
         via: 'terminal',
       }),
     ],
-    line: /^#13 .*\bordered\b/,
+    line: /^#13 {2}stout {2}ordered\b/,
   },
   {
     covers: 'batch.recipe_chosen',
     name: 'a recipe a person chose',
+    setup: underPorter,
     events: [
       recipeChosenBy.human({ batchId: '12-1', recipe: 'porter', reason: 'a person chose it' }),
     ],
-    line: /^#12 .*\brecipe\b.*\bporter\b/,
+    line: /^#12 {2}porter {2}recipe set to porter\b/,
   },
   {
     covers: 'batch.recipe_chosen',
     name: 'a recipe a person chose at a Stuck batch, which also resumes it',
+    setup: underPorter,
     events: [
       recipeChosenBy.human({ batchId: '12-1', recipe: 'porter', reason: 'a person chose it' }),
       resumed({ action: 'recipe' }),
     ],
-    line: /^#12 .*\brecipe\b.*\bporter\b/,
+    line: /^#12 {2}porter {2}recipe set to porter\b/,
   },
   {
     covers: 'input.received',
@@ -93,31 +103,31 @@ const rows: Row[] = [
       }),
       resumed({ action: 'answer' }),
     ],
-    line: '#12 answered (2 answers)',
+    line: '#12  stout  answered (2 answers)',
   },
   {
     covers: 'batch.resumed',
     name: 'a retry',
     events: [resumed({ action: 'retry' })],
-    line: /^#12 .*\bretried\b/,
+    line: /^#12 {2}stout {2}retried\b/,
   },
   {
     covers: 'batch.resumed',
     name: 'a skip',
     events: [resumed({ action: 'skip' })],
-    line: /^#12 .*\bskipped\b/,
+    line: /^#12 {2}stout {2}skipped\b/,
   },
   {
     covers: 'batch.resumed',
     name: "a lauter's correction of the plan",
     events: [resumed({ action: 'lauter' })],
-    line: /^#12 .*\blauter\b/,
+    line: /^#12 {2}stout {2}lauter\b/,
   },
   {
     covers: 'batch.resumed',
     name: 'an answer to the open findings of a findings stop',
     events: [resumed({ action: 'answer', findings: { fix: [1, 3], ignore: [2] } })],
-    line: '#12 findings answered: fix 1,3 ignore 2',
+    line: '#12  stout  findings answered: fix 1,3 ignore 2',
   },
   {
     covers: 'batch.resumed',
@@ -126,19 +136,19 @@ const rows: Row[] = [
       eventBuilders['input.received']({ batchId: '12-1' }),
       resumed({ action: 'answer', accepted: [2, 4] }),
     ],
-    line: /^#12 .*\banswered\b.*\b2,4\b/,
+    line: /^#12 {2}stout {2}answered\b.*\b2,4\b/,
   },
   {
     covers: 'batch.approved',
     name: 'the approval of a plan',
     events: [eventBuilders['batch.approved']({ batchId: '12-1' })],
-    line: '#12 plan approved',
+    line: '#12  stout  plan approved',
   },
   {
     covers: 'order.ranked',
     name: 'a rank to the first place',
     events: [eventBuilders['order.ranked']({ order: { issue: 12 }, place: { kind: 'first' } })],
-    line: /^#12 .*\branked\b.*\bfirst\b/,
+    line: /^#12 {2}stout {2}ranked\b.*\bfirst\b/,
   },
   {
     covers: 'order.ranked',
@@ -149,7 +159,7 @@ const rows: Row[] = [
         place: { kind: 'position', position: 3, arrival: at, tie: 0.5 },
       }),
     ],
-    line: /^#12 .*\branked\b.*\b3\b/,
+    line: /^#12 {2}stout {2}ranked\b.*\b3\b/,
   },
   {
     covers: 'batch.rewound',
@@ -161,32 +171,32 @@ const rows: Row[] = [
         note: 'test the empty case too',
       }),
     ],
-    line: '#12 rewound to gauge: "test the empty case too"',
+    line: '#12  stout  rewound to gauge: "test the empty case too"',
   },
   {
     covers: 'batch.rewound',
     name: 'a rewind with no note',
     events: [eventBuilders['batch.rewound']({ batchId: '12-1', toStepId: 'gauge' })],
-    line: '#12 rewound to gauge',
+    line: '#12  stout  rewound to gauge',
   },
   {
     covers: 'batch.cancelled',
     name: 'a cancel',
     events: [eventBuilders['batch.cancelled']({ batchId: '12-1' })],
-    line: /^#12 .*\bcancelled\b/,
+    line: /^#12 {2}stout {2}cancelled\b/,
   },
   {
     covers: 'order.approved',
     name: 'a continue that approves a claimed issue',
     events: [eventBuilders['order.approved']({ batchId: '12-1' })],
-    line: /^#12 .*\b(approved|continued)\b/,
+    line: /^#12 {2}stout {2}changes to its issue (approved|continued)\b/,
   },
   {
     // Typed through a string so that the row type-checks before and after the union holds the event.
     covers: 'proof.approved' as string as Event['type'],
     name: 'a continue that approves the source issue of one proof',
     events: [proofApprovedEvent({ batchId: '12-1' })],
-    line: /^#12 .*\bproof\b.*\bapproved\b/,
+    line: /^#12 {2}stout {2}changes to the source issue of proof\b.*\bapproved\b/,
   },
   {
     covers: 'push.allowed',
@@ -194,7 +204,7 @@ const rows: Row[] = [
     events: [
       eventBuilders['push.allowed']({ batchId: '12-1', why: 'a build output the scan flagged' }),
     ],
-    line: /^#12 .*\bpush\b/,
+    line: /^#12 {2}stout {2}refused push\b/,
     includes: ['a build output the scan flagged'],
   },
   {
@@ -203,14 +213,14 @@ const rows: Row[] = [
     events: [
       eventBuilders['batch.taken_over']({ batchId: '12-1', from: 'cellar-1', to: 'cellar-2' }),
     ],
-    line: /^#12 .*\btaken over\b/,
+    line: /^#12 {2}stout {2}taken over\b/,
     includes: ['cellar-1', 'cellar-2'],
   },
   {
     covers: 'sub_order.merged',
     name: 'a record that a sub-order merged',
     events: [eventBuilders['sub_order.merged']({ batchId: '12-1', issue: 7 })],
-    line: /^#12 .*\bmerged\b/,
+    line: /^#12 {2}stout {2}sub-order\b.*\bmerged\b/,
     includes: ['7'],
   },
   {
@@ -223,7 +233,7 @@ const rows: Row[] = [
         reason: 'measured again first',
       }),
     ],
-    line: /^#12 .*\bdropped\b/,
+    line: /^#12 {2}stout {2}sub-order\b.*\bdropped\b/,
     includes: ['7', 'measured again first'],
   },
   {
@@ -236,7 +246,7 @@ const rows: Row[] = [
     covers: 'order.paused',
     name: 'a pause of one order',
     events: [eventBuilders['order.paused']({ order: { issue: 12 } })],
-    line: '#12 paused',
+    line: '#12  stout  paused',
   },
   {
     covers: 'order.continued',
@@ -248,7 +258,7 @@ const rows: Row[] = [
     covers: 'order.continued',
     name: 'a continue of one order',
     events: [eventBuilders['order.continued']({ order: { issue: 12 } })],
-    line: '#12 continued',
+    line: '#12  stout  continued',
   },
   {
     covers: 'wind_down.started',
@@ -296,7 +306,143 @@ describe('commandLines', () => {
         const line = oneLine([
           eventBuilders['batch.cancelled']({ batchId: '12-1', by: 'bea', via }),
         ]);
-        assert.equal(line, '#12 cancelled');
+        assert.equal(line, '#12  stout  cancelled');
+      });
+    }
+  });
+
+  describe('the by-name of a command typed with --as (#2005)', () => {
+    const by = 'bea as foedrum-consultant';
+    const order = { issue: 12 };
+    const named: { name: string; events: Event[]; setup?: Event[]; line: string }[] = [
+      {
+        name: 'an order given by hand',
+        events: [
+          eventBuilders['batch.ordered']({
+            batchId: '12-1',
+            order,
+            routeBy: at,
+            by,
+            via: 'terminal',
+          }),
+        ],
+        line: '#12  stout  ordered by foedrum-consultant',
+      },
+      {
+        name: 'a chosen recipe',
+        setup: underPorter,
+        events: [recipeChosenBy.human({ batchId: '12-1', recipe: 'porter', by })],
+        line: '#12  porter  recipe set to porter by foedrum-consultant',
+      },
+      {
+        name: 'a retry',
+        events: [resumed({ action: 'retry', by })],
+        line: '#12  stout  retried by foedrum-consultant',
+      },
+      {
+        name: 'a skip',
+        events: [resumed({ action: 'skip', by })],
+        line: '#12  stout  skipped by foedrum-consultant',
+      },
+      {
+        name: "a lauter's correction",
+        events: [resumed({ action: 'lauter', by })],
+        line: "#12  stout  lauter's correction of the plan applied by foedrum-consultant",
+      },
+      {
+        name: 'an answer to findings',
+        events: [resumed({ action: 'answer', findings: { fix: [1], ignore: [] }, by })],
+        line: '#12  stout  findings answered by foedrum-consultant: fix 1',
+      },
+      {
+        name: 'an answer to questions',
+        events: [
+          eventBuilders['input.received']({ batchId: '12-1', by }),
+          resumed({ action: 'answer', by }),
+        ],
+        line: '#12  stout  answered by foedrum-consultant (1 answer)',
+      },
+      {
+        name: 'an answer with no other event',
+        events: [resumed({ action: 'answer', by })],
+        line: '#12  stout  answered by foedrum-consultant',
+      },
+      {
+        name: 'a plan approval',
+        events: [eventBuilders['batch.approved']({ batchId: '12-1', by })],
+        line: '#12  stout  plan approved by foedrum-consultant',
+      },
+      {
+        name: 'a rank',
+        events: [eventBuilders['order.ranked']({ order, by })],
+        line: '#12  stout  ranked first by foedrum-consultant',
+      },
+      {
+        name: 'a rewind',
+        events: [eventBuilders['batch.rewound']({ batchId: '12-1', toStepId: 'gauge', by })],
+        line: '#12  stout  rewound to gauge by foedrum-consultant',
+      },
+      {
+        name: 'a cancel',
+        events: [eventBuilders['batch.cancelled']({ batchId: '12-1', by })],
+        line: '#12  stout  cancelled by foedrum-consultant',
+      },
+      {
+        name: 'an approval of issue changes',
+        events: [eventBuilders['order.approved']({ batchId: '12-1', by })],
+        line: '#12  stout  changes to its issue approved by foedrum-consultant',
+      },
+      {
+        name: 'a keep of what the scan found',
+        events: [{ ...keptEvent('12-1', [checkedAt(issuePart, at)]), by }],
+        line: '#12  stout  what the scan found in its issue kept as no secret by foedrum-consultant',
+      },
+      {
+        name: "the approval of a proof's third attempt",
+        events: [proofApprovedEvent({ batchId: '12-1', attempt: 3, by })],
+        line: '#12  stout  changes to the source issue of proof prove #3 approved by foedrum-consultant',
+      },
+      {
+        name: 'a push let go',
+        events: [eventBuilders['push.allowed']({ batchId: '12-1', why: 'a build output', by })],
+        line: '#12  stout  refused push allowed by foedrum-consultant: a build output',
+      },
+      {
+        name: 'a takeover',
+        events: [eventBuilders['batch.taken_over']({ batchId: '12-1', by })],
+        line: '#12  stout  taken over from cellar-1 to cellar-2 by foedrum-consultant',
+      },
+      {
+        name: 'a sub-order recorded as merged',
+        events: [eventBuilders['sub_order.merged']({ batchId: '12-1', issue: 7, by })],
+        line: '#12  stout  sub-order #7 recorded as merged by foedrum-consultant',
+      },
+      {
+        name: 'a dropped sub-order',
+        events: [
+          eventBuilders['sub_order.dropped']({ batchId: '12-1', issue: 7, reason: 'late', by }),
+        ],
+        line: '#12  stout  sub-order #7 dropped by foedrum-consultant: late',
+      },
+      {
+        name: 'a pause of one order',
+        events: [eventBuilders['order.paused']({ order, by })],
+        line: '#12  stout  paused by foedrum-consultant',
+      },
+      {
+        name: 'a continue of one order',
+        events: [eventBuilders['order.continued']({ order, by })],
+        line: '#12  stout  continued by foedrum-consultant',
+      },
+      {
+        name: 'a wind-down',
+        events: [eventBuilders['wind_down.started']({ by })],
+        line: 'wind-down started by foedrum-consultant',
+      },
+    ];
+    for (const row of named) {
+      it(`ends the line of ${row.name} with who typed it`, () => {
+        assert.equal(oneLine(row.events, row.setup), row.line);
       });
     }
   });
@@ -325,7 +471,7 @@ describe('commandLines', () => {
         ],
         claimed,
       );
-      assert.equal(line, '#254 (foedrum#1667) rewound to gauge: "again"');
+      assert.equal(line, '#254 (foedrum#1667)  stout  rewound to gauge: "again"');
     });
 
     it('names an order a rank or a pause names, by its Brewery issue', () => {
@@ -334,7 +480,83 @@ describe('commandLines', () => {
         eventBuilders['order.paused']({ order: { issue: 12 }, why: 'review first' }),
       ]);
       assert.equal(lines.length, 2, lines.join('\n'));
-      for (const line of lines) assert.match(line, /^#12 /);
+      for (const line of lines) assert.match(line, /^#12 {2}stout {2}(ranked|paused)\b/);
+    });
+  });
+
+  describe('the lead of a command line (#2005)', () => {
+    /** Batch `issue`, ordered and routed to `recipe` by its label. */
+    const under = (issue: number, recipe: string): Event[] => {
+      const batchId = `${issue}-1`;
+      return [
+        eventBuilders['batch.ordered']({ batchId, order: { issue }, routeBy: at }),
+        recipeChosenBy.label({ batchId, recipe, reason: 'label' }),
+      ];
+    };
+
+    it('has the column widths of a step line of the same tick', () => {
+      const before = fold([
+        ...under(12, 'stout'),
+        ...under(1234, 'deep-brew'),
+        eventBuilders['step.scheduled']({
+          batchId: '1234-1',
+          stepId: 'brew',
+          attempt: 1,
+          deadlineAt: at,
+        }),
+        eventBuilders['step.started']({ at, batchId: '1234-1', stepId: 'brew', attempt: 1 }),
+      ]);
+      const after = fold(
+        [
+          eventBuilders['step.finished']({
+            at,
+            batchId: '1234-1',
+            stepId: 'brew',
+            attempt: 1,
+            outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Brewed' } },
+          }),
+        ],
+        before,
+      );
+      const command = commandLines(after, [eventBuilders['batch.cancelled']({ batchId: '12-1' })]);
+      assert.deepStrictEqual(lastingLines(before, after), ['#1234  deep-brew  brew #1 succeeded']);
+      assert.deepStrictEqual(command, ['#12    stout      cancelled']);
+    });
+
+    it('leads a pause of a claimed order with its Brewery number, its target issue and its recipe', () => {
+      const claimed = [
+        eventBuilders['batch.ordered']({
+          batchId: 'foedrum-1667',
+          order: { issue: 1667, repo: 'acme/foedrum' },
+          routeBy: at,
+        }),
+        eventBuilders['effect.applied']({
+          key: effectKey.encode({ batchId: 'foedrum-1667', effect: 'order.issue' }),
+          result: 254,
+        }),
+        recipeChosenBy.label({ batchId: 'foedrum-1667', recipe: 'stout', reason: 'label' }),
+      ];
+      const order = { issue: 1667, repo: 'acme/foedrum' };
+      const line = oneLine([eventBuilders['order.paused']({ order })], claimed);
+      assert.equal(line, '#254 (foedrum#1667)  stout  paused');
+    });
+
+    it('leads a pause of one order with the recipe of its live batch, not of an ended one', () => {
+      const again = [
+        ...under(12, 'porter'),
+        eventBuilders['batch.cancelled']({ batchId: '12-1' }),
+        eventBuilders['batch.ordered']({ batchId: '12-2', order: { issue: 12 }, routeBy: at }),
+        recipeChosenBy.label({ batchId: '12-2', recipe: 'stout', reason: 'label' }),
+      ];
+      const line = oneLine([eventBuilders['order.paused']({ order: { issue: 12 } })], again);
+      assert.equal(line, '#12  stout   paused');
+    });
+
+    it('keeps the shape of a rank of an order that has no batch: regression test', () => {
+      const line = oneLine([
+        eventBuilders['order.ranked']({ order: { issue: 31 }, place: { kind: 'first' } }),
+      ]);
+      assert.equal(line, '#31 ranked first');
     });
   });
 
@@ -344,23 +566,25 @@ describe('commandLines', () => {
         eventBuilders['input.received']({ batchId: '12-1' }),
         resumed({ action: 'answer' }),
       ]);
-      assert.deepStrictEqual(lines, ['#12 answered (1 answer)']);
+      assert.deepStrictEqual(lines, ['#12  stout  answered (1 answer)']);
     });
 
     it('says the answer that chose a recipe once, though the command writes three events', () => {
-      const lines = said([
-        eventBuilders['input.received']({ batchId: '12-1' }),
-        recipeChosenBy.human({
-          batchId: '12-1',
-          recipe: 'porter',
-          askedBy: 'route',
-          suggested: 'stout',
-        }),
-        resumed({ action: 'answer' }),
-      ]);
+      const lines = said(
+        [
+          eventBuilders['input.received']({ batchId: '12-1' }),
+          recipeChosenBy.human({
+            batchId: '12-1',
+            recipe: 'porter',
+            askedBy: 'route',
+            suggested: 'stout',
+          }),
+          resumed({ action: 'answer' }),
+        ],
+        underPorter,
+      );
       assert.equal(lines.length, 1, lines.join('\n'));
-      assert.match(lines[0] ?? '', /^#12 /);
-      assert.match(lines[0] ?? '', /\bporter\b/);
+      assert.match(lines[0] ?? '', /^#12 {2}porter {2}recipe set to porter\b/);
     });
 
     it('says each of the commands that were typed, in the order they were written', () => {
@@ -369,7 +593,11 @@ describe('commandLines', () => {
         eventBuilders['batch.cancelled']({ batchId: '12-1', by: 'bea' }),
         eventBuilders['order.continued'](),
       ]);
-      assert.deepStrictEqual(lines, ['#12 rewound to gauge', '#12 cancelled', 'continued all']);
+      assert.deepStrictEqual(lines, [
+        '#12  stout  rewound to gauge',
+        '#12  stout  cancelled',
+        'continued all',
+      ]);
     });
   });
 
@@ -388,7 +616,7 @@ describe('commandLines', () => {
         eventBuilders['batch.cancelled']({ batchId: '12-1' }),
       ]);
       assert.equal(lines.length, 1, lines.join('\n'));
-      assert.match(lines[0] ?? '', /^#12 .*\bcancelled\b/);
+      assert.match(lines[0] ?? '', /^#12 {2}stout {2}cancelled\b/);
     });
   });
 
@@ -397,22 +625,25 @@ describe('commandLines', () => {
       oneLine([eventBuilders['batch.rewound']({ batchId: '12-1', toStepId: 'gauge', note })]);
 
     it('keeps a note that is short as it is, in quotes', () => {
-      assert.equal(rewind('cover the empty case'), '#12 rewound to gauge: "cover the empty case"');
+      assert.equal(
+        rewind('cover the empty case'),
+        '#12  stout  rewound to gauge: "cover the empty case"',
+      );
     });
 
     it('puts a note of several lines on one line', () => {
       const line = rewind('first line\nsecond line\r\n\n  third\tline');
       assert.ok(!/[\r\n]/.test(line), JSON.stringify(line));
-      assert.equal(line, '#12 rewound to gauge: "first line second line third line"');
+      assert.equal(line, '#12  stout  rewound to gauge: "first line second line third line"');
     });
 
     it('cuts a long note to 120 characters, ellipsis included, as a Stuck sentence is cut', () => {
-      assert.equal(rewind('x'.repeat(300)), `#12 rewound to gauge: "${'x'.repeat(119)}…"`);
+      assert.equal(rewind('x'.repeat(300)), `#12  stout  rewound to gauge: "${'x'.repeat(119)}…"`);
     });
 
     it('keeps a note of exactly 120 characters whole', () => {
       const note = 'y'.repeat(120);
-      assert.equal(rewind(note), `#12 rewound to gauge: "${note}"`);
+      assert.equal(rewind(note), `#12  stout  rewound to gauge: "${note}"`);
     });
 
     it('never cuts inside a character outside the BMP', () => {
@@ -432,6 +663,18 @@ describe('commandLines', () => {
       assert.equal(Array.from(line.slice(line.indexOf(': ') + 2)).length, 120, line);
     });
 
+    it('puts the reason typed with a rank after who typed it, on one line', () => {
+      const line = oneLine([
+        eventBuilders['order.ranked']({
+          order: { issue: 12 },
+          place: { kind: 'first' },
+          why: 'ahead of\nthe release',
+          by: 'bea as foedrum-consultant',
+        }),
+      ]);
+      assert.equal(line, '#12  stout  ranked first by foedrum-consultant: ahead of the release');
+    });
+
     it('puts the note of a findings answer on the line, on one line', () => {
       const line = oneLine([
         resumed({
@@ -441,7 +684,7 @@ describe('commandLines', () => {
         }),
       ]);
       assert.ok(!line.includes('\n'), JSON.stringify(line));
-      assert.match(line, /^#12 findings answered: /);
+      assert.match(line, /^#12 {2}stout {2}findings answered: /);
       assert.ok(line.includes('keep it tidy'), line);
     });
 

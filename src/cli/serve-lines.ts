@@ -2,7 +2,7 @@
 // between two ticks, the cleanup of a batch and a read of GitHub that failed, in a person's words.
 
 import { attemptKey } from '../engine/attempt-key.ts';
-import { calledAs, orderName, orderSaid } from '../engine/claim-orders.ts';
+import { calledAs, latestBatch, orderName, orderSaid } from '../engine/claim-orders.ts';
 import type { DriverNotice } from '../engine/driver.ts';
 import { type Batch, fold, foldedBatch, type State } from '../engine/fold.ts';
 import type { IntakeNotice } from '../engine/intake.ts';
@@ -17,20 +17,42 @@ import { elapsed, runningAttempts } from './live-line.ts';
 import { byName, cutOneLine, markNewKind, stuckOn, stuckOneLine } from './status.ts';
 
 /**
+ * A line about one batch, what leads it kept apart from what it says: the screen says the lead
+ * once for the lines of a batch that follow each other (docs/design/humans/commands.md).
+ */
+interface BatchLine {
+  batch: Batch;
+  lead: string;
+  text: string;
+}
+
+/** A line of serve's history: about one batch, or a plain one about none. */
+export type ServeLine = BatchLine | string;
+
+/** The whole of `line`, its lead included. */
+export const lineText = (line: ServeLine): string =>
+  typeof line === 'string' ? line : `${line.lead}${line.text}`;
+
+/**
  * What leads a line about a batch: its name, then its recipe (`-` before one is chosen), each
  * padded to the widest of `state`'s batches and followed by two spaces, so the text after them
  * starts in one place on the lines of one tick.
  */
-export const leadingCells = (state: State): ((batch: Batch) => string) => {
+const leadingCells = (state: State, batch: Batch): string => {
   const batches = [...state.batches.values()];
-  const named = (batch: Batch): string => orderName(state, batch);
-  const recipeOf = (batch: Batch): string => batch.recipe?.name ?? '-';
-  const wide = (said: (batch: Batch) => string): number =>
-    Math.max(...batches.map((batch) => said(batch).length));
-  const nameWidth = wide(named);
-  const recipeWidth = wide(recipeOf);
-  return (batch) => `${named(batch).padEnd(nameWidth)}  ${recipeOf(batch).padEnd(recipeWidth)}  `;
+  const named = (each: Batch): string => orderName(state, each);
+  const recipeOf = (each: Batch): string => each.recipe?.name ?? '-';
+  const wide = (said: (each: Batch) => string): number =>
+    Math.max(...batches.map((each) => said(each).length));
+  return `${named(batch).padEnd(wide(named))}  ${recipeOf(batch).padEnd(wide(recipeOf))}  `;
 };
+
+/** The line that says `text` of `batch`, led as the batches of `state` are. */
+export const batchLine = (state: State, batch: Batch, text: string): BatchLine => ({
+  batch,
+  lead: leadingCells(state, batch),
+  text,
+});
 
 /** The attempts of `batch`, each named `<step> #<n>`; none for a batch the other tick did not know. */
 const attemptNames = (batch: Batch | undefined): Set<string> =>
@@ -52,8 +74,8 @@ const OUTCOME_WORDS: Record<StepOutcome['kind'], string> = {
   cancelled: 'cancelled',
 };
 
-/** The lines for the attempts of `batch` that ended since `before`, in the order of its steps. */
-const endedLines = (lead: string, batch: Batch, before: Batch | undefined): string[] =>
+/** What is said of the attempts of `batch` that ended since `before`, in the order of its steps. */
+const endedTexts = (batch: Batch, before: Batch | undefined): string[] =>
   [...batch.steps.values()].flatMap(({ id, attempts }) =>
     [...attempts.values()].flatMap((attempt) => {
       if (attempt.phase !== 'finished') return [];
@@ -73,7 +95,7 @@ const endedLines = (lead: string, batch: Batch, before: Batch | undefined): stri
           ? []
           : [`${number(usage.inputTokens)} input, ${number(usage.outputTokens)} output tokens`]),
       ];
-      const said = `${lead}${id} #${attempt.attempt} ${OUTCOME_WORDS[attempt.outcome.kind]}`;
+      const said = `${id} #${attempt.attempt} ${OUTCOME_WORDS[attempt.outcome.kind]}`;
       return [took.length === 0 ? said : `${said} (${took.join(', ')})`];
     }),
   );
@@ -134,16 +156,14 @@ export const stopsIn = (
  * which the caller keeps from tick to tick. A caller that has the `stops` between the two ticks
  * (`stopsIn`) gets a line for each; without them a batch is Stuck when `after` has it so.
  */
-export const lastingLines = (
+export const lastingBatchLines = (
   before: State,
   after: State,
   announced: Set<string> = new Set(),
   stops?: ReadonlyMap<string, readonly string[]>,
-): string[] => {
-  const leading = leadingCells(after);
-  return [...after.batches.values()].flatMap((batch) => {
+): BatchLine[] =>
+  [...after.batches.values()].flatMap((batch) => {
     const earlier = before.batches.get(batch.id);
-    const lead = leading(batch);
     const { lane } = batch;
     // A batch that was Stuck, moved on and got Stuck again for the same reason started an attempt
     // between the two ticks; a reminder of the same stop started none.
@@ -151,10 +171,10 @@ export const lastingLines = (
     const movedOn = [...attemptNames(batch)].some((attempt) => !known.has(attempt));
     const stuck =
       stops !== undefined
-        ? (stops.get(batch.id) ?? []).map((text) => `${lead}is stuck: ${text}`)
+        ? (stops.get(batch.id) ?? []).map((text) => `is stuck: ${text}`)
         : lane.kind !== 'stuck' || (earlier?.lane.kind === 'stuck' && !movedOn)
           ? []
-          : [`${lead}is stuck: ${stuckText(after, batch, lane.reason)}`];
+          : [`is stuck: ${stuckText(after, batch, lane.reason)}`];
     // A batch sent back to brew a fix, or skipped back from Stuck, goes on tap again with the pull
     // request it had: `announced` holds each one a tick has shown on tap, so it opens once.
     for (const url of onTap(earlier)) announced.add(announcedKey(batch.id, url));
@@ -162,25 +182,35 @@ export const lastingLines = (
       .filter((url) => !announced.has(announcedKey(batch.id, url)))
       .map((url) => {
         announced.add(announcedKey(batch.id, url));
-        return `${lead}opened pull request ${url}`;
+        return `opened pull request ${url}`;
       });
     const ended = Object.entries(batch.pullRequestEnds ?? {})
       .filter(([url]) => earlier?.pullRequestEnds?.[url] === undefined)
       .map(
         ([url, end]) =>
-          `${lead}pull request ${url} was ${end === 'merged' ? 'merged' : 'closed without merging'}`,
+          `pull request ${url} was ${end === 'merged' ? 'merged' : 'closed without merging'}`,
       );
-    return [...endedLines(lead, batch, earlier), ...stuck, ...opened, ...ended];
+    return [...endedTexts(batch, earlier), ...stuck, ...opened, ...ended].map((text) =>
+      batchLine(after, batch, text),
+    );
   });
-};
+
+/** `lastingBatchLines`, each line whole. */
+export const lastingLines = (...ticks: Parameters<typeof lastingBatchLines>): string[] =>
+  lastingBatchLines(...ticks).map(lineText);
 
 /**
  * The lines for the commands a person typed, from the `events` they wrote, in the order they were
  * written: one line for each command, naming its batch from `state`, what was done and by whom and
- * from where. Nothing for an event that no person caused, such as one serve wrote.
+ * from where. A line about one batch leads as its step lines do. Nothing for an event that no person
+ * caused, such as one serve wrote.
  */
-export const commandLines = (state: State, events: readonly Event[]): string[] =>
+export const commandServeLines = (state: State, events: readonly Event[]): ServeLine[] =>
   events.flatMap((event, i) => commandLine(state, event, events[i - 1]) ?? []);
+
+/** `commandServeLines`, each line whole. */
+export const commandLines = (state: State, events: readonly Event[]): string[] =>
+  commandServeLines(state, events).map(lineText);
 
 /** A person's text on a line: on one line and cut, in quotes or as it is. */
 const quoted = (text: string | undefined): string | undefined =>
@@ -202,18 +232,17 @@ const numbered = (what: string, list: readonly number[]): string | undefined =>
 const who = ({ by }: { by: string }): string => byName(by);
 
 /** An answer to a Stuck batch says what it answered by the event of its command before it. */
-const resumedLine = (
-  name: string,
+const resumedText = (
   event: Extract<Event, { type: 'batch.resumed' }>,
   lead: Event | undefined,
 ): string | undefined => {
   switch (event.action) {
     case 'retry':
-      return `${name} retried${who(event)}`;
+      return `retried${who(event)}`;
     case 'skip':
-      return `${name} skipped${who(event)}`;
+      return `skipped${who(event)}`;
     case 'lauter':
-      return `${name} lauter's correction of the plan applied${who(event)}`;
+      return `lauter's correction of the plan applied${who(event)}`;
     case 'recipe':
       return undefined;
     case 'answer': {
@@ -221,17 +250,17 @@ const resumedLine = (
       if (findings !== undefined) {
         const { fix, ignore } = findings;
         const told = after(numbered('fix', fix), numbered('ignore', ignore), quoted(note));
-        return `${name} findings answered${who(event)}${told}`;
+        return `findings answered${who(event)}${told}`;
       }
       if (lead?.type === 'input.received') {
         const count = lead.answers.length;
         const answers = `(${count} answer${count === 1 ? '' : 's'})`;
-        return `${name} answered${who(event)} ${answers}${after(numbered('accepted', accepted ?? []))}`;
+        return `answered${who(event)} ${answers}${after(numbered('accepted', accepted ?? []))}`;
       }
       const resumes = ['order.approved', 'order.kept', 'push.allowed', 'batch.recipe_chosen'];
       return lead !== undefined && resumes.includes(lead.type)
         ? undefined
-        : `${name} answered${who(event)}`;
+        : `answered${who(event)}`;
     }
     default: {
       const unhandled: never = event.action;
@@ -246,50 +275,75 @@ const resumedLine = (
  * before this one, tells which of them speaks. The questions' answer and a recipe's choice are
  * said once, by the last event that tells what they did.
  */
-const commandLine = (state: State, event: Event, lead: Event | undefined): string | undefined => {
-  const named = (batchId: string): string => orderName(state, foldedBatch(state, batchId));
-  const ofOrder = (verb: string, order: OrderRef | undefined): string =>
-    order === undefined ? `${verb} all` : `${orderSaid(state, order)} ${verb}`;
+const commandLine = (
+  state: State,
+  event: Event,
+  lead: Event | undefined,
+): ServeLine | undefined => {
+  const ofBatch = (batchId: string, text: string): BatchLine =>
+    batchLine(state, foldedBatch(state, batchId), text);
+  // A number means its issue's latest batch; an order with none, or all of them, is about no batch.
+  const ofOrder = (verb: string, order: OrderRef | undefined, rest: string): ServeLine => {
+    if (order === undefined) return `${verb} all${rest}`;
+    const batch = latestBatch(state.batches.values(), order.issue, order.repo);
+    return batch === undefined
+      ? `${orderSaid(state, order)} ${verb}${rest}`
+      : batchLine(state, batch, `${verb}${rest}`);
+  };
   switch (event.type) {
     case 'batch.ordered':
       return event.by === undefined || event.via === undefined
         ? undefined
-        : `${named(event.batchId)} ordered${who({ by: event.by })}`;
+        : ofBatch(event.batchId, `ordered${who({ by: event.by })}`);
     case 'batch.recipe_chosen':
       return event.source === 'human'
-        ? `${named(event.batchId)} recipe set to ${event.recipe}${who(event)}`
+        ? ofBatch(event.batchId, `recipe set to ${event.recipe}${who(event)}`)
         : undefined;
-    case 'batch.resumed':
-      return resumedLine(named(event.batchId), event, lead);
+    case 'batch.resumed': {
+      const text = resumedText(event, lead);
+      return text === undefined ? undefined : ofBatch(event.batchId, text);
+    }
     case 'batch.approved':
-      return `${named(event.batchId)} plan approved${who(event)}`;
+      return ofBatch(event.batchId, `plan approved${who(event)}`);
     case 'order.ranked': {
       const { place } = event;
       const where = place.kind === 'first' ? 'first' : `to position ${place.position}`;
-      return `${ofOrder('ranked', event.order)} ${where}${who(event)}${after(plain(event.why))}`;
+      return ofOrder('ranked', event.order, ` ${where}${who(event)}${after(plain(event.why))}`);
     }
     case 'batch.rewound':
-      return `${named(event.batchId)} rewound to ${event.toStepId}${who(event)}${after(quoted(event.note))}`;
+      return ofBatch(
+        event.batchId,
+        `rewound to ${event.toStepId}${who(event)}${after(quoted(event.note))}`,
+      );
     case 'batch.cancelled':
-      return `${named(event.batchId)} cancelled${who(event)}`;
+      return ofBatch(event.batchId, `cancelled${who(event)}`);
     case 'order.approved':
-      return `${named(event.batchId)} changes to its issue approved${who(event)}`;
+      return ofBatch(event.batchId, `changes to its issue approved${who(event)}`);
     case 'order.kept':
-      return `${named(event.batchId)} what the scan found in its issue kept as no secret${who(event)}`;
+      return ofBatch(
+        event.batchId,
+        `what the scan found in its issue kept as no secret${who(event)}`,
+      );
     case 'proof.approved':
-      return `${named(event.batchId)} changes to the source issue of proof ${event.stepId} #${event.attempt} approved${who(event)}`;
+      return ofBatch(
+        event.batchId,
+        `changes to the source issue of proof ${event.stepId} #${event.attempt} approved${who(event)}`,
+      );
     case 'push.allowed':
-      return `${named(event.batchId)} refused push allowed${who(event)}${after(plain(event.why))}`;
+      return ofBatch(event.batchId, `refused push allowed${who(event)}${after(plain(event.why))}`);
     case 'batch.taken_over':
-      return `${named(event.batchId)} taken over from ${event.from} to ${event.to}${who(event)}`;
+      return ofBatch(event.batchId, `taken over from ${event.from} to ${event.to}${who(event)}`);
     case 'sub_order.merged':
-      return `${named(event.batchId)} sub-order #${event.issue} recorded as merged${who(event)}`;
+      return ofBatch(event.batchId, `sub-order #${event.issue} recorded as merged${who(event)}`);
     case 'sub_order.dropped':
-      return `${named(event.batchId)} sub-order #${event.issue} dropped${who(event)}${after(plain(event.reason))}`;
+      return ofBatch(
+        event.batchId,
+        `sub-order #${event.issue} dropped${who(event)}${after(plain(event.reason))}`,
+      );
     case 'order.paused':
-      return `${ofOrder('paused', event.order)}${who(event)}${after(plain(event.why))}`;
+      return ofOrder('paused', event.order, `${who(event)}${after(plain(event.why))}`);
     case 'order.continued':
-      return `${ofOrder('continued', event.order)}${who(event)}`;
+      return ofOrder('continued', event.order, who(event));
     case 'wind_down.started':
       return `wind-down started${who(event)}`;
     // What the engine, serve or a brewer wrote, or what a command's other event already said.
@@ -422,7 +476,7 @@ export const cleanedLine = (
       ? ''
       : ', keeping its last branch in case a check on the pull request fails';
   const more = rest.length === 0 ? '' : `; ${rest.join('; ')}`;
-  return `${leadingCells(state)(batch)}${opened}${cleaned}${keeping}${more}`;
+  return `${leadingCells(state, batch)}${opened}${cleaned}${keeping}${more}`;
 };
 
 /** What a line says after the batch of its wait for the evaluation issue `issue`. */
@@ -432,7 +486,7 @@ export const waitWords = (issue: number): string => `waits for its evaluation is
 export const waitingLine = (
   notice: Extract<DriverNotice, { kind: 'waiting_for_evaluation' }>,
   state: State,
-): string => `${leadingCells(state)(foldedBatch(state, notice.batchId))}${waitWords(notice.issue)}`;
+): string => `${leadingCells(state, foldedBatch(state, notice.batchId))}${waitWords(notice.issue)}`;
 
 /**
  * An intake read that failed, in one line that says what failed and that the next pass tries
