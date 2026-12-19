@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { declarations, declares } from '../../src/checks/red-proof.ts';
+import {
+  declarations,
+  declares,
+  type MappedReport,
+  testsAddedBy,
+} from '../../src/checks/red-proof.ts';
+import type { DiffFile } from '../../src/formats/unified-diff.ts';
 
 describe('declares: a test file declares a test name by a quote or a template literal (ADR 1702)', () => {
   const hole = `\${x}`;
@@ -88,5 +94,107 @@ describe('declarations: how many times a test file declares a test name (ADR 170
   it('counts no template literal a test call does not open', () => {
     const text = `assert.equal(a, b, \`adds ${hole} numbers\`);\ntest('adds two numbers', f);`;
     assert.equal(declarations(text, 'adds two numbers'), 1);
+  });
+});
+
+describe('testsAddedBy: a test is added only by a net new line that opens a test call', () => {
+  const root = '/work/tree';
+  /** A run that places none of its passing tests, as node's TAP does. */
+  const unplaced = (...names: string[]): MappedReport[] => [
+    {
+      tests: names.map((name) => ({ name, result: 'passed' as const, leaf: true, detail: '' })),
+      other: '',
+    },
+  ];
+  const edit = (path: string, added: string[], removed: string[]): DiffFile => ({
+    oldPath: path,
+    newPath: path,
+    added,
+    removed,
+    addedAt: added.map((_, index) => index + 3),
+  });
+  const atStart = ["it('adds two numbers', () => {});"];
+
+  it('reads a renamed test, whose old opening line goes and new one comes, as no added test', () => {
+    const diff = [
+      edit(
+        'test/a.test.ts',
+        ["it('sums two numbers', () => {"],
+        ["it('adds two numbers', () => {"],
+      ),
+    ];
+    assert.deepEqual(testsAddedBy(unplaced('sums two numbers'), diff, root, false, atStart), []);
+  });
+
+  it('reads a placed test whose declaration the round renamed as no added test', () => {
+    const diff = [
+      edit(
+        'test/a.test.ts',
+        ["it('sums two numbers', () => {"],
+        ["it('adds two numbers', () => {"],
+      ),
+    ];
+    const reports: MappedReport[] = [
+      {
+        tests: [
+          {
+            name: 'sums two numbers',
+            result: 'failed',
+            leaf: true,
+            detail: '',
+            location: { file: `${root}/test/a.test.ts`, line: 3 },
+          },
+        ],
+        other: '',
+      },
+    ];
+    assert.deepEqual(testsAddedBy(reports, diff, root, false, atStart), []);
+  });
+
+  it('reads a renamed test in one file as no added test beside a net new one in another', () => {
+    const diff = [
+      edit(
+        'test/a.test.ts',
+        ["it('sums two numbers', () => {"],
+        ["it('adds two numbers', () => {"],
+      ),
+      edit('test/b.test.ts', ["it('subtracts two numbers', () => {"], []),
+    ];
+    const reports = unplaced('sums two numbers', 'subtracts two numbers');
+    assert.deepEqual(testsAddedBy(reports, diff, root, false, atStart), ['subtracts two numbers']);
+  });
+
+  it('reads a test whose body the round rewrote, its opening line kept, as no added test: regression test', () => {
+    const diff = [
+      edit(
+        'test/a.test.ts',
+        ["it('adds two numbers', () => {", '  assert.equal(add(1, 2), 3);'],
+        ["it('adds two numbers', () => {", '  assert.equal(add(1, 2), 4);'],
+      ),
+    ];
+    assert.deepEqual(testsAddedBy(unplaced('adds two numbers'), diff, root, false, atStart), []);
+  });
+
+  it('still reads a net new opening line as an added test: regression test', () => {
+    const diff = [edit('test/a.test.ts', ["it('subtracts two numbers', () => {"], [])];
+    assert.deepEqual(testsAddedBy(unplaced('subtracts two numbers'), diff, root, false, atStart), [
+      'subtracts two numbers',
+    ]);
+  });
+
+  it('reads an unplaced test as older when a file at the start declared its name as often as the run reports it, beside a net new test: regression test', () => {
+    // The older test sits in a file the round did not change, so no added line declares it.
+    const diff = [edit('test/b.test.ts', ["it('subtracts two numbers', () => {"], [])];
+    const reports = unplaced('adds two numbers', 'subtracts two numbers');
+    assert.deepEqual(testsAddedBy(reports, diff, root, false, atStart), ['subtracts two numbers']);
+  });
+
+  it('reads an unplaced test as added when the run reports its name more often than a file at the start declared it: regression test', () => {
+    const diff = [edit('test/b.test.ts', ["it('subtracts two numbers', () => {"], [])];
+    const reports = unplaced('adds two numbers', 'adds two numbers', 'subtracts two numbers');
+    assert.deepEqual(testsAddedBy(reports, diff, root, false, atStart), [
+      'adds two numbers',
+      'subtracts two numbers',
+    ]);
   });
 });

@@ -2200,6 +2200,34 @@ describe('createMappedProof: a sent-back Gauger round on a test file a step of t
     '+  assert.equal(add(1, 2), 3);',
     '+});',
   );
+  /**
+   * `removal`'s change and two added tests in one change of the file, as git writes it: the file's
+   * change drops one line that opens a test call and opens two, so it adds a test.
+   */
+  const removalAndTwoAdded = patch(
+    file,
+    '@@ -3 +3 @@',
+    '-const open = (url, late) => actions(url, { late });',
+    '+const open = (url) => actions(url);',
+    '@@ -8,3 +7,0 @@',
+    "-test('opens late', async () => {",
+    '-  await open(url, true);',
+    '-});',
+    '@@ -12,0 +10,6 @@',
+    "+test('kills the mutant', () => {",
+    '+  assert.equal(add(1, 2), 3);',
+    '+});',
+    "+test('kills it again', () => {",
+    '+  assert.equal(add(2, 2), 4);',
+    '+});',
+  );
+  /** A test of the file renamed: the line that opens it goes and one that opens it under a new name comes. */
+  const renamed = patch(
+    file,
+    '@@ -8 +8 @@',
+    "-test('opens late', async () => {",
+    "+test('opens at night', async () => {",
+  );
   const passingAt = (...places: [name: string, path: string, line: number][]): string =>
     [
       'TAP version 13',
@@ -2352,9 +2380,9 @@ describe('createMappedProof: a sent-back Gauger round on a test file a step of t
     assert.deepEqual(end.ending, shownBy);
   });
 
-  it("keeps a mutants findings round that removed a test from the Cellarman's file and added one on the proof by kills: regression test", async () => {
+  it("keeps a mutants findings round that removed a test from the Cellarman's file and added two on the proof by kills: regression test", async () => {
     const { end } = await prove({
-      ...sentToCode(removal + added),
+      ...sentToCode(removalAndTwoAdded),
       ...wrote({
         'web.tap': passingAt(
           ['adds two numbers', 'test/add.test.mjs', 1],
@@ -2368,9 +2396,9 @@ describe('createMappedProof: a sent-back Gauger round on a test file a step of t
     );
   });
 
-  it("refuses a hand-over round that removed a test from the Cellarman's file and added one, with no code between: regression test", async () => {
+  it("refuses a hand-over round that removed a test from the Cellarman's file and added two, with no code between: regression test", async () => {
     const { end } = await prove({
-      ...handedOver(removal + added),
+      ...handedOver(removalAndTwoAdded),
       ...wrote({
         'web.tap': passingAt(
           ['adds two numbers', 'test/add.test.mjs', 1],
@@ -2379,6 +2407,19 @@ describe('createMappedProof: a sent-back Gauger round on a test file a step of t
       }),
     });
     assert.deepEqual(end.ending, green);
+  });
+
+  it("proves a mutants findings round that renamed a test of the Cellarman's file by passing, as it owes no kill for a rename", async () => {
+    const { end } = await prove({
+      ...sentToCode(renamed),
+      ...wrote({
+        'web.tap': passingAt(
+          ['adds two numbers', 'test/add.test.mjs', 1],
+          ['opens at night', file, 8],
+        ),
+      }),
+    });
+    assert.deepEqual(end.ending, shownBy);
   });
 
   it('refuses such a round that also wrote a file in a test area that the batch never held: regression test', async () => {
