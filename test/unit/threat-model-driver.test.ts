@@ -20,6 +20,7 @@ import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import {
   atStartOf,
   BATCH,
@@ -250,6 +251,25 @@ describe('a hunter is skipped when its threat-model field is no (#1986)', () => 
     assert.match(summaryOf(taken, 'security'), /order leaves this lens out/);
   });
 
+  it("runs a child of another parallel group in a stocktake recipe that the order's lenses do not name", async () => {
+    // The loader takes only Tasters and Stocktakers in a group, and Stocktakers need no route.
+    const other = {
+      id: 'other',
+      parallel: ['note', 'count'].map((id) =>
+        brewerStep(id, 'stocktaker', { lens: 'diff/correctness' }),
+      ),
+    };
+    const [first, hunters, ...rest] = GATED;
+    const taken = await takeStock(f, {
+      recipe: SECURITY,
+      loaded: loadedWith([first, hunters, other, ...rest]),
+      body: 'acme/web\nlenses: necessity\n',
+    });
+    assert.deepEqual(skips(taken), [['security', 'lenses']]);
+    assert.deepEqual(taken.started, ['watch', 'necessity', 'note', 'count', 'refute']);
+    assertReported(taken);
+  });
+
   it("gives the Watchman each hunter step's field and the lens it hunts through, as data", async () => {
     const loaded = loadedWith(GATED);
     const taken = await takeStock(f, { recipe: SECURITY, loaded });
@@ -262,6 +282,13 @@ describe('a hunter is skipped when its threat-model field is no (#1986)', () => 
     );
     const blocks = (prompt.match(tagged) ?? []).filter((block) => block.includes('diff/security'));
     assert.equal(blocks.length, 1, prompt);
+    const source =
+      "the recipe's hunters, each with the field that gates it and the lens it hunts through";
+    assert.ok(
+      blocks[0]?.startsWith(`<untrusted-input-${nonce} source="${source}"`),
+      `the block is not described as the hunters: ${blocks[0]}`,
+    );
+    assert.doesNotMatch(prompt, /findings of step undefined/);
     const lines = (blocks[0] ?? '').split('\n');
     for (const [field, lens] of [
       ['web', 'diff/security'],
