@@ -11,6 +11,8 @@ import type { Ending } from '../../src/engine/decide.ts';
 import { fold, latestAttempt } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { sharedFindingsText } from '../../src/engine/stocktake.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { finishedAttempt } from '../helpers/finished-attempt.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import {
   BATCH,
@@ -134,6 +136,33 @@ describe('which recipe is a stocktake, and which hunters are whose', () => {
     assert.deepEqual(brewers.find(SECURITY, 'second')?.hunters, [
       { field: 'paths', lens: 'diff/necessity' },
     ]);
+  });
+});
+
+describe('a gated hunter of a batch whose Watchman ran twice', () => {
+  /** Attempt `attempt` of the Watchman, succeeded with `fields`. */
+  const drafted = (attempt: number, fields: Record<string, boolean>) =>
+    finishedAttempt(BATCH, 'watch', attempt, {
+      outcome: {
+        kind: 'succeeded',
+        output: { status: 'done', summary: 'Drafted', assumptions: [], fields },
+      },
+    });
+
+  it('is skipped or run by the fields of the latest out doc, not of an earlier one', () => {
+    const recipe = loadedWith(GATED).recipes.find(SECURITY);
+    assert.ok(recipe, `the recipe ${SECURITY} did not load`);
+    const batch = fold([
+      eventBuilders['batch.ordered']({ batchId: BATCH, order: { issue: 12 } }),
+      recipeChosenBy.label({ batchId: BATCH, recipe: SECURITY, reason: 'label' }),
+      ...drafted(1, { web: true, paths: false }),
+      ...drafted(2, { web: false, paths: true }),
+    ]).batches.get(BATCH);
+    assert.ok(batch !== undefined);
+    assert.deepEqual(
+      [recipe.skip(batch, 'security'), recipe.skip(batch, 'necessity')],
+      ['watch.web', undefined],
+    );
   });
 });
 
