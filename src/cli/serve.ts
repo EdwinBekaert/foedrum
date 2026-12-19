@@ -57,12 +57,12 @@ import { printable } from './printable.ts';
 import { defaultRefusal, type ServeRepository, type ServeSetup } from './serve-config.ts';
 import {
   announcedIn,
+  batchLine,
   cleanedLine,
   commandServeLines,
   cutOffLine,
   heldIssues,
   lastingBatchLines,
-  leadingCells,
   lineText,
   readFailureLine,
   type ServeLine,
@@ -668,8 +668,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         if (notice.kind === 'ordered') holding.release(notice);
         if (notice.kind === 'routed') {
           const state = log.state();
-          const batch = foldedBatch(state, notice.batchId);
-          return say({ batch, lead: leadingCells(state)(batch), text: 'routed' });
+          return say(batchLine(state, foldedBatch(state, notice.batchId), 'routed'));
         }
         if (notice.kind === 'failed') {
           say(readFailureLine(notice, liveLines !== undefined), readFailureLine(notice, false));

@@ -38,7 +38,7 @@ export const lineText = (line: ServeLine): string =>
  * padded to the widest of `state`'s batches and followed by two spaces, so the text after them
  * starts in one place on the lines of one tick.
  */
-export const leadingCells = (state: State): ((batch: Batch) => string) => {
+const leadingCells = (state: State): ((batch: Batch) => string) => {
   const batches = [...state.batches.values()];
   const named = (batch: Batch): string => orderName(state, batch);
   const recipeOf = (batch: Batch): string => batch.recipe?.name ?? '-';
@@ -48,6 +48,13 @@ export const leadingCells = (state: State): ((batch: Batch) => string) => {
   const recipeWidth = wide(recipeOf);
   return (batch) => `${named(batch).padEnd(nameWidth)}  ${recipeOf(batch).padEnd(recipeWidth)}  `;
 };
+
+/** The line that says `text` of `batch`, led as the batches of `state` are. */
+export const batchLine = (state: State, batch: Batch, text: string): BatchLine => ({
+  batch,
+  lead: leadingCells(state)(batch),
+  text,
+});
 
 /** The attempts of `batch`, each named `<step> #<n>`; none for a batch the other tick did not know. */
 const attemptNames = (batch: Batch | undefined): Set<string> =>
@@ -280,20 +287,15 @@ const commandLine = (
   event: Event,
   lead: Event | undefined,
 ): ServeLine | undefined => {
-  const of = (batch: Batch, text: string): BatchLine => ({
-    batch,
-    lead: leadingCells(state)(batch),
-    text,
-  });
   const ofBatch = (batchId: string, text: string): BatchLine =>
-    of(foldedBatch(state, batchId), text);
+    batchLine(state, foldedBatch(state, batchId), text);
   // A number means its issue's latest batch; an order with none, or all of them, is about no batch.
   const ofOrder = (verb: string, order: OrderRef | undefined, rest: string): ServeLine => {
     if (order === undefined) return `${verb} all${rest}`;
     const batch = latestBatch(state.batches.values(), order.issue, order.repo);
     return batch === undefined
       ? `${orderSaid(state, order)} ${verb}${rest}`
-      : of(batch, `${verb}${rest}`);
+      : batchLine(state, batch, `${verb}${rest}`);
   };
   switch (event.type) {
     case 'batch.ordered':
