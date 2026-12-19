@@ -206,12 +206,18 @@ const prove = async ({
   cellarman = undefined as MappedProofOptions['cellarman'],
   /** The history git answers `merge-base --is-ancestor` from: a commit it lacks fails git. */
   history = {} as Parents,
+  /** The attempt's abort signal. */
+  signal = new AbortController().signal,
 } = {}) => {
   const order: string[] = [];
   let over = false;
   const listing = (answer: string | GitResult): GitResult =>
     typeof answer === 'string' ? ok(answer) : answer;
-  const { git: reading, calls } = fakeGit((_cwd, args) => {
+  const {
+    git: reading,
+    calls,
+    options,
+  } = fakeGit((_cwd, args) => {
     order.push(`git ${args.join(' ')}`);
     if (args.includes('--diff-filter=D')) return listing(deleted);
     if (args[0] === 'ls-tree') {
@@ -306,10 +312,10 @@ const prove = async ({
     worktree,
     deadlineAt,
     'gauge',
-    new AbortController().signal,
+    signal,
     async () => base,
   );
-  return { end, order, calls };
+  return { end, order, calls, options };
 };
 
 /** The lines of the log that are no git call. */
@@ -2403,6 +2409,32 @@ describe('createMappedProof: a sent-back Gauger round on a test file a step of t
       },
     });
     assert.deepEqual(end.ending, green);
+  });
+
+  it('proves a round that wrote again a test file the base holds, removed before it started, by passing', async () => {
+    const rewritten = sentToCode(changing(file));
+    const { end } = await prove({
+      ...rewritten,
+      ...wrote({ 'web.tap': passingAt(['adds two numbers', 'test/add.test.mjs', 1]) }),
+      trees: {
+        [start]: [...atStartOfBatch, file],
+        [tipOf(1)]: codedPaths,
+        [coded]: gaugedPaths,
+        [tipOf(2)]: codedPaths,
+      },
+    });
+    assert.deepEqual(end.ending, shownBy);
+  });
+
+  it("reads what the round started with under the attempt's abort signal", async () => {
+    const { signal } = new AbortController();
+    const { end, calls, options } = await prove({ ...handedOver(), signal });
+    assert.deepEqual(end.ending, shownBy);
+    const reads = options.filter(
+      (_given, index) => calls[index]?.includes('ls-tree') && calls[index]?.includes(tipOf(2)),
+    );
+    assert.ok(reads.length > 0);
+    assert.ok(reads.every((given) => given?.signal === signal));
   });
 
   it('is blocked on the environment, running nothing, when git cannot read what the round started with', async () => {
