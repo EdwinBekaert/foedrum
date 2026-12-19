@@ -24,7 +24,7 @@ import type { SubIssues } from './sub-issues.ts';
 export const PRE_EXISTING = 'foedrum:pre-existing';
 
 /** The longest a Taster's or a brewer's words are in an issue's body. */
-const longestWhy = 2_000;
+export const longestWhy = 2_000;
 
 /** Where the issues open: the Brewery's issues, and its labels. */
 export interface PreExistingHost extends Pick<SubIssues, 'findIssue' | 'openIssue'> {
@@ -115,20 +115,29 @@ export const filedIssues = (state: State, batchId: string): FiledIssue[] => {
 };
 
 /**
- * The issue of `found`: its title, plain text as GitHub shows a title, and its body, every model
- * text in both with what looks like a secret left out, and in the body escaped as the status
- * comment's.
+ * How an issue of `batchId` writes a model's text, with what looks like a secret left out:
+ * `oneLine` for its title, plain text as GitHub shows a title, and `told` for its body, escaped as
+ * the status comment's.
  */
+export const issueWriter = (state: State, batchId: string) => {
+  const isCommit = knownCommits(state, batchId);
+  const shown = (text: string, stepId: string): string => withoutSecrets(text, stepId, isCommit);
+  return {
+    oneLine: (text: string, stepId: string): string => shown(text, stepId).replace(/\s+/g, ' '),
+    told: (text: string, stepId: string, most: number): string =>
+      plainWithin(shown(text, stepId), most),
+  };
+};
+
+/** `title` cut to what an issue's title holds: between characters, never inside one. */
+export const cutTitle = (title: string): string => [...title].slice(0, longest).join('');
+
+/** The issue of `found`: its title and its body. */
 const issueOf = (state: State, batch: Batch, found: PreExisting) => {
-  const isCommit = knownCommits(state, batch.id);
-  const told = (text: string, stepId: string, most: number): string =>
-    plainWithin(withoutSecrets(text, stepId, isCommit), most);
+  const { oneLine, told } = issueWriter(state, batch.id);
   const { stepId, attempt, finding, left, by } = found;
-  const place = withoutSecrets(placeOf(finding), stepId, isCommit).replace(/\s+/g, ' ');
-  // Cut between characters, never inside one.
-  const title = [...`Pre-existing: ${lensFirst(finding)}${finding.severity} in ${place}`]
-    .slice(0, longest)
-    .join('');
+  const place = oneLine(placeOf(finding), stepId);
+  const title = cutTitle(`Pre-existing: ${lensFirst(finding)}${finding.severity} in ${place}`);
   const where = told(placeOf(finding), stepId, longest);
   const order = breweryIssueOf(state, batch);
   const names = batch.lane.kind === 'on_tap' ? batch.lane.pullRequests : [];

@@ -31,28 +31,6 @@ const place = {
 };
 const said = NonEmpty.max(MAX_DISPOSITION_WHY);
 
-/** The most capabilities an out doc reports missing, and the longest one. */
-export const MOST_MISSING = 3;
-export const MAX_CAPABILITY = 300;
-
-/** A capability a brewer found missing, and the file and line that show it is absent. */
-export const MissingCapability = z.strictObject({
-  capability: NonEmpty.max(MAX_CAPABILITY).regex(/^[^\r\n]*$/, 'Must be one line'),
-  file: onePath,
-  line: z.int().positive(),
-});
-export type MissingCapability = z.infer<typeof MissingCapability>;
-
-/** An entry of a `missing` list as written: made one line, its other keys dropped, cut later. */
-export const ReportedCapability = z.object({
-  capability: z
-    .string()
-    .transform((text) => text.replace(/\s+/g, ' ').trim())
-    .pipe(NonEmpty),
-  file: onePath,
-  line: z.int().positive(),
-});
-
 /**
  * What the brewer a findings route brought back did with one finding of its route input,
  * at the finding's place as the Taster wrote it, or the change as a whole without a file: fixed, or
@@ -78,6 +56,28 @@ const OneLine = NonEmpty.regex(/^[^\r\n]*$/, 'Must be one line');
 
 /** One line of at most `max` characters. */
 export const lineOf = (max: number) => NonEmpty.max(max).regex(/^[^\r\n]*$/, 'Must be one line');
+
+/** The most capabilities an out doc reports missing, and the longest one. */
+export const MOST_MISSING = 3;
+export const MAX_CAPABILITY = 300;
+
+/** A capability a brewer found missing, and the file and line that show it is absent. */
+export const MissingCapability = z.strictObject({
+  capability: lineOf(MAX_CAPABILITY),
+  file: onePath,
+  line: z.int().positive(),
+});
+export type MissingCapability = z.infer<typeof MissingCapability>;
+
+/** An entry of a `missing` list as written: made one line, its other keys dropped, cut later. */
+export const ReportedCapability = z.object({
+  capability: z
+    .string()
+    .transform((text) => text.replace(/\s+/g, ' ').trim())
+    .pipe(NonEmpty),
+  file: onePath,
+  line: z.int().positive(),
+});
 
 /** What a declared field holds: text, a number or yes/no, never free-form data. */
 const FieldValue = z.union([z.string(), z.number(), z.boolean()]);
@@ -242,7 +242,7 @@ export const KeptFinding = TastingFinding.omit({ confidence: true });
 export type KeptFinding = z.infer<typeof KeptFinding>;
 
 /** A finding in an out doc as the engine reads it back: one stored without a confidence has none. */
-export const StoredFinding = TastingFinding.extend({
+const StoredFinding = TastingFinding.extend({
   confidence: TastingFinding.shape.confidence.optional(),
 });
 export type StoredFinding = z.infer<typeof StoredFinding>;

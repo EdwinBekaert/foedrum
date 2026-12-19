@@ -28,7 +28,7 @@ const StepId = PathSafeId;
 const Attempt = z.int().positive();
 const Count = z.int().nonnegative();
 const Timestamp = z.iso.datetime();
-const IssueNumber = z.int().positive();
+export const IssueNumber = z.int().positive();
 
 export { Repo };
 

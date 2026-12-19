@@ -3,7 +3,7 @@
 // missing. Each opens through the ledger and is found by its key before it is applied, with no brew
 // label (docs/design/recipes/follow-on-issues.md).
 
-import { pullRequestOf } from '../schemas/events.ts';
+import { IssueNumber, pullRequestOf } from '../schemas/events.ts';
 import { type KeptFinding, lensFirst, placeOf } from '../schemas/out-doc.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
@@ -15,20 +15,16 @@ import { effectKey } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
 import type { LaneLabelHost } from './lane-labels.ts';
 import { lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
-import { withoutSecrets } from './out-doc-text.ts';
-import { plainWithin } from './plain-within.ts';
-import { endShownIn, merged } from './pre-existing-issues.ts';
-import { knownCommits } from './pull-request.ts';
+import { cutTitle, endShownIn, issueWriter, longestWhy, merged } from './pre-existing-issues.ts';
 
 /** The label of every follow-on issue: it names no recipe, so the intake does not order it. */
-export const FOLLOW_ON = 'foedrum:follow-on';
+const FOLLOW_ON = 'foedrum:follow-on';
 
 /** The most follow-ons for the unmet items of one step, and for the capabilities of one batch. */
 const MOST_ITEMS_PER_STEP = 10;
 const MOST_CAPABILITIES = 10;
 
-/** The longest the quoted text, and a step's summary, are in an issue's body. */
-const longestAsked = 2_000;
+/** The longest a step's summary is in an issue's body. */
 const longestBuilt = 500;
 
 /** Where the issues open: the issues and labels of a repository. */
@@ -36,14 +32,14 @@ export interface FollowOnHost
   extends Pick<IssueMarks, 'findIssue' | 'openIssue'>,
     Pick<LaneLabelHost, 'createLabel'> {}
 
-export interface FollowOnIssueEffectsOptions {
+interface FollowOnIssueEffectsOptions {
   host: FollowOnHost;
   /** The Brewery repository, `owner/name`. */
   brewery: string;
 }
 
 /** What a batch left to do, and the attempt that said so. */
-export interface FollowOn {
+interface FollowOn {
   key: BatchEffectKey;
   /** The repository the attempt worked in, where the issue opens. */
   repo: string;
@@ -70,8 +66,8 @@ export const followOnText = (found: FollowOn): string =>
   `${kindOf(found)} (${placeOf(found)}): ${found.asked}`;
 
 /**
- * What makes two rounds' findings one item: its place, or with none its words, cut as a blocked
- * round records them.
+ * What makes two rounds' findings one item: its place, or with none its words, on one line and cut
+ * shorter than a blocked round records them, so both kinds of round read the same.
  */
 const itemOf = (finding: KeptFinding): string =>
   JSON.stringify([
@@ -138,8 +134,6 @@ export const followOnsOf = (batch: Batch): FollowOn[] => [
   ...capabilities(batch),
 ];
 
-const IssueNumber = z.int().positive();
-
 /** The follow-on issues the ledger has for `batchId`, in the order they are due. */
 export const filedFollowOns = (state: State, batchId: string): FiledFollowOn[] => {
   const batch = state.batches.get(batchId);
@@ -166,9 +160,8 @@ const builtIn = (batch: Batch, repo: string): { stepId: string; summary: string 
   });
 
 /**
- * The issue of `found`: its title, plain text as GitHub shows a title, and its body, every model
- * text in both with what looks like a secret left out, and in the body escaped as the status
- * comment's. It names pull requests and work of its own repository only, which its readers can see.
+ * The issue of `found`: its title and its body. It names pull requests and work of its own
+ * repository only, which its readers can see.
  */
 const issueOf = (
   state: State,
@@ -177,14 +170,10 @@ const issueOf = (
   found: FollowOn,
   brewery: string,
 ) => {
-  const isCommit = knownCommits(state, batch.id);
-  const told = (text: string, stepId: string, most: number): string =>
-    plainWithin(withoutSecrets(text, stepId, isCommit), most);
+  const { oneLine, told } = issueWriter(state, batch.id);
   const { repo, stepId, attempt, asked, unmet } = found;
   const subject = unmet === undefined ? `missing ${asked}` : asked;
-  const oneLine = withoutSecrets(subject, stepId, isCommit).replace(/\s+/g, ' ');
-  // Cut between characters, never inside one.
-  const title = [...`Follow-on: ${oneLine}`].slice(0, longest).join('');
+  const title = cutTitle(`Follow-on: ${oneLine(subject, stepId)}`);
   const order = breweryIssueOf(state, batch);
   const of = order === undefined ? '' : ` of ${brewery}#${order}`;
   const here = urls
@@ -210,7 +199,7 @@ const issueOf = (
     '',
     '## What to build',
     '',
-    `- [ ] ${told(asked, stepId, longestAsked)}`,
+    `- [ ] ${told(asked, stepId, longestWhy)}`,
     '',
     'It has no recipe label, so the intake does not order it.',
   ].join('\n');
