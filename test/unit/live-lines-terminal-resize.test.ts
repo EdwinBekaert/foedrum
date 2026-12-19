@@ -227,8 +227,6 @@ describe('liveLinesTerminal: the scrollback is cleared only for rows of the line
   });
 });
 
-describe('liveLinesTerminal: the resize handlers on the stream (#1993)', () => {});
-
 describe('liveLinesTerminal: the resize handlers on the stream (#1993)', () => {
   it('counts a resize between the last handler stopping and the lines being cleared', () => {
     const { screen, terminal } = started();
