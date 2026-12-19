@@ -1075,7 +1075,7 @@ describe('foedrum: commands that change state', () => {
       const recipes = () => {
         throw new Error('the recipes were loaded');
       };
-      const result = await run(['status'], { recipes });
+      const result = await run(['status', '--all'], { recipes });
       assert.equal(result.exitCode, 0);
       assert.match(result.stdout, /^6 batches\n/);
     });

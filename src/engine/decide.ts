@@ -2696,8 +2696,9 @@ function chooseRecipe(
 }
 
 /**
- * Goes back to an earlier step, only from Stuck: the attempts in flight were abandoned
- * there and the batch's deadlines replaced by its reminder.
+ * Goes to a step, back to an earlier one or on to the next the batch never reached once the work
+ * before it is finished, only from Stuck: the attempts in flight were abandoned there and the
+ * batch's deadlines replaced by its reminder.
  */
 function rewind(draft: Draft, command: Extract<Command, { kind: 'rewind' }>): void {
   const { batchId, by, via, toStepId, shas, note } = command;
@@ -2730,6 +2731,21 @@ function rewind(draft: Draft, command: Extract<Command, { kind: 'rewind' }>): vo
       `step ${toStepId} is a check step or an action, which no brewer runs: rewind to it without --note, or to a brewer step with it`,
     );
   }
+  if (!batch.steps.has(toStepId)) {
+    const goal = recipe.group(toStepId) ?? toStepId;
+    const before = pathBefore(recipe, batch, goal);
+    // A step or group the batch skipped, or the recipe passes over for it, never runs: a rewind
+    // schedules without `enter`, so only the recipe can say so for a step the batch never reached.
+    if (before === undefined || [toStepId, goal].some((id) => passedOver(batch, recipe, id))) {
+      throw new Refusal(`step ${toStepId} of batch ${batchId} was never scheduled`);
+    }
+    const unfinished = before.find((stepId) => !finishedWork(batch, recipe, stepId));
+    if (unfinished !== undefined) {
+      throw new Refusal(
+        `step ${toStepId} was never reached and step ${unfinished}, before it, is unfinished: rewind to ${unfinished} or an earlier step`,
+      );
+    }
+  }
   draft.push({
     type: 'batch.rewound',
     batchId,
@@ -2743,6 +2759,55 @@ function rewind(draft: Draft, command: Extract<Command, { kind: 'rewind' }>): vo
   const group = recipe.group(toStepId);
   const children = group === undefined ? undefined : recipe.children(group);
   for (const stepId of children ?? [toStepId]) schedule(draft, batchId, stepId);
+}
+
+/**
+ * The steps the recipe's line runs through before `goal`, a step or a parallel group, in order;
+ * `undefined` when the line never reaches it.
+ */
+function pathBefore(recipe: Recipe, batch: Batch, goal: string): string[] | undefined {
+  const before: string[] = [];
+  let at = recipe.firstStep;
+  while (at !== goal) {
+    before.push(at);
+    const next = recipe.after(batch, at);
+    if (next.kind !== 'step') return undefined;
+    at = next.stepId;
+  }
+  return before;
+}
+
+/** Whether `stepId` never runs for the batch: it skipped it, or its recipe passes over it. */
+const passedOver = (batch: Batch, recipe: Recipe, stepId: string): boolean =>
+  batch.skipped?.has(stepId) === true || recipe.skip(batch, stepId) !== undefined;
+
+/**
+ * Whether the batch holds finished work of `stepId`: it never runs for the batch, or an attempt of
+ * it succeeded, though a later one failed. A step the recipe passes over has run when a route sent
+ * the batch there, so then its attempts decide. A gate's attempt succeeds before a person looks at
+ * the plan, so a gate is finished only once its latest attempt is the one a person approved. A
+ * parallel group is finished once each child is.
+ */
+function finishedWork(batch: Batch, recipe: Recipe, stepId: string): boolean {
+  const done = (id: string) => {
+    const step = batch.steps.get(id);
+    const sent = (step?.attempts.size ?? 0) > 0;
+    if (batch.skipped?.has(id) === true || (!sent && recipe.skip(batch, id) !== undefined)) {
+      return true;
+    }
+    if (recipe.action(id) === 'gate') {
+      const latest = step === undefined ? undefined : latestAttempt(step);
+      return (
+        latest !== undefined &&
+        batch.approval?.stepId === id &&
+        batch.approval.attempt === latest.attempt
+      );
+    }
+    return [...(step?.attempts.values() ?? [])].some(
+      (attempt) => attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded',
+    );
+  };
+  return done(stepId) || (recipe.children(stepId)?.every(done) ?? false);
 }
 
 /**
