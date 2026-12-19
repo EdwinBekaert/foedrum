@@ -776,3 +776,126 @@ describe('skipsInAddedLines (ADR 0274)', () => {
     assert.equal(skipsInAddedLines([outside], added, root, true), undefined);
   });
 });
+
+// node's TAP gives a skipped or a passing test no line, so a sent-back round that switches a test
+// off is proven by passing unless its own change is read: its added lines that skip or narrow a
+// test or a suite, counted against the ones it removes.
+describe('judgeMapped: a sent-back round that switches a test off in the lines it adds', () => {
+  const calc = 'test/calc.test.ts';
+  const redTests = ['multiplies', 'multiplies by zero'];
+  const whole = [changed(calc, [4, 12, 18, 19])];
+  const round = (more: Partial<SentBackRound> = {}): SentBackRound => ({
+    diff: [],
+    held: [calc],
+    addsTest: false,
+    onCode: false,
+    redTests,
+    ...more,
+  });
+  /**
+   * An edit of an older test file: a corrected assertion at line 4 and, at line 12, one line of the
+   * test `clamps` turned into `after`.
+   */
+  const editing = (before: string, after: string): DiffFile => ({
+    oldPath: calc,
+    newPath: calc,
+    added: ['assert.equal(clamp(9), 5);', after],
+    addedAt: [4, 12],
+    removed: ['assert.equal(clamp(9), 6);', before],
+  });
+  const opening = "it('clamps', () => {";
+  /** What node's TAP reports once `clamps` is switched off: no location on it. */
+  const switchedOff = (directive = 'SKIP') =>
+    tap('ok 1 - multiplies', `ok 2 - clamps # ${directive}`, '1..2');
+  const passing = () => tap('ok 1 - multiplies', 'ok 2 - clamps', '1..2');
+  const refusedAtLine12 =
+    /skipped at test\/calc\.test\.ts:12, a line the step added, so it proves nothing$/;
+
+  it('refuses a round that only turns a test of a held file into it.skip, naming the file and the line', () => {
+    const sent = round({ diff: [editing(opening, "it.skip('clamps', () => {")] });
+    assert.match(why([switchedOff()], whole, { round: sent }), refusedAtLine12);
+  });
+
+  it('refuses a round that only turns a test of a held file into it.only', () => {
+    const sent = round({ diff: [editing(opening, "it.only('clamps', () => {")] });
+    assert.match(why([passing()], whole, { round: sent }), refusedAtLine12);
+  });
+
+  it('refuses a round that only turns a test of a held file into it.todo', () => {
+    const sent = round({ diff: [editing(opening, "it.todo('clamps', () => {")] });
+    assert.match(why([switchedOff('TODO')], whole, { round: sent }), refusedAtLine12);
+  });
+
+  it('refuses a round that only gives a test of a held file a skip option', () => {
+    const sent = round({ diff: [editing(opening, "it('clamps', { skip: true }, () => {")] });
+    assert.match(why([switchedOff()], whole, { round: sent }), refusedAtLine12);
+  });
+
+  it('refuses a round that only turns a suite of a held file into describe.skip', () => {
+    const sent = round({
+      diff: [editing("describe('clamps', () => {", "describe.skip('clamps', () => {")],
+    });
+    assert.match(why([switchedOff()], whole, { round: sent }), refusedAtLine12);
+  });
+
+  it('refuses a round that started on code, added a passing test and skipped an older one', () => {
+    const added: DiffFile = {
+      oldPath: calc,
+      newPath: calc,
+      added: ["it.skip('clamps', () => {", "it('clamps above', () => {"],
+      addedAt: [12, 20],
+      removed: [opening],
+    };
+    const sent = round({ diff: [added], onCode: true, addsTest: true });
+    assert.match(why([switchedOff()], whole, { round: sent }), refusedAtLine12);
+  });
+
+  it('names the line of the skip, not the first line the round added', () => {
+    const sent = round({ diff: [editing(opening, "it.skip('clamps', () => {")] });
+    const reason = why([switchedOff()], whole, { round: sent });
+    assert.doesNotMatch(reason, /calc\.test\.ts:4,/);
+    assert.match(reason, refusedAtLine12);
+  });
+
+  it("proves a round that removed a skip and edited nothing else, naming the first round's red tests: regression test", () => {
+    const sent = round({ diff: [editing("it.skip('clamps', () => {", opening)] });
+    assert.deepEqual(run([passing()], whole, { round: sent }), { proven: true, shownBy: redTests });
+  });
+
+  it('proves a round that only moved an option inside a test, adding no line that skips: regression test', () => {
+    const sent = round({
+      diff: [
+        editing(
+          "it('clamps', { skip: true, timeout: 5 }, () => {",
+          "it('clamps', { timeout: 5, skip: true }, () => {",
+        ),
+      ],
+    });
+    assert.deepEqual(run([switchedOff()], whole, { round: sent }), {
+      proven: true,
+      shownBy: redTests,
+    });
+  });
+
+  it('proves a round that started on code and added a passing test with no skip: regression test', () => {
+    const added: DiffFile = {
+      oldPath: calc,
+      newPath: calc,
+      added: ["it('clamps above', () => {", '  assert.equal(clamp(99), 10);', '});'],
+      addedAt: [20, 21, 22],
+      removed: [],
+    };
+    const sent = round({ diff: [added], onCode: true, addsTest: true });
+    assert.deepEqual(run([passing()], whole, { round: sent }), { proven: true, shownBy: redTests });
+  });
+
+  it('leaves a step that is no sent-back round to the failing test it needs: regression test', () => {
+    const report = tap(
+      'ok 1 - clamps',
+      ...fails(2, 'multiplies', 'test\\calc.test.ts:18:1'),
+      '1..2',
+    );
+    const step = [editing(opening, "it.skip('clamps', () => {")];
+    assert.deepEqual(run([report], step), { proven: true });
+  });
+});
