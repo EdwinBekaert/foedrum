@@ -273,6 +273,14 @@ const brewers: Record<string, Expected> = {
       'dispositions.test': testFileCopied,
     },
   },
+  // The docs step's Scrivener writes no pull request sections: the contract's out doc, with no limit
+  // beyond the handover's.
+  'scrivener-docs': {
+    name: 'docs',
+    schema: OutDocFrontmatter,
+    stated: handover,
+    unstated: noDispositions,
+  },
   // Its proposals' sources, text and scope; the engine builds the question, so no `questions` field.
   cropper: {
     name: LEARNING_LIST,

@@ -240,7 +240,7 @@ describe('createAttemptPlans: the checks before the end (ADR 0381)', () => {
       startOf('gauge'),
     );
     assert.equal(plan.sendBack, undefined);
-    // Every brewer of every default recipe: only the Cellarman and the Finer ask for them.
+    // Every brewer of every default recipe: only those that write and commit a change ask for them.
     const asking = new Set<string>();
     const every = new Set<string>();
     const recipes = readdirSync(join(FOEDRUM_DEFAULTS, 'recipes')).filter((file) =>
@@ -266,7 +266,13 @@ describe('createAttemptPlans: the checks before the end (ADR 0381)', () => {
       assert.ok(every.has(brewer), brewer);
     }
     // The nipper writes code in one step and gets the repository's checks before it ends (#1877).
-    assert.deepEqual([...asking].sort(), ['cellarman', 'finer-fine', 'finer-polish', 'nipper']);
+    assert.deepEqual([...asking].sort(), [
+      'cellarman',
+      'finer-fine',
+      'finer-polish',
+      'nipper',
+      'scrivener-docs',
+    ]);
   });
   it('holds no checks for a repository foedrum.jsonc gives none', async () => {
     const events = [...ordered, ...gauged, ...started('implement', 'c'.repeat(40))];

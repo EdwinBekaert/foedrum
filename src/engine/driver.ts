@@ -48,6 +48,7 @@ import {
 import { type CheckSlots, checkSlots, isMergedTree, waitsForSlot } from './check-slots.ts';
 import { createCommandLog, defaultReminderMs, defaultRoutingMs } from './command-log.ts';
 import { type Ending, type EngineCommand, failingStep, type RecordedEvent } from './decide.ts';
+import type { DocsSkip } from './docs-step.ts';
 import type { DriverLock } from './driver-lock.ts';
 import { type DriverStart, startDriver } from './driver-start.ts';
 import { effectKey } from './effect-key.ts';
@@ -328,6 +329,11 @@ export interface DriverOptions {
    * no attempt is skipped for that.
    */
   runsSystem?: (attempt: AttemptRef) => boolean;
+  /**
+   * How a scheduled attempt of the documentation step is skipped before its session, or undefined
+   * when it starts. Without it, no attempt is skipped for that.
+   */
+  docsSkip?: (attempt: AttemptRef) => Promise<DocsSkip | undefined>;
   /**
    * The secret scan and the sanitizer of a claimed order's issue, run before each attempt that reads
    * it starts, after `orderCheck`: a secret, text Foedrum cleaned and an edit GitHub refused stop

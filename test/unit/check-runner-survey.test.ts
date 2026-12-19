@@ -134,6 +134,9 @@ const setup = ({
   manifests = { kind: 'fresh' } as ManifestFreshness,
   /** The repository's checks in foedrum.jsonc. */
   checksOf = repository,
+  /** The map at the commit the survey started at, and the map it left. */
+  surveyedFrom = { kind: 'none' } as MapRead,
+  proposedMap = { kind: 'map', map } as MapRead,
 } = {}) => {
   const ran: string[] = [];
   const stepChecks: StepChecks = {
@@ -146,7 +149,7 @@ const setup = ({
       recipe === 'nip' && stepId === 'survey-check' ? { of: 'survey', maxRounds: 1 } : undefined,
     surveyCheck: () => ({ id: 'survey-check', of: 'survey' }),
   };
-  const maps: Record<string, MapRead> = { [base]: { kind: 'none' }, [tip]: { kind: 'map', map } };
+  const maps: Record<string, MapRead> = { [base]: surveyedFrom, [tip]: proposedMap };
   const runner = createCheckRunner({
     state: () => fold(events),
     checks: stepChecks,
@@ -322,6 +325,46 @@ describe("createCheckRunner: a survey's check against one run (ADR 0298)", () =>
     const end = await run();
     assert.deepEqual(ran, []);
     assert.deepEqual(end, { ending: { kind: 'succeeded', output: null } });
+  });
+
+  const withDocs = (part: TestMap): MapRead => ({
+    kind: 'map',
+    map: { ...part, docs: { pages: [{ paths: ['README.md'], describes: ['src/**'] }] } } as TestMap,
+  });
+  /** A survey that found its map stale: the docs part was missing. */
+  const added: Event[] = [
+    ...ordered,
+    ...attempt('survey', 1, base, {
+      kind: 'succeeded',
+      output: { status: 'done', summary: 'The docs part was missing', map: 'stale' },
+    }),
+    ...checking(1),
+  ];
+
+  it('the survey check runs nothing when the survey changed only the docs part', async () => {
+    const { run, ran } = setup({
+      events: added,
+      surveyedFrom: { kind: 'map', map },
+      proposedMap: withDocs(map),
+    });
+    const end = await run();
+    assert.deepEqual(ran, []);
+    assert.deepEqual(end, { ending: { kind: 'succeeded', output: null } });
+  });
+
+  it('runs the survey-check when the survey changed a module beside the docs part: regression test', async () => {
+    const changed: TestMap = {
+      ...map,
+      modules: map.modules.map((module) => ({ ...module, code: ['lib/**'] })),
+    };
+    const { run, ran } = setup({
+      events: added,
+      found: reported,
+      surveyedFrom: { kind: 'map', map },
+      proposedMap: withDocs(changed),
+    });
+    await run();
+    assert.deepEqual(ran, ['npm test']);
   });
 
   it("skips the survey-check's run when the survey found the map fresh", async () => {

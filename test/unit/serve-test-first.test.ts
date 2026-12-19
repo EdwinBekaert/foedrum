@@ -70,6 +70,8 @@ describe('runServe', () => {
       gaugerText = gauger,
       /** The Brewery's test maps, for a repository whose map it keeps. */
       testMaps: { path: string; text: string }[] = [],
+      /** Brewer files beside the three of these tests. */
+      more: { path: string; text: string }[] = [],
     ) => {
       const files = serveInputs().files;
       const result = serveSetup(
@@ -84,6 +86,7 @@ describe('runServe', () => {
                 { path: 'brewers/cellarman.md', text: guarded },
                 { path: 'brewers/gauger.md', text: gaugerText },
                 { path: 'brewers/maltster.md', text: maltster },
+                ...more,
               ],
             },
             ...(testMaps.length === 0 ? {} : { testMaps }),
@@ -297,6 +300,7 @@ describe('runServe', () => {
     it("ends a survey whose base's map is fresh without a session, through serve, and brews on with the Gauger", async () => {
       const testMap = JSON.stringify({
         derivedFrom: { globs: ['package.json'], paths: ['package.json'] },
+        docs: 'none',
         modules: [
           {
             name: 'web',
@@ -325,6 +329,81 @@ describe('runServe', () => {
       );
       const check = batch?.steps.get('survey-check')?.attempts.get(1);
       assert.equal(check?.phase === 'finished' && check.outcome.kind, 'succeeded');
+    });
+
+    // A recipe whose docs step follows the step that writes the code.
+    const documenting = JSON.stringify({
+      name: 'nip',
+      type: 'brew',
+      description: 'Writes, documents, then opens.',
+      guidance: testGuidance,
+      testFirst: false,
+      steps: [
+        brewerStep('implement', 'writer', { model: 'light', effort: 'small' }),
+        brewerStep('docs', 'documenter', { model: 'light', effort: 'small' }),
+        { action: 'openPullRequest' },
+      ],
+    });
+    const documentingSetup = () =>
+      testFirstSetup(
+        {},
+        documenting,
+        gauger,
+        [],
+        [
+          { path: 'brewers/writer.md', text: brewer.replace('"cellarman"', '"writer"') },
+          {
+            path: 'brewers/documenter.md',
+            text: brewer
+              .replace('"name": "cellarman"', '"name": "documenter"')
+              .replace('"maxAttempts": 1', '"maxAttempts": 1,\n  "guards": ["docsOnly"]'),
+          },
+        ],
+      );
+
+    it('skips the docs step through serve in a repository with no docs part, and opens the pull request', async () => {
+      const { brewed, batch } = await brewTestFirst(documentingSetup());
+      assert.deepStrictEqual([brewed, batch?.lane.kind], [['implement'], 'on_tap']);
+      assert.deepStrictEqual(
+        f.store
+          .eventsAfter(0)
+          .flatMap(({ event }) =>
+            event.type === 'step.skipped' ? [[event.stepId, event.when]] : [],
+          ),
+        [['docs', 'no docs part']],
+      );
+    });
+
+    it("fails the docs step's attempt through serve when its commits change a code file", async () => {
+      const testMap = JSON.stringify({
+        derivedFrom: { globs: ['package.json'], paths: ['package.json'] },
+        docs: { pages: [{ paths: ['README.md'], describes: ['src/**'] }] },
+        modules: [
+          {
+            name: 'web',
+            code: ['src/**'],
+            tests: { paths: ['**/*.test.mjs'] },
+            testReport: { format: 'tap', path: 'test-results.tap' },
+            coverage: 'none',
+          },
+        ],
+      });
+      const git: Git = async (_cwd, args) => {
+        const ok = (stdout: string) => ({ code: 0, stdout, stderr: '' });
+        if (args.includes('ls-tree')) {
+          const path = args.at(-1) ?? '';
+          const entry = `100644 blob ${'e'.repeat(40)}\t${path}\0`;
+          return ok(path === '.foedrum/test-map.jsonc' ? entry : '');
+        }
+        if (args[0] === 'cat-file') return ok(testMap);
+        if (args.includes('--name-status')) return ok('M\0src/app.ts\0');
+        if (args.includes('--name-only')) return ok('src/app.ts\0');
+        return ok('');
+      };
+      const { brewed, batch } = await brewTestFirst(documentingSetup(), [], git);
+      assert.deepStrictEqual(brewed, ['implement', 'docs']);
+      const reason = batch?.lane.kind === 'stuck' ? batch.lane.reason : undefined;
+      assert.match(JSON.stringify(reason ?? {}), /the guard docsOnly:[^"]*src\/app\.ts/);
     });
 
     // A clone with a test map at every commit, whose one module keeps add.test.mjs, and on each

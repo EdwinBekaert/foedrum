@@ -184,6 +184,75 @@ describe('readTestMap: report paths a reader matches at once (ADR 0274)', () => 
   });
 });
 
+describe('readTestMap: the docs part of a map', () => {
+  const part = {
+    decisions: 'docs/adr',
+    pages: [
+      { paths: ['README.md'], describes: ['src/cli/**', 'package.json'] },
+      { paths: ['docs/design/checks/*.md'], describes: ['src/checks/**'] },
+    ],
+  };
+  const withDocs = (docs: unknown) =>
+    example.replace('"modules": [', `"docs": ${JSON.stringify(docs)},\n  "modules": [`);
+  const docsOf = (read: MapRead): unknown => {
+    assert.equal(read.kind, 'map', read.kind === 'unreadable' ? read.reason : '');
+    return read.kind === 'map' ? (read.map as unknown as { docs?: unknown }).docs : undefined;
+  };
+
+  it('a test map with a docs part of pages and a decisions folder loads', () => {
+    assert.deepEqual(docsOf(readTestMap(withDocs(part))), part);
+  });
+
+  it('a test map whose docs part is "none", or names no decisions folder, loads', () => {
+    assert.equal(docsOf(readTestMap(withDocs('none'))), 'none');
+    assert.deepEqual(docsOf(readTestMap(withDocs({ pages: part.pages }))), { pages: part.pages });
+  });
+
+  it('a test map whose docs part holds an unknown key is refused', () => {
+    assert.equal(readTestMap(withDocs(part)).kind, 'map');
+    const [page] = part.pages;
+    for (const docs of [
+      { ...part, folder: 'docs' },
+      { ...part, pages: [{ ...page, command: 'npm run docs' }] },
+    ]) {
+      const read = readTestMap(withDocs(docs));
+      assert.equal(read.kind, 'unreadable', JSON.stringify(docs));
+      assert.match(read.kind === 'unreadable' ? read.reason : '', /docs/);
+    }
+  });
+
+  it('a test map whose docs part leads out of the repository or lacks a key is refused', () => {
+    assert.equal(readTestMap(withDocs(part)).kind, 'map');
+    for (const docs of [
+      { ...part, decisions: '../adr' },
+      { ...part, decisions: '/etc' },
+      { pages: [{ paths: ['../README.md'], describes: ['src/**'] }] },
+      { pages: [{ paths: ['README.md'], describes: ['/**'] }] },
+      { pages: [{ paths: ['README.md'] }] },
+      { pages: [{ describes: ['src/**'] }] },
+      { decisions: 'docs/adr' },
+      'some',
+    ]) {
+      assert.equal(readTestMap(withDocs(docs)).kind, 'unreadable', JSON.stringify(docs));
+    }
+  });
+
+  it("the Brewery's test map gives the docs part with testMap brewery", async () => {
+    const asked: string[] = [];
+    const read = testMaps({
+      git: async (_cwd, args) => {
+        asked.push(args.join(' '));
+        return { code: 0, stdout: '', stderr: '' };
+      },
+      clone: () => join('/clones', 'acme', 'web'),
+      keptIn: () => 'brewery',
+      brewery: () => withDocs(part),
+    });
+    assert.deepEqual(docsOf(await read('acme/web', 'a'.repeat(40))), part);
+    assert.deepEqual(asked, []);
+  });
+});
+
 describe('readTestMap: the test kinds of a module (#1175)', () => {
   const integration = `{
           "kind": "integration",

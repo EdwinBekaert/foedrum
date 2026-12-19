@@ -32,7 +32,7 @@ const events: Event[] = [
   }),
 ];
 
-const map: TestMap = {
+const mapWithoutDocs: TestMap = {
   derivedFrom: { globs: ['**/package.json'], paths: ['package.json'] },
   modules: [
     {
@@ -44,6 +44,8 @@ const map: TestMap = {
     },
   ],
 };
+// A whole map: its docs part says the repository has no documentation.
+const map = { ...mapWithoutDocs, docs: 'none' } as TestMap;
 
 const proposed: AttemptEnd = {
   ending: {
@@ -135,6 +137,13 @@ describe('surveyed: the Maltster runs only for a missing or stale map (ADR 0298)
       `map of acme/api at ${base}`,
       `manifests **/package.json in ${worktree}`,
     ]);
+  });
+
+  it('a fresh map with no docs part runs the survey', async () => {
+    const { run, started } = setup({ read: { kind: 'map', map: mapWithoutDocs } });
+    const end = await run();
+    assert.equal(started.length, 1);
+    assert.deepEqual(end, proposed);
   });
 
   it('a survey under the Brewery fallback ends without a session', async () => {

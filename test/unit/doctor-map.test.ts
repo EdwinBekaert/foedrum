@@ -126,6 +126,48 @@ describe('foedrum doctor: the system map (ADR 0317)', () => {
     }
   });
 
+  it('doctor names a Brewery test map with no docs part', async () => {
+    const brewed = (docs?: string) =>
+      JSON.stringify({
+        derivedFrom: { globs: ['**/package.json'], paths: ['package.json'] },
+        ...(docs === undefined ? {} : { docs }),
+        modules: [
+          {
+            name: 'web',
+            code: ['src/**'],
+            tests: { paths: ['test/**'] },
+            testReport: { format: 'tap', path: 'report.tap' },
+            coverage: 'none',
+          },
+        ],
+      });
+    const breweryFiles: Record<string, string> = {
+      [join(cwd, 'foedrum.jsonc')]: JSON.stringify(
+        breweryConfig({
+          brewery: 'acme/brewery',
+          repositories: {
+            'acme/ladderlib': repositoryConfig({ testMap: 'brewery' }),
+            'acme/ladderapp': repositoryConfig({ testMap: 'brewery' }),
+          },
+        }),
+      ),
+      [join(cwd, '.foedrum', 'local.jsonc')]: files[join(cwd, '.foedrum', 'local.jsonc')] ?? '',
+      [join(cwd, 'test-maps/acme/ladderlib.jsonc')]: brewed(),
+      [join(cwd, 'test-maps/acme/ladderapp.jsonc')]: brewed('none'),
+    };
+    const systemMap = await readDoctorMap({
+      git,
+      home,
+      cwd,
+      readFile: (path) => breweryFiles[path],
+      exists: () => true,
+    });
+    const report = formatDiagnosis(diagnose({ ...linux(), systemMap }));
+    assert.match(report, /test-maps\/acme\/ladderlib\.jsonc/);
+    assert.match(report, /"docs":/);
+    assert.doesNotMatch(report, /test-maps\/acme\/ladderapp\.jsonc/);
+  });
+
   it("says why git could not resolve a clone's base, and reads the other clones when git throws", async () => {
     const failing = async (at: string, args: readonly string[]) => {
       if (at === libClone && args[0] === 'rev-parse') {

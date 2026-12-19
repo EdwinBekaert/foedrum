@@ -93,7 +93,12 @@ const brewPintEvents = async (
   try {
     const brewing = createBrewing({
       store,
-      runner: fakeBrewerRunner({ map: [behave.succeed()], ...scripts }),
+      // The docs step runs after green in every round: a docs that found them true each time.
+      runner: fakeBrewerRunner({
+        map: [behave.succeed()],
+        docs: Array.from({ length: 6 }, () => behave.succeed()),
+        ...scripts,
+      }),
       recipes: valid(loadRecipes(noFiles)).recipes,
       clock: () => new Date('2026-10-21T12:00:00.000Z'),
       ...(limits === undefined ? {} : { limits }),
@@ -157,6 +162,7 @@ const TO_CELLARMAN = ['gauge', 'red', 'taste-tests', 'implement'];
 const FROM_FINER = [
   'fine',
   'green',
+  'docs',
   'correctness',
   'acceptance',
   'security',
@@ -208,6 +214,7 @@ describe('the default Pint', () => {
           implement: [done],
           fine: [done],
           green: [done],
+          docs: [done],
           correctness: [done],
           acceptance: [done],
           security: [done],
@@ -235,6 +242,7 @@ describe('the default Pint', () => {
           'implement',
           'fine',
           'green',
+          'docs',
           'correctness',
           'acceptance',
           'security',
@@ -279,6 +287,7 @@ describe('the default Pint', () => {
       'implement',
       'fine',
       'green',
+      'docs',
       'correctness',
       'acceptance',
       'security',
@@ -371,6 +380,7 @@ describe('the default Pint', () => {
       'implement',
       'fine',
       'green',
+      'docs',
       'correctness',
       'acceptance',
       'security',
@@ -413,6 +423,7 @@ describe('the default Pint', () => {
       'implement',
       'fine',
       'green',
+      'docs',
       'correctness',
       'acceptance',
       'security',
@@ -470,6 +481,7 @@ describe('the default Pint', () => {
         implement: [done, done],
         fine: [done, done],
         green: [behave.read([failing]), done],
+        docs: [done],
         correctness: [done],
         acceptance: [done],
         security: [done],
@@ -565,6 +577,7 @@ describe('the default Pint', () => {
       'implement',
       'fine',
       'green',
+      'docs',
       'correctness',
       'acceptance',
       'security',
@@ -650,6 +663,7 @@ describe('the default Pint', () => {
       'fine',
       'blend',
       'green',
+      'docs',
       'correctness',
       'acceptance',
       'security',
@@ -799,6 +813,7 @@ describe('the default Pint', () => {
       'implement',
       'fine',
       'green',
+      'docs',
       'correctness',
       'acceptance',
       'security',
@@ -916,6 +931,7 @@ describe('the default Pint', () => {
                 'implement',
                 'fine',
                 'green',
+                'docs',
                 'correctness',
                 'acceptance',
                 'security',
@@ -1129,6 +1145,7 @@ describe('the default Pint', () => {
       'implement',
       'fine',
       'green',
+      'docs',
       'correctness',
       'acceptance',
       'security',
@@ -1136,6 +1153,7 @@ describe('the default Pint', () => {
       'implement',
       'fine',
       'green',
+      'docs',
       // The Tasters that found nothing keep their approval.
       'correctness',
       'open-pull-request',
@@ -1198,7 +1216,7 @@ describe('the default Pint', () => {
     const startedOf = (events: readonly Event[]) =>
       events.flatMap((event) => (event.type === 'step.started' ? [event.stepId] : []));
     const ROUND = ['correctness', 'acceptance', 'security', 'design-conformance'];
-    const BACK = ['implement', 'fine', 'green'];
+    const BACK = ['implement', 'fine', 'green', 'docs'];
     const before = {
       survey: [done],
       'survey-check': [done],
@@ -1439,6 +1457,7 @@ describe('the default Pint', () => {
               'implement',
               'fine',
               'green',
+              'docs',
               'correctness',
               'acceptance',
               'security',
@@ -1474,6 +1493,7 @@ describe('the default Pint', () => {
         'implement',
         'fine',
         'green',
+        'docs',
         'correctness',
         'acceptance',
         'security',
