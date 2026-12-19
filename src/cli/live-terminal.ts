@@ -190,8 +190,9 @@ export const liveLinesTerminal = (
   // Whether the window got narrower so that rows of the lines may be in the scrollback: the cursor
   // cannot reach them, so the next frame or clear takes the scrollback with it (#1993).
   let pushed = false;
-  // Whether the lines may start at row 0 after such a frame. tmux moves the whole screen into the
-  // scrollback when it is cleared from its top left corner, so a clear starts one column on.
+  // Whether the lines may start at row 0, after such a frame or a narrower window that brought them
+  // exactly there. tmux moves the whole screen into the scrollback when it is cleared from its top
+  // left corner, so a clear starts one column on.
   let top = false;
   // While a burst of lasting lines is on, the lines to draw once it is over, if any (#1771).
   let burst: { lines: readonly string[] | undefined } | undefined;
