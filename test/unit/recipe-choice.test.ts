@@ -141,6 +141,18 @@ describe('recipeChoiceOutDocOf: a verdict recipe is always offered (ADR 1996a)',
     ]);
   });
 
+  it('adds every verdict recipe the question lacks, not only the first, in the Brewery order', () => {
+    const several = recipeChoiceOutDocOf([...names, 'tainted'], ['tainted', 'infection-check']);
+    const read = several.safeParse(needs([asked(['nip', 'mash'])]));
+    assert.ok(read.success, JSON.stringify(read.error?.issues));
+    assert.deepEqual(read.data.status === 'needs_input' && read.data.questions[0]?.options, [
+      'nip',
+      'mash',
+      'tainted',
+      'infection-check',
+    ]);
+  });
+
   it('keeps the question, its suggestion and its reason as written', () => {
     const question = asked(['nip', 'mash']);
     const [read] = optionsRead(needs([question]));
