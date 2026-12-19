@@ -37,9 +37,9 @@ const movesOf = (screen: ReturnType<typeof tmuxScreen>): string[] => {
   return moves;
 };
 
-/** Live lines over a tmux screen `columns` wide, and every write that reaches it. */
-const recorded = (columns: number) => {
-  const screen = tmuxScreen(columns);
+/** Live lines over a tmux screen `columns` wide and `height` high, and every write to it. */
+const recorded = (columns: number, height?: number) => {
+  const screen = tmuxScreen(columns, height);
   const writes: string[] = [];
   const write = screen.stream.write;
   screen.stream.write = (text) => {
@@ -146,8 +146,8 @@ const history = (count: number): string[] =>
   );
 
 /** Serve that printed `count` lasting lines, then drew its three lines under them at 185 columns. */
-const afterHistory = (count: number) => {
-  const live = recorded(185);
+const afterHistory = (count: number, height?: number) => {
+  const live = recorded(185, height);
   const lasting = history(count);
   for (const line of lasting) live.terminal.print(line);
   live.terminal.redraw(lines(130));
@@ -202,6 +202,15 @@ describe('liveLinesTerminal: a lasting line over lines drawn at the top of the s
       ...lines(99, '/'),
     ]);
   });
+
+  it('leaves no copy of the lines when they are cleared after a second frame drew them from row 0', () => {
+    const { screen, terminal } = started();
+    screen.resize(100);
+    terminal.redraw(lines(99, '/'));
+    terminal.redraw(lines(99, '-'));
+    terminal.clear();
+    assert.deepEqual(held(screen), []);
+  });
 });
 
 describe('liveLinesTerminal: the scrollback is cleared only for rows of the lines (#1993)', () => {
@@ -246,9 +255,44 @@ describe('liveLinesTerminal: the scrollback is cleared only for rows of the line
     terminal.redraw(lines(99, '/'));
     assert.ok(writes[0]?.startsWith(CLEAR_SCROLLBACK));
   });
+
+  it('leaves no copy of the lines when a narrower window brings them one row above the top of a short screen', () => {
+    const { screen, terminal } = afterHistory(10, 5);
+    screen.resize(100);
+    assert.equal(screen.scrollback().at(-1), lines(130)[0]?.slice(0, 100));
+    terminal.redraw(lines(99, '/'));
+    assert.deepEqual(held(screen), lines(99, '/'));
+  });
+
+  it('counts the rows of the lines from where a narrower window left them once they were cleared', () => {
+    const { screen, terminal } = afterHistory(3);
+    screen.resize(100);
+    terminal.clear();
+    terminal.redraw(lines(99, '/'));
+    screen.resize(50);
+    terminal.redraw(lines(49, '-'));
+    assert.deepEqual(held(screen), lines(49, '-'));
+  });
 });
 
 describe('liveLinesTerminal: the resize handlers on the stream (#1993)', () => {
+  it('adds its listener to the stream once, however often it draws and takes a handler', () => {
+    const screen = tmuxScreen(185);
+    let added = 0;
+    const on = screen.stream.on;
+    screen.stream.on = (event, handler) => {
+      added += 1;
+      return on(event, handler);
+    };
+    const terminal = liveLinesTerminal(screen.stream, { TERM: 'xterm' });
+    assert.ok(terminal, 'a terminal is given');
+    terminal.onResize(() => {});
+    terminal.redraw(lines(130));
+    terminal.redraw(lines(130, '/'));
+    terminal.onResize(() => {});
+    assert.equal(added, 1);
+  });
+
   it('counts a resize between the last handler stopping and the lines being cleared', () => {
     const { screen, terminal } = started();
     terminal.onResize(() => {})();
