@@ -74,6 +74,12 @@ type PreExisting = Found & { key: BatchEffectKey; stepId: string; attempt: numbe
 const kindOf = (found: Found): string =>
   found.by === 'finer' ? 'a test finding' : `${lensFirst(found.finding)}${found.finding.severity}`;
 
+/** The ledger's key of the finding at `at` among those of attempt `attempt` of `stepId`. */
+const keyOf = (batch: Batch, stepId: string, attempt: number, at: number): BatchEffectKey => ({
+  batchId: batch.id,
+  effect: `pre-existing.${stepId}.${attempt}.${at + 1}`,
+});
+
 /** The number and output of the latest attempt of `stepId` that succeeded; else undefined. */
 export const latestSucceeded = (
   batch: Batch,
@@ -93,7 +99,7 @@ const testFindingsIn = (batch: Batch, stepId: string): PreExisting[] => {
   if (done === undefined) return [];
   const { attempt, output } = done;
   return testFindingsOf(output).map((finding, at) => {
-    const key = { batchId: batch.id, effect: `pre-existing.${stepId}.${attempt}.${at + 1}` };
+    const key = keyOf(batch, stepId, attempt, at);
     return { by: 'finer', key, stepId, attempt, finding };
   });
 };
@@ -136,7 +142,7 @@ const preExistingOf = (batch: Batch): PreExisting[] => {
         ({ finding, disposition }, at): PreExisting[] => {
           const left = disposition?.disposition === 'pre-existing' ? disposition : undefined;
           if (left === undefined && filed[nth]?.[at] !== true) return [];
-          const key = { batchId: batch.id, effect: `pre-existing.${stepId}.${attempt}.${at + 1}` };
+          const key = keyOf(batch, stepId, attempt, at);
           return [{ by: 'taster', key, stepId, attempt, finding, left, leftBy }];
         },
       );
