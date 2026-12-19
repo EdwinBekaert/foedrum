@@ -197,6 +197,63 @@ describe('createAttemptPlans: plan', () => {
     assert.equal(schema.safeParse(asking(['stout', 'porter'])).success, false);
   });
 
+  it("adds the Brewery's verdict recipe to the question of a step that chooses, once (ADR 1996a)", async () => {
+    const choosing = loadRecipes({
+      recipes: [
+        {
+          path: 'recipes/pale.jsonc',
+          text: recipeText('pale', [brewerStep('brew', 'innkeeper', { chooses: 'recipe' })]),
+        },
+        {
+          path: 'recipes/stout.jsonc',
+          text: recipeText('stout', [brewerStep(undefined, 'brewmaster')]),
+        },
+        {
+          path: 'recipes/ale.jsonc',
+          text: recipeText('ale', [brewerStep(undefined, 'brewmaster')]),
+        },
+        {
+          path: 'recipes/tainted.jsonc',
+          text: recipeText('tainted', [
+            brewerStep('validate', 'validator', { chooses: 'verdict' }),
+            brewerStep('fix', 'brewmaster'),
+          ]),
+        },
+      ],
+      brewers: [
+        {
+          path: 'brewers/innkeeper.md',
+          text: brewerText('innkeeper', {
+            output: { doc: 'brew.md', schema: 'recipeChoice' },
+            inputs: [{ name: 'recipes', from: 'recipes' }],
+          }),
+        },
+        { path: 'brewers/brewmaster.md', text: brewerText('brewmaster') },
+        {
+          path: 'brewers/validator.md',
+          text: brewerText('validator', {
+            output: { doc: 'validate.md', schema: 'infectionVerdict' },
+          }),
+        },
+      ],
+    });
+    assert.ok(choosing.valid, choosing.valid ? '' : choosing.problems.join('\n'));
+    const { plans } = setup(undefined, {}, undefined, choosing.brewers);
+    const { schema } = plans.limits(ref).outDoc;
+    const asking = (options: string[]) => ({
+      status: 'needs_input',
+      summary: 'A recipe to choose',
+      questions: [{ q: 'Which?', options, recommended: 'stout', whyBlocking: 'It decides' }],
+    });
+    const optionsOf = (options: string[]) => {
+      const read = schema.safeParse(asking(options));
+      assert.ok(read.success, JSON.stringify(read.error?.issues));
+      return read.data.status === 'needs_input' && read.data.questions.map((q) => q.options);
+    };
+    assert.deepEqual(optionsOf(['stout', 'ale']), [['stout', 'ale', 'tainted']]);
+    assert.deepEqual(optionsOf(['tainted', 'stout']), [['tainted', 'stout']]);
+  });
+
   it('puts the text of a lens input in the prompt, tagged with the lens and its file (ADR 0098)', async () => {
     const withLens = loadRecipes({
       recipes: [

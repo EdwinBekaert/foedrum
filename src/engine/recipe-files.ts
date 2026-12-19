@@ -125,6 +125,11 @@ export interface StepBrewer {
    * reviews a plan, those of type `brew`, the recipes a sub-order may run with.
    */
   choices?: readonly RecipeChoice[];
+  /**
+   * On a step that chooses the recipe: the names of those `choices` whose recipe has a verdict
+   * step, which its question always offers.
+   */
+  verdicts?: readonly string[];
 }
 
 /** What a step's `chooses` needs of its brewer: the out doc schema it answers with. */

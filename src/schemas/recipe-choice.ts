@@ -13,8 +13,12 @@ export const RECIPE_CHOICE = 'recipeChoice';
  * whose options are among them, or `blocked` or `failed` as for any brewer; never `done`, since
  * only a person's answer chooses.
  */
-export const recipeChoiceOutDocOf = (choices: readonly string[]): z.ZodType<OutDocFrontmatter> =>
-  Contract.superRefine((doc, ctx) => {
+export const recipeChoiceOutDocOf = (
+  choices: readonly string[],
+  verdicts: readonly string[] = [],
+): z.ZodType<OutDocFrontmatter> => {
+  if (verdicts.length > 0) throw new Error('not implemented');
+  return Contract.superRefine((doc, ctx) => {
     if (doc.status === 'done') {
       ctx.addIssue({
         code: 'custom',
@@ -42,3 +46,4 @@ export const recipeChoiceOutDocOf = (choices: readonly string[]): z.ZodType<OutD
       }
     }
   });
+};

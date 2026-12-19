@@ -65,6 +65,7 @@ export function attemptLimits(
   check?: (proposals: readonly Proposed[]) => ProposalCheck,
   repositories: readonly string[] = [],
   open = 0,
+  verdicts: readonly string[] = [],
 ): AttemptLimits {
   const { maxTurns, maxDenials } = brewer;
   // Each out doc schema a brewer names is read with what it holds beyond the contract
@@ -91,7 +92,7 @@ export function attemptLimits(
                   : name === STOCKTAKE_PLAN
                     ? stocktakePlanOutDocOf(choices, open)
                     : name === RECIPE_CHOICE
-                      ? recipeChoiceOutDocOf(choices)
+                      ? recipeChoiceOutDocOf(choices, verdicts)
                       : name === LEARNING_LIST
                         ? learningListOutDocOf(choices, check, repositories)
                         : name === INFECTION_VERDICT
