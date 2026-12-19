@@ -434,7 +434,11 @@ describe('openAttemptWorktrees with a fake git', () => {
         utimesSync(lockIn(), writtenAt, writtenAt);
       };
 
-      it('removes a lock a stopped git left a day ago, then deletes every leftover branch', async () => {
+      // The clone's own gits take no lock of Foedrum's, so the lock's age is what tells a stopped
+      // git's lock from a running one's. Its limit is pinned at the default the same cleanup already
+      // gives a stale index.lock, 60 s: a configured limit needs an option no interface has yet,
+      // and naming one here would not compile, so the brewer that adds it pins it.
+      it('removes a lock a stopped git left a day ago, reports it, then deletes every leftover branch', async () => {
         plantLock(at);
         const { git } = branchesOnly();
 
@@ -443,18 +447,34 @@ describe('openAttemptWorktrees with a fake git', () => {
         assert.deepEqual(report.failed, []);
         for (const name of leftover) assert.ok(report.done.includes(`deleted branch ${name}`));
         assert.equal(existsSync(lockIn()), false);
+        assert.ok(
+          report.done.some((line) => line.includes(lockIn())),
+          `no line names the removed lock: ${report.done.join('\n')}`,
+        );
       });
 
-      it('keeps a lock a running git has just taken, and each failure says to delete that file', async () => {
+      it('removes a lock once it is 60 s old', async () => {
         plantLock(at);
         const { git } = branchesOnly();
 
-        const report = await open(git, () => at * 1000).clean(ended);
+        const report = await open(git, () => (at + 60) * 1000).clean(ended);
+
+        assert.deepEqual(report.failed, []);
+        assert.equal(existsSync(lockIn()), false);
+        for (const name of leftover) assert.ok(report.done.includes(`deleted branch ${name}`));
+      });
+
+      it('keeps a lock 59 s old, and each failure says to delete that file once no git runs in the clone', async () => {
+        plantLock(at);
+        const { git } = branchesOnly();
+
+        const report = await open(git, () => (at + 59) * 1000).clean(ended);
 
         assert.ok(existsSync(lockIn()));
+        assert.ok(!report.done.some((line) => line.includes(lockIn())), report.done.join('\n'));
         assert.equal(report.failed.length, leftover.length, report.failed.join('\n'));
         for (const line of report.failed) {
-          assert.ok(line.includes(`delete ${lockIn()}`), line);
+          assert.ok(line.includes(`delete ${lockIn()} once no git runs in ${clone}`), line);
         }
       });
 
