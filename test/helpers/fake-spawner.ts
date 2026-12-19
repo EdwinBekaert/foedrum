@@ -4,7 +4,6 @@
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import type { ChildHandle, Spawner, Timers } from '../../src/platform/processes.ts';
-import { cuedTimers } from './load.ts';
 
 /**
  * A started program that does what the test tells it to. A launch or a foreground program ends with
@@ -49,20 +48,49 @@ export const fakeSpawner = (child: FakeExitChild | Error = new FakeExitChild()) 
   return { spawned, killed, spawner };
 };
 
+export interface RecordedTimers extends Timers {
+  /** Runs every timer that is set, and throws when none is. */
+  fire: () => void;
+  /** Runs only the timers set for exactly `ms`, and throws when none is. */
+  fireDelay: (ms: number) => void;
+  /** Runs the timers not set for `ms` (a deadline beside a settle time), and throws when none is. */
+  fireOtherThan: (ms: number) => void;
+  /** Whether a timer set for `ms` is still waiting. */
+  waiting: (ms: number) => boolean;
+  /** The delay of each timer set, in order. */
+  delays: number[];
+}
+
 /**
- * Cued timers (`fire` runs what is set, and throws when nothing is) that also record the delay of
- * each timer set, so a test can say what a deadline was set for.
+ * Cued timers that record the delay of each timer set, so a test can say what a deadline was set
+ * for and run one timer without the others.
  */
-export const recordedTimers = (): Timers & { fire: () => void; delays: number[] } => {
-  const cued = cuedTimers();
+export const recordedTimers = (): RecordedTimers => {
+  const pending = new Map<object, { callback: () => void; ms: number }>();
   const delays: number[] = [];
+  const run = (pick: (ms: number) => boolean): void => {
+    const due = [...pending].filter(([, timer]) => pick(timer.ms));
+    if (due.length === 0) throw new Error('no timer to fire');
+    for (const [handle, timer] of due) {
+      // A timer an earlier callback cleared does not run.
+      if (!pending.delete(handle)) continue;
+      timer.callback();
+    }
+  };
   return {
     set: (callback, ms) => {
       delays.push(ms);
-      return cued.set(callback, ms);
+      const handle = {};
+      pending.set(handle, { callback, ms });
+      return handle;
     },
-    clear: cued.clear,
-    fire: cued.fire,
+    clear: (handle) => {
+      pending.delete(handle as object);
+    },
+    fire: () => run(() => true),
+    fireDelay: (ms) => run((delay) => delay === ms),
+    fireOtherThan: (ms) => run((delay) => delay !== ms),
+    waiting: (ms) => [...pending.values()].some((timer) => timer.ms === ms),
     delays,
   };
 };

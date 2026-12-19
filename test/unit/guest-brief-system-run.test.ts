@@ -307,6 +307,25 @@ describe('the guest brief of a proven Dependabot bump: the build warnings and th
     }
   });
 
+  it('shows more than 30 lines when the repository’s briefLines is above the default', async () => {
+    // 35 short lines: the 2,000 characters do not cut them, so only briefLines can.
+    const all = lines(40);
+    const systemRun = (repo: string): SystemRun | undefined =>
+      repo === 'acme/web' ? { command: 'npm run demo', briefLines: 35 } : undefined;
+    const body = await briefOf(
+      {
+        checks: passing(all.map((line) => `${line}-build`).join('\n')),
+        run: [runOf(0, all.map((line) => `${line}-run`).join('\n'))],
+      },
+      { systemRun },
+    );
+    for (const suffix of ['build', 'run']) {
+      assert.ok(body.includes(`log-line-040-${suffix}`), body);
+      assert.ok(body.includes(`log-line-006-${suffix}`), body);
+      assert.ok(!body.includes(`log-line-005-${suffix}`), body);
+    }
+  });
+
   it('keeps each block within 2,000 characters, the end of the log and not its start', async () => {
     const all = lines(30).map((line) => `${line}-${'x'.repeat(90)}`);
     const body = await briefOf({ run: [runOf(0, all.join('\n'))] });

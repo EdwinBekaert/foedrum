@@ -68,10 +68,12 @@ interface Scenario {
   /** What the repository's systemRun is; none for a repository that names none. */
   systemRun?: SystemRun | undefined;
   setup?: { of: () => RepositorySetup | undefined; exec: ExecProcess };
+  /** The clock of the run; the step's deadline is 30 minutes after `t0`. */
+  now?: Date;
 }
 
 /** The check step `run` of a claimed pull request's batch, started at the approved head, ended. */
-const stepOf = ({ exec, systemRun, setup }: Scenario): Promise<AttemptEnd> => {
+const stepOf = ({ exec, systemRun, setup, now = t0 }: Scenario): Promise<AttemptEnd> => {
   const ref = { batchId, stepId: 'run', attempt: 1 };
   const events = [
     eventBuilders['batch.ordered']({
@@ -119,7 +121,7 @@ const stepOf = ({ exec, systemRun, setup }: Scenario): Promise<AttemptEnd> => {
       throw new Error('no commits read');
     },
     env: { base: { PATH: '/usr/bin' }, forced: {} },
-    clock: () => t0,
+    clock: () => now,
     platform: 'linux',
     sandbox: true,
   });
@@ -216,11 +218,15 @@ describe('the system run step of a claimed pull request: a command', () => {
 
 describe('the system run step of a claimed pull request: a start', () => {
   /** The step run over the real process runner on a fake spawner and injected timers. */
-  const started = (systemRun: SystemRun | undefined, child = new FakeExitChild()) => {
+  const started = (
+    systemRun: SystemRun | undefined,
+    child = new FakeExitChild(),
+    now: Date = t0,
+  ) => {
     const { spawned, killed, spawner } = fakeSpawner(child);
     const timers = recordedTimers();
     let over = false;
-    const ended = stepOf({ exec: execProcessWith(spawner, timers), systemRun }).then((end) => {
+    const ended = stepOf({ exec: execProcessWith(spawner, timers), systemRun, now }).then((end) => {
       over = true;
       return end;
     });
@@ -240,7 +246,7 @@ describe('the system run step of a claimed pull request: a start', () => {
     assert.ok(app.timers.delays.includes(DEFAULT_SETTLE_MS), app.timers.delays.join());
     app.child.stdout.write('listening on 3000\n');
     await settle();
-    app.timers.fire();
+    app.timers.fireDelay(DEFAULT_SETTLE_MS);
     const end = await app.ended;
     const reading = runReading(end);
     assert.ok(passed(reading), JSON.stringify(reading));
@@ -255,7 +261,7 @@ describe('the system run step of a claimed pull request: a start', () => {
     assert.equal(app.spawned[0]?.file, 'npm run serve');
     assert.ok(app.timers.delays.includes(30_000), app.timers.delays.join());
     assert.ok(!app.timers.delays.includes(DEFAULT_SETTLE_MS), app.timers.delays.join());
-    app.timers.fire();
+    app.timers.fireDelay(30_000);
     assert.ok(passed(runReading(await app.ended)));
   });
 
@@ -313,7 +319,8 @@ describe('the system run step of a claimed pull request: a start', () => {
         app.child.stdout.write('starting\n');
         app.child[pipe].write(`${line}\n`);
         await settle();
-        app.timers.fire();
+        // The run may fail on the line at once or at the settle time; only the settle timer runs.
+        if (app.timers.waiting(DEFAULT_SETTLE_MS)) app.timers.fireDelay(DEFAULT_SETTLE_MS);
         const reading = runReading(await app.ended);
         assert.ok(!passed(reading), JSON.stringify(reading));
         assert.ok(tailOf(reading).includes(line), tailOf(reading));
@@ -335,7 +342,7 @@ describe('the system run step of a claimed pull request: a start', () => {
     await app.reached();
     app.child.stdout.write('logged: no Error: here\nretry on error, 0 errors\nlistening\n');
     await settle();
-    app.timers.fire();
+    app.timers.fireDelay(DEFAULT_SETTLE_MS);
     const reading = runReading(await app.ended);
     assert.ok(passed(reading), JSON.stringify(reading));
   });
@@ -345,9 +352,30 @@ describe('the system run step of a claimed pull request: a start', () => {
     await app.reached();
     await settle();
     assert.deepEqual(app.killed, [], 'killed before the settle time passed');
-    app.timers.fire();
-    await app.ended;
+    // The step's deadline stays unreached: the tree is stopped by the settle time alone.
+    app.timers.fireDelay(DEFAULT_SETTLE_MS);
+    const end = await app.ended;
     assert.deepEqual(app.killed, [7_001]);
+    assert.ok(passed(runReading(end)), JSON.stringify(runReading(end)));
+  });
+
+  it('fails a start that is still running when the deadline of the step passes before the settle time', async () => {
+    // One minute is left of the step, and the settle time is five.
+    const app = started(
+      { start: 'npm start', settle: '5m', briefLines: 30 },
+      new FakeExitChild(7_002),
+      new Date(Date.parse(deadlineAt) - 60_000),
+    );
+    await app.reached();
+    assert.ok(app.timers.waiting(300_000), app.timers.delays.join());
+    app.timers.fireOtherThan(300_000);
+    const reading = runReading(await app.ended);
+    assert.ok(!passed(reading), JSON.stringify(reading));
+    assert.ok(
+      reading.result === 'killed' && reading.killed === 'timed-out',
+      JSON.stringify(reading),
+    );
+    assert.deepEqual(app.killed, [7_002]);
   });
 
   it('leaves out of the reading of a start each line that looks like a secret', async () => {
@@ -355,7 +383,7 @@ describe('the system run step of a claimed pull request: a start', () => {
     await app.reached();
     app.child.stdout.write(`listening\nAuthorization ${leak}\n`);
     await settle();
-    app.timers.fire();
+    app.timers.fireDelay(DEFAULT_SETTLE_MS);
     const tail = tailOf(runReading(await app.ended));
     assert.ok(tail.includes('listening'), tail);
     assert.ok(!tail.includes(leak), tail);
