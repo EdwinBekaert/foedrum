@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createLiveLines, type LiveBatch } from '../../src/cli/live-line.ts';
-import { liveLinesTerminal, separated } from '../../src/cli/live-terminal.ts';
+import { liveLinesTerminal, separated, separatorOf } from '../../src/cli/live-terminal.ts';
 import { cuedTimers } from '../helpers/load.ts';
 import { t0 } from '../helpers/serve-fixture.ts';
 import { tmuxScreen } from '../helpers/tmux-screen.ts';
@@ -81,6 +81,20 @@ describe('serve: the separator between its history and its live lines (#2007)', 
     assert.equal(held(screen)[0], '-'.repeat(184));
     screen.resize(100);
     assert.deepEqual(held(screen), ['-'.repeat(99), ...lines(99, '/')]);
+  });
+
+  it('draws the separator one short of 80 columns for a terminal that does not say its width', () => {
+    assert.equal(separatorOf(['|'], undefined), '-'.repeat(79));
+  });
+
+  it('takes the separator off when the live lines are drawn as none', () => {
+    const { screen, terminal, timers } = separatedLines(80);
+    terminal.print('foedrum serve: #12 opened pull request #3');
+    timers.fire();
+    terminal.redraw(lines(60));
+    assert.equal(held(screen)[1], '-'.repeat(79));
+    terminal.redraw([]);
+    assert.deepEqual(held(screen), ['foedrum serve: #12 opened pull request #3']);
   });
 
   it('draws the separator of box-drawing lines where the mark is braille', () => {
