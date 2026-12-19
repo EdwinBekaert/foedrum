@@ -18,6 +18,7 @@ import { commitGraphGit, type GraphCommit } from '../helpers/commit-graph-git.ts
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
+import { rewoundTo } from '../helpers/rewind-events.ts';
 
 const deadline: TastingFinding = {
   file: 'src/wait.ts',
@@ -215,17 +216,6 @@ const STUCK_AFTER_TASTE: Event[] = [
   eventBuilders['step.finished'](stopped('gauge', 2)),
 ];
 
-/** A person's rewind of the batch to `stepId`, which put the batch at commit `letter`. */
-const rewoundTo = (stepId: string, letter: string, note?: string): Event =>
-  eventBuilders['batch.rewound']({
-    batchId: BATCH,
-    toStepId: stepId,
-    by: 'octocat',
-    via: 'terminal',
-    shas: { 'acme/api': sha(letter) },
-    ...(note === undefined ? {} : { note }),
-  });
-
 /** The attempt a rewind scheduled, started in its own worktree at commit `letter`. */
 const running = (stepId: string, attempt: number, letter: string): Event[] => [
   eventBuilders['step.scheduled'](toRun(stepId, attempt)),
@@ -300,7 +290,7 @@ const NOTE = 'Answer the final taste findings on this rename, except the one on 
 describe('a Cellarman rewound after a taste round with findings gets those findings (#1935)', () => {
   const rewound = [
     ...STUCK_AFTER_TASTE,
-    rewoundTo('implement', I2, NOTE),
+    rewoundTo('implement', NOTE, sha(I2)),
     ...running('implement', 3, I2),
   ];
 
@@ -333,7 +323,7 @@ describe('a Cellarman rewound after a taste round with findings gets those findi
       eventBuilders['step.scheduled'](toRun('taste', 2)),
       eventBuilders['step.started'](inTree('taste', 2, I2)),
       eventBuilders['step.finished'](approved('taste', 2)),
-      rewoundTo('implement', I2),
+      rewoundTo('implement', undefined, sha(I2)),
       ...running('implement', 3, I2),
     ];
     const text = inputText(await planRound(events, 'implement', 3), 'route');
@@ -353,7 +343,7 @@ describe('a Cellarman rewound after a taste round with findings gets those findi
       eventBuilders['step.scheduled'](toRun('gauge', 3, routedBy('taste'))),
       eventBuilders['step.started'](inTree('gauge', 3, I3)),
       eventBuilders['step.finished'](stopped('gauge', 3)),
-      rewoundTo('implement', I3),
+      rewoundTo('implement', undefined, sha(I3)),
       ...running('implement', 4, I3),
     ];
     const text = inputText(await planRound(events, 'implement', 4), 'route');
@@ -381,7 +371,7 @@ describe('a Cellarman rewound after a taste round with findings gets those findi
       eventBuilders['step.scheduled'](toRun('gauge', 2, routedBy('taste'))),
       eventBuilders['step.started'](inTree('gauge', 2, I1)),
       eventBuilders['step.finished'](stopped('gauge', 2)),
-      rewoundTo('implement', I1),
+      rewoundTo('implement', undefined, sha(I1)),
       ...running('implement', 2, I1),
     ];
     const text = inputText(await planRound(events, 'implement', 2), 'route');
@@ -398,7 +388,7 @@ describe('a rewound attempt that gets no findings stays as it is (#1935)', () =>
       eventBuilders['step.scheduled'](toRun('taste', 1)),
       eventBuilders['step.started'](inTree('taste', 1, I1)),
       eventBuilders['step.finished'](approved('taste', 1)),
-      rewoundTo('implement', I1, NOTE),
+      rewoundTo('implement', NOTE, sha(I1)),
       ...running('implement', 2, I1),
     ];
     const prompt = await planRound(events, 'implement', 2);
@@ -408,19 +398,27 @@ describe('a rewound attempt that gets no findings stays as it is (#1935)', () =>
   });
 
   it('gives a Cellarman rewound before any taste round no findings input: regression test', async () => {
-    const events = [...FIRST_CODE, rewoundTo('implement', G1), ...running('implement', 2, G1)];
+    const events = [
+      ...FIRST_CODE,
+      rewoundTo('implement', undefined, sha(G1)),
+      ...running('implement', 2, G1),
+    ];
     assert.ok(!hasInput(await planRound(events, 'implement', 2), 'route'));
   });
 
   it('gives a Taster rewound after a taste round with findings no route input: regression test', async () => {
-    const events = [...STUCK_AFTER_TASTE, rewoundTo('taste', I2), ...running('taste', 3, I2)];
+    const events = [
+      ...STUCK_AFTER_TASTE,
+      rewoundTo('taste', undefined, sha(I2)),
+      ...running('taste', 3, I2),
+    ];
     assert.ok(!hasInput(await planRound(events, 'taste', 3), 'route'));
   });
 
   it('still gives the rewound Cellarman the note of its rewind beside its findings: regression test', async () => {
     const events = [
       ...STUCK_AFTER_TASTE,
-      rewoundTo('implement', I2, NOTE),
+      rewoundTo('implement', NOTE, sha(I2)),
       ...running('implement', 3, I2),
     ];
     const prompt = await planRound(events, 'implement', 3);
@@ -437,10 +435,10 @@ describe('a rewound Cellarman answers the taste findings, and a later rewind sho
   // went to it again.
   const rewoundTwice = [
     ...STUCK_AFTER_TASTE,
-    rewoundTo('implement', I2, NOTE),
+    rewoundTo('implement', NOTE, sha(I2)),
     ...running('implement', 3, I2),
     eventBuilders['step.finished'](doneAt('implement', 3, I3, { dispositions: answered })),
-    rewoundTo('implement', I3),
+    rewoundTo('implement', undefined, sha(I3)),
     ...running('implement', 4, I3),
   ];
 
@@ -457,10 +455,10 @@ describe('a rewound Cellarman answers the taste findings, and a later rewind sho
   it('leaves a finding open that the rewound Cellarman gave no disposition', async () => {
     const events = [
       ...STUCK_AFTER_TASTE,
-      rewoundTo('implement', I2),
+      rewoundTo('implement', undefined, sha(I2)),
       ...running('implement', 3, I2),
       eventBuilders['step.finished'](doneAt('implement', 3, I3, { dispositions: [answered[0]] })),
-      rewoundTo('implement', I3),
+      rewoundTo('implement', undefined, sha(I3)),
       ...running('implement', 4, I3),
     ];
     const text = inputText(await planRound(events, 'implement', 4), 'route');
@@ -474,7 +472,7 @@ describe('a Cellarman gets the findings of a taste round only in the round a rew
     // The rewind went to the Gauger: the Cellarman that runs after it is no rewound round.
     const events = [
       ...STUCK_AFTER_TASTE,
-      rewoundTo('gauge', I2),
+      rewoundTo('gauge', undefined, sha(I2)),
       ...running('gauge', 3, I2),
       eventBuilders['step.finished'](doneAt('gauge', 3, G1, { tests: ['waits'] })),
       ...running('implement', 3, G1),
@@ -569,7 +567,7 @@ describe('a rewound Cellarman is given the findings of the change, never those o
       eventBuilders['step.scheduled'](toRun('taste', 1)),
       eventBuilders['step.started'](inTree('taste', 1, I1)),
       eventBuilders['step.finished'](changesAsked('taste', 1, [audit])),
-      rewoundTo('implement', I1),
+      rewoundTo('implement', undefined, sha(I1)),
       ...running('implement', 2, I1),
     ];
     const text = inputText(await planRoundIn(withPlanTaster, events, 'implement', 2), 'route');
@@ -587,7 +585,7 @@ describe('a rewound Cellarman is given the findings of the change, never those o
       ),
       ...running('implement', 1, BASE),
       eventBuilders['step.finished'](doneAt('implement', 1, I1)),
-      rewoundTo('implement', I1),
+      rewoundTo('implement', undefined, sha(I1)),
       ...running('implement', 2, I1),
     ];
     assert.ok(!hasInput(await planRoundIn(withPlanTaster, events, 'implement', 2), 'route'));
