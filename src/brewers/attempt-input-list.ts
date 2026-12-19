@@ -12,6 +12,7 @@ import { earlierSectionsInput } from '../engine/earlier-sections.ts';
 import {
   attemptRecipeOf,
   type Batch,
+  inRewindRound,
   mapEntryKey,
   roundRouteOf,
   type State,
@@ -62,7 +63,13 @@ import {
 import type { AttemptPlansOptions } from './attempt-plans-options.ts';
 import type { createRepositoryReads } from './attempt-repositories.ts';
 import { handBackInputOf, retryInputOf, scanRetryOf } from './attempt-retries.ts';
-import { changeStart, type LaterRound, type Reviewed } from './attempt-rounds.ts';
+import {
+  changeStart,
+  type LaterRound,
+  type Reviewed,
+  rewoundFindingsInput,
+  roundsBeforeRewind,
+} from './attempt-rounds.ts';
 import { groupOfStep, joinedRouteOf, routeInput, routeOf } from './attempt-routes.ts';
 import type { createCloneReads } from './clone-reads.ts';
 import { baseRules } from './house-yeast.ts';
@@ -461,10 +468,14 @@ export function createInputsFor(
     // The rules, the retry's notes and the route are the engine's own from here, which a rebuild
     // does not make.
     if (rebuilding !== undefined) return { inputs };
+    const isTaster = (of: string) => stepBrewer(of)?.brewer.output.schema === TASTING;
+    const reviewsPlan = (of: string) => {
+      const reviewer = stepBrewer(of);
+      return (reviewer?.together ?? [reviewer?.lens])[0]?.startsWith('plan/') === true;
+    };
     const rewrite =
       own !== undefined && routedStep !== undefined && found.brewer.output.schema === PULL_REQUEST
         ? await writesAgainInputs(batch, routedStep, ref, own, (id) => {
-            const isTaster = (of: string) => stepBrewer(of)?.brewer.output.schema === TASTING;
             if (!isTaster(id)) return [];
             const group = groupOfStep(stepBrewer(id))?.group;
             return group === undefined
@@ -509,6 +520,22 @@ export function createInputsFor(
           ? undefined
           : laterRead(files.read(outDoc.path, MAX_INPUT_BYTES, outDoc.root));
       inputs.push(routeInput(route, read));
+    }
+    // A Cellarman a person rewound to has no findings route: it gets the findings of the last taste
+    // round before the rewind that ended with findings, as a findings route gives them.
+    if (
+      route === undefined &&
+      found.brewer.output.schema === PULL_REQUEST &&
+      inRewindRound(batch, ref.stepId, ref.attempt)
+    ) {
+      // The findings of the change: a plan Taster's are the plan's, which the code no longer answers.
+      const tasted = roundsBeforeRewind(
+        batch,
+        [...batch.steps.keys()].filter((of) => isTaster(of) && !reviewsPlan(of)),
+      );
+      if (tasted !== undefined) {
+        inputs.push(rewoundFindingsInput(ref.stepId, tasted.from, tasted.rounds));
+      }
     }
     // A findings round of a review round takes on the reviews recorded while it brewed, with the
     // Taster's findings its route input holds; a review round's own route input names them.

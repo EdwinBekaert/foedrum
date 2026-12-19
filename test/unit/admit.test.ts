@@ -214,12 +214,6 @@ describe('admit refuses what the fold throws on', () => {
       /step tests of batch b1 was never scheduled/,
     ],
     [
-      'a rewind to a step that never ran',
-      lanes.stuck,
-      { ...rewound, toStepId: 'tests' },
-      /step tests of batch b1 was never scheduled/,
-    ],
-    [
       'a sub-order that already belongs to another order',
       [
         ordered,
@@ -423,6 +417,14 @@ describe('admit lane rules (ADR 0025)', () => {
     assert.deepStrictEqual(admit(fold(lanes.stuck), [noted]), {
       kind: 'accepted',
       events: [noted],
+    });
+  });
+
+  it('admits a rewind to a step the batch never scheduled: the decider, not the fold, judges the work before it', () => {
+    const toUnreached = { ...rewound, toStepId: 'tests' };
+    assert.deepStrictEqual(admit(fold(lanes.stuck), [toUnreached]), {
+      kind: 'accepted',
+      events: [toUnreached],
     });
   });
 

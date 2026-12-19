@@ -49,18 +49,30 @@ const stuckUnreadable = (id: string, issue: number): Batch =>
     },
   });
 
+/** `foedrum status --all`: every batch, the done ones too, which the batches here mostly are. */
+const showAll = (state: State, now?: Date): string =>
+  formatStatus(state, [], new Map(), [], now, undefined, undefined, true);
+
 describe('foedrum status', () => {
   it("shows a marked batch's pass, since when and summary", () => {
-    const text = formatStatus(stateOf(batch('1-1', 1, { failing })));
+    const text = showAll(stateOf(batch('1-1', 1, { failing })));
     assert.match(text, /failing in effects since 2026-11-06 11:00 UTC: the plan could not be read/);
   });
 
   it('adds it to the row of the lane it stays in, and nothing to a batch with no mark', () => {
     assert.match(
-      formatStatus(stateOf(batch('1-1', 1, { failing }))),
+      showAll(stateOf(batch('1-1', 1, { failing }))),
       /done +no pull request; failing in effects/,
     );
-    assert.doesNotMatch(formatStatus(stateOf(batch('1-1', 1))), /failing/);
+    assert.doesNotMatch(showAll(stateOf(batch('1-1', 1))), /failing/);
+  });
+
+  it('lists a marked batch that is still open, with its mark, by default', () => {
+    const marked = batch('1-1', 1, { failing, lane: { kind: 'brewing' } });
+    const text = formatStatus(stateOf(batch('2-1', 2), marked));
+    assert.match(text, /^1 batch$/m);
+    assert.match(text, /1-1 .*running.*failing in effects since 2026-11-06 11:00 UTC/);
+    assert.match(text, /^1 finished batch.* \(foedrum status --all\)$/m);
   });
 
   it('shows a marked batch whose rendering throws, with its mark', () => {
@@ -71,7 +83,7 @@ describe('foedrum status', () => {
   });
 
   it('does not fail for the other batches when one batch’s rendering throws', () => {
-    const text = formatStatus(stateOf(batch('1-1', 1), unreadable('2-1', 2), batch('3-1', 3)));
+    const text = showAll(stateOf(batch('1-1', 1), unreadable('2-1', 2), batch('3-1', 3)));
     assert.match(text, /3 batches/);
     assert.match(text, /1-1/);
     assert.match(text, /2-1/);
@@ -94,7 +106,7 @@ describe('foedrum status', () => {
 
   it('adds how long ago the mark began to its time, when it is given the time now (#1173)', () => {
     const now = new Date('2026-11-06T11:04:30.000Z');
-    const text = formatStatus(stateOf(batch('1-1', 1, { failing })), [], new Map(), [], now);
+    const text = showAll(stateOf(batch('1-1', 1, { failing })), now);
     assert.match(
       text,
       /failing in effects since 2026-11-06 11:00 UTC \(4 min\): the plan could not be read/,

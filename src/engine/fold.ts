@@ -1825,7 +1825,9 @@ function apply(state: State, event: Event): State {
     case 'batch.rewound': {
       const { batchId, toStepId, by, via, shas, note } = event;
       return updateBatch(withoutItsFailingMark(state, batchId), batchId, (batch) => {
-        const attempt = nextAttemptOf(stepOf(batch, toStepId));
+        // A step the batch never reached gets its first attempt: the decider holds the gate.
+        const step = batch.steps.get(toStepId);
+        const attempt = step === undefined ? 1 : nextAttemptOf(step);
         return {
           ...resolving(batch, { command: 'rewind', toStepId, by, via }),
           ...decided(batch, note, 'rewind'),
