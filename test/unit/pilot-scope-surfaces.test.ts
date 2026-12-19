@@ -15,6 +15,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import { PilotScopeOutDoc } from '../../src/schemas/pilot-scope.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { scopeDoc } from '../helpers/pilot-scope.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { plannedOrder } from '../helpers/stocktake-walk.ts';
@@ -51,8 +52,8 @@ const at = '2026-10-15T12:00:00.000Z';
 const by = { by: 'octocat', via: 'comment' } as const;
 
 /** `events` and what the engine records for `command` after them. */
-const run = (events: readonly Event[], command: Command): Event[] => {
-  const decision = decide(fold([...events]), command, context);
+const run = (events: readonly Event[], command: Command, within = context): Event[] => {
+  const decision = decide(fold([...events]), command, within);
   assert.ok(decision.kind === 'accepted', JSON.stringify(decision));
   return [...events, ...decision.events];
 };
@@ -206,6 +207,64 @@ describe('a rewind past a pilot scope', () => {
     assert.match(
       decision.kind === 'refused' ? decision.reason : '',
       /step formulate, before it, is unfinished/,
+    );
+  });
+
+  it("is refused while the scope of a parallel group's child is not approved", () => {
+    // A loaded recipe groups only Tasters, so only the fake puts a scope step in a group.
+    const grouped: Context = {
+      ...context,
+      recipes: fakeRecipes({
+        spike: fakeRecipe({
+          steps: ['pilots', 'trial'],
+          groups: { pilots: ['formulate', 'probe'] },
+        }),
+      }),
+    };
+    const children = ['formulate', 'probe'];
+    const inGroup: Event[] = [
+      eventBuilders['batch.ordered']({
+        batchId: 'b1',
+        order: { issue: 100 },
+        routeBy: '2026-12-31T00:00:00.000Z',
+      }),
+      recipeChosenBy.label({ batchId: 'b1', recipe: 'spike', reason: 'feature label' }),
+      ...children.map((stepId) =>
+        eventBuilders['step.scheduled']({
+          batchId: 'b1',
+          stepId,
+          attempt: 1,
+          deadlineAt: '2026-10-15T12:30:00.000Z',
+        }),
+      ),
+      ...children.map((stepId) => started(stepId)),
+    ];
+    const probed = run(
+      inGroup,
+      finish('probe', 1, { status: 'done', summary: 'Probed', assumptions: [] }),
+      grouped,
+    );
+    const reviewed = run(probed, finish('formulate', 1, scope), grouped);
+    // A scope's review offers no rewind, so the batch moves on to a stop that does.
+    const retried = run(reviewed, { kind: 'retry', batchId: 'b1', ...by }, grouped);
+    const blocked = run(
+      [...retried, started('formulate', 2)],
+      {
+        kind: 'finish',
+        batchId: 'b1',
+        stepId: 'formulate',
+        attempt: 2,
+        ending: { kind: 'blocked', blockerKind: 'environment', summary: 'No order to scope' },
+      },
+      grouped,
+    );
+    // With a commit to go back to, only the unapproved scope can refuse the rewind.
+    const shas = { 'acme/api': 'a'.repeat(40) };
+    const decision = decide(fold(blocked), { ...rewind, shas }, grouped);
+    assert.equal(decision.kind, 'refused', JSON.stringify(decision));
+    assert.match(
+      decision.kind === 'refused' ? decision.reason : '',
+      /step pilots, before it, is unfinished/,
     );
   });
 });
