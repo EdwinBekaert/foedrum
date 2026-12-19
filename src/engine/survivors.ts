@@ -4,6 +4,7 @@
 
 import type { MutantRecord, MutantVerdict } from '../schemas/events.ts';
 import type { TastingFinding } from '../schemas/out-doc.ts';
+import type { DismissedSurvivor } from './mutant-rounds.ts';
 
 /** The mutants the tests let survive, in Brett's order. */
 export const survivorsOf = (mutants: readonly MutantRecord[] = []): MutantRecord[] =>
@@ -70,7 +71,7 @@ export const DISMISSED_AS_EQUIVALENT = 'dismissed as equivalent: ';
 export const dismissedTexts = (
   mutants: readonly MutantRecord[] = [],
   told: Told,
-  dismissed: readonly DismissedMutant[] = [],
+  dismissed: readonly DismissedSurvivor[] = [],
 ): string[] => {
   const recorded = mutants.flatMap((mutant) =>
     mutant.verdict.kind === 'invalid' && mutant.verdict.reason.startsWith(DISMISSED_AS_EQUIVALENT)
@@ -86,15 +87,6 @@ export const dismissedTexts = (
     told,
   );
 };
-
-/** A survivor a round dismissed as equivalent, with its edit and the round's reason. */
-interface DismissedMutant {
-  file: string;
-  line: number;
-  original: string;
-  replacement: string;
-  why: string;
-}
 
 /** What the engine adds to a Brett step's summary before the test files Brett named that no run used. */
 export const LEFT_OUT_SAYS = ' Test files Brett named that no run used: ';
