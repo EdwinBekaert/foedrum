@@ -20,7 +20,7 @@ import { byName, cutOneLine, markNewKind, stuckOn, stuckOneLine } from './status
  * A line about one batch, what leads it kept apart from what it says: the screen says the lead
  * once for the lines of a batch that follow each other (docs/design/humans/commands.md).
  */
-export interface BatchLine {
+interface BatchLine {
   batch: Batch;
   lead: string;
   text: string;
@@ -163,9 +163,8 @@ export const lastingBatchLines = (
   after: State,
   announced: Set<string> = new Set(),
   stops?: ReadonlyMap<string, readonly string[]>,
-): BatchLine[] => {
-  const leading = leadingCells(after);
-  return [...after.batches.values()].flatMap((batch) => {
+): BatchLine[] =>
+  [...after.batches.values()].flatMap((batch) => {
     const earlier = before.batches.get(batch.id);
     const { lane } = batch;
     // A batch that was Stuck, moved on and got Stuck again for the same reason started an attempt
@@ -193,14 +192,10 @@ export const lastingBatchLines = (
         ([url, end]) =>
           `pull request ${url} was ${end === 'merged' ? 'merged' : 'closed without merging'}`,
       );
-    const lead = leading(batch);
-    return [...endedTexts(batch, earlier), ...stuck, ...opened, ...ended].map((text) => ({
-      batch,
-      lead,
-      text,
-    }));
+    return [...endedTexts(batch, earlier), ...stuck, ...opened, ...ended].map((text) =>
+      batchLine(after, batch, text),
+    );
   });
-};
 
 /** `lastingBatchLines`, each line whole. */
 export const lastingLines = (...ticks: Parameters<typeof lastingBatchLines>): string[] =>
