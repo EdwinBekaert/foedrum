@@ -2426,6 +2426,51 @@ describe('createMappedProof: a sent-back Gauger round on a test file a step of t
     assert.deepEqual(end.ending, shownBy);
   });
 
+  it('proves a round that wrote again a test file an earlier Gauger round added, removed before it started, by passing', async () => {
+    const { end } = await prove({
+      ...world,
+      events: [
+        ...ordered,
+        ...firstRound,
+        ...committed('implement', 1, tipOf(1), coded),
+        ...mutated(coded),
+        ...sentBack(2, coded, 'mutants'),
+        ...attemptStartedAt('red', 1, redStart, { output: { shownBy: ['kills the mutant'] } }),
+        ...committed('blend', 1, tipOf(2), fined),
+        ...sentBack(3, fined, 'taste-tests'),
+        ...attemptStartedAt('red', 2, redStart).slice(0, 2),
+      ],
+      history: lineOf(start, tipOf(1), coded, tipOf(2), fined, tipOf(3)),
+      trees: {
+        [start]: atStartOfBatch,
+        [tipOf(1)]: gaugedPaths,
+        [coded]: gaugedPaths,
+        [tipOf(2)]: codedPaths,
+        [fined]: gaugedPaths,
+        [tipOf(3)]: codedPaths,
+      },
+      diffs: {
+        [`${start}..${tipOf(1)}`]: changing('test/add.test.mjs'),
+        [`${coded}..${tipOf(2)}`]: changing(file),
+        [`${fined}..${tipOf(3)}`]: changing(file),
+      },
+      ...wrote({ 'web.tap': passingAt(['adds two numbers', 'test/add.test.mjs', 1]) }),
+    });
+    assert.deepEqual(end.ending, shownBy);
+  });
+
+  it('names the commit git could not list when it cannot read what the round started with', async () => {
+    const base = handedOver();
+    const { end } = await prove({
+      ...base,
+      trees: { ...base.trees, [tipOf(2)]: gitFailure('fatal: bad tree\n') },
+    });
+    assert.deepEqual(
+      end.ending,
+      blockedOn('environment', `the files at ${tipOf(2)} cannot be read: fatal: bad tree`),
+    );
+  });
+
   it("reads what the round started with under the attempt's abort signal", async () => {
     const { signal } = new AbortController();
     const { end, calls, options } = await prove({ ...handedOver(), signal });
