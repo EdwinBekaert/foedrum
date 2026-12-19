@@ -197,7 +197,12 @@ describe('a test-first recipe through openDriver, on fake worktrees and an in-me
               when: 'recipe.testFirst',
               onFail: { goto: 'gauge', maxRounds: 1 },
             }),
-            brewerStep('implement', 'cellarman', { model: 'standard', effort: 'larger' }),
+            brewerStep('implement', 'cellarman', {
+              model: 'standard',
+              effort: 'larger',
+              // The route to the Gauger, along which the guard hands its refusal over.
+              onBlocked: { findings: { goto: 'gauge', maxRounds: 3 } },
+            }),
             checkStep('green', 'test', { onFail: { goto: 'implement', maxRounds: 1 } }),
             // This driver has no code host, so the batch goes Stuck here.
             { action: 'openPullRequest' },

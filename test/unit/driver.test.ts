@@ -2539,7 +2539,11 @@ describe('openDriver', () => {
             actions: { open: 'openPullRequest' },
             merges: ['green'],
             proven: 'gauge',
-            routes: { red: { failed: 'gauge' }, green: { failed: 'implement' } },
+            routes: {
+              red: { failed: 'gauge' },
+              implement: { findings: 'gauge' },
+              green: { failed: 'implement' },
+            },
             maxRounds: 1,
             pullRequests: [],
           }),
