@@ -150,6 +150,7 @@ export interface AttemptWorktrees {
 export const FETCH_TIMEOUT_MS = 300_000;
 /** The first clone of a large repository takes longer still. */
 const CLONE_TIMEOUT_MS = 1_800_000;
+const PACKED_REFS_LOCK = 'packed-refs.lock';
 
 const lines = (text: string): string[] => text.split(/\r?\n/).filter((line) => line !== '');
 
@@ -427,7 +428,7 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
   const removeStalePackedRefsLock = async (lock: string, report: CleanReport): Promise<void> => {
     try {
       if ((await removeStaleLock(lock, { now })) === 'removed') {
-        report.done.push(`removed a stale packed-refs.lock of the clone: ${lock}`);
+        report.done.push(`removed a stale ${PACKED_REFS_LOCK} of the clone: ${lock}`);
       }
     } catch (error) {
       report.failed.push(`could not clean ${lock}: ${messageOf(error)}`);
@@ -620,7 +621,7 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
       const plan = planClean({ worktrees, branches, folders }, claims, root, scope);
 
       const report: CleanReport = { done: [], kept: plan.kept, failed: [] };
-      const packedRefsLock = join(await commonDir(), 'packed-refs.lock');
+      const packedRefsLock = join(await commonDir(), PACKED_REFS_LOCK);
       await removeStalePackedRefsLock(packedRefsLock, report);
       for (const action of plan.actions) {
         // A worktree's branch is deleted only once the worktree is gone.
@@ -637,7 +638,7 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
             const item = step.kind === 'delete-branch' ? `branch ${step.branch}` : step.label;
             const message = messageOf(error);
             // git writes the path its own way, so the file's name is what is matched.
-            const what = message.includes('packed-refs.lock')
+            const what = message.includes(PACKED_REFS_LOCK)
               ? `. A git that runs in the clone holds it, or a stopped one left it: delete ${packedRefsLock} once no git runs in ${clone}`
               : '';
             report.failed.push(`could not clean ${item}: ${message}${what}`);
