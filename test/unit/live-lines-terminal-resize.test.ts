@@ -181,6 +181,33 @@ describe('liveLinesTerminal: a lasting line over lines drawn at the top of the s
     timers.fire();
     assert.deepEqual(held(screen), ['first', 'second', ...lines(99, '/')]);
   });
+
+  it('clears the lines from the top left corner when a narrower window rewraps no more rows of them, though they fill to row 0', () => {
+    const { screen, terminal } = started();
+    screen.resize(140);
+    const moves: string[] = [];
+    const move = screen.stream.moveCursor;
+    screen.stream.moveCursor = (dx, dy) => {
+      moves.push(`${dx},${dy}`);
+      return move(dx, dy);
+    };
+    terminal.print('first');
+    assert.deepEqual(moves, ['0,-2']);
+  });
+
+  it('leaves no copy of the lines when a narrower window only just brings them to row 0 and a lasting line is printed', () => {
+    const { screen, terminal, timers, lasting } = afterHistory(3);
+    screen.resize(100);
+    assert.deepEqual(screen.scrollback(), lasting, 'only the lasting lines went above the screen');
+    terminal.print('foedrum serve: #14 opened pull request #3');
+    terminal.redraw(lines(99, '/'));
+    timers.fire();
+    assert.deepEqual(held(screen), [
+      ...lasting,
+      'foedrum serve: #14 opened pull request #3',
+      ...lines(99, '/'),
+    ]);
+  });
 });
 
 describe('liveLinesTerminal: the scrollback is cleared only for rows of the lines (#1993)', () => {

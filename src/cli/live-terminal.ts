@@ -203,7 +203,11 @@ export const liveLinesTerminal = (
   const cursorAtLeast = (): number => Math.min(floor + rowsUp(drawnAt, shown), bottom());
   const firstAtLeast = (): number => Math.max(0, cursorAtLeast() - rowsUp(stream.columns, shown));
   const resized = (): void => {
-    if (cursorAtLeast() < rowsUp(stream.columns, shown)) pushed = true;
+    const now = rowsUp(stream.columns, shown);
+    if (cursorAtLeast() < now) pushed = true;
+    // Rows that exactly fill the screen above the cursor leave nothing in the scrollback of the
+    // lines, but they start at row 0 now.
+    if (cursorAtLeast() === now && now > rowsUp(drawnAt, shown)) top = true;
     for (const handler of [...handlers]) handler();
   };
   const listen = (): void => {
