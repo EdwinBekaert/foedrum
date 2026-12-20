@@ -9,6 +9,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/475 finding 1 (design-conformance) and finding 1 (design-conformance re-check), https://github.com/EdwinBekaert/foedrum/pull/1122 finding 1 (design-conformance), https://github.com/EdwinBekaert/foedrum/pull/1138 finding 1",
+  "because": "People rely on the docs to know what a process can see, so a wrong sentence hides a variable that reaches it or promises one that does not.",
   "created": "2026-11-17",
   "status": "active"
 }

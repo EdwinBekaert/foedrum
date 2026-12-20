@@ -10,6 +10,7 @@
   },
   "kind": "semantic",
   "source": "the maintainer on 2026-12-06: 4,140 comment lines in src cite an ADR, 754 blocks cite two or more, and in two weeks 297 changes extended a comment with one more ADR number, under the retired comment-cites-the-adr-that-decides",
+  "because": "A later record may amend a decision while the code stays, so comments that cite records or tell history pile up and go stale.",
   "created": "2026-12-06",
   "status": "active"
 }

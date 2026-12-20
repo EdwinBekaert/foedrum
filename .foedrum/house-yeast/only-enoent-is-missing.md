@@ -6,6 +6,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/340 finding 13 (correctness, round 2), https://github.com/EdwinBekaert/foedrum/pull/1140 finding 7",
+  "because": "A file that cannot be read is not absent, and reading it as empty drops its content without a word.",
   "created": "2026-11-17",
   "status": "active"
 }

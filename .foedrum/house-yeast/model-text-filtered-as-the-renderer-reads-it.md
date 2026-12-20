@@ -9,6 +9,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/450 finding security 1-3, correctness round 2, https://github.com/EdwinBekaert/foedrum/pull/490 finding 1 (security, round 1 and 2)",
+  "because": "A reading that differs from the renderer's lets the text through.",
   "created": "2026-10-25",
   "status": "active"
 }

@@ -9,6 +9,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/433 finding correctness 1, https://github.com/EdwinBekaert/foedrum/pull/479 finding 7",
+  "because": "A restated fact that drops a condition tells the reader something its owner never decided.",
   "created": "2026-10-24",
   "status": "active"
 }
