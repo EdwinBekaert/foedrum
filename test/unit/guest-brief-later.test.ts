@@ -415,6 +415,19 @@ describe('the brief of a later guest round: size and growth', () => {
     );
   });
 
+  it('lists an earlier finding still open however many before it were argued', async () => {
+    const earlier = many.map((_, at) => ({
+      id: at + 1,
+      state: at === 39 ? ('open' as const) : ('argued' as const),
+      reason: 'Judged',
+    }));
+    const body = await laterBrief({ findings: many }, { earlier });
+    assert.ok(
+      linesWith(body, 'Finding number 39.').some((line) => /\bopen\b/.test(line)),
+      body,
+    );
+  });
+
   it('counts no rest when the earlier findings just fill the list', async () => {
     const body = await laterBrief({ findings: many.slice(0, MOST_FINDINGS_LISTED) }, {});
     assert.ok(body.includes(`Finding number ${MOST_FINDINGS_LISTED - 1}.`), body);

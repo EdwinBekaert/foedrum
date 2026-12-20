@@ -39,6 +39,8 @@ export interface GuestRound {
   earlier?: readonly Judgement[];
   /** The Taster skipped, as for a Dependabot bump GitHub proves. */
   skipped?: boolean;
+  /** A person stopped the round before its first step and retried it: a stop before the brief's. */
+  retried?: boolean;
 }
 
 export const guestFinding = (why: string, file = 'src/export.ts', line = 3): TastingFinding => ({
@@ -65,6 +67,17 @@ const worktreeAt = (round: GuestRound, stepId: string) => {
   };
 };
 
+const stoppedAndRetried = ({ batchId }: GuestRound): Event[] => [
+  eventBuilders['batch.stuck']({
+    batchId,
+    reason: { kind: 'stopped', stepId: 'checks', ...by },
+    options: ['retry', 'cancel'],
+    remindAt: later,
+    at,
+  }),
+  eventBuilders['batch.resumed']({ batchId, ...by, action: 'retry' }),
+];
+
 const started = (round: GuestRound, stepId: string): Event[] => [
   eventBuilders['step.scheduled']({ ...ref(round, stepId), deadlineAt: later }),
   eventBuilders['step.started']({ ...ref(round, stepId), at, ...worktreeAt(round, stepId) }),
@@ -84,6 +97,7 @@ export const tasting = (round: GuestRound): Event[] => {
       claimedPullRequest: claimOrigin(head),
     }),
     recipeChosenBy.label({ batchId, recipe: 'guest-tasting', reason: 'a claimed pull request' }),
+    ...(round.retried === true ? stoppedAndRetried(round) : []),
     ...started(round, 'checks'),
     eventBuilders['step.finished'](ref(round, 'checks')),
     eventBuilders['step.skipped']({ batchId, stepId: 'run', when: 'not a Dependabot bump' }),

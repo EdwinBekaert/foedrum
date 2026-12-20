@@ -143,6 +143,14 @@ describe('the findings a later guest round carries', () => {
     assert.deepStrictEqual(carried(events, third.batchId), [GREY]);
   });
 
+  it('carries the findings of a round that was stopped and retried before its brief', () => {
+    const events = [
+      ...posted({ ...first, retried: true, findings: [guestFinding(GREY)] }),
+      ...tasting(second),
+    ];
+    assert.deepStrictEqual(carried(events, second.batchId), [GREY]);
+  });
+
   it('carries the findings of a round ordered under another case of the repository', () => {
     const events = [
       ...posted({ ...first, repo: 'Acme/Web', findings: [guestFinding(GREY)] }),
