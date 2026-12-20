@@ -173,6 +173,34 @@ describe('the edges of follow-on issues (#840)', () => {
     assert.equal(text.match(/a long one/g)?.length, 1);
   });
 
+  it("keeps two lenses' unmet items at the same file and line as two follow-ons", async () => {
+    const byAcceptance = { ...inPart, lens: 'diff/acceptance' };
+    const byScope = {
+      ...inPart,
+      lens: 'diff/scope',
+      why: 'The item "keep to the order" is built in part',
+    };
+    const raised = [byAcceptance, byScope];
+    run('implement', done());
+    run('acceptance', blocked(raised));
+    run('implement', done(raised.map(leftAsPreExisting)));
+    run('acceptance', approved([byScope]));
+    merge();
+    const text = (await opened()).map(({ body }) => body.split('## What to build')[1]).join('\n');
+    assert.equal(text.match(/- \[ \]/g)?.length, 2);
+    assert.match(text, /share the ordering code/);
+    assert.match(text, /keep to the order/);
+  });
+
+  it("keeps a step's summary of what it built whole up to 500 characters", async () => {
+    const summary = `${'Added one more part of the report and '.repeat(12)}then the last part of it`;
+    run('implement', done([], summary));
+    run('acceptance', approved([absent]));
+    merge();
+    const [issue] = await opened();
+    assert.ok(issue?.body.includes(summary), issue?.body);
+  });
+
   it('opens none for an item the last review raised and the fix round dismissed', async () => {
     run('implement', done());
     run('acceptance', blocked([absent, inPart]));
