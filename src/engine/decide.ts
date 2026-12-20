@@ -1967,10 +1967,16 @@ function running(
 }
 
 /** The running attempt, when its brewer has started. */
-function started(batch: Batch, stepId: string, attempt: number): void {
-  if (running(batch, stepId, attempt).phase !== 'started') {
+function started(
+  batch: Batch,
+  stepId: string,
+  attempt: number,
+): Extract<Attempt, { phase: 'started' }> {
+  const current = running(batch, stepId, attempt);
+  if (current.phase !== 'started') {
     throw new Refusal(`${attemptName(batch, stepId, attempt)} has not started`);
   }
+  return current;
 }
 
 /**
@@ -3464,11 +3470,7 @@ function evaluationWait(
   draft: Draft,
   { batchId, stepId, attempt, waiting }: Extract<Command, { kind: 'evaluation_wait' }>,
 ): void {
-  const batch = draft.batch(batchId);
-  const current = running(batch, stepId, attempt);
-  if (current.phase !== 'started') {
-    throw new Refusal(`${attemptName(batch, stepId, attempt)} has not started`);
-  }
+  const current = started(draft.batch(batchId), stepId, attempt);
   const { now } = draft.context;
   const since = current.waitingSince ?? now.toISOString();
   const waited = waiting ? 0 : now.getTime() - Date.parse(since);
