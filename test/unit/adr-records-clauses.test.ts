@@ -19,6 +19,29 @@ describe('clausesIn', () => {
     ]);
   });
 
+  it('closes an annotation at the parenthesis right after a link inside it', () => {
+    const annotated = '[0011](0011-x.md) (see [0012](0012-y.md))';
+    assert.deepEqual(read(`amended by ${annotated}`), [
+      { entries: [{ number: '0011', text: annotated }], rest: '' },
+    ]);
+  });
+
+  it('reads the last entry of a list written with a comma before and', () => {
+    assert.deepEqual(
+      read('amended by [0011](0011-x.md), [0012](0012-y.md), and [0013](0013-z.md)'),
+      [
+        {
+          entries: [
+            { number: '0011', text: '[0011](0011-x.md)' },
+            { number: '0012', text: '[0012](0012-y.md)' },
+            { number: '0013', text: '[0013](0013-z.md)' },
+          ],
+          rest: '',
+        },
+      ],
+    );
+  });
+
   it('leaves an annotation that never closes out of its entry', () => {
     assert.deepEqual(read('amended by [0011](0011-x.md) (never closed'), [
       { entries: [{ number: '0011', text: '[0011](0011-x.md)' }], rest: ' (never closed' },

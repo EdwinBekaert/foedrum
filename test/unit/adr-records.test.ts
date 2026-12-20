@@ -69,6 +69,21 @@ describe('readRecords', () => {
   it('reads no record and refuses none in an empty folder', () => {
     assert.deepEqual(readRecords([]), { records: [], refused: [] });
   });
+
+  it('marks a target as partly named for a possessive after Supersedes, not after another forward link', () => {
+    const { records } = readRecords([
+      record(
+        '0005-e.md',
+        'Fifth',
+        "Accepted · Amends [0001](0001-a.md)'s client · Generalises [0002](0002-b.md)'s limit · " +
+          "Extends [0003](0003-c.md)'s list · Supersedes [0004](0004-d.md)'s shell",
+      ),
+    ]);
+    assert.deepEqual(
+      records.map(({ partly }) => partly),
+      [new Set(['0004'])],
+    );
+  });
 });
 
 describe('linkGraph', () => {
@@ -132,6 +147,34 @@ describe('linkGraph', () => {
         ],
         ['0003', new Map([['extended', new Set(['1452b'])]])],
       ]),
+    );
+  });
+
+  it('keeps the links of every segment of one kind', () => {
+    const { records } = readRecords([
+      record(
+        '0003-c.md',
+        'Third',
+        'Accepted · Amends [0001](0001-a.md) · Amends [0002](0002-b.md)',
+      ),
+    ]);
+    assert.deepEqual(
+      linkGraph(records).forward,
+      new Map([['0003', new Map([['amended', new Set(['0001', '0002'])]])]]),
+    );
+  });
+
+  it('takes no link in parentheses that follow a stray closing parenthesis', () => {
+    const { records } = readRecords([
+      record(
+        '0003-c.md',
+        'Third',
+        'Accepted · Amends b) of [0001](0001-a.md) (see [0002](0002-b.md))',
+      ),
+    ]);
+    assert.deepEqual(
+      linkGraph(records).forward,
+      new Map([['0003', new Map([['amended', new Set(['0001'])]])]]),
     );
   });
 
