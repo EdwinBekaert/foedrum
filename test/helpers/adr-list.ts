@@ -1,9 +1,33 @@
 // The shapes the adr-list tests share: records as docs/adr/ holds them, a diff coloured as git
 // writes it under the shell's fixed line colours, and the sections of the command's output.
-// The diff lines are written by hand after git's two forms of an added line: sign and text
-// coloured one by one while whitespace errors are highlighted, as one piece when they are not.
+// The diff lines the builders write follow the form git prints; `recordedDiff` is what git itself
+// printed (test/fixtures/git/adr-list/, whose README says how it was recorded).
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { z } from 'zod';
 import type { AdrFile } from '../../src/checks/adr-records.ts';
+
+const recording = z.object({
+  git: z.string(),
+  default: z.string(),
+  wsErrorHighlightNone: z.string(),
+});
+
+/**
+ * git's own coloured diff of a file where the line naming `ADR 0007` is moved and the line naming
+ * `ADR 0008` is written: with the sign and text of an added line coloured apart (`default`), or as
+ * one piece (`wsErrorHighlightNone`).
+ */
+export const recordedDiff = (form: 'default' | 'wsErrorHighlightNone'): string =>
+  recording.parse(
+    JSON.parse(
+      readFileSync(
+        join(import.meta.dirname, '..', 'fixtures', 'git', 'adr-list', 'diff.json'),
+        'utf8',
+      ),
+    ),
+  )[form];
 
 export const recordName = (id: string): string => `${id}-record.md`;
 
@@ -45,9 +69,6 @@ const paint = (colour: string, sign: string, text: string): string =>
 export const written = (text: string): string => paint('32', '+', text);
 export const moved = (text: string): string => paint('1;36', '+', text);
 export const movedAlternative = (text: string): string => paint('1;33', '+', text);
-const onePiece = (colour: string, text: string): string => `${ESC}[${colour}m+${text}${ESC}[m`;
-export const writtenAsOnePiece = (text: string): string => onePiece('32', text);
-export const movedAsOnePiece = (text: string): string => onePiece('1;36', text);
 export const removed = (text: string): string => `${ESC}[31m-${text}${ESC}[m`;
 export const context = (text: string): string => ` ${text}${ESC}[m`;
 

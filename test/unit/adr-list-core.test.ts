@@ -13,15 +13,14 @@ import {
   indexLines,
   moved,
   movedAlternative,
-  movedAsOnePiece,
   mustRead,
   record,
+  recordedDiff,
   recordName,
   recordPath,
   removed,
   section,
   written,
-  writtenAsOnePiece,
 } from '../helpers/adr-list.ts';
 
 const list = (input: Partial<AdrListInput>): string =>
@@ -67,14 +66,14 @@ describe('listAdrs: Must read', () => {
     ]);
   });
 
-  it('tells a written line from a moved one when git colours sign and text as one piece', () => {
-    const diff = colouredDiff(
-      movedAsOnePiece('// ADR 0008 moved here.'),
-      writtenAsOnePiece('// ADR 0007 is new here.'),
-    );
-    const out = list({ records: [...records, record('0008')], diff });
-    assert.deepEqual(mustRead(out), [recordPath('0007')]);
-  });
+  // The moved line names ADR 0007 (and is removed from its old place, naming it there too); the
+  // written one names ADR 0008.
+  for (const form of ['default', 'wsErrorHighlightNone'] as const) {
+    it(`tells a written line from a moved one in git's own diff (${form})`, () => {
+      const out = list({ records: [...records, record('0008')], diff: recordedDiff(form) });
+      assert.deepEqual(mustRead(out), [recordPath('0008')]);
+    });
+  }
 
   it('finds an id with a letter in a written line and in a changed record file name', () => {
     // 1208c is a record the change adds: the base has no such file.
