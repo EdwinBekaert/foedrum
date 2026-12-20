@@ -77,12 +77,28 @@ export const movedLines = (diff: string): MovedLine[] =>
     .map(({ file, line, text }) => ({ file, line, text }));
 
 /**
- * `files`, the plain diff of the change, without the lines `coloured`, the coloured diff of the same
- * change, shows as moved: they leave `added` and `addedAt`, and `removed` is left as it is.
+ * The lines every one of the coloured diffs shows as moved. They are diffs of ranges that end on the
+ * same commit, so a line of the new file is one line in all.
  */
-export const withoutMoved = (files: readonly DiffFile[], coloured: string): DiffFile[] => {
+const movedInAll = (diffs: readonly string[]): MovedLine[] => {
+  const seen = new Map<string, { moved: MovedLine; count: number }>();
+  for (const diff of diffs) {
+    for (const moved of movedLines(diff)) {
+      const key = `${moved.file}\0${moved.line}`;
+      seen.set(key, { moved, count: (seen.get(key)?.count ?? 0) + 1 });
+    }
+  }
+  return [...seen.values()].filter(({ count }) => count === diffs.length).map(({ moved }) => moved);
+};
+
+/**
+ * `files`, the plain diff of the change, without the lines `coloured`, the coloured diff of the same
+ * change, shows as moved: they leave `added` and `addedAt`, and `removed` is left as it is. Given
+ * more coloured diffs of ranges that end on the same commit, a line leaves only when all show it moved.
+ */
+export const withoutMoved = (files: readonly DiffFile[], ...coloured: string[]): DiffFile[] => {
   const movedAt = new Map<string, Set<number>>();
-  for (const { file, line } of movedLines(coloured)) {
+  for (const { file, line } of movedInAll(coloured)) {
     movedAt.set(file, (movedAt.get(file) ?? new Set<number>()).add(line));
   }
   return files.map((file) => {
@@ -103,9 +119,9 @@ export const withoutMoved = (files: readonly DiffFile[], coloured: string): Diff
  * of its text, indentation apart, out of `removed` and `removedAt`, from whichever file the block
  * left. The colours of the old side are no setting this reading fixes, so it matches by text.
  */
-export const withoutMovedAway = (files: readonly DiffFile[], coloured: string): DiffFile[] => {
+export const withoutMovedAway = (files: readonly DiffFile[], ...coloured: string[]): DiffFile[] => {
   const owed = new Map<string, number>();
-  for (const { text } of movedLines(coloured)) {
+  for (const { text } of movedInAll(coloured)) {
     owed.set(text.trim(), (owed.get(text.trim()) ?? 0) + 1);
   }
   return files.map((file) => {

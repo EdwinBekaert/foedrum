@@ -405,14 +405,19 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     if (roundFiles !== undefined && 'why' in roundFiles) return roundFiles;
     const batchFiles = await filesOf(start, 'the batch');
     if ('why' in batchFiles) return batchFiles;
-    // A line the change only moved is old code: no mutant lands on it.
-    const coloured = await readColouredDiff(git, cwd, { from: base, to: commit }, signal);
-    if ('error' in coloured) {
-      return { why: `the moved lines of the change cannot be read: ${coloured.error}` };
+    // A line is old code, and no mutant lands on it, only when the round and the batch's whole
+    // change both show it as moved: a line the batch wrote stays one when a round moves it.
+    const coloured: string[] = [];
+    for (const from of new Set([base, start])) {
+      const read = await readColouredDiff(git, cwd, { from, to: commit }, signal);
+      if ('error' in read) {
+        return { why: `the moved lines of the change cannot be read: ${read.error}` };
+      }
+      coloured.push(read.text);
     }
     const placed = roundFiles ?? batchFiles;
     // A moved block deleted no code where it was, either.
-    const files = withoutMovedAway(withoutMoved(placed, coloured.text), coloured.text);
+    const files = withoutMovedAway(withoutMoved(placed, ...coloured), ...coloured);
     const [before, after] = [
       await testMap(repo, base, signal),
       await testMap(repo, commit, signal),
