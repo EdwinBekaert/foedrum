@@ -300,6 +300,11 @@ describe('a hunter is skipped when its threat-model field is no (#1986)', () => 
       );
     }
     assert.doesNotMatch(blocks[0] ?? '', /refute/);
+    assert.deepEqual(
+      lines.filter((line) => line.includes('diff/')),
+      ['web: diff/security', 'paths: diff/necessity'],
+      'one hunter a line',
+    );
   });
 });
 

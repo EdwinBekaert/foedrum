@@ -119,6 +119,11 @@ describe('stocktakeReport: the comment ranks the kept findings worst first (#188
     assert.match(comment, /correctness/);
     assert.match(comment, /security/);
   });
+
+  it('lists several lenses with a comma and a space between them', () => {
+    const { comment } = reportOf([finding()]);
+    assert.ok(comment.includes('through `correctness`, `security`.'), comment);
+  });
 });
 
 describe('stocktakeReport: a refuted finding leaves the comment and stays in the file (#1888)', () => {
