@@ -305,6 +305,8 @@ const brewers: Record<string, Expected> = {
       ['scope', MAX_PROPOSAL_LINE, 'characters'],
       // Each glob of a rule's scope.
       ['globs', MAX_PROPOSAL_LINE, 'characters'],
+      // The case an exception came from.
+      ['case', MAX_PROPOSAL_LINE, 'characters'],
       ['sources', MOST_SOURCES, 'sources'],
       // The rules a curation names.
       ['rules', 20, 'rules'],
