@@ -224,6 +224,23 @@ describe("the cropper's prompt (ADR 0908g)", () => {
     assert.ok(says(instructions, /sources/i, /batch/i), 'no sentence asks for sources by batch');
   });
 
+  it('says in the step that curates that the rules are listed by layer', () => {
+    const { instructions } = stepsOf().cropper;
+    assert.ok(
+      says(instructions, /Rules the base already holds/, /\blayer\b/i),
+      'no sentence says the rules are listed by layer',
+    );
+  });
+
+  it('asks that a curation names the layer of its rules in repo, a combine too', () => {
+    const { instructions } = stepsOf().cropper;
+    assert.ok(
+      says(instructions, /curation|`merge`|`retire`/i, /`repo`/, /\blayer\b/i),
+      'no sentence says a curation names its layer in repo',
+    );
+    assert.ok(!says(instructions, /`combine`/, /no `repo`/), 'a combine is said to name no repo');
+  });
+
   it('ends with needs_input and its proposals', () => {
     const { instructions } = stepsOf().cropper;
     assert.match(instructions, /needs_input/);
