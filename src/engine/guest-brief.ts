@@ -8,7 +8,7 @@
 import { passed } from '../checks/gravity.ts';
 import { DEFAULT_SYSTEM_RUN, type SystemRun } from '../schemas/brewery-config.ts';
 import { type GravityReading, pullRequestOf } from '../schemas/events.ts';
-import { labTechOf, OutDocSummary } from '../schemas/out-doc.ts';
+import { type Judgement, labTechOf, OutDocSummary } from '../schemas/out-doc.ts';
 import { checkReadings } from './check-readings.ts';
 import { commentId, effectMarker, markedComment } from './claim-effects.ts';
 import { cutForComment } from './comment-revisions.ts';
@@ -22,6 +22,7 @@ import {
   type CarriedFinding,
   carriedFindings,
   earlierBriefComments,
+  guestBriefKey,
   judgementsOf,
   laterBriefPosted,
 } from './guest-rounds.ts';
@@ -216,7 +217,7 @@ const doesLines = (steps: Steps, told: Told): string[] =>
 
 /** A finding an earlier round left open, with what this round says of it. */
 interface Outcome extends CarriedFinding {
-  state: 'open' | 'argued' | 'fixed';
+  state: Judgement['state'];
   reason: string | undefined;
 }
 
@@ -346,7 +347,7 @@ export const guestBriefEffects = (options: GuestBriefEffectsOptions): DriverEffe
       if (batch === undefined || claimed === undefined) return [];
       // Only a brief a person answered post, which put the batch on tap from its stop.
       if (!briefAnswered(batch) || laterBriefPosted(state, batch)) return [];
-      const key = { batchId, effect: 'guest-brief' };
+      const key = guestBriefKey(batchId);
       const text = effectKey.encode(key);
       if (state.effects.has(text)) return [];
       const { repo, number } = pullRequestOf(claimed.url);

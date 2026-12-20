@@ -3,6 +3,7 @@
 // person answered post counts, since nobody was shown the others' findings.
 
 import { type Judgement, type KeptFinding, tastingOf } from '../schemas/out-doc.ts';
+import type { BatchEffectKey } from '../schemas/store.ts';
 import { effectKey } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
 import { succeededOutput } from './merge-brief-post.ts';
@@ -46,9 +47,15 @@ const roundsAround = (state: State, batch: Batch): { before: Batch[]; after: Bat
 const roundsBefore = (state: State, batch: Batch): Batch[] =>
   roundsAround(state, batch).before.filter(briefAnswered);
 
+/** The effect that comments the guest brief of `batchId`. */
+export const guestBriefKey = (batchId: string): BatchEffectKey => ({
+  batchId,
+  effect: 'guest-brief',
+});
+
 /** The comment the brief of `batchId` was posted as, when the ledger has it. */
 const briefComment = (state: State, batchId: string): number | undefined => {
-  const key = effectKey.encode({ batchId, effect: 'guest-brief' });
+  const key = effectKey.encode(guestBriefKey(batchId));
   return (state.effects.get(key) as { comment: number } | undefined)?.comment;
 };
 

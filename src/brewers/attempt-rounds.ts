@@ -397,6 +397,13 @@ function remarkLines(remarks: ReviewAnswer['remarks']): string[] {
   });
 }
 
+/** `text` as the earlier findings input of `stepId`, held to its limit. */
+const findingsInput = (stepId: string, text: string): PromptInput => ({
+  name: 'earlierFindings',
+  source: { kind: 'findings', step: stepId },
+  text: bounded(text, MAX_EARLIER_FINDINGS_BYTES, 'earlier findings input'),
+});
+
 /**
  * The input of a later round of `stepId`: the earlier rounds' findings in the order the rounds
  * ran, each with the disposition at its place, or open, held to its limit; `of` says what the step
@@ -407,11 +414,7 @@ export function earlierFindingsInput(
   rounds: readonly EarlierRound[],
   of: Reviewed = 'change',
 ): PromptInput {
-  return {
-    name: 'earlierFindings',
-    source: { kind: 'findings', step: stepId },
-    text: bounded(roundsText(rounds, of), MAX_EARLIER_FINDINGS_BYTES, 'earlier findings input'),
-  };
+  return findingsInput(stepId, roundsText(rounds, of));
 }
 
 /**
@@ -425,11 +428,7 @@ export function carriedFindingsInput(
   const lines = findings.map(
     (finding, at) => `${at + 1}. ${findingLine(finding, 'change').slice('- '.length)}`,
   );
-  return {
-    name: 'earlierFindings',
-    source: { kind: 'findings', step: stepId },
-    text: bounded(lines.join('\n'), MAX_EARLIER_FINDINGS_BYTES, 'earlier findings input'),
-  };
+  return findingsInput(stepId, lines.join('\n'));
 }
 
 /** The rounds, each under its heading, its findings each with its disposition or open. */
