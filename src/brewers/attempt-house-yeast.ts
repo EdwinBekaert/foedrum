@@ -18,12 +18,8 @@ import {
 
 type HouseYeast = NonNullable<AttemptPlansOptions['houseYeast']>;
 
-/** The token cap of a step that takes only the rules of every file; undefined for any other. */
-export const everywhereCap = ({
-  brewer,
-  houseYeastTokens = defaultEverywhereTokens,
-}: StepBrewer): number | undefined =>
-  brewer.houseYeast === 'everywhere' ? houseYeastTokens : undefined;
+/** A worktree of a repository, at the commit it holds. */
+type Tree = { repo: string; commit: string };
 
 /**
  * Which rules of the changed `files` a step of `stepLenses` gets. With a `cap`, those of every file,
@@ -33,14 +29,6 @@ const changeOf = (files: readonly string[], stepLenses: readonly string[], cap?:
   if (cap !== undefined) return { files: [], everyLens: true, cap };
   return stepLenses.length === 0 ? { files, everyLens: true } : { files, lenses: stepLenses };
 };
-
-/** The rules of a step with no repository of its own: the Brewery layer's rules of every file. */
-export const breweryRulesFor = (
-  stepLenses: readonly string[],
-  houseYeast: HouseYeast,
-  cap?: number,
-): PickedRules =>
-  pickRules(breweryRules(houseYeast.files, '', 'repo'), changeOf([], stepLenses, cap));
 
 export function createHouseYeastReads({
   gitIn,
@@ -116,5 +104,24 @@ export function createHouseYeastReads({
     }
   };
 
-  return { houseYeastFor };
+  /**
+   * The rules the step of `found` gets: with a worktree `own`, those `houseYeastFor` reads for its
+   * change since `sinceOf(own)`; with none, the Brewery layer's rules of every file. Undefined when
+   * the step reads none, or the driver gives none.
+   */
+  const stepRulesFor = async (
+    { brewer, houseYeastTokens = defaultEverywhereTokens }: StepBrewer,
+    own: Tree | undefined,
+    sinceOf: (own: Tree) => string | undefined,
+    stepLenses: readonly string[],
+    houseYeast: HouseYeast | undefined,
+  ): Promise<PickedRules | undefined> => {
+    if (!brewer.houseYeast || houseYeast === undefined) return undefined;
+    const cap = brewer.houseYeast === 'everywhere' ? houseYeastTokens : undefined;
+    return own === undefined
+      ? pickRules(breweryRules(houseYeast.files, '', 'repo'), changeOf([], stepLenses, cap))
+      : houseYeastFor(own.repo, sinceOf(own), own.commit, stepLenses, houseYeast, cap);
+  };
+
+  return { houseYeastFor, stepRulesFor };
 }

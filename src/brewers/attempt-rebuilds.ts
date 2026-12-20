@@ -15,11 +15,7 @@ import {
 import { PathSafeId } from '../schemas/ids.ts';
 import type { Lesson } from '../schemas/lesson.ts';
 import { RecipeGuidance } from '../schemas/recipe.ts';
-import {
-  breweryRulesFor,
-  type createHouseYeastReads,
-  everywhereCap,
-} from './attempt-house-yeast.ts';
+import type { createHouseYeastReads } from './attempt-house-yeast.ts';
 import type { createInputsFor } from './attempt-input-list.ts';
 import { answersOf } from './attempt-notes.ts';
 import type { AttemptPlansOptions } from './attempt-plans-options.ts';
@@ -123,7 +119,7 @@ export function createRebuilds(
   {
     brewerOf,
     inputsFor,
-    houseYeastFor,
+    stepRulesFor,
   }: { brewerOf: (ref: AttemptRef) => StepBrewer | undefined } & Pick<
     ReturnType<typeof createInputsFor>,
     'inputsFor'
@@ -233,23 +229,14 @@ export function createRebuilds(
       worktree,
       lesson.kind === 'guidance' ? lesson : undefined,
     );
-    const { houseYeast } = options;
     // A brewer with no lens writes the change: it follows every lens's rules.
-    const { own } = ran;
-    const cap = everywhereCap(ran.found);
-    const rules =
-      !ran.found.brewer.houseYeast || houseYeast === undefined
-        ? { inputs: [], record: { selected: [], cut: [] } }
-        : own === undefined
-          ? breweryRulesFor([], houseYeast, cap)
-          : await houseYeastFor(
-              own.repo,
-              changeStart(ran.batch, own.repo),
-              own.commit,
-              [],
-              houseYeast,
-              cap,
-            );
+    const rules = (await stepRulesFor(
+      ran.found,
+      ran.own,
+      ({ repo }) => changeStart(ran.batch, repo),
+      [],
+      options.houseYeast,
+    )) ?? { inputs: [], record: { selected: [], cut: [] } };
     const rule =
       lesson.kind === 'rule'
         ? {
