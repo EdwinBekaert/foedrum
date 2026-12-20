@@ -2,7 +2,7 @@
 {
   "name": "cropper",
   "description": "Reads what the Brewery's batches handed over and proposes ways-of-working rules, recipe guidance changes and curation of the house yeast a person accepts by number; read-only.",
-  "version": 2,
+  "version": 3,
   "inputs": [
     { "name": "learnings", "from": "learnings" },
     { "name": "recipes", "from": "recipes" },
