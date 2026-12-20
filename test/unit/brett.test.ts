@@ -72,6 +72,17 @@ describe('the default Brett (defaults/brewers/brett.md)', () => {
     assert.match(found.instructions, /at most 5 mutants/);
   });
 
+  it('tells Brett to read each file left out at HEAD, and to say in its out doc which it judged without the removed lines', () => {
+    const found = valid(loadRecipes(room)).brewers.find('amber', 'mutate');
+    assert.ok(found !== undefined, 'the recipe has no mutate step');
+    assert.match(found.instructions, /read each[^.]*\bat HEAD\b/i);
+    assert.match(
+      found.instructions,
+      /(out doc|\bbody\b)[^.]*without the lines the change removed|without the lines the change removed[^.]*(out doc|\bbody\b)/,
+    );
+    assert.doesNotMatch(found.instructions, /read the rest in the changed files/);
+  });
+
   it('the mutants out doc refuses more than five mutants', () => {
     const doc = (count: number) => ({
       status: 'done',
