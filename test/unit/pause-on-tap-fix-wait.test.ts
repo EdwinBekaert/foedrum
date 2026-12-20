@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { runCli } from '../../src/cli/run.ts';
-import { formatOrderStatus, formatStatus, statusRow } from '../../src/cli/status.ts';
+import { boardRow, formatOrderStatus, formatStatus, statusRow } from '../../src/cli/status.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold, type State } from '../../src/engine/fold.ts';
 import type { Recipes } from '../../src/engine/recipes.ts';
@@ -183,6 +183,16 @@ describe('a paused batch on tap: the surfaces that are given the recipes (#2042)
       assert.doesNotMatch(hidden.stdout, /fix round waits/);
     });
   }
+
+  it('says only paused in its board row where its recipe has no way back', () => {
+    const held = orderHeld(checksFinished('b1', firstHead));
+    const batch = held.batches.get('b1') ?? assert.fail('b1 is ordered');
+    const { message, paused } = boardRow(held, batch, now, undefined, noWayBack);
+    assert.equal(paused, 'paused by ann');
+    assert.doesNotMatch(message, /fix round waits/);
+    const offered = boardRow(held, batch, now, undefined, withWayBack).message;
+    assert.ok(offered.includes(waits), offered);
+  });
 
   it('shows the pause in the status comment of the batch on tap', async () => {
     const bodies: string[] = [];

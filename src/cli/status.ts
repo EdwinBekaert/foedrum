@@ -551,11 +551,13 @@ export const boardRow = (
   at: Date,
   /** The Brewery's cap on check steps, whose waiting checks it names. */
   slots?: CheckSlots,
+  /** The Brewery's recipes, which say whether a fix round can start at all. */
+  recipes?: () => Recipes,
 ): { cells: [string, string, string]; message: string; paused?: string } => {
   const failing = failingParts(batch, at);
   // A batch whose rendering throws is still shown, with its mark, and the board goes on.
   try {
-    const { state: now, short, message } = describeState(state, batch, at, slots);
+    const { state: now, short, message } = describeState(state, batch, at, slots, recipes);
     const pause = shownPause(state, batch);
     // A findings stop numbers its open findings and says the line to type, as the status row does.
     const open = numberedFindings(state, batch);
