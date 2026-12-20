@@ -1112,7 +1112,7 @@ export const scriptedRealTastings = (file: string): Record<string, readonly Scri
       ...LENS_TASTERS.map(({ id, lens }) => ({ id, lenses: [lens] })),
       TOGETHER,
       DEEP,
-      ...ONE_LENS.slice(LENS_TASTERS.length).map(({ id, lens }) => ({ id, lenses: [lens] })),
+      ...UNSHIPPED_TASTERS.map(({ id, lens }) => ({ id, lenses: [lens] })),
     ].map(({ id, lenses }) => [
       id,
       [

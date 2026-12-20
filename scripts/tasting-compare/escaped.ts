@@ -43,6 +43,8 @@ export const escapedTastingOf = (
  */
 type EscapedSource = { order: string; key: Key } & (EscapedCase | { patches: readonly string[] });
 
+const noCase = (name: string, room: string): Error => new Error(`no case ${name} in ${room}`);
+
 /** The case `name` of the tasting room at `room`. */
 export const escapedCaseIn = (room: string, name: string): EscapedSource => {
   const read = (folder: string, file: string) => readFileSync(join(folder, file), 'utf8');
@@ -57,7 +59,7 @@ export const escapedCaseIn = (room: string, name: string): EscapedSource => {
   }
   const sample = resolve(room, 'lenses', name);
   const files = namesIn(sample);
-  if (!files.includes('key.json')) throw new Error(`no case ${name} in ${room}`);
+  if (!files.includes('key.json')) throw noCase(name, room);
   return {
     order: join(sample, 'order.md'),
     key: readKey(read(sample, 'key.json')),
@@ -150,7 +152,7 @@ export const escapedRunOf = (
   const sources = new Map(names.map((name) => [name, escapedCaseIn(room, name)]));
   const sourceOf = (name: string): EscapedSource => {
     const source = sources.get(name);
-    if (source === undefined) throw new Error(`no case ${name} in ${room}`);
+    if (source === undefined) throw noCase(name, room);
     return source;
   };
   const keys = Object.fromEntries([...sources].map(([name, { key }]) => [name, key]));
