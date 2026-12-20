@@ -28,10 +28,12 @@ interface FileRecord {
   functions: { line: number; name: string; count: number }[];
 }
 
+const emptyRecord = (): FileRecord => ({ lines: new Map(), branches: new Map(), functions: [] });
+
 // The values of each `FN:`, `FNDA:`, `DA:` and `BRDA:` line of a report that parseLcov read.
 const recordsIn = (text: string, root: string): [string, FileRecord][] => {
   const records: [string, FileRecord][] = [];
-  let record: FileRecord = { lines: new Map(), branches: new Map(), functions: [] };
+  let record = emptyRecord();
   // How many FNDA lines the record had: each counts the function of the FN line at its place.
   let counted = 0;
   for (const line of text.split('\n')) {
@@ -40,7 +42,7 @@ const recordsIn = (text: string, root: string): [string, FileRecord][] => {
     const value = line.slice(at + 1).trim();
     const [first = '', second = '', , taken = ''] = value.split(',');
     if (key === 'SF') {
-      record = { lines: new Map(), branches: new Map(), functions: [] };
+      record = emptyRecord();
       counted = 0;
       const file = reportPath(value, root);
       if (file !== undefined) records.push([file, record]);

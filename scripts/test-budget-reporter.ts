@@ -20,6 +20,9 @@ export const FILE_BUDGET_MS = 5000;
 
 export const LAYER_CEILING_MS = 15_000;
 
+// The unit files' folder, relative to cwd.
+export const UNIT_DIR = 'test/unit/';
+
 // The folders, relative to cwd, whose files are held to the ceiling.
 const CEILING_DIRS = ['test/property/', 'test/chaos/'];
 
@@ -198,7 +201,7 @@ const seconds = (ms: number): string => `${(ms / 1000).toFixed(2)} s`;
 export const budgetReporter = ({
   budgetMs,
   cwd,
-  budgetedDir = 'test/unit/',
+  budgetedDir = UNIT_DIR,
   slowest,
   fail,
   remeasure,

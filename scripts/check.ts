@@ -13,7 +13,7 @@ import type { ChangeOptions } from './affected-tests.ts';
 import { outOfDate, type ReadText } from './deps-sync.ts';
 import type { ProcessOutcome, RunProcess } from './process-runner.ts';
 import { SHARD_OPTION } from './refuse-process-starts.ts';
-import { CI_STEP_DEADLINE_MS, MERGED_REPORTS, runsInCi } from './test-budget-reporter.ts';
+import { CI_STEP_DEADLINE_MS, MERGED_REPORTS, runsInCi, UNIT_DIR } from './test-budget-reporter.ts';
 
 export interface CheckStep {
   // How the step is shown, as the command a contributor would type.
@@ -48,7 +48,6 @@ export const TEST_GLOB = 'test/{unit,property,chaos}/**/*.test.ts';
 
 // The unit files run in shards, each one process for its share of them. The property and chaos
 // files are few and costly, so each keeps a process of its own and the ceiling on its CPU time.
-const UNIT_DIR = 'test/unit/';
 const UNIT_GLOB = `${UNIT_DIR}**/*.test.ts`;
 const HEAVY_GLOB = 'test/{property,chaos}/**/*.test.ts';
 const SHARDS = 4;
