@@ -28,15 +28,21 @@ import { baselineRecord, baselinesOf } from '../helpers/baselines.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import {
   afterOnlyMove,
+  afterSharedMove,
+  beforeSharedMove,
   colouredMoveDiff,
   colouredOnlyMoveDiff,
+  colouredSharedMoveDiff,
   FRESH,
   KEEP,
   LIMIT,
   movedFile,
   plainMoveDiff,
   plainOnlyMoveDiff,
+  plainSharedMoveDiff,
   RATE,
+  SHARED,
+  TOTAL,
 } from '../helpers/moved-diff.ts';
 import { type Mutant, mutantEdit } from '../helpers/mutant-edit.ts';
 import { onTheLineTo } from '../helpers/on-the-line-to.ts';
@@ -2518,13 +2524,18 @@ describe('mutated, a later round that moves lines', () => {
     inRange: string;
     elsewhere: string;
     after: string;
+    /** The file at the round before, for a round that keeps a verdict. */
+    before?: string;
   }): Git => {
     const later = laterGit({
       from: head,
       to: head2,
       round: diffs.round,
       whole: diffs.whole,
-      blobs: { [`${head2}:${file}`]: diffs.after },
+      blobs: {
+        [`${head2}:${file}`]: diffs.after,
+        ...(diffs.before === undefined ? {} : { [`${head}:${file}`]: diffs.before }),
+      },
     });
     return async (cwd, args, options) => {
       if (args.includes('diff') && args.includes('--color-moved=blocks')) {
@@ -2591,5 +2602,36 @@ describe('mutated, a later round that moves lines', () => {
       summary,
       /^the round (changed no line of code|deleted lines of code and added none): nothing was tested/,
     );
+  });
+
+  it('keeps a verdict on the line it is on after the round moved a block above it', async () => {
+    // The round moved the last `shared` line above `total`, whose verdict the round before kept: the
+    // moved line is no candidate, yet it is an added line of the round, so it takes no old line's place.
+    const judgedTotal: MutantRecord = {
+      file,
+      line: 2,
+      description: 'total subtracts',
+      verdict: { kind: 'killed', by: 'adds two numbers' },
+      durationMs: 0,
+    };
+    const { end, opened } = setup({
+      attempt: brettAt(2),
+      events: batchAt([{ commit: head, mutants: [judgedTotal] }], head2),
+      runner: brett([]),
+      clonedGit: movingGit({
+        round: plainSharedMoveDiff(file),
+        whole: newFile(file, [KEEP, SHARED, TOTAL, SHARED]),
+        inRange: colouredSharedMoveDiff(file, movedColour),
+        elsewhere: colouredSharedMoveDiff(file, writtenColour),
+        before: beforeSharedMove,
+        after: afterSharedMove,
+      }),
+      checkedOut: afterSharedMove,
+    });
+    const ended = await end();
+    assert.equal(ended.ending.kind, 'succeeded');
+    assert.deepStrictEqual(byLine(ended.mutants), [kept(judgedTotal, 1, 3)]);
+    // Nothing the round wrote is a candidate: not even the baseline ran.
+    assert.deepStrictEqual(opened, []);
   });
 });

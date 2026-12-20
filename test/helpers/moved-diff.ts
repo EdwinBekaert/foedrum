@@ -73,6 +73,44 @@ export const colouredOnlyMoveDiff = (path: string, paint: (text: string) => stri
     '',
   ].join('\n');
 
+// A round that moves one line above the line a verdict sits on. The moved line's text is also the
+// text of a line that stays below, so a reader that does not skip the moved line takes the staying
+// one for it.
+export const TOTAL = 'export const total = (a: number, b: number) => a + b;';
+export const SHARED = 'export const shared = (n: number) => n * 2 + 1;';
+
+/** The file before the round: `total` is line 2, and `shared` is line 3 and line 4. */
+export const beforeSharedMove = [KEEP, TOTAL, SHARED, SHARED, ''].join('\n');
+
+/** The file after it: the last `shared` is moved above `total`, which is line 3 now. */
+export const afterSharedMove = [KEEP, SHARED, TOTAL, SHARED, ''].join('\n');
+
+/** That round as `git diff --no-color --unified=0` prints it. */
+export const plainSharedMoveDiff = (path: string): string =>
+  [
+    `diff --git a/${path} b/${path}`,
+    `--- a/${path}`,
+    `+++ b/${path}`,
+    '@@ -1,0 +2 @@',
+    `+${SHARED}`,
+    '@@ -4 +4,0 @@',
+    `-${SHARED}`,
+    '',
+  ].join('\n');
+
+/** The same round as git colours it, with `paint` as the colour of the added line. */
+export const colouredSharedMoveDiff = (path: string, paint: (text: string) => string): string =>
+  [
+    `${ESC}[1mdiff --git a/${path} b/${path}${ESC}[m`,
+    `${ESC}[1m--- a/${path}${ESC}[m`,
+    `${ESC}[1m+++ b/${path}${ESC}[m`,
+    hunk('@@ -1,0 +2 @@'),
+    paint(SHARED),
+    hunk('@@ -4 +4,0 @@'),
+    oldMoved(SHARED),
+    '',
+  ].join('\n');
+
 /**
  * What git prints for `plainMoveDiff` with `paint` as the colour of each moved line. With
  * `edited`, `limit` is written new: its old line is removed plain, not moved.

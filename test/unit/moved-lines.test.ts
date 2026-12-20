@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { writtenLines } from '../../src/checks/adr-list.ts';
 import { movedLines, withoutMoved } from '../../src/checks/moved-lines.ts';
+import { readColouredDiff } from '../../src/checks/step-commits.ts';
 import { parseDiff } from '../../src/formats/unified-diff.ts';
+import type { Git } from '../../src/workspace/git.ts';
 import { moved, movedAlternative, recordedDiff } from '../helpers/adr-list.ts';
 import {
   colouredMoveDiff,
@@ -75,6 +77,35 @@ describe('movedLines: what git colours as moved', () => {
     const writtenAt = writtenLines(diff).map(({ line }) => line);
     assert.deepEqual(movedAt, [2, 3]);
     assert.deepEqual(writtenAt, [4]);
+  });
+});
+
+describe('readColouredDiff: the coloured read of a range, made as the plain read is', () => {
+  const from = 'a'.repeat(40);
+  const to = 'b'.repeat(40);
+  const signal = new AbortController().signal;
+
+  it('asks git for the range with renames off, text forced and paths unquoted, like the plain read', async () => {
+    const asked: string[][] = [];
+    const coloured = colouredMoveDiff(path, moved);
+    const git: Git = async (_cwd, args) => {
+      asked.push([...args]);
+      return { code: 0, stdout: coloured, stderr: '' };
+    };
+    assert.deepEqual(await readColouredDiff(git, '/clone', { from, to }, signal), {
+      text: coloured,
+    });
+    const [args = []] = asked;
+    assert.equal(asked.length, 1);
+    assert.ok(args.includes('--color-moved=blocks'), args.join(' '));
+    // A rename is no move: the plain read has none, so its lines and the coloured read's agree.
+    assert.ok(args.includes('--no-renames'), args.join(' '));
+    // A committed `-diff` attribute must not turn the file into a binary one.
+    assert.ok(args.includes('--text'), args.join(' '));
+    assert.ok(args.includes('--src-prefix=a/'), args.join(' '));
+    assert.ok(args.includes('--dst-prefix=b/'), args.join(' '));
+    assert.equal(args[args.indexOf('core.quotePath=false') - 1], '-c', args.join(' '));
+    assert.deepEqual(args.slice(-2), [from, to]);
   });
 });
 
