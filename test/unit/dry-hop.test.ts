@@ -285,6 +285,18 @@ describe("the polish's change input (ADR 1510)", () => {
   });
 });
 
+describe("the polish's prompt on a change that was cut (#818)", () => {
+  it('tells the polish to read each file left out at HEAD, and to say in its out doc which it judged without the removed lines', () => {
+    const found = loaded().brewers.find('dry-hop', 'polish');
+    assert.ok(found !== undefined, 'dry-hop has no polish step');
+    assert.match(found.instructions, /read each[^.]*\bat HEAD\b/i);
+    assert.match(
+      found.instructions,
+      /(out doc|\bbody\b)[^.]*without the lines the change removed|without the lines the change removed[^.]*(out doc|\bbody\b)/,
+    );
+  });
+});
+
 describe('the polishing out doc (ADR 1510)', () => {
   const done = { status: 'done', summary: 'Polished', assumptions: [] };
   const moved = {

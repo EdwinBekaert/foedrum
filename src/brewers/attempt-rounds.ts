@@ -23,6 +23,7 @@ import {
   missingNote,
   placeOf,
 } from '../schemas/out-doc.ts';
+import { endedFields, type GitAnswer } from './clone-reads.ts';
 import { bounded, flatLine, MAX_ROUTE_INPUT_BYTES } from './input-text.ts';
 import type { PromptInput } from './prompt.ts';
 
@@ -42,31 +43,107 @@ export interface RegressionTests {
   names: readonly string[];
 }
 
+/** The files of `git diff --name-status -z`: a status, then a name, or both names of a rename. */
+const filesOfStatuses = (stdout: string): { status: string; names: string[] }[] => {
+  const fields = endedFields(stdout);
+  const files: { status: string; names: string[] }[] = [];
+  for (let at = 0; at < fields.length; ) {
+    const status = String(fields[at]);
+    const count = /^[RC]/.test(status) ? 2 : 1;
+    const names = fields.slice(at + 1, at + 1 + count);
+    // A cut answer can stop between a file's status and its names.
+    if (names.length === count) files.push({ status, names });
+    at += 1 + count;
+  }
+  return files;
+};
+
+const SAID: Record<string, string> = { A: ' (added)', D: ' (deleted)' };
+const SHOWN = 'The files it changes that their diff below shows, each with the bytes of its part:';
+const NOT_SHOWN = `The files it changes that are not shown in their diff below, past the change input's limit of ${MAX_CHANGE_INPUT_BYTES} bytes:`;
+
+/**
+ * The list of a range's files, each with the bytes of its part of the diff, and the diff itself,
+ * which stops after the last whole file that fits in `room` bytes with the list.
+ */
+function filesAndDiff(diff: GitAnswer, names: GitAnswer, room: number): string {
+  // git prints the names and the diff's parts in one order, and a part starts only after a line
+  // feed.
+  const parts = diff.stdout.split(/(?<=\n)(?=diff --git )/);
+  // git was stopped inside the last part it printed.
+  const whole = diff.cut ? parts.length - 1 : parts.length;
+  let end = 0;
+  const files = filesOfStatuses(names.stdout).map(({ status, names: of }) => {
+    const start = end;
+    // A change of a file's type is two parts: its deletion and its addition.
+    end += status === 'T' ? 2 : 1;
+    const size =
+      end <= whole ? `: ${Buffer.byteLength(parts.slice(start, end).join(''), 'utf8')} bytes` : '';
+    const name = of.map((one) => one.replace(/[\r\n\u2028\u2029]/g, ' ')).join(' -> ');
+    return { end, line: `- ${name}${SAID[status] ?? ''}${size}\n` };
+  });
+  const listOf = (heading: string, listed: typeof files) =>
+    listed.length === 0 ? '' : `${heading}\n${listed.map(({ line }) => line).join('')}\n`;
+  const unnamed = names.cut
+    ? 'More changed files, past what git printed the names of, are not listed.\n\n'
+    : '';
+  const textShowing = (shown: number) => {
+    const within = files.filter((file) => file.end <= shown);
+    const left = files.slice(within.length);
+    return `${unnamed}${listOf(SHOWN, within)}${listOf(NOT_SHOWN, left)}Their diff:\n${parts.slice(0, shown).join('')}`;
+  };
+
+  const none = textShowing(0);
+  // Every file is in one list or the other, so showing more adds its diff to `none`, and takes at
+  // most the heading over the files left out away.
+  const most = room - Buffer.byteLength(none, 'utf8') + Buffer.byteLength(NOT_SHOWN, 'utf8');
+  const ends = new Set(files.map((file) => file.end));
+  const boundaries: number[] = [];
+  let bytes = 0;
+  for (const [at, part] of parts.slice(0, whole).entries()) {
+    bytes += Buffer.byteLength(part, 'utf8');
+    if (bytes > most) break;
+    // Past the last file named, every part is a file's.
+    if (ends.has(at + 1) || at >= end) boundaries.push(at + 1);
+  }
+  for (const shown of boundaries.reverse()) {
+    const text = textShowing(shown);
+    if (Buffer.byteLength(text, 'utf8') <= room) return text;
+  }
+  return none;
+}
+
 /**
  * The change input of a Taster that reviews a diff: the commits after `since`, the regression
- * tests the batch's steps named, and the commits' diff, as git printed it, held to its limit. The
- * engine reads them, so the Taster runs no git; the lists come before the diff, which the limit
- * cuts.
+ * tests the batch's steps named, the files the commits change, and their diff, held to its limit.
+ * The engine reads them, so the Taster runs no git; the lists come before the diff, which the
+ * limit cuts.
  */
 export function changeInput(
   since: string,
   log: string,
-  diff: string,
+  diff: GitAnswer,
+  names: GitAnswer,
   regression: readonly RegressionTests[],
 ): PromptInput {
-  const lists = regression.map(({ step, names }) => {
-    const items = names.map((name) => `- ${flatLine(name)}\n`);
+  const lists = regression.map(({ step, names: tests }) => {
+    const items = tests.map((name) => `- ${flatLine(name)}\n`);
     return `The tests step ${step} named as regression tests, which pass before the change:\n${items.join('')}\n`;
   });
-  const text = `The commits after ${since}, up to HEAD:
+  const head = `The commits after ${since}, up to HEAD:
 ${log.trimEnd()}
 
-${lists.join('')}Their diff:
-${diff}`;
+${lists.join('')}`;
+  const room = MAX_CHANGE_INPUT_BYTES - Buffer.byteLength(head, 'utf8');
   return {
     name: 'change',
     source: { kind: 'change', since },
-    text: bounded(text, MAX_CHANGE_INPUT_BYTES, 'change input'),
+    // Lists that alone pass the limit are cut here, mid-list.
+    text: bounded(
+      `${head}${filesAndDiff(diff, names, room)}`,
+      MAX_CHANGE_INPUT_BYTES,
+      'change input',
+    ),
   };
 }
 
