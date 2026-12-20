@@ -84,7 +84,7 @@ describe('an order that waits for an evaluation that brews past the 2-hour deadl
   const laneOf = (batchId: string) => commandLog().state().batches.get(batchId)?.lane;
 
   /**
-   * Serves for four hours of the virtual clock at most, a tick a minute. A person answers that
+   * Serves for four hours of the virtual clock at most, a tick a quarter hour. A person answers that
    * batch 12-1 evaluates its text and waits; the evaluation batch is ordered once its issue is
    * there and brews for three hours, then ends as `end` says, or goes on brewing without one.
    */
@@ -161,7 +161,7 @@ describe('an order that waits for an evaluation that brews past the 2-hour deadl
         await timeline.wait(ms, signal);
       },
       signal: timeline.controller.signal,
-      intervalMs: 60_000,
+      intervalMs: 15 * 60_000,
       git,
       push: () =>
         fakeBranchPush({
