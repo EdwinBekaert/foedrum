@@ -363,6 +363,22 @@ describe('checkSteps for the test files a change reaches', () => {
     assertCoverageMerged(checkSteps(npmCli, { kind: 'some', files }, true));
   });
 
+  it("gives the merge of a change's coverage no threshold, only lcov.info and each run's report (review of #2093)", () => {
+    const reached: Affected[] = [
+      { kind: 'some', files: ['test/unit/a.test.ts', 'test/chaos/b.test.ts'] },
+      { kind: 'all', why: 'package.json changed' },
+    ];
+    for (const tests of reached) {
+      const steps = checkSteps(npmCli, tests, true);
+      const reports = testStepOf(steps).map(({ args }) => lcovReportOf(args));
+      assert.deepEqual(
+        steps.filter(isMerge).map(({ args }) => args),
+        [['scripts/merge-coverage.ts', '--out=lcov.info', ...reports]],
+        tests.kind,
+      );
+    }
+  });
+
   it('merges the coverage of every test file when the change reaches them all and it is asked (ADR 0242)', () => {
     const steps = checkSteps(npmCli, { kind: 'all', why: 'package.json changed' }, true);
     assert.deepEqual(runsOf(steps), everyFileIn(4));
