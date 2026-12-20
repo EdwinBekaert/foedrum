@@ -28,7 +28,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
       "alias": "billing",                                        // batches billing-<issue>
       "intake": { "labels": ["foedrum"] },                      // claim and brew its labelled issues
       "sensitivePaths": [".github/workflows/**", "src/Auth/**"], // named when a batch touches them, and to the brewers that read the repositories (ADR 0201, ADR 2028)
-      "orderDependabot": true,                                   // serve orders a proven Dependabot bump itself; default true (ADR 1880)
+      "orderDependabot": true,                                   // serve orders a proven bump and a reviewed pull request's later round itself; default true (ADR 1880, ADR 2058)
       "description": "the billing service; deploys on every merge" // one line the system map shows (ADR 0317)
     }
   }
