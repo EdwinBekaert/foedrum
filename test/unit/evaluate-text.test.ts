@@ -108,17 +108,35 @@ describe('the stop of a mixed change: what it asks', () => {
       '.claude/rules/cli.md',
     ];
     // A case for every lens above, so measureText skips none of them for want of a case.
+    const keyed = ['diff/correctness', 'plan/coverage', 'guest'];
     const keys = Object.fromEntries(
-      ['diff/correctness', 'plan/coverage', 'guest'].map((lens, at) => [
+      keyed.map((lens, at) => [
         `case-${at}`,
-        { defects: [{ id: 'one', lens, file: CODE, lines: [], what: 'a defect' }] },
+        {
+          defects: [
+            {
+              id: 'one',
+              lens,
+              file: CODE,
+              lines: [],
+              what: 'a defect',
+              severity: 'minor' as const,
+            },
+          ],
+        },
       ]),
     );
+    // Every run was tasted through each of those lenses, so none of them is unmeasured.
+    const { compare: tasted } = fake(NEVER);
+    const compare: typeof tasted = async (call) =>
+      (await tasted(call)).map((record) => ({
+        ...record,
+        attempts: record.attempts.map((attempt) => ({ ...attempt, lenses: keyed })),
+      }));
     const askedAbout: string[] = [];
     const measured: string[] = [];
     for (const file of files) {
       if (evaluateStep([file, CODE], undefined).kind === 'ask') askedAbout.push(file);
-      const { compare } = fake(NEVER);
       const measuring = await measureText({ changed: [file], keys, runs: 1 }, compare);
       if (measuring.kind === 'measured') measured.push(file);
     }

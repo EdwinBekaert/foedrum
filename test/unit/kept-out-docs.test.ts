@@ -73,6 +73,15 @@ describe('keepOutDocs (ADR 0103)', () => {
     assert.deepEqual(end.handover, ['A lesson']);
   });
 
+  it('reads the capabilities an out doc reports missing before it takes the text off the end (#840)', async () => {
+    const entry = { capability: 'A store of orders', file: 'src/order.ts', line: 12 };
+    const doc = `---\n${JSON.stringify({ status: 'failed', summary: 's', missing: [entry] })}\n---\n`;
+    const ending: AttemptEnd['ending'] = { kind: 'failed', retryable: true, reason: 'it failed' };
+    const { runner } = runnerEnding({ ending, outDoc: doc });
+    const end = await keepOutDocs({ runner, store }).start({ ref, limits }).ended;
+    assert.deepEqual(end, { ending, missing: [entry] });
+  });
+
   it('keeps nothing for an attempt that ended without an out doc', async () => {
     const { runner } = runnerEnding({ ending: { kind: 'cancelled' } });
     const end = await keepOutDocs({ runner, store }).start({ ref, limits }).ended;

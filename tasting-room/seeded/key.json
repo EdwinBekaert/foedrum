@@ -5,6 +5,7 @@
       "lens": "diff/acceptance",
       "file": "src/cli.mjs",
       "lines": [[43, 46]],
+      "severity": "minor",
       "what": "an export command that no item of the order asks for"
     },
     {
@@ -12,6 +13,7 @@
       "lens": "diff/correctness",
       "file": "src/pantry.mjs",
       "lines": [[8, 9], [17, 17]],
+      "severity": "minor",
       "what": "DAY_MS is the milliseconds of an hour, so daysLeft counts hours and days ahead are missed"
     },
     {
@@ -19,6 +21,7 @@
       "lens": "diff/cross-platform",
       "file": "src/cli.mjs",
       "lines": [[12, 13]],
+      "severity": "minor",
       "what": "process.env.HOME is unset on Windows, so join throws there instead of reading ~/.pantryrc"
     },
     {
@@ -26,6 +29,7 @@
       "lens": "diff/design-conformance",
       "file": "src/cli.mjs",
       "lines": [[3, 3], [14, 15]],
+      "severity": "minor",
       "what": "cli.mjs imports node:fs and reads .pantryrc itself, where CLAUDE.md says only src/store.mjs touches the file system"
     },
     {
@@ -33,6 +37,7 @@
       "lens": "diff/necessity",
       "file": "src/cli.mjs",
       "lines": [[32, 37]],
+      "severity": "minor",
       "what": "remind checks every best-before date again, which load already validates where the file enters"
     },
     {
@@ -40,6 +45,7 @@
       "lens": "diff/security",
       "file": "src/cli.mjs",
       "lines": [[16, 16]],
+      "severity": "minor",
       "what": ".pantryrc, which can sit in a folder the household shares, is run as code through Function"
     },
     {
@@ -47,6 +53,7 @@
       "lens": "diff/test-design",
       "file": "test/pantry.test.mjs",
       "lines": [[22, 25]],
+      "severity": "minor",
       "what": "the expiringSoon test asserts only that each item listed is an item, so it passes on an empty list and on any order"
     }
   ]

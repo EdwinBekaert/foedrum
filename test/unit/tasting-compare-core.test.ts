@@ -60,8 +60,16 @@ const KEY: Key = {
         [10, 10],
       ],
       what: 'a wrong condition',
+      severity: 'minor',
     },
-    { id: 'unasked', lens: 'diff/acceptance', file: 'src/b.ts', lines: [[5, 7]], what: 'unasked' },
+    {
+      id: 'unasked',
+      lens: 'diff/acceptance',
+      file: 'src/b.ts',
+      lines: [[5, 7]],
+      what: 'unasked',
+      severity: 'minor',
+    },
   ],
 };
 
@@ -209,7 +217,16 @@ describe('keyProblems', () => {
 describe('readKey', () => {
   it('refuses a range that ends before it starts', () => {
     const text = JSON.stringify({
-      defects: [{ id: 'x', lens: 'diff/correctness', file: 'a.ts', lines: [[4, 3]], what: 'x' }],
+      defects: [
+        {
+          id: 'x',
+          lens: 'diff/correctness',
+          file: 'a.ts',
+          lines: [[4, 3]],
+          what: 'x',
+          severity: 'minor',
+        },
+      ],
     });
     assert.throws(() => readKey(text), /range/);
   });
@@ -1094,7 +1111,14 @@ describe('tableMarkdown, defect by defect (#847)', () => {
     const withSafe: Key = {
       defects: [
         ...KEY.defects,
-        { id: 'safe', lens: 'diff/necessity', file: 'src/c.ts', lines: [[1, 2]], what: 'unsafe' },
+        {
+          id: 'safe',
+          lens: 'diff/necessity',
+          file: 'src/c.ts',
+          lines: [[1, 2]],
+          what: 'unsafe',
+          severity: 'minor',
+        },
       ],
     };
     const text = textOf(

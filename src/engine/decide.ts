@@ -86,6 +86,7 @@ import {
 } from './fold.ts';
 import { gaugerOf, handedBackOf, handOnOf, handOverOf, provenStepOf } from './guard-refusal.ts';
 import { GUEST_BRIEF_QUESTION } from './guest-brief.ts';
+import type { MissingCapability } from './handover.ts';
 import { same } from './issue-claims.ts';
 import { innkeeperSources, provable, readAccepted, withProofMarks } from './learning-list.ts';
 import { holdText, limitsOf, routeHold } from './limits.ts';
@@ -132,6 +133,8 @@ import {
 } from './stuck-text.ts';
 import { droppedRefusal } from './sub-order-dropped.ts';
 import { mergedRefusal } from './sub-order-merged.ts';
+import { succeededIn } from './succeeded-attempt.ts';
+import { inCurrentRun } from './task-tree.ts';
 
 /** Who issued a human command, and from where. */
 interface Issuer {
@@ -303,6 +306,8 @@ export type EngineCommand =
       read?: AttemptReads;
       /** What its out doc handed over. */
       handover?: readonly string[];
+      /** The capabilities its out doc reported missing. */
+      missing?: readonly MissingCapability[];
       /** Its runner read an out doc, kept on the state branch: a failed attempt's line links it. */
       wroteOutDoc?: true;
       /** The driver stopped it when its batch's pause reached its stopAt. */
@@ -390,6 +395,17 @@ export type EngineCommand =
    * deadline counts from now, its start, not from when it was scheduled.
    */
   | { kind: 'check_slot'; batchId: string; stepId: string; attempt: number }
+  /**
+   * A started attempt's wait for an evaluation issue began (`waiting`) or ended: the time it
+   * waits does not count against its deadline.
+   */
+  | {
+      kind: 'evaluation_wait';
+      batchId: string;
+      stepId: string;
+      attempt: number;
+      waiting: boolean;
+    }
   /**
    * The supervisor found the batch's open pull request failed on `head`, the commit of its latest
    * push: the batch goes back along its recipe's onPullRequestFail route, or Stuck.
@@ -944,6 +960,9 @@ function run(draft: Draft, command: Command): Event[] {
     case 'check_slot':
       rescheduleCheck(draft, command);
       break;
+    case 'evaluation_wait':
+      evaluationWait(draft, command);
+      break;
     case 'merged': {
       const { subOrders, pullRequest, by, via } = command;
       const why = mergedRefusal(draft.state, subOrders, pullRequest);
@@ -1066,6 +1085,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     commentsHeard,
     read,
     handover,
+    missing,
     wroteOutDoc,
     paused,
   } = command;
@@ -1125,6 +1145,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(houseYeast === undefined ? {} : { houseYeast }),
     ...(commentsHeard === undefined ? {} : { commentsHeard: [...commentsHeard] }),
     ...(handover === undefined ? {} : { handover: [...handover] }),
+    ...(missing === undefined ? {} : { missing: [...missing] }),
     ...(wroteOutDoc === undefined ? {} : { outDoc: true }),
     ...(stopped ? { paused: true } : {}),
     ...(byStop ? { stopped: true } : {}),
@@ -1304,10 +1325,21 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
           return;
         }
         // Another round would hit the same wall, the plan does not match reality, or the brewer has
-        // nothing to change.
+        // nothing to change, which only a red proof's round on built code gets past.
         case 'environment':
         case 'divergence':
-        case 'unchanged':
+        case 'unchanged': {
+          const red =
+            blockerKind === 'unchanged'
+              ? redProofToPass(recipe, batch, stepId, attempt)
+              : undefined;
+          if (red !== undefined) {
+            const when =
+              'its red proof is passed over: the Gauger had nothing to change on code the Cellarman built';
+            draft.push({ type: 'step.skipped', batchId, stepId: red, when });
+            continueAfter(draft, batchId, red);
+            return;
+          }
           // A push the secret scan refused waits with what it found.
           stick(
             draft,
@@ -1315,6 +1347,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
             ending.refused === undefined ? blocked : pushRefusedReason(stepId, ending.refused),
           );
           return;
+        }
         default: {
           const unhandled: never = blockerKind;
           throw new Error(`Unhandled blocker kind ${JSON.stringify(unhandled)}`);
@@ -1326,6 +1359,43 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       throw new Error(`Unhandled ending ${JSON.stringify(unhandled)}`);
     }
   }
+}
+
+/**
+ * The red step to pass over after the Gauger's attempt `attempt` of `stepId` ended with nothing to
+ * change: the one right after it, when its failure sent this round back and the Cellarman's step
+ * has succeeded, since no test can fail on code that is built. The Cellarman's step is the one a
+ * later check's failure goes back to. A success the latest rewind ran again from before counts no
+ * more.
+ */
+function redProofToPass(
+  recipe: Recipe,
+  batch: Batch,
+  stepId: string,
+  attempt: number,
+): string | undefined {
+  const step = batch.steps.get(stepId);
+  const next = recipe.after(batch, stepId);
+  if (step === undefined || !recipe.proven(stepId) || next.kind !== 'step') return undefined;
+  if (roundRouteOf(step, attempt)?.from !== next.stepId) return undefined;
+  const later: string[] = [];
+  for (let at = recipe.after(batch, next.stepId); at.kind === 'step'; ) {
+    later.push(at.stepId);
+    at = recipe.after(batch, at.stepId);
+  }
+  const rewoundTo = batch.rewinds.at(-1)?.toStepId;
+  const built = later.some((check) => {
+    const writes = recipe.check(check) ? recipe.routesTo(check, 'failed') : undefined;
+    if (writes === undefined || !later.includes(writes)) return false;
+    const done = succeededIn(batch, writes);
+    if (done === undefined) return false;
+    return (
+      rewoundTo === undefined ||
+      pathBefore(recipe, batch, recipe.group(rewoundTo) ?? rewoundTo)?.includes(writes) === true ||
+      inCurrentRun(batch, writes, done.attempt)
+    );
+  });
+  return built ? next.stepId : undefined;
 }
 
 /**
@@ -1953,10 +2023,16 @@ function running(
 }
 
 /** The running attempt, when its brewer has started. */
-function started(batch: Batch, stepId: string, attempt: number): void {
-  if (running(batch, stepId, attempt).phase !== 'started') {
+function started(
+  batch: Batch,
+  stepId: string,
+  attempt: number,
+): Extract<Attempt, { phase: 'started' }> {
+  const current = running(batch, stepId, attempt);
+  if (current.phase !== 'started') {
     throw new Refusal(`${attemptName(batch, stepId, attempt)} has not started`);
   }
+  return current;
 }
 
 /**
@@ -3440,6 +3516,28 @@ function rescheduleWaiting(draft: Draft, batchId: string): void {
       });
     }
   }
+}
+
+/**
+ * Holds the deadline of a started attempt as its wait begins, and moves it on by the time it
+ * waited as the wait ends.
+ */
+function evaluationWait(
+  draft: Draft,
+  { batchId, stepId, attempt, waiting }: Extract<Command, { kind: 'evaluation_wait' }>,
+): void {
+  const current = started(draft.batch(batchId), stepId, attempt);
+  const { now } = draft.context;
+  const since = current.waitingSince ?? now.toISOString();
+  const waited = waiting ? 0 : now.getTime() - Date.parse(since);
+  draft.push({
+    type: 'step.rescheduled',
+    batchId,
+    stepId,
+    attempt,
+    deadlineAt: new Date(Date.parse(current.deadlineAt) + waited).toISOString(),
+    ...(waiting ? { waitingSince: since } : {}),
+  });
 }
 
 /** Gives the scheduled attempt a check slot was given a deadline from now. */

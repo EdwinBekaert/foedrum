@@ -17,10 +17,12 @@ import {
   answeredRound,
   checksRoute,
   doneWith,
+  mergedCheckRoute,
   reviewRoundEvents,
 } from '../helpers/answered-round.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
 import {
+  baseChecked,
   checksFinished,
   failedCheck,
   firstHead,
@@ -69,6 +71,15 @@ describe('noCommitAnswersOf', () => {
 
   it('names no answer for a round whose failed check has a link that is no Actions job (#1323)', () => {
     assert.deepStrictEqual(noCommitAnswersOf(checksRound([elsewhere, passedCheck]), round), []);
+  });
+
+  it('names not-this-changes alone for a round sent back for a failing merged-tree check', () => {
+    const batch = batchOf([
+      ...openedOnTap(),
+      baseChecked('b1', firstHead),
+      ...answeredRound(mergedCheckRoute(), doneWith([])),
+    ]);
+    assert.deepStrictEqual(noCommitAnswersOf(batch, round), ['not-this-changes']);
   });
 
   it('names dismissed and pre-existing for a round sent back for a review', () => {
