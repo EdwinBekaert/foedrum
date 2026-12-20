@@ -27,7 +27,7 @@ const duration = (ms: number): string => {
 };
 
 /** `812 tokens`, `4.13k tokens`, `1.34M tokens`: three significant digits past a thousand. */
-const tokens = (n: number): string => {
+export const tokens = (n: number): string => {
   if (n < 1000) return counted(n, 'token');
   // Rounded first: 999,600 is 1M, not 1000k.
   const thousands = Number((n / 1000).toPrecision(3));

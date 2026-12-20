@@ -897,7 +897,8 @@
                 "deleteArchives",
                 "deleteTemporary",
                 "writeLearnings",
-                "writeReport"
+                "writeReport",
+                "writeFindings"
               ]
             },
             "olderThan": {

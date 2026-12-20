@@ -325,6 +325,25 @@ describe('loadRecipes: fails closed', () => {
     ]);
   });
 
+  it('loads a writeFindings step as an action the engine runs, with no olderThan (#1981)', () => {
+    const steps = [brewerStep(undefined, 'maltster'), { action: 'writeFindings' }];
+    const found = loaded(loadRecipes(brewery({ recipes: [recipe('learn', steps)] }))).find('learn');
+    assert.deepEqual(
+      found?.steps.map((id) => [id, found.action(id), found.olderThan(id)]),
+      [
+        ['maltster', undefined, undefined],
+        ['write-findings', 'writeFindings', undefined],
+      ],
+    );
+  });
+
+  it('refuses an olderThan on a writeFindings step (#1981)', () => {
+    const steps = [brewerStep(undefined, 'maltster'), { action: 'writeFindings', olderThan: '2d' }];
+    assert.deepEqual(problemsOf(brewery({ recipes: [recipe('learn', steps)] })), [
+      'recipes/learn.jsonc: step "write-findings" has "olderThan", which only deleteArchives and deleteTemporary read',
+    ]);
+  });
+
   it('reports every problem of every file, brewers first, and a broken brewer file once', () => {
     const files = brewery({
       recipes: [
