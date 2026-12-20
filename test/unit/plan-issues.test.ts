@@ -422,6 +422,24 @@ describe('planIssueEffects (ADR 0285)', () => {
     assert.ok(!(api.issue(brewery, 9)?.body ?? '').includes('Test-first'));
   });
 
+  it("prints each check of a sub-order's doneWhen on its own line under Done when in its sub-issue (#2031)", async () => {
+    const checks: PlanReport = {
+      subOrders: [subOrder('api', { doneWhen: ['api answers 200', 'api logs the call'] })],
+    };
+    issue({ kind: 'order', batchId: '7-1', order: { issue: 7 } });
+    issue({ kind: 'route', batchId: '7-1', recipe: 'pale', reason: 'label', source: 'label' });
+    const ref = { batchId: '7-1', stepId: 'plan', attempt: 1 };
+    issue({
+      kind: 'record',
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
+    });
+    issue({ kind: 'finish', ...ref, ending: planned(checks) });
+    issue({ kind: 'approve', batchId: '7-1', by: 'grace', via: 'terminal' });
+    await (await open()).applyEffects();
+    const body = api.issue(brewery, 8)?.body ?? '';
+    assert.ok(body.includes('\n- Done when:\n  - api answers 200\n  - api logs the call\n'), body);
+  });
+
   it("names in each sub-issue of a Brewery order the ADR id its records take: the order's number in four digits and a letter in plan order (ADR 1455)", async () => {
     approved();
     await (await open()).applyEffects();
