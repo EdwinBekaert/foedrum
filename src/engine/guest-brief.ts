@@ -29,8 +29,10 @@ import {
 } from './guest-rounds.ts';
 import { MOST_FINDINGS_LISTED } from './lens-rounds.ts';
 import {
+  applyHide,
+  type DueHide,
+  findHide,
   findingFiles,
-  hiddenResult,
   type MergeBriefEffectsOptions,
   type MergeBriefHost,
   notRunLines,
@@ -247,12 +249,8 @@ type HidingHost = GuestBriefHost & Pick<MergeBriefHost, 'hidden' | 'hide'>;
 const canHide = (host: GuestBriefHost): host is HidingHost =>
   host.hidden !== undefined && host.hide !== undefined;
 
-/** An earlier brief to hide that is due: where its comment is. */
-interface DueHide {
-  host: HidingHost;
-  repo: string;
-  comment: number;
-}
+/** An earlier brief to hide that is due, with the host that can hide it. */
+type DueGuestHide = DueHide & { host: HidingHost };
 
 /**
  * The text of the brief of `batch` of `repo`, less what only the code host knows: the title and the
@@ -309,7 +307,7 @@ export const guestBriefEffects = (options: GuestBriefEffectsOptions): DriverEffe
   // The brief, or the brief to hide, behind each key `due` gave; the driver asks `due` before it
   // applies a key.
   const briefs = new Map<string, DueBrief>();
-  const hides = new Map<string, DueHide>();
+  const hides = new Map<string, DueGuestHide>();
   const briefFor = (key: string): DueBrief => {
     const due = briefs.get(key);
     if (due === undefined) throw new Error(`No guest brief ${key} is due`);
@@ -318,19 +316,14 @@ export const guestBriefEffects = (options: GuestBriefEffectsOptions): DriverEffe
   const target: EffectTarget = {
     find: async (key, signal) => {
       const hide = hides.get(key);
-      if (hide !== undefined) {
-        const answer = await hide.host.hidden(hide.repo, hide.comment, signal);
-        return answer === 'shown' ? undefined : { result: hiddenResult(hide.comment, answer) };
-      }
+      if (hide !== undefined) return findHide(hide.host, hide, signal);
       const { repo, number } = briefFor(key);
       const found = await host.find(repo, number, effectMarker(key), signal);
       return found === undefined ? undefined : { result: { comment: commentId(found.id) } };
     },
     apply: async (key, signal) => {
       const hide = hides.get(key);
-      if (hide !== undefined) {
-        return hiddenResult(hide.comment, await hide.host.hide(hide.repo, hide.comment, signal));
-      }
+      if (hide !== undefined) return applyHide(hide.host, hide, signal);
       const { repo, number, render } = briefFor(key);
       const title = await host.title(repo, number, signal);
       const files = await host.changedFiles(repo, number, signal);
