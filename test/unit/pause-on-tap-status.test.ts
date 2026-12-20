@@ -28,8 +28,8 @@ const paused = eventBuilders['order.paused']({
   why: 'end of the day',
 });
 /**
- * b1 paused while it brews, as in the report (a pause is refused once every batch of the order is
- * on tap), then on tap with its pull request, and `more` after.
+ * b1 paused while it brews (a pause is refused once every batch of the order is on tap), then on tap
+ * with its pull request, and `more` after.
  */
 const onTap = (...more: Event[]): State => {
   const opened = openedOnTap('b1');
@@ -60,9 +60,6 @@ describe('a batch on tap under a pause of its order (#2042)', () => {
     assert.equal(boardRow(state, batchOf(state), now).paused, 'paused by ann: end of the day');
   });
 
-  // A recipe with no way back from an open pull request starts no fix round either, but
-  // `statusRow` is given no recipes, only the folded state, so these tests do not tell that case
-  // apart: pinning it would choose the fix's interface. Both use the default `ale`, which has one.
   it('says its fix round waits on the pause while a check on its pull request failed', () => {
     const detail = detailOf(onTap(checksFinished('b1', firstHead)));
     assert.ok(detail.includes(waits), detail);
