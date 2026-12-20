@@ -332,7 +332,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
                 joined === undefined ? undefined : routeInput(joined),
                 ...since,
               ].filter((input) => input !== undefined),
-              listed: again === undefined ? undefined : [...again.brewery, ...again.rules],
+              listed: again?.rules,
             };
       if (listed !== undefined) listedFor.set(attemptKey.encode(ref), listed);
       const commentsHeard = heardIn(inputs);

@@ -103,15 +103,18 @@ describe('the check of a curation, in plans without a repeat setting', () => {
     brewers: [
       {
         path: 'brewers/cropper.md',
-        text: brewerText('cropper', { output: { doc: 'crop.md', schema: 'learningList' } }),
+        text: brewerText('cropper', {
+          output: { doc: 'crop.md', schema: 'learningList' },
+          inputs: [{ name: 'learnings', from: 'learnings' }],
+        }),
       },
     ],
   });
 
-  /** The status of an out doc that retires `id` of the Brewery, read with the rules `given`. */
-  const readRetire = (id: string, given?: AttemptPlansOptions['houseYeast']) => {
+  /** Plans with no repository listed, given the rules `given`. */
+  const plansOf = (given?: AttemptPlansOptions['houseYeast']) => {
     assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
-    const schema = createAttemptPlans({
+    return createAttemptPlans({
       state: () => fold(ownStarted()),
       brewers: loaded.brewers,
       models: claudeModels({ standard: 'claude-sonnet-5-5' }),
@@ -123,8 +126,13 @@ describe('the check of a curation, in plans without a repeat setting', () => {
       platform: 'linux',
       orderText: async () => 'Propose what the Brewery learned.',
       orderComments: async () => [],
+      files: { read: () => ({ kind: 'missing' }), makeFolder: () => {} },
       ...(given === undefined ? {} : { houseYeast: given }),
-    }).limits(cropRef).outDoc.schema;
+    });
+  };
+
+  /** The status of an out doc that retires `id` of the Brewery, read with the rules `given`. */
+  const readRetire = (id: string, given?: AttemptPlansOptions['houseYeast']) => {
     const retire = {
       id: 'retire-it',
       kind: 'retire',
@@ -133,10 +141,17 @@ describe('the check of a curation, in plans without a repeat setting', () => {
       repo: 'brewery',
       rules: [id],
     };
+    const { schema } = plansOf(given).limits(cropRef).outDoc;
     return schema.parse({ status: 'needs_input', summary: 'One', proposals: [retire] }).status;
   };
 
   const files = [{ path: 'house-yeast/held.md', text: ruleText('held', OWN) }];
+
+  it("lists the Brewery's rules where no repository is listed", async () => {
+    const plans = plansOf({ files, keptIn: () => 'repo' });
+    const { prompt } = await plans.plan({ ref: cropRef, limits: plans.limits(cropRef) });
+    assert.match(prompt, /^Layer brewery:\n- held: An endpoint names its timeout\.$/m);
+  });
 
   it('still holds it to the rules of its layer', () => {
     const given = { files, keptIn: () => 'repo' as const };

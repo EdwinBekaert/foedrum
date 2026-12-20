@@ -250,10 +250,9 @@ export function createInputsFor(
   ) => {
     if (!found.brewer.inputs.some(({ from }) => from === 'learnings')) return undefined;
     const { houseYeast, repositories = [] } = options;
-    if (houseYeast === undefined) return { brewery: [], rules: [], unread: [] };
+    if (houseYeast === undefined) return { rules: [], unread: [] };
     const { files, keptIn } = houseYeast;
     const names = repositories.map(({ repo }) => repo);
-    const brewery: BaseRule[] = breweryLayers(files, names, keptIn);
     const own = repositories.filter(({ repo }) => keptIn(repo) === 'repo');
     const read = await repositoryLayers(
       own.map(({ repo, base }) => {
@@ -265,7 +264,10 @@ export function createInputsFor(
         };
       }),
     );
-    return { brewery, ...read };
+    return {
+      rules: [...breweryLayers(files, names, keptIn), ...read.rules],
+      unread: read.unread,
+    };
   };
 
   /**
@@ -380,7 +382,6 @@ export function createInputsFor(
         ? undefined
         : { commit: stocked.commit, findings: walkThroughText(stocked.findings) };
     const curatable = await curatableFor(found, checkouts, rebuilding);
-    const listed = curatable === undefined ? undefined : [...curatable.brewery, ...curatable.rules];
     const planned = inputsOf(
       found.brewer.inputs,
       batch,
@@ -402,7 +403,13 @@ export function createInputsFor(
       // answered list, within a budget, and the rules a curation is about.
       curatable === undefined
         ? undefined
-        : learningsInput(state(), listed ?? [], rebuilding?.startedAt, undefined, curatable.unread),
+        : learningsInput(
+            state(),
+            curatable.rules,
+            rebuilding?.startedAt,
+            undefined,
+            curatable.unread,
+          ),
       options.subOrderLines,
       lists?.orders,
       lists?.pulls,
@@ -596,7 +603,7 @@ export function createInputsFor(
     if (failed !== undefined) inputs.push(failed);
     return {
       inputs,
-      ...(listed === undefined ? {} : { listed }),
+      ...(curatable === undefined ? {} : { listed: curatable.rules }),
       ...(rules === undefined ? {} : { houseYeast: rules.record }),
       ...(laterRound === undefined ? {} : { laterRound }),
       ...(earlier === undefined ? {} : { earlierFindings: reviews }),
