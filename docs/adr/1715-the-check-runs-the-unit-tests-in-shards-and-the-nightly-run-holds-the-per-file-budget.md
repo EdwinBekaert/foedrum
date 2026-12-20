@@ -1,6 +1,6 @@
 # 1715. The check runs the unit tests in shards, and the nightly run holds the per-file budget
 
-Date: 2026-12-20 · Status: Accepted · Amends [0036](0036-test-budget-in-cpu-time.md) (a unit file's budget is checked in the nightly run), [0038](0038-npm-test-processes-refuse-process-starts.md) (a shard refuses process starts too), [0136](0136-the-test-budget-fails-only-in-ci.md) (for a unit file, only the nightly run of CI fails) and [0241](0241-each-test-runs-at-the-stage-where-it-pays-the-check-runs-the-test-files-a-change-reaches.md) (how the check runs test files, and `--all` is no longer `npm test`)
+Date: 2026-12-20 · Status: Accepted · Amends [0036](0036-test-budget-in-cpu-time.md) (a unit file's budget is checked in the nightly run), [0038](0038-npm-test-processes-refuse-process-starts.md) (a shard refuses process starts too), [0136](0136-the-test-budget-fails-only-in-ci.md) (for a unit file, only the nightly run of CI fails), [0242](0242-a-repository-can-name-a-fast-local-test-and-its-pull-request-checks-are-the-full-gate.md) (the `lcov.info` a `--base` run writes is the merged report) and [0241](0241-each-test-runs-at-the-stage-where-it-pays-the-check-runs-the-test-files-a-change-reaches.md) (how the check runs test files, and `--all` is no longer `npm test`)
 
 ## Context
 `npm test` runs every unit, property and chaos file in a node process of its own, and `npm run check -- --all`, CI's test step, ran exactly that.
