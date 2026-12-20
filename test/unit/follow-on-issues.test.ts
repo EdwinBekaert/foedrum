@@ -274,6 +274,35 @@ describe('followOnIssueEffects (#840)', () => {
     assert.deepStrictEqual(notices, []);
   });
 
+  it('a follow-on issue opens with the foedrum:follow-on label', async () => {
+    approvedOnce([inPart]);
+    ended('merged');
+    const issues = await opened();
+    assert.deepStrictEqual(
+      issues.map(({ labels }) => labels),
+      [['foedrum:follow-on']],
+    );
+  });
+
+  it('the follow-on label is made on the target repository before the issue opens', async () => {
+    approvedOnce([inPart]);
+    ended('merged');
+    const { host } = repositoriesInMemory();
+    const calls: string[] = [];
+    const driver = await open({
+      ...host,
+      createLabel: async (repo, label) => {
+        calls.push(`label ${label} on ${repo}`);
+      },
+      openIssue: async (...args) => {
+        calls.push(`issue on ${args[0]}`);
+        return host.openIssue(...args);
+      },
+    });
+    await driver.tick();
+    assert.deepStrictEqual(calls, ['label foedrum:follow-on on acme/web', 'issue on acme/web']);
+  });
+
   it('opens a follow-on for a capability a brewer reported missing, with its file and line', async () => {
     ordered('lined');
     run('implement', done(), { missing: [capability] });
@@ -513,6 +542,31 @@ describe('followOnIssueEffects (#840)', () => {
     assert.equal(issues.length, 2);
     assert.match(bodies(issues), /A repository of its own/);
     assert.match(bodies(issues), /A group of Tasters with a findings route/);
+  });
+
+  it('two attempts of one step that report different capabilities file two follow-ons', async () => {
+    const other = { ...capability, capability: 'A group of Tasters with a findings route' };
+    ordered('lined');
+    run('implement', done(), { missing: [capability] });
+    run('acceptance', blocked([absent]));
+    run('implement', done([fixed(absent)]), { missing: [other] });
+    run('acceptance', approved());
+    ended('merged');
+    const issues = await opened();
+    assert.equal(issues.length, 2);
+    assert.match(bodies(issues), /A repository of its own/);
+    assert.match(bodies(issues), /A group of Tasters with a findings route/);
+  });
+
+  it('a step summary longer than 500 characters is cut at 500 in the issue body', async () => {
+    const summary = 'Added one more part of the report and '.repeat(40).trim();
+    ordered('lined');
+    run('implement', done([], summary));
+    run('acceptance', approved([inPart]));
+    ended('merged');
+    const [issue] = await opened();
+    const line = /^- `implement`: (.*)$/m.exec(issue?.body ?? '')?.[1];
+    assert.equal(line, `${summary.slice(0, 499)}…`);
   });
 
   it('opens a follow-on for a capability reported by an attempt that failed and was retried', async () => {

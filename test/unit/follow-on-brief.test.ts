@@ -67,18 +67,23 @@ describe('the merge brief on what is filed once it merges (#840)', () => {
       kind: 'record',
       event: eventBuilders['effect.applied']({ key: effectKey.encode(key), result }),
     });
-  const start = (stepId: string) => {
+  const start = (stepId: string, repo = 'acme/web') => {
     const attempts = log.state().batches.get('web-7')?.steps.get(stepId)?.attempts;
     const ref = { batchId: 'web-7', stepId, attempt: Math.max(...(attempts?.keys() ?? [])) };
-    const worktree = { repo: 'acme/web', path: `/w/${stepId}`, branch: stepId, commit: head };
+    const worktree = { repo, path: `/w/${stepId}`, branch: stepId, commit: head };
     accept({
       kind: 'record',
       event: eventBuilders['step.started']({ at: '2026-12-19T08:00:00.000Z', ...ref, worktree }),
     });
     return ref;
   };
-  const run = (stepId: string, ending: Ending, missing?: MissingCapability[]): void => {
-    const ref = start(stepId);
+  const run = (
+    stepId: string,
+    ending: Ending,
+    missing?: MissingCapability[],
+    repo?: string,
+  ): void => {
+    const ref = start(stepId, repo);
     accept({ kind: 'finish', ...ref, ending, ...(missing === undefined ? {} : { missing }) });
   };
   /** The brief posted once the pull request is open and every check on its head finished. */
@@ -139,6 +144,19 @@ describe('the merge brief on what is filed once it merges (#840)', () => {
     assert.match(filed, /^- (?=.*A repository of its own)(?=.*src\/order\.ts:12)/m);
     assert.match(filed, /once this merges/);
     assert.doesNotMatch(filed, /src\/extra\.ts/);
+  });
+
+  it('the merge brief names the repository a follow-on is filed on', async () => {
+    run('implement', done(), [{ capability: 'A store of orders', file: 'src/a.ts', line: 1 }]);
+    run(
+      'acceptance',
+      approved(),
+      [{ capability: 'A queue of briefs', file: 'src/b.ts', line: 2 }],
+      'acme/lib',
+    );
+    const filed = filedOf(await brief());
+    assert.match(filed, /^- .*A store of orders, filed on acme\/web once this merges$/m);
+    assert.match(filed, /^- .*A queue of briefs, filed on acme\/lib once this merges$/m);
   });
 
   it('leaves an item a fix round closed out of Filed, and lists the one still unmet', async () => {
