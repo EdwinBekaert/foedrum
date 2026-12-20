@@ -7,6 +7,7 @@ import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { ChangedFile } from '../../src/engine/learning-changes.ts';
 import { pilotActions } from '../../src/engine/pilot-actions.ts';
+import type { BranchPush } from '../../src/engine/pull-request-actions.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { z } from '../../src/schemas/zod.ts';
 import { eventBuilders } from '../helpers/events.ts';
@@ -17,28 +18,38 @@ import { findingsDoc } from '../helpers/pilot-findings.ts';
 const ref = { batchId: 'b1', stepId: 'write-findings', attempt: 1 };
 const COMMIT = '6'.repeat(40);
 
-/** A batch whose trial found `texts`, one for each point from 1, with no usage recorded. */
-const tried = (...texts: string[]): Event[] => {
-  const findings = texts.map((text, i) => ({ point: i + 1, text }));
-  return [
-    eventBuilders['batch.ordered']({ order: { issue: 5 } }),
-    eventBuilders['step.scheduled']({ stepId: 'trial' }),
-    eventBuilders['step.started']({ stepId: 'trial' }),
-    eventBuilders['step.finished']({
-      stepId: 'trial',
-      outcome: { kind: 'succeeded', output: z.json().parse(findingsDoc(findings)) },
-    }),
-  ];
-};
+interface Found {
+  point: number;
+  text: string;
+}
 
-const acting = ({ clone = false, commented = undefined as number | undefined } = {}) => {
+/** A batch whose trial found `findings`, each of the point it names, with no usage recorded. */
+const triedPoints = (findings: readonly Found[]): Event[] => [
+  eventBuilders['batch.ordered']({ order: { issue: 5 } }),
+  eventBuilders['step.scheduled']({ stepId: 'trial' }),
+  eventBuilders['step.started']({ stepId: 'trial' }),
+  eventBuilders['step.finished']({
+    stepId: 'trial',
+    outcome: { kind: 'succeeded', output: z.json().parse(findingsDoc(findings)) },
+  }),
+];
+
+/** A batch whose trial found `texts`, one for each point from 1, with no usage recorded. */
+const tried = (...texts: string[]): Event[] =>
+  triedPoints(texts.map((text, i) => ({ point: i + 1, text })));
+
+const acting = ({
+  clone = false,
+  commented = undefined as number | undefined,
+  push = {} as Partial<BranchPush>,
+} = {}) => {
   const comments: string[] = [];
   const written: ChangedFile[] = [];
   const actions = pilotActions({
     clone: clone
       ? {
           base: 'main',
-          push: fakeBranchPush({}),
+          push: fakeBranchPush(push),
           worktree: {
             open: async () => '/pilot',
             write: async (_path, files) => {
@@ -63,6 +74,43 @@ const acting = ({ clone = false, commented = undefined as number | undefined } =
     await actions.target.apply(effectKey.encode(key), new AbortController().signal);
   };
   return { actions, apply, comments, written };
+};
+
+/**
+ * Plays the writing attempt as the driver does: each effect that is due and not yet recorded is
+ * applied and its result recorded, until none is left. `pushed` holds the commits the push was given.
+ */
+const driven = async (
+  findings: readonly Found[],
+  options: { scan?: BranchPush['secretScan']; rejects?: string } = {},
+) => {
+  const pushed: string[] = [];
+  const push: Partial<BranchPush> = {
+    push: async (commit) => {
+      pushed.push(commit);
+      return options.rejects === undefined ? undefined : { rejected: options.rejects };
+    },
+    ...(options.scan === undefined ? {} : { secretScan: options.scan }),
+  };
+  const acted = acting({ clone: true, push });
+  const events: Event[] = [
+    ...triedPoints(findings),
+    eventBuilders['step.scheduled']({ stepId: ref.stepId }),
+    eventBuilders['step.started']({ stepId: ref.stepId }),
+  ];
+  for (let round = 0; round < 10; round++) {
+    const state = fold(events);
+    const next = acted.actions
+      .due(state, ref)
+      .find((key) => !state.effects.has(effectKey.encode(key)));
+    if (next === undefined) break;
+    const encoded = effectKey.encode(next);
+    const result = await acted.actions.target.apply(encoded, new AbortController().signal);
+    events.push(eventBuilders['effect.applied']({ key: encoded, result: z.json().parse(result) }));
+  }
+  const state = fold(events);
+  const due = acted.actions.due(state, ref).map((key) => ('effect' in key ? key.effect : key));
+  return { ...acted, pushed, due, ending: acted.actions.ending(state, ref) };
 };
 
 /** The trial's batch with the writing attempt scheduled and each result of `applied` recorded. */
@@ -189,5 +237,75 @@ describe('the writeFindings action (#1981)', () => {
     assert.ok(file !== undefined, 'no file was written');
     assert.deepEqual(auditsScan(COMMIT, 'findings', { [file.path]: file.text }), []);
     assert.match(file.text, /left out/);
+  });
+
+  describe('the committed file, its scan and its push (#1981)', () => {
+    const plain: readonly Found[] = [
+      { point: 9, text: 'the nightly build never reads the cache' },
+      { point: 2, text: 'the slowest query reads every row' },
+      { point: 4, text: 'the index is rebuilt for each request' },
+    ];
+    const hexKey = ['ghp', 'C'.repeat(36)].join('_');
+    const scanFinds: BranchPush['secretScan'] = async (_from, to) => [
+      { commit: to, place: 'pilot/5/findings.md', kind: 'GitHub token' },
+    ];
+
+    it('commits one section for each point under its own number, and no other section', async () => {
+      const { written } = await driven(plain);
+      const [file, ...more] = written;
+      assert.ok(file !== undefined && more.length === 0, 'not one file was written');
+      const sectionsOf = [...file.text.matchAll(/^## (.*)\n\n(.*)$/gm)]
+        .map(([, heading, body]) => `${heading}: ${body}`)
+        .sort();
+      assert.deepEqual(sectionsOf, [
+        'Point 2: the slowest query reads every row',
+        'Point 4: the index is rebuilt for each request',
+        'Point 9: the nightly build never reads the cache',
+      ]);
+      assert.equal((file.text.match(/^#{2,} /gm) ?? []).length, plain.length);
+    });
+
+    it('pushes nothing, links nothing and blocks on the environment, naming what the scan found', async () => {
+      // The scan answers for the commit: what escaping and the shown text leave out is not its subject.
+      const findings = [...plain, { point: 5, text: `the header carries ${hexKey}` }];
+      const { pushed, comments, due, ending } = await driven(findings, { scan: scanFinds });
+      assert.deepEqual(pushed, []);
+      assert.deepEqual(comments, []);
+      assert.deepEqual(due, ['pilot.commit', 'pilot.push']);
+      assert.ok(
+        ending.kind === 'blocked' && ending.blockerKind === 'environment',
+        JSON.stringify(ending),
+      );
+      assert.match(ending.summary, /foedrum\/pilot\/5/);
+      assert.match(ending.summary, /GitHub token in pilot\/5\/findings\.md/);
+      assert.doesNotMatch(ending.summary, new RegExp(hexKey));
+    });
+
+    it('links nothing and blocks on the environment, naming the refusal, when the remote refuses the push', async () => {
+      const { pushed, comments, due, ending } = await driven(plain, {
+        rejects: 'the branch is protected',
+      });
+      assert.equal(pushed.length, 1);
+      assert.deepEqual(comments, []);
+      assert.deepEqual(due, ['pilot.commit', 'pilot.push']);
+      assert.ok(
+        ending.kind === 'blocked' && ending.blockerKind === 'environment',
+        JSON.stringify(ending),
+      );
+      assert.match(ending.summary, /foedrum\/pilot\/5/);
+      assert.match(ending.summary, /the branch is protected/);
+    });
+
+    it('pushes once and links the file once when the scan finds nothing and the remote takes the push', async () => {
+      const { pushed, comments, due, ending } = await driven(plain);
+      assert.deepEqual(pushed, [COMMIT]);
+      assert.deepEqual(due, ['pilot.commit', 'pilot.push', 'pilot.comment']);
+      assert.equal(comments.length, 1);
+      assert.match(comments[0] ?? '', /blob\/6{40}\/pilot\/5\/findings\.md/);
+      assert.deepEqual(ending, {
+        kind: 'succeeded',
+        output: { findingsPath: 'pilot/5/findings.md' },
+      });
+    });
   });
 });
