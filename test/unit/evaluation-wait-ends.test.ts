@@ -84,6 +84,10 @@ const waiter = ({
   let made = 0;
   /** The state of the evaluation's Brewery issue, and whether the next restore of `after` fails. */
   const world = { issue: 'open' as 'open' | 'closed', refuseOwnText: false };
+  /** The abort signal every effect is applied with. */
+  const { signal } = new AbortController();
+  /** The signal of each restore that brought back the text as the batch wrote it. */
+  const ownTextSignals: (AbortSignal | undefined)[] = [];
   /** The files of each commit that was pushed. */
   const pushed: Files[] = [];
   const opened: string[] = [];
@@ -112,9 +116,10 @@ const waiter = ({
       recipes: fakeRecipes({ 'split-batch': fakeRecipe({ steps: ['write'] }) }),
     }),
     blockers: async () => [{ repo: 'acme/brewery', number: 31, state: world.issue }],
-    restore: async (_repo, _revision, base, paths) => {
+    restore: async (_repo, _revision, base, paths, _message, restoring) => {
       const from = commits[base];
       assert.ok(from !== undefined, `no commit ${base} to restore from`);
+      if (from[CORRECTNESS] === after) ownTextSignals.push(restoring);
       if (world.refuseOwnText && from[CORRECTNESS] === after) {
         world.refuseOwnText = false;
         throw new Error('git could not write the commit');
@@ -161,7 +166,8 @@ const waiter = ({
         const encoded = effectKey.encode(key);
         try {
           const found = await actions.target.find(encoded);
-          const result = found === undefined ? await actions.target.apply(encoded) : found.result;
+          const result =
+            found === undefined ? await actions.target.apply(encoded, signal) : found.result;
           events.push(eventBuilders['effect.applied']({ key: encoded, result }));
           folded = brewingToOpen(...events);
           progress = true;
@@ -191,7 +197,7 @@ const waiter = ({
     assert.deepEqual(held, { kind: 'failed', retryable: true, reason: WAITS });
     assert.deepEqual(pushed, []);
   };
-  return { settle, handOver, world, pushed, opened };
+  return { settle, handOver, world, pushed, opened, signal, ownTextSignals };
 };
 
 const succeeded = {
@@ -244,6 +250,14 @@ describe('a waiter whose evaluation ended without a merge', () => {
     world.issue = 'closed';
     await settle(...brewing(), cancelled());
     assert.deepEqual(pushed, [OWN]);
+  });
+
+  it('puts the batch’s text back under the abort signal of the wait’s effect', async () => {
+    const { settle, handOver, signal, ownTextSignals } = waiter();
+    await handOver();
+    await settle(...onTap(), ended('closed'));
+    assert.equal(ownTextSignals.length, 1);
+    assert.equal(ownTextSignals[0], signal);
   });
 
   it('pushes nothing without the batch’s text when bringing it back fails once', async () => {

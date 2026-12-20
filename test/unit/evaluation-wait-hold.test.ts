@@ -164,6 +164,23 @@ describe('the fold on a new deadline for a started attempt', () => {
     });
     assert.throws(() => brewingToOpen(moved), /is not waiting to start/);
   });
+
+  it('refuses one that begins a wait on an abandoned attempt', () => {
+    const stuck = eventBuilders['batch.stuck']({
+      batchId: '12-1',
+      reason: {
+        kind: 'deadline_passed',
+        stepId: 'open-pull-request',
+        deadlineAt: START.toISOString(),
+      },
+    });
+    const moved = eventBuilders['step.rescheduled']({
+      batchId: '12-1',
+      stepId: 'open-pull-request',
+      waitingSince: START.toISOString(),
+    });
+    assert.throws(() => brewingToOpen(stuck, moved), /is not waiting to start/);
+  });
 });
 
 const repositories = [{ repo: 'acme/api', base: 'main', push: fakeBranchPush() }];
