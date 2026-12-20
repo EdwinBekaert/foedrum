@@ -115,6 +115,8 @@ export const checkSteps = (
   npmCli: string,
   tests: TestRun = { kind: 'coverage' },
   lcov = false,
+  // How many shards the unit tests run in; not read yet (#1715).
+  _shards?: number,
 ): CheckStep[] => [
   { label: 'npm run typecheck', args: [npmCli, 'run', 'typecheck'] },
   { label: 'npm run lint', args: [npmCli, 'run', 'lint'] },
@@ -187,6 +189,8 @@ export interface CheckOptions {
   noTests?: boolean;
   /** Writes the coverage of the test files run to lcov.info, without thresholds. */
   lcov?: boolean;
+  /** How many shards the unit tests run in; 4 by default. Not read yet (#1715). */
+  shards?: number;
 }
 
 // Each step's deadline: well under the local gate's 600 s, so a step that hangs fails here, named

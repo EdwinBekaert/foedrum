@@ -12,18 +12,29 @@ const fakeChildProcess = (): Record<string, unknown> => ({
 });
 
 // Runs refuseProcessStarts on a fake module object and records what it did.
-const refuse = (env: NodeJS.ProcessEnv) => {
+const refuse = (env: NodeJS.ProcessEnv, execArgv: string[] = []) => {
   const childProcess = fakeChildProcess();
   const synced: Record<string, unknown>[] = [];
   const hooks: (() => void)[] = [];
-  refuseProcessStarts({
+  let failures = 0;
+  const options = {
     env,
+    execArgv,
     childProcess,
     syncBuiltinESMExports: () => synced.push({ ...childProcess }),
-    after: (hook) => hooks.push(hook),
-  });
-  return { childProcess, synced, hooks };
+    after: (hook: () => void) => hooks.push(hook),
+    // Marks the run as failed.
+    fail: () => {
+      failures += 1;
+    },
+  };
+  refuseProcessStarts(options);
+  return { childProcess, synced, hooks, failures: () => failures };
 };
+
+// A shard of npm run check: node runs the test files in this one process, so no
+// NODE_TEST_CONTEXT is set.
+const SHARD = ['--test', '--experimental-test-isolation=none'];
 
 const callOf = (childProcess: Record<string, unknown>, name: string) => () =>
   (childProcess[name] as (...args: unknown[]) => unknown)('git', ['status']);
@@ -51,6 +62,34 @@ describe('refuseProcessStarts', () => {
       });
     });
   }
+
+  it('makes every process start throw in a shard, which runs its tests in its own process (#1715)', () => {
+    const { childProcess, synced } = refuse({}, SHARD);
+    for (const name of PROCESS_STARTS) {
+      assert.throws(callOf(childProcess, name), /ADR 0021/);
+    }
+    assert.equal(synced.length, 1);
+  });
+
+  // In that process an after hook that only throws leaves node's exit code at 0.
+  it('fails the run of a shard from the after hook when a refusal was caught (#1715)', () => {
+    const { childProcess, hooks, failures } = refuse({}, SHARD);
+    try {
+      callOf(childProcess, 'spawn')();
+    } catch {
+      // Swallowed, as the process runner does with a start that throws.
+    }
+    assert.equal(hooks.length, 1);
+    assert.throws(() => hooks[0]?.(), /process start.*ADR 0021/);
+    assert.equal(failures(), 1);
+  });
+
+  it('leaves the run of a shard passing when no process start was refused (#1715)', () => {
+    const { hooks, failures } = refuse({}, SHARD);
+    assert.equal(hooks.length, 1);
+    assert.doesNotThrow(() => hooks[0]?.());
+    assert.equal(failures(), 0);
+  });
 
   it('leaves the exports that start nothing alone', () => {
     const { childProcess } = refuse(IN_TEST_PROCESS);

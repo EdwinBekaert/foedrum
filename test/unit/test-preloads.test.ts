@@ -11,7 +11,7 @@ const IN_TEST_PROCESS = { NODE_TEST_CONTEXT: 'child-v8' };
 const COVERAGE = { NODE_V8_COVERAGE: 'coverage' };
 
 // A process with node's functions faked; records what the preload set.
-const fakeProcess = (env: NodeJS.ProcessEnv) => {
+const fakeProcess = (env: NodeJS.ProcessEnv, execArgv: string[] = []) => {
   const caches: string[] = [];
   const hooks: ((context: { diagnostic: (message: string) => void }) => void)[] = [];
   const childProcess: Record<string, unknown> = Object.fromEntries(
@@ -20,6 +20,8 @@ const fakeProcess = (env: NodeJS.ProcessEnv) => {
   let synced = 0;
   const options = {
     env,
+    execArgv,
+    fail: () => {},
     enableCompileCache: (directory: string) => caches.push(directory),
     childProcess,
     syncBuiltinESMExports: () => {
@@ -66,6 +68,14 @@ describe('testProcessPreload', () => {
     assert.match(diagnostics[0] ?? '', /CPU time ms: 2$/);
     assert.equal(failures.length, 1);
     assert.match(failures[0] ?? '', new RegExp(`made ${PROCESS_STARTS.length} process starts`));
+  });
+
+  it('makes every process start throw in a shard, which has no test process of its own (#1715)', () => {
+    const { options, childProcess } = fakeProcess({}, ['--experimental-test-isolation=none']);
+    testProcessPreload(options);
+    for (const name of PROCESS_STARTS) {
+      assert.throws(() => (childProcess[name] as () => unknown)(), /ADR 0021/);
+    }
   });
 
   it('leaves the process starts and registers nothing in the runner, which starts the test files', () => {

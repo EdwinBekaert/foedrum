@@ -1,0 +1,342 @@
+// The coverage of npm run check's test runs, merged and held to npm test's thresholds (#1715). The
+// merge gets the arguments checkSteps gives its step, and reads and writes through fakes. The LCOV
+// is written as node's lcov reporter writes it: a branch's block number and an anonymous
+// function's name are their positions in that run's list for the file.
+
+import assert from 'node:assert/strict';
+import { join, relative, resolve, sep } from 'node:path';
+import { describe, it } from 'node:test';
+import type { Affected } from '../../scripts/affected-tests/core.ts';
+import { checkSteps, type TestRun } from '../../scripts/check.ts';
+import { mergeCoverage } from '../../scripts/merge-coverage/core.ts';
+import { parseLcov } from '../../src/formats/lcov.ts';
+import { isMerge, isShard, isTestRun, lcovReportOf } from '../helpers/check-steps.ts';
+
+const npmCli = '/usr/local/lib/node_modules/npm/bin/npm-cli.js';
+const ROOT = resolve('/work/tree');
+
+interface FileCoverage {
+  // Line number to hits.
+  lines: Record<number, number>;
+  // [line, times taken]
+  branches?: [number, number][];
+  // [line, name (undefined for an anonymous one), times called]
+  functions?: [number, string | undefined, number][];
+}
+
+const record = (file: string, { lines, branches = [], functions = [] }: FileCoverage): string => {
+  const named = functions.map(
+    ([line, name, count], at) => [line, name ?? `anonymous_${at}`, count] as const,
+  );
+  const hits = Object.entries(lines);
+  return [
+    'TN:',
+    `SF:${join(...file.split('/'))}`,
+    ...named.map(([line, name]) => `FN:${line},${name}`),
+    ...named.map(([, name, count]) => `FNDA:${count},${name}`),
+    `FNF:${named.length}`,
+    `FNH:${named.filter(([, , count]) => count > 0).length}`,
+    ...branches.map(([line, count], at) => `BRDA:${line},${at},0,${count}`),
+    `BRF:${branches.length}`,
+    `BRH:${branches.filter(([, count]) => count > 0).length}`,
+    ...hits.map(([line, count]) => `DA:${line},${count}`),
+    `LH:${hits.filter(([, count]) => count > 0).length}`,
+    `LF:${hits.length}`,
+    'end_of_record',
+    '',
+  ].join('\n');
+};
+
+// `total` lines from 1, those from `from` to `to` run.
+const linesRun = (total: number, from: number, to: number): Record<number, number> =>
+  Object.fromEntries(
+    Array.from({ length: total }, (_, at) => [at + 1, at + 1 >= from && at + 1 <= to ? 1 : 0]),
+  );
+
+// `total` branches, or functions, of which the first `taken` ran.
+const branchesRun = (total: number, taken: number): [number, number][] =>
+  Array.from({ length: total }, (_, at) => [at + 1, at < taken ? 1 : 0]);
+const functionsRun = (total: number, called: number): [number, string, number][] =>
+  Array.from({ length: total }, (_, at) => [at + 1, `f${at}`, at < called ? 1 : 0]);
+
+const local = (path: string): string => relative(ROOT, resolve(ROOT, path)).split(sep).join('/');
+
+interface Setup {
+  tests?: TestRun | Affected;
+  lcov?: boolean;
+  // The report of one test run that was never written.
+  missing?: number;
+}
+
+// Runs the merge step of a check on the reports given to its test runs, the shards first and the
+// property and chaos run last; a run without one wrote an empty report, as a run that loaded
+// nothing does.
+const merge = async (
+  reports: string[],
+  { tests = { kind: 'coverage' }, lcov = false, missing }: Setup = {},
+) => {
+  const steps = checkSteps(npmCli, tests, lcov);
+  const step = steps.find(isMerge);
+  assert.ok(step, 'the check has no step that merges the coverage');
+  const runs = steps.filter(isTestRun);
+  const paths = [...runs.filter(isShard), ...runs.filter((run) => !isShard(run))].map(
+    ({ args }) => lcovReportOf(args) ?? '',
+  );
+  assert.ok(paths.length >= reports.length, 'more reports than test runs');
+  const files = new Map(paths.map((path, at) => [local(path), reports[at] ?? '']));
+  if (missing !== undefined) files.delete(local(paths[missing] ?? ''));
+  const read: string[] = [];
+  const saved = new Map<string, string>();
+  let written = '';
+  const exitCode = await mergeCoverage({
+    argv: step.args.slice(1),
+    root: ROOT,
+    read: async (path) => {
+      read.push(local(path));
+      const text = files.get(local(path));
+      if (text === undefined) {
+        throw Object.assign(new Error(`ENOENT: no such file, open '${path}'`), { code: 'ENOENT' });
+      }
+      return text;
+    },
+    save: async (path, text) => {
+      saved.set(local(path), text);
+    },
+    write: (text) => {
+      written += text;
+    },
+  });
+  return { exitCode, written, read, saved, paths: paths.map(local) };
+};
+
+describe("the merged coverage of CI's full run", () => {
+  it('reads the report of every test run', async () => {
+    const report = record('src/a.ts', { lines: linesRun(10, 1, 10) });
+    const { exitCode, read, paths } = await merge([report]);
+    assert.equal(exitCode, 0);
+    assert.deepEqual([...new Set(read)].sort(), [...paths].sort());
+  });
+
+  it('counts a line one shard ran as run, though no shard alone meets the threshold', async () => {
+    const { exitCode, written } = await merge([
+      record('src/a.ts', { lines: linesRun(100, 1, 45) }),
+      record('src/a.ts', { lines: linesRun(100, 46, 90) }),
+    ]);
+    assert.equal(exitCode, 0, written);
+  });
+
+  it('counts the lines only the property and chaos run ran', async () => {
+    const unit = record('src/a.ts', { lines: linesRun(100, 1, 20) });
+    const { exitCode, written } = await merge([
+      unit,
+      unit,
+      unit,
+      unit,
+      record('src/a.ts', { lines: linesRun(100, 21, 90) }),
+    ]);
+    assert.equal(exitCode, 0, written);
+  });
+
+  it('fails when the merged lines are below 90 percent', async () => {
+    const { exitCode, written } = await merge([
+      record('src/a.ts', { lines: linesRun(100, 1, 45) }),
+      record('src/a.ts', { lines: linesRun(100, 46, 89) }),
+    ]);
+    assert.equal(exitCode, 1);
+    assert.match(written, /line coverage does not meet threshold of 90%/);
+  });
+
+  it('takes the threshold over all files together, not file by file', async () => {
+    const { exitCode, written } = await merge([
+      record('src/a.ts', { lines: linesRun(100, 1, 100) }),
+      record('src/b.ts', { lines: linesRun(5, 0, 0) }),
+    ]);
+    assert.equal(exitCode, 0, written);
+  });
+
+  it('passes at 85 percent of branches', async () => {
+    const lines = linesRun(20, 1, 20);
+    const { exitCode, written } = await merge([
+      record('src/a.ts', { lines, branches: branchesRun(20, 17) }),
+    ]);
+    assert.equal(exitCode, 0, written);
+  });
+
+  it('fails below 85 percent of branches', async () => {
+    const lines = linesRun(25, 1, 25);
+    const { exitCode, written } = await merge([
+      record('src/a.ts', { lines, branches: branchesRun(25, 21) }),
+    ]);
+    assert.equal(exitCode, 1);
+    assert.match(written, /branch coverage does not meet threshold of 85%/);
+  });
+
+  it('passes at 90 percent of functions', async () => {
+    const lines = linesRun(10, 1, 10);
+    const { exitCode, written } = await merge([
+      record('src/a.ts', { lines, functions: functionsRun(10, 9) }),
+    ]);
+    assert.equal(exitCode, 0, written);
+  });
+
+  it('fails below 90 percent of functions', async () => {
+    const lines = linesRun(9, 1, 9);
+    const { exitCode, written } = await merge([
+      record('src/a.ts', { lines, functions: functionsRun(9, 8) }),
+    ]);
+    assert.equal(exitCode, 1);
+    assert.match(written, /function coverage does not meet threshold of 90%/);
+  });
+
+  it('keeps functions of one name on different lines apart', async () => {
+    const lines = linesRun(10, 1, 10);
+    const functions = Array.from({ length: 10 }, (_, at): [number, string, number] => [
+      at + 1,
+      'run',
+      at < 8 ? 1 : 0,
+    ]);
+    const { exitCode, written } = await merge([record('src/a.ts', { lines, functions })]);
+    assert.equal(exitCode, 1);
+    assert.match(written, /function coverage does not meet threshold of 90%/);
+  });
+
+  it('knows an anonymous function again when another shard numbers it differently', async () => {
+    const lines = linesRun(20, 1, 20);
+    const { exitCode, written } = await merge([
+      record('src/a.ts', { lines, functions: [[20, undefined, 1]] }),
+      record('src/a.ts', {
+        lines,
+        functions: [
+          [5, 'outer', 1],
+          [20, undefined, 0],
+        ],
+      }),
+    ]);
+    assert.equal(exitCode, 0, written);
+  });
+
+  // .github/workflows/ci.yml's Check summary prints the lines between these two.
+  it('prints one coverage report over every file, between the markers the CI summary reads', async () => {
+    const { written } = await merge([
+      record('src/a.ts', { lines: linesRun(10, 1, 10) }),
+      record('src/b.ts', { lines: linesRun(10, 1, 10) }),
+    ]);
+    const report = /start of coverage report([\s\S]*)end of coverage report/.exec(written)?.[1];
+    assert.ok(report, written);
+    assert.match(report, /a\.ts/);
+    assert.match(report, /b\.ts/);
+    assert.match(report, /all files/);
+  });
+
+  it("fails, naming the report, when a test run's report is not there", async () => {
+    const report = record('src/a.ts', { lines: linesRun(10, 1, 10) });
+    const { exitCode, written, paths } = await merge([report, report], { missing: 1 });
+    assert.equal(exitCode, 1);
+    assert.ok(
+      written
+        .split('\\')
+        .join('/')
+        .includes(paths[1] ?? '?'),
+      written,
+    );
+  });
+
+  it("fails, naming the report, when a test run's report is not LCOV", async () => {
+    const report = record('src/a.ts', { lines: linesRun(10, 1, 10) });
+    const { exitCode, written, paths } = await merge([report, 'the run was cut off\n']);
+    assert.equal(exitCode, 1);
+    assert.ok(
+      written
+        .split('\\')
+        .join('/')
+        .includes(paths[1] ?? '?'),
+      written,
+    );
+  });
+});
+
+describe('the merged coverage of a run since --base', () => {
+  const tests: Affected = {
+    kind: 'some',
+    files: [
+      'test/chaos/c.test.ts',
+      'test/unit/a.test.ts',
+      'test/unit/b.test.ts',
+      'test/unit/d.test.ts',
+      'test/unit/e.test.ts',
+    ],
+  };
+
+  // The merged lcov.info as green reads it.
+  const merged = async (reports: string[]) => {
+    const { exitCode, written, saved } = await merge(reports, { tests, lcov: true });
+    assert.equal(exitCode, 0, written);
+    const text = saved.get('lcov.info');
+    assert.ok(text !== undefined, `lcov.info was not written: ${[...saved.keys()]}`);
+    const read = parseLcov(text, ROOT);
+    assert.ok(read.readable);
+    return { text, report: read.report };
+  };
+
+  it('writes one record per file to lcov.info, with the lines any run ran, under no threshold', async () => {
+    const { text, report } = await merged([
+      record('src/a.ts', { lines: { 1: 1, 2: 0, 3: 0, 4: 0 } }),
+      record('src/a.ts', { lines: { 1: 0, 2: 2, 3: 0, 4: 0 } }),
+    ]);
+    assert.equal(text.split('\n').filter((line) => line.startsWith('SF:')).length, 1);
+    const lines = report.get('src/a.ts');
+    assert.ok(lines, `${[...report.keys()]}`);
+    assert.deepEqual(
+      [1, 2, 3, 4].map((line) => (lines.get(line)?.hits ?? -1) > 0),
+      [true, true, false, false],
+    );
+    assert.deepEqual(
+      [3, 4].map((line) => lines.get(line)?.hits),
+      [0, 0],
+    );
+  });
+
+  it('matches the branches of two runs by their line, whatever their block numbers', async () => {
+    const lines = { 2: 1, 10: 1 };
+    const { report } = await merged([
+      record('src/a.ts', { lines, branches: [[10, 1]] }),
+      record('src/a.ts', {
+        lines,
+        branches: [
+          [2, 1],
+          [10, 0],
+        ],
+      }),
+    ]);
+    const merged10 = report.get('src/a.ts');
+    assert.deepEqual(merged10?.get(2)?.branches, { taken: 1, total: 1 });
+    assert.deepEqual(merged10?.get(10)?.branches, { taken: 1, total: 1 });
+  });
+
+  it('keeps two branches on one line apart, each taken when any run took it', async () => {
+    const lines = { 7: 1 };
+    const { report } = await merged([
+      record('src/a.ts', {
+        lines,
+        branches: [
+          [7, 1],
+          [7, 0],
+        ],
+      }),
+      record('src/a.ts', {
+        lines,
+        branches: [
+          [7, 0],
+          [7, 1],
+        ],
+      }),
+    ]);
+    assert.deepEqual(report.get('src/a.ts')?.get(7)?.branches, { taken: 2, total: 2 });
+  });
+
+  it("fails when a test run's report is not there", async () => {
+    const report = record('src/a.ts', { lines: { 1: 1 } });
+    const { exitCode } = await merge([report], { tests, lcov: true, missing: 0 });
+    assert.equal(exitCode, 1);
+  });
+});
