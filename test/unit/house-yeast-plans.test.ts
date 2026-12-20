@@ -26,6 +26,7 @@ import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { gitOnRecording } from '../helpers/recorded-worktree-git.ts';
+import { scopedRuleText } from '../helpers/rule-file.ts';
 import { WHY } from '../helpers/rule-why.ts';
 
 // No files of the Brewery's own but the recipe: the default Taster and Cellarman.
@@ -107,8 +108,7 @@ const after = (done: string, next: string): Event[] => [
 /** The Taster's attempt, after Cellarman's commits. */
 const tasting = after('implement', 'correctness');
 
-const rule = (id: string, scope: object, body: string): string =>
-  `---\n${JSON.stringify({ id, scope, kind: 'semantic', source: 'review of #7', ...WHY, created: '2026-10-01', status: 'active' })}\n---\n${body}\n`;
+const rule = scopedRuleText;
 const WAITS = rule(
   'waits',
   { globs: ['src/**'], lens: 'diff/correctness' },
@@ -962,6 +962,15 @@ describe('createAttemptPlans: the everywhere house-yeast setting (#845, ADR 0845
     });
     const { houseYeast } = await notePlan(git, noteBrewers({ houseYeast: 'everywhere' }));
     assert.deepEqual(houseYeast, { selected: ['star'], cut: [] });
+  });
+
+  it('leaves out a rule whose globs list **/* beside a narrower glob', async () => {
+    const git = repository(changed, {
+      ...EVERY,
+      mixed: rule('mixed', { globs: ['**/*', 'src/**'] }, 'Only the sources.'),
+    });
+    const { houseYeast } = await notePlan(git, noteBrewers({ houseYeast: 'everywhere' }));
+    assert.deepEqual(houseYeast, { selected: ['any-file'], cut: [] });
   });
 
   it("keeps a Brewery rule of every file out when the repository's rule of its id names files", async () => {

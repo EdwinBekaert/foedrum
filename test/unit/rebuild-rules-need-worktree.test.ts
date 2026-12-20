@@ -15,6 +15,7 @@ import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, proofChosenEvent, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { scopedRuleText } from '../helpers/rule-file.ts';
 import { WHY } from '../helpers/rule-why.ts';
 
 const deadlineAt = '2026-10-17T13:00:00.000Z';
@@ -148,7 +149,7 @@ const events = (where: 'worktree' | 'checkouts'): Event[] => {
 
 const rule = (id: string, scope: object, body: string) => ({
   path: `house-yeast/${id}.md`,
-  text: `---\n${JSON.stringify({ id, scope, kind: 'semantic', source: 'review of #7', created: '2026-10-01', status: 'active' })}\n---\n${body}\n`,
+  text: scopedRuleText(id, scope, body),
 });
 
 const plansOf = (
