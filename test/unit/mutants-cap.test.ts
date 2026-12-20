@@ -473,6 +473,25 @@ describe('mutantsCapEffects (#2068)', () => {
     assert.deepStrictEqual(issues, []);
   });
 
+  it('files none for a step whose findings a person answered ignore while it was Stuck at the cap', async () => {
+    atCap([clamp], lived([clamp], '.claude/rules/clamp.md'));
+    assert.equal(log.state().batches.get('12-1')?.lane.kind, 'stuck');
+    accept({
+      kind: 'answer',
+      batchId: '12-1',
+      answers: [],
+      findings: { fix: [], ignore: [1] },
+      by: 'ann',
+      via: 'terminal',
+    });
+    const batch = log.state().batches.get('12-1');
+    assert.notEqual(batch?.lane.kind, 'stuck', 'the answer moved the batch on');
+    assert.equal(batch?.skips?.get('brett'), undefined, 'a skip did not move it');
+    const { host, issues } = hostInMemory();
+    await pass(mutantsCapEffects({ host, recipes }));
+    assert.deepStrictEqual(issues, []);
+  });
+
   it('is due for no batch that is unknown or not yet routed', () => {
     const effects = mutantsCapEffects({ host: hostInMemory().host, recipes });
     assert.deepStrictEqual(effects.due(log.state(), 'nope'), []);

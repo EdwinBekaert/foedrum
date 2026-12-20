@@ -65,7 +65,8 @@ const sentBackSince = (batch: Batch, stepId: string, attempt: number): boolean =
  * The attempts of the steps of `batch` that were blocked by surviving mutants after the route's
  * rounds were used up, with the survivors they left: the latest attempt of a step, once its last
  * send-back is judged, and any earlier one `filed` an issue for, which keeps its note due. A batch
- * that is Stuck at the step, or that a person moved past it or cancelled, gets none new: a step
+ * that is Stuck at the step, or that a person moved past it (a skip, or an answer to its findings)
+ * or cancelled, gets none new: a step
  * whose `.claude/` findings no brewer may change stays Stuck at the cap, for a person.
  */
 const cappedOf = (
@@ -94,6 +95,7 @@ const cappedOf = (
         !stuckHere &&
         lane.kind !== 'cancelled' &&
         batch.skips?.get(stepId) !== attempt.attempt &&
+        batch.answered?.get(stepId) !== attempt.attempt &&
         recipe.loopBack(batch, stepId, 'findings') === undefined &&
         !sentBackSince(batch, stepId, attempt.attempt);
       if (!goesOn && !filed(stepId, attempt.attempt)) return [];
