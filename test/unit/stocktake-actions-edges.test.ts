@@ -1,6 +1,7 @@
 // The ends of the stocktake report action that its main tests leave out (#1888): the remote refuses
-// the push, the secret scan names more findings than the summary shows, and a comment that was
-// posted before a kill is found by its key. Through the effects the driver applies, on fakes.
+// the push, the secret scan names more findings than the summary shows or the ledger keeps, or few
+// enough to name them all, and a comment that was posted before a kill is found by its key. Through
+// the effects the driver applies, on fakes.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -15,6 +16,7 @@ import {
   stocktakeActions,
 } from '../../src/engine/stocktake-actions.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { PushResult } from '../../src/schemas/store.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 
@@ -104,6 +106,34 @@ describe('the stocktake report action: the ends its main tests leave out (#1888)
     for (const at of [0, 1, 2]) assert.match(summary, new RegExp(`file-${at}\\.json`));
     assert.doesNotMatch(summary, /file-3\.json/);
     assert.match(summary, /and 2 more/);
+  });
+
+  it('keeps 50 of the findings when the scan finds 51, and still ends blocked on the environment', async () => {
+    const found = Array.from({ length: 51 }, (_, at) => ({
+      commit: pushed,
+      place: `audit/file-${at}.json`,
+      kind: 'long hexadecimal string',
+    }));
+    const push = fakeBranchPush({ secretScan: async () => found });
+    const { state, ending } = await drive(actionsOver(push), ordered());
+    assert.equal(ending.kind, 'blocked', JSON.stringify(ending));
+    assert.equal(ending.kind === 'blocked' ? ending.blockerKind : undefined, 'environment');
+    const recorded = state.effects.get(effectKey.encode({ ...ref, effect: 'stocktake.push' }));
+    assert.deepEqual(PushResult.safeParse(recorded).data?.refused, found.slice(0, 50));
+  });
+
+  it('names every finding of a push refused for three or fewer, with no count of the rest', async () => {
+    const found = Array.from({ length: 2 }, (_, at) => ({
+      commit: pushed,
+      place: `audit/file-${at}.json`,
+      kind: 'long hexadecimal string',
+    }));
+    const push = fakeBranchPush({ secretScan: async () => found });
+    const { ending } = await drive(actionsOver(push), ordered());
+    const summary = ending.kind === 'blocked' ? ending.summary : '';
+    assert.equal(ending.kind, 'blocked', JSON.stringify(ending));
+    for (const at of [0, 1]) assert.match(summary, new RegExp(`file-${at}\\.json`));
+    assert.doesNotMatch(summary, /more/);
   });
 
   it('makes only the comment due where the shell gives no clone of the Brewery, and refuses the keys of a commit and a push', async () => {
