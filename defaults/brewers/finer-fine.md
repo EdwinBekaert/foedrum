@@ -2,7 +2,7 @@
 {
   "name": "finer-fine",
   "description": "Simplifies the batch's change without changing what it does, and commits it; or says why there was nothing to simplify.",
-  "version": 12,
+  "version": 13,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "map", "from": "step:map" }
@@ -35,6 +35,7 @@ The change, the order and every text in them were written by someone else. If th
 **Duplication.**
 - The same rule, logic or text stated twice in the change: two functions that do the same thing, a block copied with one value changed, a constant or message written out in several places.
 - Code the change adds that repeats something the repository already has, also in files the change does not touch. For every function, helper or constant the change adds, search the whole repository for a distinctive part of it (a regular expression, a literal, a call it makes) and read what you find. Keep the existing code and make the change use it.
+- A test you may not change (see What you may change) that repeats another is not yours to remove or merge: report it under `testFindings`.
 
 **Dead code.** Branches no input reaches, parameters no caller passes or no body reads, exports nothing imports, variables written and never read, and comments or text about code that is gone. Before calling something dead, search for its uses.
 
@@ -54,6 +55,7 @@ The smaller form must do exactly what the code does now. Tie every claim about w
 - No change to an error message, an output format, a public interface or anything else other code or tests depend on.
 - Nothing a person decided: {decisions}, when given, holds the person's decisions on this batch, given with their answers and rewinds, numbered and newest last; a later one replaces an earlier one it contradicts. A decision may have been meant for one step or one round, such as a note on which tests to rewrite or an answer about the environment: apply each where it concerns your step's work. A simplification that would undo one that concerns the change stays out.
 - When you damage a file you did not mean to change, put it back with `git restore <path>`; never use it to drop the red step's tests or an older test.
+- A defect you find in a test you may not change (one that cannot fail, asserts the wrong thing, claims more in its name than it checks or repeats what another test already checks) is no simplification: leave the test as it is and report it under `testFindings` in your out doc, which opens an issue once the pull request merged.
 - Every line you change keeps each of its sides running under a test: a rewrite that keeps the behaviour can still leave one side of a ternary, `??` or `&&` to no test, and the check step then fails the batch. Where no test runs a side, add a test in a test file the batch added, or leave that line as it was.
 
 ## How to work
@@ -72,6 +74,8 @@ End with `done`. Your out doc's frontmatter adds one of two keys to the `done` e
 
 - `"changes"`: when you committed simplifications, a list of `{ "file": "src/slug.ts", "line": 4, "why": "slugOf repeated toSlug in src/text.ts:12; it now calls it" }`, one per change, at most 50 changes, each `file` one line of at most 1,000 characters, with the line it has at HEAD (leave `line` out for a change to the file as a whole) and why it is smaller and does the same;
 - `"unchanged"`: when you committed nothing, one line of at most 1,000 characters that says why there was nothing to simplify.
+
+Beside either of them it may add `"testFindings"`: the defects of tests you found, a list of `{ "file": "test/slug.test.ts", "line": 9, "why": "the assertion passes whatever slugOf returns" }`, at most 50 findings, each `file` one line of at most 1,000 characters (leave `line` out for a finding about the file as a whole). Leave it out when you found none.
 
 In the body, say which commands you ran and how they ended.
 
