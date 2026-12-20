@@ -153,13 +153,15 @@ export const GitHubBumpPullRequest = z.object({
 });
 
 /**
- * One item of `GET /repos/{owner}/{repo}/pulls` as far as serve's order of a Dependabot bump reads
- * it: its number, the login that opened it (null once that account is deleted) and its head commit.
+ * One item of `GET /repos/{owner}/{repo}/pulls` as far as serve's orders read it: its number, the
+ * login that opened it (null once that account is deleted), its head commit and whether it is a
+ * draft.
  */
 export const GitHubListedBump = z.object({
   number: z.int().positive(),
   user: Account.nullable(),
   head: z.object({ sha: CommitSha }),
+  draft: z.boolean(),
 });
 
 /**

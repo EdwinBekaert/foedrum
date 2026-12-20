@@ -69,6 +69,10 @@ const briefComment = (state: State, batchId: string): number | undefined => {
   return recorded.data.comment;
 };
 
+/** Whether a person answered `post` to the guest brief of `batch` and the ledger has its comment. */
+export const briefPosted = (state: State, batch: Batch): boolean =>
+  briefAnswered(batch) && briefComment(state, batch.id) !== undefined;
+
 /** Whether a later round's brief is posted, which leaves the brief of `batch` stale. */
 export const laterBriefPosted = (state: State, batch: Batch): boolean =>
   roundsAround(state, batch).after.some(({ id }) => briefComment(state, id) !== undefined);

@@ -15,6 +15,8 @@ export interface ListedBump {
   author: string | undefined;
   /** The full sha of its head commit. */
   head: string;
+  /** Whether it is a draft; a listing that does not say counts as one. */
+  draft?: boolean;
 }
 
 /** A pull request as `foedrum pr` reads it, with what GitHub says of it for the Dependabot proof. */
@@ -33,7 +35,8 @@ export interface BumpOrderReads {
 /** Whether serve reads the facts of a pull request: only one Dependabot opened. */
 export const openedByDependabot = ({ author }: ListedBump): boolean => author === DEPENDABOT;
 
-const batchesOf = (state: State, repo: string, number: number): Batch[] =>
+/** The batches of the pull request `number` of `repo`, in the order they were ordered. */
+export const batchesOf = (state: State, repo: string, number: number): Batch[] =>
   [...state.batches.values()].filter(
     (batch) => batch.repo !== undefined && same(batch.repo, repo) && batch.issue === number,
   );

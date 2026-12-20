@@ -16,7 +16,9 @@
 //   blocks on GitHub, whose links it reads only when its listing counts some;
 // - then, within what is left of that capacity and the limits, orders each Dependabot bump of a
 //   repository in `bumps` that GitHub proves, as `<alias>-<pull request>` at the head it read, and
-//   cancels a batch it ordered that stopped at a moved head once the new head is proven;
+//   starts the later round of a pull request a guest tasting reviewed once its new head is ready,
+//   green and quiet; a batch it ordered that stopped at a moved head is cancelled, for the next
+//   order to take the new head;
 // - routes every Ordered batch whose Brewery issue it read by that issue's one `recipe:<name>`
 //   label, whoever ordered it: this pass, a pass killed before it routed, or a retry. A claimed
 //   batch's Brewery issue is its order, never the target issue; with no label it is routed to the
@@ -65,6 +67,7 @@ import {
   type TargetIssue,
   unapprovedLabels,
 } from './issue-claims.ts';
+import { checksGreen, pushTimes, quietPeriodMs, reviewed } from './later-rounds.ts';
 import {
   type HoldingLink,
   holdText,
@@ -73,15 +76,21 @@ import {
   type StartTally,
   startTally,
 } from './limits.ts';
+import { openingBatchOf } from './open-pull-requests-input.ts';
 import { NEEDS_REFINEMENT, SUB_ORDER } from './plan-issues.ts';
 import { type PullRequestCheckReader, recordChecks } from './pr-checks.ts';
 import { type PullRequestReviewReader, recordReviews } from './pr-reviews.ts';
-import { claimedPullRequestsOf, PULL_REQUEST_RECIPE } from './pull-request-claims.ts';
+import {
+  claimedPullRequestsOf,
+  claimedPullRequestUrl,
+  PULL_REQUEST_RECIPE,
+} from './pull-request-claims.ts';
 import { sentBackFrom } from './pull-request-fix.ts';
 import { checkPairs } from './pull-request-pairs.ts';
 import { hasSubOrdersLeft, type QueuedOrder, rankQueue } from './ranks.ts';
 import { mergedOf, readySubOrders } from './ready-set.ts';
 import { recipeLabels } from './recipe-labels.ts';
+import type { Recipe } from './recipes.ts';
 import { type ReleaseReader, recordReleases } from './releases.ts';
 
 /**
@@ -209,10 +218,16 @@ export interface IntakeOptions {
   queued?: (issues: readonly { repo: string; issue: number }[]) => void;
   /**
    * The repositories whose Dependabot bumps each pass orders by itself once GitHub proves them
-   * (`skipsTasters`), and what reads their pull requests; none by default. Each is one of
-   * `repositories`.
+   * (`skipsTasters`), and what reads their pull requests; none by default. It starts the later round
+   * of a pull request a guest tasting reviewed there too, once the head `checks` reads is green and
+   * has been quiet for `guest`'s `laterRoundAfter`. Each is one of `repositories`.
    */
-  bumps?: { reads: BumpOrderReads; repositories: readonly IntakeRepository[] };
+  bumps?: {
+    reads: BumpOrderReads;
+    repositories: readonly IntakeRepository[];
+    /** The guest-tasting recipe, which sets how long a push must be quiet. */
+    guest?: Recipe | undefined;
+  };
 }
 
 /** The route of an issue with no recipe label to the Brewery's default recipe. */
@@ -754,12 +769,49 @@ export const createIntake = (options: IntakeOptions): Intake => {
   // The pull requests whose bump facts a read failed on, until one reads them: each said once.
   const bumpsUnread = new Set<string>();
 
+  // When serve first read the head of each reviewed pull request: its push time.
+  const pushedAt = pushTimes();
+
+  /** Reports a read that failed once, until a read of the same `key` succeeds. */
+  const bumpUnreadOnce = (key: string, what: string, error: unknown): void => {
+    if (bumpsUnread.has(key)) return;
+    bumpsUnread.add(key);
+    report({ kind: 'failed', what, error });
+  };
+
   /**
-   * Orders by itself the Dependabot bumps GitHub proves (docs/design/intake/open-pull-requests.md),
-   * up to `free` of them: one listing of each repository whose bumps it orders, and a read of the
-   * facts of each pull request Dependabot opened at a head no batch recorded. A batch it ordered
-   * that stopped at a moved head is cancelled once the new head is proven, which frees the claim
-   * for a later pass to order that head. Anything a person ordered, or must answer, it leaves alone.
+   * Whether the later round of the reviewed pull request `read` may start at `head`: the head is
+   * still the one listed, no Brewery batch opened the pull request, and every check on the head
+   * finished and passed.
+   */
+  const roundReady = async (
+    { repo, number }: { repo: string; number: number },
+    read: ReadBump,
+    head: string,
+    signal: AbortSignal,
+  ): Promise<boolean> => {
+    if (read.head !== head) return false;
+    const opened = openingBatchOf(log.state(), { repo, number, branch: read.branch });
+    if (opened !== undefined || checks === undefined) return false;
+    const key = `checks of ${repo}#${number}`;
+    try {
+      const found = await checks.checks(claimedPullRequestUrl(repo, number), head, signal);
+      bumpsUnread.delete(key);
+      return checksGreen(found);
+    } catch (error) {
+      bumpUnreadOnce(key, `reading the checks of ${repo}#${number}`, error);
+      return false;
+    }
+  };
+
+  /**
+   * Orders by itself, up to `free` of them, the Dependabot bumps GitHub proves and the later round of
+   * each pull request a guest tasting reviewed (docs/design/intake/open-pull-requests.md): one
+   * listing of each repository whose bumps it orders, and a read of the facts of each such pull
+   * request at a head no batch recorded. A batch it ordered that stopped at a moved head is
+   * cancelled, once a reviewed pull request's or when a bump's new head is proven, which frees the
+   * claim for a later pass to order that head. Anything a person ordered, or must answer, it
+   * leaves alone.
    */
   const orderBumps = async (
     free: number,
@@ -767,6 +819,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
     signal: AbortSignal,
   ): Promise<number> => {
     if (bumps === undefined) return 0;
+    const quietMs = quietPeriodMs(bumps.guest);
     let ordered = 0;
     for (const repository of bumps.repositories) {
       if (signal.aborted) return ordered;
@@ -778,17 +831,28 @@ export const createIntake = (options: IntakeOptions): Intake => {
         report({ kind: 'failed', what: `listing the pull requests of ${repo}`, error });
         continue;
       }
-      for (const found of listed.filter(openedByDependabot)) {
+      for (const found of listed) {
         // A pass given up at its deadline, or a wind-down that came while it waited, orders nothing.
         if (signal.aborted || log.state().windDown !== undefined) return ordered;
         const { number, head } = found;
         const order = { issue: number, repo };
         const name = `${repo}#${number}`;
         const before = log.state();
+        // Of a reviewed pull request, whoever opened it, serve starts the next round; of any other,
+        // only a bump Dependabot opened.
+        const later = reviewed(before, repo, number);
+        if (!later && !openedByDependabot(found)) continue;
         if (orderedAt(before, repo, number, head) || archivedFor(archived(), alias, number)) {
           continue;
         }
+        const pushed = later ? pushedAt(name, head, clock().getTime()) : 0;
         const moved = movedBatchOf(before, repo, number);
+        // A reviewed pull request's round that stopped at a moved head ends; the next pass starts
+        // the round of the new head once it is ready.
+        if (later && moved !== undefined) {
+          issue({ kind: 'cancel', batchId: moved.id, by: 'foedrum', via: 'terminal' });
+          continue;
+        }
         const entry = { order, created: clock().toISOString(), source: 0 };
         // A moved head is cancelled whatever the limits hold. Anything else that a live batch, a
         // claim being released or a limit holds waits for a later pass, before its facts are read.
@@ -800,21 +864,21 @@ export const createIntake = (options: IntakeOptions): Intake => {
         ) {
           continue;
         }
+        // A draft, or a push not yet quiet, waits for a later pass, its facts unread.
+        if (later && (found.draft !== false || clock().getTime() - pushed < quietMs)) continue;
         let read: ReadBump;
         try {
           read = await bumps.reads.read(repo, number, signal);
           bumpsUnread.delete(name);
         } catch (error) {
-          if (!bumpsUnread.has(name)) {
-            bumpsUnread.add(name);
-            report({ kind: 'failed', what: `reading the pull request ${name}`, error });
-          }
+          bumpUnreadOnce(name, `reading the pull request ${name}`, error);
           continue;
         }
+        if (read.state !== 'open' || orderedAt(log.state(), repo, number, read.head)) continue;
         if (
-          read.state !== 'open' ||
-          orderedAt(log.state(), repo, number, read.head) ||
-          !skipsTasters(read.facts)
+          later
+            ? !(await roundReady({ repo, number }, read, head, signal))
+            : !skipsTasters(read.facts)
         ) {
           continue;
         }

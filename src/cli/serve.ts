@@ -22,6 +22,7 @@ import { limitsOf } from '../engine/limits.ts';
 import { createMergedChecks, type MergedChecks, mergedCheckStep } from '../engine/merged-checks.ts';
 import type { OrderSanitizer } from '../engine/order-secrets.ts';
 import type { BranchPush, PullRequestRepository } from '../engine/pull-request-actions.ts';
+import { PULL_REQUEST_RECIPE } from '../engine/pull-request-claims.ts';
 import { createRackSchedule, learningAsked, type RackSchedule } from '../engine/rack-schedule.ts';
 import type { PullRequestDrafts } from '../engine/ready-for-review.ts';
 import { createSchedules, type Schedules } from '../engine/schedules.ts';
@@ -694,6 +695,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
           ({ repo }) =>
             setup.repositories.find((each) => each.repo === repo)?.orderDependabot !== false,
         ),
+        guest: setup.recipes.find(PULL_REQUEST_RECIPE),
       },
       ...(shell.intakeDeadlineMs === undefined ? {} : { deadlineMs: shell.intakeDeadlineMs }),
       bases,
