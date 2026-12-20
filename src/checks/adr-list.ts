@@ -7,6 +7,7 @@ import {
   type AdrFile,
   type AdrRecord,
   clausesIn,
+  FORWARD,
   ID,
   idOf,
   isRecordName,
@@ -53,7 +54,8 @@ const MAX_MUST_READ = 40;
 // The text that opens the output, once, for whoever reads it next.
 const READING =
   'Read every record under Must read in full. Index lines summarise records that the changed files reach, and Could not read names what could not be read or listed.';
-const KINDS: Kind[] = ['superseded', 'amended', 'generalised', 'extended'];
+// The kinds of link a later record makes, in the order FORWARD names them.
+const KINDS = Object.values(FORWARD);
 
 const byNumber = (a: string, b: string): number => a.localeCompare(b, 'en', { numeric: true });
 
