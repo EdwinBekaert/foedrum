@@ -254,4 +254,21 @@ describe('the rounds a Taster approval marks as there before the change files (#
     assert.match(left?.body ?? '', /- Left as pre-existing: The loop is on main as it was/);
     assert.doesNotMatch(left?.body ?? '', /Marked by the Taster/);
   });
+
+  it('cuts a why the brewer left as pre-existing at 2,000 characters, the last an ellipsis, and shows a short one whole', async () => {
+    const lineOfLeft = async (why: string): Promise<string | undefined> => {
+      const [issue] = await issuesAfter([old], [{ ...leftAsIt, why }], []);
+      return issue?.body.split('\n').find((each) => each.startsWith('- Left as pre-existing: '));
+    };
+    // The longest `why` an out doc takes; its `_` is escaped, so it is shown as 2,001 characters.
+    // Words, since one long run of a letter is left out as a secret.
+    const words = 'word '.repeat(399);
+    const why = `${words}a_bcd`;
+    assert.equal(why.length, 2_000);
+    assert.equal(await lineOfLeft(why), `- Left as pre-existing: ${words}a\\_b…`);
+    assert.equal(
+      await lineOfLeft('The loop is on main as it was'),
+      '- Left as pre-existing: The loop is on main as it was',
+    );
+  });
 });

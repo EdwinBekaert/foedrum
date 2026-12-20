@@ -1193,8 +1193,8 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         }
         return;
       }
-      // An attempt the tests guard refused goes to the Gauger once in each pass, instead of
-      // trying again.
+      // An attempt the tests guard refused, of a step whose findings route goes to the Gauger, goes
+      // there once in each pass, instead of trying again.
       const handOver = handOverOf(recipe, batch, stepId, ending.reason);
       if (handOver !== undefined) {
         goBack(draft, batchId, handOver, { from: stepId, why: 'failed' });

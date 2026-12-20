@@ -19,6 +19,7 @@ import {
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { renderStatus } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { FiningOutDoc } from '../../src/schemas/out-doc.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { createBrewing, defaultLimits } from '../helpers/brewing.ts';
@@ -58,6 +59,13 @@ const fined = (fields: Record<string, unknown>, commits: number): Behaviour => (
 });
 
 const start = 'c'.repeat(40);
+
+/** A defect the Finer saw in a test it may not change. */
+const testFinding = {
+  file: 'test/slug.test.ts',
+  line: 12,
+  why: 'The assertion passes whatever slugOf returns',
+};
 
 /** Brews `room` on the fake runner, each step's limits from its brewer, its worktree at `start`. */
 const brew = async (scripts: Record<string, Behaviour[]>): Promise<Batch> => {
@@ -147,6 +155,18 @@ describe('the default Finer (defaults/brewers/finer-fine.md)', () => {
     assert.match(rule, /every line you (add or )?change/i);
     assert.match(rule, /test file the batch added/);
     assert.match(rule, /leave that line as it was/);
+  });
+
+  it('says to report a defect of a test under testFindings, a key of its out doc, under a new version', () => {
+    const found = valid(loadRecipes(room)).brewers.find('amber', 'fine');
+    assert.ok(found !== undefined, 'the recipe has no fine step');
+    assert.ok(found.brewer.version > 12, String(found.brewer.version));
+    const [, outDocSection = ''] = found.instructions.split('\n## Out doc\n');
+    assert.match(outDocSection.split('\n## ')[0] ?? '', /"testFindings"/);
+    const rules = found.instructions
+      .split('\n')
+      .filter((line) => line.includes('testFindings') && /\btests?\b/i.test(line));
+    assert.ok(rules.length > 0, 'no line says what about a test goes in testFindings');
   });
 
   it('holds the change the engine read with git in its prompt, as a Taster that reviews a diff', async () => {
@@ -275,5 +295,62 @@ describe('a batch through the Finer (ADR 0166)', () => {
     });
     assert.equal(batch.lane.kind, 'stuck');
     assert.match(JSON.stringify(batch.lane), /made no commit since cccccc/);
+  });
+
+  it('goes on to the pull request when the Finer reports a test finding and had nothing to simplify', async () => {
+    const reports = fined({ unchanged: 'Already small', testFindings: [testFinding] }, 0);
+    const batch = await brew({
+      implement: [behave.succeed()],
+      // Twice, so a refused out doc's retry ends too, and the lane says what happened.
+      fine: [reports, reports],
+      'open-pull-request': [behave.succeed()],
+    });
+    assert.equal(batch.lane.kind, 'on_tap', JSON.stringify(batch.lane));
+    const text = renderStatus(batch, ['implement', 'fine', 'open-pull-request']);
+    assert.match(text, /^- `fine`: nothing to simplify: Already small$/m);
+  });
+});
+
+describe("the testFindings of a Finer's out doc", () => {
+  const done = { status: 'done', summary: 'Fined', assumptions: [] };
+  const unchanged = { ...done, unchanged: 'Already small' };
+  /** Where each problem of `doc` is, none when it parses. */
+  const problemsOf = (doc: unknown): string[] =>
+    FiningOutDoc.safeParse(doc).error?.issues.map(({ path }) => path.join('.')) ?? [];
+
+  it('takes each with its file, its why and, when it is about one, its line', () => {
+    const { line: _, ...wholeFile } = testFinding;
+    const doc = { ...unchanged, testFindings: [testFinding, wholeFile] };
+    const parsed = FiningOutDoc.safeParse(doc);
+    assert.equal(parsed.success, true, parsed.error?.message);
+    assert.deepStrictEqual(parsed.data, { ...doc, changes: [] });
+  });
+
+  it('takes 50 of them', () => {
+    const testFindings = Array.from({ length: 50 }, () => testFinding);
+    assert.deepStrictEqual(problemsOf({ ...unchanged, testFindings }), []);
+  });
+
+  it('refuses a 51st, at testFindings', () => {
+    const testFindings = Array.from({ length: 51 }, () => testFinding);
+    assert.deepStrictEqual(problemsOf({ ...unchanged, testFindings }), ['testFindings']);
+  });
+
+  for (const [what, field, value] of [
+    ['a file of more than 1,000 characters', 'file', `test/${'a '.repeat(500)}`],
+    ['a file of two lines', 'file', 'test/a.test.ts\ntest/b.test.ts'],
+    ['an empty why', 'why', ''],
+    ['a line that is no line number', 'line', 0],
+  ] as const) {
+    it(`refuses one with ${what}, at its ${field}`, () => {
+      const testFindings = [{ ...testFinding, [field]: value }];
+      assert.deepStrictEqual(problemsOf({ ...unchanged, testFindings }), [
+        `testFindings.0.${field}`,
+      ]);
+    });
+  }
+
+  it('does not count as the changes or the unchanged a done gives', () => {
+    assert.deepStrictEqual(problemsOf({ ...done, testFindings: [testFinding] }), ['unchanged']);
   });
 });
