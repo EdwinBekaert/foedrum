@@ -59,7 +59,7 @@ const walk = (text: string, until = text.length): { links: Link[]; depth: number
     LINK.lastIndex = at;
     const link = text[at] === '[' ? LINK.exec(text) : null;
     if (link !== null) {
-      links.push({ number: link[1] ?? '', start: at, end: LINK.lastIndex, depth });
+      links.push({ number: String(link[1]), start: at, end: LINK.lastIndex, depth });
       at = LINK.lastIndex;
       continue;
     }
@@ -114,7 +114,7 @@ export const clausesIn = (text: string, segment: number): Clause[] => {
   const clauses: Clause[] = [];
   for (const phrase of text.matchAll(BACK_PHRASE)) {
     if (depthAt(text, phrase.index) > 0) continue;
-    const kind = (phrase[1] ?? '').toLowerCase() as Kind;
+    const kind = String(phrase[1]).toLowerCase() as Kind;
     const list = phrase.index + phrase[0].length;
     const entries: Entry[] = [];
     let at = list;
@@ -128,7 +128,7 @@ export const clausesIn = (text: string, segment: number): Clause[] => {
         const close = closing(text, at + 1);
         if (close !== -1) at = close + 1;
       }
-      entries.push({ number: link[1] ?? '', text: text.slice(start, at) });
+      entries.push({ number: String(link[1]), text: text.slice(start, at) });
       SEPARATOR.lastIndex = at;
       if (SEPARATOR.exec(text) === null) break;
       at = SEPARATOR.lastIndex;
@@ -139,7 +139,7 @@ export const clausesIn = (text: string, segment: number): Clause[] => {
 };
 
 export const forwardKind = (segment: string): Kind | undefined =>
-  FORWARD[segment.split(' ', 1)[0] ?? ''];
+  FORWARD[String(segment.split(' ', 1)[0])];
 
 export interface AdrRecord {
   name: string;
@@ -164,7 +164,7 @@ export interface Refusal {
 }
 
 const parse = (file: AdrFile): AdrRecord | Refusal => {
-  const number = idOf(file.name) ?? '';
+  const number = String(idOf(file.name));
   const lines = file.text.split('\n');
   const [first = ''] = lines;
   const title = TITLE.exec(first.replace(/^\uFEFF/, '').replace(/\r$/, ''));
@@ -177,7 +177,7 @@ const parse = (file: AdrFile): AdrRecord | Refusal => {
   if (status === null) {
     return { name: file.name, line: STATUS_LINE + 1, reason: 'no `Date: … · Status: …` line' };
   }
-  const segments = (status[2] ?? '').split(SEGMENTS);
+  const segments = String(status[2]).split(SEGMENTS);
   const forward = new Map<Kind, Set<string>>();
   const partly = new Set<string>();
   for (const segment of segments) {
@@ -194,9 +194,9 @@ const parse = (file: AdrFile): AdrRecord | Refusal => {
   return {
     name: file.name,
     number,
-    title: title[2] ?? '',
+    title: String(title[2]),
     lines,
-    prefix: status[1] ?? '',
+    prefix: String(status[1]),
     eol,
     segments,
     forward,
