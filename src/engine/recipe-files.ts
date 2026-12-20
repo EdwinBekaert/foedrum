@@ -3,7 +3,6 @@
 // does. Foedrum's defaults lie under the Brewery's files: a Brewery file replaces the default of
 // its name, a lens the default of its folder and name. brewery-files.ts reads the files.
 
-import { storedFieldsOf } from '../brewers/attempt-inputs.ts';
 import { BrewerFrontmatter } from '../schemas/brewer.ts';
 import { INFECTION_VERDICT } from '../schemas/infection-verdict.ts';
 import { LEARNING_LIST } from '../schemas/learning-list.ts';
@@ -57,6 +56,7 @@ import {
 } from './recipes.ts';
 import { resolveRecipe } from './resolve-recipe.ts';
 import { REFUTE_STEP, stepOfLens } from './stocktake-record.ts';
+import { storedFieldsOf } from './succeeded-attempt.ts';
 
 /** A file of the Brewery, by its path from the Brewery's root with `/`: its text, or why not. */
 export type BreweryFile = { path: string } & ({ text: string } | { unreadable: string });
