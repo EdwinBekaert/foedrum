@@ -1073,6 +1073,43 @@ describe('npm test reporters on a recorded node --test run', () => {
   });
 });
 
+// The shards of npm run check have no process per file, so the budget of a unit file is checked by
+// a step of its own in the nightly run.
+describe('the nightly budget step of CI (#1715)', () => {
+  const root = join(import.meta.dirname, '..', '..');
+  const read = (...path: string[]): string =>
+    readFileSync(join(root, ...path), 'utf8').replaceAll('\r\n', '\n');
+  const { scripts } = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
+
+  // Each step of the workflow that runs a command: its `if:` and the command, an npm script
+  // replaced by what package.json has for it.
+  const steps = read('.github', 'workflows', 'ci.yml')
+    .split(/^ {6}- /m)
+    .slice(1)
+    .map((step) => {
+      const condition = /^(?: {8})?if: (.*)$/m.exec(step)?.[1] ?? '';
+      const run = /^(?: {8})?run: (.*(?:\n {10}.*)*)/m.exec(step)?.[1] ?? '';
+      const script = /^npm (?:run )?([\w:-]+)\s*$/.exec(run)?.[1];
+      return { condition, command: (script && scripts[script]) || run };
+    });
+
+  it('runs every unit file one process per file with the budget reporter, in the nightly run only, on every leg', () => {
+    const budget = steps.filter(
+      ({ condition, command }) =>
+        condition.includes("github.event_name == 'schedule'") &&
+        command.includes('--test-reporter=./scripts/test-budget-reporter.ts'),
+    );
+    assert.equal(budget.length, 1, 'no nightly step runs the budget reporter');
+    const [{ condition, command } = { condition: '', command: '' }] = budget;
+    assert.doesNotMatch(condition, /\|\||matrix\./);
+    assert.match(command, /scripts\/with-checkout-tmp\.ts/);
+    assert.match(command, /--import \.\/scripts\/test-cpu-time\.ts\s/);
+    assert.match(command, /\s--test\s/);
+    assert.match(command, /test\/(?:unit|\{unit,property,chaos\})\/\*\*\/\*\.test\.ts/);
+    assert.doesNotMatch(command, /--experimental-test-isolation|--test-shard/);
+  });
+});
+
 describe('npm test', () => {
   // Without the preload every file would be held to its wall time again; with node's own spec,
   // each file's reading would add a line to the output.

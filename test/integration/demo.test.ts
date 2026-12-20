@@ -270,6 +270,8 @@ describe('npm run demo', () => {
       'implement#2 succeeded',
       'fine#2 succeeded',
       'green#2 succeeded',
+      // demo/web's base has no docs part, so the docs step is skipped, with no session.
+      'docs#1 succeeded',
       // Round 1: correctness's major finding sends the batch back to implement once, the other
       // three's minor findings with it; they approved, so their attempts succeeded.
       'correctness#1 failed',
@@ -279,6 +281,7 @@ describe('npm run demo', () => {
       'implement#3 succeeded',
       'fine#3 succeeded',
       'green#3 succeeded',
+      'docs#2 succeeded',
       // Round 2 approves, security with a minor finding that ends the round.
       ...['correctness', 'design-conformance', 'security', 'test-design'].map(
         (lens) => `${lens}#2 succeeded`,
@@ -337,7 +340,7 @@ describe('npm run demo', () => {
     assert.match(comment, /Recipe \*\*nip-parallel\*\*/);
     assert.match(
       comment,
-      /`gauge #1` ❌ the attempt was lost → .*`green #1` ❌ the check "test" failed, 1 test failing\n→ .*`green #2` ✅ → `correctness #1` ❌ blocked \(findings\) → `security #1` ✅[^→]*→ `test-design #1` ✅[^→]*→ `design-conformance #1` ✅[^→]*→ `implement #3` ✅ → `fine #3` ✅ → `green #3` ✅ → `correctness #2` ✅ → `security #2` ✅[^→]*→ `test-design #2` ✅[^→]*→ `design-conformance #2` ✅[^→]*→ `mutants #1` ✅ → `open-pull-request #1` ✅/,
+      /`gauge #1` ❌ the attempt was lost → .*`green #1` ❌ the check "test" failed, 1 test failing\n→ .*`green #2` ✅ → `docs #1` ✅ → `correctness #1` ❌ blocked \(findings\) → `security #1` ✅[^→]*→ `test-design #1` ✅[^→]*→ `design-conformance #1` ✅[^→]*→ `implement #3` ✅ → `fine #3` ✅ → `green #3` ✅ → `docs #2` ✅ → `correctness #2` ✅ → `security #2` ✅[^→]*→ `test-design #2` ✅[^→]*→ `design-conformance #2` ✅[^→]*→ `mutants #1` ✅ → `open-pull-request #1` ✅/,
     );
     // The round that ended on a minor finding the change introduced lists it in the pull request's
     // leftovers, once: it went on with no round, and the round-1 minors the Cellarman
