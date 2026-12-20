@@ -418,6 +418,20 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
     );
   });
 
+  it('collapses a run of whitespace in an issue title to one space', async () => {
+    // A finding's file holds no CR or LF, so its blank line is made of two line separators. An
+    // approval keeps the file as written; a round that asked for changes records it flattened.
+    const file = 'src/two  spaces\t\ttabs\u2028\u2028blank.ts';
+    ordered('lined');
+    run('implement', done());
+    run('taste', approvedWith([{ ...old, file }]));
+    const [issue] = await opened();
+    assert.equal(
+      issue?.title,
+      'Pre-existing: diff/correctness, minor in src/two spaces tabs blank.ts:9',
+    );
+  });
+
   it('says the intake does not order the issue, and promises no brew from a label', async () => {
     onTap([old], [leftAsIt]);
     ended('merged');
