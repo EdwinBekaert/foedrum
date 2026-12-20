@@ -491,6 +491,21 @@ describe("npm test's script", () => {
       ],
     );
   });
+
+  it("holds the full run's merged coverage to the values npm test declares (#1715)", () => {
+    const declared = words
+      .filter((word) => /^--test-coverage-(?:lines|branches|functions)=/.test(word))
+      .map((word) => word.replace('--test-coverage-', '--'));
+    assert.equal(declared.length, 3);
+    assert.deepEqual(
+      checkSteps(npmCli)
+        .filter(isMerge)
+        .map(({ args }) =>
+          args.filter((arg) => /^--(?:lines|branches|functions)=/.test(arg)).sort(),
+        ),
+      [declared.sort()],
+    );
+  });
 });
 
 describe('checkMode', () => {

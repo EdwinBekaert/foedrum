@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
-import { describe, it } from 'node:test';
+import { describe, it, type TestContext } from 'node:test';
 import type { Affected } from '../../scripts/affected-tests/core.ts';
 import { checkSteps, type TestRun } from '../../scripts/check.ts';
 import { mergeCoverage } from '../../scripts/merge-coverage/core.ts';
@@ -140,10 +140,11 @@ describe("the merged coverage of CI's full run", () => {
     assert.equal(exitCode, 0, written);
   });
 
+  // The runs overlap, so adding up what each ran would pass.
   it('fails when the merged lines are below 90 percent', async () => {
     const { exitCode, written } = await merge([
-      record('src/a.ts', { lines: linesRun(100, 1, 45) }),
-      record('src/a.ts', { lines: linesRun(100, 46, 89) }),
+      record('src/a.ts', { lines: linesRun(100, 1, 60) }),
+      record('src/a.ts', { lines: linesRun(100, 30, 89) }),
     ]);
     assert.equal(exitCode, 1);
     assert.match(written, /line coverage does not meet threshold of 90%/);
@@ -174,15 +175,30 @@ describe("the merged coverage of CI's full run", () => {
     assert.match(written, /branch coverage does not meet threshold of 85%/);
   });
 
+  // The merge of two runs of one module of 20 branches, one on each line, each run taking those
+  // of its range.
+  const mergeTaking = (...ranges: [number, number][]) =>
+    merge(
+      ranges.map(([from, to]) =>
+        record('src/a.ts', {
+          lines: linesRun(20, 1, 20),
+          branches: Array.from({ length: 20 }, (_, at) => [
+            at + 1,
+            at + 1 >= from && at + 1 <= to ? 1 : 0,
+          ]),
+        }),
+      ),
+    );
+
   it('takes the branch threshold on the branches any run took, not report by report', async () => {
-    const lines = linesRun(20, 1, 20);
-    const takenFrom = (from: number, to: number): [number, number][] =>
-      Array.from({ length: 20 }, (_, at) => [at + 1, at + 1 >= from && at + 1 <= to ? 1 : 0]);
-    const { exitCode, written } = await merge([
-      record('src/a.ts', { lines, branches: takenFrom(1, 9) }),
-      record('src/a.ts', { lines, branches: takenFrom(10, 17) }),
-    ]);
+    const { exitCode, written } = await mergeTaking([1, 12], [8, 17]);
     assert.equal(exitCode, 0, written);
+  });
+
+  it('counts a branch two runs took once toward the branch threshold', async () => {
+    const { exitCode, written } = await mergeTaking([1, 12], [5, 16]);
+    assert.equal(exitCode, 1, written);
+    assert.match(written, /80\.00% branch coverage does not meet threshold of 85%/);
   });
 
   it('passes at 90 percent of functions', async () => {
@@ -212,6 +228,21 @@ describe("the merged coverage of CI's full run", () => {
     const { exitCode, written } = await merge([record('src/a.ts', { lines, functions })]);
     assert.equal(exitCode, 1);
     assert.match(written, /function coverage does not meet threshold of 90%/);
+  });
+
+  // As the callbacks of `a.map((x) => x).filter((y) => y)`.
+  it('keeps two anonymous functions on one line apart', async () => {
+    const { exitCode, written } = await merge([
+      record('src/a.ts', {
+        lines: { 1: 1 },
+        functions: [
+          [1, undefined, 1],
+          [1, undefined, 0],
+        ],
+      }),
+    ]);
+    assert.equal(exitCode, 1, written);
+    assert.match(written, /50\.00% function coverage does not meet threshold of 90%/);
   });
 
   it('knows an anonymous function again when another shard numbers it differently', async () => {
@@ -460,5 +491,47 @@ describe('the spec output of a test run', () => {
   it('keeps it in a run whose coverage is not merged, as npm test', async () => {
     const args = ['--test', '--experimental-test-coverage'];
     assert.deepEqual(await shown(args), ['test:pass', 'test:coverage']);
+  });
+
+  // What scripts/spec-reporter.ts prints in a process started with `execArgv`, for a note and a
+  // coverage event.
+  const printed = async (t: TestContext, execArgv: string[]): Promise<string> => {
+    // By a URL tsc does not follow: the `compose` the reporter imports is missing from the node
+    // types.
+    const url = new URL('../../scripts/spec-reporter.ts', import.meta.url).href;
+    const { default: specReporter } = (await import(url)) as {
+      default: (source: AsyncIterable<unknown>) => AsyncIterable<string>;
+    };
+    const percentages = {
+      coveredLinePercent: 100,
+      coveredBranchPercent: 100,
+      coveredFunctionPercent: 100,
+    };
+    const source = (async function* () {
+      yield { type: 'test:diagnostic', data: { nesting: 0, message: 'a note' } };
+      yield {
+        type: 'test:coverage',
+        data: {
+          nesting: 0,
+          summary: { workingDirectory: ROOT, files: [], totals: percentages },
+        },
+      };
+    })();
+    t.mock.property(process, 'execArgv', execArgv);
+    let output = '';
+    for await (const chunk of specReporter(source)) output += chunk;
+    return output;
+  };
+
+  it("prints no coverage report in a shard's spec output", async (t) => {
+    const shard = checkSteps(npmCli).find(isShard);
+    const output = await printed(t, shard?.args ?? []);
+    assert.match(output, /a note/);
+    assert.doesNotMatch(output, /coverage report/);
+  });
+
+  it("prints the coverage report in npm test's spec output", async (t) => {
+    const output = await printed(t, ['--test', '--experimental-test-coverage']);
+    assert.match(output, /start of coverage report[\s\S]*end of coverage report/);
   });
 });
