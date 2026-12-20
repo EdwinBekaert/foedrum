@@ -53,6 +53,7 @@ const brewSurvivor = async (gauge2: Behaviour) => {
     fine: [done, done],
     green: [done, done],
     mutants: [survived, done],
+    docs: [done],
     taste: [done],
     'open-pull-request': [done],
   };

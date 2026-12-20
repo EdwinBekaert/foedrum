@@ -301,6 +301,7 @@ describe('Pint through runServe on the fakes', () => {
         'implement#2 succeeded',
         'fine#2 succeeded',
         'green#2 succeeded',
+        'docs#1 succeeded',
         'correctness#1 succeeded',
         'acceptance#1 succeeded',
         'security#1 succeeded',

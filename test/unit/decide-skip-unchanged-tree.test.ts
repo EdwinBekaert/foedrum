@@ -95,7 +95,7 @@ describe('a skip of a Stuck Gauger round a findings route sent, after other atte
       startedAttempt('red', 2, SECOND),
       succeededAttempt('red', 2, undefined, true),
     ];
-    assert.deepStrictEqual(afterSkip(stuckAtGauge(between)), ['taste#1']);
+    assert.deepStrictEqual(afterSkip(stuckAtGauge(between)), ['docs#1']);
   });
 
   it('goes on after Brett when a brewer succeeded since with the commit it started at', () => {
@@ -104,7 +104,7 @@ describe('a skip of a Stuck Gauger round a findings route sent, after other atte
       startedAttempt('implement', 2, SECOND),
       succeededAttempt('implement', 2, SECOND),
     ];
-    assert.deepStrictEqual(afterSkip(stuckAtGauge(between)), ['taste#1']);
+    assert.deepStrictEqual(afterSkip(stuckAtGauge(between)), ['docs#1']);
   });
 
   it('goes to the red proof when a brewer succeeded since with a commit of its own', () => {
@@ -148,6 +148,6 @@ describe('a skip of a Stuck Gauger round a findings route sent, after other atte
       scheduledAttempt('gauge', 2, { from: 'mutants', why: 'findings' }),
       stuck,
     ];
-    assert.deepStrictEqual(afterSkip(events), ['taste#1']);
+    assert.deepStrictEqual(afterSkip(events), ['docs#1']);
   });
 });
