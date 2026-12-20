@@ -8,6 +8,7 @@ import { fold } from '../../src/engine/fold.ts';
 import type { ChangedFile } from '../../src/engine/learning-changes.ts';
 import { pilotActions } from '../../src/engine/pilot-actions.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { z } from '../../src/schemas/zod.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { auditsScan } from '../helpers/fake-audits-scan.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
@@ -23,11 +24,11 @@ const tried = (text: string): Event[] => [
   eventBuilders['step.started']({ stepId: 'trial' }),
   eventBuilders['step.finished']({
     stepId: 'trial',
-    outcome: { kind: 'succeeded', output: findingsDoc([{ point: 1, text }]) },
+    outcome: { kind: 'succeeded', output: z.json().parse(findingsDoc([{ point: 1, text }])) },
   }),
 ];
 
-const acting = ({ clone = false } = {}) => {
+const acting = ({ clone = false, commented = undefined as number | undefined } = {}) => {
   const comments: string[] = [];
   const written: ChangedFile[] = [];
   const actions = pilotActions({
@@ -46,7 +47,7 @@ const acting = ({ clone = false } = {}) => {
         }
       : undefined,
     marks: {
-      findComment: async () => undefined,
+      findComment: async () => commented,
       comment: async (_repo, _issue, body) => comments.push(body),
     },
     brewery: 'acme/brewery',
@@ -89,6 +90,20 @@ describe('the writeFindings action (#1981)', () => {
       assert.match(ending.reason, reason);
     });
   }
+
+  it('finds the comment it made before, by its key', async () => {
+    const { actions } = acting({ commented: 7 });
+    const [key] = actions.due(fold(tried('The cache helps')), ref);
+    assert.ok(key !== undefined, 'no effect is due');
+    const found = await actions.target.find(effectKey.encode(key), new AbortController().signal);
+    assert.deepEqual(found, { result: 7 });
+  });
+
+  it("leaves out a finding that names a full commit, which the Brewery's clone holds none of", async () => {
+    const { apply, comments } = acting();
+    await apply(tried(`Read at ${'a1'.repeat(20)}`));
+    assert.match(comments[0] ?? '', /left out/);
+  });
 
   it('refuses an effect that was not due', async () => {
     const { actions } = acting();
