@@ -85,6 +85,22 @@ describe('listAdrs: Must read', () => {
     assert.deepEqual(mustRead(out), ['docs/adr/1208c-added.md', recordPath('1981a')]);
   });
 
+  it('lists Must read by record number, whatever order the changed files and the written lines come in', () => {
+    // The changed file (0010, 0009a) comes first and the written lines name lower ids (0003, 0009)
+    // in turn, so the order holds only if the whole list is sorted by number.
+    const out = list({
+      records: [record('0003'), record('0009'), record('0010')],
+      changed: ['docs/adr/0010-added.md', 'docs/adr/0009a-added.md'],
+      diff: colouredDiff(written('// ADR 0009'), written('// ADR 0003')),
+    });
+    assert.deepEqual(mustRead(out), [
+      recordPath('0003'),
+      recordPath('0009'),
+      'docs/adr/0009a-added.md',
+      'docs/adr/0010-added.md',
+    ]);
+  });
+
   it('finds the record a written line names by its file name', () => {
     const diff = colouredDiff(written(`see [the rule](../adr/${recordName('0007')})`));
     assert.deepEqual(mustRead(list({ records, diff })), [recordPath('0007')]);
