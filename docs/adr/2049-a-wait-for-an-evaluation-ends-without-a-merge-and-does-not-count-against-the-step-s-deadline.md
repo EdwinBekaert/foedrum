@@ -14,6 +14,8 @@ The open-pull-request step's deadline of 2 hours ran during the wait, while the 
 - **A wait that is over counts.** When the batch's text cannot be put back, the effect fails and the deadline runs again.
 
 ## Consequences
+- The wait is a written exception to "every wait has a deadline" and to invariant I5: `serve`'s `waits for #<n>` line and the blocked-by link on the order's issue show it.
+- An existing Brewery need change nothing by hand, since no file it holds changes: a batch waiting at the upgrade holds its deadline once its driver meets the wait, and one already Stuck on that deadline takes a retry, as before.
 - The hold survives a restart, since it is in the log.
 - While the wait cannot be read, such as during a GitHub outage, the deadline stays held. The batch is marked as failing after an hour.
 - A drop applies only to a sub-order, which an evaluation issue is not, so a drop ends no wait.
