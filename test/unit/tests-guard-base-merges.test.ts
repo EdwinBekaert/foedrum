@@ -47,6 +47,8 @@ const KEPT = sha('6');
 const DROPPED = sha('9');
 /** A branch the brewer made itself, from a commit the base holds or from a base tip. */
 const OWN = sha('7');
+/** The tip a later round of the Gauger recorded, after green merged main between its rounds. */
+const GAUGED_2 = sha('8');
 
 const API = 'test/api.test.mjs';
 const SRC = 'src/api.mjs';
@@ -494,6 +496,34 @@ describe('guardTests regression tests after a merge of the base (#1306, ADR 0501
     ];
     const { end } = await guarded(graph, BREWED, events);
     assert.deepEqual(end.ending, droppedOnce(STATUS));
+  });
+});
+
+describe('guardTests after a merge of the base between two rounds of the Gauger (#2102)', () => {
+  it('a base merge that removes a line before a later gauge round does not fail an unchanged implement', async () => {
+    const graph: Graph = {
+      ...trunk,
+      [MERGED_1]: { parents: [GAUGED, MAIN_1], files: mergedOnce },
+      // The Gauger's second round, from green's merge of main: one more test.
+      [GAUGED_2]: {
+        parents: [MERGED_1],
+        files: {
+          [API]: [...mergedOnce[API], "test('lists', () => {", OK, '});'],
+          [SRC]: code(0),
+        },
+      },
+    };
+    const events = [
+      ...ordered,
+      ...gauged(1, START, GAUGED),
+      // Green merged main for the first implementing attempt, which sent the Gauger back.
+      ...implementing(MERGED_1),
+      merged(MAIN_1, MERGED_1),
+      ...gauged(2, MERGED_1, GAUGED_2),
+      ...implementing(GAUGED_2, 2),
+    ];
+    const { end } = await guarded(graph, GAUGED_2, events, 2);
+    assert.equal(outcome(end), 'succeeded');
   });
 });
 
