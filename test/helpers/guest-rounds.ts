@@ -1,6 +1,6 @@
 // The log of the guest tastings of one pull request, one batch per head it was tasted at: what a
-// later round (ADR 1209) reads of the rounds before it. The batch of each is named as `foedrum pr`
-// names it, `<alias>-<n>` and then `<alias>-<n>-<k>`.
+// later round reads of the rounds before it. The batch of each is named as `foedrum pr` names it,
+// `<alias>-<n>` and then `<alias>-<n>-<k>`.
 
 import { randomUUID } from 'node:crypto';
 import { effectKey } from '../../src/engine/effect-key.ts';

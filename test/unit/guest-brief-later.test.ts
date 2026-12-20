@@ -1,4 +1,4 @@
-// The brief of a later guest round (ADR 1209): a pull request tasted again at a new head, after an
+// The brief of a later guest round: a pull request tasted again at a new head, after an
 // earlier tasting of it posted its brief. The new brief gives each earlier finding's outcome, and
 // the earlier brief is marked outdated. The effect runs for real over a fake code host that keeps
 // the comments and which of them are hidden; no process starts and nothing reaches GitHub.

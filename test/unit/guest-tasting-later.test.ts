@@ -1,4 +1,4 @@
-// A later guest round (ADR 1209): what the Taster of a pull request tasted again at a new head is
+// A later guest round: what the Taster of a pull request tasted again at a new head is
 // given, when an earlier tasting of it posted its brief: that brief's findings, each numbered for
 // its judgement, and the change from the head reviewed to the new one. The real default recipe on a
 // fake git, fake worktrees and a fake runner: no process.
