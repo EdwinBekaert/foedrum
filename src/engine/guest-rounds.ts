@@ -3,6 +3,7 @@
 // person answered post counts, since nobody was shown the others' findings.
 
 import { type Judgement, type KeptFinding, tastingOf } from '../schemas/out-doc.ts';
+import { GuestBrief } from '../schemas/status-comment.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import { effectKey } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
@@ -53,10 +54,19 @@ export const guestBriefKey = (batchId: string): BatchEffectKey => ({
   effect: 'guest-brief',
 });
 
+/** The effect by which the later round `batchId` hides an earlier brief, posted as `comment`. */
+export const guestBriefHiddenKey = (batchId: string, comment: number): BatchEffectKey => ({
+  batchId,
+  effect: `guest-brief.hidden.${comment}`,
+});
+
 /** The comment the brief of `batchId` was posted as, when the ledger has it. */
 const briefComment = (state: State, batchId: string): number | undefined => {
   const key = effectKey.encode(guestBriefKey(batchId));
-  return (state.effects.get(key) as { comment: number } | undefined)?.comment;
+  if (!state.effects.has(key)) return undefined;
+  const recorded = GuestBrief.safeParse(state.effects.get(key));
+  if (!recorded.success) throw new Error(`The ledger's ${key} is not a guest brief`);
+  return recorded.data.comment;
 };
 
 /** Whether a later round's brief is posted, which leaves the brief of `batch` stale. */

@@ -744,6 +744,10 @@ interface DueHide {
   comment: number;
 }
 
+/** What the ledger records of a brief the code host answered about as not shown. */
+export const hiddenResult = (comment: number, answer: 'hidden' | 'gone'): MergeBriefHidden =>
+  answer === 'hidden' ? { comment, hidden: 'outdated' } : { comment, gone: true };
+
 /**
  * The merge brief of each ready pull request, for the driver: due when `readyOf` gives a record
  * the latest brief was not posted for, or whose brief was hidden, found among the Brewery's own
@@ -761,14 +765,12 @@ export const mergeBriefEffects = (options: MergeBriefEffectsOptions): DriverEffe
     if (due === undefined) throw new Error(`No merge brief ${key} is due`);
     return due;
   };
-  const hidden = (comment: number, answer: 'hidden' | 'gone'): MergeBriefHidden =>
-    answer === 'hidden' ? { comment, hidden: 'outdated' } : { comment, gone: true };
   const target: EffectTarget = {
     find: async (key, signal) => {
       const hide = hides.get(key);
       if (hide !== undefined) {
         const answer = await host.hidden(hide.repo, hide.comment, signal);
-        return answer === 'shown' ? undefined : { result: hidden(hide.comment, answer) };
+        return answer === 'shown' ? undefined : { result: hiddenResult(hide.comment, answer) };
       }
       const { repo, number, ready } = briefFor(key);
       // By the record alone: another record's brief a killed driver posted under this key stays,
@@ -779,7 +781,7 @@ export const mergeBriefEffects = (options: MergeBriefEffectsOptions): DriverEffe
     apply: async (key, signal) => {
       const hide = hides.get(key);
       if (hide !== undefined) {
-        return hidden(hide.comment, await host.hide(hide.repo, hide.comment, signal));
+        return hiddenResult(hide.comment, await host.hide(hide.repo, hide.comment, signal));
       }
       const { repo, number, rest, ready } = briefFor(key);
       const title = await host.title(repo, number, signal);
