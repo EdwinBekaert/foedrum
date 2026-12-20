@@ -40,6 +40,39 @@ const oldMoved = (text: string): string => `${ESC}[1;35m-${ESC}[m${ESC}[1;35m${t
 
 const hunk = (header: string): string => `${ESC}[36m${header}${ESC}[m`;
 
+/** The file after a round that only moves `rate` and `limit` from above `keep` to below it. */
+export const afterOnlyMove = [KEEP, RATE, LIMIT, ''].join('\n');
+
+/** That round as `git diff --no-color --unified=0` prints it: every added line is a moved one. */
+export const plainOnlyMoveDiff = (path: string): string =>
+  [
+    `diff --git a/${path} b/${path}`,
+    `--- a/${path}`,
+    `+++ b/${path}`,
+    '@@ -1,2 +0,0 @@',
+    `-${RATE}`,
+    `-${LIMIT}`,
+    '@@ -3,0 +2,2 @@',
+    `+${RATE}`,
+    `+${LIMIT}`,
+    '',
+  ].join('\n');
+
+/** The same round as git colours it, with `paint` as the colour of each added line. */
+export const colouredOnlyMoveDiff = (path: string, paint: (text: string) => string): string =>
+  [
+    `${ESC}[1mdiff --git a/${path} b/${path}${ESC}[m`,
+    `${ESC}[1m--- a/${path}${ESC}[m`,
+    `${ESC}[1m+++ b/${path}${ESC}[m`,
+    hunk('@@ -1,2 +0,0 @@'),
+    oldMoved(RATE),
+    oldMoved(LIMIT),
+    hunk('@@ -3,0 +2,2 @@'),
+    paint(RATE),
+    paint(LIMIT),
+    '',
+  ].join('\n');
+
 /**
  * What git prints for `plainMoveDiff` with `paint` as the colour of each moved line. With
  * `edited`, `limit` is written new: its old line is removed plain, not moved.
