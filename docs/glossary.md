@@ -93,7 +93,7 @@ Choose a recipe by what the work is and what it can reach, not by its size ([ADR
 | Deep-brew | A change that can reach a lot, whatever its size: every diff lens and Brett's mutants |
 | Dry-hop | An order that keeps what the code does: moving, rewriting or sharing tests, cleaning up comments and docs; not test-first |
 | Rack | The Brewery's cleanup: archive finished batches, delete old archive folders and old temporary files |
-| Pilot batch | Spike or research |
+| Pilot batch | Spike or research, run by the default recipe `pilot-batch`: a scope a person approves, a read-only trial of it, and findings written to the Brewery, with no pull request |
 | Infection check | A bug report nobody has confirmed: validate it, prove it with a failing test, fix it with the smallest change in the same batch |
 | Guest tasting | Review someone else's pull request |
 | Repitch | What the Brewery keeps of what its batches learned: a recipe whose cropper proposes rules and guidance changes, and merging, combining or retiring house-yeast rules, which a person accepts by number |
