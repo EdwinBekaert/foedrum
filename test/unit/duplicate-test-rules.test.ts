@@ -31,6 +31,21 @@ describe('a duplicate test', () => {
       /^\*\*The same test twice\.\*\* Only when the change is tests and stubs that throw `not implemented` alone\b/m,
     );
   });
+
+  // A Taster sends back only a blocker or a major finding.
+  it('is a major finding of the test-design lens', () => {
+    assert.match(
+      defaultFile('lenses', 'diff', 'test-design.md'),
+      /^\*\*The same test twice\.\*\*.* Report one finding, `major` /m,
+    );
+  });
+
+  it("goes when a finding sends it back to the Microbiologist's proof", () => {
+    assert.match(
+      defaultFile('brewers', 'microbiologist-reproduce.md'),
+      /A finding that names two tests as duplicates asks for one of them to go\b/,
+    );
+  });
 });
 
 describe('the planted duplicate-test sample', () => {

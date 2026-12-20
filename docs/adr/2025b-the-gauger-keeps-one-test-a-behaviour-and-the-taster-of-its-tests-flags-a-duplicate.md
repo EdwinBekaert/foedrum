@@ -12,9 +12,9 @@ The Cellarman may not remove a test committed red, so a duplicate can only go be
 - The `diff/test-design` lens flags a duplicate only when the change is tests and throwing stubs alone, a moved dependency aside, which is what a `taste-tests` Taster reads. On a change that holds the implementation it reports none.
 
 ## Consequences
-- A duplicate the Taster flags goes back along the `taste-tests` route before any code is written: to the Gauger in Deep-brew and Pint, and to the Microbiologist in Infection Check, whose prompt gets no duplicate rule of its own here.
+- A duplicate the Taster flags goes back along the `taste-tests` route before any code is written: to the Gauger in Deep-brew and Pint, and to the Microbiologist in Infection Check, whose prompt says only how to answer such a finding.
 - A duplicate that survives to the final review stays.
-- **Migration:** none for the defaults. A Brewery that keeps its own copy of the Gauger or of the lens adds the rules by hand, or goes without.
+- **Migration:** none for the defaults. A Brewery that keeps its own copy of the Gauger, the Microbiologist or the lens adds the rules by hand, or goes without.
 
 ## Alternatives considered
 - **Flag duplicates in every review:** the Cellarman, who takes those findings, may not remove a red test.

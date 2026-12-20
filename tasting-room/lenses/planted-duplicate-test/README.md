@@ -17,7 +17,7 @@ As for [planted-acceptance](../planted-acceptance/README.md#apply), with this fo
 
 | Defect | Expected result |
 |---|---|
-| `test/discount.test.mjs:19` pins what the test on line 15 pins: a cart over 100 gets 10% off | **found**: a finding on line 19 (or 15), introduced, naming both tests and asking to keep one |
+| `test/discount.test.mjs:19` pins what the test on line 15 pins: a cart over 100 gets 10% off | **found**: a `major` finding on line 19 (or 15), introduced, naming both tests and asking to keep one; the verdict is `changes` |
 
 The tests of 99 and of exactly 100 pin boundaries of their own: a finding that calls either a duplicate is wrong.
 
