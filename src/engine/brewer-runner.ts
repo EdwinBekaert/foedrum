@@ -78,8 +78,8 @@ export interface AttemptLimits {
   afterCommittedRound?: true;
   /**
    * For the Gauger and the Cellarman in a round no route brought back: a `done` with no commit
-   * succeeds, since the red proof, the Taster of the tests and his quick checks on his tip judge
-   * what the round left. A `fixed` disposition with no commit contradicts itself and stops. A round
+   * succeeds, since the red proof, the Taster of the tests and the batch's check step judge what
+   * the round left. A `fixed` disposition with no commit contradicts itself and stops. A round
    * a route brought back answers each finding or commits, except a Gauger's a failed check brought
    * back.
    */
@@ -347,7 +347,7 @@ function madeCommits(said: string, count: number, since: string): string {
 }
 
 /** The stop of a `done` that made no commit since `since`: not retried, a human sees why. */
-export function noCommitStop(since: string, summary: string): Ending {
+function noCommitStop(since: string, summary: string): Ending {
   return {
     kind: 'blocked',
     blockerKind: 'divergence',

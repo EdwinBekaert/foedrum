@@ -133,6 +133,8 @@ import {
 } from './stuck-text.ts';
 import { droppedRefusal } from './sub-order-dropped.ts';
 import { mergedRefusal } from './sub-order-merged.ts';
+import { succeededIn } from './succeeded-attempt.ts';
+import { inCurrentRun } from './task-tree.ts';
 
 /** Who issued a human command, and from where. */
 interface Issuer {
@@ -1309,10 +1311,21 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
           return;
         }
         // Another round would hit the same wall, the plan does not match reality, or the brewer has
-        // nothing to change.
+        // nothing to change, which only a red proof's round on built code gets past.
         case 'environment':
         case 'divergence':
-        case 'unchanged':
+        case 'unchanged': {
+          const red =
+            blockerKind === 'unchanged'
+              ? redProofToPass(recipe, batch, stepId, attempt)
+              : undefined;
+          if (red !== undefined) {
+            const when =
+              'its red proof is passed over: the Gauger had nothing to change on code the Cellarman built';
+            draft.push({ type: 'step.skipped', batchId, stepId: red, when });
+            continueAfter(draft, batchId, red);
+            return;
+          }
           // A push the secret scan refused waits with what it found.
           stick(
             draft,
@@ -1320,6 +1333,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
             ending.refused === undefined ? blocked : pushRefusedReason(stepId, ending.refused),
           );
           return;
+        }
         default: {
           const unhandled: never = blockerKind;
           throw new Error(`Unhandled blocker kind ${JSON.stringify(unhandled)}`);
@@ -1331,6 +1345,43 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       throw new Error(`Unhandled ending ${JSON.stringify(unhandled)}`);
     }
   }
+}
+
+/**
+ * The red step to pass over after the Gauger's attempt `attempt` of `stepId` ended with nothing to
+ * change: the one right after it, when its failure sent this round back and the Cellarman's step
+ * has succeeded, since no test can fail on code that is built. The Cellarman's step is the one a
+ * later check's failure goes back to. A success the latest rewind ran again from before counts no
+ * more.
+ */
+function redProofToPass(
+  recipe: Recipe,
+  batch: Batch,
+  stepId: string,
+  attempt: number,
+): string | undefined {
+  const step = batch.steps.get(stepId);
+  const next = recipe.after(batch, stepId);
+  if (step === undefined || !recipe.proven(stepId) || next.kind !== 'step') return undefined;
+  if (roundRouteOf(step, attempt)?.from !== next.stepId) return undefined;
+  const later: string[] = [];
+  for (let at = recipe.after(batch, next.stepId); at.kind === 'step'; ) {
+    later.push(at.stepId);
+    at = recipe.after(batch, at.stepId);
+  }
+  const rewoundTo = batch.rewinds.at(-1)?.toStepId;
+  const built = later.some((check) => {
+    const writes = recipe.check(check) ? recipe.routesTo(check, 'failed') : undefined;
+    if (writes === undefined || !later.includes(writes)) return false;
+    const done = succeededIn(batch, writes);
+    if (done === undefined) return false;
+    return (
+      rewoundTo === undefined ||
+      pathBefore(recipe, batch, recipe.group(rewoundTo) ?? rewoundTo)?.includes(writes) === true ||
+      inCurrentRun(batch, writes, done.attempt)
+    );
+  });
+  return built ? next.stepId : undefined;
 }
 
 /**
