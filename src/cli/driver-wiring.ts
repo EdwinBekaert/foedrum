@@ -606,8 +606,9 @@ export const wireDriver = async (
     clone: learning?.brewery,
     marks,
     brewery: setup.brewery,
+    // Asked only for an attempt the engine scheduled, which always has a recipe.
     isTrial: (current, ref, stepId) =>
-      setup.brewers.find(attemptRecipeOf(current, ref) ?? '', stepId)?.brewer.output.schema ===
+      setup.brewers.find(attemptRecipeOf(current, ref) as string, stepId)?.brewer.output.schema ===
       PILOT_FINDINGS,
   });
   const orderText = githubOrderText(reads, setup.brewery);
