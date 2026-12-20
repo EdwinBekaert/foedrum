@@ -226,6 +226,14 @@ describe("the measuring step: the cases of the batch's worktree", () => {
     assert.deepEqual(measuredOf(result).cases, ['planted-named']);
   });
 
+  it('measures the sample a changed text names at the end of a sentence', async () => {
+    const result = await measure({
+      texts: { [LENS]: 'Measure this on tasting-room/lenses/planted-named.\n' },
+      samples: { 'planted-named': keyText() },
+    });
+    assert.deepEqual(measuredOf(result).cases, ['planted-named']);
+  });
+
   it('measures the escaped cases alone when the change edits a sample that has no key', async () => {
     const result = await measure({
       changed: [LENS, 'tasting-room/lenses/planted-plain/README.md'],

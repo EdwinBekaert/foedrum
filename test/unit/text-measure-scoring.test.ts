@@ -149,6 +149,13 @@ describe('measureText: the lines that must get no finding', () => {
     assert.doesNotMatch(report, /:(33|35)\b/);
   });
 
+  it('names a line once, however many runs put a finding on it', async () => {
+    const report = await reportOf((version) =>
+      version === 'new' ? [at('minor', PLACE.file, 32)] : [],
+    );
+    assert.equal(report.match(/test\/discount\.test\.mjs:32\b/g)?.length, 1, report);
+  });
+
   it("names the place as the key writes it, not as the Taster's finding does", async () => {
     const prefix = ['ghp', 'x'.repeat(36)].join('_');
     const report = await reportOf((version) =>
@@ -172,6 +179,16 @@ describe('the measuring step: a changed lens that ran in no run', () => {
     assert.match(report, /diff\/test-design/);
     assert.match(report, /\b(ran|run)\b/i);
     assert.doesNotMatch(report, /found 0|No run of the new text found|not better/i);
+  });
+
+  it('measures no sample of another lens when no changed lens ran', async () => {
+    const samples = { 'planted-security': keyOf(defect('diff/security')) };
+    const result = await measureText(
+      { changed: [TEST_DESIGN], keys: {}, samples, runs: 3 },
+      tastedBy(others),
+    );
+    assert.ok(result.kind === 'skipped', JSON.stringify(result));
+    assert.match(result.reason, /not measured[^\n]*diff\/test-design/i);
   });
 
   it('still measures a changed lens that did run, without the defects of the one that did not', async () => {
@@ -237,7 +254,12 @@ describe('measureText: the planted samples in a batch of text', () => {
 
   it('skips, and does not stop, a batch that changed samples and no lens', async () => {
     const result = await measureText(
-      { changed: samples, keys: { dup: DUPLICATE }, runs: 3 },
+      {
+        changed: samples,
+        keys: { dup: DUPLICATE },
+        samples: { 'planted-duplicate-test': DUPLICATE },
+        runs: 3,
+      },
       tastedBy(['diff/test-design']),
     );
     assert.equal(result.kind, 'skipped', JSON.stringify(result));
