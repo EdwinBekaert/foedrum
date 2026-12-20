@@ -8,6 +8,21 @@ import type {
   TextComparisonCall,
   TextVersion,
 } from '../../scripts/tasting-compare/text.ts';
+import type { Defect } from '../../src/checks/escaped-defects.ts';
+import { parseJsonc } from '../../src/formats/jsonc.ts';
+import { Recipe } from '../../src/schemas/recipe.ts';
+
+/** A major defect of `lens` on one line of a key, with the fields a test cares about over it. */
+export const defectOf = (lens: string, over: Partial<Defect> = {}): Defect => ({
+  id: `${lens}-defect`,
+  lens,
+  file: 'a.mjs',
+  lines: [[1, 1]],
+  what: 'x',
+  severity: 'major',
+  ...over,
+});
+export const keyOf = (...defects: Defect[]): Key => ({ defects });
 
 /** The key of a case with two defects of the correctness lens. */
 export const STALE: Key = {
@@ -18,6 +33,7 @@ export const STALE: Key = {
       file: 'src/engine/route.ts',
       lines: [[10, 12]],
       what: 'a skipped route step leaves a stale fix list',
+      severity: 'minor',
     },
     {
       id: 'listed-twice',
@@ -25,6 +41,7 @@ export const STALE: Key = {
       file: 'src/engine/brief.ts',
       lines: [[5, 9]],
       what: 'an ignored finding is listed twice',
+      severity: 'minor',
     },
   ],
 };
@@ -37,10 +54,22 @@ export const REFUSAL: Key = {
       file: 'src/cli/answer.ts',
       lines: [[40, 44]],
       what: 'the wrong refusal',
+      severity: 'minor',
     },
   ],
 };
 export const KEYS = { 'stale-list': STALE, 'answer-refusal': REFUSAL };
+
+/** The lenses the taste step of a recipe's text tastes through: one Taster's, or its group's. */
+export const lensesOfRecipe = (text: string): string[] => {
+  const recipe = Recipe.parse(parseJsonc(text));
+  const tasters = recipe.steps.flatMap((step) => ('parallel' in step ? step.parallel : [step]));
+  return tasters.flatMap((step) => {
+    if (!('brewer' in step) || step.brewer !== 'taster') return [];
+    const { lens, lenses } = step as { lens?: string; lenses?: readonly string[] };
+    return [...(lens === undefined ? [] : [lens]), ...(lenses ?? [])];
+  });
+};
 
 export const CORRECTNESS = 'defaults/lenses/diff/correctness.md';
 export const ACCEPTANCE = 'defaults/lenses/diff/acceptance.md';
@@ -48,7 +77,7 @@ export const ACCEPTANCE = 'defaults/lenses/diff/acceptance.md';
 export const finding = (file: string, line: number) => ({
   file,
   line,
-  severity: 'major' as const,
+  severity: 'major' as 'blocker' | 'major' | 'minor',
   why: `a finding at ${file}:${line}`,
   introduced: true,
   confidence: 0.9,

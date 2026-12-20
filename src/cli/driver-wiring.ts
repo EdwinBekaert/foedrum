@@ -41,6 +41,7 @@ import { combineEffects } from '../engine/effects.ts';
 import { evaluationHost } from '../engine/evaluation-host.ts';
 import type { EventStore, LoopPart } from '../engine/event-store.ts';
 import { attemptRecipeOf, batchOf, type State, type Taught } from '../engine/fold.ts';
+import { followOnIssueEffects } from '../engine/follow-on-issues.ts';
 import { gaugerInRecipe } from '../engine/guard-refusal.ts';
 import { guestBriefEffects } from '../engine/guest-brief.ts';
 import { createBumpCheck } from '../engine/guest-tasting.ts';
@@ -484,6 +485,9 @@ export const wireDriver = async (
     host: { ...subIssues, createLabel: marks.createLabel },
     brewery: setup.brewery,
   });
+  // A merged batch's unmet items and missing capabilities, as issues on the repository they are
+  // in, also before the status comment.
+  const followOns = followOnIssueEffects({ host: marks, brewery: setup.brewery });
   const pullRequests = githubPullRequests({ client, reads, login: async () => login });
   // A pull request is ready for review while its merge brief is current, else a draft.
   const drafts = readyForReviewEffects({ host: githubPullRequestDrafts({ client, reads }) });
@@ -512,6 +516,7 @@ export const wireDriver = async (
   const effects = combineEffects(
     planIssues,
     preExisting,
+    followOns,
     status,
     planComments,
     labels,

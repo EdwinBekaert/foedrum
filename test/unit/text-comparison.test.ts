@@ -86,7 +86,9 @@ const filesOf = (
       typeof more.folders === 'function' ? more.folders(path) : (more.folders ?? []),
     read: (path) => {
       const text = more.read?.[path] ?? written.get(path) ?? more.readWith?.(path);
-      if (text === undefined) throw new Error(`no file ${path}`);
+      if (text === undefined) {
+        throw Object.assign(new Error(`no file ${path}`), { code: 'ENOENT' });
+      }
       log.push(`read ${path}`);
       return text;
     },
@@ -246,6 +248,8 @@ describe('textComparisonOf', () => {
           join(WORKTREE, 'defaults', 'lenses'),
           '--folder',
           folder,
+          '--room',
+          join(WORKTREE, 'tasting-room'),
         ],
         cwd: CHECKOUT,
         jobObject: true,
@@ -542,10 +546,17 @@ describe('textComparisonOf: its scratch', () => {
 describe('textMeasureOf', () => {
   const key = JSON.stringify({
     defects: [
-      { id: 'd1', lens: 'diff/correctness', file: 'src/a.ts', lines: [[1, 3]], what: 'a defect' },
+      {
+        id: 'd1',
+        lens: 'diff/correctness',
+        file: 'src/a.ts',
+        lines: [[1, 3]],
+        what: 'a defect',
+        severity: 'minor',
+      },
     ],
   });
-  const caseFolder = join(CHECKOUT, 'tasting-room', 'escaped');
+  const caseFolder = join(WORKTREE, 'tasting-room', 'escaped');
   const keyOf = { [join(caseFolder, 'case-a', 'key.json')]: key };
   const measureOver = (more: { git?: Git; exec?: ExecProcess; files?: TextFiles } = {}) =>
     textMeasureOf({
@@ -574,7 +585,7 @@ describe('textMeasureOf', () => {
     );
   });
 
-  it('measures the cases of the checkout with both versions, and reports', async () => {
+  it("measures the cases of the batch's worktree with both versions, and reports", async () => {
     const script = scriptOf({ exitCode: 0, recordsFor: (v) => records(v === 'new') });
     const { files } = filesOf({ read: keyOf, readWith: script.readWith, folders: ['case-a'] });
     const { git } = gitOf({ diff: `${CORRECTNESS}\0`, lsTree: '' });

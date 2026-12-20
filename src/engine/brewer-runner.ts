@@ -30,6 +30,7 @@ import type { z } from '../schemas/zod.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import type { Ending } from './decide.ts';
 import { ASKS_CHANGES } from './fold.ts';
+import type { MissingCapability } from './handover.ts';
 import type { ProgressSource } from './supervisor.ts';
 import type { SurvivorAnswer } from './survivors.ts';
 
@@ -77,8 +78,8 @@ export interface AttemptLimits {
   afterCommittedRound?: true;
   /**
    * For the Gauger and the Cellarman in a round no route brought back: a `done` with no commit
-   * succeeds, since the red proof, the Taster of the tests and his quick checks on his tip judge
-   * what the round left. A `fixed` disposition with no commit contradicts itself and stops. A round
+   * succeeds, since the red proof, the Taster of the tests and the batch's check step judge what
+   * the round left. A `fixed` disposition with no commit contradicts itself and stops. A round
    * a route brought back answers each finding or commits, except a Gauger's a failed check brought
    * back. The docs step may commit nothing too, when it finds nothing stale.
    */
@@ -141,6 +142,8 @@ export interface AttemptEnd {
   read?: AttemptReads;
   /** What its out doc handed over, read as the text comes off the end. */
   handover?: readonly string[];
+  /** The capabilities its out doc reported missing, read with the handover. */
+  missing?: readonly MissingCapability[];
   /** The session claude set up, when its init matched what was asked. */
   session?: { sessionId: string; model: string; claudeVersion: string };
   /**
@@ -344,7 +347,7 @@ function madeCommits(said: string, count: number, since: string): string {
 }
 
 /** The stop of a `done` that made no commit since `since`: not retried, a human sees why. */
-export function noCommitStop(since: string, summary: string): Ending {
+function noCommitStop(since: string, summary: string): Ending {
   return {
     kind: 'blocked',
     blockerKind: 'divergence',
