@@ -79,10 +79,6 @@ describe('the default brewers (ADR 0457)', () => {
     it(`gives ${name}, the Pilot's, a far backstop of 600 turns`, () => {
       assert.equal(brewer(name).maxTurns, 600);
     });
-
-    it(`stalls ${name}, the Pilot's, after no line for 60 minutes`, () => {
-      assert.deepEqual(brewer(name).stall, { minutes: 60 });
-    });
   }
 
   for (const name of stocktaking) {
@@ -109,10 +105,9 @@ describe('the default brewers (ADR 0457)', () => {
     });
   }
 
-  it("stalls every default brewer but the Pilot's for a hung process only: no line for 30 minutes, no turns", () => {
-    for (const [name, { stall }] of defaults) {
-      if (pilots.includes(name)) continue;
-      assert.deepEqual(stall, { minutes: 30 }, name);
+  it("stalls every default brewer for a hung process only: no line for 30 minutes, 60 for the Pilot's, no turns", () => {
+    for (const name of [...writers, ...Object.keys(others), ...stocktaking, ...pilots]) {
+      assert.deepEqual(brewer(name).stall, { minutes: pilots.includes(name) ? 60 : 30 }, name);
     }
   });
 
