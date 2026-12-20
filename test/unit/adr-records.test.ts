@@ -66,6 +66,38 @@ describe('readRecords', () => {
     });
   });
 
+  it('takes no file for a record whose name goes on after .md', () => {
+    const result = read([
+      record('0001-a.md.orig', 'First', 'Accepted'),
+      record('0002-b.md', 'Second', 'Accepted'),
+    ]);
+    assert.deepEqual(result, {
+      records: [{ name: '0002-b.md', number: '0002', title: 'Second' }],
+      refused: [],
+    });
+  });
+
+  it('takes no file numbered with three digits for a record', () => {
+    const result = read([
+      record('001-a.md', 'First', 'Accepted'),
+      record('0002-b.md', 'Second', 'Accepted'),
+    ]);
+    assert.deepEqual(result, {
+      records: [{ name: '0002-b.md', number: '0002', title: 'Second' }],
+      refused: [],
+    });
+  });
+
+  it('refuses a status line with text before Date:', () => {
+    const result = read([
+      { name: '0001-a.md', text: '# 0001. First\n\nUpdated Date: 2026-10-01 · Status: Accepted\n' },
+    ]);
+    assert.deepEqual(result, {
+      records: [],
+      refused: [{ name: '0001-a.md', line: 3, reason: NO_STATUS }],
+    });
+  });
+
   it('reads no record and refuses none in an empty folder', () => {
     assert.deepEqual(readRecords([]), { records: [], refused: [] });
   });
@@ -78,6 +110,16 @@ describe('readRecords', () => {
         "Accepted · Amends [0001](0001-a.md)'s client · Generalises [0002](0002-b.md)'s limit · " +
           "Extends [0003](0003-c.md)'s list · Supersedes [0004](0004-d.md)'s shell",
       ),
+    ]);
+    assert.deepEqual(
+      records.map(({ partly }) => partly),
+      [new Set(['0004'])],
+    );
+  });
+
+  it('marks a target as partly named for a possessive written with a typographic apostrophe', () => {
+    const { records } = readRecords([
+      record('0005-e.md', 'Fifth', 'Accepted · Supersedes [0004](0004-d.md)’s shell'),
     ]);
     assert.deepEqual(
       records.map(({ partly }) => partly),

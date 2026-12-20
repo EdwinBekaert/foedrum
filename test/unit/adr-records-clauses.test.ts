@@ -48,6 +48,12 @@ describe('clausesIn', () => {
     ]);
   });
 
+  it('reads no back phrase from the tail of a longer word', () => {
+    assert.deepEqual(read('unamended by [0011](0011-x.md), extended by [0012](0012-y.md)'), [
+      { entries: [{ number: '0012', text: '[0012](0012-y.md)' }], rest: '' },
+    ]);
+  });
+
   it('takes no entry from a link with a space in its target', () => {
     assert.deepEqual(read('amended by [0011](0011 x.md)'), [
       { entries: [], rest: '[0011](0011 x.md)' },
