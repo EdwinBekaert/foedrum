@@ -2598,9 +2598,11 @@ describe('mutated, a later round that moves lines', () => {
       typeof output === 'object' && output !== null && 'summary' in output
         ? String(output.summary)
         : '';
-    assert.match(
+    // A move only relocates lines, so the round deleted none: the summary is the one of a round that
+    // changed no line of code, never the one of a round that deleted code.
+    assert.equal(
       summary,
-      /^the round (changed no line of code|deleted lines of code and added none): nothing was tested/,
+      'the round changed no line of code: nothing was tested, and the kept verdicts stand',
     );
   });
 
