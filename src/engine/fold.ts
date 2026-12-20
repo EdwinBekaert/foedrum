@@ -39,7 +39,7 @@ import type {
 } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import type { Lesson, ProposalSource } from '../schemas/lesson.ts';
-import type { BlockerKind } from '../schemas/out-doc.ts';
+import type { BlockerKind, MissingCapability } from '../schemas/out-doc.ts';
 import { planOf } from '../schemas/plan.ts';
 import type { RecipeType } from '../schemas/recipe.ts';
 import { StatusRevision } from '../schemas/status-comment.ts';
@@ -242,6 +242,8 @@ export type Attempt =
       commentsHeard?: readonly HeardComments[];
       /** What its out doc handed over: proposals a person reads, in no later prompt. */
       handover?: readonly string[];
+      /** The capabilities its out doc reported missing. */
+      missing?: readonly MissingCapability[];
       /** Stopped when its batch's pause reached its stopAt: it counts against no retry. */
       paused?: true;
       /** Stopped by a person: it counts against no retry, and a retry resumes it. */
@@ -1557,6 +1559,7 @@ function apply(state: State, event: Event): State {
           ...(event.houseYeast === undefined ? {} : { houseYeast: event.houseYeast }),
           ...(event.commentsHeard === undefined ? {} : { commentsHeard: event.commentsHeard }),
           ...(event.handover === undefined ? {} : { handover: event.handover }),
+          ...(event.missing === undefined ? {} : { missing: event.missing }),
           ...(event.outDoc === undefined ? {} : { outDoc: event.outDoc }),
           ...(event.paused === undefined ? {} : { paused: event.paused }),
           ...(event.stopped === undefined ? {} : { stopped: event.stopped }),

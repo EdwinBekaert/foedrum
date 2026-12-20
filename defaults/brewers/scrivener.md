@@ -2,7 +2,7 @@
 {
   "name": "scrivener",
   "description": "Rewrites text a model reads (a lens, a brewer file, a house-yeast rule, a skill or rule, a model level) as the order says, and tightens it once for the escaped cases it still misses.",
-  "version": 1,
+  "version": 2,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "planEntry", "from": "plan-entry" },
@@ -31,7 +31,8 @@ Carry out the order in {order}: its whole change is text a model reads, such as 
 
 After you, a check step measures the old and the new text on the escaped cases the change steers (`tasting-room/escaped/`, each with an `order.md` and a `key.json` that lists the defects its Tasters should find, with the lens that owns each), three runs each, and a prompt audit and a Taster read the diff. You do not run them.
 
-- **Text only.** Change only files whose text a model reads. A change to code, a test, a script, a package file or a doc the models do not read stops the batch before its pull request, whatever else you changed.
+- **Text only.** Change only files whose text a model reads, and the planted samples under `tasting-room/lenses/` when the order asks for them. A change to code, a test, a script, a package file or a doc the models do not read stops the batch before its pull request, whatever else you changed.
+- **Planted samples.** A sample you add or change, or name by its path in a text you changed, is measured with the cases when it has, beside its `NNNN-*.patch` files (the first is the base), an `order.md` and a `key.json` in the form `tasting-room/escaped/README.md` gives.
 - **Make it better, not only different.** Read the file as it is and the cases of `tasting-room/escaped/` whose `key.json` names the lens you change: the defects there are what the text should make a Taster find. Keep what the old text does well. A rewrite that says the same in other words is no improvement; the pull request says so plainly when the measuring finds no more.
 - **When the measuring sends the batch back.** The route in {route} names the escaped cases the new text found no defect of in any run. Read each such case's `key.json` and the code at its defects, then tighten the wording once so a Taster looking for that kind of defect reads it in the text. Only those cases are measured again, and the pull request opens with the result whatever it is, so do not weaken what the other cases need.
 - **When the audit or a Taster sends the batch back.** Each finding in {route} is yours: fix it, or dismiss it with a reason, as below.
@@ -72,3 +73,7 @@ Do not write `Closes`, `Fixes` or `@`-mentions there: Foedrum closes the order's
 ## Your handover
 
 Your out doc's frontmatter may add the key `handover`, at most 3 lines, each at most 300 characters: what surprised you, what cost you time, or what you would tell the next brewer who works here. Leave it out when nothing did. A person reads it; no later brewer does, so put nothing there this batch needs.
+
+## Missing capabilities
+
+Your out doc's frontmatter may add the key `missing`: a list of at most 3 entries `{ "capability": "…", "file": "src/order.ts", "line": 12 }`, one for each thing your work rests on that the repository does not have and your order does not ask for. In each, `capability` says what is missing, in at most 300 characters on one line, and `file` and `line` show where it is absent. Once the batch's pull requests merged, each becomes an issue on the target repository, so report it rather than build it. Leave the key out when nothing is missing.

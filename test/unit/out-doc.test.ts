@@ -843,3 +843,64 @@ describe("the sceptic's out doc: each finding of a Stocktaker with refuted and r
     assert.equal(StocktakingOutDoc.safeParse({ ...done, findings: [standing] }).success, false);
   });
 });
+
+describe('the missing capabilities of an out doc (#840)', () => {
+  const done = { status: 'done', summary: 'Built it', assumptions: [] };
+  const entry = { capability: 'A store of orders', file: 'src/order.ts', line: 12 };
+  const takes = (missing: unknown) => OutDocFrontmatter.safeParse({ ...done, missing }).success;
+
+  it('takes at most three missing entries, each a capability of 300 characters at a file and line', () => {
+    assert.equal(takes([entry, entry, { ...entry, capability: 'x'.repeat(300) }]), true);
+    const refusedAt = (missing: unknown) =>
+      OutDocFrontmatter.safeParse({ ...done, missing }).error?.issues.map(({ path }) => path);
+    assert.deepEqual(refusedAt([entry, entry, entry, entry]), [['missing']]);
+    assert.deepEqual(refusedAt([{ ...entry, capability: 'x'.repeat(301) }]), [
+      ['missing', 0, 'capability'],
+    ]);
+    assert.deepEqual(refusedAt([{ ...entry, file: 'x'.repeat(1_001) }]), [['missing', 0, 'file']]);
+    assert.deepEqual(refusedAt([{ capability: 'c', file: 'a.ts' }]), [['missing', 0, 'line']]);
+    assert.deepEqual(refusedAt([{ capability: 'c', line: 1 }]), [['missing', 0, 'file']]);
+  });
+
+  it('never fails an out doc over the shape of its missing list, and keeps it out of the output', () => {
+    for (const missing of [[entry], 7, 'a store', [{}], [entry, entry, entry, entry], null]) {
+      assert.deepEqual(
+        readOutDoc(outDoc({ ...done, missing }), OutDocFrontmatter),
+        { valid: true, frontmatter: done, body: '# Report\n' },
+        JSON.stringify(missing),
+      );
+    }
+  });
+});
+
+describe("a finding of an order's item built in part or missing (#840)", () => {
+  const finding = {
+    file: 'src/wait.ts',
+    line: 13,
+    severity: 'minor',
+    why: 'The item "a deadline" is built in part',
+    introduced: true,
+    confidence: 0.9,
+  };
+  const approved = { status: 'done', summary: 'Tasted', verdict: 'approve' };
+  const takes = (unmet: unknown) =>
+    TastingOutDoc.safeParse({ ...approved, findings: [{ ...finding, unmet }] }).success;
+
+  it('takes `unmet` on a finding as part or missing, and no other value', () => {
+    assert.equal(takes('part'), true);
+    assert.equal(takes('missing'), true);
+    for (const unmet of ['built', true]) {
+      const read = TastingOutDoc.safeParse({ ...approved, findings: [{ ...finding, unmet }] });
+      assert.deepEqual(
+        read.error?.issues.map(({ path }) => path),
+        [['findings', 0, 'unmet']],
+        String(unmet),
+      );
+    }
+  });
+
+  it('keeps `unmet` on the findings tastingOf gives back from a stored output', () => {
+    const findings = [{ ...finding, unmet: 'part' }];
+    assert.deepEqual(tastingOf({ ...approved, assumptions: [], findings })?.findings, findings);
+  });
+});

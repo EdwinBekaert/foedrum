@@ -9,7 +9,7 @@ A folder per case, named for the defect or the change (it is the case's setup na
 
 - `order.md`: the order's issue text, its title on the first line, as the brewer had it.
 - `case.json`: `start`, the commit the change started from, and `head`, the head brewed before the fix. Both are commits of this repository, whole ids or prefixes, and both must be in the checkout (`git fetch origin`).
-- `key.json`: the defects, in the form of `../seeded/key.json`: each one's `id`, `lens` (one of the diff lenses Foedrum ships, the one that should have caught it), `file`, `lines` (ranges in the file at `head`) and `what`. A line belongs to one defect only, and a defect's `id` is used once in the whole set.
+- `key.json`: the defects, in the form of `../seeded/key.json`: each one's `id`, `lens` (one of the diff lenses Foedrum ships, the one that should have caught it), `file`, `lines` (ranges in the file at `head`), `what` and `severity` (`blocker`, `major` or `minor`: a finding of a lower one does not find it). A key may also list `noFinding`, each a `file` and `lines` that must get no finding. A line belongs to one defect only, and a defect's `id` is used once in the whole set.
 
 ## Adding a case
 

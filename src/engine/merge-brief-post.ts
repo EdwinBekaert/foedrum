@@ -26,6 +26,7 @@ import {
   type State,
   type Step,
 } from './fold.ts';
+import { followOnsOf, followOnText } from './follow-on-issues.ts';
 import { lensRounds, MOST_FINDINGS_LISTED, markedFindings, roundFindings } from './lens-rounds.ts';
 import { lookLine } from './look-before-merging.ts';
 import {
@@ -385,9 +386,11 @@ const dispositionLines = (steps: Steps, told: Told): string[] => {
         const lens = finding === undefined ? '' : lensFirst(finding);
         const why = found.why === undefined ? '' : `: ${told(found.why, stepId)}`;
         // A pre-existing finding opens a Brewery issue once the pull request merges, one with no
-        // finding at its place none.
+        // finding at its place none, and an unmet item's issue is listed under Filed.
         const filed =
-          found.disposition === 'pre-existing' && finding !== undefined
+          found.disposition === 'pre-existing' &&
+          finding !== undefined &&
+          finding.unmet === undefined
             ? ', filed in the Brewery once this merges'
             : '';
         return `- ${code(stepId)}: ${lens}${found.disposition} at ${told(placeOf(found), stepId)}${why}${filed}`;
@@ -631,6 +634,10 @@ const briefRest = (
     ...unreportedLines(steps, told),
   ];
   const proofs = proofSections(steps, batch.id, proofUrl, toldClaim);
+  const followOns = followOnsOf(batch).map(
+    (found) =>
+      `- ${code(found.stepId)}: ${told(followOnText(found), found.stepId)}, filed on ${found.repo} once this merges`,
+  );
   const sections = [
     [`Foedrum · batch ${code(batch.id)} · ${link(ready.pullRequest)}`],
     [
@@ -652,6 +659,7 @@ const briefRest = (
     ],
     ...proofs,
     ['**Findings**', ...(findings.length === 0 ? ['No finding was recorded.'] : findings)],
+    ...(followOns.length === 0 ? [] : [['**Filed**', ...followOns]]),
     ['**Risk left**', ...(risks.length === 0 ? ['None recorded.'] : risks)],
   ];
   // Below the length a comment may be with room for the title (`plain` keeps it to 200

@@ -1,8 +1,9 @@
-// The tasting comparison of a measuring step on the real machine: the escaped cases are
-// brewed by `scripts/tasting-compare.ts --escaped` of the checkout Foedrum's own code runs from,
-// once with the lens files of the batch's start (old) and once with those of its worktree (new), and
-// its records are read back. A thin shell over that process: the decisions are in text-measure.ts.
-// Nothing here starts a process but through the `exec` and `git` it is given.
+// The tasting comparison of a measuring step on the real machine: the escaped cases and planted
+// samples of the batch's worktree are brewed by `scripts/tasting-compare.ts --escaped` of the
+// checkout Foedrum's own code runs from, once with the lens files of the batch's start (old) and once
+// with those of its worktree (new), and its records are read back. A thin shell over that process:
+// the decisions are in text-measure.ts. Nothing here starts a process but through the `exec` and
+// `git` it is given.
 
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,11 +11,13 @@ import { dirname, join } from 'node:path';
 import { errorCode } from '../platform/errors.ts';
 import type { ExecProcess } from '../platform/processes.ts';
 import { Usage } from '../schemas/events.ts';
+import { TastingFinding } from '../schemas/out-doc.ts';
 import { z } from '../schemas/zod.ts';
 import { type Git, gitFailure } from '../workspace/git.ts';
 import type { TreeIn } from './check-runner.ts';
 import { type Key, readKey } from './escaped-defects.ts';
 import {
+  isText,
   type MeasuredText,
   runTextMeasure,
   type TextComparison,
@@ -56,9 +59,9 @@ interface TextComparisonOptions {
   /** Starts the comparison's script, on the machine's claude login: no sandbox. */
   exec: ExecProcess;
   git: Git;
-  /** The checkout Foedrum's code runs from, which holds the script and the escaped cases. */
+  /** The checkout Foedrum's code runs from: the script, and the commits of the escaped cases. */
   checkout: string;
-  /** The batch's worktree: the new text. */
+  /** The batch's worktree: the new text, and the tasting room the cases are read from. */
   worktree: string;
   /** The commit the batch started from: the old text. */
   base: string | undefined;
@@ -105,7 +108,14 @@ const RunLine = z.looseObject({
   run: z.int().positive(),
   attempts: z.array(
     z.looseObject({
-      findings: z.array(z.looseObject({ file: z.string().optional(), line: z.int().optional() })),
+      lenses: z.array(z.string()),
+      findings: z.array(
+        z.looseObject({
+          file: z.string().optional(),
+          line: z.int().optional(),
+          severity: TastingFinding.shape.severity,
+        }),
+      ),
       usage: Usage.optional(),
     }),
   ),
@@ -118,7 +128,11 @@ const runsIn = (text: string): TextRun[] =>
     .filter((line) => line !== '')
     .map((line) => {
       const { setup, run, attempts } = RunLine.parse(JSON.parse(line));
-      return { setup, run, attempts: attempts.map(({ findings, usage }) => ({ findings, usage })) };
+      return {
+        setup,
+        run,
+        attempts: attempts.map(({ lenses, findings, usage }) => ({ lenses, findings, usage })),
+      };
     });
 
 /** The files of the lenses of `base`, written into `folder` as the script reads them. */
@@ -168,6 +182,8 @@ export const textComparisonOf =
         version === 'old' ? oldTexts : join(worktree, 'defaults', 'lenses'),
         '--folder',
         name,
+        '--room',
+        join(worktree, 'tasting-room'),
       ];
       const ended = await exec(process.execPath, args, { cwd: checkout, signal, jobObject: true });
       if (ended.exitCode !== 0) {
@@ -199,13 +215,58 @@ const changedSince = async (
   return diff.stdout.split('\0').filter((path) => path !== '');
 };
 
-/** The key of every escaped case of the checkout, by the case's name. */
-const keysOf = ({ folders, read }: TextFiles, checkout: string): Record<string, Key> => {
-  const set = join(checkout, 'tasting-room', 'escaped');
+/** The key of every escaped case of the worktree, by the case's name. */
+const keysOf = ({ folders, read }: TextFiles, worktree: string): Record<string, Key> => {
+  const set = join(worktree, 'tasting-room', 'escaped');
   return Object.fromEntries(
     folders(set)
       .sort()
       .map((name) => [name, readKey(read(join(set, name, 'key.json')))]),
+  );
+};
+
+/** The text of `path`; undefined when it is not there, and any other failure is thrown. */
+const textIfThere = (read: TextFiles['read'], path: string): string | undefined => {
+  try {
+    return read(path);
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return undefined;
+    throw error;
+  }
+};
+
+/** The folder of the planted sample a changed file is in. */
+const IN_SAMPLE = /^tasting-room\/lenses\/([^/]+)\//;
+/** A planted sample a text names by its path; a full stop that ends the sentence is no part of it. */
+const NAMES_SAMPLE = /tasting-room\/lenses\/([\w-]+(?:\.[\w-]+)*)/g;
+
+/**
+ * The key of each planted sample of the worktree that the change edits, or that a changed text names,
+ * by the sample's name; a sample with no key is run by hand only.
+ */
+const samplesOf = (
+  { folders, read }: TextFiles,
+  worktree: string,
+  changed: readonly string[],
+): Record<string, Key> => {
+  const set = join(worktree, 'tasting-room', 'lenses');
+  const wanted = new Set(
+    changed.flatMap((file) => {
+      const edited = IN_SAMPLE.exec(file)?.[1];
+      if (edited !== undefined) return [edited];
+      if (!isText(file)) return [];
+      const text = textIfThere(read, join(worktree, file)) ?? '';
+      return [...text.matchAll(NAMES_SAMPLE)].map(([, name]) => name);
+    }),
+  );
+  return Object.fromEntries(
+    folders(set)
+      .filter((name) => wanted.has(name))
+      .sort()
+      .flatMap((name) => {
+        const key = textIfThere(read, join(set, name, 'key.json'));
+        return key === undefined ? [] : [[name, readKey(key)]];
+      }),
   );
 };
 
@@ -216,7 +277,7 @@ type TextMeasureWiring = Pick<TextComparisonOptions, 'exec' | 'git' | 'checkout'
 
 /**
  * One attempt of a measuring step in `worktree`, for the check runner: the changed files from git,
- * the cases of the checkout, and the comparison over the script.
+ * the cases and samples of the worktree, and the comparison over the script.
  */
 export const textMeasureOf =
   ({ exec, git, checkout, files }: TextMeasureWiring) =>
@@ -231,7 +292,8 @@ export const textMeasureOf =
     return runTextMeasure(
       {
         changed: () => changedSince(own, startOf(base)),
-        keys: async () => keysOf(files, checkout),
+        keys: async () => keysOf(files, worktree.path),
+        samples: async (changed) => samplesOf(files, worktree.path, changed),
         compare: textComparisonOf(own),
         runs: TEXT_RUNS,
       },
