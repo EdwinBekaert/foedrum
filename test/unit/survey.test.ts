@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { surveyed } from '../../src/checks/survey.ts';
+import { namedPaths, surveyed } from '../../src/checks/survey.ts';
 import type { ManifestFreshness, MapRead } from '../../src/checks/test-map.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { fold } from '../../src/engine/fold.ts';
@@ -428,6 +428,14 @@ describe('surveyed: the Maltster runs only for a missing or stale map (ADR 0298)
       retryable: true,
       reason: `the guard testMapOnly: the attempt changed ${files.slice(0, 10).join(', ')} and 2 more; it may change .foedrum/test-map.jsonc only`,
     });
+  });
+
+  it('names the first ten of 11 refused paths and says and 1 more', () => {
+    const files = Array.from({ length: 11 }, (_, at) => `src/f${at + 1}.ts`);
+    assert.equal(
+      namedPaths(files),
+      'src/f1.ts, src/f2.ts, src/f3.ts, src/f4.ts, src/f5.ts, src/f6.ts, src/f7.ts, src/f8.ts, src/f9.ts, src/f10.ts and 1 more',
+    );
   });
 
   it('lets a survey without testMapOnly commit beside the map, reading no commits: regression test', async () => {

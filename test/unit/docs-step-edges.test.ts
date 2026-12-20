@@ -212,6 +212,13 @@ describe('docsPartText', () => {
       assert.doesNotMatch(all, /and -?\d+ more/);
     }
   });
+
+  it('lists 200 of the 201 paths a page matched and says and 1 more', () => {
+    const matched = Array.from({ length: 201 }, (_, i) => `src/file-${i}.ts`);
+    const text = docsPartText(docs, matched, false);
+    assert.match(text, /\n {2}- src\/file-199\.ts\n {2}- and 1 more\n/);
+    assert.doesNotMatch(text, /file-200\.ts/);
+  });
 });
 
 describe('the survey check, with and without a test map to read', () => {
