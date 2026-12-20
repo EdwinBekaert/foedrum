@@ -13,6 +13,20 @@ import { scopeAt } from './scope-review.ts';
 import { recordedStocktake } from './stocktake-record.ts';
 
 /**
+ * A sub-order's `doneWhen` as lines of a list: one check beside "Done when", more each on a line of
+ * its own under it, every check `shown` as its text is.
+ */
+export const doneWhenLines = (
+  doneWhen: readonly string[],
+  shown: (check: string) => string,
+): string[] => {
+  const [only, ...more] = doneWhen;
+  return only !== undefined && more.length === 0
+    ? [`- Done when: ${shown(only)}`]
+    : ['- Done when:', ...doneWhen.map((check) => `  - ${shown(check)}`)];
+};
+
+/**
  * A stocktake's order as its issue tells it: not ready, whatever the plan marked, for the reason
  * its entry gives or else that a person refines it first.
  */

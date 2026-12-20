@@ -68,6 +68,7 @@ export function attemptLimits(
   repositories: readonly string[] = [],
   open = 0,
   verdicts: readonly string[] = [],
+  doneWhenChecks?: number,
 ): AttemptLimits {
   const { maxTurns, maxDenials } = brewer;
   // Each out doc schema a brewer names is read with what it holds beyond the contract
@@ -90,9 +91,9 @@ export function attemptLimits(
               : name === GAUGE
                 ? GaugeOutDoc
                 : name === PLAN
-                  ? planOutDocOf(choices)
+                  ? planOutDocOf(choices, doneWhenChecks)
                   : name === STOCKTAKE_PLAN
-                    ? stocktakePlanOutDocOf(choices, open)
+                    ? stocktakePlanOutDocOf(choices, open, doneWhenChecks)
                     : name === RECIPE_CHOICE
                       ? recipeChoiceOutDocOf(choices, verdicts)
                       : name === LEARNING_LIST
