@@ -41,7 +41,6 @@ import {
   batchEnded,
   type Input,
   type Pause,
-  pauseOf,
   type State,
   stuckOnFailing,
 } from './fold.ts';
@@ -58,7 +57,7 @@ import { stopAtText } from './pauses.ts';
 import { plainWithin } from './plain-within.ts';
 import { allSubIssues, atGate, planApproval } from './plan-applied.ts';
 import { checkPassed } from './pr-checks.ts';
-import { type FiledIssue, filedIssues } from './pre-existing-issues.ts';
+import { type FiledIssue, filedIssues, latestSucceeded } from './pre-existing-issues.ts';
 import { proofStepLink } from './proof.ts';
 import {
   answerer,
@@ -74,6 +73,7 @@ import {
   testFirstOffText,
 } from './pull-request.ts';
 import { claimedPullRequestUrl } from './pull-request-claims.ts';
+import { shownPause } from './pull-request-fix.ts';
 import { type PairConflict, pairsOf } from './pull-request-pairs.ts';
 import { counted, engineParts, receiptLinesOf, receiptParts, totalParts } from './receipt.ts';
 import type { Recipe, Recipes } from './recipes.ts';
@@ -1381,19 +1381,6 @@ const pathLines = (batch: Batch, told: Told, login: string | undefined): string[
   return rounds.map((round, n) => `${n === 0 ? pathHead : '→ '}${round.join(' → ')}`);
 };
 
-/** The number and output of the latest attempt of `stepId` that succeeded; else undefined. */
-const latestSucceeded = (
-  batch: Batch,
-  stepId: string,
-): { attempt: number; output: unknown } | undefined => {
-  for (const attempt of latestFirst(batch, stepId)) {
-    if (attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded') {
-      return { attempt: attempt.attempt, output: attempt.outcome.output };
-    }
-  }
-  return undefined;
-};
-
 const LearnedPullRequests = z.object({ pullRequests: z.array(PullRequestUrl) });
 
 /**
@@ -1836,9 +1823,7 @@ export const renderStatus = (
   if (filed.length > 0) {
     sections.push([
       '**Filed**',
-      ...filed.map(
-        ({ number, stepId, finding }) => `- #${number}: ${told(findingText(finding), stepId)}`,
-      ),
+      ...filed.map(({ number, stepId, what }) => `- #${number}: ${told(what, stepId)}`),
     ]);
   }
   const risksLeft = riskLeftLines(batch, stepIds, told);
@@ -1937,7 +1922,7 @@ const statusDue = (
   const { next: revision, latest: previous } = revisions.latest(state, batchId);
   // The latest push of the pull request recorded the sensitive files.
   const pushed = latestPush(state, batchId);
-  const paused = pauseOf(state, batch);
+  const paused = shownPause(state, batch);
   const text = renderStatus(
     batch,
     steps,

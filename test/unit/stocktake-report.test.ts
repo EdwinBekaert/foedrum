@@ -17,7 +17,8 @@ const commit = [SHORT, 'cdef'.repeat(7)].join('');
 const isCommit = (sha: string): boolean => sha === commit;
 const LENSES = ['diff/correctness', 'diff/security'];
 
-const finding = (more: Partial<ReportFinding> = {}): ReportFinding => ({
+const finding = (more: Partial<ReportFinding> = {}): ReportFinding & { recipe: string } => ({
+  recipe: 'stocktake',
   lens: 'diff/correctness',
   file: 'src/wait.ts',
   line: 13,
@@ -31,8 +32,17 @@ const finding = (more: Partial<ReportFinding> = {}): ReportFinding => ({
   ...more,
 });
 
-const reportOf = (findings: readonly ReportFinding[], repo = 'acme/api') =>
-  stocktakeReport({ repo, commit, lenses: LENSES, findings, isCommit });
+const reportOf = (findings: readonly ReportFinding[], repo = 'acme/api', sha = commit) => {
+  const input = {
+    recipe: 'stocktake',
+    repo,
+    commit: sha,
+    lenses: LENSES,
+    findings,
+    isCommit,
+  };
+  return stocktakeReport(input);
+};
 
 /** The findings file's text read as the JSON it is: what #1881 reads. */
 const fileOf = (findings: readonly ReportFinding[]) => {
@@ -40,8 +50,7 @@ const fileOf = (findings: readonly ReportFinding[]) => {
   assert.ok(typeof parsed === 'object' && parsed !== null, 'the findings file is a JSON object');
   return parsed as {
     repo: string;
-    commit: string;
-    lenses: string[];
+    recipes: Record<string, { commit: string; lenses: string[] }>;
     findings: ReportFinding[];
   };
 };
@@ -110,6 +119,11 @@ describe('stocktakeReport: the comment ranks the kept findings worst first (#188
     assert.match(comment, /correctness/);
     assert.match(comment, /security/);
   });
+
+  it('lists several lenses with a comma and a space between them', () => {
+    const { comment } = reportOf([finding()]);
+    assert.ok(comment.includes('through `correctness`, `security`.'), comment);
+  });
 });
 
 describe('stocktakeReport: a refuted finding leaves the comment and stays in the file (#1888)', () => {
@@ -147,6 +161,7 @@ describe('stocktakeReport: a refuted finding leaves the comment and stays in the
       finding({ lens: 'diff/cross-platform', file: 'src/path.ts', line: 5, severity: 'minor' }),
     ]).findings;
     assert.deepEqual(filed, {
+      recipe: 'stocktake',
       lens: 'diff/cross-platform',
       file: 'src/path.ts',
       line: 5,
@@ -163,8 +178,20 @@ describe('stocktakeReport: a refuted finding leaves the comment and stays in the
   it('writes the file for the repository, the commit and the lenses that ran', () => {
     const filed = fileOf([finding()]);
     assert.equal(filed.repo, 'acme/api');
-    assert.equal(filed.commit, SHORT);
-    assert.deepEqual(filed.lenses, LENSES);
+    assert.deepEqual(filed.recipes, { stocktake: { commit: SHORT, lenses: LENSES } });
+  });
+
+  it('writes the header of the file under the recipe of the batch, whatever its name', () => {
+    const input = {
+      recipe: 'security-stocktake',
+      repo: 'acme/api',
+      commit,
+      lenses: LENSES,
+      findings: [],
+      isCommit,
+    };
+    const filed = JSON.parse(stocktakeReport(input).findingsText) as { recipes?: unknown };
+    assert.deepEqual(filed.recipes, { 'security-stocktake': { commit: SHORT, lenses: LENSES } });
   });
 });
 
@@ -210,13 +237,7 @@ describe('stocktakeReport: the folder is named for the repository alone (ADR 188
 
   it('gives another repository a folder of its own, and another commit of the same repository the same folder and file', () => {
     const web = reportOf([finding()], 'acme/web');
-    const later = stocktakeReport({
-      repo: 'acme/api',
-      commit: 'd'.repeat(40),
-      lenses: LENSES,
-      findings: [finding()],
-      isCommit,
-    });
+    const later = reportOf([finding()], 'acme/api', 'd'.repeat(40));
     const api = reportOf([finding()]);
     assert.notEqual(web.folder, api.folder);
     assert.equal(later.folder, api.folder);

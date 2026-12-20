@@ -280,7 +280,7 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
             title: 'Build the API',
             repo: 'acme/api',
             size: { lines: 200, mechanism: 'one handler' },
-            doneWhen: 'a test passes',
+            doneWhen: ['a test passes'],
             touches: [{ path: 'src/api.ts' }],
             recipe: 'tdd',
             why: 'testable',

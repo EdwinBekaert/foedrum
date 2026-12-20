@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
+import { oneCallerAt } from '../../src/engine/audits-worktree.ts';
 import { effectMarker } from '../../src/engine/claim-effects.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { applyEffect, type Ledger } from '../../src/engine/effects.ts';
@@ -44,7 +46,8 @@ const folder = 'acme.api';
 const filePath = `${folder}/findings.json`;
 const OLDER = 'acme.web/findings.json';
 
-const finding = (more: Partial<ReportFinding> = {}): ReportFinding => ({
+const finding = (more: Partial<ReportFinding> = {}): ReportFinding & { recipe: string } => ({
+  recipe: 'stocktake',
   lens: 'diff/correctness',
   file: 'src/wait.ts',
   line: 13,
@@ -58,7 +61,8 @@ const finding = (more: Partial<ReportFinding> = {}): ReportFinding => ({
   ...more,
 });
 
-const planOf = (findings: readonly ReportFinding[]): StocktakePlan => ({
+const planOf = (findings: readonly ReportFinding[]): StocktakePlan & { recipe: string } => ({
+  recipe: 'stocktake',
   issue: 100,
   repo: 'acme/api',
   commit,
@@ -171,9 +175,9 @@ const ordered = (): Event[] => [
 ];
 
 /** The action over the fakes of `fakes`, which plans `plan` whatever the state says. */
-const actionsFor = (fakes: World, plan: () => StocktakePlan) =>
+const actionsFor = (fakes: World, plan: () => StocktakePlan, worktree = fakes.worktree) =>
   stocktakeActions({
-    audits: { worktree: fakes.worktree, push: fakes.push, base: 'main' },
+    audits: { worktree, push: fakes.push, base: 'main' },
     marks: fakes.marks,
     brewery: BREWERY,
     isCommit: () => false,
@@ -213,7 +217,11 @@ const filedIn = (fakes: World) => {
   const [push] = fakes.pushes;
   const made = fakes.commits.get(push?.commit ?? '') ?? assert.fail('no commit was pushed');
   const text = made.files[filePath] ?? assert.fail(`the commit holds no ${filePath}`);
-  return { made, filed: JSON.parse(text) as { commit: string; findings: ReportFinding[] } };
+  const filed = JSON.parse(text) as {
+    recipes?: Record<string, { commit: string; lenses: string[] }>;
+    findings: (ReportFinding & { recipe?: string })[];
+  };
+  return { made, filed };
 };
 
 describe('the stocktake report action: the findings file (#1888)', () => {
@@ -270,7 +278,7 @@ describe('the stocktake report action: the findings file (#1888)', () => {
     const { made, filed } = filedIn(fakes);
     assert.ok(made.message.includes(SHORT), made.message);
     assert.ok(!made.message.includes(commit), made.message);
-    assert.equal(filed.commit, SHORT);
+    assert.equal(filed.recipes?.['stocktake']?.commit, SHORT);
     assert.deepEqual(fakes.written, [filePath]);
     assert.ok(!filePath.includes(SHORT), filePath);
   });
@@ -347,6 +355,93 @@ describe('the stocktake report action: the findings file (#1888)', () => {
     assert.ok(!made.files[filePath]?.includes(looksSecret), 'the key reached the findings file');
     assert.match(filed.findings[0]?.example ?? '', /left out/);
     assert.equal(filed.findings[0]?.what, 'WHAT-leaky');
+  });
+});
+
+describe('the stocktake report action: the findings file two recipes share (#1986)', () => {
+  const securityHeader = { commit: 'ba9876543210', lenses: ['diff/security'] };
+  const security = {
+    ...finding({ what: 'WHAT-security', lens: 'diff/security' }),
+    recipe: 'security-stocktake',
+  };
+  /** The file as the branch holds it, after a stocktake of each recipe. */
+  const shared = JSON.stringify({
+    repo: 'acme/api',
+    recipes: {
+      'security-stocktake': securityHeader,
+      stocktake: { commit: 'cb9876543210', lenses: ['diff/correctness'] },
+    },
+    findings: [security, finding({ what: 'WHAT-old' })],
+  });
+
+  /** A world whose audits branch holds `text` as the findings file of the repository. */
+  const holding = async (text: string): Promise<World> => {
+    const fakes = world();
+    const path = await fakes.worktree.open(AUDITS_BRANCH);
+    await fakes.worktree.write(path, [{ path: filePath, text }]);
+    return fakes;
+  };
+
+  const whatsOf = (fakes: World, recipe: string) =>
+    filedIn(fakes)
+      .filed.findings.filter((each) => each.recipe === recipe)
+      .map((each) => each.what);
+
+  it('keeps another recipe’s findings and header when its own recipe has no finding, and drops its own old ones', async () => {
+    const fakes = await holding(shared);
+    await drive(
+      actionsFor(fakes, () => planOf([])),
+      ordered(),
+    );
+    const { filed } = filedIn(fakes);
+    assert.deepEqual(filed.findings, [security]);
+    assert.deepEqual(filed.recipes?.['security-stocktake'], securityHeader);
+    assert.equal(filed.recipes?.['stocktake']?.commit, SHORT);
+  });
+
+  it('replaces a findings file that is not JSON with one of its own recipe', async () => {
+    const fakes = await holding('<<<<<<< not json');
+    const { ending } = await drive(
+      actionsFor(fakes, () => planOf([finding()])),
+      ordered(),
+    );
+    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+    assert.deepEqual(Object.keys(filedIn(fakes).filed.recipes ?? {}), ['stocktake']);
+    assert.deepEqual(whatsOf(fakes, 'stocktake'), ['WHAT-kept']);
+  });
+
+  it('keeps both recipes’ findings when another caller opens the shared worktree while the report builds its file', async () => {
+    const fakes = world();
+    let other: Promise<unknown> | undefined;
+    // Each open builds the worktree again from what the remote holds, and each step takes a turn.
+    const slow: LearningWorktree = {
+      open: async (branch, signal) => {
+        await setImmediate();
+        const path = await fakes.worktree.open(branch, signal);
+        await fakes.worktree.write(path, [{ path: filePath, text: shared }], signal);
+        return path;
+      },
+      write: async (path, files, signal) => {
+        await fakes.worktree.write(path, files, signal);
+        await setImmediate();
+      },
+      read: async (path, file, signal) => {
+        other ??= audits.open(AUDITS_BRANCH).then((again) => audits.read(again, filePath));
+        return fakes.worktree.read(path, file, signal);
+      },
+      commit: async (path, message, signal) => {
+        await setImmediate();
+        return fakes.worktree.commit(path, message, signal);
+      },
+    };
+    const audits = oneCallerAt(slow, AUDITS_BRANCH);
+    await drive(
+      actionsFor(fakes, () => planOf([finding()]), audits),
+      ordered(),
+    );
+    await other;
+    assert.deepEqual(whatsOf(fakes, 'security-stocktake'), ['WHAT-security']);
+    assert.deepEqual(whatsOf(fakes, 'stocktake'), ['WHAT-kept']);
   });
 });
 

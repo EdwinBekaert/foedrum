@@ -54,8 +54,9 @@ export type Disposition = z.infer<typeof Disposition>;
 /** One line of any length. */
 const OneLine = NonEmpty.regex(/^[^\r\n]*$/, 'Must be one line');
 
-/** One line of at most `max` characters. */
-export const lineOf = (max: number) => NonEmpty.max(max).regex(/^[^\r\n]*$/, 'Must be one line');
+/** One line of at most `max` characters; `tooLong` replaces what a longer one is told. */
+export const lineOf = (max: number, tooLong?: string) =>
+  NonEmpty.max(max, tooLong).regex(/^[^\r\n]*$/, 'Must be one line');
 
 /** What a declared field holds: text, a number or yes/no, never free-form data. */
 const FieldValue = z.union([z.string(), z.number(), z.boolean()]);
@@ -320,6 +321,12 @@ export const tastingOutDocOf = (lenses: readonly string[]): typeof TastingOutDoc
  */
 export const STOCKTAKING = 'stocktaking';
 export const REFUTATION = 'refutation';
+
+/**
+ * The name of a Watchman's out doc schema: the contract's keys and `fields`, one yes/no for each
+ * hunter step of its recipe. The recipe gives the fields, so no brewer file declares them.
+ */
+export const THREAT_MODEL = 'threat-model';
 
 /** One finding of a Stocktaker: where, how bad, what is wrong, an example of it going wrong, and how sure. */
 const StocktakingFinding = z.strictObject({
@@ -591,12 +598,15 @@ export const removedChecksOf = (output: unknown): readonly RemovedCheck[] => {
  */
 export const FINING = 'fining';
 
-/** The most changes a Finer lists, the longest file of one, and the longest line of why it changed nothing. */
+/**
+ * The most changes, and the most test findings, a Finer lists, the longest file of one, and the
+ * longest line of why it changed nothing.
+ */
 export const MOST_FINING_CHANGES = 50;
 export const MAX_FINING_FILE = 1_000;
 export const MAX_UNCHANGED = 1_000;
 
-/** One change a Finer made: where, and why; `line` when it is about one. */
+/** One change a Finer made, or one defect of a test it found: where, and why; `line` when it is about one. */
 const FiningChange = z.strictObject({
   file: lineOf(MAX_FINING_FILE),
   line: z.int().positive().optional(),
@@ -611,13 +621,15 @@ export interface FiningReport {
 }
 
 /**
- * The out doc of a brewer whose schema is `fining`: the contract's, with its changes. A `done`
- * lists them, or says why there was nothing to simplify, never both: the engine reads which, to
- * take a done without a commit.
+ * The out doc of a brewer whose schema is `fining`: the contract's, with its changes and the
+ * defects of tests it found. A `done` lists its changes, or says why there was nothing to simplify,
+ * never both: the engine reads which, to take a done without a commit.
  */
 export const FiningOutDoc = outDocFrontmatter({
   changes: z.array(FiningChange).max(MOST_FINING_CHANGES).default([]),
   unchanged: lineOf(MAX_UNCHANGED).optional(),
+  // No default: a Finer that found none leaves it out, and so does its stored output.
+  testFindings: z.array(FiningChange).max(MOST_FINING_CHANGES).exactOptional(),
 }).superRefine((doc, ctx) => {
   if (doc.status !== 'done' || doc.changes.length > 0 !== (doc.unchanged !== undefined)) return;
   ctx.addIssue({
@@ -627,13 +639,23 @@ export const FiningOutDoc = outDocFrontmatter({
   });
 });
 
+/** An attempt's `output` as a Finer's out doc, when it is one and was done; else undefined. */
+const doneFiningOf = (output: unknown) => {
+  const read = FiningOutDoc.safeParse(output);
+  return read.success && read.data.status === 'done' ? read.data : undefined;
+};
+
 /** The changes of an attempt's `output` when a Finer wrote it and was done; else undefined. */
 export const finingOf = (output: unknown): FiningReport | undefined => {
-  const read = FiningOutDoc.safeParse(output);
-  if (!read.success || read.data.status !== 'done') return undefined;
-  const { changes, unchanged } = read.data;
+  const done = doneFiningOf(output);
+  if (done === undefined) return undefined;
+  const { changes, unchanged } = done;
   return unchanged === undefined ? { changes } : { changes, unchanged };
 };
+
+/** The test findings of an attempt's `output` when a Finer wrote it and was done; else none. */
+export const testFindingsOf = (output: unknown): readonly FiningChange[] =>
+  doneFiningOf(output)?.testFindings ?? [];
 
 /** The name of the Gauger's out doc schema (`output.schema`): the default Gauger's. */
 export const GAUGE = 'gauge';

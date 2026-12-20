@@ -2055,7 +2055,7 @@ export const scriptedPlan = (title: string): Record<string, readonly Scripted[]>
             title,
             repo: TARGET,
             size: { lines: 100, mechanism: 'the order as written' },
-            doneWhen: "the head's tests pass",
+            doneWhen: ["the head's tests pass"],
             touches: [{ path: 'package.json' }],
             dependencies: [],
             recipe: 'pint',

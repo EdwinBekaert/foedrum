@@ -12,11 +12,10 @@ import { lostBecause, lostReason } from './lost-reason.ts';
 import {
   causeOf,
   fixHeld,
-  judgedNotOurs,
   mergedWhileStuck,
-  neverRanDue,
+  onlyReruns,
   pullRequestProblem,
-  pullRequestRoute,
+  recipeHasWayBack,
 } from './pull-request-fix.ts';
 import type { Recipes, Stall } from './recipes.ts';
 import type { FlushResult } from './state-branch-git.ts';
@@ -280,18 +279,14 @@ function dueCommand(
  */
 function fixCommand(state: State, batch: Batch, recipes: Recipes): BatchCommand | undefined {
   if (batch.lane.kind !== 'on_tap' || batch.recipe === undefined) return undefined;
-  const recipe = recipes.find(batch.recipe.name);
-  if (recipe === undefined || pullRequestRoute(recipe) === undefined) return undefined;
+  if (!recipeHasWayBack(recipes, batch.recipe.name)) return undefined;
   if (fixHeld(state, batch)) return undefined;
   const problem = pullRequestProblem(state, batch);
   if (problem === undefined) return undefined;
   const { pullRequest, head } = problem;
   // A failure its round's brewer judged not this change's runs again once instead, and so do
   // checks that never ran the tests, with no round counted.
-  if (
-    problem.kind === 'checks' &&
-    (neverRanDue(batch, problem) !== undefined || judgedNotOurs(batch, problem))
-  ) {
+  if (onlyReruns(batch, problem)) {
     return { kind: 'rerun_checks', batchId: batch.id, pullRequest, head };
   }
   return {

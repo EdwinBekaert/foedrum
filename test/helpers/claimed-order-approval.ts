@@ -24,7 +24,7 @@ const plan: PlanReport = {
       title: 'Build api',
       repo: CLAIMED_REPO,
       size: { lines: 300, mechanism: 'one endpoint' },
-      doneWhen: 'api answers 200',
+      doneWhen: ['api answers 200'],
       touches: [{ path: 'src/api.ts' }],
       dependencies: [],
       recipe: 'tdd',

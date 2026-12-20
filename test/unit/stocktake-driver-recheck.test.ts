@@ -34,7 +34,8 @@ const recipes = (() => {
   return loaded.recipes;
 })();
 
-const finding = (more: Partial<ReportFinding> = {}): ReportFinding => ({
+const finding = (more: Partial<ReportFinding> = {}): ReportFinding & { recipe: string } => ({
+  recipe: 'stocktake',
   lens: 'diff/security',
   file: 'src/wait.ts',
   line: 13,
@@ -48,9 +49,17 @@ const finding = (more: Partial<ReportFinding> = {}): ReportFinding => ({
   ...more,
 });
 
-/** A findings file as the last stocktake of the repository wrote it. */
-const fileOf = (findings: readonly ReportFinding[], more: Record<string, unknown> = {}): string =>
-  JSON.stringify({ repo: 'acme/web', commit: SHORT, lenses: ['diff/security'], findings, ...more });
+/** A findings file as the last stocktake of the repository wrote it, its commit named `commit`. */
+const fileOf = (
+  findings: readonly ReportFinding[],
+  { commit = SHORT, ...more }: { commit?: string; repo?: string } = {},
+): string =>
+  JSON.stringify({
+    repo: 'acme/web',
+    recipes: { stocktake: { commit, lenses: ['diff/security'] } },
+    findings,
+    ...more,
+  });
 
 describe('a stocktake batch reads the last stocktake of its repository at its first attempt (ADR 1881a)', () => {
   let store: EventStore;
