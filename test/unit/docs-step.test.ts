@@ -516,6 +516,10 @@ describe('the driver and a skipped docs step', () => {
   const t0 = new Date(at);
   const recipes = fakeRecipes({
     pint: fakeRecipe({ steps: ['implement', 'docs', 'review'] }),
+    grouped: fakeRecipe({
+      steps: ['implement', 'closing'],
+      groups: { closing: ['docs', 'review'] },
+    }),
   });
   let store: EventStore;
   let log: CommandLog;
@@ -589,6 +593,51 @@ describe('the driver and a skipped docs step', () => {
     assert.deepEqual(
       events.flatMap((event) => (event.type === 'step.skipped' ? [event.note] : [])),
       ['no doc describes the change'],
+    );
+  });
+
+  it("starts the step beside a skipped docs step before the next batch's steps", async () => {
+    for (const [batchId, issue] of [
+      ['b2', 2],
+      ['b3', 3],
+    ] as const) {
+      const order = { kind: 'order', batchId, order: { issue } } as const;
+      assert.equal(log.issue(order, t0).kind, 'accepted');
+      const route = { kind: 'route', batchId, recipe: 'grouped', reason: 'label' } as const;
+      assert.equal(log.issue({ ...route, source: 'label' }, t0).kind, 'accepted');
+    }
+    const started: string[] = [];
+    const runner: BrewerRunner = {
+      start: ({ ref }: AttemptStart) => {
+        started.push(`${ref.batchId} ${ref.stepId}`);
+        const ended = Promise.resolve<AttemptEnd>({
+          ending: {
+            kind: 'succeeded',
+            output: { status: 'done', summary: 'Done', assumptions: [] },
+          },
+        });
+        return { ended, stop: () => {} };
+      },
+      progress: () => undefined,
+    };
+    const driver = await openDriver({
+      store,
+      runner,
+      recipes,
+      clock: () => t0,
+      lock: () => fakeLock('cellar'),
+      takes: () => true,
+      stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
+      limits: () => defaultLimits,
+      docsSkip: async ({ batchId, stepId }) =>
+        batchId === 'b2' && stepId === 'docs' ? { when: 'no docs part' } : undefined,
+    });
+    drivers.push(driver);
+    await driver.tick();
+    // b1 is the block's own batch, with no group.
+    assert.deepEqual(
+      started.filter((each) => !each.startsWith('b1 ') && !each.endsWith(' implement')),
+      ['b2 review', 'b3 docs', 'b3 review'],
     );
   });
 

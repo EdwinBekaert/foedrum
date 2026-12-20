@@ -243,6 +243,13 @@ describe('readTestMap: the docs part of a map', () => {
     }
   });
 
+  it("reports a docs part that is a string with the union's error, not the object form's", () => {
+    const read = readTestMap(withDocs('some'));
+    const reason = read.kind === 'unreadable' ? read.reason : '';
+    assert.match(reason, /Invalid input; → at docs\b/);
+    assert.doesNotMatch(reason, /expected object/);
+  });
+
   it("the Brewery's test map gives the docs part with testMap brewery", async () => {
     const asked: string[] = [];
     const read = testMaps({

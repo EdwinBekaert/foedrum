@@ -225,6 +225,13 @@ describe('docsPartText', () => {
     assert.doesNotMatch(text, /file-200\.ts/);
   });
 
+  it('cuts a docs input that 200 long paths take past 256 KiB, and says so', () => {
+    const matched = Array.from({ length: 200 }, (_, i) => `src/${'a'.repeat(2000)}-${i}.ts`);
+    const text = docsPartText(docs, matched, false);
+    assert.ok(Buffer.byteLength(text) <= 256 * 1024, `${Buffer.byteLength(text)} bytes`);
+    assert.match(text, /\n\[cut: the rest is past the docs input's limit of 262144 bytes\]$/);
+  });
+
   it('puts nothing between two page entries of the docs input', () => {
     const two: Docs = {
       pages: [
