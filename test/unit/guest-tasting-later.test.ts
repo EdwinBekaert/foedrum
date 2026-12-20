@@ -4,26 +4,26 @@
 // fake git, fake worktrees and a fake runner: no process.
 
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { MAX_EARLIER_FINDINGS_BYTES } from '../../src/brewers/attempt-rounds.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
-import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import { type Driver, openDriver } from '../../src/engine/driver.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
-import { fold } from '../../src/engine/fold.ts';
-import { type LoadedRecipes, loadRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { createGitHubClient } from '../../src/github/client.ts';
+import { githubOrderComments } from '../../src/github/order-text.ts';
+import { createGitHubReads } from '../../src/github/reads.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { tastingOutDocOf } from '../../src/schemas/out-doc.ts';
-import type { Git } from '../../src/workspace/git.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { fakeFetch } from '../helpers/fake-fetch.ts';
+import { ghOver } from '../helpers/fake-gh.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import { BRANCH_POINT, earlierOf, listed, loaded, promptOf } from '../helpers/guest-prompt.ts';
 import {
   answeredStop,
   type GuestRound,
@@ -32,20 +32,10 @@ import {
   posted,
   REVIEWED_HEAD,
   THIRD_HEAD,
-  tasting,
 } from '../helpers/guest-rounds.ts';
-import { claudeModels } from '../helpers/models.ts';
 import { claimOrigin } from '../helpers/pull-request-claim.ts';
 
 const now = new Date('2026-12-20T12:00:00.000Z');
-/** Where the pull request branched from its base. */
-const BRANCH_POINT = 'd'.repeat(40);
-
-const loaded = (): Extract<LoadedRecipes, { valid: true }> => {
-  const result = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
-  assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
-  return result;
-};
 
 const first = (more: Partial<GuestRound> = {}): GuestRound => ({
   batchId: 'web-7',
@@ -63,62 +53,6 @@ const second = (more: Partial<GuestRound> = {}): GuestRound => ({
 const UNDOCUMENTED = 'The flag is not documented';
 const GREY = 'The error text is grey';
 const two = [guestFinding(UNDOCUMENTED), guestFinding(GREY, 'src/flags.ts', 9)];
-
-/**
- * What the Taster of `round` is given after `before`, and what git was asked. `ancestry` is the exit
- * code git answers when asked whether one commit is on the line to another.
- */
-const promptOf = async (before: readonly Event[], round: GuestRound, ancestry = 0) => {
-  const calls: string[][] = [];
-  const git: Git = async (_cwd, args) => {
-    calls.push([...args]);
-    if (args.includes('--is-ancestor')) {
-      const stderr = ancestry === 128 ? `fatal: Not a valid commit name ${REVIEWED_HEAD}\n` : '';
-      return { code: ancestry, stdout: '', stderr };
-    }
-    if (args.includes('log')) return { code: 0, stdout: 'abc1234 Name the flag\n', stderr: '' };
-    if (args.includes('diff')) {
-      return { code: 0, stdout: 'diff --git a/README.md b/README.md\n', stderr: '' };
-    }
-    return { code: 0, stdout: `${BRANCH_POINT}\n`, stderr: '' };
-  };
-  const events = [...before, ...tasting(round)];
-  const plans = createAttemptPlans({
-    state: () => fold(events),
-    brewers: loaded().brewers,
-    models: claudeModels({
-      standard: 'claude-sonnet-5-5',
-      strong: 'claude-opus-5-5',
-      light: 'claude-haiku-5-5',
-    }),
-    repoTools: () => [],
-    clone: (repo) => join('/clones', repo),
-    sandbox: false,
-    workRoot: join('/root'),
-    env: { base: { PATH: '/usr/bin' }, forced: {} },
-    platform: 'linux',
-    orderText: async () => 'Review the pull request.',
-    orderComments: async () => [],
-    git,
-    files: { read: () => ({ kind: 'missing' }), makeFolder: () => {} },
-    random: () => Buffer.alloc(32, 7),
-  });
-  const ref = { batchId: round.batchId, stepId: 'taste', attempt: 1 };
-  const { prompt } = await plans.plan({ ref, limits: plans.limits(ref) });
-  return { prompt: String(prompt), calls };
-};
-
-/** The text of the input `earlierFindings` of `prompt`; empty when it has none. */
-const earlierOf = (prompt: string): string =>
-  /<(untrusted-input-\w+) source="[^"]*" name="earlierFindings">\n([\s\S]*?)\n<\/\1>/.exec(
-    prompt,
-  )?.[2] ?? '';
-
-/** The line of the earlier findings that holds `why`. */
-const listed = (prompt: string, why: string): string =>
-  earlierOf(prompt)
-    .split('\n')
-    .find((line) => line.includes(why)) ?? '';
 
 /** That git was asked for the log and the diff from `since` to `head`, and the Taster told so. */
 const assertChangeFrom = (
@@ -208,6 +142,41 @@ describe('the Taster of a later guest round: the earlier findings', () => {
     assertChangeFrom(read, BRANCH_POINT, NEW_HEAD);
   });
 
+  it('is given none of another pull request’s brief in the same repository: regression test', async () => {
+    const other = posted({ batchId: 'web-9', head: REVIEWED_HEAD, issue: 9, findings: two });
+    const read = await promptOf(other, second());
+    assert.equal(earlierOf(read.prompt), '');
+    assertChangeFrom(read, BRANCH_POINT, NEW_HEAD);
+  });
+
+  it('is given the reply its author wrote on the pull request: regression test', async () => {
+    const reply = 'The colour is grey on purpose, as every hint is';
+    const at = '2026-12-20T10:00:00Z';
+    const { fetch } = fakeFetch([
+      {
+        status: 200,
+        body: [
+          {
+            id: 601,
+            user: { login: 'contributor' },
+            body: reply,
+            author_association: 'CONTRIBUTOR',
+            created_at: at,
+            updated_at: at,
+          },
+        ],
+      },
+      { status: 200, body: [] },
+    ]);
+    const reads = createGitHubReads(createGitHubClient({ exec: ghOver(fetch).exec }));
+    const { prompt } = await promptOf(posted(first({ findings: two })), second(), 0, {
+      orderComments: githubOrderComments(reads, 'acme/brewery', 'brewery-login'),
+      approval: async () => ({ at: '2026-12-20T11:00:00Z', continued: false }),
+    });
+    assert.match(prompt, /comment 601 on acme\/web#7, by contributor/);
+    assert.ok(prompt.includes(reply), 'the reply does not reach the Taster');
+  });
+
   it('is given a finding past those the earlier brief listed', async () => {
     const many = Array.from({ length: 40 }, (_, at) =>
       guestFinding(`Finding number ${at}.`, 'src/export.ts', at + 1),
@@ -239,6 +208,8 @@ describe('the Taster of a later guest round: the earlier findings', () => {
 describe('the Taster of a later guest round: only the new commits', () => {
   it('reads the change from the reviewed head to the new head', async () => {
     const read = await promptOf(posted(first({ findings: two })), second());
+    const asked = read.calls.find((args) => args.includes('--is-ancestor'));
+    assert.deepStrictEqual(asked?.slice(-2), [REVIEWED_HEAD, NEW_HEAD]);
     assertChangeFrom(read, REVIEWED_HEAD, NEW_HEAD);
   });
 

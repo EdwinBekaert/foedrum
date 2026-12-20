@@ -15,6 +15,7 @@ import type { MergeBriefHost } from '../../src/engine/merge-brief-post.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { listed, promptOf } from '../helpers/guest-prompt.ts';
 import {
   answeredPost,
   answeredStop,
@@ -255,6 +256,44 @@ describe('the brief of a later guest round: each earlier finding’s outcome', (
     }
   });
 
+  it('gives in a third brief each outcome to the finding its Taster’s input numbered', async () => {
+    const added = 'The new option has no test';
+    const { host, events } = await twoRounds(
+      { findings: two },
+      {
+        findings: [guestFinding(added, 'src/export.ts', 80)],
+        earlier: [
+          { id: 1, state: 'fixed', reason: 'Documented' },
+          { id: 2, state: 'open', reason: 'Still grey' },
+        ],
+      },
+    );
+    const third = { batchId: 'web-12-3', head: THIRD_HEAD, issue: 12 };
+    const { prompt } = await promptOf(events, third);
+    const numberOf = (why: string): number => {
+      const number = /^(\d+)\. /.exec(listed(prompt, why))?.[1];
+      assert.ok(number, `the third round's input numbers no "${why}"`);
+      return Number(number);
+    };
+    const kept = 'The colour is grey still';
+    const tested = 'The option has a test now';
+    events.push(
+      ...answeredPost({
+        ...third,
+        earlier: [
+          { id: numberOf(added), state: 'fixed', reason: tested },
+          { id: numberOf(GREY), state: 'open', reason: kept },
+        ],
+      }),
+    );
+    await driveAll(effectsOf(host.host), events);
+    assert.equal(host.comments.length, 3, 'the third round posted no brief of its own');
+    const body = host.comments[2]?.body ?? '';
+    assertOutcome(body, GREY, 'open', kept);
+    assertOutcome(body, added, 'fixed', tested);
+    assert.ok(!body.includes(UNDOCUMENTED), body);
+  });
+
   it('names to read first the file of a finding still open from the earlier brief', async () => {
     const body = await laterBrief(
       { findings: [guestFinding(GREY, 'src/flags.ts', 9)] },
@@ -370,6 +409,24 @@ describe('the effect of a later guest brief: the earlier brief', () => {
     assert.deepStrictEqual(host.shown(), [102]);
   });
 
+  it('marks the earlier brief when driven again after hiding it failed', async () => {
+    const host = fakeHost();
+    const { hide } = host.host;
+    let down = true;
+    host.host.hide = async (repo, comment) => {
+      if (!down) return hide(repo, comment);
+      down = false;
+      throw new Error('GitHub is down');
+    };
+    const events = answeredPost(first());
+    await driveAll(effectsOf(host.host), events);
+    events.push(...answeredPost(second()));
+    await assert.rejects(driveAll(effectsOf(host.host), events), /GitHub is down/);
+    await driveAll(effectsOf(host.host), events);
+    assert.equal(host.comments.length, 2);
+    assert.deepStrictEqual(host.shown(), [102]);
+  });
+
   it('looks for an earlier brief a person deleted, and still ends', async () => {
     const host = fakeHost();
     const effects = effectsOf(host.host);
@@ -423,5 +480,16 @@ describe('the effect of a later guest brief: the earlier brief', () => {
     events.push(...answeredPost(first({ head: NEW_HEAD })));
     await driveAll(effects, events);
     assert.deepStrictEqual(host.shown(), [101, 102]);
+  });
+
+  it('takes nothing from the brief of another pull request in the same repository: regression test', async () => {
+    const host = fakeHost();
+    const effects = effectsOf(host.host);
+    const events = answeredPost({ batchId: 'web-9', head: REVIEWED_HEAD, issue: 9, findings: two });
+    await driveAll(effects, events);
+    events.push(...answeredPost(first({ head: NEW_HEAD })));
+    await driveAll(effects, events);
+    assert.deepStrictEqual(host.shown(), [101, 102]);
+    assert.ok(!host.comments[1]?.body.includes(UNDOCUMENTED), host.comments[1]?.body);
   });
 });
