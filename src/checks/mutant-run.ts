@@ -39,7 +39,7 @@ import type { Git } from '../workspace/git.ts';
 import type { CommitTree, TreeEdit } from '../workspace/merge-tree-git.ts';
 import type { TestRun, TestRunEnd } from './check-runner.ts';
 import { keptName, listable } from './gravity.ts';
-import { withoutMoved } from './moved-lines.ts';
+import { withoutMoved, withoutMovedAway } from './moved-lines.ts';
 import { judgeRun } from './mutant-verdict.ts';
 import { type ChangedFile, editFile, isPlainPath, type Mutant, mutantCheck } from './mutants.ts';
 import { quoted } from './quoted.ts';
@@ -411,7 +411,8 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       return { why: `the moved lines of the change cannot be read: ${coloured.error}` };
     }
     const placed = roundFiles ?? batchFiles;
-    const files = withoutMoved(placed, coloured.text);
+    // A moved block deleted no code where it was, either.
+    const files = withoutMovedAway(withoutMoved(placed, coloured.text), coloured.text);
     const [before, after] = [
       await testMap(repo, base, signal),
       await testMap(repo, commit, signal),
