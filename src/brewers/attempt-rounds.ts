@@ -23,7 +23,7 @@ import {
   missingNote,
   placeOf,
 } from '../schemas/out-doc.ts';
-import type { GitAnswer } from './clone-reads.ts';
+import { endedFields, type GitAnswer } from './clone-reads.ts';
 import { bounded, flatLine, MAX_ROUTE_INPUT_BYTES } from './input-text.ts';
 import type { PromptInput } from './prompt.ts';
 
@@ -45,9 +45,7 @@ export interface RegressionTests {
 
 /** The files of `git diff --name-status -z`: a status, then a name, or both names of a rename. */
 const filesOfStatuses = (stdout: string): { status: string; names: string[] }[] => {
-  const fields = stdout.split('\0');
-  // What follows the last NUL is empty or, in a cut answer, the start of a name.
-  fields.pop();
+  const fields = endedFields(stdout);
   const files: { status: string; names: string[] }[] = [];
   for (let at = 0; at < fields.length; ) {
     const status = String(fields[at]);

@@ -17,6 +17,12 @@ export interface GitAnswer {
 }
 
 /**
+ * The NUL-ended fields of git's `-z` output: what follows the last NUL is empty or, in a cut
+ * answer, the start of a name.
+ */
+export const endedFields = (stdout: string): string[] => stdout.split('\0').slice(0, -1);
+
+/**
  * The answers git gave about one range: the change's log and diff, its files with their statuses,
  * the names of the files a stocktake's recheck lists, the rules at its start.
  */

@@ -22,7 +22,7 @@ import {
   type Reviewed,
   roundBefore,
 } from './attempt-rounds.ts';
-import type { createCloneReads, GitAnswer } from './clone-reads.ts';
+import { type createCloneReads, endedFields, type GitAnswer } from './clone-reads.ts';
 import { MAX_ROUTE_INPUT_BYTES } from './input-text.ts';
 import type { PromptInput } from './prompt.ts';
 
@@ -127,10 +127,7 @@ export function createChangeReads({
         { maxOutputBytes: MAX_NAMES_BYTES, keepCut: true },
       ),
     );
-    const names = stdout.split('\0');
-    // What follows the last NUL is empty or, in a cut answer, the start of a name.
-    names.pop();
-    return { names: names.filter((name) => name !== ''), cut };
+    return { names: endedFields(stdout).filter((name) => name !== ''), cut };
   };
 
   /**
