@@ -581,13 +581,14 @@ describe('learningQuestion: the proof marks only what the check and the store gi
   });
 
   it('shows no mark of a curation, which cites no source', () => {
-    const retire: Proposed = {
+    const retire = {
       id: 'retire-the-old-rule',
       kind: 'retire',
       text: 'Retire a rule nobody needs',
       scope: 'house-yeast',
+      repo: 'brewery',
       rules: ['old-rule'],
-    };
+    } as Proposed;
     const { options } = marked(retire);
     assert.match(options[0] ?? '', /^1\. retire: Retire a rule nobody needs/);
     assert.doesNotMatch(options[0] ?? '', /proof/);

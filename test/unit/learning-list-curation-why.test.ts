@@ -10,13 +10,14 @@ import { proposalOf } from '../helpers/learning-store.ts';
 const batches = ['b1', 'b2', 'b3', 'b4', 'b5'].map((id) => ({ id, signed: false }));
 const left = { id: 'retire-old-poll-rule', batch: 'b2', answeredAt: 4, sources: [] };
 
-const retire: Proposed = {
+const retire = {
   id: 'retire-old-poll-rule',
   kind: 'retire',
   text: 'No attempt was given it in 14 attempts of 6 batches',
   scope: 'every lens',
+  repo: 'brewery',
   rules: ['old-poll-rule'],
-};
+} as Proposed;
 
 const rule: Proposed = proposalOf('narrow', 'narrow text', [
   { batch: 'b1', step: 'taste', attempt: 1 },

@@ -1,6 +1,6 @@
 // What the accepted proposals of a learning list become: a rule is written to the layer
-// its repository names, a curation to the Brewery, a guidance line into the recipe that holds it,
-// and the pull request text of each repository quotes each proposal's evidence. A proposal whose
+// its repository names, a curation to the layer it names, a guidance line into the recipe that holds
+// it, and the pull request text of each repository quotes each proposal's evidence. A proposal whose
 // target the base does not allow is left out and named, never written. Pure: plain data in, files
 // and texts out; no process starts.
 
@@ -66,6 +66,7 @@ const curation = (
     id,
     kind,
     text: `${id} text`,
+    repo: 'brewery',
     rules,
     ...(kind === 'combine'
       ? { scope: { language: 'typescript' }, ruleKind: 'structural', ...WHY }
@@ -457,6 +458,126 @@ describe('an accepted curation', () => {
     assert.equal(made.rule.status, 'retired');
     assert.equal(made.rule.created, '2026-12-11');
     assert.equal(made.body, 'Handle errors one way.');
+  });
+});
+
+describe("an accepted curation of a repository's layer", () => {
+  const own = (id: string) => `.foedrum/house-yeast/${id}.md`;
+  const inWeb = { repo: 'acme/web' };
+  const webFiles = {
+    [own('dup-a')]: ruleFile('dup-a', 'Keep errors in web.'),
+    [own('dup-b')]: ruleFile('dup-b', 'Never swallow errors in web.'),
+  };
+  const breweryFiles = {
+    'house-yeast/dup-a.md': ruleFile('dup-a', 'Keep errors.'),
+    'house-yeast/dup-c.md': ruleFile('dup-c', 'Do not hide errors.'),
+    'house-yeast/one-way.md': ruleFile('one-way', 'One way for the Brewery.'),
+  };
+
+  it("retires a repository's rule in its .foedrum/house-yeast/, leaving the Brewery's rule of that id", () => {
+    const planned = plan([curation('drop-a', 'retire', ['dup-a'], inWeb)], {
+      brewery: breweryFiles,
+      repositories: [acme('repo', webFiles)],
+    });
+    assert.deepEqual(planned.leftOut, []);
+    assert.deepEqual(
+      planned.changes.map(({ repo }) => repo),
+      ['acme/web'],
+    );
+    const change = changeOf(planned, 'acme/web');
+    assert.deepEqual(paths(change), [own('dup-a')]);
+    assert.equal(fileOf(change, own('dup-a')), ruleFile('dup-a', 'Keep errors in web.', 'retired'));
+  });
+
+  it("writes the rule a combine of a repository's rules makes to that repository, though the Brewery holds its id", () => {
+    const planned = plan([curation('one-way', 'combine', ['dup-a', 'dup-b'], inWeb)], {
+      brewery: breweryFiles,
+      repositories: [acme('repo', webFiles)],
+    });
+    assert.deepEqual(planned.leftOut, []);
+    assert.deepEqual(
+      planned.changes.map(({ repo }) => repo),
+      ['acme/web'],
+    );
+    const change = changeOf(planned, 'acme/web');
+    assert.deepEqual(paths(change), [own('dup-a'), own('dup-b'), own('one-way')]);
+    assert.equal(readRule(fileOf(change, own('one-way'))).body, 'one-way text');
+    assert.equal(readRule(fileOf(change, own('dup-b'))).rule.status, 'retired');
+  });
+
+  it("curates the rules of a Brewery-kept repository in the Brewery's house-yeast/<owner>/<name>/", () => {
+    const folder = 'house-yeast/acme/web';
+    const planned = plan(
+      [curation('one-way', 'combine', ['dup-a', 'dup-b'], { repo: 'Acme/Web' })],
+      {
+        brewery: {
+          ...breweryFiles,
+          [`${folder}/dup-a.md`]: ruleFile('dup-a', 'A of web.'),
+          [`${folder}/dup-b.md`]: ruleFile('dup-b', 'B of web.'),
+        },
+        repositories: [acme('brewery')],
+      },
+    );
+    assert.deepEqual(planned.leftOut, []);
+    const change = changeOf(planned, 'brewery');
+    assert.deepEqual(paths(change), [
+      `${folder}/dup-a.md`,
+      `${folder}/dup-b.md`,
+      `${folder}/one-way.md`,
+    ]);
+    assert.equal(readRule(fileOf(change, `${folder}/dup-a.md`)).body, 'A of web.');
+  });
+
+  it('puts a curation of a repository in the same change as a new rule of it', () => {
+    const planned = plan([rule('fresh', inWeb), curation('drop-b', 'retire', ['dup-b'], inWeb)], {
+      repositories: [acme('repo', webFiles)],
+    });
+    assert.deepEqual(planned.leftOut, []);
+    assert.equal(planned.changes.length, 1);
+    assert.deepEqual(paths(changeOf(planned, 'acme/web')), [own('dup-b'), own('fresh')]);
+    assert.match(changeOf(planned, 'acme/web').body, /drop-b/);
+  });
+
+  it('lets a curation name a rule an earlier curation of the answer made in that repository', () => {
+    const planned = plan(
+      [
+        curation('one-way', 'combine', ['dup-a', 'dup-b'], inWeb),
+        curation('drop-one-way', 'retire', ['one-way'], inWeb),
+      ],
+      { repositories: [acme('repo', webFiles)] },
+    );
+    assert.deepEqual(planned.leftOut, []);
+    const made = readRule(fileOf(changeOf(planned, 'acme/web'), own('one-way')));
+    assert.equal(made.rule.status, 'retired');
+  });
+
+  it('leaves out a curation that names a rule its repository does not hold, though the Brewery does', () => {
+    const planned = plan([curation('merge-dups', 'merge', ['dup-a', 'dup-c'], inWeb)], {
+      brewery: breweryFiles,
+      repositories: [acme('repo', webFiles)],
+    });
+    assert.deepEqual(planned.changes, []);
+    assert.equal(planned.leftOut[0]?.id, 'merge-dups');
+    assert.match(planned.leftOut[0]?.why ?? '', /dup-c/);
+    assert.doesNotMatch(planned.leftOut[0]?.why ?? '', /Brewery's house-yeast/);
+  });
+
+  it('leaves out a combine whose id a rule of its repository already has, retiring nothing', () => {
+    const planned = plan([curation('dup-b', 'combine', ['dup-a', 'dup-b'], inWeb)], {
+      repositories: [acme('repo', webFiles)],
+    });
+    assert.deepEqual(planned.changes, []);
+    assert.match(planned.leftOut[0]?.why ?? '', /exists at the base/);
+  });
+
+  it('leaves out a curation of a repository the Brewery does not list, and names it', () => {
+    const planned = plan([curation('drop-a', 'retire', ['dup-a'], { repo: 'acme/unknown' })], {
+      brewery: breweryFiles,
+      repositories: [acme('repo', webFiles)],
+    });
+    assert.deepEqual(planned.changes, []);
+    assert.equal(planned.leftOut[0]?.id, 'drop-a');
+    assert.match(planned.leftOut[0]?.why ?? '', /acme\/unknown/);
   });
 });
 

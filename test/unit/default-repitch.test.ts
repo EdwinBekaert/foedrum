@@ -243,6 +243,37 @@ describe("the cropper's prompt (ADR 0908g)", () => {
     assert.ok(says(instructions, /sources/i, /batch/i), 'no sentence asks for sources by batch');
   });
 
+  it('says in the step that curates that the rules are listed by layer', () => {
+    const { instructions } = stepsOf().cropper;
+    assert.ok(
+      says(instructions, /Rules the base already holds/, /\blayer\b/i),
+      'no sentence says the rules are listed by layer',
+    );
+  });
+
+  it('asks that a curation names the layer of its rules in repo, a combine too', () => {
+    const { instructions } = stepsOf().cropper;
+    assert.ok(
+      says(instructions, /curation|`merge`|`retire`/i, /`repo`/, /\blayer\b/i),
+      'no sentence says a curation names its layer in repo',
+    );
+    for (const kind of ['merge', 'combine', 'retire']) {
+      const fieldLists = sentencesOf(instructions).filter((sentence) =>
+        [`\`${kind}\``, '`id`', '`rules`'].every((part) => sentence.includes(part)),
+      );
+      assert.ok(fieldLists.length > 0, `no sentence lists the fields of a ${kind}`);
+      for (const sentence of fieldLists) {
+        assert.match(sentence, /`repo`/, `the fields of a ${kind} hold no repo`);
+        assert.doesNotMatch(sentence, /no `repo`/, `a ${kind} is said to name no repo`);
+      }
+    }
+    assert.ok(!says(instructions, /`combine`/, /no `repo`/), 'a combine is said to name no repo');
+    assert.ok(
+      !says(instructions, /`combine`/, /writes a new rule to the Brewery/),
+      'a combine is said to write to the Brewery, whatever layer it names',
+    );
+  });
+
   it('ends with needs_input and its proposals', () => {
     const { instructions } = stepsOf().cropper;
     assert.match(instructions, /needs_input/);

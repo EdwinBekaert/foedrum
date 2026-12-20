@@ -10,10 +10,20 @@ import type { LessonFacts } from './learning-list.ts';
 import { receiptParts } from './receipt.ts';
 import { oneLine } from './stuck-text.ts';
 
-/** A house-yeast rule the base already holds: its frontmatter and its text. */
+/**
+ * A house-yeast rule the base already holds: its layer (`brewery`, or a repository's `owner/name`),
+ * its frontmatter and its text.
+ */
 export interface BaseRule {
+  layer: string;
   rule: HouseYeastRule;
   body: string;
+}
+
+/** A repository whose rules could not be read, and why. */
+export interface UnreadLayer {
+  layer: string;
+  why: string;
 }
 
 /** The text a brewer reads as its `learnings` input. */
@@ -191,21 +201,38 @@ const omittedNote = (count: number): string =>
   `Lines left out to fit this input, all older than those below: ${count}.`;
 
 /**
+ * The rules under a line for each layer, then a line for each layer left unread, so a curation never
+ * takes an unread layer for one without rules.
+ */
+const ruleLines = (rules: readonly BaseRule[], unread: readonly UnreadLayer[]): string[] => {
+  const lines = [...new Set(rules.map(({ layer }) => layer))].flatMap((layer) => [
+    `Layer ${layer}:`,
+    ...rules
+      .filter((each) => each.layer === layer)
+      .map(({ rule, body }) => `- ${rule.id}: ${oneLine(body)}`),
+  ]);
+  const left = unread.map(({ layer, why }) => `Rules of ${layer} are left out: ${oneLine(why)}`);
+  return lines.length + left.length === 0
+    ? []
+    : ['', 'Rules the base already holds:', ...lines, ...left];
+};
+
+/**
  * The learnings of `state` since its last answered list, with the rules `rulesAtBase` the base
- * already holds: the batches from the list's own, and of an earlier batch the attempts that finished
- * after the list's Cropper started. The attempts' lines are those of the attempts that finished by
- * `until` (ms since the epoch), all of them without it, and a list whose Cropper finished asking
- * after `until` cuts nothing. The signs and lists a person left count as `state` holds them. The
- * text holds at most `budget` characters: the newest lines that fit, after a line that counts the
- * older ones left out; the rules and the header stay.
+ * already holds and the layers `unread`: the batches from the list's own, and of an earlier batch
+ * the attempts that finished after the list's Cropper started. The attempts' lines are those of the
+ * attempts that finished by `until` (ms since the epoch), all of them without it, and a list whose
+ * Cropper finished asking after `until` cuts nothing. The signs and lists a person left count as
+ * `state` holds them. The text holds at most `budget` characters: the newest lines that fit, after a
+ * line that counts the older ones left out; the rules and the header stay.
  */
 export const learningsInput = (
   state: State,
   rulesAtBase: readonly BaseRule[],
   until = Number.POSITIVE_INFINITY,
   budget = LEARNINGS_BUDGET,
+  unread: readonly UnreadLayer[] = [],
 ): LearningsInput => {
-  const rules = rulesAtBase.map(({ rule, body }) => `- ${rule.id}: ${oneLine(body)}`);
   const batches = [...state.batches.values()];
   const cut = lastAnswered(batches, until);
   // A batch before the list's keeps the lines it handed over after that list's Cropper started.
@@ -219,7 +246,7 @@ export const learningsInput = (
   );
   const head = [
     'What the batches of the store handed over, took and were taught. Each line starts with its batch; a line of an attempt names its step and attempt as step#attempt.',
-    ...(rules.length === 0 ? [] : ['', 'Rules the base already holds:', ...rules]),
+    ...ruleLines(rulesAtBase, unread),
     '',
   ];
   const whole = [...head, ...lines].join('\n');

@@ -1,0 +1,13 @@
+import { WHY } from './rule-why.ts';
+
+/** A rule file: JSON frontmatter, then the rule. */
+export const ruleText = (id: string, body: string, status = 'active'): string =>
+  `---\n${JSON.stringify({
+    id,
+    scope: {},
+    kind: 'semantic',
+    source: 'a review',
+    ...WHY,
+    created: '2026-01-01',
+    status,
+  })}\n---\n${body}\n`;
