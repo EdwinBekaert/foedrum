@@ -13,6 +13,9 @@ export const PROCESS_STARTS = [
   'fork',
 ] as const;
 
+// node's option for a shard of npm run check: one process that runs its test files itself.
+export const SHARD_OPTION = '--experimental-test-isolation=none';
+
 // What refuseProcessStarts needs from node and node:test; injected, so tests pass fakes.
 export interface RefuseOptions {
   env: NodeJS.ProcessEnv;
@@ -53,7 +56,7 @@ export const refuseProcessStarts = ({
   execArgv,
   fail,
 }: RefuseOptions): void => {
-  const shard = execArgv.includes('--experimental-test-isolation=none');
+  const shard = execArgv.includes(SHARD_OPTION);
   if (env.NODE_TEST_CONTEXT === undefined && !shard) return;
   const refused: Error[] = [];
   for (const name of PROCESS_STARTS) {

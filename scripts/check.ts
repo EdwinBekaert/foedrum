@@ -12,6 +12,7 @@ import type { Affected } from './affected-tests/core.ts';
 import type { ChangeOptions } from './affected-tests.ts';
 import { outOfDate, type ReadText } from './deps-sync.ts';
 import type { ProcessOutcome, RunProcess } from './process-runner.ts';
+import { SHARD_OPTION } from './refuse-process-starts.ts';
 import { CI_STEP_DEADLINE_MS, MERGED_REPORTS, runsInCi } from './test-budget-reporter.ts';
 
 export interface CheckStep {
@@ -65,15 +66,12 @@ const coverageTo = (run: string): string[] => [
   `--test-reporter-destination=${reportOf(run)}`,
 ];
 
-// The command of one test run, its files left to add.
-const perFileCommand = (run: string, covered: boolean): string[] => [
-  ...TEST_COMMAND,
-  ...(covered ? coverageTo(run) : []),
-];
+// The name of a shard's coverage report, and the command of its run, its files left to add.
+const shardName = (shard: number): string => `shard-${shard}`;
 const shardCommand = (shard: number, covered: boolean): string[] => [
   ...TEST_COMMAND,
-  '--experimental-test-isolation=none',
-  ...(covered ? coverageTo(`shard-${shard}`) : []),
+  SHARD_OPTION,
+  ...(covered ? coverageTo(shardName(shard)) : []),
 ];
 
 // Windows refuses a command line past 32,767 characters before node starts (spawn ENAMETOOLONG);
@@ -114,17 +112,32 @@ interface SuiteRun {
   args: string[];
 }
 
+// A shard's run; `rest` says which files it runs.
+const shardRun = (
+  which: string,
+  shard: number,
+  covered: boolean,
+  rest: readonly string[],
+): SuiteRun => ({
+  which,
+  name: shardName(shard),
+  args: [...shardCommand(shard, covered), ...rest],
+});
+
+// The run of property and chaos files, one process per file.
+const heavyRun = (which: string, covered: boolean, files: readonly string[]): SuiteRun => {
+  const name = 'heavy';
+  return { which, name, args: [...TEST_COMMAND, ...(covered ? coverageTo(name) : []), ...files] };
+};
+
 const everyFileRuns = (covered: boolean, shards: number): SuiteRun[] => [
-  ...Array.from({ length: shards }, (_, at) => ({
-    which: `every test file in ${UNIT_DIR}, shard ${at + 1}/${shards}`,
-    name: `shard-${at + 1}`,
-    args: [...shardCommand(at + 1, covered), `--test-shard=${at + 1}/${shards}`, UNIT_GLOB],
-  })),
-  {
-    which: 'every test file in test/property/ and test/chaos/',
-    name: 'heavy',
-    args: [...perFileCommand('heavy', covered), HEAVY_GLOB],
-  },
+  ...Array.from({ length: shards }, (_, at) =>
+    shardRun(`every test file in ${UNIT_DIR}, shard ${at + 1}/${shards}`, at + 1, covered, [
+      `--test-shard=${at + 1}/${shards}`,
+      UNIT_GLOB,
+    ]),
+  ),
+  heavyRun('every test file in test/property/ and test/chaos/', covered, [HEAVY_GLOB]),
 ];
 
 const countOf = (files: readonly string[]): string =>
@@ -138,21 +151,12 @@ const reachedRuns = (files: readonly string[], covered: boolean, shards: number)
   const count = Math.min(shards, unit.length);
   const runs = Array.from({ length: count }, (_, at) => {
     const own = unit.filter((_, index) => index % count === at);
-    return {
-      which: `${countOf(own)} the change reaches, shard ${at + 1}/${count}`,
-      name: `shard-${at + 1}`,
-      args: [...shardCommand(at + 1, covered), ...own],
-    };
+    const which = `${countOf(own)} the change reaches, shard ${at + 1}/${count}`;
+    return shardRun(which, at + 1, covered, own);
   });
   if (heavy.length === 0) return runs;
-  return [
-    ...runs,
-    {
-      which: `${countOf(heavy)} the change reaches, one process per file`,
-      name: 'heavy',
-      args: [...perFileCommand('heavy', covered), ...heavy],
-    },
-  ];
+  const which = `${countOf(heavy)} the change reaches, one process per file`;
+  return [...runs, heavyRun(which, covered, heavy)];
 };
 
 const suiteRuns = (tests: TestRun, covered: boolean, shards: number): SuiteRun[] => {

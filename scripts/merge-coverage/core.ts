@@ -135,6 +135,10 @@ const countsOf = ({ lines, branches, functions }: MergedFile): Record<Metric, bo
 const percentOf = (ran: readonly boolean[]): number =>
   ran.length === 0 ? 100 : (ran.filter(Boolean).length / ran.length) * 100;
 
+// Of one metric, the counts of every file together.
+const totalOf = (files: readonly [string, MergedFile][], metric: Metric): boolean[] =>
+  files.flatMap(([, merged]) => countsOf(merged)[metric]);
+
 // The lines no run ran, those in a row as one range.
 const uncoveredOf = (lines: ReadonlyMap<number, number>): string => {
   const ranges: [number, number][] = [];
@@ -152,17 +156,16 @@ const reportOf = (files: readonly [string, MergedFile][]): string => {
   const width = Math.max('all files'.length, ...files.map(([file]) => file.length));
   const row = (name: string, counts: Record<Metric, boolean[]>, uncovered: string) =>
     `${name.padEnd(width)} | ${METRICS.map((metric) => percentOf(counts[metric]).toFixed(2).padStart(8)).join(' | ')} | ${uncovered}`;
-  const counted = files.map(([file, merged]) => ({ file, merged, counts: countsOf(merged) }));
-  const all = (metric: Metric) => counted.flatMap(({ counts }) => counts[metric]);
+  const all = {
+    lines: totalOf(files, 'lines'),
+    branches: totalOf(files, 'branches'),
+    functions: totalOf(files, 'functions'),
+  };
   return [
     'start of coverage report',
     `${'file'.padEnd(width)} |   line % | branch % |  funcs % | uncovered lines`,
-    ...counted.map(({ file, merged, counts }) => row(file, counts, uncoveredOf(merged.lines))),
-    row(
-      'all files',
-      { lines: all('lines'), branches: all('branches'), functions: all('functions') },
-      '',
-    ),
+    ...files.map(([file, merged]) => row(file, countsOf(merged), uncoveredOf(merged.lines))),
+    row('all files', all, ''),
     'end of coverage report',
     '',
   ].join('\n');
@@ -219,7 +222,7 @@ export const mergeCoverage = async ({
   let exitCode = 0;
   for (const metric of METRICS) {
     const threshold = values[metric];
-    const percent = percentOf(files.flatMap(([, merged]) => countsOf(merged)[metric]));
+    const percent = percentOf(totalOf(files, metric));
     if (threshold === undefined || percent >= Number(threshold)) continue;
     write(
       `Error: ${percent.toFixed(2)}% ${SINGULAR[metric]} coverage does not meet threshold of ${threshold}%.\n`,
