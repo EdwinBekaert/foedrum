@@ -44,7 +44,6 @@ const SEPARATOR = new RegExp(String.raw`(?:\s*,\s*(?:and\s+)?|\s+and\s+)(?=\[${I
 
 interface Link {
   number: string;
-  start: number;
   end: number;
   /** How many parentheses outside links are open where it starts. */
   depth: number;
@@ -59,7 +58,7 @@ const walk = (text: string, until = text.length): { links: Link[]; depth: number
     LINK.lastIndex = at;
     const link = text[at] === '[' ? LINK.exec(text) : null;
     if (link !== null) {
-      links.push({ number: String(link[1]), start: at, end: LINK.lastIndex, depth });
+      links.push({ number: String(link[1]), end: LINK.lastIndex, depth });
       at = LINK.lastIndex;
       continue;
     }
