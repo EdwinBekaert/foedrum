@@ -10,6 +10,7 @@ import {
   ASKS_CHANGES,
   type Attempt,
   type Batch,
+  baseChecksOn,
   blockedBy,
   type Fixing,
   joinedPullRequestOf,
@@ -454,11 +455,8 @@ const failedMergedChecksOf = (
   batch: Batch,
   { pullRequest, head, tip }: Extract<ScheduleRoute, { why: 'pull_request' }>,
 ) =>
-  (batch.baseChecks ?? []).flatMap((each) =>
-    each.pullRequest === pullRequest &&
-    each.head === head &&
-    each.tip === tip &&
-    each.failed !== undefined
+  baseChecksOn(batch, pullRequest).flatMap((each) =>
+    each.head === head && each.tip === tip && each.failed !== undefined
       ? [{ branch: each.branch, failed: each.failed }]
       : [],
   );
