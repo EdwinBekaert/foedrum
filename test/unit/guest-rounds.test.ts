@@ -73,6 +73,25 @@ describe('the batch that opened a pull request', () => {
       assert.equal(of(near), 'none', near);
     }
   });
+
+  // A batch pushes to a repository only the branch that ends in that repository's own name.
+  it('is none for a branch whose last part is not the pull request’s repository', () => {
+    for (const near of ['foedrum/acme.brewery/web-9/acme.api', 'foedrum/docs/readme/typo']) {
+      assert.equal(of(near), 'none', near);
+    }
+  });
+
+  // Anyone may name a head branch, and the refusal prints what this returns.
+  it('is none for a branch whose batch part is no batch id', () => {
+    for (const batch of ['Web-9', '@team', 'web-9\u2028done']) {
+      assert.equal(of(`foedrum/acme.brewery/${batch}/acme.web`), 'none', JSON.stringify(batch));
+    }
+  });
+
+  it('is named by a branch that writes the repository in lower case: regression test', () => {
+    const branch = 'foedrum/acme.brewery/web-9/acme.web';
+    assert.equal(openingBatchOf(state, { repo: 'Acme/Web', number: 7, branch }), 'web-9');
+  });
 });
 
 describe('a later guest round that cannot read from the head reviewed before', () => {

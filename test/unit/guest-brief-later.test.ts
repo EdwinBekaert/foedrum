@@ -126,6 +126,22 @@ const second = (more: Partial<GuestRound> = {}): GuestRound => ({
   ...more,
 });
 
+/**
+ * The effects of `batchId` alone, applied and recorded: what happens while every other batch's
+ * post keeps failing.
+ */
+const driveOnly = async (
+  effects: DriverEffects,
+  events: Event[],
+  batchId: string,
+): Promise<void> => {
+  for (const key of effects.due(fold(events), batchId)) {
+    const text = effectKey.encode(key);
+    const result = await effects.target.apply(text);
+    events.push(eventBuilders['effect.applied']({ key: text, result }));
+  }
+};
+
 /** The first round's brief posted, then the second round's: the host and the log after both. */
 const twoRounds = async (earlier: Partial<GuestRound>, next: Partial<GuestRound>) => {
   const host = fakeHost();
@@ -461,6 +477,35 @@ describe('the effect of a later guest brief: the earlier brief', () => {
     events.push(...answeredPost({ batchId: 'web-12-3', head: THIRD_HEAD, issue: 12 }));
     await driveAll(effectsOf(host.host), events);
     assert.deepStrictEqual(host.shown(), [103]);
+  });
+
+  it('shows only the newer brief when the earlier one was still unposted as the later one went', async () => {
+    const host = fakeHost();
+    const effects = effectsOf(host.host);
+    const events = [...answeredPost(first({ findings: two })), ...answeredPost(second())];
+    await driveOnly(effects, events, 'web-12-2');
+    assert.ok(host.comments[0]?.body.includes(NEW_HEAD.slice(0, 7)), 'the later brief went');
+    // The host takes the earlier one again.
+    await driveAll(effects, events);
+    assert.deepStrictEqual(host.shown(), [101]);
+  });
+
+  it('posts an unposted brief while its later round still waits for post: regression test', async () => {
+    const host = fakeHost();
+    const events = [...answeredPost(first()), ...stopped(second())];
+    await driveAll(effectsOf(host.host), events);
+    assert.deepStrictEqual(host.shown(), [101]);
+    assert.ok(host.comments[0]?.body.includes(REVIEWED_HEAD.slice(0, 7)), host.comments[0]?.body);
+  });
+
+  it('posts an unposted brief after another pull request’s later one went: regression test', async () => {
+    const host = fakeHost();
+    const effects = effectsOf(host.host);
+    const other = { batchId: 'web-9', head: REVIEWED_HEAD, issue: 9 };
+    const events = [...answeredPost(other), ...answeredPost(first())];
+    await driveOnly(effects, events, 'web-12');
+    await driveAll(effects, events);
+    assert.deepStrictEqual(host.shown(), [101, 102]);
   });
 
   it('leaves the earlier brief shown while the later round waits for post: regression test', async () => {
