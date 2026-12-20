@@ -495,6 +495,14 @@ describe('the printed coverage report', () => {
     assert.equal(exitCode, 0, written);
     assert.match(written, /^src\/a\.ts +\| +96\.00 \|.*\| 3-5 9$/m);
   });
+
+  it('names them by line number when a later run lists an earlier line', async () => {
+    const { written } = await merge([
+      record('src/a.ts', { lines: { 1: 1, 5: 0 } }),
+      record('src/a.ts', { lines: { 3: 0, 4: 0 } }),
+    ]);
+    assert.match(written, /^src\/a\.ts +\|.*\| 3-5$/m);
+  });
 });
 
 // The script runs as the main module of a worker thread, so no process starts.

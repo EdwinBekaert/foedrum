@@ -596,6 +596,10 @@ describe('checkMode', () => {
     assert.deepEqual(checkMode(['--shards=1'], affected), { affected, shards: 1 });
   });
 
+  it('takes a number of shards of three digits (#1715)', () => {
+    assert.deepEqual(checkMode(['--all', '--shards', '100'], affected), { shards: 100 });
+  });
+
   it('takes --shards beside --base (#1715)', () => {
     const mode = checkMode(['--base', sha, '--shards', '2'], affected);
     assert.equal(mode.lcov, true);
