@@ -14,7 +14,8 @@ import {
   idOf,
   isRecordName,
   type Kind,
-  parse,
+  linkGraph,
+  readRecords,
   SEGMENTS,
   STATUS_LINE,
 } from '../../src/checks/adr-records.ts';
@@ -243,11 +244,11 @@ const rebuildTable = (
 };
 
 export const rebuild = (readme: string, records: AdrFile[]): Rebuild => {
-  const problems: string[] = [];
   const files = records
     .filter((file) => isRecordName(file.name))
     .sort((a, b) => byNumber(a.name, b.name));
-  const parsed = files.flatMap((file) => parse(file, problems) ?? []);
+  const { records: parsed, refused } = readRecords(files);
+  const problems = refused.map(({ name, line, reason }) => `${name}:${line}: ${reason}`);
   problems.push(...numberClashes(files.map((file) => file.name)));
   // With a clash the problems end the rebuild below, so which file a number maps to does not matter.
   const fileOf = new Map(files.map((file): [string, string] => [idOf(file.name) ?? '', file.name]));
@@ -260,17 +261,7 @@ export const rebuild = (readme: string, records: AdrFile[]): Rebuild => {
   }
   if (problems.length > 0) return { ok: false, problems };
 
-  const expected = new Map<string, Map<Kind, Set<string>>>();
-  for (const record of parsed) {
-    for (const [kind, numbers] of record.forward) {
-      for (const number of numbers) {
-        const kinds = expected.get(number) ?? new Map<Kind, Set<string>>();
-        kinds.set(kind, (kinds.get(kind) ?? new Set()).add(record.number));
-        expected.set(number, kinds);
-      }
-    }
-  }
-
+  const { reverse: expected } = linkGraph(parsed);
   const changed: AdrFile[] = [];
   const recordChanges: string[] = [];
   const rows: string[] = [];

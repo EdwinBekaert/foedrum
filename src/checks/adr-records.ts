@@ -156,21 +156,26 @@ export interface AdrRecord {
   links: string[];
 }
 
-export const parse = (file: AdrFile, problems: string[]): AdrRecord | undefined => {
+export interface Refusal {
+  name: string;
+  /** The line that could not be read, counted from 1. */
+  line: number;
+  reason: string;
+}
+
+const parse = (file: AdrFile): AdrRecord | Refusal => {
   const number = idOf(file.name) ?? '';
   const lines = file.text.split('\n');
   const [first = ''] = lines;
   const title = TITLE.exec(first.replace(/^\uFEFF/, '').replace(/\r$/, ''));
   if (title === null || title[1] !== number) {
-    problems.push(`${file.name}:1: the first line is not \`# ${number}. <title>\``);
-    return undefined;
+    return { name: file.name, line: 1, reason: `the first line is not \`# ${number}. <title>\`` };
   }
   const raw = lines[STATUS_LINE] ?? '';
   const eol = raw.endsWith('\r') ? '\r' : '';
   const status = STATUS.exec(raw.slice(0, raw.length - eol.length));
   if (status === null) {
-    problems.push(`${file.name}:${STATUS_LINE + 1}: no \`Date: … · Status: …\` line`);
-    return undefined;
+    return { name: file.name, line: STATUS_LINE + 1, reason: 'no `Date: … · Status: …` line' };
   }
   const segments = (status[2] ?? '').split(SEGMENTS);
   const forward = new Map<Kind, Set<string>>();
@@ -200,13 +205,6 @@ export const parse = (file: AdrFile, problems: string[]): AdrRecord | undefined 
   };
 };
 
-export interface Refusal {
-  name: string;
-  /** The line that could not be read, counted from 1. */
-  line: number;
-  reason: string;
-}
-
 /** A record's id, then what kind of link, then the ids at the other end. */
 export type Links = Map<string, Map<Kind, Set<string>>>;
 
@@ -218,10 +216,33 @@ export interface LinkGraph {
 }
 
 /** Reads every record among the files; one that cannot be read is listed and the rest still are. */
-export const readRecords = (_files: AdrFile[]): { records: AdrRecord[]; refused: Refusal[] } => {
-  throw new Error('not implemented');
+export const readRecords = (files: AdrFile[]): { records: AdrRecord[]; refused: Refusal[] } => {
+  const records: AdrRecord[] = [];
+  const refused: Refusal[] = [];
+  for (const file of files.filter(({ name }) => isRecordName(name))) {
+    const read = parse(file);
+    if ('reason' in read) refused.push(read);
+    else records.push(read);
+  }
+  return { records, refused };
 };
 
-export const linkGraph = (_records: AdrRecord[]): LinkGraph => {
-  throw new Error('not implemented');
+const addLink = (links: Links, from: string, kind: Kind, to: string): void => {
+  const kinds = links.get(from) ?? new Map<Kind, Set<string>>();
+  kinds.set(kind, (kinds.get(kind) ?? new Set()).add(to));
+  links.set(from, kinds);
+};
+
+export const linkGraph = (records: AdrRecord[]): LinkGraph => {
+  const forward: Links = new Map();
+  const reverse: Links = new Map();
+  for (const record of records) {
+    for (const [kind, numbers] of record.forward) {
+      for (const number of numbers) {
+        addLink(forward, record.number, kind, number);
+        addLink(reverse, number, kind, record.number);
+      }
+    }
+  }
+  return { forward, reverse };
 };
