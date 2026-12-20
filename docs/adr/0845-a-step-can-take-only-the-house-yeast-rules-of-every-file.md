@@ -22,6 +22,7 @@ Giving those brewers every matching rule would cost them far more than the norms
 - A rule of every file that passes the cap shows as cut in the `learnings` input, from any step set to `"everywhere"`, not only a reviewer's.
 - A rule scoped to `**/*` now also matches an attempt that changed nothing.
 - A shipped step set to `"everywhere"` can no longer be rebuilt outside a prove attempt.
+- An existing Brewery that uses the shipped recipes and brewer files needs to change nothing: its brewers' prompts grow by at most the cap. A Brewery that keeps its own copy of a shipped recipe or brewer file gets neither `"everywhere"` nor the new `{houseYeast}` line, and adds them by hand where it wants them.
 - The order asked for measures of real Brewmaster, Innkeeper and Surveyor attempts before the shipped recipes switched on. None was made with this change, so what the rules cost against an attempt's input tokens is not measured.
 
 ## Alternatives considered
