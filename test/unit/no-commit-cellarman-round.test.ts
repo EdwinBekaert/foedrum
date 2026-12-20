@@ -493,6 +493,18 @@ describe('a Cellarman round with no commit after a failing merged-tree check (#2
     assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
   });
 
+  it('goes on when the earlier merged-tree failure of that head and tip was of another pull request', () => {
+    const other = 'https://github.com/acme/api/pull/99';
+    const events: Event[] = [
+      ...built,
+      baseChecked('b1', FIRST, baseTip, { failed: sameCheck }, other),
+      baseChecked('b1', FIRST),
+      ...round(2),
+    ];
+    const ending = settle(events, 2, [notOurs]);
+    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+  });
+
   it('goes on in a retry of the round a merged-tree check sent back', () => {
     const retried: Event[] = [
       ...failedOnce,

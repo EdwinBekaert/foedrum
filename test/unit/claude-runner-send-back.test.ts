@@ -615,6 +615,20 @@ describe('claudeBrewerRunner: a Cellarman round that made no commit', () => {
     assert.match(reading.tail, /found a problem/);
   });
 
+  it('runs no check after the first that fails on the tip of a round with no commit', async () => {
+    const { checked, runner } = setup({
+      commits: nothing,
+      changed: { kind: 'listed', paths: [] },
+      outDocs: [said],
+      failing: (command) => command === 'tsc',
+    });
+    await runner.start(cellarman).ended;
+    assert.deepEqual(
+      checked.map(({ command }) => command),
+      ['tsc'],
+    );
+  });
+
   it('regression test: sends him back once on a failing check when he made a commit', async () => {
     const { starts, runner } = setup({
       failing: (command) => command.startsWith('biome lint'),

@@ -300,6 +300,18 @@ describe('a Gauger round its red proof sent back, with nothing to change (#2057)
     assertStops(nothingLeft(beforeImplement, 3));
   });
 
+  it('stops when the latest of two rewinds is to before implement, though the first was to a step after it', () => {
+    const twiceRewound = [
+      ...rewound('mutants'),
+      ...found('mutants', 2, CODE),
+      stuckOnFindings('mutants', []),
+      eventBuilders['batch.rewound']({ batchId: 'b1', toStepId: 'gauge' }),
+      ...passed('gauge', 2, CODE, NEWER),
+      ...refused(2, 3),
+    ];
+    assertStops(nothingLeft(twiceRewound, 3));
+  });
+
   it('a Gauger round with nothing to change after a rewind to implement still stops for a person while implement has not succeeded since', () => {
     const notBuiltAgain = [
       ...rewound('implement'),
