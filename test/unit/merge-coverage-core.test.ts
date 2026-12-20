@@ -398,6 +398,26 @@ describe('the merged coverage of a run since --base', () => {
     assert.deepEqual(report.get('src/a.ts')?.get(1)?.branches, { taken: 1, total: 2 });
   });
 
+  it('takes no branch as run by a run whose report does not list its line', async () => {
+    const { report } = await merged([
+      record('src/a.ts', { lines: { 2: 1 } }),
+      record('src/a.ts', { lines: { 1: 1 }, branches: [[1, 0]] }),
+    ]);
+    assert.deepEqual(report.get('src/a.ts')?.get(1)?.branches, { taken: 0, total: 1 });
+  });
+
+  it('writes the files in the order of their names, whatever order the runs list them', async () => {
+    const lines = { 1: 1 };
+    const { text } = await merged([
+      record('src/c.ts', { lines }),
+      [record('src/a.ts', { lines }), record('src/b.ts', { lines })].join(''),
+    ]);
+    assert.deepEqual(
+      text.split('\n').filter((line) => line.startsWith('SF:')),
+      ['SF:src/a.ts', 'SF:src/b.ts', 'SF:src/c.ts'],
+    );
+  });
+
   it('leaves out a file outside the checkout', async () => {
     const { report } = await merged([
       [
