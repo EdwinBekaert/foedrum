@@ -1,6 +1,6 @@
 # 2102. The tests guard reads the base merges between the Gauger's rounds
 
-Date: 2026-12-20 · Status: Accepted · Amends [0501](0501-a-line-main-changed-through-a-base-merge-is-not-the-attempt-s-to-keep.md) (where the testsUnchanged guard looks for merges of the base: also between two rounds of the proven step, not only after its last one)
+Date: 2026-12-20 · Status: Accepted · Amends [0501](0501-a-line-main-changed-through-a-base-merge-is-not-the-attempt-s-to-keep.md) (where the testsUnchanged guard looks for merges of the base: also between two rounds of the proven step, not only after its last one) and [1798a](1798a-each-round-of-the-gauger-is-read-from-its-own-start-to-its-own-tip.md) (the merges of the base are no longer read from the span's last tip alone)
 
 ## Context
 ADR 0501 excuses the Gauger lines main took out through a merge of the base, and `readBaseMerges` looks for those merges on the first-parent line from the proven step's last round's tip to the attempt's tip.
