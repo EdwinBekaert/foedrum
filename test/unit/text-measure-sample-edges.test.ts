@@ -49,6 +49,13 @@ describe('a tasting room of the escaped mode', () => {
     });
   });
 
+  it('gives a run by hand its recipe alone, no lens files', () => {
+    inRoom(escaped, (room) => {
+      const run = runOf(room);
+      assert.deepEqual(Object.keys(run.breweryFiles()), [`recipes/${run.recipe}.jsonc`]);
+    });
+  });
+
   it('refuses a name the run does not hold', () => {
     inRoom(escaped, (room) => {
       assert.throws(() => runOf(room).order('case-b'), /no case case-b/);
