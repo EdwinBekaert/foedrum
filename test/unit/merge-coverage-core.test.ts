@@ -418,6 +418,22 @@ describe('the merged coverage of a run since --base', () => {
     assert.deepEqual(report.get('src/a.ts')?.get(7)?.branches, { taken: 2, total: 2 });
   });
 
+  // The second run leaves out one of the two branches, so it ran it: by order, its second one.
+  it('matches the branches of a line from the first one when a run lists fewer of them', async () => {
+    const lines = { 7: 1 };
+    const { report } = await merged([
+      record('src/a.ts', {
+        lines,
+        branches: [
+          [7, 1],
+          [7, 0],
+        ],
+      }),
+      record('src/a.ts', { lines, branches: [[7, 0]] }),
+    ]);
+    assert.deepEqual(report.get('src/a.ts')?.get(7)?.branches, { taken: 2, total: 2 });
+  });
+
   // test/fixtures/merge-coverage/README.md says how the reports were recorded. Each of the two
   // runs leaves out a branch the other lists as not taken.
   it("merges two runs that took different paths into the branches of node's one run of both", async () => {
@@ -516,11 +532,29 @@ describe('the printed coverage report', () => {
     assert.match(written, /^src\/a\.ts +\|.*\| 3-5$/m);
   });
 
+  // Where the column separators of the header and of each row stand.
+  const columnsOf = (written: string): string[] =>
+    written
+      .split('\n')
+      .filter((line) => line.includes('|'))
+      .map((row) => [...row.matchAll(/\|/g)].map(({ index }) => index).join(','));
+
   it('lines up its columns when every file name is shorter than "all files"', async () => {
     const { written } = await merge([record('src/a.ts', { lines: { 1: 1 } })]);
-    const rows = written.split('\n').filter((line) => line.includes('|'));
-    assert.equal(rows.length, 3, written);
-    assert.equal(new Set(rows.map((row) => row.indexOf('|'))).size, 1, written);
+    const columns = columnsOf(written);
+    assert.equal(columns.length, 3, written);
+    assert.equal(new Set(columns).size, 1, written);
+  });
+
+  it('lines up its columns when a file name is longer than "all files"', async () => {
+    const lines = { 1: 1 };
+    const { written } = await merge([
+      record('src/a.ts', { lines }),
+      record('src/formats/coverage-report.ts', { lines }),
+    ]);
+    const columns = columnsOf(written);
+    assert.equal(columns.length, 4, written);
+    assert.equal(new Set(columns).size, 1, written);
   });
 });
 
