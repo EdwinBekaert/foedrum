@@ -804,6 +804,11 @@ export const createIntake = (options: IntakeOptions): Intake => {
     }
   };
 
+  /** Ends a batch serve ordered that stopped at a moved head, signed `foedrum`. */
+  const endMoved = (batchId: string): void => {
+    issue({ kind: 'cancel', batchId, by: 'foedrum', via: 'terminal' });
+  };
+
   /**
    * Orders by itself, up to `free` of them, the Dependabot bumps GitHub proves and the later round of
    * each pull request a guest tasting reviewed (docs/design/intake/open-pull-requests.md): one
@@ -850,7 +855,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
         // A reviewed pull request's round that stopped at a moved head ends; the next pass starts
         // the round of the new head once it is ready.
         if (later && moved !== undefined) {
-          issue({ kind: 'cancel', batchId: moved.id, by: 'foedrum', via: 'terminal' });
+          endMoved(moved.id);
           continue;
         }
         const entry = { order, created: clock().toISOString(), source: 0 };
@@ -886,7 +891,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
         // refused after the claim wrote on the code host.
         if (log.state().windDown !== undefined) return ordered;
         if (moved !== undefined) {
-          issue({ kind: 'cancel', batchId: moved.id, by: 'foedrum', via: 'terminal' });
+          endMoved(moved.id);
           continue;
         }
         const held = await claimHeld(repository, number, clock().toISOString(), signal);
