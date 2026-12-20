@@ -1107,7 +1107,7 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
       assert.doesNotMatch(change, /src\/wait\.ts/);
     });
 
-    it('lists a renamed file by both its names, and names neither as left out', async () => {
+    it('lists a renamed file as its old name -> its new one, and names neither as left out', async () => {
       const from = 'src/poll-until.ts';
       const to = 'src/wait-for.ts';
       const renamed: Changed = {
@@ -1120,8 +1120,7 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
       const change = await changeGiven(
         rangeGit([renamed, last], [deleted(from, 'old'), added(to, 'new'), last]),
       );
-      sizeLine(change, from);
-      sizeLine(change, to);
+      assert.equal(sizeLine(change, to), `- ${from} -> ${to}: ${sizeOf(renamed)} bytes`);
       assertListed(change, last);
       assert.doesNotMatch(change, /\bnot shown\b/i);
     });

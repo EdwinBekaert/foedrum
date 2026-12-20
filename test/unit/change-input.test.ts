@@ -100,6 +100,11 @@ describe('the change input', () => {
     assert.ok(!over.includes('xx'), 'the diff that does not fit is shown');
   });
 
+  it('says the limit in bytes over the files it leaves out', () => {
+    const text = textOf([patch('a.ts', 'x'.repeat(MAX_CHANGE_INPUT_BYTES))], ['M', 'a.ts']);
+    assert.match(text, /\bnot shown\b[^\n]*\b262144 bytes\b/);
+  });
+
   it('lists no file for a status git was stopped after, before its name', () => {
     const only = patch('a.ts', 'x');
     const text = textOf([only], ['M', 'a.ts', 'M'], true);
