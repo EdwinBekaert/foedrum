@@ -52,6 +52,7 @@ import {
   learningPullRequestActions,
 } from '../engine/learning-pull-requests.ts';
 import { mergeBriefEffects } from '../engine/merge-brief-post.ts';
+import { mutantsCapEffects } from '../engine/mutants-cap.ts';
 import { createOrderCheck } from '../engine/order-changes.ts';
 import { createOrderSecretGate, type OrderSanitizer } from '../engine/order-secrets.ts';
 import { planCommentOf, planEffects } from '../engine/plan-comment.ts';
@@ -486,6 +487,12 @@ export const wireDriver = async (
   // A merged batch's unmet items and missing capabilities, as issues on the repository they are
   // in, also before the status comment.
   const followOns = followOnIssueEffects({ host: marks, brewery: setup.brewery });
+  // The survivors a blocking Brett step left when its send-backs ran out, as an issue on the
+  // repository it tested and a note on the pull request.
+  const mutantsCaps = mutantsCapEffects({
+    host: { ...marks, find: comments.find, create: comments.create },
+    recipes: setup.recipes,
+  });
   const pullRequests = githubPullRequests({ client, reads, login: async () => login });
   // A pull request is ready for review while its merge brief is current, else a draft.
   const drafts = readyForReviewEffects({ host: githubPullRequestDrafts({ client, reads }) });
@@ -515,6 +522,7 @@ export const wireDriver = async (
     planIssues,
     preExisting,
     followOns,
+    mutantsCaps,
     status,
     planComments,
     labels,

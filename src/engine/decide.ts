@@ -134,6 +134,7 @@ import {
 import { droppedRefusal } from './sub-order-dropped.ts';
 import { mergedRefusal } from './sub-order-merged.ts';
 import { succeededIn } from './succeeded-attempt.ts';
+import { survivorsOf } from './survivors.ts';
 import { inCurrentRun } from './task-tree.ts';
 
 /** Who issued a human command, and from where. */
@@ -1309,6 +1310,14 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
               summary: everyUnderClaude(summary),
               roundsOut: roundsOut(rounds, found),
             });
+          } else if (
+            back === undefined &&
+            survivorsOf(mutants).length > 0 &&
+            recipe.rounds(batch, stepId, 'findings') !== undefined
+          ) {
+            // A blocking Brett step whose rounds are used up: its remaining survivors go to a
+            // follow-up issue (mutants-cap.ts) and the batch goes on, not Stuck.
+            continueAfter(draft, batchId, stepId);
           } else if (back === undefined) {
             const rounds = recipe.rounds(batch, stepId, 'findings');
             stick(
