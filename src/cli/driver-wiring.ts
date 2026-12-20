@@ -53,12 +53,13 @@ import {
 import { mergeBriefEffects } from '../engine/merge-brief-post.ts';
 import { createOrderCheck } from '../engine/order-changes.ts';
 import { createOrderSecretGate, type OrderSanitizer } from '../engine/order-secrets.ts';
+import { pilotActions } from '../engine/pilot-actions.ts';
 import { planCommentOf, planEffects } from '../engine/plan-comment.ts';
 import { planIssueEffects } from '../engine/plan-issues.ts';
 import { preExistingIssueEffects } from '../engine/pre-existing-issues.ts';
 import { type PullRequestRepository, pullRequestActions } from '../engine/pull-request-actions.ts';
 import { createPullRequestHeadCheck } from '../engine/pull-request-claims.ts';
-import { rackActions, withLearning, withRack, withStocktake } from '../engine/rack.ts';
+import { rackActions, withLearning, withPilot, withRack, withStocktake } from '../engine/rack.ts';
 import { readyForReviewEffects } from '../engine/ready-for-review.ts';
 import { recipeLabelEffects } from '../engine/recipe-label.ts';
 import { writingBrewerOf } from '../engine/recipe-writer.ts';
@@ -105,6 +106,7 @@ import { messageOf } from '../platform/errors.ts';
 import { resolveExecutable } from '../platform/executables.ts';
 import type { AwakeHold } from '../platform/keep-awake.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
+import { PILOT_FINDINGS } from '../schemas/pilot-findings.ts';
 import { worktreeClonePath } from '../workspace/attempt-worktrees-git.ts';
 import { openBranchRestore } from '../workspace/branch-restore-git.ts';
 import { cloneCommits } from '../workspace/clone-commits.ts';
@@ -598,6 +600,16 @@ export const wireDriver = async (
     isCommit: () => false,
     plan: stocktakePlan,
   });
+  // The writeFindings action: a branch of its own per batch in the Brewery's clone, where the shell
+  // has it, and the comment always.
+  const pilotAction = pilotActions({
+    clone: learning?.brewery,
+    marks,
+    brewery: setup.brewery,
+    isTrial: (current, ref, stepId) =>
+      setup.brewers.find(attemptRecipeOf(current, ref) ?? '', stepId)?.brewer.output.schema ===
+      PILOT_FINDINGS,
+  });
   const orderText = githubOrderText(reads, setup.brewery);
   const tools = new Map(setup.repositories.map(({ repo, tools }) => [repo.toLowerCase(), tools]));
   let driver: Driver | undefined;
@@ -923,12 +935,16 @@ export const wireDriver = async (
         return audits.worktree.read(path, file);
       },
     },
-    actions: withStocktake(
+    actions: withPilot(
       setup.recipes,
-      stocktakeAction,
-      learningAction === undefined
-        ? rackOf(pullRequestAction)
-        : withLearning(setup.recipes, learningAction, rackOf(pullRequestAction)),
+      pilotAction,
+      withStocktake(
+        setup.recipes,
+        stocktakeAction,
+        learningAction === undefined
+          ? rackOf(pullRequestAction)
+          : withLearning(setup.recipes, learningAction, rackOf(pullRequestAction)),
+      ),
     ),
     // Before each attempt of a claimed order, what changed on its issue since someone in users
     // approved it: anything asks the engineer.

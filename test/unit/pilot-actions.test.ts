@@ -1,0 +1,110 @@
+// The writeFindings action where its wiring test does not reach (#1981): a batch it cannot report,
+// sessions that recorded no usage, and a finding that only its escaped form makes look like a secret.
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { effectKey } from '../../src/engine/effect-key.ts';
+import { fold } from '../../src/engine/fold.ts';
+import type { ChangedFile } from '../../src/engine/learning-changes.ts';
+import { pilotActions } from '../../src/engine/pilot-actions.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
+import { auditsScan } from '../helpers/fake-audits-scan.ts';
+import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
+import { findingsDoc } from '../helpers/pilot-findings.ts';
+
+const ref = { batchId: 'b1', stepId: 'write-findings', attempt: 1 };
+const COMMIT = '6'.repeat(40);
+
+/** A batch whose trial found `text`, with no usage recorded. */
+const tried = (text: string): Event[] => [
+  eventBuilders['batch.ordered']({ order: { issue: 5 } }),
+  eventBuilders['step.scheduled']({ stepId: 'trial' }),
+  eventBuilders['step.started']({ stepId: 'trial' }),
+  eventBuilders['step.finished']({
+    stepId: 'trial',
+    outcome: { kind: 'succeeded', output: findingsDoc([{ point: 1, text }]) },
+  }),
+];
+
+const acting = ({ clone = false } = {}) => {
+  const comments: string[] = [];
+  const written: ChangedFile[] = [];
+  const actions = pilotActions({
+    clone: clone
+      ? {
+          base: 'main',
+          push: fakeBranchPush({}),
+          worktree: {
+            open: async () => '/pilot',
+            write: async (_path, files) => {
+              written.push(...files);
+            },
+            read: async () => undefined,
+            commit: async () => COMMIT,
+          },
+        }
+      : undefined,
+    marks: {
+      findComment: async () => undefined,
+      comment: async (_repo, _issue, body) => comments.push(body),
+    },
+    brewery: 'acme/brewery',
+    isTrial: (_state, _ref, stepId) => stepId === 'trial',
+  });
+  /** Applies the one effect due after `events`. */
+  const apply = async (events: readonly Event[]): Promise<void> => {
+    const [key, ...more] = actions.due(fold([...events]), ref);
+    assert.ok(key !== undefined && more.length === 0, 'not one effect is due');
+    await actions.target.apply(effectKey.encode(key), new AbortController().signal);
+  };
+  return { actions, apply, comments, written };
+};
+
+describe('the writeFindings action (#1981)', () => {
+  it('says that no tokens were recorded when no session recorded its usage', async () => {
+    const { apply, comments } = acting();
+    await apply(tried('The cache helps'));
+    assert.match(comments[0] ?? '', /1 round, no tokens recorded\./);
+  });
+
+  for (const [what, events, reason] of [
+    [
+      'a claimed order has no Brewery issue',
+      [eventBuilders['batch.ordered']({ order: { issue: 7, repo: 'acme/web' } })],
+      /has no Brewery issue/,
+    ],
+    [
+      'the batch ran no trial',
+      [eventBuilders['batch.ordered']({ order: { issue: 5 } })],
+      /left no findings to read/,
+    ],
+  ] as const) {
+    it(`calls for no effect and fails for good when ${what}`, () => {
+      const { actions } = acting();
+      const state = fold([...events]);
+      assert.deepEqual(actions.due(state, ref), []);
+      const ending = actions.ending(state, ref);
+      assert.ok(ending.kind === 'failed' && !ending.retryable, JSON.stringify(ending));
+      assert.match(ending.reason, reason);
+    });
+  }
+
+  it('refuses an effect that was not due', async () => {
+    const { actions } = acting();
+    const signal = new AbortController().signal;
+    await assert.rejects(actions.target.find('pilot.comment', signal), /is due/);
+  });
+
+  it('leaves out a finding that only its escaping makes a secret to the scan of the push', async () => {
+    // As written it holds no digit; the entity `@` is shown as does.
+    const text = `${['pass', 'word'].join('')}: abc@x`;
+    assert.deepEqual(auditsScan(COMMIT, 'findings', { 'as-written.md': text }), []);
+    const { apply, written } = acting({ clone: true });
+    await apply(tried(text));
+    const [file] = written;
+    assert.ok(file !== undefined, 'no file was written');
+    assert.deepEqual(auditsScan(COMMIT, 'findings', { [file.path]: file.text }), []);
+    assert.match(file.text, /left out/);
+  });
+});

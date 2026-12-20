@@ -15,6 +15,7 @@ import { effectKey } from './effect-key.ts';
 import { handovers } from './evaluate-effects.ts';
 import type { EventStore } from './event-store.ts';
 import { type Batch, batchEnded, type State } from './fold.ts';
+import { PILOT_EFFECT } from './pilot-actions.ts';
 import type { ProofShelf } from './proof.ts';
 import type { Recipe, RecipeAction, Recipes } from './recipes.ts';
 import { STOCKTAKE_EFFECT } from './stocktake-actions.ts';
@@ -310,6 +311,21 @@ export const withStocktake = (
       recipeOf(state, recipes, ref)?.action(ref.stepId) === 'writeReport' ? stocktake : others,
     (key) =>
       STOCKTAKE_EFFECT.test(effectKey.decode(key).effect) ? stocktake.target : others.target,
+  );
+
+/**
+ * The writeFindings action beside `others`: an attempt of a writeFindings step goes to `pilot`, with
+ * the effects it called for, and every other attempt and effect to `others`.
+ */
+export const withPilot = (
+  recipes: Recipes,
+  pilot: DriverActions,
+  others: DriverActions,
+): DriverActions =>
+  routed(
+    (state, ref) =>
+      recipeOf(state, recipes, ref)?.action(ref.stepId) === 'writeFindings' ? pilot : others,
+    (key) => (PILOT_EFFECT.test(effectKey.decode(key).effect) ? pilot.target : others.target),
   );
 
 /**

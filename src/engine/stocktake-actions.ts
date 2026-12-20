@@ -59,6 +59,54 @@ type Effect = { plan: StocktakePlan; report: StocktakeReport } & (
 /** The findings the blocked summary names; it counts the rest. */
 const NAMED_FINDINGS = 3;
 
+/** The push of `commit` to the Brewery's `branch`, scanned first. */
+export const scannedPush = (
+  push: BranchPush,
+  branch: string,
+  base: string,
+  commit: string,
+): EffectTarget => {
+  const result: PushResult = { branch, commit, from: commit };
+  return {
+    // Pushed by a run that was killed before it recorded the push.
+    find: async (_key, signal) =>
+      (await push.remoteTip(branch, signal)) === commit ? { result } : undefined,
+    // Nothing leaves the machine before the scan of all the push sends, never by force: what
+    // the remote lacks, which includes a commit an earlier refused push left in the worktree.
+    apply: async (_key, signal): Promise<PushResult> => {
+      const from = (await push.remoteTip(branch, signal)) ?? (await push.baseTip(base, signal));
+      const found = await push.secretScan(from, commit, signal);
+      if (found.length > 0) return { ...result, refused: found.slice(0, MAX_REFUSED) };
+      const answer = await push.push(commit, branch, signal);
+      return answer === undefined ? result : { ...result, rejected: answer.rejected };
+    },
+  };
+};
+
+/** How an action ends whose push to `branch` did not go; `undefined` when it did. */
+export const pushStopped = (branch: string, answer: PushResult | undefined): Ending | undefined => {
+  if (answer?.refused !== undefined) {
+    const named = answer.refused
+      .slice(0, NAMED_FINDINGS)
+      .map(({ kind, place }) => `${kind} in ${place}`);
+    const more = answer.refused.length - named.length;
+    const list = [...named, ...(more > 0 ? [`and ${more} more`] : [])].join('; ');
+    return {
+      kind: 'blocked',
+      blockerKind: 'environment',
+      summary: `the push to ${branch} stopped before anything left the machine: its commit holds what looks like a secret, or what the scan cannot read: ${list}`,
+    };
+  }
+  if (answer?.rejected !== undefined) {
+    return {
+      kind: 'blocked',
+      blockerKind: 'environment',
+      summary: `the push to ${branch} was refused by the remote, so nothing was pushed: ${answer.rejected}`,
+    };
+  }
+  return undefined;
+};
+
 /** The effects of this action are named `stocktake.<stage>`, which routes them to it. */
 export const STOCKTAKE_EFFECT = /^stocktake\./;
 
@@ -110,23 +158,7 @@ export const stocktakeActions = (options: StocktakeActionsOptions): DriverAction
       }
       case 'push': {
         const { push, base } = effect.audits;
-        const commit = CommitSha.parse(effect.commit);
-        const result: PushResult = { branch: AUDITS_BRANCH, commit, from: commit };
-        return {
-          // Pushed by a run that was killed before it recorded the push.
-          find: async (_key, signal) =>
-            (await push.remoteTip(AUDITS_BRANCH, signal)) === commit ? { result } : undefined,
-          // Nothing leaves the machine before the scan of all the push sends, never by force: what
-          // the remote lacks, which includes a commit an earlier refused push left in the worktree.
-          apply: async (_key, signal): Promise<PushResult> => {
-            const from =
-              (await push.remoteTip(AUDITS_BRANCH, signal)) ?? (await push.baseTip(base, signal));
-            const found = await push.secretScan(from, commit, signal);
-            if (found.length > 0) return { ...result, refused: found.slice(0, MAX_REFUSED) };
-            const answer = await push.push(commit, AUDITS_BRANCH, signal);
-            return answer === undefined ? result : { ...result, rejected: answer.rejected };
-          },
-        };
+        return scannedPush(push, AUDITS_BRANCH, base, CommitSha.parse(effect.commit));
       }
       case 'comment':
         return {
@@ -177,30 +209,12 @@ export const stocktakeActions = (options: StocktakeActionsOptions): DriverAction
     ending: (state, ref): Ending => {
       const said = read(state, ref);
       if ('reason' in said) return { kind: 'failed', retryable: false, reason: said.reason };
-      const answer = pushed(state, ref);
-      if (answer?.refused !== undefined) {
-        const named = answer.refused
-          .slice(0, NAMED_FINDINGS)
-          .map(({ kind, place }) => `${kind} in ${place}`);
-        const more = answer.refused.length - named.length;
-        const list = [...named, ...(more > 0 ? [`and ${more} more`] : [])].join('; ');
-        return {
-          kind: 'blocked',
-          blockerKind: 'environment',
-          summary: `the push to ${AUDITS_BRANCH} stopped before anything left the machine: its commit holds what looks like a secret, or what the scan cannot read: ${list}`,
-        };
-      }
-      if (answer?.rejected !== undefined) {
-        return {
-          kind: 'blocked',
-          blockerKind: 'environment',
-          summary: `the push to ${AUDITS_BRANCH} was refused by the remote, so nothing was pushed: ${answer.rejected}`,
-        };
-      }
-      return {
-        kind: 'succeeded',
-        output: audits === undefined ? {} : { findingsPath: said.report.findingsPath },
-      };
+      return (
+        pushStopped(AUDITS_BRANCH, pushed(state, ref)) ?? {
+          kind: 'succeeded',
+          output: audits === undefined ? {} : { findingsPath: said.report.findingsPath },
+        }
+      );
     },
   };
 };

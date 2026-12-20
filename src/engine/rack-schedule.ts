@@ -141,6 +141,7 @@ const rackIssueText = (rack: Recipe): { title: string; body: string } => {
       case 'openPullRequest':
       case 'writeLearnings':
       case 'writeReport':
+      case 'writeFindings':
       case undefined:
         return [];
       default: {
