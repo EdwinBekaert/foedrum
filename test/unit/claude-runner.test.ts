@@ -1419,7 +1419,7 @@ describe("claudeBrewerRunner: the touches check of a plan's done (ADR 0233)", ()
         title: 'Build the API',
         repo: 'acme/api',
         size: { lines: 200, mechanism: 'one handler' },
-        doneWhen: 'a test passes',
+        doneWhen: ['a test passes'],
         touches: [{ path: 'src/api.ts' }],
         recipe: 'tdd',
         why: 'testable',

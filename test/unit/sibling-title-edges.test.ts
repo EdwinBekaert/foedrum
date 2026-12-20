@@ -23,7 +23,7 @@ const entry = (id: string, repo: string, title: string): PlannedSubOrder => ({
   title,
   repo,
   size: { lines: 200, mechanism: 'one module' },
-  doneWhen: 'its test passes',
+  doneWhen: ['its test passes'],
   touches: [{ path: 'src/index.ts' }],
   dependencies: [],
   recipe: 'tdd',

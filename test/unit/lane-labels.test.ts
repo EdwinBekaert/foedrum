@@ -497,7 +497,7 @@ describe('the lane label of a split order, through its effects (ADR 0293, ADR 03
     title: `Build ${id}`,
     repo,
     size: { lines: 200, mechanism: 'one module' },
-    doneWhen: 'its test passes',
+    doneWhen: ['its test passes'],
     touches: [{ path: 'src/index.ts' }],
     dependencies: [],
     recipe: 'tdd',

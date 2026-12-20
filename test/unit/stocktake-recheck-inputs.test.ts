@@ -51,6 +51,7 @@ const treeOf = (stepId: string) => join('/work', stepId);
 const at1 = (stepId: string) => ({ batchId, stepId, attempt: 1 });
 
 const earlierFinding = (n: number, more: Record<string, unknown> = {}) => ({
+  recipe: 'stocktake',
   lens: 'diff/security',
   file: `src/earlier-${n}.ts`,
   line: 10 * n,

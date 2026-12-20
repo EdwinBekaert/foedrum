@@ -38,8 +38,14 @@ export interface LearningWorktree {
   /**
    * The text of the file `file`, a path with `/` inside the worktree at `path`, or `undefined` when
    * the worktree holds none; a path that leaves the worktree or runs through a link is refused.
+   * With `keep` the caller goes on to write, so a worktree shared by callers stays this one's.
    */
-  read(path: string, file: string, signal?: AbortSignal): Promise<string | undefined>;
+  read(
+    path: string,
+    file: string,
+    signal?: AbortSignal,
+    keep?: boolean,
+  ): Promise<string | undefined>;
   /**
    * Commits every change in the worktree at `path`, the files written and the files afterRules made,
    * with `message`; the commit's full sha, or the one the branch is at when nothing changed.

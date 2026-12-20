@@ -27,8 +27,27 @@ export const MAX_TITLE = 120;
 export const MAX_PLAN_LINE = 300;
 export const MAX_TOUCH_PATH = 300;
 
+/** The longest check of a sub-order's `doneWhen`, and the most checks it lists unless its step sets it. */
+export const MAX_CHECK = 200;
+export const DEFAULT_MOST_CHECKS = 10;
+
 // One line, so the plan comment stays within GitHub's length.
 const line = lineOf(MAX_PLAN_LINE);
+
+// A list, so a planner never squeezes its checks into one clipped line, nor drops one to make room.
+const DoneWhen = z
+  .array(
+    lineOf(
+      MAX_CHECK,
+      `Too long: a check is at most ${MAX_CHECK} characters. Write one check per entry, and keep each short`,
+    ),
+  )
+  .min(1);
+
+// A plan stored before `doneWhen` was a list holds it as one line of a plan's length: it reads as
+// a single check. The store holds only plans their schema took, so it reads each check as any
+// plan line.
+const StoredDoneWhen = z.union([z.array(line).min(1), line.transform((check) => [check])]);
 
 /** A path a sub-order expects to change, `new` when it does not exist yet. */
 export const Touch = z.strictObject({
@@ -41,60 +60,64 @@ export type Touch = z.infer<typeof Touch>;
 export const PlanDependency = z.strictObject({ on: PlanId, kind: Dependency.shape.kind });
 export type PlanDependency = z.infer<typeof PlanDependency>;
 
-export const PlannedSubOrder = z
-  .strictObject({
-    id: PlanId,
-    title: lineOf(MAX_TITLE),
-    repo: Repo,
-    // An estimate, with no cap: the sizing lens and the gate judge it.
-    size: z.strictObject({ lines: z.int().positive(), mechanism: line }),
-    doneWhen: line,
-    touches: z.array(Touch).min(1).max(MOST_TOUCHES),
-    dependencies: z.array(PlanDependency).default([]),
-    recipe: PathSafeId,
-    why: line,
-    // Off only with a reason; left out, the recipe's own holds.
-    testFirst: z.literal(false).exactOptional(),
-    testFirstOff: line.exactOptional(),
-    // What outside input it lets in and what that reaches, as the Brewmaster read it.
-    securityMark: line.exactOptional(),
-    ready: z.boolean(),
-    refinement: line.exactOptional(),
-  })
-  .superRefine((subOrder, ctx) => {
-    if (subOrder.testFirst === false && subOrder.testFirstOff === undefined) {
-      ctx.addIssue({
-        code: 'custom',
-        message: 'testFirst false needs the reason',
-        path: ['testFirstOff'],
-      });
-    }
-    if (subOrder.testFirst === false && subOrder.securityMark !== undefined) {
-      ctx.addIssue({
-        code: 'custom',
-        message: 'A sub-order with a securityMark keeps test-first on: not testFirst false',
-        path: ['testFirst'],
-      });
-    }
-    // A change under `.claude/` is the plan's own entry for a person: no brewed sub-order touches
-    // it.
-    const paths = subOrder.touches.map(({ path }) => path);
-    if (!forAPerson(paths) && paths.some(inClaudeFolder)) {
-      ctx.addIssue({
-        code: 'custom',
-        message:
-          'A change under .claude/ is its own sub-order for a person, which no brewer builds: touch nothing else in it',
-        path: ['touches'],
-      });
-    }
-    if (!subOrder.ready && subOrder.refinement === undefined) {
-      ctx.addIssue({
-        code: 'custom',
-        message: 'ready false needs the reason it needs refining',
-        path: ['refinement'],
-      });
-    }
-  });
+/** A plan's sub-order whose `doneWhen` reads as `doneWhen` does: as a brewer writes it, or as stored. */
+const subOrderOf = (doneWhen: z.ZodType<string[], unknown>) =>
+  z
+    .strictObject({
+      id: PlanId,
+      title: lineOf(MAX_TITLE),
+      repo: Repo,
+      // An estimate, with no cap: the sizing lens and the gate judge it.
+      size: z.strictObject({ lines: z.int().positive(), mechanism: line }),
+      doneWhen,
+      touches: z.array(Touch).min(1).max(MOST_TOUCHES),
+      dependencies: z.array(PlanDependency).default([]),
+      recipe: PathSafeId,
+      why: line,
+      // Off only with a reason; left out, the recipe's own holds.
+      testFirst: z.literal(false).exactOptional(),
+      testFirstOff: line.exactOptional(),
+      // What outside input it lets in and what that reaches, as the Brewmaster read it.
+      securityMark: line.exactOptional(),
+      ready: z.boolean(),
+      refinement: line.exactOptional(),
+    })
+    .superRefine((subOrder, ctx) => {
+      if (subOrder.testFirst === false && subOrder.testFirstOff === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'testFirst false needs the reason',
+          path: ['testFirstOff'],
+        });
+      }
+      if (subOrder.testFirst === false && subOrder.securityMark !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'A sub-order with a securityMark keeps test-first on: not testFirst false',
+          path: ['testFirst'],
+        });
+      }
+      // A change under `.claude/` is the plan's own entry for a person: no brewed sub-order touches
+      // it.
+      const paths = subOrder.touches.map(({ path }) => path);
+      if (!forAPerson(paths) && paths.some(inClaudeFolder)) {
+        ctx.addIssue({
+          code: 'custom',
+          message:
+            'A change under .claude/ is its own sub-order for a person, which no brewer builds: touch nothing else in it',
+          path: ['touches'],
+        });
+      }
+      if (!subOrder.ready && subOrder.refinement === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'ready false needs the reason it needs refining',
+          path: ['refinement'],
+        });
+      }
+    });
+
+export const PlannedSubOrder = subOrderOf(DoneWhen);
 export type PlannedSubOrder = z.infer<typeof PlannedSubOrder>;
 
 /** Whether the plan's entry touches only `.claude/`: it is a person's, never brewed. */
@@ -111,10 +134,11 @@ export const PlanAlternatives = z.strictObject({
 });
 export type PlanAlternatives = z.infer<typeof PlanAlternatives>;
 
-const planKeys = {
-  subOrders: z.array(PlannedSubOrder).max(MOST_SUB_ORDERS).exactOptional(),
+const planKeysOf = (subOrder: z.ZodType<PlannedSubOrder, unknown>) => ({
+  subOrders: z.array(subOrder).max(MOST_SUB_ORDERS).exactOptional(),
   alternatives: PlanAlternatives.exactOptional(),
-};
+});
+const planKeys = planKeysOf(PlannedSubOrder);
 
 /** What the rules of a plan read of an out doc: its status and its sub-orders. */
 interface PlanDoc {
@@ -223,11 +247,32 @@ const checkRecipes =
   };
 
 /**
- * The out doc of a plan attempt whose sub-orders may run with `recipes`, the Brewery's recipes of
- * type `brew`: a sub-order builds, and one that needs planning again is marked not ready instead.
+ * The rule of a plan whose step lets a sub-order's `doneWhen` list at most `most` checks: more mean
+ * too much work for one sub-order, never that a check is dropped.
  */
-export const planOutDocOf = (recipes: readonly string[]): z.ZodType<PlanOutDoc> =>
-  PlanOutDoc.superRefine(checkRecipes(recipes));
+const checkChecks =
+  (most: number) =>
+  (doc: PlanDoc, ctx: z.RefinementCtx): void => {
+    (doc.subOrders ?? []).forEach(({ doneWhen }, at) => {
+      if (doneWhen.length <= most) return;
+      ctx.addIssue({
+        code: 'custom',
+        message: `Too many checks: a doneWhen lists at most ${most}. A sub-order that needs more is too big: split it`,
+        path: ['subOrders', at, 'doneWhen'],
+      });
+    });
+  };
+
+/**
+ * The out doc of a plan attempt whose sub-orders may run with `recipes`, the Brewery's recipes of
+ * type `brew`, each `doneWhen` listing at most `mostChecks` checks: a sub-order builds, and one that
+ * needs planning again is marked not ready instead.
+ */
+export const planOutDocOf = (
+  recipes: readonly string[],
+  mostChecks = DEFAULT_MOST_CHECKS,
+): z.ZodType<PlanOutDoc> =>
+  PlanOutDoc.superRefine(checkRecipes(recipes)).superRefine(checkChecks(mostChecks));
 
 /** The name of the out doc schema of a walk-through of a stocktake: a plan with a decision for each open finding. */
 export const STOCKTAKE_PLAN = 'stocktake-plan';
@@ -253,6 +298,12 @@ export const StocktakePlanOutDoc = outDocFrontmatter({
 }).superRefine(checkOrders);
 export type StocktakePlanOutDoc = z.infer<typeof StocktakePlanOutDoc>;
 
+/** Any plan's out doc as the store holds it, a `doneWhen` of one line from before it was a list included. */
+const StoredPlanOutDoc = outDocFrontmatter({
+  ...planKeysOf(subOrderOf(StoredDoneWhen)),
+  decisions: z.array(StocktakeDecision).exactOptional(),
+}).superRefine(checkOrders);
+
 /**
  * The out doc of a walk-through attempt whose sub-orders may run with `recipes`, given `open`
  * findings to decide: a `done` decides each of them once, and a fix or a fold names an order of its
@@ -261,47 +312,50 @@ export type StocktakePlanOutDoc = z.infer<typeof StocktakePlanOutDoc>;
 export const stocktakePlanOutDocOf = (
   recipes: readonly string[],
   open: number,
+  mostChecks = DEFAULT_MOST_CHECKS,
 ): z.ZodType<StocktakePlanOutDoc> =>
-  StocktakePlanOutDoc.superRefine(checkRecipes(recipes, true)).superRefine((doc, ctx) => {
-    if (doc.status !== 'done') return;
-    const { decisions = [], subOrders = [] } = doc;
-    const orders = new Set(subOrders.map(({ id }) => id));
-    const decided = new Set<number>();
-    decisions.forEach(({ finding, action, order }, at) => {
-      const message =
-        finding > open
-          ? `Must be one of the ${open} open findings`
-          : decided.has(finding)
-            ? 'Must be decided once'
-            : undefined;
-      decided.add(finding);
-      if (message !== undefined) {
-        ctx.addIssue({ code: 'custom', message, path: ['decisions', at, 'finding'] });
-      }
-      const files = action === 'fix' || action === 'fold';
-      const wrong = files
-        ? order === undefined || !orders.has(order)
-          ? `A ${action} names an order of this plan`
-          : undefined
-        : order === undefined
-          ? undefined
-          : `A ${action} names no order: nothing is filed for it`;
-      if (wrong !== undefined) {
-        ctx.addIssue({ code: 'custom', message: wrong, path: ['decisions', at, 'order'] });
+  StocktakePlanOutDoc.superRefine(checkRecipes(recipes, true))
+    .superRefine(checkChecks(mostChecks))
+    .superRefine((doc, ctx) => {
+      if (doc.status !== 'done') return;
+      const { decisions = [], subOrders = [] } = doc;
+      const orders = new Set(subOrders.map(({ id }) => id));
+      const decided = new Set<number>();
+      decisions.forEach(({ finding, action, order }, at) => {
+        const message =
+          finding > open
+            ? `Must be one of the ${open} open findings`
+            : decided.has(finding)
+              ? 'Must be decided once'
+              : undefined;
+        decided.add(finding);
+        if (message !== undefined) {
+          ctx.addIssue({ code: 'custom', message, path: ['decisions', at, 'finding'] });
+        }
+        const files = action === 'fix' || action === 'fold';
+        const wrong = files
+          ? order === undefined || !orders.has(order)
+            ? `A ${action} names an order of this plan`
+            : undefined
+          : order === undefined
+            ? undefined
+            : `A ${action} names no order: nothing is filed for it`;
+        if (wrong !== undefined) {
+          ctx.addIssue({ code: 'custom', message: wrong, path: ['decisions', at, 'order'] });
+        }
+      });
+      const undecided = Array.from({ length: open }, (_, at) => at + 1).filter(
+        (finding) => !decided.has(finding),
+      );
+      const [first] = undecided;
+      if (first !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `Must decide every open finding: ${undecided.length} are undecided, the first is ${first}`,
+          path: ['decisions'],
+        });
       }
     });
-    const undecided = Array.from({ length: open }, (_, at) => at + 1).filter(
-      (finding) => !decided.has(finding),
-    );
-    const [first] = undecided;
-    if (first !== undefined) {
-      ctx.addIssue({
-        code: 'custom',
-        message: `Must decide every open finding: ${undecided.length} are undecided, the first is ${first}`,
-        path: ['decisions'],
-      });
-    }
-  });
 
 /** What a plan's out doc holds once it is done. */
 export interface PlanReport {
@@ -316,7 +370,7 @@ export interface PlanReport {
  * plan to approve.
  */
 export const planOf = (output: unknown): PlanReport | undefined => {
-  const read = StocktakePlanOutDoc.safeParse(output);
+  const read = StoredPlanOutDoc.safeParse(output);
   if (!read.success || read.data.status !== 'done') return undefined;
   const { subOrders, alternatives } = read.data;
   if (subOrders === undefined || subOrders.length === 0) return undefined;

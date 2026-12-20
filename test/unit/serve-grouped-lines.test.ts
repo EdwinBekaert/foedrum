@@ -16,6 +16,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import { hangGuardMs } from '../helpers/load.ts';
 import { continueCommand, pauseCommand } from '../helpers/pause-commands.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 import { pausing as pausingOn, terminalShell } from '../helpers/serve-terminal.ts';
@@ -60,6 +61,20 @@ describe('runServe, the screen groups the lines of one batch (#2005)', () => {
   // The shell's wait on a terminal: `step` runs at each pause between two passes.
   const pausing = (step: (nth: number) => void | Promise<void>) => pausingOn(f.controller, step);
   const terminal = terminalShell;
+
+  /**
+   * The shell's wait on a terminal that stops serve once `done` holds: `done` runs at each pause
+   * between two passes, after the event loop has turned, so the work serve started beside its
+   * passes goes on as it does between real passes. The wait ends on that condition, not on a count
+   * of passes, which take no time here; `hangGuardMs` only guards against a hang.
+   */
+  const pausingUntil = (done: () => boolean) => {
+    const until = performance.now() + hangGuardMs;
+    return pausing(async () => {
+      await new Promise(setImmediate);
+      if (done() || performance.now() > until) f.controller.abort();
+    });
+  };
 
   const type = (command: Command): void => {
     const person = createCommandLog({ store: f.store, recipes: f.setup.recipes });
@@ -205,8 +220,7 @@ describe('runServe, the screen groups the lines of one batch (#2005)', () => {
   });
 
   it('prints the prefix again on a line of a batch after its cleanup', async () => {
-    let waits = 0;
-    let mergedAt: number | undefined;
+    let merged = false;
     const link = (): string => `https://github.com/acme/web/pull/${f.api.pulls[0]?.number}`;
     const code = await runServe(
       f.setup,
@@ -214,23 +228,28 @@ describe('runServe, the screen groups the lines of one batch (#2005)', () => {
         ...terminal(),
         worktrees: async () => ({
           ...fakeWorktrees({ root: join(f.dir.path, 'acme.web', 'attempts') }),
-          clean: async () => ({ done: ['removed worktree 12-1/brew/1'], kept: [], failed: [] }),
+          // A loaded machine: the cleanup takes wall time while serve's passes, which take none
+          // here, go on. A timer, so the model costs no CPU time and holds no wall clock to a limit
+          // (docs/design/testing/README.md). A wait bounded by a count of passes stops serve
+          // before the lines this test reads; a wait on them does not.
+          clean: async () => {
+            await new Promise((settle) => setTimeout(settle, 300));
+            return { done: ['removed worktree 12-1/brew/1'], kept: [], failed: [] };
+          },
         }),
-        wait: pausing((nth) => {
-          waits = nth;
-          // Between two passes, after the cleanup: the pull request is merged.
-          if (mergedAt === undefined && f.lines.some((line) => line.includes('cleaned its'))) {
-            mergedAt = waits;
-            const merged = eventBuilders['pull_request.ended']({
+        // Between two passes, after the cleanup: the pull request is merged. Serve stops once it
+        // has printed the merge.
+        wait: pausingUntil(() => {
+          if (!merged && f.lines.some((line) => line.includes('cleaned its'))) {
+            merged = true;
+            const ended = eventBuilders['pull_request.ended']({
               batchId: '12-1',
               pullRequest: link(),
               state: 'merged',
             });
-            f.store.withTransaction((tx) => tx.append(merged));
+            f.store.withTransaction((tx) => tx.append(ended));
           }
-          if (waits > 40 || (mergedAt !== undefined && waits >= mergedAt + 1)) {
-            f.controller.abort();
-          }
+          return merged && f.lines.some((line) => line.includes('was merged'));
         }),
       }),
     );
@@ -255,18 +274,17 @@ describe('runServe, the screen groups the lines of one batch (#2005)', () => {
    * gives the screen's lines of the two brews.
    */
   const rebrewed = async (recipe: string): Promise<string[]> => {
-    let waits = 0;
-    let changedAt: number | undefined;
+    let changed = false;
     const code = await runServe(
       f.setup,
       f.shell({
         ...terminal(),
         runner: () => failing,
-        wait: pausing((nth) => {
-          waits = nth;
+        // Serve stops once it has printed the second brew's stop.
+        wait: pausingUntil(() => {
           const state = createCommandLog({ store: f.store, recipes: f.setup.recipes }).state();
-          if (changedAt === undefined && state.batches.get('12-1')?.lane.kind === 'stuck') {
-            changedAt = waits;
+          if (!changed && state.batches.get('12-1')?.lane.kind === 'stuck') {
+            changed = true;
             type({
               kind: 'recipe',
               batchId: '12-1',
@@ -276,9 +294,7 @@ describe('runServe, the screen groups the lines of one batch (#2005)', () => {
               via: 'terminal',
             });
           }
-          if (waits > 40 || (changedAt !== undefined && waits >= changedAt + 3)) {
-            f.controller.abort();
-          }
+          return changed && f.lines.filter((line) => line.includes('is stuck')).length >= 2;
         }),
       }),
     );
@@ -360,18 +376,14 @@ describe('runServe, the screen groups the lines of one batch (#2005)', () => {
         ],
       },
     });
-    let waits = 0;
     const code = await runServe(
       f.setup,
       f.shell({
         ...terminal(),
         fetch: github.fetch,
-        wait: pausing(async (nth) => {
-          waits = nth;
-          // Lets the intake's pass underway go on between ticks, as the real wait does.
-          await new Promise(setImmediate);
-          if (waits > 40 || f.lines.some((line) => line.includes('brew #1'))) f.controller.abort();
-        }),
+        // The event loop turns between ticks, so the intake's pass underway goes on, as the real
+        // wait lets it.
+        wait: pausingUntil(() => f.lines.some((line) => line.includes('brew #1'))),
       }),
     );
     assert.equal(code, 0, f.lines.join('\n'));

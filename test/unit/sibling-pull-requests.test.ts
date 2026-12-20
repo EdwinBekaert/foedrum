@@ -901,7 +901,7 @@ const plannedEntry = (id: string, repo: string, title: string): Record<string, u
   title,
   repo,
   size: { lines: 120, mechanism: 'one writer' },
-  doneWhen: 'the writer saves the page',
+  doneWhen: ['the writer saves the page'],
   touches: [{ path: 'src/writer.ts' }],
   dependencies: [],
   recipe: 'nip',

@@ -15,7 +15,8 @@ import {
 const SHORT = 'abcdef012345';
 const FULL = [SHORT, '6789'.repeat(7)].join('');
 
-const finding = (more: Partial<ReportFinding> = {}): ReportFinding => ({
+const finding = (more: Partial<ReportFinding> = {}): ReportFinding & { recipe: string } => ({
+  recipe: 'stocktake',
   lens: 'diff/security',
   file: 'src/wait.ts',
   line: 13,
@@ -31,10 +32,17 @@ const finding = (more: Partial<ReportFinding> = {}): ReportFinding => ({
 
 const fileText = JSON.stringify({
   repo: 'acme/web',
-  commit: SHORT,
-  lenses: ['diff/security'],
+  recipes: { stocktake: { commit: SHORT, lenses: ['diff/security'] } },
   findings: [finding()],
 });
+
+/** `earlierStocktake` as a batch of the recipe `recipe` asks it. */
+const earlierOf: (
+  source: StocktakeSource,
+  repo: string,
+  resolveCommit: (prefix: string) => Promise<string | undefined>,
+  recipe: string,
+) => ReturnType<typeof earlierStocktake> = earlierStocktake;
 
 const sourceOf = (earlier: string | undefined): StocktakeSource => ({
   orderText: async () => 'acme/web\n',
@@ -44,27 +52,29 @@ const sourceOf = (earlier: string | undefined): StocktakeSource => ({
 describe('earlierStocktake: the last stocktake as a batch records it (ADR 1881a)', () => {
   it('gives the commit as the clone resolved it and the findings the file holds', async () => {
     const asked: string[] = [];
-    const earlier = await earlierStocktake(sourceOf(fileText), 'acme/web', async (prefix) => {
+    const resolve = async (prefix: string) => {
       asked.push(prefix);
       return FULL;
-    });
+    };
+    const earlier = await earlierOf(sourceOf(fileText), 'acme/web', resolve, 'stocktake');
     assert.deepEqual(earlier, { commit: FULL, findings: [finding()] });
     assert.deepEqual(asked, [SHORT]);
   });
 
   it('gives none, and asks no clone, when the repository has no findings file', async () => {
     const asked: string[] = [];
-    const earlier = await earlierStocktake(sourceOf(undefined), 'acme/web', async (prefix) => {
+    const resolve = async (prefix: string) => {
       asked.push(prefix);
       return FULL;
-    });
+    };
+    const earlier = await earlierOf(sourceOf(undefined), 'acme/web', resolve, 'stocktake');
     assert.equal(earlier, null);
     assert.deepEqual(asked, []);
   });
 
   it('gives none when the clone holds no commit of that name', async () => {
     assert.equal(
-      await earlierStocktake(sourceOf(fileText), 'acme/web', async () => undefined),
+      await earlierOf(sourceOf(fileText), 'acme/web', async () => undefined, 'stocktake'),
       null,
     );
   });
@@ -72,7 +82,7 @@ describe('earlierStocktake: the last stocktake as a batch records it (ADR 1881a)
   for (const answer of ['', 'HEAD', SHORT, `${FULL}\n`, FULL.toUpperCase(), 'f'.repeat(64)]) {
     it(`gives none when the clone answers ${JSON.stringify(answer)}, which is no full commit sha`, async () => {
       assert.equal(
-        await earlierStocktake(sourceOf(fileText), 'acme/web', async () => answer),
+        await earlierOf(sourceOf(fileText), 'acme/web', async () => answer, 'stocktake'),
         null,
       );
     });
