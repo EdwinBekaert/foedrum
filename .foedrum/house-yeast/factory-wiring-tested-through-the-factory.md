@@ -11,6 +11,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/440 finding 1 (test-design, round 1) and finding 4 (test-design, round 2), https://github.com/EdwinBekaert/foedrum/pull/555 finding 6",
+  "because": "Tests that build the object themselves still pass when the real factory drops a dependency.",
   "created": "2026-10-26",
   "status": "active"
 }

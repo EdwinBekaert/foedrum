@@ -85,13 +85,14 @@
     },
     {
       // A survivor round starts at the task tree, the latest code: it adds the tests that catch the
-      // survivors, and Cellarman writes the code again from the red proof's tip.
+      // survivors, and Cellarman writes the code again from the red proof's tip. One round back: the
+      // survivors left after it go to a follow-up issue and the batch goes on to taste.
       "id": "mutants",
       "brewer": "brett",
       "model": "standard",
       "effort": "moderate",
       "blocking": true,
-      "onBlocked": { "findings": { "goto": "gauge", "maxRounds": 2 } }
+      "onBlocked": { "findings": { "goto": "gauge", "maxRounds": 1 } }
     },
     // The docs are written before the final review, which reads them with the code.
     { "id": "docs", "brewer": "scrivener-docs", "model": "standard", "effort": "larger" },

@@ -8,6 +8,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/743 finding 13, https://github.com/EdwinBekaert/foedrum/pull/752 finding correctness 1 (round 1)",
+  "because": "The driver asks an effect of every batch in the store, so an upgrade would otherwise write to batches that ended long ago.",
   "created": "2026-11-01",
   "status": "active"
 }

@@ -19,6 +19,7 @@ import {
   recipeChosenBy,
 } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 const now = new Date('2026-10-15T12:00:00.000Z');
 const atNow = now.toISOString();
@@ -101,6 +102,7 @@ const rule: LearningProposal = {
   scope: { globs: ['src/**'] },
   ruleKind: 'semantic',
   recipe: 'nip',
+  ...WHY,
   sources: [cite],
 };
 // An attempt of recipe nip a prove attempt can run again: finished, committed and read.

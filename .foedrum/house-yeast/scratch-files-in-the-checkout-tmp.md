@@ -6,6 +6,7 @@
   },
   "kind": "semantic",
   "source": "CLAUDE.md Temporary files",
+  "because": "A scratch file elsewhere is left on the person's machine or ends up in a commit.",
   "created": "2026-11-19",
   "status": "active"
 }

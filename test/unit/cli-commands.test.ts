@@ -368,7 +368,13 @@ describe('foedrum: commands that change state', () => {
         ),
       claims: () => fakeGitHub().host,
       pullRequests: () => ({
-        read: async () => ({ state: 'open', head: SHA, base: 'main', author: 'bob' }),
+        read: async () => ({
+          state: 'open',
+          head: SHA,
+          base: 'main',
+          author: 'bob',
+          branch: 'feature/greet',
+        }),
       }),
     };
     store.withTransaction((tx) => {

@@ -194,6 +194,25 @@ describe("the cropper's prompt (ADR 0908g)", () => {
     assert.match(instructions, /"ruleKind": "(structural|semantic)"/);
   });
 
+  it('lists `because` among the fields of a rule and of a combine (#1725)', () => {
+    const { instructions } = stepsOf().cropper;
+    assert.ok(says(instructions, /A rule has/, /`because`/), 'a rule has no `because`');
+    assert.ok(says(instructions, /A `combine`/, /`because`/), 'a combine has no `because`');
+  });
+
+  it('asks for `because` as one sentence on why the rule exists (#1725)', () => {
+    const { instructions } = stepsOf().cropper;
+    assert.ok(
+      says(instructions, /`because`/, /\bwhy\b/i, /\b(?:one|a) (?:plain )?(?:sentence|line)\b/i),
+      'no sentence says what `because` holds',
+    );
+  });
+
+  it('shows why the rule exists in the example of its out doc (#1725)', () => {
+    const { instructions } = stepsOf().cropper;
+    assert.match(instructions, /"because": "[^"]*\w/);
+  });
+
   it('asks that lessons that are alike become one proposal, not one each', () => {
     const { instructions } = stepsOf().cropper;
     assert.ok(

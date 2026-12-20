@@ -47,6 +47,7 @@ import {
   slotWaitText,
   waitingOrders,
 } from '../engine/limits.ts';
+import { openingBatchOf } from '../engine/open-pull-requests-input.ts';
 import { ORDER_CHANGED_QUESTION, PROOF_CHANGED_QUESTION } from '../engine/order-changes.ts';
 import { ORDER_CLEANED_QUESTION, ORDER_SECRET_QUESTION } from '../engine/order-secrets.ts';
 import { stopAtText } from '../engine/pauses.ts';
@@ -1731,15 +1732,22 @@ export const commands: readonly RegisteredCommand[] = [
       const { base, author } = facts;
       const claimedPullRequest = { head: facts.head, base, author };
       // `orderIssue` refuses a live batch and a claim another Brewery holds.
-      return changeBrewery('pr', context, (state, issued) =>
-        orderIssue(state, { issue, repo }, claim, {
+      return changeBrewery('pr', context, async (state, issued) => {
+        // A guest tasting reviews someone else's pull request; a batch's own has its reviews.
+        const batch = openingBatchOf(state(), { repo, number: issue, branch: facts.branch });
+        if (batch !== undefined) {
+          return {
+            refused: `${named} was opened by the Brewery batch ${batch}, whose reviews send that batch back: it gets no guest tasting`,
+          };
+        }
+        return orderIssue(state, { issue, repo }, claim, {
           claims: () => context.claims(claim.config),
           now: context.now(),
           issued,
           archived: context.archived?.() ?? new Set(),
           claimedPullRequest,
-        }),
-      );
+        });
+      });
     },
   }),
   define({

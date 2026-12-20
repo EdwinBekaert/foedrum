@@ -521,14 +521,14 @@ describe('the default deep-brew', () => {
     }
   });
 
-  it("deep-brew's Brett step blocks and its survivors go back to the Gauger, two rounds", () => {
+  it("deep-brew's Brett step blocks and its survivors go back to the Gauger, one round", () => {
     const { brewers } = loaded();
     const deep = found('deep-brew');
     const mutants = brewers.find('deep-brew', 'mutants') ?? assert.fail('no mutants step');
     assert.equal(mutants.brewer.name, 'brett');
     assert.equal(mutants.blocking, true);
     assert.equal(deep.routesTo('mutants', 'findings'), 'gauge');
-    assert.equal(deep.maxRounds('mutants', 'findings'), 2);
+    assert.equal(deep.maxRounds('mutants', 'findings'), 1);
     // Brett before the Taster: a survivor round writes the code again, never past a Taster's fixes.
     assert.ok(deep.steps.indexOf('mutants') < deep.steps.indexOf('taste'));
   });

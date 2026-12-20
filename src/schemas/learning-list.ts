@@ -35,9 +35,16 @@ const proposalLines = {
 /** The scope of a guidance change and of a curation: one line of text. */
 const scopeLine = lineOf(MAX_PROPOSAL_LINE);
 
-/** A rule: it names the repository it is written to, the scope it holds in and its kind. */
+/** Why a rule a proposal writes exists. */
+const because = lineOf(MAX_PROPOSAL_LINE);
+
+/**
+ * A rule: it names the repository it is written to, the scope it holds in, its kind and why it
+ * exists.
+ */
 const Rule = z.strictObject({
   ...proposalLines,
+  because,
   kind: z.literal('rule'),
   // Checked against `brewery` and the Brewery's repositories by `learningListOutDocOf`.
   repo: z.string(),
@@ -69,7 +76,7 @@ const curationLines = {
 
 /**
  * A curation: it names a layer in `repo` and that layer's rules it is about, by id, and cites no
- * attempt. A combine writes a new rule to the layer, so it names that rule's scope and kind.
+ * attempt. A combine writes a new rule to the layer, so it names that rule's scope, kind and reason.
  */
 const Curation = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -84,6 +91,7 @@ const Curation = z.discriminatedUnion('kind', [
     ruleKind: RuleKind,
     kind: z.literal('combine'),
     rules: z.array(PathSafeId).min(2).max(MOST_CURATION_RULES),
+    because,
   }),
   z.strictObject({
     ...curationLines,

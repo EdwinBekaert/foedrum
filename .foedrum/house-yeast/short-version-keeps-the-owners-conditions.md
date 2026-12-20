@@ -6,6 +6,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/397 findings 3-4 (design-conformance) and round 2 finding 1 (correctness), https://github.com/EdwinBekaert/foedrum/pull/1042 finding 4",
+  "because": "A reader acts on the short version, so a dropped exception or bound becomes a wrong action.",
   "created": "2026-11-13",
   "status": "active"
 }

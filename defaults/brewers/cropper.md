@@ -2,7 +2,7 @@
 {
   "name": "cropper",
   "description": "Reads what the Brewery's batches handed over and proposes ways-of-working rules, recipe guidance changes and curation of the house yeast a person accepts by number; read-only.",
-  "version": 2,
+  "version": 3,
   "inputs": [
     { "name": "learnings", "from": "learnings" },
     { "name": "recipes", "from": "recipes" },
@@ -43,7 +43,8 @@ Read what the Brewery's batches learned in {learnings} and propose what it keeps
 - Never name a code location in a `text`, such as a file, a path or a line number: code moves, and a rule that names it goes stale. The `scope` of a rule holds the globs it applies to instead.
 - **Cite your sources by batch.** Each source is `{ "batch": "<batch>", "step": "<step>", "attempt": <n> }`, an attempt exactly as the lines of {learnings} write it, one that finished. A source the store does not hold counts for nothing, and a rule is offered only when enough distinct batches cite it; a guidance change counts only the batches that have a `sign` line.
 - **A curation** is a `merge` (duplicate rules), a `combine` (similar rules) or a `retire` (a rule given to no attempt, or always cut). A curation names in `repo` the layer whose rules it is about, `brewery` or an `owner/name` exactly as its `Layer` line in {learnings} writes it, and in `rules` those rules of that one layer, each by its id as listed there. It has no `recipe` and no `sources`: nothing proves it by running, since a merge keeps the text and a retirement shows its zero use. A person accepts it by its number, like the others.
-- A rule has `id` (one path segment, such as `ask-before-widening`), `kind` (`rule`), `text`, `repo`, `scope`, `ruleKind`, `recipe` and `sources`. A guidance change has `id`, `kind` (`guidance`), `text`, `scope`, `recipe`, `field` and `sources`. A `merge` or a `retire` has `id`, `kind`, `text`, `repo`, `scope` and `rules`. A `combine` writes a new rule to the layer it names, so it has `id`, `kind` (`combine`), `text`, `repo`, `scope`, `ruleKind` and `rules`.
+- A rule has `id` (one path segment, such as `ask-before-widening`), `kind` (`rule`), `text`, `because`, `repo`, `scope`, `ruleKind`, `recipe` and `sources`. A guidance change has `id`, `kind` (`guidance`), `text`, `scope`, `recipe`, `field` and `sources`. A `merge` or a `retire` has `id`, `kind`, `text`, `repo`, `scope` and `rules`. A `combine` writes a new rule to the layer it names, so it has `id`, `kind` (`combine`), `text`, `because`, `repo`, `scope`, `ruleKind` and `rules`.
+- `because` of a rule or a `combine` is one plain sentence on why the rule exists, one line of at most 300 characters: a brewer and a reviewer read it beside the rule.
 - `text` is one line of at most 300 characters. The text of a rule or a guidance change is what a person reads in the question, and the text of a curation says what it does to its rules and the numbers behind it.
 - `rules` holds at least 2 rule ids for a `merge` or a `combine` and at least 1 for a `retire`, and is at most 20 rules.
 - `scope` of a guidance change, a `merge` or a `retire` is one line of at most 300 characters: where and when it holds, such as the steps or the recipes it is for.
@@ -71,6 +72,7 @@ End with `needs_input` and `proposals`, never `done`, and write no `questions`: 
       "id": "ask-before-widening",
       "kind": "rule",
       "text": "Ask before a change reaches code the order does not name",
+      "because": "A reviewer cannot tell a change nobody asked for from a mistake",
       "repo": "brewery",
       "scope": { "globs": ["defaults/brewers/**"], "language": "markdown" },
       "ruleKind": "semantic",

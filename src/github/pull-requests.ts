@@ -124,9 +124,9 @@ export const githubPullRequests = (options: GitHubPullRequestsOptions): PullRequ
 };
 
 /**
- * What `foedrum pr` reads of a pull request: its state, its head commit, its base branch and the
- * login that opened it, from `GET /repos/{owner}/{repo}/pulls/{n}`. Its title and body are never
- * read.
+ * What `foedrum pr` reads of a pull request: its state, its head commit and branch, its base branch
+ * and the login that opened it, from `GET /repos/{owner}/{repo}/pulls/{n}`. Its title and body are
+ * never read.
  */
 export const githubPullRequestReads = (reads: GitHubReads): PullRequestReads => ({
   read: async (repo, number, signal) => {
@@ -138,6 +138,7 @@ export const githubPullRequestReads = (reads: GitHubReads): PullRequestReads => 
     return {
       state: merged ? 'merged' : pull.state,
       head: pull.head.sha,
+      branch: pull.head.ref,
       base: pull.base.ref,
       author: pull.user.login,
     };

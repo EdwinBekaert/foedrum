@@ -9,6 +9,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/357 finding 1 (security), https://github.com/EdwinBekaert/foedrum/pull/528 finding security 1 (rounds 1, 2 and 3)",
+  "because": "Code that can write the file its own bounds come from can widen its sandbox.",
   "created": "2026-10-26",
   "status": "active"
 }

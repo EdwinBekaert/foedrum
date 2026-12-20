@@ -12,6 +12,7 @@ import { answerFormsOf, stuckLines } from '../../src/engine/stuck-text.ts';
 import type { Event, StuckReason } from '../../src/schemas/events.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
+import { WHY } from '../helpers/rule-why.ts';
 import { stuckAtEvents } from '../helpers/stuck-events.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
@@ -154,6 +155,7 @@ describe('the note of a choice of proposals waits only for the attempt scheduled
     scope: {},
     ruleKind: 'semantic' as const,
     recipe: 'pint',
+    ...WHY,
   };
   const listing: StuckReason = {
     kind: 'needs_input',

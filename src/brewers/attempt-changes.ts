@@ -99,6 +99,24 @@ export function createChangeReads({
   };
 
   /**
+   * The head a later guest round reads the change from: `reviewed`, the head a Taster last read.
+   * None, so it reads from `branched`, when `reviewed` is `head` itself or not on the line to it,
+   * or when the base was merged in since, which would bring what the base added.
+   */
+  const sinceReviewed = async (
+    repo: string,
+    reviewed: string | undefined,
+    head: string,
+    branched: string,
+  ): Promise<string | undefined> => {
+    if (reviewed === undefined || reviewed === head) return undefined;
+    const off =
+      (await offLine(repo, reviewed, head, 'not on the line to HEAD')) ??
+      (await offLine(repo, branched, reviewed, 'the base was merged in since'));
+    return off === undefined ? reviewed : undefined;
+  };
+
+  /**
    * The names of the files that differ between the full shas `since` and `head`, read in the clone
    * of `repo`, each as it is: a rename is a deleted name and an added one. A range with more names
    * than `MAX_NAMES_BYTES` of output gives the whole names git printed, and `cut`.
@@ -284,6 +302,7 @@ export function createChangeReads({
   return {
     changeFor,
     branchPoint,
+    sinceReviewed,
     changedFilesFor,
     roundFor,
     earlierFindingsFor,

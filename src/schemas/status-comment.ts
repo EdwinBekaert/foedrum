@@ -30,9 +30,12 @@ export const MergeBrief = z.strictObject({
 });
 export type MergeBrief = z.infer<typeof MergeBrief>;
 
+/** A guest brief posted on a claimed pull request: its comment. */
+export const GuestBrief = z.strictObject({ comment: z.int().positive() });
+
 /**
- * A merge brief hidden as outdated: its comment, hidden as GitHub's `OUTDATED`, or gone
- * when it was not there to hide.
+ * A merge brief or a guest brief hidden as outdated: its comment, hidden as GitHub's `OUTDATED`,
+ * or gone when it was not there to hide.
  */
 export const MergeBriefHidden = z.union([
   z.strictObject({ comment: z.int().positive(), hidden: z.literal('outdated') }),

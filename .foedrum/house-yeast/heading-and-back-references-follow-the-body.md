@@ -6,6 +6,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/397 finding 3, https://github.com/EdwinBekaert/foedrum/pull/989 finding 1 (acceptance and design-conformance, round 1)",
+  "because": "A reader who meets two framings of one section cannot tell which one holds.",
   "created": "2026-11-10",
   "status": "active"
 }

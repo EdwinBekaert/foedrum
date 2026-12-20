@@ -171,14 +171,20 @@ const byPriority = (a: Rule, b: Rule): number => {
   );
 };
 
-/** A rule as a lens reads it: its heading and body. */
+/** A rule as a lens reads it: its heading, its body, why it exists and when it does not apply. */
 export const section = ({
-  rule,
+  rule: { id, kind, because, doNotApplyWhen },
   body,
 }: {
-  rule: Pick<HouseYeastRule, 'id' | 'kind'>;
+  rule: Pick<HouseYeastRule, 'id' | 'kind' | 'because' | 'doNotApplyWhen'>;
   body: string;
-}): string => `## ${rule.id} (${rule.kind})\n\n${body}\n`;
+}): string => {
+  const exception =
+    doNotApplyWhen === undefined
+      ? ''
+      : `Do not apply when: ${doNotApplyWhen.when} (case: ${doNotApplyWhen.case})\n`;
+  return `## ${id} (${kind})\n\n${body}\n\nBecause: ${because}\n${exception}`;
+};
 
 // An estimate, about four characters per token, so a budget of this size needs no tokenizer.
 const price = (rule: Rule): number => Math.ceil(section(rule).length / 4);
@@ -276,6 +282,7 @@ export const proposeRule = (
       scope: newest.scope,
       kind: newest.kind,
       source: [...new Set(seen.map((candidate) => candidate.source))].join(', '),
+      because: newest.because,
       created: newest.seen,
       status: 'active',
     },
@@ -296,10 +303,11 @@ export const proposalInput = (
   id: string,
   kind: HouseYeastRule['kind'],
   text: string,
+  because: string,
 ): PromptInput => ({
   name: 'houseYeast',
   source: { kind: 'house-yeast', rule: id, path: `.foedrum/house-yeast/${id}.md` },
-  text: section({ rule: { id, kind }, body: text }),
+  text: section({ rule: { id, kind, because }, body: text }),
 });
 
 /** The rules one attempt gets: its inputs, and what it records. */

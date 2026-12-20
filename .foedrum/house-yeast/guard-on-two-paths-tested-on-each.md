@@ -11,6 +11,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/378 finding 1 (test-design, round 2), https://github.com/EdwinBekaert/foedrum/pull/424 finding (test-design, round 2, 2)",
+  "because": "A test that reaches one copy of a guard says nothing about the other, which can be deleted unnoticed.",
   "created": "2026-10-23",
   "status": "active"
 }

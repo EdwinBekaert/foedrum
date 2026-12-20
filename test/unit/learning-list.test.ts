@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 import { learningQuestion, readAccepted } from '../../src/engine/learning-list.ts';
 import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import { Question } from '../../src/schemas/step-outcome.ts';
-import { proposalOf } from '../helpers/learning-store.ts';
+import { proposalOf, WHY_SHOWN } from '../helpers/learning-store.ts';
 
 const source = { batch: '908-1', step: 'taste', attempt: 1 };
 const proposals: LearningProposal[] = [
@@ -55,8 +55,14 @@ describe('learningQuestion: the numbered question of a list of proposals (ADR 09
 
   it('shows the repository and the globs of a rule in parentheses after its text', () => {
     const { options } = learningQuestion(proposals);
-    assert.equal(options[0], '1. rule: A poll names its deadline (brewery: globs src/engine/**)');
-    assert.equal(options[2], '3. rule: A stub throws not implemented (brewery: globs test/**)');
+    assert.equal(
+      options[0],
+      `1. rule: A poll names its deadline (brewery: globs src/engine/**) ${WHY_SHOWN}`,
+    );
+    assert.equal(
+      options[2],
+      `3. rule: A stub throws not implemented (brewery: globs test/**) ${WHY_SHOWN}`,
+    );
   });
 
   it('shows each glob of a rule, in order, separated by commas', () => {
@@ -65,7 +71,7 @@ describe('learningQuestion: the numbered question of a list of proposals (ADR 09
     });
     assert.equal(
       learningQuestion([rule]).options[0],
-      '1. rule: A poll names its deadline (brewery: globs src/engine/**, src/brewers/**)',
+      `1. rule: A poll names its deadline (brewery: globs src/engine/**, src/brewers/**) ${WHY_SHOWN}`,
     );
   });
 
@@ -76,7 +82,7 @@ describe('learningQuestion: the numbered question of a list of proposals (ADR 09
     });
     assert.equal(
       learningQuestion([full]).options[0],
-      '1. rule: A poll names its deadline (EdwinBekaert/foedrum: globs src/**; language typescript; lens diff/security)',
+      `1. rule: A poll names its deadline (EdwinBekaert/foedrum: globs src/**; language typescript; lens diff/security) ${WHY_SHOWN}`,
     );
   });
 
@@ -87,8 +93,14 @@ describe('learningQuestion: the numbered question of a list of proposals (ADR 09
       scoped({ language: 'python' }),
       scoped({ lens: 'security' }),
     ]);
-    assert.equal(options[0], '1. rule: A poll names its deadline (brewery: language python)');
-    assert.equal(options[1], '2. rule: A poll names its deadline (brewery: lens security)');
+    assert.equal(
+      options[0],
+      `1. rule: A poll names its deadline (brewery: language python) ${WHY_SHOWN}`,
+    );
+    assert.equal(
+      options[1],
+      `2. rule: A poll names its deadline (brewery: lens security) ${WHY_SHOWN}`,
+    );
   });
 
   it('numbers the proposals by their place in the list, whatever their ids', () => {

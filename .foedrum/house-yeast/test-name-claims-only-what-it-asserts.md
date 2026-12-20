@@ -9,6 +9,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/775 test-design finding 3 (round 2), https://github.com/EdwinBekaert/foedrum/pull/1275 finding 8",
+  "because": "A name that claims more than the assertions check makes readers trust a case no test holds.",
   "created": "2026-11-29",
   "status": "active"
 }

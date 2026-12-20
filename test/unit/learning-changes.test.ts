@@ -19,6 +19,7 @@ import { parseJsonc } from '../../src/formats/jsonc.ts';
 import { HouseYeastRule } from '../../src/schemas/house-yeast.ts';
 import type { Lesson } from '../../src/schemas/lesson.ts';
 import { cite, storeOf } from '../helpers/learning-store.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 const today = '2026-12-10';
 
@@ -38,6 +39,7 @@ const rule = (id: string, more: Record<string, unknown> = {}): Lesson =>
     scope: { globs: ['src/engine/**'] },
     ruleKind: 'semantic',
     recipe: 'stout',
+    ...WHY,
     ...more,
   }) as Lesson;
 
@@ -66,7 +68,9 @@ const curation = (
     text: `${id} text`,
     repo: 'brewery',
     rules,
-    ...(kind === 'combine' ? { scope: { language: 'typescript' }, ruleKind: 'structural' } : {}),
+    ...(kind === 'combine'
+      ? { scope: { language: 'typescript' }, ruleKind: 'structural', ...WHY }
+      : {}),
     ...more,
   }) as Lesson;
 
@@ -78,6 +82,7 @@ const ruleFile = (id: string, body: string, status: 'active' | 'retired' = 'acti
       scope: { globs: ['src/**'] },
       kind: 'semantic',
       source: 'review 7',
+      ...WHY,
       created: '2026-01-02',
       status,
     },
@@ -155,6 +160,48 @@ describe('where an accepted rule is written', () => {
     assert.equal(written.created, '2026-12-10');
     assert.match(written.source, /1-1/);
     assert.equal(body, 'keep-errors text');
+  });
+
+  const whyOf = (text: string): string => readRule(text).rule.because;
+
+  it("writes the rule proposal's own because into the new rule file", () => {
+    const because = 'A swallowed error hides the fault that caused it.';
+    const change = changeOf(plan([rule('keep-errors', { because })]), 'brewery');
+    assert.equal(whyOf(fileOf(change, 'house-yeast/keep-errors.md')), because);
+  });
+
+  it("writes the combine's own because, not one of the rules it joins, into the rule it makes", () => {
+    const because = 'Two rules on one thing drift apart.';
+    const planned = plan([curation('one-way', 'combine', ['dup-a', 'dup-b'], { because })], {
+      brewery: {
+        'house-yeast/dup-a.md': ruleFile('dup-a', 'A.'),
+        'house-yeast/dup-b.md': ruleFile('dup-b', 'B.'),
+      },
+    });
+    const change = changeOf(planned, 'brewery');
+    assert.equal(whyOf(fileOf(change, 'house-yeast/one-way.md')), because);
+  });
+
+  it('keeps the because and the do not apply when of a rule a retire rewrites', () => {
+    const reasons = {
+      because: 'A record says what was decided then.',
+      doNotApplyWhen: { when: 'the change rebuilds the index', case: 'the last call of M2' },
+    };
+    const fields = {
+      id: 'records',
+      scope: {},
+      kind: 'semantic' as const,
+      source: 'review 7',
+      ...reasons,
+      created: '2026-01-02',
+      status: 'active' as const,
+    };
+    const planned = plan([curation('drop-records', 'retire', ['records'])], {
+      brewery: { 'house-yeast/records.md': formatRule(fields, 'Leave records alone.') },
+    });
+    assert.deepEqual(planned.leftOut, []);
+    const text = fileOf(changeOf(planned, 'brewery'), 'house-yeast/records.md');
+    assert.deepEqual(readRule(text).rule, { ...fields, status: 'retired' });
   });
 
   it("writes a rule of a repository to that repository's .foedrum/house-yeast/", () => {

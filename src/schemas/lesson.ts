@@ -66,11 +66,14 @@ const lessonLines = {
   text: z.string().min(1).max(MAX_PROPOSAL_LINE),
 };
 const curationRules = z.array(PathSafeId).min(1).max(MOST_CURATION_RULES);
+/** Why the rule a lesson writes exists. */
+const because = z.string().min(1).max(MAX_PROPOSAL_LINE);
 
 /**
- * A proposal as the store keeps it, by its kind: a rule its repository, scope and kind; a guidance
- * change its recipe and line; a curation its layer and the rules it is about, and a combine, which
- * writes a rule to that layer, that rule's scope and kind. A curation cites no attempt.
+ * A proposal as the store keeps it, by its kind: a rule its repository, scope, kind and reason; a
+ * guidance change its recipe and line; a curation its layer and the rules it is about, and a
+ * combine, which writes a rule to that layer, that rule's scope, kind and reason. A curation cites
+ * no attempt.
  */
 export const Lesson = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -81,6 +84,7 @@ export const Lesson = z.discriminatedUnion('kind', [
     scope: RuleScope,
     ruleKind: RuleKind,
     recipe: PathSafeId,
+    because,
   }),
   z.strictObject({
     ...lessonLines,
@@ -102,6 +106,7 @@ export const Lesson = z.discriminatedUnion('kind', [
     rules: curationRules,
     scope: RuleScope,
     ruleKind: RuleKind,
+    because,
   }),
 ]);
 export type Lesson = z.infer<typeof Lesson>;

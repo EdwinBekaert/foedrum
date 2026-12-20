@@ -27,6 +27,7 @@ import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { citedBy, proposalOf } from '../helpers/learning-store.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { WHY } from '../helpers/rule-why.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
@@ -71,6 +72,7 @@ describe('learningQuestion: what the store keeps of a list (ADR 0908e)', () => {
       scope: { globs: ['src/**', 'test/**'], language: 'typescript', lens: 'diff/security' },
       ruleKind: 'structural',
       recipe: 'stout',
+      ...WHY,
     });
   });
 
@@ -91,6 +93,7 @@ describe('learningQuestion: what the store keeps of a list (ADR 0908e)', () => {
         scope: { globs: ['src/engine/**'] },
         ruleKind: 'semantic',
         recipe: 'stout',
+        ...WHY,
       },
       {
         id: 'theirs',
@@ -101,6 +104,7 @@ describe('learningQuestion: what the store keeps of a list (ADR 0908e)', () => {
         scope: { language: 'python' },
         ruleKind: 'structural',
         recipe: 'stout',
+        ...WHY,
       },
     ]);
   });
@@ -229,6 +233,7 @@ describe('the sources a proposal cites are capped, as the proposals of a list ar
       scope: { globs: ['src/**'] },
       ruleKind: 'semantic',
       recipe: 'stout',
+      ...WHY,
     });
     assert.equal(Lesson.safeParse(lesson(MOST_SOURCES)).success, true);
     const refused = Lesson.safeParse(lesson(MOST_SOURCES + 1));
@@ -375,6 +380,7 @@ describe('Lesson: each kind of proposal as the store keeps it (ADR 1190a)', () =
     scope: { globs: ['src/**'], language: 'typescript', lens: 'diff/security' },
     ruleKind: 'structural',
     recipe: 'stout',
+    ...WHY,
   };
   const guidance = {
     id: 'say-it',
@@ -399,6 +405,7 @@ describe('Lesson: each kind of proposal as the store keeps it (ADR 1190a)', () =
     rules: ['poll-needs-a-deadline', 'retry-needs-a-deadline'],
     scope: { globs: ['src/**'], language: 'typescript' },
     ruleKind: 'semantic',
+    ...WHY,
   };
   const refusedAt = (lesson: unknown) =>
     Lesson.safeParse(lesson).error?.issues.map(({ path }) => path);
@@ -436,6 +443,13 @@ describe('Lesson: each kind of proposal as the store keeps it (ADR 1190a)', () =
     for (const field of ['text', 'repo', 'scope', 'ruleKind', 'recipe', 'sources']) {
       const { [field]: _, ...without } = stored as Record<string, unknown>;
       assert.deepEqual(refusedAt(without), [[field]], field);
+    }
+  });
+
+  it('refuses a stored rule and a stored combine that do not say why the rule exists, at because', () => {
+    for (const lesson of [stored, combine]) {
+      const { because: _, ...without } = lesson;
+      assert.deepEqual(refusedAt(without), [['because']], lesson.kind);
     }
   });
 
@@ -777,6 +791,7 @@ describe('createAttemptPlans: a learning list held to lessonRepeats (ADR 0908e)'
       scope: { globs: ['src/engine/**'] },
       ruleKind: 'semantic',
       recipe: 'stout',
+      ...WHY,
     });
   });
 

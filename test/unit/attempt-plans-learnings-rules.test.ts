@@ -15,6 +15,7 @@ import { layerOf } from '../helpers/cropper-clones.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 // Built at run time: a prompt's nonce is hexadecimal, and a literal of that length reads as a key.
 const nonce = 'ab'.repeat(16);
@@ -31,6 +32,7 @@ const ruleFile = (path: string, id: string, body: string, status = 'active') => 
     scope: {},
     kind: 'semantic',
     source: 'a review',
+    ...WHY,
     created: '2026-01-01',
     status,
   })}\n---\n${body}\n`,

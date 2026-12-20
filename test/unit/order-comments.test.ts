@@ -216,6 +216,12 @@ describe('the comments an order holds', () => {
         undefined,
         { stepId: 'report', attempt: 1 },
       ],
+      [
+        'follow-up.note',
+        'The send-backs of `brett` are used up, so Foedrum went on to the next step and filed its 1 remaining survivors as acme/web#40.',
+        undefined,
+        { stepId: 'brett', attempt: 2 },
+      ],
     ];
     const posted = kinds.map(([effect, text, gap, at]) =>
       markedComment(text, effectKey.encode({ batchId: 'web-7', effect, ...at }), gap),
@@ -251,6 +257,7 @@ describe('the comments an order holds', () => {
         'engine/comment-revisions.ts',
         'engine/guest-brief.ts',
         'engine/merge-brief-post.ts',
+        'engine/mutants-cap.ts',
         'engine/review-reply.ts',
         'engine/stocktake-actions.ts',
       ],

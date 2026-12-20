@@ -23,6 +23,7 @@ import type { Question } from '../../src/schemas/step-outcome.ts';
 import { eventBuilders, proofChosenEvent, recipeChosenBy } from '../helpers/events.ts';
 import { findingsStopEvents } from '../helpers/findings-stop.ts';
 import { proposalOf } from '../helpers/learning-store.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 
@@ -252,6 +253,7 @@ describe('recordedSources: a prove attempt is no source (ADR 1192e)', () => {
     scope: { globs: ['src/engine/**'] },
     ruleKind: 'semantic',
     recipe: 'nip',
+    ...WHY,
     sources: [cited('1-1', 'taste'), cited('1-1', 'prove'), cited('2-1', 'taste')],
   };
 
@@ -519,6 +521,7 @@ describe('learningsInput: rules at base', () => {
       scope: { globs: ['src/**'] },
       kind: 'semantic',
       source: 'the review of pull request 12',
+      ...WHY,
       created: '2026-10-01',
       status: 'active',
     },
@@ -642,6 +645,7 @@ describe('learningsInput: the budget of characters', () => {
         scope: { globs: ['src/**'] },
         kind: 'semantic',
         source: 'the review of pull request 12',
+        ...WHY,
         created: '2026-10-01',
         status: 'active',
       },

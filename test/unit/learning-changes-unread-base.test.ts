@@ -9,6 +9,7 @@ import { planLearningChanges } from '../../src/engine/learning-changes.ts';
 import { Lesson } from '../../src/schemas/lesson.ts';
 import { cite, storeOf } from '../helpers/learning-store.ts';
 import { ruleText } from '../helpers/rule-file.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 const state = storeOf([{ batch: '1-1', handover: ['a handover line'] }]);
 
@@ -22,6 +23,7 @@ const rule = (repo: string) =>
     scope: { globs: ['src/**'] },
     ruleKind: 'semantic',
     recipe: 'stout',
+    ...WHY,
   });
 const retire = (repo: string) =>
   Lesson.parse({ id: 'drop-old', kind: 'retire', text: 'old', repo, rules: ['old-rule'] });
