@@ -24,6 +24,7 @@ import { defaultLimits } from '../helpers/brewing.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { statusCommentOf } from '../helpers/status-comment.ts';
 
 const brewery = 'alice/brewery';
 const web = 'https://github.com/acme/web/pull/31';
@@ -57,6 +58,22 @@ const recipes = fakeRecipes({
     routes: { taste: { findings: 'implement' } },
     maxRounds: 1,
     pullRequests: [web, lib],
+  }),
+  // A Finer after implement, with no Taster.
+  fined: fakeRecipe({ steps: ['implement', 'fine'], pullRequests: [web] }),
+  // A Finer before the Taster, whose round back to implement runs it again.
+  refined: fakeRecipe({
+    steps: ['implement', 'fine', 'taste'],
+    routes: { taste: { findings: 'implement' } },
+    maxRounds: 1,
+    pullRequests: [web],
+  }),
+  // A Finer that sends findings back to implement itself.
+  sentBack: fakeRecipe({
+    steps: ['implement', 'fine'],
+    routes: { fine: { findings: 'implement' } },
+    maxRounds: 1,
+    pullRequests: [web],
   }),
   // The lined Taster's batch opening no pull request.
   none: fakeRecipe({
@@ -517,6 +534,28 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
     );
   });
 
+  /** The body's line that says who found the finding of the lens `lens`, in the issue opened. */
+  const foundByLine = async (lens: string): Promise<string | undefined> => {
+    onTap([{ ...old, lens }], [leftAsIt]);
+    const [issue] = await opened();
+    return issue?.body.split('\n').find((line) => line.startsWith('- Found by '));
+  };
+
+  it("shows Markdown in a finding's lens as text in the body", async () => {
+    assert.equal(
+      await foundByLine('diff/old_code'),
+      '- Found by `taste` in its attempt 1: diff/old\\_code, minor in src/old.ts:9',
+    );
+  });
+
+  it("leaves a secret in a finding's lens out of the line that names it in the body", async () => {
+    const leaked = ['ghp', 'a1b2'.repeat(9)].join('_');
+    assert.equal(
+      await foundByLine(`diff/${leaked}`),
+      '- Found by `taste` in its attempt 1: \\[left out: a text of step taste that looks like a secret\\] in src/old.ts:9',
+    );
+  });
+
   it('opens the issue after open revisions of the status comment, and links it: regression test', async () => {
     onTap([old], [leftAsIt]);
     const brewery = breweryInMemory();
@@ -764,6 +803,255 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
       run('implement', done([dismissed]));
       run('taste', approved);
       assert.equal((await opened()).length, 0);
+    });
+  });
+
+  describe("a Finer's test findings", () => {
+    const weak = {
+      file: 'test/old.test.ts',
+      line: 4,
+      why: 'The assertion passes whatever the loop returns',
+    };
+    const stale = { file: 'test/other.test.ts', why: 'The name promises a case it never runs' };
+    type TestFinding = { file: string; line?: number; why: string };
+    /** A done Finer's end that changed nothing and reported `testFindings`. */
+    const reported = (testFindings: readonly TestFinding[]): Ending => ({
+      kind: 'succeeded',
+      output: {
+        status: 'done',
+        summary: 'Fined',
+        assumptions: [],
+        unchanged: 'Already small',
+        testFindings: testFindings.map((finding) => ({ ...finding })),
+      },
+    });
+    /** Batch 12-1 on tap after implement and a Finer that reported `testFindings`. */
+    const finedOnce = (testFindings: readonly TestFinding[]): void => {
+      ordered('fined');
+      run('implement', done());
+      run('fine', reported(testFindings));
+      assert.equal(log.state().batches.get('12-1')?.lane.kind, 'on_tap');
+    };
+    /** Batch 12-1 on tap after the Finer reported `first`, then `second` after a Taster's round. */
+    const finedTwice = (first: TestFinding[], second: TestFinding[]): void => {
+      ordered('refined');
+      run('implement', done());
+      run('fine', reported(first));
+      run('taste', blocked([made]));
+      run('implement', done([fixedIt]));
+      run('fine', reported(second));
+      run('taste', approved);
+      assert.equal(log.state().batches.get('12-1')?.lane.kind, 'on_tap');
+    };
+
+    it('opens a Brewery issue for each once the pull request merged, and none before', async () => {
+      finedOnce([weak, stale]);
+      const brewery = breweryInMemory();
+      const driver = await open(brewery.host);
+      await driver.tick();
+      assert.equal(brewery.issues.length, 0, 'none while the pull request is open');
+      ended('merged');
+      await driver.tick();
+      await driver.tick();
+      assert.equal(brewery.issues.length, 2);
+      const [first, second] = brewery.issues;
+      assert.match(first?.title ?? '', /^Pre-existing: .*test\/old\.test\.ts:4$/);
+      assert.match(second?.title ?? '', /^Pre-existing: .*test\/other\.test\.ts$/);
+      assert.deepStrictEqual(first?.labels, [PRE_EXISTING]);
+      assert.ok(brewery.labels.includes(PRE_EXISTING), 'the label is made before the issue');
+      const body = first?.body ?? '';
+      assert.match(body, /The assertion passes whatever the loop returns/);
+      assert.match(body, /test\/old\.test\.ts:4/);
+      assert.match(body, /`fine` in its attempt 1\b/);
+      assert.match(body, /acme\/web#31/);
+      assert.match(body, /#12\b/);
+      assert.doesNotMatch(body, /Taster/, 'no Taster found it');
+      assert.match(second?.body ?? '', /The name promises a case it never runs/);
+      assert.deepStrictEqual(notices, []);
+    });
+
+    it('finds the issue of a test finding whose answer was lost, and opens no second', async () => {
+      finedOnce([weak]);
+      ended('merged');
+      const brewery = breweryInMemory(1);
+      const driver = await open(brewery.host);
+      await driver.tick();
+      await driver.tick();
+      await driver.tick();
+      assert.equal(brewery.issues.length, 1);
+    });
+
+    it('opens none for a test finding when the pull request closed without merging: regression test', async () => {
+      finedOnce([weak]);
+      ended('closed');
+      const brewery = breweryInMemory();
+      const driver = await open(brewery.host);
+      await driver.tick();
+      assert.equal(brewery.issues.length, 0);
+    });
+
+    it("files those of the Finer's latest done attempt, not those of an earlier one", async () => {
+      const kept = { ...stale, why: 'The fake answers what no tool does' };
+      finedTwice([weak, stale], [kept]);
+      const issues = await opened();
+      assert.equal(issues.length, 1);
+      assert.match(issues[0]?.body ?? '', /The fake answers what no tool does/);
+      assert.match(issues[0]?.body ?? '', /`fine` in its attempt 2\b/);
+    });
+
+    it("opens none of an earlier attempt's when the latest done one reports none: regression test", async () => {
+      finedTwice([weak], []);
+      assert.equal((await opened()).length, 0);
+    });
+
+    it('keys the issue of each by its step, the attempt that reported it and its place', async () => {
+      finedTwice([], [weak, stale]);
+      const issues = await opened();
+      assert.equal(issues.length, 2);
+      for (const [at, effect] of ['pre-existing.fine.2.1', 'pre-existing.fine.2.2'].entries()) {
+        const key = effectKey.encode({ batchId: '12-1', effect });
+        assert.ok(issues[at]?.body.includes(effectMarker(key)), `the body carries ${effect}`);
+        assert.ok(store.findEffect({ batchId: '12-1', effect }), effect);
+      }
+    });
+
+    it('files each of twelve, past the ten the merge brief lists of a Taster', async () => {
+      const twelve = Array.from({ length: 12 }, (_, at) => ({
+        ...weak,
+        file: `test/case${at + 1}.test.ts`,
+      }));
+      finedOnce(twelve);
+      const issues = await opened();
+      assert.deepStrictEqual(
+        issues.map(({ title }) => /test\/case\d+\.test\.ts/.exec(title)?.[0]),
+        twelve.map(({ file }) => file),
+      );
+    });
+
+    it('opens one beside the issue of a finding the Taster marked', async () => {
+      ordered('refined');
+      run('implement', done());
+      run('fine', reported([weak]));
+      run('taste', approvedWith([old]));
+      const issues = await opened();
+      const titles = issues.map(({ title }) => title).join('\n');
+      assert.equal(issues.length, 2);
+      assert.match(titles, /src\/old\.ts:9/);
+      assert.match(titles, /test\/old\.test\.ts:4/);
+    });
+
+    it('leaves a secret in its why out of the issue', async () => {
+      const leaked = ['ghp', 'a1B2'.repeat(9)].join('_');
+      finedOnce([{ ...weak, why: `The key ${leaked} is in the fixture` }]);
+      const [issue] = await opened();
+      assert.doesNotMatch(issue?.body ?? '', /ghp_/);
+      assert.match(issue?.body ?? '', /left out: a text of step fine that looks like a secret/);
+    });
+
+    it('leaves a secret in its file out of the title and the body', async () => {
+      const file = `test/${['ghp', 'a1B2'.repeat(9)].join('_')}.ts`;
+      finedOnce([{ ...weak, file }]);
+      const [issue] = await opened();
+      assert.match(
+        issue?.title ?? '',
+        /in \[left out: a text of step fine that looks like a secret\]$/,
+      );
+      assert.doesNotMatch(issue?.body ?? '', /ghp_/);
+    });
+
+    it('shows Markdown and mentions in its why and its file as text', async () => {
+      const file = 'test/<i>.test.ts';
+      finedOnce([{ file, why: 'Ping @alice about <b>this</b> test' }]);
+      const [issue] = await opened();
+      const body = issue?.body ?? '';
+      assert.match(body, /Ping &#64;alice about &lt;b&gt;this&lt;\/b&gt; test/);
+      assert.match(body, /test\/&lt;i&gt;/);
+      assert.doesNotMatch(body, /@alice|<b>|<i>/);
+    });
+
+    it("cuts a why longer than GitHub's longest body", async () => {
+      finedOnce([{ ...weak, why: 'long words '.repeat(10_000) }]);
+      const [issue] = await opened();
+      const body = issue?.body ?? '';
+      assert.match(body, /long words long words/);
+      assert.ok(body.length < 65_536, String(body.length));
+    });
+
+    it('cuts a why of 2,001 characters to 2,000, the last an ellipsis', async () => {
+      // Words, since one long run of a letter is left out as a secret.
+      const why = `${'word '.repeat(400)}x`;
+      assert.equal(why.length, 2_001);
+      finedOnce([{ ...weak, why }]);
+      const [issue] = await opened();
+      const line = (issue?.body ?? '').split('\n').find((each) => each.startsWith('- The Finer: '));
+      assert.equal(line, `- The Finer: ${why.slice(0, 1_999)}…`);
+    });
+
+    it('cuts the title of a long file at 200 characters', async () => {
+      finedOnce([{ ...weak, file: `test/${'one-two '.repeat(60)}.ts` }]);
+      const [issue] = await opened();
+      const title = issue?.title ?? '';
+      assert.match(title, /^Pre-existing: /);
+      assert.equal([...title].length, 200);
+    });
+
+    it('is linked in the status comment as filed, which then shows the end', async () => {
+      finedOnce([weak]);
+      ended('merged');
+      const brewery = breweryInMemory();
+      const { comments, latest } = commentsInMemory();
+      const driver = await open(brewery.host, comments);
+      await driver.tick();
+      assert.equal(brewery.issues.length, 1);
+      assert.match(latest(), /\*\*Filed\*\*\n- #40: [^\n]*test\/old\.test\.ts:4/);
+      assert.equal(shown(), true);
+    });
+
+    it('says in the body of its issue that it is about a test, and nothing of before the change', async () => {
+      finedOnce([weak]);
+      const [issue] = await opened();
+      const body = issue?.body ?? '';
+      assert.match(body, /^A finding about a test, from batch /);
+      assert.doesNotMatch(body, /before the change/);
+    });
+
+    it('is named a test finding on its Filed line of the status comment', async () => {
+      finedOnce([weak]);
+      ended('merged');
+      const brewery = breweryInMemory();
+      const { comments, latest } = commentsInMemory();
+      const driver = await open(brewery.host, comments);
+      await driver.tick();
+      assert.match(latest(), /\*\*Filed\*\*\n- #40: a test finding in test\/old\.test\.ts:4(\n|$)/);
+    });
+
+    it("files a step's Taster finding before its test finding", async () => {
+      ordered('sentBack');
+      run('implement', done());
+      run('fine', blocked([old]));
+      run('implement', done([leftAsIt]));
+      run('fine', reported([weak]));
+      const issues = await opened();
+      assert.deepStrictEqual(
+        issues.map(({ title }) => /src\/old\.ts:9|test\/old\.test\.ts:4/.exec(title)?.[0]),
+        ['src/old.ts:9', 'test/old.test.ts:4'],
+      );
+    });
+
+    it('shows what a Filed line names as text, and leaves a secret in it out', () => {
+      finedOnce([weak]);
+      const batch = log.state().batches.get('12-1');
+      assert.ok(batch);
+      const leaked = ['ghp', 'a1B2'.repeat(9)].join('_');
+      const comment = statusCommentOf(batch, {
+        filed: [
+          { number: 40, stepId: 'fine', what: 'a test finding in test/<i>.test.ts' },
+          { number: 41, stepId: 'fine', what: `a test finding in test/${leaked}.ts` },
+        ],
+      });
+      assert.match(comment, /\*\*Filed\*\*\n- #40: a test finding in test\/&lt;i&gt;\.test\.ts\n/);
+      assert.match(comment, /- #41: [^\n]*left out: a text of step fine that looks like a secret/);
+      assert.doesNotMatch(comment, /<i>|ghp_/);
     });
   });
 
