@@ -69,6 +69,18 @@ import {
   TastingOutDoc,
 } from '../../src/schemas/out-doc.ts';
 import {
+  MAX_FINDING,
+  PILOT_FINDINGS,
+  PilotFindingsOutDoc,
+} from '../../src/schemas/pilot-findings.ts';
+import {
+  MAX_POINT,
+  MAX_TOKEN_HINT,
+  MOST_POINTS,
+  PILOT_SCOPE,
+  PilotScopeOutDoc,
+} from '../../src/schemas/pilot-scope.ts';
+import {
   MAX_CHECK,
   MAX_PLAN_LINE,
   MAX_TITLE,
@@ -395,6 +407,28 @@ const brewers: Record<string, Expected> = {
         "it copies the review's file exactly and cannot shorten it; a finding's file has no cap of its own yet",
       'dispositions.test': testFileCopied,
     },
+  },
+  // The Pilot's two brewers: the scope's points with their token hints, and one finding for each point.
+  'pilot-formulate': {
+    name: PILOT_SCOPE,
+    schema: PilotScopeOutDoc,
+    stated: [
+      ...handover,
+      ['points', MOST_POINTS, 'points'],
+      ['text', MAX_POINT, 'characters'],
+      ['tokenHint', MAX_TOKEN_HINT, 'characters'],
+    ],
+    unstated: noDispositions,
+  },
+  'pilot-trial': {
+    name: PILOT_FINDINGS,
+    schema: PilotFindingsOutDoc,
+    stated: [
+      ...handover,
+      ['findings', MOST_POINTS, 'findings'],
+      ['text', MAX_FINDING, 'characters'],
+    ],
+    unstated: noDispositions,
   },
   // One answer per part of a claimed issue; the cleaned text of a part has no cap of its own.
   sanitizer: {

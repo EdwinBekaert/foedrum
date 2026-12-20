@@ -1,4 +1,4 @@
-// The default recipe pilot-batch (#454, ADR 1981a, 1981b, 1981d): a spike or research order,
+// The default recipe pilot-batch (#454): a spike or research order,
 // scoped by one brewer, signed off by a person, tried by another and written up by the engine. This
 // holds what the default files show once loaded, and a walk of the recipe on the engine's decide and
 // on wireDriver over fakes: no brewer runs and no process starts.
