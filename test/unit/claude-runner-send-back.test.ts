@@ -593,7 +593,7 @@ describe('claudeBrewerRunner: a Cellarman round that made no commit', () => {
     );
     assert.deepEqual(end.ending, {
       kind: 'succeeded',
-      output: { status: 'done', summary: 'Nothing to change', assumptions: [] },
+      output: { status: 'done', summary: 'Nothing to change', assumptions: [], beforeAfter: [] },
     });
   });
 
