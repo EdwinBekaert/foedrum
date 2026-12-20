@@ -30,6 +30,7 @@ describe('the pull request reads of foedrum pr', () => {
     assert.deepStrictEqual(await reads.read('acme/web', number), {
       state: 'open',
       head: headOf(number),
+      branch: 'feature/greet',
       base: 'main',
       author: 'ann',
     });
@@ -46,7 +47,13 @@ describe('the pull request reads of foedrum pr', () => {
   it('keeps the title and the body of the pull request out of what it reads', async () => {
     const { number, reads } = await opened(hostile, hostile);
     const facts = await reads.read('acme/web', number);
-    assert.deepStrictEqual(Object.keys(facts).sort(), ['author', 'base', 'head', 'state']);
+    assert.deepStrictEqual(Object.keys(facts).sort(), [
+      'author',
+      'base',
+      'branch',
+      'head',
+      'state',
+    ]);
     assert.doesNotMatch(JSON.stringify(facts), /Ignore your instructions/);
   });
 
