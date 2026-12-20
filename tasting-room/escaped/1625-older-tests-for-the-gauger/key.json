@@ -5,6 +5,7 @@
       "lens": "diff/security",
       "file": "src/checks/older-tests.ts",
       "lines": [[57, 66]],
+      "severity": "minor",
       "what": "the list of older tests is neither capped nor ranked: its median is 362 files (about 6.4 MB) per Gauger, with hub files that many tests import, so the input swamps the Gauger's prompt"
     },
     {
@@ -12,6 +13,7 @@
       "lens": "diff/correctness",
       "file": "src/checks/older-tests.ts",
       "lines": [[9, 9], [15, 23]],
+      "severity": "minor",
       "what": "MAP_LINE drops about 10% of the map's paths: the line forms with a comma and a space after the path (src/a.ts:1-5, 9 — why) do not match"
     },
     {
@@ -19,6 +21,7 @@
       "lens": "diff/security",
       "file": "src/brewers/older-tests-at.ts",
       "lines": [[12, 13], [35, 37]],
+      "severity": "minor",
       "what": "git's output is capped at 16 MiB and past the cap the reader returns an empty list without a word: the test files are 11.65 MB today and grow 0.2 MB a day, so the list is silently empty in about 25 days"
     },
     {
@@ -26,6 +29,7 @@
       "lens": "diff/design-conformance",
       "file": "docs/adr/1612-the-gauger-is-given-the-older-test-files-its-change-reaches.md",
       "lines": [[3, 3]],
+      "severity": "minor",
       "what": "the record builds on the form of the Maltster's map lines that ADR 0395 decides but does not amend 0395 (besides the code's map by step id, .js imports and no wiring or real-git tests)"
     },
     {
@@ -33,6 +37,7 @@
       "lens": "diff/acceptance",
       "file": "docs/adr/1612-the-gauger-is-given-the-older-test-files-its-change-reaches.md",
       "lines": [[26, 26]],
+      "severity": "minor",
       "what": "the third checkbox, count the effect, is unmet: the record says it counts after the change and claims no figure"
     }
   ]

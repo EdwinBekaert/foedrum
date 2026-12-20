@@ -586,8 +586,22 @@ describe('scoring a plan run', () => {
 describe('the diff mode beside plan mode', () => {
   const key: Key = {
     defects: [
-      { id: 'logic', lens: 'diff/correctness', file: 'a.ts', lines: [[3, 4]], what: 'wrong' },
-      { id: 'unasked', lens: 'diff/acceptance', file: 'b.ts', lines: [[5, 5]], what: 'unasked' },
+      {
+        id: 'logic',
+        lens: 'diff/correctness',
+        file: 'a.ts',
+        lines: [[3, 4]],
+        what: 'wrong',
+        severity: 'minor',
+      },
+      {
+        id: 'unasked',
+        lens: 'diff/acceptance',
+        file: 'b.ts',
+        lines: [[5, 5]],
+        what: 'unasked',
+        severity: 'minor',
+      },
     ],
   };
   const taster = (stepId: string, lenses: readonly string[], findings: unknown[]) =>
