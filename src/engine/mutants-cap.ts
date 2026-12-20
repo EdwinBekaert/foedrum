@@ -6,13 +6,13 @@
 import { IssueNumber, type MutantRecord, pullRequestOf } from '../schemas/events.ts';
 import type { AttemptEffectKey } from '../schemas/store.ts';
 import { commentId, effectMarker, markedComment } from './claim-effects.ts';
-import { code, longest } from './comment-text.ts';
+import { code } from './comment-text.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import { type Batch, latestAttempt, onFindings } from './fold.ts';
 import type { FollowOnHost } from './follow-on-issues.ts';
 import type { MergeBriefHost } from './merge-brief-post.ts';
-import { issueWriter } from './pre-existing-issues.ts';
+import { cutTitle, issueWriter } from './pre-existing-issues.ts';
 import { fenceAround, openedPullRequest, shortRuns } from './pull-request.ts';
 import { ranIn } from './ran-in.ts';
 import type { Recipes } from './recipes.ts';
@@ -108,7 +108,7 @@ const issueOf = (
     '',
     `${fence}text\n${quoted}\n${fence}`,
   ].join('\n');
-  return { title: `Kill ${mutants} that survived batch ${batch.id}`.slice(0, longest), body };
+  return { title: cutTitle(`Kill ${mutants} that survived batch ${batch.id}`), body };
 };
 
 /**
