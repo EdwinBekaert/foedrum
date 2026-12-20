@@ -16,6 +16,7 @@ import {
   failedBrewerAttempt,
   failedCheckAttempt,
   foundFindingsAttempt,
+  refusedByGuardAttempt,
   retriedAttempt,
   roundRef,
   scheduledAttempt,
@@ -177,13 +178,21 @@ describe('a Gauger round its red proof sent back, with nothing to change (#2057)
     return { events, after, scheduled: scheduledBy(events), lane: batch.lane };
   };
 
-  /** The end of the Gauger's attempt `attempt` with nothing to change, after `events`. */
-  const nothingLeft = (events: readonly Event[], attempt: number) =>
+  /** The end of the Gauger's attempt `attempt`, blocked as `blockerKind`, after `events`. */
+  const blockedGauger = (
+    events: readonly Event[],
+    attempt: number,
+    blockerKind: 'unchanged' | 'environment',
+  ) =>
     decided([...head, ...events], {
       kind: 'finish',
       ...roundRef('gauge', attempt),
-      ending: { kind: 'blocked', blockerKind: 'unchanged', summary: REASON },
+      ending: { kind: 'blocked', blockerKind, summary: REASON },
     });
+
+  /** The end of the Gauger's attempt `attempt` with nothing to change, after `events`. */
+  const nothingLeft = (events: readonly Event[], attempt: number) =>
+    blockedGauger(events, attempt, 'unchanged');
 
   const assertGoesOn = (ran: ReturnType<typeof decided>, next: string) => {
     assert.deepStrictEqual(
@@ -192,14 +201,14 @@ describe('a Gauger round its red proof sent back, with nothing to change (#2057)
     );
   };
 
-  const assertStops = (ran: ReturnType<typeof decided>) => {
+  const assertStops = (ran: ReturnType<typeof decided>, expected = 'unchanged') => {
     assert.deepStrictEqual(ran.scheduled, []);
     assert.ok(ran.lane.kind === 'stuck', JSON.stringify(ran.lane));
     assert.ok(ran.lane.reason.kind === 'blocked', JSON.stringify(ran.lane.reason));
     const { stepId, blockerKind, summary } = ran.lane.reason;
     assert.deepStrictEqual(
       { stepId, blockerKind, summary },
-      { stepId: 'gauge', blockerKind: 'unchanged', summary: REASON },
+      { stepId: 'gauge', blockerKind: expected, summary: REASON },
     );
   };
 
@@ -215,8 +224,7 @@ describe('a Gauger round its red proof sent back, with nothing to change (#2057)
       skipped.map(({ stepId }) => stepId),
       ['red'],
     );
-    // Not the step's own `when`, which holds in a test-first recipe.
-    assert.notEqual(skipped[0]?.when, 'recipe.testFirst');
+    assert.match(skipped[0]?.when ?? '', /nothing to change/i);
   });
 
   it('goes on past the red step in a retry of the Gauger round that had nothing to change', () => {
@@ -300,5 +308,25 @@ describe('a Gauger round its red proof sent back, with nothing to change (#2057)
       startedAttempt('gauge', 2, CODE),
     ];
     assertStops(nothingLeft(byFindings, 2));
+  });
+
+  it('a Gauger round the tests guard sent the refused Cellarman to, with nothing to change, still stops for a person', () => {
+    const handedOver = [
+      ...built,
+      ...found('mutants', 1, CODE),
+      ...sentByFindings('mutants', 2, CODE),
+      ...passed('red', 2, NEWER),
+      ...passed('taste-tests', 2, NEWER),
+      scheduledAttempt('implement', 2),
+      startedAttempt('implement', 2, NEWER),
+      refusedByGuardAttempt('implement', 2),
+      scheduledAttempt('gauge', 3, { from: 'implement', why: 'failed' }),
+      startedAttempt('gauge', 3, NEWER),
+    ];
+    assertStops(nothingLeft(handedOver, 3));
+  });
+
+  it('a Gauger round its red proof sent back that hits an environment wall still stops for a person', () => {
+    assertStops(blockedGauger(onBuiltCode, 3, 'environment'), 'environment');
   });
 });

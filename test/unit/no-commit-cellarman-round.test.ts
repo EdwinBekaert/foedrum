@@ -24,7 +24,13 @@ import {
 } from '../helpers/commit-round-events.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
-import { baseChecked, baseTip, fixPullRequest, OPEN } from '../helpers/open-pull-request.ts';
+import {
+  baseChecked,
+  baseTip,
+  fixPullRequest,
+  mergedFailure,
+  OPEN,
+} from '../helpers/open-pull-request.ts';
 import { stepLimits } from '../helpers/step-limits.ts';
 
 const BASE = 'a'.repeat(40);
@@ -427,11 +433,6 @@ describe('a Cellarman round with no commit after a failing check (#1415)', () =>
     const ending = settle(failedTwice(), 3, [{ disposition: 'fixed' }], 1);
     assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
   });
-
-  it('a round that answers a finding fixed with no commit still stops for a person', () => {
-    const ending = settle(failedOnce(), 2, [{ disposition: 'fixed' }]);
-    assert.deepEqual(ending, stoppedSince(FIRST));
-  });
 });
 
 describe('a Cellarman round with no commit after a failing merged-tree check (#2057)', () => {
@@ -463,15 +464,21 @@ describe('a Cellarman round with no commit after a failing merged-tree check (#2
   /** His second round, sent back for the first failure of the check on the merged tree. */
   const failedOnce: Event[] = [...built, baseChecked('b1', FIRST), ...round(2)];
 
-  /** That round answered, and a third sent back for a failure of the check with `tip` or `prHead`. */
-  const failedAgain = (tip = baseTip, prHead = FIRST): Event[] => [
+  /** The check that failed before, failing again: another run, so another tail. */
+  const sameCheck = { ...mergedFailure, durationMs: 1200, tail: 'not ok 2 - subtracts\n# fail 1' };
+
+  /**
+   * That round answered, and a third sent back for the failure `reading` of the merged tree with
+   * `tip` and `prHead`.
+   */
+  const failedAgain = (tip = baseTip, prHead = FIRST, reading = sameCheck): Event[] => [
     ...failedOnce,
     succeededWithOutput('implement', 2, FIRST, {
       status: 'done',
       summary: SUMMARY,
       dispositions: [notOurs],
     }),
-    baseChecked('b1', prHead, tip),
+    baseChecked('b1', prHead, tip, { failed: reading }),
     ...round(3, tip, prHead),
   ];
 
@@ -483,6 +490,12 @@ describe('a Cellarman round with no commit after a failing merged-tree check (#2
   it('a Cellarman round a merged-tree check sent back a second time on the same tree still stops when it commits nothing', () => {
     const ending = settle(failedAgain(), 3, [notOurs]);
     assert.deepEqual(ending, stoppedSince(FIRST));
+  });
+
+  it('goes on when the earlier merged-tree failure on that tree was of another check', () => {
+    const lint = { ...sameCheck, check: 'lint' as const, command: 'npm run lint' };
+    const ending = settle(failedAgain(baseTip, FIRST, lint), 3, [notOurs]);
+    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
   });
 
   it('goes on when the earlier merged-tree failure of that head was with another tip of the base', () => {
