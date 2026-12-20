@@ -334,12 +334,11 @@ export const activeRules = (layer: string, files: readonly RuleSource[]): BaseRu
  * `repositories` whose rules it keeps.
  */
 export const breweryLayers = (
-  files: readonly RuleSource[],
-  repositories: readonly string[],
-  keptIn: (repo: string) => 'repo' | 'brewery',
+  { files, keptIn }: { files: readonly RuleSource[]; keptIn: (repo: string) => 'repo' | 'brewery' },
+  repositories: readonly { repo: string }[],
 ): BaseRule[] => [
   ...activeRules(BREWERY, breweryRules(files, '', 'repo').brewery),
-  ...repositories.flatMap((repo) =>
+  ...repositories.flatMap(({ repo }) =>
     activeRules(repo, breweryRules(files, repo, keptIn(repo)).repository),
   ),
 ];

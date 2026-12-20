@@ -251,9 +251,7 @@ export function createInputsFor(
     if (!found.brewer.inputs.some(({ from }) => from === 'learnings')) return undefined;
     const { houseYeast, repositories = [] } = options;
     if (houseYeast === undefined) return { rules: [], unread: [] };
-    const { files, keptIn } = houseYeast;
-    const names = repositories.map(({ repo }) => repo);
-    const own = repositories.filter(({ repo }) => keptIn(repo) === 'repo');
+    const own = repositories.filter(({ repo }) => houseYeast.keptIn(repo) === 'repo');
     const read = await repositoryLayers(
       own.map(({ repo, base }) => {
         const checkout = checkouts?.find((each) => sameRepo(each.repo, repo));
@@ -265,7 +263,7 @@ export function createInputsFor(
       }),
     );
     return {
-      rules: [...breweryLayers(files, names, keptIn), ...read.rules],
+      rules: [...breweryLayers(houseYeast, repositories), ...read.rules],
       unread: read.unread,
     };
   };

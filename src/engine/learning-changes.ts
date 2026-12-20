@@ -111,11 +111,16 @@ export const planLearningChanges = ({
   const pending = new Map<string, Pending>();
   const leftOut: LearningChanges['leftOut'] = [];
 
+  // A case-insensitive file system holds one file for two spellings, so a base is read that way.
+  /** The path `base` holds the file of `path` by, in whatever case; undefined when it holds none. */
+  const heldAs = (base: BaseFiles, path: string): string | undefined => {
+    const lower = path.toLowerCase();
+    return Object.keys(base).find((held) => held.toLowerCase() === lower);
+  };
+
   /** Why a new file cannot take `path` of the change `to` over `base`, or undefined when it can. */
   const takenWhy = (base: BaseFiles | undefined, to: string, path: string): string | undefined => {
-    // A case-insensitive file system holds one file for two spellings, so the base is read that way.
-    const lower = path.toLowerCase();
-    if (base !== undefined && Object.keys(base).some((held) => held.toLowerCase() === lower)) {
+    if (base !== undefined && heldAs(base, path) !== undefined) {
       return `${path} exists at the base`;
     }
     if (pending.get(to)?.files.has(path) === true) {
@@ -167,8 +172,7 @@ export const planLearningChanges = ({
     for (const id of lesson.rules) {
       const wanted = `${folder}/${id}.md`;
       // A Brewery folder of a repository may be spelled in another case than the one written.
-      const path =
-        Object.keys(base).find((held) => held.toLowerCase() === wanted.toLowerCase()) ?? wanted;
+      const path = heldAs(base, wanted) ?? wanted;
       // An earlier curation of the answer may have made or changed the rule.
       const text = pending.get(to)?.files.get(path) ?? base[path];
       if (text === undefined) return { why: `rule ${id} is not in ${folder}/ of ${to}` };

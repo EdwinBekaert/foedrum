@@ -194,13 +194,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       // The layers the Brewery's files hold need no plan.
       const listed =
         listedFor.get(attemptKey.encode(ref)) ??
-        (houseYeast === undefined
-          ? []
-          : breweryLayers(
-              houseYeast.files,
-              repositories.map(({ repo }) => repo),
-              houseYeast.keptIn,
-            ));
+        (houseYeast === undefined ? [] : breweryLayers(houseYeast, repositories));
       const layered = checkLayers(proposals, listed);
       if (lessonRepeats === undefined) return layered;
       const now = state();
