@@ -193,5 +193,5 @@ export const brewServed = async (
   const events = store.eventsAfter(0);
   const batch = createCommandLog({ store, recipes: setup.recipes }).state().batches.get('12-1');
   assert.ok(batch !== undefined);
-  return { events, batch, trees };
+  return { events, batch, trees, api };
 };

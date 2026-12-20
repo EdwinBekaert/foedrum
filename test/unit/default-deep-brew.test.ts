@@ -514,14 +514,14 @@ describe('the default deep-brew', () => {
     }
   });
 
-  it("deep-brew's Brett step blocks and its survivors go back to the Gauger, two rounds", () => {
+  it("deep-brew's Brett step blocks and its survivors go back to the Gauger, one round", () => {
     const { brewers } = loaded();
     const deep = found('deep-brew');
     const mutants = brewers.find('deep-brew', 'mutants') ?? assert.fail('no mutants step');
     assert.equal(mutants.brewer.name, 'brett');
     assert.equal(mutants.blocking, true);
     assert.equal(deep.routesTo('mutants', 'findings'), 'gauge');
-    assert.equal(deep.maxRounds('mutants', 'findings'), 2);
+    assert.equal(deep.maxRounds('mutants', 'findings'), 1);
     // Brett before the Taster: a survivor round writes the code again, never past a Taster's fixes.
     assert.ok(deep.steps.indexOf('mutants') < deep.steps.indexOf('taste'));
   });
@@ -613,6 +613,79 @@ describe('the default deep-brew', () => {
     );
     assert.equal(started.at(-1), 'open-pull-request');
     assert.equal(fold(events).batches.get('b1')?.steps.get('mutants')?.attempts.size, 2);
+    store.close();
+  });
+
+  it('reads the number of mutants send-backs from the recipe, default 1', async () => {
+    const { recipes } = loaded();
+    const store = openSqliteEventStore(':memory:');
+    const manager = fakeWorktrees({
+      tips: {
+        'foedrum/b1/gauge/2': 'd'.repeat(40),
+        'foedrum/b1/implement/2': 'b'.repeat(40),
+        'foedrum/b1/fine/2': 'c'.repeat(40),
+        'foedrum/b1/gauge/3': 'e'.repeat(40),
+        'foedrum/b1/implement/3': 'f'.repeat(40),
+        'foedrum/b1/fine/3': '9'.repeat(40),
+      },
+    });
+    const done = behave.succeed();
+    const survived = () =>
+      behave.writes(
+        outDoc({
+          status: 'blocked',
+          summary:
+            'the tests let a mutant survive: src/a.ts:3: - if (n >= 1) / + if (n > 1): off by one',
+          assumptions: [],
+          blockerKind: 'findings',
+        }),
+      );
+    // Every script holds a round more than one send-back uses, so a recipe that allows more has a
+    // behaviour to play.
+    const rounds = (): Behaviour[] => [done, done, done];
+    const scripts: Record<string, Behaviour[]> = {
+      survey: [done],
+      'survey-check': [done],
+      map: [done],
+      gauge: rounds(),
+      red: rounds(),
+      'taste-tests': rounds(),
+      implement: rounds(),
+      fine: rounds(),
+      green: rounds(),
+      mutants: [survived(), survived(), survived()],
+      taste: [done],
+      'open-pull-request': [done],
+    };
+    const clock = () => new Date('2026-11-10T12:00:00.000Z');
+    const driver = await openDriver({
+      store,
+      runner: fakeBrewerRunner(({ ref }) => scripts[ref.stepId]?.shift()),
+      worktrees: [{ repo: 'acme/api', base: 'origin/main', manager }],
+      recipes,
+      limits: () => defaultLimits,
+      clock,
+      lock: () => fakeLock('cellar'),
+      takes: () => true,
+      stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
+    });
+    try {
+      const intake = createCommandLog({ store, recipes });
+      intake.issue({ kind: 'order', batchId: 'b1', order: { issue: 1 } }, clock());
+      const route = { kind: 'route', batchId: 'b1', recipe: 'deep-brew', reason: 'label' } as const;
+      assert.equal(intake.issue({ ...route, source: 'label' }, clock()).kind, 'accepted');
+      await driver.drive();
+    } finally {
+      driver.close();
+    }
+    const events = store.eventsAfter(0).map(({ event }) => event);
+    const started = events.flatMap((event) =>
+      event.type === 'step.started' ? [event.stepId] : [],
+    );
+    // The shipped recipe allows the one send-back: the Gauger ran twice, Brett twice, and the
+    // survivors left at the cap did not send the batch back again.
+    assert.equal(started.filter((id) => id === 'mutants').length, 2, started.join(', '));
+    assert.equal(started.filter((id) => id === 'gauge').length, 2, started.join(', '));
     store.close();
   });
 
