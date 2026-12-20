@@ -321,6 +321,12 @@ export const tastingOutDocOf = (lenses: readonly string[]): typeof TastingOutDoc
 export const STOCKTAKING = 'stocktaking';
 export const REFUTATION = 'refutation';
 
+/**
+ * The name of a Watchman's out doc schema: the contract's keys and `fields`, one yes/no for each
+ * hunter step of its recipe. The recipe gives the fields, so no brewer file declares them.
+ */
+export const THREAT_MODEL = 'threat-model';
+
 /** One finding of a Stocktaker: where, how bad, what is wrong, an example of it going wrong, and how sure. */
 const StocktakingFinding = z.strictObject({
   file: OneLine,

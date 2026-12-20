@@ -19,7 +19,8 @@ import {
 const SHORT = '0123456789ab';
 const commit = [SHORT, 'cdef'.repeat(7)].join('');
 
-const finding = (more: Partial<ReportFinding> = {}): ReportFinding => ({
+const finding = (more: Partial<ReportFinding> = {}): ReportFinding & { recipe: string } => ({
+  recipe: 'stocktake',
   lens: 'diff/correctness',
   file: 'src/wait.ts',
   line: 13,
@@ -34,14 +35,30 @@ const finding = (more: Partial<ReportFinding> = {}): ReportFinding => ({
 });
 
 /** A findings file as the last stocktake wrote it. */
-const fileOf = (findings: readonly ReportFinding[], repo = 'acme/api'): string =>
-  stocktakeReport({ repo, commit, lenses: ['diff/correctness'], findings, isCommit: () => false })
-    .findingsText;
+const fileOf = (findings: readonly ReportFinding[], repo = 'acme/api'): string => {
+  const input = {
+    recipe: 'stocktake',
+    repo,
+    commit,
+    lenses: ['diff/correctness'],
+    findings,
+    isCommit: () => false,
+  };
+  return stocktakeReport(input).findingsText;
+};
+
+/** `readEarlierFindings` as a batch of `recipe` asks it. */
+const readFor: (
+  text: string,
+  repo: string,
+  recipe: string,
+) => ReturnType<typeof readEarlierFindings> = readEarlierFindings;
+const readOwn = (text: string, repo: string) => readFor(text, repo, 'stocktake');
 
 describe('readEarlierFindings: the last stocktake as its findings file left it (ADR 1881a)', () => {
   it('gives the commit the file names and the findings still open, as the file holds them', () => {
     const open = finding({ what: 'WHAT-open' });
-    const read = readEarlierFindings(
+    const read = readOwn(
       fileOf([
         open,
         finding({ what: 'WHAT-refuted', refuted: true }),
@@ -53,7 +70,7 @@ describe('readEarlierFindings: the last stocktake as its findings file left it (
   });
 
   it('keeps the open findings in the order of the file, whatever their lens or severity', () => {
-    const read = readEarlierFindings(
+    const read = readOwn(
       fileOf([
         finding({ what: 'WHAT-a', severity: 'minor', lens: 'diff/security' }),
         finding({ what: 'WHAT-b', severity: 'blocker' }),
@@ -68,7 +85,7 @@ describe('readEarlierFindings: the last stocktake as its findings file left it (
   });
 
   it('gives no finding for a file whose findings are all refuted or fixed, and still the commit', () => {
-    const read = readEarlierFindings(
+    const read = readOwn(
       fileOf([finding({ refuted: true }), finding({ what: 'WHAT-fixed', fixed: true })]),
       'acme/api',
     );
@@ -79,21 +96,61 @@ describe('readEarlierFindings: the last stocktake as its findings file left it (
     const many = Array.from({ length: 3000 }, (_, at) =>
       finding({ what: `WHAT-${at}`, line: at + 1, refuted: at % 2 === 1 }),
     );
-    const read = readEarlierFindings(fileOf(many), 'acme/api');
+    const read = readOwn(fileOf(many), 'acme/api');
     assert.equal(read?.findings.length, 1500);
     assert.equal(read?.findings[0]?.what, 'WHAT-0');
     assert.equal(read?.findings.at(-1)?.what, 'WHAT-2998');
   });
 
   it('gives none for the file of another repository, since its findings are about other code', () => {
-    assert.equal(readEarlierFindings(fileOf([finding()], 'acme/web'), 'acme/api'), undefined);
+    assert.equal(readOwn(fileOf([finding()], 'acme/web'), 'acme/api'), undefined);
   });
 
+  const header = (commit: string | undefined) => ({ commit, lenses: [] });
   const body = (more: Record<string, unknown>): string =>
-    JSON.stringify({ repo: 'acme/api', commit: SHORT, lenses: [], findings: [finding()], ...more });
+    JSON.stringify({
+      repo: 'acme/api',
+      recipes: { stocktake: header(SHORT) },
+      findings: [finding()],
+      ...more,
+    });
+  /** `body` with `name` as the commit of the stocktake recipe's header. */
+  const naming = (name: string | undefined): string =>
+    body({ recipes: { stocktake: header(name) } });
 
   it('reads a well-formed file made by hand as the file of the stocktake', () => {
-    assert.equal(readEarlierFindings(body({}), 'acme/api')?.commit, SHORT);
+    assert.equal(readOwn(body({}), 'acme/api')?.commit, SHORT);
+  });
+
+  const OTHER = 'ba9876543210';
+  const shared = body({
+    recipes: { 'security-stocktake': header(OTHER), stocktake: header(SHORT) },
+    findings: [
+      { ...finding({ what: 'WHAT-security' }), recipe: 'security-stocktake' },
+      finding({ what: 'WHAT-general' }),
+    ],
+  });
+
+  for (const [recipe, at, what] of [
+    ['stocktake', SHORT, 'WHAT-general'],
+    ['security-stocktake', OTHER, 'WHAT-security'],
+  ] as const) {
+    it(`gives the commit and the findings of ${recipe} alone from a file two recipes share`, () => {
+      const found = readFor(shared, 'acme/api', recipe);
+      assert.deepEqual([found?.commit, found?.findings.map((each) => each.what)], [at, [what]]);
+    });
+  }
+
+  it('reads a recipe whose header the file holds, and none for a recipe without one', () => {
+    assert.equal(readOwn(body({}), 'acme/api')?.commit, SHORT);
+    assert.equal(readFor(body({}), 'acme/api', 'security-stocktake'), undefined);
+  });
+
+  it('gives none for a file written before the findings named their recipe', () => {
+    const { recipe: _recipe, ...unnamed } = finding();
+    assert.equal(readOwn(body({ findings: [unnamed] }), 'acme/api'), undefined);
+    const old = { repo: 'acme/api', commit: SHORT, lenses: [], findings: [unnamed] };
+    assert.equal(readOwn(JSON.stringify(old), 'acme/api'), undefined);
   });
 
   for (const name of [
@@ -109,7 +166,7 @@ describe('readEarlierFindings: the last stocktake as its findings file left it (
     commit,
   ]) {
     it(`gives none for a file that names the commit ${JSON.stringify(name)}, which is not 12 lower-case hexadecimal characters`, () => {
-      assert.equal(readEarlierFindings(body({ commit: name }), 'acme/api'), undefined);
+      assert.equal(readOwn(naming(name), 'acme/api'), undefined);
     });
   }
 
@@ -124,10 +181,10 @@ describe('readEarlierFindings: the last stocktake as its findings file left it (
       'has a finding of an unknown severity',
       body({ findings: [{ ...finding(), severity: 'huge' }] }),
     ],
-    ['names no commit', body({ commit: undefined })],
+    ['names no commit', naming(undefined)],
   ] as const) {
     it(`gives none for a file that ${why}`, () => {
-      assert.equal(readEarlierFindings(text, 'acme/api'), undefined);
+      assert.equal(readOwn(text, 'acme/api'), undefined);
     });
   }
 });
