@@ -61,20 +61,21 @@ afterEach(() => {
   for (const store of stores.splice(0)) store.close();
 });
 
+/** The lens file as a commit holds it: not at all where `text` is null. */
+const lens = (text: string | null): Files => (text === null ? {} : { [CORRECTNESS]: text });
+
 /**
- * The waiter: batch 12-1, whose change takes the lens text from `before` to `after` (none where the
- * file is absent) and changes code, with every call of the action and the host played as the driver
- * plays them.
+ * The waiter: batch 12-1, whose change takes the lens text from `before` to `after` (null where the
+ * file is absent, which `undefined` would turn into the default text) and changes code, with every
+ * call of the action and the host played as the driver plays them.
  */
 const waiter = ({
   before = 'Old lens text.',
   after = 'New lens text.',
 }: {
-  before?: string | undefined;
-  after?: string | undefined;
+  before?: string | null;
+  after?: string | null;
 } = {}) => {
-  const lens = (text: string | undefined): Files =>
-    text === undefined ? {} : { [CORRECTNESS]: text };
   const commits: Record<string, Files> = {
     [START]: { ...lens(before), [CODE]: 'old code' },
     [FAKE_COMMIT]: { ...lens(after), [CODE]: 'new code' },
@@ -219,15 +220,14 @@ describe('a waiter whose evaluation ended without a merge', () => {
 
   for (const [name, before, after] of [
     ['a lens file the batch changed', 'Old lens text.', 'New lens text.'],
-    ['a lens file the batch added', undefined, 'New lens text.'],
-    ['the deletion of a lens file', 'Old lens text.', undefined],
+    ['a lens file the batch added', null, 'New lens text.'],
+    ['the deletion of a lens file', 'Old lens text.', null],
   ] as const) {
     it(`pushes ${name} as the batch wrote it after the evaluation’s pull request was closed`, async () => {
       const { settle, handOver, pushed } = waiter({ before, after });
       await handOver();
       await settle(...onTap(), ended('closed'));
-      const lens = after === undefined ? {} : { [CORRECTNESS]: after };
-      assert.deepEqual(pushed, [{ ...lens, [CODE]: 'new code' }]);
+      assert.deepEqual(pushed, [{ ...lens(after), [CODE]: 'new code' }]);
     });
   }
 
