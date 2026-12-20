@@ -8,12 +8,19 @@ import type { IsCommit } from '../formats/secrets.ts';
 import { messageOf } from '../platform/errors.ts';
 import { CommitSha, MAX_REFUSED, PushResult } from '../schemas/store.ts';
 import type { AttemptRef } from './attempt-key.ts';
-import { commentId, effectMarker, type IssueMarks, markedComment } from './claim-effects.ts';
+import {
+  commentId,
+  effectMarker,
+  type IssueMarks,
+  type MarkedComment,
+  markedComment,
+} from './claim-effects.ts';
 import type { Ending } from './decide.ts';
 import type { DriverActions } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
 import type { State } from './fold.ts';
+import type { ChangedFile } from './learning-changes.ts';
 import type { LearningWorktree } from './learning-pull-requests.ts';
 import type { BranchPush } from './pull-request-actions.ts';
 import {
@@ -58,6 +65,36 @@ type Effect = { plan: StocktakePlan; report: StocktakeReport } & (
 
 /** The findings the blocked summary names; it counts the rest. */
 const NAMED_FINDINGS = 3;
+
+/** The commit of `file` to the Brewery's `branch`. */
+export const fileCommit = (
+  worktree: LearningWorktree,
+  branch: string,
+  file: ChangedFile,
+  message: string,
+): EffectTarget => ({
+  // Nothing of a commit is found: its worktree holds it, and the push finds the branch.
+  find: async () => undefined,
+  apply: async (_key, signal) => {
+    const path = await worktree.open(branch, signal);
+    await worktree.write(path, [file], signal);
+    return worktree.commit(path, message, signal);
+  },
+});
+
+/** A comment on the issue `issue` of `repo`, found again by the effect's key. */
+export const keyedComment = (
+  marks: Pick<IssueMarks, 'findComment' | 'comment'>,
+  repo: string,
+  issue: number,
+  body: (key: string) => MarkedComment,
+): EffectTarget => ({
+  find: async (key, signal) => {
+    const id = await marks.findComment(repo, issue, effectMarker(key), signal);
+    return id === undefined ? undefined : { result: commentId(id) };
+  },
+  apply: async (key, signal) => commentId(await marks.comment(repo, issue, body(key), signal)),
+});
 
 /** The push of `commit` to the Brewery's `branch`, scanned first. */
 export const scannedPush = (
@@ -139,38 +176,22 @@ export const stocktakeActions = (options: StocktakeActionsOptions): DriverAction
     return effect;
   };
 
-  const targetOf = (key: string, effect: Effect): EffectTarget => {
+  const targetOf = (effect: Effect): EffectTarget => {
     const { plan, report } = effect;
     switch (effect.stage) {
       case 'commit': {
-        const { worktree } = effect.audits;
-        return {
-          // Nothing of a commit is found: its worktree holds it, and the push finds the branch.
-          find: async () => undefined,
-          apply: async (_key, signal) => {
-            const path = await worktree.open(AUDITS_BRANCH, signal);
-            const file = { path: report.findingsPath, text: report.findingsText };
-            await worktree.write(path, [file], signal);
-            const message = `Add the stocktake of ${plan.repo} at ${shortCommit(plan.commit)}`;
-            return worktree.commit(path, message, signal);
-          },
-        };
+        const file = { path: report.findingsPath, text: report.findingsText };
+        const message = `Add the stocktake of ${plan.repo} at ${shortCommit(plan.commit)}`;
+        return fileCommit(effect.audits.worktree, AUDITS_BRANCH, file, message);
       }
       case 'push': {
         const { push, base } = effect.audits;
         return scannedPush(push, AUDITS_BRANCH, base, CommitSha.parse(effect.commit));
       }
       case 'comment':
-        return {
-          find: async (_key, signal) => {
-            const id = await marks.findComment(brewery, plan.issue, effectMarker(key), signal);
-            return id === undefined ? undefined : { result: commentId(id) };
-          },
-          apply: async (_key, signal) =>
-            commentId(
-              await marks.comment(brewery, plan.issue, markedComment(report.comment, key), signal),
-            ),
-        };
+        return keyedComment(marks, brewery, plan.issue, (key) =>
+          markedComment(report.comment, key),
+        );
     }
   };
 
@@ -203,8 +224,8 @@ export const stocktakeActions = (options: StocktakeActionsOptions): DriverAction
       return [commitKey, pushKey, commentKey];
     },
     target: {
-      find: async (key, signal) => targetOf(key, effectOf(key)).find(key, signal),
-      apply: async (key, signal) => targetOf(key, effectOf(key)).apply(key, signal),
+      find: async (key, signal) => targetOf(effectOf(key)).find(key, signal),
+      apply: async (key, signal) => targetOf(effectOf(key)).apply(key, signal),
     },
     ending: (state, ref): Ending => {
       const said = read(state, ref);

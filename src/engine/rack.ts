@@ -277,56 +277,45 @@ const routed = (
   },
 });
 
+/**
+ * `own` beside `others`: an attempt of an `action` step goes to `own`, with the effects it called
+ * for, whose names `effects` matches, and every other attempt and effect to `others`.
+ */
+const beside = (
+  recipes: Recipes,
+  action: RecipeAction,
+  effects: RegExp,
+  own: DriverActions,
+  others: DriverActions,
+): DriverActions =>
+  routed(
+    (state, ref) => (recipeOf(state, recipes, ref)?.action(ref.stepId) === action ? own : others),
+    (key) => (effects.test(effectKey.decode(key).effect) ? own.target : others.target),
+  );
+
+// The learning action's effects name their repository (`push:<repo>`); no other action's does.
 const LEARNING_EFFECT = /^(?:commit|push|pull_request):/;
 
-/**
- * The writeLearnings action beside `others`, the actions the driver had before it: an attempt of a
- * writeLearnings step goes to `learning`, with the effects it called for, and every other attempt
- * and effect to `others`.
- */
+/** The writeLearnings action beside `others`, the actions the driver had before it. */
 export const withLearning = (
   recipes: Recipes,
   learning: DriverActions,
   others: DriverActions,
-): DriverActions => {
-  // The learning action's effects name their repository (`push:<repo>`); no other action's does.
-  return routed(
-    (state, ref) =>
-      recipeOf(state, recipes, ref)?.action(ref.stepId) === 'writeLearnings' ? learning : others,
-    (key) => (LEARNING_EFFECT.test(effectKey.decode(key).effect) ? learning.target : others.target),
-  );
-};
+): DriverActions => beside(recipes, 'writeLearnings', LEARNING_EFFECT, learning, others);
 
-/**
- * The writeReport action beside `others`: an attempt of a writeReport step goes to `stocktake`, with
- * the effects it called for, and every other attempt and effect to `others`.
- */
+/** The writeReport action beside `others`. */
 export const withStocktake = (
   recipes: Recipes,
   stocktake: DriverActions,
   others: DriverActions,
-): DriverActions =>
-  routed(
-    (state, ref) =>
-      recipeOf(state, recipes, ref)?.action(ref.stepId) === 'writeReport' ? stocktake : others,
-    (key) =>
-      STOCKTAKE_EFFECT.test(effectKey.decode(key).effect) ? stocktake.target : others.target,
-  );
+): DriverActions => beside(recipes, 'writeReport', STOCKTAKE_EFFECT, stocktake, others);
 
-/**
- * The writeFindings action beside `others`: an attempt of a writeFindings step goes to `pilot`, with
- * the effects it called for, and every other attempt and effect to `others`.
- */
+/** The writeFindings action beside `others`. */
 export const withPilot = (
   recipes: Recipes,
   pilot: DriverActions,
   others: DriverActions,
-): DriverActions =>
-  routed(
-    (state, ref) =>
-      recipeOf(state, recipes, ref)?.action(ref.stepId) === 'writeFindings' ? pilot : others,
-    (key) => (PILOT_EFFECT.test(effectKey.decode(key).effect) ? pilot.target : others.target),
-  );
+): DriverActions => beside(recipes, 'writeFindings', PILOT_EFFECT, pilot, others);
 
 /**
  * The openPullRequest action and rack's together, for the driver: each attempt goes to the one its

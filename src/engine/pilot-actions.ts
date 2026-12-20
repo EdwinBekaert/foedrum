@@ -7,7 +7,7 @@ import { messageOf } from '../platform/errors.ts';
 import { findingsOf, type PilotFinding } from '../schemas/pilot-findings.ts';
 import { CommitSha, PushResult } from '../schemas/store.ts';
 import type { AttemptRef } from './attempt-key.ts';
-import { commentId, effectMarker, type IssueMarks, markedComment } from './claim-effects.ts';
+import { type IssueMarks, markedComment } from './claim-effects.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
 import type { Ending } from './decide.ts';
 import type { DriverActions } from './driver.ts';
@@ -18,7 +18,7 @@ import type { LearningDestination } from './learning-pull-requests.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWithin } from './plain-within.ts';
 import { brewedOf, counted, tokens as tokensText } from './receipt.ts';
-import { pushStopped, scannedPush } from './stocktake-actions.ts';
+import { fileCommit, keyedComment, pushStopped, scannedPush } from './stocktake-actions.ts';
 
 export interface PilotActionsOptions {
   /** The Brewery's clone; without it the findings are not committed. */
@@ -130,35 +130,18 @@ export const pilotActions = (options: PilotActionsOptions): DriverActions => {
     const branch = branchOf(pilot.issue);
     switch (effect.stage) {
       case 'commit': {
-        const { worktree } = effect.clone;
-        return {
-          // Nothing of a commit is found: its worktree holds it, and the push finds the branch.
-          find: async () => undefined,
-          apply: async (_key, signal) => {
-            const path = await worktree.open(branch, signal);
-            const file = { path: pathOf(pilot.issue), text: fileText(pilot) };
-            await worktree.write(path, [file], signal);
-            return worktree.commit(path, `Add the findings of pilot ${pilot.issue}`, signal);
-          },
-        };
+        const file = { path: pathOf(pilot.issue), text: fileText(pilot) };
+        const message = `Add the findings of pilot ${pilot.issue}`;
+        return fileCommit(effect.clone.worktree, branch, file, message);
       }
       case 'push': {
         const { push, base } = effect.clone;
         return scannedPush(push, branch, base, CommitSha.parse(effect.commit));
       }
-      case 'comment': {
-        const { commit } = effect;
-        return {
-          find: async (key, signal) => {
-            const id = await marks.findComment(brewery, pilot.issue, effectMarker(key), signal);
-            return id === undefined ? undefined : { result: commentId(id) };
-          },
-          apply: async (key, signal) => {
-            const body = markedComment(commentText(pilot, brewery, commit), key);
-            return commentId(await marks.comment(brewery, pilot.issue, body, signal));
-          },
-        };
-      }
+      case 'comment':
+        return keyedComment(marks, brewery, pilot.issue, (key) =>
+          markedComment(commentText(pilot, brewery, effect.commit), key),
+        );
     }
   };
 
