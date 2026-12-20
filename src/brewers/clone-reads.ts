@@ -1,6 +1,7 @@
 // The attempt plans' git in a repository's clone: its calls, the answers it keeps about a range
 // of full shas, and whether one commit is on the line to another.
 
+import { DEFAULT_MAX_OUTPUT_BYTES } from '../platform/processes.ts';
 import { ancestryIn, inClone, isAncestorIn } from '../workspace/clone-git.ts';
 import type { GitOptions } from '../workspace/git.ts';
 import type { AttemptPlansOptions } from './attempt-plans-options.ts';
@@ -9,14 +10,26 @@ import type { RuleSource } from './house-yeast.ts';
 /** How many ranges of full shas a driver's plans keep the git answers of. */
 const MAX_KEPT_RANGES = 8;
 
+/** git's answer about a range; `cut` when git was stopped for printing past its limit. */
+export interface GitAnswer {
+  stdout: string;
+  cut: boolean;
+}
+
 /**
- * The answers git gave about one range: the change's log and diff, its files, the names of the files
- * a stocktake's recheck lists, the rules at its start.
+ * The NUL-ended fields of git's `-z` output: what follows the last NUL is empty or, in a cut
+ * answer, the start of a name.
+ */
+export const endedFields = (stdout: string): string[] => stdout.split('\0').slice(0, -1);
+
+/**
+ * The answers git gave about one range: the change's log and diff, its files with their statuses,
+ * the names of the files a stocktake's recheck lists, the rules at its start.
  */
 interface RangeReads {
-  change?: Promise<[string, string]>;
-  files?: Promise<string>;
-  names?: Promise<{ stdout: string; cut: boolean }>;
+  change?: Promise<[string, GitAnswer]>;
+  files?: Promise<GitAnswer>;
+  names?: Promise<GitAnswer>;
   rules?: Promise<RuleSource[]>;
 }
 
@@ -46,7 +59,7 @@ export function createCloneReads(options: Pick<AttemptPlansOptions, 'git' | 'clo
     return async (
       args: readonly string[],
       { keepCut = false, ...more }: GitOptions & { keepCut?: boolean } = {},
-    ): Promise<{ stdout: string; cut: boolean }> => {
+    ): Promise<GitAnswer> => {
       const result = await git(clone, args, more);
       if (result.code === 0) return { stdout: result.stdout, cut: false };
       if (keepCut && result.killed === 'too-much-output') {
@@ -88,6 +101,29 @@ export function createCloneReads(options: Pick<AttemptPlansOptions, 'git' | 'clo
     return asked;
   };
 
+  /**
+   * The status and name of each file that differs between the full shas `since` and `head`, NUL
+   * after each, with renames paired as a diff pairs them: one read for the change's list and the
+   * house-yeast rules. `cut` when git was stopped for its output limit.
+   */
+  const fileStatuses = (repo: string, since: string, head: string, why: string) =>
+    remembered(repo, [since, head], 'files', () =>
+      gitCutIn(repo, why)(
+        [
+          '-c',
+          'core.quotePath=false',
+          'diff',
+          '--name-status',
+          '-z',
+          '--no-color',
+          '--no-ext-diff',
+          since,
+          head,
+        ],
+        { maxOutputBytes: DEFAULT_MAX_OUTPUT_BYTES, keepCut: true },
+      ),
+    );
+
   /** Whether a commit is on the line to another in the clone of `repo`; throws when git cannot say. */
   const isAncestor =
     (repo: string) =>
@@ -116,5 +152,5 @@ export function createCloneReads(options: Pick<AttemptPlansOptions, 'git' | 'clo
       : `git merge-base was killed (${killed})`;
   };
 
-  return { gitIn, gitCutIn, remembered, isAncestor, offLine };
+  return { gitIn, gitCutIn, remembered, fileStatuses, isAncestor, offLine };
 }

@@ -273,8 +273,13 @@ const cloneAnswers = (clone: Clone = { holds: () => true }) => ({
     }
     if (clone.broken !== undefined) return clone.broken;
     if (args.includes('log')) return ok(`commits ${args.at(-1)}\n`);
+    if (args.includes('--name-status')) return ok('M\0src/wait.ts\0');
+    if (args.includes('--name-only')) return ok('src/wait.ts\0');
     if (args.includes('diff')) {
-      return ok(clone.diff?.() ?? `diff of ${args.at(-2)}..${args.at(-1)}\n`);
+      return ok(
+        clone.diff?.() ??
+          `diff --git a/src/wait.ts b/src/wait.ts\n+diff of ${args.at(-2)}..${args.at(-1)}\n`,
+      );
     }
     return undefined;
   }),
@@ -475,20 +480,26 @@ describe('rebuildInputs replays the inputs a Taster of a diff read', () => {
   it('asks git what the fresh attempt did, in the clone and never in a worktree, with the same arguments and limits', async () => {
     const git = cloneAnswers({ holds: () => true });
     const replayed = await run({}, git);
-    assert.equal(reads(replayed.fresh).length, 2);
+    // The log, the diff and the range's file names.
+    assert.ok(reads(replayed.fresh).length > 2, JSON.stringify(replayed.fresh));
     assert.deepEqual(replayed.again, replayed.fresh);
     assert.ok(
       replayed.again.every(([cwd]) => cwd === clone),
       JSON.stringify(replayed.again),
     );
-    const [, ...diff] = reads(replayed.again)[1] ?? [];
-    assert.ok(diff.includes('--no-ext-diff') && diff.includes('--no-textconv'), diff.join(' '));
     const again = git.options.slice(replayed.fresh.length);
     assert.deepEqual(again, git.options.slice(0, replayed.fresh.length));
-    assert.deepEqual(
-      again.map((each) => each?.maxOutputBytes),
-      replayed.fresh.map(() => 2 * MAX_CHANGE_INPUT_BYTES),
-    );
+    for (const [at, [, ...args]] of replayed.again.entries()) {
+      const names = args.includes('--name-status') || args.includes('--name-only');
+      const limit = again[at]?.maxOutputBytes ?? 0;
+      if (args.includes('diff')) assert.ok(args.includes('--no-ext-diff'), args.join(' '));
+      if (names) {
+        assert.ok(limit >= MAX_CHANGE_INPUT_BYTES, `${limit} for ${args.join(' ')}`);
+      } else {
+        if (args.includes('diff')) assert.ok(args.includes('--no-textconv'), args.join(' '));
+        assert.equal(limit, 2 * MAX_CHANGE_INPUT_BYTES, args.join(' '));
+      }
+    }
   });
 
   it("holds the regression tests the batch's steps named when the original started, not those a later round of the Gauger named", async () => {
@@ -631,7 +642,8 @@ describe("rebuildInputs replays a Taster's later round: the change since the rou
 
   it('asks git for the whole change and the change since the round before, as the fresh attempt did', async () => {
     const replayed = await run();
-    assert.equal(reads(replayed.fresh).length, 4);
+    // Of each range: the log, the diff and the file names.
+    assert.ok(reads(replayed.fresh).length >= 6, JSON.stringify(replayed.fresh));
     assert.deepEqual(replayed.again, replayed.fresh);
   });
 
