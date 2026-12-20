@@ -4,11 +4,13 @@
 // function's name are their positions in that run's list for the file.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { describe, it } from 'node:test';
 import type { Affected } from '../../scripts/affected-tests/core.ts';
 import { checkSteps, type TestRun } from '../../scripts/check.ts';
 import { mergeCoverage } from '../../scripts/merge-coverage/core.ts';
+import type { CoverageReport } from '../../src/formats/coverage-report.ts';
 import { parseLcov } from '../../src/formats/lcov.ts';
 import { isMerge, isShard, isTestRun, lcovReportOf } from '../helpers/check-steps.ts';
 
@@ -169,6 +171,17 @@ describe("the merged coverage of CI's full run", () => {
     ]);
     assert.equal(exitCode, 1);
     assert.match(written, /branch coverage does not meet threshold of 85%/);
+  });
+
+  it('takes the branch threshold on the branches any run took, not report by report', async () => {
+    const lines = linesRun(20, 1, 20);
+    const takenFrom = (from: number, to: number): [number, number][] =>
+      Array.from({ length: 20 }, (_, at) => [at + 1, at + 1 >= from && at + 1 <= to ? 1 : 0]);
+    const { exitCode, written } = await merge([
+      record('src/a.ts', { lines, branches: takenFrom(1, 9) }),
+      record('src/a.ts', { lines, branches: takenFrom(10, 17) }),
+    ]);
+    assert.equal(exitCode, 0, written);
   });
 
   it('passes at 90 percent of functions', async () => {
@@ -332,6 +345,34 @@ describe('the merged coverage of a run since --base', () => {
       }),
     ]);
     assert.deepEqual(report.get('src/a.ts')?.get(7)?.branches, { taken: 2, total: 2 });
+  });
+
+  // test/fixtures/merge-coverage/README.md says how the reports were recorded. Each of the two
+  // runs leaves out a branch the other lists as not taken.
+  it("merges two runs that took different paths into the branches of node's one run of both", async () => {
+    const recorded = (name: string): string =>
+      readFileSync(
+        join(import.meta.dirname, '..', 'fixtures', 'merge-coverage', `${name}.lcov.info`),
+        'utf8',
+      );
+    const branchesOf = (report: CoverageReport) =>
+      [...(report.get('.foedrum/tmp/capture/sign.ts') ?? [])]
+        .flatMap(([line, { branches }]) => (branches ? [{ line, ...branches }] : []))
+        .sort((a, b) => a.line - b.line);
+    const both = parseLcov(recorded('both'), ROOT);
+    assert.ok(both.readable);
+    const expected = branchesOf(both.report);
+    assert.deepEqual(
+      expected.map(({ line }) => line),
+      [1, 3, 4, 7, 10],
+    );
+    for (const order of [
+      ['positive', 'other'],
+      ['other', 'positive'],
+    ]) {
+      const { report } = await merged(order.map(recorded));
+      assert.deepEqual(branchesOf(report), expected, order.join(' then '));
+    }
   });
 
   it("fails when a test run's report is not there", async () => {
