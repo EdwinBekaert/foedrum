@@ -301,6 +301,22 @@ describe('the brief of a later guest round: each earlier finding’s outcome', (
     );
     assert.ok(body.includes('**Read first:** src/flags.ts, src/export.ts'), body);
   });
+
+  it('does not put first the file of an earlier finding judged fixed or argued', async () => {
+    const body = await laterBrief(
+      {
+        findings: [guestFinding(GREY, 'src/flags.ts', 9), guestFinding(SLOW, 'src/flags.ts', 20)],
+      },
+      {
+        earlier: [
+          { id: 1, state: 'fixed', reason: 'Red now' },
+          { id: 2, state: 'argued', reason: 'Once by design' },
+        ],
+      },
+    );
+    // The larger file leads when no finding still open points at the smaller one.
+    assert.ok(body.includes('**Read first:** src/export.ts, src/flags.ts'), body);
+  });
 });
 
 describe('the brief of a later guest round: model text stays inert', () => {

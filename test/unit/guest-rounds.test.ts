@@ -94,14 +94,7 @@ describe('a later guest round that cannot read from the head reviewed before', (
   });
 
   it('reads the whole change when no Taster read an earlier head', async () => {
-    // A skipped step starts no attempt.
-    const bump = posted(first).flatMap((event): Event[] => {
-      if (!('stepId' in event) || event.stepId !== 'taste') return [event];
-      return event.type === 'step.scheduled'
-        ? [eventBuilders['step.skipped']({ batchId: 'web-7', stepId: 'taste', when: 'a bump' })]
-        : [];
-    });
-    const { prompt, calls: asked } = await promptOf(bump, second);
+    const { prompt, calls: asked } = await promptOf(posted({ ...first, skipped: true }), second);
     assert.deepStrictEqual(asked.find((args) => args.includes('diff'))?.slice(-2), [
       BRANCH_POINT,
       NEW_HEAD,
@@ -114,12 +107,17 @@ describe('the brief of a later guest round: its edges', () => {
   const earlier = { ...first, findings: [guestFinding(GREY)] };
 
   it('keeps a finding open that any judgement of its number holds open', async () => {
-    const judged = (['open', 'fixed'] as const).map((state) => ({ id: 1, state, reason: 'Seen' }));
-    const bodies = await driveBriefs([
-      ...posted(earlier),
-      ...answeredPost({ ...second, earlier: judged }),
-    ]);
-    assert.match(bodies[0] ?? '', /- open: .*The error text is grey/);
+    for (const states of [
+      ['open', 'fixed'],
+      ['fixed', 'open'],
+    ] as const) {
+      const judged = states.map((state) => ({ id: 1, state, reason: 'Seen' }));
+      const bodies = await driveBriefs([
+        ...posted(earlier),
+        ...answeredPost({ ...second, earlier: judged }),
+      ]);
+      assert.match(bodies[0] ?? '', /- open: .*The error text is grey/, states.join(' then '));
+    }
   });
 
   it('asks the host nothing about an earlier brief the ledger holds no comment of', async () => {

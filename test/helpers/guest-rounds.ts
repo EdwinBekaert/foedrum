@@ -70,7 +70,10 @@ const started = (round: GuestRound, stepId: string): Event[] => [
   eventBuilders['step.started']({ ...ref(round, stepId), at, ...worktreeAt(round, stepId) }),
 ];
 
-/** The round up to its Taster's attempt, which runs: what that attempt's prompt is planned from. */
+/**
+ * The round up to its Taster's attempt, which runs: what that attempt's prompt is planned from.
+ * A skipped Taster has no attempt, only the skip.
+ */
 export const tasting = (round: GuestRound): Event[] => {
   const { batchId, head, issue, repo = 'acme/web' } = round;
   return [
@@ -84,7 +87,9 @@ export const tasting = (round: GuestRound): Event[] => {
     ...started(round, 'checks'),
     eventBuilders['step.finished'](ref(round, 'checks')),
     eventBuilders['step.skipped']({ batchId, stepId: 'run', when: 'not a Dependabot bump' }),
-    ...started(round, 'taste'),
+    ...(round.skipped === true
+      ? [eventBuilders['step.skipped']({ batchId, stepId: 'taste', when: 'dependabot' })]
+      : started(round, 'taste')),
   ];
 };
 
@@ -95,25 +100,20 @@ export const stopped = (round: GuestRound): Event[] => {
     summary: 'Tasted',
     assumptions: [],
     verdict: 'approve',
-    findings: round.skipped === true ? [] : (round.findings ?? []),
+    findings: round.findings ?? [],
     ...(round.earlier === undefined ? {} : { earlier: round.earlier }),
   };
   return [
     ...tasting(round),
     ...(round.skipped === true
-      ? [
-          eventBuilders['step.skipped']({
-            batchId: round.batchId,
-            stepId: 'taste',
-            when: 'dependabot',
+      ? []
+      : [
+          eventBuilders['step.finished']({
+            ...ref(round, 'taste'),
+            // Through JSON, as the event log keeps it.
+            outcome: { kind: 'succeeded', output: JSON.parse(JSON.stringify(output)) },
           }),
-        ]
-      : []),
-    eventBuilders['step.finished']({
-      ...ref(round, 'taste'),
-      // Through JSON, as the event log keeps it.
-      outcome: { kind: 'succeeded', output: JSON.parse(JSON.stringify(output)) },
-    }),
+        ]),
     eventBuilders['batch.stuck']({
       batchId: round.batchId,
       reason: { kind: 'guest_brief', stepId: 'taste' },

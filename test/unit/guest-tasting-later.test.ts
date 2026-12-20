@@ -91,14 +91,16 @@ describe('the Taster of a later guest round: the earlier findings', () => {
 
   it('is given in a third round what the second left open and raised, not what it settled', async () => {
     const added = 'The new option has no test';
+    const argued = 'The export reads the file twice';
     const before = [
-      ...posted(first({ findings: two })),
+      ...posted(first({ findings: [...two, guestFinding(argued, 'src/export.ts', 40)] })),
       ...posted(
         second({
           findings: [guestFinding(added, 'src/export.ts', 80)],
           earlier: [
             { id: 1, state: 'fixed', reason: 'Documented' },
             { id: 2, state: 'open', reason: 'Still grey' },
+            { id: 3, state: 'argued', reason: 'Once by design' },
           ],
         }),
         102,
@@ -108,7 +110,15 @@ describe('the Taster of a later guest round: the earlier findings', () => {
     assert.notEqual(listed(read.prompt, GREY), '');
     assert.notEqual(listed(read.prompt, added), '');
     assert.equal(listed(read.prompt, UNDOCUMENTED), '');
+    assert.equal(listed(read.prompt, argued), '');
     assertChangeFrom(read, NEW_HEAD, THIRD_HEAD);
+  });
+
+  it('is asked to judge nothing when the earlier rounds left nothing open', async () => {
+    const { prompt } = await promptOf(posted(first()), second());
+    assert.match(prompt, /## A later round of a guest tasting/);
+    assert.doesNotMatch(prompt, /"earlier"|`earlier`|\{earlierFindings\}/);
+    assert.equal(earlierOf(prompt), '');
   });
 
   it('is given, after a round a person stopped, the findings and the head of the last posted brief', async () => {
