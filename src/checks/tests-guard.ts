@@ -149,15 +149,12 @@ async function readBaseMerges(
 ): Promise<{ merges: BaseMerge[] } | { error: string }> {
   const options = { maxOutputBytes: MAX_TIP_BYTES, timeoutMs: TIP_READ_MS, signal };
   const gauged = spanOf(range.rounds);
-  const gaps = range.rounds.map(({ to }, index) => ({
-    from: to,
-    to: range.rounds[index + 1]?.from ?? range.tip,
-  }));
-  const line = { commits: [] as string[][] };
-  for (const gap of gaps) {
-    const commits = await firstParentLine(git, cwd, gap.from, gap.to, signal);
-    if ('error' in commits) return commits;
-    line.commits.push(...commits.commits);
+  const line: string[][] = [];
+  for (const [index, { to }] of range.rounds.entries()) {
+    const next = range.rounds[index + 1]?.from ?? range.tip;
+    const gap = await firstParentLine(git, cwd, to, next, signal);
+    if ('error' in gap) return gap;
+    line.push(...gap.commits);
   }
   // Under the guard's own deadline, as every other read of the merges.
   const isIn = isAncestorIn(git, cwd, signal, TIP_READ_MS);
@@ -170,7 +167,7 @@ async function readBaseMerges(
   // commit of the step holds it.
   let oldest: string | undefined;
   const merges: BaseMerge[] = [];
-  for (const [merge = '', first = '', ...others] of line.commits) {
+  for (const [merge = '', first = '', ...others] of line) {
     for (const main of others) {
       if (oldest === undefined) {
         const step = await firstParentLine(git, cwd, gauged.from, gauged.to, signal);
