@@ -8,8 +8,8 @@ Neither the Gauger's prompt nor the `diff/test-design` lens said anything about 
 The Cellarman may not remove a test committed red, so a duplicate can only go before the code is written.
 
 ## Decision
-- The Gauger writes one test a behaviour. When a test it writes makes a test the batch added a duplicate, it replaces that test in the same round. No test from before the batch is removed.
-- The `diff/test-design` lens flags a duplicate only when the change is tests and throwing stubs alone, a moved dependency aside, which is what a `taste-tests` Taster reads. On a change that holds the implementation it reports none.
+- The Gauger writes one test a behaviour. When a test it writes makes a test the batch added a duplicate, it replaces that test in the same round. No test from before the batch is removed. Its out doc names each test it removed or changed this way, and why.
+- The `diff/test-design` lens flags a duplicate only when the change is tests and throwing stubs alone, apart from a dependency moved to the release the order waits for, which is what a `taste-tests` Taster reads. On a change that holds the implementation it reports none.
 
 ## Consequences
 - A duplicate the Taster flags goes back along the `taste-tests` route before any code is written: to the Gauger in Deep-brew and Pint, and to the Microbiologist in Infection Check, whose prompt says only how to answer such a finding.

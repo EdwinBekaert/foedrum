@@ -25,6 +25,13 @@ describe('a duplicate test', () => {
     assert.match(gauger, /^- \*\*A duplicate goes in the same round\.\*\*/m);
   });
 
+  it('is named in the out doc of the Gauger that replaced it', () => {
+    assert.match(
+      defaultFile('brewers', 'gauger.md'),
+      /^- \*\*A duplicate goes in the same round\.\*\*.* in your out doc's body name each test you removed or changed this way, and why\./m,
+    );
+  });
+
   it('is flagged by the test-design lens only on tests and throwing stubs', () => {
     assert.match(
       defaultFile('lenses', 'diff', 'test-design.md'),
