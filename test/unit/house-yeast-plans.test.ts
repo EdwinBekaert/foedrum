@@ -914,7 +914,7 @@ type BreweryRule = { path: string; text: string };
 
 /** A rule of `scope` whose section costs exactly `tokens`, at four characters a token. */
 const sized = (id: string, tokens: number, scope: object = {}): string => {
-  const overhead = section({ rule: { id, kind: 'semantic' }, body: '' }).length;
+  const overhead = section({ rule: { id, kind: 'semantic', ...WHY }, body: '' }).length;
   return rule(id, scope, 'x'.repeat(tokens * 4 - overhead));
 };
 
