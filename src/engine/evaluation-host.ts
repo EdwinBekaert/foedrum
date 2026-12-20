@@ -6,6 +6,7 @@
 import { assertAttemptBranch } from '../workspace/branch-restore-git.ts';
 import { effectMarker } from './claim-effects.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
+import { latestBatch } from './claim-orders.ts';
 import type { CommandLog } from './command-log.ts';
 import { effectKey } from './effect-key.ts';
 import { Changes, changesKey, evaluateKey } from './evaluate-effects.ts';
@@ -15,7 +16,7 @@ import {
   evaluationHolds,
   type TextChange,
 } from './evaluate-text.ts';
-import type { State } from './fold.ts';
+import { batchEnded, type State } from './fold.ts';
 import { type Blocker, same } from './issue-claims.ts';
 import type { PullRequestRepository } from './pull-request-actions.ts';
 import { repositoryOf } from './repository-of.ts';
@@ -24,6 +25,29 @@ import { taskTreeStart } from './task-tree.ts';
 
 /** The commit the text files go back in, which the batch's pull request then holds. */
 const RESTORED = 'Put the text a model reads back as the base has it, for its evaluation';
+
+/** The commit that undoes it once the evaluation ended without a merge. */
+const KEPT =
+  'Put the text a model reads back as the batch wrote it: its evaluation ended without a merge';
+
+/**
+ * Whether the latest batch of the Brewery issue `issue` ended with no merge: cancelled, or its
+ * pull request closed. Its issue then stays open, since only a merge closes it.
+ */
+const endedUnmerged = (state: State, issue: number): boolean => {
+  // A claimed issue of the same number is another repository's, not this Brewery issue.
+  const latest = latestBatch(state.batches.values(), issue, undefined);
+  if (latest === undefined || !batchEnded(latest)) return false;
+  const { lane, pullRequestEnds } = latest;
+  // Ended and not on tap is cancelled.
+  return (
+    lane.kind !== 'on_tap' || lane.pullRequests.every((url) => pullRequestEnds?.[url] === 'closed')
+  );
+};
+
+/** What the scan of `batchId`'s task tree at `revision` recorded, before any restore. */
+const scannedChanges = (state: State, batchId: string, revision: string) =>
+  Changes.parse(state.effects.get(effectKey.encode(changesKey(batchId, revision))));
 
 export interface EvaluationHostOptions {
   /** The folded state of the Brewery's store. */
@@ -67,8 +91,7 @@ export const evaluationHost = (options: EvaluationHostOptions): EvaluationHost =
       const { state, repository, revision, original } = of(batchId);
       // Before the issue goes out: a task tree that is no attempt branch can never take the restore.
       assertAttemptBranch(revision);
-      const scanned = state.effects.get(effectKey.encode(changesKey(batchId, revision)));
-      const { since, commit } = Changes.parse(scanned);
+      const { since, commit } = scannedChanges(state, batchId, revision);
       const textAt = async (at: string, path: string): Promise<string | undefined> => {
         const file = await repository.push.fileAt(at, path, signal);
         if (file !== undefined && 'unread' in file) {
@@ -105,7 +128,13 @@ export const evaluationHost = (options: EvaluationHostOptions): EvaluationHost =
       return { issue: issue.number };
     },
     open: async (batchId, issue, signal) => {
-      const { original } = of(batchId);
+      const { state, repository, revision, original } = of(batchId);
+      if (endedUnmerged(state, issue)) {
+        // The tip the handover read, before its restore.
+        const { commit } = scannedChanges(state, batchId, revision);
+        return (textFiles, keeping) =>
+          restore(repository.repo, revision, commit, textFiles, KEPT, keeping);
+      }
       // An issue of that number in another repository is no blocker of this one.
       const own = (await blockers(original, signal)).filter(({ repo }) => same(repo, brewery));
       return evaluationHolds(own, issue);

@@ -396,6 +396,17 @@ export type EngineCommand =
    */
   | { kind: 'check_slot'; batchId: string; stepId: string; attempt: number }
   /**
+   * A started attempt's wait for an evaluation issue began (`waiting`) or ended: the time it
+   * waits does not count against its deadline.
+   */
+  | {
+      kind: 'evaluation_wait';
+      batchId: string;
+      stepId: string;
+      attempt: number;
+      waiting: boolean;
+    }
+  /**
    * The supervisor found the batch's open pull request failed on `head`, the commit of its latest
    * push: the batch goes back along its recipe's onPullRequestFail route, or Stuck.
    */
@@ -948,6 +959,9 @@ function run(draft: Draft, command: Command): Event[] {
       break;
     case 'check_slot':
       rescheduleCheck(draft, command);
+      break;
+    case 'evaluation_wait':
+      evaluationWait(draft, command);
       break;
     case 'merged': {
       const { subOrders, pullRequest, by, via } = command;
@@ -2009,10 +2023,16 @@ function running(
 }
 
 /** The running attempt, when its brewer has started. */
-function started(batch: Batch, stepId: string, attempt: number): void {
-  if (running(batch, stepId, attempt).phase !== 'started') {
+function started(
+  batch: Batch,
+  stepId: string,
+  attempt: number,
+): Extract<Attempt, { phase: 'started' }> {
+  const current = running(batch, stepId, attempt);
+  if (current.phase !== 'started') {
     throw new Refusal(`${attemptName(batch, stepId, attempt)} has not started`);
   }
+  return current;
 }
 
 /**
@@ -3496,6 +3516,28 @@ function rescheduleWaiting(draft: Draft, batchId: string): void {
       });
     }
   }
+}
+
+/**
+ * Holds the deadline of a started attempt as its wait begins, and moves it on by the time it
+ * waited as the wait ends.
+ */
+function evaluationWait(
+  draft: Draft,
+  { batchId, stepId, attempt, waiting }: Extract<Command, { kind: 'evaluation_wait' }>,
+): void {
+  const current = started(draft.batch(batchId), stepId, attempt);
+  const { now } = draft.context;
+  const since = current.waitingSince ?? now.toISOString();
+  const waited = waiting ? 0 : now.getTime() - Date.parse(since);
+  draft.push({
+    type: 'step.rescheduled',
+    batchId,
+    stepId,
+    attempt,
+    deadlineAt: new Date(Date.parse(current.deadlineAt) + waited).toISOString(),
+    ...(waiting ? { waitingSince: since } : {}),
+  });
 }
 
 /** Gives the scheduled attempt a check slot was given a deadline from now. */
