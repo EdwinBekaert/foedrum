@@ -104,6 +104,8 @@ const scopeShown = (proposal: Proposed): string => {
     case 'merge':
     case 'retire':
       return `${proposal.repo}: ${proposal.scope}`;
+    case 'exception':
+      return `${proposal.repo}: rule ${proposal.rule}`;
     case 'guidance':
       return proposal.scope;
   }
@@ -124,6 +126,10 @@ const lessonOf = (proposal: Proposed): Lesson => {
     case 'combine': {
       const { repo, rules, scope, ruleKind, because } = proposal;
       return { id, kind: 'combine', text, repo, rules, scope, ruleKind, because };
+    }
+    case 'exception': {
+      const { sources, repo, rule } = proposal;
+      return { id, kind: 'exception', text, sources, repo, rule, case: proposal.case };
     }
     default: {
       const { kind, repo, rules } = proposal;
@@ -489,6 +495,7 @@ export const learningQuestion = (
       return [
         `${at + 1}. ${kind}: ${text} (${scopeShown(proposal)})`,
         ...('because' in proposal ? [`because: ${proposal.because}`] : []),
+        ...('case' in proposal ? [`case: ${proposal.case}`] : []),
         ...('rules' in proposal ? [`rules: ${proposal.rules.join(', ')}`] : []),
         ...(state === undefined ? [] : evidenceOfSources(state, sourcesOf(proposal))),
       ].join(' ');
@@ -534,17 +541,43 @@ export interface ProposalCheck {
 const sameSource = (a: LessonSource, b: LessonSource) =>
   a.batch === b.batch && a.step === b.step && a.attempt === b.attempt;
 
+/** The distinct batches that must cite an exception: one batch's dismissal is no exception yet. */
+const EXCEPTION_BATCHES = 2;
+
 /**
  * Refuses each curation that names a rule the layer in its `repo` lacks among `listed`, so one
- * curation never mixes layers.
+ * curation never mixes layers, and each exception for a rule its layer lacks, that already has one, or
+ * that fewer than two batches cite.
  */
 export const checkLayers = (
   proposals: readonly Proposed[],
-  listed: readonly { layer: string; rule: { id: string } }[],
+  listed: readonly { layer: string; rule: { id: string; doNotApplyWhen?: unknown } }[],
 ): ProposalCheck => {
   const kept: Proposed[] = [];
   const refused: { id: string; why: string }[] = [];
   for (const proposal of proposals) {
+    if (proposal.kind === 'exception') {
+      const held = listed.find(
+        ({ layer, rule }) => layer === proposal.repo && rule.id === proposal.rule,
+      );
+      if (held === undefined) {
+        refused.push({
+          id: proposal.id,
+          why: `the input lists no rule ${proposal.rule} of ${proposal.repo}`,
+        });
+      } else if (held.rule.doNotApplyWhen !== undefined) {
+        refused.push({
+          id: proposal.id,
+          why: `rule ${proposal.rule} of ${proposal.repo} already has a do not apply when`,
+        });
+      } else if (new Set(proposal.sources.map(({ batch }) => batch)).size < EXCEPTION_BATCHES) {
+        refused.push({
+          id: proposal.id,
+          why: `only 1 batch cites it, and an exception needs ${EXCEPTION_BATCHES}`,
+        });
+      } else kept.push(proposal);
+      continue;
+    }
     if (!('rules' in proposal)) {
       kept.push(proposal);
       continue;
@@ -613,14 +646,17 @@ export const checkProposals = (
         rule: proposal.text,
         because: proposal.text,
       }));
-    if (proposeRule(candidates, proposal.id, lessonRepeats) !== undefined) kept.push(proposal);
+    // Whatever the Brewery asks of a rule, an exception needs its batches too.
+    const needed =
+      proposal.kind === 'exception' ? Math.max(EXCEPTION_BATCHES, lessonRepeats) : lessonRepeats;
+    if (proposeRule(candidates, proposal.id, needed) !== undefined) kept.push(proposal);
     else {
       const batches = new Set(candidates.map(({ review }) => review)).size;
       refused.push({
         id: proposal.id,
         why: isCuration
-          ? `${batches} of ${lessonRepeats} batches came after the answer that left it out`
-          : `${batches} of ${lessonRepeats} batches that count cite it`,
+          ? `${batches} of ${needed} batches came after the answer that left it out`
+          : `${batches} of ${needed} batches that count cite it`,
       });
     }
   }
