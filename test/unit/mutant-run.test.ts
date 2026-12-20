@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { diffArgs, writtenLines } from '../../src/checks/adr-list.ts';
 import type { TestRun, TestRunEnd, TestScope } from '../../src/checks/check-runner.ts';
 import { mutated } from '../../src/checks/mutant-run.ts';
 import { mutantCheck } from '../../src/checks/mutants.ts';
@@ -22,8 +23,17 @@ import { Event, MAX_MUTANT_TEXT, type MutantRecord } from '../../src/schemas/eve
 import { MutantsOutDoc } from '../../src/schemas/out-doc.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 import type { CommitTree } from '../../src/workspace/merge-tree-git.ts';
+import { moved as movedColour } from '../helpers/adr-list.ts';
 import { baselineRecord, baselinesOf } from '../helpers/baselines.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import {
+  colouredMoveDiff,
+  FRESH,
+  LIMIT,
+  movedFile,
+  plainMoveDiff,
+  RATE,
+} from '../helpers/moved-diff.ts';
 import { type Mutant, mutantEdit } from '../helpers/mutant-edit.ts';
 import { onTheLineTo } from '../helpers/on-the-line-to.ts';
 
@@ -2420,5 +2430,71 @@ describe('mutated, an attempt that resumes a lost session', () => {
       attempt: { ...ref, attempt: 2 },
     });
     assert.deepStrictEqual(verdictsOf(await end()), [{ kind: 'killed', by: 'adds two numbers' }]);
+  });
+});
+
+describe('mutated, a line the change only moved is no mutant candidate', () => {
+  const file = 'src/add.mjs';
+  const coloured = colouredMoveDiff(file, movedColour);
+  const rateAtTen = mutant(RATE, RATE.replace('n > 10', 'n >= 10'), 2, 'rate at ten');
+  const limitAtOne = mutant(LIMIT, LIMIT.replace('n < 0', 'n <= 0'), 3, 'limit at zero');
+  const freshAdds = mutant(FRESH, FRESH.replace('n * 3', 'n + 3'), 4, 'fresh adds');
+
+  /** git in the clone: the file at the head moves `rate` and `limit` below `keep`, and `fresh` is new. */
+  const answering = (asked: string[][]): Git => {
+    return async (cwd, args, options) => {
+      if (args.includes('diff') && args.includes(base) && args.includes(head)) {
+        const colour = args.includes('--color-moved=blocks');
+        if (colour) asked.push([...args]);
+        return ok(colour ? coloured : plainMoveDiff(file));
+      }
+      if (args.includes('cat-file') && args.includes(`${head}:${file}`)) return ok(movedFile);
+      return git(cwd, args, options);
+    };
+  };
+
+  it('records a mutant on a moved line as invalid, never run, and runs the one on a written line', async () => {
+    const { end, opened } = setup({
+      runner: brett([rateAtTen, limitAtOne, freshAdds]),
+      runs: killing,
+      clonedGit: answering([]),
+      checkedOut: movedFile,
+    });
+    assert.deepStrictEqual(verdictsOf(await end()), [
+      { kind: 'invalid', reason: 'line 2 of src/add.mjs is not a line the change added' },
+      { kind: 'invalid', reason: 'line 3 of src/add.mjs is not a line the change added' },
+      { kind: 'killed', by: 'adds two numbers' },
+    ]);
+    // The baseline and the one valid mutant: a moved line opens no tree.
+    assert.equal(opened.length, 2);
+  });
+
+  it("mutants and the review's ADR list read the same moved lines", async () => {
+    const asked: string[][] = [];
+    const { end } = setup({
+      runner: brett([rateAtTen, limitAtOne, freshAdds]),
+      runs: killing,
+      clonedGit: answering(asked),
+      checkedOut: movedFile,
+    });
+    const verdicts = verdictsOf(await end()) ?? [];
+    // The lines the step let through are the lines the ADR list reads as written.
+    const candidates = [rateAtTen, limitAtOne, freshAdds]
+      .filter((_, at) => verdicts[at]?.kind !== 'invalid')
+      .map(({ line }) => line);
+    assert.deepStrictEqual(candidates, [4]);
+    assert.deepStrictEqual(
+      writtenLines(coloured).map(({ line }) => line),
+      candidates,
+    );
+    // One coloured read of the batch's change, made with the ADR list's colours and its move rules.
+    assert.equal(asked.length, 1);
+    const [args = []] = asked;
+    const listed = diffArgs(`${base}...${head}`);
+    const colourOf = (all: readonly string[]) =>
+      all.filter((arg) => arg.startsWith('color.diff.') || arg.startsWith('--color')).sort();
+    assert.deepStrictEqual(colourOf(args), colourOf(listed));
+    assert.ok(args.includes('--color-moved-ws=allow-indentation-change'), args.join(' '));
+    assert.ok(args.indexOf(base) < args.indexOf(head), args.join(' '));
   });
 });

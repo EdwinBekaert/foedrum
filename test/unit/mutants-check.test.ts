@@ -4,10 +4,21 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { withoutMoved } from '../../src/checks/moved-lines.ts';
 import { type Mutant, mutantCheck, type TargetChange } from '../../src/checks/mutants.ts';
 import { areaOf, type EffectiveModule } from '../../src/checks/test-map.ts';
 import { parseDiff } from '../../src/formats/unified-diff.ts';
 import { MutantsOutDoc, mutantsOf } from '../../src/schemas/out-doc.ts';
+import { moved } from '../helpers/adr-list.ts';
+import {
+  colouredMoveDiff,
+  EDITED,
+  editedFile,
+  FRESH,
+  movedFile,
+  plainMoveDiff,
+  RATE,
+} from '../helpers/moved-diff.ts';
 
 const calc: EffectiveModule = {
   module: {
@@ -303,6 +314,74 @@ describe('mutantCheck: a target repository (ADR 0311)', () => {
         'line 4 of calc/rates.py is not a line the change added',
         'the replacement adds or, debug',
       ],
+    );
+  });
+});
+
+describe('mutantCheck: a line the change only moved is no candidate', () => {
+  const file = 'calc/moved.ts';
+
+  /** The change as the engine builds it: git's diff of the batch without the lines it only moved. */
+  const changeOf = (edited: boolean): TargetChange => {
+    const files = withoutMoved(
+      parseDiff(plainMoveDiff(file, edited ? EDITED : undefined)),
+      colouredMoveDiff(file, moved, { edited }),
+    );
+    const added = new Map(
+      files.flatMap(({ newPath, addedAt }) =>
+        newPath === undefined ? [] : [[newPath, new Set(addedAt ?? [])] as const],
+      ),
+    );
+    return {
+      inCode: () => true,
+      changed: (path) => {
+        const lines = added.get(path);
+        return lines === undefined
+          ? undefined
+          : { content: edited ? editedFile : movedFile, added: lines };
+      },
+    };
+  };
+
+  const rate: Mutant = {
+    file,
+    line: 2,
+    original: RATE,
+    replacement: RATE.replace('n > 10', 'n >= 10'),
+  };
+
+  it('a line the change only moved is not a mutant candidate', () => {
+    const verdict = mutantCheck(rate, changeOf(false));
+    assert.equal(verdict.ok, false);
+    assert.equal(
+      verdict.ok ? '' : verdict.reason,
+      'line 2 of calc/moved.ts is not a line the change added',
+    );
+  });
+
+  it('a line the change wrote beside the moved block stays a candidate', () => {
+    const verdict = mutantCheck(
+      { file, line: 4, original: FRESH, replacement: FRESH.replace('n * 3', 'n + 3') },
+      changeOf(false),
+    );
+    assert.ok(verdict.ok, verdict.ok ? '' : verdict.reason);
+    assert.equal(verdict.line, 4);
+  });
+
+  it('a moved line the change also edits stays a candidate', () => {
+    const change = changeOf(true);
+    const edit = mutantCheck(
+      { file, line: 3, original: EDITED, replacement: EDITED.replace('n < 1', 'n <= 1') },
+      change,
+    );
+    assert.ok(edit.ok, edit.ok ? '' : edit.reason);
+    assert.equal(edit.line, 3);
+    // The line moved beside it, with no edit of its own, is still no candidate.
+    const beside = mutantCheck(rate, change);
+    assert.equal(beside.ok, false);
+    assert.equal(
+      beside.ok ? '' : beside.reason,
+      'line 2 of calc/moved.ts is not a line the change added',
     );
   });
 });
