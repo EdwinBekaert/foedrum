@@ -16,20 +16,20 @@ import {
   REVIEWED_HEAD,
   THIRD_HEAD,
 } from '../helpers/guest-rounds.ts';
-import { green, laterRoundServe, MIN, START } from '../helpers/later-round-serve.ts';
+import { green, laterRoundServe, MIN, START, STEP } from '../helpers/later-round-serve.ts';
 import { CLAIM_REF, MOVED } from '../helpers/serve-dependabot.ts';
 import { serveFixture } from '../helpers/serve-fixture.ts';
 
 describe('serve starts the later round of a pull request a guest tasting reviewed, and when not', () => {
   const f = serveFixture();
-  const { d, reviewed, pushed } = laterRoundServe(f);
+  const { d, reviewed, pushed, listings } = laterRoundServe(f);
 
   it("waits as long as the guest-tasting recipe's laterRoundAfter says", async () => {
     const github = d.fresh();
     pushed(github);
     let orderedAt: number | undefined;
     await d.serve(github, {
-      tickMs: MIN,
+      tickMs: STEP,
       laterRoundAfter: '30m',
       before: (store) => d.seed(store, reviewed()),
       each: () => {
@@ -47,7 +47,7 @@ describe('serve starts the later round of a pull request a guest tasting reviewe
     pushed(github, 7);
     pushed(github, 9, { head: 'foedrum/acme.brewery/web-4/acme.web' });
     await d.serve(github, {
-      tickMs: MIN,
+      tickMs: STEP,
       before: (store) => d.seed(store, [...reviewed(7), ...reviewed(9)]),
       until: d.settledAfter(github, () => d.batchOf('web-7-2') !== undefined),
     });
@@ -64,7 +64,7 @@ describe('serve starts the later round of a pull request a guest tasting reviewe
     }
     pushed(github, 200);
     await d.serve(github, {
-      tickMs: MIN,
+      tickMs: STEP,
       before: (store) => d.seed(store, reviewed(200)),
       until: () => d.batchOf('web-200-2') !== undefined,
     });
@@ -87,7 +87,7 @@ describe('serve starts the later round of a pull request a guest tasting reviewe
     pushed(github, 7);
     pushed(github, 9);
     await d.serve(github, {
-      tickMs: MIN,
+      tickMs: STEP,
       archived: ['2026-09-01/web-7'],
       // web-7 is archived; the store holds only its later batch, reviewed like web-9.
       before: (store) =>
@@ -106,13 +106,13 @@ describe('serve starts the later round of a pull request a guest tasting reviewe
     const github = d.fresh();
     pushed(github);
     await d.serve(github, {
-      tickMs: MIN,
+      tickMs: STEP,
       web: { orderDependabot: false },
       before: (store) => d.seed(store, reviewed()),
       until: () => d.clock().getTime() >= START + 25 * MIN,
     });
     // The intake went on listing the repository for longer than the quiet period.
-    assert.ok(d.passes(github) >= 20, `${d.passes(github)} passes`);
+    assert.ok(d.passes(github) >= 5, `${d.passes(github)} passes`);
     assert.deepStrictEqual(d.idsOf(7), ['web-7']);
     assert.equal(github.refs.has(CLAIM_REF(7)), false);
   });
@@ -121,9 +121,11 @@ describe('serve starts the later round of a pull request a guest tasting reviewe
     const github = d.fresh();
     pushed(github, 8);
     await d.serve(github, {
-      tickMs: MIN,
+      tickMs: STEP,
       until: () => d.clock().getTime() >= START + 25 * MIN,
     });
+    // Serve listed the pull requests past the quiet period, so it reached pull request 8.
+    assert.ok(listings(github) >= 5, `${listings(github)} listings`);
     assert.deepStrictEqual(d.idsOf(8), []);
     assert.equal(github.refs.has(CLAIM_REF(8)), false);
   });
@@ -132,11 +134,13 @@ describe('serve starts the later round of a pull request a guest tasting reviewe
     const github = d.fresh();
     pushed(github);
     await d.serve(github, {
-      tickMs: MIN,
+      tickMs: STEP,
       before: (store) =>
         d.seed(store, answeredStop({ batchId: 'web-7', head: REVIEWED_HEAD, issue: 7 })),
       until: () => d.clock().getTime() >= START + 25 * MIN,
     });
+    // Serve listed the pull requests past the quiet period, so it reached pull request 7.
+    assert.ok(listings(github) >= 5, `${listings(github)} listings`);
     assert.deepStrictEqual(d.idsOf(7), ['web-7']);
   });
 
@@ -149,7 +153,7 @@ describe('serve starts the later round of a pull request a guest tasting reviewe
     let pushedAt: number | undefined;
     let orderedAt: number | undefined;
     await d.serve(github, {
-      tickMs: MIN,
+      tickMs: STEP,
       each: () => {
         const now = d.clock().getTime();
         if (!answered && d.atBrief('web-7')) {
@@ -187,7 +191,7 @@ describe('serve starts the later round of a pull request a guest tasting reviewe
     let movedAt: number | undefined;
     let thirdAt: number | undefined;
     await d.serve(github, {
-      tickMs: MIN,
+      tickMs: STEP,
       before: (store) => d.seed(store, reviewed()),
       each: () => {
         const now = d.clock().getTime();

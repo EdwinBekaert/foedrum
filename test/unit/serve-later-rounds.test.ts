@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { PULL_REQUEST_RECIPE } from '../../src/engine/pull-request-claims.ts';
 import { NEW_HEAD, THIRD_HEAD } from '../helpers/guest-rounds.ts';
-import { green, laterRoundServe, MIN, START } from '../helpers/later-round-serve.ts';
+import { green, laterRoundServe, MIN, START, STEP } from '../helpers/later-round-serve.ts';
 import { CLAIM_REF } from '../helpers/serve-dependabot.ts';
 import { serveFixture } from '../helpers/serve-fixture.ts';
 
@@ -23,7 +23,7 @@ describe('serve starts the later round of a pull request a guest tasting reviewe
     pushed(github);
     let orderedAt: number | undefined;
     await d.serve(github, {
-      tickMs: MIN,
+      tickMs: STEP,
       before: (store) => d.seed(store, reviewed()),
       each: () => {
         if (orderedAt === undefined && d.batchOf('web-7-2') !== undefined) {
@@ -101,7 +101,7 @@ describe('serve starts the later round of a pull request a guest tasting reviewe
     pushed(github);
     let orderedAt: number | undefined;
     await d.serve(github, {
-      tickMs: MIN,
+      tickMs: STEP,
       before: (store) => d.seed(store, reviewed()),
       each: () => {
         if (orderedAt === undefined && d.batchOf('web-7-2') !== undefined) {
@@ -120,7 +120,7 @@ describe('serve starts the later round of a pull request a guest tasting reviewe
     let pushedAt: number | undefined;
     let orderedAt: number | undefined;
     await d.serve(github, {
-      tickMs: MIN,
+      tickMs: STEP,
       before: (store) => d.seed(store, reviewed()),
       each: () => {
         const now = d.clock().getTime();
