@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { attemptLimits } from '../../src/brewers/attempt-session.ts';
 import type { Attempt, Batch } from '../../src/engine/fold.ts';
 import {
   type BreweryFile,
@@ -387,6 +388,65 @@ describe('loadRecipes: fails closed on what a brewer step cannot do yet (#151)',
         'recipes/pale.jsonc: step "mutants" has "blocking", which the engine does not follow yet',
       ],
     );
+  });
+
+  it('refuses a number of doneWhen checks on a step whose brewer writes no plan (#2031)', () => {
+    const steps = [brewerStep('notes', 'maltster', { doneWhenChecks: 4 })];
+    assert.deepEqual(problemsOf(brewery({ recipes: [recipe('pale', steps)] })), [
+      'recipes/pale.jsonc: step "notes" has "doneWhenChecks", but its brewer "maltster" writes no plan: only a step whose brewer answers with the out doc schema "plan" or "stocktake-plan" lists checks',
+    ]);
+  });
+
+  it("gives a plan step's brewer the number of doneWhen checks its step sets, and none when it sets none (#2031)", () => {
+    const planner = brewer('planner', { output: { doc: 'plan.md', schema: 'plan' } });
+    const steps = [
+      brewerStep('plan', 'planner', { doneWhenChecks: 4 }),
+      brewerStep('replan', 'planner'),
+    ];
+    const result = loadRecipes({ recipes: [recipe('mash', steps)], brewers: [planner] });
+    assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
+    assert.equal(result.brewers.find('mash', 'plan')?.doneWhenChecks, 4);
+    assert.equal(result.brewers.find('mash', 'replan')?.doneWhenChecks, undefined);
+  });
+
+  it("reads a plan attempt's out doc with the number of doneWhen checks its step sets (#2031)", () => {
+    const planner = brewer('planner', { output: { doc: 'plan.md', schema: 'plan' } });
+    const steps = [brewerStep('plan', 'planner', { doneWhenChecks: 2 })];
+    const result = loadRecipes({ recipes: [recipe('mash', steps)], brewers: [planner] });
+    assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
+    const found = result.brewers.find('mash', 'plan') ?? assert.fail('no plan step');
+    const { schema } = attemptLimits(
+      found.brewer,
+      undefined,
+      false,
+      undefined,
+      ['tdd'],
+      undefined,
+      [],
+      0,
+      [],
+      found.doneWhenChecks,
+    ).outDoc;
+    const plan = (doneWhen: string[]) => ({
+      status: 'done',
+      summary: 'One sub-order',
+      assumptions: [],
+      subOrders: [
+        {
+          id: 'api',
+          title: 'Build api',
+          repo: 'acme/api',
+          size: { lines: 10, mechanism: 'one handler' },
+          doneWhen,
+          touches: [{ path: 'src/api.ts' }],
+          recipe: 'tdd',
+          why: 'a test pins it',
+          ready: true,
+        },
+      ],
+    });
+    assert.equal(schema.safeParse(plan(['one', 'two'])).success, true);
+    assert.equal(schema.safeParse(plan(['one', 'two', 'three'])).success, false);
   });
 
   it('refuses a deadline longer than 365 days, which a step could not be scheduled with', () => {

@@ -23,7 +23,8 @@ const ref = { batchId, stepId: 'report', attempt: 1 };
 const commit = 'c'.repeat(40);
 const pushed = 'd'.repeat(40);
 
-const plan: StocktakePlan = {
+const plan: StocktakePlan & { recipe: string } = {
+  recipe: 'stocktake',
   issue: 100,
   repo: 'acme/api',
   commit,

@@ -21,7 +21,8 @@ const batchId = '12-1';
 const commit = 'a'.repeat(40);
 const earlierCommit = 'b'.repeat(40);
 
-const open: ReportFinding = {
+const open: ReportFinding & { recipe: string } = {
+  recipe: 'stocktake',
   lens: 'diff/security',
   file: 'src/wait.ts',
   line: 13,
@@ -57,6 +58,12 @@ describe('what a stocktake batch recorded, read by the recipe the batch is of (#
 
   it('gives none once a person moved the batch to another recipe', () => {
     const state = stateOf(null, recipeChosenBy.human({ batchId, recipe: 'pint' }));
+    assert.equal(recordedStocktake(state, batchId), undefined);
+    assert.equal(ownRepoOf(state, batchId), undefined);
+  });
+
+  it('gives none once a person moved the batch to another stocktake recipe, whose record it is not', () => {
+    const state = stateOf(null, recipeChosenBy.human({ batchId, recipe: 'security-stocktake' }));
     assert.equal(recordedStocktake(state, batchId), undefined);
     assert.equal(ownRepoOf(state, batchId), undefined);
   });

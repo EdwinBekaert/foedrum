@@ -47,6 +47,7 @@ const finding = {
 /** An open finding of the last stocktake, as its findings file holds it. */
 const earlierFinding = {
   ...finding,
+  recipe: 'stocktake',
   lens: 'diff/security',
   file: 'src/old.ts',
   line: 40,
@@ -64,13 +65,11 @@ interface Recheck {
   answers?: Record<string, string | number | boolean>[];
 }
 
-const lastFile = (findings: readonly object[] = [earlierFinding], more: object = {}): string =>
+const lastFile = (findings: readonly object[] = [earlierFinding]): string =>
   JSON.stringify({
     repo: 'acme/web',
-    commit: SHORT_EARLIER,
-    lenses: ['diff/security'],
+    recipes: { stocktake: { commit: SHORT_EARLIER, lenses: ['diff/security'] } },
     findings,
-    ...more,
   });
 
 describe('wireDriver: the stocktake recipe (#1888)', () => {
@@ -200,7 +199,10 @@ describe('wireDriver: the stocktake recipe (#1888)', () => {
   const filedIn = (written: readonly ChangedFile[]) => {
     assert.equal(written.length, 1, JSON.stringify(written.map(({ path }) => path)));
     const parsed: unknown = JSON.parse(written[0]?.text ?? 'null');
-    return parsed as { commit: string; findings: Record<string, unknown>[] };
+    return parsed as {
+      recipes?: { stocktake?: { commit: string } };
+      findings: Record<string, unknown>[];
+    };
   };
 
   /** What batch 12-1 is Stuck on, or the lane it is in when it is not Stuck. */
@@ -229,7 +231,7 @@ describe('wireDriver: the stocktake recipe (#1888)', () => {
     );
     // A first stocktake of the repository has nothing to recheck: its finding is new, not fixed.
     const filed = filedIn(written);
-    assert.equal(filed.commit, SHORT_TIP);
+    assert.equal(filed.recipes?.stocktake?.commit, SHORT_TIP);
     assert.deepEqual(
       filed.findings.map(({ what, fixed, refuted }) => [what, fixed, refuted]),
       [[finding.what, false, false]],
@@ -282,11 +284,11 @@ describe('wireDriver: the stocktake recipe (#1888)', () => {
       return { old, made, findings, comment: commentOf(api) };
     };
 
-    it('reads the findings file of the repository from the audits branch, and the earlier commit in the repository’s clone, once', async () => {
+    it('reads the findings file from the audits branch for the recheck and again at the report, and the earlier commit in the repository’s clone once', async () => {
       const { reads, opened, manager } = await stocktaken(true, recheck([], []));
       assert.deepEqual(
         reads.map(({ file }) => file),
-        [FILE],
+        [FILE, FILE],
       );
       assert.ok(opened.includes(AUDITS_BRANCH), opened.join(', '));
       assert.ok(reads.every(({ path }) => path === `/audits/${AUDITS_BRANCH}`));

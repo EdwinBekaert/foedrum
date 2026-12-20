@@ -208,6 +208,12 @@
               "type": "string",
               "pattern": "^[1-9][0-9]*[smhd]$"
             },
+            "doneWhenChecks": {
+              "description": "A step whose brewer writes a plan only: the most checks a sub-order's doneWhen lists, 10 when it is not set; more mean the sub-order is too big",
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
             "model": {
               "description": "Required: the model level the step runs on, which models.jsonc translates for the agent; every brewer step names one, and a brewer file none",
               "type": "string",
@@ -698,6 +704,12 @@
                     "description": "Overrides the brewer's deadline",
                     "type": "string",
                     "pattern": "^[1-9][0-9]*[smhd]$"
+                  },
+                  "doneWhenChecks": {
+                    "description": "A step whose brewer writes a plan only: the most checks a sub-order's doneWhen lists, 10 when it is not set; more mean the sub-order is too big",
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
                   },
                   "model": {
                     "description": "Required: the model level the step runs on, which models.jsonc translates for the agent; every brewer step names one, and a brewer file none",

@@ -19,6 +19,7 @@ import {
   stocktakePlanOutDocOf,
 } from '../../src/schemas/plan.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { finishedAttempt } from '../helpers/finished-attempt.ts';
 import { plannedOrder, reported, WALK_BATCH, walkEvents } from '../helpers/stocktake-walk.ts';
 
 const outDoc = (frontmatter: unknown): string =>
@@ -160,6 +161,43 @@ describe('the orders of a stocktake plan are not ready wherever the plan is read
   it('is held for a stocktake’s attempt and for no other recipe’s', () => {
     assert.equal(isHeld(stocktake, ref), true);
     assert.equal(isHeld(brewing, ref), false);
+  });
+
+  it('stays held when the batch moved to another recipe after the stocktake attempt ran', () => {
+    // A plan without decisions, so only the record of the attempt's recipe can hold it.
+    const output = done({ subOrders: [plannedOrder('guard')] });
+    const moved = fold([
+      ...walkEvents([reported('a')]),
+      eventBuilders['step.finished']({
+        ...ref,
+        outcome: { kind: 'succeeded', output: JSON.parse(JSON.stringify(output)) },
+      }),
+      recipeChosenBy.human({ batchId: WALK_BATCH, recipe: 'mash' }),
+    ]);
+    assert.equal(moved.batches.get(WALK_BATCH)?.recipe?.name, 'mash');
+    assert.equal(isHeld(moved, ref), true);
+  });
+
+  /** A batch that recorded no stocktake, whose attempt `ref` succeeded with `output`. */
+  const unrecorded = (output: Record<string, unknown>) =>
+    fold([
+      eventBuilders['batch.ordered']({ batchId: WALK_BATCH, order: { issue: 12 } }),
+      recipeChosenBy.label({ batchId: WALK_BATCH, recipe: 'mash', reason: 'label' }),
+      ...finishedAttempt(ref.batchId, ref.stepId, ref.attempt, {
+        outcome: { kind: 'succeeded', output: JSON.parse(JSON.stringify(output)) },
+      }),
+    ]);
+
+  it('is held for a walk-through’s decisions when its batch recorded no stocktake', () => {
+    const walked = done({
+      subOrders: [plannedOrder('guard')],
+      decisions: [decision(1, 'fix', { order: 'guard' })],
+    });
+    assert.equal(isHeld(unrecorded(walked), ref), true);
+  });
+
+  it('is not held for a plan without decisions when its batch recorded no stocktake', () => {
+    assert.equal(isHeld(unrecorded(done({ subOrders: [plannedOrder('guard')] })), ref), false);
   });
 
   it('marks a ready order not ready, with a reason of its own kept and else the reason a person refines it', () => {

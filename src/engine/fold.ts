@@ -1148,11 +1148,10 @@ export const orderOfBatch = (
 };
 
 /**
- * The pause that holds `batch`, if any: `--all`, else its order's (a sub-order's batch is held by
- * its order's), with the earlier stopAt of the two. A batch that ended is held by none.
+ * The pause of the order of `batch` or of the whole Brewery, if any, whatever its lane: `--all`,
+ * else its order's (a sub-order's batch is held by its order's), with the earlier stopAt of the two.
  */
-export const pauseOf = (state: State, batch: Batch): Pause | undefined => {
-  if (batch.lane.kind === 'on_tap' || batch.lane.kind === 'cancelled') return undefined;
+export const pauseOn = (state: State, batch: Batch): Pause | undefined => {
   const { all } = state.pauses;
   const own = state.pauses.orders.get(orderKey(orderOfBatch(state, batch)));
   if (all === undefined || own?.stopAt === undefined) return all ?? own;
@@ -1164,6 +1163,15 @@ export const pauseOf = (state: State, batch: Batch): Pause | undefined => {
       : all.stopAt;
   return { ...rest, stopAt: earlier };
 };
+
+/**
+ * The pause that holds what `batch` runs, if any: none for a batch on tap or cancelled, which runs
+ * nothing.
+ */
+export const pauseOf = (state: State, batch: Batch): Pause | undefined =>
+  batch.lane.kind === 'on_tap' || batch.lane.kind === 'cancelled'
+    ? undefined
+    : pauseOn(state, batch);
 
 /** Whether an attempt of `batch` has started and not ended. */
 export const hasRunningAttempt = (batch: Batch): boolean =>

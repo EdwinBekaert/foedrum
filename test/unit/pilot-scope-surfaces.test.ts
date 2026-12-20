@@ -11,6 +11,7 @@ import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { planEffects } from '../../src/engine/plan-comment.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
+import { GATE_OUTPUT } from '../../src/engine/recipes.ts';
 import { renderStatus } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { PilotScopeOutDoc } from '../../src/schemas/pilot-scope.ts';
@@ -234,6 +235,36 @@ describe("serve's line for an approval", () => {
 
   it('still says a plan was approved for a plan, in a batch that holds a scope too', () => {
     assert.deepEqual(commandLines(fold(waiting(plan)), [approvalOf('plan')]), [
+      '#100  spike  plan approved by foedrum-consultant',
+    ]);
+  });
+
+  /** The end of attempt 1 of `stepId` as a human gate's, which waits for a go. */
+  const gateReached = (stepId: string) =>
+    eventBuilders['step.finished']({
+      at,
+      batchId: 'b1',
+      stepId,
+      attempt: 1,
+      outcome: { kind: 'succeeded', output: { ...GATE_OUTPUT } },
+    });
+
+  it('says a go was given at the gate, and by whom, for a human gate', () => {
+    assert.deepEqual(commandLines(fold(scoping(GATE_OUTPUT)), [approvalOf('plan')]), [
+      '#100  spike  go given at plan by foedrum-consultant',
+    ]);
+  });
+
+  it('names the step of a later gate, in a batch that planned before it', () => {
+    const gated = [...scoping(plan), gateReached('formulate')];
+    assert.deepEqual(commandLines(fold(gated), [approvalOf('formulate')]), [
+      '#100  spike  go given at formulate by foedrum-consultant',
+    ]);
+  });
+
+  it('still says a plan was approved for a plan, in a batch that holds a gate too', () => {
+    const gated = [...scoping(plan), gateReached('formulate')];
+    assert.deepEqual(commandLines(fold(gated), [approvalOf('plan')]), [
       '#100  spike  plan approved by foedrum-consultant',
     ]);
   });

@@ -14,7 +14,7 @@ const entry = (more: Partial<PlannedSubOrder> = {}): PlannedSubOrder => ({
   title: 'Guard the wait',
   repo: 'acme/api',
   size: { lines: 30, mechanism: 'one guard' },
-  doneWhen: 'the wait ends',
+  doneWhen: ['the wait ends'],
   touches: [{ path: 'src/wait.ts' }],
   dependencies: [],
   recipe: 'tdd',

@@ -30,6 +30,9 @@ export type RecipeAction =
   | 'deleteArchives'
   | 'deleteTemporary';
 
+/** The id of a stocktake recipe's parallel group of Stocktakers. */
+export const STOCKTAKING_GROUP = 'stocktaking';
+
 /** What a human gate's attempt ends with: no plan, a go to wait for. */
 export const GATE_OUTPUT = { gate: 'human' } as const;
 
@@ -56,6 +59,11 @@ export interface Recipe {
   readonly type: RecipeType;
   /** How many of its batches may brew at once; absent when it has no limit of its own. */
   readonly concurrency?: number;
+  /**
+   * Only on a stocktake recipe, one whose `stocktaking` group is of Stocktakers and that has a
+   * writeReport step: its name, and the lenses those Stocktakers read through, in its order.
+   */
+  readonly stocktakes?: { readonly name: string; readonly lenses: readonly string[] };
   /** The step a batch starts with. */
   readonly firstStep: string;
   /**

@@ -1,0 +1,42 @@
+From: Sample <sample@example.test>
+Date: Sat, 19 Dec 2026 10:01:00 +0100
+Subject: [PATCH 2/2] Specify the discount on a large cart
+
+A cart whose total is 100 or more costs 10% less.
+
+---
+diff --git a/src/discount.mjs b/src/discount.mjs
+new file mode 100644
+--- /dev/null
++++ b/src/discount.mjs
+@@ -0,0 +1,4 @@
++// What a cart costs: 10% off its total when that is 100 or more.
++export function discounted(lines) {
++  throw new Error('not implemented');
++}
+diff --git a/test/discount.test.mjs b/test/discount.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/test/discount.test.mjs
+@@ -0,0 +1,21 @@
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { discounted } from '../src/discount.mjs';
++
++const cart = (price) => [{ price, quantity: 1 }];
++
++test('takes nothing off a cart below 100', () => {
++  assert.equal(discounted(cart(99)), 99);
++});
++
++test('takes 10% off a cart of exactly 100', () => {
++  assert.equal(discounted(cart(100)), 90);
++});
++
++test('takes 10% off a cart over 100', () => {
++  assert.equal(discounted(cart(120)), 108);
++});
++
++test('gives a large cart its discount', () => {
++  assert.equal(discounted(cart(130)), 117);
++});
