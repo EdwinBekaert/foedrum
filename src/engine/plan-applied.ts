@@ -9,6 +9,7 @@ import type { AttemptRef } from './attempt-key.ts';
 import { effectKey } from './effect-key.ts';
 import { attemptRecipeOf, type Batch, type State } from './fold.ts';
 import { GATE_OUTPUT } from './recipes.ts';
+import { scopeAt } from './scope-review.ts';
 import { recordedKey } from './stocktake-record.ts';
 
 /**
@@ -63,9 +64,13 @@ export const asHeld = (state: State, ref: AttemptRef, plan: PlanReport): PlanRep
 export const atGate = (batch: Batch, ref: { stepId: string; attempt: number }): boolean =>
   isDeepStrictEqual(outputOf(batch, ref), GATE_OUTPUT);
 
-/** `batch`'s approval when it signed off a plan; none for a human gate's go. */
-export const planApproval = (batch: Batch): Batch['approval'] =>
-  batch.approval === undefined || atGate(batch, batch.approval) ? undefined : batch.approval;
+/** `batch`'s approval when it signed off a plan; none for a human gate's go or a pilot's scope. */
+export const planApproval = (batch: Batch): Batch['approval'] => {
+  const { approval } = batch;
+  return approval === undefined || atGate(batch, approval) || scopeAt(batch, approval) !== undefined
+    ? undefined
+    : approval;
+};
 
 /** A sub-issue the ledger has for an approved plan's entry `id`. */
 export interface OpenedSubIssue {
