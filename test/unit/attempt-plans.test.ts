@@ -286,6 +286,47 @@ describe('createAttemptPlans: plan', () => {
     assert.deepEqual(optionsOf(['tainted', 'stout']), [['tainted', 'stout']]);
   });
 
+  it("reads a plan step's out doc with the number of doneWhen checks its step sets (#2031)", () => {
+    const planning = loadRecipes({
+      recipes: [
+        {
+          path: 'recipes/pale.jsonc',
+          text: recipeText('pale', [brewerStep('brew', 'brewmaster', { doneWhenChecks: 2 })]),
+        },
+      ],
+      brewers: [
+        {
+          path: 'brewers/brewmaster.md',
+          text: brewerText('brewmaster', { output: { doc: 'plan.md', schema: 'plan' } }),
+        },
+      ],
+    });
+    assert.ok(planning.valid, planning.valid ? '' : planning.problems.join('\n'));
+    const { plans } = setup(undefined, {}, undefined, planning.brewers);
+    const { schema } = plans.limits(ref).outDoc;
+    const plan = (doneWhen: string[]) => ({
+      status: 'done',
+      summary: 'Planned',
+      assumptions: [],
+      subOrders: [
+        {
+          id: 'api',
+          title: 'Build the API',
+          repo: 'acme/api',
+          size: { lines: 200, mechanism: 'one handler' },
+          doneWhen,
+          touches: [{ path: 'src/api.ts' }],
+          recipe: 'pale',
+          why: 'a test can pin it',
+          ready: true,
+        },
+      ],
+    });
+    assert.equal(schema.safeParse(plan(['one passes', 'two passes'])).success, true);
+    const more = schema.safeParse(plan(['one passes', 'two passes', 'three passes']));
+    assert.match(JSON.stringify(more.error?.issues), /a doneWhen lists at most 2\./);
+  });
+
   it('puts the text of a lens input in the prompt, tagged with the lens and its file (ADR 0098)', async () => {
     const withLens = loadRecipes({
       recipes: [
