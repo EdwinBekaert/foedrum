@@ -20,6 +20,9 @@ export const FILE_BUDGET_MS = 5000;
 
 export const LAYER_CEILING_MS = 15_000;
 
+// The unit files' folder, relative to cwd.
+export const UNIT_DIR = 'test/unit/';
+
 // The folders, relative to cwd, whose files are held to the ceiling.
 const CEILING_DIRS = ['test/property/', 'test/chaos/'];
 
@@ -64,6 +67,22 @@ export async function* withoutCpuTimes(source: AsyncIterable<TestEvent>): AsyncI
   for await (const event of source) if (cpuTimeOf(event) === undefined) yield event;
 }
 
+// How the path of each LCOV report that npm run check merges starts. Flat in .foedrum/tmp/, which
+// scripts/with-checkout-tmp.ts makes: node makes no folder for a reporter's destination.
+export const MERGED_REPORTS = '.foedrum/tmp/check-coverage-';
+
+// The events without a test run's own coverage report, when the check merges that run's coverage:
+// spec would print the part that run alone reached, under the markers of the merged report.
+export async function* withoutMergedCoverage(
+  source: AsyncIterable<TestEvent>,
+  execArgv: readonly string[],
+): AsyncIterable<TestEvent> {
+  const merged = execArgv.some((arg) =>
+    arg.startsWith(`--test-reporter-destination=${MERGED_REPORTS}`),
+  );
+  for await (const event of source) if (!merged || event.type !== 'test:coverage') yield event;
+}
+
 export interface BudgetOptions {
   budgetMs: number;
   // Files are printed relative to this directory.
@@ -103,8 +122,8 @@ const REMEASURES = 3;
 // For how long runs alone may start.
 const REMEASURE_FOR_MS = 90_000;
 
-// The deadline of each step of CI's full run, which scripts/check.ts gives it and the reporter,
-// started by npm test inside that step, counts down to from its own start.
+// The deadline of each step of CI's full run, which scripts/check.ts gives it and the reporter of
+// a test run inside that step counts down to from its own start.
 export const CI_STEP_DEADLINE_MS = 600_000;
 
 export interface RemeasureOptions {
@@ -182,7 +201,7 @@ const seconds = (ms: number): string => `${(ms / 1000).toFixed(2)} s`;
 export const budgetReporter = ({
   budgetMs,
   cwd,
-  budgetedDir = 'test/unit/',
+  budgetedDir = UNIT_DIR,
   slowest,
   fail,
   remeasure,
