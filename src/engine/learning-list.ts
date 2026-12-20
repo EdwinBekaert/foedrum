@@ -541,6 +541,9 @@ export interface ProposalCheck {
 const sameSource = (a: LessonSource, b: LessonSource) =>
   a.batch === b.batch && a.step === b.step && a.attempt === b.attempt;
 
+/** The distinct batches that must cite an exception: one batch's dismissal is no exception yet. */
+const EXCEPTION_BATCHES = 2;
+
 /**
  * Refuses each curation that names a rule the layer in its `repo` lacks among `listed`, so one
  * curation never mixes layers, and each exception for a rule its layer lacks, that already has one, or
@@ -567,8 +570,11 @@ export const checkLayers = (
           id: proposal.id,
           why: `rule ${proposal.rule} of ${proposal.repo} already has a do not apply when`,
         });
-      } else if (new Set(proposal.sources.map(({ batch }) => batch)).size < 2) {
-        refused.push({ id: proposal.id, why: 'only 1 batch cites it, and an exception needs 2' });
+      } else if (new Set(proposal.sources.map(({ batch }) => batch)).size < EXCEPTION_BATCHES) {
+        refused.push({
+          id: proposal.id,
+          why: `only 1 batch cites it, and an exception needs ${EXCEPTION_BATCHES}`,
+        });
       } else kept.push(proposal);
       continue;
     }
@@ -640,8 +646,9 @@ export const checkProposals = (
         rule: proposal.text,
         because: proposal.text,
       }));
-    // One batch's dismissal is no exception yet, whatever the Brewery asks of a rule.
-    const needed = proposal.kind === 'exception' ? Math.max(2, lessonRepeats) : lessonRepeats;
+    // Whatever the Brewery asks of a rule, an exception needs its batches too.
+    const needed =
+      proposal.kind === 'exception' ? Math.max(EXCEPTION_BATCHES, lessonRepeats) : lessonRepeats;
     if (proposeRule(candidates, proposal.id, needed) !== undefined) kept.push(proposal);
     else {
       const batches = new Set(candidates.map(({ review }) => review)).size;
