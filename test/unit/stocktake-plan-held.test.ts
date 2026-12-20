@@ -163,6 +163,21 @@ describe('the orders of a stocktake plan are not ready wherever the plan is read
     assert.equal(isHeld(brewing, ref), false);
   });
 
+  it('stays held when the batch moved to another recipe after the stocktake attempt ran', () => {
+    // A plan without decisions, so only the record of the attempt's recipe can hold it.
+    const output = done({ subOrders: [plannedOrder('guard')] });
+    const moved = fold([
+      ...walkEvents([reported('a')]),
+      eventBuilders['step.finished']({
+        ...ref,
+        outcome: { kind: 'succeeded', output: JSON.parse(JSON.stringify(output)) },
+      }),
+      recipeChosenBy.human({ batchId: WALK_BATCH, recipe: 'mash' }),
+    ]);
+    assert.equal(moved.batches.get(WALK_BATCH)?.recipe?.name, 'mash');
+    assert.equal(isHeld(moved, ref), true);
+  });
+
   /** A batch that recorded no stocktake, whose attempt `ref` succeeded with `output`. */
   const unrecorded = (output: Record<string, unknown>) =>
     fold([
