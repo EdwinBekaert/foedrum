@@ -1,7 +1,7 @@
 // A Cellarman's `done` with no commit, settled with the limits the plan gives his round: it goes on
 // in a round nothing sent back, after a Gauger round that committed or not, and in his first round.
-// A round a failed check or findings sent back goes on only when he answers every finding or the
-// failed check passes on his tip (quick checks), and stops as a divergence otherwise.
+// A round a failed check, a failed merged-tree check or findings sent back goes on only when he
+// answers every finding, and stops as a divergence otherwise.
 // The limits are the real ones of `createAttemptPlans` on the default deep-brew recipe,
 // the end the runner's `settleAttempt`.
 
@@ -24,6 +24,7 @@ import {
 } from '../helpers/commit-round-events.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
+import { baseChecked, baseTip, fixPullRequest, OPEN } from '../helpers/open-pull-request.ts';
 import { stepLimits } from '../helpers/step-limits.ts';
 
 const BASE = 'a'.repeat(40);
@@ -425,5 +426,102 @@ describe('a Cellarman round with no commit after a failing check (#1415)', () =>
   it('regression test: succeeds with a commit in the round after the second failure', () => {
     const ending = settle(failedTwice(), 3, [{ disposition: 'fixed' }], 1);
     assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+  });
+
+  it('a round that answers a finding fixed with no commit still stops for a person', () => {
+    const ending = settle(failedOnce(), 2, [{ disposition: 'fixed' }]);
+    assert.deepEqual(ending, stoppedSince(FIRST));
+  });
+});
+
+describe('a Cellarman round with no commit after a failing merged-tree check (#2057)', () => {
+  const OTHER_TIP = 'f'.repeat(40);
+  const OTHER_HEAD = 'd'.repeat(40);
+  const notOurs = {
+    disposition: 'not-this-changes',
+    why: 'test/unit/mash.test.ts timed out while loading, and the change does not touch it',
+  };
+
+  /** The route back for the merged tree of `prHead` with the base at `tip`. */
+  const sentBack = (tip: string, prHead: string): ScheduleRoute => ({
+    from: OPEN,
+    why: 'pull_request',
+    pullRequest: fixPullRequest,
+    head: prHead,
+    cause: 'merged_check',
+    tip,
+  });
+
+  /** The Cellarman's attempt `attempt`, sent back along that route and started at `prHead`. */
+  const round = (attempt: number, tip = baseTip, prHead = FIRST): Event[] => [
+    scheduledAttempt('implement', attempt, sentBack(tip, prHead)),
+    startedAttempt('implement', attempt, prHead),
+  ];
+
+  const built: Event[] = [...head, ...tested, ...implemented];
+
+  /** His second round, sent back for the first failure of the check on the merged tree. */
+  const failedOnce: Event[] = [...built, baseChecked('b1', FIRST), ...round(2)];
+
+  /** That round answered, and a third sent back for a failure of the check with `tip` or `prHead`. */
+  const failedAgain = (tip = baseTip, prHead = FIRST): Event[] => [
+    ...failedOnce,
+    succeededWithOutput('implement', 2, FIRST, {
+      status: 'done',
+      summary: SUMMARY,
+      dispositions: [notOurs],
+    }),
+    baseChecked('b1', prHead, tip),
+    ...round(3, tip, prHead),
+  ];
+
+  it('a Cellarman round a merged-tree check sent back ends done with no commit when it answers the failure not-this-changes', () => {
+    const ending = settle(failedOnce, 2, [notOurs]);
+    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+  });
+
+  it('a Cellarman round a merged-tree check sent back a second time on the same tree still stops when it commits nothing', () => {
+    const ending = settle(failedAgain(), 3, [notOurs]);
+    assert.deepEqual(ending, stoppedSince(FIRST));
+  });
+
+  it('goes on when the earlier merged-tree failure of that head was with another tip of the base', () => {
+    const ending = settle(failedAgain(OTHER_TIP), 3, [notOurs]);
+    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+  });
+
+  it('goes on when the earlier merged-tree failure with that tip of the base was of another head', () => {
+    const ending = settle(failedAgain(baseTip, OTHER_HEAD), 3, [notOurs]);
+    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+  });
+
+  it('goes on in a retry of the round a merged-tree check sent back', () => {
+    const retried: Event[] = [
+      ...failedOnce,
+      failedBrewerAttempt('implement', 2),
+      retriedAttempt('implement', 3),
+      startedAttempt('implement', 3, FIRST),
+    ];
+    const ending = settle(retried, 3, [notOurs]);
+    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+  });
+
+  it('stops when it says nothing of the merged-tree failure and committed nothing', () => {
+    assert.deepEqual(settle(failedOnce, 2), stoppedSince(FIRST));
+  });
+
+  it('stops when it marks the merged-tree failure fixed and committed nothing', () => {
+    const ending = settle(failedOnce, 2, [{ disposition: 'fixed' }]);
+    assert.deepEqual(ending, stoppedSince(FIRST));
+  });
+
+  it('stops when it dismisses the merged-tree failure, which no rerun follows', () => {
+    const dismissed = { disposition: 'dismissed', why: 'it is a flaky test' };
+    assert.deepEqual(settle(failedOnce, 2, [dismissed]), stoppedSince(FIRST));
+  });
+
+  it('stops when the record of the failed merged-tree check is not there', () => {
+    const unrecorded = [...built, ...round(2)];
+    assert.deepEqual(settle(unrecorded, 2, [notOurs]), stoppedSince(FIRST));
   });
 });

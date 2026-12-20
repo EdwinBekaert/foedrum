@@ -527,8 +527,9 @@ describe('claudeBrewerRunner: the checks before the end (ADR 0381)', () => {
   });
 });
 
-// A Cellarman's round that commits nothing is held by his quick checks on the tip of his branch;
-// the limits are the real ones the plan gives a round of the default deep-brew recipe.
+// A Cellarman's round that commits nothing runs his quick checks on the tip of his branch, and a
+// failure there is left to the batch's check step on that tree to judge; the limits are the real
+// ones the plan gives a round of the default deep-brew recipe.
 describe('claudeBrewerRunner: a Cellarman round that made no commit', () => {
   const BASE = 'a'.repeat(40);
   const TESTS = 'b'.repeat(40);
@@ -578,7 +579,7 @@ describe('claudeBrewerRunner: a Cellarman round that made no commit', () => {
     assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
   });
 
-  it('keeps the divergence stop when a check fails on his tip', async () => {
+  it('a round that may commit nothing goes on to the check step when a check before its end fails', async () => {
     const { checked, runner } = setup({
       commits: nothing,
       changed: { kind: 'listed', paths: [] },
@@ -591,9 +592,8 @@ describe('claudeBrewerRunner: a Cellarman round that made no commit', () => {
       ['tsc', 'node'],
     );
     assert.deepEqual(end.ending, {
-      kind: 'blocked',
-      blockerKind: 'divergence',
-      summary: `the out doc says done, but the brewer made no commit since ${TESTS.slice(0, 7)}: Nothing to change`,
+      kind: 'succeeded',
+      output: { status: 'done', summary: 'Nothing to change', assumptions: [] },
     });
   });
 
