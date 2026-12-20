@@ -7,7 +7,6 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
-import { section } from '../../src/brewers/house-yeast.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
@@ -55,9 +54,9 @@ const ruleFile = (id: string, body: string, status = 'active') => ({
   })}\n---\n${body}\n`,
 });
 
-/** The text of a rule's input, as the brewer reads it. */
+/** The text of a rule's input, as the brewer reads it: written out, so a wrong text fails. */
 const ruleText = (id: string, body: string) =>
-  section({ rule: { id, kind: 'semantic', ...WHY }, body });
+  `## ${id} (semantic)\n\n${body}\n\nBecause: ${WHY.because}\n`;
 
 const lensText = '# Lens: test design\n';
 const body = 'Add a --json flag.';

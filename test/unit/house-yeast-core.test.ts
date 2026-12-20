@@ -11,7 +11,7 @@ import {
   renderRules,
   selectRules,
 } from '../../scripts/house-yeast/core.ts';
-import { formatRule, proposeRule, section } from '../../src/brewers/house-yeast.ts';
+import { formatRule, proposeRule } from '../../src/brewers/house-yeast.ts';
 import { WHY } from '../helpers/rule-why.ts';
 
 const fixtures = join(import.meta.dirname, '..', 'fixtures', 'house-yeast');
@@ -148,11 +148,9 @@ describe('selectRules', () => {
       lens: 'correctness',
     }).selected;
     assert.ok(priced !== undefined);
-    assert.equal(priced.tokens, Math.ceil(section(priced.rule).length / 4));
-    // The heading, its blank line, the body and its line break are 418 characters, and why the
-    // rule exists counts beyond them.
-    const why = `Because: ${WHY.because}\n`;
-    assert.ok(priced.tokens >= Math.ceil((418 + why.length) / 4), `${priced.tokens} tokens`);
+    // The heading, its blank line, the body and its line break are 418 characters. The `Because:`
+    // line adds 40, and a blank line before it one more: 115 tokens either way.
+    assert.equal(priced.tokens, 115);
   });
 
   it('keeps the rules within about 2,000 tokens when no budget is given', () => {

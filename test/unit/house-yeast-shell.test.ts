@@ -105,7 +105,7 @@ describe('node scripts/house-yeast.ts select', () => {
   });
 
   it('names the rules the budget cuts, and invalid rule files', () => {
-    const result = runWith([...select, 'correctness', 'out.md', '--budget', '30'], {
+    const result = runWith([...select, 'correctness', 'out.md', '--budget', '40'], {
       ...fixtureRules,
       'base/.foedrum/house-yeast/broken.md': 'no frontmatter',
       'base/.foedrum/house-yeast/README.txt': 'not a rule',
@@ -114,7 +114,7 @@ describe('node scripts/house-yeast.ts select', () => {
     assert.equal(result.code, 0, result.err);
     assert.match(result.out, /^invalid base\/\.foedrum\/house-yeast\/broken\.md: /m);
     assert.doesNotMatch(result.out, /README/);
-    assert.match(result.out, /^cut lease-deadline \(\d+ tokens\): over the budget of 30$/m);
+    assert.match(result.out, /^cut lease-deadline \(\d+ tokens\): over the budget of 40$/m);
     assert.match(result.out, /^selected lf-only/m);
   });
 
