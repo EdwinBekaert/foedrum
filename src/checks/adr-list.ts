@@ -60,6 +60,28 @@ const oneLine = (text: string): string => {
 // The sign of a line that git colours as written (`color.diff.new=green`); a moved line has its
 // own two colours and an old, removed or context line none that starts so.
 const WRITTEN = '\u001b[32m+';
+
+/**
+ * The arguments of the `git diff` whose output `listAdrs` reads: the colours of a written and of a
+ * moved line, and how git finds a moved block, are fixed here so no setting of the user decides them.
+ * `zebra` paints a moved line with `newMoved` or `newMovedAlternative` and nothing else.
+ */
+export const diffArgs = (range: string): string[] => [
+  '-c',
+  'color.diff.new=green',
+  '-c',
+  'color.diff.newMoved=bold cyan',
+  '-c',
+  'color.diff.newMovedAlternative=bold yellow',
+  'diff',
+  '--color=always',
+  '--color-moved=zebra',
+  '--color-moved-ws=allow-indentation-change',
+  '--no-ext-diff',
+  '--no-textconv',
+  range,
+];
+
 const NAMED_ID = new RegExp(String.raw`(?<![A-Za-z0-9])ADR[\s-]+(${ID})(?![A-Za-z0-9])`, 'g');
 const WORD = /[\p{L}\p{N}_./@+-]{1,256}/gu;
 
@@ -199,7 +221,10 @@ export const listAdrs = ({ records: files, changed, diff }: AdrListInput): strin
   }
 
   const { reverse } = linkGraph(records);
+  const listed = new Set(toRead);
   const ranked = reachedBy(records, changed)
+    // A record under Must read is read in full: its index line would say it twice.
+    .filter(({ record }) => !listed.has(record.name))
     .map(({ record, hits }) => ({ record, hits, later: laterRecords(record, reverse, records) }))
     .filter(({ later }) => later.whole.length === 0)
     .sort((a, b) => b.hits.length - a.hits.length || byNumber(a.record.number, b.record.number));
@@ -219,6 +244,8 @@ export const listAdrs = ({ records: files, changed, diff }: AdrListInput): strin
   }
 
   return [
+    // Three empty sections alone would read the same as a change that reaches no record.
+    ...(names.length === 0 ? [`No decision records in ${FOLDER}`, ''] : []),
     ...section(
       'Must read',
       toRead.filter((name) => SAFE_NAME.test(name)).map((name) => `- ${FOLDER}${name}`),

@@ -1,7 +1,7 @@
 // `node scripts/adr-list.ts <full commit id>`: the decision records the change since that commit
 // asks its reader for. src/checks/adr-list.ts decides; this shell asks git.
 
-import { adrListArgs, listAdrs } from '../src/checks/adr-list.ts';
+import { adrListArgs, diffArgs, listAdrs } from '../src/checks/adr-list.ts';
 import { type AdrFile, isRecordName } from '../src/checks/adr-records.ts';
 import { messageOf } from '../src/platform/errors.ts';
 import { type Git, gitFailure, runGit } from '../src/workspace/git.ts';
@@ -17,16 +17,6 @@ export interface RunDeps {
 const FOLDER = 'docs/adr';
 // Records read from git at one time: a spawn each, and the folder holds hundreds.
 const AT_ONCE = 16;
-// The colours the core tells a written line by: a line git moved keeps `newMoved` or
-// `newMovedAlternative` (`--color-moved=zebra` uses no other), whatever the user's own settings say.
-const COLOURS = [
-  '-c',
-  'color.diff.new=green',
-  '-c',
-  'color.diff.newMoved=bold cyan',
-  '-c',
-  'color.diff.newMovedAlternative=bold yellow',
-];
 
 // The command without the process: 2 for a base that is no commit id, 1 when git fails, else 0.
 export const run = async (argv: string[], { git, root, out, err }: RunDeps): Promise<number> => {
@@ -47,30 +37,30 @@ export const run = async (argv: string[], { git, root, out, err }: RunDeps): Pro
     const names = paths(
       await text('ls-tree', ['ls-tree', '-z', '--format=%(path)', `${base}:${FOLDER}`]),
     );
+    const range = `${base}...HEAD`;
+    const changed = paths(await text('diff', ['diff', '-z', '--name-only', range]));
+    // A record the change adds is read where it stands, so that one the parser refuses shows too.
+    const atBase = new Set(names.filter(isRecordName));
+    const added = changed
+      .filter((path) => path.startsWith(`${FOLDER}/`))
+      .map((path) => path.slice(FOLDER.length + 1))
+      .filter((name) => !name.includes('/') && isRecordName(name) && !atBase.has(name));
+    const wanted = [
+      ...[...atBase].map((name) => ({ name, rev: base })),
+      ...added.map((name) => ({ name, rev: 'HEAD' })),
+    ];
     const records: AdrFile[] = [];
-    const recordNames = names.filter(isRecordName);
-    for (let at = 0; at < recordNames.length; at += AT_ONCE) {
-      const batch = recordNames.slice(at, at + AT_ONCE);
+    for (let at = 0; at < wanted.length; at += AT_ONCE) {
       records.push(
         ...(await Promise.all(
-          batch.map(async (name) => ({
+          wanted.slice(at, at + AT_ONCE).map(async ({ name, rev }) => ({
             name,
-            text: await text('show', ['show', `${base}:${FOLDER}/${name}`]),
+            text: await text('show', ['show', `${rev}:${FOLDER}/${name}`]),
           })),
         )),
       );
     }
-    const range = `${base}...HEAD`;
-    const changed = paths(await text('diff', ['diff', '-z', '--name-only', range]));
-    const diff = await text('diff', [
-      ...COLOURS,
-      'diff',
-      '--color=always',
-      '--color-moved=zebra',
-      '--no-ext-diff',
-      '--no-textconv',
-      range,
-    ]);
+    const diff = await text('diff', diffArgs(range));
     out(listAdrs({ records, changed, diff }));
     return 0;
   } catch (error) {
