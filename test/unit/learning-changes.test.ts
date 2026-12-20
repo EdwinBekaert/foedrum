@@ -18,6 +18,7 @@ import {
 import { parseJsonc } from '../../src/formats/jsonc.ts';
 import { HouseYeastRule } from '../../src/schemas/house-yeast.ts';
 import type { Lesson } from '../../src/schemas/lesson.ts';
+import { exceptionLesson } from '../helpers/exception-proposal.ts';
 import { cite, storeOf } from '../helpers/learning-store.ts';
 import { WHY } from '../helpers/rule-why.ts';
 
@@ -888,17 +889,11 @@ describe('a new rule whose file name differs from a base file only in case', () 
 });
 
 /** A do-not-apply-when proposal for the rule `rule`, as the store keeps it; `more` changes its fields. */
-const exception = (id: string, rule: string, more: Record<string, unknown> = {}): Lesson =>
-  ({
-    id,
-    kind: 'exception',
-    text: 'a fake stands in for the clock',
-    repo: 'brewery',
-    rule,
-    case: 'batches 1-1 and 2-1',
-    sources: [cite('1-1'), cite('2-1')],
-    ...more,
-  }) as unknown as Lesson;
+const exception = (
+  id: string,
+  rule: string,
+  more: Parameters<typeof exceptionLesson>[0] = {},
+): Lesson => exceptionLesson({ id, rule, ...more });
 
 describe('an accepted do-not-apply-when proposal (#2061)', () => {
   const when = 'a fake stands in for the clock';

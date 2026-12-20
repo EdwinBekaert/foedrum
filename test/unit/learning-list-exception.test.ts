@@ -9,6 +9,7 @@ import { describe, it } from 'node:test';
 import { formatRule } from '../../src/brewers/house-yeast.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { cropperPlans, cropRef, cropStarted, holding } from '../helpers/cropper-clones.ts';
+import { exceptionProposal } from '../helpers/exception-proposal.ts';
 import { finishedAttempt } from '../helpers/finished-attempt.ts';
 import { ordered } from '../helpers/lens-events.ts';
 import { ruleText } from '../helpers/rule-file.ts';
@@ -42,16 +43,14 @@ const withException = (id: string): string =>
   );
 
 /** An exception as a cropper writes it, for the rule `poll-rule` of the Brewery. */
-const exception = (more: Record<string, unknown> = {}): Record<string, unknown> => ({
-  id: 'poll-rule-not-for-a-fake',
-  kind: 'exception',
-  text: 'the poll is driven by a fake clock, not a real wait',
-  repo: 'brewery',
-  rule: 'poll-rule',
-  case: 'batches 1-1 and 2-1 dismissed the rule where a fake clock drove the poll',
-  sources: [cite('1-1'), cite('2-1')],
-  ...more,
-});
+const exception = (more: Parameters<typeof exceptionProposal>[0] = {}) =>
+  exceptionProposal({
+    id: 'poll-rule-not-for-a-fake',
+    text: 'the poll is driven by a fake clock, not a real wait',
+    case: 'batches 1-1 and 2-1 dismissed the rule where a fake clock drove the poll',
+    sources: [cite('1-1'), cite('2-1')],
+    ...more,
+  });
 
 /** The out doc of the crop attempt with `proposals`, read after its plan, with the rules `setup` holds. */
 const readOf = async (

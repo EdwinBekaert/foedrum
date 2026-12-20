@@ -5,19 +5,11 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { planLearningChanges } from '../../src/engine/learning-changes.ts';
 import type { Lesson } from '../../src/schemas/lesson.ts';
-import { cite, storeOf } from '../helpers/learning-store.ts';
+import { exceptionLesson } from '../helpers/exception-proposal.ts';
+import { storeOf } from '../helpers/learning-store.ts';
 
 describe('an accepted do-not-apply-when proposal of an unlisted repository (#2061)', () => {
-  const exception = (repo: string): Lesson =>
-    ({
-      id: 'poll-not-for-a-fake',
-      kind: 'exception',
-      text: 'a fake stands in for the clock',
-      repo,
-      rule: 'poll-rule',
-      case: 'batches 1-1 and 2-1',
-      sources: [cite('1-1'), cite('2-1')],
-    }) as unknown as Lesson;
+  const exception = (repo: string): Lesson => exceptionLesson({ repo });
 
   const planOf = (lesson: Lesson) =>
     planLearningChanges({

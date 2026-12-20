@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { checkProposals, type LessonFacts } from '../../src/engine/learning-list.ts';
 import type { Proposed } from '../../src/schemas/learning-list.ts';
+import { exceptionProposal } from '../helpers/exception-proposal.ts';
 
 const cite = (batch: string) => ({ batch, step: 'taste', attempt: 1 });
 
@@ -15,15 +16,7 @@ const facts: LessonFacts = {
 };
 
 const exception = (id: string, batches: readonly string[]): Proposed =>
-  ({
-    id,
-    kind: 'exception',
-    text: 'a fake stands in for the clock',
-    repo: 'brewery',
-    rule: 'poll-rule',
-    case: 'batches b1 and b2',
-    sources: batches.map(cite),
-  }) as unknown as Proposed;
+  exceptionProposal({ id, case: 'batches b1 and b2', sources: batches.map(cite) });
 
 const rule = (id: string, batches: readonly string[]): Proposed =>
   ({

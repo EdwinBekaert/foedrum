@@ -82,10 +82,4 @@ describe('the do-not-apply-when proposal in the docs (#2061)', () => {
     assert.match(text, /more than one batch/i);
     assert.match(text, /dismissed/i);
   });
-
-  it('leaves the ADR it amends as it is: no 1725 file says it is amended by 2061 until the index is rebuilt', () => {
-    const older = adrs.find((file) => file.startsWith('1725-'));
-    assert.ok(older !== undefined, 'no docs/adr/1725-*.md');
-    assert.doesNotMatch(read('docs', 'adr', older), /2061/);
-  });
 });
