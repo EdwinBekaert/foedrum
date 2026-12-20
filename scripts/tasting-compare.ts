@@ -32,7 +32,6 @@ import {
 } from './tasting-compare/core.ts';
 import {
   appendHistory,
-  escapedCaseIn,
   escapedRunOf,
   historyLinesOf,
   SHIPPED_SETUP,
@@ -435,12 +434,7 @@ const escapedRun = async (chosenMode: ModeOf<'escaped'>): Promise<void> => {
   const { text } = chosenMode;
   const run = escapedRunOf(chosenMode, root);
   const { names, keys } = run;
-  for (const name of names) {
-    const source = escapedCaseIn(chosenMode.room ?? join(root, 'tasting-room'), name);
-    if ('patches' in source) continue;
-    await commitIn(source.start);
-    await commitIn(source.head);
-  }
+  for (const commit of run.commits) await commitIn(commit);
   const tasters = ['defaults/lenses', 'defaults/brewers/taster.md'];
   // A text run tastes with the lens files of its folder, so the checkout's own lenses are not its text.
   if (text === undefined && (await gitHere(['status', '--porcelain', '--', ...tasters])) !== '') {

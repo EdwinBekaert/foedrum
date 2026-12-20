@@ -212,18 +212,19 @@ const DEEP = {
     'diff/cross-platform',
   ],
 } as const;
-/**
- * The `apart7` setup's Tasters: `pint`'s as it ships, then the three diff lenses `pint` has not, each a
- * Taster of its own at `moderate`, as `pint`'s design conformance.
- */
-const APART7_TASTERS = [
-  ...SHIPPED_NIP_TASTERS,
+/** The three diff lenses `pint` has not, each a Taster of its own. */
+const UNSHIPPED_TASTERS = [
   { id: 'test-design', brewer: 'taster', lens: 'diff/test-design' },
   { id: 'cross-platform', brewer: 'taster', lens: 'diff/cross-platform' },
   { id: 'necessity', brewer: 'taster', lens: 'diff/necessity' },
 ] as const;
+/**
+ * The `apart7` setup's Tasters: `pint`'s as it ships, then the three diff lenses `pint` has not, each
+ * at `moderate`, as `pint`'s design conformance.
+ */
+const APART7_TASTERS = [...SHIPPED_NIP_TASTERS, ...UNSHIPPED_TASTERS] as const;
 /** The Tasters of one lens each, in every setup's recipe. */
-const ONE_LENS = [...LENS_TASTERS, ...APART7_TASTERS.slice(SHIPPED_NIP_TASTERS.length)];
+const ONE_LENS = [...LENS_TASTERS, ...UNSHIPPED_TASTERS];
 const STEPS: ReadonlyMap<string, readonly string[]> = new Map([
   ...ONE_LENS.map(({ id, lens }): [string, readonly string[]] => [id, [lens]]),
   [TOGETHER.id, TOGETHER.lenses],
@@ -296,7 +297,7 @@ const ESCAPED_TEXT_RECIPE = 'real-nip-escaped-text';
  * for each other lens in `lenses`, so a changed lens is read in every run.
  */
 export const escapedTextRecipe = (lenses: ReadonlySet<string>): { name: string; text: string } => {
-  const others = ONE_LENS.slice(SHIPPED_NIP_TASTERS.length).filter(({ lens }) => lenses.has(lens));
+  const others = UNSHIPPED_TASTERS.filter(({ lens }) => lenses.has(lens));
   const taste = { id: TASTE, parallel: [...SHIPPED_NIP_TASTERS, ...others], ...backTo(IMPLEMENT) };
   return {
     name: ESCAPED_TEXT_RECIPE,

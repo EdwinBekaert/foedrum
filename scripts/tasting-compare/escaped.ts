@@ -41,7 +41,7 @@ export const escapedTastingOf = (
  * A case a run brews, read from a tasting room: its order's file, its key, and either the commits of
  * an escaped case or the patches of a planted sample, the base first.
  */
-export type EscapedSource = { order: string; key: Key } & (
+type EscapedSource = { order: string; key: Key } & (
   | { start: string; head: string }
   | { patches: readonly string[] }
 );
@@ -94,10 +94,12 @@ export const sampleCommitsOf = async (
 };
 
 /** A run of the escaped mode as the script brews it, each case's name the setup of its records. */
-export interface EscapedRun {
+interface EscapedRun {
   names: readonly string[];
   /** The key of each case, by its name. */
   keys: Readonly<Record<string, Key>>;
+  /** The commits of the escaped cases, which the checkout must hold. */
+  commits: readonly string[];
   /** The file of a case's order. */
   order: (name: string) => string;
   /** The recipe every case brews. */
@@ -159,6 +161,9 @@ export const escapedRunOf = (
   return {
     names,
     keys,
+    commits: [...sources.values()].flatMap((source) =>
+      'patches' in source ? [] : [source.start, source.head],
+    ),
     order: (name) => sourceOf(name).order,
     recipe,
     breweryFiles: () => ({

@@ -56,6 +56,25 @@ describe('a tasting room of the escaped mode', () => {
     });
   });
 
+  it('asks the checkout for the commits of the escaped cases alone', () => {
+    const files = {
+      ...escaped,
+      'lenses/planted-a/key.json': KEY,
+      'lenses/planted-a/0001-Base.patch': 'base',
+    };
+    inRoom(files, (room) => {
+      const mode = tastingModeOf({
+        escaped: true,
+        cases: 'case-a,planted-a',
+        texts: 'lenses',
+        folder: 'new-1',
+        room,
+      });
+      assert.ok(mode.kind === 'escaped', JSON.stringify(mode));
+      assert.deepEqual(escapedRunOf(mode, join(room, 'no-checkout')).commits, ['a', 'b']);
+    });
+  });
+
   it('refuses a name the run does not hold', () => {
     inRoom(escaped, (room) => {
       assert.throws(() => runOf(room).order('case-b'), /no case case-b/);

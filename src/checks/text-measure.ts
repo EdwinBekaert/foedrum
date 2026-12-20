@@ -101,9 +101,9 @@ const TEXT_FILES = [
 export const isText = (file: string): boolean =>
   posix.normalize(file) === file && TEXT_FILES.some((pattern) => pattern.test(file));
 
-/** Whether the file is a planted sample's, which a change of text may add or change. */
-export const isSample = (file: string): boolean =>
-  posix.normalize(file) === file && file.startsWith('tasting-room/lenses/');
+/** Whether a change of text may hold the file: a text a model reads, or a planted sample's. */
+export const isOfTextChange = (file: string): boolean =>
+  isText(file) || (posix.normalize(file) === file && file.startsWith('tasting-room/lenses/'));
 
 const LENS_FILE = /^defaults\/lenses\/(.+)\.md$/;
 
@@ -260,7 +260,7 @@ export const measureText = async (
   { changed, keys, samples = {}, runs, before }: TextMeasureInput,
   compare: TextComparison,
 ): Promise<TextMeasuring> => {
-  const outside = changed.filter((file) => !isText(file) && !isSample(file));
+  const outside = changed.filter((file) => !isOfTextChange(file));
   if (outside.length > 0) {
     return {
       kind: 'stopped',
