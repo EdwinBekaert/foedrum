@@ -1,8 +1,8 @@
 // The ends of the stocktake report action that its main tests leave out (#1888): the remote refuses
 // the push, the secret scan names more findings than the summary shows or the ledger keeps, or few
-// enough to name them all, the attempt's signal reaches the commit, the scan and the push, and a
-// comment that was posted before a kill is found by its key. Through the effects the driver applies,
-// on fakes.
+// enough to name them all, the attempt's signal reaches the worktree's opening, the commit, the read
+// of the base's tip, the scan, the push and the comment, and a comment that was posted before a kill
+// is found by its key. Through the effects the driver applies, on fakes.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -143,6 +143,50 @@ describe('the stocktake report action: the ends its main tests leave out (#1888)
     assert.equal(ending.kind, 'blocked', JSON.stringify(ending));
     for (const at of [0, 1]) assert.match(summary, new RegExp(`file-${at}\\.json`));
     assert.doesNotMatch(summary, /more/);
+  });
+
+  it('gives the opening of the commit’s worktree the signal of the attempt', async () => {
+    const { signal } = new AbortController();
+    const got: (AbortSignal | undefined)[] = [];
+    const audits: LearningWorktree = {
+      ...worktree,
+      open: async (_branch, given) => {
+        got.push(given);
+        return '/work/audits';
+      },
+    };
+    await drive(actionsOver(fakeBranchPush(), host(), audits), ordered(), signal);
+    assert.equal(got.length, 1);
+    assert.equal(got[0], signal);
+  });
+
+  it('gives the read of the base’s tip before the scan the signal of the attempt', async () => {
+    const { signal } = new AbortController();
+    const got: (AbortSignal | undefined)[] = [];
+    const push = fakeBranchPush({
+      baseTip: async (_base, given) => {
+        got.push(given);
+        return 'b'.repeat(40);
+      },
+    });
+    await drive(actionsOver(push), ordered(), signal);
+    assert.equal(got.length, 1);
+    assert.equal(got[0], signal);
+  });
+
+  it('gives the comment of the report the signal of the attempt', async () => {
+    const { signal } = new AbortController();
+    const got: (AbortSignal | undefined)[] = [];
+    const marks: StocktakeActionsOptions['marks'] = {
+      ...host(),
+      comment: async (_repo, _issue, _body, given) => {
+        got.push(given);
+        return 1;
+      },
+    };
+    await drive(actionsOver(fakeBranchPush(), marks), ordered(), signal);
+    assert.equal(got.length, 1);
+    assert.equal(got[0], signal);
   });
 
   it('gives the commit of the findings file the signal of the attempt', async () => {
