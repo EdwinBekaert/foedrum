@@ -39,11 +39,12 @@ import type { Git } from '../workspace/git.ts';
 import type { CommitTree, TreeEdit } from '../workspace/merge-tree-git.ts';
 import type { TestRun, TestRunEnd } from './check-runner.ts';
 import { keptName, listable } from './gravity.ts';
+import { withoutMoved } from './moved-lines.ts';
 import { judgeRun } from './mutant-verdict.ts';
 import { type ChangedFile, editFile, isPlainPath, type Mutant, mutantCheck } from './mutants.ts';
 import { quoted } from './quoted.ts';
 import type { MappedReport } from './red-proof.ts';
-import { readDiff } from './step-commits.ts';
+import { readColouredDiff, readDiff } from './step-commits.ts';
 import { namedTestFiles } from './test-kinds.ts';
 import { areaOf, type EffectiveModule, effectiveMap, type ReadTestMapAt } from './test-map.ts';
 
@@ -402,7 +403,12 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     if (roundFiles !== undefined && 'why' in roundFiles) return roundFiles;
     const batchFiles = await filesOf(start, 'the batch');
     if ('why' in batchFiles) return batchFiles;
-    const files = roundFiles ?? batchFiles;
+    // A line the change only moved is old code: no mutant lands on it.
+    const coloured = await readColouredDiff(git, cwd, { from: base, to: commit }, signal);
+    if ('error' in coloured) {
+      return { why: `the moved lines of the change cannot be read: ${coloured.error}` };
+    }
+    const files = withoutMoved(roundFiles ?? batchFiles, coloured.text);
     const [before, after] = [
       await testMap(repo, base, signal),
       await testMap(repo, commit, signal),

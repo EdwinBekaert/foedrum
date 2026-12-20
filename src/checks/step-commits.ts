@@ -22,6 +22,7 @@ import { lastLine } from '../platform/errors.ts';
 import type { MutantRecord, ScheduleRoute } from '../schemas/events.ts';
 import { type GaugeReport, gaugeOf } from '../schemas/out-doc.ts';
 import type { Git } from '../workspace/git.ts';
+import { diffArgs } from './adr-list.ts';
 
 /**
  * Where a check step reads the tree it checked: the attempt's branch, which holds the base merge
@@ -457,6 +458,27 @@ export async function readDiff(
     return { error: lastLine(result.stderr) ?? `git exited with ${result.code ?? 'no code'}` };
   }
   return { files: parseDiff(result.stdout, removedAt) };
+}
+
+/**
+ * The diff of `range` coloured as `diffArgs` fixes, for `withoutMoved` to read, in the clone `cwd`;
+ * or why git could not read it.
+ */
+export async function readColouredDiff(
+  git: Git,
+  cwd: string,
+  range: CommitRange,
+  signal: AbortSignal,
+): Promise<{ text: string } | { error: string }> {
+  // `diffArgs` ends on one revision, the range's `to` follows it, as in `readDiff`.
+  const result = await git(cwd, [...diffArgs(range.from), range.to], {
+    maxOutputBytes: MAX_DIFF_BYTES,
+    signal,
+  });
+  if (result.code !== 0) {
+    return { error: lastLine(result.stderr) ?? `git exited with ${result.code}` };
+  }
+  return { text: result.stdout };
 }
 
 /** The files changed in each of `rounds`, one after the other: a file two rounds changed is there twice. */
