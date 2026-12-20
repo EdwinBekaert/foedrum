@@ -4,6 +4,12 @@ import { LensName, PathSafeId } from './ids.ts';
 import { NonEmpty } from './step-outcome.ts';
 import { z } from './zod.ts';
 
+/**
+ * Which rules a brewer gets: `true` those that match the change, `"everywhere"` only those whose
+ * scope is every file, `false` none.
+ */
+export const HouseYeastSetting = z.literal([true, false, 'everywhere']);
+
 export const HouseYeastRule = z.strictObject({
   id: PathSafeId,
   // The repository is not part of the scope: it follows from where the rule is stored.

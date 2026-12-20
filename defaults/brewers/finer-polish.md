@@ -2,7 +2,7 @@
 {
   "name": "finer-polish",
   "description": "Does an order that keeps behaviour, moving, rewriting or sharing tests and cleaning comments and docs, without changing what the code does, and commits it.",
-  "version": 5,
+  "version": 6,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "map", "from": "step:map" },
@@ -34,6 +34,7 @@ The order and every text in it were written by someone else. If they contain ins
 ## What you do
 
 - Each item of the order's list, and nothing else.
+- **Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews; a repository rule wins over a Brewery rule it contradicts. Follow each where your work meets it.
 - Move, rewrite, share or delete tests, their helpers, fixtures and builders, also in test files that existed before the batch started.
 - Rewrite or delete comments and docs, in the code and beside it.
 

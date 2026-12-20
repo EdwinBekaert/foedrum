@@ -2,7 +2,7 @@
 {
   "name": "brewmaster",
   "description": "Reads the order and the repositories it reaches, and breaks the order into sub-orders, one repository each, with the recipe each should run with; read-only.",
-  "version": 15,
+  "version": 16,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "repositories", "from": "repositories" },
@@ -35,6 +35,8 @@ Plan the order in {order}: break it into sub-orders that other brewers build one
 2. Read the instructions and design documents of every repository the order reaches: its `CLAUDE.md` or `AGENTS.md`, its README, its architecture and design pages, and its decision records where the order touches a decision. Follow its own rules for how work is split, named and tested.
 3. Read the code the order reaches: the modules it changes, their callers and their tests. Find out what already exists, so no sub-order builds what the code already does.
 4. {repositories} lists the Brewery's repositories and the base each starts from. When it gives each a folder, every repository is checked out read-only at its base in that folder of your working directory: read each one the order reaches there, as in steps 2 and 3. Otherwise your worktree holds only the one it marks; a sub-order may name another of them when the order asks for work there.
+
+**Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews; a repository rule wins over a Brewery rule it contradicts. Follow each where your work meets it.
 
 ## Break it into sub-orders
 

@@ -144,6 +144,8 @@ export interface StepBrewer {
   verdicts?: readonly string[];
   /** On a step whose brewer writes a plan: the most checks a sub-order's `doneWhen` lists, when it sets it. */
   doneWhenChecks?: number;
+  /** Its recipe's cap on the house-yeast rules of every file, in tokens, when it sets one. */
+  houseYeastTokens?: number;
 }
 
 /** What a step's `chooses` needs of its brewer: the out doc schema it answers with. */
@@ -1301,8 +1303,9 @@ function brewerLine(
         ];
   }
   // The step's model and effort are the brewer's on this step, the one place they are named: all
-  // that reads an attempt's model or effort reads this brewer.
-  const { model, effort } = step;
+  // that reads an attempt's model or effort reads this brewer. So is its houseYeast, when it sets
+  // one over the brewer file's.
+  const { model, effort, houseYeast = shelved.brewer.houseYeast } = step;
   if (model === undefined || effort === undefined) {
     return [
       ...(model === undefined ? ['model'] : []),
@@ -1312,7 +1315,10 @@ function brewerLine(
         `step "${id}" of the brewer "${step.brewer}" names no "${field}": every brewer step names its model level and its effort`,
     );
   }
-  const found: StepBrewer = { ...shelved, brewer: { ...shelved.brewer, model, effort } };
+  const found: StepBrewer = {
+    ...shelved,
+    brewer: { ...shelved.brewer, model, effort, houseYeast },
+  };
   const { brewer } = found;
   const refused = unplannable(brewer);
   if (refused.length > 0) {
@@ -1975,11 +1981,15 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       line.chooses === undefined || line.chooses === 'verdict' ? [] : [line.id],
     );
     if (choosing.length > 0) choosingSteps.set(value.name, choosing);
+    const { houseYeastTokens } = value;
+    const capped = houseYeastTokens === undefined ? {} : { houseYeastTokens };
     stepBrewers.set(
       value.name,
       new Map(
         steps.flatMap(({ line, brewer }) =>
-          brewer === undefined ? [] : [[line.id, watching(brewer, line.id, steps)]],
+          brewer === undefined
+            ? []
+            : [[line.id, { ...watching(brewer, line.id, steps), ...capped }]],
         ),
       ),
     );

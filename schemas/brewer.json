@@ -63,7 +63,11 @@
         },
         "houseYeast": {
           "default": false,
-          "type": "boolean"
+          "enum": [
+            true,
+            false,
+            "everywhere"
+          ]
         },
         "toolbox": {
           "type": "string",
@@ -395,7 +399,11 @@
         },
         "houseYeast": {
           "default": false,
-          "type": "boolean"
+          "enum": [
+            true,
+            false,
+            "everywhere"
+          ]
         },
         "toolbox": {
           "type": "string",
