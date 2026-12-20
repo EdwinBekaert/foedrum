@@ -129,7 +129,7 @@ export const pilotActions = (options: PilotActionsOptions): DriverActions => {
       case 'commit': {
         const file = { path: pathOf(pilot.issue), text: fileText(pilot) };
         const message = `Add the findings of pilot ${pilot.issue}`;
-        return fileCommit(effect.clone.worktree, branch, file, message);
+        return fileCommit(effect.clone.worktree, branch, message, async () => file);
       }
       case 'push': {
         const { push, base } = effect.clone;

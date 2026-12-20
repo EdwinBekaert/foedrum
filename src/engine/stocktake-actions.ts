@@ -67,18 +67,18 @@ type Effect = { plan: StocktakePlan; report: StocktakeReport } & (
 /** The findings the blocked summary names; it counts the rest. */
 const NAMED_FINDINGS = 3;
 
-/** The commit of `file` to the Brewery's `branch`. */
+/** The commit to the Brewery's `branch` of the file `fileIn` gives for its worktree. */
 export const fileCommit = (
   worktree: LearningWorktree,
   branch: string,
-  file: ChangedFile,
   message: string,
+  fileIn: (path: string, signal?: AbortSignal) => Promise<ChangedFile>,
 ): EffectTarget => ({
   // Nothing of a commit is found: its worktree holds it, and the push finds the branch.
   find: async () => undefined,
   apply: async (_key, signal) => {
     const path = await worktree.open(branch, signal);
-    await worktree.write(path, [file], signal);
+    await worktree.write(path, [await fileIn(path, signal)], signal);
     return worktree.commit(path, message, signal);
   },
 });
@@ -182,20 +182,14 @@ export const stocktakeActions = (options: StocktakeActionsOptions): DriverAction
     switch (effect.stage) {
       case 'commit': {
         const { worktree } = effect.audits;
-        return {
-          // Nothing of a commit is found: its worktree holds it, and the push finds the branch.
-          find: async () => undefined,
-          apply: async (_key, signal) => {
-            const path = await worktree.open(AUDITS_BRANCH, signal);
-            // Read here, not when the batch started: another recipe's stocktake of the repository
-            // may have filed its findings since.
-            const held = await worktree.read(path, report.findingsPath, signal, true);
-            const text = sharedFindingsText(report.findingsText, held);
-            await worktree.write(path, [{ path: report.findingsPath, text }], signal);
-            const message = `Add the stocktake of ${plan.repo} at ${shortCommit(plan.commit)}`;
-            return worktree.commit(path, message, signal);
-          },
-        };
+        const message = `Add the stocktake of ${plan.repo} at ${shortCommit(plan.commit)}`;
+        return fileCommit(worktree, AUDITS_BRANCH, message, async (path, signal) => {
+          // Read here, not when the batch started: another recipe's stocktake of the repository
+          // may have filed its findings since.
+          const held = await worktree.read(path, report.findingsPath, signal, true);
+          const text = sharedFindingsText(report.findingsText, held);
+          return { path: report.findingsPath, text };
+        });
       }
       case 'push': {
         const { push, base } = effect.audits;
