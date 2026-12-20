@@ -66,6 +66,7 @@ import {
   attemptBefore,
   attemptRecipeOf,
   type Batch,
+  deadlineHeld,
   type Proof,
   pauseOf,
   proofOf,
@@ -2109,9 +2110,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   const holdDeadlines = (batchId: string, waiting: boolean): void => {
     const state = log.state();
     for (const ref of runningActions(state, recipes, batchId)) {
-      const attempt = attemptOf(state, ref);
-      const held = attempt?.phase === 'started' && attempt.waitingSince !== undefined;
-      if (held !== waiting && claim(batchId)) {
+      if (deadlineHeld(attemptOf(state, ref)) !== waiting && claim(batchId)) {
         issue({ kind: 'evaluation_wait', ...ref, waiting });
       }
     }

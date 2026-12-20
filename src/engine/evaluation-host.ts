@@ -16,7 +16,7 @@ import {
   evaluationHolds,
   type TextChange,
 } from './evaluate-text.ts';
-import type { State } from './fold.ts';
+import { batchEnded, type State } from './fold.ts';
 import { type Blocker, same } from './issue-claims.ts';
 import type { PullRequestRepository } from './pull-request-actions.ts';
 import { repositoryOf } from './repository-of.ts';
@@ -37,13 +37,11 @@ const KEPT =
 const endedUnmerged = (state: State, issue: number): boolean => {
   // A claimed issue of the same number is another repository's, not this Brewery issue.
   const latest = latestBatch(state.batches.values(), issue, undefined);
-  if (latest === undefined) return false;
+  if (latest === undefined || !batchEnded(latest)) return false;
   const { lane, pullRequestEnds } = latest;
-  if (lane.kind === 'cancelled') return true;
+  // Ended and not on tap is cancelled.
   return (
-    lane.kind === 'on_tap' &&
-    lane.pullRequests.length > 0 &&
-    lane.pullRequests.every((url) => pullRequestEnds?.[url] === 'closed')
+    lane.kind !== 'on_tap' || lane.pullRequests.every((url) => pullRequestEnds?.[url] === 'closed')
   );
 };
 

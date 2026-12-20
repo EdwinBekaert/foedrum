@@ -6,7 +6,7 @@ import { type AttemptRef, attemptKey } from './attempt-key.ts';
 import { type CheckSlots, queuedForSlot, type Starts } from './check-slots.ts';
 import type { EngineCommand } from './decide.ts';
 import type { DueBatch, Lease } from './event-store.ts';
-import { type Batch, pauseOf, runningAttempt, type State } from './fold.ts';
+import { type Batch, deadlineHeld, pauseOf, runningAttempt, type State } from './fold.ts';
 import { waitsForOpenSlot } from './limits.ts';
 import { lostBecause, lostReason } from './lost-reason.ts';
 import {
@@ -319,7 +319,7 @@ function running(batch: Batch): Running[] {
       if (each.phase === 'finished' || each.abandoned === true) continue;
       if (each !== latest && each.proof === undefined) continue;
       const { phase, attempt, deadlineAt } = each;
-      const held = each.phase === 'started' && each.waitingSince !== undefined;
+      const held = deadlineHeld(each);
       result.push({ batchId: batch.id, stepId, attempt, phase, deadlineAt, held });
     }
   }
