@@ -53,7 +53,7 @@ const RECORD_FILE = new RegExp(String.raw`^${ID}-[\s\S]+\.md$`);
 const MAX_MUST_READ = 40;
 // The text that opens the output, once, for whoever reads it next.
 const READING =
-  'Read every record under Must read in full. Index lines summarise records that the changed files reach, and Could not read names what could not be read or listed.';
+  'Read every record under Must read in full. Index lines summarise records that the changed files reach: open any of them that the change needs. Name every record you read under `Rules read:`. Could not read names what could not be read or listed.';
 // The kinds of link a later record makes, in the order FORWARD names them.
 const KINDS = Object.values(FORWARD);
 
@@ -70,6 +70,8 @@ const oneLine = (text: string): string => {
 // own two colours and an old, removed or context line none that starts so.
 const WRITTEN = '\u001b[32m+';
 // A file header (`+++ b/<path>`) is bold: `color.diff.meta` is fixed so it never starts like WRITTEN.
+// A hunk header is cyan and a context line plain (`color.diff.frag`, `color.diff.context`), so the
+// line numbers below hold under any setting of the user's.
 const HEADER = '\u001b[1m+++ ';
 // biome-ignore lint/suspicious/noControlCharactersInRegex: the escape that opens git's colour is what it reads.
 const HUNK = /^\u001b\[36m@@ -\d+(?:,\d+)? \+(\d+)/;
@@ -85,6 +87,10 @@ const NEW_SIDE = /^(?: |\u001b\[[\d;]*m\+)/;
 export const diffArgs = (range: string): string[] => [
   '-c',
   'color.diff.meta=bold',
+  '-c',
+  'color.diff.frag=cyan',
+  '-c',
+  'color.diff.context=normal',
   '-c',
   'color.diff.new=green',
   '-c',

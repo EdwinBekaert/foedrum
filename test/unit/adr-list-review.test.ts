@@ -55,7 +55,7 @@ describe('listAdrs: a record listed once, and a folder with no record', () => {
     );
     assert.equal(
       lines[0],
-      'Read every record under Must read in full. Index lines summarise records that the changed files reach, and Could not read names what could not be read or listed.',
+      'Read every record under Must read in full. Index lines summarise records that the changed files reach: open any of them that the change needs. Name every record you read under `Rules read:`. Could not read names what could not be read or listed.',
     );
     assert.equal(lines[1], '');
     assert.equal(lines.filter((line) => line.startsWith('Read every record')).length, 1);
@@ -184,11 +184,33 @@ describe('diffArgs: the git diff the core reads', () => {
       args.filter((_, at) => args[at - 1] === '-c'),
       [
         'color.diff.meta=bold',
+        'color.diff.frag=cyan',
+        'color.diff.context=normal',
         'color.diff.new=green',
         'color.diff.newMoved=bold cyan',
         'color.diff.newMovedAlternative=bold yellow',
       ],
     );
+  });
+});
+
+describe('diffArgs: a colour setting of the user’s that would move the line numbers', () => {
+  // The numbers are read from a cyan hunk header and a context line with no colour of its own.
+  // A test cannot start git to set `color.diff.frag=magenta` or `color.diff.context=dim` in a
+  // repository's config, so it pins that the command sets both after any such config.
+  it('sets the hunk header to cyan and the context line to normal, as -c settings before diff', () => {
+    const args = diffArgs(`${'c'.repeat(40)}...HEAD`);
+    const diffAt = args.indexOf('diff');
+    for (const setting of ['color.diff.frag=cyan', 'color.diff.context=normal']) {
+      const at = args.indexOf(setting);
+      assert.ok(at > 0 && at < diffAt, setting);
+      assert.equal(args[at - 1], '-c', setting);
+    }
+  });
+
+  it('numbers the lines after a cyan hunk header and plain context lines from the header', () => {
+    const diff = colouredDiff(context('one'), context('two'), written('three'));
+    assert.deepEqual(writtenLines(diff), [{ file: 'src/a.ts', line: 3, text: 'three' }]);
   });
 });
 
@@ -268,6 +290,26 @@ describe('node scripts/adr-list.ts: a record the change adds', () => {
       '--',
       'docs/adr/',
     ]);
+  });
+
+  it('lists the records at the base from the repository root, whatever folder it runs in', async () => {
+    // Like git run in a subfolder: a root-relative path lists nothing unless `--full-tree` is given.
+    const inSubfolder: Git = async (_cwd, args) => {
+      const listing = args.includes('ls-tree');
+      const answer = (stdout: string) => ({ code: 0, stdout, stderr: '' });
+      if (listing) return answer(args.includes('--full-tree') ? `docs/adr/${atBase.name}\0` : '');
+      if (args.includes('show')) return answer(atBase.text);
+      return answer(args.includes('--name-only') ? '' : colouredDiff());
+    };
+    const out: string[] = [];
+    const code = await run([base], {
+      git: inSubfolder,
+      root: '/checkout/src',
+      out: (text) => out.push(text),
+      err: () => undefined,
+    });
+    assert.equal(code, 0);
+    assert.doesNotMatch(out.join(''), /No decision records/);
   });
 
   it('reads no changed path that is no record file of docs/adr/ itself', async () => {

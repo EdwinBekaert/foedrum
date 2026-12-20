@@ -35,8 +35,17 @@ export const run = async (argv: string[], { git, root, out, err }: RunDeps): Pro
   const paths = (listed: string): string[] => listed.split('\0').filter((path) => path !== '');
   try {
     // Asked by path, not as `<base>:docs/adr`, so that a base without the folder lists nothing and does not fail.
+    // `--full-tree` reads the path from the repository's root, not from the folder the command runs in.
     const names = paths(
-      await text('ls-tree', ['ls-tree', '-z', '--format=%(path)', base, '--', `${FOLDER}/`]),
+      await text('ls-tree', [
+        'ls-tree',
+        '-z',
+        '--full-tree',
+        '--format=%(path)',
+        base,
+        '--',
+        `${FOLDER}/`,
+      ]),
     ).map((path) => path.slice(FOLDER.length + 1));
     const range = `${base}...HEAD`;
     const changed = paths(await text('diff', ['diff', '-z', '--name-only', range]));
