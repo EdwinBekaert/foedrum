@@ -462,6 +462,19 @@ describe('mutantsCapEffects (#2068)', () => {
     assert.deepStrictEqual(effects.due(log.state(), '12-1'), []);
   });
 
+  it('files none for a batch whose path holds no attempt, as its send-back never started', () => {
+    atCap([clamp]);
+    const state = log.state();
+    const batch = state.batches.get('12-1');
+    assert.ok(batch);
+    const { path, ...unstarted } = batch;
+    assert.ok(path?.length, 'the folded batch has a path');
+    const effects = mutantsCapEffects({ host: hostInMemory().host, recipes });
+    assert.equal(effects.due(state, '12-1').length, 1, 'the batch with its path files');
+    const without = { ...state, batches: new Map(state.batches).set('12-1', unstarted) };
+    assert.deepStrictEqual(effects.due(without, '12-1'), []);
+  });
+
   it('files none while the send-back has started and not ended', async () => {
     sentBack();
     accept({
