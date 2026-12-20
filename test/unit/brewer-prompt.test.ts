@@ -115,6 +115,21 @@ describe('assembleBrewerPrompt (#106, ADR 0041)', () => {
     ]);
   });
 
+  it("the docs input's source names the repository whose test map it is", () => {
+    const part: PromptInput = {
+      name: 'docs',
+      source: { kind: 'docs-part', repo: 'acme/web', since: 'a'.repeat(40) },
+      text: 'One page matched.',
+    };
+    const { prompt } = assembled(assembleBrewerPrompt(instructions, [part], fixed));
+    assert.deepStrictEqual(blocks(prompt, nonce), [
+      {
+        attributes: `source="the docs part of the test map of acme/web where the batch started, with the pages the change since commit ${'a'.repeat(40)} matched" name="docs"`,
+        text: 'One page matched.',
+      },
+    ]);
+  });
+
   it('tags what sent a step back with why it runs again, as data (#341, ADR 0128)', () => {
     const routed: PromptInput[] = [
       {

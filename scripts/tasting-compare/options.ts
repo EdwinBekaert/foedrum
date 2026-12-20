@@ -41,6 +41,7 @@ export const TASTING_OPTIONS = {
   cases: { type: 'string' },
   texts: { type: 'string' },
   folder: { type: 'string' },
+  room: { type: 'string' },
 } as const;
 
 /** The values `parseArgs` reads of `TASTING_OPTIONS`. */
@@ -75,6 +76,8 @@ export type TastingMode = { runs: number; dryRun: boolean } & (
       cases?: readonly string[];
       /** Runs the cases with the lens files of `texts`, keeping the records in `folder`. */
       text?: { texts: string; folder: string };
+      /** The tasting room the cases are read from; the checkout's own when absent. */
+      room?: string;
     }
   | { kind: 'plan' }
   | { kind: 'seeded'; taster?: SeededTaster }
@@ -107,7 +110,7 @@ const modeOf = (values: TastingValues): TastingMode => {
   if (values.setups !== undefined && values.real !== true) {
     throw new Error('--setups chooses among the setups of --real: give --real too');
   }
-  for (const option of ['cases', 'texts', 'folder'] as const) {
+  for (const option of ['cases', 'texts', 'folder', 'room'] as const) {
     if (values[option] !== undefined && values.escaped !== true) {
       throw new Error(`--${option} chooses how --escaped runs: give --escaped too`);
     }
@@ -157,6 +160,7 @@ const modeOf = (values: TastingValues): TastingMode => {
       kind: 'escaped',
       ...(cases === undefined ? {} : { cases }),
       ...(texts === undefined || folder === undefined ? {} : { text: { texts, folder } }),
+      ...(values.room === undefined ? {} : { room: values.room }),
       ...common,
     };
   }

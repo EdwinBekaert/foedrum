@@ -1087,12 +1087,14 @@ export const Event = z.discriminatedUnion('type', [
     answered: z.literal(true).optional(),
     rewound: z.literal(true).optional(),
   }),
-  // The step's `when` was false when the batch reached it, so it did not run.
+  // The batch reached the step and did not run it: `when` is what was not so, such as its
+  // recipe's false `when`, and `note` the line the status comment says of it.
   z.strictObject({
     type: z.literal('step.skipped'),
     batchId: BatchId,
     stepId: StepId,
     when: NonEmpty,
+    note: NonEmpty.optional(),
   }),
   // `session` is required for brewer steps; the schema cannot tell the step kind.
   // `worktree` is the one this attempt was given; a resumed session's attempt runs in the
@@ -1523,9 +1525,15 @@ export const Event = z.discriminatedUnion('type', [
   }),
   // The wind-down ended: serve stopped on it, or the next serve found it left over.
   z.strictObject({ type: z.literal('wind_down.ended') }),
-  // A scheduled attempt that had not started when its batch was paused gets a new deadline as
-  // its pause is lifted.
-  z.strictObject({ type: z.literal('step.rescheduled'), ...step, deadlineAt: Timestamp }),
+  // A new deadline for an attempt that has not started, or for a started one as its wait for an
+  // evaluation issue begins or ends: `waitingSince` is there while it waits, which holds the
+  // deadline.
+  z.strictObject({
+    type: z.literal('step.rescheduled'),
+    ...step,
+    deadlineAt: Timestamp,
+    waitingSince: Timestamp.exactOptional(),
+  }),
   // What a brewer's attempt read, recorded right before its step.finished, by the engine's clock.
   z.strictObject({
     type: z.literal('attempt.read'),

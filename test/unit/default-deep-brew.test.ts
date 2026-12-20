@@ -60,6 +60,7 @@ const brewCellarmanBlocks = async (blocks: number) => {
         fine: [done],
         green: [done],
         mutants: [done],
+        docs: [done],
         taste: [done],
         'open-pull-request': [done],
       }),
@@ -82,7 +83,7 @@ const startedIn = (events: readonly Event[]): string[] =>
 
 /** The Gauger's round with the steps that follow it up to the Cellarman. */
 const TO_CELLARMAN = ['gauge', 'red', 'taste-tests', 'implement'];
-const FROM_FINER = ['fine', 'green', 'mutants', 'taste', 'open-pull-request'];
+const FROM_FINER = ['fine', 'green', 'mutants', 'docs', 'taste', 'open-pull-request'];
 
 describe('the default deep-brew', () => {
   it("deep-brew loads with type brew and pint's steps from survey to the pull request", () => {
@@ -102,6 +103,7 @@ describe('the default deep-brew', () => {
       'blend',
       'green',
       'mutants',
+      'docs',
       'taste',
       'open-pull-request',
     ]);
@@ -280,6 +282,7 @@ describe('the default deep-brew', () => {
           fine: [done, done, done],
           green: [behave.fail(false), behave.fail(false), done],
           mutants: [done],
+          docs: [done],
           taste: [done],
           'open-pull-request': [done],
         }),
@@ -318,6 +321,7 @@ describe('the default deep-brew', () => {
           fine: [done, done, done, done, done],
           green: [done, done, done, done, done],
           mutants: [done, done, done, done, done],
+          docs: [done, done, done, done, done],
           taste: [changes, changes, changes, changes, done],
           'open-pull-request': [done],
         }),
@@ -388,6 +392,7 @@ describe('the default deep-brew', () => {
           fine: [done],
           green: [done],
           mutants: [done],
+          docs: [done],
           taste: [done],
           'open-pull-request': [done],
         }),
@@ -428,6 +433,7 @@ describe('the default deep-brew', () => {
           fine: [done],
           green: [done],
           mutants: [done],
+          docs: [done],
           taste: [done],
           'open-pull-request': [done],
         }),
@@ -455,6 +461,7 @@ describe('the default deep-brew', () => {
           'fine',
           'green',
           'mutants',
+          'docs',
           'taste',
           'open-pull-request',
         ],
@@ -514,14 +521,14 @@ describe('the default deep-brew', () => {
     }
   });
 
-  it("deep-brew's Brett step blocks and its survivors go back to the Gauger, two rounds", () => {
+  it("deep-brew's Brett step blocks and its survivors go back to the Gauger, one round", () => {
     const { brewers } = loaded();
     const deep = found('deep-brew');
     const mutants = brewers.find('deep-brew', 'mutants') ?? assert.fail('no mutants step');
     assert.equal(mutants.brewer.name, 'brett');
     assert.equal(mutants.blocking, true);
     assert.equal(deep.routesTo('mutants', 'findings'), 'gauge');
-    assert.equal(deep.maxRounds('mutants', 'findings'), 2);
+    assert.equal(deep.maxRounds('mutants', 'findings'), 1);
     // Brett before the Taster: a survivor round writes the code again, never past a Taster's fixes.
     assert.ok(deep.steps.indexOf('mutants') < deep.steps.indexOf('taste'));
   });
@@ -562,6 +569,7 @@ describe('the default deep-brew', () => {
       fine: twice(),
       green: twice(),
       mutants: [survived, done],
+      docs: [done],
       taste: [done],
       'open-pull-request': [done],
     };
@@ -604,7 +612,8 @@ describe('the default deep-brew', () => {
         'fine#2 refs/heads/foedrum/b1/implement/2',
         'green#2 refs/heads/foedrum/b1/fine/2',
         'mutants#2 refs/heads/foedrum/b1/green/2',
-        'taste#1 refs/heads/foedrum/b1/mutants/2',
+        'docs#1 refs/heads/foedrum/b1/mutants/2',
+        'taste#1 refs/heads/foedrum/b1/docs/1',
       ],
     );
     const events = store.eventsAfter(0).map(({ event }) => event);

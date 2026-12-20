@@ -25,6 +25,7 @@ import {
   Changes,
   changesKey,
   Evaluated,
+  EvaluationOver,
   evaluateKey,
   waitKey,
 } from './evaluate-effects.ts';
@@ -278,8 +279,15 @@ type ActionEffect =
     }
   /** The text of the change, handed to an evaluation issue. */
   | { kind: 'evaluate'; host: EvaluationHost; request: EvaluationRequest }
-  /** The wait for the evaluation issue of the order to be closed. */
-  | { kind: 'wait'; host: EvaluationHost; batchId: string; issue: number };
+  /** The wait for the evaluation issue of the order to be closed, or to end without a merge. */
+  | {
+      kind: 'wait';
+      host: EvaluationHost;
+      batchId: string;
+      issue: number;
+      /** The files handed over, which go back as the batch wrote them without a merge. */
+      textFiles: readonly string[];
+    };
 
 /** What stands between a batch and its first push: the change's files, a stop, a handover, a wait. */
 type Stage =
@@ -505,7 +513,8 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       return { kind: 'go' };
     }
     const { issue } = Evaluated.parse(handed);
-    return { kind: 'wait', host: evaluation, batchId: batch.id, issue };
+    const { textFiles } = step;
+    return { kind: 'wait', host: evaluation, batchId: batch.id, issue, textFiles };
   };
 
   // The effect behind each key `due` gave; the driver asks `due` before it applies a key.
@@ -719,12 +728,20 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         };
       }
       case 'wait': {
-        const { host, batchId, issue } = effect;
+        const { host, batchId, issue, textFiles } = effect;
         return {
           find: async () => undefined,
-          // A throw leaves the key for the driver's next pass, until the step's deadline.
+          // A throw leaves the key for the driver's next pass.
           apply: async (_key, signal) => {
-            if (await host.open(batchId, issue, signal)) throw new AwaitsEvaluation(issue);
+            const waits = await host.open(batchId, issue, signal);
+            if (waits === true) throw new AwaitsEvaluation(issue);
+            if (waits !== false) {
+              try {
+                await waits(textFiles, signal);
+              } catch (error) {
+                throw new EvaluationOver(error);
+              }
+            }
             return null;
           },
         };
@@ -823,6 +840,8 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         const { files } = await changedUpTo(repository.push, commit, start, merged, signal);
         return files.filter((file) => isText(file) && !isMeasured(file));
       };
+      // A skip with a note of its own, such as the documentation step's, was not for the plan.
+      const testSteps = [...(batch.skipped ?? [])].filter((id) => !batch.skipNotes?.has(id));
       const from = (key: BatchEffectKey): BodyFrom => ({
         unmeasuredText,
         order,
@@ -835,15 +854,13 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         ...(siblings === undefined ? {} : { siblings }),
         // Only a batch that skipped a step for it: one that ran them before the plan could turn
         // them off says nothing of it.
-        ...(batch.testFirstOff === undefined ||
-        batch.plan === undefined ||
-        batch.skipped === undefined
+        ...(batch.testFirstOff === undefined || batch.plan === undefined || testSteps.length === 0
           ? {}
           : {
               testFirstOff: {
                 reason: batch.testFirstOff,
                 stepId: batch.plan.stepId,
-                skipped: [...batch.skipped],
+                skipped: testSteps,
               },
             }),
       });

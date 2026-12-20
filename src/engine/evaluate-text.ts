@@ -4,7 +4,7 @@
 // measure it. On `evaluate` the lens text goes off the batch's branch and into an issue of the
 // recipe split-batch, which is claimed before any other waiting issue.
 
-import { isMeasured, isText } from '../checks/text-measure.ts';
+import { isMeasured, isOfTextChange } from '../checks/text-measure.ts';
 import type { Question } from '../schemas/step-outcome.ts';
 import type { CommandLog } from './command-log.ts';
 import { withoutSecrets } from './out-doc-text.ts';
@@ -50,12 +50,19 @@ export interface EvaluationRequest {
   wait: boolean;
 }
 
+/** Puts `textFiles` back on the batch's branch as the batch wrote them. */
+export type KeepText = (textFiles: readonly string[], signal?: AbortSignal) => Promise<void>;
+
 /** What the openPullRequest action needs of the Brewery to evaluate the text of a mixed change. */
 export interface EvaluationHost {
   /** Takes the text off the batch's branch and opens the evaluation issue; its number. */
   run(request: EvaluationRequest, signal?: AbortSignal): Promise<{ issue: number }>;
-  /** Whether the order of batch `batchId` still waits for the evaluation issue `issue`. */
-  open(batchId: string, issue: number, signal?: AbortSignal): Promise<boolean>;
+  /**
+   * Whether the order of batch `batchId` still waits for the evaluation issue `issue`. When the
+   * evaluation ended without a merge it waits no more, and the answer brings the batch's own text
+   * back.
+   */
+  open(batchId: string, issue: number, signal?: AbortSignal): Promise<boolean | KeepText>;
 }
 
 /** What `evaluateText` acts on. Every call stops when `signal` aborts. */
@@ -143,7 +150,10 @@ export const evaluateStep = (
   needing: readonly string[] = [],
 ): EvaluateStep => {
   const textFiles = changed.filter(isMeasured);
-  if (textFiles.length === 0 || changed.every(isText)) return { kind: 'proceed' };
+  // A planted sample is no code: it goes with the text it measures.
+  if (textFiles.length === 0 || changed.every(isOfTextChange)) {
+    return { kind: 'proceed' };
+  }
   // Only a file that would be handed over can keep its issue from merging first.
   const questions = questionsOf(textFiles, needing.filter(isMeasured));
   const [evaluate, wait] = questions;

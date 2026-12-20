@@ -212,18 +212,19 @@ const DEEP = {
     'diff/cross-platform',
   ],
 } as const;
-/**
- * The `apart7` setup's Tasters: `pint`'s as it ships, then the three diff lenses `pint` has not, each a
- * Taster of its own at `moderate`, as `pint`'s design conformance.
- */
-const APART7_TASTERS = [
-  ...SHIPPED_NIP_TASTERS,
+/** The three diff lenses `pint` has not, each a Taster of its own. */
+const UNSHIPPED_TASTERS = [
   { id: 'test-design', brewer: 'taster', lens: 'diff/test-design' },
   { id: 'cross-platform', brewer: 'taster', lens: 'diff/cross-platform' },
   { id: 'necessity', brewer: 'taster', lens: 'diff/necessity' },
 ] as const;
+/**
+ * The `apart7` setup's Tasters: `pint`'s as it ships, then the three diff lenses `pint` has not, each
+ * at `moderate`, as `pint`'s design conformance.
+ */
+const APART7_TASTERS = [...SHIPPED_NIP_TASTERS, ...UNSHIPPED_TASTERS] as const;
 /** The Tasters of one lens each, in every setup's recipe. */
-const ONE_LENS = [...LENS_TASTERS, ...APART7_TASTERS.slice(SHIPPED_NIP_TASTERS.length)];
+const ONE_LENS = [...LENS_TASTERS, ...UNSHIPPED_TASTERS];
 const STEPS: ReadonlyMap<string, readonly string[]> = new Map([
   ...ONE_LENS.map(({ id, lens }): [string, readonly string[]] => [id, [lens]]),
   [TOGETHER.id, TOGETHER.lenses],
@@ -286,6 +287,30 @@ export const realRecipeText = (setup: RealSetup): string => {
     { name, description, taste: withLevels(taste, levelsOf(profile)) },
     "node scripts/tasting-compare.ts --real's recipe (ADR 0332)",
   );
+};
+
+/** The recipe of the escaped mode's runs of a changed text. */
+const ESCAPED_TEXT_RECIPE = 'real-nip-escaped-text';
+
+/**
+ * The recipe of a changed text's escaped runs: `pint`'s Tasters as they ship, and a Taster of its own
+ * for each other lens in `lenses`, so a changed lens is read in every run.
+ */
+export const escapedTextRecipe = (lenses: ReadonlySet<string>): { name: string; text: string } => {
+  const others = UNSHIPPED_TASTERS.filter(({ lens }) => lenses.has(lens));
+  const taste = { id: TASTE, parallel: [...SHIPPED_NIP_TASTERS, ...others], ...backTo(IMPLEMENT) };
+  return {
+    name: ESCAPED_TEXT_RECIPE,
+    text: tastingRecipeText(
+      {
+        name: ESCAPED_TEXT_RECIPE,
+        description:
+          'A head as it was brewed, tasted as nip ships its Tasters and by each other lens its cases name, one round tasted',
+        taste: withLevels(taste, levelsOf('nip')),
+      },
+      "node scripts/tasting-compare.ts --escaped's recipe of a changed text",
+    ),
+  };
 };
 
 /** A tasting recipe of `name` around its taste step, under a first line that says what brews it. */
@@ -1087,7 +1112,7 @@ export const scriptedRealTastings = (file: string): Record<string, readonly Scri
       ...LENS_TASTERS.map(({ id, lens }) => ({ id, lenses: [lens] })),
       TOGETHER,
       DEEP,
-      ...ONE_LENS.slice(LENS_TASTERS.length).map(({ id, lens }) => ({ id, lenses: [lens] })),
+      ...UNSHIPPED_TASTERS.map(({ id, lens }) => ({ id, lenses: [lens] })),
     ].map(({ id, lenses }) => [
       id,
       [

@@ -42,6 +42,12 @@ const Expression = z
 /** Back to an earlier step, at most `maxRounds` times; after that the batch becomes Stuck. */
 const Route = z.strictObject({ goto: StepId, maxRounds: z.int().positive() });
 
+/** A blocking step's findings route: one round back when `maxRounds` is left out. */
+const BlockedRoute = z.strictObject({
+  goto: StepId,
+  maxRounds: z.int().positive().default(1),
+});
+
 const when = Expression.optional().describe('Run the step only when this expression is true');
 
 /** A person's choice that schedules a step of its own. */
@@ -76,7 +82,7 @@ const BrewerStep = z
         'Taster: a changes verdict blocks the step; Brett: surviving mutants block the verdict',
       ),
     // Only findings are routed: an environment, divergence or unchanged blocker makes the batch Stuck, but a blend's unchanged whose merge was concluded already succeeds.
-    onBlocked: z.strictObject({ findings: Route }).optional(),
+    onBlocked: z.strictObject({ findings: BlockedRoute }).optional(),
     onlyWhenSent: z
       .literal(true)
       .optional()

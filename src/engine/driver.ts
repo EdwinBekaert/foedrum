@@ -48,11 +48,12 @@ import {
 import { type CheckSlots, checkSlots, isMergedTree, waitsForSlot } from './check-slots.ts';
 import { createCommandLog, defaultReminderMs, defaultRoutingMs } from './command-log.ts';
 import { type Ending, type EngineCommand, failingStep, type RecordedEvent } from './decide.ts';
+import type { DocsSkip } from './docs-step.ts';
 import type { DriverLock } from './driver-lock.ts';
 import { type DriverStart, startDriver } from './driver-start.ts';
 import { effectKey } from './effect-key.ts';
 import { applyEffect, type EffectTarget, type Ledger, UnreadSources } from './effects.ts';
-import { AwaitsEvaluation } from './evaluate-effects.ts';
+import { AwaitsEvaluation, EvaluationOver, isWaitKey } from './evaluate-effects.ts';
 import type {
   BatchLease,
   EffectKey,
@@ -66,6 +67,7 @@ import {
   attemptBefore,
   attemptRecipeOf,
   type Batch,
+  deadlineHeld,
   type Proof,
   pauseOf,
   proofOf,
@@ -335,6 +337,11 @@ export interface DriverOptions {
    */
   runsSystem?: (attempt: AttemptRef) => boolean;
   /**
+   * How a scheduled attempt of the documentation step is skipped before its session, or undefined
+   * when it starts. Without it, no attempt is skipped for that.
+   */
+  docsSkip?: (attempt: AttemptRef) => Promise<DocsSkip | undefined>;
+  /**
    * The secret scan and the sanitizer of a claimed order's issue, run before each attempt that reads
    * it starts, after `orderCheck`: a secret, text Foedrum cleaned and an edit GitHub refused stop
    * the batch on `sanitize`, and what passes is recorded; without it, nothing is checked.
@@ -568,6 +575,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     headCheck,
     bumpCheck,
     runsSystem,
+    docsSkip,
     orderSecrets,
     actions,
     free = (run) => run(),
@@ -1555,6 +1563,25 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
 
   /**
+   * Whether attempt `ref` of the documentation step ended before it started: nothing it documents
+   * changed, or the repository has no docs part. A read that fails throws, as `bumpSkips`' does.
+   */
+  const docsSkips = async (ref: AttemptRef, key: string): Promise<boolean> => {
+    const skip = await docsSkip?.(ref);
+    if (skip === undefined) return false;
+    const { batchId, stepId } = ref;
+    const { when } = skip;
+    const note = skip.note === undefined ? when : `${when}, ${skip.note}`;
+    const event = { type: 'step.skipped', batchId, stepId, when, note } as const;
+    issue({ kind: 'record', event });
+    const bare = { type: 'step.started', ...ref, at: clock().toISOString() } as const;
+    const summary = `the documentation step was skipped: ${when}`;
+    const output = { status: 'done', summary, assumptions: [] };
+    endUnrun(ref, key, bare, { kind: 'succeeded', output });
+    return true;
+  };
+
+  /**
    * The live one of `leases` that another attempt of `ref`'s step holds, if any: one Stuck abandoned,
    * whose stopped run has not ended. `ref` starts once that lease is released or expired, which
    * the heartbeat no longer renews, and never beside it (I2). The wait lasts one lease at
@@ -1846,6 +1873,11 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
         continue;
       }
+      // A documentation step with nothing to document never runs.
+      if (await docsSkips(ref, key)) {
+        if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
+        continue;
+      }
       // A person runs an interactive step's session, in a driver that opens one.
       if (!sessions && interactiveOf(log.state(), recipes, ref)) {
         // A refusal (the attempt moved on meanwhile) is not asked again this drive.
@@ -2102,6 +2134,19 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     return until !== undefined && Date.parse(until) > clock().getTime();
   };
 
+  /**
+   * Holds the deadline of each running action attempt of `batchId` that does not have it held as
+   * `waiting` says, or gives it back.
+   */
+  const holdDeadlines = (batchId: string, waiting: boolean): void => {
+    const state = log.state();
+    for (const ref of runningActions(state, recipes, batchId)) {
+      if (deadlineHeld(attemptOf(state, ref)) !== waiting && claim(batchId)) {
+        issue({ kind: 'evaluation_wait', ...ref, waiting });
+      }
+    }
+  };
+
   // Each effect under its batch's lease, renewed before it: two drivers never apply one at once,
   // and passes of this driver run one after another. False when an effect failed.
   const applyBatch = async (batchId: string): Promise<boolean> => {
@@ -2122,6 +2167,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       if (wait !== undefined && !found.some(({ key }) => effectKey.encode(key) === wait.key)) {
         evaluationWaits.delete(batchId);
       }
+      // Read from the ledger, so a driver killed after the wait's effect gives the time back too.
+      if (!found.some(({ key }) => isWaitKey(key))) holdDeadlines(batchId, false);
       const next = found.find(({ key }) => !tried.has(effectKey.encode(key)));
       if (next === undefined) break;
       const { key, target } = next;
@@ -2133,12 +2180,17 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         await withinDeadline(key, (signal) => applyEffect(ledger, key, target, signal));
       } catch (error) {
         if (error instanceof AwaitsEvaluation) {
+          holdDeadlines(batchId, true);
           const waited = effectKey.encode(key);
           if (evaluationWaits.get(batchId)?.key !== waited) {
             evaluationWaits.set(batchId, { key: waited, issue: error.issue });
             report({ kind: 'waiting_for_evaluation', batchId, issue: error.issue });
           }
         } else {
+          if (error instanceof EvaluationOver) {
+            evaluationWaits.delete(batchId);
+            holdDeadlines(batchId, false);
+          }
           noteFailing(batchId, 'effects', error, false);
           if (failureLines.failed('effect', effectKey.encode(key), rejectionText(error))) {
             report({ kind: 'effect_failed', key, error });

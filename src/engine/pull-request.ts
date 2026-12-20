@@ -1020,10 +1020,10 @@ const MAX_SHOWN_SEE = 1_200;
  * `text` with each run of backticks cut to 16: model output could otherwise make the fence around
  * it, which comes twice, as long as `text`.
  */
-const shortRuns = (text: string): string => text.replace(/`{17,}/g, '`'.repeat(16));
+export const shortRuns = (text: string): string => text.replace(/`{17,}/g, '`'.repeat(16));
 
 /** A fence longer than any run of backticks in `text`. */
-const fenceAround = (text: string): string => {
+export const fenceAround = (text: string): string => {
   const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map(([run]) => run.length));
   return '`'.repeat(Math.max(3, longest + 1));
 };
