@@ -207,16 +207,12 @@ describe('wireDriver with a batch whose change holds text a model reads and code
     assert.equal(f.api.pulls.length, 1, f.api.requests.join('\n'));
   });
 
-  it("goes Stuck on the step's deadline when the issue is still open, and not before it", async () => {
+  it("does not go Stuck on the step's deadline while the evaluation issue is still open", async () => {
     const run = await wired();
     await evaluateAndWait(run);
-    // The action's deadline is 2 h (recipe-files.test.ts pins it): a minute short of it, the hold goes on.
-    await run.tickAt(119);
-    assert.notEqual(run.lane()?.kind, 'stuck');
-    await run.tickAt(121);
-    const stuck = run.lane();
-    assert.ok(stuck?.kind === 'stuck', JSON.stringify(stuck));
-    assert.equal(stuck.reason.kind, 'deadline_passed');
+    // The action's deadline is 2 h (recipe-files.test.ts pins it): the wait does not count against it.
+    for (const count of [119, 121, 600]) await run.tickAt(count);
+    assert.equal(run.lane()?.kind, 'brewing', JSON.stringify(run.lane()));
     assert.deepEqual(f.pushes, []);
   });
 });
