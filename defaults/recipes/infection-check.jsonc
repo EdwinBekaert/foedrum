@@ -81,6 +81,8 @@
       "onFail": { "goto": "implement", "maxRounds": 2 },
       "onConflict": { "goto": "blend", "maxRounds": 3 }
     },
+    // The docs are written before the tasting, which reads them with the code.
+    { "id": "docs", "brewer": "scrivener-docs", "model": "standard", "effort": "larger" },
     // When one Taster asks for changes, every finding of the four goes back, minor ones too.
     {
       "id": "taste",

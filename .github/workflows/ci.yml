@@ -64,9 +64,9 @@ jobs:
       - run: npm audit signatures
 
       # The command contributors run locally, with --all: every test file, not only the ones the
-      # change reaches, through npm test, which enforces the coverage thresholds and fails when one
-      # test file takes more than 5 s (scripts/test-budget-reporter.ts). This is the full gate a
-      # merge waits for (ADR 0241). The time it took goes to the summary.
+      # change reaches, the unit files in shards and each property and chaos file in a process of
+      # its own, under 15 s of CPU time. It holds their merged coverage to the thresholds. This is
+      # the full gate a merge waits for. The time it took goes to the summary.
       - name: npm run check
         id: check
         run: |
@@ -75,6 +75,13 @@ jobs:
           npm run check -- --all 2>&1 | tee "$RUNNER_TEMP/check.log" || status=$?
           echo "npm run check took $(( $(date +%s) - start )) s" | tee "$RUNNER_TEMP/check-time.txt"
           exit "$status"
+
+      # The 5 s of CPU time a unit file may use (scripts/test-budget-reporter.ts): a shard has no
+      # process per file to measure, so the nightly run gives each file its own. That also catches
+      # a file that only passes beside the others.
+      - name: Unit test file budget
+        if: ${{ github.event_name == 'schedule' }}
+        run: node scripts/with-checkout-tmp.ts --import ./scripts/test-cpu-time.ts --test --test-timeout=300000 --test-reporter=./scripts/spec-reporter.ts --test-reporter-destination=stdout --test-reporter=./scripts/test-budget-reporter.ts --test-reporter-destination=stdout "test/unit/**/*.test.ts"
 
       # The sandbox check steps run in on Linux (ADR 0076): the demo's checks run in it here.
       - name: Install bubblewrap

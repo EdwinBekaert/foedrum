@@ -48,6 +48,8 @@ export type InputSource =
   | { kind: 'recipes' }
   /** The most changed lines a sub-order holds, from the Brewery's `planning.subOrderLines`. */
   | { kind: 'sub-order-lines' }
+  /** The docs part of the test map where the batch started, with the pages the change matched. */
+  | { kind: 'docs-part'; repo: string; since: string }
   /** The test line `foedrum.jsonc` gives the attempt's repository. */
   | { kind: 'test-line'; repo: string }
   /** The repository's testChanged line on this platform, from the commit `base`. */
@@ -164,6 +166,8 @@ function describeSource(source: InputSource): string {
     }
     case 'checks':
       return `the checks that ran on commit ${source.commit}`;
+    case 'docs-part':
+      return `the docs part of the test map of ${source.repo} where the batch started, with the pages the change since commit ${source.since} matched`;
     case 'test-line':
       return `the Brewery's test line for ${source.repo}`;
     case 'test-changed':

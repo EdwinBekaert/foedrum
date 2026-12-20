@@ -111,6 +111,7 @@ const nip = (rounds: number): Record<string, readonly Behaviour[]> => {
     implement: each(done),
     fine: each(done),
     green: each(done),
+    docs: each(done),
     acceptance: each(approves),
     security: each(approves),
     'design-conformance': each(approves),

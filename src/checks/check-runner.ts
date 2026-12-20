@@ -44,6 +44,7 @@ import {
   type BaseOnce,
   createStaleMap,
   type Fresh,
+  onlyDocsChanged,
   surveyNeedsNoRun,
   withStale,
 } from './map-agreement.ts';
@@ -314,6 +315,23 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     batch.starts?.[worktree.repo.toLowerCase()]?.commit;
 
   /**
+   * Whether the survey's tip holds the map where the batch started with another docs part only.
+   * Compared with the batch's start, so a module an earlier survey round changed counts too.
+   */
+  const surveyedDocsOnly = async (
+    batch: Batch,
+    worktree: WorktreeRef,
+    signal: AbortSignal,
+  ): Promise<boolean> => {
+    const { testMap } = options;
+    const start = startOf(batch, worktree);
+    if (testMap === undefined || start === undefined) return false;
+    const before = await testMap.at(worktree.repo, start, signal);
+    const proposed = await testMap.at(worktree.repo, checkedTip(worktree), signal);
+    return onlyDocsChanged(before, proposed);
+  };
+
+  /**
    * The checks `refs` of the merged tree of an open pull request in `worktree`, the repository's
    * setup first.
    */
@@ -538,9 +556,12 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     if (checks.measures?.(recipe, stepId) === true) return measure(batch, stepId, worktree, signal);
     const of = checks.proves(recipe, stepId);
     // A survey's check reads the map the survey proposed against one run: none when the survey
-    // found the map fresh, or kept by the Brewery.
+    // found the map fresh, or kept by the Brewery, or changed its docs part only.
     const survey = checks.surveys?.(recipe, stepId);
-    if (survey !== undefined && surveyNeedsNoRun(batch, survey.of)) {
+    if (
+      survey !== undefined &&
+      (surveyNeedsNoRun(batch, survey.of) || (await surveyedDocsOnly(batch, worktree, signal)))
+    ) {
       return { ending: { kind: 'succeeded', output: null } };
     }
     // Without maps, a merge or a passing green's tree, nothing is awaited, so the first check

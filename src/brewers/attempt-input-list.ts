@@ -8,6 +8,7 @@ import type { AttemptRef } from '../engine/attempt-key.ts';
 import { mergedBaseOnLine, startMergeOf } from '../engine/base-merge.ts';
 import { checksInput } from '../engine/check-readings.ts';
 import { claimOrderOf } from '../engine/claim-order-of.ts';
+import { confirmedDocs } from '../engine/docs-step.ts';
 import { earlierSectionsInput } from '../engine/earlier-sections.ts';
 import {
   attemptRecipeOf,
@@ -49,6 +50,8 @@ import type { createChangeReads } from './attempt-changes.ts';
 import type { createHouseYeastReads } from './attempt-house-yeast.ts';
 import type { createInputTexts } from './attempt-input-texts.ts';
 import {
+  type DocsPartInput,
+  docsPartText,
   inputsOf,
   planLensInputs,
   type RecheckInputs,
@@ -104,6 +107,7 @@ export function createInputsFor(
     | 'orderParts'
     | 'openPullRequests'
     | 'users'
+    | 'testMapAt'
     | 'now'
   >,
   {
@@ -269,6 +273,23 @@ export function createInputsFor(
   };
 
   /**
+   * The docs-part input of an attempt in the worktree `own` whose change starts at `start`: none
+   * without a confirmed docs part.
+   */
+  const docsPartFor = async (
+    batch: Batch,
+    own: WorktreeRef | undefined,
+    start: string | undefined,
+  ): Promise<DocsPartInput | undefined> => {
+    const { testMapAt } = options;
+    if (own === undefined || start === undefined || testMapAt === undefined) return undefined;
+    const docs = await confirmedDocs(batch, own.repo, testMapAt);
+    if (docs === undefined) return undefined;
+    const { names, cut } = await changedFilesFor(own.repo, start, own.commit);
+    return { repo: own.repo, since: start, text: docsPartText(docs, names, cut) };
+  };
+
+  /**
    * The inputs of attempt `ref` of `found`, in `worktree`, in the order its prompt gives them, with
    * the house-yeast rules it was given. The inputs are docs/design/recipes/brewers.md's. With
    * `rebuilding`, the attempt is a finished one made again: `batch` is as it stood when that attempt
@@ -380,6 +401,9 @@ export function createInputsFor(
         ? undefined
         : { commit: stocked.commit, findings: walkThroughText(stocked.findings) };
     const curatable = await curatableFor(found, checkouts, rebuilding);
+    // The documentation step's brewer: it reads the base's docs part against the whole change.
+    const documenting = asksFrom('docs-part');
+    const docsPart = documenting ? await docsPartFor(batch, own, start) : undefined;
     const planned = inputsOf(
       found.brewer.inputs,
       batch,
@@ -413,6 +437,7 @@ export function createInputsFor(
       lists?.pulls,
       recheck,
       walkThrough,
+      docsPart,
       found.hunters,
     );
     // A step's lenses together share one folder. A Stocktaker reads the code as it stands through
@@ -489,7 +514,8 @@ export function createInputsFor(
     // The fine and the polish read the batch's whole change, the polish to list every round's
     // changes and removed checks in its out doc.
     const finer = found.brewer.output.schema === FINING || found.brewer.output.schema === POLISHING;
-    const since = diffLens || finer || mutating ? (mutantRound?.commit ?? start) : undefined;
+    const reading = diffLens || finer || mutating || documenting;
+    const since = reading ? (mutantRound?.commit ?? start) : undefined;
     let laterRound: LaterRound | undefined;
     if (since !== undefined && own !== undefined) {
       // The regression tests the batch's steps named, for the test-design lens.

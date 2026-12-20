@@ -134,6 +134,9 @@ const setup = ({
   manifests = { kind: 'fresh' } as ManifestFreshness,
   /** The repository's checks in foedrum.jsonc. */
   checksOf = repository,
+  /** The map at the commit the survey started at, and the map it left. */
+  surveyedFrom = { kind: 'none' } as MapRead,
+  proposedMap = { kind: 'map', map } as MapRead,
 } = {}) => {
   const ran: string[] = [];
   const stepChecks: StepChecks = {
@@ -146,7 +149,9 @@ const setup = ({
       recipe === 'nip' && stepId === 'survey-check' ? { of: 'survey', maxRounds: 1 } : undefined,
     surveyCheck: () => ({ id: 'survey-check', of: 'survey' }),
   };
-  const maps: Record<string, MapRead> = { [base]: { kind: 'none' }, [tip]: { kind: 'map', map } };
+  const maps: Record<string, MapRead> = { [base]: surveyedFrom, [tip]: proposedMap };
+  /** The signal each read of the map got, by the commit or branch read. */
+  const signals = new Map<string, AbortSignal | undefined>();
   const runner = createCheckRunner({
     state: () => fold(events),
     checks: stepChecks,
@@ -166,7 +171,10 @@ const setup = ({
     platform: 'linux',
     testMap: {
       // A branch holds what the commit its attempt started at holds: no merge here.
-      at: async (_repo, rev) => maps[rev.startsWith('refs/heads/') ? tip : rev] ?? { kind: 'none' },
+      at: async (_repo, rev, signal) => {
+        signals.set(rev, signal);
+        return maps[rev.startsWith('refs/heads/') ? tip : rev] ?? { kind: 'none' };
+      },
       reports: (pattern) => ({ paths: found[pattern] ?? [] }),
       keptIn: () => 'repo',
       manifests: async () => manifests,
@@ -176,12 +184,13 @@ const setup = ({
   });
   const ref = events.findLast((event) => event.type === 'step.started');
   assert.ok(ref?.type === 'step.started');
-  const run = () =>
+  const start = () =>
     runner.start({
       ref: { batchId: ref.batchId, stepId: ref.stepId, attempt: ref.attempt },
       limits: { outDoc: { file: 'out.md', schema: undefined as never } },
-    }).ended;
-  return { run, ran };
+    });
+  const run = () => start().ended;
+  return { run, start, ran, signals };
 };
 
 const reported = { 'reports/test.tap': [join(pathOf('survey-check', 1), 'reports', 'test.tap')] };
@@ -322,6 +331,72 @@ describe("createCheckRunner: a survey's check against one run (ADR 0298)", () =>
     const end = await run();
     assert.deepEqual(ran, []);
     assert.deepEqual(end, { ending: { kind: 'succeeded', output: null } });
+  });
+
+  const withDocs = (part: TestMap): MapRead => ({
+    kind: 'map',
+    map: { ...part, docs: { pages: [{ paths: ['README.md'], describes: ['src/**'] }] } } as TestMap,
+  });
+  /** A survey that found its map stale: the docs part was missing. */
+  const added: Event[] = [
+    ...ordered,
+    ...attempt('survey', 1, base, {
+      kind: 'succeeded',
+      output: { status: 'done', summary: 'The docs part was missing', map: 'stale' },
+    }),
+    ...checking(1),
+  ];
+
+  it('the survey check runs nothing when the survey changed only the docs part', async () => {
+    const { run, ran } = setup({
+      events: added,
+      surveyedFrom: { kind: 'map', map },
+      proposedMap: withDocs(map),
+    });
+    const end = await run();
+    assert.deepEqual(ran, []);
+    assert.deepEqual(end, { ending: { kind: 'succeeded', output: null } });
+  });
+
+  /** The signal the read of `rev` got in a docs-only check, and the check, ended. */
+  const readSignal = async (rev: string) => {
+    const { start, signals } = setup({
+      events: added,
+      surveyedFrom: { kind: 'map', map },
+      proposedMap: withDocs(map),
+    });
+    const check = start();
+    await check.ended;
+    return { signal: signals.get(rev), check };
+  };
+
+  it('hands the stop signal to the read of the map where the batch started', async () => {
+    const { signal, check } = await readSignal(base);
+    assert.equal(signal?.aborted, false);
+    check.stop();
+    assert.equal(signal?.aborted, true);
+  });
+
+  it('hands the stop signal to the read of the proposed map', async () => {
+    const { signal, check } = await readSignal('refs/heads/foedrum/12-1/survey-check/1');
+    assert.equal(signal?.aborted, false);
+    check.stop();
+    assert.equal(signal?.aborted, true);
+  });
+
+  it('runs the survey-check when the survey changed a module beside the docs part: regression test', async () => {
+    const changed: TestMap = {
+      ...map,
+      modules: map.modules.map((module) => ({ ...module, code: ['lib/**'] })),
+    };
+    const { run, ran } = setup({
+      events: added,
+      found: reported,
+      surveyedFrom: { kind: 'map', map },
+      proposedMap: withDocs(changed),
+    });
+    await run();
+    assert.deepEqual(ran, ['npm test']);
   });
 
   it("skips the survey-check's run when the survey found the map fresh", async () => {

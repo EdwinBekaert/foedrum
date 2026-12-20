@@ -74,9 +74,9 @@ describe('the default nip recipe (#1877)', () => {
     );
   });
 
-  it('runs the map, the nipper, green and the pull request, in that order', () => {
+  it('runs the map, the nipper, green, the docs step and the pull request, in that order', () => {
     const recipe = nip();
-    assert.deepEqual(recipe.steps, ['map', 'nip', 'green', 'open-pull-request']);
+    assert.deepEqual(recipe.steps, ['map', 'nip', 'green', 'docs', 'open-pull-request']);
     assert.equal(recipe.firstStep, 'map');
     assert.equal(recipe.action('open-pull-request'), 'openPullRequest');
   });
@@ -94,7 +94,7 @@ describe('the default nip recipe (#1877)', () => {
     const names = nip()
       .steps.map((id) => brewers.find('nip', id)?.brewer.name)
       .filter((name) => name !== undefined);
-    assert.deepEqual(names, ['maltster-map', 'nipper']);
+    assert.deepEqual(names, ['maltster-map', 'nipper', 'scrivener-docs']);
     assert.equal(nip().children('taste'), undefined);
     assert.equal(loaded().checks.redProof('nip'), undefined);
   });
@@ -121,12 +121,13 @@ describe('the recipe nip, brewed with the fake runner (#1877)', () => {
     map: [done],
     nip: [done],
     green: [done],
+    docs: [done],
     'open-pull-request': [done],
   };
 
-  it('starts the map, the nipper, green and the pull request in order, and ends the batch there', async () => {
+  it('starts the map, the nipper, green, the docs step and the pull request in order, and ends the batch there', async () => {
     const events = await brewNip(all);
-    assert.deepEqual(startedIn(events), ['map', 'nip', 'green', 'open-pull-request']);
+    assert.deepEqual(startedIn(events), ['map', 'nip', 'green', 'docs', 'open-pull-request']);
     assert.notEqual(fold(events).batches.get('b1')?.lane.kind, 'stuck');
   });
 
@@ -142,6 +143,7 @@ describe('the recipe nip, brewed with the fake runner (#1877)', () => {
       'green',
       'nip',
       'green',
+      'docs',
       'open-pull-request',
     ]);
     assert.deepEqual(
