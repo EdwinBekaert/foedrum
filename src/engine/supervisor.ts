@@ -6,7 +6,7 @@ import { type AttemptRef, attemptKey } from './attempt-key.ts';
 import { type CheckSlots, queuedForSlot, type Starts } from './check-slots.ts';
 import type { EngineCommand } from './decide.ts';
 import type { DueBatch, Lease } from './event-store.ts';
-import { type Batch, pauseOf, runningAttempt, type State } from './fold.ts';
+import { type Batch, deadlineHeld, pauseOf, runningAttempt, type State } from './fold.ts';
 import { waitsForOpenSlot } from './limits.ts';
 import { lostBecause, lostReason } from './lost-reason.ts';
 import {
@@ -248,6 +248,7 @@ function dueCommand(
             isDue(attempt.deadlineAt) &&
             !waits(attempt) &&
             !open(attempt) &&
+            !attempt.held &&
             !lostAtStart.has(attemptKey.encode(attempt)),
         )
         .sort((a, b) => Date.parse(a.deadlineAt) - Date.parse(b.deadlineAt));
@@ -298,7 +299,12 @@ function fixCommand(state: State, batch: Batch, recipes: Recipes): BatchCommand 
   };
 }
 
-type Running = AttemptRef & { phase: 'scheduled' | 'started'; deadlineAt: string };
+type Running = AttemptRef & {
+  phase: 'scheduled' | 'started';
+  deadlineAt: string;
+  /** It waits for an evaluation issue, which holds its deadline. */
+  held: boolean;
+};
 
 /**
  * The attempts of a brewing batch that run: each the latest of its step, or a prove attempt (they
@@ -313,7 +319,8 @@ function running(batch: Batch): Running[] {
       if (each.phase === 'finished' || each.abandoned === true) continue;
       if (each !== latest && each.proof === undefined) continue;
       const { phase, attempt, deadlineAt } = each;
-      result.push({ batchId: batch.id, stepId, attempt, phase, deadlineAt });
+      const held = deadlineHeld(each);
+      result.push({ batchId: batch.id, stepId, attempt, phase, deadlineAt, held });
     }
   }
   return result;

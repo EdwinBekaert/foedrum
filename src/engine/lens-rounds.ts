@@ -174,14 +174,16 @@ export const MOST_FINDINGS_LISTED = 10;
 /**
  * For each finding of `round`, whether only the Taster's own mark leaves it as there before the
  * change: the round is an approval, so it sent no round, the finding has `introduced: false`, and
- * no disposition answered it, since a disposition wins over the mark.
+ * no disposition answered it, since a disposition wins over the mark. An unmet item of the order
+ * is never one: it becomes a follow-on issue instead.
  */
 export const leftByMark = (round: LensRound): boolean[] => {
   const { outcome } = round.ran;
   const approved = outcome.kind === 'succeeded' && tastingOf(outcome.output)?.verdict === 'approve';
   const answered = answeredAt(round);
   return roundFindings(round.ran).map(
-    (finding, at) => approved && !finding.introduced && !answered.includes(at),
+    (finding, at) =>
+      approved && !finding.introduced && finding.unmet === undefined && !answered.includes(at),
   );
 };
 

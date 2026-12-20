@@ -128,6 +128,8 @@ const gitOn =
 const changeOf = (args: readonly string[]) => {
   const fix = args.includes(`${ROUND1}..${HEAD}`) || args.includes(ROUND1);
   if (args[0] === 'log') return { code: 0, stdout: `${fix ? FIX_LOG : LOG}\n`, stderr: '' };
+  if (args.includes('--name-status')) return { code: 0, stdout: 'M\0src/wait.ts\0', stderr: '' };
+  if (args.includes('--name-only')) return { code: 0, stdout: 'src/wait.ts\0', stderr: '' };
   return { code: 0, stdout: `${fix ? FIX_DIFF : DIFF}\n`, stderr: '' };
 };
 
@@ -187,9 +189,10 @@ describe('a later tasting round (#500, ADR 0190)', () => {
     assert.doesNotMatch(prompt, /name="roundChange"/);
     assert.doesNotMatch(prompt, LATER_ROUND);
     assert.doesNotMatch(prompt, /round before/);
+    // Every read is of the whole change: its log, and its diff and file names, never another range.
     assert.deepEqual(
-      calls.map((args) => args.find((arg) => arg === 'log' || arg === 'diff')),
-      ['log', 'diff'],
+      new Set(calls.map((args) => args.filter((arg) => /[0-9a-f]{40}/.test(arg)).join(' '))),
+      new Set([`${BASE}..${ROUND1}`, `${BASE} ${ROUND1}`]),
     );
   });
 

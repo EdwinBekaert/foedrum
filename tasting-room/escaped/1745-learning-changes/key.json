@@ -5,6 +5,7 @@
       "lens": "diff/security",
       "file": "src/engine/learning-changes.ts",
       "lines": [[229, 234]],
+      "severity": "minor",
       "what": "the pull request body passes a proposal's text and each evidence line through unlinked only, never withoutSecrets, so a cropper that puts a token in a proposal posts it on GitHub; nothing on the proposal path scans lesson text"
     },
     {
@@ -12,6 +13,7 @@
       "lens": "diff/correctness",
       "file": "src/engine/learning-changes.ts",
       "lines": [[145, 161]],
+      "severity": "minor",
       "what": "a curation's rule ids are not checked for uniqueness, so a merge of ['a','a'] retires the rule it says it keeps"
     },
     {
@@ -19,6 +21,7 @@
       "lens": "diff/cross-platform",
       "file": "src/engine/learning-changes.ts",
       "lines": [[106, 107]],
+      "severity": "minor",
       "what": "the exists-at-base check compares paths with their case, so a hand-made Foo.md does not block a new foo.md, and on a case-insensitive checkout (Windows, macOS) the new file overwrites it"
     },
     {
@@ -26,6 +29,7 @@
       "lens": "diff/test-design",
       "file": "test/unit/learning-changes.test.ts",
       "lines": [[381, 392]],
+      "severity": "minor",
       "what": "a merge and a retire both only retire a rule in this test, so it cannot show that both curations were applied: the merge needs a kept rule the test checks is unchanged"
     }
   ]

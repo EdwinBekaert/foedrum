@@ -1,6 +1,8 @@
 // The steps after a Cellarman round that committed nothing, when a Gauger round that committed came
 // before it: its worktree started at the commit the Gauger made, so no
 // check has passed on that tree, and the Finer and green run on it as after a round with a commit.
+// A round a merged-tree check sent back leaves the merge of the base on the branch though it
+// committed nothing itself, so green reads the merged tree again: that is the check's rerun.
 // Played through `decide` on the default deep-brew recipe.
 
 import assert from 'node:assert/strict';
@@ -11,6 +13,7 @@ import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { mergedCheckRoute } from '../helpers/answered-round.ts';
 import {
   foundFindingsAttempt,
   roundRef,
@@ -33,8 +36,8 @@ const BASE = 'a'.repeat(40);
 const FIRST = 'c'.repeat(40);
 const GAUGER = 'e'.repeat(40);
 
-/** The batch after Brett's surviving mutant sent it to the Gauger, whose round committed GAUGER. */
-const gauged: Event[] = [
+/** The batch after the Cellarman's first round, the Finer and green that passed on FIRST. */
+const built: Event[] = [
   eventBuilders['batch.ordered']({
     batchId: 'b1',
     order: { issue: 100 },
@@ -50,6 +53,11 @@ const gauged: Event[] = [
   scheduledAttempt('green', 1),
   startedAttempt('green', 1, FIRST),
   succeededAttempt('green', 1, undefined, true),
+];
+
+/** The batch after Brett's surviving mutant sent it to the Gauger, whose round committed GAUGER. */
+const gauged: Event[] = [
+  ...built,
   scheduledAttempt('mutants', 1),
   startedAttempt('mutants', 1, FIRST),
   foundFindingsAttempt('mutants', 1),
@@ -93,5 +101,26 @@ describe('the steps after a Cellarman round with no commit, after a Gauger round
       startedAttempt('fine', 2, GAUGER),
     ];
     assert.deepStrictEqual(after(fining, 'fine', 2, GAUGER), ['green#2']);
+  });
+});
+
+describe('the steps after a Cellarman round a merged-tree check sent back, with no commit of his (#2057)', () => {
+  /** The merge of the base at the round's start: the commit the round leaves. */
+  const MERGE = 'f'.repeat(40);
+  const sentBack: Event[] = [
+    ...built,
+    scheduledAttempt('implement', 2, mergedCheckRoute(FIRST)),
+    startedAttempt('implement', 2, FIRST),
+  ];
+
+  it('runs green again on the merged tree, though it passed on the head the round started from', () => {
+    assert.deepStrictEqual(after(sentBack, 'implement', 2, MERGE), ['fine#2']);
+    const fining: Event[] = [
+      ...sentBack,
+      succeededAttempt('implement', 2, MERGE),
+      scheduledAttempt('fine', 2),
+      startedAttempt('fine', 2, MERGE),
+    ];
+    assert.deepStrictEqual(after(fining, 'fine', 2, MERGE), ['green#2']);
   });
 });

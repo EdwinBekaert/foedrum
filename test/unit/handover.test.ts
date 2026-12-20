@@ -10,7 +10,7 @@ import { formatHandovers } from '../../src/cli/commands.ts';
 import { type AttemptLimits, settleAttempt } from '../../src/engine/brewer-runner.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { fold } from '../../src/engine/fold.ts';
-import { handoverOf, handoversOf, withoutHandover } from '../../src/engine/handover.ts';
+import { handoverOf, handoversOf, missingOf, withoutHandover } from '../../src/engine/handover.ts';
 import { pullRequestText } from '../../src/engine/pull-request.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { renderStatus } from '../../src/engine/status-comment.ts';
@@ -167,6 +167,83 @@ describe('handoverOf', () => {
   it('finds a secret that only one line makes of two', () => {
     const [line] = handoverOf(docWith({ handover: [`password\n= ${'hunter2hunter2'}`] }), 'gauge');
     assert.equal(line, '[left out: a text of step gauge that looks like a secret]');
+  });
+});
+
+describe('missingOf (#840)', () => {
+  const entry = { capability: 'A store of orders', file: 'src/order.ts', line: 12 };
+  const read = (missing: unknown) => missingOf(docWith({ ...done, missing }), 'gauge');
+
+  it('reads the missing capabilities of any out doc whose frontmatter parses, whatever its status', () => {
+    for (const status of ['done', 'blocked', 'failed', 'needs_input']) {
+      assert.deepEqual(missingOf(docWith({ status, missing: [entry] }), 'gauge'), [entry]);
+    }
+  });
+
+  it('reads no missing capability from a field that is no list, or a text with no frontmatter', () => {
+    for (const missing of [7, 'a store', entry, null, undefined]) {
+      assert.deepEqual(read(missing), [], JSON.stringify(missing));
+    }
+    assert.deepEqual(missingOf('---\n{ nope\n---\n', 'gauge'), []);
+    assert.deepEqual(missingOf('missing: not frontmatter', 'gauge'), []);
+  });
+
+  it('drops a missing entry with no capability, file or line, and keeps the rest', () => {
+    const broken = [
+      'a store',
+      null,
+      { file: 'a.ts', line: 1 },
+      { capability: '  ', file: 'a.ts', line: 1 },
+      { capability: 'c', line: 1 },
+      { capability: 'c', file: '', line: 1 },
+      { capability: 'c', file: 'a.ts' },
+      { capability: 'c', file: 'a.ts', line: 0 },
+      { capability: 'c', file: 'a.ts', line: 1.5 },
+      { capability: 'c', file: 'a.ts', line: '3' },
+      { capability: 'c', file: 'a'.repeat(1_001), line: 1 },
+    ];
+    for (const each of broken) {
+      assert.deepEqual(read([each, entry]), [entry], JSON.stringify(each));
+    }
+  });
+
+  it('keeps only the capability, the file and the line of a missing entry', () => {
+    assert.deepEqual(read([{ ...entry, note: 'more' }]), [entry]);
+  });
+
+  it('keeps the first three missing entries that read', () => {
+    const entries = [1, 2, 3, 4].map((line) => ({ ...entry, line }));
+    assert.deepEqual(read([{ line: 9 }, ...entries]), entries.slice(0, 3));
+  });
+
+  it('makes a missing capability one line, and cuts one past 300 characters with a mark', () => {
+    assert.deepEqual(read([{ ...entry, capability: ' a\nb\r\nc ' }]), [
+      { ...entry, capability: 'a b c' },
+    ]);
+    const [whole, long] = read([
+      { ...entry, capability: 'y'.repeat(300) },
+      { ...entry, capability: 'x'.repeat(5_000) },
+    ]);
+    assert.equal(whole?.capability, 'y'.repeat(300));
+    assert.equal(long?.capability.length, 300);
+    assert.match(long?.capability ?? '', /^x+ \[cut: /);
+  });
+
+  it('leaves a secret out of a missing capability and its file', () => {
+    const [said, placed] = read([
+      { ...entry, capability: `A store for ${token}` },
+      { ...entry, file: `src/${token}.ts` },
+    ]);
+    assert.equal(said?.capability, '[left out: a text of step gauge that looks like a secret]');
+    assert.doesNotMatch(JSON.stringify(placed ?? {}), /ghp_/);
+  });
+
+  it('leaves out a missing capability and a file that hold a full commit hash: no commit is known there', () => {
+    const hash = 'a1b2c3d4'.repeat(5);
+    const left = '[left out: a text of step gauge that looks like a secret]';
+    assert.deepEqual(read([{ ...entry, capability: `see ${hash}`, file: `src/${hash}.ts` }]), [
+      { ...entry, capability: left, file: left },
+    ]);
   });
 });
 

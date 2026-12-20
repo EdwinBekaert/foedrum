@@ -581,14 +581,23 @@ describe("createAttemptPlans: the git reads of a parallel group's Tasters at one
   };
   const rules = { waits: WAITS, everywhere: EVERYWHERE };
   const changed = 'M\tsrc/wait.ts\n';
-  const askedFor = (calls: { args: readonly string[] }[]) => ({
-    log: calls.filter(({ args }) => args[0] === 'log').length,
-    diff: calls.filter(({ args }) => args.includes('--no-textconv')).length,
-    changedFiles: calls.filter(({ args }) => args.includes('--name-status')).length,
-    lsTree: calls.filter(({ args }) => args[0] === 'ls-tree').length,
-    catFile: calls.filter(({ args }) => args[0] === 'cat-file').length,
-  });
-  const ONCE = { log: 1, diff: 1, changedFiles: 1, lsTree: 1, catFile: 1 };
+  /** A read of a range's file names, for the change's list or the rules. */
+  const namesAsked = (args: readonly string[]) =>
+    args.includes('--name-status') || args.includes('--name-only');
+  /** A read of a range's patch. */
+  const patchAsked = (args: readonly string[]) =>
+    args.includes('--no-textconv') && !namesAsked(args);
+  const askedFor = (calls: { args: readonly string[] }[]) => {
+    const names = calls.filter(({ args }) => namesAsked(args)).map(({ args }) => args.join(' '));
+    return {
+      log: calls.filter(({ args }) => args[0] === 'log').length,
+      diff: calls.filter(({ args }) => patchAsked(args)).length,
+      repeatedNames: names.length - new Set(names).size,
+      lsTree: calls.filter(({ args }) => args[0] === 'ls-tree').length,
+      catFile: calls.filter(({ args }) => args[0] === 'cat-file').length,
+    };
+  };
+  const ONCE = { log: 1, diff: 1, repeatedNames: 0, lsTree: 1, catFile: 1 };
 
   it("reads the change's log and diff once for the Tasters of a group planned one after the other, and gives each the change", async () => {
     const { plan, calls } = planGroup(repository(changed, rules), groupAt(head));
@@ -641,9 +650,7 @@ describe("createAttemptPlans: the git reads of a parallel group's Tasters at one
     await plan('security');
     const ranges = calls.filter(({ args }) => args[0] === 'log').map(({ args }) => args.at(-1));
     assert.deepEqual(ranges, [`${base}..${head}`, `${base}..${other}`]);
-    const diffs = calls
-      .filter(({ args }) => args.includes('--no-textconv'))
-      .map(({ args }) => args.slice(-2));
+    const diffs = calls.filter(({ args }) => patchAsked(args)).map(({ args }) => args.slice(-2));
     assert.deepEqual(diffs, [
       [base, head],
       [base, other],
