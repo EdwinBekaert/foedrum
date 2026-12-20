@@ -4,7 +4,7 @@
 // function's name are their positions in that run's list for the file.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { describe, it, type TestContext } from 'node:test';
 import { Worker } from 'node:worker_threads';
@@ -15,6 +15,7 @@ import { type TestEvent, withoutMergedCoverage } from '../../scripts/test-budget
 import type { CoverageReport } from '../../src/formats/coverage-report.ts';
 import { parseLcov } from '../../src/formats/lcov.ts';
 import { isMerge, isShard, isTestRun, lcovReportOf } from '../helpers/check-steps.ts';
+import { makeTempDir } from '../helpers/temp-dir.ts';
 
 const npmCli = '/usr/local/lib/node_modules/npm/bin/npm-cli.js';
 const ROOT = resolve('/work/tree');
@@ -498,9 +499,9 @@ describe('the printed coverage report', () => {
 
 // The script runs as the main module of a worker thread, so no process starts.
 describe('node scripts/merge-coverage.ts', () => {
-  it('exits with 1 when a report it is given is not there', async () => {
+  const run = async (argv: string[]) => {
     const script = new Worker(new URL('../../scripts/merge-coverage.ts', import.meta.url), {
-      argv: ['no-such-report.lcov'],
+      argv,
       execArgv: [],
       stdout: true,
     });
@@ -509,8 +510,24 @@ describe('node scripts/merge-coverage.ts', () => {
     });
     let written = '';
     for await (const chunk of script.stdout) written += chunk;
-    assert.equal(await exited, 1, written);
+    return { exitCode: await exited, written };
+  };
+
+  it('exits with 1 when a report it is given is not there', async () => {
+    const { exitCode, written } = await run(['no-such-report.lcov']);
+    assert.equal(exitCode, 1, written);
     assert.match(written, /coverage report no-such-report\.lcov could not be read/);
+  });
+
+  it('writes the merged LCOV to the path --out names', async (t) => {
+    const dir = makeTempDir('merge-coverage');
+    t.after(dir.remove);
+    const report = join(dir.path, 'shard.lcov');
+    const out = join(dir.path, 'lcov.info');
+    writeFileSync(report, record('src/a.ts', { lines: { 1: 1 } }));
+    const { exitCode, written } = await run([report, '--out', out]);
+    assert.equal(exitCode, 0, written);
+    assert.equal(readFileSync(out, 'utf8'), 'SF:src/a.ts\nDA:1,1\nend_of_record\n');
   });
 });
 
