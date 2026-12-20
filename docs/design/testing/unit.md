@@ -6,7 +6,7 @@ Every tool boundary but the Flight's fairness proof, which a person runs by hand
 `npm run check` is meant to stay under 20 s, a goal no check measures.
 
 The check fails when:
-- a file under `test/unit/`, `test/property/`, `test/chaos/` or `test/helpers/` imports `node:child_process` or the process runner;
+- a file under `test/unit/`, `test/property/`, `test/chaos/` or `test/helpers/` imports `node:child_process` or the process runner and is not on the exception list of `scripts/check-test-layers.ts`, which gives each entry's reason;
 - a property or chaos test file, whose run count sets its time, uses more than 15 s of CPU time;
 - in CI's nightly run or `npm test` in CI, one unit test file uses more than 5 s of CPU time.
 
