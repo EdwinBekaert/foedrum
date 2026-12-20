@@ -121,15 +121,13 @@ describe("the repository's own house-yeast rules (#1725)", () => {
         path: `.foedrum/house-yeast/${name}`,
         text: readFileSync(join(folder, name), 'utf8'),
       }));
-  /** What the two fields hold; the rule's type has them once the schema does. */
-  type Reasons = { because?: string; doNotApplyWhen?: { when: string; case: string } };
 
   it('each say why they exist, in one line', () => {
     const read = readRules(files());
     assert.deepEqual(read.invalid, []);
     assert.ok(read.rules.length > 0, 'no rule was read');
     const without = read.rules.filter(
-      ({ rule: each }) => !/^[^\r\n]*\S[^\r\n]*$/.test((each as Reasons).because ?? ''),
+      ({ rule: each }) => !/^[^\r\n]*\S[^\r\n]*$/.test(each.because),
     );
     assert.deepEqual(
       without.map(({ rule: each }) => each.id),
@@ -141,7 +139,8 @@ describe("the repository's own house-yeast rules (#1725)", () => {
     const found = readRules(files()).rules.find(
       ({ rule: each }) => each.id === 'a-new-adr-leaves-older-records-alone',
     );
-    const { because = '', doNotApplyWhen } = (found?.rule ?? {}) as Reasons;
+    assert.ok(found !== undefined, 'the rule was not read');
+    const { because, doNotApplyWhen } = found.rule;
     assert.match(
       because,
       /a merged ADR is the record of what was decided at that moment; editing it hides the history later ADRs build on\./i,

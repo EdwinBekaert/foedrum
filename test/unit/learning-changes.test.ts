@@ -161,8 +161,7 @@ describe('where an accepted rule is written', () => {
     assert.equal(body, 'keep-errors text');
   });
 
-  /** What a written rule file holds of `because`; the rule's type has it once the schema does. */
-  const whyOf = (text: string): unknown => (readRule(text).rule as { because?: string }).because;
+  const whyOf = (text: string): string => readRule(text).rule.because;
 
   it("writes the rule proposal's own because into the new rule file", () => {
     const because = 'A swallowed error hides the fault that caused it.';
