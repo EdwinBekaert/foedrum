@@ -23,7 +23,10 @@ describe('an accepted do-not-apply-when proposal of an unlisted repository (#206
     planLearningChanges({
       lessons: [lesson],
       accepted: [1],
-      state: storeOf([{ batch: '1-1' }, { batch: '2-1' }]),
+      state: storeOf([
+        { batch: '1-1', handover: [] },
+        { batch: '2-1', handover: [] },
+      ]),
       today: '2026-12-10',
       brewery: {},
       repositories: [{ repo: 'acme/web', houseYeast: 'repo', files: {} }],
