@@ -291,6 +291,15 @@ describe("the docs attempt's inputs and end", () => {
     assert.doesNotMatch(given, /src\/engine\/driver\.ts/);
   });
 
+  it("names the commit the docs input's change starts at in its source", async () => {
+    const source = `with the pages the change since commit ${start} matched" name="docs"`;
+    const prompt = await promptOf();
+    assert.ok(prompt.includes(source), prompt);
+    // With no docs part there is no docs input, and no other input words its source so.
+    const without = await promptOf({ atBase: docsMapOf('none') });
+    assert.doesNotMatch(without, /with the pages the change since commit/);
+  });
+
   it('gives each page of the docs input only the changed paths it matched', async () => {
     const changes = [
       'src/cli/doctor.ts',

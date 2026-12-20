@@ -126,21 +126,40 @@ describe('foedrum doctor: the system map (ADR 0317)', () => {
     }
   });
 
+  /** The text of a test map a Brewery keeps, with `docs` as its docs part when given. */
+  const brewed = (docs?: string) =>
+    JSON.stringify({
+      derivedFrom: { globs: ['**/package.json'], paths: ['package.json'] },
+      ...(docs === undefined ? {} : { docs }),
+      modules: [
+        {
+          name: 'web',
+          code: ['src/**'],
+          tests: { paths: ['test/**'] },
+          testReport: { format: 'tap', path: 'report.tap' },
+          coverage: 'none',
+        },
+      ],
+    });
+
+  it('doctor names no leftover Brewery map for a repository that keeps its own map', async () => {
+    const leftover: Record<string, string> = {
+      ...files,
+      [join(cwd, 'test-maps/acme/ladderlib.jsonc')]: brewed(),
+    };
+    const systemMap = await readDoctorMap({
+      git,
+      home,
+      cwd,
+      readFile: (path) => leftover[path],
+      exists: (path) => path === libClone || path === appClone,
+    });
+    const report = formatDiagnosis(diagnose({ ...linux(), systemMap }));
+    assert.match(report, /- acme\/ladderlib, base origin\/main at e{12}\n/);
+    assert.doesNotMatch(report, /test-maps\/acme\/ladderlib\.jsonc/);
+  });
+
   it('doctor names a Brewery test map with no docs part', async () => {
-    const brewed = (docs?: string) =>
-      JSON.stringify({
-        derivedFrom: { globs: ['**/package.json'], paths: ['package.json'] },
-        ...(docs === undefined ? {} : { docs }),
-        modules: [
-          {
-            name: 'web',
-            code: ['src/**'],
-            tests: { paths: ['test/**'] },
-            testReport: { format: 'tap', path: 'report.tap' },
-            coverage: 'none',
-          },
-        ],
-      });
     const breweryFiles: Record<string, string> = {
       [join(cwd, 'foedrum.jsonc')]: JSON.stringify(
         breweryConfig({

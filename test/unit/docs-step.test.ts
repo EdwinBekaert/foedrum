@@ -574,6 +574,14 @@ describe('the driver and a skipped docs step', () => {
     );
   });
 
+  it('a docs step skipped with no note of its own records why as its note', async () => {
+    const { events } = await brew({ when: 'no doc describes the change' });
+    assert.deepEqual(
+      events.flatMap((event) => (event.type === 'step.skipped' ? [event.note] : [])),
+      ['no doc describes the change'],
+    );
+  });
+
   it("the status comment's docs line says why it was skipped, with what a person does", async () => {
     const { batch } = await brew({
       when: 'no docs part',
