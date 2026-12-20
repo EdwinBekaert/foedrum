@@ -16,7 +16,11 @@ import {
 } from '../../src/engine/driver.ts';
 import { combineEffects } from '../../src/engine/effects.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
-import { type FollowOnHost, followOnIssueEffects } from '../../src/engine/follow-on-issues.ts';
+import {
+  type FollowOnHost,
+  filedFollowOns,
+  followOnIssueEffects,
+} from '../../src/engine/follow-on-issues.ts';
 import type { MissingCapability } from '../../src/engine/handover.ts';
 import {
   type PreExistingHost,
@@ -520,6 +524,23 @@ describe('followOnIssueEffects (#840)', () => {
     );
   });
 
+  it("files two Taster steps' unmet items at the same attempt and position under a key each, holding its step", async () => {
+    ordered('pair');
+    run('implement', done());
+    run('acceptance', approved([{ ...inPart, lens: 'diff/acceptance' }]));
+    run('audit', approved([{ ...absent, lens: 'diff/scope' }]));
+    ended('merged');
+    const issues = await opened();
+    assert.equal(issues.length, 2);
+    assert.match(bodies(issues), /share the ordering code/);
+    assert.match(bodies(issues), /add a --yaml flag/);
+    const filed = filedFollowOns(createCommandLog({ store, recipes }).state(), '12-1');
+    const [first = '', second = ''] = filed.map(({ key }) => key.effect);
+    assert.notEqual(first, second);
+    assert.match(first, /\.acceptance\./);
+    assert.match(second, /\.audit\./);
+  });
+
   it('opens at most ten follow-ons for the unmet items of one step', async () => {
     approvedOnce(Array.from({ length: 12 }, (_, at) => ({ ...inPart, line: at + 1 })));
     ended('merged');
@@ -742,6 +763,36 @@ describe('followOnIssueEffects (#840)', () => {
     assert.match(filed, /^- .*acme\/web#4[01]\b.*src\/order\.ts:12/m);
     assert.equal(filed.split('\n').length, 3);
     assert.equal(shown(), true);
+  });
+
+  /** The lines under Filed once the follow-on of one approved unmet item said `why` is opened. */
+  const filedUnder = async (why: string): Promise<string[]> => {
+    approvedOnce([{ ...absent, why }]);
+    ended('merged');
+    const { comments, latest } = commentsInMemory();
+    const driver = await open(repositoriesInMemory().host, comments);
+    await driver.tick();
+    await driver.tick();
+    return latest().split('**Filed**\n')[1]?.split('\n\n')[0]?.split('\n') ?? [];
+  };
+
+  it("shows a follow-on's long text of several lines under Filed on one line, escaped and cut", async () => {
+    const tail = 'and so on '.repeat(30);
+    const lines = await filedUnder(
+      `The item "**a** <b>flag</b>" is not built,\nas @alice said:\n${tail}`,
+    );
+    const shownHead =
+      'not built (src/flags.ts:7): The item "\\*\\*a\\*\\* &lt;b&gt;flag&lt;/b&gt;" is not built, as &#64;alice said: ';
+    // 200 characters, the last of them the mark of the cut.
+    assert.deepStrictEqual(lines, [`- acme/web#40: ${`${shownHead}${tail}`.slice(0, 199)}…`]);
+  });
+
+  it("leaves a secret out of a follow-on's line under Filed", async () => {
+    const key = ['ghp', 'a1B2'.repeat(9)].join('_');
+    const lines = await filedUnder(`The key ${key} is unused`);
+    assert.equal(lines.length, 1);
+    assert.match(lines[0] ?? '', /^- acme\/web#40: .*looks like a secret/);
+    assert.doesNotMatch(lines[0] ?? '', /ghp/);
   });
 
   it('keeps the status comment open until the follow-on it lists is opened', async () => {
