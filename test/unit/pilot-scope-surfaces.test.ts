@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { commandLines } from '../../src/cli/serve-lines.ts';
 import { boardRow, describeLane } from '../../src/cli/status.ts';
 import { check } from '../../src/engine/admit.ts';
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';
@@ -96,6 +97,14 @@ const scoping = (planned: unknown = { status: 'done', summary: 'Read', assumptio
 
 /** Batch b1 Stuck for the review of its scope, after a plan step that wrote `planned`. */
 const waiting = (planned?: unknown) => run(scoping(planned), finish('formulate', 1, scope));
+
+const blockedTrial: Command = {
+  kind: 'finish',
+  batchId: 'b1',
+  stepId: 'trial',
+  attempt: 1,
+  ending: { kind: 'blocked', blockerKind: 'environment', summary: 'Nothing to try it on' },
+};
 
 /** The plan comment due for batch b1 of `events`. */
 const planComment = async (events: readonly Event[]): Promise<string> => {
@@ -192,8 +201,79 @@ describe('a recorded lauter', () => {
   });
 });
 
+describe("serve's line for an approval", () => {
+  const who = 'bea as foedrum-consultant';
+  const approve: Command = { kind: 'approve', batchId: 'b1', by: who, via: 'terminal' };
+  const approvalOf = (stepId: string) =>
+    eventBuilders['batch.approved']({ batchId: 'b1', stepId, attempt: 1, by: who });
+
+  it("says a scope was approved, and by whom, for a pilot's scope", () => {
+    const before = waiting();
+    const approved = run(before, approve);
+    assert.deepEqual(commandLines(fold(approved), approved.slice(before.length)), [
+      '#100  spike  scope approved by foedrum-consultant',
+    ]);
+  });
+
+  it('still says a scope was approved once the step that wrote it runs again', () => {
+    const before = waiting();
+    const approved = run(before, approve);
+    const blocked = run([...approved, started('trial')], blockedTrial);
+    const again = run(blocked, {
+      kind: 'rewind',
+      batchId: 'b1',
+      toStepId: 'formulate',
+      shas: { 'acme/api': 'a'.repeat(40) },
+      ...by,
+    });
+    const approval = approved.slice(before.length).filter(({ type }) => type === 'batch.approved');
+    assert.deepEqual(commandLines(fold(again), approval), [
+      '#100  spike  scope approved by foedrum-consultant',
+    ]);
+  });
+
+  it('still says a plan was approved for a plan, in a batch that holds a scope too', () => {
+    assert.deepEqual(commandLines(fold(waiting(plan)), [approvalOf('plan')]), [
+      '#100  spike  plan approved by foedrum-consultant',
+    ]);
+  });
+});
+
 describe('a rewind past a pilot scope', () => {
   const rewind: Command = { kind: 'rewind', batchId: 'b1', toStepId: 'trial', shas: {}, ...by };
+  /** Batch b1 with its scope approved and then its trial blocked. */
+  const blockedPastApproval = (): Event[] => {
+    const approved = run(waiting(), { kind: 'approve', batchId: 'b1', ...by });
+    return run([...approved, started('trial')], blockedTrial);
+  };
+  // An accepted rewind needs a commit to go back to.
+  const withCommit = { ...rewind, shas: { 'acme/api': 'a'.repeat(40) } };
+  const rewoundAndScheduled = (events: readonly Event[]) =>
+    events.map((event) =>
+      event.type === 'step.scheduled'
+        ? `${event.type} ${event.stepId} #${event.attempt}`
+        : event.type,
+    );
+
+  it('is accepted to a blocked trial once the scope is approved', () => {
+    const blocked = blockedPastApproval();
+    const added = run(blocked, withCommit).slice(blocked.length);
+    assert.deepEqual(rewoundAndScheduled(added), ['batch.rewound', 'step.scheduled trial #2']);
+  });
+
+  it('is accepted to a step the batch never reached, past the approved scope', () => {
+    // The recipe gained a step after the scope since the batch passed there, so the rewind must
+    // read the work before it as finished.
+    const edited: Context = {
+      ...context,
+      recipes: fakeRecipes({ spike: fakeRecipe({ steps: ['plan', 'formulate', 'measure'] }) }),
+    };
+    const blocked = blockedPastApproval();
+    const added = run(blocked, { ...withCommit, toStepId: 'measure' }, edited).slice(
+      blocked.length,
+    );
+    assert.deepEqual(rewoundAndScheduled(added), ['batch.rewound', 'step.scheduled measure #1']);
+  });
 
   it('is refused while no scope of the step is approved, though one succeeded', () => {
     const retried = run(waiting(), { kind: 'retry', batchId: 'b1', ...by });
