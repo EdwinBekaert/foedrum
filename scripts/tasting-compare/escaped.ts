@@ -41,10 +41,7 @@ export const escapedTastingOf = (
  * A case a run brews, read from a tasting room: its order's file, its key, and either the commits of
  * an escaped case or the patches of a planted sample, the base first.
  */
-type EscapedSource = { order: string; key: Key } & (
-  | { start: string; head: string }
-  | { patches: readonly string[] }
-);
+type EscapedSource = { order: string; key: Key } & (EscapedCase | { patches: readonly string[] });
 
 /** The case `name` of the tasting room at `room`. */
 export const escapedCaseIn = (room: string, name: string): EscapedSource => {
@@ -185,8 +182,7 @@ export const escapedRunOf = (
       const source = sourceOf(name);
       if (!('patches' in source)) return escapedHeadOf(checkout, source, git);
       const root = sampleRootOf(scratch);
-      const { start, head } = await sampleRangeIn(root, source.patches.length, git);
-      return headBetween(root, { base: start, head }, git);
+      return escapedHeadOf(root, await sampleRangeIn(root, source.patches.length, git), git);
     },
   };
 };
