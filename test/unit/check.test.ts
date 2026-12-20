@@ -861,7 +861,7 @@ describe('runCheck', () => {
   it('names every failed step', async () => {
     const outcomes = allGreen();
     outcomes[0] = { exitCode: 1, output: '' };
-    outcomes[3] = { exitCode: 1, output: '' };
+    outcomes[labels().indexOf('node scripts/check-test-layers.ts')] = { exitCode: 1, output: '' };
     const { written } = await check(outcomes);
     assert.match(
       written,
