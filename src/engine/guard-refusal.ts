@@ -1,5 +1,6 @@
-// Where an attempt the tests guard refused goes: to the step whose tests it kept, once in each
-// pass, instead of trying again until the batch is Stuck (docs/design/checks/red-proof.md).
+// Where an attempt the tests guard refused goes: from a step whose findings route goes to the step
+// whose tests it kept, to that step, once in each pass, instead of trying again until the batch is
+// Stuck (docs/design/checks/red-proof.md).
 
 import type { ScheduleRoute } from '../schemas/events.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
@@ -103,8 +104,9 @@ export function gaugerInRecipe(
 
 /**
  * The step an attempt of `stepId` that failed with `reason` goes to along a failed route: the
- * proven step, when the tests guard refused the attempt and the pass has not handed it over yet. A
- * second refusal in the same pass is none, so the step's attempts run out as any failure's do.
+ * proven step, when `stepId`'s findings route goes to it, the tests guard refused the attempt and
+ * the pass has not handed it over yet. A step without that route has nothing to ask of the Gauger,
+ * and a second refusal in the same pass is none, so either tries again as after any failure.
  */
 export function handOverOf(
   recipe: Recipe,
@@ -113,7 +115,8 @@ export function handOverOf(
   reason: string,
 ): string | undefined {
   const proven = provenStepOf(recipe);
-  if (proven === undefined || !reason.startsWith(TESTS_GUARD_REFUSAL)) return undefined;
+  if (proven === undefined || recipe.routesTo(stepId, 'findings') !== proven) return undefined;
+  if (!reason.startsWith(TESTS_GUARD_REFUSAL)) return undefined;
   const route = { why: 'failed', goto: proven, perPass: true } as const;
   return routeRounds(batch, recipe.steps, stepId, route, [stepId]) === 0 ? proven : undefined;
 }

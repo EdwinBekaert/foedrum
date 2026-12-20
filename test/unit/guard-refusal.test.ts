@@ -127,6 +127,32 @@ describe('handOverOf (ADR 0528)', () => {
     const batch = batchOf([scheduledAttempt('implement', 1)]);
     assert.equal(handOverOf(recipe, batch, 'implement', refusal), undefined);
   });
+
+  for (const stepId of ['fine', 'blend']) {
+    it(`names none for deep-brew's ${stepId} step, which has no findings route to the proven step`, () => {
+      const batch = batchOf([...beforeImplement, scheduledAttempt(stepId, 1)]);
+      assert.equal(handOverOf(deepBrew, batch, stepId, refusal), undefined);
+    });
+  }
+
+  /** A recipe whose group of `taste-a` and `taste-b` sends its findings back to `goto`. */
+  const grouped = (goto: string) =>
+    fakeRecipe({
+      steps: ['gauge', 'implement', 'tasting'],
+      groups: { tasting: ['taste-a', 'taste-b'] },
+      routes: { 'taste-a': { findings: goto } },
+      proven: 'gauge',
+    });
+
+  it("names none for a child of a parallel group whose group's findings route does not reach the proven step", () => {
+    const batch = batchOf([scheduledAttempt('taste-a', 1)]);
+    assert.equal(handOverOf(grouped('implement'), batch, 'taste-a', refusal), undefined);
+  });
+
+  it("names the proven step for a child of a parallel group whose group's route goes to it: regression test", () => {
+    const batch = batchOf([scheduledAttempt('taste-a', 1)]);
+    assert.equal(handOverOf(grouped('gauge'), batch, 'taste-a', refusal), 'gauge');
+  });
 });
 
 describe('handOnOf (ADR 0528)', () => {
