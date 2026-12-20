@@ -29,6 +29,7 @@ const STALE: Key = {
         [30, 30],
       ],
       what: 'a skipped route step leaves a stale fix list',
+      severity: 'minor',
     },
     {
       id: 'listed-twice',
@@ -36,6 +37,7 @@ const STALE: Key = {
       file: 'src/engine/brief.ts',
       lines: [[5, 9]],
       what: 'an ignored finding is listed twice',
+      severity: 'minor',
     },
   ],
 };
@@ -47,6 +49,7 @@ const REFUSAL: Key = {
       file: 'src/cli/answer.ts',
       lines: [[40, 44]],
       what: 'the wrong refusal',
+      severity: 'minor',
     },
   ],
 };

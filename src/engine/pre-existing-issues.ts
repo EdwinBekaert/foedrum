@@ -33,7 +33,10 @@ import type { SubIssues } from './sub-issues.ts';
 export const PRE_EXISTING = 'foedrum:pre-existing';
 
 /** The longest a Taster's or a brewer's words are in an issue's body. */
-const longestWhy = 2_000;
+export const longestWhy = 2_000;
+
+/** The last line of an issue's body that opens with no recipe label. */
+export const NOT_ORDERED = 'It has no recipe label, so the intake does not order it.';
 
 /** Where the issues open: the Brewery's issues, and its labels. */
 export interface PreExistingHost extends Pick<SubIssues, 'findIssue' | 'openIssue'> {
@@ -105,7 +108,7 @@ const testFindingsIn = (batch: Batch, stepId: string): PreExisting[] => {
 };
 
 /** Whether every pull request of `batch` merged. */
-const merged = (batch: Batch): boolean => {
+export const merged = (batch: Batch): boolean => {
   const { lane } = batch;
   if (lane.kind !== 'on_tap' || lane.pullRequests.length === 0) return false;
   return lane.pullRequests.every((url) => batch.pullRequestEnds?.[url] === 'merged');
@@ -116,7 +119,7 @@ const merged = (batch: Batch): boolean => {
  * one rendered after it ended, or before that record, which said nothing of it. Unlike
  * `endShown`, which a mark and its recovery clear, the ledger keeps it.
  */
-const endShownIn = (state: State, batchId: string): boolean =>
+export const endShownIn = (state: State, batchId: string): boolean =>
   numberedEffects(
     state,
     (n) => ({ batchId, effect: `status.${n}` }),
@@ -127,7 +130,8 @@ const endShownIn = (state: State, batchId: string): boolean =>
 /**
  * The findings of `batch` the step a findings route went back to left as pre-existing, each paired
  * with its disposition as the merge brief pairs them, and those a Taster's approval marked as there
- * before the change, which sent no round and which no disposition answered, keyed by its step, its round and its place among the round's findings: none until
+ * before the change, which sent no round and which no disposition answered, but no unmet item,
+ * keyed by its step, its round and its place among the round's findings: none until
  * every pull request of it merged. Every approving round's mark counts, a finding a later round
  * raised again once, from that round, and only as many as the merge brief lists (`markedFindings`).
  * A Finer's test findings follow its step's, each of them, keyed the same way.
@@ -140,6 +144,8 @@ const preExistingOf = (batch: Batch): PreExisting[] => {
       const { attempt, ran, dispositions, by: leftBy = stepId } = round;
       return withDispositions(roundFindings(ran), dispositions).flatMap(
         ({ finding, disposition }, at): PreExisting[] => {
+          // An unmet item is a follow-on on the target repository, however it was left.
+          if (finding.unmet !== undefined) return [];
           const left = disposition?.disposition === 'pre-existing' ? disposition : undefined;
           if (left === undefined && filed[nth]?.[at] !== true) return [];
           const key = keyOf(batch, stepId, attempt, at);
@@ -166,18 +172,29 @@ export const filedIssues = (state: State, batchId: string): FiledIssue[] => {
 };
 
 /**
- * The issue of `found`: its title, plain text as GitHub shows a title, and its body, every model
- * text in both with what looks like a secret left out, and in the body escaped as the status
- * comment's.
+ * How an issue of `batchId` writes a model's text, with what looks like a secret left out:
+ * `oneLine` for its title, plain text as GitHub shows a title, and `told` for its body, escaped as
+ * the status comment's.
  */
+export const issueWriter = (state: State, batchId: string) => {
+  const isCommit = knownCommits(state, batchId);
+  const shown = (text: string, stepId: string): string => withoutSecrets(text, stepId, isCommit);
+  return {
+    oneLine: (text: string, stepId: string): string => shown(text, stepId).replace(/\s+/g, ' '),
+    told: (text: string, stepId: string, most: number): string =>
+      plainWithin(shown(text, stepId), most),
+  };
+};
+
+/** `title` cut to what an issue's title holds: between characters, never inside one. */
+export const cutTitle = (title: string): string => [...title].slice(0, longest).join('');
+
+/** The issue of `found`: its title and its body. */
 const issueOf = (state: State, batch: Batch, found: PreExisting) => {
-  const isCommit = knownCommits(state, batch.id);
-  const told = (text: string, stepId: string, most: number): string =>
-    plainWithin(withoutSecrets(text, stepId, isCommit), most);
+  const { oneLine, told } = issueWriter(state, batch.id);
   const { stepId, attempt, finding } = found;
-  const place = withoutSecrets(placeOf(finding), stepId, isCommit).replace(/\s+/g, ' ');
-  // Cut between characters, never inside one.
-  const title = [...`Pre-existing: ${kindOf(found)} in ${place}`].slice(0, longest).join('');
+  const place = oneLine(placeOf(finding), stepId);
+  const title = cutTitle(`Pre-existing: ${kindOf(found)} in ${place}`);
   const where = told(placeOf(finding), stepId, longest);
   const why = told(finding.why, stepId, longestWhy);
   // A test finding may be about a test the batch added, so it claims nothing of before the change.
@@ -204,7 +221,7 @@ const issueOf = (state: State, batch: Batch, found: PreExisting) => {
     `- Found by ${code(stepId)} in its attempt ${attempt}: ${told(kindOf(found), stepId, longest)} in ${where}`,
     ...said,
     '',
-    'It has no recipe label, so the intake does not order it.',
+    NOT_ORDERED,
   ].join('\n');
   return { title, body };
 };

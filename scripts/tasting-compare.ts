@@ -1,11 +1,11 @@
-// node scripts/tasting-compare.ts [--plan | --real ... | --escaped [--cases <names> --texts <folder> --folder <name>]] [--runs <n>] [--dry-run]: brews the
+// node scripts/tasting-compare.ts [--plan | --real ... | --escaped [--cases <names> --texts <folder> --folder <name>] [--room <folder>]] [--runs <n>] [--dry-run]: brews the
 // tasting room's seeded change, seeded plan, real heads or escaped-defect cases in a scratch Brewery per run, with the
 // Tasters or brewers on the real claude, and writes each mode's table or blinded lists. By hand
 // only: it needs claude's login. Each mode, its options and its output: docs/design/evaluation.md.
 // The decisions are in scripts/tasting-compare/, the options in options.ts, the brewing in harness.ts.
 
 import { randomBytes } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { resolveExecutable } from '../src/platform/executables.ts';
@@ -32,10 +32,10 @@ import {
 } from './tasting-compare/core.ts';
 import {
   appendHistory,
-  escapedHeadOf,
+  escapedRunOf,
   historyLinesOf,
-  lensFilesIn,
-  readCase,
+  SHIPPED_SETUP,
+  targetOf,
 } from './tasting-compare/escaped.ts';
 import {
   compare,
@@ -91,7 +91,6 @@ import {
   realBreweryFiles,
   realCommentsOf,
   realRecipeOf,
-  realRecipeText,
   realRecordOf,
   realTable,
   refuseMissingTexts,
@@ -218,29 +217,12 @@ const realCommits = async (): Promise<void> => {
 /** The real modes' folder of the orders' texts. */
 const realFixture = join(root, 'tasting-room', 'real');
 
-/** The target of a run: `commit` alone on main, fetched from this checkout. */
-const targetAt = async (commit: string, scratch: string, git: RunGit): Promise<void> => {
-  // Only the base: later history stays out of the scratch remote, whatever a brewer may run.
-  await git(scratch, ['init', '-q', '--bare', '--initial-branch=main', 'web.git']);
-  const base = await commitIn(commit);
-  await git(join(scratch, 'web.git'), [
-    'fetch',
-    '-q',
-    '--no-tags',
-    '--depth',
-    '1',
-    root,
-    `${base}:refs/heads/main`,
-  ]);
-  await git(scratch, ['clone', '-q', 'web.git', 'web']);
-};
-
-/** The target of a real mode's run: its order's base alone on main. */
-const realTarget = (
+/** The target of a real mode's run: its order's base alone on main, fetched from this checkout. */
+const realTarget = async (
   setup: Parameters<typeof orderOf>[0],
   scratch: string,
   git: RunGit,
-): Promise<void> => targetAt(orderOf(setup).base, scratch, git);
+): Promise<void> => targetOf(root, await commitIn(orderOf(setup).base), scratch, git);
 
 /** The folder of a mode whose `folders` are these, where its records and files stay. */
 const modeFolder = (folders: readonly string[]): string =>
@@ -435,11 +417,6 @@ const brew = <Setup extends string, Run extends RunRecord<Setup>>(
   mode: Mode<Setup, Run>,
 ): Promise<void> => compare(mode, { folder: modeFolder(mode.folders), runs, dryRun, claude });
 
-/** The tasting room's escaped-defect set: one folder per case. */
-const escapedFixture = join(root, 'tasting-room', 'escaped');
-/** `pint`'s tasting as it ships, which the set tastes with; its setup of the real mode stands for it. */
-const SHIPPED_SETUP: RealSetup = `${REAL_ORDERS[0].order}-nip`;
-
 /** The output of a git command in this checkout; throws when it fails. */
 const gitHere = async (args: string[]): Promise<string> => {
   const { code, stdout, stderr } = await runGit(root, args);
@@ -448,26 +425,16 @@ const gitHere = async (args: string[]): Promise<string> => {
 };
 
 /**
- * The escaped-defect set: each case's head as it was brewed before its fix, tasted as `pint` ships,
- * scored against the case's key; each new run adds a line to the history. Its records are kept per
- * commit of the lenses and the Taster's prompt, so a changed lens is tasted again.
+ * The escaped-defect set: each case's head as it was brewed before its fix, scored against the
+ * case's key. By hand it tastes as `pint` ships and each new run adds a line to the history, its
+ * records kept per commit of the lenses and the Taster's prompt, so a changed lens is tasted again;
+ * a changed text's run also has a Taster of each other lens its cases name.
  */
-const escapedRun = async ({ cases: chosenCases, text }: ModeOf<'escaped'>): Promise<void> => {
-  const all = readdirSync(escapedFixture, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort();
-  const unknown = chosenCases?.find((name) => !all.includes(name));
-  if (unknown !== undefined) throw new Error(`no case ${unknown} in tasting-room/escaped`);
-  const names = chosenCases ?? all;
-  const read = (name: string, file: string) =>
-    readFileSync(join(escapedFixture, name, file), 'utf8');
-  const cases = Object.fromEntries(names.map((name) => [name, readCase(read(name, 'case.json'))]));
-  const keys = Object.fromEntries(names.map((name) => [name, readKey(read(name, 'key.json'))]));
-  for (const { start, head } of Object.values(cases)) {
-    await commitIn(start);
-    await commitIn(head);
-  }
+const escapedRun = async (chosenMode: ModeOf<'escaped'>): Promise<void> => {
+  const { text } = chosenMode;
+  const run = escapedRunOf(chosenMode, root);
+  const { names, keys } = run;
+  for (const commit of run.commits) await commitIn(commit);
   const tasters = ['defaults/lenses', 'defaults/brewers/taster.md'];
   // A text run tastes with the lens files of its folder, so the checkout's own lenses are not its text.
   if (text === undefined && (await gitHere(['status', '--porcelain', '--', ...tasters])) !== '') {
@@ -481,22 +448,14 @@ const escapedRun = async ({ cases: chosenCases, text }: ModeOf<'escaped'>): Prom
     setup: 'nip',
     keys,
   };
-  const caseOf = (name: string) => {
-    const found = cases[name];
-    if (found === undefined) throw new Error(`no case ${name} in tasting-room/escaped`);
-    return found;
-  };
   const mode: Mode<string> = {
     folders: text === undefined ? ['escaped', commit.slice(0, 12)] : ['escaped-text', text.folder],
     setups: names,
-    order: (name) => join(escapedFixture, name, 'order.md'),
-    recipeOf: () => realRecipeOf(SHIPPED_SETUP),
-    breweryFiles: () => ({
-      [`recipes/${realRecipeOf(SHIPPED_SETUP)}.jsonc`]: realRecipeText(SHIPPED_SETUP),
-      ...(text === undefined ? {} : lensFilesIn(text.texts)),
-    }),
-    target: (name, scratch, git) => targetAt(caseOf(name).start, scratch, git),
-    script: async (name, _scratch, git) => scriptHead(await escapedHeadOf(root, caseOf(name), git)),
+    order: run.order,
+    recipeOf: () => run.recipe,
+    breweryFiles: run.breweryFiles,
+    target: run.target,
+    script: async (name, scratch, git) => scriptHead(await run.head(name, scratch, git)),
     scriptedStep: IMPLEMENT,
     next: (records, runCount) => nextRunOf(names, records, runCount, runFailure),
     recordOf: async (events, _setup, planned) =>

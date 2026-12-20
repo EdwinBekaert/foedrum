@@ -2,7 +2,7 @@
 {
   "name": "cellarman",
   "description": "Makes the Gauger's or the Microbiologist's failing tests pass in one repository, without changing them.",
-  "version": 40,
+  "version": 41,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "tests", "from": "step:gauge" },
@@ -100,6 +100,8 @@ Foedrum offers `"not-this-changes"` only when every failed check is a GitHub Act
 
 A failure that was there before the change is `"not-this-changes"` too, when it is offered. End with `needs_input` and a question for the person when you cannot tell which.
 
+When {route} says the pull request merges cleanly with its base but fails its checks there, that failure is one finding about the change as a whole too, with the same two dispositions, `"fixed"` and `"not-this-changes"`. For `"not-this-changes"` commit nothing: the recipe's checks run on the merged tree after your round. A second failure of the same check on the same head and base tip gives no finding, and a done with no commit then stops the batch.
+
 ## A round with nothing to commit
 
 Your round may follow a round of the Gauger's that committed a new or changed test, from a surviving mutant, a finding about a test or the tests guard. When that test passes on the code already and you have nothing to change, end done with no commit: the Finer and green run on the Gauger's commit.
@@ -119,3 +121,7 @@ Do not write `Closes`, `Fixes` or `@`-mentions there: Foedrum closes the order's
 ## Your handover
 
 Your out doc's frontmatter may add the key `handover`, at most 3 lines, each at most 300 characters: what surprised you, what cost you time, or what you would tell the next brewer who works here. Leave it out when nothing did. A person reads it; no later brewer does, so put nothing there this batch needs.
+
+## Missing capabilities
+
+Your out doc's frontmatter may add the key `missing`: a list of at most 3 entries `{ "capability": "…", "file": "src/order.ts", "line": 12 }`, one for each thing your work rests on that the repository does not have and your order does not ask for. In each, `capability` says what is missing, in at most 300 characters on one line, and `file` and `line` show where it is absent. Once the batch's pull requests merged, each becomes an issue on the target repository, so report it rather than build it. Leave the key out when nothing is missing.

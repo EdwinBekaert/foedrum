@@ -5,7 +5,14 @@
 
 import type { AskedReview, Event, ScheduleRoute } from '../../src/schemas/events.ts';
 import { eventBuilders } from './events.ts';
-import { firstHead, fixPullRequest, OPEN, openedOnTap, pushed } from './open-pull-request.ts';
+import {
+  baseTip,
+  firstHead,
+  fixPullRequest,
+  OPEN,
+  openedOnTap,
+  pushed,
+} from './open-pull-request.ts';
 
 const deadlineAt = '2026-10-15T13:00:00.000Z';
 
@@ -44,6 +51,16 @@ export const checksRoute = (head = firstHead): ScheduleRoute => ({
   why: 'pull_request',
   pullRequest: fixPullRequest,
   head,
+});
+
+/** The route of a round sent back for a failing check of the merged tree of `head` with the base at `tip`. */
+export const mergedCheckRoute = (head = firstHead, tip = baseTip): ScheduleRoute => ({
+  from: OPEN,
+  why: 'pull_request',
+  pullRequest: fixPullRequest,
+  head,
+  cause: 'merged_check',
+  tip,
 });
 
 /** A brewer's out doc: done, with `dispositions`. */
