@@ -141,11 +141,13 @@ export const planLearningChanges = ({
       : { to: target.repo, base: target.files, folder: '.foedrum/house-yeast' };
   };
 
+  const unlisted = (repo: string): Placed => ({
+    why: `repository ${repo} is not one the Brewery lists`,
+  });
+
   const placeRule = (lesson: Extract<Lesson, { kind: 'rule' }>): Placed => {
     const place = placeOf(lesson.repo);
-    if (place === undefined) {
-      return { why: `repository ${lesson.repo} is not one the Brewery lists` };
-    }
+    if (place === undefined) return unlisted(lesson.repo);
     const path = `${place.folder}/${lesson.id}.md`;
     const why = takenWhy(place.base, place.to, path);
     if (why !== undefined) return { why };
@@ -160,9 +162,7 @@ export const planLearningChanges = ({
     const repeated = lesson.rules.find((id, at) => lesson.rules.indexOf(id) !== at);
     if (repeated !== undefined) return { why: `it names rule ${repeated} twice` };
     const place = placeOf(lesson.repo);
-    if (place === undefined) {
-      return { why: `repository ${lesson.repo} is not one the Brewery lists` };
-    }
+    if (place === undefined) return unlisted(lesson.repo);
     const { to, base, folder } = place;
     if (base === undefined) return { why: UNREAD };
     const files = new Map<string, string>();
