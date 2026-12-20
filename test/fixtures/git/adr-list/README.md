@@ -37,4 +37,6 @@ git -c color.diff.new=green -c "color.diff.newMoved=bold cyan" -c "color.diff.ne
 Build the repository in a folder under `.foedrum/tmp/`, with `GIT_CONFIG_GLOBAL` pointing at an empty file and `GIT_CONFIG_NOSYSTEM=1`.
 Run the command twice, the second time with `--ws-error-highlight=none`, turn each stdout into a JSON string (`JSON.stringify`), and write both here with `git` set to `git --version`; format the file with `npm run lint -- --write`.
 
-A change under `test/fixtures/` makes `npm run check` run every test file (`scripts/affected-tests/core.ts`), so a change to this folder runs the whole suite.
+The command above is the one recorded. The shell's command also passes `-c color.diff.meta=bold` (git's own default for a header line) and `--color-moved-ws=allow-indentation-change`; the answer here was not recorded with them (the moved line keeps its indentation and a header is bold by default). Record again with the shell's command (`diffArgs` in `src/checks/adr-list.ts`) when git's output changes.
+
+A change under `test/fixtures/` runs the test files whose text names its path or a folder above it, and `test/helpers/adr-list.ts` names this folder in join parts.

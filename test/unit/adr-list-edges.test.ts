@@ -100,19 +100,25 @@ describe('listAdrs: edges', () => {
 });
 
 describe('node scripts/adr-list.ts: a folder of many records', () => {
-  it('reads every record once, however many there are', async () => {
+  it('reads every record once, 16 at a time, however many there are', async () => {
     const base = 'c'.repeat(40);
     const names = Array.from({ length: 35 }, (_, at) =>
       recordName(String(at + 1).padStart(4, '0')),
     );
     const shown: string[] = [];
+    let inFlight = 0;
+    let peak = 0;
     const git: Git = async (_cwd, args) => {
       const [command = '', target = ''] = args;
       if (command === 'ls-tree') {
-        return { code: 0, stdout: names.map((name) => `${name}\0`).join(''), stderr: '' };
+        return { code: 0, stdout: names.map((name) => `docs/adr/${name}\0`).join(''), stderr: '' };
       }
       if (command === 'show') {
         shown.push(target);
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        await Promise.resolve();
+        inFlight -= 1;
         const name = target.slice(`${base}:docs/adr/`.length);
         const id = name.slice(0, 4);
         return { code: 0, stdout: record(id, { body: both }).text, stderr: '' };
@@ -135,7 +141,8 @@ describe('node scripts/adr-list.ts: a folder of many records', () => {
       shown.toSorted(),
       names.map((name) => `${base}:docs/adr/${name}`),
     );
-    assert.match(out.join(''), /^## Must read\n/);
+    assert.equal(peak, 16);
+    assert.match(out.join(''), /\n## Must read\n/);
   });
 });
 

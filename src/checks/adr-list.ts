@@ -46,6 +46,13 @@ const MIN_HITS = 2;
 const MAX_TEXT = 300;
 // What a file name may hold for its path to be written out as a list item.
 const SAFE_NAME = /^[A-Za-z0-9._-]+$/;
+// A record file name, whatever else it holds: one with a line break in it is reported, not dropped.
+const RECORD_FILE = new RegExp(String.raw`^${ID}-[\s\S]+\.md$`);
+// Must read stays short enough to copy and read: the records past this many are named, not listed.
+const MAX_MUST_READ = 40;
+// The text that opens the output, once, for whoever reads it next.
+const READING =
+  'Read every record under Must read in full. Index lines summarise records that the changed files reach, and Could not read names what could not be read or listed.';
 const KINDS: Kind[] = ['superseded', 'amended', 'generalised', 'extended'];
 
 const byNumber = (a: string, b: string): number => a.localeCompare(b, 'en', { numeric: true });
@@ -60,6 +67,13 @@ const oneLine = (text: string): string => {
 // The sign of a line that git colours as written (`color.diff.new=green`); a moved line has its
 // own two colours and an old, removed or context line none that starts so.
 const WRITTEN = '\u001b[32m+';
+// A file header (`+++ b/<path>`) is bold: `color.diff.meta` is fixed so it never starts like WRITTEN.
+const HEADER = '\u001b[1m+++ ';
+// biome-ignore lint/suspicious/noControlCharactersInRegex: the escape that opens git's colour is what it reads.
+const HUNK = /^\u001b\[36m@@ -\d+(?:,\d+)? \+(\d+)/;
+// A line of the new side: a context line, or an added one in any colour.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: the escape that opens git's colour is what it reads.
+const NEW_SIDE = /^(?: |\u001b\[[\d;]*m\+)/;
 
 /**
  * The arguments of the `git diff` whose output `listAdrs` reads: the colours of a written and of a
@@ -67,6 +81,8 @@ const WRITTEN = '\u001b[32m+';
  * `zebra` paints a moved line with `newMoved` or `newMovedAlternative` and nothing else.
  */
 export const diffArgs = (range: string): string[] => [
+  '-c',
+  'color.diff.meta=bold',
   '-c',
   'color.diff.new=green',
   '-c',
@@ -108,14 +124,48 @@ const namesIn = (text: string): Set<string> => {
 
 const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 
+export interface WrittenLine {
+  /** The path of the file in the new tree, or `/dev/null`. */
+  file: string;
+  /** The line's number in the new file; 0 when the diff gave no hunk header before it. */
+  line: number;
+  text: string;
+}
+
+/**
+ * The lines the change wrote, read from the diff `diffArgs` asks for: a line git colours as moved is
+ * no written line, though it is new in its place and counts for the numbers after it.
+ */
+export const writtenLines = (diff: string): WrittenLine[] => {
+  const found: WrittenLine[] = [];
+  let file = '';
+  let next = 0;
+  for (const raw of diff.split('\n')) {
+    const hunk = HUNK.exec(raw);
+    if (raw.startsWith(HEADER)) {
+      // git ends the name of a path with a space in it with a tab.
+      file = stripVTControlCharacters(raw)
+        .slice('+++ '.length)
+        .replace(/^b\//, '')
+        .replace(/\t$/, '');
+    } else if (hunk !== null) {
+      next = Number(hunk[1]);
+    } else {
+      if (raw.startsWith(WRITTEN)) {
+        found.push({ file, line: next, text: stripVTControlCharacters(raw).slice(1) });
+      }
+      if (NEW_SIDE.test(raw)) next += 1;
+    }
+  }
+  return found;
+};
+
 // The files at the base that the lines the change wrote name, by `ADR <id>` or by file name.
 const namedByWrittenLines = (diff: string, files: string[]): Set<string> => {
   const byId = new Map(files.map((name) => [String(idOf(name)), name]));
   const known = new Set(files);
   const found = new Set<string>();
-  for (const line of diff.split('\n')) {
-    if (!line.startsWith(WRITTEN)) continue;
-    const text = stripVTControlCharacters(line).slice(1);
+  for (const { text } of writtenLines(diff)) {
     for (const [, id] of text.matchAll(NAMED_ID)) {
       const name = byId.get(String(id));
       if (name !== undefined) found.add(name);
@@ -184,11 +234,12 @@ interface Candidate {
 
 // The records that name at least two changed files that few records name, the most reached first.
 const reachedBy = (records: AdrRecord[], changed: string[]): Candidate[] => {
-  const keys = [...new Set(changed)].filter((path) => !path.startsWith(FOLDER));
+  // A changed file counts by its file name, once: two files of one name are one name for a record to use.
+  const keys = [...new Set(changed.filter((path) => !path.startsWith(FOLDER)).map(nameOf))];
   const named = records.map((record) => {
-    const names = namesIn(record.lines.join('\n'));
     // `names` holds every end of a path from a `/` on, so a text that names a path names its file name too.
-    return { record, hits: keys.filter((key) => names.has(nameOf(key))) };
+    const names = namesIn(record.lines.join('\n'));
+    return { record, hits: keys.filter((key) => names.has(key)) };
   });
   const counts = new Map<string, number>();
   for (const { hits } of named) {
@@ -212,7 +263,7 @@ export const listAdrs = ({ records: files, changed, diff }: AdrListInput): strin
   const changedRecords = changed
     .filter((path) => path.startsWith(FOLDER))
     .map((path) => path.slice(FOLDER.length))
-    .filter(isRecordName);
+    .filter((name) => RECORD_FILE.test(name));
   const toRead = [...new Set([...changedRecords, ...namedByWrittenLines(diff, names)])].sort(
     byNumber,
   );
@@ -243,13 +294,21 @@ export const listAdrs = ({ records: files, changed, diff }: AdrListInput): strin
     );
   }
 
+  const safe = toRead.filter((name) => SAFE_NAME.test(name));
+  const mustRead = safe.slice(0, MAX_MUST_READ).map((name) => `- ${FOLDER}${name}`);
+  const cut = safe.slice(MAX_MUST_READ).map((name) => String(idOf(name)));
+  if (cut.length > 0) {
+    mustRead.push(
+      `- Left out of this list, which holds at most ${MAX_MUST_READ} records: ${cut.join(', ')}`,
+    );
+  }
+
   return [
+    READING,
+    '',
     // Three empty sections alone would read the same as a change that reaches no record.
     ...(names.length === 0 ? [`No decision records in ${FOLDER}`, ''] : []),
-    ...section(
-      'Must read',
-      toRead.filter((name) => SAFE_NAME.test(name)).map((name) => `- ${FOLDER}${name}`),
-    ),
+    ...section('Must read', mustRead),
     ...section('Index', index),
     ...section(
       'Could not read',
