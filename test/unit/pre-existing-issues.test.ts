@@ -882,6 +882,17 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
       assert.equal((await opened()).length, 0);
     });
 
+    it('keys the issue of each by its step, the attempt that reported it and its place', async () => {
+      finedTwice([], [weak, stale]);
+      const issues = await opened();
+      assert.equal(issues.length, 2);
+      for (const [at, effect] of ['pre-existing.fine.2.1', 'pre-existing.fine.2.2'].entries()) {
+        const key = effectKey.encode({ batchId: '12-1', effect });
+        assert.ok(issues[at]?.body.includes(effectMarker(key)), `the body carries ${effect}`);
+        assert.ok(store.findEffect({ batchId: '12-1', effect }), effect);
+      }
+    });
+
     it('files each of twelve, past the ten the merge brief lists of a Taster', async () => {
       const twelve = Array.from({ length: 12 }, (_, at) => ({
         ...weak,
