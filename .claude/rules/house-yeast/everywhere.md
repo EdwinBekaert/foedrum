@@ -23,7 +23,7 @@ A commit message, pull request, issue or comment carries no "Generated with" lin
 
 ## no-compatibility-before-the-first-publish (semantic)
 
-Before the first publish (M7) nothing old has to keep working: a changed format, field, file or name changes everywhere in the same change, with no optional field, alias, fallback, migration code or second reading kept for data written before it, and a new field is required unless the design itself makes it optional; an order's "Migration: none until the first publish" means exactly this, never "make it optional".
+Before the first publish (M8) nothing old has to keep working: a changed format, field, file or name changes everywhere in the same change, with no optional field, alias, fallback, migration code or second reading kept for data written before it, and a new field is required unless the design itself makes it optional; an order's "Migration: none until the first publish" means exactly this, never "make it optional".
 
 ## public-text-never-names-the-maintainer (semantic)
 
