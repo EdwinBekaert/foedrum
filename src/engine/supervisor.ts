@@ -249,6 +249,7 @@ function dueCommand(
             isDue(attempt.deadlineAt) &&
             !waits(attempt) &&
             !open(attempt) &&
+            !attempt.held &&
             !lostAtStart.has(attemptKey.encode(attempt)),
         )
         .sort((a, b) => Date.parse(a.deadlineAt) - Date.parse(b.deadlineAt));
@@ -303,7 +304,12 @@ function fixCommand(state: State, batch: Batch, recipes: Recipes): BatchCommand 
   };
 }
 
-type Running = AttemptRef & { phase: 'scheduled' | 'started'; deadlineAt: string };
+type Running = AttemptRef & {
+  phase: 'scheduled' | 'started';
+  deadlineAt: string;
+  /** It waits for an evaluation issue, which holds its deadline. */
+  held: boolean;
+};
 
 /**
  * The attempts of a brewing batch that run: each the latest of its step, or a prove attempt (they
@@ -318,7 +324,8 @@ function running(batch: Batch): Running[] {
       if (each.phase === 'finished' || each.abandoned === true) continue;
       if (each !== latest && each.proof === undefined) continue;
       const { phase, attempt, deadlineAt } = each;
-      result.push({ batchId: batch.id, stepId, attempt, phase, deadlineAt });
+      const held = each.phase === 'started' && each.waitingSince !== undefined;
+      result.push({ batchId: batch.id, stepId, attempt, phase, deadlineAt, held });
     }
   }
   return result;

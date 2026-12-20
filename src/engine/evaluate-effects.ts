@@ -2,6 +2,7 @@
 // the batch brewed: the files its change touches, the handover of the text, and the wait for the
 // evaluation issue. The openPullRequest action and the Brewery's host read the same keys.
 
+import { messageOf } from '../platform/errors.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
 import { effectKey } from './effect-key.ts';
@@ -19,11 +20,28 @@ export const evaluateKey = (batchId: string, revision: string): BatchEffectKey =
   effect: `evaluate.${revision}`,
 });
 
-/** The effect that is applied once the evaluation issue of the task tree at `revision` is closed. */
+const WAIT = 'evaluate.wait.';
+
+/**
+ * The effect that is applied once the wait for the evaluation of the task tree at `revision` is
+ * over: its issue closed, or it ended without a merge.
+ */
 export const waitKey = (batchId: string, revision: string): BatchEffectKey => ({
   batchId,
-  effect: `evaluate.wait.${revision}`,
+  effect: `${WAIT}${revision}`,
 });
+
+export const isWaitKey = ({ effect }: { effect: string }): boolean => effect.startsWith(WAIT);
+
+/**
+ * What the wait effect throws when the wait is over but the batch's own text could not be put back:
+ * a failed effect, against which the step's deadline runs again.
+ */
+export class EvaluationOver extends Error {
+  constructor(cause: unknown) {
+    super(messageOf(cause), { cause });
+  }
+}
 
 /**
  * What the wait effect throws while the evaluation issue is open: nothing is recorded, so the key is

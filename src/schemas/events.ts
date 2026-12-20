@@ -1519,9 +1519,15 @@ export const Event = z.discriminatedUnion('type', [
   }),
   // The wind-down ended: serve stopped on it, or the next serve found it left over.
   z.strictObject({ type: z.literal('wind_down.ended') }),
-  // A scheduled attempt that had not started when its batch was paused gets a new deadline as
-  // its pause is lifted.
-  z.strictObject({ type: z.literal('step.rescheduled'), ...step, deadlineAt: Timestamp }),
+  // A new deadline for an attempt that has not started, or for a started one as its wait for an
+  // evaluation issue begins or ends: `waitingSince` is there while it waits, which holds the
+  // deadline.
+  z.strictObject({
+    type: z.literal('step.rescheduled'),
+    ...step,
+    deadlineAt: Timestamp,
+    waitingSince: Timestamp.exactOptional(),
+  }),
   // What a brewer's attempt read, recorded right before its step.finished, by the engine's clock.
   z.strictObject({
     type: z.literal('attempt.read'),

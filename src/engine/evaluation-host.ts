@@ -25,6 +25,29 @@ import { taskTreeStart } from './task-tree.ts';
 /** The commit the text files go back in, which the batch's pull request then holds. */
 const RESTORED = 'Put the text a model reads back as the base has it, for its evaluation';
 
+/** The commit that undoes it once the evaluation ended without a merge. */
+const KEPT =
+  'Put the text a model reads back as the batch wrote it: its evaluation ended without a merge';
+
+/**
+ * Whether the latest batch of the Brewery issue `issue` ended with no merge: cancelled, or its
+ * pull request closed. Its issue then stays open, since only a merge closes it.
+ */
+const endedUnmerged = (state: State, issue: number): boolean => {
+  // A claimed issue of the same number is another repository's, not this Brewery issue.
+  const latest = [...state.batches.values()].findLast(
+    (batch) => batch.repo === undefined && batch.issue === issue,
+  );
+  if (latest === undefined) return false;
+  const { lane, pullRequestEnds } = latest;
+  if (lane.kind === 'cancelled') return true;
+  return (
+    lane.kind === 'on_tap' &&
+    lane.pullRequests.length > 0 &&
+    lane.pullRequests.every((url) => pullRequestEnds?.[url] === 'closed')
+  );
+};
+
 export interface EvaluationHostOptions {
   /** The folded state of the Brewery's store. */
   state: () => State;
@@ -105,7 +128,14 @@ export const evaluationHost = (options: EvaluationHostOptions): EvaluationHost =
       return { issue: issue.number };
     },
     open: async (batchId, issue, signal) => {
-      const { original } = of(batchId);
+      const { state, repository, revision, original } = of(batchId);
+      if (endedUnmerged(state, issue)) {
+        // The tip the handover read, before its restore.
+        const scanned = state.effects.get(effectKey.encode(changesKey(batchId, revision)));
+        const { commit } = Changes.parse(scanned);
+        return (textFiles, keeping) =>
+          restore(repository.repo, revision, commit, textFiles, KEPT, keeping);
+      }
       // An issue of that number in another repository is no blocker of this one.
       const own = (await blockers(original, signal)).filter(({ repo }) => same(repo, brewery));
       return evaluationHolds(own, issue);
