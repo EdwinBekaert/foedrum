@@ -10,7 +10,7 @@ import { effectKey } from './effect-key.ts';
 import { attemptRecipeOf, type Batch, type State } from './fold.ts';
 import { GATE_OUTPUT } from './recipes.ts';
 import { scopeAt } from './scope-review.ts';
-import { recordedKey } from './stocktake-record.ts';
+import { recordedStocktake } from './stocktake-record.ts';
 
 /**
  * A stocktake's order as its issue tells it: not ready, whatever the plan marked, for the reason
@@ -41,14 +41,9 @@ const outputOf = (
  * walk-through's decisions, which no other plan has: the second holds a walk-through whose batch
  * has no record, so its orders are never filed ready.
  */
-export const isHeld = (state: State, ref: AttemptRef): boolean => {
-  const recipe = attemptRecipeOf(state, ref);
-  if (recipe !== undefined) {
-    const stocktaken = effectKey.encode(recordedKey(ref.batchId, recipe));
-    if (state.effects.has(stocktaken)) return true;
-  }
-  return Decided.safeParse(outputOf(state.batches.get(ref.batchId), ref)).success;
-};
+export const isHeld = (state: State, ref: AttemptRef): boolean =>
+  recordedStocktake(state, ref.batchId, attemptRecipeOf(state, ref)) !== undefined ||
+  Decided.safeParse(outputOf(state.batches.get(ref.batchId), ref)).success;
 
 /** An out doc with a walk-through's decision on each finding. */
 const Decided = z.looseObject({ decisions: z.array(z.unknown()) });
