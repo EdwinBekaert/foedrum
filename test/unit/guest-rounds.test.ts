@@ -64,6 +64,11 @@ describe('the batch that opened a pull request', () => {
     assert.equal(of('feature/greet'), 'none');
   });
 
+  it('is the one the store holds with it, though its head branch names another batch', () => {
+    const branch = 'foedrum/acme.brewery/web-9/acme.web';
+    assert.equal(openingBatchOf(state, { repo: 'acme/web', number: 8, branch }), 'web-3');
+  });
+
   it('is named by a branch of exactly the form a batch pushes', () => {
     assert.equal(of('foedrum/acme.brewery/web-9/acme.web'), 'web-9');
     for (const near of [
@@ -162,6 +167,13 @@ describe('the findings a later guest round carries', () => {
 
 describe('the brief of a later guest round: its edges', () => {
   const earlier = { ...first, findings: [guestFinding(GREY)] };
+
+  it('posts no brief for a post answer until the batch is on tap', async () => {
+    const onTap = answeredPost(earlier);
+    // The same log without its last event, batch.on_tap.
+    assert.deepStrictEqual(await driveBriefs(onTap.slice(0, -1)), []);
+    assert.equal((await driveBriefs(onTap)).length, 1);
+  });
 
   it('keeps a finding open that any judgement of its number holds open', async () => {
     for (const states of [
