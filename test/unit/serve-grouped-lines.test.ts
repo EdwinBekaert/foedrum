@@ -229,8 +229,9 @@ describe('runServe, the screen groups the lines of one batch (#2005)', () => {
         worktrees: async () => ({
           ...fakeWorktrees({ root: join(f.dir.path, 'acme.web', 'attempts') }),
           // A loaded machine: the cleanup takes wall time while serve's passes, which take none
-          // here, go on. A timer, so the model costs no CPU time (ADR 0070). A wait bounded by a
-          // count of passes stops serve before the lines this test reads; a wait on them does not.
+          // here, go on. A timer, so the model costs no CPU time and holds no wall clock to a limit
+          // (docs/design/testing/README.md). A wait bounded by a count of passes stops serve
+          // before the lines this test reads; a wait on them does not.
           clean: async () => {
             await new Promise((settle) => setTimeout(settle, 300));
             return { done: ['removed worktree 12-1/brew/1'], kept: [], failed: [] };
