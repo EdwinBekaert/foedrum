@@ -53,7 +53,7 @@ const byNumber = (a: string, b: string): number => a.localeCompare(b, 'en', { nu
 // One line of text that no control character, line break or run of spaces can bend: the output is
 // read line by line, and a record's text must not forge a line of its own.
 const oneLine = (text: string): string => {
-  const line = text.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ').trim();
+  const line = text.replace(/[\p{Cc}\s]+/gu, ' ').trim();
   return line.length > MAX_TEXT ? `${line.slice(0, MAX_TEXT - 1)}…` : line;
 };
 
@@ -165,7 +165,8 @@ const reachedBy = (records: AdrRecord[], changed: string[]): Candidate[] => {
   const keys = [...new Set(changed)].filter((path) => !path.startsWith(FOLDER));
   const named = records.map((record) => {
     const names = namesIn(record.lines.join('\n'));
-    return { record, hits: keys.filter((key) => names.has(key) || names.has(nameOf(key))) };
+    // `names` holds every end of a path from a `/` on, so a text that names a path names its file name too.
+    return { record, hits: keys.filter((key) => names.has(nameOf(key))) };
   });
   const counts = new Map<string, number>();
   for (const { hits } of named) {
