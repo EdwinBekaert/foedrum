@@ -20,6 +20,7 @@ import {
   AUDITS_BRANCH,
   type StocktakePlan,
   type StocktakeReport,
+  sharedFindingsText,
   shortCommit,
   stocktakeReport,
 } from './stocktake.ts';
@@ -101,8 +102,11 @@ export const stocktakeActions = (options: StocktakeActionsOptions): DriverAction
           find: async () => undefined,
           apply: async (_key, signal) => {
             const path = await worktree.open(AUDITS_BRANCH, signal);
-            const file = { path: report.findingsPath, text: report.findingsText };
-            await worktree.write(path, [file], signal);
+            // Read here, not when the batch started: another recipe's stocktake of the repository
+            // may have filed its findings since.
+            const held = await worktree.read(path, report.findingsPath, signal, true);
+            const text = sharedFindingsText(report.findingsText, held);
+            await worktree.write(path, [{ path: report.findingsPath, text }], signal);
             const message = `Add the stocktake of ${plan.repo} at ${shortCommit(plan.commit)}`;
             return worktree.commit(path, message, signal);
           },

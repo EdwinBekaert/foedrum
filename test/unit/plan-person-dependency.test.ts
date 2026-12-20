@@ -12,7 +12,7 @@ const subOrder = (id: string, more: Record<string, unknown> = {}): Record<string
   title: `Build ${id}`,
   repo: 'acme/api',
   size: { lines: 300, mechanism: 'one endpoint and its handler' },
-  doneWhen: 'GET /health answers 200',
+  doneWhen: ['GET /health answers 200'],
   touches: [{ path: `src/${id}.ts` }],
   dependencies: [],
   recipe: 'tdd',

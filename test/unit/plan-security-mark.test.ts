@@ -26,7 +26,7 @@ const subOrder = (id: string, more: Record<string, unknown> = {}): Record<string
   title: `Build ${id}`,
   repo: 'acme/api',
   size: { lines: 120, mechanism: 'one writer' },
-  doneWhen: 'the writer saves the page',
+  doneWhen: ['the writer saves the page'],
   touches: [{ path: 'src/writer.ts' }],
   dependencies: [],
   recipe: 'pint',
@@ -201,7 +201,7 @@ describe("a sub-order's security mark (ADR 0322)", () => {
 
   it("a marked sub-order's plan entry shows its mark, escaped as the entry's other text", () => {
     const hostile = 'the @team <b>title</b> reaches [a path](x) `rm`';
-    const plan = done(subOrder('writer', { securityMark: hostile, doneWhen: hostile }));
+    const plan = done(subOrder('writer', { securityMark: hostile, doneWhen: [hostile] }));
     const report = planOf(plan);
     assert.ok(report, 'a plan with a mark reads');
     const entry = planEntryText(fold(planned(plan)), origin);

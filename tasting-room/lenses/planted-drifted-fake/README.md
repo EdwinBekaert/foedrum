@@ -1,6 +1,6 @@
 # Planted-defect sample: a fake that drifted from the code it stands in for
 
-A change and the base it is made on, used to check `defaults/lenses/diff/test-design.md` after a prompt changes (CLAUDE.md, Tests), with [planted-empty-passes](../planted-empty-passes/README.md) and [planted-snapshot-only](../planted-snapshot-only/README.md) (#1099).
+A change and the base it is made on, used to check `defaults/lenses/diff/test-design.md` after a prompt changes (CLAUDE.md, Tests), with [planted-duplicate-test](../planted-duplicate-test/README.md), [planted-empty-passes](../planted-empty-passes/README.md) and [planted-snapshot-only](../planted-snapshot-only/README.md) (#1099).
 It is built from `test/helpers/fake-recipes.ts`, whose `mayRetry` still counted every attempt after [ADR 0325](../../../docs/adr/0325-a-step-counts-its-attempts-per-round.md) made the real recipe count only the current round's.
 The files are data: no test applies them.
 

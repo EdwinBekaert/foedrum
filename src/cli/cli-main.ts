@@ -226,7 +226,8 @@ export const cliFromCheckout = async (
         const board = options?.board ?? { stream: process.stdout, env: process.env };
         const { boardNames, watchStatus } = await import('./status-watch.ts');
         const { listenWhileServing } = await import('./serve-shell.ts');
-        const { boardSlots, boardState } = await import('./status-watch-reads.ts');
+        const { boardSlots, boardState, once } = await import('./status-watch-reads.ts');
+        const recipes = once(() => breweryRecipes(cwd));
         const listening = listenWhileServing(process);
         // The batches a driver holds with a live lease, read with the state of each board.
         let leased: ReadonlySet<string> = new Set();
@@ -241,7 +242,7 @@ export const cliFromCheckout = async (
         };
         const countSlots = boardSlots({
           config: readConfig,
-          recipes: () => breweryRecipes(cwd),
+          recipes,
           brewers: () => loadBrewery(cwd).brewers,
           workRoot,
           servedCheckConcurrency,
@@ -283,6 +284,7 @@ export const cliFromCheckout = async (
             // The cap on check steps whose waiting checks the rows name, counted as `foedrum status`
             // counts it.
             slots: (state) => countSlots({ state, leased }),
+            recipes,
             // The Brewery's owner and the aliases the lines under a row name repositories by; a
             // foedrum.jsonc that does not read names every repository in full.
             names: () => {

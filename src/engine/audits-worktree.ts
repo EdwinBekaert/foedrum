@@ -6,8 +6,9 @@ import type { LearningWorktree } from './learning-pull-requests.ts';
  * `worktree` with the worktree of `branch` used by one caller at a time. Every `open` builds that
  * worktree again, so a second open between another caller's write and commit would remove the
  * file written and the commit would stage nothing. The branch is held from its `open` until the
- * `read` or `commit` of its path ends, or a `write` of it fails; a caller opens, then reads, or
- * writes and commits, with nothing between that waits. Every other branch passes through.
+ * `commit` of its path ends, or a `read` that keeps nothing does, or a `read` or `write` of it
+ * fails; a caller opens, then reads, or writes and commits after a `read` that keeps it, with
+ * nothing between that waits on another caller. Every other branch passes through.
  */
 export const oneCallerAt = (worktree: LearningWorktree, branch: string): LearningWorktree => {
   // Settles when the caller before releases the branch.
@@ -46,11 +47,14 @@ export const oneCallerAt = (worktree: LearningWorktree, branch: string): Learnin
         throw error;
       }
     },
-    async read(path, file, signal) {
+    async read(path, file, signal, keep) {
       try {
-        return await worktree.read(path, file, signal);
-      } finally {
+        const text = await worktree.read(path, file, signal);
+        if (keep !== true) drop(path);
+        return text;
+      } catch (error) {
         drop(path);
+        throw error;
       }
     },
     async commit(path, message, signal) {
