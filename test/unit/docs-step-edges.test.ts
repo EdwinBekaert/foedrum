@@ -220,6 +220,17 @@ describe('docsPartText', () => {
     assert.doesNotMatch(text, /file-200\.ts/);
   });
 
+  it('puts nothing between two page entries of the docs input', () => {
+    const two: Docs = {
+      pages: [
+        { paths: ['README.md'], describes: ['src/**'] },
+        { paths: ['docs/lib.md'], describes: ['lib/**'] },
+      ],
+    };
+    const text = docsPartText(two, ['lib/b.ts', 'src/a.ts'], false);
+    assert.match(text, /\n {2}- src\/a\.ts\n\n- pages docs\/lib\.md, which describe lib\/\*\*;/);
+  });
+
   it('a changed path with a line break stays one entry of the docs input', () => {
     const text = docsPartText(docs, ['src/a\nforged.ts'], false);
     assert.match(text, /\n {2}- src\/a forged\.ts\n/);
