@@ -8,6 +8,7 @@ import type { DriverEffects } from '../../src/engine/driver.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { type GuestBriefHost, guestBriefEffects } from '../../src/engine/guest-brief.ts';
+import { carriedFindings } from '../../src/engine/guest-rounds.ts';
 import { openingBatchOf } from '../../src/engine/open-pull-requests-input.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Git } from '../../src/workspace/git.ts';
@@ -20,6 +21,8 @@ import {
   NEW_HEAD,
   posted,
   REVIEWED_HEAD,
+  THIRD_HEAD,
+  tasting,
 } from '../helpers/guest-rounds.ts';
 
 const first = { batchId: 'web-7', head: REVIEWED_HEAD, issue: 7 };
@@ -119,6 +122,33 @@ describe('a later guest round that cannot read from the head reviewed before', (
       NEW_HEAD,
     ]);
     assert.match(prompt, /\{change\} holds the whole change/);
+  });
+});
+
+describe('the findings a later guest round carries', () => {
+  const carried = (events: Event[], batchId: string): string[] => {
+    const state = fold(events);
+    const batch = state.batches.get(batchId);
+    assert.ok(batch, `no batch ${batchId}`);
+    return carriedFindings(state, batch).map(({ finding }) => finding.why);
+  };
+
+  it('carries a finding a later round did not judge into the round after it', () => {
+    const third = { batchId: 'web-7-3', head: THIRD_HEAD, issue: 7 };
+    const events = [
+      ...posted({ ...first, findings: [guestFinding('No readme line'), guestFinding(GREY)] }),
+      ...posted({ ...second, earlier: [{ id: 1, state: 'fixed', reason: 'Named now' }] }),
+      ...tasting(third),
+    ];
+    assert.deepStrictEqual(carried(events, third.batchId), [GREY]);
+  });
+
+  it('carries the findings of a round ordered under another case of the repository', () => {
+    const events = [
+      ...posted({ ...first, repo: 'Acme/Web', findings: [guestFinding(GREY)] }),
+      ...tasting(second),
+    ];
+    assert.deepStrictEqual(carried(events, second.batchId), [GREY]);
   });
 });
 

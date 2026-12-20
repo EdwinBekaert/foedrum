@@ -402,6 +402,25 @@ describe('the brief of a later guest round: size and growth', () => {
     );
   });
 
+  it('lists an earlier finding argued however many before it were fixed', async () => {
+    const earlier = many.map((_, at) => ({
+      id: at + 1,
+      state: at === 39 ? ('argued' as const) : ('fixed' as const),
+      reason: 'Judged',
+    }));
+    const body = await laterBrief({ findings: many }, { earlier });
+    assert.ok(
+      linesWith(body, 'Finding number 39.').some((line) => /\bargued\b/.test(line)),
+      body,
+    );
+  });
+
+  it('counts no rest when the earlier findings just fill the list', async () => {
+    const body = await laterBrief({ findings: many.slice(0, MOST_FINDINGS_LISTED) }, {});
+    assert.ok(body.includes(`Finding number ${MOST_FINDINGS_LISTED - 1}.`), body);
+    assert.doesNotMatch(body, /^- and \d+ more$/m);
+  });
+
   it('keeps the comment below the limit of GitHub with many long earlier findings and reasons', async () => {
     const long = 'x'.repeat(4_000);
     const findings = Array.from({ length: 200 }, (_, at) => guestFinding(`EARLIER-${at} ${long}`));
