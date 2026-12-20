@@ -10,7 +10,8 @@
 // - `--format=<text>` (or `--pretty=format:<text>`) with %H, %h, %s, %P and %n, which `log` and
 //   `rev-list` print per commit, and `show` once;
 // - `-p`/`--patch` (the commit's diff after its line), `--name-only` (its file names after it);
-// - `diff A B`, `diff A^ B` for one commit's own change, and `--name-only` or `--name-status`.
+// - `diff A B`, `diff A^ B` for one commit's own change, and `--name-only` or `--name-status`, each
+//   with or without `-z`.
 
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 
@@ -97,12 +98,21 @@ export const commitGraphGit = (graph: ReadonlyMap<string, GraphCommit>): Git => 
       const between =
         from === `${to}^` ? [to] : [...reach(to)].filter((sha) => !reach(from).has(sha));
       const diff = between.map((each) => graph.get(each)?.diff ?? '').join('');
-      if (flags.includes('--name-only')) return done(`${filesOf(diff).join('\n')}\n`);
+      // With -z each field ends in a NUL, as git prints it.
+      const z = flags.includes('-z');
+      if (flags.includes('--name-only')) {
+        const end = z ? '\0' : '\n';
+        return done(
+          filesOf(diff)
+            .map((file) => `${file}${end}`)
+            .join(''),
+        );
+      }
       if (flags.includes('--name-status'))
         return done(
           filesOf(diff)
-            .map((file) => `M\t${file}`)
-            .join('\n'),
+            .map((file) => (z ? `M\0${file}\0` : `M\t${file}`))
+            .join(z ? '' : '\n'),
         );
       return done(diff);
     }
