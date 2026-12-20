@@ -48,6 +48,29 @@
       "pattern": "\\S",
       "description": "The review or comment that produced the rule"
     },
+    "because": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "Why the rule exists, in one sentence"
+    },
+    "doNotApplyWhen": {
+      "type": "object",
+      "properties": {
+        "when": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "case": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "when",
+        "case"
+      ],
+      "additionalProperties": false
+    },
     "created": {
       "type": "string",
       "format": "date",
@@ -66,6 +89,7 @@
     "scope",
     "kind",
     "source",
+    "because",
     "created",
     "status"
   ],

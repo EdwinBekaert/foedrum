@@ -11,6 +11,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/446 finding 1, https://github.com/EdwinBekaert/foedrum/pull/460 finding 1",
+  "because": "The glob already reads the new file, so a count or list left as it was is wrong from that change on.",
   "created": "2026-10-24",
   "status": "active"
 }

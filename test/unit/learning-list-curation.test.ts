@@ -25,6 +25,7 @@ import { proposalOf as ruleOf } from '../helpers/learning-store.ts';
 import { ordered } from '../helpers/lens-events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 const cite = (batch: string) => ({ batch, step: 'taste', attempt: 1 });
@@ -57,6 +58,7 @@ interface Combine {
   ruleKind: 'structural' | 'semantic';
   kind: 'combine';
   rules: string[];
+  because: string;
 }
 
 // A curation names its rules and carries no recipe and no sources. Its text states the numbers, and
@@ -84,6 +86,7 @@ const combine = (fields: Partial<Combine> = {}): Combine => ({
   scope: { globs: ['src/**'], language: 'typescript' },
   ruleKind: 'semantic',
   rules: ['poll-needs-a-deadline', 'retry-needs-a-deadline'],
+  because: 'Two rules on one thing drift apart.',
   ...fields,
 });
 
@@ -170,6 +173,36 @@ describe('learningListOutDocOf: a curation in a learning list (ADR 1189)', () =>
       read.error?.issues.some(({ path }) => path.includes('rules')),
       JSON.stringify(read.error?.issues),
     );
+  });
+
+  /** The path of each issue that reading `proposal` as the one of a list raises. */
+  const issuesOf = (proposal: unknown) =>
+    schema()
+      .safeParse(listing([proposal]))
+      .error?.issues.map(({ path }) => path);
+  const AT_BECAUSE = [['proposals', 0, 'because']];
+  const bare = (proposal: object): object => {
+    const { because: _, ...without } = proposal as { because?: string };
+    return without;
+  };
+
+  it('the learning list refuses a proposed rule without because', () => {
+    assert.deepEqual(issuesOf(bare(rule('a-rule'))), AT_BECAUSE);
+  });
+
+  it('refuses a combine without because, at its because', () => {
+    assert.deepEqual(issuesOf(bare(combine())), AT_BECAUSE);
+  });
+
+  it('takes a because of one line up to 300 characters on a rule and a combine, and refuses a longer, a blank or a two-line one', () => {
+    for (const proposal of [rule('a-rule'), combine()]) {
+      assert.equal(issuesOf({ ...proposal, because: 'x'.repeat(300) }), undefined, proposal.kind);
+      for (const because of ['x'.repeat(301), ' ', 'One line.\nAnd a second.']) {
+        const paths = issuesOf({ ...proposal, because }) ?? [];
+        assert.ok(paths.length > 0, `${proposal.kind}: ${JSON.stringify(because)} was taken`);
+        for (const path of paths) assert.deepEqual([path], AT_BECAUSE);
+      }
+    }
   });
 
   it('still refuses a rule proposal that cites no source (regression test)', () => {
@@ -281,6 +314,15 @@ describe('learningQuestion: the option of a curation (ADR 1189)', () => {
     assert.equal(options.at(-1), 'none');
   });
 
+  it('shows the person the because of a rule and of a combine on their options', () => {
+    const [first = '', second = ''] = learningQuestion([
+      rule('a-rule'),
+      proposalOf(combine()),
+    ]).options;
+    assert.ok(first.includes(`because: ${WHY.because}`), first);
+    assert.ok(second.includes(`because: ${combine().because}`), second);
+  });
+
   it('shows the scope of a combine as parts, never as the text of an object', () => {
     const lens = combine({ scope: { lens: 'diff/security' } });
     const everywhere = combine({ scope: {} });
@@ -325,6 +367,7 @@ describe('learningQuestion: the option of a curation (ADR 1189)', () => {
         rules: ['poll-needs-a-deadline', 'retry-needs-a-deadline'],
         scope: { globs: ['src/**'], language: 'typescript' },
         ruleKind: 'semantic',
+        because: combine().because,
       },
     ]);
   });
@@ -341,6 +384,7 @@ describe('learningQuestion: the option of a curation (ADR 1189)', () => {
         scope: { globs: ['src/engine/**'] },
         ruleKind: 'semantic',
         recipe: 'nip',
+        ...WHY,
       },
     ]);
   });

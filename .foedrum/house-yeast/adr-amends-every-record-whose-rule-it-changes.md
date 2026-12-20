@@ -9,6 +9,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/346 finding 2 (design-conformance), https://github.com/EdwinBekaert/foedrum/pull/365 finding 7",
+  "because": "The ADR index back-links only from Amends links, so a record left out of them still reads as current.",
   "created": "2026-10-22",
   "status": "active"
 }

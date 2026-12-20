@@ -20,6 +20,7 @@ import {
   recipeChosenBy,
 } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 describe('the recipe schema: a prove step (ADR 1192e)', () => {
   const crop = {
@@ -98,6 +99,7 @@ const rule = (
   scope: { globs: ['src/**'] },
   ruleKind: 'semantic',
   recipe,
+  ...WHY,
   sources,
 });
 const guidance = (id: string, sources: LearningProposal['sources']): LearningProposal => ({

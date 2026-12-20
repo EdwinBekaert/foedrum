@@ -8,6 +8,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/421 finding 5, https://github.com/EdwinBekaert/foedrum/pull/433 finding design-conformance 3",
+  "because": "A choice the spike suggests is a decision for an ADR, and a design page that states it makes it look already taken.",
   "created": "2026-10-23",
   "status": "active"
 }

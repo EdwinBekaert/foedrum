@@ -25,6 +25,7 @@ import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import { proposalOf } from '../helpers/learning-store.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 const recipes = ['nip', 'deep-brew', 'mash'];
 const source = { batch: '908-1', step: 'taste', attempt: 1 };
@@ -36,6 +37,7 @@ const proposal = (fields: Record<string, unknown> = {}) => ({
   scope: { globs: ['src/engine/**'] },
   ruleKind: 'semantic',
   recipe: 'nip',
+  ...WHY,
   sources: [source],
   ...fields,
 });

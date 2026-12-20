@@ -6,6 +6,7 @@ import { minReviews } from '../../scripts/house-yeast/core.ts';
 import { sessionRuleFiles } from '../../scripts/house-yeast/session-rules.ts';
 import { run } from '../../scripts/house-yeast.ts';
 import { formatRule } from '../../src/brewers/house-yeast.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 const fixtures = join(import.meta.dirname, '..', 'fixtures', 'house-yeast');
 const fixtureRules = Object.fromEntries(
@@ -71,6 +72,7 @@ const candidate = (review: string, extra: object = {}) =>
     kind: 'structural',
     scope: { globs: ['src/engine/**'] },
     rule: 'Every wait in the engine has a deadline.',
+    ...WHY,
     ...extra,
   });
 
@@ -103,7 +105,7 @@ describe('node scripts/house-yeast.ts select', () => {
   });
 
   it('names the rules the budget cuts, and invalid rule files', () => {
-    const result = runWith([...select, 'correctness', 'out.md', '--budget', '30'], {
+    const result = runWith([...select, 'correctness', 'out.md', '--budget', '40'], {
       ...fixtureRules,
       'base/.foedrum/house-yeast/broken.md': 'no frontmatter',
       'base/.foedrum/house-yeast/README.txt': 'not a rule',
@@ -112,7 +114,7 @@ describe('node scripts/house-yeast.ts select', () => {
     assert.equal(result.code, 0, result.err);
     assert.match(result.out, /^invalid base\/\.foedrum\/house-yeast\/broken\.md: /m);
     assert.doesNotMatch(result.out, /README/);
-    assert.match(result.out, /^cut lease-deadline \(\d+ tokens\): over the budget of 30$/m);
+    assert.match(result.out, /^cut lease-deadline \(\d+ tokens\): over the budget of 40$/m);
     assert.match(result.out, /^selected lf-only/m);
   });
 
@@ -311,7 +313,7 @@ describe('node scripts/house-yeast.ts recurring', () => {
   const dir = 'base/.foedrum/house-yeast';
   const ruleFile = (id: string, created: string) => ({
     [`${dir}/${id}.md`]: formatRule(
-      { id, scope: {}, kind: 'semantic', source: 's', created, status: 'active' },
+      { id, scope: {}, kind: 'semantic', source: 's', ...WHY, created, status: 'active' },
       'A rule.',
     ),
   });
@@ -409,6 +411,7 @@ describe('node scripts/house-yeast.ts recurring', () => {
         scope: {},
         kind: 'semantic',
         source: 's',
+        ...WHY,
         created: '2026-10-20',
         status: 'retired',
       },

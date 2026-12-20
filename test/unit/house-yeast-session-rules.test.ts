@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { sessionRuleFiles } from '../../scripts/house-yeast/session-rules.ts';
 import { readRules, selectRules } from '../../src/brewers/house-yeast.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 const root = join(import.meta.dirname, '..', '..');
 
@@ -12,9 +13,10 @@ const ruleFile = (
   scope: Record<string, unknown>,
   body: string,
   status = 'active',
+  more: object = {},
 ): { path: string; text: string } => ({
   path: `.foedrum/house-yeast/${id}.md`,
-  text: `---\n${JSON.stringify({ id, scope, kind: 'semantic', source: 's', created: '2026-10-01', status })}\n---\n${body}\n`,
+  text: `---\n${JSON.stringify({ id, scope, kind: 'semantic', source: 's', ...WHY, ...more, created: '2026-10-01', status })}\n---\n${body}\n`,
 });
 
 const generate = (...files: { path: string; text: string }[]) => sessionRuleFiles(files);
@@ -50,6 +52,27 @@ describe('sessionRuleFiles', () => {
     assert.ok(test.indexOf('## beta-rule') < test.indexOf('## zeta-rule'), test);
     assert.ok(!test.includes('alpha-rule'), test);
     assert.deepEqual(pathsOf(named(files, 'src-ts.md')), ['**/src/**/*.ts']);
+  });
+
+  it("a generated rule file prints the rule's because and its do not apply when", () => {
+    const { files, invalid } = generate(
+      ruleFile('records', {}, 'Leave older records alone.', 'active', {
+        because: 'A record says what was decided then.',
+        doNotApplyWhen: { when: 'the change rebuilds the index', case: 'the last call of M2' },
+      }),
+    );
+    assert.deepEqual(invalid, []);
+    assert.match(
+      named(files, 'everywhere.md'),
+      /## records \(semantic\)\n\nLeave older records alone\.\n\n?Because: A record says what was decided then\.\n\n?Do not apply when: the change rebuilds the index \(case: the last call of M2\)\n/,
+    );
+  });
+
+  it('a generated rule file prints no do not apply when for a rule that has none, only its because', () => {
+    const { files } = generate(ruleFile('plain', {}, 'Name things plainly.'));
+    const text = named(files, 'everywhere.md');
+    assert.ok(text.includes(`Because: ${WHY.because}\n`), text);
+    assert.doesNotMatch(text, /Do not apply when|undefined/);
   });
 
   it('names a file in lower case, without a dash at either end', () => {

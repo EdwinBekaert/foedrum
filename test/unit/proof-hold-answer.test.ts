@@ -16,6 +16,7 @@ import {
   recipeChosenBy,
 } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 const recipes = fakeRecipes({
@@ -36,6 +37,7 @@ const rule: LearningProposal = {
   scope: { globs: ['src/**'] },
   ruleKind: 'semantic',
   recipe: 'nip',
+  ...WHY,
   sources: [{ batch: '908-1', step: 'taste', attempt: 1 }],
 };
 

@@ -35,6 +35,7 @@ import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { proposalOf } from '../helpers/learning-store.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 const workRoot = join('/root');
 const stateRoot = join(workRoot, 'state');
@@ -318,6 +319,7 @@ const lesson = (attempt: number): Lesson => ({
   scope: { globs: ['src/**'] },
   ruleKind: 'semantic',
   recipe: 'amber',
+  ...WHY,
 });
 
 const proveRef = { batchId: 'b1', stepId: 'prove', attempt: 1 };

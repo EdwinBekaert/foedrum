@@ -8,6 +8,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/901 finding 1, https://github.com/EdwinBekaert/foedrum/pull/979 finding 1 (acceptance)",
+  "because": "A decision record may rely on the test to hold its decision, and removing it leaves the record claiming a check that is gone.",
   "created": "2026-11-10",
   "status": "active"
 }
