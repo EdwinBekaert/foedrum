@@ -444,6 +444,24 @@ describe('mutantsCapEffects (#2068)', () => {
     }
   });
 
+  it('files only the newest attempt of a step, not an earlier one it never filed for, when a taste sent the batch back before any pass', async () => {
+    sentBack('tasted');
+    run('implement', done());
+    // Brett's second round is at the cap with `clamp` left, and no pass files it before taste runs.
+    run('brett', lived([clamp]), { mutants: [clamp] });
+    run('taste', asksForChange);
+    run('implement', done());
+    run('brett', lived([swapped]), { mutants: [swapped] });
+    const brett = log.state().batches.get('12-1')?.steps.get('brett');
+    assert.deepStrictEqual([...(brett?.attempts.keys() ?? [])], [1, 2, 3]);
+    assert.equal(log.state().batches.get('12-1')?.steps.get('taste')?.attempts.size, 2);
+    const { host, issues } = hostInMemory();
+    await pass(mutantsCapEffects({ host, recipes }));
+    assert.equal(issues.length, 1, 'one issue, for the newest attempt');
+    assert.match(issues[0]?.body ?? '', /src\/add\.ts:2/);
+    assert.doesNotMatch(issues[0]?.body ?? '', /src\/clamp\.ts/);
+  });
+
   it('files none for a step a person skipped past while it was Stuck at the cap', async () => {
     atCap([clamp], lived([clamp], '.claude/rules/clamp.md'));
     assert.equal(log.state().batches.get('12-1')?.lane.kind, 'stuck');
