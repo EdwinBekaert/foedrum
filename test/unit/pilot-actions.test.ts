@@ -124,6 +124,14 @@ describe('the writeFindings action (#1981)', () => {
     });
   }
 
+  it('reads no findings from a trial whose latest attempt has not succeeded', () => {
+    const { actions } = acting();
+    const running = fold(tried('The cache helps').slice(0, -1));
+    const ending = actions.ending(running, ref);
+    assert.ok(ending.kind === 'failed', JSON.stringify(ending));
+    assert.match(ending.reason, /left no findings to read/);
+  });
+
   it('finds the comment it made before, by its key', async () => {
     const { actions } = acting({ commented: 7 });
     const [key] = actions.due(fold(tried('The cache helps')), ref);

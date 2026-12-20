@@ -13,8 +13,9 @@ import type { Ending } from './decide.ts';
 import type { DriverActions } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
-import { batchOf, latestAttempt, type State } from './fold.ts';
+import { batchOf, type State } from './fold.ts';
 import type { LearningDestination } from './learning-pull-requests.ts';
+import { succeededOutput } from './merge-brief-post.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWithin } from './plain-within.ts';
 import { brewedOf, counted, tokens as tokensText } from './receipt.ts';
@@ -91,16 +92,12 @@ const pilotOf = (state: State, ref: AttemptRef, isTrial: PilotActionsOptions['is
   const batch = batchOf(state, ref.batchId);
   const issue = breweryIssueOf(state, batch);
   if (issue === undefined) throw new Error(`the batch ${ref.batchId} has no Brewery issue`);
-  const trial = [...batch.steps].find(([stepId]) => isTrial(state, ref, stepId))?.[1];
-  const latest = trial === undefined ? undefined : latestAttempt(trial);
-  const findings =
-    latest?.phase === 'finished' && latest.outcome.kind === 'succeeded'
-      ? findingsOf(latest.outcome.output)
-      : undefined;
+  const trial = [...batch.steps].find(([stepId]) => isTrial(state, ref, stepId));
+  const findings = trial && findingsOf(succeededOutput(batch, trial[0])?.output);
   if (trial === undefined || findings === undefined) {
     throw new Error("the pilot's trial left no findings to read");
   }
-  return { issue, findings, rounds: trial.attempts.size, tokens: brewedOf(batch)?.tokens };
+  return { issue, findings, rounds: trial[1].attempts.size, tokens: brewedOf(batch)?.tokens };
 };
 
 const keyOf = (ref: AttemptRef, stage: Stage) => ({ ...ref, effect: `pilot.${stage}` });

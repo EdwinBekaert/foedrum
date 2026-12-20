@@ -218,7 +218,7 @@ export const stocktakeActions = (options: StocktakeActionsOptions): DriverAction
       effects.set(effectKey.encode(pushKey), push);
       const answer = pushed(state, ref);
       // The comment follows a push that went: a refused or rejected one ends the action instead.
-      if (answer === undefined || answer.refused !== undefined || answer.rejected !== undefined) {
+      if (answer === undefined || pushStopped(AUDITS_BRANCH, answer) !== undefined) {
         return [commitKey, pushKey];
       }
       return [commitKey, pushKey, commentKey];

@@ -600,7 +600,7 @@ export const wireDriver = async (
     isCommit: () => false,
     plan: stocktakePlan,
   });
-  // The writeFindings action: a branch of its own per batch in the Brewery's clone, where the shell
+  // The writeFindings action: a branch per Brewery issue in the Brewery's clone, where the shell
   // has it, and the comment always.
   const pilotAction = pilotActions({
     clone: learning?.brewery,
