@@ -204,6 +204,7 @@ const brewers: Record<string, Expected> = {
       ['changes', MOST_FINING_CHANGES, 'changes'],
       ['file', MAX_FINING_FILE, 'characters'],
       ['unchanged', MAX_UNCHANGED, 'characters'],
+      ['testFindings', 50, 'findings'],
     ],
     unstated: noDispositions,
   },
