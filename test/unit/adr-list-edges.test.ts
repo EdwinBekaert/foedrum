@@ -60,6 +60,23 @@ describe('listAdrs: edges', () => {
     assert.match(line, /^- 0007 The 0007 rule — Accepted$/);
   });
 
+  const lineWith = (decision: string): string => {
+    const [line = ''] = indexLines(list([record('0007', { body: both, decision })]));
+    return line;
+  };
+
+  it('ends a one-line Decision paragraph that has no end at the blank line after it', () => {
+    const line = lineWith('The guard reads the base\n\nAnother paragraph follows here.');
+    assert.match(line, / — The guard reads the base$/);
+    assert.doesNotMatch(line, /Another paragraph/);
+  });
+
+  it('ends a one-line Decision paragraph that has no end at a subheading after it', () => {
+    const line = lineWith('The guard reads the base\n### Detail\nMore detail follows here.');
+    assert.match(line, / — The guard reads the base$/);
+    assert.doesNotMatch(line, /More detail/);
+  });
+
   it('keeps the record that reaches most files over one with a lower number when it cuts', () => {
     const group = (at: number): number => Math.floor(at / 20);
     const files = (n: number): string[] => [`src/first-${n}.ts`, `src/second-${n}.ts`];
