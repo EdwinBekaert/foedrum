@@ -30,6 +30,8 @@ A fake or test helper that stands in for code the change alters must still answe
 - A red test that a later step weakened by lines it added, not by changing the test's own: an early `return;`, a `try { … } catch {}` around its assertions, or a condition that skips them. Compare the test with how the red step committed it.
 - An inline test (one in a code file, such as a Rust `#[cfg(test)]` module) of a module the repository's test map marks as having inline tests, which a later step changed or removed: no guard keeps it, so compare it with the red diff.
 
+**The same test twice.** Only when the change is tests and stubs that throw `not implemented` alone (a moved dependency aside): two tests that pin the same behaviour, inputs of the same kind to the same outcome, so that no bug you can name fails one and passes the other. Report one finding on the test the change adds (the later one when it adds both), name both tests and ask to keep one. A boundary, an error path and a control test beside a red test each pin a behaviour of their own. On a change that holds the implementation, report no duplicate: the brewer who takes those findings may not remove a red test.
+
 **Red for the wrong reason.** A test committed before its implementation must fail because the behaviour is missing: a failed assertion, or an error thrown by the code under test, such as a stub that throws `not implemented`. Flag:
 - a red caused by a missing file, import or compile error;
 - a stub that returns a value (`false`, `[]`, a schema that rejects everything) instead of throwing, which lets some of the new tests pass before any implementation exists;
