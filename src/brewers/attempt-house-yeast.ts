@@ -40,10 +40,7 @@ export const breweryRulesFor = (
   houseYeast: HouseYeast,
   cap?: number,
 ): PickedRules =>
-  pickRules(
-    { brewery: breweryRules(houseYeast.files, '', 'repo').brewery, repository: [] },
-    changeOf([], stepLenses, cap),
-  );
+  pickRules(breweryRules(houseYeast.files, '', 'repo'), changeOf([], stepLenses, cap));
 
 export function createHouseYeastReads({
   gitIn,
