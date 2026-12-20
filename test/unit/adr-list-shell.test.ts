@@ -17,6 +17,7 @@ import {
 
 const base = 'c'.repeat(40);
 const root = '/checkout';
+const range = new RegExp(String.raw`${base}( |\.\.\.?)HEAD`);
 
 const records = [
   record('0007'),
@@ -39,6 +40,10 @@ const commandOf = (args: readonly string[]): string => {
 
 const answered = (stdout: string): GitResult => ({ code: 0, stdout, stderr: '' });
 
+// The kind of call: the subcommand, with the two diffs told apart.
+const kindOf = (args: readonly string[]): string =>
+  args.includes('--name-only') ? `${commandOf(args)} --name-only` : commandOf(args);
+
 // Answers `ls-tree` and `show` with the records at the base, and both diffs.
 const fakeGit =
   (calls: Call[], failing?: string): Git =>
@@ -47,7 +52,9 @@ const fakeGit =
     const command = commandOf(args);
     const separator = args.includes('-z') ? '\0' : '\n';
     const joined = (names: string[]) => names.map((name) => `${name}${separator}`).join('');
-    if (command === failing) return { code: 128, stdout: '', stderr: 'fatal: bad object\n' };
+    if (kindOf(args) === failing) {
+      return { code: 128, stdout: '', stderr: 'fatal: bad object\n' };
+    }
     if (command === 'ls-tree') {
       const bare = args.some((arg) => arg.startsWith(`${base}:docs/adr`));
       const names = ['README.md', ...records.map(({ name }) => name)];
@@ -90,9 +97,7 @@ describe('node scripts/adr-list.ts', () => {
 
   it('asks git for the diff from the base with fixed colours for written and moved lines', async () => {
     const { calls } = await command([base]);
-    const [diff, ...more] = calls.filter(
-      ({ args }) => commandOf(args) === 'diff' && !args.includes('--name-only'),
-    );
+    const [diff, ...more] = calls.filter(({ args }) => kindOf(args) === 'diff');
     assert.deepEqual(more, []);
     const args = diff?.args ?? [];
     const settings = args.filter((_, at) => args[at - 1] === '-c');
@@ -106,8 +111,16 @@ describe('node scripts/adr-list.ts', () => {
     for (const flag of ['--color=always', '--no-ext-diff', '--no-textconv']) {
       assert.ok(args.includes(flag), `no ${flag} in: ${args.join(' ')}`);
     }
-    assert.ok(args.some((arg) => /^--color-moved(=(?!no$).+)?$/.test(arg)));
-    assert.match(args.join(' '), new RegExp(String.raw`${base}( |\.\.\.?)HEAD`));
+    // zebra paints moved lines with newMoved and newMovedAlternative only, both fixed above.
+    assert.ok(args.includes('--color-moved=zebra'), `no --color-moved=zebra in: ${args.join(' ')}`);
+    assert.match(args.join(' '), range);
+  });
+
+  it('asks git for the names of the files changed from the base to HEAD', async () => {
+    const { calls } = await command([base]);
+    const [names, ...more] = calls.filter(({ args }) => kindOf(args) === 'diff --name-only');
+    assert.deepEqual(more, []);
+    assert.match(names?.args.join(' ') ?? '', range);
   });
 
   it('exits 2 with the reason and asks git nothing, for a base that is no commit id', async () => {
@@ -116,9 +129,16 @@ describe('node scripts/adr-list.ts', () => {
     assert.match(err, /full commit id/);
   });
 
-  it('exits 1 with what git said when a git call fails, and prints no list', async () => {
-    const { code, out, err } = await command([base], 'ls-tree');
-    assert.deepEqual({ code, out }, { code: 1, out: '' });
-    assert.match(err, /fatal: bad object/);
-  });
+  for (const [what, failing] of [
+    ['listing the records', 'ls-tree'],
+    ['reading a record', 'show'],
+    ['listing the changed files', 'diff --name-only'],
+    ['reading the diff', 'diff'],
+  ]) {
+    it(`exits 1 with what git said and prints no list, when ${what} fails`, async () => {
+      const { code, out, err } = await command([base], failing);
+      assert.deepEqual({ code, out }, { code: 1, out: '' });
+      assert.match(err, /fatal: bad object/);
+    });
+  }
 });

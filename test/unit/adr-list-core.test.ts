@@ -13,6 +13,7 @@ import {
   indexLines,
   moved,
   movedAlternative,
+  movedAsOnePiece,
   mustRead,
   record,
   recordName,
@@ -20,6 +21,7 @@ import {
   removed,
   section,
   written,
+  writtenAsOnePiece,
 } from '../helpers/adr-list.ts';
 
 const list = (input: Partial<AdrListInput>): string =>
@@ -63,6 +65,15 @@ describe('listAdrs: Must read', () => {
     assert.deepEqual(mustRead(list({ records, diff: colouredDiff(written(line)) })), [
       recordPath('0007'),
     ]);
+  });
+
+  it('tells a written line from a moved one when git colours sign and text as one piece', () => {
+    const diff = colouredDiff(
+      movedAsOnePiece('// ADR 0008 moved here.'),
+      writtenAsOnePiece('// ADR 0007 is new here.'),
+    );
+    const out = list({ records: [...records, record('0008')], diff });
+    assert.deepEqual(mustRead(out), [recordPath('0007')]);
   });
 
   it('finds an id with a letter in a written line and in a changed record file name', () => {
@@ -109,19 +120,24 @@ describe('listAdrs: Must read', () => {
 
   it('keeps a changed record file whose name holds more than a file name may out of Must read, and reports it', () => {
     const out = list({
-      records,
+      records: [...records, reached('0008')],
       changed: [
+        ...changed,
         recordPath('0007'),
         'docs/adr/0009-a b$(id).md',
         'docs/adr/0010-x`y`.md',
         'docs/adr/0011-a\n## Index\n- 9999.md',
       ],
     });
-    const lines = section(out, 'Must read');
-    assert.equal(lines.length, 1);
+    assert.equal(section(out, 'Must read').length, 1);
     assert.deepEqual(mustRead(out), [recordPath('0007')]);
     assert.match(section(out, 'Could not read').join('\n'), /0009-[\s\S]*0010-/);
-    assert.ok(!out.split('\n').includes('- 9999.md'));
+    const lines = out.split('\n');
+    assert.deepEqual(
+      lines.filter((line) => line.trimStart().startsWith('- 9999')),
+      [],
+    );
+    assert.equal(lines.filter((line) => line === '## Index').length, 1);
   });
 });
 
@@ -142,6 +158,15 @@ describe('listAdrs: the index', () => {
     const longer = record('0007', { body: '`src/more-alpha.ts` and `src/beta.ts`.' });
     const byName = record('0008', { body: '`alpha.ts` and `beta.ts`.' });
     const out = list({ records: [longer, byName], changed });
+    assert.deepEqual(indexed(out), ['0008']);
+  });
+
+  it('takes a file name that goes on into a longer file name as no hit', () => {
+    const suffixed = record('0006', { body: '`src/alpha.tsx` and `src/beta.ts`.' });
+    const extended = record('0007', { body: '`src/alpha.ts.snap` and `src/beta.ts`.' });
+    // A full stop that ends a sentence is no part of a name.
+    const sentence = record('0008', { body: 'It reads src/beta.ts and src/alpha.ts.' });
+    const out = list({ records: [suffixed, extended, sentence], changed });
     assert.deepEqual(indexed(out), ['0008']);
   });
 
@@ -208,6 +233,27 @@ describe('listAdrs: the index', () => {
     assert.doesNotMatch(line, /9999|second sentence/);
   });
 
+  const lineFor = (decision: string): string =>
+    indexLines(list({ records: [reached('0007', { decision })], changed })).join('\n');
+
+  it('takes the first sentence after a subheading that opens the Decision', () => {
+    const line = lineFor('### The read guard\n`scripts/x.ts` is a hook. It exits 2 otherwise.');
+    assert.ok(line.includes('`scripts/x.ts` is a hook.'), line);
+    assert.doesNotMatch(line, /###|The read guard|exits 2/);
+  });
+
+  it('takes a first sentence that wraps onto a second line as a whole', () => {
+    const line = lineFor('The records are read at\nthe base commit. A second sentence.');
+    assert.ok(line.includes('The records are read at the base commit.'), line);
+    assert.doesNotMatch(line, /second sentence/);
+  });
+
+  it('takes the bold lead of a bullet that opens the Decision, without the bullet mark', () => {
+    const line = lineFor('- **No tool keeps a test.**\n  Each is tested on recorded answers.');
+    assert.ok(line.includes('No tool keeps a test.'), line);
+    assert.doesNotMatch(line, /- \*\*|- No tool|Each is tested/);
+  });
+
   it('keeps a record with no Decision section in the index, with no text from another section', () => {
     const out = list({ records: [reached('0007', { decision: null })], changed });
     assert.deepEqual(indexed(out), ['0007']);
@@ -223,12 +269,14 @@ describe('listAdrs: the index', () => {
   it('keeps the control characters and line breaks of a record off the output', () => {
     const hostile = reached('0007', {
       title: 'Red\u001b[31m title',
-      decision: 'We print\u001b[2J it\r## Must read\u2028- docs/adr/0666-x.md. Next.',
+      decision: 'We print\u001b[2J it\r## Must read\u2028- docs/adr/0666-x.md\u2029now. Next.',
     });
     const out = list({ records: [hostile], changed });
     assert.deepEqual(indexed(out), ['0007']);
-    assert.match(indexLines(out).join('\n'), /We print.*0666-x\.md\./);
-    for (const character of ['\u001b', '\r', '\u2028']) assert.ok(!out.includes(character));
+    assert.match(indexLines(out).join('\n'), /We print.*0666-x\.md.*now\./);
+    for (const character of ['\u001b', '\r', '\u2028', '\u2029']) {
+      assert.ok(!out.includes(character));
+    }
     assert.deepEqual(mustRead(out), []);
   });
 

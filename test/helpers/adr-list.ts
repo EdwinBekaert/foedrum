@@ -1,6 +1,7 @@
 // The shapes the adr-list tests share: records as docs/adr/ holds them, a diff coloured as git
 // writes it under the shell's fixed line colours, and the sections of the command's output.
-// The diff lines are written by hand after git's form (sign and text coloured one by one).
+// The diff lines are written by hand after git's two forms of an added line: sign and text
+// coloured one by one while whitespace errors are highlighted, as one piece when they are not.
 
 import type { AdrFile } from '../../src/checks/adr-records.ts';
 
@@ -44,6 +45,9 @@ const paint = (colour: string, sign: string, text: string): string =>
 export const written = (text: string): string => paint('32', '+', text);
 export const moved = (text: string): string => paint('1;36', '+', text);
 export const movedAlternative = (text: string): string => paint('1;33', '+', text);
+const onePiece = (colour: string, text: string): string => `${ESC}[${colour}m+${text}${ESC}[m`;
+export const writtenAsOnePiece = (text: string): string => onePiece('32', text);
+export const movedAsOnePiece = (text: string): string => onePiece('1;36', text);
 export const removed = (text: string): string => `${ESC}[31m-${text}${ESC}[m`;
 export const context = (text: string): string => ` ${text}${ESC}[m`;
 
