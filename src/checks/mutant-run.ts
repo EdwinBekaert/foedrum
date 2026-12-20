@@ -354,6 +354,8 @@ const lineNow = (
 interface Change {
   modules: EffectiveModule[];
   files: readonly DiffFile[];
+  /** The same files with the moved lines in them: a kept verdict's line is mapped through these. */
+  placed: readonly DiffFile[];
   /** The files of the whole batch's change, whose test files run with every mutant. */
   batch: readonly DiffFile[];
   /** Each mutant's file at the commit, or why git could not read it. */
@@ -408,7 +410,8 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     if ('error' in coloured) {
       return { why: `the moved lines of the change cannot be read: ${coloured.error}` };
     }
-    const files = withoutMoved(roundFiles ?? batchFiles, coloured.text);
+    const placed = roundFiles ?? batchFiles;
+    const files = withoutMoved(placed, coloured.text);
     const [before, after] = [
       await testMap(repo, base, signal),
       await testMap(repo, commit, signal),
@@ -440,7 +443,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       if (!changed) continue;
       contents.set(file, await blobAt(repo, commit, file, signal));
     }
-    return { modules, files, batch: batchFiles, contents };
+    return { modules, files, placed, batch: batchFiles, contents };
   };
 
   /**
@@ -461,7 +464,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       // Only a verdict that judged the mutant is one a line keeps.
       if (!judgedMutant(record.verdict)) continue;
       const keptFrom = record.keptFrom ?? round.attempt;
-      const touched = change.files.find(
+      const touched = change.placed.find(
         ({ newPath, oldPath }) => newPath === record.file || oldPath === record.file,
       );
       // Its run was the round before's, whose receipt has its time: this attempt ran none.

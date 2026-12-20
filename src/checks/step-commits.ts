@@ -470,8 +470,19 @@ export async function readColouredDiff(
   range: CommitRange,
   signal: AbortSignal,
 ): Promise<{ text: string } | { error: string }> {
-  // `diffArgs` ends on one revision, the range's `to` follows it, as in `readDiff`.
-  const result = await git(cwd, [...diffArgs(range.from), range.to], {
+  // Made as `readDiff` makes the plain read, so both name the same files and lines: a rename is no
+  // move, a path is never quoted and a `-diff` attribute never makes a file binary. `diffArgs` ends
+  // on one revision, the range's `to` follows it.
+  const args = diffArgs(range.from);
+  args.splice(
+    args.indexOf('diff') + 1,
+    0,
+    '--text',
+    '--no-renames',
+    '--src-prefix=a/',
+    '--dst-prefix=b/',
+  );
+  const result = await git(cwd, ['-c', 'core.quotePath=false', ...args, range.to], {
     maxOutputBytes: MAX_DIFF_BYTES,
     signal,
   });
