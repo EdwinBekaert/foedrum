@@ -64,12 +64,20 @@ export async function* withoutCpuTimes(source: AsyncIterable<TestEvent>): AsyncI
   for await (const event of source) if (cpuTimeOf(event) === undefined) yield event;
 }
 
-// The events without a test run's own coverage report, when the check merges that run's coverage.
-export function withoutMergedCoverage(
-  _source: AsyncIterable<TestEvent>,
-  _execArgv: readonly string[],
+// How the path of each LCOV report that npm run check merges starts. Flat in .foedrum/tmp/, which
+// scripts/with-checkout-tmp.ts makes: node makes no folder for a reporter's destination.
+export const MERGED_REPORTS = '.foedrum/tmp/check-coverage-';
+
+// The events without a test run's own coverage report, when the check merges that run's coverage:
+// spec would print the part that run alone reached, under the markers of the merged report.
+export async function* withoutMergedCoverage(
+  source: AsyncIterable<TestEvent>,
+  execArgv: readonly string[],
 ): AsyncIterable<TestEvent> {
-  throw new Error('not implemented');
+  const merged = execArgv.some((arg) =>
+    arg.startsWith(`--test-reporter-destination=${MERGED_REPORTS}`),
+  );
+  for await (const event of source) if (!merged || event.type !== 'test:coverage') yield event;
 }
 
 export interface BudgetOptions {
