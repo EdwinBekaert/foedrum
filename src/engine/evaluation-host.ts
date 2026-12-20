@@ -6,6 +6,7 @@
 import { assertAttemptBranch } from '../workspace/branch-restore-git.ts';
 import { effectMarker } from './claim-effects.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
+import { latestBatch } from './claim-orders.ts';
 import type { CommandLog } from './command-log.ts';
 import { effectKey } from './effect-key.ts';
 import { Changes, changesKey, evaluateKey } from './evaluate-effects.ts';
@@ -35,9 +36,7 @@ const KEPT =
  */
 const endedUnmerged = (state: State, issue: number): boolean => {
   // A claimed issue of the same number is another repository's, not this Brewery issue.
-  const latest = [...state.batches.values()].findLast(
-    (batch) => batch.repo === undefined && batch.issue === issue,
-  );
+  const latest = latestBatch(state.batches.values(), issue, undefined);
   if (latest === undefined) return false;
   const { lane, pullRequestEnds } = latest;
   if (lane.kind === 'cancelled') return true;
@@ -47,6 +46,10 @@ const endedUnmerged = (state: State, issue: number): boolean => {
     lane.pullRequests.every((url) => pullRequestEnds?.[url] === 'closed')
   );
 };
+
+/** What the scan of `batchId`'s task tree at `revision` recorded, before any restore. */
+const scannedChanges = (state: State, batchId: string, revision: string) =>
+  Changes.parse(state.effects.get(effectKey.encode(changesKey(batchId, revision))));
 
 export interface EvaluationHostOptions {
   /** The folded state of the Brewery's store. */
@@ -90,8 +93,7 @@ export const evaluationHost = (options: EvaluationHostOptions): EvaluationHost =
       const { state, repository, revision, original } = of(batchId);
       // Before the issue goes out: a task tree that is no attempt branch can never take the restore.
       assertAttemptBranch(revision);
-      const scanned = state.effects.get(effectKey.encode(changesKey(batchId, revision)));
-      const { since, commit } = Changes.parse(scanned);
+      const { since, commit } = scannedChanges(state, batchId, revision);
       const textAt = async (at: string, path: string): Promise<string | undefined> => {
         const file = await repository.push.fileAt(at, path, signal);
         if (file !== undefined && 'unread' in file) {
@@ -131,8 +133,7 @@ export const evaluationHost = (options: EvaluationHostOptions): EvaluationHost =
       const { state, repository, revision, original } = of(batchId);
       if (endedUnmerged(state, issue)) {
         // The tip the handover read, before its restore.
-        const scanned = state.effects.get(effectKey.encode(changesKey(batchId, revision)));
-        const { commit } = Changes.parse(scanned);
+        const { commit } = scannedChanges(state, batchId, revision);
         return (textFiles, keeping) =>
           restore(repository.repo, revision, commit, textFiles, KEPT, keeping);
       }
