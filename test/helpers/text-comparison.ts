@@ -8,8 +8,21 @@ import type {
   TextComparisonCall,
   TextVersion,
 } from '../../scripts/tasting-compare/text.ts';
+import type { Defect } from '../../src/checks/escaped-defects.ts';
 import { parseJsonc } from '../../src/formats/jsonc.ts';
 import { Recipe } from '../../src/schemas/recipe.ts';
+
+/** A major defect of `lens` on one line of a key, with the fields a test cares about over it. */
+export const defectOf = (lens: string, over: Partial<Defect> = {}): Defect => ({
+  id: `${lens}-defect`,
+  lens,
+  file: 'a.mjs',
+  lines: [[1, 1]],
+  what: 'x',
+  severity: 'major',
+  ...over,
+});
+export const keyOf = (...defects: Defect[]): Key => ({ defects });
 
 /** The key of a case with two defects of the correctness lens. */
 export const STALE: Key = {

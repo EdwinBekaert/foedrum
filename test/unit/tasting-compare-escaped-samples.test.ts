@@ -9,6 +9,7 @@ import { afterEach, describe, it } from 'node:test';
 import type { Key } from '../../scripts/tasting-compare/core.ts';
 import {
   escapedCaseIn,
+  escapedRunOf,
   escapedTastingOf,
   sampleCommitsOf,
 } from '../../scripts/tasting-compare/escaped.ts';
@@ -17,7 +18,7 @@ import { tastingModeOf } from '../../scripts/tasting-compare/options.ts';
 import { parseJsonc } from '../../src/formats/jsonc.ts';
 import { Recipe } from '../../src/schemas/recipe.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
-import { lensesOfRecipe } from '../helpers/text-comparison.ts';
+import { defectOf, keyOf, lensesOfRecipe } from '../helpers/text-comparison.ts';
 
 const repo = join(import.meta.dirname, '..', '..');
 const DIFF_LENSES = readdirSync(join(repo, 'defaults', 'lenses', 'diff'))
@@ -25,10 +26,7 @@ const DIFF_LENSES = readdirSync(join(repo, 'defaults', 'lenses', 'diff'))
   .map((name) => `diff/${name.slice(0, -'.md'.length)}`)
   .sort();
 
-/** A key of one defect of `lens`. */
-const keyOf = (lens: string): Key => ({
-  defects: [{ id: 'one', lens, file: 'a.mjs', lines: [[1, 1]], what: 'x', severity: 'major' }],
-});
+const keyOfLens = (lens: string): Key => keyOf(defectOf(lens));
 
 type Values = Parameters<typeof tastingModeOf>[0];
 const escapedMode = (values: Record<string, unknown>) => {
@@ -43,18 +41,35 @@ describe('escapedTastingOf: a run of a changed text', () => {
   it('tastes through the changed lens, whichever shipped diff lens it is', () => {
     assert.ok(DIFF_LENSES.includes('diff/test-design'), DIFF_LENSES.join());
     for (const lens of DIFF_LENSES) {
-      const { name, text } = escapedTastingOf(mode(), { 'case-a': keyOf(lens) });
+      const { name, text } = escapedTastingOf(mode(), { 'case-a': keyOfLens(lens) });
       const recipe = Recipe.parse(parseJsonc(text));
       assert.equal(recipe.name, name);
       assert.ok(lensesOfRecipe(text).includes(lens), `${lens}: ${lensesOfRecipe(text).join()}`);
     }
+  });
+
+  const includes = (keys: Record<string, Key>, lenses: readonly string[]) => {
+    const tasted = lensesOfRecipe(escapedTastingOf(mode(), keys).text);
+    for (const lens of lenses) assert.ok(tasted.includes(lens), `${lens}: ${tasted.join()}`);
+  };
+
+  it('tastes through the lens of every case it runs', () => {
+    includes({ 'case-a': keyOfLens('diff/test-design'), 'case-b': keyOfLens('diff/necessity') }, [
+      'diff/test-design',
+      'diff/necessity',
+    ]);
+  });
+
+  it('tastes through the lens of every defect of a case', () => {
+    const lenses = ['diff/cross-platform', 'diff/necessity'];
+    includes({ 'case-a': keyOf(...lenses.map((lens) => defectOf(lens))) }, lenses);
   });
 });
 
 describe('escapedTastingOf: a run by hand of the set', () => {
   it('still tastes through the four lenses pint ships', () => {
     const { text } = escapedTastingOf(escapedMode({}), {
-      'case-a': keyOf('diff/test-design'),
+      'case-a': keyOfLens('diff/test-design'),
     });
     const pint = readFileSync(join(repo, 'defaults', 'recipes', 'pint.jsonc'), 'utf8');
     const shipped = Recipe.parse(parseJsonc(pint)).steps.flatMap((step) =>
@@ -80,18 +95,24 @@ describe('--room, the tasting room the cases are read from', () => {
   });
 });
 
+const made: TempDir[] = [];
+afterEach(() => {
+  for (const dir of made.splice(0)) dir.remove();
+});
+/** A temporary folder that holds `files`, by path. */
+const folderWith = (files: Record<string, string>): string => {
+  const dir = makeTempDir('tasting-room');
+  made.push(dir);
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir.path, path)), { recursive: true });
+    writeFileSync(join(dir.path, path), text);
+  }
+  return dir.path;
+};
+
 describe('escapedCaseIn', () => {
-  let dir: TempDir | undefined;
-  afterEach(() => dir?.remove());
-  const roomWith = (files: Record<string, string>): string => {
-    dir = makeTempDir('tasting-room');
-    for (const [path, text] of Object.entries(files)) {
-      mkdirSync(dirname(join(dir.path, path)), { recursive: true });
-      writeFileSync(join(dir.path, path), text);
-    }
-    return dir.path;
-  };
-  const key = JSON.stringify(keyOf('diff/test-design'));
+  const roomWith = folderWith;
+  const key = JSON.stringify(keyOfLens('diff/test-design'));
   const start = 'a'.repeat(40);
   const head = 'b'.repeat(40);
 
@@ -104,7 +125,7 @@ describe('escapedCaseIn', () => {
     const found = escapedCaseIn(room, 'case-a');
     assert.deepEqual(found, {
       order: join(room, 'escaped', 'case-a', 'order.md'),
-      key: keyOf('diff/test-design'),
+      key: keyOfLens('diff/test-design'),
       start,
       head,
     });
@@ -122,7 +143,7 @@ describe('escapedCaseIn', () => {
     const sample = join(room, 'lenses', 'planted-a');
     assert.deepEqual(escapedCaseIn(room, 'planted-a'), {
       order: join(sample, 'order.md'),
-      key: keyOf('diff/test-design'),
+      key: keyOfLens('diff/test-design'),
       patches: ['0001-First.patch', '0002-Second.patch', '0010-Third.patch'].map((name) =>
         join(sample, name),
       ),
@@ -167,6 +188,167 @@ describe('sampleCommitsOf', () => {
     for (const { cwd } of calls) assert.ok(inScratch(cwd), cwd);
     // The repository that took the last patch holds both commits.
     assert.equal(calls.findLast(({ args }) => args.includes('am'))?.cwd, made.root);
+  });
+});
+
+describe('escapedRunOf: the run the script brews', () => {
+  const start = 'a'.repeat(40);
+  const head = 'b'.repeat(40);
+  const id = (number: number) => String(number).repeat(40);
+  const escapedCase = (name: string, lens: string) => ({
+    [`escaped/${name}/order.md`]: 'Order',
+    [`escaped/${name}/key.json`]: JSON.stringify(keyOfLens(lens)),
+    [`escaped/${name}/case.json`]: JSON.stringify({ start, head }),
+  });
+  const sample = {
+    'lenses/planted-a/order.md': 'Order',
+    'lenses/planted-a/key.json': JSON.stringify(keyOfLens('diff/test-design')),
+    'lenses/planted-a/0001-Base.patch': 'base',
+    'lenses/planted-a/0002-Change.patch': 'change',
+    'lenses/planted-a/0003-More.patch': 'more',
+  };
+  const lensText = 'The new text of the lens.\n';
+
+  /** The run of a changed text over an escaped case and a sample of a room beside the checkout. */
+  const textRun = () => {
+    const room = folderWith({ ...escapedCase('case-a', 'diff/correctness'), ...sample });
+    const texts = folderWith({ 'diff/test-design.md': lensText });
+    const checkout = folderWith({});
+    const values = { cases: 'case-a,planted-a', texts, folder: 'new-1', room };
+    return { room, checkout, run: escapedRunOf(escapedMode(values), checkout) };
+  };
+
+  /**
+   * A git that keeps what it was asked. A patch's commit is named by the patch's number, and HEAD is
+   * the last patch applied in its folder.
+   */
+  const gitOf = () => {
+    const calls: { cwd: string; args: string[] }[] = [];
+    const applied = new Map<string, string[]>();
+    const git: RunGit = async (cwd, args) => {
+      calls.push({ cwd, args });
+      if (args.includes('am')) {
+        const patches = args.filter((arg) => arg.endsWith('.patch'));
+        const before = applied.get(cwd) ?? [];
+        const again = before.includes(patches[0] ?? '');
+        applied.set(cwd, again ? patches : [...before, ...patches]);
+        return '';
+      }
+      if (args[0] === 'diff') return 'M\0src/a.mjs\0';
+      if (args[0] === 'show') return `the text of ${args[1]}`;
+      if (args.includes('--format=%s')) return 'The change\n';
+      if (args[0] !== 'rev-parse' && args[0] !== 'log') return '';
+      const named = args.map((arg) => /^([0-9a-f]{40})(\^\{commit\})?$/.exec(arg)).find(Boolean);
+      if (named) return `${named[1]}\n`;
+      const back = args.map((arg) => /HEAD(?:~(\d+)|(\^+))/.exec(arg)).find(Boolean);
+      const behind = Number(back?.[1] ?? back?.[2]?.length ?? 0);
+      const patch = (applied.get(cwd) ?? []).at(-1 - behind) ?? '';
+      return `${id(Number(/(\d{4})-[^\\/]*$/.exec(patch)?.[1] ?? 0))}\n`;
+    };
+    return { git, calls };
+  };
+
+  /** Whether a call put `commit` of the repository at `from` on main of the run's bare remote. */
+  const assertBase = (
+    calls: ReturnType<typeof gitOf>['calls'],
+    { commit, from, scratch }: { commit: string; from: string; scratch: string },
+  ) => {
+    const based = calls.find(({ args }) => args.includes(`${commit}:refs/heads/main`));
+    assert.ok(based, JSON.stringify(calls));
+    assert.ok(based.cwd === from || based.args.includes(from), JSON.stringify(based));
+    assert.ok(
+      calls.some(
+        ({ cwd, args }) => cwd === scratch && args[0] === 'clone' && args.at(-1) === 'web',
+      ),
+      JSON.stringify(calls),
+    );
+  };
+
+  it('brews one recipe of its cases’ lenses, with the lens files of the text', () => {
+    const { run } = textRun();
+    assert.deepEqual(run.names, ['case-a', 'planted-a']);
+    assert.deepEqual(run.keys, {
+      'case-a': keyOfLens('diff/correctness'),
+      'planted-a': keyOfLens('diff/test-design'),
+    });
+    const files = run.breweryFiles();
+    const text = files[`recipes/${run.recipe}.jsonc`] ?? '';
+    assert.equal(Recipe.parse(parseJsonc(text)).name, run.recipe);
+    for (const lens of ['diff/correctness', 'diff/test-design']) {
+      assert.ok(lensesOfRecipe(text).includes(lens), `${lens}: ${lensesOfRecipe(text).join()}`);
+    }
+    assert.equal(files['lenses/diff/test-design.md'], lensText);
+  });
+
+  it('reads each case’s order from the mode’s tasting room', () => {
+    const { room, run } = textRun();
+    assert.deepEqual(
+      run.names.map((name) => run.order(name)),
+      [join(room, 'escaped', 'case-a', 'order.md'), join(room, 'lenses', 'planted-a', 'order.md')],
+    );
+  });
+
+  it('makes an escaped case’s target and head from its commits in the checkout', async () => {
+    const { checkout, run } = textRun();
+    const { git, calls } = gitOf();
+    const scratch = folderWith({});
+    await run.target('case-a', scratch, git);
+    assertBase(calls, { commit: start, from: checkout, scratch });
+    const brewed = await run.head('case-a', scratch, git);
+    assert.equal(brewed.head, head);
+    const diff = calls.find(({ args }) => args[0] === 'diff');
+    assert.equal(diff?.cwd, checkout);
+    assert.deepEqual(diff?.args.slice(-2), [start, head]);
+  });
+
+  it('makes a sample’s target and head from the commits of its patches', async () => {
+    const { room, run } = textRun();
+    const { git, calls } = gitOf();
+    const scratch = folderWith({});
+    await run.target('planted-a', scratch, git);
+    const brewed = await run.head('planted-a', scratch, git);
+
+    const patched = calls.filter(({ args }) => args.includes('am'));
+    const repository = patched.at(-1)?.cwd ?? '';
+    assert.ok(!relative(scratch, repository).startsWith('..'), repository);
+    const patches = patched.flatMap(({ args }) => args.filter((arg) => arg.endsWith('.patch')));
+    assert.deepEqual(
+      [...new Set(patches)],
+      ['0001-Base.patch', '0002-Change.patch', '0003-More.patch'].map((name) =>
+        join(room, 'lenses', 'planted-a', name),
+      ),
+    );
+    assertBase(calls, { commit: id(1), from: repository, scratch });
+
+    assert.equal(brewed.head, id(3));
+    assert.deepEqual(brewed.changed, ['src/a.mjs']);
+    assert.equal(brewed.subject, 'The change');
+    assert.deepEqual(await brewed.textsOf(brewed.changed), {
+      'src/a.mjs': `the text of ${id(3)}:src/a.mjs`,
+    });
+    const diff = calls.find(({ args }) => args[0] === 'diff');
+    assert.equal(diff?.cwd, repository);
+    assert.deepEqual(diff?.args.slice(-2), [id(1), id(3)]);
+    assert.equal(calls.find(({ args }) => args[0] === 'show')?.cwd, repository);
+  });
+
+  it('runs by hand every escaped case of the checkout’s own room, and no sample', () => {
+    const files = {
+      ...escapedCase('case-b', 'diff/correctness'),
+      ...escapedCase('case-a', 'diff/correctness'),
+      ...sample,
+    };
+    const checkout = folderWith(
+      Object.fromEntries(
+        Object.entries(files).map(([path, text]) => [`tasting-room/${path}`, text]),
+      ),
+    );
+    const run = escapedRunOf(escapedMode({}), checkout);
+    assert.deepEqual(run.names, ['case-a', 'case-b']);
+    assert.equal(
+      run.order('case-a'),
+      join(checkout, 'tasting-room', 'escaped', 'case-a', 'order.md'),
+    );
   });
 });
 

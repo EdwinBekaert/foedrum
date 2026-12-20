@@ -13,7 +13,14 @@ import { type TextFiles, textMeasureOf } from '../../src/checks/text-comparison.
 import type { TextVersion } from '../../src/checks/text-measure.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import type { Git } from '../../src/workspace/git.ts';
-import { finding, lensesOfRecipe, type Places, run } from '../helpers/text-comparison.ts';
+import {
+  defectOf,
+  finding,
+  keyOf,
+  lensesOfRecipe,
+  type Places,
+  run,
+} from '../helpers/text-comparison.ts';
 
 const CHECKOUT = join('/foedrum', 'checkout');
 const WORKTREE = join('/work', 'acme.app', 'attempts', '12-1', 'measure', '1');
@@ -25,18 +32,7 @@ const ROOM = join(WORKTREE, 'tasting-room');
 const PLACE = { file: 'test/discount.test.mjs', line: 19 };
 
 const keyText = (lens = 'diff/test-design') =>
-  JSON.stringify({
-    defects: [
-      {
-        id: 'duplicate',
-        lens,
-        file: PLACE.file,
-        lines: [[19, 19]],
-        what: 'a duplicated test',
-        severity: 'major',
-      },
-    ],
-  });
+  JSON.stringify(keyOf(defectOf(lens, { file: PLACE.file, lines: [[19, 19]] })));
 
 const at = (severity: 'major' | 'minor') => ({ ...finding(PLACE.file, PLACE.line), severity });
 
@@ -208,6 +204,18 @@ describe("the measuring step: the cases of the batch's worktree", () => {
     });
     assert.deepEqual(result.asked[0], ['case-a', 'planted-added']);
     assert.deepEqual([...measuredOf(result).cases].sort(), ['case-a', 'planted-added']);
+  });
+
+  it('measures a sample the change adds although its key names a lens the change did not touch', async () => {
+    const sample = 'tasting-room/lenses/planted-security';
+    const result = await measure({
+      changed: [LENS, `${sample}/key.json`, `${sample}/order.md`],
+      escaped: { 'case-a': keyText() },
+      samples: { 'planted-security': keyText('diff/security') },
+      lenses: () => ['diff/test-design', 'diff/security'],
+    });
+    assert.deepEqual(result.asked[0], ['case-a', 'planted-security']);
+    assert.deepEqual([...measuredOf(result).cases].sort(), ['case-a', 'planted-security']);
   });
 
   it('measures the sample a changed text names', async () => {

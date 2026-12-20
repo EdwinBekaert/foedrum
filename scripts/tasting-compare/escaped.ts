@@ -47,6 +47,34 @@ export const sampleCommitsOf = async (
   throw new Error('not implemented');
 };
 
+/** A run of the escaped mode as the script brews it, each case's name the setup of its records. */
+export interface EscapedRun {
+  names: readonly string[];
+  /** The key of each case, by its name. */
+  keys: Readonly<Record<string, Key>>;
+  /** The file of a case's order. */
+  order: (name: string) => string;
+  /** The recipe every case brews. */
+  recipe: string;
+  /** The scratch Brewery's files: the recipe and, for a text run, the lens files of its folder. */
+  breweryFiles: () => Record<string, string>;
+  /** Makes the bare remote `web.git` under `scratch` with the case's base on main, and its clone. */
+  target: (name: string, scratch: string, git: RunGit) => Promise<void>;
+  /** The case's head as brewed. */
+  head: (name: string, scratch: string, git: RunGit) => ReturnType<typeof headBetween>;
+}
+
+/**
+ * The run of `mode` from the checkout at `checkout`, which holds the commits of the escaped cases.
+ * Its cases are read from the mode's tasting room, or the checkout's own.
+ */
+export const escapedRunOf = (
+  _mode: Extract<TastingMode, { kind: 'escaped' }>,
+  _checkout: string,
+): EscapedRun => {
+  throw new Error('not implemented');
+};
+
 const CaseFile = z.strictObject({ start: z.string().min(1), head: z.string().min(1) });
 
 /** A case's `case.json`: the commit its change started from, and the head brewed before the fix. */
