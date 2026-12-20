@@ -448,6 +448,13 @@ describe('checkSteps for the test files a change reaches', () => {
       ],
     );
   });
+
+  // A merge of no reports would write an empty lcov.info.
+  it('merges no coverage when a run that asks for it reaches no test file', () => {
+    const steps = checkSteps(npmCli, { kind: 'some', files: [] }, true);
+    assert.ok(steps.some(({ label }) => label === 'npm run typecheck'));
+    assert.deepEqual(steps.filter(isMerge), []);
+  });
 });
 
 // Windows refuses a command line past 32,767 characters with ENAMETOOLONG before node starts; the

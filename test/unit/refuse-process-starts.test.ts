@@ -80,7 +80,10 @@ describe('refuseProcessStarts', () => {
       // Swallowed, as the process runner does with a start that throws.
     }
     assert.equal(hooks.length, 1);
-    assert.throws(() => hooks[0]?.(), /process start.*ADR 0021/);
+    assert.throws(
+      () => hooks[0]?.(),
+      /^Error: this shard's test files made 1 process start.*ADR 0021/,
+    );
     assert.equal(failures(), 1);
   });
 
@@ -115,7 +118,7 @@ describe('refuseProcessStarts', () => {
     } catch {
       // Swallowed, as the process runner does with a start that throws.
     }
-    assert.throws(() => hooks[0]?.(), /made 1 process start, refused because .*ADR 0021/);
+    assert.throws(() => hooks[0]?.(), /this file made 1 process start, refused because .*ADR 0021/);
   });
 
   it('fails the file from the after hook when the code under test caught the refusal', () => {

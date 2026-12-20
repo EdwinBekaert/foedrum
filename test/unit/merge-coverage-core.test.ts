@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { describe, it, type TestContext } from 'node:test';
+import { Worker } from 'node:worker_threads';
 import type { Affected } from '../../scripts/affected-tests/core.ts';
 import { checkSteps, type TestRun } from '../../scripts/check.ts';
 import { mergeCoverage } from '../../scripts/merge-coverage/core.ts';
@@ -260,6 +261,16 @@ describe("the merged coverage of CI's full run", () => {
     assert.equal(exitCode, 0, written);
   });
 
+  it("counts each file's own function calls in a report that holds several files", async () => {
+    const lines = linesRun(10, 1, 10);
+    const report = ['src/a.ts', 'src/b.ts']
+      .map((file) => record(file, { lines, functions: functionsRun(10, 10) }))
+      .join('');
+    const { exitCode, written } = await merge([report]);
+    assert.equal(exitCode, 0, written);
+    assert.match(written, /^src\/b\.ts +\| +100\.00 \| +100\.00 \| +100\.00 \|/m);
+  });
+
   // .github/workflows/ci.yml's Check summary prints the lines between these two.
   it('prints one coverage report over every file, between the markers the CI summary reads', async () => {
     const { written } = await merge([
@@ -379,6 +390,21 @@ describe('the merged coverage of a run since --base', () => {
     assert.deepEqual(report.get('src/a.ts')?.get(7)?.branches, { taken: 2, total: 2 });
   });
 
+  it('keeps every branch of a line when a later run lists fewer of them', async () => {
+    const lines = { 7: 1 };
+    const { report } = await merged([
+      record('src/a.ts', {
+        lines,
+        branches: [
+          [7, 1],
+          [7, 0],
+        ],
+      }),
+      record('src/a.ts', { lines, branches: [[7, 1]] }),
+    ]);
+    assert.deepEqual(report.get('src/a.ts')?.get(7)?.branches, { taken: 2, total: 2 });
+  });
+
   // test/fixtures/merge-coverage/README.md says how the reports were recorded. Each of the two
   // runs leaves out a branch the other lists as not taken.
   it("merges two runs that took different paths into the branches of node's one run of both", async () => {
@@ -467,6 +493,24 @@ describe('the printed coverage report', () => {
     const { exitCode, written } = await merge([record('src/a.ts', { lines })]);
     assert.equal(exitCode, 0, written);
     assert.match(written, /^src\/a\.ts +\| +96\.00 \|.*\| 3-5 9$/m);
+  });
+});
+
+// The script runs as the main module of a worker thread, so no process starts.
+describe('node scripts/merge-coverage.ts', () => {
+  it('exits with 1 when a report it is given is not there', async () => {
+    const script = new Worker(new URL('../../scripts/merge-coverage.ts', import.meta.url), {
+      argv: ['no-such-report.lcov'],
+      execArgv: [],
+      stdout: true,
+    });
+    const exited = new Promise<number>((done, failed) => {
+      script.once('exit', done).once('error', failed);
+    });
+    let written = '';
+    for await (const chunk of script.stdout) written += chunk;
+    assert.equal(await exited, 1, written);
+    assert.match(written, /coverage report no-such-report\.lcov could not be read/);
   });
 });
 
