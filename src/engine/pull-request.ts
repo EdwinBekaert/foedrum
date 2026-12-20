@@ -273,6 +273,18 @@ export const someoneElsePushed = (state: State, batch: Batch, url: string): bool
 };
 
 /**
+ * Whether the latest checks read on `url` were of a head no push of `batch` made: someone else
+ * pushed it, though no base check or round may have found that yet. An earlier round's head is the
+ * batch's own, and stays on record until a newer head's checks are read.
+ */
+export const headNotPushed = (state: State, batch: Batch, url: string): boolean => {
+  const head = batch.pullRequestChecks?.[url]?.head;
+  return !recordedPushes(state, batch.id).some(
+    (recorded) => PushResult.safeParse(recorded).data?.commit === head,
+  );
+};
+
+/**
  * The commits the state records for `batchId`, which a 40-character hexadecimal word may name
  * without being a key: where its attempts' worktrees started, its rewinds' commits, and
  * the commit each push recorded, the commits it refused, the commit it found the branch moved to,

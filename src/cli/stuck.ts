@@ -18,11 +18,13 @@ import {
   secretLines,
 } from '../engine/order-secrets.ts';
 import { atGate } from '../engine/plan-applied.ts';
+import { knownCommits } from '../engine/pull-request.ts';
 import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
+import { scopeLines } from '../engine/scope-review.ts';
 import {
   gateNextStep,
-  planNextStep,
   refusedLines,
+  reviewNextStep,
   roundsText,
   STEP_BACK,
 } from '../engine/status-comment.ts';
@@ -126,7 +128,7 @@ export const formatStuck = (state: State): string => {
     // The options of one whose sentence cannot be rendered are still its own.
     const offered = [
       '  options:',
-      ...stuckLines(reason, lane.options, called).map(
+      ...stuckLines(reason, lane.options, called, batch).map(
         ({ command, does }) => `    ${command} (${does})`,
       ),
     ];
@@ -136,6 +138,8 @@ export const formatStuck = (state: State): string => {
       ...read(
         () => [
           `  what happened: ${oneLine(stuckOn(reason, called, batch))}`,
+          // The points of a pilot's scope that waits for its review.
+          ...scopeLines(batch, knownCommits(state, batch.id)).map((line) => `    ${line}`),
           ...(reason.kind === 'needs_input'
             ? reason.questions.map(
                 ({ q, options, recommended }, n) =>
@@ -187,13 +191,13 @@ export const formatStuck = (state: State): string => {
             () => openLines(state, batch, reason, lane.options),
             () => [],
           ),
-          // What to do with a plan that waits for its review.
+          // What to do with a plan or a scope that waits for its review.
           ...(reason.kind === 'plan_review'
             ? [
-                `  next: ${(atGate(batch, reason) ? gateNextStep : planNextStep)(called, (command) => command)}`,
+                `  next: ${(atGate(batch, reason) ? gateNextStep : reviewNextStep(batch, reason))(called, (command) => command)}`,
               ]
             : []),
-          `  you decide: ${decidesWhat(reason)}`,
+          `  you decide: ${decidesWhat(reason, batch)}`,
           ...offered,
           `  ${cannotTellText(batch, reason, called, (text) => text, undefined, remediesFor(state, batch))}`,
         ],

@@ -39,6 +39,7 @@ import {
   TastingOutDoc,
   tastingOutDocOf,
 } from '../schemas/out-doc.ts';
+import { PILOT_SCOPE, PilotScopeOutDoc } from '../schemas/pilot-scope.ts';
 import { PLAN, planOutDocOf, STOCKTAKE_PLAN, stocktakePlanOutDocOf } from '../schemas/plan.ts';
 import { parseRule } from '../schemas/primitives.ts';
 import { RECIPE_CHOICE, recipeChoiceOutDocOf } from '../schemas/recipe-choice.ts';
@@ -111,9 +112,11 @@ export function attemptLimits(
                                     ? RefutationOutDoc
                                     : name === SANITIZED
                                       ? SanitizedOutDoc
-                                      : brewer.output.fields === undefined
-                                        ? OutDocFrontmatter
-                                        : declaredOutDoc(brewer.output.fields);
+                                      : name === PILOT_SCOPE
+                                        ? PilotScopeOutDoc
+                                        : brewer.output.fields === undefined
+                                          ? OutDocFrontmatter
+                                          : declaredOutDoc(brewer.output.fields);
   return {
     outDoc: { file: brewer.output.doc, schema },
     ...(blocking ? { blocking } : {}),

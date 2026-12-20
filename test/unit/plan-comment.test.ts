@@ -1214,6 +1214,21 @@ describe('planEffects (ADR 0233)', () => {
     assert.match(only().body, /\n\nNext: read the plan/);
   });
 
+  it('does not say the plan waits for review while its batch is Stuck at a stop that is no review', async () => {
+    const driver = await open();
+    order();
+    step('plan', planned(three));
+    issue({ kind: 'stop', order: { issue: 7 }, by: 'grace', via: 'terminal' });
+    const lane = log.state().batches.get('7-1')?.lane;
+    assert.equal(lane?.kind === 'stuck' ? lane.reason.kind : lane?.kind, 'stopped');
+    await driver.applyEffects();
+    assert.ok(
+      only().body.endsWith(`**Gate**\n\nNone yet.\n\n${marker(1)}`),
+      only().body.slice(-400),
+    );
+    assert.doesNotMatch(only().body, /Waiting for you|\nNext: /);
+  });
+
   it("ends the comment with the status comment's Next line, the review's other option included (#855)", async () => {
     const driver = await open();
     issue({ kind: 'order', batchId: '7-1', order: { issue: 7 } });
