@@ -26,6 +26,7 @@ import {
   cropResumed,
   cropResumedRef,
   holding,
+  movedSince,
 } from '../helpers/cropper-clones.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { proposalOf as ruleOf } from '../helpers/learning-store.ts';
@@ -609,18 +610,24 @@ describe('createAttemptPlans: a curation is about rules of the one layer it name
     Object.fromEntries(ids.map((id) => [id, ruleText(id, `${id} body`)]));
 
   interface Reading {
-    web?: 'held' | 'unreadable';
+    /** `moved`: its base gained a commit without the held rule after the cropper's checkout. */
+    web?: 'held' | 'moved' | 'unreadable';
     /** Read the second attempt, in plans that never planned the first, as after a restart. */
     resumed?: boolean;
   }
 
   /** The crop attempt's out doc with `curation` as its one proposal, read after its plan. */
   const readAfterPlan = async (curation: Curation, { web = 'held', resumed }: Reading = {}) => {
+    const webClones = {
+      held: holding(named(['form-rule'])),
+      moved: movedSince(named(['form-rule']), named(['later-rule'])),
+      unreadable: 'unreadable' as const,
+    };
     const plans = cropperPlans({
       files: [{ path: 'house-yeast/brew-rule.md', text: ruleText('brew-rule', 'brew body') }],
       clones: {
         'acme/api': holding(named(['own-rule', 'other-rule'])),
-        'acme/web': web === 'held' ? holding(named(['form-rule'])) : 'unreadable',
+        'acme/web': webClones[web],
       },
       ...(resumed ? { events: cropResumed() } : {}),
     });
@@ -687,6 +694,17 @@ describe('createAttemptPlans: a curation is about rules of the one layer it name
         rules: ['form-rule'],
       },
     ]);
+  });
+
+  it("holds a resumed attempt's curation to the rules at its checkout's commit, though the base has moved", async () => {
+    const curation = retire({ repo: 'acme/web', rules: ['form-rule'] });
+    const read = await readAfterPlan(curation, { web: 'moved', resumed: true });
+    assert.ok(read.success, JSON.stringify(read.error?.issues));
+    assert.ok(read.data.status === 'needs_input', JSON.stringify(read.data));
+    assert.deepEqual(
+      read.data.questions[0]?.lessons?.map(({ id }) => id),
+      [curation.id],
+    );
   });
 
   it('refuses in a resumed attempt a retire of a rule the layer it names lacks, naming it', async () => {

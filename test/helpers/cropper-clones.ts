@@ -41,6 +41,15 @@ export interface FakeClone {
 /** A clone whose `origin/main` holds `rules`. */
 export const holding = (rules: Rules): FakeClone => ({ tip: BASE, at: { [BASE]: rules } });
 
+/** A commit of a clone's `origin/main` later than `BASE`. */
+export const LATER = 'b'.repeat(40);
+
+/** A clone whose `origin/main` moved from `BASE`, holding `before`, to `LATER`, holding `after`. */
+export const movedSince = (before: Rules, after: Rules): FakeClone => ({
+  tip: LATER,
+  at: { [BASE]: before, [LATER]: after },
+});
+
 /** git in the clones; every call in an `unreadable` one, or one it does not know, fails. */
 const cloneGit = (clones: Record<string, FakeClone | 'unreadable'>): Git => {
   const blobs = new Map<string, string>();

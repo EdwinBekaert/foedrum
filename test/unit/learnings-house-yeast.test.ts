@@ -16,8 +16,10 @@ import {
   cropRef,
   cropStarted,
   holding,
+  LATER,
   layerOf,
   learningsOf,
+  movedSince,
 } from '../helpers/cropper-clones.ts';
 import { attemptReadEvent, eventBuilders } from '../helpers/events.ts';
 import { finishedAttempt as attempt } from '../helpers/finished-attempt.ts';
@@ -260,8 +262,28 @@ describe("a cropper's learnings input: the rules of each layer it can curate", (
     assert.equal(layerOf(text, 'own-rule', OWN), 'acme/api', text);
   });
 
+  it('says that the rules of a repository are left out where no layer has a rule to list', async () => {
+    const text = await learningsOf({
+      clones: { 'acme/api': holding({}), 'acme/web': 'unreadable' },
+    });
+    assert.match(text, WEB_LEFT_OUT);
+  });
+
+  it("reads a repository's rules at the commit of the cropper's checkout, though its base has moved", async () => {
+    const text = await learningsOf({
+      clones: {
+        'acme/api': movedSince(
+          { 'old-rule': ruleText('old-rule', OWN) },
+          { 'new-rule': ruleText('new-rule', 'A rule the base gained since.') },
+        ),
+        'acme/web': holding({}),
+      },
+    });
+    assert.equal(layerOf(text, 'old-rule', OWN), 'acme/api', text);
+    assert.doesNotMatch(text, /new-rule/);
+  });
+
   it("reads the rules of a rebuilt cropper attempt at its original's base, not at today's", async () => {
-    const today = 'b'.repeat(40);
     const at = '2026-10-15T13:00:00.000Z';
     const repos = ['acme/api', 'acme/web'];
     const events: Event[] = [
@@ -273,16 +295,14 @@ describe("a cropper's learnings input: the rules of each layer it can curate", (
       }),
       eventBuilders['step.finished']({ ...cropRef, at }),
       ...repos.map((repo) =>
-        eventBuilders['system.mapped']({ repo, commit: today, entry: mapEntryOf('today') }),
+        eventBuilders['system.mapped']({ repo, commit: LATER, entry: mapEntryOf('today') }),
       ),
     ];
-    const moved = (before: string, after: string) => ({
-      tip: today,
-      at: {
-        [BASE]: { 'old-rule': ruleText('old-rule', before) },
-        [today]: { 'new-rule': ruleText('new-rule', after) },
-      },
-    });
+    const moved = (before: string, after: string) =>
+      movedSince(
+        { 'old-rule': ruleText('old-rule', before) },
+        { 'new-rule': ruleText('new-rule', after) },
+      );
     const inputs = await cropperPlans({
       events,
       clones: {
