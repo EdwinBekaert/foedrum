@@ -53,7 +53,7 @@ import type { DriverLock } from './driver-lock.ts';
 import { type DriverStart, startDriver } from './driver-start.ts';
 import { effectKey } from './effect-key.ts';
 import { applyEffect, type EffectTarget, type Ledger, UnreadSources } from './effects.ts';
-import { AwaitsEvaluation } from './evaluate-effects.ts';
+import { AwaitsEvaluation, EvaluationOver, isWaitKey } from './evaluate-effects.ts';
 import type {
   BatchLease,
   EffectKey,
@@ -67,6 +67,7 @@ import {
   attemptBefore,
   attemptRecipeOf,
   type Batch,
+  deadlineHeld,
   type Proof,
   pauseOf,
   proofOf,
@@ -2133,6 +2134,19 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     return until !== undefined && Date.parse(until) > clock().getTime();
   };
 
+  /**
+   * Holds the deadline of each running action attempt of `batchId` that does not have it held as
+   * `waiting` says, or gives it back.
+   */
+  const holdDeadlines = (batchId: string, waiting: boolean): void => {
+    const state = log.state();
+    for (const ref of runningActions(state, recipes, batchId)) {
+      if (deadlineHeld(attemptOf(state, ref)) !== waiting && claim(batchId)) {
+        issue({ kind: 'evaluation_wait', ...ref, waiting });
+      }
+    }
+  };
+
   // Each effect under its batch's lease, renewed before it: two drivers never apply one at once,
   // and passes of this driver run one after another. False when an effect failed.
   const applyBatch = async (batchId: string): Promise<boolean> => {
@@ -2153,6 +2167,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       if (wait !== undefined && !found.some(({ key }) => effectKey.encode(key) === wait.key)) {
         evaluationWaits.delete(batchId);
       }
+      // Read from the ledger, so a driver killed after the wait's effect gives the time back too.
+      if (!found.some(({ key }) => isWaitKey(key))) holdDeadlines(batchId, false);
       const next = found.find(({ key }) => !tried.has(effectKey.encode(key)));
       if (next === undefined) break;
       const { key, target } = next;
@@ -2164,12 +2180,17 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         await withinDeadline(key, (signal) => applyEffect(ledger, key, target, signal));
       } catch (error) {
         if (error instanceof AwaitsEvaluation) {
+          holdDeadlines(batchId, true);
           const waited = effectKey.encode(key);
           if (evaluationWaits.get(batchId)?.key !== waited) {
             evaluationWaits.set(batchId, { key: waited, issue: error.issue });
             report({ kind: 'waiting_for_evaluation', batchId, issue: error.issue });
           }
         } else {
+          if (error instanceof EvaluationOver) {
+            evaluationWaits.delete(batchId);
+            holdDeadlines(batchId, false);
+          }
           noteFailing(batchId, 'effects', error, false);
           if (failureLines.failed('effect', effectKey.encode(key), rejectionText(error))) {
             report({ kind: 'effect_failed', key, error });
