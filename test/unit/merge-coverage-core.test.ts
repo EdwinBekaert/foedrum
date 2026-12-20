@@ -220,16 +220,28 @@ describe("the merged coverage of CI's full run", () => {
     assert.match(written, /function coverage does not meet threshold of 90%/);
   });
 
-  it('keeps functions of one name on different lines apart', async () => {
+  it('keeps functions of one name on different lines apart when each shard lists one', async () => {
     const lines = linesRun(10, 1, 10);
-    const functions = Array.from({ length: 10 }, (_, at): [number, string, number] => [
-      at + 1,
-      'run',
-      at < 8 ? 1 : 0,
+    const { exitCode, written } = await merge([
+      record('src/a.ts', { lines, functions: [[5, 'run', 1]] }),
+      record('src/a.ts', { lines, functions: [[9, 'run', 0]] }),
     ]);
-    const { exitCode, written } = await merge([record('src/a.ts', { lines, functions })]);
-    assert.equal(exitCode, 1);
-    assert.match(written, /function coverage does not meet threshold of 90%/);
+    assert.equal(exitCode, 1, written);
+    assert.match(written, /50\.00% function coverage does not meet threshold of 90%/);
+  });
+
+  // node names an anonymous function `anonymous_<n>`, and a function of the code may hold that
+  // text in its own name.
+  it('takes only a whole anonymous_<n> for the name of an anonymous function', async () => {
+    const lines = { 1: 1 };
+    for (const name of ['is_anonymous_1', 'anonymous_1_kind', 'anonymous_user']) {
+      const { exitCode, written } = await merge([
+        record('src/a.ts', { lines, functions: [[1, name, 1]] }),
+        record('src/a.ts', { lines, functions: [[1, undefined, 0]] }),
+      ]);
+      assert.equal(exitCode, 1, name);
+      assert.match(written, /50\.00% function coverage/, name);
+    }
   });
 
   // As the callbacks of `a.map((x) => x).filter((y) => y)`.
@@ -502,6 +514,13 @@ describe('the printed coverage report', () => {
       record('src/a.ts', { lines: { 3: 0, 4: 0 } }),
     ]);
     assert.match(written, /^src\/a\.ts +\|.*\| 3-5$/m);
+  });
+
+  it('lines up its columns when every file name is shorter than "all files"', async () => {
+    const { written } = await merge([record('src/a.ts', { lines: { 1: 1 } })]);
+    const rows = written.split('\n').filter((line) => line.includes('|'));
+    assert.equal(rows.length, 3, written);
+    assert.equal(new Set(rows.map((row) => row.indexOf('|'))).size, 1, written);
   });
 });
 
