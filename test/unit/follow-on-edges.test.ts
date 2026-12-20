@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import type { Ending } from '../../src/engine/decide.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
@@ -25,15 +26,16 @@ import {
 } from '../helpers/follow-on-endings.ts';
 
 const web = 'https://github.com/acme/web/pull/31';
+const secondWeb = 'https://github.com/acme/web/pull/32';
 const now = new Date('2026-12-19T09:00:00.000Z');
-const recipes = fakeRecipes({
-  lined: fakeRecipe({
+const lined = (pullRequests: string[]) =>
+  fakeRecipe({
     steps: ['implement', 'acceptance'],
     routes: { acceptance: { findings: 'implement' } },
     maxRounds: 1,
-    pullRequests: [web],
-  }),
-});
+    pullRequests,
+  });
+const recipes = fakeRecipes({ lined: lined([web]), paired: lined([web, secondWeb]) });
 
 const capability = (name: string): MissingCapability => ({
   capability: name,
@@ -64,9 +66,13 @@ describe('the edges of follow-on issues (#840)', () => {
     const decision = log.issue(command, now);
     assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
   };
-  const order = (ordered: { issue: number; repo?: string }, batchId = '12-1'): void => {
+  const order = (
+    ordered: { issue: number; repo?: string },
+    batchId = '12-1',
+    recipe = 'lined',
+  ): void => {
     accept({ kind: 'order', batchId, order: ordered });
-    accept({ kind: 'route', batchId, recipe: 'lined', reason: 'label', source: 'label' });
+    accept({ kind: 'route', batchId, recipe, reason: 'label', source: 'label' });
   };
   /** The scheduled attempt of `stepId`, started in a worktree of `repo` (none for '') and ended. */
   const run = (
@@ -91,19 +97,22 @@ describe('the edges of follow-on issues (#840)', () => {
     });
     accept({ kind: 'finish', ...ref, ending, ...(missing === undefined ? {} : { missing }) });
   };
-  const merge = (batchId = '12-1'): void =>
+  const merge = (batchId = '12-1', pullRequest = web): void =>
     accept({
       kind: 'record',
-      event: eventBuilders['pull_request.ended']({ batchId, pullRequest: web, state: 'merged' }),
+      event: eventBuilders['pull_request.ended']({ batchId, pullRequest, state: 'merged' }),
     });
   /** The issues the effects open for `batchId`, applied one by one. */
-  const opened = async (batchId = '12-1'): Promise<{ repo: string; body: string }[]> => {
-    const issues: { repo: string; body: string }[] = [];
+  const opened = async (
+    batchId = '12-1',
+    createLabel = async (): Promise<void> => {},
+    issues: { repo: string; body: string }[] = [],
+  ): Promise<{ repo: string; body: string }[]> => {
     const effects = followOnIssueEffects({
       brewery: 'alice/brewery',
       host: {
         findIssue: async () => undefined,
-        createLabel: async () => {},
+        createLabel,
         openIssue: async (repo, _title, body) => issues.push({ repo, body }),
       },
     });
@@ -257,6 +266,66 @@ describe('the edges of follow-on issues (#840)', () => {
     run('acceptance', approved(), { missing: three(10) });
     merge();
     assert.equal((await opened()).length, 10);
+  });
+
+  it('a follow-on names the Brewery issue its batch came from', async () => {
+    run('implement', done());
+    run('acceptance', approved([absent]));
+    merge();
+    const [issue] = await opened();
+    assert.match(
+      issue?.body ?? '',
+      /^Batch `12-1` of alice\/brewery#12, which merged as acme\/web#31\.$/m,
+    );
+  });
+
+  it('a follow-on names the attempt that judged its item, not attempt 1', async () => {
+    run('implement', done());
+    run('acceptance', blocked([inPart]));
+    run('implement', done([fixed(inPart)]));
+    run('acceptance', approved([absent]));
+    merge();
+    const [issue] = await opened();
+    assert.match(issue?.body ?? '', /as `acceptance` judged it in its attempt 2\.$/m);
+  });
+
+  it('a follow-on issue opens only after its label is made, and opens none when making it fails', async () => {
+    run('implement', done());
+    run('acceptance', approved([absent]));
+    merge();
+    const issues: { repo: string; body: string }[] = [];
+    await assert.rejects(
+      opened(
+        '12-1',
+        async () => {
+          throw new Error('may not make a label');
+        },
+        issues,
+      ),
+      /may not make a label/,
+    );
+    assert.deepEqual(issues, []);
+    let openWhenLabelMade: number | undefined;
+    await opened(
+      '12-1',
+      async () => {
+        await setImmediate();
+        openWhenLabelMade = issues.length;
+      },
+      issues,
+    );
+    assert.equal(openWhenLabelMade, 0);
+    assert.equal(issues.length, 1);
+  });
+
+  it('names every merged pull request of the repository', async () => {
+    order({ issue: 13 }, '13-1', 'paired');
+    run('implement', done(), { batchId: '13-1' });
+    run('acceptance', approved([absent]), { batchId: '13-1' });
+    merge('13-1');
+    merge('13-1', secondWeb);
+    const [issue] = await opened('13-1');
+    assert.match(issue?.body ?? '', /which merged as acme\/web#31, acme\/web#32\.$/m);
   });
 
   it('names no Brewery issue for a claimed batch that has none', async () => {
