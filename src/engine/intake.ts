@@ -766,7 +766,8 @@ export const createIntake = (options: IntakeOptions): Intake => {
     return accepted;
   };
 
-  // The pull requests whose bump facts a read failed on, until one reads them: each said once.
+  // The reads of a pull request's facts or of a reviewed one's checks that failed, until one
+  // succeeds: each said once.
   const bumpsUnread = new Set<string>();
 
   // When serve first read the head of each reviewed pull request: its push time.
