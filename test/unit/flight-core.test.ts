@@ -410,6 +410,7 @@ describe('the Flight (ADR 0409)', () => {
         'acceptance',
         'correctness',
         'design-conformance',
+        'docs',
         'fine',
         'gauge',
         'implement',

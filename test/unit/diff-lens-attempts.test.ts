@@ -79,6 +79,7 @@ const nipUpToTasting = (rounds: number): Record<string, readonly Behaviour[]> =>
     implement: each,
     fine: each,
     green: each,
+    docs: each,
     'open-pull-request': [done],
   };
 };

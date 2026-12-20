@@ -48,6 +48,7 @@ import {
 import { type CheckSlots, checkSlots, isMergedTree, waitsForSlot } from './check-slots.ts';
 import { createCommandLog, defaultReminderMs, defaultRoutingMs } from './command-log.ts';
 import { type Ending, type EngineCommand, failingStep, type RecordedEvent } from './decide.ts';
+import type { DocsSkip } from './docs-step.ts';
 import type { DriverLock } from './driver-lock.ts';
 import { type DriverStart, startDriver } from './driver-start.ts';
 import { effectKey } from './effect-key.ts';
@@ -336,6 +337,11 @@ export interface DriverOptions {
    */
   runsSystem?: (attempt: AttemptRef) => boolean;
   /**
+   * How a scheduled attempt of the documentation step is skipped before its session, or undefined
+   * when it starts. Without it, no attempt is skipped for that.
+   */
+  docsSkip?: (attempt: AttemptRef) => Promise<DocsSkip | undefined>;
+  /**
    * The secret scan and the sanitizer of a claimed order's issue, run before each attempt that reads
    * it starts, after `orderCheck`: a secret, text Foedrum cleaned and an edit GitHub refused stop
    * the batch on `sanitize`, and what passes is recorded; without it, nothing is checked.
@@ -569,6 +575,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     headCheck,
     bumpCheck,
     runsSystem,
+    docsSkip,
     orderSecrets,
     actions,
     free = (run) => run(),
@@ -1556,6 +1563,25 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
 
   /**
+   * Whether attempt `ref` of the documentation step ended before it started: nothing it documents
+   * changed, or the repository has no docs part. A read that fails throws, as `bumpSkips`' does.
+   */
+  const docsSkips = async (ref: AttemptRef, key: string): Promise<boolean> => {
+    const skip = await docsSkip?.(ref);
+    if (skip === undefined) return false;
+    const { batchId, stepId } = ref;
+    const { when } = skip;
+    const note = skip.note === undefined ? when : `${when}, ${skip.note}`;
+    const event = { type: 'step.skipped', batchId, stepId, when, note } as const;
+    issue({ kind: 'record', event });
+    const bare = { type: 'step.started', ...ref, at: clock().toISOString() } as const;
+    const summary = `the documentation step was skipped: ${when}`;
+    const output = { status: 'done', summary, assumptions: [] };
+    endUnrun(ref, key, bare, { kind: 'succeeded', output });
+    return true;
+  };
+
+  /**
    * The live one of `leases` that another attempt of `ref`'s step holds, if any: one Stuck abandoned,
    * whose stopped run has not ended. `ref` starts once that lease is released or expired, which
    * the heartbeat no longer renews, and never beside it (I2). The wait lasts one lease at
@@ -1844,6 +1870,11 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       }
       // A proven Dependabot bump's Tasters never run.
       if (await bumpSkips(batch, ref, key)) {
+        if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
+        continue;
+      }
+      // A documentation step with nothing to document never runs.
+      if (await docsSkips(ref, key)) {
         if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
         continue;
       }

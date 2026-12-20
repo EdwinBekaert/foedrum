@@ -1,9 +1,10 @@
-// `npm run check`: starts the typecheck, the linter, the tests and the six guards at once, since
-// one after another they take about twice as long, mostly npm start-ups on Windows; prints each
-// step's output in a fixed order with the failed steps last, and fails when any step fails. The
-// npm scripts run through npm's own CLI (npm_execpath, set by `npm run check`), so package.json
-// stays the one place for their commands and nothing starts a shell. Which tests it runs and
-// when: .claude/rules/check-and-tests.md.
+// `npm run check`: starts the typecheck, the linter, the test runs and the guards at once, since
+// one after another they take about twice as long, mostly npm start-ups on Windows; a step that
+// merges the test runs' coverage starts when they have ended. It prints each step's output in a
+// fixed order with the failed steps last, and fails when any step fails. The npm scripts run
+// through npm's own CLI (npm_execpath, set by `npm run check`), so package.json stays the one
+// place for their commands and nothing starts a shell. Which tests it runs and when:
+// .claude/rules/check-and-tests.md.
 
 import { parseArgs } from 'node:util';
 import { stopOnSignals, whyKilled } from '../src/platform/processes.ts';
@@ -11,13 +12,16 @@ import type { Affected } from './affected-tests/core.ts';
 import type { ChangeOptions } from './affected-tests.ts';
 import { outOfDate, type ReadText } from './deps-sync.ts';
 import type { ProcessOutcome, RunProcess } from './process-runner.ts';
-import { CI_STEP_DEADLINE_MS, runsInCi } from './test-budget-reporter.ts';
+import { SHARD_OPTION } from './refuse-process-starts.ts';
+import { CI_STEP_DEADLINE_MS, MERGED_REPORTS, runsInCi, UNIT_DIR } from './test-budget-reporter.ts';
 
 export interface CheckStep {
   // How the step is shown, as the command a contributor would type.
   label: string;
   // Arguments for this node.
   args: string[];
+  // Starts only once every test run has ended.
+  afterTests?: true;
 }
 
 // Which tests the check runs: every test file with coverage, as npm test (--all), the test
@@ -42,6 +46,33 @@ export const TEST_COMMAND = [
 // Every test file; node --test expands the glob itself.
 export const TEST_GLOB = 'test/{unit,property,chaos}/**/*.test.ts';
 
+// The unit files run in shards, each one process for its share of them. The property and chaos
+// files are few and costly, so each keeps a process of its own and the ceiling on its CPU time.
+const UNIT_GLOB = `${UNIT_DIR}**/*.test.ts`;
+const HEAVY_GLOB = 'test/{property,chaos}/**/*.test.ts';
+const SHARDS = 4;
+
+// The coverage thresholds of npm test, held on the merged report; a unit test holds these to
+// package.json's test script.
+const THRESHOLDS = ['--lines=90', '--branches=85', '--functions=90'];
+
+// A test run's coverage in a report of its own and under no threshold, which the part of the
+// suite one run reaches cannot meet.
+const reportOf = (run: string): string => `${MERGED_REPORTS}${run}.lcov`;
+const coverageTo = (run: string): string[] => [
+  '--experimental-test-coverage',
+  '--test-reporter=lcov',
+  `--test-reporter-destination=${reportOf(run)}`,
+];
+
+// The name of a shard's coverage report, and the command of its run, its files left to add.
+const shardName = (shard: number): string => `shard-${shard}`;
+const shardCommand = (shard: number, covered: boolean): string[] => [
+  ...TEST_COMMAND,
+  SHARD_OPTION,
+  ...(covered ? coverageTo(shardName(shard)) : []),
+];
+
 // Windows refuses a command line past 32,767 characters before node starts (spawn ENAMETOOLONG);
 // the limit leaves room for node's own path and quotes, and holds on every platform, so a run
 // behaves the same everywhere.
@@ -63,47 +94,79 @@ export const withinCommandLine = (reached: Affected, command: readonly string[])
       }
     : reached;
 
-// node's coverage of the files run, as LCOV in lcov.info and without npm test's thresholds, which
-// a part of the suite cannot meet: what a check step's uncovered-line check reads.
-const LCOV = [
-  '--experimental-test-coverage',
-  '--test-reporter=lcov',
-  '--test-reporter-destination=lcov.info',
-];
-
-const testCommand = (lcov: boolean): string[] => (lcov ? [...TEST_COMMAND, ...LCOV] : TEST_COMMAND);
-
 /** `tests`, with the test files a change reaches made every test file when they would not fit. */
 const fitTests = (tests: TestRun, lcov: boolean): TestRun =>
-  tests.kind === 'some' ? withinCommandLine(tests, testCommand(lcov)) : tests;
+  // A shard's command is the longest one, and the files are counted as if one run got them all.
+  tests.kind === 'some' ? withinCommandLine(tests, shardCommand(1, lcov)) : tests;
 
-// What a run of the tests does with coverage, in the step's label and the line before it.
+// What a run of the tests does with coverage, in the line before the steps' output.
 const coverageOf = (lcov: boolean): string =>
   lcov ? 'with its coverage in lcov.info' : 'without coverage';
 
-const testStep = (npmCli: string, given: TestRun, lcov: boolean): CheckStep[] => {
-  const command = testCommand(lcov);
-  const coverage = coverageOf(lcov);
-  const tests = fitTests(given, lcov);
+// One test run: which files it says it runs, the name of its coverage report, and node's
+// arguments.
+interface SuiteRun {
+  which: string;
+  name: string;
+  args: string[];
+}
+
+// A shard's run; `rest` says which files it runs.
+const shardRun = (
+  which: string,
+  shard: number,
+  covered: boolean,
+  rest: readonly string[],
+): SuiteRun => ({
+  which,
+  name: shardName(shard),
+  args: [...shardCommand(shard, covered), ...rest],
+});
+
+// The run of property and chaos files, one process per file.
+const heavyRun = (which: string, covered: boolean, files: readonly string[]): SuiteRun => {
+  const name = 'heavy';
+  return { which, name, args: [...TEST_COMMAND, ...(covered ? coverageTo(name) : []), ...files] };
+};
+
+const everyFileRuns = (covered: boolean, shards: number): SuiteRun[] => [
+  ...Array.from({ length: shards }, (_, at) =>
+    shardRun(`every test file in ${UNIT_DIR}, shard ${at + 1}/${shards}`, at + 1, covered, [
+      `--test-shard=${at + 1}/${shards}`,
+      UNIT_GLOB,
+    ]),
+  ),
+  heavyRun('every test file in test/property/ and test/chaos/', covered, [HEAVY_GLOB]),
+];
+
+const countOf = (files: readonly string[]): string =>
+  files.length === 1 ? '1 test file' : `${files.length} test files`;
+
+// The unit files are dealt over the shards in their sorted order, so a run splits them the same
+// way every time. No run gets no file: node would then run every test file it finds.
+const reachedRuns = (files: readonly string[], covered: boolean, shards: number): SuiteRun[] => {
+  const unit = files.filter((file) => file.startsWith(UNIT_DIR)).sort();
+  const heavy = files.filter((file) => !file.startsWith(UNIT_DIR));
+  const count = Math.min(shards, unit.length);
+  const runs = Array.from({ length: count }, (_, at) => {
+    const own = unit.filter((_, index) => index % count === at);
+    const which = `${countOf(own)} the change reaches, shard ${at + 1}/${count}`;
+    return shardRun(which, at + 1, covered, own);
+  });
+  if (heavy.length === 0) return runs;
+  const which = `${countOf(heavy)} the change reaches, one process per file`;
+  return [...runs, heavyRun(which, covered, heavy)];
+};
+
+const suiteRuns = (tests: TestRun, covered: boolean, shards: number): SuiteRun[] => {
   switch (tests.kind) {
     case 'coverage':
-      return [{ label: 'npm test', args: [npmCli, 'test'] }];
+    case 'all':
+      return everyFileRuns(covered, shards);
+    case 'some':
+      return reachedRuns(tests.files, covered, shards);
     case 'none':
       return [];
-    case 'all':
-      return [
-        {
-          label: `node --test (every test file, ${coverage})`,
-          args: [...command, TEST_GLOB],
-        },
-      ];
-    case 'some': {
-      const { files } = tests;
-      if (files.length === 0) return [];
-      const count = files.length === 1 ? '1 test file' : `${files.length} test files`;
-      const label = `node --test (${count} the change reaches${lcov ? `, ${coverage}` : ''})`;
-      return [{ label, args: [...command, ...files] }];
-    }
     default: {
       const never: never = tests;
       return never;
@@ -111,14 +174,42 @@ const testStep = (npmCli: string, given: TestRun, lcov: boolean): CheckStep[] =>
   }
 };
 
+// The test runs and, when they collect coverage, the step that merges it.
+const testSteps = (given: TestRun, lcov: boolean, shards: number): CheckStep[] => {
+  const tests = fitTests(given, lcov);
+  const full = tests.kind === 'coverage';
+  const covered = full || lcov;
+  const runs = suiteRuns(tests, covered, shards);
+  const steps: CheckStep[] = runs.map(({ which, args }) => ({
+    label: `node --test (${which}${covered ? ', with coverage' : ''})`,
+    args,
+  }));
+  if (!covered || runs.length === 0) return steps;
+  return [
+    ...steps,
+    {
+      label: 'node scripts/merge-coverage.ts',
+      args: [
+        'scripts/merge-coverage.ts',
+        ...(full ? THRESHOLDS : []),
+        ...(lcov ? ['--out=lcov.info'] : []),
+        ...runs.map(({ name }) => reportOf(name)),
+      ],
+      afterTests: true,
+    },
+  ];
+};
+
 export const checkSteps = (
   npmCli: string,
   tests: TestRun = { kind: 'coverage' },
   lcov = false,
+  // How many shards the unit tests run in.
+  shards = SHARDS,
 ): CheckStep[] => [
   { label: 'npm run typecheck', args: [npmCli, 'run', 'typecheck'] },
   { label: 'npm run lint', args: [npmCli, 'run', 'lint'] },
-  ...testStep(npmCli, tests, lcov),
+  ...testSteps(tests, lcov, shards),
   { label: 'node scripts/check-test-layers.ts', args: ['scripts/check-test-layers.ts'] },
   { label: 'node scripts/check-import-cycles.ts', args: ['scripts/check-import-cycles.ts'] },
   { label: 'node scripts/check-deps.ts --offline', args: ['scripts/check-deps.ts', '--offline'] },
@@ -187,6 +278,8 @@ export interface CheckOptions {
   noTests?: boolean;
   /** Writes the coverage of the test files run to lcov.info, without thresholds. */
   lcov?: boolean;
+  /** How many shards the unit tests run in; 4 by default (`--shards`). */
+  shards?: number;
 }
 
 // Each step's deadline: well under the local gate's 600 s, so a step that hangs fails here, named
@@ -210,37 +303,47 @@ export const assertFullCommitId = (base: string, option = '--base'): void => {
   }
 };
 
+const shardsFrom = (text: string): number => {
+  if (!/^[1-9]\d*$/.test(text)) {
+    throw new Error(`--shards must be a whole number of 1 or more, not ${JSON.stringify(text)}`);
+  }
+  return Number(text);
+};
+
 /**
  * The check's options from its arguments: with --all, every test file with coverage, as CI runs
  * it; with --no-tests, no tests, as the push gate runs it; with neither, the test files the
  * change reaches, found by `affected`, the change since --base when given, a full commit id, as a
- * check step's testChanged runs it.
+ * check step's testChanged runs it. --shards says how many shards the unit tests run in.
  */
 export const checkMode = (
   argv: string[],
   affected: (base?: string) => Promise<Affected>,
-): Pick<CheckOptions, 'affected' | 'noTests' | 'lcov'> => {
+): Pick<CheckOptions, 'affected' | 'noTests' | 'lcov' | 'shards'> => {
   const {
     all,
     'no-tests': noTests,
     base,
+    shards: given,
   } = parseArgs({
     args: argv,
     options: {
       all: { type: 'boolean', default: false },
       'no-tests': { type: 'boolean', default: false },
       base: { type: 'string' },
+      shards: { type: 'string' },
     },
   }).values;
+  const shards = given === undefined ? {} : { shards: shardsFrom(given) };
   if (all && noTests) throw new Error('--all and --no-tests do not go together');
   if (base !== undefined) {
     if (all) throw new Error('--base and --all do not go together');
     if (noTests) throw new Error('--base and --no-tests do not go together');
     assertFullCommitId(base);
-    return { affected: () => affected(base), lcov: true };
+    return { affected: () => affected(base), lcov: true, ...shards };
   }
-  if (noTests) return { noTests: true };
-  return all ? {} : { affected };
+  if (noTests) return { noTests: true, ...shards };
+  return all ? shards : { affected, ...shards };
 };
 
 const withNewline = (text: string): string =>
@@ -259,6 +362,7 @@ export const runCheck = async ({
   affected,
   noTests = false,
   lcov = false,
+  shards,
 }: CheckOptions): Promise<number> => {
   // A worktree without node_modules of its own would run every step against the packages of the
   // checkout above it: say so in the gate's line before starting anything.
@@ -277,15 +381,21 @@ export const runCheck = async ({
   const stepTimeoutMs = givenTimeoutMs ?? stepDeadlineMs(env, tests);
   // The runner kills a step's whole tree at the deadline or when the check is stopped. A runner
   // that rejects counts as a failed step, so the other steps are still waited for.
-  const running = checkSteps(npmCli, tests, lcov).map(({ label, args }) => ({
-    label,
-    outcome: runProcess(execPath, args, cwd, { timeoutMs: stepTimeoutMs, signal }).catch(
-      (error: unknown): ProcessOutcome => ({
-        exitCode: null,
-        output: error instanceof Error ? error.message : String(error),
-      }),
-    ),
-  }));
+  const testRuns: Promise<ProcessOutcome>[] = [];
+  const running = checkSteps(npmCli, tests, lcov, shards).map(({ label, args, afterTests }) => {
+    const start = () =>
+      runProcess(execPath, args, cwd, { timeoutMs: stepTimeoutMs, signal }).catch(
+        (error: unknown): ProcessOutcome => ({
+          exitCode: null,
+          output: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    // The merge reads the reports the test runs write. It also runs after a failed one, so the
+    // coverage of the tests that did run is still shown.
+    const outcome = afterTests ? Promise.all(testRuns).then(start) : start();
+    if (args.includes('--test')) testRuns.push(outcome);
+    return { label, outcome };
+  });
   // Passing steps in step order, each as soon as it and the steps before it are done. Failed
   // steps come last, just before the summary: the local gate shows only the end of the output.
   const failed: { label: string; output: string }[] = [];

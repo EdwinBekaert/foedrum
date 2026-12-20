@@ -44,6 +44,7 @@ const others = {
   'microbiologist-validate': 60,
   sanitizer: 30,
   scrivener: 100,
+  'scrivener-docs': 60,
   tallyman: 60,
   taster: 150,
 } as const;

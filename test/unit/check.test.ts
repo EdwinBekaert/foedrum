@@ -18,6 +18,18 @@ import {
 } from '../../scripts/check.ts';
 import type { ReadText } from '../../scripts/deps-sync.ts';
 import type { ProcessOutcome, RunOptions, RunProcess } from '../../scripts/process-runner.ts';
+import {
+  everyFileIn,
+  filesOf,
+  HEAVY_GLOB,
+  isMerge,
+  isShard,
+  isTestRun,
+  lcovReportOf,
+  listedFiles,
+  runsOf,
+  UNIT_GLOB,
+} from '../helpers/check-steps.ts';
 import { manyFiles } from '../helpers/many-test-files.ts';
 
 const execPath = '/usr/local/bin/node';
@@ -62,13 +74,43 @@ const pendingProcesses = () => {
   return { calls, runProcess };
 };
 
-// Runs the check with the fake runner, then finishes the steps in the given order (by index)
-// with the given outcomes (an Error makes the runner reject), and returns the exit code and
-// everything written.
-const check = async (
-  outcomes: (ProcessOutcome | Error)[],
-  order = outcomes.map((_, index) => index),
-) => {
+const green = (output: string): ProcessOutcome => ({ exitCode: 0, output });
+const labels = (): string[] => checkSteps(npmCli).map(({ label }) => label);
+
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+// Finishes every process with a passing outcome, those started by the finishing of others too.
+const finishAll = async (calls: ReturnType<typeof pendingProcesses>['calls']) => {
+  await tick();
+  for (let at = 0; at < calls.length; at += 1) {
+    calls[at]?.finish(green(''));
+    await tick();
+  }
+};
+
+// The first shard of the full run: its place among the steps and its label.
+const firstShard = (): { at: number; label: string } => {
+  const steps = checkSteps(npmCli);
+  const at = steps.findIndex(isShard);
+  return { at, label: steps[at]?.label ?? 'no shard' };
+};
+
+// The full run's steps by index, the merge last, since it starts only once the test runs ended.
+const finishOrder = (): number[] => {
+  const steps = checkSteps(npmCli);
+  const all = steps.map((_, index) => index);
+  return [
+    ...all.filter((at) => !isMerge(steps[at] ?? { args: [] })),
+    ...all.filter((at) => isMerge(steps[at] ?? { args: [] })),
+  ];
+};
+
+// Runs the check with the fake runner, then finishes the steps in the given order (by their
+// index in checkSteps) with the given outcomes (an Error makes the runner reject), and returns
+// the exit code and everything written.
+const check = async (outcomes: (ProcessOutcome | Error)[], order = finishOrder()) => {
+  const steps = checkSteps(npmCli);
+  const failing = outcomes.some((o) => o instanceof Error || o.exitCode !== 0);
   const { calls, runProcess } = pendingProcesses();
   let written = '';
   // A rejection comes back as the exit code, so the test's assertions report it; caught at once,
@@ -84,8 +126,11 @@ const check = async (
     },
   }).catch((error: unknown) => error);
   for (const index of order) {
-    await new Promise((resolve) => setImmediate(resolve));
-    const call = calls[index];
+    await tick();
+    const step = steps[index] ?? { label: '', args: [] };
+    const call = calls.find(({ args }) => args.join('\n') === step.args.join('\n'));
+    // Whether a failed run is still followed by the merge is the check's choice.
+    if (call === undefined && isMerge(step) && failing) continue;
     // A step that never started would leave runCheck waiting forever; fail here instead.
     assert.ok(call, `step ${index} was not started`);
     const outcome = outcomes[index] as ProcessOutcome | Error;
@@ -95,32 +140,47 @@ const check = async (
   return { exitCode: await done, written, calls };
 };
 
-const green = (output: string): ProcessOutcome => ({ exitCode: 0, output });
-const labels = (): string[] => checkSteps(npmCli).map(({ label }) => label);
-
 describe('checkSteps', () => {
-  it('are the typecheck, lint, tests and the seven guards, npm scripts through npm_execpath', () => {
-    assert.deepEqual(checkSteps(npmCli), [
-      { label: 'npm run typecheck', args: [npmCli, 'run', 'typecheck'] },
-      { label: 'npm run lint', args: [npmCli, 'run', 'lint'] },
-      { label: 'npm test', args: [npmCli, 'test'] },
-      { label: 'node scripts/check-test-layers.ts', args: ['scripts/check-test-layers.ts'] },
-      { label: 'node scripts/check-import-cycles.ts', args: ['scripts/check-import-cycles.ts'] },
-      {
-        label: 'node scripts/check-deps.ts --offline',
-        args: ['scripts/check-deps.ts', '--offline'],
-      },
-      { label: 'node scripts/check-adr-numbers.ts', args: ['scripts/check-adr-numbers.ts'] },
-      {
-        label: 'node scripts/check-house-yeast-rules.ts',
-        args: ['scripts/check-house-yeast-rules.ts'],
-      },
-      {
-        label: 'node scripts/check-sentence-lines.ts',
-        args: ['scripts/check-sentence-lines.ts'],
-      },
-      { label: 'node scripts/check-adr-comments.ts', args: ['scripts/check-adr-comments.ts'] },
-    ]);
+  it('are the typecheck, lint, the test runs with their coverage merge and the seven guards, npm scripts through npm_execpath', () => {
+    const steps = checkSteps(npmCli);
+    assert.deepEqual(
+      steps
+        .slice(2, -7)
+        .map((step) =>
+          isMerge(step)
+            ? 'merge'
+            : isShard(step)
+              ? 'shard'
+              : isTestRun(step)
+                ? 'per file'
+                : step.label,
+        )
+        .sort(),
+      ['merge', 'per file', 'shard', 'shard', 'shard', 'shard'],
+    );
+    assert.deepEqual(
+      [...steps.slice(0, 2), ...steps.slice(-7)],
+      [
+        { label: 'npm run typecheck', args: [npmCli, 'run', 'typecheck'] },
+        { label: 'npm run lint', args: [npmCli, 'run', 'lint'] },
+        { label: 'node scripts/check-test-layers.ts', args: ['scripts/check-test-layers.ts'] },
+        { label: 'node scripts/check-import-cycles.ts', args: ['scripts/check-import-cycles.ts'] },
+        {
+          label: 'node scripts/check-deps.ts --offline',
+          args: ['scripts/check-deps.ts', '--offline'],
+        },
+        { label: 'node scripts/check-adr-numbers.ts', args: ['scripts/check-adr-numbers.ts'] },
+        {
+          label: 'node scripts/check-house-yeast-rules.ts',
+          args: ['scripts/check-house-yeast-rules.ts'],
+        },
+        {
+          label: 'node scripts/check-sentence-lines.ts',
+          args: ['scripts/check-sentence-lines.ts'],
+        },
+        { label: 'node scripts/check-adr-comments.ts', args: ['scripts/check-adr-comments.ts'] },
+      ],
+    );
   });
 
   it('keeps the ADR comments check in the push gate, which runs no tests (#1907)', () => {
@@ -167,126 +227,208 @@ const testRun = [
   '--test-reporter=./scripts/test-budget-reporter.ts',
   '--test-reporter-destination=stdout',
 ];
-const testStepOf = (steps: { label: string; args: string[] }[]) =>
-  steps.filter(
-    ({ label }) =>
-      !/typecheck|lint|check-test-layers|check-import-cycles|check-deps|check-adr-numbers|check-house-yeast-rules|check-sentence-lines|check-adr-comments/.test(
-        label,
-      ),
-  );
+const testStepOf = (steps: { label: string; args: string[] }[]) => steps.filter(isTestRun);
+
+type Steps = ReturnType<typeof checkSteps>;
+
+// Every test run writes its coverage to a report of its own in the checkout's .foedrum/tmp/,
+// under no threshold, and one step merges them.
+const assertCoverageMerged = (steps: Steps): void => {
+  const runs = testStepOf(steps);
+  assert.ok(runs.length > 0, 'no test run');
+  for (const { args } of runs) {
+    assert.ok(args.includes('--experimental-test-coverage'), args.join(' '));
+    assert.match(lcovReportOf(args) ?? '', /^\.foedrum\/tmp\/(?!.*\.\.)/);
+    assert.deepEqual(
+      args.filter((arg) => arg.startsWith('--test-coverage-')),
+      [],
+    );
+  }
+  assert.equal(new Set(runs.map(({ args }) => lcovReportOf(args))).size, runs.length);
+  assert.equal(steps.filter(isMerge).length, 1);
+};
+
+const assertLabels = (steps: Steps, says: RegExp): void => {
+  for (const { label } of testStepOf(steps)) assert.match(label, says);
+  assert.equal(new Set(steps.map(({ label }) => label)).size, steps.length, 'a label twice');
+};
+
+describe('checkSteps with the unit tests in shards (#1715)', () => {
+  const full = () => checkSteps(npmCli);
+  const shards = () => full().filter(isShard);
+  const unit = Array.from({ length: 10 }, (_, at) => `test/unit/f${at}.test.ts`);
+  // Each shard's files, in the order of the shards, when the change reaches `files`.
+  const sharesOf = (files: string[]): string[][] =>
+    checkSteps(npmCli, { kind: 'some', files }).filter(isShard).map(filesOf);
+
+  it('runs every unit test file in 4 shards by default, each over its own share', () => {
+    assert.deepEqual(runsOf(full()), everyFileIn(4));
+  });
+
+  it("gives each shard npm test's preload, reporters and timeout, its own options before its files", () => {
+    assert.equal(shards().length, 4);
+    for (const { args } of shards()) {
+      assert.deepEqual(args.slice(0, testRun.length), testRun);
+      const files = args.indexOf(UNIT_GLOB);
+      assert.equal(files, args.length - 1);
+    }
+  });
+
+  it('keeps the property and chaos files one process per file, beside the shards, with the preload and the budget reporter', () => {
+    const [run, ...more] = testStepOf(full()).filter((step) => !isShard(step));
+    assert.deepEqual(more, []);
+    assert.deepEqual(run?.args.slice(0, testRun.length), testRun);
+    assert.deepEqual(run === undefined ? [] : listedFiles(run), [HEAVY_GLOB]);
+    assert.deepEqual(
+      run?.args.filter((arg) => arg.startsWith('--test-shard=')),
+      [],
+    );
+  });
+
+  it('collects the coverage of every test run into a report of its own, none checking a threshold, and merges them', () => {
+    assertCoverageMerged(full());
+  });
+
+  for (const count of [1, 8]) {
+    it(`runs ${count} shards when asked for ${count}`, () => {
+      assert.deepEqual(
+        runsOf(checkSteps(npmCli, { kind: 'coverage' }, false, count)),
+        everyFileIn(count),
+      );
+    });
+  }
+
+  it('splits the unit files a change reaches over the shards, each file in one, the same way on every run', () => {
+    const shares = sharesOf(unit);
+    assert.equal(shares.length, 4);
+    assert.ok(
+      shares.every((files) => files.length > 0),
+      JSON.stringify(shares),
+    );
+    assert.deepEqual(shares.flat().sort(), unit);
+    assert.deepEqual(sharesOf(unit), shares);
+    assert.deepEqual(
+      sharesOf([...unit].reverse()).map((files) => [...files].sort()),
+      shares.map((files) => [...files].sort()),
+    );
+  });
+
+  it('starts no test run without a file when fewer unit files than shards are reached', () => {
+    const files = unit.slice(0, 2);
+    const runs = testStepOf(checkSteps(npmCli, { kind: 'some', files }));
+    assert.ok(runs.length > 0 && runs.every(isShard), JSON.stringify(runs));
+    // node runs every test file it finds when it is given none.
+    for (const run of runs) assert.ok(listedFiles(run).length > 0, run.label);
+    assert.deepEqual(runs.flatMap(filesOf).sort(), files);
+  });
+
+  it('runs the property and chaos files a change reaches alone, as before, without a shard', () => {
+    const files = ['test/chaos/b.test.ts', 'test/property/p.test.ts'];
+    assert.deepEqual(
+      testStepOf(checkSteps(npmCli, { kind: 'some', files })).map(({ args }) => args),
+      [[...testRun, ...files]],
+    );
+  });
+});
 
 describe('checkSteps for the test files a change reaches', () => {
-  it('runs the files the change reaches with the test command, without coverage', () => {
-    assert.deepEqual(
-      testStepOf(
-        checkSteps(npmCli, {
-          kind: 'some',
-          files: ['test/unit/a.test.ts', 'test/chaos/b.test.ts'],
-        }),
-      ),
-      [
-        {
-          label: 'node --test (2 test files the change reaches)',
-          args: [...testRun, 'test/unit/a.test.ts', 'test/chaos/b.test.ts'],
-        },
-      ],
-    );
-    assert.equal(
-      testStepOf(checkSteps(npmCli, { kind: 'some', files: ['test/unit/a.test.ts'] }))[0]?.label,
-      'node --test (1 test file the change reaches)',
-    );
+  it('runs the unit files the change reaches in shards and the others one process per file, without coverage (#1715)', () => {
+    const files = ['test/unit/a.test.ts', 'test/chaos/b.test.ts'];
+    const steps = checkSteps(npmCli, { kind: 'some', files });
+    const runs = testStepOf(steps);
+    assert.deepEqual([...new Set(runs.filter(isShard).flatMap(filesOf))], ['test/unit/a.test.ts']);
+    assert.deepEqual(runs.filter((run) => !isShard(run)).flatMap(filesOf), [
+      'test/chaos/b.test.ts',
+    ]);
+    for (const { args } of runs) {
+      assert.deepEqual(args.slice(0, testRun.length), testRun);
+      assert.ok(!args.includes('--experimental-test-coverage'));
+    }
+    assert.deepEqual(steps.filter(isMerge), []);
+    assertLabels(steps, /the change reaches/);
   });
 
   it('runs every test file without coverage when the change reaches them all', () => {
-    assert.deepEqual(testStepOf(checkSteps(npmCli, { kind: 'all', why: 'package.json changed' })), [
-      {
-        label: 'node --test (every test file, without coverage)',
-        args: [...testRun, 'test/{unit,property,chaos}/**/*.test.ts'],
-      },
-    ]);
+    const steps = checkSteps(npmCli, { kind: 'all', why: 'package.json changed' });
+    assert.deepEqual(runsOf(steps), everyFileIn(4));
+    for (const { args } of testStepOf(steps)) {
+      assert.ok(!args.includes('--experimental-test-coverage'));
+    }
+    assert.deepEqual(steps.filter(isMerge), []);
+    assertLabels(steps, /every test file/);
   });
 
-  // node's coverage of the files run, as LCOV, for a check step's uncovered-line check.
-  const lcov = [
-    '--experimental-test-coverage',
-    '--test-reporter=lcov',
-    '--test-reporter-destination=lcov.info',
-  ];
-
-  it('writes the coverage of the files the change reaches to lcov.info, without thresholds, when asked (ADR 0242)', () => {
-    const files = ['test/unit/a.test.ts'];
-    assert.deepEqual(testStepOf(checkSteps(npmCli, { kind: 'some', files }, true)), [
-      {
-        label: 'node --test (1 test file the change reaches, with its coverage in lcov.info)',
-        args: [...testRun, ...lcov, ...files],
-      },
-    ]);
+  it('merges the coverage of the files the change reaches, without thresholds, when asked (ADR 0242)', () => {
+    const files = ['test/unit/a.test.ts', 'test/chaos/b.test.ts'];
+    assertCoverageMerged(checkSteps(npmCli, { kind: 'some', files }, true));
   });
 
-  it('writes the coverage of every test file to lcov.info when the change reaches them all and it is asked (ADR 0242)', () => {
-    assert.deepEqual(
-      testStepOf(checkSteps(npmCli, { kind: 'all', why: 'package.json changed' }, true)),
-      [
-        {
-          label: 'node --test (every test file, with its coverage in lcov.info)',
-          args: [...testRun, ...lcov, 'test/{unit,property,chaos}/**/*.test.ts'],
-        },
-      ],
-    );
+  it("gives the merge of a change's coverage no threshold, only lcov.info and each run's report (review of #2093)", () => {
+    const reached: Affected[] = [
+      { kind: 'some', files: ['test/unit/a.test.ts', 'test/chaos/b.test.ts'] },
+      { kind: 'all', why: 'package.json changed' },
+    ];
+    for (const tests of reached) {
+      const steps = checkSteps(npmCli, tests, true);
+      const reports = testStepOf(steps).map(({ args }) => lcovReportOf(args));
+      assert.deepEqual(
+        steps.filter(isMerge).map(({ args }) => args),
+        [['scripts/merge-coverage.ts', '--out=lcov.info', ...reports]],
+        tests.kind,
+      );
+    }
+  });
+
+  it('merges the coverage of every test file when the change reaches them all and it is asked (ADR 0242)', () => {
+    const steps = checkSteps(npmCli, { kind: 'all', why: 'package.json changed' }, true);
+    assert.deepEqual(runsOf(steps), everyFileIn(4));
+    assertCoverageMerged(steps);
   });
 
   it('runs every test file when the files the change reaches would pass the command-line limit (#1856)', () => {
-    const [step, ...more] = testStepOf(
-      checkSteps(npmCli, { kind: 'some', files: manyFiles(1000) }),
-    );
-    assert.deepEqual(more, []);
-    assert.equal(step?.label, 'node --test (every test file, without coverage)');
-    assert.deepEqual(step?.args, [...testRun, 'test/{unit,property,chaos}/**/*.test.ts']);
-    assert.ok((step?.args.join(' ').length ?? Infinity) < 32_767);
+    const steps = checkSteps(npmCli, { kind: 'some', files: manyFiles(1000) });
+    assert.deepEqual(runsOf(steps), everyFileIn(4));
+    assertLabels(steps, /every test file/);
+    for (const { args } of testStepOf(steps)) assert.ok(args.join(' ').length < 32_767);
   });
 
   it('runs every test file with its coverage when the long list asks for coverage (#1856)', () => {
-    assert.deepEqual(
-      testStepOf(checkSteps(npmCli, { kind: 'some', files: manyFiles(1000) }, true)),
-      [
-        {
-          label: 'node --test (every test file, with its coverage in lcov.info)',
-          args: [...testRun, ...lcov, 'test/{unit,property,chaos}/**/*.test.ts'],
-        },
-      ],
-    );
+    const steps = checkSteps(npmCli, { kind: 'some', files: manyFiles(1000) }, true);
+    assert.deepEqual(runsOf(steps), everyFileIn(4));
+    assertCoverageMerged(steps);
   });
 
   it('still runs the files the change reaches when their command line fits (#1856)', () => {
     const files = manyFiles(300);
-    assert.deepEqual(testStepOf(checkSteps(npmCli, { kind: 'some', files }))[0]?.args, [
-      ...testRun,
-      ...files,
-    ]);
+    const runs = testStepOf(checkSteps(npmCli, { kind: 'some', files }));
+    assert.equal(runs.filter(isShard).length, 4);
+    assert.deepEqual(runs.flatMap(filesOf).sort(), files);
   });
 
   // A test file name of `length` characters.
   const fileOf = (length: number): string => `test/unit/${'a'.repeat(length - 18)}.test.ts`;
-  // The last argument of the test step for one reached file after `command`, at the longest name
-  // that fits after it and one character longer; both names fit 30,000 on their own.
-  const lastArgsAtTheLimit = (command: string[], lcov: boolean): (string | undefined)[] => {
+  // What the test runs for one reached unit file end with, at the longest name that fits after the
+  // shard's own arguments and one character longer; both names fit 30,000 on their own.
+  const atTheLimit = (lcov: boolean) => {
+    const runsFor = (length: number) =>
+      testStepOf(checkSteps(npmCli, { kind: 'some', files: [fileOf(length)] }, lcov));
+    const command = runsFor(40)[0]?.args.filter((arg) => arg !== fileOf(40)) ?? [];
+    assert.ok(command.includes('--experimental-test-isolation=none'), command.join(' '));
     const longest = 30_000 - command.join(' ').length - 1;
-    return [longest, longest + 1].map((length) =>
-      testStepOf(checkSteps(npmCli, { kind: 'some', files: [fileOf(length)] }, lcov))[0]?.args.at(
-        -1,
-      ),
+    const lastArgs = [longest, longest + 1].map((length) =>
+      [...new Set(runsFor(length).map(({ args }) => args.at(-1)))].sort(),
     );
+    return { longest, lastArgs };
   };
 
-  it("counts the test command's own arguments in the limit (review of #1857)", () => {
-    const longest = 30_000 - testRun.join(' ').length - 1;
-    assert.deepEqual(lastArgsAtTheLimit(testRun, false), [fileOf(longest), TEST_GLOB]);
+  it("counts the shard command's own arguments in the limit (review of #1857)", () => {
+    const { longest, lastArgs } = atTheLimit(false);
+    assert.deepEqual(lastArgs, [[fileOf(longest)], [UNIT_GLOB, HEAVY_GLOB]]);
   });
 
   it('counts the coverage options in the limit when it is asked for coverage (review of #1857)', () => {
-    const command = [...testRun, ...lcov];
-    const longest = 30_000 - command.join(' ').length - 1;
-    assert.deepEqual(lastArgsAtTheLimit(command, true), [fileOf(longest), TEST_GLOB]);
+    const { longest, lastArgs } = atTheLimit(true);
+    assert.deepEqual(lastArgs, [[fileOf(longest)], [UNIT_GLOB, HEAVY_GLOB]]);
   });
 
   it('has no test step with --no-tests, and keeps the others', () => {
@@ -321,6 +463,13 @@ describe('checkSteps for the test files a change reaches', () => {
         'node scripts/check-adr-comments.ts',
       ],
     );
+  });
+
+  // A merge of no reports would write an empty lcov.info.
+  it('merges no coverage when a run that asks for it reaches no test file', () => {
+    const steps = checkSteps(npmCli, { kind: 'some', files: [] }, true);
+    assert.ok(steps.some(({ label }) => label === 'npm run typecheck'));
+    assert.deepEqual(steps.filter(isMerge), []);
   });
 });
 
@@ -363,6 +512,21 @@ describe("npm test's script", () => {
         '--test-coverage-branches',
         '--test-coverage-functions',
       ],
+    );
+  });
+
+  it("holds the full run's merged coverage to the values npm test declares (#1715)", () => {
+    const declared = words
+      .filter((word) => /^--test-coverage-(?:lines|branches|functions)=/.test(word))
+      .map((word) => word.replace('--test-coverage-', '--'));
+    assert.equal(declared.length, 3);
+    assert.deepEqual(
+      checkSteps(npmCli)
+        .filter(isMerge)
+        .map(({ args }) =>
+          args.filter((arg) => /^--(?:lines|branches|functions)=/.test(arg)).sort(),
+        ),
+      [declared.sort()],
     );
   });
 });
@@ -442,6 +606,27 @@ describe('checkMode', () => {
   it('refuses an argument it does not know', () => {
     assert.throws(() => checkMode(['--al'], affected), /Unknown option '--al'/);
   });
+
+  it('takes the number of shards with --shards (#1715)', () => {
+    assert.deepEqual(checkMode(['--all', '--shards', '8'], affected), { shards: 8 });
+    assert.deepEqual(checkMode(['--shards=1'], affected), { affected, shards: 1 });
+  });
+
+  it('takes a number of shards of three digits (#1715)', () => {
+    assert.deepEqual(checkMode(['--all', '--shards', '100'], affected), { shards: 100 });
+  });
+
+  it('takes --shards beside --base (#1715)', () => {
+    const mode = checkMode(['--base', sha, '--shards', '2'], affected);
+    assert.equal(mode.lcov, true);
+    assert.equal((mode as { shards?: number }).shards, 2);
+  });
+
+  for (const shards of ['0', '-1', '1.5', 'four', '']) {
+    it(`refuses --shards=${shards}, which is no whole number of 1 or more (#1715)`, () => {
+      assert.throws(() => checkMode(['--all', `--shards=${shards}`], affected), /--shards must be/);
+    });
+  }
 });
 
 describe('runCheck with the test files a change reaches', () => {
@@ -483,7 +668,8 @@ describe('runCheck with the test files a change reaches', () => {
       lcov: true,
     });
     const test = calls.find((args) => args.includes('test/unit/a.test.ts'));
-    assert.ok(test?.includes('--test-reporter-destination=lcov.info'), JSON.stringify(calls));
+    assert.match(lcovReportOf(test ?? []) ?? '', /^\.foedrum\/tmp\//, JSON.stringify(calls));
+    assert.equal(calls.filter((args) => isMerge({ args })).length, 1, JSON.stringify(calls));
   });
 
   it('runs the files the change reaches and names them first', async () => {
@@ -496,10 +682,9 @@ describe('runCheck with the test files a change reaches', () => {
       ),
       written,
     );
-    assert.deepEqual(
-      calls.filter((args) => args[0] === 'scripts/with-checkout-tmp.ts'),
-      [[...testRun, ...files]],
-    );
+    const runs = calls.map((args) => ({ args })).filter(isTestRun);
+    assert.equal(runs.filter(isShard).length, runs.length, 'a unit file outside a shard');
+    assert.deepEqual([...new Set(runs.flatMap(filesOf))].sort(), files);
     assert.ok(!calls.some((args) => args.includes('test')), 'npm test ran');
   });
 
@@ -515,10 +700,7 @@ describe('runCheck with the test files a change reaches', () => {
       ),
       written.slice(0, 300),
     );
-    assert.deepEqual(
-      calls.filter((args) => args[0] === 'scripts/with-checkout-tmp.ts'),
-      [[...testRun, 'test/{unit,property,chaos}/**/*.test.ts']],
-    );
+    assert.deepEqual(runsOf(calls.map((args) => ({ args }))), everyFileIn(4));
   });
 
   it('says every test file runs with its coverage when --base asks for coverage (review of #1857)', async () => {
@@ -559,10 +741,7 @@ describe('runCheck with the test files a change reaches', () => {
       written.startsWith('Every test file runs, without coverage: package.json changed\n'),
       written,
     );
-    assert.deepEqual(
-      calls.filter((args) => args[0] === 'scripts/with-checkout-tmp.ts'),
-      [[...testRun, 'test/{unit,property,chaos}/**/*.test.ts']],
-    );
+    assert.deepEqual(runsOf(calls.map((args) => ({ args }))), everyFileIn(4));
   });
 
   it('runs no tests with --no-tests, saying CI runs them, without reading the change', async () => {
@@ -613,16 +792,19 @@ describe('runCheck with the test files a change reaches', () => {
 describe('runCheck', () => {
   const allGreen = (): ProcessOutcome[] => labels().map((label) => green(`${label} ok\n`));
 
-  it('starts every step before any finishes, with this node in the given directory', async () => {
+  it('starts every step but the coverage merge before any finishes, with this node in the given directory', async () => {
     const { calls, runProcess } = pendingProcesses();
     const done = runCheck({ env, execPath, runProcess, cwd, read: upToDate, write: () => {} });
-    await new Promise((resolve) => setImmediate(resolve));
-    assert.deepEqual(
-      calls.map(({ file, args, cwd }) => ({ file, args, cwd })),
-      checkSteps(npmCli).map(({ args }) => ({ file: execPath, args, cwd })),
-    );
-    for (const call of calls) call.finish(green(''));
+    await tick();
+    const started = calls.map(({ file, args, cwd }) => ({ file, args, cwd }));
+    await finishAll(calls);
     assert.equal(await done, 0);
+    const steps = checkSteps(npmCli).filter((step) => !isMerge(step));
+    assert.equal(steps.length, checkSteps(npmCli).length - 1, 'no step merges the coverage');
+    assert.deepEqual(
+      started,
+      steps.map(({ args }) => ({ file: execPath, args, cwd })),
+    );
   });
 
   it('passes when every step exits 0', async () => {
@@ -631,7 +813,11 @@ describe('runCheck', () => {
   });
 
   it('writes each step under its label in step order, whatever order they finish in', async () => {
-    const { written } = await check(allGreen(), [9, 8, 7, 6, 5, 4, 2, 0, 3, 1]);
+    const steps = checkSteps(npmCli);
+    const [merge, ...others] = finishOrder().reverse();
+    assert.ok(merge !== undefined);
+    assert.equal(others.length, steps.length - 1);
+    const { written } = await check(allGreen(), [...others, merge]);
     const expected = labels()
       .map((label) => `> ${label}\n${label} ok\n`)
       .join('');
@@ -649,12 +835,15 @@ describe('runCheck', () => {
   ] as const) {
     it(`fails when a step ${name}, keeping every step's output and naming the failed one`, async () => {
       const outcomes = allGreen();
-      outcomes[2] = failed;
+      const shard = firstShard();
+      outcomes[shard.at] = failed;
       const { exitCode, written } = await check(outcomes);
       assert.equal(exitCode, 1);
-      for (const label of labels()) assert.ok(written.includes(`> ${label}\n`), label);
+      for (const step of checkSteps(npmCli).filter((step) => !isMerge(step))) {
+        assert.ok(written.includes(`> ${step.label}\n`), step.label);
+      }
       assert.ok(written.includes(failed.output));
-      assert.match(written, /✖ npm run check failed: npm test\n$/);
+      assert.ok(written.endsWith(`✖ npm run check failed: ${shard.label}\n`), written);
     });
   }
 
@@ -675,7 +864,7 @@ describe('runCheck', () => {
     calls[0]?.finish(green('types ok\n'));
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(written, '> npm run typecheck\ntypes ok\n');
-    for (const call of calls.slice(1)) call.finish(green(''));
+    await finishAll(calls);
     assert.equal(await done, 0);
   });
 
@@ -714,7 +903,7 @@ describe('runCheck', () => {
   it('names every failed step', async () => {
     const outcomes = allGreen();
     outcomes[0] = { exitCode: 1, output: '' };
-    outcomes[3] = { exitCode: 1, output: '' };
+    outcomes[labels().indexOf('node scripts/check-test-layers.ts')] = { exitCode: 1, output: '' };
     const { written } = await check(outcomes);
     assert.match(
       written,
@@ -726,13 +915,12 @@ describe('runCheck', () => {
   it('gives every step a deadline well before the gate gives up on the check', async () => {
     const { calls, runProcess } = pendingProcesses();
     const done = runCheck({ env, execPath, runProcess, cwd, read: upToDate, write: () => {} });
-    await new Promise((resolve) => setImmediate(resolve));
+    await finishAll(calls);
     assert.equal(calls.length, labels().length);
     for (const { options } of calls) {
       const timeoutMs = options?.timeoutMs;
       assert.ok(timeoutMs !== undefined && timeoutMs > 0 && timeoutMs <= 300_000, `${timeoutMs}`);
     }
-    for (const call of calls) call.finish(green(''));
     assert.equal(await done, 0);
   });
 
@@ -749,12 +937,11 @@ describe('runCheck', () => {
       stepTimeoutMs: 90_000,
       signal: stop.signal,
     });
-    await new Promise((resolve) => setImmediate(resolve));
+    await finishAll(calls);
     assert.deepEqual(
       calls.map(({ options }) => options),
       labels().map(() => ({ timeoutMs: 90_000, signal: stop.signal })),
     );
-    for (const call of calls) call.finish(green(''));
     assert.equal(await done, 0);
   });
 
@@ -776,14 +963,15 @@ describe('runCheck', () => {
         },
         stepTimeoutMs: 90_000,
       });
-      await new Promise((resolve) => setImmediate(resolve));
-      calls.forEach((call, index) => {
-        if (index === 2) call.finish({ exitCode: null, output: '▶ suite\n', killed });
-        else call.finish(green(''));
-      });
+      await tick();
+      const shard = firstShard();
+      const killedCall = calls.find(({ args }) => isShard({ args }));
+      assert.ok(killedCall, 'no shard was started');
+      killedCall.finish({ exitCode: null, output: '▶ suite\n', killed });
+      await finishAll(calls);
       assert.equal(await done, 1);
-      assert.match(written, new RegExp(`\\n> npm test\\n▶ suite\\n${reason}\\n`));
-      assert.match(written, new RegExp(`✖ npm run check failed: npm test \\(${reason}\\)\\n$`));
+      assert.ok(written.includes(`\n> ${shard.label}\n▶ suite\n${reason}\n`), written);
+      assert.ok(written.endsWith(`✖ npm run check failed: ${shard.label} (${reason})\n`), written);
     });
   }
 
@@ -878,6 +1066,78 @@ describe('runCheck', () => {
   }
 });
 
+describe('runCheck with the test runs in shards (#1715)', () => {
+  const start = (options: Partial<CheckOptions> = {}) => {
+    const { calls, runProcess } = pendingProcesses();
+    let written = '';
+    const done = runCheck({
+      env,
+      execPath,
+      runProcess,
+      cwd,
+      read: upToDate,
+      write: (text) => {
+        written += text;
+      },
+      ...options,
+    });
+    return { calls, done, written: () => written };
+  };
+  const mergesIn = (calls: { args: string[] }[]) => calls.filter(isMerge).length;
+
+  it('merges the coverage only once every test run has ended, whichever ends last', async () => {
+    const { calls, done } = start();
+    await tick();
+    const tests = calls.filter(isTestRun);
+    assert.equal(tests.length, 5);
+    for (const call of calls.filter((call) => !isTestRun(call))) call.finish(green(''));
+    for (const call of [...tests].reverse()) {
+      await tick();
+      assert.equal(mergesIn(calls), 0, 'the merge ran beside a test run');
+      call.finish(green(''));
+    }
+    await tick();
+    assert.equal(mergesIn(calls), 1);
+    await finishAll(calls);
+    assert.equal(await done, 0);
+  });
+
+  it('fails when the merged coverage does, showing its output and naming the step', async () => {
+    const { calls, done, written } = start();
+    await tick();
+    for (const call of calls) call.finish(green(''));
+    await tick();
+    const merge = calls.find(isMerge);
+    assert.ok(merge, 'the merge was not started');
+    merge.finish({ exitCode: 1, output: 'line coverage does not meet threshold\n' });
+    assert.equal(await done, 1);
+    const label = checkSteps(npmCli).find(isMerge)?.label;
+    assert.ok(
+      written().endsWith(
+        `> ${label}\nline coverage does not meet threshold\n✖ npm run check failed: ${label}\n`,
+      ),
+      written(),
+    );
+  });
+
+  it('runs the full run in as many shards as it is given', async () => {
+    const { calls, done } = start({ shards: 2 });
+    await finishAll(calls);
+    assert.equal(await done, 0);
+    assert.deepEqual(runsOf(calls), everyFileIn(2));
+  });
+
+  it('runs the files a change reaches in as many shards as it is given', async () => {
+    const files = ['a', 'b', 'c', 'd'].map((name) => `test/unit/${name}.test.ts`);
+    const { calls, done } = start({ shards: 2, affected: async () => ({ kind: 'some', files }) });
+    await finishAll(calls);
+    assert.equal(await done, 0);
+    const shards = calls.filter(isShard).map(filesOf);
+    assert.equal(shards.length, 2);
+    assert.deepEqual(shards.flat().sort(), files);
+  });
+});
+
 // CI's full run (`npm run check -- --all`) takes up to 300 s for the suite alone, and the run
 // alone of a file over the test budget comes on top: its steps get a longer deadline,
 // well inside the CI job's 20 minutes. A local run keeps 300 s.
@@ -896,9 +1156,8 @@ describe('the step deadline per mode (#1713)', () => {
       write: () => {},
       ...options,
     });
-    await new Promise((resolve) => setImmediate(resolve));
+    await finishAll(calls);
     const deadlines = calls.map(({ options: given }) => given?.timeoutMs);
-    for (const call of calls) call.finish(green(''));
     assert.equal(await done, 0);
     return deadlines;
   };
@@ -947,20 +1206,36 @@ describe('the step deadline per mode (#1713)', () => {
         written += text;
       },
     });
-    await new Promise((resolve) => setImmediate(resolve));
-    const ms = calls[2]?.options?.timeoutMs;
+    await tick();
+    const shard = calls.find(({ args }) => isShard({ args }));
+    assert.ok(shard, 'no shard was started');
+    const ms = shard.options?.timeoutMs;
     assert.equal(ms, CI_STEP_DEADLINE_MS);
-    calls.forEach((call, index) => {
-      if (index === 2) call.finish({ exitCode: null, output: '', killed: 'timed-out' });
-      else call.finish(green(''));
-    });
+    shard.finish({ exitCode: null, output: '', killed: 'timed-out' });
+    await finishAll(calls);
     assert.equal(await done, 1);
-    assert.match(
-      written,
-      new RegExp(
-        `✖ npm run check failed: npm test \\(timed out after ${(ms ?? 0) / 1000} s\\)\\n$`,
+    assert.ok(
+      written.endsWith(
+        `✖ npm run check failed: ${firstShard().label} (timed out after ${(ms ?? 0) / 1000} s)\n`,
       ),
+      written,
     );
+  });
+
+  it("gives the coverage merge the full run's longer deadline in CI (#1715)", async () => {
+    const { calls, runProcess } = pendingProcesses();
+    const done = runCheck({
+      env: ci,
+      execPath,
+      runProcess,
+      cwd,
+      read: upToDate,
+      write: () => {},
+    });
+    await finishAll(calls);
+    assert.equal(await done, 0);
+    const merge = calls.find(({ args }) => isMerge({ args }));
+    assert.equal(merge?.options?.timeoutMs, CI_STEP_DEADLINE_MS);
   });
 
   describe('regression', () => {
