@@ -134,6 +134,7 @@ describe('the default repitch recipe (ADR 0908g)', () => {
         'infection-check',
         'mash',
         'nip',
+        'pilot-batch',
         'pint',
         'split-batch',
       ],
