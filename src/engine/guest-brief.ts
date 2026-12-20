@@ -8,7 +8,7 @@
 import { passed } from '../checks/gravity.ts';
 import { DEFAULT_SYSTEM_RUN, type SystemRun } from '../schemas/brewery-config.ts';
 import { type GravityReading, pullRequestOf } from '../schemas/events.ts';
-import { type Judgement, labTechOf, OutDocSummary } from '../schemas/out-doc.ts';
+import { labTechOf, OutDocSummary } from '../schemas/out-doc.ts';
 import { checkReadings } from './check-readings.ts';
 import { commentId, effectMarker, markedComment } from './claim-effects.ts';
 import { cutForComment } from './comment-revisions.ts';
@@ -19,12 +19,12 @@ import type { EffectTarget } from './effects.ts';
 import type { Batch, State } from './fold.ts';
 import {
   briefAnswered,
-  type CarriedFinding,
   carriedFindings,
   earlierBriefComments,
   guestBriefKey,
-  judgementsOf,
   laterBriefPosted,
+  type Outcome,
+  outcomesOf,
 } from './guest-rounds.ts';
 import { MOST_FINDINGS_LISTED } from './lens-rounds.ts';
 import {
@@ -215,21 +215,6 @@ const doesLines = (steps: Steps, told: Told): string[] =>
     return summary?.success === true ? [told(summary.data.summary, stepId)] : [];
   });
 
-/** A finding an earlier round left open, with what this round says of it. */
-interface Outcome extends CarriedFinding {
-  state: Judgement['state'];
-  reason: string | undefined;
-}
-
-/** A finding no Taster of this round judged is still open. */
-const outcomesOf = (state: State, batch: Batch): Outcome[] => {
-  const judged = judgementsOf(batch);
-  return carriedFindings(state, batch).map((carried, at) => {
-    const judgement = judged.get(at + 1);
-    return { ...carried, state: judgement?.state ?? 'open', reason: judgement?.reason };
-  });
-};
-
 /** The order the outcomes are listed in: what still needs work first. */
 const OUTCOME_ORDER = { open: 0, argued: 1, fixed: 2 };
 
@@ -275,7 +260,7 @@ const renderOf =
       ...notRunLines(steps, systemStep, told),
     ];
     const findings = openLines(steps, told);
-    const outcomes = outcomesOf(state, batch);
+    const outcomes = outcomesOf(carriedFindings(state, batch), batch);
     const stillOpen = outcomes.flatMap((each) =>
       each.state === 'open' ? [each.finding.file] : [],
     );

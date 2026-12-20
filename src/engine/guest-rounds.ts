@@ -74,7 +74,7 @@ const tastedSteps = (batch: Batch) =>
  * What the Tasters of `batch` said of each earlier finding, by its number: `open` where any of
  * them holds it open.
  */
-export const judgementsOf = (batch: Batch): Map<number, Judgement> => {
+const judgementsOf = (batch: Batch): Map<number, Judgement> => {
   const judged = new Map<number, Judgement>();
   for (const { report } of tastedSteps(batch)) {
     for (const each of report.earlier ?? []) {
@@ -84,6 +84,24 @@ export const judgementsOf = (batch: Batch): Map<number, Judgement> => {
   return judged;
 };
 
+/** A finding an earlier round left open, with what a later round says of it. */
+export interface Outcome extends CarriedFinding {
+  state: Judgement['state'];
+  reason: string | undefined;
+}
+
+/**
+ * What the Tasters of `batch` made of each of `findings`, numbered as their input lists them: one
+ * none of them judged is still open.
+ */
+export const outcomesOf = (findings: readonly CarriedFinding[], batch: Batch): Outcome[] => {
+  const judged = judgementsOf(batch);
+  return findings.map((carried, at) => {
+    const judgement = judged.get(at + 1);
+    return { ...carried, state: judgement?.state ?? 'open', reason: judgement?.reason };
+  });
+};
+
 /**
  * The findings the rounds before `batch` left open, in the order its Tasters number them: a
  * finding stays until a later round judges it fixed or argued.
@@ -91,9 +109,8 @@ export const judgementsOf = (batch: Batch): Map<number, Judgement> => {
 export const carriedFindings = (state: State, batch: Batch): CarriedFinding[] => {
   let open: CarriedFinding[] = [];
   for (const round of roundsBefore(state, batch)) {
-    const judged = judgementsOf(round);
     open = [
-      ...open.filter((_, at) => (judged.get(at + 1)?.state ?? 'open') === 'open'),
+      ...outcomesOf(open, round).filter(({ state }) => state === 'open'),
       ...tastedSteps(round).flatMap(({ stepId, report }) =>
         report.findings.map((finding) => ({ finding, stepId })),
       ),
