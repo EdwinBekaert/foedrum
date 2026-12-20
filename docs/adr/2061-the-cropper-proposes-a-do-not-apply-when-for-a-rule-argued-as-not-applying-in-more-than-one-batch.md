@@ -1,6 +1,6 @@
 # 2061. The cropper proposes a do-not-apply-when for a rule argued as not applying in more than one batch
 
-Date: 2026-12-20 · Status: Accepted · Amends [1725](1725-a-house-yeast-rule-says-why-it-exists-and-when-it-does-not-apply.md) (a rule's `doNotApplyWhen` is no longer only written by hand: the cropper may propose one, and a person accepts it by number)
+Date: 2026-12-20 · Status: Accepted · Amends [1725](1725-a-house-yeast-rule-says-why-it-exists-and-when-it-does-not-apply.md) (a rule's `doNotApplyWhen` is no longer only written by hand: the cropper may propose one, and a person accepts it by number), [1189](1189-the-learning-list-proposes-curating-the-house-yeast-merging-combining-and-retiring-rules.md) (the list may also propose an exception) and [0908d](0908d-the-learnings-input-gives-the-proposing-brewer-every-batch-s-handovers-receipts-and-signs.md) (the `learnings` input gains the dismissed-finding line)
 
 ## Context
 Since [ADR 1725](1725-a-house-yeast-rule-says-why-it-exists-and-when-it-does-not-apply.md) a rule may carry a `doNotApplyWhen`, which a person wrote by hand in the rule's file.

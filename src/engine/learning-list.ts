@@ -543,7 +543,8 @@ const sameSource = (a: LessonSource, b: LessonSource) =>
 
 /**
  * Refuses each curation that names a rule the layer in its `repo` lacks among `listed`, so one
- * curation never mixes layers, and each exception for a rule its layer lacks or that already has one.
+ * curation never mixes layers, and each exception for a rule its layer lacks, that already has one, or
+ * that fewer than two batches cite.
  */
 export const checkLayers = (
   proposals: readonly Proposed[],
@@ -566,6 +567,8 @@ export const checkLayers = (
           id: proposal.id,
           why: `rule ${proposal.rule} of ${proposal.repo} already has a do not apply when`,
         });
+      } else if (new Set(proposal.sources.map(({ batch }) => batch)).size < 2) {
+        refused.push({ id: proposal.id, why: 'only 1 batch cites it, and an exception needs 2' });
       } else kept.push(proposal);
       continue;
     }
