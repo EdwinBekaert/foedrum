@@ -17,6 +17,7 @@ import {
   roundRouteOf,
   type State,
 } from '../engine/fold.ts';
+import { laterGuestRound } from '../engine/guest-rounds.ts';
 import { learningsInput } from '../engine/learnings.ts';
 import { mutantRoundBefore, mutantRoundSinceMerge } from '../engine/mutant-rounds.ts';
 import {
@@ -64,6 +65,7 @@ import type { AttemptPlansOptions } from './attempt-plans-options.ts';
 import type { createRepositoryReads } from './attempt-repositories.ts';
 import { handBackInputOf, retryInputOf, scanRetryOf } from './attempt-retries.ts';
 import {
+  carriedFindingsInput,
   changeStart,
   type LaterRound,
   type Reviewed,
@@ -115,6 +117,7 @@ export function createInputsFor(
     orderCommentsFor,
     changeFor,
     branchPoint,
+    sinceReviewed,
     changedFilesFor,
     roundFor,
     earlierFindingsFor,
@@ -447,7 +450,15 @@ export function createInputsFor(
     // The fine and the polish read the batch's whole change, the polish to list every round's
     // changes and removed checks in its out doc.
     const finer = found.brewer.output.schema === FINING || found.brewer.output.schema === POLISHING;
-    const since = diffLens || finer || mutating ? (mutantRound?.commit ?? start) : undefined;
+    // A guest Taster of a pull request tasted before reads only what came after that head.
+    const tasting = found.brewer.output.schema === TASTING;
+    const guest = tasting ? laterGuestRound(state(), batch) : undefined;
+    const reviewed =
+      guest === undefined || own === undefined || start === undefined
+        ? undefined
+        : await sinceReviewed(own.repo, guest.reviewed, own.commit, start);
+    const since =
+      diffLens || finer || mutating ? (reviewed ?? mutantRound?.commit ?? start) : undefined;
     let laterRound: LaterRound | undefined;
     if (since !== undefined && own !== undefined) {
       // The regression tests the batch's steps named, for the test-design lens.
@@ -463,9 +474,19 @@ export function createInputsFor(
       }
     }
     const reviews: Reviewed = planLens ? 'plan' : 'change';
+    const judges = guest !== undefined && guest.findings.length > 0;
+    if (guest !== undefined) laterRound = { kind: 'guest', since: reviewed, judges };
+    const carried = judges
+      ? carriedFindingsInput(
+          ref.stepId,
+          guest.findings.map(({ finding }) => finding),
+        )
+      : undefined;
+    // The carried findings have their own text, so they are not the batch's earlier rounds'.
     const earlier =
-      found.brewer.output.schema === TASTING ? earlierFindingsFor(batch, ref, reviews) : undefined;
-    if (earlier !== undefined) inputs.push(earlier);
+      tasting && carried === undefined ? earlierFindingsFor(batch, ref, reviews) : undefined;
+    const shown = carried ?? earlier;
+    if (shown !== undefined) inputs.push(shown);
     // The rules, the retry's notes and the route are the engine's own from here, which a rebuild
     // does not make.
     if (rebuilding !== undefined) return { inputs };

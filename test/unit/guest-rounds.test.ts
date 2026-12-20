@@ -1,0 +1,142 @@
+// The edges of a later guest round: what counts as a batch's own pull request, when the whole
+// change is read again, how two judgements of one finding settle, and what a brief does when an
+// earlier one cannot be hidden. No process starts.
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import type { DriverEffects } from '../../src/engine/driver.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
+import { fold } from '../../src/engine/fold.ts';
+import { type GuestBriefHost, guestBriefEffects } from '../../src/engine/guest-brief.ts';
+import { openingBatchOf } from '../../src/engine/open-pull-requests-input.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import type { Git } from '../../src/workspace/git.ts';
+import { eventBuilders } from '../helpers/events.ts';
+import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { BRANCH_POINT, promptOf } from '../helpers/guest-prompt.ts';
+import {
+  answeredPost,
+  guestFinding,
+  NEW_HEAD,
+  posted,
+  REVIEWED_HEAD,
+} from '../helpers/guest-rounds.ts';
+
+const first = { batchId: 'web-7', head: REVIEWED_HEAD, issue: 7 };
+const second = { batchId: 'web-7-2', head: NEW_HEAD, issue: 7 };
+const GREY = 'The error text is grey';
+
+/** The effects of each batch's brief, driven once over `events`; the comments posted. */
+const driveBriefs = async (events: Event[], host: Partial<GuestBriefHost> = {}) => {
+  const bodies: string[] = [];
+  const effects: DriverEffects = guestBriefEffects({
+    host: {
+      find: async () => undefined,
+      create: async (_repo, _number, body) => bodies.push(body),
+      title: async () => 'Add a --json flag',
+      changedFiles: async () => [],
+      ...host,
+    },
+    recipes: fakeRecipes({ 'guest-tasting': fakeRecipe({ steps: ['checks', 'run', 'taste'] }) }),
+  });
+  const state = fold(events);
+  for (const key of [...state.batches.keys()].flatMap((id) => effects.due(state, id))) {
+    await effects.target.apply(effectKey.encode(key));
+  }
+  return bodies;
+};
+
+describe('the batch that opened a pull request', () => {
+  const state = fold([
+    eventBuilders['batch.ordered']({ batchId: 'web-3', order: { issue: 3, repo: 'acme/web' } }),
+    eventBuilders['batch.on_tap']({
+      batchId: 'web-3',
+      pullRequests: ['https://github.com/acme/web/pull/8'],
+    }),
+  ]);
+  const of = (branch: string) =>
+    openingBatchOf(state, { repo: 'acme/web', number: 7, branch }) ?? 'none';
+
+  it('is none for a batch whose pull request has another number', () => {
+    assert.equal(of('feature/greet'), 'none');
+  });
+
+  it('is named by a branch of exactly the form a batch pushes', () => {
+    assert.equal(of('foedrum/acme.brewery/web-9/acme.web'), 'web-9');
+    for (const near of [
+      'foedrum/web-9/acme.web',
+      'foedrum/acme.brewery/web-9/acme.web/more',
+      'feature/foedrum/acme.brewery/web-9/acme.web',
+      'foedrum-docs/acme.brewery/web-9/acme.web',
+      'foedrum//web-9/acme.web',
+    ]) {
+      assert.equal(of(near), 'none', near);
+    }
+  });
+});
+
+describe('a later guest round that cannot read from the head reviewed before', () => {
+  const calls: string[][] = [];
+  const merged: Git = async (_cwd, args) => {
+    calls.push([...args]);
+    // The new head holds the reviewed one, which does not hold the commit it now branches at.
+    const code = args.includes('--is-ancestor') && args.at(-2) === BRANCH_POINT ? 1 : 0;
+    return { code, stdout: `${BRANCH_POINT}\n`, stderr: '' };
+  };
+
+  it('reads the whole change when the base was merged in since that head', async () => {
+    const { prompt } = await promptOf(posted(first), second, 0, { git: merged });
+    assert.deepStrictEqual(calls.find((args) => args.includes('diff'))?.slice(-2), [
+      BRANCH_POINT,
+      NEW_HEAD,
+    ]);
+    assert.match(prompt, /\{change\} holds the whole change/);
+  });
+
+  it('reads the whole change when no Taster read an earlier head', async () => {
+    // A skipped step starts no attempt.
+    const bump = posted(first).flatMap((event): Event[] => {
+      if (!('stepId' in event) || event.stepId !== 'taste') return [event];
+      return event.type === 'step.scheduled'
+        ? [eventBuilders['step.skipped']({ batchId: 'web-7', stepId: 'taste', when: 'a bump' })]
+        : [];
+    });
+    const { prompt, calls: asked } = await promptOf(bump, second);
+    assert.deepStrictEqual(asked.find((args) => args.includes('diff'))?.slice(-2), [
+      BRANCH_POINT,
+      NEW_HEAD,
+    ]);
+    assert.match(prompt, /\{change\} holds the whole change/);
+  });
+});
+
+describe('the brief of a later guest round: its edges', () => {
+  const earlier = { ...first, findings: [guestFinding(GREY)] };
+
+  it('keeps a finding open that any judgement of its number holds open', async () => {
+    const judged = (['open', 'fixed'] as const).map((state) => ({ id: 1, state, reason: 'Seen' }));
+    const bodies = await driveBriefs([
+      ...posted(earlier),
+      ...answeredPost({ ...second, earlier: judged }),
+    ]);
+    assert.match(bodies[0] ?? '', /- open: .*The error text is grey/);
+  });
+
+  it('asks the host nothing about an earlier brief the ledger holds no comment of', async () => {
+    const asked: number[] = [];
+    const bodies = await driveBriefs([...answeredPost(earlier), ...answeredPost(second)], {
+      hidden: async (_repo, comment) => {
+        asked.push(comment);
+        return 'shown';
+      },
+    });
+    assert.equal(bodies.length, 2);
+    assert.deepStrictEqual(asked, []);
+  });
+
+  it('posts the later brief through a host that cannot hide the earlier one', async () => {
+    const bodies = await driveBriefs([...posted(earlier), ...answeredPost(second)]);
+    assert.equal(bodies.length, 1);
+    assert.match(bodies[0] ?? '', /\*\*Earlier findings\*\*/);
+  });
+});

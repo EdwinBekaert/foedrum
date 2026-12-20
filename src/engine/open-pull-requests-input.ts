@@ -3,6 +3,7 @@
 // the host listed and the fold, with no model.
 
 import { bounded, indented } from '../brewers/input-text.ts';
+import { pullRequestOf } from '../schemas/events.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
 import type { Batch, State } from './fold.ts';
 import { same } from './issue-claims.ts';
@@ -41,6 +42,29 @@ export const pullRequestsOf = (state: State, batch: Batch): string[] => {
   const opened = openedPullRequest(state, batch.id);
   const listed = batch.lane.kind === 'on_tap' ? batch.lane.pullRequests : [];
   return [...new Set([...listed, ...(opened === undefined ? [] : [opened])])];
+};
+
+/**
+ * The branch a batch pushes, `foedrum/<brewery>/<batch>/<owner>.<name>`
+ * (`src/workspace/attempt-worktrees.ts`), with the batch captured.
+ */
+const PUSHED_BRANCH = /^foedrum\/[^/]+\/([^/]+)\/[^/]+$/;
+
+/**
+ * The batch that opened pull request `number` of `repo`, whose head branch is `branch`: one the
+ * store holds, else the one its branch names, since the store forgets archived batches.
+ */
+export const openingBatchOf = (
+  state: State,
+  { repo, number, branch }: { repo: string; number: number; branch: string },
+): string | undefined => {
+  const held = [...state.batches.values()].find((batch) =>
+    pullRequestsOf(state, batch).some((url) => {
+      const at = pullRequestOf(url);
+      return at.number === number && same(at.repo, repo);
+    }),
+  );
+  return held?.id ?? PUSHED_BRANCH.exec(branch)?.[1];
 };
 
 /**

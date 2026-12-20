@@ -13,6 +13,8 @@ export interface PullRequestFacts {
   state: PullRequestState;
   /** The full sha of its head commit. */
   head: string;
+  /** Its head branch, which whoever pushed it named. */
+  branch: string;
   /** The branch it merges into. */
   base: string;
   /** The login that opened it. */

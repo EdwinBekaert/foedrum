@@ -459,6 +459,8 @@ export const wireDriver = async (
       create: comments.create,
       title: marks.title,
       changedFiles: githubPullRequestFiles(reads),
+      hidden: comments.hidden,
+      hide: comments.hide,
     },
     recipes: setup.recipes,
     proofUrl,
