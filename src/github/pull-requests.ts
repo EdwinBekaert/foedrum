@@ -204,8 +204,8 @@ export const githubBumpOrderReads = (reads: GitHubReads): BumpOrderReads => {
       const query = new URLSearchParams({ state: 'open', per_page: String(pageSize) });
       const items = await reads.pages(`/repos/${repoPath(repo)}/pulls?${query}`, what, signal);
       return items.map((item) => {
-        const { number, user, head } = checked(GitHubListedBump, item, what);
-        return { number, author: user?.login, head: head.sha };
+        const { number, user, head, draft } = checked(GitHubListedBump, item, what);
+        return { number, author: user?.login, head: head.sha, draft };
       });
     },
     read: async (repo, number, signal) => ({

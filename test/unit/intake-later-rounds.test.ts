@@ -1,0 +1,231 @@
+// The edges of the intake's own start of a later round of a guest tasting: the quiet period without
+// a guest-tasting recipe, a listing that does not say whether a pull request is a draft, a head that
+// moved between the listing and the read, a head with no check, no reader of checks, and a read of
+// the checks that fails. The intake alone over fake reads, a fake claim host and an in-memory store;
+// no process and no network. Serve's whole loop is test/unit/serve-later-rounds.test.ts.
+
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
+import type { BumpOrderReads, ListedBump, ReadBump } from '../../src/engine/bump-orders.ts';
+import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
+import type { EventStore } from '../../src/engine/event-store.ts';
+import {
+  createIntake,
+  type IntakeNotice,
+  type IntakeOptions,
+  type TargetTracker,
+} from '../../src/engine/intake.ts';
+import type { Claimant } from '../../src/engine/issue-claims.ts';
+import type { PullRequestCheckReader, ReadCheck } from '../../src/engine/pr-checks.ts';
+import { loadRecipes } from '../../src/engine/recipe-files.ts';
+import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { pullRequestOf } from '../../src/schemas/events.ts';
+import { CommitSha } from '../../src/schemas/store.ts';
+import { blockersNotRead } from '../helpers/blockers.ts';
+import { bumpFacts } from '../helpers/bump-facts.ts';
+import { eventBuilders } from '../helpers/events.ts';
+import { fakeGitHub } from '../helpers/fake-github.ts';
+import { NEW_HEAD, posted, REVIEWED_HEAD, THIRD_HEAD } from '../helpers/guest-rounds.ts';
+import { addedByAuthor } from '../helpers/labels-added.ts';
+import { pullRequestFacts } from '../helpers/pull-request-claim.ts';
+
+const web = 'acme/web';
+const MINUTE = 60_000;
+const start = new Date('2026-12-20T12:00:00.000Z');
+const alice: Claimant = { brewery: 'alice/brewery', login: 'alice' };
+const repositories: IntakeOptions['repositories'] = [
+  { repo: web, alias: 'web', filter: { labels: ['foedrum'] } },
+];
+const tracker: TargetTracker = {
+  issues: async () => [],
+  pullRequest: async () => 'open',
+  labelsAdded: addedByAuthor(() => []),
+  blockers: blockersNotRead,
+};
+const loaded = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
+if (!loaded.valid) throw new Error(loaded.problems.join('\n'));
+const { recipes } = loaded;
+
+/** A check run of GitHub that finished and passed. */
+const passed: ReadCheck = { name: 'ci', kind: 'check_run', conclusion: 'success' };
+
+describe('createIntake: the later round of a pull request a guest tasting reviewed', () => {
+  let store: EventStore;
+  let log: CommandLog;
+  let github: ReturnType<typeof fakeGitHub>;
+  let notices: IntakeNotice[];
+  let asked: string[];
+  let now: Date;
+  /** What the listing says of the pull request 7. */
+  let listed: ListedBump;
+  /** The head the read of the pull request 7 finds, apart from the listing's. */
+  let readHead: string;
+  /** The checks the reader finds on the head. */
+  let found: () => readonly ReadCheck[];
+
+  beforeEach(() => {
+    store = openSqliteEventStore(':memory:');
+    log = createCommandLog({ store, recipes });
+    github = fakeGitHub();
+    notices = [];
+    asked = [];
+    now = start;
+    listed = { number: 7, author: 'bob', head: NEW_HEAD, draft: false };
+    readHead = NEW_HEAD;
+    found = () => [passed];
+    // The earlier round, whose brief a person had posted, and whose claim serve released.
+    store.withTransaction((tx) => {
+      for (const event of [
+        ...posted({ batchId: 'web-7', head: REVIEWED_HEAD, issue: 7 }),
+        ...['release.label', 'release.ref'].map((effect) =>
+          eventBuilders['effect.applied']({
+            key: effectKey.encode({ batchId: 'web-7', effect }),
+            result: null,
+          }),
+        ),
+      ]) {
+        tx.append(event);
+      }
+    });
+  });
+  afterEach(() => store.close());
+
+  const reads: BumpOrderReads = {
+    list: async () => [listed],
+    read: async (_repo, number): Promise<ReadBump> => {
+      asked.push(`read ${number}`);
+      return { ...pullRequestFacts(readHead), facts: bumpFacts() };
+    },
+  };
+  // Refuses what GitHub's reader refuses: a url that names no pull request, a head that is no sha.
+  const reader: PullRequestCheckReader = {
+    head: async () => assert.fail('the pass reads no head'),
+    checks: async (url, head) => {
+      const { repo, number } = pullRequestOf(url);
+      assert.equal(CommitSha.safeParse(head).success, true, `${head} is no sha`);
+      asked.push(`checks ${repo}#${number} ${head}`);
+      return found();
+    },
+    log: async () => assert.fail('the pass reads no log'),
+  };
+  const intake = (readsChecks = true) =>
+    createIntake({
+      log,
+      tracker,
+      claims: github.host,
+      claimant: alice,
+      authors: ['alice'],
+      repositories,
+      capacity: 5,
+      clock: () => now,
+      report: (notice) => notices.push(notice),
+      bumps: { reads, repositories },
+      ...(readsChecks ? { checks: reader } : {}),
+    });
+  const ids = () => [...log.state().batches.keys()];
+  const later = (minutes: number) => {
+    now = new Date(now.getTime() + minutes * MINUTE);
+  };
+
+  it('starts the round 15 minutes after it first read the head, never a minute before, and reads no check until then', async () => {
+    const polling = intake();
+    await polling.poll();
+    later(14);
+    await polling.poll();
+    assert.deepStrictEqual(ids(), ['web-7']);
+    assert.deepStrictEqual(asked, []);
+    later(1);
+    await polling.poll();
+    assert.deepStrictEqual(ids(), ['web-7', 'web-7-2']);
+    assert.deepStrictEqual(asked, ['read 7', `checks ${web}#7 ${NEW_HEAD}`]);
+    assert.equal(log.state().batches.get('web-7-2')?.claimedPullRequest?.head, NEW_HEAD);
+  });
+
+  it('counts a listing that does not say whether the pull request is a draft as a draft', async () => {
+    listed = { number: 7, author: 'bob', head: NEW_HEAD };
+    const polling = intake();
+    await polling.poll();
+    later(20);
+    await polling.poll();
+    assert.deepStrictEqual(ids(), ['web-7']);
+    assert.deepStrictEqual(asked, []);
+  });
+
+  it('starts nothing when the pull request moved to another head between the listing and its read, and reads no check', async () => {
+    readHead = THIRD_HEAD;
+    const polling = intake();
+    await polling.poll();
+    later(20);
+    await polling.poll();
+    assert.deepStrictEqual(asked, ['read 7']);
+    assert.deepStrictEqual(ids(), ['web-7']);
+  });
+
+  it('starts nothing for a head with no check run and no commit status at all', async () => {
+    found = () => [];
+    const polling = intake();
+    await polling.poll();
+    later(20);
+    await polling.poll();
+    assert.deepStrictEqual(asked, ['read 7', `checks ${web}#7 ${NEW_HEAD}`]);
+    assert.deepStrictEqual(ids(), ['web-7']);
+  });
+
+  it('starts nothing when no checks can be read', async () => {
+    const polling = intake(false);
+    await polling.poll();
+    later(20);
+    await polling.poll();
+    assert.deepStrictEqual(asked, ['read 7']);
+    assert.deepStrictEqual(ids(), ['web-7']);
+  });
+
+  it('reports a read of the checks that fails once, starts nothing, and starts the round once a pass reads them', async () => {
+    let failing = true;
+    found = () => {
+      if (failing) throw new Error('502 checks');
+      return [passed];
+    };
+    const polling = intake();
+    await polling.poll();
+    later(20);
+    await polling.poll();
+    later(1);
+    await polling.poll();
+    assert.deepStrictEqual(ids(), ['web-7']);
+    assert.deepStrictEqual(
+      notices.filter((notice) => notice.kind === 'failed').map((notice) => notice.what),
+      ['reading the checks of acme/web#7'],
+    );
+    failing = false;
+    later(1);
+    await polling.poll();
+    assert.deepStrictEqual(ids(), ['web-7', 'web-7-2']);
+  });
+
+  it('reports a read of the checks that fails again once a read of them succeeded in between', async () => {
+    let failing = true;
+    found = () => {
+      if (failing) throw new Error('502 checks');
+      return [{ ...passed, conclusion: 'failure' }];
+    };
+    const polling = intake();
+    await polling.poll();
+    later(20);
+    await polling.poll();
+    failing = false;
+    later(1);
+    await polling.poll();
+    failing = true;
+    later(1);
+    await polling.poll();
+    assert.deepStrictEqual(ids(), ['web-7']);
+    assert.deepStrictEqual(
+      notices.filter((notice) => notice.kind === 'failed').map((notice) => notice.what),
+      ['reading the checks of acme/web#7', 'reading the checks of acme/web#7'],
+    );
+  });
+});

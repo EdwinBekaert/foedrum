@@ -1971,7 +1971,13 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       groups,
       value.concurrency,
     );
-    recipes.set(value.name, { ...line, ...stocktake });
+    recipes.set(value.name, {
+      ...line,
+      ...stocktake,
+      ...(value.laterRoundAfter === undefined
+        ? {}
+        : { laterRoundAfterMs: durationMs(value.laterRoundAfter) }),
+    });
     const { name, type, description, guidance } = value;
     offered.set(name, { name, type, description, guidance, path });
     if (value.guest === true) guests.add(name);

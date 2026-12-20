@@ -518,6 +518,9 @@ const RecipeFields = z.strictObject({
     .describe(
       'The recipe only reviews a pull request someone else wrote: its Tasters read the diff from its first step and need no findings route, since nothing in it writes, and no model is offered it as a choice',
     ),
+  laterRoundAfter: Duration.optional().describe(
+    'How long the newest push to a pull request must be quiet before serve starts its later round by itself; serve reads it from the recipe named guest-tasting; 15m by default',
+  ),
   concurrency: z
     .int()
     .min(1)

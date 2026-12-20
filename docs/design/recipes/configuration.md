@@ -28,7 +28,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
       "alias": "billing",                                        // batches billing-<issue>
       "intake": { "labels": ["foedrum"] },                      // claim and brew its labelled issues
       "sensitivePaths": [".github/workflows/**", "src/Auth/**"], // named when a batch touches them, and to the brewers that read the repositories (ADR 0201, ADR 2028)
-      "orderDependabot": true,                                   // serve orders a proven Dependabot bump itself; default true (ADR 1880)
+      "orderDependabot": true,                                   // serve orders a proven bump and a reviewed pull request's later round itself; default true (ADR 1880, ADR 2058)
       "description": "the billing service; deploys on every merge" // one line the system map shows (ADR 0317)
     }
   }
@@ -112,8 +112,8 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   The status comment then names the first 10 in one line after its steps, `Touches sensitive paths: …`, with a count of the rest, in every lane from then on.
   The Innkeeper and every other brewer that reads the `repositories` input also see the globs, the test map's path last where the repository keeps it, in one line under the repository, `Sensitive paths: <glob>, <glob>`, so a change that would touch one reads as one that can reach a lot, however small; a repository with none gets no such line ([brewers](brewers.md), [ADR 2028](../../adr/2028-the-repositories-input-names-each-repository-s-sensitive-paths.md)).
   They are still never an approval or a block.
-- `orderDependabot` is a boolean of a repository's own entry, and true unless the entry says false: while it is true and the entry has an `intake`, serve orders by itself each Dependabot bump of the repository that GitHub proves (`skipsTasters`), as `foedrum pr` would, and orders it again at a new head after a rebase, and its guest tasting runs the system once at that head (`systemRun`); a person's pull request is never ordered by serve.
-  False orders nothing by itself for that repository, and `foedrum pr` still works ([open pull requests](../intake/open-pull-requests.md), [ADR 1880](../../adr/1880-serve-orders-a-dependabot-bump-github-proves-and-orders-it-again-at-a-moved-head.md)).
+- `orderDependabot` is a boolean of a repository's own entry, and true unless the entry says false: while it is true and the entry has an `intake`, serve orders by itself each Dependabot bump of the repository that GitHub proves (`skipsTasters`), as `foedrum pr` would, and orders it again at a new head after a rebase, and its guest tasting runs the system once at that head (`systemRun`); a person's pull request is ordered by serve only as the later round of one a guest tasting reviewed, once it is ready, green and quiet, as `laterRoundAfter` of the guest-tasting recipe says.
+  False orders nothing by itself for that repository, a later round included, and `foedrum pr` still works ([open pull requests](../intake/open-pull-requests.md), [ADR 1880](../../adr/1880-serve-orders-a-dependabot-bump-github-proves-and-orders-it-again-at-a-moved-head.md)).
   It is a fact for the person who merges, never an approval or a block: tasting does not change.
   The repository's test map, `.foedrum/test-map.jsonc`, is matched as though it were listed, unless the Brewery keeps the map; the line after names each module its map adds with `coverage: none` ([the test map](../checks/test-map.md)).
 - `description` is one line of at most 200 characters on what the repository is for; the [system map](../intake/system-map.md) shows it to the planners and `foedrum doctor` ([ADR 0317](../../adr/0317-the-planners-read-a-system-map-computed-from-each-repository-s-manifests-with-no-model.md)).
