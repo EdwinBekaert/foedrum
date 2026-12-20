@@ -90,7 +90,7 @@ describe('a driver whose action waits for an evaluation issue', () => {
         { kind: 'evaluation_wait', batchId: '12-1', stepId, attempt: 1, waiting: true },
         world.now,
       );
-    return { driver, world, notices, attempt, hold, log };
+    return { driver, world, notices, attempt, hold, log, store };
   };
 
   it('keeps when the wait began, however often it is told of it', async () => {
@@ -116,6 +116,29 @@ describe('a driver whose action waits for an evaluation issue', () => {
     assert.equal(failed.length, 1, JSON.stringify(notices));
   });
 
+  it('leaves a held deadline alone while another driver holds the batch', async () => {
+    const { driver, world, notices, attempt, log, store } = await waiting();
+    await driver.tick();
+    const { deadlineAt } = attempt();
+    // Another driver has the batch and applied the wait's effect; the time is its to give back.
+    store.withTransaction((tx) =>
+      tx.putBatchLease({ batchId: '12-1', owner: 'other', expiresAt: later(10) }),
+    );
+    const applied = eventBuilders['effect.applied']({
+      key: effectKey.encode(waitKey('12-1', 'one')),
+      result: null,
+    });
+    assert.equal(log.issue({ kind: 'record', event: applied }, world.now).kind, 'accepted');
+    world.now = later(5);
+    await driver.applyEffects();
+    assert.ok(
+      notices.some((notice) => notice.kind === 'batch_lost'),
+      JSON.stringify(notices),
+    );
+    assert.equal(attempt().waitingSince, START.toISOString());
+    assert.equal(attempt().deadlineAt, deadlineAt);
+  });
+
   it('refuses to hold the deadline of an attempt that has not started', async () => {
     const { hold } = await waiting();
     const decision = hold('plan');
@@ -129,6 +152,15 @@ describe('the fold on a new deadline for a started attempt', () => {
     const moved = eventBuilders['step.rescheduled']({
       batchId: '12-1',
       stepId: 'open-pull-request',
+    });
+    assert.throws(() => brewingToOpen(moved), /is not waiting to start/);
+  });
+
+  it('refuses one that begins a wait on a finished attempt', () => {
+    const moved = eventBuilders['step.rescheduled']({
+      batchId: '12-1',
+      stepId: 'implement',
+      waitingSince: START.toISOString(),
     });
     assert.throws(() => brewingToOpen(moved), /is not waiting to start/);
   });
