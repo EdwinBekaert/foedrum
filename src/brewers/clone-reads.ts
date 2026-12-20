@@ -9,13 +9,16 @@ import type { RuleSource } from './house-yeast.ts';
 /** How many ranges of full shas a driver's plans keep the git answers of. */
 const MAX_KEPT_RANGES = 8;
 
+/** The most of a range's file statuses git prints: the runner's own default. */
+const MAX_STATUS_BYTES = 4 * 1024 * 1024;
+
 /**
- * The answers git gave about one range: the change's log and diff, its files, the names of the files
- * a stocktake's recheck lists, the rules at its start.
+ * The answers git gave about one range: the change's log and diff, its files with their statuses,
+ * the names of the files a stocktake's recheck lists, the rules at its start.
  */
 interface RangeReads {
-  change?: Promise<[string, string]>;
-  files?: Promise<string>;
+  change?: Promise<[string, { stdout: string; cut: boolean }]>;
+  files?: Promise<{ stdout: string; cut: boolean }>;
   names?: Promise<{ stdout: string; cut: boolean }>;
   rules?: Promise<RuleSource[]>;
 }
@@ -88,6 +91,29 @@ export function createCloneReads(options: Pick<AttemptPlansOptions, 'git' | 'clo
     return asked;
   };
 
+  /**
+   * The status and name of each file that differs between the full shas `since` and `head`, NUL
+   * after each, with renames paired as a diff pairs them: one read for the change's list and the
+   * house-yeast rules. `cut` when git was stopped for its output limit.
+   */
+  const fileStatuses = (repo: string, since: string, head: string, why: string) =>
+    remembered(repo, [since, head], 'files', () =>
+      gitCutIn(repo, why)(
+        [
+          '-c',
+          'core.quotePath=false',
+          'diff',
+          '--name-status',
+          '-z',
+          '--no-color',
+          '--no-ext-diff',
+          since,
+          head,
+        ],
+        { maxOutputBytes: MAX_STATUS_BYTES, keepCut: true },
+      ),
+    );
+
   /** Whether a commit is on the line to another in the clone of `repo`; throws when git cannot say. */
   const isAncestor =
     (repo: string) =>
@@ -116,5 +142,5 @@ export function createCloneReads(options: Pick<AttemptPlansOptions, 'git' | 'clo
       : `git merge-base was killed (${killed})`;
   };
 
-  return { gitIn, gitCutIn, remembered, isAncestor, offLine };
+  return { gitIn, gitCutIn, remembered, fileStatuses, isAncestor, offLine };
 }

@@ -13,6 +13,7 @@ import {
   earlierFindingsInput,
   earlierRoundsOf,
   earlierRoundsOfSteps,
+  type GitAnswer,
   type LaterRound,
   type LeftOutCommit,
   LOG_COMMIT_MARK,
@@ -33,13 +34,15 @@ export function createChangeReads({
   gitIn,
   gitCutIn,
   remembered,
+  fileStatuses,
   isAncestor,
   offLine,
 }: ReturnType<typeof createCloneReads>) {
   /**
    * The change a Taster that reviews a diff is given: the commits from `since`, the commit its
-   * worktree started at, to `head`, and their diff, read through `gitIn`. A diff past git's output
-   * limit keeps its start, which the input cuts anyway.
+   * worktree started at, to `head`, their files and their diff, read in the clone. A diff past
+   * git's output limit keeps its start, which the input cuts anyway; the names are read apart, so
+   * it lists the files past that limit too.
    */
   const changeFor = async (
     repo: string,
@@ -47,19 +50,19 @@ export function createChangeReads({
     head: string,
     regression: readonly RegressionTests[],
   ): Promise<PromptInput> => {
-    const read = gitIn(repo, `the change since commit ${since} was not read`);
+    const read = gitCutIn(repo, `the change since commit ${since} was not read`);
     const cut = { maxOutputBytes: 2 * MAX_CHANGE_INPUT_BYTES, keepCut: true };
     const [log, diff] = await remembered(
       repo,
       [since, head],
       'change',
-      async (): Promise<[string, string]> => [
+      async (): Promise<[string, GitAnswer]> => {
         // The first parents only: never the commits a merge of the base brought in.
-        await read(
+        const commits = await read(
           ['log', '--no-show-signature', '--first-parent', '--format=%h %s', `${since}..${head}`],
           cut,
-        ),
-        await read(
+        );
+        const patch = await read(
           [
             '-c',
             'core.quotePath=false',
@@ -71,10 +74,17 @@ export function createChangeReads({
             head,
           ],
           cut,
-        ),
-      ],
+        );
+        return [commits.stdout, patch];
+      },
     );
-    return changeInput(since, log, diff, regression);
+    const names = await fileStatuses(
+      repo,
+      since,
+      head,
+      `the change since commit ${since} was not read`,
+    );
+    return changeInput(since, log, diff, names, regression);
   };
 
   /**
