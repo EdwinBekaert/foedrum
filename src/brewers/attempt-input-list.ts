@@ -483,10 +483,8 @@ export function createInputsFor(
         )
       : undefined;
     // The carried findings have their own text, so they are not the batch's earlier rounds'.
-    const earlier =
-      tasting && carried === undefined ? earlierFindingsFor(batch, ref, reviews) : undefined;
-    const shown = carried ?? earlier;
-    if (shown !== undefined) inputs.push(shown);
+    const earlier = carried ?? (tasting ? earlierFindingsFor(batch, ref, reviews) : undefined);
+    if (earlier !== undefined) inputs.push(earlier);
     // The rules, the retry's notes and the route are the engine's own from here, which a rebuild
     // does not make.
     if (rebuilding !== undefined) return { inputs };
