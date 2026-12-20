@@ -72,6 +72,8 @@ const setup = ({
   answers = undefined as GitResult[] | undefined,
   /** Called while the wrapper reads the base's map. */
   reading = () => {},
+  /** Called while git lists the files the attempt's commits changed. */
+  listing = () => {},
 } = {}) => {
   let listings = 0;
   const asked: string[] = [];
@@ -100,6 +102,7 @@ const setup = ({
     },
     git: async (cwd, args) => {
       asked.push(`git ${args.join(' ')} in ${cwd}`);
+      listing();
       if (answers !== undefined) {
         listings += 1;
         return answers[Math.min(listings, answers.length) - 1] as GitResult;
@@ -146,6 +149,15 @@ describe('surveyed: the Maltster runs only for a missing or stale map (ADR 0298)
     const seen: (number | undefined)[] = [];
     const { run, progress } = setup({
       reading: () => seen.push(progress()?.turnsWithoutProgress),
+    });
+    await run();
+    assert.deepEqual(seen, [0]);
+  });
+
+  it('an attempt whose commits testMapOnly is listing reports no turns without progress', async () => {
+    const seen: (number | undefined)[] = [];
+    const { run, progress } = setup({
+      listing: () => seen.push(progress()?.turnsWithoutProgress),
     });
     await run();
     assert.deepEqual(seen, [0]);
