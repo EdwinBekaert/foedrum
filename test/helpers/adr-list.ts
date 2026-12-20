@@ -15,8 +15,8 @@ const recording = z.object({
 });
 
 /**
- * git's own coloured diff of a file where the line naming `ADR 0007` is moved and the line naming
- * `ADR 0008` is written: with the sign and text of an added line coloured apart (`default`), or as
+ * git's own coloured diff of a file where the line naming the first record is moved and the line
+ * naming the second record is written: with the sign and text of an added line coloured apart (`default`), or as
  * one piece (`wsErrorHighlightNone`).
  */
 export const recordedDiff = (form: 'default' | 'wsErrorHighlightNone'): string =>

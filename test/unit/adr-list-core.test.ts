@@ -66,8 +66,8 @@ describe('listAdrs: Must read', () => {
     ]);
   });
 
-  // The moved line names ADR 0007 (and is removed from its old place, naming it there too); the
-  // written one names ADR 0008.
+  // The moved line names record 0007 (and is removed from its old place, naming it there too); the
+  // written one names record 0008.
   for (const form of ['default', 'wsErrorHighlightNone'] as const) {
     it(`tells a written line from a moved one in git's own diff (${form})`, () => {
       const out = list({ records: [...records, record('0008')], diff: recordedDiff(form) });
