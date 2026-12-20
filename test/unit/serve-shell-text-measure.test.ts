@@ -40,18 +40,18 @@ describe('serveShell: the measuring step of a text a model reads', () => {
     assert.equal(shellOver({ checkout: () => undefined }).shell.textMeasure, undefined);
   });
 
-  it('measures the cases of the checkout with the script of the process runner it was given', async () => {
+  it("measures the cases of the batch's worktree with the checkout's script, run by the process runner it was given", async () => {
     dir = makeTempDir('serve-text');
-    const checkout = dir.path;
+    const checkout = join(dir.path, 'checkout');
+    const worktree = join(dir.path, 'worktree');
     for (const [name, key] of Object.entries(KEYS)) {
-      const file = join(checkout, 'tasting-room', 'escaped', name, 'key.json');
+      const file = join(worktree, 'tasting-room', 'escaped', name, 'key.json');
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, JSON.stringify(key));
     }
     const scripts: string[] = [];
     const jobObjects: (boolean | undefined)[] = [];
     const folders: string[] = [];
-    const worktree = join('/work', 'acme.app', 'attempts', '12-1', 'measure', '1');
     // The script's records, as it writes them: the stale-list case finds a defect in the new text.
     // It leaves a scratch Brewery beside them, and its old text's folder where it read it.
     const comparison: ExecProcess = async (file, args, options) => {

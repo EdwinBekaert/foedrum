@@ -12,9 +12,13 @@ export interface Defect {
   file: string;
   lines: readonly (readonly [number, number])[];
   what: string;
+  /** The severity a finding must have at least to count. */
+  severity?: KeptFinding['severity'];
 }
 export interface Key {
   defects: readonly Defect[];
+  /** The lines that must get no finding. */
+  noFinding?: readonly { file: string; lines: readonly (readonly [number, number])[] }[];
 }
 
 const Line = z.int().positive();

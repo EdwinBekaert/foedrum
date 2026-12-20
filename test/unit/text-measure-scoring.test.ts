@@ -1,0 +1,236 @@
+// What a measuring of a change to a lens counts: a finding at the expected severity, the lines
+// that must get no finding, a lens that ran in no run, and the planted samples a batch of text may
+// change. Pure: the tasting comparison is a fake that answers with scripted findings.
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { foundIn, type Key, readKey } from '../../src/checks/escaped-defects.ts';
+import {
+  measureText,
+  runTextMeasure,
+  type TextComparison,
+  type TextVersion,
+} from '../../src/checks/text-measure.ts';
+import { evaluateStep } from '../../src/engine/evaluate-text.ts';
+import { CORRECTNESS, finding, type Places, run } from '../helpers/text-comparison.ts';
+
+const TEST_DESIGN = 'defaults/lenses/diff/test-design.md';
+const PLACE = { file: 'test/discount.test.mjs', line: 19 };
+
+const defect = (lens: string, severity: 'blocker' | 'major' | 'minor' = 'major') => ({
+  id: `${lens}-defect`,
+  lens,
+  file: PLACE.file,
+  lines: [[19, 19] as const],
+  what: 'a duplicated test',
+  severity,
+});
+const DUPLICATE: Key = { defects: [defect('diff/test-design')] };
+
+const at = (severity: 'blocker' | 'major' | 'minor', file = PLACE.file, line = PLACE.line) => ({
+  ...finding(file, line),
+  severity,
+});
+
+/** A comparison whose every run was tasted by `lenses`, finding what `found` gives the version. */
+const tastedBy =
+  (
+    lenses: readonly string[],
+    found: (version: TextVersion, name: string) => readonly unknown[] = () => [],
+  ): TextComparison =>
+  async ({ version, cases, runs }) =>
+    cases.flatMap((name) =>
+      Array.from({ length: runs }, (_, n) => {
+        const record = run(name, n + 1, found(version, name) as Places);
+        return { ...record, attempts: record.attempts.map((each) => ({ ...each, lenses })) };
+      }),
+    );
+
+const step = (changed: readonly string[], keys: Record<string, Key>, compare: TextComparison) =>
+  runTextMeasure({ changed: async () => changed, keys: async () => keys, compare, runs: 3 });
+
+describe('readKey: severity and the lines that must get no finding', () => {
+  const plain = { id: 'x', lens: 'diff/test-design', file: 'a.mjs', lines: [[4, 4]], what: 'x' };
+  const text = (more: object) =>
+    JSON.stringify({ defects: [{ ...plain, severity: 'major' }], ...more });
+
+  it('reads each severity, and refuses one that is none', () => {
+    for (const severity of ['blocker', 'major', 'minor']) {
+      const key = readKey(JSON.stringify({ defects: [{ ...plain, severity }] }));
+      assert.equal(key.defects[0]?.severity, severity);
+    }
+    assert.throws(
+      () => readKey(JSON.stringify({ defects: [{ ...plain, severity: 'medium' }] })),
+      /invalid_value|expected one of/i,
+    );
+  });
+
+  it('refuses a defect with no severity', () => {
+    assert.throws(() => readKey(JSON.stringify({ defects: [plain] })), /severity/);
+  });
+
+  it('reads the lines that must get no finding', () => {
+    const noFinding = [{ file: 'a.mjs', lines: [[9, 12]] }];
+    assert.deepEqual(readKey(text({ noFinding })).noFinding, noFinding);
+  });
+
+  it('refuses a range of those lines that ends before it starts', () => {
+    const noFinding = [{ file: 'a.mjs', lines: [[12, 9]] }];
+    assert.throws(() => readKey(text({ noFinding })), /range must not end before it starts/i);
+  });
+});
+
+describe('foundIn: the expected severity', () => {
+  const found = (expected: 'blocker' | 'major' | 'minor', given: 'blocker' | 'major' | 'minor') =>
+    foundIn([{ findings: [at(given)] }], { defects: [defect('diff/test-design', expected)] })
+      .length === 1;
+
+  it('counts a finding of the expected severity or a higher one, and never a lower one', () => {
+    const levels = ['blocker', 'major', 'minor'] as const;
+    assert.deepEqual(
+      levels.map((expected) => levels.map((given) => found(expected, given))),
+      [
+        [true, false, false],
+        [true, true, false],
+        [true, true, true],
+      ],
+    );
+  });
+});
+
+describe('measureText: the expected severity', () => {
+  it('scores a minor finding as not found and a major one as found', async () => {
+    const compare = tastedBy(['diff/test-design'], (version) => [
+      at(version === 'old' ? 'minor' : 'major'),
+    ]);
+    const result = await measureText(
+      { changed: [TEST_DESIGN], keys: { dup: DUPLICATE }, runs: 3 },
+      compare,
+    );
+    assert.ok(result.kind === 'measured', JSON.stringify(result));
+    assert.deepEqual(result.old.perRun, [0, 0, 0]);
+    assert.deepEqual(result.new.perRun, [1, 1, 1]);
+    assert.deepEqual(result.missed, []);
+  });
+});
+
+describe('measureText: the lines that must get no finding', () => {
+  const keys = {
+    dup: { ...DUPLICATE, noFinding: [{ file: PLACE.file, lines: [[30, 30] as const] }] },
+  };
+  const reportOf = async (found: (version: TextVersion) => readonly unknown[]) => {
+    const result = await measureText(
+      { changed: [TEST_DESIGN], keys, runs: 3 },
+      tastedBy(['diff/test-design'], found),
+    );
+    assert.ok(result.kind === 'measured', JSON.stringify(result));
+    return result.report;
+  };
+  const named = (version: TextVersion) =>
+    new RegExp(`^[^\\n]*\\b${version}\\b[^\\n]*test/discount\\.test\\.mjs:30\\b`, 'im');
+
+  it('names in the report the line a version put a finding on, for that version alone', async () => {
+    const report = await reportOf((version) =>
+      version === 'new'
+        ? [at('major'), at('minor', PLACE.file, 30), at('minor', PLACE.file, 31)]
+        : [at('major')],
+    );
+    assert.match(report, named('new'));
+    assert.doesNotMatch(report, named('old'));
+    assert.doesNotMatch(report, /discount\.test\.mjs:31/);
+  });
+
+  it("names the place as the key writes it, not as the Taster's finding does", async () => {
+    const prefix = ['ghp', 'x'.repeat(36)].join('_');
+    const report = await reportOf((version) =>
+      version === 'new' ? [at('minor', `/${prefix}/${PLACE.file}`, 30)] : [],
+    );
+    assert.match(report, named('new'));
+    assert.ok(!report.includes(prefix), report);
+  });
+});
+
+describe('the measuring step: a changed lens that ran in no run', () => {
+  const others = ['diff/correctness', 'diff/acceptance'];
+  const STALE: Key = { defects: [defect('diff/correctness')] };
+  const both = { dup: DUPLICATE, stale: STALE };
+
+  it('reports the lens as not measured, with why, and does not send the batch back', async () => {
+    const end = await step([TEST_DESIGN], { dup: DUPLICATE }, tastedBy(others));
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+    const report = end.measurement ?? '';
+    assert.match(report, /not measured/i);
+    assert.match(report, /diff\/test-design/);
+    assert.match(report, /\b(ran|run)\b/i);
+    assert.doesNotMatch(report, /found 0|No run of the new text found|not better/i);
+  });
+
+  it('still measures a changed lens that did run, without the defects of the one that did not', async () => {
+    const compare = tastedBy(others, (_version, name) => (name === 'stale' ? [at('major')] : []));
+    const end = await step([TEST_DESIGN, CORRECTNESS], both, compare);
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+    assert.match(end.measurement ?? '', /^new: found 1, 1, 1 of 1 defects/m);
+    assert.match(
+      end.measurement ?? '',
+      /not measured[^\n]*diff\/test-design|diff\/test-design[^\n]*not measured/i,
+    );
+  });
+
+  it('sends back only the cases of the lens that ran and missed', async () => {
+    const end = await step([TEST_DESIGN, CORRECTNESS], both, tastedBy(others));
+    assert.ok(end.ending.kind === 'failed', JSON.stringify(end.ending));
+    assert.match(end.ending.reason, /\bstale\b/);
+    assert.doesNotMatch(end.ending.reason, /\bdup\b/);
+  });
+
+  it('sends the batch back when the changed lens ran and found nothing', async () => {
+    const end = await step([TEST_DESIGN], { dup: DUPLICATE }, tastedBy(['diff/test-design']));
+    assert.ok(end.ending.kind === 'failed', JSON.stringify(end.ending));
+    assert.equal(end.ending.retryable, false);
+    assert.match(end.ending.reason, /found no defect of dup/);
+  });
+});
+
+describe('measureText: the planted samples in a batch of text', () => {
+  const samples = ['README.md', 'order.md', 'key.json', '0001-Base.patch'].map(
+    (name) => `tasting-room/lenses/planted-duplicate-test/${name}`,
+  );
+
+  it('measures a lens beside the samples the batch adds or changes', async () => {
+    const result = await measureText(
+      { changed: [TEST_DESIGN, ...samples], keys: { dup: DUPLICATE }, runs: 3 },
+      tastedBy(['diff/test-design']),
+    );
+    assert.ok(result.kind === 'measured', JSON.stringify(result));
+    assert.deepEqual(result.cases, ['dup']);
+  });
+
+  it('skips, and does not stop, a batch that changed samples and no lens', async () => {
+    const result = await measureText(
+      { changed: samples, keys: { dup: DUPLICATE }, runs: 3 },
+      tastedBy(['diff/test-design']),
+    );
+    assert.equal(result.kind, 'skipped', JSON.stringify(result));
+  });
+
+  for (const file of [
+    'tasting-room/escaped/1241-x/key.json',
+    'tasting-room/lenses/../escaped/1241-x/key.json',
+    'src/tasting-room/lenses/planted-x/key.json',
+    'tasting-room/lenses-old/planted-x/key.json',
+  ]) {
+    it(`still stops a batch that changed ${file}`, async () => {
+      const result = await measureText(
+        { changed: [TEST_DESIGN, file], keys: { dup: DUPLICATE }, runs: 3 },
+        tastedBy(['diff/test-design']),
+      );
+      assert.ok(result.kind === 'stopped', JSON.stringify(result));
+      assert.deepEqual(result.outside, [file]);
+    });
+  }
+
+  it('asks no evaluation question of a sample beside code: it is no text a model reads', () => {
+    const changed = ['src/a.ts', 'tasting-room/lenses/planted-x/README.md'];
+    assert.deepEqual(evaluateStep(changed, undefined), { kind: 'proceed' });
+  });
+});

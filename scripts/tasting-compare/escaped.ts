@@ -9,9 +9,43 @@ import { errorCode } from '../../src/platform/errors.ts';
 import { z } from '../../src/schemas/zod.ts';
 import { type RunRecord, tokensOf } from './core.ts';
 import type { RunGit } from './harness.ts';
+import type { TastingMode } from './options.ts';
 import { headBetween } from './real.ts';
 
 export { foundIn };
+
+/**
+ * The recipe a run of `mode` brews, by its name and text. `keys` are the keys of the cases it runs.
+ */
+export const escapedTastingOf = (
+  _mode: Extract<TastingMode, { kind: 'escaped' }>,
+  _keys: Readonly<Record<string, Key>>,
+): { name: string; text: string } => {
+  throw new Error('not implemented');
+};
+
+/**
+ * A case a run brews, read from a tasting room: its order's file, its key, and either the commits of
+ * an escaped case or the patches of a planted sample, the base first.
+ */
+export type EscapedSource = { order: string; key: Key } & (
+  | { start: string; head: string }
+  | { patches: readonly string[] }
+);
+
+/** The case `name` of the tasting room at `room`. */
+export const escapedCaseIn = (_room: string, _name: string): EscapedSource => {
+  throw new Error('not implemented');
+};
+
+/** Commits a sample's patches in a repository under `scratch`: where, its base and its head. */
+export const sampleCommitsOf = async (
+  _patches: readonly string[],
+  _scratch: string,
+  _git: RunGit,
+): Promise<{ root: string; start: string; head: string }> => {
+  throw new Error('not implemented');
+};
 
 const CaseFile = z.strictObject({ start: z.string().min(1), head: z.string().min(1) });
 
