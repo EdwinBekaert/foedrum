@@ -172,7 +172,7 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
 - **The lens samples:** does the review skill or a lens still find what it should after its prompt changed?
   A change to the review skill or a lens is run by `/brew-review` against `lenses/planted-demo`.
   The acceptance lens is run against `lenses/planted-acceptance`.
-  The test-design lens is also run against `planted-drifted-fake`, `planted-empty-passes` and `planted-snapshot-only`.
+  The test-design lens is also run against `planted-drifted-fake`, `planted-empty-passes`, `planted-snapshot-only` and `planted-duplicate-test`.
   The run is compared by hand with the sample's table of expected findings (CLAUDE.md, Tests).
   There is no command of its own and no dry run.
 - **The Flight's fairness proof:** is an order fair?

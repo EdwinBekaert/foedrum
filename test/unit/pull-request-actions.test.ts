@@ -857,7 +857,7 @@ describe('pullRequestActions: the pull request', () => {
       title: 'Reword the help',
       repo: 'acme/api',
       size: { lines: 20, mechanism: 'one text' },
-      doneWhen: 'the help reads as asked',
+      doneWhen: ['the help reads as asked'],
       touches: [{ path: 'src/help.ts' }],
       dependencies: [],
       recipe: 'ale',

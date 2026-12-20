@@ -11,7 +11,11 @@ export const finishedAttempt = (
   batchId: string,
   stepId: string,
   n: number,
-  more: { houseYeast?: HouseYeastSelection; receipt?: Receipt } = {},
+  more: {
+    houseYeast?: HouseYeastSelection;
+    receipt?: Receipt;
+    outcome?: Extract<Event, { type: 'step.finished' }>['outcome'];
+  } = {},
 ): Event[] => {
   const ref = { batchId, stepId, attempt: n };
   return [

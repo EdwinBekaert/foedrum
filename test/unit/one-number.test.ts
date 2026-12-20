@@ -43,7 +43,7 @@ const plan = {
       title: 'One',
       repo: 'acme/api',
       size: { lines: 10, mechanism: 'a flag' },
-      doneWhen: 'a test passes',
+      doneWhen: ['a test passes'],
       touches: [{ path: 'src' }],
       recipe: 'pint',
       why: 'small',

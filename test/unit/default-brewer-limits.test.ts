@@ -48,9 +48,9 @@ const others = {
   taster: 150,
 } as const;
 
-// The Stocktaker, its sceptic and the walk-through read a whole repository, so each has at least a
-// Taster's far backstop.
-const stocktaking = ['stocktaker', 'stocktaker-refute', 'stocktaker-walkthrough'];
+// The Stocktaker, its sceptic, the walk-through and the Watchman read a whole repository, so each
+// has at least a Taster's far backstop.
+const stocktaking = ['stocktaker', 'stocktaker-refute', 'stocktaker-walkthrough', 'watchman'];
 
 const brewer = (name: string) => {
   const found = defaults.get(name);

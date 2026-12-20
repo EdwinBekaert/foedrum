@@ -33,7 +33,7 @@ const entry = (id: string, repo: string, more: Partial<PlannedSubOrder> = {}): P
   title: `Build ${id}`,
   repo,
   size: { lines: 200, mechanism: 'one module' },
-  doneWhen: 'its test passes',
+  doneWhen: ['its test passes'],
   touches: [{ path: 'src/index.ts' }],
   dependencies: [],
   recipe: 'tdd',

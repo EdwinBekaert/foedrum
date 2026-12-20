@@ -32,7 +32,11 @@ export const stocked = (what: string, more: Partial<Stocked> = {}): Stocked => (
 });
 
 /** A finding as the report keeps it, still open unless `more` says it is refuted or fixed. */
-export const reported = (what: string, more: Partial<ReportFinding> = {}): ReportFinding => ({
+export const reported = (
+  what: string,
+  more: Partial<ReportFinding> = {},
+): ReportFinding & { recipe: string } => ({
+  recipe: 'stocktake',
   ...stocked(what),
   lens: 'diff/security',
   refuted: false,
@@ -50,7 +54,7 @@ export const plannedOrder = (
   title: `Fix ${id}`,
   repo: 'acme/api',
   size: { lines: 100, mechanism: 'one guard' },
-  doneWhen: 'the guard holds',
+  doneWhen: ['the guard holds'],
   touches: [{ path: 'src/a.ts' }],
   dependencies: [],
   recipe: 'nip',

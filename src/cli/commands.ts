@@ -670,7 +670,8 @@ const orderStatus = async (target: OrderTarget, context: CliContext): Promise<Cl
         target.alias === undefined ? { issue: target.issue } : order,
       );
       if (batches.length === 0) return none;
-      return done(formatOrderStatus(state, batches, interactiveOwners(store, context)));
+      const owners = interactiveOwners(store, context);
+      return done(formatOrderStatus(state, batches, owners, context.recipes));
     },
     none,
   );
@@ -1018,6 +1019,7 @@ export const commands: readonly RegisteredCommand[] = [
             openOrdersLimit(context),
             slots,
             input.all === true,
+            context.recipes,
           );
           return done(above.length === 0 ? text : `${above.join('\n')}\n\n${text}`);
         },

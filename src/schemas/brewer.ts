@@ -12,14 +12,17 @@ const Count = z.int().positive();
 /** A camelCase name: a `{variable}` in the prompt, or a declared field. */
 const Identifier = z.string().regex(/^[a-z][A-Za-z0-9]*$/, 'Must be a camelCase name');
 
-/** An out-doc schema's name: a camelCase name, or `stocktake-plan`, the one built-in name with a dash. */
+/** An out-doc schema's name: a camelCase name, or a built-in name with a dash. */
 const SchemaName = z
   .string()
-  .regex(/^(?:[a-z][A-Za-z0-9]*|stocktake-plan)$/, 'Must be a camelCase name or stocktake-plan');
+  .regex(
+    /^(?:[a-z][A-Za-z0-9]*|stocktake-plan|threat-model)$/,
+    'Must be a camelCase name, stocktake-plan or threat-model',
+  );
 
 // What each source holds, and when it is left out, is on the brewers page.
 const source =
-  /^(?:order|repositories|recipes|sub-order-lines|earlier-sections|plan|plan-entry|release|checks|test-line|test-changed|older-tests|learnings|orders|open-pull-requests|earlier-findings|changed-files|stocktake-findings|step:(.+)|file:(.+)|lens:(.+))$/;
+  /^(?:order|repositories|recipes|sub-order-lines|earlier-sections|plan|plan-entry|release|checks|test-line|test-changed|older-tests|learnings|orders|open-pull-requests|earlier-findings|changed-files|stocktake-findings|hunters|step:(.+)|file:(.+)|lens:(.+))$/;
 
 const Input = z.strictObject({
   name: Identifier,
@@ -27,7 +30,7 @@ const Input = z.strictObject({
     .string()
     .regex(
       source,
-      'Must be "order", "repositories", "recipes", "sub-order-lines", "earlier-sections", "earlier-findings", "changed-files", "stocktake-findings", "plan", "plan-entry", "release", "checks", "test-line", "test-changed", "older-tests", "learnings", "orders", "open-pull-requests", "step:<step id>", "file:<path in the repository>" or "lens:<folder>/<lens name>"',
+      'Must be "order", "repositories", "recipes", "sub-order-lines", "earlier-sections", "earlier-findings", "changed-files", "stocktake-findings", "hunters", "plan", "plan-entry", "release", "checks", "test-line", "test-changed", "older-tests", "learnings", "orders", "open-pull-requests", "step:<step id>", "file:<path in the repository>" or "lens:<folder>/<lens name>"',
     )
     .refine((from) => {
       const [, step, file, lens] = source.exec(from) ?? [];

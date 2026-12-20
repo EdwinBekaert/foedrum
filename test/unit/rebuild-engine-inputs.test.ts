@@ -170,7 +170,7 @@ const planOutput = {
       title: 'Build the API',
       repo: 'acme/api',
       size: { lines: 200, mechanism: 'one handler' },
-      doneWhen: 'GET /api answers 200',
+      doneWhen: ['GET /api answers 200'],
       touches: [{ path: 'src/api.ts' }],
       recipe: 'pale',
       why: 'a test can pin it',

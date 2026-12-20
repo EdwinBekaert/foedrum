@@ -29,6 +29,7 @@ import { withoutSecrets } from './out-doc-text.ts';
 import { plainWhole } from './plain-within.ts';
 import {
   asHeld,
+  doneWhenLines,
   type OpenedSubIssue,
   openedSubIssues,
   planApproval,
@@ -95,7 +96,7 @@ const section = (
     `#### ${named(subOrder, told, shown)}`,
     '',
     `- Builds in ${shown(repo)}: ${shown(told(size.mechanism))}, about ${size.lines} lines`,
-    `- Done when: ${shown(told(doneWhen))}`,
+    ...doneWhenLines(doneWhen, (check) => shown(told(check))),
     `- Recipe ${code(told(recipe))}: ${shown(told(why))}${off}`,
     ...(subOrder.securityMark === undefined
       ? []
