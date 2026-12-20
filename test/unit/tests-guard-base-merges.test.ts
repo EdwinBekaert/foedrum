@@ -525,6 +525,52 @@ describe('guardTests after a merge of the base between two rounds of the Gauger 
     const { end } = await guarded(graph, GAUGED_2, events, 2);
     assert.equal(outcome(end), 'succeeded');
   });
+
+  it('refuses an attempt that drops a Gauger line a base merge inside a later round took an older copy of, reading that merge once: regression test', async () => {
+    // Two older tests each hold the `200` assertion line; main deletes the second.
+    const two = [...answers('200'), "test('again', () => {", STATUS, '});'];
+    const graph: Graph = {
+      [START]: { parents: [], files: { [API]: two, [SRC]: code(0) } },
+      [GAUGED]: { parents: [START], files: { [API]: [...two, ...creates], [SRC]: code(0) } },
+      [MAIN_1]: { parents: [START], files: { [API]: answers('200'), [SRC]: code(0) } },
+      // The Gauger's second round merged main inside it, then added a test.
+      [MERGED_1]: {
+        parents: [GAUGED, MAIN_1],
+        files: { [API]: [...answers('200'), ...creates], [SRC]: code(0) },
+      },
+      [GAUGED_2]: {
+        parents: [MERGED_1],
+        files: {
+          [API]: [...answers('200'), ...creates, "test('lists', () => {", OK, '});'],
+          [SRC]: code(0),
+        },
+      },
+      // The attempt drops the Gauger's copy of the `200` line.
+      [BREWED]: {
+        parents: [GAUGED_2],
+        files: {
+          [API]: [
+            ...answers('200'),
+            ...without(creates, STATUS),
+            "test('lists', () => {",
+            OK,
+            '});',
+          ],
+          [SRC]: code(0),
+        },
+      },
+    };
+    const events = [
+      ...ordered,
+      ...gauged(1, START, GAUGED),
+      ...implementing(GAUGED),
+      ...gauged(2, GAUGED, GAUGED_2),
+      merged(MAIN_1, MERGED_1, { ...ref, stepId: 'gauge', attempt: 2 }),
+      ...implementing(GAUGED_2, 2),
+    ];
+    const { end } = await guarded(graph, BREWED, events, 2);
+    assert.deepEqual(end.ending, droppedOnce(STATUS));
+  });
 });
 
 /** Five assertion lines, as `value` makes them: a test file whose rewrite by main takes five lines. */
