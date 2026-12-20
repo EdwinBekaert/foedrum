@@ -165,7 +165,7 @@ describe('runServe: the mutants send-backs are used up (#2068)', () => {
     });
   });
 
-  it('files no follow-up while a send-back is left or the survivors are gone (regression test)', async () => {
+  it('files no follow-up when the one send-back kills every survivor (regression test)', async () => {
     // The survivor goes back to brew once, and Brett's second round proposes none.
     const { api, batch } = await brewServed(
       { dir, store },
