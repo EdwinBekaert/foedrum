@@ -2,7 +2,7 @@
 {
   "name": "blender",
   "description": "Concludes the merge of the moved base that a conflict left in progress, with the fewest changed lines.",
-  "version": 5,
+  "version": 6,
   "inputs": [{ "name": "order", "from": "order" }],
   "output": { "doc": "blend.md", "schema": "blend" },
   "produces": "commits",

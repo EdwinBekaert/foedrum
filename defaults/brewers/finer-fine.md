@@ -2,7 +2,7 @@
 {
   "name": "finer-fine",
   "description": "Simplifies the batch's change without changing what it does, and commits it; or says why there was nothing to simplify.",
-  "version": 14,
+  "version": 15,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "map", "from": "step:map" }

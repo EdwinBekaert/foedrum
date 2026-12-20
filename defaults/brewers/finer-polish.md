@@ -2,7 +2,7 @@
 {
   "name": "finer-polish",
   "description": "Does an order that keeps behaviour, moving, rewriting or sharing tests and cleaning comments and docs, without changing what the code does, and commits it.",
-  "version": 5,
+  "version": 6,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "map", "from": "step:map" },

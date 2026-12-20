@@ -2,7 +2,7 @@
 {
   "name": "tallyman",
   "description": "Audits the text a model reads that the batch changed (instructions written for older models, references to files that no longer exist, files that contradict each other, tool descriptions that do not match the tool); read-only.",
-  "version": 3,
+  "version": 4,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "written", "from": "step:write" }

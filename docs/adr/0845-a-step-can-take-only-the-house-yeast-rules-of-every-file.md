@@ -1,6 +1,6 @@
 # 0845. A step can take only the house-yeast rules of every file
 
-Date: 2026-12-20 · Status: Accepted · Amends [0169](0169-house-yeast-rules-reach-a-batch-s-brewers-by-scope-and-lens.md) (the setting has a third value, a recipe step can override it, an attempt with no recorded start reads the repository's rules, and a step with no repository gets rules) and [0437](0437-a-taster-can-report-a-house-yeast-rule-as-wrong-and-a-writer-s-rules-are-not-cut-for-a-budget.md) (a writing brewer's step set to `"everywhere"` has a cap)
+Date: 2026-12-20 · Status: Accepted · Amends [0169](0169-house-yeast-rules-reach-a-batch-s-brewers-by-scope-and-lens.md) (the setting has a third value, a recipe step can override it, an attempt with no recorded start reads the repository's rules, and a step with no repository gets rules) and [0437](0437-a-taster-can-report-a-house-yeast-rule-as-wrong-and-a-writer-s-rules-are-not-cut-for-a-budget.md) (a writing brewer's step set to `"everywhere"` has a cap) and [1797a](1797a-rebuild-makes-the-inputs-a-past-attempt-read-from-the-state-cut-at-its-start.md) (a prove attempt of a source that ran in a folder of checkouts gets the Brewery layer's rules of every file instead of being refused)
 
 ## Context
 A brewer reads no `CLAUDE.md` and no `.claude/rules`, so the only way a house-yeast rule reaches it is the `houseYeast` input, and only six shipped brewers asked for it.

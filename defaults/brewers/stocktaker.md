@@ -2,7 +2,7 @@
 {
   "name": "stocktaker",
   "description": "Takes stock of the code as it stands through the one diff/ lens its step names, and answers with findings that each carry an example of it going wrong; read-only.",
-  "version": 3,
+  "version": 4,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "earlierFindings", "from": "earlier-findings" },
