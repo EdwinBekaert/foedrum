@@ -115,7 +115,7 @@ describe('the pilot findings out doc (#1981)', () => {
     assert.deepEqual(issuePaths(blocked), []);
   });
 
-  it('is a schema no brewer may declare output.fields under', () => {
+  it('is, as pilotFindings, a schema no brewer may declare output.fields under', () => {
     const loaded = loadRecipes({
       recipes: [
         {

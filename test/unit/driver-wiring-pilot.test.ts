@@ -410,7 +410,7 @@ describe('wireDriver: the writeFindings action of a pilot (#1981)', () => {
     assert.ok(run.comment().length <= COMMENT_LIMIT, `${run.comment().length} characters`);
   });
 
-  it('writes a commit message with no attribution to a tool or model', async () => {
+  it('commits the findings with a message that names no tool or model as its author', async () => {
     const { brewery } = await brewed();
     const [message = ''] = brewery.messages;
     assert.match(message, /\S/);
