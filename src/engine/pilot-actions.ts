@@ -9,6 +9,7 @@ import { CommitSha, PushResult } from '../schemas/store.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import { type IssueMarks, markedComment } from './claim-effects.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
+import { longestComment } from './comment-revisions.ts';
 import type { Ending } from './decide.ts';
 import type { DriverActions } from './driver.ts';
 import { effectKey } from './effect-key.ts';
@@ -71,9 +72,6 @@ export const PILOT_EFFECT = /^pilot\./;
 const branchOf = (issue: number): string => `foedrum/pilot/${issue}`;
 const pathOf = (issue: number): string => `pilot/${issue}/findings.md`;
 
-/** The characters of findings a comment shows, so that the rest of it fits in what GitHub takes. */
-const COMMENT_ROOM = 60_000;
-
 /**
  * A finding, which a model wrote, as one line of plain text of at most `most` characters. It is read
  * for a secret as written and as shown: escaping can hide one, and can make what the push's scan
@@ -95,7 +93,8 @@ const commentText = (pilot: Pilot, brewery: string, commit: string | undefined):
   const took = tokens === undefined ? 'no tokens recorded' : tokensText(tokens);
   const head = `# Pilot findings\n\n${counted(rounds, 'round')}, ${took}.`;
   if (commit === undefined) {
-    const each = Math.floor(COMMENT_ROOM / findings.length);
+    // The findings share `longestComment`; the rest fits in what GitHub takes beyond it.
+    const each = Math.floor(longestComment / findings.length);
     return `${head} The findings are not committed: the shell gives no clone of the Brewery.\n\n${sections(findings, each)}`;
   }
   const path = pathOf(issue);
