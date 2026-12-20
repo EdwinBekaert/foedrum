@@ -33,7 +33,8 @@ const changeOf = (files: readonly string[], stepLenses: readonly string[], cap?:
 export function createHouseYeastReads({
   gitIn,
   remembered,
-}: Pick<ReturnType<typeof createCloneReads>, 'gitIn' | 'remembered'>) {
+  fileStatuses,
+}: Pick<ReturnType<typeof createCloneReads>, 'gitIn' | 'remembered' | 'fileStatuses'>) {
   /**
    * The house-yeast rules for an attempt with `stepLenses` in `repo`, whose change runs from
    * `since` to `head`: the Brewery's, and the repository's, from the Brewery or with git in the
@@ -57,25 +58,15 @@ export function createHouseYeastReads({
     // A Taster of a plan reads no change, at the commit its worktree holds.
     const changed =
       cap !== undefined || at === head
-        ? ''
-        : await remembered(repo, [at, head], 'files', () =>
-            read([
-              '-c',
-              'core.quotePath=false',
-              'diff',
-              '--name-status',
-              '-z',
-              '--no-color',
-              '--no-ext-diff',
-              at,
-              head,
-            ]),
-          );
+        ? { stdout: '', cut: false }
+        : await fileStatuses(repo, at, head, why);
+    // A rule picked from part of the files would leave the others without theirs, unsaid.
+    if (changed.cut) throw new Error(`${why}: git was stopped listing the files changed`);
     const repository =
       keptIn === 'brewery'
         ? fromBrewery.repository
         : await remembered(repo, [at], 'rules', () => rulesAt(read, why, at));
-    const change = changeOf(changedFilesZ(changed), stepLenses, cap);
+    const change = changeOf(changedFilesZ(changed.stdout), stepLenses, cap);
     return pickRules({ brewery: fromBrewery.brewery, repository }, change);
   };
 

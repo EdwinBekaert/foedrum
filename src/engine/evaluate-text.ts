@@ -50,12 +50,19 @@ export interface EvaluationRequest {
   wait: boolean;
 }
 
+/** Puts `textFiles` back on the batch's branch as the batch wrote them. */
+export type KeepText = (textFiles: readonly string[], signal?: AbortSignal) => Promise<void>;
+
 /** What the openPullRequest action needs of the Brewery to evaluate the text of a mixed change. */
 export interface EvaluationHost {
   /** Takes the text off the batch's branch and opens the evaluation issue; its number. */
   run(request: EvaluationRequest, signal?: AbortSignal): Promise<{ issue: number }>;
-  /** Whether the order of batch `batchId` still waits for the evaluation issue `issue`. */
-  open(batchId: string, issue: number, signal?: AbortSignal): Promise<boolean>;
+  /**
+   * Whether the order of batch `batchId` still waits for the evaluation issue `issue`. When the
+   * evaluation ended without a merge it waits no more, and the answer brings the batch's own text
+   * back.
+   */
+  open(batchId: string, issue: number, signal?: AbortSignal): Promise<boolean | KeepText>;
 }
 
 /** What `evaluateText` acts on. Every call stops when `signal` aborts. */
