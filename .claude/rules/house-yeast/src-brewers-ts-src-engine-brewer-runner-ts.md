@@ -13,3 +13,5 @@ Rules learned from reviews of Foedrum's own pull requests (ADR 0122), for the fi
 ## first-rule-wins-tested-against-every-lower-rule (semantic)
 
 A rule in a first-rule-wins chain such as settleAttempt is tested against every rule below it, process exits included, so moving it down the chain fails a test.
+
+Because: A rule moved down a first-rule-wins chain changes what wins, and only a test against the rules below it notices.

@@ -13,3 +13,5 @@ Rules learned from reviews of Foedrum's own pull requests (ADR 0122), for the fi
 ## milestone-scope-follows-every-place-that-lists-it (semantic)
 
 A change to what a milestone holds or to its status updates every place that states it in the same change: its ROADMAP.md row, its page under docs/milestones/ (the header line that says when it closed) and its row in docs/milestones/README.md.
+
+Because: Several places state what a milestone holds, and one left behind contradicts the others.

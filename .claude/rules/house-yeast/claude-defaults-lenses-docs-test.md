@@ -15,3 +15,5 @@ Rules learned from reviews of Foedrum's own pull requests (ADR 0122), for the fi
 ## prose-counts-follow-the-folder-they-describe (semantic)
 
 A change that adds a file to a folder other code or a skill reads by glob (defaults/lenses/diff/) updates every prose count and list of that folder's files (the five default lenses), in skills, agent descriptions and test comments too, since the glob already reads the new file.
+
+Because: The glob already reads the new file, so a count or list left as it was is wrong from that change on.
