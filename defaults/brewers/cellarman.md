@@ -100,6 +100,8 @@ Foedrum offers `"not-this-changes"` only when every failed check is a GitHub Act
 
 A failure that was there before the change is `"not-this-changes"` too, when it is offered. End with `needs_input` and a question for the person when you cannot tell which.
 
+When {route} says the pull request merges cleanly with its base but fails its checks there, that failure is one finding about the change as a whole too, with the same two dispositions, `"fixed"` and `"not-this-changes"`. For `"not-this-changes"` commit nothing: the recipe's checks run on the merged tree after your round. A second failure of the same check on the same head and base tip gives no finding, and a done with no commit then stops the batch.
+
 ## A round with nothing to commit
 
 Your round may follow a round of the Gauger's that committed a new or changed test, from a surviving mutant, a finding about a test or the tests guard. When that test passes on the code already and you have nothing to change, end done with no commit: the Finer and green run on the Gauger's commit.

@@ -304,9 +304,10 @@ export function findingsRouteOf(
 /**
  * The dispositions that answer a finding of attempt `ref`'s findings route with no commit:
  * `not-this-changes` for the one finding of a round sent back for its failing checks, which the
- * engine then reruns, none when no rerun follows; `dismissed` and `pre-existing` for the findings
- * of any other route, which act on nothing a rerun reaches, and `fixed` too for the survivors of
- * a Brett step, when it names the test file that catches the mutant.
+ * engine then reruns, none when no rerun follows, and for that of a failing merged-tree check, which
+ * the recipe's checks run again on the merge the round starts with; `dismissed` and `pre-existing`
+ * for the findings of any other route, which act on nothing a rerun reaches, and `fixed` too for
+ * the survivors of a Brett step, when it names the test file that catches the mutant.
  */
 export function noCommitAnswersOf(
   batch: Batch,
@@ -314,6 +315,7 @@ export function noCommitAnswersOf(
 ): NonNullable<AttemptLimits['answers']> {
   const step = batch.steps.get(ref.stepId);
   const route = step === undefined ? undefined : roundRouteOf(step, ref.attempt);
+  if (route?.why === 'pull_request' && route.cause === 'merged_check') return ['not-this-changes'];
   if (route?.why !== 'pull_request' || route.cause !== undefined) {
     return survivorRoundOf(batch, ref) === undefined
       ? ['dismissed', 'pre-existing']
@@ -410,9 +412,10 @@ function checkFailedOn(check: Step | undefined): { again: boolean } | undefined 
 /**
  * The findings of a round sent back from the open pull request: each remark of its
  * reviews at its file and line, a review's body at the change as a whole; one finding about the
- * change as a whole for failing checks; none for a conflict or a merged-tree check, and none when
- * the record left a review's comments out or no longer holds a review, since the brewer cannot be
- * shown to have answered what it cannot read. A review `joined` to the round is one of its reviews.
+ * change as a whole for failing checks, and for a check's first failure on a merged tree; none for
+ * a conflict, nor when the record left a review's comments out or no longer holds a review, since
+ * the brewer cannot be shown to have answered what it cannot read. A review `joined` to the round
+ * is one of its reviews.
  */
 function pullRequestFindingsOf(
   batch: Batch,
@@ -433,10 +436,31 @@ function pullRequestFindingsOf(
       return { from, findings };
     }
     case 'conflict':
-    case 'merged_check':
       return undefined;
+    case 'merged_check': {
+      // A second failure on the same tree leaves none, so a done with no commit stops.
+      const failures = mergedFailuresOf(batch, route);
+      const latest = failures.pop();
+      return latest === undefined || failures.some(({ check }) => check === latest.check)
+        ? undefined
+        : { from, findings: [{}] };
+    }
   }
 }
+
+/** Each failure of the checks on the merged tree of `route`'s head and tip, in the log's order. */
+const mergedFailuresOf = (
+  batch: Batch,
+  { pullRequest, head, tip }: Extract<ScheduleRoute, { why: 'pull_request' }>,
+): GravityReading[] =>
+  (batch.baseChecks ?? []).flatMap((each) =>
+    each.pullRequest === pullRequest &&
+    each.head === head &&
+    each.tip === tip &&
+    each.failed !== undefined
+      ? [each.failed]
+      : [],
+  );
 
 /**
  * The place of each remark of the reviews the round attempt `n` of `step` took on: none

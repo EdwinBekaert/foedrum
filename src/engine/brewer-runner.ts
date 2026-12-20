@@ -344,7 +344,7 @@ function madeCommits(said: string, count: number, since: string): string {
 }
 
 /** The stop of a `done` that made no commit since `since`: not retried, a human sees why. */
-export function noCommitStop(since: string, summary: string): Ending {
+function noCommitStop(since: string, summary: string): Ending {
   return {
     kind: 'blocked',
     blockerKind: 'divergence',
