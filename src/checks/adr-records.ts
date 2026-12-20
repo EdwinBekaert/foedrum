@@ -156,7 +156,7 @@ export interface AdrRecord {
   links: string[];
 }
 
-export interface Refusal {
+interface Refusal {
   name: string;
   /** The line that could not be read, counted from 1. */
   line: number;
@@ -206,9 +206,9 @@ const parse = (file: AdrFile): AdrRecord | Refusal => {
 };
 
 /** A record's id, then what kind of link, then the ids at the other end. */
-export type Links = Map<string, Map<Kind, Set<string>>>;
+type Links = Map<string, Map<Kind, Set<string>>>;
 
-export interface LinkGraph {
+interface LinkGraph {
   /** From a record to the ones it names. */
   forward: Links;
   /** From a record to the ones that name it. */
