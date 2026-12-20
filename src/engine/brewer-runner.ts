@@ -30,6 +30,7 @@ import type { z } from '../schemas/zod.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import type { Ending } from './decide.ts';
 import { ASKS_CHANGES } from './fold.ts';
+import type { MissingCapability } from './handover.ts';
 import type { ProgressSource } from './supervisor.ts';
 import type { SurvivorAnswer } from './survivors.ts';
 
@@ -141,6 +142,8 @@ export interface AttemptEnd {
   read?: AttemptReads;
   /** What its out doc handed over, read as the text comes off the end. */
   handover?: readonly string[];
+  /** The capabilities its out doc reported missing, read with the handover. */
+  missing?: readonly MissingCapability[];
   /** The session claude set up, when its init matched what was asked. */
   session?: { sessionId: string; model: string; claudeVersion: string };
   /**

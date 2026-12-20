@@ -93,6 +93,9 @@ The field is optional, so every older out doc still reads; an older Foedrum cann
 Every out doc may also end with `handover`, at most 3 lines of at most 300 characters each, which the default brewers' own files ask for and the contract does not ([ADR 0340](../../adr/0340-a-brewer-s-handover-is-kept-as-a-proposal-and-reaches-no-later-prompt.md)).
 It never fails an attempt, a line past its limit being cut with a mark: `readOutDoc` takes it out before any schema reads it, so no `output` holds it, and a later prompt reads the out doc without it.
 `step.finished` records its lines, each read for a secret, whatever the ending; a person reads them through `foedrum handover`, which the Brewery issue's status comment names, the pull request's body holding none ([ADR 0451](../../adr/0451-how-this-was-brewed-is-one-line-and-the-merge-brief-counts-its-checks-in-one.md)), and an older Foedrum cannot read an event that has them.
+Every out doc may also list `missing`, at most 3 entries of a `capability` of at most 300 characters on one line, the `file` and the `line` that show it is absent, which the default brewers' own files ask for and the contract does not ([ADR 0840](../../adr/0840-an-unmet-item-and-a-missing-capability-become-follow-on-issues-on-the-target-repository.md)).
+It is read as the handover is: it never fails an attempt, no `output` holds it, a later prompt reads the out doc without it, and `step.finished` records its entries, each read for a secret, whatever the ending; each becomes a [follow-on issue](follow-on-issues.md).
+A Taster's finding about an item of the order built in part or missing may say so in `unmet`, `part` or `missing`, and an older Foedrum cannot read an out doc or an event that has either field.
 
 ## How the engine routes an out doc
 
@@ -110,4 +113,4 @@ It never fails an attempt, a line past its limit being cut with a mark: `readOut
 
 **Code, a pilot's findings:** `src/schemas/pilot-findings.ts` (`PilotFindingsOutDoc`, `findingsOf`), `src/engine/pilot-actions.ts` (`pilotActions`)
 
-**Code, handovers:** `src/engine/handover.ts` (`handoverOf`, `withoutHandover`, `handoversOf`; [ADR 0340](../../adr/0340-a-brewer-s-handover-is-kept-as-a-proposal-and-reaches-no-later-prompt.md))
+**Code, handovers and missing lists:** `src/engine/handover.ts` (`handoverOf`, `missingOf`, `withoutHandover`, `handoversOf`; [ADR 0340](../../adr/0340-a-brewer-s-handover-is-kept-as-a-proposal-and-reaches-no-later-prompt.md))

@@ -86,6 +86,7 @@ import {
 } from './fold.ts';
 import { gaugerOf, handedBackOf, handOnOf, handOverOf, provenStepOf } from './guard-refusal.ts';
 import { GUEST_BRIEF_QUESTION } from './guest-brief.ts';
+import type { MissingCapability } from './handover.ts';
 import { same } from './issue-claims.ts';
 import { innkeeperSources, provable, readAccepted, withProofMarks } from './learning-list.ts';
 import { holdText, limitsOf, routeHold } from './limits.ts';
@@ -303,6 +304,8 @@ export type EngineCommand =
       read?: AttemptReads;
       /** What its out doc handed over. */
       handover?: readonly string[];
+      /** The capabilities its out doc reported missing. */
+      missing?: readonly MissingCapability[];
       /** Its runner read an out doc, kept on the state branch: a failed attempt's line links it. */
       wroteOutDoc?: true;
       /** The driver stopped it when its batch's pause reached its stopAt. */
@@ -1066,6 +1069,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     commentsHeard,
     read,
     handover,
+    missing,
     wroteOutDoc,
     paused,
   } = command;
@@ -1125,6 +1129,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(houseYeast === undefined ? {} : { houseYeast }),
     ...(commentsHeard === undefined ? {} : { commentsHeard: [...commentsHeard] }),
     ...(handover === undefined ? {} : { handover: [...handover] }),
+    ...(missing === undefined ? {} : { missing: [...missing] }),
     ...(wroteOutDoc === undefined ? {} : { outDoc: true }),
     ...(stopped ? { paused: true } : {}),
     ...(byStop ? { stopped: true } : {}),
