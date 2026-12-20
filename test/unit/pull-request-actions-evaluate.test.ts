@@ -162,8 +162,8 @@ describe('the openPullRequest action: a change of text and code', () => {
     const stopped = await settle([]);
     const held = await settle([...stopped.events, answered(stopped.ending, 'evaluate', 'yes')]);
     assert.deepEqual(evaluations, [{ batchId: '12-1', textFiles: [CORRECTNESS], wait: true }]);
-    // What the driver does while the issue is open (it says the wait, and the deadline ends it) is
-    // tested through the driver in driver-wiring-evaluate.test.ts; here only that nothing opens.
+    // What the driver does while the issue is open (it says the wait, which does not count against
+    // the deadline) is tested in driver-wiring-evaluate.test.ts; here only that nothing opens.
     assert.deepEqual(opened, []);
     // Once the evaluation issue is closed, the batch goes on, and the text is not handed over twice.
     state.evaluationOpen = false;
