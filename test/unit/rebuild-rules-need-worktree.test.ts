@@ -228,6 +228,16 @@ describe("a rebuild reads the rules its source step's setting asks for (#845)", 
     assert.deepEqual(houseYeast, { selected: ['a-fits', proposal], cut: ['b-passes'] });
   });
 
+  it("cuts the everywhere rules at the recipe's cap for a source that ran in a folder of checkouts", async () => {
+    // The sections cost 8 and 57 tokens.
+    const files = [rule('a-fits', {}, 'Short.'), rule('b-passes', {}, 'x'.repeat(200))];
+    const { houseYeast } = await planOf(events('checkouts'), false, files, {
+      step: { houseYeast: 'everywhere' },
+      recipe: { houseYeastTokens: 30 },
+    });
+    assert.deepEqual(houseYeast, { selected: ['a-fits', proposal], cut: ['b-passes'] });
+  });
+
   it('refuses to rebuild a step that sets everywhere with no worktree to read the rules at', async () => {
     const plans = plansOf(events('worktree'), false, [wide], {
       step: { houseYeast: 'everywhere' },

@@ -1108,23 +1108,27 @@ describe('createAttemptPlans: the everywhere house-yeast setting (#845, ADR 0845
 // A Brewery order's read-only attempt runs in a folder of checkouts: it has no repository of its
 // own, so no repository layer.
 describe('createAttemptPlans: house yeast of a step in a folder of checkouts (#845)', () => {
-  const folder = join('/work', 'brewery-orders', '12-1', 'note', '1');
-  const inFolder: Event[] = [
-    ...ordered,
-    eventBuilders['step.scheduled'](due('note')),
-    eventBuilders['step.started']({
-      at: '2026-10-15T12:00:00.000Z',
-      batchId: '12-1',
-      stepId: 'note',
-      attempt: 1,
-      session: {
-        id: '0f8fad5b-d9cb-469f-a165-70867728950e',
-        agent: 'claude_sub',
-        worktree: folder,
-      },
-      checkouts: [{ repo: 'acme/api', path: join(folder, 'api'), commit: base }],
-    }),
-  ];
+  /** The events up to the first attempt of `stepId`, in a folder of checkouts. */
+  const inFolderAt = (stepId: string): Event[] => {
+    const folder = join('/work', 'brewery-orders', '12-1', stepId, '1');
+    return [
+      ...ordered,
+      eventBuilders['step.scheduled'](due(stepId)),
+      eventBuilders['step.started']({
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '12-1',
+        stepId,
+        attempt: 1,
+        session: {
+          id: '0f8fad5b-d9cb-469f-a165-70867728950e',
+          agent: 'claude_sub',
+          worktree: folder,
+        },
+        checkouts: [{ repo: 'acme/api', path: join(folder, 'api'), commit: base }],
+      }),
+    ];
+  };
+  const inFolder = inFolderAt('note');
   const files = [
     { path: 'house-yeast/wide.md', text: rule('wide', {}, 'Say what was done.') },
     { path: 'house-yeast/sources.md', text: rule('sources', { globs: ['src/**'] }, 'Sources.') },
@@ -1148,6 +1152,56 @@ describe('createAttemptPlans: house yeast of a step in a folder of checkouts (#8
       assert.deepEqual(calls, []);
     });
   }
+
+  it("cuts an everywhere step's rules in a folder of checkouts at the recipe's token cap", async () => {
+    const sizes = [
+      { path: 'house-yeast/a-fits.md', text: sized('a-fits', 30) },
+      { path: 'house-yeast/b-passes.md', text: sized('b-passes', 21) },
+      { path: 'house-yeast/c-fits.md', text: sized('c-fits', 20) },
+    ];
+    const brewers = noteBrewers({ houseYeast: 'everywhere' }, { houseYeastTokens: 50 });
+    const { plan } = planOf(
+      repository(''),
+      'note',
+      inFolder,
+      { files: sizes, keptIn: () => 'brewery' },
+      1,
+      brewers,
+    );
+    assert.deepEqual((await plan).houseYeast, {
+      selected: ['a-fits', 'c-fits'],
+      cut: ['b-passes'],
+    });
+  });
+
+  it("gives a lensed step that sets true in a folder of checkouts no rule of another step's lens", async () => {
+    const byLens = [
+      {
+        path: 'house-yeast/own-lens.md',
+        text: rule('own-lens', { lens: 'diff/correctness' }, 'Every wait has a deadline.'),
+      },
+      {
+        path: 'house-yeast/other-lens.md',
+        text: rule('other-lens', { lens: 'diff/security' }, 'No token in a log.'),
+      },
+    ];
+    const brewers = amberBrewers([
+      {
+        ...brewerStep('correctness', 'stocktaker', { lens: 'diff/correctness' }),
+        houseYeast: true,
+      },
+      { action: 'openPullRequest' },
+    ]);
+    const { plan } = planOf(
+      repository(''),
+      'correctness',
+      inFolderAt('correctness'),
+      { files: byLens, keptIn: () => 'brewery' },
+      1,
+      brewers,
+    );
+    assert.deepEqual((await plan).houseYeast, { selected: ['own-lens'], cut: [] });
+  });
 });
 
 // The engine records where a batch started with its first attempt, so only a direct call asks for
