@@ -39,7 +39,7 @@ import type {
 } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import type { Lesson, ProposalSource } from '../schemas/lesson.ts';
-import type { BlockerKind } from '../schemas/out-doc.ts';
+import type { BlockerKind, MissingCapability } from '../schemas/out-doc.ts';
 import { planOf } from '../schemas/plan.ts';
 import type { RecipeType } from '../schemas/recipe.ts';
 import { StatusRevision } from '../schemas/status-comment.ts';
@@ -181,6 +181,8 @@ export type Attempt =
       checkouts?: readonly CheckoutRef[];
       /** An interactive step's: when its session opened, a person's wait. */
       interactiveSince?: string;
+      /** Since when it waits for an evaluation issue; its deadline does not run out meanwhile. */
+      waitingSince?: string;
       /** The digests of what it read, recorded as it ended. */
       read?: AttemptReads;
       abandoned?: true;
@@ -242,6 +244,8 @@ export type Attempt =
       commentsHeard?: readonly HeardComments[];
       /** What its out doc handed over: proposals a person reads, in no later prompt. */
       handover?: readonly string[];
+      /** The capabilities its out doc reported missing. */
+      missing?: readonly MissingCapability[];
       /** Stopped when its batch's pause reached its stopAt: it counts against no retry. */
       paused?: true;
       /** Stopped by a person: it counts against no retry, and a retry resumes it. */
@@ -311,6 +315,10 @@ export const unendedPullRequests = ({ lane, pullRequestEnds }: Batch): readonly 
   lane.kind === 'on_tap'
     ? lane.pullRequests.filter((url) => pullRequestEnds?.[url] === undefined)
     : [];
+
+/** Whether `attempt`'s deadline is held: it waits for an evaluation issue. */
+export const deadlineHeld = (attempt: Attempt | undefined): boolean =>
+  attempt?.phase === 'started' && attempt.waitingSince !== undefined;
 
 /** The attempt of `step` with the highest number, if it has one: the step's latest (I2). */
 export const latestAttempt = (step: Step): Attempt | undefined =>
@@ -1557,6 +1565,7 @@ function apply(state: State, event: Event): State {
           ...(event.houseYeast === undefined ? {} : { houseYeast: event.houseYeast }),
           ...(event.commentsHeard === undefined ? {} : { commentsHeard: event.commentsHeard }),
           ...(event.handover === undefined ? {} : { handover: event.handover }),
+          ...(event.missing === undefined ? {} : { missing: event.missing }),
           ...(event.outDoc === undefined ? {} : { outDoc: event.outDoc }),
           ...(event.paused === undefined ? {} : { paused: event.paused }),
           ...(event.stopped === undefined ? {} : { stopped: event.stopped }),
@@ -2075,19 +2084,28 @@ function apply(state: State, event: Event): State {
       return rest;
     }
     case 'step.rescheduled': {
-      const { batchId, stepId, attempt, deadlineAt } = event;
+      const { batchId, stepId, attempt, deadlineAt, waitingSince } = event;
       return updateBatch(state, batchId, (batch) => {
         const step = stepOf(batch, stepId);
         const current = step.attempts.get(attempt);
         if (current === undefined) throw attemptError(event, 'was never scheduled');
-        if (current.phase !== 'scheduled' || current.abandoned === true) {
+        // A started attempt's deadline moves only as its wait begins or ends.
+        const waits =
+          current.phase === 'started' &&
+          (waitingSince !== undefined || current.waitingSince !== undefined);
+        if ((current.phase !== 'scheduled' && !waits) || current.abandoned === true) {
           throw attemptError(event, 'is not waiting to start');
+        }
+        const next: Attempt = { ...current, deadlineAt };
+        if (next.phase === 'started') {
+          if (waitingSince === undefined) delete next.waitingSince;
+          else next.waitingSince = waitingSince;
         }
         return {
           ...batch,
           steps: put(batch.steps, stepId, {
             ...step,
-            attempts: put(step.attempts, attempt, { ...current, deadlineAt }),
+            attempts: put(step.attempts, attempt, next),
           }),
         };
       });

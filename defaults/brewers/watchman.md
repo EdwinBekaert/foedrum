@@ -2,7 +2,7 @@
 {
   "name": "watchman",
   "description": "Drafts the threat model of the repository as it stands and says, for each hunter of its recipe, whether one of its attack classes can be reached from untrusted input; read-only.",
-  "version": 1,
+  "version": 2,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "hunters", "from": "hunters" }
@@ -41,3 +41,7 @@ End with `done`, also when you found boundaries that worry you: what to do about
 ## Your handover
 
 Your out doc's frontmatter may add the key `handover`, at most 3 lines, each at most 300 characters: what surprised you, what cost you time, or what you would tell the next brewer who works here. Leave it out when nothing did. A person reads it; no later brewer does, so put nothing there this batch needs.
+
+## Missing capabilities
+
+Your out doc's frontmatter may add the key `missing`: a list of at most 3 entries `{ "capability": "…", "file": "src/order.ts", "line": 12 }`, one for each thing your work rests on that the repository does not have and your order does not ask for. In each, `capability` says what is missing, in at most 300 characters on one line, and `file` and `line` show where it is absent. Once the batch's pull requests merged, each becomes an issue on the target repository, so report it rather than build it. Leave the key out when nothing is missing.

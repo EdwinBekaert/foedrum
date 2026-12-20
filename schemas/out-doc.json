@@ -222,6 +222,50 @@
             ]
           }
         },
+        "missing": {
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "capability": {
+                "type": "string",
+                "maxLength": 300,
+                "allOf": [
+                  {
+                    "pattern": "\\S"
+                  },
+                  {
+                    "pattern": "^[^\\r\\n]*$"
+                  }
+                ]
+              },
+              "file": {
+                "type": "string",
+                "maxLength": 1000,
+                "allOf": [
+                  {
+                    "pattern": "\\S"
+                  },
+                  {
+                    "pattern": "^[^\\r\\n]*$"
+                  }
+                ]
+              },
+              "line": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "capability",
+              "file",
+              "line"
+            ],
+            "additionalProperties": false
+          }
+        },
         "fields": {
           "type": "object",
           "propertyNames": {
@@ -461,6 +505,50 @@
                 "pattern": "^[^\\r\\n]*$"
               }
             ]
+          }
+        },
+        "missing": {
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "capability": {
+                "type": "string",
+                "maxLength": 300,
+                "allOf": [
+                  {
+                    "pattern": "\\S"
+                  },
+                  {
+                    "pattern": "^[^\\r\\n]*$"
+                  }
+                ]
+              },
+              "file": {
+                "type": "string",
+                "maxLength": 1000,
+                "allOf": [
+                  {
+                    "pattern": "\\S"
+                  },
+                  {
+                    "pattern": "^[^\\r\\n]*$"
+                  }
+                ]
+              },
+              "line": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "capability",
+              "file",
+              "line"
+            ],
+            "additionalProperties": false
           }
         },
         "fields": {
@@ -741,6 +829,50 @@
             ]
           }
         },
+        "missing": {
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "capability": {
+                "type": "string",
+                "maxLength": 300,
+                "allOf": [
+                  {
+                    "pattern": "\\S"
+                  },
+                  {
+                    "pattern": "^[^\\r\\n]*$"
+                  }
+                ]
+              },
+              "file": {
+                "type": "string",
+                "maxLength": 1000,
+                "allOf": [
+                  {
+                    "pattern": "\\S"
+                  },
+                  {
+                    "pattern": "^[^\\r\\n]*$"
+                  }
+                ]
+              },
+              "line": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "capability",
+              "file",
+              "line"
+            ],
+            "additionalProperties": false
+          }
+        },
         "fields": {
           "type": "object",
           "propertyNames": {
@@ -990,6 +1122,50 @@
                 "pattern": "^[^\\r\\n]*$"
               }
             ]
+          }
+        },
+        "missing": {
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "capability": {
+                "type": "string",
+                "maxLength": 300,
+                "allOf": [
+                  {
+                    "pattern": "\\S"
+                  },
+                  {
+                    "pattern": "^[^\\r\\n]*$"
+                  }
+                ]
+              },
+              "file": {
+                "type": "string",
+                "maxLength": 1000,
+                "allOf": [
+                  {
+                    "pattern": "\\S"
+                  },
+                  {
+                    "pattern": "^[^\\r\\n]*$"
+                  }
+                ]
+              },
+              "line": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "capability",
+              "file",
+              "line"
+            ],
+            "additionalProperties": false
           }
         },
         "fields": {

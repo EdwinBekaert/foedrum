@@ -8,8 +8,10 @@ import { ProposalSource } from './lesson.ts';
 import {
   BlockerKind,
   KeptFinding,
+  MissingCapability,
   MOST_DISPOSITIONS,
   MOST_HANDOVER_LINES,
+  MOST_MISSING,
   MOST_MUTANTS,
 } from './out-doc.ts';
 import { CheckName, RelativePath } from './primitives.ts';
@@ -26,7 +28,7 @@ const StepId = PathSafeId;
 const Attempt = z.int().positive();
 const Count = z.int().nonnegative();
 const Timestamp = z.iso.datetime();
-const IssueNumber = z.int().positive();
+export const IssueNumber = z.int().positive();
 
 export { Repo };
 
@@ -1130,6 +1132,8 @@ export const Event = z.discriminatedUnion('type', [
     commentsHeard: z.array(HeardComments).min(1).optional(),
     // What the brewer's out doc handed over: proposals a person reads, in no later prompt.
     handover: z.array(NonEmpty).max(MOST_HANDOVER_LINES).optional(),
+    // The capabilities its out doc reported missing, each a follow-on issue once the batch merged.
+    missing: z.array(MissingCapability).max(MOST_MISSING).optional(),
     // Its runner read an out doc, which the state branch keeps: a failed attempt's line links it.
     outDoc: z.literal(true).optional(),
     // Stopped when its batch's pause reached its stopAt: it counts against no retry.
@@ -1519,9 +1523,15 @@ export const Event = z.discriminatedUnion('type', [
   }),
   // The wind-down ended: serve stopped on it, or the next serve found it left over.
   z.strictObject({ type: z.literal('wind_down.ended') }),
-  // A scheduled attempt that had not started when its batch was paused gets a new deadline as
-  // its pause is lifted.
-  z.strictObject({ type: z.literal('step.rescheduled'), ...step, deadlineAt: Timestamp }),
+  // A new deadline for an attempt that has not started, or for a started one as its wait for an
+  // evaluation issue begins or ends: `waitingSince` is there while it waits, which holds the
+  // deadline.
+  z.strictObject({
+    type: z.literal('step.rescheduled'),
+    ...step,
+    deadlineAt: Timestamp,
+    waitingSince: Timestamp.exactOptional(),
+  }),
   // What a brewer's attempt read, recorded right before its step.finished, by the engine's clock.
   z.strictObject({
     type: z.literal('attempt.read'),

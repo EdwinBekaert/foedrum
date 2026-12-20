@@ -34,6 +34,7 @@ const SEEDED_KEY = JSON.stringify({
       file: 'src/a.ts',
       lines: [[3, 4]],
       what: 'a wrong condition',
+      severity: 'minor',
     },
   ],
 });

@@ -4,7 +4,7 @@
 import type { AttemptRef } from './attempt-key.ts';
 import type { AttemptEnd, BrewerRunner } from './brewer-runner.ts';
 import type { EventStore } from './event-store.ts';
-import { handoverOf } from './handover.ts';
+import { handoverOf, missingOf } from './handover.ts';
 
 export interface KeepOutDocsOptions {
   runner: BrewerRunner;
@@ -40,7 +40,7 @@ export function markOutDocs(runner: BrewerRunner): BrewerRunner {
  * `runner`, whose attempts' out docs are kept in their own transaction before their ends settle:
  * the driver records the step.finished after it, so a flush that has the event has the doc too.
  * The end goes on without the text, which no notice or command should carry, with what the text
- * handed over, each line read for a secret, which only this can still read.
+ * handed over and reported missing, each read for a secret, which only this can still read.
  */
 export function keepOutDocs({
   runner,
@@ -51,13 +51,18 @@ export function keepOutDocs({
   const keep = ({ outDoc, ...end }: AttemptEnd, ref: AttemptRef): AttemptEnd => {
     if (outDoc === undefined || closed()) return end;
     const handover = handoverOf(outDoc, ref.stepId);
+    const missing = missingOf(outDoc, ref.stepId);
     try {
       store.withTransaction((tx) => tx.keepOutDoc({ ...ref, text: outDoc }));
     } catch (error) {
       // A doc the store cannot take must not cost the attempt its outcome.
       report(error, ref);
     }
-    return handover.length === 0 ? end : { ...end, handover };
+    return {
+      ...end,
+      ...(handover.length === 0 ? {} : { handover }),
+      ...(missing.length === 0 ? {} : { missing }),
+    };
   };
   return {
     start: (attempt) => {

@@ -858,6 +858,34 @@ describe('routeOf: a pull request that fails its checks on the merged tree (ADR 
     assert.doesNotMatch(route?.text ?? '', /not ok 2 - later/);
   });
 
+  it('names the latest failure when the same head and tip failed their merged-tree check twice', () => {
+    const later = eventBuilders['pull_request.base_checked']({
+      ...checked(),
+      failed: { ...reading, tail: 'not ok 2 - later' },
+    });
+    const sentAgain = eventBuilders['step.scheduled']({
+      batchId: '12-1',
+      stepId: 'implement',
+      attempt: 3,
+      deadlineAt,
+      route: { from: open, why: 'pull_request', pullRequest, head, cause: 'merged_check', tip },
+    });
+    const route = planned(
+      [
+        ...opened,
+        eventBuilders['pull_request.base_checked'](checked()),
+        sentBack,
+        ...attempt('implement', 2).slice(1),
+        later,
+        sentAgain,
+      ],
+      'implement',
+      3,
+    );
+    assert.match(route?.text ?? '', /not ok 2 - later/);
+    assert.doesNotMatch(route?.text ?? '', /not ok 1 - adds/);
+  });
+
   it('says so in one line when no check of that head and tip failed', () => {
     const route = planned(
       [...opened, eventBuilders['pull_request.base_checked'](checked('d'.repeat(40))), sentBack],
