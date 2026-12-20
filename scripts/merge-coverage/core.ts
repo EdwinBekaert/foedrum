@@ -22,8 +22,8 @@ export interface MergeCoverageOptions {
 interface FileRecord {
   // Line number to hits.
   lines: Map<number, number>;
-  // Line number to the times each of its branches was taken, in the report's order.
-  branches: Map<number, number[]>;
+  // Line number to whether each of its branches was taken, in the report's order.
+  branches: Map<number, boolean[]>;
   // In the report's order.
   functions: { line: number; name: string; count: number }[];
 }
@@ -56,8 +56,8 @@ const recordsIn = (text: string, root: string): [string, FileRecord][] => {
     } else if (key === 'DA') {
       record.lines.set(Number(first), Number(second));
     } else if (key === 'BRDA') {
-      const times = record.branches.get(Number(first)) ?? [];
-      record.branches.set(Number(first), [...times, Number(taken) || 0]);
+      const listed = record.branches.get(Number(first)) ?? [];
+      record.branches.set(Number(first), [...listed, Number(taken) > 0]);
     }
   }
   return records;
@@ -93,18 +93,15 @@ const mergeFile = (records: readonly FileRecord[]): MergedFile => {
       const key = `${named},${place}`;
       functions.set(key, functions.get(key) === true || count > 0);
     }
-    for (const [line, times] of record.branches) {
-      totals.set(line, Math.max(totals.get(line) ?? 0, times.length));
+    for (const [line, listed] of record.branches) {
+      totals.set(line, Math.max(totals.get(line) ?? 0, listed.length));
     }
   }
   const branches = new Map(
     [...totals].map(([line, total]) => [
       line,
       Array.from({ length: total }, (_, at) =>
-        records.some((record) => {
-          const times = record.branches.get(line)?.[at];
-          return times === undefined ? ran(record, line) : times > 0;
-        }),
+        records.some((record) => record.branches.get(line)?.[at] ?? ran(record, line)),
       ),
     ]),
   );
