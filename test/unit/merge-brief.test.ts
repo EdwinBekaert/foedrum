@@ -3158,6 +3158,32 @@ describe('the merge brief (ADR 0225)', () => {
       assert.deepStrictEqual(asked, [`isDraft ${url}`, `markReady ${url}`]);
     });
 
+    describe('a head someone else pushed, whose checks are recorded before any base check (#2038)', () => {
+      const foreign = 'e'.repeat(40);
+
+      it('leaves the pull request ready once the foreign head’s checks finish', async () => {
+        nip();
+        const { drafts, asked } = fakeDrafts();
+        finished([passed('ci/test')]);
+        assert.deepStrictEqual(await both(drafts), ['brief.1', 'brief.1.ready.1']);
+        pending(foreign);
+        finished([passed('ci/test')], foreign);
+        assert.deepStrictEqual(await both(drafts), []);
+        assert.deepStrictEqual(asked, [`isDraft ${url}`, `markReady ${url}`]);
+        assert.equal(await drafts.isDraft(url), false);
+      });
+
+      it('leaves the pull request ready while the foreign head’s checks still run', async () => {
+        nip();
+        const { drafts, asked } = fakeDrafts();
+        finished([passed('ci/test')]);
+        assert.deepStrictEqual(await both(drafts), ['brief.1', 'brief.1.ready.1']);
+        pending(foreign);
+        assert.deepStrictEqual(await both(drafts), []);
+        assert.deepStrictEqual(asked, [`isDraft ${url}`, `markReady ${url}`]);
+      });
+    });
+
     it('keeps it ready when a later record of the same head posts its own brief', async () => {
       nip();
       const { drafts, asked } = fakeDrafts();
