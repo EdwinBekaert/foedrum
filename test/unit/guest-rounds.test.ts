@@ -106,13 +106,25 @@ describe('a later guest round that cannot read from the head reviewed before', (
   const calls: string[][] = [];
   const merged: Git = async (_cwd, args) => {
     calls.push([...args]);
-    // The new head holds the reviewed one, which does not hold the commit it now branches at.
-    const code = args.includes('--is-ancestor') && args.at(-2) === BRANCH_POINT ? 1 : 0;
-    return { code, stdout: `${BRANCH_POINT}\n`, stderr: '' };
+    // The new head holds the reviewed one, which does not hold the commit it now branches at. Only
+    // that one question is answered no: the new head does hold the commit it branches at.
+    const no =
+      args.includes('--is-ancestor') &&
+      args.at(-2) === BRANCH_POINT &&
+      args.at(-1) === REVIEWED_HEAD;
+    return { code: no ? 1 : 0, stdout: `${BRANCH_POINT}\n`, stderr: '' };
   };
 
   it('reads the whole change when the base was merged in since that head', async () => {
     const { prompt } = await promptOf(posted(first), second, 0, { git: merged });
+    const asked = calls.filter((args) => args.includes('--is-ancestor'));
+    assert.deepStrictEqual(
+      asked.map((args) => args.slice(-2)),
+      [
+        [REVIEWED_HEAD, NEW_HEAD],
+        [BRANCH_POINT, REVIEWED_HEAD],
+      ],
+    );
     assert.deepStrictEqual(calls.find((args) => args.includes('diff'))?.slice(-2), [
       BRANCH_POINT,
       NEW_HEAD,
