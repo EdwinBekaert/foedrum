@@ -53,6 +53,10 @@ const others = {
 // has at least a Taster's far backstop.
 const stocktaking = ['stocktaker', 'stocktaker-refute', 'stocktaker-walkthrough', 'watchman'];
 
+// The Pilot's two brewers research an approved scope for hours in one session, with no commit: a
+// wall clock of 240 minutes, a far backstop of 600 turns and a stall of 60 minutes of silence.
+const pilots = ['pilot-formulate', 'pilot-trial'];
+
 const brewer = (name: string) => {
   const found = defaults.get(name);
   assert.ok(found !== undefined, `defaults/brewers/${name}.md is missing`);
@@ -63,9 +67,23 @@ describe('the default brewers (ADR 0457)', () => {
   it('holds the brewers this test judges, and no other', () => {
     assert.deepEqual(
       [...defaults.keys()].sort(),
-      [...writers, ...Object.keys(others), ...stocktaking].sort(),
+      [...writers, ...Object.keys(others), ...stocktaking, ...pilots].sort(),
     );
   });
+
+  for (const name of pilots) {
+    it(`gives ${name}, the Pilot's, a wall clock of 240 minutes`, () => {
+      assert.equal(durationMs(brewer(name).deadline), 240 * 60_000);
+    });
+
+    it(`gives ${name}, the Pilot's, a far backstop of 600 turns`, () => {
+      assert.equal(brewer(name).maxTurns, 600);
+    });
+
+    it(`stalls ${name}, the Pilot's, after no line for 60 minutes`, () => {
+      assert.deepEqual(brewer(name).stall, { minutes: 60 });
+    });
+  }
 
   for (const name of stocktaking) {
     it(`gives ${name}, which reads a whole repository, a far backstop of at least 300 turns`, () => {
@@ -91,8 +109,9 @@ describe('the default brewers (ADR 0457)', () => {
     });
   }
 
-  it('stalls every default brewer for a hung process only: no line for 30 minutes, no turns', () => {
+  it("stalls every default brewer but the Pilot's for a hung process only: no line for 30 minutes, no turns", () => {
     for (const [name, { stall }] of defaults) {
+      if (pilots.includes(name)) continue;
       assert.deepEqual(stall, { minutes: 30 }, name);
     }
   });
