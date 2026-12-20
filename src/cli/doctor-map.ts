@@ -43,7 +43,6 @@ export const readDoctorMap = async (sources: DoctorMapSources): Promise<DoctorMa
   const read = readJsonc(files.config, BreweryConfig);
   if (!read.valid) return [];
   const repositories = Object.entries(read.value.repositories);
-  const clones = new Map(repositories.map(([repo]) => [repo, attemptClone(files, home, repo)]));
   const keptIn = (repo: string) =>
     read.value.repositories[repo]?.testMap === 'brewery' ? 'brewery' : 'repo';
   const brewery = (repo: string) => readFile(join(cwd, breweryMapPath(repo)));
@@ -62,7 +61,7 @@ export const readDoctorMap = async (sources: DoctorMapSources): Promise<DoctorMa
         ...(repository.description === undefined ? {} : { description: repository.description }),
         ...(path === undefined ? {} : { undocumented: path }),
       };
-      const clone = clones.get(repo);
+      const clone = attemptClone(files, home, repo);
       if (clone === undefined || !exists(clone)) {
         return { ...named, read: { unread: 'it has no clone here yet' } };
       }
