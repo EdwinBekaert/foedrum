@@ -16,9 +16,10 @@ import {
   proposalOf,
   RULE_PLACE_SHOWN,
   storeOf,
+  WHY_SHOWN,
 } from '../helpers/learning-store.ts';
 
-const HEAD = `1. rule: A stub throws not implemented (${RULE_PLACE_SHOWN})`;
+const HEAD = `1. rule: A stub throws not implemented (${RULE_PLACE_SHOWN}) ${WHY_SHOWN}`;
 
 /** The one option of a list of the one proposal `proposal`, with the evidence of `store`. */
 const optionOf = (

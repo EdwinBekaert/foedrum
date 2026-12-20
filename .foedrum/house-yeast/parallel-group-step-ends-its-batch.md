@@ -10,6 +10,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/1655",
+  "because": "A batch that hangs on a group is never done, and nothing tells a person to act.",
   "created": "2026-12-14",
   "status": "active"
 }

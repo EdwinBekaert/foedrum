@@ -27,6 +27,26 @@ describe("the default Taster's house rules (#1162, ADR 0437)", () => {
     assert.match(instructions(), /deliberately (?:alters|changes) what (?:a|the) rule describes/);
   });
 
+  /** The line of the prompt that speaks of a rule's exception, or none. */
+  const exceptionLine = (): string =>
+    instructions()
+      .split('\n')
+      .find((line) => line.includes('`Do not apply when`')) ?? '';
+
+  it("asks to read a rule's `Do not apply when` before holding a change to the rule (#1725)", () => {
+    const sentence =
+      exceptionLine()
+        .split(/(?<=\.)\s+/)
+        .find((each) => each.includes('`Do not apply when`')) ?? '';
+    assert.match(sentence, /\bbefore\b/i);
+    assert.match(sentence, /\bhold/i);
+  });
+
+  it('asks not to hold a change that is the case of the exception, and to name the exception in the review (#1725)', () => {
+    assert.match(exceptionLine(), /(?:do not|don't|never) hold/i);
+    assert.match(exceptionLine(), /\bname[sd]?\b[^.]*\bexception\b[^.]*\b(?:review|summary)\b/i);
+  });
+
   it('raises the version of the default Taster, whose prompt changed', () => {
     const found = shippedBrewer('taster');
     assert.equal(found.brewer.name, 'taster');

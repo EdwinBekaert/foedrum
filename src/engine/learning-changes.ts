@@ -82,6 +82,7 @@ const newRuleFile = (
       scope: lesson.scope,
       kind: lesson.ruleKind,
       source,
+      because: lesson.because,
       created: today,
       status: 'active',
     },

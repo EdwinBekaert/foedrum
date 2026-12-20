@@ -9,6 +9,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/965 finding 5, https://github.com/EdwinBekaert/foedrum/pull/1842 finding 1",
+  "because": "Several places state what a milestone holds, and one left behind contradicts the others.",
   "created": "2026-12-14",
   "status": "active"
 }

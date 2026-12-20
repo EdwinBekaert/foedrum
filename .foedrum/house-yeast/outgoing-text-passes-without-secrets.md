@@ -9,6 +9,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/1745",
+  "because": "A secret posted to GitHub can be read and copied before anyone takes it down.",
   "created": "2026-12-14",
   "status": "active"
 }

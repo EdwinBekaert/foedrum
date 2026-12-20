@@ -7,6 +7,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/627 finding 2 (test-design), https://github.com/EdwinBekaert/foedrum/pull/692 finding test-design 2 (round 2)",
+  "because": "A hand-written copy of another's output keeps passing when the real format drifts.",
   "created": "2026-10-30",
   "status": "active"
 }

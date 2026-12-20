@@ -6,6 +6,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/1168 (an optional tasted field kept for entries written before it), https://github.com/EdwinBekaert/foedrum/issues/977, https://github.com/EdwinBekaert/foedrum/issues/931",
+  "because": "Before the first publish there is no user whose data must keep working, so compatibility code only adds paths to maintain.",
   "created": "2026-11-19",
   "status": "active"
 }

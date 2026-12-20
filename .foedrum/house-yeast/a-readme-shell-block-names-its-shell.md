@@ -6,6 +6,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/515 finding 8 (cross-platform), https://github.com/EdwinBekaert/foedrum/pull/1139 finding 3",
+  "because": "A command written for one shell fails or does something else when a person pastes it into another.",
   "created": "2026-11-17",
   "status": "active"
 }

@@ -9,6 +9,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/377 finding 8, https://github.com/EdwinBekaert/foedrum/pull/1150 finding 6",
+  "because": "A value taken from the code under test is on both sides of the comparison, so a wrong one passes.",
   "created": "2026-11-17",
   "status": "active"
 }
