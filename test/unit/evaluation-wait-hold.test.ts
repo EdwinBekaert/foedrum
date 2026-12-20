@@ -93,13 +93,15 @@ describe('a driver whose action waits for an evaluation issue', () => {
     return { driver, world, notices, attempt, hold, log, store };
   };
 
-  it('keeps when the wait began, however often it is told of it', async () => {
+  it('keeps when the wait began and the deadline, however often it is told of it', async () => {
     const { driver, world, attempt, hold } = await waiting();
     await driver.tick();
     assert.equal(attempt().waitingSince, START.toISOString());
+    const { deadlineAt } = attempt();
     world.now = later(30);
     assert.equal(hold('open-pull-request').kind, 'accepted');
     assert.equal(attempt().waitingSince, START.toISOString());
+    assert.equal(attempt().deadlineAt, deadlineAt);
   });
 
   it('gives the time back and says a failed effect when the wait is over but the text cannot go back', async () => {
@@ -208,6 +210,19 @@ describe('whether an evaluation ended without a merge', () => {
     assert.equal(await open(ordered, onTap), true);
   });
 
+  it('still waits on an evaluation batch with one pull request merged and another closed', async () => {
+    const merged = 'https://github.com/acme/api/pull/10';
+    const closed = 'https://github.com/acme/web/pull/11';
+    const onTap = eventBuilders['batch.on_tap']({
+      batchId: '31-1',
+      pullRequests: [merged, closed],
+    });
+    const ended = (pullRequest: string, state: 'merged' | 'closed') =>
+      eventBuilders['pull_request.ended']({ batchId: '31-1', pullRequest, state });
+    const answer = await open(ordered, onTap, ended(merged, 'merged'), ended(closed, 'closed'));
+    assert.equal(answer, true);
+  });
+
   it('brings back the files the handover named, a deleted one among them', async () => {
     const restored: (readonly string[])[] = [];
     const scanned = eventBuilders['effect.applied']({
@@ -224,11 +239,12 @@ describe('whether an evaluation ended without a merge', () => {
 });
 
 describe('the wait effect whose text cannot go back', () => {
-  it('fails as a wait that is over, with what failed', async () => {
+  it('fails as a wait that is over, with what failed as its cause', async () => {
+    const failure = new Error('git could not write the commit');
     const evaluation: EvaluationHost = {
       run: async () => assert.fail('the text was handed over already'),
       open: async () => async () => {
-        throw new Error('git could not write the commit');
+        throw failure;
       },
     };
     const actions = pullRequestActions({
@@ -269,7 +285,10 @@ describe('the wait effect whose text cannot go back', () => {
     assert.ok(key !== undefined);
     await assert.rejects(
       actions.target.apply(effectKey.encode(key)),
-      (error) => error instanceof EvaluationOver && /could not write/.test(error.message),
+      (error) =>
+        error instanceof EvaluationOver &&
+        error.cause === failure &&
+        /could not write/.test(error.message),
     );
   });
 });
