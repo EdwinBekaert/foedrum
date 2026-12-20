@@ -106,14 +106,10 @@ export const adrListReader = ({ git: raw, clone }: AdrListSources) => {
       )
         .split('\0')
         .filter((path) => path !== '');
-      // A record the change adds is read at its head, where it stands.
+      // A record the change adds is read at its head, where it stands: one the head has and the
+      // start has not.
       const known = new Set(atBase.map(({ path }) => path));
-      const touched = new Set(
-        changed.filter((path) => path.startsWith(FOLDER)).map((path) => path.slice(FOLDER.length)),
-      );
-      const added = (await listIn(head)).filter(
-        ({ path }) => touched.has(path) && !known.has(path),
-      );
+      const added = (await listIn(head)).filter(({ path }) => !known.has(path));
       const records: AdrFile[] = [];
       for (const part of inParts([...atBase, ...added])) {
         const batch = await ask('cat-file', ['cat-file', '--batch'], {
