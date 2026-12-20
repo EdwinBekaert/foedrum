@@ -405,6 +405,10 @@
         "when": {
           "type": "string",
           "pattern": "\\S"
+        },
+        "note": {
+          "type": "string",
+          "pattern": "\\S"
         }
       },
       "required": [
@@ -754,6 +758,11 @@
                                 "recipe": {
                                   "type": "string",
                                   "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+                                },
+                                "because": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 300
                                 }
                               },
                               "required": [
@@ -764,7 +773,8 @@
                                 "repo",
                                 "scope",
                                 "ruleKind",
-                                "recipe"
+                                "recipe",
+                                "because"
                               ],
                               "additionalProperties": false
                             },
@@ -854,6 +864,18 @@
                                     "retire"
                                   ]
                                 },
+                                "repo": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "const": "brewery"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*\\/(?!\\.\\.?$)[\\w.][\\w.-]*$"
+                                    }
+                                  ]
+                                },
                                 "rules": {
                                   "minItems": 1,
                                   "maxItems": 20,
@@ -868,6 +890,7 @@
                                 "id",
                                 "text",
                                 "kind",
+                                "repo",
                                 "rules"
                               ],
                               "additionalProperties": false
@@ -887,6 +910,18 @@
                                 "kind": {
                                   "type": "string",
                                   "const": "combine"
+                                },
+                                "repo": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "const": "brewery"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*\\/(?!\\.\\.?$)[\\w.][\\w.-]*$"
+                                    }
+                                  ]
                                 },
                                 "rules": {
                                   "minItems": 1,
@@ -935,15 +970,22 @@
                                     "structural",
                                     "semantic"
                                   ]
+                                },
+                                "because": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 300
                                 }
                               },
                               "required": [
                                 "id",
                                 "text",
                                 "kind",
+                                "repo",
                                 "rules",
                                 "scope",
-                                "ruleKind"
+                                "ruleKind",
+                                "because"
                               ],
                               "additionalProperties": false
                             }
@@ -2365,6 +2407,11 @@
                                 "recipe": {
                                   "type": "string",
                                   "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+                                },
+                                "because": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 300
                                 }
                               },
                               "required": [
@@ -2375,7 +2422,8 @@
                                 "repo",
                                 "scope",
                                 "ruleKind",
-                                "recipe"
+                                "recipe",
+                                "because"
                               ],
                               "additionalProperties": false
                             },
@@ -2465,6 +2513,18 @@
                                     "retire"
                                   ]
                                 },
+                                "repo": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "const": "brewery"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*\\/(?!\\.\\.?$)[\\w.][\\w.-]*$"
+                                    }
+                                  ]
+                                },
                                 "rules": {
                                   "minItems": 1,
                                   "maxItems": 20,
@@ -2479,6 +2539,7 @@
                                 "id",
                                 "text",
                                 "kind",
+                                "repo",
                                 "rules"
                               ],
                               "additionalProperties": false
@@ -2498,6 +2559,18 @@
                                 "kind": {
                                   "type": "string",
                                   "const": "combine"
+                                },
+                                "repo": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "const": "brewery"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*\\/(?!\\.\\.?$)[\\w.][\\w.-]*$"
+                                    }
+                                  ]
                                 },
                                 "rules": {
                                   "minItems": 1,
@@ -2546,15 +2619,22 @@
                                     "structural",
                                     "semantic"
                                   ]
+                                },
+                                "because": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 300
                                 }
                               },
                               "required": [
                                 "id",
                                 "text",
                                 "kind",
+                                "repo",
                                 "rules",
                                 "scope",
-                                "ruleKind"
+                                "ruleKind",
+                                "because"
                               ],
                               "additionalProperties": false
                             }

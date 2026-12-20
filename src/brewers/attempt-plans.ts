@@ -10,12 +10,12 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { redTestFiles } from '../checks/red-tests.ts';
 import { checksEnv, setupRunOf } from '../checks/setup.ts';
-import type { AttemptRef } from '../engine/attempt-key.ts';
+import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { mergeResults, mergeRouteOf, startMergeOf } from '../engine/base-merge.ts';
 import type { AttemptLimits, AttemptStart } from '../engine/brewer-runner.ts';
 import { attemptRecipeOf, type Batch, brewerRefOf, proofOf, roundRouteOf } from '../engine/fold.ts';
-import { checkProposals } from '../engine/learning-list.ts';
-import { lessonFactsOf, recordedSources } from '../engine/learnings.ts';
+import { checkLayers, checkProposals, type ProposalCheck } from '../engine/learning-list.ts';
+import { type BaseRule, lessonFactsOf, recordedSources } from '../engine/learnings.ts';
 import { ranIn } from '../engine/ran-in.ts';
 import type { StepBrewer } from '../engine/recipe-files.ts';
 import { releaseInput } from '../engine/release-input.ts';
@@ -64,6 +64,7 @@ import {
 import { attemptLimits, outDocCopyOf, type Resumed, settingsFileOf } from './attempt-session.ts';
 import type { ClaudeAttemptPlan } from './claude-runner.ts';
 import { createCloneReads } from './clone-reads.ts';
+import { breweryLayers } from './house-yeast.ts';
 import type { PromptInput } from './prompt.ts';
 import { sendBackChecks } from './send-back.ts';
 
@@ -180,18 +181,30 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
 
   const stateRoot = stateWorktreePath(workRoot);
 
-  // The store's word on a learning list's proposals, read when its out doc is.
+  // The rules each attempt's learnings input listed, which its curations are held to: both runners
+  // plan an attempt, a resumed one too, before they read its out doc.
+  const listedFor = new Map<string, readonly BaseRule[]>();
+
+  // The layers and the store's word on a learning list's proposals, read when its out doc is.
   const { lessonRepeats } = options;
   const checkOfList =
-    lessonRepeats === undefined
-      ? undefined
-      : (proposals: readonly Proposed[]) => {
-          const now = state();
-          return {
-            ...checkProposals(recordedSources(now, proposals), lessonFactsOf(now), lessonRepeats),
-            store: now,
-          };
-        };
+    (ref: AttemptRef) =>
+    (proposals: readonly Proposed[]): ProposalCheck => {
+      const { houseYeast, repositories = [] } = options;
+      // The layers the Brewery's files hold need no plan.
+      const listed =
+        listedFor.get(attemptKey.encode(ref)) ??
+        (houseYeast === undefined ? [] : breweryLayers(houseYeast, repositories));
+      const layered = checkLayers(proposals, listed);
+      if (lessonRepeats === undefined) return layered;
+      const now = state();
+      const counted = checkProposals(
+        recordedSources(now, layered.kept),
+        lessonFactsOf(now),
+        lessonRepeats,
+      );
+      return { kept: counted.kept, refused: [...layered.refused, ...counted.refused], store: now };
+    };
 
   const cloneReads = createCloneReads(options);
   const { planRepositories, refreshMap } = createRepositoryReads(options, cloneReads);
@@ -199,7 +212,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
   const houseYeastReads = createHouseYeastReads(cloneReads);
   const inputTexts = createInputTexts(options, { files, stateRoot });
   const { orderCommentsFor } = inputTexts;
-  const { inputsFor, testChangedFor } = createInputsFor(options, {
+  const { inputsFor, testChangedFor, curatableFor } = createInputsFor(options, {
     platform,
     files,
     refreshMap,
@@ -299,7 +312,9 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         : [];
       // A review the round took on in this attempt, which its session did not read.
       const joined = joinedRouteOf(batch, ref);
-      const { inputs, houseYeast, laterRound, earlierFindings, writesAgain, maps } =
+      // A resumed session reads no inputs again, but its curations are still held to the layers.
+      const again = resumes === undefined ? undefined : await curatableFor(found, checkouts);
+      const { inputs, listed, houseYeast, laterRound, earlierFindings, writesAgain, maps } =
         resumes === undefined
           ? proof === undefined
             ? await inputsFor(batch, ref, found, worktree, checkouts)
@@ -311,7 +326,9 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
                 joined === undefined ? undefined : routeInput(joined),
                 ...since,
               ].filter((input) => input !== undefined),
+              listed: again?.rules,
             };
+      if (listed !== undefined) listedFor.set(attemptKey.encode(ref), listed);
       const commentsHeard = heardIn(inputs);
       // The line the brewer is told to run is allowed to its shell: a resumed session holds it from
       // its first attempt, which no input of this one carries.
@@ -478,6 +495,11 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const routedStep = batch?.steps.get(ref.stepId);
       const route = routedStep === undefined ? undefined : roundRouteOf(routedStep, ref.attempt);
       const sentBack = route !== undefined && (cellarman !== undefined || route.why !== 'failed');
+      // The docs step may find nothing stale.
+      const mayFindNothing =
+        cellarman !== undefined ||
+        found.brewer.output.schema === GAUGE ||
+        found.brewer.guards.includes('docsOnly');
       // The walk-through decides each finding it was listed, so its out doc is read against them.
       const open =
         found.brewer.output.schema === STOCKTAKE_PLAN
@@ -490,7 +512,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           found.blocking,
           lenses,
           choices,
-          checkOfList,
+          checkOfList(ref),
           options.repositories?.map(({ repo }) => repo),
           open,
           found.verdicts,
@@ -508,9 +530,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         (batch && handBackInputOf(batch, ref) !== undefined)
           ? { afterCommittedRound: true as const }
           : {}),
-        ...((cellarman || found.brewer.output.schema === GAUGE) && !sentBack
-          ? { mayCommitNothing: true as const }
-          : {}),
+        ...(mayFindNothing && !sentBack ? { mayCommitNothing: true as const } : {}),
       };
     },
     outDoc: outDocOf,

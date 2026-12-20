@@ -6,6 +6,7 @@ import type { Event, Receipt } from '../../src/schemas/events.ts';
 import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import type { Lesson } from '../../src/schemas/lesson.ts';
 import { eventBuilders, recipeChosenBy } from './events.ts';
+import { WHY } from './rule-why.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 
@@ -77,14 +78,17 @@ export const numberedSources = (count: number): LearningProposal['sources'] =>
 
 /**
  * What a rule names beyond its text: the repository it is written to, the scope it holds
- * in and its kind, and how an option of a list shows the first two.
+ * in, its kind and why it exists, and how an option of a list shows the first two, in parentheses,
+ * and then the last.
  */
 export const RULE_PLACE = {
   repo: 'brewery',
   scope: { globs: ['src/engine/**'] },
   ruleKind: 'semantic',
+  ...WHY,
 } as const;
 export const RULE_PLACE_SHOWN = 'brewery: globs src/engine/**';
+export const WHY_SHOWN = `because: ${WHY.because}`;
 
 /**
  * A rule of the Brewery, in `src/engine/**`, that cites `sources`; with `kind: 'guidance'` in `more`,

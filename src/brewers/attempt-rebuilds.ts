@@ -240,7 +240,7 @@ export function createRebuilds(
     const rule =
       lesson.kind === 'rule'
         ? {
-            inputs: [proposalInput(lesson.id, lesson.ruleKind, lesson.text)],
+            inputs: [proposalInput(lesson.id, lesson.ruleKind, lesson.text, lesson.because)],
             selected: [lesson.id],
           }
         : { inputs: [], selected: [] };

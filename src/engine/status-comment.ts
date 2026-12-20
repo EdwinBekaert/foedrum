@@ -1189,6 +1189,8 @@ const stepLine = (
 ): string => {
   const id = code(stepId);
   if (batch.skipped?.has(stepId) === true) {
+    const note = batch.skipNotes?.get(stepId);
+    if (note !== undefined) return `- ⏭️ ${id}: skipped: ${note}`;
     // Every `when` the engine follows reads recipe.testFirst, so a skip of a batch whose plan
     // turned test-first off is that plan's.
     const { testFirstOff, plan } = batch;

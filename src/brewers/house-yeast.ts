@@ -3,11 +3,13 @@
 // are docs/design/house-yeast.md's.
 
 import { posix } from 'node:path';
+import type { BaseRule } from '../engine/learnings.ts';
 import {
   type HouseYeastCandidate,
   HouseYeastRule,
   type HouseYeastSelection,
 } from '../schemas/house-yeast.ts';
+import { BREWERY } from '../schemas/lesson.ts';
 import { readDoc } from '../schemas/read.ts';
 import type { BlobText } from '../workspace/git-blobs.ts';
 import type { PromptInput } from './prompt.ts';
@@ -175,14 +177,20 @@ const byPriority = (a: Rule, b: Rule): number => {
   );
 };
 
-/** A rule as a lens reads it: its heading and body. */
+/** A rule as a lens reads it: its heading, its body, why it exists and when it does not apply. */
 export const section = ({
-  rule,
+  rule: { id, kind, because, doNotApplyWhen },
   body,
 }: {
-  rule: Pick<HouseYeastRule, 'id' | 'kind'>;
+  rule: Pick<HouseYeastRule, 'id' | 'kind' | 'because' | 'doNotApplyWhen'>;
   body: string;
-}): string => `## ${rule.id} (${rule.kind})\n\n${body}\n`;
+}): string => {
+  const exception =
+    doNotApplyWhen === undefined
+      ? ''
+      : `Do not apply when: ${doNotApplyWhen.when} (case: ${doNotApplyWhen.case})\n`;
+  return `## ${id} (${kind})\n\n${body}\n\nBecause: ${because}\n${exception}`;
+};
 
 // An estimate, about four characters per token, so a budget of this size needs no tokenizer.
 const price = (rule: Rule): number => Math.ceil(section(rule).length / 4);
@@ -280,6 +288,7 @@ export const proposeRule = (
       scope: newest.scope,
       kind: newest.kind,
       source: [...new Set(seen.map((candidate) => candidate.source))].join(', '),
+      because: newest.because,
       created: newest.seen,
       status: 'active',
     },
@@ -300,10 +309,11 @@ export const proposalInput = (
   id: string,
   kind: HouseYeastRule['kind'],
   text: string,
+  because: string,
 ): PromptInput => ({
   name: 'houseYeast',
   source: { kind: 'house-yeast', rule: id, path: `.foedrum/house-yeast/${id}.md` },
-  text: section({ rule: { id, kind }, body: text }),
+  text: section({ rule: { id, kind, because }, body: text }),
 });
 
 /** The rules one attempt gets: its inputs, and what it records. */
@@ -327,11 +337,25 @@ const readLayer = (files: readonly RuleSource[]): Rules => {
   return { rules: read.rules, invalid: [...read.invalid, ...unread] };
 };
 
-/** The active rules of the Brewery layer of `files`: the rules a curation is about. */
-export const baseRules = (files: readonly RuleSource[]): Rule[] =>
-  readLayer(breweryRules(files, '', 'repo').brewery).rules.filter(
-    ({ rule }) => rule.status === 'active',
+/** The active rules of the files of one layer: those a curation can be about. */
+export const activeRules = (layer: string, files: readonly RuleSource[]): BaseRule[] =>
+  readLayer(files).rules.flatMap(({ rule, body }) =>
+    rule.status === 'active' ? [{ layer, rule, body }] : [],
   );
+
+/**
+ * The active rules of the layers the Brewery's files hold: its own, and that of each of
+ * `repositories` whose rules it keeps.
+ */
+export const breweryLayers = (
+  { files, keptIn }: { files: readonly RuleSource[]; keptIn: (repo: string) => 'repo' | 'brewery' },
+  repositories: readonly { repo: string }[],
+): BaseRule[] => [
+  ...activeRules(BREWERY, breweryRules(files, '', 'repo').brewery),
+  ...repositories.flatMap(({ repo }) =>
+    activeRules(repo, breweryRules(files, repo, keptIn(repo)).repository),
+  ),
+];
 
 /**
  * The rules of both layers whose scope matches `change`, within `budget`, or for `everyLens` within

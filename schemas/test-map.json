@@ -221,6 +221,59 @@
         ],
         "additionalProperties": false
       }
+    },
+    "docs": {
+      "description": "Where the repository keeps its documentation, or \"none\" when it keeps none",
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "none"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "decisions": {
+              "description": "The folder of the decision records",
+              "type": "string",
+              "pattern": "^(?!(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|(?:[cC][oO][mM]|[lL][pP][tT])[1-9])(?:\\.|\\/|$))[^/\\\\:*?\"<>|\\x00-\\x1f]*[^/\\\\:*?\"<>|\\x00-\\x1f. ](?:\\/(?!(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|(?:[cC][oO][mM]|[lL][pP][tT])[1-9])(?:\\.|\\/|$))[^/\\\\:*?\"<>|\\x00-\\x1f]*[^/\\\\:*?\"<>|\\x00-\\x1f. ])*$"
+            },
+            "pages": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "paths": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Globs of the doc files"
+                  },
+                  "describes": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Globs of what the doc files describe"
+                  }
+                },
+                "required": [
+                  "paths",
+                  "describes"
+                ],
+                "additionalProperties": false
+              },
+              "description": "The README, the design pages and what each describes"
+            }
+          },
+          "required": [
+            "pages"
+          ],
+          "additionalProperties": false
+        }
+      ]
     }
   },
   "required": [

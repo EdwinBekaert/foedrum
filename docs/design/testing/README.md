@@ -45,7 +45,7 @@ flowchart LR
 - **A push to `main`** (`.github/workflows/ci.yml`, [ADR 0407](../../adr/0407-a-pull-request-asks-for-one-macos-job.md)):
   - the same platform checks, extra seeds, dependency guard and audit as a pull request, with no CLA check and no release dry run;
   - the package on all three systems.
-- **The nightly run, 03:17 UTC** (`.github/workflows/ci.yml`): as a push to `main`, with the property and chaos tests at 1,000 each on every leg.
+- **The nightly run, 03:17 UTC** (`.github/workflows/ci.yml`): as a push to `main`, with the property and chaos tests at 1,000 each on every leg, and every unit file in a process of its own under its [CPU-time budget](unit.md#the-cpu-time-budget).
 - **A release** (`.github/workflows/release.yml`, [ADR 0388](../../adr/0388-a-tag-on-a-green-main-publishes-through-trusted-publishing-and-a-dry-run-proves-the-rest.md)): a tag `v*` on a merge commit of `main` whose CI run passed; the package built, installed and started on all three systems, then published.
 
 `ci-ok`, the one required check, passes only when the platform checks, the package and the audit passed, and on a pull request the CLA check; a macOS leg that was cancelled because no runner was acquired does not block it, and a macOS leg that ran and failed does ([ADR 1714](../../adr/1714-ci-ok-passes-a-macos-job-no-runner-was-acquired-for-and-fails-one-that-ran-and-failed.md)).

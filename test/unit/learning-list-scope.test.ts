@@ -3,14 +3,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { learningQuestion } from '../../src/engine/learning-list.ts';
-import { cite, proposalOf } from '../helpers/learning-store.ts';
+import { cite, proposalOf, WHY_SHOWN } from '../helpers/learning-store.ts';
 
 describe('learningQuestion: a rule whose scope names no part (ADR 1190a)', () => {
   it('shows the repository and that the rule holds everywhere, not an empty scope', () => {
     const rule = proposalOf('wide', 'A poll names its deadline', [cite('b1')], { scope: {} });
     assert.equal(
       learningQuestion([rule]).options[0],
-      '1. rule: A poll names its deadline (brewery: everywhere)',
+      `1. rule: A poll names its deadline (brewery: everywhere) ${WHY_SHOWN}`,
     );
   });
 

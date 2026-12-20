@@ -12,3 +12,5 @@ Rules learned from reviews of Foedrum's own pull requests (ADR 0122), for the fi
 ## model-text-filtered-as-the-renderer-reads-it (semantic)
 
 Code that defuses model text before GitHub renders it reads the text as GitHub's renderer does (CommonMark line ends, ASCII word boundaries, emphasis delimiters, character references, blocks a container ends, constructs that run over the lines of a paragraph or are read before a code span), and leaves the text out, or treats it as text, where it cannot tell, since a reading that differs from the renderer's lets the text through.
+
+Because: A reading that differs from the renderer's lets the text through.

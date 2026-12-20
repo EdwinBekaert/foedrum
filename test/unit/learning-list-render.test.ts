@@ -16,7 +16,7 @@ import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import { Question } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
-import { citedBy, proposalOf, RULE_PLACE_SHOWN } from '../helpers/learning-store.ts';
+import { citedBy, proposalOf, RULE_PLACE_SHOWN, WHY_SHOWN } from '../helpers/learning-store.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
@@ -128,7 +128,9 @@ describe('learningQuestion: an option shows the evidence of its sources (ADR 090
     const { options } = learningQuestion([wide, other], [], state);
     assert.equal(options.length, 3);
     assert.ok(
-      options[0]?.startsWith(`1. rule: A stub throws not implemented (${RULE_PLACE_SHOWN})`),
+      options[0]?.startsWith(
+        `1. rule: A stub throws not implemented (${RULE_PLACE_SHOWN}) ${WHY_SHOWN} evidence `,
+      ),
       options[0],
     );
     assert.ok(

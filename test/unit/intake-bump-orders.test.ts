@@ -46,9 +46,10 @@ const listed = (number: number): ListedBump => ({
   author: DEPENDABOT,
   head: `${number}`.padStart(40, 'a'),
 });
-const read = (number: number, more: Partial<ReadBump> = {}): ReadBump => ({
+const read = (number: number, more: Partial<ReadBump> = {}): ReadBump & { branch: string } => ({
   state: 'open',
   head: listed(number).head,
+  branch: 'dependabot/npm_and_yarn/zod-4',
   base: 'main',
   author: DEPENDABOT,
   facts: bumpFacts(),

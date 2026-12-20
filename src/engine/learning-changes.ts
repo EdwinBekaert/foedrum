@@ -1,6 +1,6 @@
 // The files and pull request texts the accepted proposals of a learning list become: one
-// change for each repository a rule is written to and one for the Brewery. Pure: it reads the base
-// files it is given and starts no process.
+// change for each repository a rule or a curation is written to and one for the Brewery. Pure: it
+// reads the base files it is given and starts no process.
 
 import { formatRule, readRules } from '../brewers/house-yeast.ts';
 import { quoted } from '../checks/quoted.ts';
@@ -82,6 +82,7 @@ const newRuleFile = (
       scope: lesson.scope,
       kind: lesson.ruleKind,
       source,
+      because: lesson.because,
       created: today,
       status: 'active',
     },
@@ -111,11 +112,16 @@ export const planLearningChanges = ({
   const pending = new Map<string, Pending>();
   const leftOut: LearningChanges['leftOut'] = [];
 
+  // A case-insensitive file system holds one file for two spellings, so a base is read that way.
+  /** The path `base` holds the file of `path` by, in whatever case; undefined when it holds none. */
+  const heldAs = (base: BaseFiles, path: string): string | undefined => {
+    const lower = path.toLowerCase();
+    return Object.keys(base).find((held) => held.toLowerCase() === lower);
+  };
+
   /** Why a new file cannot take `path` of the change `to` over `base`, or undefined when it can. */
   const takenWhy = (base: BaseFiles | undefined, to: string, path: string): string | undefined => {
-    // A case-insensitive file system holds one file for two spellings, so the base is read that way.
-    const lower = path.toLowerCase();
-    if (base !== undefined && Object.keys(base).some((held) => held.toLowerCase() === lower)) {
+    if (base !== undefined && heldAs(base, path) !== undefined) {
       return `${path} exists at the base`;
     }
     if (pending.get(to)?.files.has(path) === true) {
@@ -135,11 +141,13 @@ export const planLearningChanges = ({
       : { to: target.repo, base: target.files, folder: '.foedrum/house-yeast' };
   };
 
+  const unlisted = (repo: string): Placed => ({
+    why: `repository ${repo} is not one the Brewery lists`,
+  });
+
   const placeRule = (lesson: Extract<Lesson, { kind: 'rule' }>): Placed => {
     const place = placeOf(lesson.repo);
-    if (place === undefined) {
-      return { why: `repository ${lesson.repo} is not one the Brewery lists` };
-    }
+    if (place === undefined) return unlisted(lesson.repo);
     const path = `${place.folder}/${lesson.id}.md`;
     const why = takenWhy(place.base, place.to, path);
     if (why !== undefined) return { why };
@@ -153,17 +161,22 @@ export const planLearningChanges = ({
   const placeCuration = (lesson: Exclude<Lesson, { kind: 'rule' | 'guidance' }>): Placed => {
     const repeated = lesson.rules.find((id, at) => lesson.rules.indexOf(id) !== at);
     if (repeated !== undefined) return { why: `it names rule ${repeated} twice` };
-    if (brewery === undefined) return { why: UNREAD };
+    const place = placeOf(lesson.repo);
+    if (place === undefined) return unlisted(lesson.repo);
+    const { to, base, folder } = place;
+    if (base === undefined) return { why: UNREAD };
     const files = new Map<string, string>();
-    const made = `house-yeast/${lesson.id}.md`;
-    const taken = lesson.kind === 'combine' ? takenWhy(brewery, BREWERY, made) : undefined;
+    const made = `${folder}/${lesson.id}.md`;
+    const taken = lesson.kind === 'combine' ? takenWhy(base, to, made) : undefined;
     if (taken !== undefined) return { why: taken };
     const joined = lesson.kind === 'merge' ? lesson.rules.slice(1) : lesson.rules;
     for (const id of lesson.rules) {
-      const path = `house-yeast/${id}.md`;
+      const wanted = `${folder}/${id}.md`;
+      // A Brewery folder of a repository may be spelled in another case than the one written.
+      const path = heldAs(base, wanted) ?? wanted;
       // An earlier curation of the answer may have made or changed the rule.
-      const text = pending.get(BREWERY)?.files.get(path) ?? brewery[path];
-      if (text === undefined) return { why: `rule ${id} is not in the Brewery's house-yeast/` };
+      const text = pending.get(to)?.files.get(path) ?? base[path];
+      if (text === undefined) return { why: `rule ${id} is not in ${folder}/ of ${to}` };
       const read = readRules([{ path, text }]);
       const found = read.rules[0];
       if (found === undefined) {
@@ -180,7 +193,7 @@ export const planLearningChanges = ({
     }
     if (files.size === 0) return { why: 'it names no rule to change' };
     return {
-      repo: BREWERY,
+      repo: to,
       files: listed(files),
       line: `${lesson.kind} ${lesson.id} of rules ${lesson.rules.join(', ')}`,
     };

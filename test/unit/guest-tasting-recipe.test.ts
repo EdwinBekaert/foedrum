@@ -185,3 +185,18 @@ describe('guest-tasting in the docs and the decision record (ADR 1208b)', () => 
     assert.match(text, /guest-tasting|guest tasting/i);
   });
 });
+
+describe('the later round of a guest tasting in the decision record (ADR 1209)', () => {
+  it('has a new ADR 1209 that amends 1208b, whose Taster reads from the base, and names the refusal of a Brewery’s own pull request', () => {
+    const adrs = readdirSync(join(root, 'docs', 'adr'));
+    const name = adrs.find((file) => file.startsWith('1209-'));
+    assert.ok(name !== undefined, 'no docs/adr/1209-*.md');
+    const text = readFileSync(join(root, 'docs', 'adr', name), 'utf8');
+    assert.match(text, /^# 1209\. /m);
+    const status = text.split('\n').find((line) => line.startsWith('Date: ')) ?? '';
+    assert.match(status, /Status: .*Amends[^·]*\[1208b\]\(1208b-[^)]+\.md\)/);
+    assert.match(text, /later round/i);
+    assert.match(text, /foedrum pr/);
+    assert.match(text, /Brewery/);
+  });
+});

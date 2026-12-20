@@ -70,6 +70,30 @@ export const TestMapModule = z.strictObject({
 });
 export type TestMapModule = z.infer<typeof TestMapModule>;
 
+/** A page entry of the docs part: the doc files, and what they describe. */
+const DocsPage = z.strictObject({
+  paths: z.array(Glob).min(1).describe('Globs of the doc files'),
+  describes: z.array(Glob).min(1).describe('Globs of what the doc files describe'),
+});
+
+const DocsPart = z.strictObject({
+  decisions: RelativePath.exactOptional().describe('The folder of the decision records'),
+  pages: z.array(DocsPage).describe('The README, the design pages and what each describes'),
+});
+
+/** Why a docs part is neither form: a plain union's error names no key below `docs`. */
+const docsProblem = (input: unknown): string | undefined => {
+  if (typeof input !== 'object' || input === null) return undefined;
+  return DocsPart.safeParse(input)
+    .error?.issues.map(({ path, message }) => `${z.core.toDotPath(['docs', ...path])}: ${message}`)
+    .join('; ');
+};
+
+const Docs = z.union([z.literal('none'), DocsPart], {
+  error: (issue) => docsProblem(issue.input),
+});
+export type Docs = z.infer<typeof Docs>;
+
 export const TestMap = z.strictObject({
   $schema: z.string().optional().describe('The JSON Schema of this file, for editors'),
   derivedFrom: z
@@ -81,5 +105,8 @@ export const TestMap = z.strictObject({
     })
     .describe('What the map was derived from, so a change to the manifests makes it stale'),
   modules: z.array(TestMapModule).min(1),
+  docs: Docs.exactOptional().describe(
+    'Where the repository keeps its documentation, or "none" when it keeps none',
+  ),
 });
 export type TestMap = z.infer<typeof TestMap>;

@@ -136,7 +136,13 @@ describe('a batch with no repository', () => {
       reads: {
         read: async (repo, number) => {
           asked.push(`${repo}#${number}`);
-          return { state: 'open', head: MOVED_HEAD, base: 'main', author: 'bob' };
+          return {
+            state: 'open',
+            head: MOVED_HEAD,
+            base: 'main',
+            author: 'bob',
+            branch: 'feature/greet',
+          };
         },
       },
     });

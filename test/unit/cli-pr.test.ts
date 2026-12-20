@@ -10,7 +10,6 @@ import { type CliContext, type CliResult, runCli } from '../../src/cli/run.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
-import type { PullRequestFacts } from '../../src/engine/pull-request-claims.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
@@ -22,6 +21,7 @@ import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import {
   APPROVED_HEAD,
   claimOrigin,
+  type FactsWithBranch,
   MOVED_HEAD,
   pullRequestFacts,
 } from '../helpers/pull-request-claim.ts';
@@ -44,7 +44,7 @@ describe('foedrum pr: claim a pull request and order it', () => {
   let store: EventStore;
   let github: FakeGitHub;
   /** The pull requests the fake code host answers, by `<repo>#<n>`; any other is its 404. */
-  let pulls: Map<string, PullRequestFacts>;
+  let pulls: Map<string, FactsWithBranch>;
   /** Each read of a pull request, as `<repo>#<n>`. */
   let read: string[];
   const config = BreweryConfig.parse(
@@ -255,6 +255,75 @@ describe('foedrum pr: claim a pull request and order it', () => {
       refused('gh: HTTP 502'),
     );
     assert.equal(lastId(), before);
+  });
+
+  describe('a pull request a Brewery batch opened', () => {
+    const url = 'https://github.com/acme/web/pull/7';
+    /** A batch of the Brewery on tap with the pull request at `opened`. */
+    const onTapWith = (opened: string): void =>
+      store.withTransaction((tx) => {
+        const order = { issue: 3, repo: 'acme/web' };
+        tx.append(eventBuilders['batch.ordered']({ batchId: 'web-3', order, routeBy: iso(60) }));
+        tx.append(eventBuilders['batch.on_tap']({ batchId: 'web-3', pullRequests: [opened] }));
+      });
+    /** That pr refused web#7, naming it and the batch, and claimed and recorded nothing. */
+    const refusesAsBrewed = async (batchId: string): Promise<void> => {
+      const before = lastId();
+      refusedWith(await run(['pr', 'web#7']), /acme\/web#7/, new RegExp(batchId));
+      leftNothing(before);
+    };
+
+    it('is refused when a batch of the store is on tap with it', async () => {
+      onTapWith(url);
+      await refusesAsBrewed('web-3');
+    });
+
+    it('is refused when the store holds its URL in another case than foedrum.jsonc writes the repository', async () => {
+      onTapWith('https://github.com/Acme/Web/pull/7');
+      await refusesAsBrewed('web-3');
+    });
+
+    it('is refused when the ledger of a batch of a Brewery issue opened it, though that batch is not on tap', async () => {
+      store.withTransaction((tx) => {
+        tx.append(
+          eventBuilders['batch.ordered']({
+            batchId: 'foedrum-90',
+            order: { issue: 90 },
+            routeBy: iso(60),
+          }),
+        );
+        tx.append(
+          eventBuilders['effect.applied']({
+            key: effectKey.encode({ batchId: 'foedrum-90', effect: 'pull_request' }),
+            result: url,
+          }),
+        );
+        tx.append(
+          eventBuilders['batch.cancelled']({
+            at: iso(0),
+            batchId: 'foedrum-90',
+            by: 'ada',
+            via: 'terminal',
+          }),
+        );
+      });
+      await refusesAsBrewed('foedrum-90');
+    });
+
+    it('is refused by its head branch when the store holds no batch of it', async () => {
+      pulls.set('acme/web#7', { ...open, branch: 'foedrum/acme.brewery/web-3/acme.web' });
+      await refusesAsBrewed('web-3');
+    });
+
+    it('is not one from a branch that only starts with the word foedrum: regression test', async () => {
+      pulls.set('acme/web#7', { ...open, branch: 'foedrum-docs/typo' });
+      assert.deepStrictEqual(await run(['pr', 'web#7']), ok(`web#7 ${ordered}\n`));
+    });
+
+    it('is not one whose number a batch opened in another repository: regression test', async () => {
+      onTapWith('https://github.com/acme/api/pull/7');
+      assert.deepStrictEqual(await run(['pr', 'web#7']), ok(`web#7 ${ordered}\n`));
+    });
   });
 
   describe('a pull request with earlier batches', () => {

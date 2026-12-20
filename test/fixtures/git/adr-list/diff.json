@@ -1,0 +1,5 @@
+{
+  "git": "2.47.3",
+  "default": "\u001b[1mdiff --git a/src/a.ts b/src/a.ts\u001b[m\n\u001b[1mindex bc998bb..7a7c88c 100644\u001b[m\n\u001b[1m--- a/src/a.ts\u001b[m\n\u001b[1m+++ b/src/a.ts\u001b[m\n\u001b[36m@@ -1,4 +1,5 @@\u001b[m\n\u001b[1;35m-// ADR 0007 decides how the records are read at the base.\u001b[m\n export const one = 1;\u001b[m\n export const two = 2;\u001b[m\n export const three = 3;\u001b[m\n\u001b[1;36m+\u001b[m\u001b[1;36m// ADR 0007 decides how the records are read at the base.\u001b[m\n\u001b[32m+\u001b[m\u001b[32m// ADR 0008 is written here.\u001b[m\n",
+  "wsErrorHighlightNone": "\u001b[1mdiff --git a/src/a.ts b/src/a.ts\u001b[m\n\u001b[1mindex bc998bb..7a7c88c 100644\u001b[m\n\u001b[1m--- a/src/a.ts\u001b[m\n\u001b[1m+++ b/src/a.ts\u001b[m\n\u001b[36m@@ -1,4 +1,5 @@\u001b[m\n\u001b[1;35m-// ADR 0007 decides how the records are read at the base.\u001b[m\n export const one = 1;\u001b[m\n export const two = 2;\u001b[m\n export const three = 3;\u001b[m\n\u001b[1;36m+// ADR 0007 decides how the records are read at the base.\u001b[m\n\u001b[32m+// ADR 0008 is written here.\u001b[m\n"
+}

@@ -15,6 +15,7 @@ import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, proofChosenEvent, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 const deadlineAt = '2026-10-17T13:00:00.000Z';
 const sessionId = ['0f8fad5b', 'd9cb', '469f', 'a165', '70867728950e'].join('-');
@@ -74,6 +75,7 @@ const lesson: Lesson = {
   scope: { globs: ['src/**'] },
   ruleKind: 'semantic',
   recipe: 'amber',
+  ...WHY,
 };
 
 /** note#1 of batch 12-1 ran in `where`, and the prove attempt of batch b1 runs it again. */

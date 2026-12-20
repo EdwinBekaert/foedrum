@@ -9,6 +9,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/issues/1249 (635 hand-written step events in 124 test files, 88 files with a private builder; Brewery #45 cancelled after two Gauger sessions ran out of turns updating them), decided by the maintainer 2026-11-28",
+  "because": "With private copies of a shape, one change to it means editing many test files by hand.",
   "created": "2026-11-28",
   "status": "active"
 }

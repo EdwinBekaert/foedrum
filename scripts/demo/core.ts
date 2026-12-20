@@ -149,6 +149,7 @@ export const recipeText = (): string =>
           onFail: { goto: 'implement', maxRounds: 2 },
           onConflict: { goto: 'blend', maxRounds: 3 },
         },
+        { id: 'docs', brewer: 'scrivener-docs', model: 'standard', effort: 'larger' },
         {
           id: 'taste',
           parallel: LENS_STEPS,

@@ -3,6 +3,9 @@
 // the host listed and the fold, with no model.
 
 import { bounded, indented } from '../brewers/input-text.ts';
+import { pullRequestOf } from '../schemas/events.ts';
+import { PathSafeId } from '../schemas/ids.ts';
+import { repoFolder } from '../workspace/attempt-worktrees.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
 import type { Batch, State } from './fold.ts';
 import { same } from './issue-claims.ts';
@@ -41,6 +44,38 @@ export const pullRequestsOf = (state: State, batch: Batch): string[] => {
   const opened = openedPullRequest(state, batch.id);
   const listed = batch.lane.kind === 'on_tap' ? batch.lane.pullRequests : [];
   return [...new Set([...listed, ...(opened === undefined ? [] : [opened])])];
+};
+
+/**
+ * The branch a batch pushes, `foedrum/<brewery>/<batch>/<owner>.<name>`
+ * (`src/workspace/attempt-worktrees.ts`), with the batch and the repository's folder captured.
+ */
+const PUSHED_BRANCH = /^foedrum\/[^/]+\/([^/]+)\/([^/]+)$/;
+
+/**
+ * The batch `branch` of `repo` names, when a batch could have pushed it. Anyone may name a head
+ * branch, so a part that is no batch id is never returned to be printed.
+ */
+const batchNamedBy = (branch: string, repo: string): string | undefined => {
+  const [, batch, folder] = PUSHED_BRANCH.exec(branch) ?? [];
+  return folder === repoFolder(repo) && PathSafeId.safeParse(batch).success ? batch : undefined;
+};
+
+/**
+ * The batch that opened pull request `number` of `repo`, whose head branch is `branch`: one the
+ * store holds, else the one its branch names, since the store forgets archived batches.
+ */
+export const openingBatchOf = (
+  state: State,
+  { repo, number, branch }: { repo: string; number: number; branch: string },
+): string | undefined => {
+  const held = [...state.batches.values()].find((batch) =>
+    pullRequestsOf(state, batch).some((url) => {
+      const at = pullRequestOf(url);
+      return at.number === number && same(at.repo, repo);
+    }),
+  );
+  return held?.id ?? batchNamedBy(branch, repo);
 };
 
 /**

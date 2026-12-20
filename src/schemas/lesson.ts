@@ -25,7 +25,7 @@ export const MAX_PROPOSAL_LINE = 300;
 /** The Brewery's own files, as the repository of a rule. */
 export const BREWERY = 'brewery';
 
-/** The repository a rule is written to: the Brewery, or a repository by its `owner/name`. */
+/** The repository a rule or a curation is written to: the Brewery, or one by its `owner/name`. */
 const RuleRepo = z.union([z.literal(BREWERY), Repo]);
 
 /** Where a rule holds, as a house-yeast rule's scope does: files, a language and a lens, each optional. */
@@ -66,11 +66,14 @@ const lessonLines = {
   text: z.string().min(1).max(MAX_PROPOSAL_LINE),
 };
 const curationRules = z.array(PathSafeId).min(1).max(MOST_CURATION_RULES);
+/** Why the rule a lesson writes exists. */
+const because = z.string().min(1).max(MAX_PROPOSAL_LINE);
 
 /**
- * A proposal as the store keeps it, by its kind: a rule its repository, scope and kind; a guidance
- * change its recipe and line; a curation the rules it is about, and a combine, which
- * writes a rule to the Brewery, that rule's scope and kind. A curation cites no attempt.
+ * A proposal as the store keeps it, by its kind: a rule its repository, scope, kind and reason; a
+ * guidance change its recipe and line; a curation its layer and the rules it is about, and a
+ * combine, which writes a rule to that layer, that rule's scope, kind and reason. A curation cites
+ * no attempt.
  */
 export const Lesson = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -81,6 +84,7 @@ export const Lesson = z.discriminatedUnion('kind', [
     scope: RuleScope,
     ruleKind: RuleKind,
     recipe: PathSafeId,
+    because,
   }),
   z.strictObject({
     ...lessonLines,
@@ -92,14 +96,17 @@ export const Lesson = z.discriminatedUnion('kind', [
   z.strictObject({
     ...lessonLines,
     kind: z.enum(['merge', 'retire']),
+    repo: RuleRepo,
     rules: curationRules,
   }),
   z.strictObject({
     ...lessonLines,
     kind: z.literal('combine'),
+    repo: RuleRepo,
     rules: curationRules,
     scope: RuleScope,
     ruleKind: RuleKind,
+    because,
   }),
 ]);
 export type Lesson = z.infer<typeof Lesson>;

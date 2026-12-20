@@ -6,6 +6,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/437 finding 6, https://github.com/EdwinBekaert/foedrum/pull/674 finding 3",
+  "because": "One folder can be spelled in several ways, so two spellings of it compare as different unless both are brought to one form.",
   "created": "2026-10-30",
   "status": "active"
 }

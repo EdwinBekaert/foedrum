@@ -9,6 +9,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/375 finding 1 (test-design), https://github.com/EdwinBekaert/foedrum/pull/474 finding 1",
+  "because": "A text the fixture's own input also holds is found even when the behaviour under test writes nothing.",
   "created": "2026-10-24",
   "status": "active"
 }

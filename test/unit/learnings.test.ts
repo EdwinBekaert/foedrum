@@ -23,6 +23,7 @@ import type { Question } from '../../src/schemas/step-outcome.ts';
 import { eventBuilders, proofChosenEvent, recipeChosenBy } from '../helpers/events.ts';
 import { findingsStopEvents } from '../helpers/findings-stop.ts';
 import { proposalOf } from '../helpers/learning-store.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 
@@ -252,6 +253,7 @@ describe('recordedSources: a prove attempt is no source (ADR 1192e)', () => {
     scope: { globs: ['src/engine/**'] },
     ruleKind: 'semantic',
     recipe: 'nip',
+    ...WHY,
     sources: [cited('1-1', 'taste'), cited('1-1', 'prove'), cited('2-1', 'taste')],
   };
 
@@ -512,17 +514,19 @@ describe('learningsInput: earlier lists', () => {
 });
 
 describe('learningsInput: rules at base', () => {
-  const rule: BaseRule = {
+  const rule = {
+    layer: 'brewery',
     rule: {
       id: 'poll-needs-a-deadline',
       scope: { globs: ['src/**'] },
       kind: 'semantic',
       source: 'the review of pull request 12',
+      ...WHY,
       created: '2026-10-01',
       status: 'active',
     },
     body: 'A poll names its deadline.',
-  };
+  } as BaseRule;
 
   it('shows a rule the base holds, by its id and its text, beside the batches', () => {
     const text = textOf(
@@ -534,10 +538,11 @@ describe('learningsInput: rules at base', () => {
   });
 
   it('shows each rule the base holds', () => {
-    const other: BaseRule = {
+    const other = {
+      layer: 'acme/api',
       rule: { ...rule.rule, id: 'name-the-stub' },
       body: 'A stub throws not implemented.',
-    };
+    } as BaseRule;
     const text = textOf(ordered('1-1', 1), [rule, other]);
     for (const { rule: each, body } of [rule, other]) {
       assert.ok(text.includes(each.id), text);
@@ -633,17 +638,19 @@ describe('learningsInput: the budget of characters', () => {
   });
 
   it('keeps the rules the base holds and the header beside the cut', () => {
-    const rule: BaseRule = {
+    const rule = {
+      layer: 'brewery',
       rule: {
         id: 'poll-needs-a-deadline',
         scope: { globs: ['src/**'] },
         kind: 'semantic',
         source: 'the review of pull request 12',
+        ...WHY,
         created: '2026-10-01',
         status: 'active',
       },
       body: 'A poll names its deadline.',
-    };
+    } as BaseRule;
     const { events, lessons } = lessonBatches(120);
     const text = budgeted(events, 3_000, [rule]);
     assert.ok(text.length <= 3_000, text);

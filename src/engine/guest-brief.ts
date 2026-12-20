@@ -1,6 +1,7 @@
 // The brief of a guest tasting: a claimed pull request's batch stops when its recipe ends, as the
 // Stuck reason `guest_brief`, and a person answers `post` or `stop`. `post` comments the brief on
-// the pull request once, through the effect ledger under `[batch, "guest-brief"]`; `stop` posts
+// the pull request once, through the effect ledger under `[batch, "guest-brief"]`, after the
+// briefs of earlier rounds are hidden as outdated, each an effect of its own; `stop` posts
 // nothing. Every fact comes from the ledger and every model text goes through the merge brief's
 // frame, since the pull request can be public (docs/design/humans/github.md).
 
@@ -17,6 +18,20 @@ import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
 import type { Batch, State } from './fold.ts';
 import {
+  briefAnswered,
+  carriedFindings,
+  earlierBriefComments,
+  guestBriefHiddenKey,
+  guestBriefKey,
+  laterBriefPosted,
+  type Outcome,
+  outcomesOf,
+} from './guest-rounds.ts';
+import { MOST_FINDINGS_LISTED } from './lens-rounds.ts';
+import {
+  applyHide,
+  type DueHide,
+  findHide,
   findingFiles,
   type MergeBriefEffectsOptions,
   type MergeBriefHost,
@@ -31,6 +46,7 @@ import {
   toldFrame,
 } from './merge-brief-post.ts';
 import { withoutClosingKeywords } from './plain-within.ts';
+import { findingText } from './pull-request.ts';
 import { claimedPullRequestOf } from './pull-request-claims.ts';
 import { type ChangedFile, readFirstLine, sizeOf } from './read-first.ts';
 import { pastBySkip } from './skip-past.ts';
@@ -40,8 +56,13 @@ import { checkOf, plain, readingText, shortSha } from './status-comment.ts';
 export const GUEST_BRIEF_QUESTION =
   'The guest tasting is done: post its brief as a comment on the pull request, or stop the batch?';
 
-/** The pull request's comments, title and changed files on the code host, as the Brewery has them. */
-export interface GuestBriefHost extends Pick<MergeBriefHost, 'find' | 'create' | 'title'> {
+/**
+ * The pull request's comments, title and changed files on the code host, as the Brewery has them.
+ * A host that cannot hide a comment leaves the earlier briefs as they are.
+ */
+export interface GuestBriefHost
+  extends Pick<MergeBriefHost, 'find' | 'create' | 'title'>,
+    Partial<Pick<MergeBriefHost, 'hidden' | 'hide'>> {
   /** The files the pull request changes, each with the lines it adds and deletes. */
   changedFiles(repo: string, number: number, signal?: AbortSignal): Promise<readonly ChangedFile[]>;
 }
@@ -198,12 +219,38 @@ const doesLines = (steps: Steps, told: Told): string[] =>
     return summary?.success === true ? [told(summary.data.summary, stepId)] : [];
   });
 
+/** The order the outcomes are listed in: what still needs work first. */
+const OUTCOME_ORDER = { open: 0, argued: 1, fixed: 2 };
+
+/** What became of each earlier finding, the first of them, and a count of the rest. */
+const earlierSection = (outcomes: readonly Outcome[], told: Told): string[][] => {
+  if (outcomes.length === 0) return [];
+  const lines = [...outcomes]
+    .sort((a, b) => OUTCOME_ORDER[a.state] - OUTCOME_ORDER[b.state])
+    .slice(0, MOST_FINDINGS_LISTED)
+    .map(({ finding, stepId, state, reason }) => {
+      const why = `${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`;
+      const said = reason === undefined ? 'Not judged at this head.' : told(reason, stepId);
+      return `- ${state}: ${why} — ${said}`;
+    });
+  const more = outcomes.length - lines.length;
+  return [['**Earlier findings**', ...lines, ...(more > 0 ? [`- and ${more} more`] : [])]];
+};
+
 /** A brief that is due: where it goes, and how its text is written once the code host answered. */
 interface DueBrief {
   repo: string;
   number: number;
   render: (title: string, files: readonly ChangedFile[]) => string;
 }
+
+type HidingHost = GuestBriefHost & Pick<MergeBriefHost, 'hidden' | 'hide'>;
+
+const canHide = (host: GuestBriefHost): host is HidingHost =>
+  host.hidden !== undefined && host.hide !== undefined;
+
+/** An earlier brief to hide that is due, with the host that can hide it. */
+type DueGuestHide = DueHide & { host: HidingHost };
 
 /**
  * The text of the brief of `batch` of `repo`, less what only the code host knows: the title and the
@@ -223,6 +270,10 @@ const renderOf =
       ...notRunLines(steps, systemStep, told),
     ];
     const findings = openLines(steps, told);
+    const outcomes = outcomesOf(carriedFindings(state, batch), batch);
+    const stillOpen = outcomes.flatMap((each) =>
+      each.state === 'open' ? [each.finding.file] : [],
+    );
     const risks = riskLines(steps, told);
     const ran = ranSystem(steps, systemStep);
     const most = (options.systemRun?.(repo) ?? DEFAULT_SYSTEM_RUN).briefLines;
@@ -232,10 +283,13 @@ const renderOf =
       ...(ran === undefined ? [] : [[why === undefined ? READY : `**Not ready.** ${why}.`]]),
       [INTRO],
       ...(does.length === 0 ? [] : [['**What it does**', ...does]]),
-      ...(size === undefined ? [] : [[readFirstLine(size, findingFiles(onHead))]]),
+      ...(size === undefined
+        ? []
+        : [[readFirstLine(size, [...findingFiles(onHead), ...stillOpen])]]),
       ...(checks.length === 0 ? [] : [['**Checks**', ...checks]]),
       ...(ran === undefined ? [] : systemSections(steps, told, most, ran)),
       ...proofSections(steps, batch.id, options.proofUrl, toldClaim),
+      ...earlierSection(outcomes, told),
       ['**Findings**', ...(findings.length === 0 ? ['No finding was recorded.'] : findings)],
       ...(risks.length === 0 ? [] : [['**Risk left**', ...risks]]),
     ];
@@ -243,11 +297,17 @@ const renderOf =
     return cutForComment(sections.map((lines) => lines.join('\n')).join('\n\n'));
   };
 
-/** The effect that comments the brief of each guest batch a person answered `post`, once. */
+/**
+ * The effect that comments the brief of each guest batch a person answered `post`, once, unless a
+ * later round's brief is posted first. Before it, one effect for each earlier brief hides it as
+ * outdated, found when its comment is hidden or gone.
+ */
 export const guestBriefEffects = (options: GuestBriefEffectsOptions): DriverEffects => {
   const { host } = options;
-  // The brief behind the key `due` gave; the driver asks `due` before it applies a key.
+  // The brief, or the brief to hide, behind each key `due` gave; the driver asks `due` before it
+  // applies a key.
   const briefs = new Map<string, DueBrief>();
+  const hides = new Map<string, DueGuestHide>();
   const briefFor = (key: string): DueBrief => {
     const due = briefs.get(key);
     if (due === undefined) throw new Error(`No guest brief ${key} is due`);
@@ -255,11 +315,15 @@ export const guestBriefEffects = (options: GuestBriefEffectsOptions): DriverEffe
   };
   const target: EffectTarget = {
     find: async (key, signal) => {
+      const hide = hides.get(key);
+      if (hide !== undefined) return findHide(hide.host, hide, signal);
       const { repo, number } = briefFor(key);
       const found = await host.find(repo, number, effectMarker(key), signal);
       return found === undefined ? undefined : { result: { comment: commentId(found.id) } };
     },
     apply: async (key, signal) => {
+      const hide = hides.get(key);
+      if (hide !== undefined) return applyHide(hide.host, hide, signal);
       const { repo, number, render } = briefFor(key);
       const title = await host.title(repo, number, signal);
       const files = await host.changedFiles(repo, number, signal);
@@ -278,15 +342,8 @@ export const guestBriefEffects = (options: GuestBriefEffectsOptions): DriverEffe
       const claimed = batch === undefined ? undefined : claimedPullRequestOf(batch);
       if (batch === undefined || claimed === undefined) return [];
       // Only a brief a person answered post, which put the batch on tap from its stop.
-      const stop = batch.stops?.at(-1);
-      if (
-        batch.lane.kind !== 'on_tap' ||
-        stop?.reason.kind !== 'guest_brief' ||
-        stop.resolution?.command !== 'answer'
-      ) {
-        return [];
-      }
-      const key = { batchId, effect: 'guest-brief' };
+      if (!briefAnswered(batch) || laterBriefPosted(state, batch)) return [];
+      const key = guestBriefKey(batchId);
       const text = effectKey.encode(key);
       if (state.effects.has(text)) return [];
       const { repo, number } = pullRequestOf(claimed.url);
@@ -295,7 +352,16 @@ export const guestBriefEffects = (options: GuestBriefEffectsOptions): DriverEffe
         number,
         render: renderOf(state, batch, repo, claimed.head, options),
       });
-      return [key];
+      if (!canHide(host)) return [key];
+      // Before the brief, so the pull request never shows two at once.
+      const earlier = earlierBriefComments(state, batch).flatMap((comment) => {
+        const hideKey = guestBriefHiddenKey(batchId, comment);
+        const hideText = effectKey.encode(hideKey);
+        if (state.effects.has(hideText)) return [];
+        hides.set(hideText, { host, repo, comment });
+        return [hideKey];
+      });
+      return [...earlier, key];
     },
     target,
   };

@@ -93,18 +93,18 @@ const partsOf = ({ globs, language, lens }: RuleScope): string => {
 
 /**
  * What an option shows of a proposal's scope: the parts of a rule's or a combine's scope, which the
- * person reads to see what it holds for, and a rule's repository before them, to see where it is
- * written; the line of text of any other proposal.
+ * person reads to see what it holds for, the line of text of any other proposal; before either, the
+ * layer of a rule or a curation, to see where it is written.
  */
 const scopeShown = (proposal: Proposed): string => {
   switch (proposal.kind) {
     case 'rule':
-      return `${proposal.repo}: ${partsOf(proposal.scope)}`;
     case 'combine':
-      return partsOf(proposal.scope);
-    case 'guidance':
+      return `${proposal.repo}: ${partsOf(proposal.scope)}`;
     case 'merge':
     case 'retire':
+      return `${proposal.repo}: ${proposal.scope}`;
+    case 'guidance':
       return proposal.scope;
   }
 };
@@ -114,20 +114,20 @@ const lessonOf = (proposal: Proposed): Lesson => {
   const { id, text } = proposal;
   switch (proposal.kind) {
     case 'rule': {
-      const { sources, repo, scope, ruleKind, recipe } = proposal;
-      return { id, kind: 'rule', text, sources, repo, scope, ruleKind, recipe };
+      const { sources, repo, scope, ruleKind, recipe, because } = proposal;
+      return { id, kind: 'rule', text, sources, repo, scope, ruleKind, recipe, because };
     }
     case 'guidance': {
       const { sources, recipe, field } = proposal;
       return { id, kind: 'guidance', text, sources, recipe, field };
     }
     case 'combine': {
-      const { rules, scope, ruleKind } = proposal;
-      return { id, kind: 'combine', text, rules, scope, ruleKind };
+      const { repo, rules, scope, ruleKind, because } = proposal;
+      return { id, kind: 'combine', text, repo, rules, scope, ruleKind, because };
     }
     default: {
-      const { kind, rules } = proposal;
-      return { id, kind, text, rules };
+      const { kind, repo, rules } = proposal;
+      return { id, kind, text, repo, rules };
     }
   }
 };
@@ -488,6 +488,7 @@ export const learningQuestion = (
       const { kind, text } = proposal;
       return [
         `${at + 1}. ${kind}: ${text} (${scopeShown(proposal)})`,
+        ...('because' in proposal ? [`because: ${proposal.because}`] : []),
         ...('rules' in proposal ? [`rules: ${proposal.rules.join(', ')}`] : []),
         ...(state === undefined ? [] : evidenceOfSources(state, sourcesOf(proposal))),
       ].join(' ');
@@ -532,6 +533,35 @@ export interface ProposalCheck {
 
 const sameSource = (a: LessonSource, b: LessonSource) =>
   a.batch === b.batch && a.step === b.step && a.attempt === b.attempt;
+
+/**
+ * Refuses each curation that names a rule the layer in its `repo` lacks among `listed`, so one
+ * curation never mixes layers.
+ */
+export const checkLayers = (
+  proposals: readonly Proposed[],
+  listed: readonly { layer: string; rule: { id: string } }[],
+): ProposalCheck => {
+  const kept: Proposed[] = [];
+  const refused: { id: string; why: string }[] = [];
+  for (const proposal of proposals) {
+    if (!('rules' in proposal)) {
+      kept.push(proposal);
+      continue;
+    }
+    const missing = proposal.rules.filter(
+      (id) => !listed.some(({ layer, rule }) => layer === proposal.repo && rule.id === id),
+    );
+    if (missing.length === 0) kept.push(proposal);
+    else {
+      refused.push({
+        id: proposal.id,
+        why: `the input lists no rule ${missing.join(', ')} of ${proposal.repo}`,
+      });
+    }
+  }
+  return { kept, refused };
+};
 
 /**
  * Holds each of `proposals` to `lessonRepeats` distinct batches of `facts` that cite it, through the
@@ -581,6 +611,7 @@ export const checkProposals = (
         kind: 'semantic' as const,
         scope: {},
         rule: proposal.text,
+        because: proposal.text,
       }));
     if (proposeRule(candidates, proposal.id, lessonRepeats) !== undefined) kept.push(proposal);
     else {

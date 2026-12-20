@@ -9,6 +9,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/667 finding test-design 2, https://github.com/EdwinBekaert/foedrum/pull/668 finding test-design 1",
+  "because": "With one value for a key part, code that builds it from a constant or leaves it out passes every test.",
   "created": "2026-10-30",
   "status": "active"
 }

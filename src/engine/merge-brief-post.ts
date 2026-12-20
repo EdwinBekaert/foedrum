@@ -747,10 +747,31 @@ const whereOf = (url: string): { repo: string; number: number } | undefined => {
 };
 
 /** A brief to hide that is due: where its comment is. */
-interface DueHide {
+export interface DueHide {
   repo: string;
   comment: number;
 }
+
+/** What the ledger records of a brief the code host answered about as not shown. */
+const hiddenResult = (comment: number, answer: 'hidden' | 'gone'): MergeBriefHidden =>
+  answer === 'hidden' ? { comment, hidden: 'outdated' } : { comment, gone: true };
+
+/** A hide is found made when the comment of its brief is hidden or gone. */
+export const findHide = async (
+  host: Pick<MergeBriefHost, 'hidden'>,
+  { repo, comment }: DueHide,
+  signal?: AbortSignal,
+) => {
+  const answer = await host.hidden(repo, comment, signal);
+  return answer === 'shown' ? undefined : { result: hiddenResult(comment, answer) };
+};
+
+/** Hides the comment of a brief, and gives what the ledger records of it. */
+export const applyHide = async (
+  host: Pick<MergeBriefHost, 'hide'>,
+  { repo, comment }: DueHide,
+  signal?: AbortSignal,
+): Promise<MergeBriefHidden> => hiddenResult(comment, await host.hide(repo, comment, signal));
 
 /**
  * The merge brief of each ready pull request, for the driver: due when `readyOf` gives a record
@@ -769,15 +790,10 @@ export const mergeBriefEffects = (options: MergeBriefEffectsOptions): DriverEffe
     if (due === undefined) throw new Error(`No merge brief ${key} is due`);
     return due;
   };
-  const hidden = (comment: number, answer: 'hidden' | 'gone'): MergeBriefHidden =>
-    answer === 'hidden' ? { comment, hidden: 'outdated' } : { comment, gone: true };
   const target: EffectTarget = {
     find: async (key, signal) => {
       const hide = hides.get(key);
-      if (hide !== undefined) {
-        const answer = await host.hidden(hide.repo, hide.comment, signal);
-        return answer === 'shown' ? undefined : { result: hidden(hide.comment, answer) };
-      }
+      if (hide !== undefined) return findHide(host, hide, signal);
       const { repo, number, ready } = briefFor(key);
       // By the record alone: another record's brief a killed driver posted under this key stays,
       // and a base that moved since changes the text, not the record.
@@ -786,9 +802,7 @@ export const mergeBriefEffects = (options: MergeBriefEffectsOptions): DriverEffe
     },
     apply: async (key, signal) => {
       const hide = hides.get(key);
-      if (hide !== undefined) {
-        return hidden(hide.comment, await host.hide(hide.repo, hide.comment, signal));
-      }
+      if (hide !== undefined) return applyHide(host, hide, signal);
       const { repo, number, rest, ready } = briefFor(key);
       const title = await host.title(repo, number, signal);
       const text = `${titleLine(title, ready.head)}\n\n${rest}`;

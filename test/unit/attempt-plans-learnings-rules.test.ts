@@ -1,5 +1,5 @@
-// The rules the base holds in the learnings input of a cropper: it lists each rule of the
-// Brewery layer with its text, so it can propose merging, combining or retiring them, and only a
+// The rules the base holds in the learnings input of a cropper: it lists each rule of every layer
+// with its text and layer, so it can propose merging, combining or retiring them, and only a
 // brewer that asks for the learnings reads them. No process runs.
 
 import assert from 'node:assert/strict';
@@ -11,9 +11,11 @@ import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { layerOf } from '../helpers/cropper-clones.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 // Built at run time: a prompt's nonce is hexadecimal, and a literal of that length reads as a key.
 const nonce = 'ab'.repeat(16);
@@ -30,6 +32,7 @@ const ruleFile = (path: string, id: string, body: string, status = 'active') => 
     scope: {},
     kind: 'semantic',
     source: 'a review',
+    ...WHY,
     created: '2026-01-01',
     status,
   })}\n---\n${body}\n`,
@@ -95,6 +98,8 @@ const plansOf = (inputs: { name: string; from: string }[], given = true) => {
     orderComments: async () => [],
     files: { read: () => ({ kind: 'missing' }), makeFolder: () => {} },
     random: () => Buffer.from(nonce, 'hex'),
+    // Listed in another case than its folder, which GitHub's names allow.
+    repositories: [{ repo: 'Acme/Api', base: 'origin/main' }],
     ...(given ? { houseYeast: { files, keptIn: () => 'brewery' as const } } : {}),
   });
 };
@@ -110,13 +115,19 @@ describe('the rules the base holds, in the learnings input (ADR 1189)', () => {
     { name: 'learnings', from: 'learnings' },
   ];
 
-  it('lists each active rule of the Brewery layer with its text, and none of a repository layer', async () => {
+  it('lists each active rule of the Brewery layer and of a Brewery-kept repository, each with its text and layer', async () => {
     const { prompt } = await plansOf(asked).plan(start);
-    assert.match(
+    const layers = ['brewery', 'Acme/Api'];
+    assert.equal(
+      layerOf(prompt, 'old-poll-rule', 'A poll names its deadline.', layers),
+      'brewery',
       prompt,
-      /Rules the base already holds:\n- old-poll-rule: A poll names its deadline\.\n/,
     );
-    assert.doesNotMatch(prompt, /own-rule/);
+    assert.equal(
+      layerOf(prompt, 'own-rule', "A repository's own rule.", layers),
+      'Acme/Api',
+      prompt,
+    );
     assert.doesNotMatch(prompt, /gone-rule/);
   });
 

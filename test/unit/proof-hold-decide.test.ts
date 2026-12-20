@@ -21,6 +21,7 @@ import {
   recipeChosenBy,
 } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 const now = new Date('2026-10-15T12:00:00.000Z');
 const atNow = now.toISOString();
@@ -56,6 +57,7 @@ const rule = (id: string, batch: string): LearningProposal => ({
   scope: { globs: ['src/**'] },
   ruleKind: 'semantic',
   recipe: 'nip',
+  ...WHY,
   sources: [{ batch, step: 'taste', attempt: 1 }],
 });
 

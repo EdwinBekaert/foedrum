@@ -281,11 +281,16 @@ export const systemMapLines = (repositories: readonly DoctorMapRepository[]): st
     ...(description === undefined ? {} : { description }),
     ...('entry' in read ? { entry: read.entry } : {}),
   }));
-  return repositories.flatMap(({ repo, base, read }, at) => [
+  return repositories.flatMap(({ repo, base, read, undocumented }, at) => [
     'commit' in read
       ? `- ${repo}, base ${base} at ${read.commit.slice(0, 12)}`
       : `- ${repo}, base ${base}: not read, ${read.unread}`,
     ...mapLines(mapped[at] ?? { repo }, mapped).map((line) => `  ${line}`),
+    ...(undocumented === undefined
+      ? []
+      : [
+          `  ${undocumented} names no docs part, so the documentation step is skipped: add "docs": {"pages": [{"paths": ["README.md"], "describes": ["src/**"]}]} with your own globs, or "docs": "none"`,
+        ]),
   ]);
 };
 

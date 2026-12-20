@@ -95,6 +95,8 @@ const pintSteps = (more: Record<string, readonly Behaviour[]> = {}) => ({
   implement: [done],
   fine: [done],
   green: [done],
+  // Once per round: the Tasters' findings bring the batch back past it.
+  docs: [done, done],
   correctness: [approves],
   acceptance: [approves],
   security: [approves],
@@ -208,6 +210,7 @@ describe('the default Pint and Deep-brew map the code before the Gauger (ADR 039
       fine: twice,
       green: twice,
       mutants: [survived, done],
+      docs: [done],
       taste: [done],
       'open-pull-request': [done],
     });

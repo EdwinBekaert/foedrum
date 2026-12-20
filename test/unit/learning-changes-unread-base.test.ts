@@ -8,6 +8,8 @@ import { describe, it } from 'node:test';
 import { planLearningChanges } from '../../src/engine/learning-changes.ts';
 import { Lesson } from '../../src/schemas/lesson.ts';
 import { cite, storeOf } from '../helpers/learning-store.ts';
+import { ruleText } from '../helpers/rule-file.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 const state = storeOf([{ batch: '1-1', handover: ['a handover line'] }]);
 
@@ -21,8 +23,10 @@ const rule = (repo: string) =>
     scope: { globs: ['src/**'] },
     ruleKind: 'semantic',
     recipe: 'stout',
+    ...WHY,
   });
-const retire = Lesson.parse({ id: 'drop-old', kind: 'retire', text: 'old', rules: ['old-rule'] });
+const retire = (repo: string) =>
+  Lesson.parse({ id: 'drop-old', kind: 'retire', text: 'old', repo, rules: ['old-rule'] });
 const guidance = Lesson.parse({
   id: 'say-more',
   kind: 'guidance',
@@ -64,11 +68,30 @@ describe('a plan over a clone that reads no files at its base', () => {
   });
 
   it('leaves out a retire of a rule, saying the base was not read and not that the rule is missing', () => {
-    const { changes, leftOut } = planOf(retire, undefined);
+    const { changes, leftOut } = planOf(retire('brewery'), undefined);
     assert.deepStrictEqual(changes, []);
     assert.equal(leftOut.length, 1);
     assert.match(leftOut[0]?.why ?? '', /reads no files at its base/);
     assert.doesNotMatch(leftOut[0]?.why ?? '', /not in the Brewery/);
+  });
+
+  it('leaves out a retire of a repository whose clone reads none, saying its base was not read', () => {
+    const { changes, leftOut } = planOf(retire('acme/web'), {
+      'house-yeast/old-rule.md': 'held',
+    });
+    assert.deepStrictEqual(changes, []);
+    assert.match(leftOut[0]?.why ?? '', /reads no files at its base/);
+  });
+
+  it("writes a retire of a repository whose clone reads its files, though the Brewery's reads none", () => {
+    const { changes, leftOut } = planOf(retire('acme/web'), undefined, {
+      '.foedrum/house-yeast/old-rule.md': ruleText('old-rule', 'Old.'),
+    });
+    assert.deepStrictEqual(leftOut, []);
+    assert.deepStrictEqual(
+      changes.map(({ repo, files }) => ({ repo, paths: files.map(({ path }) => path) })),
+      [{ repo: 'acme/web', paths: ['.foedrum/house-yeast/old-rule.md'] }],
+    );
   });
 
   it("leaves out a guidance change while the Brewery's clone reads none, though a repository's holds the recipe", () => {

@@ -20,11 +20,21 @@ import type { Event } from '../../src/schemas/events.ts';
 import { type LearningProposal, learningListOutDocOf } from '../../src/schemas/learning-list.ts';
 import { Question } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import {
+  cropperPlans,
+  cropRef,
+  cropResumed,
+  cropResumedRef,
+  holding,
+  movedSince,
+} from '../helpers/cropper-clones.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { proposalOf as ruleOf } from '../helpers/learning-store.ts';
 import { ordered } from '../helpers/lens-events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { ruleText } from '../helpers/rule-file.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 const cite = (batch: string) => ({ batch, step: 'taste', attempt: 1 });
@@ -35,20 +45,21 @@ const rule = (id: string, batches: readonly string[] = ['b1']): LearningProposal
 
 /**
  * A retire or a merge as a cropper writes it: its id, its text, the one line of text that is its
- * scope, its kind and the rules it is about. The engine's proposal type has no curation kind until
- * the change adds it.
+ * scope, its kind, the layer whose rules it is about and those rules. The engine's proposal type has
+ * no curation kind until the change adds it.
  */
 interface Curation {
   id: string;
   text: string;
   scope: string;
   kind: 'retire' | 'merge';
+  repo: string;
   rules: string[];
 }
 
 /**
  * A combine writes a new rule from the rules it joins, so its scope is the object of a rule and it
- * names the kind of the rule; it names no repository, since it is written to the Brewery.
+ * names the kind of the rule; it is written to the layer it names.
  */
 interface Combine {
   id: string;
@@ -56,7 +67,9 @@ interface Combine {
   scope: { globs?: string[]; language?: string; lens?: string };
   ruleKind: 'structural' | 'semantic';
   kind: 'combine';
+  repo: string;
   rules: string[];
+  because: string;
 }
 
 // A curation names its rules and carries no recipe and no sources. Its text states the numbers, and
@@ -66,6 +79,7 @@ const retire = (fields: Partial<Curation> = {}): Curation => ({
   kind: 'retire',
   text: 'No attempt was given it in 14 attempts of 6 batches',
   scope: 'every lens',
+  repo: 'brewery',
   rules: ['old-poll-rule'],
   ...fields,
 });
@@ -74,6 +88,7 @@ const merge = (fields: Partial<Curation> = {}): Curation => ({
   kind: 'merge',
   text: 'Both say a stub throws not implemented, in the same words',
   scope: 'test',
+  repo: 'brewery',
   rules: ['name-the-stub', 'stub-throws'],
   ...fields,
 });
@@ -83,7 +98,9 @@ const combine = (fields: Partial<Combine> = {}): Combine => ({
   text: 'Both say a wait names its deadline, for a poll and for a retry',
   scope: { globs: ['src/**'], language: 'typescript' },
   ruleKind: 'semantic',
+  repo: 'brewery',
   rules: ['poll-needs-a-deadline', 'retry-needs-a-deadline'],
+  because: 'Two rules on one thing drift apart.',
   ...fields,
 });
 
@@ -172,6 +189,36 @@ describe('learningListOutDocOf: a curation in a learning list (ADR 1189)', () =>
     );
   });
 
+  /** The path of each issue that reading `proposal` as the one of a list raises. */
+  const issuesOf = (proposal: unknown) =>
+    schema()
+      .safeParse(listing([proposal]))
+      .error?.issues.map(({ path }) => path);
+  const AT_BECAUSE = [['proposals', 0, 'because']];
+  const bare = (proposal: object): object => {
+    const { because: _, ...without } = proposal as { because?: string };
+    return without;
+  };
+
+  it('the learning list refuses a proposed rule without because', () => {
+    assert.deepEqual(issuesOf(bare(rule('a-rule'))), AT_BECAUSE);
+  });
+
+  it('refuses a combine without because, at its because', () => {
+    assert.deepEqual(issuesOf(bare(combine())), AT_BECAUSE);
+  });
+
+  it('takes a because of one line up to 300 characters on a rule and a combine, and refuses a longer, a blank or a two-line one', () => {
+    for (const proposal of [rule('a-rule'), combine()]) {
+      assert.equal(issuesOf({ ...proposal, because: 'x'.repeat(300) }), undefined, proposal.kind);
+      for (const because of ['x'.repeat(301), ' ', 'One line.\nAnd a second.']) {
+        const paths = issuesOf({ ...proposal, because }) ?? [];
+        assert.ok(paths.length > 0, `${proposal.kind}: ${JSON.stringify(because)} was taken`);
+        for (const path of paths) assert.deepEqual([path], AT_BECAUSE);
+      }
+    }
+  });
+
   it('still refuses a rule proposal that cites no source (regression test)', () => {
     const read = schema().safeParse(listing([{ ...rule('a-rule'), sources: [] }]));
     assert.equal(read.success, false);
@@ -232,18 +279,34 @@ describe('learningListOutDocOf: a combine writes a new rule, so it names its sco
     assert.deepEqual(refusedAt(combine({ scope })), [['proposals', 0, 'scope', 'lens']]);
   });
 
-  it('refuses a combine that names a repository, since it is written to the Brewery', () => {
-    for (const repo of ['brewery', 'EdwinBekaert/foedrum']) {
-      assert.deepEqual(refusedAt({ ...combine(), repo }), [['proposals', 0]], repo);
+  it('reads a retire, a merge and a combine that name a repository the Brewery lists', () => {
+    const repo = 'EdwinBekaert/foedrum';
+    for (const curation of [retire({ repo }), merge({ repo }), combine({ repo })]) {
+      const read = schema().safeParse(listing([curation]));
+      assert.ok(read.success, `${curation.kind}: ${JSON.stringify(read.error?.issues)}`);
     }
   });
 
-  it('keeps the scope of a merge to one line of text, and refuses a scope object (regression test)', () => {
+  it('refuses a curation of a repository the Brewery does not list, at its repo', () => {
+    for (const curation of [retire(), merge(), combine()]) {
+      const unlisted = { ...curation, repo: 'acme/unknown' };
+      assert.deepEqual(refusedAt(unlisted), [['proposals', 0, 'repo']], curation.kind);
+    }
+  });
+
+  it('refuses a curation that names no layer, at its repo', () => {
+    for (const curation of [retire(), merge(), combine()]) {
+      const { repo: _, ...without } = curation;
+      assert.deepEqual(refusedAt(without), [['proposals', 0, 'repo']], curation.kind);
+    }
+  });
+
+  it('keeps the scope of a merge to one line of text, and refuses a scope object', () => {
     const scope = { globs: ['src/**'] };
     assert.deepEqual(refusedAt({ ...merge(), scope }), [['proposals', 0, 'scope']]);
   });
 
-  it('keeps the scope of a retire to one line of text, and refuses a scope object (regression test)', () => {
+  it('keeps the scope of a retire to one line of text, and refuses a scope object', () => {
     const scope = { globs: ['src/**'] };
     assert.deepEqual(refusedAt({ ...retire(), scope }), [['proposals', 0, 'scope']]);
   });
@@ -281,6 +344,15 @@ describe('learningQuestion: the option of a curation (ADR 1189)', () => {
     assert.equal(options.at(-1), 'none');
   });
 
+  it('shows the person the because of a rule and of a combine on their options', () => {
+    const [first = '', second = ''] = learningQuestion([
+      rule('a-rule'),
+      proposalOf(combine()),
+    ]).options;
+    assert.ok(first.includes(`because: ${WHY.because}`), first);
+    assert.ok(second.includes(`because: ${combine().because}`), second);
+  });
+
   it('shows the scope of a combine as parts, never as the text of an object', () => {
     const lens = combine({ scope: { lens: 'diff/security' } });
     const everywhere = combine({ scope: {} });
@@ -291,6 +363,17 @@ describe('learningQuestion: the option of a curation (ADR 1189)', () => {
     assert.ok(first.includes('lens diff/security'), first);
     assert.ok(second.includes('everywhere'), second);
     for (const line of [first, second]) assert.doesNotMatch(line, /\[object Object\]/);
+  });
+
+  it('shows in the option of each curation the layer whose rules it is about', () => {
+    const { options } = learningQuestion([
+      proposalOf(retire()),
+      proposalOf(merge({ repo: 'acme/api' })),
+      proposalOf(combine({ repo: 'acme/web' })),
+    ]);
+    for (const [at, repo] of ['brewery', 'acme/api', 'acme/web'].entries()) {
+      assert.ok(options[at]?.includes(repo), `${repo} in: ${options[at]}`);
+    }
   });
 
   it('keeps the kind, the text and the rules of a retire and a merge, and no sources, in the order of the options', () => {
@@ -304,27 +387,31 @@ describe('learningQuestion: the option of a curation (ADR 1189)', () => {
         id: 'retire-old-poll-rule',
         kind: 'retire',
         text: retire().text,
+        repo: 'brewery',
         rules: ['old-poll-rule'],
       },
       {
         id: 'merge-the-stub-rules',
         kind: 'merge',
         text: merge().text,
+        repo: 'brewery',
         rules: ['name-the-stub', 'stub-throws'],
       },
     ]);
   });
 
-  it('keeps the kind, the text, the rules, the scope and the rule kind of a combine, and no repository', () => {
+  it('keeps the kind, the text, the rules, the scope, the rule kind and the repository of a combine', () => {
     const { lessons } = learningQuestion([proposalOf(combine())]);
     assert.deepEqual(lessons, [
       {
         id: 'combine-the-deadline-rules',
         kind: 'combine',
         text: combine().text,
+        repo: 'brewery',
         rules: ['poll-needs-a-deadline', 'retry-needs-a-deadline'],
         scope: { globs: ['src/**'], language: 'typescript' },
         ruleKind: 'semantic',
+        because: combine().because,
       },
     ]);
   });
@@ -341,6 +428,7 @@ describe('learningQuestion: the option of a curation (ADR 1189)', () => {
         scope: { globs: ['src/engine/**'] },
         ruleKind: 'semantic',
         recipe: 'nip',
+        ...WHY,
       },
     ]);
   });
@@ -526,6 +614,14 @@ describe('createAttemptPlans: a curation in a list held to lessonRepeats (ADR 11
       orderText: async () => 'Propose what the Brewery learned.',
       orderComments: async () => [],
       lessonRepeats: 2,
+      // The Brewery holds the rules the curations here are about.
+      houseYeast: {
+        files: ['old-poll-rule', 'name-the-stub', 'stub-throws'].map((id) => ({
+          path: `house-yeast/${id}.md`,
+          text: ruleText(id, `${id} body`),
+        })),
+        keptIn: () => 'repo',
+      },
     }).limits(ref).outDoc.schema;
 
   it('offers a curation that no batch cites, and leaves out the rule one batch cites', () => {
@@ -539,6 +635,7 @@ describe('createAttemptPlans: a curation in a list held to lessonRepeats (ADR 11
         id: 'retire-old-poll-rule',
         kind: 'retire',
         text: retire().text,
+        repo: 'brewery',
         rules: ['old-poll-rule'],
       },
     ]);
@@ -549,5 +646,113 @@ describe('createAttemptPlans: a curation in a list held to lessonRepeats (ADR 11
     const read = schema().safeParse(listing([merge()]));
     assert.ok(read.success, JSON.stringify(read.error?.issues));
     assert.equal(read.data.status, 'needs_input');
+  });
+});
+
+describe('createAttemptPlans: a curation is about rules of the one layer it names (ADR 1189)', () => {
+  const named = (ids: string[]) =>
+    Object.fromEntries(ids.map((id) => [id, ruleText(id, `${id} body`)]));
+
+  interface Reading {
+    /** `moved`: its base gained a commit without the held rule after the cropper's checkout. */
+    web?: 'held' | 'moved' | 'unreadable';
+    /** Read the second attempt, in plans that never planned the first, as after a restart. */
+    resumed?: boolean;
+  }
+
+  /** The crop attempt's out doc with `curation` as its one proposal, read after its plan. */
+  const readAfterPlan = async (curation: Curation, { web = 'held', resumed }: Reading = {}) => {
+    const webClones = {
+      held: holding(named(['form-rule'])),
+      moved: movedSince(named(['form-rule']), named(['later-rule'])),
+      unreadable: 'unreadable' as const,
+    };
+    const plans = cropperPlans({
+      files: [{ path: 'house-yeast/brew-rule.md', text: ruleText('brew-rule', 'brew body') }],
+      clones: {
+        'acme/api': holding(named(['own-rule', 'other-rule'])),
+        'acme/web': webClones[web],
+      },
+      ...(resumed ? { events: cropResumed() } : {}),
+    });
+    const ref = resumed ? cropResumedRef : cropRef;
+    const limits = plans.limits(ref);
+    const plan = await plans.plan({ ref, limits });
+    assert.equal(plan.call.session.kind === 'resume', resumed === true);
+    return limits.outDoc.schema.safeParse(listing([curation]));
+  };
+
+  /** What the reading says of `curation`, which it must not offer to a person. */
+  const refusalOf = async (curation: Curation, reading?: Reading): Promise<string> => {
+    const read = await readAfterPlan(curation, reading);
+    if (!read.success) return read.error.issues.map(({ message }) => message).join('\n');
+    const doc = read.data;
+    if (doc.status !== 'needs_input') return doc.summary;
+    const [question] = doc.questions;
+    assert.ok(!question?.lessons?.some(({ id }) => id === curation.id), question?.options[0]);
+    return question?.whyBlocking ?? '';
+  };
+
+  it('offers a merge of rules the layer it names holds', async () => {
+    const curation = merge({ repo: 'acme/api', rules: ['own-rule', 'other-rule'] });
+    const read = await readAfterPlan(curation);
+    assert.ok(read.success, JSON.stringify(read.error?.issues));
+    assert.ok(read.data.status === 'needs_input', JSON.stringify(read.data));
+    assert.deepEqual(read.data.questions[0]?.lessons, [
+      {
+        id: curation.id,
+        kind: 'merge',
+        text: curation.text,
+        repo: 'acme/api',
+        rules: ['own-rule', 'other-rule'],
+      },
+    ]);
+  });
+
+  it("refuses a merge that mixes a repository's rule with one of the Brewery, naming that one", async () => {
+    const curation = merge({ repo: 'acme/api', rules: ['own-rule', 'brew-rule'] });
+    assert.match(await refusalOf(curation), /brew-rule/);
+  });
+
+  it('refuses a retire of the Brewery layer that names a rule only a repository holds', async () => {
+    const curation = retire({ repo: 'brewery', rules: ['own-rule'] });
+    assert.match(await refusalOf(curation), /own-rule/);
+  });
+
+  it('refuses a curation of a repository whose rules the input left out', async () => {
+    const curation = retire({ repo: 'acme/web', rules: ['form-rule'] });
+    assert.match(await refusalOf(curation, { web: 'unreadable' }), /acme\/web|form-rule/);
+  });
+
+  it("offers a retire of a repository's rule in a resumed attempt, which reads no inputs", async () => {
+    const curation = retire({ repo: 'acme/web', rules: ['form-rule'] });
+    const read = await readAfterPlan(curation, { resumed: true });
+    assert.ok(read.success, JSON.stringify(read.error?.issues));
+    assert.ok(read.data.status === 'needs_input', JSON.stringify(read.data));
+    assert.deepEqual(read.data.questions[0]?.lessons, [
+      {
+        id: curation.id,
+        kind: 'retire',
+        text: curation.text,
+        repo: 'acme/web',
+        rules: ['form-rule'],
+      },
+    ]);
+  });
+
+  it("holds a resumed attempt's curation to the rules at its checkout's commit, though the base has moved", async () => {
+    const curation = retire({ repo: 'acme/web', rules: ['form-rule'] });
+    const read = await readAfterPlan(curation, { web: 'moved', resumed: true });
+    assert.ok(read.success, JSON.stringify(read.error?.issues));
+    assert.ok(read.data.status === 'needs_input', JSON.stringify(read.data));
+    assert.deepEqual(
+      read.data.questions[0]?.lessons?.map(({ id }) => id),
+      [curation.id],
+    );
+  });
+
+  it('refuses in a resumed attempt a retire of a rule the layer it names lacks, naming it', async () => {
+    const curation = retire({ repo: 'acme/web', rules: ['own-rule'] });
+    assert.match(await refusalOf(curation, { resumed: true }), /own-rule/);
   });
 });

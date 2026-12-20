@@ -9,6 +9,7 @@ import { attemptSettingsCleaner } from '../brewers/attempt-settings-cleanup.ts';
 import { olderTestsReader } from '../brewers/older-tests-at.ts';
 import { brewerSanitizer } from '../brewers/sanitizer-run.ts';
 import { type CheckTree, createCheckRunner } from '../checks/check-runner.ts';
+import { docsGuarded } from '../checks/docs-guard.ts';
 import { markGaugerFindings } from '../checks/kept-findings.ts';
 import { keptTestsReader } from '../checks/kept-tests-read.ts';
 import { mutated } from '../checks/mutant-run.ts';
@@ -26,6 +27,7 @@ import { checksRerunEffects } from '../engine/checks-rerun.ts';
 import { claimEffects } from '../engine/claim-effects.ts';
 import { breweryIssueOf } from '../engine/claim-order-of.ts';
 import { createCommandLog } from '../engine/command-log.ts';
+import { createDocsSkip } from '../engine/docs-step.ts';
 import {
   type Doing,
   type Driver,
@@ -52,14 +54,16 @@ import {
   learningPullRequestActions,
 } from '../engine/learning-pull-requests.ts';
 import { mergeBriefEffects } from '../engine/merge-brief-post.ts';
+import { mutantsCapEffects } from '../engine/mutants-cap.ts';
 import { createOrderCheck } from '../engine/order-changes.ts';
 import { createOrderSecretGate, type OrderSanitizer } from '../engine/order-secrets.ts';
+import { pilotActions } from '../engine/pilot-actions.ts';
 import { planCommentOf, planEffects } from '../engine/plan-comment.ts';
 import { planIssueEffects } from '../engine/plan-issues.ts';
 import { preExistingIssueEffects } from '../engine/pre-existing-issues.ts';
 import { type PullRequestRepository, pullRequestActions } from '../engine/pull-request-actions.ts';
 import { createPullRequestHeadCheck } from '../engine/pull-request-claims.ts';
-import { rackActions, withLearning, withRack, withStocktake } from '../engine/rack.ts';
+import { rackActions, withLearning, withPilot, withRack, withStocktake } from '../engine/rack.ts';
 import { readyForReviewEffects } from '../engine/ready-for-review.ts';
 import { recipeLabelEffects } from '../engine/recipe-label.ts';
 import { writingBrewerOf } from '../engine/recipe-writer.ts';
@@ -106,6 +110,7 @@ import { messageOf } from '../platform/errors.ts';
 import { resolveExecutable } from '../platform/executables.ts';
 import type { AwakeHold } from '../platform/keep-awake.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
+import { PILOT_FINDINGS } from '../schemas/pilot-findings.ts';
 import { worktreeClonePath } from '../workspace/attempt-worktrees-git.ts';
 import { openBranchRestore } from '../workspace/branch-restore-git.ts';
 import { cloneCommits } from '../workspace/clone-commits.ts';
@@ -460,6 +465,8 @@ export const wireDriver = async (
       create: comments.create,
       title: marks.title,
       changedFiles: githubPullRequestFiles(reads),
+      hidden: comments.hidden,
+      hide: comments.hide,
     },
     recipes: setup.recipes,
     proofUrl,
@@ -486,6 +493,12 @@ export const wireDriver = async (
   // A merged batch's unmet items and missing capabilities, as issues on the repository they are
   // in, also before the status comment.
   const followOns = followOnIssueEffects({ host: marks, brewery: setup.brewery });
+  // The survivors a blocking Brett step left when its send-backs ran out, as an issue on the
+  // repository it tested and a note on the pull request.
+  const mutantsCaps = mutantsCapEffects({
+    host: { ...marks, find: comments.find, create: comments.create },
+    recipes: setup.recipes,
+  });
   const pullRequests = githubPullRequests({ client, reads, login: async () => login });
   // A pull request is ready for review while its merge brief is current, else a draft.
   const drafts = readyForReviewEffects({ host: githubPullRequestDrafts({ client, reads }) });
@@ -515,6 +528,7 @@ export const wireDriver = async (
     planIssues,
     preExisting,
     followOns,
+    mutantsCaps,
     status,
     planComments,
     labels,
@@ -602,6 +616,17 @@ export const wireDriver = async (
     brewery: setup.brewery,
     isCommit: () => false,
     plan: stocktakePlan,
+  });
+  // The writeFindings action: a branch per Brewery issue in the Brewery's clone, where the shell
+  // has it, and the comment always.
+  const pilotAction = pilotActions({
+    clone: learning?.brewery,
+    marks,
+    brewery: setup.brewery,
+    // Asked only for an attempt the engine scheduled, which always has a recipe.
+    isTrial: (current, ref, stepId) =>
+      setup.brewers.find(attemptRecipeOf(current, ref) as string, stepId)?.brewer.output.schema ===
+      PILOT_FINDINGS,
   });
   const orderText = githubOrderText(reads, setup.brewery);
   const tools = new Map(setup.repositories.map(({ repo, tools }) => [repo.toLowerCase(), tools]));
@@ -781,9 +806,19 @@ export const wireDriver = async (
     clone,
     clock,
   });
+  // The documentation step's commits change documentation only.
+  const documenting = docsGuarded({
+    runner: surveying,
+    state,
+    docsOnly: (ref) => attempts.guarded(ref, 'docsOnly'),
+    mapAt,
+    git: shell.git,
+    clone,
+    clock,
+  });
   // The brewer of a step with the testsUnchanged guard keeps the red proof's tests.
   const guarded = guardTests({
-    runner: surveying,
+    runner: documenting,
     state,
     // The attempt's brewer has the guard; the batch's recipe says which step's tests it proves red.
     protects: (ref) =>
@@ -928,12 +963,16 @@ export const wireDriver = async (
         return audits.worktree.read(path, file);
       },
     },
-    actions: withStocktake(
+    actions: withPilot(
       setup.recipes,
-      stocktakeAction,
-      learningAction === undefined
-        ? rackOf(pullRequestAction)
-        : withLearning(setup.recipes, learningAction, rackOf(pullRequestAction)),
+      pilotAction,
+      withStocktake(
+        setup.recipes,
+        stocktakeAction,
+        learningAction === undefined
+          ? rackOf(pullRequestAction)
+          : withLearning(setup.recipes, learningAction, rackOf(pullRequestAction)),
+      ),
     ),
     // Before each attempt of a claimed order, what changed on its issue since someone in users
     // approved it: anything asks the engineer.
@@ -945,6 +984,16 @@ export const wireDriver = async (
     // Before any attempt of a pull request a person claimed, whether it is still at the head they
     // approved.
     headCheck: createPullRequestHeadCheck({ reads: githubPullRequestReads(reads) }),
+    // The documentation step, the one whose brewer keeps to the docs, runs only with a doc to judge.
+    docsSkip: createDocsSkip({
+      state,
+      docsStep: (ref) => attempts.guarded(ref, 'docsOnly'),
+      repository: (batchId) => repositoryOf(state(), batchId, worktrees).repo,
+      keptIn: mapKeptIn,
+      mapAt,
+      git: shell.git,
+      clone,
+    }),
     // And whether it is a Dependabot bump whose Tasters need not run, and whose system run does.
     bumpCheck: createBumpCheck(githubBumpReads(reads)),
     runsSystem: (ref) => {

@@ -9,6 +9,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/353 finding security 2, https://github.com/EdwinBekaert/foedrum/pull/635 finding 1",
+  "because": "A form the tool accepts and the reader misses carries the option past the check.",
   "created": "2026-10-28",
   "status": "active"
 }

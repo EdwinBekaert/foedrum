@@ -21,6 +21,7 @@ import {
   recipeChosenBy,
 } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 const now = new Date('2026-10-15T12:00:00.000Z');
 const atNow = now.toISOString();
@@ -63,15 +64,17 @@ const rule = (id: string, sources: LearningProposal['sources']): LearningProposa
   scope: { globs: ['src/**'] },
   ruleKind: 'semantic',
   recipe: 'nip',
+  ...WHY,
   sources,
 });
-const curation: Proposed = {
+const curation = {
   id: 'retire-the-old-rule',
   kind: 'retire',
   text: 'Retire a rule nobody needs',
   scope: 'house-yeast',
+  repo: 'brewery',
   rules: ['old-rule'],
-};
+} as Proposed;
 
 /** What the Innkeeper asked of an order: the recipe it suggests, among two. */
 const innkeeperQuestion = (recommended = 'deep-brew'): Question => ({

@@ -47,6 +47,8 @@ const KEPT = sha('6');
 const DROPPED = sha('9');
 /** A branch the brewer made itself, from a commit the base holds or from a base tip. */
 const OWN = sha('7');
+/** The tip a later round of the Gauger recorded, after green merged main between its rounds. */
+const GAUGED_2 = sha('8');
 
 const API = 'test/api.test.mjs';
 const SRC = 'src/api.mjs';
@@ -493,6 +495,109 @@ describe('guardTests regression tests after a merge of the base (#1306, ADR 0501
       merged(MAIN_1, MERGED_1),
     ];
     const { end } = await guarded(graph, BREWED, events);
+    assert.deepEqual(end.ending, droppedOnce(STATUS));
+  });
+});
+
+describe('guardTests after a merge of the base between two rounds of the Gauger (#2102)', () => {
+  it('a base merge that removes a line before a later gauge round does not fail an unchanged implement', async () => {
+    const graph: Graph = {
+      ...trunk,
+      [MERGED_1]: { parents: [GAUGED, MAIN_1], files: mergedOnce },
+      // The Gauger's second round, from green's merge of main: one more test.
+      [GAUGED_2]: {
+        parents: [MERGED_1],
+        files: {
+          [API]: [...mergedOnce[API], "test('lists', () => {", OK, '});'],
+          [SRC]: code(0),
+        },
+      },
+    };
+    const events = [
+      ...ordered,
+      ...gauged(1, START, GAUGED),
+      // Green merged main for the first implementing attempt, which sent the Gauger back.
+      ...implementing(MERGED_1),
+      merged(MAIN_1, MERGED_1),
+      ...gauged(2, MERGED_1, GAUGED_2),
+      ...implementing(GAUGED_2, 2),
+    ];
+    const { end } = await guarded(graph, GAUGED_2, events, 2);
+    assert.equal(outcome(end), 'succeeded');
+  });
+
+  it('passes an unchanged implement after a base merge between two gauge rounds and another after the last', async () => {
+    const lists = ["test('lists', () => {", OK, '});'];
+    const graph: Graph = {
+      ...trunk,
+      [MERGED_1]: { parents: [GAUGED, MAIN_1], files: mergedOnce },
+      [GAUGED_2]: {
+        parents: [MERGED_1],
+        files: { [API]: [...mergedOnce[API], ...lists], [SRC]: code(0) },
+      },
+      // Main's second change rewrote the other assertion line the Gauger repeated.
+      [MAIN_2]: { parents: [MAIN_1], files: { [API]: answersAgain, [SRC]: code(0) } },
+      [MERGED_2]: {
+        parents: [GAUGED_2, MAIN_2],
+        files: { [API]: [...answersAgain, ...creates, ...lists], [SRC]: code(0) },
+      },
+    };
+    const events = [
+      ...ordered,
+      ...gauged(1, START, GAUGED),
+      ...implementing(MERGED_1),
+      merged(MAIN_1, MERGED_1),
+      ...gauged(2, MERGED_1, GAUGED_2),
+      ...implementing(GAUGED_2, 2),
+      merged(MAIN_2, MERGED_2, { ...ref, attempt: 2 }),
+    ];
+    const { end } = await guarded(graph, MERGED_2, events, 2);
+    assert.equal(outcome(end), 'succeeded');
+  });
+
+  it('refuses an attempt that drops a Gauger line a base merge inside a later round took an older copy of, reading that merge once: regression test', async () => {
+    // Two older tests each hold the `200` assertion line; main deletes the second.
+    const two = [...answers('200'), "test('again', () => {", STATUS, '});'];
+    const graph: Graph = {
+      [START]: { parents: [], files: { [API]: two, [SRC]: code(0) } },
+      [GAUGED]: { parents: [START], files: { [API]: [...two, ...creates], [SRC]: code(0) } },
+      [MAIN_1]: { parents: [START], files: { [API]: answers('200'), [SRC]: code(0) } },
+      // The Gauger's second round merged main inside it, then added a test.
+      [MERGED_1]: {
+        parents: [GAUGED, MAIN_1],
+        files: { [API]: [...answers('200'), ...creates], [SRC]: code(0) },
+      },
+      [GAUGED_2]: {
+        parents: [MERGED_1],
+        files: {
+          [API]: [...answers('200'), ...creates, "test('lists', () => {", OK, '});'],
+          [SRC]: code(0),
+        },
+      },
+      // The attempt drops the Gauger's copy of the `200` line.
+      [BREWED]: {
+        parents: [GAUGED_2],
+        files: {
+          [API]: [
+            ...answers('200'),
+            ...without(creates, STATUS),
+            "test('lists', () => {",
+            OK,
+            '});',
+          ],
+          [SRC]: code(0),
+        },
+      },
+    };
+    const events = [
+      ...ordered,
+      ...gauged(1, START, GAUGED),
+      ...implementing(GAUGED),
+      ...gauged(2, GAUGED, GAUGED_2),
+      merged(MAIN_1, MERGED_1, { ...ref, stepId: 'gauge', attempt: 2 }),
+      ...implementing(GAUGED_2, 2),
+    ];
+    const { end } = await guarded(graph, BREWED, events, 2);
     assert.deepEqual(end.ending, droppedOnce(STATUS));
   });
 });

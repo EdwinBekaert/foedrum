@@ -10,6 +10,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/416 finding design-conformance-2 1, https://github.com/EdwinBekaert/foedrum/pull/806 finding design-conformance 1",
+  "because": "A reader must never expect what the code does not do yet.",
   "created": "2026-11-03",
   "status": "active"
 }

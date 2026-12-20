@@ -325,6 +325,25 @@ describe('loadRecipes: fails closed', () => {
     ]);
   });
 
+  it('loads a writeFindings step as an action the engine runs, with no olderThan (#1981)', () => {
+    const steps = [brewerStep(undefined, 'maltster'), { action: 'writeFindings' }];
+    const found = loaded(loadRecipes(brewery({ recipes: [recipe('learn', steps)] }))).find('learn');
+    assert.deepEqual(
+      found?.steps.map((id) => [id, found.action(id), found.olderThan(id)]),
+      [
+        ['maltster', undefined, undefined],
+        ['write-findings', 'writeFindings', undefined],
+      ],
+    );
+  });
+
+  it('refuses an olderThan on a writeFindings step (#1981)', () => {
+    const steps = [brewerStep(undefined, 'maltster'), { action: 'writeFindings', olderThan: '2d' }];
+    assert.deepEqual(problemsOf(brewery({ recipes: [recipe('learn', steps)] })), [
+      'recipes/learn.jsonc: step "write-findings" has "olderThan", which only deleteArchives and deleteTemporary read',
+    ]);
+  });
+
   it('reports every problem of every file, brewers first, and a broken brewer file once', () => {
     const files = brewery({
       recipes: [
@@ -1090,8 +1109,24 @@ describe('loadRecipes: fails closed on what an attempt plan cannot carry yet (#1
       brewers: [maltster, brewmaster, cellarman],
     });
     assert.deepEqual(problemsOf(files), [
-      'brewers/cellarman.md: ✖ Invalid option: expected one of "requiresOutDoc"|"requiresCommits"|"testsNotRemoved"|"testsUnchanged"|"scope"|"diffLimits"|"testMapOnly" → at guards[1]',
+      'brewers/cellarman.md: ✖ Invalid option: expected one of "requiresOutDoc"|"requiresCommits"|"testsNotRemoved"|"testsUnchanged"|"scope"|"diffLimits"|"testMapOnly"|"docsOnly" → at guards[1]',
     ]);
+  });
+
+  it('loads a brewer with the docsOnly guard and the docs-part input, which the engine follows', () => {
+    const cellarman = brewer('cellarman', {
+      access: 'write',
+      tree: 'task',
+      git: { commit: true },
+      produces: 'commits',
+      guards: ['requiresOutDoc', 'docsOnly'],
+      inputs: [{ name: 'docs', from: 'docs-part' }],
+    });
+    const files = brewery({
+      recipes: [opened('stout', [brewerStep('brew', 'cellarman')], { testFirst: false })],
+      brewers: [maltster, brewmaster, cellarman],
+    });
+    assert.equal(loaded(loadRecipes(files)).find('stout')?.firstStep, 'brew');
   });
 
   it('loads a brewer that asks only for what the plan follows, the out doc among its guards', () => {
