@@ -6,6 +6,7 @@ import { calledAs, latestBatch, orderName, orderSaid } from '../engine/claim-ord
 import type { DriverNotice } from '../engine/driver.ts';
 import { type Batch, fold, foldedBatch, type State } from '../engine/fold.ts';
 import type { IntakeNotice } from '../engine/intake.ts';
+import { atGate } from '../engine/plan-applied.ts';
 import { counted, testRunsOf, timeOf } from '../engine/receipt.ts';
 import { reviewedAt } from '../engine/scope-review.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -305,8 +306,11 @@ const commandLine = (
       return text === undefined ? undefined : ofBatch(event.batchId, text);
     }
     case 'batch.approved': {
-      const approved = reviewedAt(foldedBatch(state, event.batchId), event);
-      return ofBatch(event.batchId, `${approved} approved${who(event)}`);
+      const batch = foldedBatch(state, event.batchId);
+      const approved = atGate(batch, event)
+        ? `go given at ${event.stepId}`
+        : `${reviewedAt(batch, event)} approved`;
+      return ofBatch(event.batchId, `${approved}${who(event)}`);
     }
     case 'order.ranked': {
       const { place } = event;
