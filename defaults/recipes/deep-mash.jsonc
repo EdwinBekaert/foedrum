@@ -13,7 +13,13 @@
   // It commits nothing, so there is no test to write first.
   "testFirst": false,
   "steps": [
-    { "id": "plan", "brewer": "brewmaster", "model": "strong", "effort": "moderate" },
+    {
+      "id": "plan",
+      "brewer": "brewmaster",
+      "model": "strong",
+      "effort": "moderate",
+      "houseYeast": "everywhere"
+    },
     {
       // The findings go back to the Brewmaster only once every lens has ended.
       "id": "taste",
@@ -74,6 +80,7 @@
     {
       "id": "lauter",
       "brewer": "brewmaster",
+      "houseYeast": "everywhere",
       "model": "strong",
       "effort": "moderate",
       "interactive": true,

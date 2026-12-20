@@ -78,6 +78,7 @@ export const recipeText = (): string =>
           brewer: 'maltster-survey',
           model: 'standard',
           effort: 'moderate',
+          houseYeast: 'everywhere',
           when: 'recipe.testFirst',
         },
         {
@@ -87,7 +88,13 @@ export const recipeText = (): string =>
           when: 'recipe.testFirst',
           onFail: { goto: 'survey', maxRounds: 1 },
         },
-        { id: 'map', brewer: 'maltster-map', model: 'light', effort: 'moderate' },
+        {
+          id: 'map',
+          brewer: 'maltster-map',
+          model: 'light',
+          effort: 'moderate',
+          houseYeast: 'everywhere',
+        },
         {
           id: 'gauge',
           brewer: 'gauger',
@@ -119,12 +126,19 @@ export const recipeText = (): string =>
           effort: 'larger',
           onBlocked: { findings: { goto: 'gauge', maxRounds: 3 } },
         },
-        { id: 'fine', brewer: 'finer-fine', model: 'standard', effort: 'larger' },
+        {
+          id: 'fine',
+          brewer: 'finer-fine',
+          model: 'standard',
+          effort: 'larger',
+          houseYeast: 'everywhere',
+        },
         {
           id: 'blend',
           brewer: 'blender',
           model: 'strong',
           effort: 'moderate',
+          houseYeast: 'everywhere',
           onlyWhenSent: true,
         },
         {

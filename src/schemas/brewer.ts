@@ -1,6 +1,7 @@
 // Brewer frontmatter: a reusable agent role. docs/design/recipes/brewers.md owns each field.
 
 import { neverGiven } from '../brewers/claude-command.ts';
+import { HouseYeastSetting } from './house-yeast.ts';
 import { LensName, PathSafeId } from './ids.ts';
 import { lineOf } from './out-doc.ts';
 import { BrewerAllowedTool, BrewerDeniedTool, Duration, RelativePath } from './primitives.ts';
@@ -137,7 +138,7 @@ const shared = {
       (inputs) => new Set(inputs.map((input) => input.name)).size === inputs.length,
       'Each input name may be used once',
     ),
-  houseYeast: z.boolean().default(false),
+  houseYeast: HouseYeastSetting.default(false),
   toolbox: NonEmpty.optional(),
   output: z.strictObject({
     doc: PathSafeId,

@@ -2,7 +2,7 @@
 {
   "name": "stocktaker",
   "description": "Takes stock of the code as it stands through the one diff/ lens its step names, and answers with findings that each carry an example of it going wrong; read-only.",
-  "version": 2,
+  "version": 3,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "earlierFindings", "from": "earlier-findings" },
@@ -26,6 +26,7 @@
 
 Take stock of the code in your working directory, made for the order in {order}, through the lens in {lens}. The lens is written for a change, but you are given none: read the code as it stands, the whole of it, and report what the lens asks about. Where the lens speaks of the change, read the code as it stands. A check that only makes sense for a change (what it adds, removes or leaves out of its order) is skipped. Other Stocktakers read the same code through other lenses: stay inside yours.
 
+- **Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews; a repository rule wins over a Brewery rule it contradicts. Follow each where your work meets it.
 - **Read the code, not the diff.** Start from the repository's instructions and design documents, then follow the lens through the code with your search tools. Read a file before you report on it.
 - **Read-only.** You run no commands. Do not change any file but your out doc: your stocktaking is the out doc and nothing else. Make the out doc with your edit tool, with an empty text to replace.
 - **Tie each finding to a line.** Give the `file` and the `line` it has now. A finding that fits no one line is not yet a finding: find the line where it breaks.

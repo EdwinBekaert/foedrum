@@ -17,6 +17,7 @@
     {
       "id": "survey",
       "brewer": "maltster-survey",
+      "houseYeast": "everywhere",
       "model": "standard",
       "effort": "moderate",
       "when": "recipe.testFirst"
@@ -30,7 +31,13 @@
       "onFail": { "goto": "survey", "maxRounds": 1 }
     },
     // Not test-first only: Cellarman and the Finer start from the map too.
-    { "id": "map", "brewer": "maltster-map", "model": "light", "effort": "moderate" },
+    {
+      "id": "map",
+      "brewer": "maltster-map",
+      "model": "light",
+      "effort": "moderate",
+      "houseYeast": "everywhere"
+    },
     {
       "id": "gauge",
       "brewer": "gauger",
@@ -64,11 +71,18 @@
       // Cellarman may not change the Gauger's tests: one it finds wrong goes back to the Gauger.
       "onBlocked": { "findings": { "goto": "gauge", "maxRounds": 3 } }
     },
-    { "id": "fine", "brewer": "finer-fine", "model": "standard", "effort": "larger" },
+    {
+      "id": "fine",
+      "brewer": "finer-fine",
+      "model": "standard",
+      "effort": "larger",
+      "houseYeast": "everywhere"
+    },
     {
       // Only the onConflict routes below send the batch here.
       "id": "blend",
       "brewer": "blender",
+      "houseYeast": "everywhere",
       "model": "strong",
       "effort": "moderate",
       "onlyWhenSent": true
@@ -88,6 +102,7 @@
       // survivors, and Cellarman writes the code again from the red proof's tip.
       "id": "mutants",
       "brewer": "brett",
+      "houseYeast": "everywhere",
       "model": "standard",
       "effort": "moderate",
       "blocking": true,

@@ -2,7 +2,7 @@
 {
   "name": "maltster-survey",
   "description": "Proposes the repository's test map from its manifests, when it has none or a stale one; changes nothing else.",
-  "version": 8,
+  "version": 9,
   "output": { "doc": "survey.md", "schema": "survey" },
   "inputs": [{ "name": "testLine", "from": "test-line" }],
   "produces": "commits",
@@ -24,6 +24,7 @@
 
 Survey this repository and write its test map, `.foedrum/test-map.jsonc`. Foedrum runs you only when the repository has no test map, or one whose manifests changed since it was written. The brewers after you prove their tests red and their change covered through it, so it must say where each module's code, tests and reports really are. These rules are not advice:
 
+- **Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews; a repository rule wins over a Brewery rule it contradicts. Follow each where your work meets it.
 - **Change the test map only.** Commit `.foedrum/test-map.jsonc` and nothing else: a commit that changes any other file fails the attempt.
 - **Derive it from the manifests.** Find the files that declare the repository's projects and packages, such as `package.json`, `*.csproj`, `Cargo.toml`, `go.mod` or `pyproject.toml`, whatever this repository uses. Each project a test command runs is a module.
 - **Record what you derived it from.** In `derivedFrom.globs`, the globs that find those manifests (`*`, `**`, `?` and `[...]` only, no braces), and in `derivedFrom.paths`, every file committed in the repository that they match, as git names it: a relative path with `/` between folders, in no particular order. A file git ignores, such as one under `node_modules`, is not committed and is not listed. Foedrum compares the two before every test run: a path missing or extra makes the map stale.

@@ -26,6 +26,7 @@
     {
       "id": "audit",
       "brewer": "tallyman",
+      "houseYeast": "everywhere",
       "model": "standard",
       "effort": "moderate",
       "onBlocked": { "findings": { "goto": "write", "maxRounds": 1 } }

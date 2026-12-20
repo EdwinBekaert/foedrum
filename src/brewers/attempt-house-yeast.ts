@@ -1,7 +1,7 @@
 // The house-yeast rules of an attempt: the Brewery's, and the repository's read with git in the
 // clone at the start of its change.
 
-import { MAX_INPUT_BYTES } from '../engine/recipe-files.ts';
+import { MAX_INPUT_BYTES, type StepBrewer } from '../engine/recipe-files.ts';
 import { messageOf } from '../platform/errors.ts';
 import { blobTexts } from '../workspace/git-blobs.ts';
 import type { AttemptPlansOptions } from './attempt-plans-options.ts';
@@ -9,11 +9,41 @@ import type { createCloneReads } from './clone-reads.ts';
 import {
   breweryRules,
   changedFilesZ,
+  defaultEverywhereTokens,
   type PickedRules,
   pickRules,
   type RuleSource,
   ruleBlobs,
 } from './house-yeast.ts';
+
+type HouseYeast = NonNullable<AttemptPlansOptions['houseYeast']>;
+
+/** The token cap of a step that takes only the rules of every file; undefined for any other. */
+export const everywhereCap = ({
+  brewer,
+  houseYeastTokens = defaultEverywhereTokens,
+}: StepBrewer): number | undefined =>
+  brewer.houseYeast === 'everywhere' ? houseYeastTokens : undefined;
+
+/**
+ * Which rules of the changed `files` a step of `stepLenses` gets. With a `cap`, those of every file,
+ * whatever lens they name; with no lens, the step writes the change, so it follows every lens's.
+ */
+const changeOf = (files: readonly string[], stepLenses: readonly string[], cap?: number) => {
+  if (cap !== undefined) return { files: [], everyLens: true, cap };
+  return stepLenses.length === 0 ? { files, everyLens: true } : { files, lenses: stepLenses };
+};
+
+/** The rules of a step with no repository of its own: the Brewery layer's rules of every file. */
+export const breweryRulesFor = (
+  stepLenses: readonly string[],
+  houseYeast: HouseYeast,
+  cap?: number,
+): PickedRules =>
+  pickRules(
+    { brewery: breweryRules(houseYeast.files, '', 'repo').brewery, repository: [] },
+    changeOf([], stepLenses, cap),
+  );
 
 export function createHouseYeastReads({
   gitIn,
@@ -23,29 +53,27 @@ export function createHouseYeastReads({
    * The house-yeast rules for an attempt with `stepLenses` in `repo`, whose change runs from
    * `since` to `head`: the Brewery's, and the repository's, from the Brewery or with git in the
    * clone at `since`, so the batch's own commits never add or remove one. The files the change
-   * touched are read in the clone too; with no `since`, it touched none.
+   * touched are read in the clone too; with no `since`, it touched none, and the rules are read at
+   * `head`. A `cap` takes only the rules of every file, so it reads no changed files.
    */
   const houseYeastFor = async (
     repo: string,
     since: string | undefined,
     head: string,
     stepLenses: readonly string[],
-    houseYeast: NonNullable<AttemptPlansOptions['houseYeast']>,
+    houseYeast: HouseYeast,
+    cap?: number,
   ): Promise<PickedRules> => {
     const keptIn = houseYeast.keptIn(repo);
     const fromBrewery = breweryRules(houseYeast.files, repo, keptIn);
-    // A brewer with no lens writes the change: it follows every lens's rules.
-    const lens = stepLenses.length === 0 ? { everyLens: true } : { lenses: stepLenses };
-    // Before an attempt recorded where the batch started, nothing changed, and no commit holds
-    // the repository's own rules.
-    if (since === undefined) return pickRules(fromBrewery, { files: [], ...lens });
     const why = `the house-yeast rules of ${repo} were not read`;
     const read = gitIn(repo, why);
+    const at = since ?? head;
     // A Taster of a plan reads no change, at the commit its worktree holds.
     const changed =
-      since === head
+      cap !== undefined || at === head
         ? ''
-        : await remembered(repo, [since, head], 'files', () =>
+        : await remembered(repo, [at, head], 'files', () =>
             read([
               '-c',
               'core.quotePath=false',
@@ -54,15 +82,15 @@ export function createHouseYeastReads({
               '-z',
               '--no-color',
               '--no-ext-diff',
-              since,
+              at,
               head,
             ]),
           );
     const repository =
       keptIn === 'brewery'
         ? fromBrewery.repository
-        : await remembered(repo, [since], 'rules', () => rulesAt(read, why, since));
-    const change = { files: changedFilesZ(changed), ...lens };
+        : await remembered(repo, [at], 'rules', () => rulesAt(read, why, at));
+    const change = changeOf(changedFilesZ(changed), stepLenses, cap);
     return pickRules({ brewery: fromBrewery.brewery, repository }, change);
   };
 

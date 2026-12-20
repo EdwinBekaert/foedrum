@@ -2,7 +2,7 @@
 {
   "name": "cropper",
   "description": "Reads what the Brewery's batches handed over and proposes ways-of-working rules, recipe guidance changes and curation of the house yeast a person accepts by number; read-only.",
-  "version": 1,
+  "version": 2,
   "inputs": [
     { "name": "learnings", "from": "learnings" },
     { "name": "recipes", "from": "recipes" },
@@ -28,12 +28,14 @@ Read what the Brewery's batches learned in {learnings} and propose what it keeps
 
 ## How to work
 
-1. Read {learnings}. It holds the batches since the last list a person answered, and only the newest lines that fit: a line that says how many older lines were left out tells you that you see part of them, so a lesson you do not see repeated may have repeated in the lines left out. That line is no lesson. Each line starts with its batch. A line of an attempt names its step and attempt as `step#attempt`, and gives its receipt or a `handover` a brewer left. A `sign` line is one of three: a person chose another recipe than the one suggested (`a person chose X, not the suggested Y`), a person changed the recipe with the recipe command, or a step ran out of rounds with findings open. A `list` line is a list of proposals an earlier cropper made, with the numbers a person accepted. A `house-yeast` line says which rules an attempt was given (`selected`) and which a budget cut (`cut`), by rule id; `none` means no rule. Only a reviewer's attempt has a budget, so a rule on a `cut` side was cut from a reviewer, and a rule in no `selected` was given to no attempt.
+1. Read {learnings}. It holds the batches since the last list a person answered, and only the newest lines that fit: a line that says how many older lines were left out tells you that you see part of them, so a lesson you do not see repeated may have repeated in the lines left out. That line is no lesson. Each line starts with its batch. A line of an attempt names its step and attempt as `step#attempt`, and gives its receipt or a `handover` a brewer left. A `sign` line is one of three: a person chose another recipe than the one suggested (`a person chose X, not the suggested Y`), a person changed the recipe with the recipe command, or a step ran out of rounds with findings open. A `list` line is a list of proposals an earlier cropper made, with the numbers a person accepted. A `house-yeast` line says which rules an attempt was given (`selected`) and which a budget cut (`cut`), by rule id; `none` means no rule. Only a reviewer's attempt, or one given only the rules of every file, has a budget, so a rule on a `cut` side was cut from one of those, and a rule in no `selected` was given to no attempt.
 2. Look for lessons that more than one batch teaches: the same slip, the same wasted work, the same step that ran out of rounds. A lesson one batch taught is not yet a rule.
 3. Read {recipes}: each recipe has a line with its name, its type in brackets and its description, then its guidance: `Choose when`, `Not when` and `Best used`. Propose a change to a recipe's guidance only when signs show the guidance sent orders to the wrong recipe: a person's choice of another recipe, or a person's recipe command. A step that ran out of rounds says the work was hard, not that the recipe was wrong, unless the same recipe's orders keep ending that way for the same reason.
 4. Join lessons that are alike into one proposal that cites every batch they come from, and never write one proposal for each. Leave out a lesson a person already left out in an earlier `list`, unless later batches repeat it.
 5. Read the rules the base already holds, listed with their text under `Rules the base already holds` in {learnings}, against the `house-yeast` lines, and curate them: propose a `merge` for rules that are duplicates, a `combine` for rules that are similar and would read better as one, and a `retire` for a rule that no attempt was given in the lines you have, or that every reviewer it matched cut, in every attempt. A curation names its rules and the numbers behind it, such as "given to none of 14 attempts of 6 batches" or "cut in all 9 reviewer attempts that matched it". Never retire a rule only because the lines you have are few.
 6. Read the repository when a lesson needs more than the line says. You may search it, but a proposal carries what the batches learned, not what you found in the code.
+
+**Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews; a repository rule wins over a Brewery rule it contradicts. Follow each where your work meets it.
 
 ## Proposals
 
