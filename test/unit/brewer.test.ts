@@ -63,6 +63,13 @@ describe('BrewerFrontmatter', () => {
     });
   });
 
+  it('refuses a houseYeast that is none of true, false and "everywhere" (regression test)', () => {
+    assert.deepEqual(
+      issuesOf({ ...taster, houseYeast: 'always' }).map(({ path }) => path),
+      ['houseYeast'],
+    );
+  });
+
   it('accepts a writing brewer that commits', () => {
     assert.equal(accepted(cooper), true);
   });
