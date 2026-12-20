@@ -59,7 +59,7 @@ export interface BoardSlotReads {
 }
 
 /** `read`, called the first time it is asked and not again once it answered. */
-const once = <T>(read: () => T): (() => T) => {
+export const once = <T>(read: () => T): (() => T) => {
   let answer: { value: T } | undefined;
   return () => {
     answer ??= { value: read() };

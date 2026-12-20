@@ -122,7 +122,7 @@ const subOrder = (id: string, more: Record<string, unknown> = {}): Record<string
   title: `Fix ${id}`,
   repo: 'acme/api',
   size: { lines: 300, mechanism: 'one guard and its tests' },
-  doneWhen: 'the wait ends',
+  doneWhen: ['the wait ends'],
   touches: [{ path: 'src/wait.ts' }],
   dependencies: [],
   recipe: 'tdd',

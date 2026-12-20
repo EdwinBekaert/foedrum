@@ -19,6 +19,7 @@ import {
   STOCKTAKING,
   SURVEY,
   TASTING,
+  THREAT_MODEL,
 } from '../schemas/out-doc.ts';
 import { PILOT_SCOPE } from '../schemas/pilot-scope.ts';
 import { PLAN, STOCKTAKE_PLAN } from '../schemas/plan.ts';
@@ -50,9 +51,12 @@ import {
   type RecipeAction,
   type Recipes,
   type RouteWhy,
+  STOCKTAKING_GROUP,
   type Stall,
 } from './recipes.ts';
 import { resolveRecipe } from './resolve-recipe.ts';
+import { REFUTE_STEP, stepOfLens } from './stocktake-record.ts';
+import { storedFieldsOf } from './succeeded-attempt.ts';
 
 /** A file of the Brewery, by its path from the Brewery's root with `/`: its text, or why not. */
 export type BreweryFile = { path: string } & ({ text: string } | { unreadable: string });
@@ -111,6 +115,11 @@ export interface StepBrewer {
   /** On a Taster's step of several lenses: each, in the step's order, reviewed together. */
   together?: readonly string[];
   /**
+   * On a Watchman's step: the field each Stocktaker step that reads it names, with the lens that
+   * step reads through. The Watchman's out doc says yes or no for each field.
+   */
+  hunters?: readonly { field: string; lens: string }[];
+  /**
    * On a Taster's step: whether a `changes` verdict holds the batch up; on Brett's, whether a
    * survivor does.
    */
@@ -132,6 +141,8 @@ export interface StepBrewer {
    * step, which its question always offers.
    */
   verdicts?: readonly string[];
+  /** On a step whose brewer writes a plan: the most checks a sub-order's `doneWhen` lists, when it sets it. */
+  doneWhenChecks?: number;
 }
 
 /** What a step's `chooses` needs of its brewer: the out doc schema it answers with. */
@@ -560,6 +571,7 @@ const DELETES: ReadonlySet<string> = new Set(['deleteArchives', 'deleteTemporary
  */
 function runnableStep(
   step: Step,
+  grouped: boolean,
 ): BrewerStep | CheckStep | OwnCheckStep | ActionStep | GateStep | ProveStep | string {
   const id = stepId(step);
   const runs =
@@ -571,7 +583,8 @@ function runnableStep(
   if (runs === undefined) {
     return `step "${id}" is a ${stepKind(step)} step, which the engine does not brew yet`;
   }
-  const when = runs.when === undefined ? undefined : unfollowedWhen(id, runs.when);
+  // A parallel group's child has its `when` checked before it comes here.
+  const when = grouped || runs.when === undefined ? undefined : unfollowedWhen(id, runs.when);
   if (when !== undefined) return when;
   return runs;
 }
@@ -584,6 +597,28 @@ const isStocktaker = (brewer: BrewerFrontmatter): boolean => brewer.output.schem
 
 /** Whether `brewer` is Brett: it proposes mutants, which the engine runs. */
 const isBrett = (brewer: BrewerFrontmatter): boolean => brewer.output.schema === MUTANTS;
+
+/**
+ * Why a child of a parallel group cannot have `when`, or `undefined` when it can: only a
+ * Stocktaker's step is gated, by one field of an earlier step whose brewer is a Watchman, one of
+ * `watchmen`, read as it is.
+ */
+function ungated(
+  when: string,
+  brewer: BrewerFrontmatter | undefined,
+  watchmen: ReadonlySet<string> | undefined,
+): string | undefined {
+  const { step, field, compare } = partsOf(when);
+  if (brewer !== undefined && !isStocktaker(brewer)) {
+    return 'has a "when", which the engine does not follow in a parallel group yet';
+  }
+  if (watchmen?.has(step) !== true) {
+    return `has a "when" that reads ${step}.${field}: in a parallel group a "when" names a field of an earlier step whose brewer is a Watchman`;
+  }
+  return compare === undefined
+    ? undefined
+    : `has a "when" that compares ${step}.${field}: a Watchman's field is a yes/no, read as it is`;
+}
 
 /**
  * Why the lens of a Stocktaker's `step` cannot load: it names one `diff/` lens, which the step gives
@@ -911,6 +946,11 @@ function lineRecipe(
   const attemptsOf = (batch: Batch, id: string): readonly Attempt[] => [
     ...(batch.steps.get(id)?.attempts.values() ?? []),
   ];
+  // Whether the latest out doc of the Watchman's step that `when` names says no for its field.
+  const saidNo = (batch: Batch, when: string): boolean => {
+    const { step, field } = partsOf(when);
+    return storedFieldsOf(batch, step)?.[field] === false;
+  };
   // A group's children share its findings route's rounds, whichever child sent the batch back.
   const line = steps.map(({ id }) => id);
   // A conflict's attempts carry the why of their step's other route: `conflict` asks for it here.
@@ -957,9 +997,12 @@ function lineRecipe(
       // Passed over in the normal order, whatever its `when`; only a route sends the batch to it.
       if (!groups.has(id) && at(id).sentOnly === true) return ONLY_WHEN_SENT;
       const when = groups.has(id) ? groups.get(id) : at(id).when;
+      if (when === undefined) return undefined;
+      // A group's child reads a Watchman's field, not a recipe setting.
+      if (byId.get(id)?.group !== undefined) return saidNo(batch, when) ? when : undefined;
       // A sub-order whose approved plan turned test-first off brews without it.
       const read = batch.testFirstOff === undefined ? settings : { ...settings, testFirst: false };
-      return when === undefined || holds(when, read) ? undefined : when;
+      return holds(when, read) ? undefined : when;
     },
     after: (_batch, id) => {
       // Neither is a step a person's choice schedules, nor a prove step, which only the end of the
@@ -1308,6 +1351,13 @@ function brewerLine(
   }
   const refusedLens = [
     ...untasted(step, brewer),
+    ...(step.doneWhenChecks === undefined ||
+    brewer.output.schema === PLAN ||
+    brewer.output.schema === STOCKTAKE_PLAN
+      ? []
+      : [
+          `step "${id}" has "doneWhenChecks", but its brewer "${brewer.name}" writes no plan: only a step whose brewer answers with the out doc schema "${PLAN}" or "${STOCKTAKE_PLAN}" lists checks`,
+        ]),
     // A guest recipe's findings go nowhere: nothing in it writes.
     ...(isTaster(brewer) && !guest ? unrouted(step, group) : []),
   ];
@@ -1353,7 +1403,9 @@ function brewerLine(
   if (first === undefined) {
     const { prompt, chosenBy } = step;
     // A Brett step that blocks: its survivors block it by findings.
-    const stepBrewer = step.blocking === undefined ? found : { ...found, blocking: step.blocking };
+    const blocked = step.blocking === undefined ? found : { ...found, blocking: step.blocking };
+    const { doneWhenChecks } = step;
+    const stepBrewer = doneWhenChecks === undefined ? blocked : { ...blocked, doneWhenChecks };
     if (prompt === undefined) return { line, brewer: stepBrewer };
     const chosen = chosenBy === undefined ? {} : { chosenBy };
     return { line, brewer: { ...stepBrewer, interactive: { prompt }, ...chosen } };
@@ -1385,22 +1437,30 @@ interface ListedStep {
   group?: string;
   /** The group's onFindings route, which its children share. */
   groupRoute?: Route;
+  /** On a group's child: the Watchman steps before the group, whose fields its `when` may name. */
+  watchmen?: ReadonlySet<string>;
 }
+
+/** The brewer `step` names, when the shelf has it. */
+const brewerOfStep = (step: Step, { brewers }: Shelf): BrewerFrontmatter | undefined => {
+  const name = stepBrewerName(step);
+  return name === undefined ? undefined : brewers.get(name)?.brewer;
+};
 
 /**
  * The step `listed` as the engine runs it, when it does; `last` when it is the recipe's last,
  * `guest` when the recipe is a guest's.
  */
 function loadStep(
-  { step, group, groupRoute }: ListedStep,
+  { step, group, groupRoute, watchmen }: ListedStep,
   last: boolean,
   shelf: Shelf,
   guest: boolean,
 ): StepLoad {
   if (group !== undefined && step.when !== undefined) {
-    return [
-      `step "${stepId(step)}" in the parallel group "${group}" has a "when", which the engine does not follow in a parallel group yet`,
-    ];
+    const why = ungated(step.when, brewerOfStep(step, shelf), watchmen);
+    if (why !== undefined)
+      return [`step "${stepId(step)}" in the parallel group "${group}" ${why}`];
   }
   // A group schedules every child at once: no child waits for a route to send the batch.
   if (group !== undefined && 'onlyWhenSent' in step && step.onlyWhenSent === true) {
@@ -1408,7 +1468,7 @@ function loadStep(
       `step "${stepId(step)}" in the parallel group "${group}" has "onlyWhenSent", which the engine does not follow in a parallel group`,
     ];
   }
-  const runnable = runnableStep(step);
+  const runnable = runnableStep(step, group !== undefined);
   if (typeof runnable === 'string') return [runnable];
   if ('gate' in runnable) return gateLine(runnable);
   if ('prove' in runnable) return proveLine(runnable);
@@ -1481,10 +1541,14 @@ function listSteps(
         `step "${step.id}" is a parallel group of Tasters without "onFindings": add "onFindings": { "goto": <a step before the group>, "maxRounds": 2 }, where their findings send the batch back`,
       );
     }
+    const watches = (earlier: Step): boolean =>
+      brewerOfStep(earlier, shelf)?.output.schema === THREAT_MODEL;
+    const watchmen = new Set(recipe.steps.slice(0, index).filter(watches).map(stepId));
     return step.parallel.map((child) => ({
       step: child,
       index,
       group: step.id,
+      watchmen,
       ...(onFindings === undefined ? {} : { groupRoute: onFindings }),
     }));
   });
@@ -1679,6 +1743,7 @@ const BUILT_IN_OUT_DOCS: ReadonlySet<string> = new Set([
   STOCKTAKING,
   REFUTATION,
   SANITIZED,
+  THREAT_MODEL,
   PILOT_SCOPE,
 ]);
 
@@ -1728,6 +1793,65 @@ function readBrewers(
     problems,
   );
   return { read, problems };
+}
+
+/**
+ * What makes recipe `name` a stocktake's, or nothing for any other: a `stocktaking` group of
+ * Stocktakers, and a writeReport step.
+ */
+function stocktakeOf(name: string, steps: readonly LoadedStep[]): Pick<Recipe, 'stocktakes'> {
+  const grouped = steps.filter(({ line }) => line.group === STOCKTAKING_GROUP);
+  // A Stocktaker's step loads only with a lens.
+  const lenses = grouped.flatMap(({ brewer }) =>
+    brewer !== undefined && isStocktaker(brewer.brewer) ? [String(brewer.lens)] : [],
+  );
+  const reports = steps.some(({ line }) => line.action === 'writeReport');
+  return reports && lenses.length > 0 && lenses.length === grouped.length
+    ? { stocktakes: { name, lenses } }
+    : {};
+}
+
+/**
+ * Why the report of the stocktake recipe of `order`, loaded as `steps`, could not read it: it finds
+ * each Stocktaker's findings in the step named for its lens, and the sceptic's answers in `refute`.
+ */
+function unreportable(
+  order: readonly Step[],
+  steps: readonly LoadedStep[],
+  refutes: (step: Step) => boolean,
+): string[] {
+  const misnamed = steps.flatMap(({ line: { id, group }, brewer }) => {
+    const lens = String(brewer?.lens);
+    return group !== STOCKTAKING_GROUP || id === stepOfLens(lens)
+      ? []
+      : [
+          `step "${id}" is a Stocktaker of the lens "${lens}": the stocktake's report finds its findings by the lens's name, so give the step the id "${stepOfLens(lens)}"`,
+        ];
+  });
+  return order.some((step) => stepId(step) === REFUTE_STEP && refutes(step))
+    ? misnamed
+    : [
+        ...misnamed,
+        `it is a stocktake with no step "${REFUTE_STEP}" whose brewer answers with the out doc schema "${REFUTATION}", where the report reads the sceptic's answers`,
+      ];
+}
+
+/**
+ * The brewer of the step `id`, a Watchman's given the hunters among `steps` that read its fields:
+ * its out doc must say yes or no for each, and hold no other field. Any other brewer as it is.
+ */
+function watching(found: StepBrewer, id: string, steps: readonly LoadedStep[]): StepBrewer {
+  if (found.brewer.output.schema !== THREAT_MODEL) return found;
+  const hunters = steps.flatMap(({ line, brewer }) => {
+    if (line.group === undefined || line.when === undefined) return [];
+    const { step, field } = partsOf(line.when);
+    return step === id ? [{ field, lens: String(brewer?.lens) }] : [];
+  });
+  const fields = Object.fromEntries(
+    hunters.map(({ field }) => [field, { type: 'boolean' as const }]),
+  );
+  const output = { ...found.brewer.output, fields };
+  return { ...found, hunters, brewer: { ...found.brewer, output } };
 }
 
 /** The recipes of `files`, or every problem they have; never some of them. */
@@ -1800,28 +1924,21 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     for (const name of named) if (name !== undefined) namedBrewers.add(name);
     if (named.some((name) => name !== undefined && brewerOf(name) === undefined)) continue;
     const { testFirst } = resolveRecipe(value, brewerOf);
-    const commits = (step: Step): boolean => {
-      const name = stepBrewerName(step);
-      return name !== undefined && brewerOf(name)?.produces === 'commits';
-    };
+    const commits = (step: Step): boolean => brewerOfStep(step, shelf)?.produces === 'commits';
     const answers =
       (schema: string) =>
-      (step: Step): boolean => {
-        const name = stepBrewerName(step);
-        return name !== undefined && brewerOf(name)?.output.schema === schema;
-      };
+      (step: Step): boolean =>
+        brewerOfStep(step, shelf)?.output.schema === schema;
     const surveys = answers(SURVEY);
     const stocktakes = answers(STOCKTAKING);
     // A survey whose guard keeps it to the test map commits no code a red proof would prove.
-    const mapOnly = (step: Step): boolean => {
-      const name = stepBrewerName(step);
-      return (
-        surveys(step) &&
-        name !== undefined &&
-        brewerOf(name)?.guards.includes('testMapOnly') === true
-      );
-    };
+    const mapOnly = (step: Step): boolean =>
+      surveys(step) && brewerOfStep(step, shelf)?.guards.includes('testMapOnly') === true;
+    const stocktake = stocktakeOf(value.name, steps);
     const refused = [
+      ...(stocktake.stocktakes === undefined
+        ? []
+        : unreportable(order, steps, answers(REFUTATION))),
       ...misfolded(order, commits, stocktakes, value.guest === true),
       ...ofNothing(order, commits),
       ...(testFirst ? unproven(value, (step) => commits(step) && !mapOnly(step)) : []),
@@ -1837,17 +1954,15 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     const [proof] = proofsOf(order);
     if (proof !== undefined) redProofs.set(value.name, proof);
     if (testFirst) testFirstRecipes.push(value.name);
-    recipes.set(
+    const line = lineRecipe(
       value.name,
-      lineRecipe(
-        value.name,
-        value.type,
-        steps.map(({ line }) => line),
-        { testFirst },
-        groups,
-        value.concurrency,
-      ),
+      value.type,
+      steps.map(({ line }) => line),
+      { testFirst },
+      groups,
+      value.concurrency,
     );
+    recipes.set(value.name, { ...line, ...stocktake });
     const { name, type, description, guidance } = value;
     offered.set(name, { name, type, description, guidance, path });
     if (value.guest === true) guests.add(name);
@@ -1860,7 +1975,9 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     stepBrewers.set(
       value.name,
       new Map(
-        steps.flatMap(({ line, brewer }) => (brewer === undefined ? [] : [[line.id, brewer]])),
+        steps.flatMap(({ line, brewer }) =>
+          brewer === undefined ? [] : [[line.id, watching(brewer, line.id, steps)]],
+        ),
       ),
     );
     stepChecks.set(

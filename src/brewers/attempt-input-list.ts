@@ -396,6 +396,7 @@ export function createInputsFor(
       recheck,
       walkThrough,
       docsPart,
+      found.hunters,
     );
     // A step's lenses together share one folder. A Stocktaker reads the code as it stands through
     // its diff/ lens, so it gets no change.

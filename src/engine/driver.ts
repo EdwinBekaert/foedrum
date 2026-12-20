@@ -84,7 +84,14 @@ import { stopsNow } from './pauses.ts';
 import { PULL_REQUEST_RECIPE, type PullRequestHeadCheck } from './pull-request-claims.ts';
 import { fixRoundEnded } from './pull-request-fix.ts';
 import { ranIn } from './ran-in.ts';
-import { GATE_OUTPUT, ONLY_WHEN_SENT, type RecipeAction, type Recipes } from './recipes.ts';
+import {
+  GATE_OUTPUT,
+  ONLY_WHEN_SENT,
+  type Recipe,
+  type RecipeAction,
+  type Recipes,
+  STOCKTAKING_GROUP,
+} from './recipes.ts';
 import { ownRepoOf, repositoryOf } from './repository-of.ts';
 import {
   afterAnswer,
@@ -102,7 +109,6 @@ import { earlierStocktake, readStocktakeOrder, type StocktakeSource } from './st
 import {
   recordedKey,
   recordedStocktake,
-  STOCKTAKE_RECIPE,
   StocktakeRecorded,
   stepOfLens,
 } from './stocktake-record.ts';
@@ -1447,12 +1453,14 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   const stockOf = async (
     ref: AttemptRef,
     source: StocktakeSource,
+    { name, lenses }: NonNullable<Recipe['stocktakes']>,
   ): Promise<StocktakeRecorded | { reason: string }> => {
-    const recorded = recordedStocktake(log.state(), ref.batchId);
+    const recorded = recordedStocktake(log.state(), ref.batchId, name);
     if (recorded !== undefined) return recorded;
     const order = readStocktakeOrder(
       await source.orderText(ref.batchId),
       worktrees.map(({ repo }) => repo),
+      lenses,
     );
     if (order.kind === 'refused') return { reason: order.reason };
     const own = worktrees.filter(({ repo }) => repo === order.repo);
@@ -1463,8 +1471,11 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       }),
     );
     // After the fetch, so the clone holds the commit the last stocktake read.
-    const earlier = await earlierStocktake(source, order.repo, async (prefix) =>
-      own[0]?.manager.resolveCommit?.(prefix),
+    const earlier = await earlierStocktake(
+      source,
+      order.repo,
+      async (prefix) => own[0]?.manager.resolveCommit?.(prefix),
+      name,
     );
     const stock = StocktakeRecorded.parse({
       repo: order.repo,
@@ -1472,40 +1483,44 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       lenses: order.lenses,
       earlier,
     });
-    ledger.record(recordedKey(ref.batchId), stock);
+    ledger.record(recordedKey(ref.batchId, name), stock);
     return stock;
   };
 
   /**
-   * Whether the attempt `ref` of a stocktake batch ended before it started: its order cannot be
-   * taken, which fails it for good with one line, or its lens is one the order leaves out, which
-   * skips it. A batch of another recipe is none.
+   * Whether the attempt `ref` ended before it started: a stocktake batch's order cannot be taken,
+   * which fails it for good with one line, or a child of a parallel group is left out, which skips
+   * it: a Stocktaker whose lens the order leaves out, or one whose `when` is false.
    */
-  const stocktakeEnds = async (ref: AttemptRef, key: string): Promise<boolean> => {
-    const name = attemptRecipeOf(log.state(), ref);
-    if (name !== STOCKTAKE_RECIPE) return false;
-    if (stocktake === undefined) {
-      throw new Error(
-        `the driver has no source for the order of the stocktake batch ${ref.batchId}`,
-      );
+  const endsUnrun = async (batch: Batch, ref: AttemptRef, key: string): Promise<boolean> => {
+    const recipe = recipeWith(log.state(), recipes, ref);
+    const bare = () => ({ type: 'step.started', ...ref, at: clock().toISOString() }) as const;
+    const grouped = recipe?.group(ref.stepId);
+    let when: string | undefined;
+    if (recipe?.stocktakes !== undefined) {
+      if (stocktake === undefined) {
+        throw new Error(
+          `the driver has no source for the order of the stocktake batch ${ref.batchId}`,
+        );
+      }
+      const stock = await stockOf(ref, stocktake, recipe.stocktakes);
+      if ('reason' in stock) {
+        endUnrun(ref, key, bare(), { kind: 'failed', retryable: false, reason: stock.reason });
+        return true;
+      }
+      const left = !stock.lenses.map(stepOfLens).includes(ref.stepId);
+      if (grouped === STOCKTAKING_GROUP && left) when = 'lenses';
     }
-    const stock = await stockOf(ref, stocktake);
-    const bare = { type: 'step.started', ...ref, at: clock().toISOString() } as const;
-    if ('reason' in stock) {
-      endUnrun(ref, key, bare, { kind: 'failed', retryable: false, reason: stock.reason });
-      return true;
-    }
-    const lens = recipes.find(name)?.group(ref.stepId) !== undefined;
-    if (!lens || stock.lenses.map(stepOfLens).includes(ref.stepId)) return false;
+    if (grouped !== undefined) when ??= recipe?.skip(batch, ref.stepId);
+    if (when === undefined) return false;
     const { batchId, stepId } = ref;
-    issue({ kind: 'record', event: { type: 'step.skipped', batchId, stepId, when: 'lenses' } });
-    const output = {
-      status: 'done',
-      summary: 'the order leaves this lens out',
-      assumptions: [],
-      findings: [],
-    };
-    endUnrun(ref, key, bare, { kind: 'succeeded', output });
+    issue({ kind: 'record', event: { type: 'step.skipped', batchId, stepId, when } });
+    const summary =
+      when === 'lenses'
+        ? 'the order leaves this lens out'
+        : 'the threat model reaches no attack class of this hunter';
+    const output = { status: 'done', summary, assumptions: [], findings: [] };
+    endUnrun(ref, key, bare(), { kind: 'succeeded', output });
     return true;
   };
 
@@ -1846,8 +1861,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         refused.add(key);
         continue;
       }
-      // A stocktake's order is read at its first attempt, and a lens it leaves out never runs.
-      if (await stocktakeEnds(ref, key)) {
+      // A stocktake's order is read at its first attempt, and a Stocktaker it leaves out, or one
+      // whose `when` is false, never runs.
+      if (await endsUnrun(batch, ref, key)) {
         if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
         continue;
       }

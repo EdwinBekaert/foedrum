@@ -12,7 +12,8 @@ const commit = '0123456789ab'.padEnd(40, 'c');
 // 39 characters of both cases and digits, not all hexadecimal: below the scan's 40, until `\n` adds its letter.
 const run = 'xY7'.repeat(13);
 
-const finding = (what: string): ReportFinding => ({
+const finding = (what: string): ReportFinding & { recipe: string } => ({
+  recipe: 'stocktake',
   lens: 'diff/correctness',
   file: 'src/wait.ts',
   line: 13,
@@ -25,14 +26,17 @@ const finding = (what: string): ReportFinding => ({
   reason: 'no check before it',
 });
 
-const reportOf = (what: string) =>
-  stocktakeReport({
+const reportOf = (what: string) => {
+  const input = {
+    recipe: 'stocktake',
     repo: 'acme/api',
     commit,
     lenses: ['diff/correctness'],
     findings: [finding(what)],
     isCommit: () => false,
-  });
+  };
+  return stocktakeReport(input);
+};
 
 describe('stocktakeReport: the findings file as JSON writes it (#1888)', () => {
   it('gives a file the push scan finds nothing in, though an escaped line break joins a run into a key', () => {

@@ -14,7 +14,7 @@ const entry = (touches: string[]): PlannedSubOrder => ({
   title: 'Name the five Tasters',
   repo: 'acme/api',
   size: { lines: 3, mechanism: 'one page of rules' },
-  doneWhen: 'the page names five Tasters',
+  doneWhen: ['the page names five Tasters'],
   touches: touches.map((path) => ({ path })),
   dependencies: [],
   recipe: 'tdd',
@@ -62,7 +62,7 @@ describe("the body of a sub-order's issue holds each plan line whole (issue #195
       batch,
       100,
       'plan',
-      { ...entry(['src/engine/findings.ts']), doneWhen: WHOLE_LINE },
+      { ...entry(['src/engine/findings.ts']), doneWhen: [WHOLE_LINE] },
       0,
     );
     assert.ok(
@@ -87,7 +87,7 @@ describe("the body of a sub-order's issue holds each plan line whole (issue #195
   });
 
   const fields: [string, (line: string) => Partial<PlannedSubOrder>, string][] = [
-    ['Done-when', (doneWhen) => ({ doneWhen }), 'Done when: '],
+    ['Done-when', (check) => ({ doneWhen: [check] }), 'Done when: '],
     ['recipe why', (why) => ({ why }), 'Recipe `tdd`: '],
     [
       'test-first-off reason',
@@ -114,7 +114,7 @@ describe("the body of a sub-order's issue holds each plan line whole (issue #195
       {
         ...entry(['.claude/rules/demo.md']),
         size: { lines: 3, mechanism: line },
-        doneWhen: line,
+        doneWhen: [line],
       },
       0,
     );
@@ -128,7 +128,7 @@ describe("the body of a sub-order's issue holds each plan line whole (issue #195
       batch,
       100,
       'plan',
-      { ...entry(['src/a.ts']), doneWhen: '<'.repeat(MAX_PLAN_LINE) },
+      { ...entry(['src/a.ts']), doneWhen: ['<'.repeat(MAX_PLAN_LINE)] },
       0,
     );
     assert.ok(body.includes(`Done when: ${'&lt;'.repeat(MAX_PLAN_LINE)}`));
@@ -140,7 +140,7 @@ describe("the body of a sub-order's issue holds each plan line whole (issue #195
       batch,
       100,
       'plan',
-      { ...entry(['src/a.ts']), doneWhen: 'file at <owner>/@team' },
+      { ...entry(['src/a.ts']), doneWhen: ['file at <owner>/@team'] },
       0,
     );
     assert.ok(body.includes('- Done when: file at &lt;owner&gt;/&#64;team'));
@@ -153,7 +153,7 @@ describe("the body of a sub-order's issue holds each plan line whole (issue #195
       batch,
       100,
       'plan',
-      { ...entry(['src/a.ts']), doneWhen: `fixed in ${hex} for good` },
+      { ...entry(['src/a.ts']), doneWhen: [`fixed in ${hex} for good`] },
       0,
     );
     assert.ok(!body.includes(hex));
@@ -168,7 +168,7 @@ describe("the body of a sub-order's issue holds each plan line whole (issue #195
       batch,
       100,
       'plan',
-      { ...entry(['src/a.ts']), doneWhen: `${'x'.repeat(250)} ${leaked}` },
+      { ...entry(['src/a.ts']), doneWhen: [`${'x'.repeat(250)} ${leaked}`] },
       0,
     );
     assert.ok(!body.includes(leaked));

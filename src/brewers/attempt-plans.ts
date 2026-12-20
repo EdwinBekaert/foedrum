@@ -499,6 +499,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           options.repositories?.map(({ repo }) => repo),
           open,
           found.verdicts,
+          found.doneWhenChecks,
         ),
         ...(batch === undefined || findingsRoute === undefined
           ? {}

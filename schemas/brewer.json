@@ -46,7 +46,7 @@
               },
               "from": {
                 "type": "string",
-                "pattern": "^(?:order|repositories|recipes|sub-order-lines|earlier-sections|plan|plan-entry|release|checks|test-line|test-changed|older-tests|learnings|orders|open-pull-requests|earlier-findings|changed-files|stocktake-findings|docs-part|step:(.+)|file:(.+)|lens:(.+))$"
+                "pattern": "^(?:order|repositories|recipes|sub-order-lines|earlier-sections|plan|plan-entry|release|checks|test-line|test-changed|older-tests|learnings|orders|open-pull-requests|earlier-findings|changed-files|stocktake-findings|docs-part|hunters|step:(.+)|file:(.+)|lens:(.+))$"
               },
               "trusted": {
                 "default": false,
@@ -78,7 +78,7 @@
             },
             "schema": {
               "type": "string",
-              "pattern": "^(?:[a-z][A-Za-z0-9]*|stocktake-plan)$"
+              "pattern": "^(?:[a-z][A-Za-z0-9]*|stocktake-plan|threat-model)$"
             },
             "fields": {
               "type": "object",
@@ -378,7 +378,7 @@
               },
               "from": {
                 "type": "string",
-                "pattern": "^(?:order|repositories|recipes|sub-order-lines|earlier-sections|plan|plan-entry|release|checks|test-line|test-changed|older-tests|learnings|orders|open-pull-requests|earlier-findings|changed-files|stocktake-findings|docs-part|step:(.+)|file:(.+)|lens:(.+))$"
+                "pattern": "^(?:order|repositories|recipes|sub-order-lines|earlier-sections|plan|plan-entry|release|checks|test-line|test-changed|older-tests|learnings|orders|open-pull-requests|earlier-findings|changed-files|stocktake-findings|docs-part|hunters|step:(.+)|file:(.+)|lens:(.+))$"
               },
               "trusted": {
                 "default": false,
@@ -410,7 +410,7 @@
             },
             "schema": {
               "type": "string",
-              "pattern": "^(?:[a-z][A-Za-z0-9]*|stocktake-plan)$"
+              "pattern": "^(?:[a-z][A-Za-z0-9]*|stocktake-plan|threat-model)$"
             },
             "fields": {
               "type": "object",

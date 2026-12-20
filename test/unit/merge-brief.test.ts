@@ -868,7 +868,7 @@ describe('the merge brief (ADR 0225)', () => {
         title: 'Reword the page',
         repo: 'acme/web',
         size: { lines: 20, mechanism: 'one text' },
-        doneWhen: 'the page reads as asked',
+        doneWhen: ['the page reads as asked'],
         touches: [{ path: 'src/page.ts' }],
         dependencies: [],
         recipe: 'skippy',

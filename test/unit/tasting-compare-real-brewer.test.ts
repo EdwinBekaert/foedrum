@@ -872,7 +872,7 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
       title: `Build ${id}`,
       repo: TARGET,
       size: { lines: 120, mechanism: `the ${id} mechanism` },
-      doneWhen: `the ${id} test passes`,
+      doneWhen: [`the ${id} test passes`],
       touches: [{ path: 'src/engine/driver.ts' }],
       dependencies: [],
       recipe: 'pint',

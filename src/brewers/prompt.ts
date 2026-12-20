@@ -96,6 +96,8 @@ export type InputSource =
   | { kind: 'hand-back'; step: string; gauger: string; attempt: number }
   /** The Brewery's repositories and their bases, an input `from: "repositories"`. */
   | { kind: 'repositories' }
+  /** The Stocktaker steps that read a Watchman's fields, an input `from: "hunters"`. */
+  | { kind: 'hunters' }
   /** The earlier rounds' findings of a lens step, with their dispositions. */
   | { kind: 'findings'; step: string }
   /** The commits of `step`'s earlier attempts that a Gauger round left off its branch. */
@@ -229,6 +231,8 @@ function describeSource(source: InputSource): string {
       return `why step ${source.step} runs again: the Gauger's round ${source.gauger}#${source.attempt} took over from the tests guard's refusal`;
     case 'repositories':
       return "the Brewery's repositories";
+    case 'hunters':
+      return "the recipe's hunters, each with the field that gates it and the lens it hunts through";
     case 'findings':
       return `the earlier rounds' findings of step ${source.step}, with what was done with them`;
     case 'left-out':
