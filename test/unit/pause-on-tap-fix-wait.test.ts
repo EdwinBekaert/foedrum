@@ -4,15 +4,15 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { type CliContext, runCli } from '../../src/cli/run.ts';
+import { runCli } from '../../src/cli/run.ts';
 import { formatOrderStatus, formatStatus, statusRow } from '../../src/cli/status.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
-import type { EventStore } from '../../src/engine/event-store.ts';
 import { fold, type State } from '../../src/engine/fold.ts';
 import type { Recipes } from '../../src/engine/recipes.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { type StatusComments, statusEffects } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { storeCliContext } from '../helpers/cli-context.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import {
@@ -166,48 +166,19 @@ describe('a paused batch on tap: the surfaces that are given the recipes (#2042)
     }
   });
 
-  const context = (recipes: () => Recipes): CliContext => {
+  const context = (recipes: Recipes) => {
     const store = openSqliteEventStore(':memory:');
     store.withTransaction((tx) => {
       for (const event of heldEvents) tx.append(event);
     });
-    const unused = () => assert.fail('not read by status');
-    const opened: EventStore = { ...store, serveSeen: () => now };
-    return {
-      cwd: '/work/brewery',
-      gatherDoctorFacts: unused,
-      openStore: () => opened,
-      openWritableStore: () => undefined,
-      recipes,
-      brewers: unused,
-      lenses: unused,
-      user: () => 'ada',
-      surface: 'terminal',
-      now: () => now,
-      zone: () => 'UTC',
-      readKeptBranches: unused,
-      resolveRewindCommits: unused,
-      config: unused,
-      claims: unused,
-      queue: unused,
-      serve: unused,
-      brew: unused,
-      watch: unused,
-      resume: unused,
-      applyEffects: async () => [],
-      driverRuns: () => true,
-      setupProblems: async () => [],
-      init: unused,
-      version: unused,
-      env: {},
-    };
+    return storeCliContext({ ...store, serveSeen: () => now }, recipes, { now: () => now });
   };
 
   for (const argv of [['status'], ['status', '100']]) {
     it(`hands them on from \`foedrum ${argv.join(' ')}\``, async () => {
-      const shown = await runCli(argv, context(withWayBack));
+      const shown = await runCli(argv, context(withWayBack()));
       assert.match(shown.stdout, /fix round waits/);
-      const hidden = await runCli(argv, context(noWayBack));
+      const hidden = await runCli(argv, context(noWayBack()));
       assert.match(hidden.stdout, /paused by ann/);
       assert.doesNotMatch(hidden.stdout, /fix round waits/);
     });
