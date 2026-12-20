@@ -83,6 +83,23 @@ describe('the Taster of a later guest round: the earlier findings', () => {
     assert.match(prompt, /\bargued\b/);
   });
 
+  it('is told what each state means: fixed is a defect gone at HEAD, open is still there', async () => {
+    const { prompt } = await promptOf(posted(first({ findings: two })), second());
+    assert.match(prompt, /`fixed`: the defect is gone at HEAD/);
+    assert.match(prompt, /`open`: it is still there/);
+  });
+
+  it('is told never to raise an earlier finding again among its own findings', async () => {
+    const { prompt } = await promptOf(posted(first({ findings: two })), second());
+    assert.match(prompt, /Never raise an earlier finding again in `findings`/);
+  });
+
+  it('is told no meaning of fixed and no ban on raising again in a first round: regression test', async () => {
+    const { prompt } = await promptOf([], first());
+    assert.doesNotMatch(prompt, /the defect is gone at HEAD/);
+    assert.doesNotMatch(prompt, /Never raise an earlier finding again/);
+  });
+
   it('is asked for no judgement in a first round: regression test', async () => {
     const { prompt } = await promptOf([], first());
     assert.doesNotMatch(prompt, /"earlier"|`earlier`/);
@@ -221,6 +238,17 @@ describe('the Taster of a later guest round: only the new commits', () => {
     const asked = read.calls.find((args) => args.includes('--is-ancestor'));
     assert.deepStrictEqual(asked?.slice(-2), [REVIEWED_HEAD, NEW_HEAD]);
     assertChangeFrom(read, REVIEWED_HEAD, NEW_HEAD);
+  });
+
+  it('is told to look for new findings only in those commits', async () => {
+    const { prompt } = await promptOf(posted(first({ findings: two })), second());
+    assert.match(prompt, /Read only those for new findings/);
+  });
+
+  it('is told no such limit when it reads the whole change', async () => {
+    const { prompt } = await promptOf(posted(first({ findings: two })), second(), 1);
+    assert.match(prompt, /## A later round of a guest tasting/);
+    assert.doesNotMatch(prompt, /Read only those for new findings/);
   });
 
   it('reads it from the reviewed head after an earlier brief with no finding too', async () => {

@@ -428,6 +428,13 @@ describe('the brief of a later guest round: size and growth', () => {
     );
   });
 
+  it('counts a single earlier finding past the list as one more', async () => {
+    const body = await laterBrief({ findings: many.slice(0, MOST_FINDINGS_LISTED + 1) }, {});
+    assert.ok(body.includes(`Finding number ${MOST_FINDINGS_LISTED - 1}.`), body);
+    assert.ok(!body.includes(`Finding number ${MOST_FINDINGS_LISTED}.`), body);
+    assert.match(body, /^- and 1 more$/m);
+  });
+
   it('counts no rest when the earlier findings just fill the list', async () => {
     const body = await laterBrief({ findings: many.slice(0, MOST_FINDINGS_LISTED) }, {});
     assert.ok(body.includes(`Finding number ${MOST_FINDINGS_LISTED - 1}.`), body);
