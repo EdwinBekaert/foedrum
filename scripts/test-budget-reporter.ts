@@ -119,8 +119,8 @@ const REMEASURES = 3;
 // For how long runs alone may start.
 const REMEASURE_FOR_MS = 90_000;
 
-// The deadline of each step of CI's full run, which scripts/check.ts gives it and the reporter,
-// started by npm test inside that step, counts down to from its own start.
+// The deadline of each step of CI's full run, which scripts/check.ts gives it and the reporter of
+// a test run inside that step counts down to from its own start.
 export const CI_STEP_DEADLINE_MS = 600_000;
 
 export interface RemeasureOptions {
