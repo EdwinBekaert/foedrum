@@ -148,6 +148,8 @@ describe('readBreweryFiles', () => {
       // The walk-through explains each finding from the code and writes a plan, an out doc: it too
       // changes nothing and treats what it reads, the findings included, as data.
       { name: 'stocktaker-walkthrough', schema: 'stocktake-plan' },
+      // The Watchman drafts a threat model in its out doc: it too changes nothing.
+      { name: 'watchman', schema: 'threat-model' },
     ];
 
     for (const { name, schema } of both) {

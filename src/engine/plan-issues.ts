@@ -18,6 +18,7 @@ import { plainWhole } from './plain-within.ts';
 import {
   approvedPlan,
   asHeld,
+  doneWhenLines,
   isHeld,
   issueKey,
   linkKey,
@@ -105,7 +106,7 @@ export const bodyOf = (
       `Entry ${code(id)} of #${order}, from the plan of batch ${code(batch.id)}, for a person.`,
       '',
       `- Changes in ${plain(repo)}: ${told(size.mechanism)}, about ${size.lines} lines`,
-      `- Done when: ${told(doneWhen)}`,
+      ...doneWhenLines(doneWhen, told),
       `- Why a person: no brewer may change a file under ${code('.claude/')}, so no batch brews this entry`,
       ...waits.map(({ number, kind }) => `- Blocked by #${number}: ${WAITS[kind]}`),
     ].join('\n');
@@ -114,7 +115,7 @@ export const bodyOf = (
     `Sub-order ${code(id)} of #${order}, from the plan of batch ${code(batch.id)}.`,
     '',
     `- Builds in ${plain(repo)}: ${told(size.mechanism)}, about ${size.lines} lines`,
-    `- Done when: ${told(doneWhen)}`,
+    ...doneWhenLines(doneWhen, told),
     `- Recipe ${code(recipe)}: ${told(why)}`,
     ...(subOrder.testFirst === false
       ? [`- Test-first off, ${SKIPS_TEST_FIRST}: ${told(subOrder.testFirstOff ?? '')}`]

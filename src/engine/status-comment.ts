@@ -41,7 +41,6 @@ import {
   batchEnded,
   type Input,
   type Pause,
-  pauseOf,
   type State,
   stuckOnFailing,
 } from './fold.ts';
@@ -74,6 +73,7 @@ import {
   testFirstOffText,
 } from './pull-request.ts';
 import { claimedPullRequestUrl } from './pull-request-claims.ts';
+import { shownPause } from './pull-request-fix.ts';
 import { type PairConflict, pairsOf } from './pull-request-pairs.ts';
 import { counted, engineParts, receiptLinesOf, receiptParts, totalParts } from './receipt.ts';
 import type { Recipe, Recipes } from './recipes.ts';
@@ -1922,7 +1922,7 @@ const statusDue = (
   const { next: revision, latest: previous } = revisions.latest(state, batchId);
   // The latest push of the pull request recorded the sensitive files.
   const pushed = latestPush(state, batchId);
-  const paused = pauseOf(state, batch);
+  const paused = shownPause(state, batch);
   const text = renderStatus(
     batch,
     steps,

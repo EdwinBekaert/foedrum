@@ -1,0 +1,32 @@
+From: Sample <sample@example.test>
+Date: Sat, 19 Dec 2026 10:00:00 +0100
+Subject: [PATCH 1/2] Total a cart
+
+---
+diff --git a/src/cart.mjs b/src/cart.mjs
+new file mode 100644
+--- /dev/null
++++ b/src/cart.mjs
+@@ -0,0 +1,4 @@
++// The price of a cart: each line's price times its quantity.
++export function total(lines) {
++  return lines.reduce((sum, { price, quantity }) => sum + price * quantity, 0);
++}
+diff --git a/test/cart.test.mjs b/test/cart.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/test/cart.test.mjs
+@@ -0,0 +1,13 @@
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { total } from '../src/cart.mjs';
++
++test('adds up each line of the cart', () => {
++  const lines = [
++    { price: 4, quantity: 2 },
++    { price: 1, quantity: 3 },
++  ];
++  assert.equal(total(lines), 11);
++});
++
++test('costs nothing when the cart is empty', () => assert.equal(total([]), 0));

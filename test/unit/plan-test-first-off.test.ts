@@ -24,7 +24,7 @@ const subOrder = (id: string, more: Record<string, unknown> = {}): Record<string
   title: `Build ${id}`,
   repo: 'acme/api',
   size: { lines: 40, mechanism: 'one help text' },
-  doneWhen: 'the help text reads as the order asks',
+  doneWhen: ['the help text reads as the order asks'],
   touches: [{ path: 'src/help.ts' }],
   dependencies: [],
   recipe: 'pint',

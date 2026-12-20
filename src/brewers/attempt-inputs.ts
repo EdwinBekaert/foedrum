@@ -12,10 +12,10 @@ import { latestPlan } from '../engine/plan-comment.ts';
 import type { Lens, RecipeChoice, StepBrewer } from '../engine/recipe-files.ts';
 import type { ReleaseInput } from '../engine/release-input.ts';
 import { outDocPath } from '../engine/state-branch.ts';
+import { succeededIn } from '../engine/succeeded-attempt.ts';
 import { cappedMap, type MappedRepository, mapLines, mapName } from '../engine/system-map.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
-import { OutDocFields } from '../schemas/out-doc.ts';
 import type { Command } from '../schemas/primitives.ts';
 import type { InputSource } from './prompt.ts';
 
@@ -39,19 +39,6 @@ export interface PlannedInput {
 const worktreeOf = (ran: Attempt | undefined): string | undefined =>
   ran?.phase === 'finished' ? (ran.worktree?.path ?? ran.session?.worktree) : undefined;
 
-type SucceededAttempt = Extract<Attempt, { phase: 'finished' }> & {
-  outcome: { kind: 'succeeded' };
-};
-
-/** The latest attempt of `stepId` in `batch` that succeeded. */
-const succeededIn = (batch: Batch, stepId: string): SucceededAttempt | undefined => {
-  const attempts = [...(batch.steps.get(stepId)?.attempts.values() ?? [])].reverse();
-  return attempts.find(
-    (attempt): attempt is SucceededAttempt =>
-      attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded',
-  );
-};
-
 /**
  * Where the state branch keeps the out doc that the input `step:<step>` reads, once the batch's
  * worktrees are cleaned: that of the latest attempt of `step` that succeeded, which
@@ -63,16 +50,6 @@ export const keptOutDocOf = (batch: Batch, step: string): string =>
     stepId: step,
     attempt: succeededIn(batch, step)?.attempt ?? 0,
   });
-
-/**
- * The `fields` the engine stored for the latest attempt of `step` that succeeded: the brewer's
- * values with each default filled in, which its out doc file may leave out. None when the output
- * has no fields.
- */
-export const storedFieldsOf = (batch: Batch, step: string): Record<string, unknown> | undefined => {
-  const read = OutDocFields.safeParse(succeededIn(batch, step)?.outcome.output);
-  return read.success ? read.data.fields : undefined;
-};
 
 /**
  * The Brewery's repositories and their bases, and the one an attempt's worktree holds: none for a
@@ -281,6 +258,7 @@ export function inputsOf(
   openPullRequests?: OpenPullRequestsInput,
   recheck?: RecheckInputs,
   walkThrough?: WalkThroughInput,
+  hunters?: StepBrewer['hunters'],
 ): PlannedInput[] {
   // A step the batch skipped, or one its recipe does not have, gives the input nothing.
   const stepLeftOut = (step: string): boolean =>
@@ -303,6 +281,7 @@ export function inputsOf(
     (from === 'earlier-findings' && recheck === undefined) ||
     (from === 'changed-files' && recheck?.changedFiles === undefined) ||
     (from === 'stocktake-findings' && walkThrough === undefined) ||
+    (from === 'hunters' && hunters === undefined) ||
     // Read after the out doc of the map it lists the tests of, so the caller adds it.
     from === 'older-tests' ||
     (from.startsWith('step:') && stepLeftOut(from.slice('step:'.length)));
@@ -389,6 +368,10 @@ export function inputsOf(
       if (from === 'stocktake-findings' && walkThrough !== undefined) {
         const source = { kind: 'stocktake-findings', commit: walkThrough.commit } as const;
         return { name, source, read: { kind: 'text', text: walkThrough.findings } };
+      }
+      if (from === 'hunters' && hunters !== undefined) {
+        const text = hunters.map(({ field, lens }) => `${field}: ${lens}`).join('\n');
+        return { name, source: { kind: 'hunters' }, read: { kind: 'text', text } };
       }
       if (from === 'plan') return planInput(name, batch, stepBrewer);
       if (from.startsWith('step:')) {

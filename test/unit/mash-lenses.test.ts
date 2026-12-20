@@ -201,6 +201,42 @@ describe('the default recipes that plan (ADR 0321)', () => {
     });
   });
 
+  describe("the testability plan lens and the checks of a sub-order's done-when (#2031)", () => {
+    const lensText = (): string =>
+      defaults().catalog.lenses.find(({ name }) => name === 'plan/testability')?.text ??
+      assert.fail('no plan/testability');
+    /** The first of `parts` that matches every pattern, or a failure naming them. */
+    const partWith = (parts: string[], patterns: RegExp[]): string =>
+      parts.find((part) => patterns.every((pattern) => pattern.test(part))) ??
+      assert.fail(`nothing in the lens matches ${patterns.join(' and ')}`);
+    /** A paragraph or bullet of the lens is one line of its file. */
+    const paragraphWith = (...patterns: RegExp[]): string =>
+      partWith(lensText().split('\n'), patterns);
+    const sentenceWith = (...patterns: RegExp[]): string =>
+      partWith(lensText().split(/\n+|(?<=[.!?])\s+(?=[A-Z`*])/), patterns);
+
+    it('says a `doneWhen` is a list of checks, and reads each check on its own', () => {
+      sentenceWith(/`doneWhen`/, /\bis a list of checks\b/i);
+      sentenceWith(/\beach check on its own\b/i);
+    });
+
+    it('asks for a missing check as an entry of its own', () => {
+      paragraphWith(/\bmissing\b/i, /\bentry of its own\b/i);
+    });
+
+    it("names an earlier round's check that is gone as dropped, and asks for it back", () => {
+      paragraphWith(/\bearlier round\b/i, /\bas dropped\b/i, /\bask for it back\b/i);
+    });
+
+    it('asks for a split only for too much work or too many checks, never for a long check', () => {
+      paragraphWith(
+        /\bsplit only when\b[^.]*\btoo much work\b/i,
+        /\bmore checks than a `doneWhen` may list\b/i,
+        /\bnever because a check is long\b/i,
+      );
+    });
+  });
+
   describe("the sizing plan lens and the Brewery's sub-order size (#1802)", () => {
     const lensText = (): string =>
       defaults().catalog.lenses.find(({ name }) => name === 'plan/sizing')?.text ??
@@ -347,7 +383,7 @@ const subOrder = (id: string, recipe = 'pint') => ({
   title: `The ${id}`,
   repo: 'acme/web',
   size: { lines: 200, mechanism: `one ${id}` },
-  doneWhen: `a test reads the ${id}`,
+  doneWhen: [`a test reads the ${id}`],
   touches: [{ path: `src/${id}.ts`, new: true }],
   recipe,
   why: 'small and test-first',

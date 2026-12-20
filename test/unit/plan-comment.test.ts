@@ -37,7 +37,7 @@ const subOrder = (id: string, more: Partial<PlannedSubOrder> = {}): PlannedSubOr
   title: `Build ${id}`,
   repo: 'acme/api',
   size: { lines: 300, mechanism: 'one endpoint' },
-  doneWhen: 'GET /health answers 200',
+  doneWhen: ['GET /health answers 200'],
   touches: [{ path: 'src/server.ts' }],
   dependencies: [],
   recipe: 'tdd',
@@ -184,6 +184,17 @@ describe('renderPlan (ADR 0233)', () => {
         '',
         next,
       ].join('\n'),
+    );
+  });
+
+  it("prints each check of a sub-order's doneWhen on its own line under Done when (#2031)", () => {
+    const plan = {
+      subOrders: [subOrder('api', { doneWhen: ['GET /health answers 200', 'the log names it'] })],
+    };
+    const text = renderPlan('7-1', 'plan', plan);
+    assert.ok(
+      text.includes('- Done when:\n  - GET /health answers 200\n  - the log names it\n'),
+      text,
     );
   });
 
@@ -526,7 +537,11 @@ describe('renderPlan (ADR 0233)', () => {
   it('leaves the graph out, and nothing else, when only the graph takes the text past its length', () => {
     // 100 sub-orders of about 560 characters fit; their 100 graph lines of about 130 do not.
     const many = Array.from({ length: 100 }, (_, i) =>
-      subOrder(`s${i}`, { title: 'y'.repeat(120), doneWhen: 'x'.repeat(50), why: 'x'.repeat(50) }),
+      subOrder(`s${i}`, {
+        title: 'y'.repeat(120),
+        doneWhen: ['x'.repeat(50)],
+        why: 'x'.repeat(50),
+      }),
     );
     const text = renderPlan(
       '7-1',
@@ -550,7 +565,7 @@ describe('renderPlan (ADR 0233)', () => {
       subOrders: Array.from({ length: 100 }, (_, i) =>
         subOrder(`s${i}`, {
           title: long,
-          doneWhen: long,
+          doneWhen: [long],
           why: long,
           touches: Array.from({ length: 20 }, (_, j) => ({ path: `${'d'.repeat(280)}/${j}` })),
         }),
@@ -858,7 +873,7 @@ describe('planEntryText (ADR 0290)', () => {
       routeBy: '2026-10-31T10:00:00.000Z',
     }),
     recipeChosenBy.label({ batchId: '7-1', recipe: 'mash', reason: 'label' }),
-    ...attemptOf(1, { subOrders: [subOrder('ui', { doneWhen: 'an older plan' })] }),
+    ...attemptOf(1, { subOrders: [subOrder('ui', { doneWhen: ['an older plan'] })] }),
     ...attemptOf(2, plan),
   ];
   const origin = { batchId: '7-1', stepId: 'plan', attempt: 2, entry: 'ui' };
@@ -897,7 +912,7 @@ describe('planEntryText (ADR 0290)', () => {
   });
 
   it('leaves out a text of the entry that looks like a secret', () => {
-    const leaky = { subOrders: [subOrder('ui', { doneWhen: `use ${token}` })] };
+    const leaky = { subOrders: [subOrder('ui', { doneWhen: [`use ${token}`] })] };
     const text = planEntryText(fold(events(leaky)), origin);
     assert.doesNotMatch(text, new RegExp(token));
     assert.match(
@@ -910,9 +925,31 @@ describe('planEntryText (ADR 0290)', () => {
     const doneWhen =
       'Fake-runner tests: confirmed fixed is marked fixed; moved keeps new file:line; unanswered or unconfirmed fixed stays open; changed-files input lists a changed path, not an unchanged one; non-hex earlier commit runs no git; file at <owner>.<name>/findings.json';
     assert.equal(doneWhen.length, 259);
-    const text = planEntryText(fold(events({ subOrders: [subOrder('ui', { doneWhen })] })), origin);
+    const text = planEntryText(
+      fold(events({ subOrders: [subOrder('ui', { doneWhen: [doneWhen] })] })),
+      origin,
+    );
     assert.ok(text.includes('non-hex earlier commit runs no git; file at'));
     assert.ok(!text.includes('…'));
+  });
+
+  it('prints each check of the plan entry input on its own line under Done when (#2031)', () => {
+    const checks = ['GET /health answers 200', 'the log names it', 'a test pins both'];
+    const text = planEntryText(
+      fold(events({ subOrders: [subOrder('ui', { doneWhen: checks })] })),
+      origin,
+    );
+    const listed = checks.map((check) => `  - ${check}`).join('\n');
+    assert.ok(text.includes(`- Done when:\n${listed}\n`), text);
+  });
+
+  it('shows the one-line doneWhen of a plan stored before it was a list as its only check: regression test (#2031)', () => {
+    // As a batch that planned before the change holds its plan in the store.
+    const stored = {
+      subOrders: [{ ...subOrder('ui'), doneWhen: 'an older plan line' }],
+    } as unknown as PlanReport;
+    const text = planEntryText(fold(events(stored)), origin);
+    assert.ok(text.includes('- Done when: an older plan line\n'), text);
   });
 
   // Each line of an entry at the schema's cap (MAX_TITLE, MAX_PLAN_LINE); the plan comment cuts at
@@ -924,7 +961,7 @@ describe('planEntryText (ADR 0290)', () => {
       { size: { lines: 300, mechanism: 'm'.repeat(300) } },
       'Builds in acme/api: ',
     ],
-    ['Done-when', 'n'.repeat(300), { doneWhen: 'n'.repeat(300) }, '- Done when: '],
+    ['Done-when', 'n'.repeat(300), { doneWhen: ['n'.repeat(300)] }, '- Done when: '],
     ['recipe why', 'w'.repeat(300), { why: 'w'.repeat(300) }, '- Recipe `tdd`: '],
     [
       'test-first-off reason',
@@ -979,7 +1016,7 @@ describe('planEntryText (ADR 0290)', () => {
   });
 
   it('the plan comment still cuts a Done-when line of 300 characters at 200: regression test', () => {
-    const plan = { subOrders: [subOrder('ui', { doneWhen: 'x'.repeat(300) })] };
+    const plan = { subOrders: [subOrder('ui', { doneWhen: ['x'.repeat(300)] })] };
     const text = renderPlan('7-1', 'plan', plan);
     assert.ok(text.includes(`- Done when: ${'x'.repeat(199)}…`));
     assert.ok(!text.includes('x'.repeat(200)));
@@ -1000,7 +1037,7 @@ describe('planEntryText (ADR 0290)', () => {
   });
 
   it('a secret past the old 200-character cut is still left out of the plan entry input: regression test', () => {
-    const leaky = { subOrders: [subOrder('ui', { doneWhen: `${'x'.repeat(250)} ${token}` })] };
+    const leaky = { subOrders: [subOrder('ui', { doneWhen: [`${'x'.repeat(250)} ${token}`] })] };
     const text = planEntryText(fold(events(leaky)), origin);
     assert.doesNotMatch(text, new RegExp(token));
     assert.match(text, /- Done when: .*\[left out: a text of step plan that looks like a secret/);

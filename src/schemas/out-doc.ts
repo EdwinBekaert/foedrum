@@ -54,8 +54,9 @@ export type Disposition = z.infer<typeof Disposition>;
 /** One line of any length. */
 const OneLine = NonEmpty.regex(/^[^\r\n]*$/, 'Must be one line');
 
-/** One line of at most `max` characters. */
-export const lineOf = (max: number) => NonEmpty.max(max).regex(/^[^\r\n]*$/, 'Must be one line');
+/** One line of at most `max` characters; `tooLong` replaces what a longer one is told. */
+export const lineOf = (max: number, tooLong?: string) =>
+  NonEmpty.max(max, tooLong).regex(/^[^\r\n]*$/, 'Must be one line');
 
 /** What a declared field holds: text, a number or yes/no, never free-form data. */
 const FieldValue = z.union([z.string(), z.number(), z.boolean()]);
@@ -320,6 +321,12 @@ export const tastingOutDocOf = (lenses: readonly string[]): typeof TastingOutDoc
  */
 export const STOCKTAKING = 'stocktaking';
 export const REFUTATION = 'refutation';
+
+/**
+ * The name of a Watchman's out doc schema: the contract's keys and `fields`, one yes/no for each
+ * hunter step of its recipe. The recipe gives the fields, so no brewer file declares them.
+ */
+export const THREAT_MODEL = 'threat-model';
 
 /** One finding of a Stocktaker: where, how bad, what is wrong, an example of it going wrong, and how sure. */
 const StocktakingFinding = z.strictObject({
