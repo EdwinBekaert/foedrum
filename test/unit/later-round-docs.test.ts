@@ -1,7 +1,7 @@
-// The docs of the later round serve starts by itself (ADR 2058): the intake page says when serve
-// starts one and what it no longer does, and an accepted decision record says what counts as the
-// push time and amends the record whose cancel and new order it replaces. Pure: it reads the
-// repository's Markdown, no process starts.
+// The docs of the later round serve starts by itself: the intake page says when serve starts one
+// and what it no longer does, and an accepted decision record says what counts as the push time and
+// amends the record whose cancel and new order it replaces. Pure: it reads the repository's
+// Markdown, no process starts.
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
