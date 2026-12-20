@@ -79,11 +79,16 @@ export const run = async (argv: string[], { git, root, out, err }: RunDeps): Pro
   }
 };
 
-if (import.meta.main) {
-  process.exitCode = await run(process.argv.slice(2), {
-    git: runGit,
-    root: process.cwd(),
-    out: (text) => process.stdout.write(text),
-    err: (text) => process.stderr.write(text),
-  });
-}
+/** `run` only when the file is the script run (`isMain`), else undefined, so the last line has no branch of its own. */
+export const exitCodeWhenMain = async (
+  isMain: boolean,
+  argv: string[],
+  deps: RunDeps,
+): Promise<number | undefined> => (isMain ? run(argv, deps) : undefined);
+
+process.exitCode = await exitCodeWhenMain(import.meta.main, process.argv.slice(2), {
+  git: runGit,
+  root: process.cwd(),
+  out: process.stdout.write.bind(process.stdout),
+  err: process.stderr.write.bind(process.stderr),
+});

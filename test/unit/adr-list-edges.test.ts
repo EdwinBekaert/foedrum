@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { run } from '../../scripts/adr-list.ts';
+import { exitCodeWhenMain, run } from '../../scripts/adr-list.ts';
 import { listAdrs } from '../../src/checks/adr-list.ts';
 import type { AdrFile } from '../../src/checks/adr-records.ts';
 import type { Git } from '../../src/workspace/git.ts';
@@ -119,5 +119,33 @@ describe('node scripts/adr-list.ts: a folder of many records', () => {
       names.map((name) => `${base}:docs/adr/${name}`),
     );
     assert.match(out.join(''), /^## Must read\n/);
+  });
+});
+
+describe('node scripts/adr-list.ts, its main', () => {
+  const deps = (calls: string[][], err: string[]) => ({
+    git: (async (_cwd, args) => {
+      calls.push([...args]);
+      return { code: 128, stdout: '', stderr: 'fatal: no repository\n' };
+    }) satisfies Git,
+    root: '/checkout',
+    out: () => undefined,
+    err: (text: string) => err.push(text),
+  });
+
+  it('does nothing when the file is imported', async () => {
+    const calls: string[][] = [];
+    const err: string[] = [];
+    const code = await exitCodeWhenMain(false, ['c'.repeat(40)], deps(calls, err));
+    assert.deepEqual({ code, calls, err }, { code: undefined, calls: [], err: [] });
+  });
+
+  it('runs the command with its arguments when the file is the script run', async () => {
+    const calls: string[][] = [];
+    const err: string[] = [];
+    const code = await exitCodeWhenMain(true, ['c'.repeat(40)], deps(calls, err));
+    assert.equal(code, 1);
+    assert.ok(calls.length > 0);
+    assert.match(err.join(''), /fatal: no repository/);
   });
 });
