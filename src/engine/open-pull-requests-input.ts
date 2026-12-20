@@ -4,6 +4,8 @@
 
 import { bounded, indented } from '../brewers/input-text.ts';
 import { pullRequestOf } from '../schemas/events.ts';
+import { PathSafeId } from '../schemas/ids.ts';
+import { repoFolder } from '../workspace/attempt-worktrees.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
 import type { Batch, State } from './fold.ts';
 import { same } from './issue-claims.ts';
@@ -46,9 +48,18 @@ export const pullRequestsOf = (state: State, batch: Batch): string[] => {
 
 /**
  * The branch a batch pushes, `foedrum/<brewery>/<batch>/<owner>.<name>`
- * (`src/workspace/attempt-worktrees.ts`), with the batch captured.
+ * (`src/workspace/attempt-worktrees.ts`), with the batch and the repository's folder captured.
  */
-const PUSHED_BRANCH = /^foedrum\/[^/]+\/([^/]+)\/[^/]+$/;
+const PUSHED_BRANCH = /^foedrum\/[^/]+\/([^/]+)\/([^/]+)$/;
+
+/**
+ * The batch `branch` of `repo` names, when a batch could have pushed it. Anyone may name a head
+ * branch, so a part that is no batch id is never returned to be printed.
+ */
+const batchNamedBy = (branch: string, repo: string): string | undefined => {
+  const [, batch, folder] = PUSHED_BRANCH.exec(branch) ?? [];
+  return folder === repoFolder(repo) && PathSafeId.safeParse(batch).success ? batch : undefined;
+};
 
 /**
  * The batch that opened pull request `number` of `repo`, whose head branch is `branch`: one the
@@ -64,7 +75,7 @@ export const openingBatchOf = (
       return at.number === number && same(at.repo, repo);
     }),
   );
-  return held?.id ?? PUSHED_BRANCH.exec(branch)?.[1];
+  return held?.id ?? batchNamedBy(branch, repo);
 };
 
 /**

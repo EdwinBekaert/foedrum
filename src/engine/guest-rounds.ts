@@ -28,21 +28,33 @@ export const briefAnswered = ({ lane, stops }: Batch): boolean => {
 const pullRequestKeyOf = (batch: Batch): string | undefined =>
   claimedPullRequestOf(batch)?.url.toLowerCase();
 
-/**
- * The rounds of `batch`'s pull request ordered before it whose brief was posted, oldest first.
- * Rack forgets the batches of one issue together, so the findings keep their numbers.
- */
-const roundsBefore = (state: State, batch: Batch): Batch[] => {
+/** The rounds of `batch`'s pull request ordered before and after it, each oldest first. */
+const roundsAround = (state: State, batch: Batch): { before: Batch[]; after: Batch[] } => {
   const pullRequest = pullRequestKeyOf(batch);
-  if (pullRequest === undefined) return [];
-  const all = [...state.batches.values()];
-  return all
-    .slice(
-      0,
-      all.findIndex(({ id }) => id === batch.id),
-    )
-    .filter((each) => pullRequestKeyOf(each) === pullRequest && briefAnswered(each));
+  if (pullRequest === undefined) return { before: [], after: [] };
+  const rounds = [...state.batches.values()].filter(
+    (each) => pullRequestKeyOf(each) === pullRequest,
+  );
+  const at = rounds.findIndex(({ id }) => id === batch.id);
+  return { before: rounds.slice(0, at), after: rounds.slice(at + 1) };
 };
+
+/**
+ * The rounds before `batch` whose brief a person answered post. Rack forgets the batches of one
+ * issue together, so the findings keep their numbers.
+ */
+const roundsBefore = (state: State, batch: Batch): Batch[] =>
+  roundsAround(state, batch).before.filter(briefAnswered);
+
+/** The comment the brief of `batchId` was posted as, when the ledger has it. */
+const briefComment = (state: State, batchId: string): number | undefined => {
+  const key = effectKey.encode({ batchId, effect: 'guest-brief' });
+  return (state.effects.get(key) as { comment: number } | undefined)?.comment;
+};
+
+/** Whether a later round's brief is posted, which leaves the brief of `batch` stale. */
+export const laterBriefPosted = (state: State, batch: Batch): boolean =>
+  roundsAround(state, batch).after.some(({ id }) => briefComment(state, id) !== undefined);
 
 /** Each step of `batch` whose latest attempt a Taster finished, with its report. */
 const tastedSteps = (batch: Batch) =>
@@ -102,8 +114,4 @@ export const laterGuestRound = (
 
 /** The comments the briefs of the rounds before `batch` were posted as, as the ledger has them. */
 export const earlierBriefComments = (state: State, batch: Batch): number[] =>
-  roundsBefore(state, batch).flatMap(({ id }) => {
-    const key = effectKey.encode({ batchId: id, effect: 'guest-brief' });
-    const posted = state.effects.get(key) as { comment: number } | undefined;
-    return posted === undefined ? [] : [posted.comment];
-  });
+  roundsBefore(state, batch).flatMap(({ id }) => briefComment(state, id) ?? []);

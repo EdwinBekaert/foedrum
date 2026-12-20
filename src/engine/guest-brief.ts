@@ -23,6 +23,7 @@ import {
   carriedFindings,
   earlierBriefComments,
   judgementsOf,
+  laterBriefPosted,
 } from './guest-rounds.ts';
 import { MOST_FINDINGS_LISTED } from './lens-rounds.ts';
 import {
@@ -300,7 +301,10 @@ const renderOf =
     return cutForComment(sections.map((lines) => lines.join('\n')).join('\n\n'));
   };
 
-/** The effect that comments the brief of each guest batch a person answered `post`, once. */
+/**
+ * The effect that comments the brief of each guest batch a person answered `post`, once, unless a
+ * later round's brief is posted first.
+ */
 export const guestBriefEffects = (options: GuestBriefEffectsOptions): DriverEffects => {
   const { host } = options;
   // The brief behind the key `due` gave; the driver asks `due` before it applies a key.
@@ -341,7 +345,7 @@ export const guestBriefEffects = (options: GuestBriefEffectsOptions): DriverEffe
       const claimed = batch === undefined ? undefined : claimedPullRequestOf(batch);
       if (batch === undefined || claimed === undefined) return [];
       // Only a brief a person answered post, which put the batch on tap from its stop.
-      if (!briefAnswered(batch)) return [];
+      if (!briefAnswered(batch) || laterBriefPosted(state, batch)) return [];
       const key = { batchId, effect: 'guest-brief' };
       const text = effectKey.encode(key);
       if (state.effects.has(text)) return [];
