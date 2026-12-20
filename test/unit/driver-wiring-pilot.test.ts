@@ -442,18 +442,13 @@ describe('wireDriver: the writeFindings action of a pilot (#1981)', () => {
     assert.doesNotMatch(message, /co-authored-by|generated with/i);
   });
 
-  it('comments once on the Brewery issue with a link to the pushed file', async () => {
+  it('comments once on the Brewery issue with a link to the file at the pushed commit', async () => {
     const run = await brewed();
     const comment = run.comment();
     const { path } = fileOf(run.brewery);
-    const links = [FILE_COMMIT, 'foedrum/pilot/12'].map(
-      (at) => `/blob/${at}/${path.replace(/^\//, '')}`,
-    );
+    // By the commit, not the branch: a later pilot of the issue moves the branch on.
     assert.match(comment, /https:\/\/github\.com\/acme\/brewery\/blob\//i);
-    assert.ok(
-      links.some((link) => comment.includes(link)),
-      comment,
-    );
+    assert.ok(comment.includes(`/blob/${FILE_COMMIT}/${path.replace(/^\//, '')}`), comment);
     assert.ok(!run.onTarget.some((body) => body.includes('FOUND-')), run.onTarget.join('\n'));
   });
 
@@ -530,9 +525,12 @@ describe('wireDriver: the writeFindings action of a pilot (#1981)', () => {
     const run = await brewed({ findings: leaky });
     succeeded(run);
     const { text } = fileOf(run.brewery);
-    assert.ok(!text.includes(looksKey), 'the key reached the findings file');
+    // The finding goes whole: escaping would hide its key from a search for the key as written.
+    assert.ok(!text.includes(looksKey) && !text.includes('FOUND-two'), text);
+    assert.match(text, /left out/);
     assert.ok(text.includes('FOUND-one') && text.includes('FOUND-three'), text);
-    assert.ok(!run.comment().includes(looksKey), 'the key reached the comment');
+    const comment = run.comment();
+    assert.ok(!comment.includes(looksKey) && !comment.includes('FOUND-two'), comment);
     assert.equal(run.brewery.pushes.length, 1);
   });
 
@@ -572,7 +570,8 @@ describe('wireDriver: the writeFindings action of a pilot (#1981)', () => {
 
     it('leaves the finding that looks like a secret out of the comment, and keeps the others', async () => {
       const comment = (await brewed({ clone: false, findings: leaky })).comment();
-      assert.ok(!comment.includes(looksKey), 'the key reached the comment');
+      assert.ok(!comment.includes(looksKey) && !comment.includes('FOUND-two'), comment);
+      assert.match(comment, /left out/);
       assert.ok(comment.includes('FOUND-one') && comment.includes('FOUND-three'), comment);
     });
 
