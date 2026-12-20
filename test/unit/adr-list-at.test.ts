@@ -248,6 +248,37 @@ describe('the decision records list of a change, read from git', () => {
   }
 });
 
+describe('what the decision records reader leaves out and what it refuses', () => {
+  it('reads only the record files of the folder, so a file that is no record is never asked for', async () => {
+    // Its bytes are not text: a read of it would fail the whole list.
+    const notes = { path: 'docs/adr/README.md', text: 'table \uFFFD' };
+    const out = await read({
+      trees: { [since]: [stored('0001'), notes], [head]: [stored('0001'), notes] },
+      changed: [recordPath('0001')],
+      diff: colouredDiff(),
+    });
+    assert.deepEqual(mustRead(out), [recordPath('0001')]);
+  });
+
+  it('fails, naming the repository and the record, when a record is not UTF-8 text', async () => {
+    const broken = { ...stored('0001'), text: `${stored('0001').text}\uFFFD` };
+    await assert.rejects(
+      read({ trees: { [since]: [broken], [head]: [broken] }, diff: colouredDiff() }),
+      /the decision records of acme\/api were not read: docs\/adr\/0001-.*\.md: it is not UTF-8 text/s,
+    );
+  });
+
+  it('goes on past a coloured diff that git is stopped for printing, and lists the records the changed paths name', async () => {
+    const added = stored('0002');
+    const out = await read({
+      trees: { [since]: [stored('0001')], [head]: [stored('0001'), added] },
+      changed: [recordPath('0002')],
+      diff: 'x'.repeat(9 * MIB),
+    });
+    assert.deepEqual(mustRead(out), [recordPath('0002')]);
+  });
+});
+
 describe('the design-conformance lens, with a decision records list among its inputs', () => {
   const lens = readFileSync(
     join(FOEDRUM_DEFAULTS, 'lenses', 'diff', 'design-conformance.md'),

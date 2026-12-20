@@ -351,7 +351,7 @@ function defaultsInUse(files: BreweryFiles): string[] {
 }
 
 /** The lenses a brewer input reads (`"from": "lens:<folder>/<name>"`, joined by commas), none for any other. */
-const inputLensesOf = (from: string): string[] =>
+export const inputLensesOf = (from: string): string[] =>
   from.startsWith('lens:') ? from.slice('lens:'.length).split(',') : [];
 
 /** Each file's checked content, or the problems that make the load fail. */
