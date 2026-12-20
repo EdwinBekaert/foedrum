@@ -1,14 +1,21 @@
 // The rest of serve's later round of a guest tasting, beside serve-later-rounds.test.ts, which
 // holds the gates and the quiet period: the recipe's own `laterRoundAfter`, a pull request a
-// Brewery batch opened, the listing's pages, the pull requests it never starts a round on, a
-// reviewed Dependabot bump and a round whose head moved. The setting is the same: serve's whole
+// Brewery batch opened, the listing's pages, an archived pull request, `orderDependabot: false`,
+// the pull requests it never starts a round on, a reviewed Dependabot bump and a round whose head
+// moved. The setting is the same: serve's whole
 // loop over an in-memory store and a fake GitHub, a turn of the loop lasting a minute. No process
 // and no network.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { DEPENDABOT } from '../helpers/bump-facts.ts';
-import { answeredStop, NEW_HEAD, REVIEWED_HEAD, THIRD_HEAD } from '../helpers/guest-rounds.ts';
+import {
+  answeredStop,
+  NEW_HEAD,
+  posted,
+  REVIEWED_HEAD,
+  THIRD_HEAD,
+} from '../helpers/guest-rounds.ts';
 import { green, laterRoundServe, MIN, START } from '../helpers/later-round-serve.ts';
 import { CLAIM_REF, MOVED } from '../helpers/serve-dependabot.ts';
 import { serveFixture } from '../helpers/serve-fixture.ts';
@@ -73,6 +80,41 @@ describe('serve starts the later round of a pull request a guest tasting reviewe
       return number !== undefined && Number(number) < 130;
     });
     assert.deepStrictEqual(readByNumber, []);
+  });
+
+  it('starts no round on a reviewed pull request the archive holds a batch of, which the store forgot the heads of: the round of another reviewed pull request starts', async () => {
+    const github = d.fresh();
+    pushed(github, 7);
+    pushed(github, 9);
+    await d.serve(github, {
+      tickMs: MIN,
+      archived: ['2026-09-01/web-7'],
+      // web-7 is archived; the store holds only its later batch, reviewed like web-9.
+      before: (store) =>
+        d.seed(store, [
+          ...posted({ batchId: 'web-7-2', head: REVIEWED_HEAD, issue: 7 }),
+          ...reviewed(9),
+        ]),
+      until: d.settledAfter(github, () => d.batchOf('web-9-2') !== undefined),
+    });
+    assert.deepStrictEqual(d.idsOf(9), ['web-9', 'web-9-2']);
+    assert.deepStrictEqual(d.idsOf(7), ['web-7-2']);
+    assert.equal(github.refs.has(CLAIM_REF(7)), false);
+  });
+
+  it('starts no round in a repository whose entry says orderDependabot: false, though the pull request is ready, green and quiet', async () => {
+    const github = d.fresh();
+    pushed(github);
+    await d.serve(github, {
+      tickMs: MIN,
+      web: { orderDependabot: false },
+      before: (store) => d.seed(store, reviewed()),
+      until: () => d.clock().getTime() >= START + 25 * MIN,
+    });
+    // The intake went on listing the repository for longer than the quiet period.
+    assert.ok(d.passes(github) >= 20, `${d.passes(github)} passes`);
+    assert.deepStrictEqual(d.idsOf(7), ['web-7']);
+    assert.equal(github.refs.has(CLAIM_REF(7)), false);
   });
 
   it('regression: never orders the first guest tasting of a person’s pull request, though it is ready, green and quiet', async () => {
