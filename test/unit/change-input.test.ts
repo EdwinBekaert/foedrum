@@ -9,13 +9,16 @@ const since = 'a'.repeat(40);
 
 const patch = (path: string, line: string) => `diff --git a/${path} b/${path}\n+${line}\n`;
 
-/** The change input of the diff's `parts` and the name status `fields`, both answered whole. */
-const textOf = (parts: readonly string[], fields: readonly string[]): string =>
+/**
+ * The change input of the diff's `parts` and the name status `fields`, both answered whole unless
+ * `namesCut` says git was stopped listing the names.
+ */
+const textOf = (parts: readonly string[], fields: readonly string[], namesCut = false): string =>
   changeInput(
     since,
     'f00dfee A commit\n',
     { stdout: parts.join(''), cut: false },
-    { stdout: fields.map((field) => `${field}\0`).join(''), cut: false },
+    { stdout: fields.map((field) => `${field}\0`).join(''), cut: namesCut },
     [],
   ).text;
 
@@ -35,6 +38,24 @@ describe('the house-yeast read of the files a change touches', () => {
       houseYeastFor('acme/api', since, 'b'.repeat(40), [], { files: [], keptIn: () => 'repo' }),
       /the house-yeast rules of acme\/api were not read: git was stopped listing the files/,
     );
+  });
+});
+
+describe("the kept reads of a range's file statuses", () => {
+  it('gives each tip from one start its own files', async () => {
+    const [first, second] = ['b'.repeat(40), 'c'.repeat(40)];
+    const { fileStatuses } = createCloneReads({
+      git: async (_cwd, args) => ({
+        code: 0,
+        stdout: args.includes(first) ? 'M\0src/first.ts\0' : 'A\0src/second.ts\0',
+        stderr: '',
+      }),
+      clone: () => '/clones/acme/api',
+    });
+    const read = async (head: string) =>
+      (await fileStatuses('acme/api', since, head, 'the files were not read')).stdout;
+    assert.equal(await read(first), 'M\0src/first.ts\0');
+    assert.equal(await read(second), 'A\0src/second.ts\0');
   });
 });
 
@@ -77,6 +98,19 @@ describe('the change input', () => {
     const over = given(fill + 1);
     assert.match(over, /not shown/);
     assert.ok(!over.includes('xx'), 'the diff that does not fit is shown');
+  });
+
+  it('lists no file for a status git was stopped after, before its name', () => {
+    const only = patch('a.ts', 'x');
+    const text = textOf([only], ['M', 'a.ts', 'M'], true);
+    assert.deepEqual(text.match(/^- .*$/gm), [`- a.ts: ${only.length} bytes`]);
+  });
+
+  it('shows the diff of the files past the last one git named', () => {
+    const named = patch('a.ts', 'x');
+    const unnamed = patch('b.ts', 'y');
+    const text = textOf([named, unnamed], ['M', 'a.ts'], true);
+    assert.ok(text.endsWith(`Their diff:\n${named}${unnamed}`), text);
   });
 
   it('lists no file and no file as left out for a range that changes none', () => {
