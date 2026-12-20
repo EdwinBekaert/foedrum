@@ -526,6 +526,35 @@ describe('guardTests after a merge of the base between two rounds of the Gauger 
     assert.equal(outcome(end), 'succeeded');
   });
 
+  it('passes an unchanged implement after a base merge between two gauge rounds and another after the last', async () => {
+    const lists = ["test('lists', () => {", OK, '});'];
+    const graph: Graph = {
+      ...trunk,
+      [MERGED_1]: { parents: [GAUGED, MAIN_1], files: mergedOnce },
+      [GAUGED_2]: {
+        parents: [MERGED_1],
+        files: { [API]: [...mergedOnce[API], ...lists], [SRC]: code(0) },
+      },
+      // Main's second change rewrote the other assertion line the Gauger repeated.
+      [MAIN_2]: { parents: [MAIN_1], files: { [API]: answersAgain, [SRC]: code(0) } },
+      [MERGED_2]: {
+        parents: [GAUGED_2, MAIN_2],
+        files: { [API]: [...answersAgain, ...creates, ...lists], [SRC]: code(0) },
+      },
+    };
+    const events = [
+      ...ordered,
+      ...gauged(1, START, GAUGED),
+      ...implementing(MERGED_1),
+      merged(MAIN_1, MERGED_1),
+      ...gauged(2, MERGED_1, GAUGED_2),
+      ...implementing(GAUGED_2, 2),
+      merged(MAIN_2, MERGED_2, { ...ref, attempt: 2 }),
+    ];
+    const { end } = await guarded(graph, MERGED_2, events, 2);
+    assert.equal(outcome(end), 'succeeded');
+  });
+
   it('refuses an attempt that drops a Gauger line a base merge inside a later round took an older copy of, reading that merge once: regression test', async () => {
     // Two older tests each hold the `200` assertion line; main deletes the second.
     const two = [...answers('200'), "test('again', () => {", STATUS, '});'];
