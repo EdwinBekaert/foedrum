@@ -64,6 +64,14 @@ export async function* withoutCpuTimes(source: AsyncIterable<TestEvent>): AsyncI
   for await (const event of source) if (cpuTimeOf(event) === undefined) yield event;
 }
 
+// The events without a test run's own coverage report, when the check merges that run's coverage.
+export function withoutMergedCoverage(
+  _source: AsyncIterable<TestEvent>,
+  _execArgv: readonly string[],
+): AsyncIterable<TestEvent> {
+  throw new Error('not implemented');
+}
+
 export interface BudgetOptions {
   budgetMs: number;
   // Files are printed relative to this directory.

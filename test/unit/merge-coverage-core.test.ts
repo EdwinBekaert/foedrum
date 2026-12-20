@@ -10,6 +10,7 @@ import { describe, it } from 'node:test';
 import type { Affected } from '../../scripts/affected-tests/core.ts';
 import { checkSteps, type TestRun } from '../../scripts/check.ts';
 import { mergeCoverage } from '../../scripts/merge-coverage/core.ts';
+import { type TestEvent, withoutMergedCoverage } from '../../scripts/test-budget-reporter.ts';
 import type { CoverageReport } from '../../src/formats/coverage-report.ts';
 import { parseLcov } from '../../src/formats/lcov.ts';
 import { isMerge, isShard, isTestRun, lcovReportOf } from '../helpers/check-steps.ts';
@@ -379,5 +380,65 @@ describe('the merged coverage of a run since --base', () => {
     const report = record('src/a.ts', { lines: { 1: 1 } });
     const { exitCode } = await merge([report], { tests, lcov: true, missing: 0 });
     assert.equal(exitCode, 1);
+  });
+
+  // V8 reports no block of a function that was never called, so such a run says nothing of them.
+  it('takes no branch as run by a run that never called the function declared on its line', async () => {
+    const { report } = await merged([
+      record('src/a.ts', { lines: { 1: 1 }, functions: [[1, 'f', 0]] }),
+      record('src/a.ts', {
+        lines: { 1: 1 },
+        functions: [[1, 'f', 1]],
+        branches: [
+          [1, 1],
+          [1, 0],
+        ],
+      }),
+    ]);
+    assert.deepEqual(report.get('src/a.ts')?.get(1)?.branches, { taken: 1, total: 2 });
+  });
+
+  it('leaves out a file outside the checkout', async () => {
+    const { report } = await merged([
+      [
+        record('../elsewhere.ts', { lines: { 1: 0 } }),
+        record('src/a.ts', { lines: { 1: 1 } }),
+      ].join(''),
+    ]);
+    assert.deepEqual([...report.keys()], ['src/a.ts']);
+  });
+});
+
+describe('the printed coverage report', () => {
+  it('names the lines no run ran, those in a row as one range', async () => {
+    const lines = linesRun(100, 1, 100);
+    for (const line of [3, 4, 5, 9]) lines[line] = 0;
+    const { exitCode, written } = await merge([record('src/a.ts', { lines })]);
+    assert.equal(exitCode, 0, written);
+    assert.match(written, /^src\/a\.ts +\| +96\.00 \|.*\| 3-5 9$/m);
+  });
+});
+
+// A test run's spec output would end with the coverage of that run alone, under the same markers
+// as the merged report.
+describe('the spec output of a test run', () => {
+  const events: TestEvent[] = [{ type: 'test:pass' }, { type: 'test:coverage' }];
+  const shown = async (execArgv: string[]) => {
+    const source = (async function* () {
+      yield* events;
+    })();
+    const types: string[] = [];
+    for await (const { type } of withoutMergedCoverage(source, execArgv)) types.push(type);
+    return types;
+  };
+
+  it("has no coverage report of its own when the check merges the run's coverage", async () => {
+    const shard = checkSteps(npmCli).find(isShard);
+    assert.deepEqual(await shown(shard?.args ?? []), ['test:pass']);
+  });
+
+  it('keeps it in a run whose coverage is not merged, as npm test', async () => {
+    const args = ['--test', '--experimental-test-coverage'];
+    assert.deepEqual(await shown(args), ['test:pass', 'test:coverage']);
   });
 });
