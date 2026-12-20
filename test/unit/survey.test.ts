@@ -70,6 +70,8 @@ const setup = ({
   listed = undefined as { code: number; stdout: string; stderr: string } | undefined,
   /** What git's list of changed files answers, call by call; the last answer repeats. */
   answers = undefined as GitResult[] | undefined,
+  /** Called while the wrapper reads the base's map. */
+  reading = () => {},
 } = {}) => {
   let listings = 0;
   const asked: string[] = [];
@@ -88,6 +90,7 @@ const setup = ({
     mapOnly: ({ stepId }) => kinds.mapOnly && stepId === 'survey',
     testMap: async (repo, commit) => {
       asked.push(`map of ${repo} at ${commit}`);
+      reading();
       return read;
     },
     keptIn: () => keptIn,
@@ -111,7 +114,7 @@ const setup = ({
   const run = () =>
     survey.start({ ref: attempt, limits: { outDoc: { file: 'survey.md', schema: SurveyOutDoc } } })
       .ended;
-  return { run, asked, started };
+  return { run, asked, started, progress: () => survey.progress(attempt) };
 };
 
 /** The map an end's out doc says the survey left, read as the driver keeps it. */
@@ -137,6 +140,15 @@ describe('surveyed: the Maltster runs only for a missing or stale map (ADR 0298)
       `map of acme/api at ${base}`,
       `manifests **/package.json in ${worktree}`,
     ]);
+  });
+
+  it('an attempt being read by a guard reports no turns without progress', async () => {
+    const seen: (number | undefined)[] = [];
+    const { run, progress } = setup({
+      reading: () => seen.push(progress()?.turnsWithoutProgress),
+    });
+    await run();
+    assert.deepEqual(seen, [0]);
   });
 
   it('a fresh map with no docs part runs the survey', async () => {

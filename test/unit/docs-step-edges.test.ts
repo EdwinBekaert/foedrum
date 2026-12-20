@@ -53,16 +53,21 @@ const answering = (stdout: string): Git => {
 };
 
 describe('createDocsSkip, on a batch that says little', () => {
-  const skipOf = (events: Event[], target = ref) =>
+  const skipOf = (events: Event[], part = docs) =>
     createDocsSkip({
       state: () => fold(events),
       docsStep: () => true,
       repository: () => 'acme/api',
       keptIn: () => 'repo',
-      mapAt: async () => docsMapOf(docs),
+      mapAt: async () => docsMapOf(part),
       git: answering(''),
       clone,
-    })(target);
+    })(ref);
+
+  it('a page that describes every path skips the step when the change touched nothing', async () => {
+    const everything: Docs = { pages: [{ paths: ['README.md'], describes: ['**'] }] };
+    assert.deepEqual(await skipOf(running, everything), { when: 'no doc describes the change' });
+  });
 
   it('leaves an attempt of a batch or a step the state does not hold to the driver', async () => {
     assert.equal(await skipOf([]), undefined);

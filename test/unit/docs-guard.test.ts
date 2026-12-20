@@ -17,6 +17,7 @@ import type { Git } from '../../src/workspace/git.ts';
 import { docsMapOf } from '../helpers/docs-map.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { type FileChange, historyGit, historyOf, killedOnce } from '../helpers/history-git.ts';
+import { usage } from '../helpers/lens-events.ts';
 
 const batchId = '12-1';
 const at = '2026-12-19T12:00:00.000Z';
@@ -258,6 +259,30 @@ describe('docsGuarded: the docs step changes documentation only', () => {
     assert.deepEqual(end, succeeded);
     assert.equal(LIST_MS, 30_000);
     assert.deepEqual(limits, [LIST_MS]);
+  });
+
+  // What the runner read of the attempt's stream, which the guard's own end must not lose.
+  const spent = {
+    usage: usage(11, 22, 33, 44),
+    receipt: { complete: true, turns: 4, edits: 1, toolErrors: [], denied: [] },
+  };
+
+  it('an attempt the docs guard refuses keeps its usage, receipt and out doc', async () => {
+    const records = { ...spent, outDoc: '---\n{ "status": "done" }\n---\nDocumented\n' };
+    const inner: AttemptEnd = { ...succeeded, ...records };
+    const { end } = await guarded({ changes: ['src/app.ts'], inner });
+    refused(end);
+    const { ending: _, ...kept } = end;
+    assert.deepEqual(kept, records);
+  });
+
+  it('an attempt the docs guard cannot read keeps its usage, receipt and handover', async () => {
+    const records = { ...spent, handover: ['Start at the design pages'] };
+    const inner: AttemptEnd = { ...succeeded, ...records };
+    const { end } = await guarded({ broken: 'fatal: bad object\n', inner });
+    assert.equal(end.ending.kind, 'blocked');
+    const { ending: _, ...kept } = end;
+    assert.deepEqual(kept, records);
   });
 
   it('leaves a brewer without docsOnly unguarded, and reads no commits of it', async () => {
