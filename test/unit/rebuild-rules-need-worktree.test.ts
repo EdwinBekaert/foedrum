@@ -238,6 +238,11 @@ describe("a rebuild reads the rules its source step's setting asks for (#845)", 
     assert.deepEqual(houseYeast, { selected: ['a-fits', proposal], cut: ['b-passes'] });
   });
 
+  it('refuses a rebuild that is no prove attempt of a brewer that sets true, though its source ran in a worktree', async () => {
+    const plans = plansOf(events('worktree'), true, [wide]);
+    await assert.rejects(plans.rebuildInputs(source), refusal);
+  });
+
   it('refuses a rebuild that is no prove attempt of a step that sets everywhere, though its source ran in a worktree', async () => {
     const plans = plansOf(events('worktree'), false, [wide], {
       step: { houseYeast: 'everywhere' },

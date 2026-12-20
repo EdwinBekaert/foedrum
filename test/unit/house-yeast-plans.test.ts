@@ -1019,7 +1019,7 @@ describe('createAttemptPlans: the everywhere house-yeast setting (#845, ADR 0845
     assert.deepEqual(houseYeast, { selected: ['src-only'], cut: [] });
   });
 
-  it('refuses a recipe step with a houseYeast value that is none of the three (regression test)', () => {
+  it('refuses a recipe step with a houseYeast value that is none of the three', () => {
     // The loader reports a step that fits no kind of step at the step itself, not at its field. The
     // same step with another value accepted shows the value is what it refuses.
     assert.doesNotThrow(() => noteBrewers({ houseYeast: true }));
