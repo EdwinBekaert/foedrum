@@ -93,6 +93,13 @@ const BrewerStep = z
         "A Taster's step in a parallel group with onFindings: runs again after every round back, whatever it found; the group's other children run again only when they found something",
       ),
     deadline: Duration.optional().describe("Overrides the brewer's deadline"),
+    doneWhenChecks: z
+      .int()
+      .positive()
+      .optional()
+      .describe(
+        "A step whose brewer writes a plan only: the most checks a sub-order's doneWhen lists, 10 when it is not set; more mean the sub-order is too big",
+      ),
     // Required on every brewer step: the recipe loader refuses a step without one, naming the step
     // and the field, which a union of step kinds cannot.
     model: ModelLevel.optional().describe(

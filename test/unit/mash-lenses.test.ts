@@ -18,7 +18,6 @@ import type { EventStore } from '../../src/engine/event-store.ts';
 import { type BreweryFiles, loadRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { plain } from '../../src/engine/status-comment.ts';
-import { MAX_PLAN_LINE } from '../../src/schemas/plan.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { type Behaviour, behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
@@ -202,7 +201,7 @@ describe('the default recipes that plan (ADR 0321)', () => {
     });
   });
 
-  describe('the testability plan lens and a done-when that does not fit its line (#2031)', () => {
+  describe("the testability plan lens and the checks of a sub-order's done-when (#2031)", () => {
     const lensText = (): string =>
       defaults().catalog.lenses.find(({ name }) => name === 'plan/testability')?.text ??
       assert.fail('no plan/testability');
@@ -216,42 +215,25 @@ describe('the default recipes that plan (ADR 0321)', () => {
     const sentenceWith = (...patterns: RegExp[]): string =>
       partWith(lensText().split(/\n+|(?<=[.!?])\s+(?=[A-Z`*])/), patterns);
 
-    it('says a `doneWhen` is one line of at most 300 characters', () => {
-      sentenceWith(
-        /`doneWhen`/,
-        /\bone line\b/i,
-        new RegExp(`\\bat most ${MAX_PLAN_LINE} characters\\b`),
-      );
+    it('says a `doneWhen` is a list of checks, and reads each check on its own', () => {
+      sentenceWith(/`doneWhen`/, /\bis a list of checks\b/i);
+      sentenceWith(/\beach check on its own\b/i);
     });
 
-    it('asks to split a sub-order whose checks do not fit that line', () => {
-      sentenceWith(
-        /\bsplit\b/i,
-        /\bchecks?\b/i,
-        /\b(?:fits?|past|over|longer than|more than|pass(?:es)?)\b/i,
-      );
+    it('asks for a missing check as an entry of its own', () => {
+      paragraphWith(/\bmissing\b/i, /\bentry of its own\b/i);
     });
 
-    it('asks for that split instead of more in the same line', () => {
+    it("names an earlier round's check that is gone as dropped, and asks for it back", () => {
+      paragraphWith(/\bearlier round\b/i, /\bas dropped\b/i, /\bask for it back\b/i);
+    });
+
+    it('asks for a split only for too much work or too many checks, never for a long check', () => {
       paragraphWith(
-        /\bsplit\b/i,
-        /\b(?:instead of|rather than|never|not|no)\b(?:\s+(?:to|ask|asks|asking|write|writes|writing|add|adds|adding|put|propose|proposes|proposing|for|a|an))*\s+(?:longer|more)\b/i,
+        /\bsplit only when\b[^.]*\btoo much work\b/i,
+        /\bmore checks than a `doneWhen` may list\b/i,
+        /\bnever because a check is long\b/i,
       );
-    });
-
-    it('says which checks go to which part of the split', () => {
-      paragraphWith(
-        /\bsplit\b/i,
-        /\bwhich checks?\b|\bchecks?\b[^.]*\b(?:which|each) (?:part|half|sub-order)\b/i,
-      );
-    });
-
-    it("names an earlier round's check that is gone as dropped, and asks for a split", () => {
-      paragraphWith(/\bearlier\b/i, /\bdropped\b/i, /\bsplit\b/i);
-    });
-
-    it('does not ask for a dropped check to be added back', () => {
-      paragraphWith(/\bdropped\b/i, /\b(?:instead of|rather than|never|not)\b[^.]*\bback\b/i);
     });
   });
 
@@ -401,7 +383,7 @@ const subOrder = (id: string, recipe = 'pint') => ({
   title: `The ${id}`,
   repo: 'acme/web',
   size: { lines: 200, mechanism: `one ${id}` },
-  doneWhen: `a test reads the ${id}`,
+  doneWhen: [`a test reads the ${id}`],
   touches: [{ path: `src/${id}.ts`, new: true }],
   recipe,
   why: 'small and test-first',

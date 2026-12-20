@@ -152,7 +152,7 @@ describe('the out doc of a walk-through attempt (ADR 1881b)', () => {
     title: 'Fix the guard',
     repo: 'acme/api',
     size: { lines: 100, mechanism: 'one guard' },
-    doneWhen: 'the guard holds',
+    doneWhen: ['the guard holds'],
     touches: [{ path: 'src/a.ts' }],
     dependencies: [],
     recipe: 'nip',

@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { readOutDoc } from '../../src/schemas/out-doc.ts';
-import { MAX_PLAN_LINE, PlanOutDoc, planOf, planOutDocOf } from '../../src/schemas/plan.ts';
+import {
+  DEFAULT_MOST_CHECKS,
+  MAX_CHECK,
+  MAX_PLAN_LINE,
+  PlanOutDoc,
+  planOf,
+  planOutDocOf,
+  stocktakePlanOutDocOf,
+} from '../../src/schemas/plan.ts';
 
 const outDoc = (frontmatter: unknown): string =>
   `---\n${JSON.stringify(frontmatter, null, 2)}\n---\n# Plan\n`;
@@ -11,7 +19,7 @@ const subOrder = (id: string, more: Record<string, unknown> = {}): Record<string
   title: `Build ${id}`,
   repo: 'acme/api',
   size: { lines: 300, mechanism: 'one endpoint and its handler' },
-  doneWhen: 'GET /health answers 200',
+  doneWhen: ['GET /health answers 200'],
   touches: [{ path: 'src/server.ts' }, { path: 'src/health.ts', new: true }],
   dependencies: [],
   recipe: 'tdd',
@@ -102,7 +110,7 @@ describe('PlanOutDoc (ADR 0233)', () => {
     ['no touch', done([subOrder('api', { touches: [] })]), /subOrders\[0\]\.touches/],
     [
       'a text of two lines',
-      done([subOrder('api', { doneWhen: 'a\nb' })]),
+      done([subOrder('api', { doneWhen: ['a\nb'] })]),
       /subOrders\[0\]\.doneWhen/,
     ],
     ['an id that is no plain name', done([subOrder('API one')]), /subOrders\[0\]\.id/],
@@ -277,42 +285,90 @@ describe('PlanOutDoc (ADR 0233)', () => {
   });
 });
 
-describe("a sub-order's doneWhen that does not fit its line (#2031)", () => {
+describe("a sub-order's doneWhen is a list of checks (#2031)", () => {
   /** What the reason says of the field at `path`: the message of each of its issues. */
   const saidOf = (reason: string | undefined, path: string): string => {
     const lines = (reason ?? '').split('\n');
     return lines.filter((_, i) => lines[i + 1]?.trim() === `→ at ${path}`).join('\n');
   };
   // As the Brewmaster's own out doc is read, so this is what it is sent back with.
-  const sentBack = (more: Record<string, unknown>): string | undefined =>
-    refused(done([subOrder('api', more)]), planOutDocOf(['tdd']));
+  const sentBack = (more: Record<string, unknown>, mostChecks?: number): string | undefined =>
+    refused(done([subOrder('api', more)]), planOutDocOf(['tdd'], mostChecks));
+  const checks = (count: number): string[] =>
+    Array.from({ length: count }, (_, i) => `check ${i + 1} passes`);
+  const tooLong = `✖ Too long: a check is at most ${MAX_CHECK} characters. Write one check per entry, and keep each short`;
+  const tooMany = (most: number): string =>
+    `✖ Too many checks: a doneWhen lists at most ${most}. A sub-order that needs more is too big: split it`;
 
-  it('refuses a doneWhen of 301 characters, giving the limit and saying to split the sub-order', () => {
-    const said = saidOf(sentBack({ doneWhen: 'd'.repeat(301) }), 'subOrders[0].doneWhen');
-    assert.match(said, /\b300\b/);
-    // The whole phrase: advice not to split names the split and the sub-order too.
-    assert.match(said, /\bsub-order should be split\b/i);
+  it('takes a plan whose sub-order lists 3 checks', () => {
+    const plan = done([subOrder('api', { doneWhen: checks(3) })]);
+    const read = readOutDoc(outDoc(plan), planOutDocOf(['tdd']));
+    assert.ok(read.valid, read.valid ? '' : read.reason);
+    assert.deepEqual(read.frontmatter.subOrders?.[0]?.doneWhen, checks(3));
   });
 
-  it('says that the checks which do not fit are the ones that mean a split', () => {
-    const said = saidOf(sentBack({ doneWhen: 'd'.repeat(301) }), 'subOrders[0].doneWhen');
-    assert.match(said, /\bchecks that do not fit mean the sub-order should be split\b/i);
+  it('refuses a check of 201 characters with exactly the message that asks for one short check per entry', () => {
+    const said = saidOf(
+      sentBack({ doneWhen: ['a test passes', 'd'.repeat(MAX_CHECK + 1)] }),
+      'subOrders[0].doneWhen[1]',
+    );
+    assert.equal(said, tooLong);
   });
 
-  it('says that a doneWhen that does not fit is no reason to drop a check', () => {
-    const said = saidOf(sentBack({ doneWhen: 'd'.repeat(301) }), 'subOrders[0].doneWhen');
-    assert.match(said, /\bnot that one is dropped\b/i);
+  it('takes a check of 200 characters', () => {
+    assert.equal(sentBack({ doneWhen: ['d'.repeat(MAX_CHECK)] }), undefined);
   });
 
-  it('refuses a doneWhen of 301 characters with exactly the message that advises the split', () => {
+  it('refuses one check more than the 10 a step lists by default, with exactly the message that asks for a split', () => {
+    assert.equal(DEFAULT_MOST_CHECKS, 10);
+    const said = saidOf(sentBack({ doneWhen: checks(11) }), 'subOrders[0].doneWhen');
+    assert.equal(said, tooMany(10));
+  });
+
+  it('takes 10 checks by default', () => {
+    assert.equal(sentBack({ doneWhen: checks(10) }), undefined);
+  });
+
+  it("refuses one check more than the step's own number, naming that number", () => {
+    assert.equal(sentBack({ doneWhen: checks(3) }, 3), undefined);
+    const said = saidOf(sentBack({ doneWhen: checks(4) }, 3), 'subOrders[0].doneWhen');
+    assert.equal(said, tooMany(3));
+  });
+
+  it("refuses one check more than the step's own number in a walk-through's plan", () => {
+    const plan = done([subOrder('api', { doneWhen: checks(3) })], {
+      decisions: [{ finding: 1, action: 'fix', order: 'api', why: 'worth it' }],
+    });
+    assert.equal(refused(plan, stocktakePlanOutDocOf(['tdd'], 1, 3)), undefined);
+    const more = done([subOrder('api', { doneWhen: checks(4) })], {
+      decisions: [{ finding: 1, action: 'fix', order: 'api', why: 'worth it' }],
+    });
     assert.equal(
-      saidOf(sentBack({ doneWhen: 'd'.repeat(301) }), 'subOrders[0].doneWhen'),
-      `✖ Too long: a doneWhen is at most ${MAX_PLAN_LINE} characters. Checks that do not fit mean the sub-order should be split, not that one is dropped`,
+      saidOf(refused(more, stocktakePlanOutDocOf(['tdd'], 1, 3)), 'subOrders[0].doneWhen'),
+      tooMany(3),
     );
   });
 
-  it('takes a doneWhen of 300 characters: regression test', () => {
-    assert.equal(sentBack({ doneWhen: 'd'.repeat(300) }), undefined);
+  it('refuses a doneWhen of no check', () => {
+    assert.match(saidOf(sentBack({ doneWhen: [] }), 'subOrders[0].doneWhen'), /\S/);
+  });
+
+  it('refuses a doneWhen written as one line rather than a list', () => {
+    assert.match(
+      saidOf(sentBack({ doneWhen: 'a test passes' }), 'subOrders[0].doneWhen'),
+      /expected array/,
+    );
+  });
+
+  it('reads a stored plan whose doneWhen is one line of 300 characters as its only check', () => {
+    const line = 'd'.repeat(MAX_PLAN_LINE);
+    const plan = planOf(done([subOrder('api', { doneWhen: line })]));
+    assert.deepEqual(plan?.subOrders[0]?.doneWhen, [line]);
+  });
+
+  it('reads a stored plan whose doneWhen is a list as it is', () => {
+    const plan = planOf(done([subOrder('api', { doneWhen: checks(3) })]));
+    assert.deepEqual(plan?.subOrders[0]?.doneWhen, checks(3));
   });
 
   const otherLines: [string, Record<string, unknown>, string][] = [
@@ -327,18 +383,18 @@ describe("a sub-order's doneWhen that does not fit its line (#2031)", () => {
     it(`refuses a ${field} of 301 characters with the length alone: regression test`, () => {
       assert.equal(
         saidOf(sentBack(more), path),
-        '✖ Too big: expected string to have <=300 characters',
+        `✖ Too big: expected string to have <=${MAX_PLAN_LINE} characters`,
       );
     });
   }
 
-  it('refuses a short doneWhen of two lines for its lines alone: regression test', () => {
-    const said = saidOf(sentBack({ doneWhen: 'a\nb' }), 'subOrders[0].doneWhen');
+  it('refuses a short check of two lines for its lines alone', () => {
+    const said = saidOf(sentBack({ doneWhen: ['a\nb'] }), 'subOrders[0].doneWhen[0]');
     assert.equal(said, '✖ Must be one line');
   });
 
-  it('refuses a doneWhen broken by a carriage return alone: regression test', () => {
-    const said = saidOf(sentBack({ doneWhen: 'a\rb' }), 'subOrders[0].doneWhen');
+  it('refuses a check broken by a carriage return alone', () => {
+    const said = saidOf(sentBack({ doneWhen: ['a\rb'] }), 'subOrders[0].doneWhen[0]');
     assert.equal(said, '✖ Must be one line');
   });
 });

@@ -27,7 +27,13 @@ import type { Approval, Batch, State } from './fold.ts';
 import { lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWhole } from './plain-within.ts';
-import { asHeld, type OpenedSubIssue, openedSubIssues, SKIPS_TEST_FIRST } from './plan-applied.ts';
+import {
+  asHeld,
+  doneWhenLines,
+  type OpenedSubIssue,
+  openedSubIssues,
+  SKIPS_TEST_FIRST,
+} from './plan-applied.ts';
 import { digestOf, findingText, knownCommits, quoted } from './pull-request.ts';
 import { outDocLink, outDocPlace } from './state-branch.ts';
 import { labelled, person, plain, planNextLine, type StatusComments } from './status-comment.ts';
@@ -88,7 +94,7 @@ const section = (
     `#### ${named(subOrder, told, shown)}`,
     '',
     `- Builds in ${shown(repo)}: ${shown(told(size.mechanism))}, about ${size.lines} lines`,
-    `- Done when: ${shown(told(doneWhen))}`,
+    ...doneWhenLines(doneWhen, (check) => shown(told(check))),
     `- Recipe ${code(told(recipe))}: ${shown(told(why))}${off}`,
     ...(subOrder.securityMark === undefined
       ? []

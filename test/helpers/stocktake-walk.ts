@@ -50,7 +50,7 @@ export const plannedOrder = (
   title: `Fix ${id}`,
   repo: 'acme/api',
   size: { lines: 100, mechanism: 'one guard' },
-  doneWhen: 'the guard holds',
+  doneWhen: ['the guard holds'],
   touches: [{ path: 'src/a.ts' }],
   dependencies: [],
   recipe: 'nip',

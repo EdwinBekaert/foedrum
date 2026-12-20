@@ -19,7 +19,7 @@ const subOrder = (id: string, repo: string, touches: { path: string; new?: true 
   title: `Build ${id}`,
   repo,
   size: { lines: 100, mechanism: 'one change' },
-  doneWhen: 'a test passes',
+  doneWhen: ['a test passes'],
   touches,
   dependencies: [],
   recipe: 'tdd',

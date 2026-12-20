@@ -68,6 +68,7 @@ import {
   TastingOutDoc,
 } from '../../src/schemas/out-doc.ts';
 import {
+  MAX_CHECK,
   MAX_PLAN_LINE,
   MAX_TITLE,
   MAX_TOUCH_PATH,
@@ -100,7 +101,6 @@ interface Expected {
 
 const planLines = [
   'mechanism',
-  'doneWhen',
   'why',
   'testFirstOff',
   'securityMark',
@@ -164,6 +164,7 @@ const brewers: Record<string, Expected> = {
       ...handover,
       ['title', MAX_TITLE, 'characters'],
       ...planLines.map((field): Limit => [field, MAX_PLAN_LINE, 'characters']),
+      ['doneWhen', MAX_CHECK, 'characters'],
       ['touches', MOST_TOUCHES, 'paths'],
       ['path', MAX_TOUCH_PATH, 'characters'],
       ['considered', MOST_ALTERNATIVES, 'cuts'],
@@ -409,6 +410,7 @@ const brewers: Record<string, Expected> = {
       ...handover,
       ['title', MAX_TITLE, 'characters'],
       ...planLines.map((field): Limit => [field, MAX_PLAN_LINE, 'characters']),
+      ['doneWhen', MAX_CHECK, 'characters'],
       ['touches', MOST_TOUCHES, 'paths'],
       ['path', MAX_TOUCH_PATH, 'characters'],
       ['considered', MOST_ALTERNATIVES, 'cuts'],
@@ -483,7 +485,7 @@ const limitsOf = (schema: z.ZodType): SchemaLimit[] => {
   return [...found.values()];
 };
 
-describe('the Brewmaster and checks that do not fit in a done-when (#2031)', () => {
+describe("the Brewmaster and the checks of a sub-order's done-when (#2031)", () => {
   /** The sentences of "Break it into sub-orders", where a sub-order's `doneWhen` is asked for. */
   const sentences = (): string[] => {
     const section =
@@ -497,17 +499,25 @@ describe('the Brewmaster and checks that do not fit in a done-when (#2031)', () 
     sentences().find((sentence) => patterns.every((pattern) => pattern.test(sentence))) ??
     assert.fail(`no sentence matches ${patterns.join(' and ')}`);
 
-  it('says to split a sub-order whose checks do not fit within 300 characters', () => {
-    sentenceWith(
-      /\bchecks?\b/i,
-      /\b(?:not|cannot|can't|don't|doesn't)\s+fit\b/i,
-      new RegExp(`\\b${MAX_PLAN_LINE} characters\\b`),
-      /\bsplit\b/i,
-    );
+  it('says `doneWhen` is a list of checks', () => {
+    sentenceWith(/`doneWhen`/, /\bis a list of checks\b/i);
   });
 
-  it('says never to drop an earlier check to make room', () => {
+  it('says to write each check as its own entry', () => {
+    sentenceWith(/\beach check\b/i, /\bits own entry\b/i);
+  });
+
+  it('says never to drop an earlier check', () => {
     sentenceWith(/\b(?:never|do not|don't)\s+drop\b[^.]*\bearlier\b[^.]*\bchecks?\b/i);
+  });
+
+  it('says to split only for too much work or too many checks, never for a long check', () => {
+    sentenceWith(
+      /\bsplit\b/i,
+      /\bonly when\b[^.]*\btoo big\b/i,
+      /\bchecks pass the most\b/i,
+      /\bnever because a check is long\b/i,
+    );
   });
 });
 

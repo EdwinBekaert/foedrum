@@ -8,10 +8,10 @@ The **plan** is in your input `plan`: the Brewmaster's out doc, whose frontmatte
 
 Read each entry's `size` against what the entry says it builds.
 
-- **Too big.** An entry past about the Brewery's number of changed lines, by its own `size` or by what its touches and `doneWhen` plainly take. Say what you counted.
+- **Too big.** An entry past about the Brewery's number of changed lines, by its own `size` or by what its touches and the checks of its `doneWhen`, each read on its own, plainly take. Say what you counted.
 - **Two mechanisms.** An entry whose `mechanism`, title or `doneWhen` holds two things that could be built side by side: a parser and a command that does not use it, a schema change and an unrelated migration. Name where you would cut it. Two things that change the same files are no finding: cut apart they would only chain, one after another, so they stay one entry while it is within the number.
 - **A size that does not fit.** A `lines` far from what the entry describes: 50 lines for a change that touches twenty files, or 900 for one new field. A plan cut on a wrong number is cut wrong.
-- **Cut too fine.** Two or more entries that cannot merge or be tested apart, so that neither is a change of its own: a function in one and its only caller in the next, with nothing to show in between. Also a chain of entries on the same files, each waiting for the one before, that together stay under the number: propose the merge, naming the entries that become one. Such a chain is no finding where the checks of its entries would not fit one `doneWhen` of at most 300 characters.
+- **Cut too fine.** Two or more entries that cannot merge or be tested apart, so that neither is a change of its own: a function in one and its only caller in the next, with nothing to show in between. Also a chain of entries on the same files, each waiting for the one before, that together stay under the number: propose the merge, naming the entries that become one. Such a chain is no finding where its entries together would list more checks than one `doneWhen` may.
 
 A tool's generated output and a fixture count for less than code: judge the work a person reviews, not a raw count.
 
@@ -24,6 +24,7 @@ A tool's generated output and a fixture count for less than code: judge the work
 - judge the recipe each sub-order names: recipe fit does;
 - judge a trust boundary: security does;
 - report an entry a little past the mark that is plainly one mechanism: the Brewery's number is a measure, not a limit;
+- ask for a split because a check is long: each check of a `doneWhen` is its own entry, and only too much work or more checks than a `doneWhen` may list split a sub-order;
 - rewrite the plan: say where the cut goes.
 
 ## Reporting

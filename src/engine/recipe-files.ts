@@ -131,6 +131,8 @@ export interface StepBrewer {
    * step, which its question always offers.
    */
   verdicts?: readonly string[];
+  /** On a step whose brewer writes a plan: the most checks a sub-order's `doneWhen` lists, when it sets it. */
+  doneWhenChecks?: number;
 }
 
 /** What a step's `chooses` needs of its brewer: the out doc schema it answers with. */
@@ -1305,6 +1307,13 @@ function brewerLine(
   }
   const refusedLens = [
     ...untasted(step, brewer),
+    ...(step.doneWhenChecks === undefined ||
+    brewer.output.schema === PLAN ||
+    brewer.output.schema === STOCKTAKE_PLAN
+      ? []
+      : [
+          `step "${id}" has "doneWhenChecks", but its brewer "${brewer.name}" writes no plan: only a step whose brewer answers with the out doc schema "${PLAN}" or "${STOCKTAKE_PLAN}" lists checks`,
+        ]),
     // A guest recipe's findings go nowhere: nothing in it writes.
     ...(isTaster(brewer) && !guest ? unrouted(step, group) : []),
   ];
@@ -1350,7 +1359,9 @@ function brewerLine(
   if (first === undefined) {
     const { prompt, chosenBy } = step;
     // A Brett step that blocks: its survivors block it by findings.
-    const stepBrewer = step.blocking === undefined ? found : { ...found, blocking: step.blocking };
+    const blocked = step.blocking === undefined ? found : { ...found, blocking: step.blocking };
+    const { doneWhenChecks } = step;
+    const stepBrewer = doneWhenChecks === undefined ? blocked : { ...blocked, doneWhenChecks };
     if (prompt === undefined) return { line, brewer: stepBrewer };
     const chosen = chosenBy === undefined ? {} : { chosenBy };
     return { line, brewer: { ...stepBrewer, interactive: { prompt }, ...chosen } };

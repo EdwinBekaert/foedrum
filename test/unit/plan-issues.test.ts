@@ -44,7 +44,7 @@ const subOrder = (id: string, more: Partial<PlannedSubOrder> = {}): PlannedSubOr
   title: `Build ${id}`,
   repo: 'acme/api',
   size: { lines: 300, mechanism: 'one endpoint' },
-  doneWhen: `${id} answers 200`,
+  doneWhen: [`${id} answers 200`],
   touches: [{ path: `src/${id}.ts` }],
   dependencies: [],
   recipe: 'tdd',
@@ -1144,7 +1144,7 @@ describe('planIssueEffects (ADR 0285)', () => {
       const token = ['ghp', 'A1b2'.repeat(9)].join('_');
       const leaky: PlanReport = {
         subOrders: [
-          subOrder('api', { title: token, doneWhen: `answers 200 with ${token}` }),
+          subOrder('api', { title: token, doneWhen: [`answers 200 with ${token}`] }),
           subOrder('ui', { repo: 'acme/web' }),
         ],
       };
