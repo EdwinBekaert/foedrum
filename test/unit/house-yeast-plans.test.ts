@@ -1020,7 +1020,13 @@ describe('createAttemptPlans: the everywhere house-yeast setting (#845, ADR 0845
   });
 
   it('refuses a recipe step with a houseYeast value that is none of the three (regression test)', () => {
-    assert.throws(() => noteBrewers({ houseYeast: 'always' }), assert.AssertionError);
+    // The loader reports a step that fits no kind of step at the step itself, not at its field. The
+    // same step with another value accepted shows the value is what it refuses.
+    assert.doesNotThrow(() => noteBrewers({ houseYeast: true }));
+    assert.throws(() => noteBrewers({ houseYeast: 'always' }), {
+      name: 'AssertionError',
+      message: /^recipes\/amber\.jsonc: .* at steps\[1\]$/,
+    });
   });
 
   it("the everywhere rules are cut at the recipe's token cap", async () => {
@@ -1068,6 +1074,8 @@ describe('createAttemptPlans: the everywhere house-yeast setting (#845, ADR 0845
     const git = repository('', {
       ...EVERY,
       'src-only': rule('src-only', { globs: ['src/**'] }, 'Every wait has a deadline.'),
+      // Only the cap of the everywhere setting cuts it: a step that sets true keeps it.
+      huge: sized('huge', 700),
     });
     const files = [{ path: 'house-yeast/wide.md', text: rule('wide', {}, 'Say what was done.') }];
     const { plan } = planOf(
@@ -1080,7 +1088,9 @@ describe('createAttemptPlans: the everywhere house-yeast setting (#845, ADR 0845
     );
     const { prompt, houseYeast } = await plan;
     assert.deepEqual(houseYeast?.selected.toSorted(), ['any-file', 'wide']);
+    assert.deepEqual(houseYeast?.cut, ['huge']);
     assert.ok(prompt.includes(ruleInput('any-file', '.foedrum/house-yeast/any-file.md')));
+    assert.ok(!prompt.includes(ruleInput('huge', '.foedrum/house-yeast/huge.md')));
     assert.match(prompt, /\{houseYeast\}/, 'the Brewmaster does not refer to its rules');
   });
 
