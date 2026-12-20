@@ -1369,12 +1369,13 @@ function redProofToPass(
     const kept =
       rewoundTo === undefined ||
       pathBefore(recipe, batch, recipe.group(rewoundTo) ?? rewoundTo)?.includes(writes) === true;
-    return (batch.path ?? []).slice(kept ? 0 : (batch.runFrom ?? 0)).some((ran) => {
+    const stands = batch.path?.slice(kept ? 0 : batch.runFrom).some((ran) => {
       const done = batch.steps.get(writes)?.attempts.get(ran.attempt);
       return (
         ran.stepId === writes && done?.phase === 'finished' && done.outcome.kind === 'succeeded'
       );
     });
+    return stands === true;
   });
   return built ? next.stepId : undefined;
 }
