@@ -328,10 +328,10 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
       if ('error' in files) return unreadable(files.error);
       if ('error' in before) return unreadable(before.error);
-      // A line main changed through a merge of the base, one before the attempt or inside it, is
-      // main's, not the attempt's; a kept merge's own resolution only bounds it. Only a merge of a
-      // base tip the ledger recorded is the base's: the engine writes those, and checks a merge it
-      // finds in a worktree against the base tip it fetched.
+      // A line main changed through a merge of the base, one between the proven step's rounds,
+      // before the attempt or inside it, is main's, not the attempt's; a kept merge's own resolution
+      // only bounds it. Only a merge of a base tip the ledger recorded is the base's: the engine
+      // writes those, and checks a merge it finds in a worktree against the base tip it fetched.
       const tips = [...new Set(mergeResults(state(), batch.id).map(({ merge }) => merge.base))];
       const merges = await readBaseMerges(git, cwd, { rounds, tip }, tips, paths, signal);
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
