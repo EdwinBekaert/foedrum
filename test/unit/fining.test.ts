@@ -249,6 +249,19 @@ describe('the default Finer (defaults/brewers/finer-fine.md)', () => {
   });
 });
 
+describe('the default Finer on a change that was cut (defaults/brewers/finer-fine.md)', () => {
+  it('tells the fine to read each file left out at HEAD, and to say in its out doc which it judged without the removed lines', () => {
+    const found = valid(loadRecipes(room)).brewers.find('amber', 'fine');
+    assert.ok(found !== undefined, 'the recipe has no fine step');
+    assert.match(found.instructions, /read each[^.]*\bat HEAD\b/i);
+    assert.match(
+      found.instructions,
+      /(out doc|\bbody\b)[^.]*without the lines the change removed|without the lines the change removed[^.]*(out doc|\bbody\b)/,
+    );
+    assert.doesNotMatch(found.instructions, /read the rest in the changed files/);
+  });
+});
+
 describe('a batch through the Finer (ADR 0166)', () => {
   it('goes on to the pull request when the Finer had nothing to simplify, with no commit', async () => {
     const batch = await brew({
