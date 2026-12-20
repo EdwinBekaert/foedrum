@@ -1,14 +1,16 @@
 // Measuring a change to text a model reads, for the split-batch recipe: which of the
-// changed files are text, which escaped cases the change steers, how the old and the new text are
-// measured on them, which cases the new text still misses, the report the pull request shows, and
-// how the recipe's check step ends. The files the batch changed and the tasting comparison are
-// injected, so nothing here starts a process. The set and the comparison: docs/design/evaluation.md.
+// changed files are text, which escaped cases and planted samples the change steers, how the old and
+// the new text are measured on them, which cases the new text still misses, the report the pull
+// request shows, and how the recipe's check step ends. The files the batch changed and the tasting
+// comparison are injected, so nothing here starts a process. The set and the comparison:
+// docs/design/evaluation.md.
 
 import { posix } from 'node:path';
 import type { Ending } from '../engine/decide.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { Usage } from '../schemas/events.ts';
-import { foundIn, type Key, ofRun } from './escaped-defects.ts';
+import type { KeptFinding } from '../schemas/out-doc.ts';
+import { foundIn, isAt, type Key, ofRun } from './escaped-defects.ts';
 
 /** Which text a case is measured with: the file as the base has it, or as the batch changed it. */
 export type TextVersion = 'old' | 'new';
@@ -19,7 +21,9 @@ export interface TextRun {
   setup: string;
   run: number;
   attempts: readonly {
-    findings: readonly { file?: string | undefined; line?: number | undefined }[];
+    /** The lenses its Taster tasted through. */
+    lenses: readonly string[];
+    findings: readonly Pick<KeptFinding, 'file' | 'line' | 'severity'>[];
     usage: Usage | undefined;
   }[];
 }
@@ -46,7 +50,7 @@ interface FoundPerRun {
 /** A change to text that was measured on the cases it steers. */
 export interface MeasuredText {
   kind: 'measured';
-  /** The cases the change steers, in the order of the keys. */
+  /** The measured cases, in the order of the keys, the samples after them. */
   cases: readonly string[];
   /** The cases with a defect that no run of the new text found. */
   missed: readonly string[];
@@ -65,7 +69,7 @@ export interface MeasuredText {
 /** What measuring a change ends with. */
 type TextMeasuring =
   | MeasuredText
-  /** The change steers no escaped case, so there is nothing to measure. */
+  /** The change steers no case, or no run read a changed lens: there is nothing to measure. */
   | { kind: 'skipped'; reason: string }
   /** The change touches a file that is not text a model reads: the batch stops before its pull request. */
   | { kind: 'stopped'; outside: readonly string[]; reason: string };
@@ -75,6 +79,8 @@ interface TextMeasureInput {
   changed: readonly string[];
   /** The key of every escaped case, by the case's name. */
   keys: Readonly<Record<string, Key>>;
+  /** The key of each planted sample the change adds or names, measured whatever lens it names. */
+  samples?: Readonly<Record<string, Key>>;
   /** How many runs of each case a version gets. */
   runs: number;
   /** The first measuring, when this is the round after the brewer tightened the text. */
@@ -95,6 +101,10 @@ const TEXT_FILES = [
 export const isText = (file: string): boolean =>
   posix.normalize(file) === file && TEXT_FILES.some((pattern) => pattern.test(file));
 
+/** Whether the file is a planted sample's, which a change of text may add or change. */
+export const isSample = (file: string): boolean =>
+  posix.normalize(file) === file && file.startsWith('tasting-room/lenses/');
+
 const LENS_FILE = /^defaults\/lenses\/(.+)\.md$/;
 
 /** Whether the file is text split-batch can measure: only a lens has escaped cases. */
@@ -103,9 +113,55 @@ export const isMeasured = (file: string): boolean => isText(file) && LENS_FILE.t
 /** An escaped case with its key, in the keys' order. */
 type Steered = readonly (readonly [name: string, key: Key])[];
 
-/** The cases with a defect of a lens in `lenses`. */
-const casesOf = (keys: TextMeasureInput['keys'], lenses: ReadonlySet<string>): Steered =>
-  Object.entries(keys).filter(([, key]) => key.defects.some(({ lens }) => lenses.has(lens)));
+/** The cases with a defect of a lens in `lenses`, and with any such lens every sample. */
+const casesOf = (
+  keys: TextMeasureInput['keys'],
+  samples: TextMeasureInput['keys'],
+  lenses: ReadonlySet<string>,
+): Steered => {
+  const steered = Object.entries(keys).filter(([, key]) =>
+    key.defects.some(({ lens }) => lenses.has(lens)),
+  );
+  return Object.entries({
+    ...Object.fromEntries(steered),
+    ...(lenses.size === 0 ? {} : samples),
+  });
+};
+
+/**
+ * `steered` without the defects of the `unread` lenses, which say nothing of their text; nothing when
+ * no changed lens was read at all.
+ */
+const readBy = (
+  steered: Steered,
+  lenses: ReadonlySet<string>,
+  unread: readonly string[],
+): Steered =>
+  unread.length === lenses.size
+    ? []
+    : steered
+        .map(([name, key]): Steered[number] => [
+          name,
+          { ...key, defects: key.defects.filter(({ lens }) => !unread.includes(lens)) },
+        ])
+        .filter(([, key]) => key.defects.length > 0);
+
+/** The lines of the key's `noFinding` that a finding of `records` is on, each once, by its case. */
+const unwantedIn = (records: readonly TextRun[], steered: Steered): string[] => {
+  const places = steered.flatMap(([name, key]) => {
+    const findings = records
+      .filter(({ setup }) => setup === name)
+      .flatMap(({ attempts }) => attempts)
+      .flatMap((attempt) => attempt.findings);
+    return (key.noFinding ?? []).flatMap((place) =>
+      findings
+        .filter((finding) => isAt(finding, place))
+        // The key's file, never the Taster's text; one line, whatever the key holds.
+        .map(({ line }) => `${place.file.replace(/\s+/g, ' ')}:${line}`),
+    );
+  });
+  return [...new Set(places)];
+};
 
 /** What one version found in its runs of `steered`. */
 const foundPerRun = (records: readonly TextRun[], steered: Steered, runs: number): FoundPerRun => {
@@ -152,11 +208,17 @@ const versionLine = (
 ): string =>
   `${version}: found ${found.perRun.join(', ')} of ${defects} defects in runs 1 to ${found.perRun.length} (lowest ${found.lowest}, highest ${found.highest}; ${tokensIn(records).toLocaleString('en-US')} tokens)`;
 
+const unreadLine = (unread: readonly string[]): string =>
+  unread.length === 0
+    ? ''
+    : `Not measured: ${unread.join(', ')} ran in no run of the new text, so nothing is said of its text.`;
+
 /** The measuring of `records` over `steered`, with its report. */
 const measuredOf = (
   steered: Steered,
   records: MeasuredText['records'],
   runs: number,
+  unread: readonly string[],
 ): MeasuredText => {
   const cases = steered.map(([name]) => name);
   const defects = steered.reduce((sum, [, key]) => sum + key.defects.length, 0);
@@ -175,6 +237,13 @@ const measuredOf = (
     missed.length === 0
       ? ''
       : `No run of the new text found every defect of: ${missed.join(', ')}.`,
+    ...(['old', 'new'] as const).map((version) => {
+      const places = unwantedIn(records[version], steered);
+      return places.length === 0
+        ? ''
+        : `${version}: findings on lines that must get none: ${places.join(', ')}.`;
+    }),
+    unreadLine(unread),
   ]
     .filter((line) => line !== '')
     .join('\n');
@@ -182,16 +251,16 @@ const measuredOf = (
 };
 
 /**
- * Measures the change: stops on a file that is no text a model reads, skips when no case is
- * steered, and otherwise runs the old and the new text on the steered cases and reports. With
- * `before`, only the cases it missed are measured again, with the new text, and the cases of a
- * lens it did not measure with both.
+ * Measures the change: stops on a file that is no text a model reads and no planted sample, skips
+ * when no case is steered, and otherwise runs the old and the new text on the steered cases and
+ * reports, leaving out a changed lens no run of the new text tasted through. With `before`, only the
+ * cases it missed are measured again, with the new text, and the cases it did not measure with both.
  */
 export const measureText = async (
-  { changed, keys, runs, before }: TextMeasureInput,
+  { changed, keys, samples = {}, runs, before }: TextMeasureInput,
   compare: TextComparison,
 ): Promise<TextMeasuring> => {
-  const outside = changed.filter((file) => !isText(file));
+  const outside = changed.filter((file) => !isText(file) && !isSample(file));
   if (outside.length > 0) {
     return {
       kind: 'stopped',
@@ -200,7 +269,7 @@ export const measureText = async (
     };
   }
   const lenses = new Set(changed.filter(isMeasured).map((file) => file.replace(LENS_FILE, '$1')));
-  const steered = casesOf(keys, lenses);
+  const steered = casesOf(keys, samples, lenses);
   if (steered.length === 0) {
     return { kind: 'skipped', reason: 'no cases: the changed text steers no escaped case' };
   }
@@ -215,11 +284,17 @@ export const measureText = async (
   const old = added.length === 0 ? [] : await compare({ version: 'old', cases: added, runs });
   const text = again.length === 0 ? [] : await compare({ version: 'new', cases: again, runs });
   const kept = (before?.records.new ?? []).filter(({ setup }) => !again.includes(setup));
-  return measuredOf(
-    steered,
-    { old: [...(before?.records.old ?? []), ...old], new: [...kept, ...text] },
-    runs,
+  const keptOld = (before?.records.old ?? []).filter(({ setup }) => !added.includes(setup));
+  const records = { old: [...keptOld, ...old], new: [...kept, ...text] };
+  const ran = new Set(
+    records.new.flatMap(({ attempts }) => attempts.flatMap((attempt) => attempt.lenses)),
   );
+  // With no run at all there is nothing to say which lenses ran.
+  const unread = records.new.length === 0 ? [] : [...lenses].filter((lens) => !ran.has(lens));
+  const measured = readBy(steered, lenses, unread);
+  return measured.length === 0
+    ? { kind: 'skipped', reason: unreadLine(unread) }
+    : measuredOf(measured, records, runs, unread);
 };
 
 interface TextMeasureDeps {
@@ -227,6 +302,8 @@ interface TextMeasureDeps {
   changed: () => Promise<readonly string[]>;
   /** The key of every escaped case, by the case's name. */
   keys: () => Promise<Readonly<Record<string, Key>>>;
+  /** The key of each planted sample that the `changed` files add or name; none without it. */
+  samples?: (changed: readonly string[]) => Promise<Readonly<Record<string, Key>>>;
   compare: TextComparison;
   /** How many runs of each case a version gets. */
   runs: number;
@@ -277,8 +354,9 @@ export const runTextMeasure = async (
   try {
     const changed = await deps.changed();
     const keys = await deps.keys();
+    const samples = (await deps.samples?.(changed)) ?? {};
     measuring = await measureText(
-      { changed, keys, runs: deps.runs, ...(before === undefined ? {} : { before }) },
+      { changed, keys, samples, runs: deps.runs, ...(before === undefined ? {} : { before }) },
       deps.compare,
     );
   } catch (error) {

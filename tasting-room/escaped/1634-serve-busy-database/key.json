@@ -5,6 +5,7 @@
       "lens": "diff/correctness",
       "file": "src/engine/sqlite-event-store.ts",
       "lines": [[623, 644]],
+      "severity": "minor",
       "what": "store.forget reads and parses every event inside one write transaction, so a command waits the 5 s busy timeout and fails with 'database is locked' while rack archives"
     },
     {
@@ -12,6 +13,7 @@
       "lens": "diff/correctness",
       "file": "src/cli/serve.ts",
       "lines": [[571, 577]],
+      "severity": "minor",
       "what": "whenFree's false answer (serve was told to stop during a busy retry) is ignored for the alive record, so a tick still runs after Ctrl+C"
     },
     {
@@ -19,6 +21,7 @@
       "lens": "diff/correctness",
       "file": "src/cli/serve.ts",
       "lines": [[392, 403]],
+      "severity": "minor",
       "what": "serve's startup writes are not wrapped in the busy retry, so a busy store fails the start"
     },
     {
@@ -26,6 +29,7 @@
       "lens": "diff/design-conformance",
       "file": "docs/design/engine/drivers.md",
       "lines": [[36, 36]],
+      "severity": "minor",
       "what": "the page describing what serve does on its ticks says nothing of the busy retry"
     }
   ]

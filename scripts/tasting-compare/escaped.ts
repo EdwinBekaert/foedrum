@@ -1,28 +1,41 @@
-// The decisions of node scripts/tasting-compare.ts --escaped: a case of the escaped-defect set,
-// how a run's Tasters are scored against its key, and the history line a run adds. Nothing here
-// starts a process. The set: docs/design/evaluation.md.
+// The decisions of node scripts/tasting-compare.ts --escaped: a case of the escaped-defect set or a
+// planted sample, the Tasters a run brews, how they are scored against the key, and the history line
+// a run adds. Nothing here starts a process but through the git it is given. The set:
+// docs/design/evaluation.md.
 
 import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { foundIn, type Key, ofRun } from '../../src/checks/escaped-defects.ts';
+import { join, resolve } from 'node:path';
+import { foundIn, type Key, ofRun, readKey } from '../../src/checks/escaped-defects.ts';
 import { errorCode } from '../../src/platform/errors.ts';
 import { z } from '../../src/schemas/zod.ts';
 import { type RunRecord, tokensOf } from './core.ts';
 import type { RunGit } from './harness.ts';
 import type { TastingMode } from './options.ts';
-import { headBetween } from './real.ts';
+import {
+  escapedTextRecipe,
+  headBetween,
+  REAL_ORDERS,
+  realRecipeOf,
+  realRecipeText,
+} from './real.ts';
 
 export { foundIn };
+
+/** `pint`'s tasting as it ships, which the set tastes with; its setup of the real mode stands for it. */
+export const SHIPPED_SETUP = `${REAL_ORDERS[0].order}-nip` as const;
 
 /**
  * The recipe a run of `mode` brews, by its name and text. `keys` are the keys of the cases it runs.
  */
 export const escapedTastingOf = (
-  _mode: Extract<TastingMode, { kind: 'escaped' }>,
-  _keys: Readonly<Record<string, Key>>,
-): { name: string; text: string } => {
-  throw new Error('not implemented');
-};
+  mode: Extract<TastingMode, { kind: 'escaped' }>,
+  keys: Readonly<Record<string, Key>>,
+): { name: string; text: string } =>
+  mode.text === undefined
+    ? { name: realRecipeOf(SHIPPED_SETUP), text: realRecipeText(SHIPPED_SETUP) }
+    : escapedTextRecipe(
+        new Set(Object.values(keys).flatMap(({ defects }) => defects.map(({ lens }) => lens))),
+      );
 
 /**
  * A case a run brews, read from a tasting room: its order's file, its key, and either the commits of
@@ -34,17 +47,50 @@ export type EscapedSource = { order: string; key: Key } & (
 );
 
 /** The case `name` of the tasting room at `room`. */
-export const escapedCaseIn = (_room: string, _name: string): EscapedSource => {
-  throw new Error('not implemented');
+export const escapedCaseIn = (room: string, name: string): EscapedSource => {
+  const read = (folder: string, file: string) => readFileSync(join(folder, file), 'utf8');
+  // Absolute, since git applies a sample's patches from the run's scratch folder.
+  const escaped = resolve(room, 'escaped', name);
+  if (namesIn(escaped).includes('key.json')) {
+    return {
+      order: join(escaped, 'order.md'),
+      key: readKey(read(escaped, 'key.json')),
+      ...readCase(read(escaped, 'case.json')),
+    };
+  }
+  const sample = resolve(room, 'lenses', name);
+  const files = namesIn(sample);
+  if (!files.includes('key.json')) throw new Error(`no case ${name} in ${room}`);
+  return {
+    order: join(sample, 'order.md'),
+    key: readKey(read(sample, 'key.json')),
+    // git format-patch numbers them with leading zeros, so their names sort as they apply.
+    patches: files
+      .filter((file) => file.endsWith('.patch'))
+      .sort()
+      .map((file) => join(sample, file)),
+  };
+};
+
+/** The repository of a sample's commits in the scratch folder of its run. */
+const sampleRootOf = (scratch: string): string => join(scratch, 'sample');
+
+/** The base and head of a repository that took `count` patches, the first of which is the base. */
+const sampleRangeIn = async (root: string, count: number, git: RunGit) => {
+  const commit = async (name: string) => (await git(root, ['rev-parse', name])).trim();
+  return { start: await commit(`HEAD~${count - 1}`), head: await commit('HEAD') };
 };
 
 /** Commits a sample's patches in a repository under `scratch`: where, its base and its head. */
 export const sampleCommitsOf = async (
-  _patches: readonly string[],
-  _scratch: string,
-  _git: RunGit,
+  patches: readonly string[],
+  scratch: string,
+  git: RunGit,
 ): Promise<{ root: string; start: string; head: string }> => {
-  throw new Error('not implemented');
+  const root = sampleRootOf(scratch);
+  await git(scratch, ['init', '-q', '--initial-branch=main', 'sample']);
+  await git(root, ['am', '-q', ...patches]);
+  return { root, ...(await sampleRangeIn(root, patches.length, git)) };
 };
 
 /** A run of the escaped mode as the script brews it, each case's name the setup of its records. */
@@ -64,15 +110,80 @@ export interface EscapedRun {
   head: (name: string, scratch: string, git: RunGit) => ReturnType<typeof headBetween>;
 }
 
+/** The escaped cases of the tasting room at `room`, one folder each. */
+const caseNamesIn = (room: string): string[] =>
+  readdirSync(join(room, 'escaped'), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+
+/** Makes the bare remote `web.git` with `commit` of the repository at `from` alone on main. */
+export const targetOf = async (
+  from: string,
+  commit: string,
+  scratch: string,
+  git: RunGit,
+): Promise<void> => {
+  // Only the base: later history stays out of the scratch remote, whatever a brewer may run.
+  await git(scratch, ['init', '-q', '--bare', '--initial-branch=main', 'web.git']);
+  await git(join(scratch, 'web.git'), [
+    'fetch',
+    '-q',
+    '--no-tags',
+    '--depth',
+    '1',
+    from,
+    `${commit}:refs/heads/main`,
+  ]);
+  await git(scratch, ['clone', '-q', 'web.git', 'web']);
+};
+
 /**
  * The run of `mode` from the checkout at `checkout`, which holds the commits of the escaped cases.
  * Its cases are read from the mode's tasting room, or the checkout's own.
  */
 export const escapedRunOf = (
-  _mode: Extract<TastingMode, { kind: 'escaped' }>,
-  _checkout: string,
+  mode: Extract<TastingMode, { kind: 'escaped' }>,
+  checkout: string,
 ): EscapedRun => {
-  throw new Error('not implemented');
+  const room = mode.room ?? join(checkout, 'tasting-room');
+  const names = mode.cases ?? caseNamesIn(room);
+  const sources = new Map(names.map((name) => [name, escapedCaseIn(room, name)]));
+  const sourceOf = (name: string): EscapedSource => {
+    const source = sources.get(name);
+    if (source === undefined) throw new Error(`no case ${name} in ${room}`);
+    return source;
+  };
+  const keys = Object.fromEntries([...sources].map(([name, { key }]) => [name, key]));
+  const { name: recipe, text } = escapedTastingOf(mode, keys);
+  return {
+    names,
+    keys,
+    order: (name) => sourceOf(name).order,
+    recipe,
+    breweryFiles: () => ({
+      [`recipes/${recipe}.jsonc`]: text,
+      ...(mode.text === undefined ? {} : lensFilesIn(mode.text.texts)),
+    }),
+    target: async (name, scratch, git) => {
+      const source = sourceOf(name);
+      if ('patches' in source) {
+        const { root, start } = await sampleCommitsOf(source.patches, scratch, git);
+        await targetOf(root, start, scratch, git);
+        return;
+      }
+      // A case may name a prefix of its commit, which a fetch does not take.
+      const start = await git(checkout, ['rev-parse', '--verify', `${source.start}^{commit}`]);
+      await targetOf(checkout, start.trim(), scratch, git);
+    },
+    head: async (name, scratch, git) => {
+      const source = sourceOf(name);
+      if (!('patches' in source)) return escapedHeadOf(checkout, source, git);
+      const root = sampleRootOf(scratch);
+      const { start, head } = await sampleRangeIn(root, source.patches.length, git);
+      return headBetween(root, { base: start, head }, git);
+    },
+  };
 };
 
 const CaseFile = z.strictObject({ start: z.string().min(1), head: z.string().min(1) });

@@ -288,6 +288,30 @@ export const realRecipeText = (setup: RealSetup): string => {
   );
 };
 
+/** The recipe of the escaped mode's runs of a changed text. */
+const ESCAPED_TEXT_RECIPE = 'real-nip-escaped-text';
+
+/**
+ * The recipe of a changed text's escaped runs: `pint`'s Tasters as they ship, and a Taster of its own
+ * for each other lens in `lenses`, so a changed lens is read in every run.
+ */
+export const escapedTextRecipe = (lenses: ReadonlySet<string>): { name: string; text: string } => {
+  const others = ONE_LENS.slice(SHIPPED_NIP_TASTERS.length).filter(({ lens }) => lenses.has(lens));
+  const taste = { id: TASTE, parallel: [...SHIPPED_NIP_TASTERS, ...others], ...backTo(IMPLEMENT) };
+  return {
+    name: ESCAPED_TEXT_RECIPE,
+    text: tastingRecipeText(
+      {
+        name: ESCAPED_TEXT_RECIPE,
+        description:
+          'A head as it was brewed, tasted as nip ships its Tasters and by each other lens its cases name, one round tasted',
+        taste: withLevels(taste, levelsOf('nip')),
+      },
+      "node scripts/tasting-compare.ts --escaped's recipe of a changed text",
+    ),
+  };
+};
+
 /** A tasting recipe of `name` around its taste step, under a first line that says what brews it. */
 const tastingRecipeText = (
   { name, description, taste }: { name: string; description: string; taste: object },
