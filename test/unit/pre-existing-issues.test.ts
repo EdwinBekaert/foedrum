@@ -534,6 +534,28 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
     );
   });
 
+  /** The body's line that says who found the finding of the lens `lens`, in the issue opened. */
+  const foundByLine = async (lens: string): Promise<string | undefined> => {
+    onTap([{ ...old, lens }], [leftAsIt]);
+    const [issue] = await opened();
+    return issue?.body.split('\n').find((line) => line.startsWith('- Found by '));
+  };
+
+  it("shows Markdown in a finding's lens as text in the body", async () => {
+    assert.equal(
+      await foundByLine('diff/old_code'),
+      '- Found by `taste` in its attempt 1: diff/old\\_code, minor in src/old.ts:9',
+    );
+  });
+
+  it("leaves a secret in a finding's lens out of the line that names it in the body", async () => {
+    const leaked = ['ghp', 'a1b2'.repeat(9)].join('_');
+    assert.equal(
+      await foundByLine(`diff/${leaked}`),
+      '- Found by `taste` in its attempt 1: \\[left out: a text of step taste that looks like a secret\\] in src/old.ts:9',
+    );
+  });
+
   it('opens the issue after open revisions of the status comment, and links it: regression test', async () => {
     onTap([old], [leftAsIt]);
     const brewery = breweryInMemory();
