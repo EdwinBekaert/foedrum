@@ -62,6 +62,20 @@ const acting = ({ clone = false, commented = undefined as number | undefined } =
   return { actions, apply, comments, written };
 };
 
+/** The trial's batch with the writing attempt scheduled and each result of `applied` recorded. */
+const writing = (applied: Record<string, unknown>) =>
+  fold([
+    ...tried('The cache helps'),
+    eventBuilders['step.scheduled']({ stepId: ref.stepId }),
+    eventBuilders['step.started']({ stepId: ref.stepId }),
+    ...Object.entries(applied).map(([effect, result]) =>
+      eventBuilders['effect.applied']({
+        key: effectKey.encode({ ...ref, effect }),
+        result: z.json().parse(result),
+      }),
+    ),
+  ]);
+
 describe('the writeFindings action (#1981)', () => {
   it('says that no tokens were recorded when no session recorded its usage', async () => {
     const { apply, comments } = acting();
@@ -104,6 +118,33 @@ describe('the writeFindings action (#1981)', () => {
     await apply(tried(`Read at ${'a1'.repeat(20)}`));
     assert.match(comments[0] ?? '', /left out/);
   });
+
+  it('calls for no comment while no push is recorded', () => {
+    const { actions } = acting({ clone: true });
+    const due = actions.due(writing({ 'pilot.commit': COMMIT }), ref);
+    assert.deepEqual(
+      due.map((key) => ('effect' in key ? key.effect : key)),
+      ['pilot.commit', 'pilot.push'],
+    );
+  });
+
+  for (const [what, clone, applied, output] of [
+    [
+      'names the pushed findings file in its output',
+      true,
+      {
+        'pilot.commit': COMMIT,
+        'pilot.push': { branch: 'foedrum/pilot/5', commit: COMMIT, from: 'main' },
+      },
+      { findingsPath: 'pilot/5/findings.md' },
+    ],
+    ['names no findings file in its output without a clone', false, {}, {}],
+  ] as const) {
+    it(what, () => {
+      const { actions } = acting({ clone });
+      assert.deepEqual(actions.ending(writing(applied), ref), { kind: 'succeeded', output });
+    });
+  }
 
   it('refuses an effect that was not due', async () => {
     const { actions } = acting();
