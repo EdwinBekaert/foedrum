@@ -17,7 +17,7 @@ import {
   roundRouteOf,
   type State,
 } from '../engine/fold.ts';
-import { learningsInput } from '../engine/learnings.ts';
+import { type BaseRule, learningsInput } from '../engine/learnings.ts';
 import { mutantRoundBefore, mutantRoundSinceMerge } from '../engine/mutant-rounds.ts';
 import {
   type OpenPullRequestsInput,
@@ -32,8 +32,9 @@ import { releaseInput } from '../engine/release-input.ts';
 import { stocktakePlan } from '../engine/stocktake.ts';
 import { walkThroughText } from '../engine/stocktake-decisions.ts';
 import { earlierRecorded } from '../engine/stocktake-record.ts';
+import { sameRepo } from '../engine/task-tree.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
-import type { WorktreeRef } from '../schemas/events.ts';
+import type { CheckoutRef, WorktreeRef } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import {
   FINING,
@@ -72,7 +73,7 @@ import {
 } from './attempt-rounds.ts';
 import { groupOfStep, joinedRouteOf, routeInput, routeOf } from './attempt-routes.ts';
 import type { createCloneReads } from './clone-reads.ts';
-import { baseRules } from './house-yeast.ts';
+import { breweryLayers } from './house-yeast.ts';
 import type { PromptInput } from './prompt.ts';
 
 /** What a rebuild of a finished attempt reads from the state as it stood when that attempt started. */
@@ -120,6 +121,7 @@ export function createInputsFor(
     earlierFindingsFor,
     writesAgainInputs,
     houseYeastFor,
+    repositoryLayers,
     isAncestor,
   }: { platform: NodeJS.Platform; files: NonNullable<AttemptPlansOptions['files']> } & Pick<
     ReturnType<typeof createRepositoryReads>,
@@ -236,6 +238,37 @@ export function createInputsFor(
     testChangedOf(found, own, (await changeBaseOf(batch, made, found, own)).start)?.line;
 
   /**
+   * The rules a curation can be about, of each layer: those the Brewery's files hold, and those of
+   * each repository that keeps its own, read at its base: the commit of its checkout, else for a
+   * rebuild the one its original's map recorded, else the base itself. None without the Brewery's
+   * rules; undefined for a brewer that asks for no learnings.
+   */
+  const curatableFor = async (
+    found: StepBrewer,
+    checkouts: readonly CheckoutRef[] | undefined,
+    rebuilding?: Rebuilding,
+  ) => {
+    if (!found.brewer.inputs.some(({ from }) => from === 'learnings')) return undefined;
+    const { houseYeast, repositories = [] } = options;
+    if (houseYeast === undefined) return { brewery: [], rules: [], unread: [] };
+    const { files, keptIn } = houseYeast;
+    const names = repositories.map(({ repo }) => repo);
+    const brewery: BaseRule[] = breweryLayers(files, names, keptIn);
+    const own = repositories.filter(({ repo }) => keptIn(repo) === 'repo');
+    const read = await repositoryLayers(
+      own.map(({ repo, base }) => {
+        const checkout = checkouts?.find((each) => sameRepo(each.repo, repo));
+        const recorded = rebuilding?.maps.find((each) => sameRepo(each.repo, repo));
+        return {
+          repo,
+          at: checkout?.commit ?? (rebuilding === undefined ? base : recorded?.commit),
+        };
+      }),
+    );
+    return { brewery, ...read };
+  };
+
+  /**
    * The inputs of attempt `ref` of `found`, in `worktree`, in the order its prompt gives them, with
    * the house-yeast rules it was given. The inputs are docs/design/recipes/brewers.md's. With
    * `rebuilding`, the attempt is a finished one made again: `batch` is as it stood when that attempt
@@ -246,10 +279,12 @@ export function createInputsFor(
     ref: AttemptRef,
     found: StepBrewer,
     worktree: WorktreeRef | { path: string },
-    checkouts?: readonly { repo: string; path: string }[],
+    checkouts?: readonly CheckoutRef[],
     rebuilding?: Rebuilding,
   ): Promise<{
     inputs: PromptInput[];
+    /** The rules the `learnings` input of a brewer that asks for it lists. */
+    listed?: BaseRule[];
     houseYeast?: HouseYeastSelection;
     laterRound?: LaterRound;
     earlierFindings?: Reviewed;
@@ -344,6 +379,8 @@ export function createInputsFor(
       stocked === undefined
         ? undefined
         : { commit: stocked.commit, findings: walkThroughText(stocked.findings) };
+    const curatable = await curatableFor(found, checkouts, rebuilding);
+    const listed = curatable === undefined ? undefined : [...curatable.brewery, ...curatable.rules];
     const planned = inputsOf(
       found.brewer.inputs,
       batch,
@@ -362,10 +399,10 @@ export function createInputsFor(
       testLine,
       testChanged,
       // Only a brewer that asks for it reads the model text of the batches since the last
-      // answered list, within a budget, and the Brewery's rules a curation is about.
-      found.brewer.inputs.some(({ from }) => from === 'learnings')
-        ? learningsInput(state(), baseRules(options.houseYeast?.files ?? []), rebuilding?.startedAt)
-        : undefined,
+      // answered list, within a budget, and the rules a curation is about.
+      curatable === undefined
+        ? undefined
+        : learningsInput(state(), listed ?? [], rebuilding?.startedAt, undefined, curatable.unread),
       options.subOrderLines,
       lists?.orders,
       lists?.pulls,
@@ -559,6 +596,7 @@ export function createInputsFor(
     if (failed !== undefined) inputs.push(failed);
     return {
       inputs,
+      ...(listed === undefined ? {} : { listed }),
       ...(rules === undefined ? {} : { houseYeast: rules.record }),
       ...(laterRound === undefined ? {} : { laterRound }),
       ...(earlier === undefined ? {} : { earlierFindings: reviews }),
@@ -567,5 +605,5 @@ export function createInputsFor(
     };
   };
 
-  return { inputsFor, testChangedFor };
+  return { inputsFor, testChangedFor, curatableFor };
 }

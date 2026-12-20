@@ -287,6 +287,18 @@
                             "retire"
                           ]
                         },
+                        "repo": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "const": "brewery"
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*\\/(?!\\.\\.?$)[\\w.][\\w.-]*$"
+                            }
+                          ]
+                        },
                         "rules": {
                           "minItems": 1,
                           "maxItems": 20,
@@ -301,6 +313,7 @@
                         "id",
                         "text",
                         "kind",
+                        "repo",
                         "rules"
                       ],
                       "additionalProperties": false
@@ -320,6 +333,18 @@
                         "kind": {
                           "type": "string",
                           "const": "combine"
+                        },
+                        "repo": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "const": "brewery"
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*\\/(?!\\.\\.?$)[\\w.][\\w.-]*$"
+                            }
+                          ]
                         },
                         "rules": {
                           "minItems": 1,
@@ -374,6 +399,7 @@
                         "id",
                         "text",
                         "kind",
+                        "repo",
                         "rules",
                         "scope",
                         "ruleKind"

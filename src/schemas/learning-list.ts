@@ -61,26 +61,32 @@ const Guidance = z.strictObject({
 /** A rule or a guidance change, as its cropper writes it: it cites its sources. */
 export type LearningProposal = z.infer<typeof Rule> | z.infer<typeof Guidance>;
 
+const curationLines = {
+  ...proposalLines,
+  // The layer whose rules it is about, checked as a rule's `repo` is.
+  repo: z.string(),
+};
+
 /**
- * A curation: it names the rules it is about, by id, and cites no attempt. A combine
- * writes a new rule to the Brewery, so it names that rule's scope and kind and no repository.
+ * A curation: it names a layer in `repo` and that layer's rules it is about, by id, and cites no
+ * attempt. A combine writes a new rule to the layer, so it names that rule's scope and kind.
  */
 const Curation = z.discriminatedUnion('kind', [
   z.strictObject({
-    ...proposalLines,
+    ...curationLines,
     scope: scopeLine,
     kind: z.literal('merge'),
     rules: z.array(PathSafeId).min(2).max(MOST_CURATION_RULES),
   }),
   z.strictObject({
-    ...proposalLines,
+    ...curationLines,
     scope: RuleScope,
     ruleKind: RuleKind,
     kind: z.literal('combine'),
     rules: z.array(PathSafeId).min(2).max(MOST_CURATION_RULES),
   }),
   z.strictObject({
-    ...proposalLines,
+    ...curationLines,
     scope: scopeLine,
     kind: z.literal('retire'),
     rules: z.array(PathSafeId).min(1).max(MOST_CURATION_RULES),
@@ -106,8 +112,9 @@ const Listed = z.discriminatedUnion('status', [
 /**
  * The out doc of a step that chooses proposals, among `recipes`: `needs_input` with the proposals,
  * and no questions of its own, since the engine builds the question from them; or `blocked` or
- * `failed` as for any brewer. A rule is written to `brewery` or to one of the Brewery's
- * `repositories`, and no other, since the repository a rule names decides where it is later pushed.
+ * `failed` as for any brewer. A rule or a curation is written to `brewery` or to one of the
+ * Brewery's `repositories`, and no other, since the repository it names decides where it is later
+ * pushed.
  * It reads as the contract's `needs_input` with that question, of the proposals `check` keeps (all of
  * them without one), or as `done` when it keeps none.
  */
