@@ -132,6 +132,8 @@ import {
 } from './stuck-text.ts';
 import { droppedRefusal } from './sub-order-dropped.ts';
 import { mergedRefusal } from './sub-order-merged.ts';
+import { succeededIn } from './succeeded-attempt.ts';
+import { inCurrentRun } from './task-tree.ts';
 
 /** Who issued a human command, and from where. */
 interface Issuer {
@@ -1366,16 +1368,13 @@ function redProofToPass(
   const built = later.some((check) => {
     const writes = recipe.check(check) ? recipe.routesTo(check, 'failed') : undefined;
     if (writes === undefined || !later.includes(writes)) return false;
-    const kept =
+    const done = succeededIn(batch, writes);
+    if (done === undefined) return false;
+    return (
       rewoundTo === undefined ||
-      pathBefore(recipe, batch, recipe.group(rewoundTo) ?? rewoundTo)?.includes(writes) === true;
-    const stands = batch.path?.slice(kept ? 0 : batch.runFrom).some((ran) => {
-      const done = batch.steps.get(writes)?.attempts.get(ran.attempt);
-      return (
-        ran.stepId === writes && done?.phase === 'finished' && done.outcome.kind === 'succeeded'
-      );
-    });
-    return stands === true;
+      pathBefore(recipe, batch, recipe.group(rewoundTo) ?? rewoundTo)?.includes(writes) === true ||
+      inCurrentRun(batch, writes, done.attempt)
+    );
   });
   return built ? next.stepId : undefined;
 }
