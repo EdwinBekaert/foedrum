@@ -23,6 +23,7 @@ import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { auditsScan } from '../helpers/fake-audits-scan.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
+import { findingsDoc } from '../helpers/pilot-findings.ts';
 import { scopeDoc } from '../helpers/pilot-scope.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
@@ -60,7 +61,7 @@ const pilotRecipes = () => {
   return loaded;
 };
 
-/** A scope of `count` points, so that every finding has its point. */
+/** A scope of `count` points; point n is to measure the lookup of route n. */
 const scopeFor = (count: number) =>
   scopeDoc(
     ...Array.from(
@@ -77,12 +78,23 @@ const found: readonly Finding[] = [
   { point: 3, text: 'FOUND-three the index is never read' },
 ];
 
-const trialDoc = (findings: readonly Finding[]) => ({
-  status: 'done',
-  summary: 'Tried the pilot',
-  assumptions: [],
-  findings,
-});
+// Out of order and with gaps: no point's number is its finding's place, in the list or sorted.
+const gapped: readonly Finding[] = [
+  { point: 4, text: 'FOUND-four the cache saves a third of the time' },
+  { point: 5, text: 'FOUND-five the slowest query reads every row' },
+  { point: 2, text: 'FOUND-two the index is never read' },
+];
+
+/**
+ * The number of the point last named before `text` in `shown`, as `point n` or by the scope's text
+ * of the point, which names route n.
+ */
+const pointNamedBefore = (shown: string, text: string): number | undefined => {
+  const at = shown.indexOf(text);
+  assert.ok(at >= 0, `${text} is left out:\n${shown}`);
+  const named = [...shown.slice(0, at).matchAll(/\b(?:point|route)\W{0,4}(\d+)/gi)].at(-1);
+  return named === undefined ? undefined : Number(named[1]);
+};
 
 // What each session took, 111, 222 and 444 tokens: only all of them, every kind, make 777.
 const usageOf = (
@@ -180,11 +192,12 @@ const played = (context: Context, options: Played) => {
   };
 
   if (scopedTwice) blockedThenRetried('formulate', firstUsage);
-  finish('formulate', scopedTwice ? 2 : 1, scopeFor(findings.length), scopeUsage);
+  const scope = scopeFor(Math.max(...findings.map(({ point }) => point)));
+  finish('formulate', scopedTwice ? 2 : 1, scope, scopeUsage);
   run({ kind: 'approve', batchId, ...by });
   events.push(started('trial'));
   if (triedTwice) blockedThenRetried('trial', firstUsage);
-  finish('trial', triedTwice ? 2 : 1, options.trialOutput ?? trialDoc(findings), lastUsage);
+  finish('trial', triedTwice ? 2 : 1, options.trialOutput ?? findingsDoc(findings), lastUsage);
   events.push(started('write-findings'));
   return { batchId, events };
 };
@@ -222,7 +235,8 @@ const fakeClone = (options: CloneOptions = {}) => {
     read: async () => undefined,
     commit: async (_path, message) => {
       messages.push(message);
-      return FILE_COMMIT;
+      // A commit made again has an id of its own, as git's has.
+      return messages.length === 1 ? FILE_COMMIT : String(messages.length).repeat(40);
     },
   };
   const push = fakeBranchPush({
@@ -348,6 +362,8 @@ describe('wireDriver: the writeFindings action of a pilot (#1981)', () => {
       outcome: attempt?.phase === 'finished' ? attempt.outcome : undefined,
       /** The findings comments on the Brewery issue. */
       comments,
+      /** Whether the answer to a comment was in fact lost. */
+      answerLost: lost,
       /** The one findings comment there is. */
       comment: () => {
         assert.equal(comments.length, 1, `${comments.length} findings comments: ${reports}`);
@@ -394,6 +410,15 @@ describe('wireDriver: the writeFindings action of a pilot (#1981)', () => {
     assert.match(path, /(?<!\d)12(?!\d)/);
     assert.doesNotMatch(path, /(?<!\d)7(?!\d)/);
     for (const finding of found) assert.ok(text.includes(finding.text), text);
+  });
+
+  it('names each finding by its own point in the file, for points out of order with gaps', async () => {
+    const run = await brewed({ findings: gapped });
+    succeeded(run);
+    const { text } = fileOf(run.brewery);
+    for (const finding of gapped) {
+      assert.equal(pointNamedBefore(text, finding.text), finding.point, text);
+    }
   });
 
   it('keeps each finding whole in the file, with a finding of the longest text for each of 20 points', async () => {
@@ -481,13 +506,15 @@ describe('wireDriver: the writeFindings action of a pilot (#1981)', () => {
   it('pushes once when the run stopped after the push landed and before it was recorded', async () => {
     const run = await brewed({ brewery: { diesAfterPush: true } });
     succeeded(run);
-    assert.equal(run.brewery.pushes.length, 1);
+    assert.equal(run.brewery.messages.length, 1);
+    assert.deepEqual(run.brewery.pushes, [`${FILE_COMMIT} foedrum/pilot/12`]);
     assert.equal(run.comments.length, 1);
   });
 
   it('comments once when the answer to its comment is lost', async () => {
     const run = await brewed({ losesAnswer: true });
     succeeded(run);
+    assert.ok(run.answerLost, 'no answer was lost');
     assert.equal(run.brewery.pushes.length, 1);
     assert.equal(run.comments.length, 1);
   });
@@ -532,6 +559,15 @@ describe('wireDriver: the writeFindings action of a pilot (#1981)', () => {
         [target.opened, target.written, target.messages, target.pushes, target.replaces],
         [[], [], [], [], []],
       );
+    });
+
+    it('names each finding by its own point in the comment, for points out of order with gaps', async () => {
+      const run = await brewed({ clone: false, findings: gapped });
+      succeeded(run);
+      const comment = run.comment();
+      for (const finding of gapped) {
+        assert.equal(pointNamedBefore(comment, finding.text), finding.point, comment);
+      }
     });
 
     it('leaves the finding that looks like a secret out of the comment, and keeps the others', async () => {

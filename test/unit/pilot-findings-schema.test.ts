@@ -9,6 +9,7 @@ import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import { PILOT_FINDINGS, PilotFindingsOutDoc } from '../../src/schemas/pilot-findings.ts';
 import { readDoc } from '../../src/schemas/read.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { findingsDoc } from '../helpers/pilot-findings.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const finding = (point: number, fields: Record<string, unknown> = {}) => ({
@@ -16,13 +17,7 @@ const finding = (point: number, fields: Record<string, unknown> = {}) => ({
   text: `The cache on route ${point} saves a third of the time`,
   ...fields,
 });
-const doc = (fields: Record<string, unknown> = {}) => ({
-  status: 'done',
-  summary: 'Tried the pilot',
-  assumptions: [],
-  findings: [finding(1), finding(2)],
-  ...fields,
-});
+const doc = (fields: Record<string, unknown> = {}) => findingsDoc([finding(1), finding(2)], fields);
 
 /** The paths of the issues the schema finds in `value`, as dotted text; none when it is valid. */
 const issuePaths = (value: unknown): string[] => {
