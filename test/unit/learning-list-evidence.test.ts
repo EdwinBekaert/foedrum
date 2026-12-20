@@ -8,7 +8,7 @@ import { learningQuestion } from '../../src/engine/learning-list.ts';
 import type { Event, Receipt } from '../../src/schemas/events.ts';
 import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
-import { RULE_PLACE, RULE_PLACE_SHOWN } from '../helpers/learning-store.ts';
+import { RULE_PLACE, RULE_PLACE_SHOWN, WHY_SHOWN } from '../helpers/learning-store.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 const ref = { batchId: '1-1', stepId: 'gauge' };
@@ -96,7 +96,7 @@ describe('learningQuestion: the evidence of an attempt (ADR 0908a)', () => {
     );
     assert.equal(
       option,
-      `1. rule: A stub throws not implemented (${RULE_PLACE_SHOWN}) and 1 more source`,
+      `1. rule: A stub throws not implemented (${RULE_PLACE_SHOWN}) ${WHY_SHOWN} and 1 more source`,
     );
   });
 });

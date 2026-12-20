@@ -18,11 +18,12 @@ import {
   proposalOf,
   RULE_PLACE_SHOWN,
   storeOf,
+  WHY_SHOWN,
 } from '../helpers/learning-store.ts';
 import { statusCommentOf } from '../helpers/status-comment.ts';
 import { stateOf, stuckBatch } from '../helpers/stuck-reasons.ts';
 
-const HEAD = `1. rule: A stub throws not implemented (${RULE_PLACE_SHOWN})`;
+const HEAD = `1. rule: A stub throws not implemented (${RULE_PLACE_SHOWN}) ${WHY_SHOWN}`;
 const ANSWER = ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'] as const;
 
 /** A batch Stuck on the list of `proposals`, whose evidence is that of `store`. */

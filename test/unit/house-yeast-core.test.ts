@@ -11,7 +11,8 @@ import {
   renderRules,
   selectRules,
 } from '../../scripts/house-yeast/core.ts';
-import { formatRule, proposeRule } from '../../src/brewers/house-yeast.ts';
+import { formatRule, proposeRule, section } from '../../src/brewers/house-yeast.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 const fixtures = join(import.meta.dirname, '..', 'fixtures', 'house-yeast');
 const ruleFiles = readdirSync(join(fixtures, 'rules')).map((name) => ({
@@ -28,7 +29,7 @@ const selectedFor = (files: string[], lens = 'correctness', budget?: number): st
 
 const rule = (id: string, scope: Rule['rule']['scope'], body: string, created = '2026-10-01') => ({
   path: `.foedrum/house-yeast/${id}.md`,
-  rule: { id, scope, kind: 'semantic', source: 's', created, status: 'active' } as const,
+  rule: { id, scope, kind: 'semantic', source: 's', ...WHY, created, status: 'active' } as const,
   body,
 });
 
@@ -146,8 +147,12 @@ describe('selectRules', () => {
       files: ['a.ts'],
       lens: 'correctness',
     }).selected;
-    // The heading, its blank line and the line break after the body count too: 418 characters.
-    assert.equal(priced?.tokens, Math.ceil(418 / 4));
+    assert.ok(priced !== undefined);
+    assert.equal(priced.tokens, Math.ceil(section(priced.rule).length / 4));
+    // The heading, its blank line, the body and its line break are 418 characters, and why the
+    // rule exists counts beyond them.
+    const why = `Because: ${WHY.because}\n`;
+    assert.ok(priced.tokens >= Math.ceil((418 + why.length) / 4), `${priced.tokens} tokens`);
   });
 
   it('keeps the rules within about 2,000 tokens when no budget is given', () => {
@@ -224,6 +229,14 @@ describe('readCandidates', () => {
       ['line 1', 'line 3'],
     );
   });
+
+  it('lists a candidate line that does not say why the rule exists as invalid, naming because', () => {
+    const [line = ''] = candidates.split('\n');
+    const { because: _, ...without } = JSON.parse(line);
+    const read = readCandidates(`${JSON.stringify(without)}\n`);
+    assert.deepEqual(read.candidates, []);
+    assert.match(read.invalid[0] ?? '', /^line 1: .*because/);
+  });
 });
 
 describe('proposeRule', () => {
@@ -238,6 +251,7 @@ describe('proposeRule', () => {
         kind: 'semantic',
         source:
           'https://github.com/acme/foedrum/pull/101#issuecomment-1, https://github.com/acme/foedrum/pull/101#issuecomment-2, https://github.com/acme/foedrum/pull/102#discussion_r9',
+        because: 'A batch that waits for ever is never done.',
         created: '2026-10-21',
         status: 'active',
       },
@@ -292,6 +306,7 @@ describe('recurringRules', () => {
     kind: 'semantic' as const,
     scope: {},
     rule: 'r',
+    ...WHY,
   });
 
   it("counts the reviews that recorded a rule's lesson after its adoption", () => {

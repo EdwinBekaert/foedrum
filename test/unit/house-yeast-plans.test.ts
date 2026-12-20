@@ -23,6 +23,7 @@ import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { gitOnRecording } from '../helpers/recorded-worktree-git.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 // No files of the Brewery's own but the recipe: the default Taster and Cellarman.
 const loaded = loadRecipes({
@@ -104,7 +105,7 @@ const after = (done: string, next: string): Event[] => [
 const tasting = after('implement', 'correctness');
 
 const rule = (id: string, scope: object, body: string): string =>
-  `---\n${JSON.stringify({ id, scope, kind: 'semantic', source: 'review of #7', created: '2026-10-01', status: 'active' })}\n---\n${body}\n`;
+  `---\n${JSON.stringify({ id, scope, kind: 'semantic', source: 'review of #7', ...WHY, created: '2026-10-01', status: 'active' })}\n---\n${body}\n`;
 const WAITS = rule(
   'waits',
   { globs: ['src/**'], lens: 'diff/correctness' },
@@ -774,6 +775,16 @@ describe("createAttemptPlans: the git reads of a parallel group's Tasters at one
 describe("createAttemptPlans: a repository's house-yeast rules on git's recorded answers (ADR 1472)", () => {
   const nextFolder = suiteFolders('house-yeast-plans');
 
+  // The recorded rule files hold no `because`. It is added here to each blob of git's answer, with
+  // the blob's size in bytes, so the recording stays as git wrote it.
+  const withWhy = (batch: string): string => {
+    const field = `${JSON.stringify(WHY).slice(1, -1)},`;
+    return batch.replace(
+      / blob (\d+)\n---\n\{/g,
+      (_, size: string) => ` blob ${Number(size) + Buffer.byteLength(field)}\n---\n{${field}`,
+    );
+  };
+
   it('gives the Taster the rule for the files the batch changed, a path with a double quote among them, and leaves out what is not a rule', async () => {
     const recorded = gitOnRecording('commit-reads/house-yeast', nextFolder());
     const { base: from = '', head: to = '' } = recorded.commits;
@@ -806,7 +817,10 @@ describe("createAttemptPlans: a repository's house-yeast rules on git's recorded
       platform: 'linux',
       orderText: async () => 'Say hi.',
       orderComments: async () => [],
-      git: recorded.git,
+      git: async (cwd, args, options) => {
+        const answer = await recorded.git(cwd, args, options);
+        return args[0] === 'cat-file' ? { ...answer, stdout: withWhy(answer.stdout) } : answer;
+      },
       houseYeast: { files: [], keptIn: () => 'repo' },
       files: { read: () => ({ kind: 'text', text: 'out' }), makeFolder: () => {} },
       random: () => Buffer.from('0123456789abcdef0123456789abcdef', 'hex'),
