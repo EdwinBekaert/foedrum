@@ -132,6 +132,7 @@ describe('learningQuestion: what the store keeps of a list (ADR 0908e)', () => {
       kind: 'retire',
       text: 'No attempt was given it',
       scope: 'every lens',
+      repo: 'brewery',
       rules: ['old-rule'],
     } as unknown as LearningProposal;
     assert.deepEqual(learningQuestion([curation]).lessons, [
@@ -139,6 +140,7 @@ describe('learningQuestion: what the store keeps of a list (ADR 0908e)', () => {
         id: 'retire-old-rule',
         kind: 'retire',
         text: 'No attempt was given it',
+        repo: 'brewery',
         rules: ['old-rule'],
       },
     ]);
@@ -392,12 +394,14 @@ describe('Lesson: each kind of proposal as the store keeps it (ADR 1190a)', () =
     id: 'retire-old-rule',
     kind: 'retire',
     text: 'No attempt was given it',
+    repo: 'brewery',
     rules: ['old-rule'],
   };
   const combine = {
     id: 'combine-the-rules',
     kind: 'combine',
     text: 'Both say a wait names its deadline',
+    repo: 'EdwinBekaert/foedrum',
     rules: ['poll-needs-a-deadline', 'retry-needs-a-deadline'],
     scope: { globs: ['src/**'], language: 'typescript' },
     ruleKind: 'semantic',
@@ -456,28 +460,31 @@ describe('Lesson: each kind of proposal as the store keeps it (ADR 1190a)', () =
     }
   });
 
-  it('refuses a curation that lacks its text or its rules, at that field', () => {
-    for (const field of ['text', 'rules']) {
+  it('refuses a curation that lacks its text, its rules or its layer, at that field', () => {
+    for (const field of ['text', 'rules', 'repo']) {
       const { [field]: _, ...without } = retire as Record<string, unknown>;
       assert.deepEqual(refusedAt(without), [[field]], field);
     }
   });
 
   it('refuses a combine that lacks its scope or its rule kind, at that field', () => {
-    for (const field of ['scope', 'ruleKind']) {
+    for (const field of ['scope', 'ruleKind', 'repo']) {
       const { [field]: _, ...without } = combine as Record<string, unknown>;
       assert.deepEqual(refusedAt(without), [[field]], field);
     }
   });
 
-  it('refuses a combine that names a repository, since it is written to the Brewery', () => {
-    taken(combine);
-    assert.deepEqual(refusedAt({ ...combine, repo: 'brewery' }), [[]]);
+  it("refuses a curation's repo that is neither brewery nor owner/name, at its repo", () => {
+    for (const lesson of [retire, combine]) {
+      for (const repo of ['../outside', 'foedrum', 'EdwinBekaert/..', '']) {
+        assert.deepEqual(refusedAt({ ...lesson, repo }), [['repo']], `${lesson.kind} ${repo}`);
+      }
+    }
   });
 
-  it('refuses a retire that keeps sources, a repository or a scope: only a rule has them', () => {
+  it('refuses a retire that keeps sources or a scope: only a rule or a combine has them', () => {
     taken(retire);
-    for (const more of [{ sources: [cite('b1')] }, { repo: 'brewery' }, { scope: {} }]) {
+    for (const more of [{ sources: [cite('b1')] }, { scope: {} }]) {
       assert.deepEqual(refusedAt({ ...retire, ...more }), [[]], Object.keys(more).join());
     }
   });

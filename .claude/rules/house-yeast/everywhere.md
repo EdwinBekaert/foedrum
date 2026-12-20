@@ -30,7 +30,7 @@ Because: The author of a change is the person or Foedrum, who answer for it, nev
 
 ## no-compatibility-before-the-first-publish (semantic)
 
-Before the first publish (M7) nothing old has to keep working: a changed format, field, file or name changes everywhere in the same change, with no optional field, alias, fallback, migration code or second reading kept for data written before it, and a new field is required unless the design itself makes it optional; an order's "Migration: none until the first publish" means exactly this, never "make it optional".
+Before the first publish (M8) nothing old has to keep working: a changed format, field, file or name changes everywhere in the same change, with no optional field, alias, fallback, migration code or second reading kept for data written before it, and a new field is required unless the design itself makes it optional; an order's "Migration: none until the first publish" means exactly this, never "make it optional".
 
 Because: Before the first publish there is no user whose data must keep working, so compatibility code only adds paths to maintain.
 

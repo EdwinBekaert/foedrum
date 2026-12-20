@@ -3,11 +3,13 @@
 // are docs/design/house-yeast.md's.
 
 import { posix } from 'node:path';
+import type { BaseRule } from '../engine/learnings.ts';
 import {
   type HouseYeastCandidate,
   HouseYeastRule,
   type HouseYeastSelection,
 } from '../schemas/house-yeast.ts';
+import { BREWERY } from '../schemas/lesson.ts';
 import { readDoc } from '../schemas/read.ts';
 import type { BlobText } from '../workspace/git-blobs.ts';
 import type { PromptInput } from './prompt.ts';
@@ -329,11 +331,25 @@ const readLayer = (files: readonly RuleSource[]): Rules => {
   return { rules: read.rules, invalid: [...read.invalid, ...unread] };
 };
 
-/** The active rules of the Brewery layer of `files`: the rules a curation is about. */
-export const baseRules = (files: readonly RuleSource[]): Rule[] =>
-  readLayer(breweryRules(files, '', 'repo').brewery).rules.filter(
-    ({ rule }) => rule.status === 'active',
+/** The active rules of the files of one layer: those a curation can be about. */
+export const activeRules = (layer: string, files: readonly RuleSource[]): BaseRule[] =>
+  readLayer(files).rules.flatMap(({ rule, body }) =>
+    rule.status === 'active' ? [{ layer, rule, body }] : [],
   );
+
+/**
+ * The active rules of the layers the Brewery's files hold: its own, and that of each of
+ * `repositories` whose rules it keeps.
+ */
+export const breweryLayers = (
+  { files, keptIn }: { files: readonly RuleSource[]; keptIn: (repo: string) => 'repo' | 'brewery' },
+  repositories: readonly { repo: string }[],
+): BaseRule[] => [
+  ...activeRules(BREWERY, breweryRules(files, '', 'repo').brewery),
+  ...repositories.flatMap(({ repo }) =>
+    activeRules(repo, breweryRules(files, repo, keptIn(repo)).repository),
+  ),
+];
 
 /**
  * The rules of both layers whose scope matches `change`, within `budget` (none for `everyLens`): a

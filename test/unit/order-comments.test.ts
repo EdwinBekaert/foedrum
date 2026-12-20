@@ -185,7 +185,8 @@ describe('the comments an order holds', () => {
   it('every kind of comment Foedrum posts stays out of the order', async () => {
     // Each kind's own key, as its poster builds it; the merge brief's marker follows its record's
     // line with no blank line between them.
-    // The review reply's and the stocktake report's keys are an attempt's: [batch, step, attempt, effect].
+    // The review reply's, the stocktake report's and the pilot findings' keys are an attempt's:
+    // [batch, step, attempt, effect].
     const kinds: readonly (readonly [
       effect: string,
       text: string,
@@ -215,6 +216,12 @@ describe('the comments an order holds', () => {
         '### Stocktake of `acme/web` at `abc1234`\n\n- `src/cli.ts:12`: a finding',
         undefined,
         { stepId: 'report', attempt: 1 },
+      ],
+      [
+        'pilot.comment',
+        '# Pilot findings\n\n2 rounds, 1200 tokens.\n\nThe findings are in `pilot/19/findings.md`.',
+        undefined,
+        { stepId: 'write-findings', attempt: 1 },
       ],
       [
         'follow-up.note',
@@ -258,6 +265,7 @@ describe('the comments an order holds', () => {
         'engine/guest-brief.ts',
         'engine/merge-brief-post.ts',
         'engine/mutants-cap.ts',
+        'engine/pilot-actions.ts',
         'engine/review-reply.ts',
         'engine/stocktake-actions.ts',
       ],

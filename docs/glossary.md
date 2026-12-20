@@ -16,7 +16,7 @@ Foedrum borrows its vocabulary from Belgian brewing. A *foeder* is the large oak
 | **Human gate** | A recipe's step `gate: "human"`, as rack's first: the batch waits Stuck until a person's `foedrum approve <issue>` gives it a go, with no plan to sign off ([ADR 0383](adr/0383-rack-archives-finished-batches-and-deletes-old-archive-folders-and-temporary-files.md)) |
 | **Lauter** | At gate 1, the plan corrected with the Brewmaster in an interactive session: `foedrum lauter <issue>` on a batch Stuck for its plan's review runs the recipe's step `chosenBy` lauter, which reads the plan, and the batch waits for a review of the corrected plan; the plan lenses do not run again ([ADR 0286](adr/0286-foedrum-lauter-corrects-a-plan-at-gate-1-in-an-interactive-session.md)) |
 | **Conditioning** ⏳ | A batch waiting for a merge, a release or a sibling batch — visible, with a reminder, never a failure; a sub-order not yet ordered waits for the issues its Brewery issue is blocked by on GitHub to close, and a `release` blocker's release after its merge, without a batch ([ADR 1660](adr/1660-a-sub-order-waits-on-the-blocked-by-links-of-its-brewery-issue.md), [ADR 0216](adr/0216-a-release-blocker-is-done-once-its-repository-is-released-after-its-merge.md)) |
-| **Release signal** | How Foedrum learns a library version was published (GitHub release or tag first; NuGet, npm and others later) |
+| **Release signal** | How Foedrum learns a library version was published (a GitHub release, else the newest tag) |
 | **Rewind** | Continuing a batch from an earlier step, or from a step it never reached once the work before it is finished; branches reset to that step's commits |
 | **Brewer** | A reusable agent role: prompt, in-docs, out doc, tools, permissions, budget, guards; the recipe step it runs in names its model level and effort |
 | **Model level** | How strong a model a brewer step runs on, in Foedrum's words: `light`, `standard`, `strong` or `extreme`; `models.jsonc` names the model each is for each agent ([ADR 0397](adr/0397-recipe-steps-name-a-model-level-and-an-effort-of-foedrum-s-own-which-models-jsonc-translates-for-the-agent.md)) |
@@ -93,7 +93,6 @@ Choose a recipe by what the work is and what it can reach, not by its size ([ADR
 | Deep-brew | A change that can reach a lot, whatever its size: every diff lens and Brett's mutants |
 | Dry-hop | An order that keeps what the code does: moving, rewriting or sharing tests, cleaning up comments and docs; not test-first |
 | Rack | The Brewery's cleanup: archive finished batches, delete old archive folders and old temporary files |
-| Keg | Multi-repository change with release dependencies |
 | Pilot batch | Spike or research |
 | Infection check | A bug report nobody has confirmed: validate it, prove it with a failing test, fix it with the smallest change in the same batch |
 | Guest tasting | Review someone else's pull request |

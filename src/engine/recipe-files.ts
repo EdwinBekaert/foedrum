@@ -21,6 +21,7 @@ import {
   TASTING,
   THREAT_MODEL,
 } from '../schemas/out-doc.ts';
+import { PILOT_FINDINGS } from '../schemas/pilot-findings.ts';
 import { PILOT_SCOPE } from '../schemas/pilot-scope.ts';
 import { PLAN, STOCKTAKE_PLAN } from '../schemas/plan.ts';
 import { durationMs } from '../schemas/primitives.ts';
@@ -553,7 +554,7 @@ function holds(when: string, settings: Settings): boolean {
   return (String(value) === compare.value) === (compare.op === '==');
 }
 
-/** The actions the engine runs: the openPullRequest action, rack's, writeLearnings and writeReport. */
+/** The actions the engine runs, rack's among them. */
 const RUN_ACTIONS: ReadonlySet<string> = new Set([
   'openPullRequest',
   'archive',
@@ -561,6 +562,7 @@ const RUN_ACTIONS: ReadonlySet<string> = new Set([
   'deleteTemporary',
   'writeLearnings',
   'writeReport',
+  'writeFindings',
 ]);
 /** Rack's actions that delete what is older than their `olderThan`. */
 const DELETES: ReadonlySet<string> = new Set(['deleteArchives', 'deleteTemporary']);
@@ -1745,6 +1747,7 @@ const BUILT_IN_OUT_DOCS: ReadonlySet<string> = new Set([
   SANITIZED,
   THREAT_MODEL,
   PILOT_SCOPE,
+  PILOT_FINDINGS,
 ]);
 
 /**

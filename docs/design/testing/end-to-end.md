@@ -31,5 +31,5 @@ What a run of Pint itself shows and the demo's recipe does not (the acceptance T
 `foedrum brew`'s own logic is tested on fakes in `test/unit/brew.test.ts`.
 
 **Browser end-to-end tests** are not built yet.
-From M6, when the dashboard exists, they are to use Playwright Test as a development dependency, subject to the admission checklist.
+From M7, when the dashboard exists, they are to use Playwright Test as a development dependency, subject to the admission checklist.
 Browsers are to be downloaded by an explicit command, not an install script.

@@ -17,12 +17,14 @@ export type ChosenOption = ChosenBy;
 
 /**
  * An action step the engine runs itself, never a brewer: rack's three, `writeLearnings`,
- * `writeReport`, and a `gate: "human"` step, whose attempt ends at once and waits for approve.
+ * `writeReport`, `writeFindings`, and a `gate: "human"` step, whose attempt ends at once and waits
+ * for approve.
  */
 export type RecipeAction =
   | 'openPullRequest'
   | 'writeLearnings'
   | 'writeReport'
+  | 'writeFindings'
   | 'gate'
   | 'archive'
   | 'deleteArchives'
