@@ -126,7 +126,8 @@ export const GitHubPullRequest = z.object({
 
 /**
  * `GET /repos/{owner}/{repo}/pulls/{n}` as far as `foedrum pr` reads it: how it stands, its head
- * commit, its base branch and the account that opened it. Its title and body are left out.
+ * commit and branch, its base branch and the account that opened it. Its title and body are left
+ * out.
  */
 export const GitHubClaimedPullRequest = GitHubPullRequest.pick({
   state: true,
@@ -134,7 +135,7 @@ export const GitHubClaimedPullRequest = GitHubPullRequest.pick({
   merged_at: true,
 }).extend({
   user: Account,
-  head: z.object({ sha: CommitSha }),
+  head: z.object({ sha: CommitSha, ref: z.string().min(1) }),
   base: z.object({ ref: z.string().min(1) }),
 });
 

@@ -269,6 +269,17 @@ export const withinLimit = (line: string, max: number, field: string): string =>
 };
 
 /**
+ * What a later guest round's Taster says of one finding an earlier round left open: its number in
+ * the Taster's input, what became of it at this head, and why.
+ */
+const Judgement = z.strictObject({
+  id: z.int().positive(),
+  state: z.enum(['fixed', 'argued', 'open']),
+  reason: NonEmpty,
+});
+export type Judgement = z.infer<typeof Judgement>;
+
+/**
  * A Taster's out doc as the engine keeps it: the contract's, with its findings, a verdict when it is
  * done, and, when there is any, the risk its review leaves. A finding may carry the engine's mark of
  * a place that does not exist.
@@ -276,6 +287,8 @@ export const withinLimit = (line: string, max: number, field: string): string =>
 export const StoredTastingOutDoc = outDocFrontmatter({
   verdict: Verdict.optional(),
   findings: z.array(StoredFinding).default([]),
+  // Only a Taster given earlier findings of a guest round writes it.
+  earlier: z.array(Judgement).exactOptional(),
   riskLeft: z
     .array(OneLine.transform((line) => withinLimit(line, MAX_RISK_LEFT, 'riskLeft')))
     .max(MOST_RISKS_LEFT)
@@ -410,6 +423,8 @@ export interface TastingReport {
   findings: readonly StoredFinding[];
   /** The risk left after its review and what it could not verify; none when empty. */
   riskLeft?: readonly string[];
+  /** Its judgements of a guest round's earlier findings, when it wrote any. */
+  earlier?: readonly Judgement[];
 }
 
 /**
@@ -421,8 +436,13 @@ export const tastingOf = (output: unknown): TastingReport | undefined => {
   if (!read.success || read.data.status !== 'done' || read.data.verdict === undefined) {
     return undefined;
   }
-  const { verdict, findings, riskLeft = [] } = read.data;
-  return { verdict, findings, ...(riskLeft.length === 0 ? {} : { riskLeft }) };
+  const { verdict, findings, riskLeft = [], earlier } = read.data;
+  return {
+    verdict,
+    findings,
+    ...(riskLeft.length === 0 ? {} : { riskLeft }),
+    ...(earlier === undefined ? {} : { earlier }),
+  };
 };
 
 /** Where a finding or a disposition is: its file and line, or the change as a whole. */
