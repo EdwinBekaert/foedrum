@@ -20,12 +20,19 @@ import type { Event } from '../../src/schemas/events.ts';
 import { type LearningProposal, learningListOutDocOf } from '../../src/schemas/learning-list.ts';
 import { Question } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
-import { cropperPlans, cropRef, holding, ruleText } from '../helpers/cropper-clones.ts';
+import {
+  cropperPlans,
+  cropRef,
+  cropResumed,
+  cropResumedRef,
+  holding,
+} from '../helpers/cropper-clones.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { proposalOf as ruleOf } from '../helpers/learning-store.ts';
 import { ordered } from '../helpers/lens-events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { ruleText } from '../helpers/rule-file.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 const cite = (batch: string) => ({ batch, step: 'taste', attempt: 1 });
@@ -601,23 +608,32 @@ describe('createAttemptPlans: a curation is about rules of the one layer it name
   const named = (ids: string[]) =>
     Object.fromEntries(ids.map((id) => [id, ruleText(id, `${id} body`)]));
 
+  interface Reading {
+    web?: 'held' | 'unreadable';
+    /** Read the second attempt, in plans that never planned the first, as after a restart. */
+    resumed?: boolean;
+  }
+
   /** The crop attempt's out doc with `curation` as its one proposal, read after its plan. */
-  const readAfterPlan = async (curation: Curation, web: 'held' | 'unreadable' = 'held') => {
+  const readAfterPlan = async (curation: Curation, { web = 'held', resumed }: Reading = {}) => {
     const plans = cropperPlans({
       files: [{ path: 'house-yeast/brew-rule.md', text: ruleText('brew-rule', 'brew body') }],
       clones: {
         'acme/api': holding(named(['own-rule', 'other-rule'])),
         'acme/web': web === 'held' ? holding(named(['form-rule'])) : 'unreadable',
       },
+      ...(resumed ? { events: cropResumed() } : {}),
     });
-    const limits = plans.limits(cropRef);
-    await plans.plan({ ref: cropRef, limits });
+    const ref = resumed ? cropResumedRef : cropRef;
+    const limits = plans.limits(ref);
+    const plan = await plans.plan({ ref, limits });
+    assert.equal(plan.call.session.kind === 'resume', resumed === true);
     return limits.outDoc.schema.safeParse(listing([curation]));
   };
 
   /** What the reading says of `curation`, which it must not offer to a person. */
-  const refusalOf = async (curation: Curation, web?: 'unreadable'): Promise<string> => {
-    const read = await readAfterPlan(curation, web);
+  const refusalOf = async (curation: Curation, reading?: Reading): Promise<string> => {
+    const read = await readAfterPlan(curation, reading);
     if (!read.success) return read.error.issues.map(({ message }) => message).join('\n');
     const doc = read.data;
     if (doc.status !== 'needs_input') return doc.summary;
@@ -654,6 +670,27 @@ describe('createAttemptPlans: a curation is about rules of the one layer it name
 
   it('refuses a curation of a repository whose rules the input left out', async () => {
     const curation = retire({ repo: 'acme/web', rules: ['form-rule'] });
-    assert.match(await refusalOf(curation, 'unreadable'), /acme\/web|form-rule/);
+    assert.match(await refusalOf(curation, { web: 'unreadable' }), /acme\/web|form-rule/);
+  });
+
+  it("offers a retire of a repository's rule in a resumed attempt, which reads no inputs", async () => {
+    const curation = retire({ repo: 'acme/web', rules: ['form-rule'] });
+    const read = await readAfterPlan(curation, { resumed: true });
+    assert.ok(read.success, JSON.stringify(read.error?.issues));
+    assert.ok(read.data.status === 'needs_input', JSON.stringify(read.data));
+    assert.deepEqual(read.data.questions[0]?.lessons, [
+      {
+        id: curation.id,
+        kind: 'retire',
+        text: curation.text,
+        repo: 'acme/web',
+        rules: ['form-rule'],
+      },
+    ]);
+  });
+
+  it('refuses in a resumed attempt a retire of a rule the layer it names lacks, naming it', async () => {
+    const curation = retire({ repo: 'acme/web', rules: ['own-rule'] });
+    assert.match(await refusalOf(curation, { resumed: true }), /own-rule/);
   });
 });

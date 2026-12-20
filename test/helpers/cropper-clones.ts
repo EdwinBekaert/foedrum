@@ -29,17 +29,6 @@ export const cropRef = { batchId: '12-1', stepId: 'crop', attempt: 1 };
 /** The commit each clone's `origin/main` is at unless a test moves it. */
 export const BASE = 'a'.repeat(40);
 
-/** A rule file: JSON frontmatter, then the rule. */
-export const ruleText = (id: string, body: string, status = 'active'): string =>
-  `---\n${JSON.stringify({
-    id,
-    scope: {},
-    kind: 'semantic',
-    source: 'a review',
-    created: '2026-01-01',
-    status,
-  })}\n---\n${body}\n`;
-
 /** The files of `.foedrum/house-yeast/` of a clone, by rule id. */
 export type Rules = Record<string, string>;
 
@@ -145,6 +134,25 @@ export const cropStarted = (commit = BASE): Event[] => [
       path: join(folder, repo),
       commit,
     })),
+  }),
+];
+
+/** The crop step's second attempt, which resumes the session of the first after it failed. */
+export const cropResumedRef = { ...cropRef, attempt: 2 };
+
+/** `cropStarted`, then the first attempt failed and the second started in its session. */
+export const cropResumed = (): Event[] => [
+  ...cropStarted(),
+  eventBuilders['step.finished']({
+    ...cropRef,
+    at,
+    outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
+  }),
+  eventBuilders['step.scheduled']({ ...cropResumedRef, deadlineAt, retry: true }),
+  eventBuilders['step.started']({
+    ...cropResumedRef,
+    at,
+    session: { id: sessionId, agent: 'claude_sub', resumes: sessionId, worktree: folder },
   }),
 ];
 

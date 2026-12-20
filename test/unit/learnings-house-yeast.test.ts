@@ -18,11 +18,11 @@ import {
   holding,
   layerOf,
   learningsOf,
-  ruleText,
 } from '../helpers/cropper-clones.ts';
 import { attemptReadEvent, eventBuilders } from '../helpers/events.ts';
 import { finishedAttempt as attempt } from '../helpers/finished-attempt.ts';
 import { ordered as orderedWith } from '../helpers/lens-events.ts';
+import { ruleText } from '../helpers/rule-file.ts';
 import { mapEntryOf } from '../helpers/system-map.ts';
 
 const textOf = (events: readonly Event[]): string => learningsInput(fold([...events]), []).text;

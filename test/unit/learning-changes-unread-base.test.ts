@@ -8,6 +8,7 @@ import { describe, it } from 'node:test';
 import { planLearningChanges } from '../../src/engine/learning-changes.ts';
 import { Lesson } from '../../src/schemas/lesson.ts';
 import { cite, storeOf } from '../helpers/learning-store.ts';
+import { ruleText } from '../helpers/rule-file.ts';
 
 const state = storeOf([{ batch: '1-1', handover: ['a handover line'] }]);
 
@@ -81,22 +82,8 @@ describe('a plan over a clone that reads no files at its base', () => {
   });
 
   it("writes a retire of a repository whose clone reads its files, though the Brewery's reads none", () => {
-    const held = [
-      '---',
-      JSON.stringify({
-        id: 'old-rule',
-        scope: {},
-        kind: 'semantic',
-        source: 'a review',
-        created: '2026-01-01',
-        status: 'active',
-      }),
-      '---',
-      'Old.',
-      '',
-    ].join('\n');
     const { changes, leftOut } = planOf(retire('acme/web'), undefined, {
-      '.foedrum/house-yeast/old-rule.md': held,
+      '.foedrum/house-yeast/old-rule.md': ruleText('old-rule', 'Old.'),
     });
     assert.deepStrictEqual(leftOut, []);
     assert.deepStrictEqual(
