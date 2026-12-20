@@ -2,7 +2,6 @@
 // could not be read. Pure: the records, the changed paths and the coloured diff in, one text out;
 // scripts/adr-list.ts asks git for them.
 
-import { stripVTControlCharacters } from 'node:util';
 import {
   type AdrFile,
   type AdrRecord,
@@ -15,6 +14,7 @@ import {
   linkGraph,
   readRecords,
 } from './adr-records.ts';
+import { addedLines } from './moved-lines.ts';
 
 export interface AdrListInput {
   /** The files of docs/adr/ at the base commit, by their names in that folder. */
@@ -66,23 +66,10 @@ const oneLine = (text: string): string => {
   return line.length > MAX_TEXT ? `${line.slice(0, MAX_TEXT - 1)}…` : line;
 };
 
-// The sign of a line that git colours as written (`color.diff.new=green`); a moved line has its
-// own two colours and an old, removed or context line none that starts so.
-const WRITTEN = '\u001b[32m+';
-// A file header (`+++ b/<path>`) is bold: `color.diff.meta` is fixed so it never starts like WRITTEN.
-// A hunk header is cyan and a context line plain (`color.diff.frag`, `color.diff.context`), so the
-// line numbers below hold under any setting of the user's.
-const HEADER = '\u001b[1m+++ ';
-// biome-ignore lint/suspicious/noControlCharactersInRegex: the escape that opens git's colour is what it reads.
-const HUNK = /^\u001b\[36m@@ -\d+(?:,\d+)? \+(\d+)/;
-// A line of the new side: a context line, or an added one in any colour.
-// biome-ignore lint/suspicious/noControlCharactersInRegex: the escape that opens git's colour is what it reads.
-const NEW_SIDE = /^(?: |\u001b\[[\d;]*m\+)/;
-
 /**
- * The arguments of the `git diff` whose output `listAdrs` reads: the colours of a written and of a
+ * The arguments of the `git diff` whose output `addedLines` reads: the colours of a written and of a
  * moved line, and how git finds a moved block, are fixed here so no setting of the user decides them.
- * `zebra` paints a moved line with `newMoved` or `newMovedAlternative` and nothing else.
+ * `blocks` paints a moved line with `newMoved` and nothing else.
  */
 export const diffArgs = (range: string): string[] => [
   '-c',
@@ -99,7 +86,7 @@ export const diffArgs = (range: string): string[] => [
   'color.diff.newMovedAlternative=bold yellow',
   'diff',
   '--color=always',
-  '--color-moved=zebra',
+  '--color-moved=blocks',
   '--color-moved-ws=allow-indentation-change',
   '--no-ext-diff',
   '--no-textconv',
@@ -144,29 +131,10 @@ export interface WrittenLine {
  * The lines the change wrote, read from the diff `diffArgs` asks for: a line git colours as moved is
  * no written line, though it is new in its place and counts for the numbers after it.
  */
-export const writtenLines = (diff: string): WrittenLine[] => {
-  const found: WrittenLine[] = [];
-  let file = '';
-  let next = 0;
-  for (const raw of diff.split('\n')) {
-    const hunk = HUNK.exec(raw);
-    if (raw.startsWith(HEADER)) {
-      // git ends the name of a path with a space in it with a tab.
-      file = stripVTControlCharacters(raw)
-        .slice('+++ '.length)
-        .replace(/^b\//, '')
-        .replace(/\t$/, '');
-    } else if (hunk !== null) {
-      next = Number(hunk[1]);
-    } else {
-      if (raw.startsWith(WRITTEN)) {
-        found.push({ file, line: next, text: stripVTControlCharacters(raw).slice(1) });
-      }
-      if (NEW_SIDE.test(raw)) next += 1;
-    }
-  }
-  return found;
-};
+export const writtenLines = (diff: string): WrittenLine[] =>
+  addedLines(diff)
+    .filter(({ written }) => written)
+    .map(({ file, line, text }) => ({ file, line, text }));
 
 // The files at the base that the lines the change wrote name, by `ADR <id>` or by file name.
 const namedByWrittenLines = (diff: string, files: string[]): Set<string> => {

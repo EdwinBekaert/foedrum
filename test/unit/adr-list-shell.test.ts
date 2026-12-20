@@ -111,8 +111,11 @@ describe('node scripts/adr-list.ts', () => {
     for (const flag of ['--color=always', '--no-ext-diff', '--no-textconv']) {
       assert.ok(args.includes(flag), `no ${flag} in: ${args.join(' ')}`);
     }
-    // zebra paints moved lines with newMoved and newMovedAlternative only, both fixed above.
-    assert.ok(args.includes('--color-moved=zebra'), `no --color-moved=zebra in: ${args.join(' ')}`);
+    // blocks, the mode the mutants step reads too, paints moved lines with the colours fixed above.
+    assert.ok(
+      args.includes('--color-moved=blocks'),
+      `no --color-moved=blocks in: ${args.join(' ')}`,
+    );
     assert.match(args.join(' '), range);
   });
 

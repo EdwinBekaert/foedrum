@@ -177,7 +177,7 @@ describe('diffArgs: the git diff the core reads', () => {
     const range = `${'c'.repeat(40)}...HEAD`;
     const args = diffArgs(range);
     assert.equal(args.at(-1), range);
-    for (const flag of ['--color-moved=zebra', '--color-moved-ws=allow-indentation-change']) {
+    for (const flag of ['--color-moved=blocks', '--color-moved-ws=allow-indentation-change']) {
       assert.ok(args.includes(flag), flag);
     }
     assert.deepEqual(

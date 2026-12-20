@@ -22,6 +22,7 @@ import { lastLine } from '../platform/errors.ts';
 import type { MutantRecord, ScheduleRoute } from '../schemas/events.ts';
 import { type GaugeReport, gaugeOf } from '../schemas/out-doc.ts';
 import type { Git } from '../workspace/git.ts';
+import { diffArgs } from './adr-list.ts';
 
 /**
  * Where a check step reads the tree it checked: the attempt's branch, which holds the base merge
@@ -457,6 +458,40 @@ export async function readDiff(
     return { error: lastLine(result.stderr) ?? `git exited with ${result.code ?? 'no code'}` };
   }
   return { files: parseDiff(result.stdout, removedAt) };
+}
+
+/**
+ * The diff of `range` coloured as `diffArgs` fixes, for `withoutMoved` to read, in the clone `cwd`;
+ * or why git could not read it.
+ */
+export async function readColouredDiff(
+  git: Git,
+  cwd: string,
+  range: CommitRange,
+  signal: AbortSignal,
+): Promise<{ text: string } | { error: string }> {
+  // Made as `readDiff` makes the plain read, so both name the same files and lines: a rename is no
+  // move, a path is never quoted and a `-diff` attribute never makes a file binary. `diffArgs` ends
+  // on one revision, the range's `to` follows it. No context lines, as in the plain read: the line
+  // numbers need none, and with the 16 MiB cap shared a change near it must not fail on the colour.
+  const args = diffArgs(range.from);
+  args.splice(
+    args.indexOf('diff') + 1,
+    0,
+    '--text',
+    '--no-renames',
+    '--unified=0',
+    '--src-prefix=a/',
+    '--dst-prefix=b/',
+  );
+  const result = await git(cwd, ['-c', 'core.quotePath=false', ...args, range.to], {
+    maxOutputBytes: MAX_DIFF_BYTES,
+    signal,
+  });
+  if (result.code !== 0) {
+    return { error: lastLine(result.stderr) ?? `git exited with ${result.code}` };
+  }
+  return { text: result.stdout };
 }
 
 /** The files changed in each of `rounds`, one after the other: a file two rounds changed is there twice. */
