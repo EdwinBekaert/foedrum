@@ -43,40 +43,70 @@ interface Capped {
 }
 
 /**
- * The steps of `batch` whose latest attempt was blocked by surviving mutants after the route's
- * rounds were used up, and the batch is not Stuck at them: a step whose `.claude/` findings no
- * brewer may change stays Stuck at the cap, for a person.
+ * Whether a round sent back from `stepId` is still to be judged: one of its attempts never started,
+ * or started after the step's `attempt`. The route counts that round at once, so its rounds look
+ * used up while the round runs and may yet kill the survivors.
  */
-const cappedOf = (batch: Batch, recipes: Recipes): Capped[] => {
+const sentBackSince = (batch: Batch, stepId: string, attempt: number): boolean => {
+  const path = batch.path ?? [];
+  const at = (id: string, n: number) =>
+    path.findIndex((ref) => ref.stepId === id && ref.attempt === n);
+  const judged = at(stepId, attempt);
+  return [...batch.steps.values()].some((step) =>
+    [...step.attempts.values()].some(({ route, attempt: n }) => {
+      if (route?.why !== 'findings' || route.from !== stepId) return false;
+      const started = at(step.id, n);
+      return started < 0 || started > judged;
+    }),
+  );
+};
+
+/**
+ * The attempts of the steps of `batch` that were blocked by surviving mutants after the route's
+ * rounds were used up, with the survivors they left: the latest attempt of a step, once its last
+ * send-back is judged, and any earlier one `filed` an issue for, which keeps its note due. A batch
+ * that is Stuck at the step, or that a person moved past it or cancelled, gets none new: a step
+ * whose `.claude/` findings no brewer may change stays Stuck at the cap, for a person.
+ */
+const cappedOf = (
+  batch: Batch,
+  recipes: Recipes,
+  filed: (stepId: string, attempt: number) => boolean,
+): Capped[] => {
   const name = batch.recipe?.name;
   const recipe = name === undefined ? undefined : recipes.find(name);
   if (recipe === undefined) return [];
   const { lane } = batch;
   return recipe.steps.flatMap((stepId) => {
     const step = batch.steps.get(stepId);
-    const latest = step === undefined ? undefined : latestAttempt(step);
-    if (step === undefined || latest?.phase !== 'finished' || !onFindings(latest.outcome)) {
-      return [];
-    }
     const rounds = recipe.maxRounds(stepId, 'findings');
-    const survivors = survivorsOf(latest.mutants);
-    const ran = ranIn(step, latest);
+    if (step === undefined || rounds === undefined) return [];
+    const newest = latestAttempt(step)?.attempt;
     const stuckHere =
       lane.kind === 'stuck' && 'stepId' in lane.reason && lane.reason.stepId === stepId;
-    if (
-      rounds === undefined ||
-      survivors.length === 0 ||
-      ran === undefined ||
-      stuckHere ||
-      recipe.loopBack(batch, stepId, 'findings') !== undefined
-    ) {
-      return [];
-    }
-    return [{ stepId, attempt: latest.attempt, repo: ran.worktree.repo, rounds, survivors }];
+    return [...step.attempts.values()].flatMap((attempt) => {
+      if (attempt.phase !== 'finished' || !onFindings(attempt.outcome)) return [];
+      const survivors = survivorsOf(attempt.mutants);
+      const ran = ranIn(step, attempt);
+      if (survivors.length === 0 || ran === undefined) return [];
+      const goesOn =
+        attempt.attempt === newest &&
+        !stuckHere &&
+        lane.kind !== 'cancelled' &&
+        batch.skips?.get(stepId) !== attempt.attempt &&
+        recipe.loopBack(batch, stepId, 'findings') === undefined &&
+        !sentBackSince(batch, stepId, attempt.attempt);
+      if (!goesOn && !filed(stepId, attempt.attempt)) return [];
+      return [{ stepId, attempt: attempt.attempt, repo: ran.worktree.repo, rounds, survivors }];
+    });
   });
 };
 
-const keyOf = (batchId: string, { stepId, attempt }: Capped, effect: string): AttemptEffectKey => ({
+const keyOf = (
+  batchId: string,
+  { stepId, attempt }: Pick<Capped, 'stepId' | 'attempt'>,
+  effect: string,
+): AttemptEffectKey => ({
   batchId,
   stepId,
   attempt,
@@ -132,7 +162,9 @@ export const mutantsCapEffects = (options: MutantsCapEffectsOptions): DriverEffe
       if (batch === undefined) return [];
       const { oneLine } = issueWriter(state, batchId);
       const url = openedPullRequest(state, batchId);
-      return cappedOf(batch, recipes).flatMap((capped) => {
+      const filed = (stepId: string, attempt: number) =>
+        state.effects.has(effectKey.encode(keyOf(batchId, { stepId, attempt }, 'follow-up')));
+      return cappedOf(batch, recipes, filed).flatMap((capped) => {
         const opens = keyOf(batchId, capped, 'follow-up');
         issues.set(effectKey.encode(opens), {
           repo: capped.repo,

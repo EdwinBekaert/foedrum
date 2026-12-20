@@ -462,6 +462,49 @@ describe('mutantsCapEffects (#2068)', () => {
     assert.deepStrictEqual(effects.due(log.state(), '12-1'), []);
   });
 
+  it('files none while the send-back has started and not ended', async () => {
+    sentBack();
+    accept({
+      kind: 'record',
+      event: eventBuilders['step.started']({
+        at: '2026-12-20T08:00:00.000Z',
+        batchId: '12-1',
+        stepId: 'implement',
+        attempt: 2,
+        worktree: {
+          repo: target,
+          path: '/w/implement',
+          branch: 'implement',
+          commit: 'd'.repeat(40),
+        },
+      }),
+    });
+    const { host, issues } = hostInMemory();
+    await pass(mutantsCapEffects({ host, recipes }));
+    assert.deepStrictEqual(issues, []);
+  });
+
+  it('files none for a batch a person cancelled at the cap', async () => {
+    atCap([clamp]);
+    accept({ kind: 'cancel', batchId: '12-1', by: 'ann', via: 'terminal' });
+    assert.equal(log.state().batches.get('12-1')?.lane.kind, 'cancelled');
+    const { host, issues } = hostInMemory();
+    await pass(mutantsCapEffects({ host, recipes }));
+    assert.deepStrictEqual(issues, []);
+  });
+
+  it('notes an issue it filed before the batch was cancelled', async () => {
+    atCap([clamp]);
+    const { host, issues, comments } = hostInMemory();
+    const effects = mutantsCapEffects({ host, recipes });
+    await pass(effects);
+    accept({ kind: 'cancel', batchId: '12-1', by: 'ann', via: 'terminal' });
+    opened(web);
+    await pass(effects);
+    assert.equal(issues.length, 1);
+    assert.equal(comments.length, 1);
+  });
+
   it('refuses a key it gave none for', async () => {
     const { target: where } = mutantsCapEffects({ host: hostInMemory().host, recipes });
     const key = effectKey.encode({ batchId: '12-1', stepId: 'brett', attempt: 2, effect: 'x' });

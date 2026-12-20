@@ -1,6 +1,6 @@
 # 2068. A blocking Brett step whose send-backs ran out files a follow-up issue and the batch goes on
 
-Date: 2026-12-20 · Status: Accepted · Amends [0319](0319-brett-s-survivors-are-listed-where-findings-are-and-a-blocking-brett-step-sends-them-back.md) (a blocking Brett step whose rounds are used up no longer leaves the batch Stuck) and [0366](0366-deep-brew-builds-a-change-that-can-reach-a-lot-through-every-diff-lens-and-a-blocking-brett-step.md) (Deep-brew sends the survivors back once)
+Date: 2026-12-20 · Status: Accepted · Amends [0192](0192-a-findings-route-that-runs-out-of-rounds-goes-stuck-with-the-open-findings.md) (a blocking Brett step's findings route that runs out of rounds no longer leaves the batch Stuck), [0319](0319-brett-s-survivors-are-listed-where-findings-are-and-a-blocking-brett-step-sends-them-back.md) (a blocking Brett step whose rounds are used up no longer leaves the batch Stuck) and [0366](0366-deep-brew-builds-a-change-that-can-reach-a-lot-through-every-diff-lens-and-a-blocking-brett-step.md) (Deep-brew sends the survivors back once)
 
 ## Context
 
@@ -18,9 +18,10 @@ When a blocking Brett step ends blocked by its survivors and the route's rounds 
 A step whose every finding is under `.claude/` stays Stuck, as before: no brewer may change those files.
 A blocked step that left no survivor, and one with no route, stay Stuck as they did.
 
-The survivors of the step's latest attempt go into one follow-up issue on the repository the step tested, labelled `enhancement` and `foedrum:brew`, with a line for each survivor, fifty at most and a count of the rest: its file and line, the mutant as a one-line diff, and the bug it plants, which a test must show.
-Once the batch's pull request is open, a comment on it names the issue.
-Each is an effect through the idempotency ledger, found by its key before it is applied, and due from the batch's state alone: the step's latest attempt is blocked by survivors, its route is out of rounds, and the batch is not Stuck at it.
+The survivors of the attempt that ended the step at the cap go into one follow-up issue on the repository the step tested, labelled `enhancement` and `foedrum:brew`, with a line for each survivor, fifty at most and a count of the rest: its file and line, the mutant as a one-line diff, and the bug it plants, which a test must show.
+Once the batch's pull request is open, a comment on it names the issue; a later round (a Taster's findings sending the batch back through the step) may file another issue, and every issue filed gets its comment.
+Each is an effect through the idempotency ledger, found by its key before it is applied. The issue is due from the batch's state alone: the step's latest attempt is blocked by survivors, its route is out of rounds, no send-back of the step is still to be judged (the route counts a round as soon as it is scheduled, so the rounds look used up while the round runs), and the batch is neither Stuck at the step, nor cancelled, nor moved past the step by a person's skip.
+A batch a person skipped past a capped step before this change files nothing, and a skip past one Stuck on `.claude/` findings files nothing either.
 Text a model wrote goes into a fence after the filter for secrets, as the pull request's body does.
 
 The follow-up carries the intake label as asked.
@@ -31,6 +32,5 @@ The follow-ons of [the follow-on page](../design/recipes/follow-on-issues.md) st
 
 A Brewery with its own copy of `recipes/deep-brew.jsonc` (or of any recipe with a blocking Brett step) must change nothing to keep working: a copy that says `"maxRounds": 2` still sends the survivors back twice and then files and goes on, where it stopped before.
 To get the new default it sets `"maxRounds": 1` in its `mutants` step's `onBlocked.findings`, or leaves the number out.
-A batch that was Stuck at the cap before this change stays Stuck until a person answers it.
+A batch that was Stuck at the cap before this change stays Stuck until a person answers it, and one a person skipped past or cancelled there gets no follow-up from this change.
 The recipe schema file `schemas/recipe.json` marks the number as optional with the default 1 for `onBlocked.findings`.
-A follow-up opened for a batch that a person skips past a capped step is the same issue, found by its key.
