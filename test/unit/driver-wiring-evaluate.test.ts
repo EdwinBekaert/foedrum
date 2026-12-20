@@ -235,6 +235,17 @@ describe('wireDriver with a batch whose change holds text a model reads and code
     assert.deepEqual(f.pushes, []);
   });
 
+  it("does not go Stuck on the step's deadline while whether it still waits cannot be read", async () => {
+    const run = await wired();
+    await evaluateAndWait(run);
+    // GitHub stops answering as the wait begins, to well past the step's two hours.
+    blockersUnread = true;
+    for (const count of [1, 121, 600]) await run.tickAt(count);
+    assert.ok(failedEffects().length > 0, JSON.stringify(notices));
+    assert.equal(run.lane()?.kind, 'brewing', JSON.stringify(run.lane()));
+    assert.deepEqual(f.api.pulls, []);
+  });
+
   /** Asserts batch 12-1 is Stuck on its step's deadline. */
   const assertPastDeadline = (run: Awaited<ReturnType<typeof wired>>) => {
     const lane = run.lane();
