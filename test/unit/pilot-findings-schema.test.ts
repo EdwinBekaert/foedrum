@@ -6,7 +6,11 @@ import { describe, it } from 'node:test';
 import { attemptLimits } from '../../src/brewers/attempt-session.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
-import { PILOT_FINDINGS, PilotFindingsOutDoc } from '../../src/schemas/pilot-findings.ts';
+import {
+  findingsOf,
+  PILOT_FINDINGS,
+  PilotFindingsOutDoc,
+} from '../../src/schemas/pilot-findings.ts';
 import { readDoc } from '../../src/schemas/read.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { findingsDoc } from '../helpers/pilot-findings.ts';
@@ -108,6 +112,15 @@ describe('the pilot findings out doc (#1981)', () => {
       blockerKind: 'environment',
     };
     assert.deepEqual(issuePaths(blocked), []);
+  });
+
+  it('reads the findings of a done trial and none of a blocked trial that lists some', () => {
+    const findings = [finding(1), finding(2)];
+    const blocked = doc({ status: 'blocked', blockerKind: 'environment' });
+    assert.deepEqual(findingsOf(doc()), findings);
+    // The schema takes the blocked document, so only its status keeps its findings unread.
+    assert.deepEqual(issuePaths(blocked), []);
+    assert.equal(findingsOf(blocked), undefined);
   });
 
   it('is, as pilotFindings, a schema no brewer may declare output.fields under', () => {

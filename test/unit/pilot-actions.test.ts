@@ -17,16 +17,19 @@ import { findingsDoc } from '../helpers/pilot-findings.ts';
 const ref = { batchId: 'b1', stepId: 'write-findings', attempt: 1 };
 const COMMIT = '6'.repeat(40);
 
-/** A batch whose trial found `text`, with no usage recorded. */
-const tried = (text: string): Event[] => [
-  eventBuilders['batch.ordered']({ order: { issue: 5 } }),
-  eventBuilders['step.scheduled']({ stepId: 'trial' }),
-  eventBuilders['step.started']({ stepId: 'trial' }),
-  eventBuilders['step.finished']({
-    stepId: 'trial',
-    outcome: { kind: 'succeeded', output: z.json().parse(findingsDoc([{ point: 1, text }])) },
-  }),
-];
+/** A batch whose trial found `texts`, one for each point from 1, with no usage recorded. */
+const tried = (...texts: string[]): Event[] => {
+  const findings = texts.map((text, i) => ({ point: i + 1, text }));
+  return [
+    eventBuilders['batch.ordered']({ order: { issue: 5 } }),
+    eventBuilders['step.scheduled']({ stepId: 'trial' }),
+    eventBuilders['step.started']({ stepId: 'trial' }),
+    eventBuilders['step.finished']({
+      stepId: 'trial',
+      outcome: { kind: 'succeeded', output: z.json().parse(findingsDoc(findings)) },
+    }),
+  ];
+};
 
 const acting = ({ clone = false, commented = undefined as number | undefined } = {}) => {
   const comments: string[] = [];
@@ -81,6 +84,22 @@ describe('the writeFindings action (#1981)', () => {
     const { apply, comments } = acting();
     await apply(tried('The cache helps'));
     assert.match(comments[0] ?? '', /1 round, no tokens recorded\./);
+  });
+
+  it('shows 20 findings of 2000 characters whole in a comment without a clone', async () => {
+    const texts = Array.from({ length: 20 }, (_, i) =>
+      `route ${i + 1} ${'saves time '.repeat(200)}`.slice(0, 1990).concat(` tail ${i + 1}`),
+    ).map((text) => text.padEnd(2000, 'z'));
+    const { apply, comments } = acting();
+    await apply(tried(...texts));
+    const [body = ''] = comments;
+    assert.deepEqual(
+      texts.flatMap((text, i) => (body.includes(text) ? [] : [i + 1])),
+      [],
+      'points whose finding the comment does not show whole',
+    );
+    // The most characters GitHub takes in a comment.
+    assert.ok(body.length <= 65_536, `the comment has ${body.length} characters`);
   });
 
   for (const [what, events, reason] of [
