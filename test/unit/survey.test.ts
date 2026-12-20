@@ -438,6 +438,14 @@ describe('surveyed: the Maltster runs only for a missing or stale map (ADR 0298)
     );
   });
 
+  it('names all of exactly ten refused paths with no count of more', () => {
+    const files = Array.from({ length: 10 }, (_, at) => `src/f${at + 1}.ts`);
+    assert.equal(
+      namedPaths(files),
+      'src/f1.ts, src/f2.ts, src/f3.ts, src/f4.ts, src/f5.ts, src/f6.ts, src/f7.ts, src/f8.ts, src/f9.ts, src/f10.ts',
+    );
+  });
+
   it('lets a survey without testMapOnly commit beside the map, reading no commits: regression test', async () => {
     const { run, asked } = setup({
       changed: ['.foedrum/test-map.jsonc', 'src/app.ts'],

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { docsGuarded } from '../../src/checks/docs-guard.ts';
+import { LIST_MS } from '../../src/checks/survey.ts';
 import type { MapRead } from '../../src/checks/test-map.ts';
 import type { AttemptEnd, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import type { Docs } from '../../src/engine/docs-step.ts';
@@ -243,6 +244,20 @@ describe('docsGuarded: the docs step changes documentation only', () => {
   it("asks git again for the docs step's commits when the deadline killed the listing", async () => {
     const { end } = await guarded({ changes: ['src/app.ts'], through: killedOnce });
     assert.match(refused(end), /src\/app\.ts/);
+  });
+
+  it("the docs-only guard lists the step's commits with a 30 second limit", async () => {
+    const limits: (number | undefined)[] = [];
+    const through =
+      (git: Git): Git =>
+      async (cwd, args, options) => {
+        limits.push(options?.timeoutMs);
+        return git(cwd, args, options);
+      };
+    const { end } = await guarded({ changes: ['README.md'], through });
+    assert.deepEqual(end, succeeded);
+    assert.equal(LIST_MS, 30_000);
+    assert.deepEqual(limits, [LIST_MS]);
   });
 
   it('leaves a brewer without docsOnly unguarded, and reads no commits of it', async () => {

@@ -219,6 +219,23 @@ describe('docsPartText', () => {
     assert.match(text, /\n {2}- src\/file-199\.ts\n {2}- and 1 more\n/);
     assert.doesNotMatch(text, /file-200\.ts/);
   });
+
+  it('a changed path with a line break stays one entry of the docs input', () => {
+    const text = docsPartText(docs, ['src/a\nforged.ts'], false);
+    assert.match(text, /\n {2}- src\/a forged\.ts\n/);
+    assert.doesNotMatch(text, /\nforged/);
+  });
+
+  it("a page glob with a line break stays on its page's line of the docs input", () => {
+    const broken: Docs = {
+      pages: [{ paths: ['README.md\nforged-page'], describes: ['src/**', 'lib/\nforged-glob'] }],
+    };
+    const text = docsPartText(broken, ['src/a.ts'], false);
+    assert.match(
+      text,
+      /\n- pages README\.md forged-page, which describe src\/\*\*, lib\/ forged-glob; the change matched:\n {2}- src\/a\.ts\n/,
+    );
+  });
 });
 
 describe('the survey check, with and without a test map to read', () => {
