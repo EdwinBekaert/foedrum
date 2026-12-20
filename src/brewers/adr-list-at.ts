@@ -4,9 +4,9 @@
 import { diffArgs, listAdrs } from '../checks/adr-list.ts';
 import { type AdrFile, isRecordName } from '../checks/adr-records.ts';
 import { messageOf } from '../platform/errors.ts';
-import { inClone } from '../workspace/clone-git.ts';
-import { type Git, type GitOptions, gitFailure } from '../workspace/git.ts';
+import type { Git } from '../workspace/git.ts';
 import { blobTexts } from '../workspace/git-blobs.ts';
+import { createCloneReads } from './clone-reads.ts';
 
 const FOLDER = 'docs/adr/';
 
@@ -68,65 +68,54 @@ export interface AdrListSources {
  * The text of the list for the change of `repo` from the commit `since` to `head`; a failed read
  * throws an error that names the repository.
  */
-export const adrListReader = ({ git: raw, clone }: AdrListSources) => {
-  const git = inClone(raw);
+export const adrListReader = (sources: AdrListSources) => {
+  const { gitIn } = createCloneReads(sources);
   return async (repo: string, since: string, head: string): Promise<string> => {
-    const cwd = clone(repo);
-    // With `keepCut`, the start of an output git was stopped for printing past its limit.
-    const ask = async (
-      what: string,
-      args: readonly string[],
-      { keepCut = false, ...options }: GitOptions & { keepCut?: boolean } = {},
-    ): Promise<string> => {
-      const result = await git(cwd, args, options);
-      if (result.code === 0 || (keepCut && result.killed === 'too-much-output')) {
-        return result.stdout;
-      }
-      throw new Error(`git ${what} failed: ${gitFailure(result)}`);
-    };
+    const why = `the decision records of ${repo} were not read`;
+    // A failed call throws an error that starts with `why`; with `keepCut`, the start of an output
+    // git was stopped for printing past its limit is kept.
+    const ask = gitIn(repo, why);
     // Asked by path, so that a commit without the folder lists nothing and does not fail.
     const listIn = async (rev: string): Promise<Stored[]> =>
-      recordsListed(
-        await ask('ls-tree', ['ls-tree', '-z', '-l', '--full-tree', rev, '--', FOLDER]),
-      );
-    try {
-      const atBase = await listIn(since);
-      const changed = (
-        await ask('diff', [
-          'diff',
-          '--name-only',
-          '-z',
-          '--no-renames',
-          '--no-color',
-          '--no-ext-diff',
-          '--no-textconv',
-          since,
-          head,
-        ])
-      )
-        .split('\0')
-        .filter((path) => path !== '');
-      // A record the change adds is read at its head, where it stands: one the head has and the
-      // start has not.
-      const known = new Set(atBase.map(({ path }) => path));
-      const added = (await listIn(head)).filter(({ path }) => !known.has(path));
-      const records: AdrFile[] = [];
-      for (const part of inParts([...atBase, ...added])) {
-        const batch = await ask('cat-file', ['cat-file', '--batch'], {
-          stdin: `${part.map(({ blob }) => blob).join('\n')}\n`,
-        });
+      recordsListed(await ask(['ls-tree', '-z', '-l', '--full-tree', rev, '--', FOLDER]));
+    const atBase = await listIn(since);
+    const changed = (
+      await ask([
+        'diff',
+        '--name-only',
+        '-z',
+        '--no-renames',
+        '--no-color',
+        '--no-ext-diff',
+        '--no-textconv',
+        since,
+        head,
+      ])
+    )
+      .split('\0')
+      .filter((path) => path !== '');
+    // A record the change adds is read at its head, where it stands: one the head has and the
+    // start has not.
+    const known = new Set(atBase.map(({ path }) => path));
+    const added = (await listIn(head)).filter(({ path }) => !known.has(path));
+    const records: AdrFile[] = [];
+    for (const part of inParts([...atBase, ...added])) {
+      const batch = await ask(['cat-file', '--batch'], {
+        stdin: `${part.map(({ blob }) => blob).join('\n')}\n`,
+      });
+      try {
         for (const file of blobTexts(part, batch)) {
           if ('unreadable' in file) throw new Error(`${FOLDER}${file.path}: ${file.unreadable}`);
           records.push({ name: file.path, text: file.text });
         }
+      } catch (error) {
+        throw new Error(`${why}: ${messageOf(error)}`);
       }
-      const diff = await ask('diff', diffArgs(`${since}..${head}`), {
-        maxOutputBytes: DIFF_BYTES,
-        keepCut: true,
-      });
-      return listAdrs({ records, changed, diff });
-    } catch (error) {
-      throw new Error(`the decision records of ${repo} were not read: ${messageOf(error)}`);
     }
+    const diff = await ask(diffArgs(`${since}..${head}`), {
+      maxOutputBytes: DIFF_BYTES,
+      keepCut: true,
+    });
+    return listAdrs({ records, changed, diff });
   };
 };
