@@ -8,6 +8,7 @@ import { breweryIssueOf, claimOfOrder } from '../engine/claim-order-of.ts';
 import { orderName } from '../engine/claim-orders.ts';
 import type { Batch, State } from '../engine/fold.ts';
 import { openedPullRequest } from '../engine/pull-request.ts';
+import type { Recipes } from '../engine/recipes.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { laneStatus } from '../engine/worktree-claims.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -35,6 +36,8 @@ export interface WatchShell {
    * the state it draws, as `foedrum status` counts it.
    */
   slots?: (state: State) => CheckSlots | undefined;
+  /** The Brewery's recipes, which say whether a fix round can start at all. */
+  recipes?: () => Recipes;
   /** How the lines under a row name a repository, read once from foedrum.jsonc. */
   names?: () => BoardNames | undefined;
   /**
@@ -170,7 +173,7 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
           return `  ${label} / ${elapsed(Math.max(0, at - first))}`;
         },
       );
-      const { cells, message, paused } = boardRow(folded, batch, now, slots);
+      const { cells, message, paused } = boardRow(folded, batch, now, slots, shell.recipes);
       const issue = breweryIssueOf(folded, batch);
       const number = issue === undefined ? orderName(folded, batch) : `#${issue}`;
       const lines = [

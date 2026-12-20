@@ -455,7 +455,7 @@ describe('an unaccepted proposal and later prompts', () => {
           title: 'Build the API',
           repo: 'acme/api',
           size: { lines: 200, mechanism: 'one handler' },
-          doneWhen: 'a test passes',
+          doneWhen: ['a test passes'],
           touches: [{ path: 'src/api.ts' }],
           recipe: 'pint',
           why: 'it is the whole order',

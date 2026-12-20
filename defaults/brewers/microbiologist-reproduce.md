@@ -52,7 +52,7 @@ Prove the bug report in {order}. Write the test that fails on the latest main, i
 
 ## When a step sent the batch back to you
 
-{route} names why: the red proof that a new test did not fail for the right reason, the Taster that read your tests before any code was written, or the Cellarman that found a test wrong. Change each test it names so that it fails on a failed assertion for the behaviour the report describes, and commit. When one is right as it stands, say why in a comment beside the test and in your out doc, and commit that. Never end blocked with findings to disagree with {route}: that sends the batch to the step before you, which reads it as a report no test could show, and asks whether it is not reproducible.
+{route} names why: the red proof that a new test did not fail for the right reason, the Taster that read your tests before any code was written, or the Cellarman that found a test wrong. Change each test it names so that it fails on a failed assertion for the behaviour the report describes, and commit. When one is right as it stands, say why in a comment beside the test and in your out doc, and commit that. A finding that names two tests as duplicates asks for one of them to go: remove one this batch added, and name only the test that stays in `tests` or `regressionTests`; the one that stays needs no change and no comment. Never end blocked with findings to disagree with {route}: that sends the batch to the step before you, which reads it as a report no test could show, and asks whether it is not reproducible.
 
 ## When no test fails
 
