@@ -439,26 +439,27 @@ function pullRequestFindingsOf(
       return undefined;
     case 'merged_check': {
       // A second failure on the same tree leaves none, so a done with no commit stops.
-      const failures = mergedFailuresOf(batch, route);
+      const failures = failedMergedChecksOf(batch, route);
       const latest = failures.pop();
-      return latest === undefined || failures.some(({ check }) => check === latest.check)
+      return latest === undefined ||
+        failures.some(({ failed }) => failed.check === latest.failed.check)
         ? undefined
         : { from, findings: [{}] };
     }
   }
 }
 
-/** Each failure of the checks on the merged tree of `route`'s head and tip, in the log's order. */
-const mergedFailuresOf = (
+/** Each base check of `route`'s head and tip whose merged tree failed a check, in the log's order. */
+const failedMergedChecksOf = (
   batch: Batch,
   { pullRequest, head, tip }: Extract<ScheduleRoute, { why: 'pull_request' }>,
-): GravityReading[] =>
+) =>
   (batch.baseChecks ?? []).flatMap((each) =>
     each.pullRequest === pullRequest &&
     each.head === head &&
     each.tip === tip &&
     each.failed !== undefined
-      ? [each.failed]
+      ? [{ branch: each.branch, failed: each.failed }]
       : [],
   );
 
@@ -723,16 +724,10 @@ function mergedCheckRouteOf(
   route: Extract<ScheduleRoute, { why: 'pull_request' }>,
   merge: MergeResult | undefined,
 ): PlannedRoute {
-  const { from, why, pullRequest, head, tip } = route;
+  const { from, why, pullRequest, tip } = route;
   const source = { kind: 'route', step, from, why, pullRequest, cause: 'merged_check' } as const;
-  const check = batch.baseChecks?.findLast(
-    (each) =>
-      each.pullRequest === pullRequest &&
-      each.head === head &&
-      each.tip === tip &&
-      each.failed !== undefined,
-  );
-  if (check?.failed === undefined) {
+  const check = failedMergedChecksOf(batch, route).at(-1);
+  if (check === undefined) {
     const base = batch.baseChecks?.find((each) => each.pullRequest === pullRequest)?.branch;
     return {
       source,
