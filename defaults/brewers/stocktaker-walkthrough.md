@@ -2,7 +2,7 @@
 {
   "name": "stocktaker-walkthrough",
   "description": "Walks the findings a stocktake left open through with the engineer, worst first: explains each in plain words from the code, proposes fix, fold, leave or a question, and ends with a plan of orders and a decision for every finding; read-only.",
-  "version": 2,
+  "version": 3,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "findings", "from": "stocktake-findings" },
@@ -42,6 +42,8 @@ Take the findings in the order given. For each one:
 4. Ask the engineer, in the conversation and never with a question tool, whether they agree. What they decide stands, whatever you proposed.
 
 When you are told no finding is open, say so and end with `needs_input` or `done` as the engineer asks.
+
+**Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews; a repository rule wins over a Brewery rule it contradicts. Follow each where your work meets it.
 
 ## Break what you settled into orders
 

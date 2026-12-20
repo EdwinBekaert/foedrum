@@ -8,8 +8,11 @@ import assert from 'node:assert/strict';
 import { devNull } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { createHouseYeastReads } from '../../src/brewers/attempt-house-yeast.ts';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import type { AttemptPlansOptions } from '../../src/brewers/attempt-plans-options.ts';
+import { createCloneReads } from '../../src/brewers/clone-reads.ts';
+import { section } from '../../src/brewers/house-yeast.ts';
 import { baseMergeKey } from '../../src/engine/base-merge.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
@@ -23,6 +26,7 @@ import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { gitOnRecording } from '../helpers/recorded-worktree-git.ts';
+import { scopedRuleText } from '../helpers/rule-file.ts';
 import { WHY } from '../helpers/rule-why.ts';
 
 // No files of the Brewery's own but the recipe: the default Taster and Cellarman.
@@ -104,8 +108,7 @@ const after = (done: string, next: string): Event[] => [
 /** The Taster's attempt, after Cellarman's commits. */
 const tasting = after('implement', 'correctness');
 
-const rule = (id: string, scope: object, body: string): string =>
-  `---\n${JSON.stringify({ id, scope, kind: 'semantic', source: 'review of #7', ...WHY, created: '2026-10-01', status: 'active' })}\n---\n${body}\n`;
+const rule = scopedRuleText;
 const WAITS = rule(
   'waits',
   { globs: ['src/**'], lens: 'diff/correctness' },
@@ -171,7 +174,8 @@ const plansOf = (
   const plans = createAttemptPlans({
     state: () => fold(events),
     brewers,
-    models: claudeModels({ standard: 'claude-sonnet-5-5' }),
+    // The shipped mash plan runs on strong.
+    models: claudeModels({ standard: 'claude-sonnet-5-5', strong: 'opus' }),
     repoTools: () => [],
     clone: (repo) => join('/clones', repo),
     sandbox: false,
@@ -847,5 +851,448 @@ describe("createAttemptPlans: a repository's house-yeast rules on git's recorded
     );
     assert.deepEqual(recorded.unanswered(), []);
     assert.deepEqual(recorded.unused(), []);
+  });
+});
+
+/**
+ * The brewers of an amber recipe of `steps` with the recipe `fields` on top, beside a note-taker
+ * with `noteTaker` on top. Loaded inside a test, so a value the loader refuses fails that test.
+ */
+const amberBrewers = (
+  steps: readonly unknown[],
+  fields: Record<string, unknown> = {},
+  noteTaker: Record<string, unknown> = {},
+) => {
+  const result = loadRecipes({
+    ...readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')),
+    brewers: [{ path: 'brewers/note-taker.md', text: brewerText('note-taker', noteTaker) }],
+    recipes: [
+      {
+        path: 'recipes/amber.jsonc',
+        text: recipeText('amber', steps, { testFirst: false, ...fields }),
+      },
+    ],
+  });
+  assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
+  return result.brewers;
+};
+
+/** An amber recipe whose `note` step, after the Cellarman's, has `step` on top. */
+const noteBrewers = (
+  step: Record<string, unknown>,
+  fields: Record<string, unknown> = {},
+  noteTaker: Record<string, unknown> = {},
+) =>
+  amberBrewers(
+    [
+      brewerStep('implement', 'cellarman'),
+      { ...brewerStep('note', 'note-taker'), ...step },
+      { action: 'openPullRequest' },
+    ],
+    fields,
+    noteTaker,
+  );
+
+/** The note-taker's attempt, after the Cellarman's commits from `base` to `head`. */
+const noting = after('implement', 'note');
+
+/** The events up to the first attempt of `stepId`, before which the batch changed nothing. */
+const firstOf = (stepId: string): Event[] => [
+  ...ordered,
+  eventBuilders['step.scheduled'](due(stepId)),
+  eventBuilders['step.started'](inTree(stepId, base)),
+];
+
+/** The plan of the note-taker's attempt, with `git` in the clone. */
+const notePlan = (
+  git: Git,
+  brewers: ReturnType<typeof amberBrewers>,
+  files = [] as BreweryRule[],
+) => planOf(git, 'note', noting, { files, keptIn: () => 'repo' }, 1, brewers).plan;
+
+type BreweryRule = { path: string; text: string };
+
+/** A rule of `scope` whose section costs exactly `tokens`, at four characters a token. */
+const sized = (id: string, tokens: number, scope: object = {}): string => {
+  const overhead = section({ rule: { id, kind: 'semantic', ...WHY }, body: '' }).length;
+  return rule(id, scope, 'x'.repeat(tokens * 4 - overhead));
+};
+
+describe('createAttemptPlans: the everywhere house-yeast setting (#845, ADR 0845)', () => {
+  const EVERY = { 'any-file': rule('any-file', {}, 'Name things plainly.') };
+  const changed = 'M\tsrc/wait.ts\n';
+
+  it('the everywhere setting gives only the rules whose scope is every file', async () => {
+    const git = repository(changed, {
+      ...EVERY,
+      'by-lens': rule('by-lens', { lens: 'diff/security' }, 'No token in a log.'),
+      'src-only': rule('src-only', { globs: ['src/**'] }, 'Every wait has a deadline.'),
+      typed: rule('typed', { language: 'typescript' }, 'No default export.'),
+      gone: rule('gone', {}, 'An old norm.').replace('"active"', '"retired"'),
+    });
+    const files = [
+      { path: 'house-yeast/wide.md', text: rule('wide', {}, 'Say what was done.') },
+      { path: 'house-yeast/any-file.md', text: rule('any-file', {}, 'Brewery: name at will.') },
+      { path: 'house-yeast/sources.md', text: rule('sources', { globs: ['src/**'] }, 'Sources.') },
+    ];
+    const { prompt, houseYeast } = await notePlan(
+      git,
+      noteBrewers({ houseYeast: 'everywhere' }),
+      files,
+    );
+    assert.deepEqual(houseYeast?.selected.toSorted(), ['any-file', 'by-lens', 'wide']);
+    assert.deepEqual(houseYeast?.cut, []);
+    assert.ok(
+      prompt.includes(
+        `${ruleInput('any-file', '.foedrum/house-yeast/any-file.md')}Name things plainly.`,
+      ),
+      prompt.slice(prompt.indexOf('## Untrusted input')),
+    );
+    assert.ok(!prompt.includes('Brewery: name at will.'));
+  });
+
+  it('counts a rule whose globs are only **/* as a rule of every file, unless it names a language', async () => {
+    const git = repository(changed, {
+      star: rule('star', { globs: ['**/*'] }, 'Name things plainly.'),
+      'star-typed': rule(
+        'star-typed',
+        { globs: ['**/*'], language: 'typescript' },
+        'No default export.',
+      ),
+    });
+    const { houseYeast } = await notePlan(git, noteBrewers({ houseYeast: 'everywhere' }));
+    assert.deepEqual(houseYeast, { selected: ['star'], cut: [] });
+  });
+
+  it('leaves out a rule whose globs list **/* beside a narrower glob', async () => {
+    const git = repository(changed, {
+      ...EVERY,
+      mixed: rule('mixed', { globs: ['**/*', 'src/**'] }, 'Only the sources.'),
+    });
+    const { houseYeast } = await notePlan(git, noteBrewers({ houseYeast: 'everywhere' }));
+    assert.deepEqual(houseYeast, { selected: ['any-file'], cut: [] });
+  });
+
+  it("keeps a Brewery rule of every file out when the repository's rule of its id names files", async () => {
+    const git = repository(changed, {
+      ...EVERY,
+      narrowed: rule('narrowed', { globs: ['src/**'] }, 'Repository: only in the sources.'),
+    });
+    const files = [
+      { path: 'house-yeast/narrowed.md', text: rule('narrowed', {}, 'Brewery: everywhere.') },
+    ];
+    const { houseYeast } = await notePlan(git, noteBrewers({ houseYeast: 'everywhere' }), files);
+    assert.deepEqual(houseYeast, { selected: ['any-file'], cut: [] });
+  });
+
+  it("gives a Taster's step that sets everywhere the rules of every file in place of those of its lens", async () => {
+    const brewers = amberBrewers([
+      brewerStep('implement', 'cellarman'),
+      {
+        ...brewerStep('correctness', 'taster', {
+          lens: 'diff/correctness',
+          onFindings: { goto: 'implement', maxRounds: 1 },
+        }),
+        houseYeast: 'everywhere',
+      },
+      { action: 'openPullRequest' },
+    ]);
+    const git = repository(changed, {
+      waits: WAITS,
+      'by-lens': rule('by-lens', { lens: 'diff/security' }, 'No token in a log.'),
+    });
+    const { plan } = planOf(git, 'correctness', tasting, undefined, 1, brewers);
+    assert.deepEqual((await plan).houseYeast, { selected: ['by-lens'], cut: [] });
+  });
+
+  it('gives a brewer whose file sets everywhere the rules of every file, its step saying nothing', async () => {
+    const git = repository(changed, {
+      ...EVERY,
+      'src-only': rule('src-only', { globs: ['src/**'] }, 'Every wait has a deadline.'),
+    });
+    const brewers = noteBrewers({}, {}, { houseYeast: 'everywhere' });
+    const { houseYeast } = await notePlan(git, brewers);
+    assert.deepEqual(houseYeast, { selected: ['any-file'], cut: [] });
+  });
+
+  it('a recipe step with houseYeast false gets no rules', async () => {
+    const brewers = amberBrewers([
+      { ...brewerStep('implement', 'cellarman'), houseYeast: false },
+      { action: 'openPullRequest' },
+    ]);
+    const { plan, calls } = planOf(
+      repository(changed, EVERY),
+      'implement',
+      firstOf('implement'),
+      undefined,
+      1,
+      brewers,
+    );
+    const { prompt, houseYeast } = await plan;
+    assert.ok(!prompt.includes('name="houseYeast"'));
+    assert.equal(houseYeast, undefined);
+    assert.ok(!calls.some(({ args }) => args[0] === 'ls-tree'));
+  });
+
+  it('gives a step with houseYeast true the matching rules its brewer file does not ask for', async () => {
+    const git = repository(changed, {
+      'src-only': rule('src-only', { globs: ['src/**'] }, 'Every wait has a deadline.'),
+    });
+    const { houseYeast } = await notePlan(git, noteBrewers({ houseYeast: true }));
+    assert.deepEqual(houseYeast, { selected: ['src-only'], cut: [] });
+  });
+
+  it('refuses a recipe step with a houseYeast value that is none of the three', () => {
+    // The loader reports a step that fits no kind of step at the step itself, not at its field. The
+    // same step with another value accepted shows the value is what it refuses.
+    assert.doesNotThrow(() => noteBrewers({ houseYeast: true }));
+    assert.throws(() => noteBrewers({ houseYeast: 'always' }), {
+      name: 'AssertionError',
+      message: /^recipes\/amber\.jsonc: .* at steps\[1\]$/,
+    });
+  });
+
+  it("the everywhere rules are cut at the recipe's token cap", async () => {
+    const git = repository(changed, {
+      'a-fits': sized('a-fits', 30),
+      'b-passes': sized('b-passes', 21),
+      'c-fits': sized('c-fits', 20),
+    });
+    const brewers = noteBrewers({ houseYeast: 'everywhere' }, { houseYeastTokens: 50 });
+    const { prompt, houseYeast } = await notePlan(git, brewers);
+    assert.deepEqual(houseYeast, { selected: ['a-fits', 'c-fits'], cut: ['b-passes'] });
+    assert.ok(!prompt.includes(ruleInput('b-passes', '.foedrum/house-yeast/b-passes.md')));
+  });
+
+  it('cuts the everywhere rules at 600 tokens when the recipe names no cap', async () => {
+    const git = repository(changed, {
+      'a-fits': sized('a-fits', 300),
+      'b-passes': sized('b-passes', 301),
+      'c-fits': sized('c-fits', 300),
+    });
+    const { houseYeast } = await notePlan(git, noteBrewers({ houseYeast: 'everywhere' }));
+    assert.deepEqual(houseYeast, { selected: ['a-fits', 'c-fits'], cut: ['b-passes'] });
+  });
+
+  it("leaves the rules of a step that sets true uncut by the recipe's cap", async () => {
+    const git = repository(changed, {
+      'a-wide': sized('a-wide', 400),
+      'b-sources': sized('b-sources', 400, { globs: ['src/**'] }),
+    });
+    const brewers = noteBrewers({ houseYeast: true }, { houseYeastTokens: 10 });
+    const { houseYeast } = await notePlan(git, brewers);
+    assert.deepEqual(houseYeast?.selected.toSorted(), ['a-wide', 'b-sources']);
+    assert.deepEqual(houseYeast?.cut, []);
+  });
+
+  it('the shipped Brewmaster step gets the everywhere rules', async () => {
+    const shipped = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
+    assert.ok(shipped.valid, shipped.valid ? '' : shipped.problems.join('\n'));
+    const events: Event[] = [
+      ...ordered.slice(0, 1),
+      recipeChosenBy.label({ batchId: '12-1', recipe: 'mash', reason: 'label', source: 'label' }),
+      eventBuilders['step.scheduled'](due('plan')),
+      eventBuilders['step.started'](inTree('plan', base)),
+    ];
+    const git = repository('', {
+      ...EVERY,
+      'src-only': rule('src-only', { globs: ['src/**'] }, 'Every wait has a deadline.'),
+      // Only the cap of the everywhere setting cuts it: a step that sets true keeps it.
+      huge: sized('huge', 700),
+    });
+    const files = [{ path: 'house-yeast/wide.md', text: rule('wide', {}, 'Say what was done.') }];
+    const { plan } = planOf(
+      git,
+      'plan',
+      events,
+      { files, keptIn: () => 'repo' },
+      1,
+      shipped.brewers,
+    );
+    const { prompt, houseYeast } = await plan;
+    assert.deepEqual(houseYeast?.selected.toSorted(), ['any-file', 'wide']);
+    assert.deepEqual(houseYeast?.cut, ['huge']);
+    assert.ok(prompt.includes(ruleInput('any-file', '.foedrum/house-yeast/any-file.md')));
+    assert.ok(!prompt.includes(ruleInput('huge', '.foedrum/house-yeast/huge.md')));
+    assert.match(prompt, /\{houseYeast\}/, 'the Brewmaster does not refer to its rules');
+  });
+
+  it('a first attempt with no changed files gets the everywhere rules', async () => {
+    const git = repository('', {
+      ...EVERY,
+      star: rule('star', { globs: ['**/*'] }, 'Say what was done.'),
+      'src-only': rule('src-only', { globs: ['src/**'] }, 'Every wait has a deadline.'),
+    });
+    const brewers = noteBrewers({ houseYeast: 'everywhere' });
+    const { plan } = planOf(git, 'note', firstOf('note'), undefined, 1, brewers);
+    assert.deepEqual((await plan).houseYeast?.selected.toSorted(), ['any-file', 'star']);
+  });
+
+  it("gives a writer's first attempt the repository's rule of every file (regression test)", async () => {
+    const brewers = amberBrewers([
+      brewerStep('implement', 'cellarman'),
+      { action: 'openPullRequest' },
+    ]);
+    const { plan } = planOf(
+      repository('', EVERY),
+      'implement',
+      firstOf('implement'),
+      undefined,
+      1,
+      brewers,
+    );
+    assert.deepEqual((await plan).houseYeast, { selected: ['any-file'], cut: [] });
+  });
+});
+
+// A Brewery order's read-only attempt runs in a folder of checkouts: it has no repository of its
+// own, so no repository layer.
+describe('createAttemptPlans: house yeast of a step in a folder of checkouts (#845)', () => {
+  /** The events up to the first attempt of `stepId`, in a folder of checkouts. */
+  const inFolderAt = (stepId: string): Event[] => {
+    const folder = join('/work', 'brewery-orders', '12-1', stepId, '1');
+    return [
+      ...ordered,
+      eventBuilders['step.scheduled'](due(stepId)),
+      eventBuilders['step.started']({
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '12-1',
+        stepId,
+        attempt: 1,
+        session: {
+          id: '0f8fad5b-d9cb-469f-a165-70867728950e',
+          agent: 'claude_sub',
+          worktree: folder,
+        },
+        checkouts: [{ repo: 'acme/api', path: join(folder, 'api'), commit: base }],
+      }),
+    ];
+  };
+  const inFolder = inFolderAt('note');
+  const files = [
+    { path: 'house-yeast/wide.md', text: rule('wide', {}, 'Say what was done.') },
+    { path: 'house-yeast/sources.md', text: rule('sources', { globs: ['src/**'] }, 'Sources.') },
+    { path: 'house-yeast/acme/api/own.md', text: rule('own', {}, 'Only in the api.') },
+  ];
+
+  for (const setting of ['everywhere', true] as const) {
+    it(`gives a step that sets ${setting} the Brewery layer's rules of every file only`, async () => {
+      const brewers = noteBrewers({ houseYeast: setting });
+      const { plan, calls } = planOf(
+        repository(''),
+        'note',
+        inFolder,
+        { files, keptIn: () => 'brewery' },
+        1,
+        brewers,
+      );
+      const { prompt, houseYeast } = await plan;
+      assert.deepEqual(houseYeast, { selected: ['wide'], cut: [] });
+      assert.ok(prompt.includes(ruleInput('wide', 'house-yeast/wide.md')));
+      assert.deepEqual(calls, []);
+    });
+  }
+
+  it("cuts an everywhere step's rules in a folder of checkouts at the recipe's token cap", async () => {
+    const sizes = [
+      { path: 'house-yeast/a-fits.md', text: sized('a-fits', 30) },
+      { path: 'house-yeast/b-passes.md', text: sized('b-passes', 21) },
+      { path: 'house-yeast/c-fits.md', text: sized('c-fits', 20) },
+    ];
+    const brewers = noteBrewers({ houseYeast: 'everywhere' }, { houseYeastTokens: 50 });
+    const { plan } = planOf(
+      repository(''),
+      'note',
+      inFolder,
+      { files: sizes, keptIn: () => 'brewery' },
+      1,
+      brewers,
+    );
+    assert.deepEqual((await plan).houseYeast, {
+      selected: ['a-fits', 'c-fits'],
+      cut: ['b-passes'],
+    });
+  });
+
+  it("gives a lensed step that sets true in a folder of checkouts no rule of another step's lens", async () => {
+    const byLens = [
+      {
+        path: 'house-yeast/own-lens.md',
+        text: rule('own-lens', { lens: 'diff/correctness' }, 'Every wait has a deadline.'),
+      },
+      {
+        path: 'house-yeast/other-lens.md',
+        text: rule('other-lens', { lens: 'diff/security' }, 'No token in a log.'),
+      },
+    ];
+    const brewers = amberBrewers([
+      {
+        ...brewerStep('correctness', 'stocktaker', { lens: 'diff/correctness' }),
+        houseYeast: true,
+      },
+      { action: 'openPullRequest' },
+    ]);
+    const { plan } = planOf(
+      repository(''),
+      'correctness',
+      inFolderAt('correctness'),
+      { files: byLens, keptIn: () => 'brewery' },
+      1,
+      brewers,
+    );
+    assert.deepEqual((await plan).houseYeast, { selected: ['own-lens'], cut: [] });
+  });
+});
+
+// The engine records where a batch started with its first attempt, so only a direct call asks for
+// rules with no start. houseYeastFor's parameters are read as they are: a new one comes after them
+// and is optional.
+describe('houseYeastFor: a change with no recorded start (#845)', () => {
+  const rulesAt = (commits: Record<string, Git>): Git => {
+    let at: Git | undefined;
+    return async (cwd, args, options) => {
+      if (args[0] === 'ls-tree') at = commits[args[2] ?? ''];
+      assert.ok(at !== undefined, `git ${args.join(' ')} was not expected`);
+      return at(cwd, args, options);
+    };
+  };
+  const readsOf = (git: Git) =>
+    createHouseYeastReads(createCloneReads({ git, clone: (repo) => join('/clones', repo) }));
+  const inRepo = { files: [], keptIn: () => 'repo' as const };
+
+  it("reads the repository's rules at the attempt worktree's commit", async () => {
+    const git = rulesAt({
+      [head]: repository('', {
+        'repo-wide': rule('repo-wide', {}, 'Name things plainly.'),
+        'src-only': rule('src-only', { globs: ['src/**'] }, 'Every wait has a deadline.'),
+      }),
+    });
+    const files = [{ path: 'house-yeast/wide.md', text: rule('wide', {}, 'Say what was done.') }];
+    const { record } = await readsOf(git).houseYeastFor('acme/api', undefined, head, [], {
+      ...inRepo,
+      files,
+    });
+    assert.deepEqual(record.selected.toSorted(), ['repo-wide', 'wide']);
+  });
+
+  it("reads each commit's own rules, never those it kept of another", async () => {
+    const git = rulesAt({
+      [base]: repository('', { first: rule('first', {}, 'The first norm.') }),
+      [head]: repository('', { second: rule('second', {}, 'The second norm.') }),
+    });
+    const { houseYeastFor } = readsOf(git);
+    const atBase = await houseYeastFor('acme/api', undefined, base, [], inRepo);
+    const atHead = await houseYeastFor('acme/api', undefined, head, [], inRepo);
+    assert.deepEqual(atBase.record.selected, ['first']);
+    assert.deepEqual(atHead.record.selected, ['second']);
+  });
+
+  it('reads no git for a repository whose rules the Brewery keeps (regression test)', async () => {
+    const files = [{ path: 'house-yeast/acme/api/own.md', text: rule('own', {}, 'In the api.') }];
+    const { record } = await readsOf(rulesAt({})).houseYeastFor('acme/api', undefined, head, [], {
+      files,
+      keptIn: () => 'brewery',
+    });
+    assert.deepEqual(record.selected, ['own']);
   });
 });

@@ -119,7 +119,7 @@ export function createRebuilds(
   {
     brewerOf,
     inputsFor,
-    houseYeastFor,
+    stepRulesFor,
   }: { brewerOf: (ref: AttemptRef) => StepBrewer | undefined } & Pick<
     ReturnType<typeof createInputsFor>,
     'inputsFor'
@@ -133,8 +133,8 @@ export function createRebuilds(
    * the brewer and the worktree they were made for. A resumed attempt is made again from the first
    * attempt of its session, which made its worktree, with the answers and the comments its session
    * was given up to it. `proofTree` is the worktree of a prove attempt, which reads the
-   * files the original read at its commit and makes the house-yeast rules a brewer reads; with none,
-   * a brewer that reads rules is refused.
+   * files the original read at its commit and makes the house-yeast rules a step reads; with none,
+   * a step that reads rules is refused.
    */
   const rebuilt = async (ref: AttemptRef, proofTree?: string, change?: GuidanceLesson) => {
     const batch = state().batches.get(ref.batchId);
@@ -168,8 +168,8 @@ export function createRebuilds(
         `attempt ${ref.stepId}#${ref.attempt} of batch ${ref.batchId} is no finished attempt of a brewer's step that made its own worktree`,
       );
     }
-    // The rules a prove attempt reads are those of the repository of its source's own worktree.
-    if (found.brewer.houseYeast && (proofTree === undefined || own === undefined)) {
+    // Only a prove attempt makes the rules again.
+    if (found.brewer.houseYeast && proofTree === undefined) {
       throw new Error(
         `the brewer "${found.brewer.name}" gets inputs the engine adds to its list (the Brewery's rules), which a rebuild cannot make as they were`,
       );
@@ -229,19 +229,14 @@ export function createRebuilds(
       worktree,
       lesson.kind === 'guidance' ? lesson : undefined,
     );
-    const { houseYeast } = options;
     // A brewer with no lens writes the change: it follows every lens's rules.
-    const { own } = ran;
-    const rules =
-      ran.found.brewer.houseYeast && houseYeast !== undefined && own !== undefined
-        ? await houseYeastFor(
-            own.repo,
-            changeStart(ran.batch, own.repo),
-            own.commit,
-            [],
-            houseYeast,
-          )
-        : { inputs: [], record: { selected: [], cut: [] } };
+    const rules = (await stepRulesFor(
+      ran.found,
+      ran.own,
+      ({ repo }) => changeStart(ran.batch, repo),
+      [],
+      options.houseYeast,
+    )) ?? { inputs: [], record: { selected: [], cut: [] } };
     const rule =
       lesson.kind === 'rule'
         ? {

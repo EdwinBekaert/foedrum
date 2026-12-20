@@ -2,7 +2,7 @@
 {
   "name": "stocktaker-refute",
   "description": "Tries to refute each finding of the Stocktakers against the code, and answers with each finding, whether it is refuted and why; read-only.",
-  "version": 3,
+  "version": 4,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "earlierFindings", "from": "earlier-findings" },
@@ -31,6 +31,7 @@
 
 Each Stocktaker took stock of the code in your working directory, made for the order in {order}, through a lens of its own, and gave findings. Their out docs are inputs of yours, one each, named in this brewer's `inputs` as `step:<id>` of a Stocktaker's step: each holds findings of a file, a line, a severity, what is wrong, an example of it going wrong and a confidence. Your task is to try to refute each finding against the code, one by one.
 
+- **Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews; a repository rule wins over a Brewery rule it contradicts. Follow each where your work meets it.
 - **Try to prove it wrong.** For each finding, read the file at its line and the code around it, then look for what would make the example impossible: a check before it, a caller that never passes that input, a test that pins the behaviour, a design document that says it is meant. A finding you cannot refute stands.
 - **Refuted needs a reason you can point at.** `refuted` is `true` only when you found the code, the test or the document that rules the example out, and `reason` names it by its file and line. When you refute nothing, `reason` says what you checked and found. A finding that is hard to check, or that you could neither refute nor confirm, is not refuted: say so in `reason`.
 - **Read-only.** You run no commands. Do not change any file but your out doc: your refutation is the out doc and nothing else. Make the out doc with your edit tool, with an empty text to replace.
