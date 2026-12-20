@@ -10,6 +10,7 @@ import type { AttemptEnd, AttemptStart } from '../../src/engine/brewer-runner.ts
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { testGuidance } from '../helpers/brewery-files.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { brewer, local, serveInputs } from '../helpers/serve-brewery.ts';
@@ -140,13 +141,12 @@ describe('an order that waits for an evaluation that brews past the 2-hour deadl
       if (pullRequest === undefined) return;
       accepted({
         kind: 'record',
-        event: {
-          type: 'pull_request.ended',
+        event: eventBuilders['pull_request.ended']({
           batchId,
           pullRequest,
           state: end === 'merged' ? 'merged' : 'closed',
           at: timeline.clock().toISOString(),
-        },
+        }),
       });
       done = true;
     };
