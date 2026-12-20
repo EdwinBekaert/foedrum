@@ -15,7 +15,7 @@ import {
   mergedWhileStuck,
   onlyReruns,
   pullRequestProblem,
-  pullRequestRoute,
+  recipeHasWayBack,
 } from './pull-request-fix.ts';
 import type { Recipes, Stall } from './recipes.ts';
 import type { FlushResult } from './state-branch-git.ts';
@@ -279,8 +279,7 @@ function dueCommand(
  */
 function fixCommand(state: State, batch: Batch, recipes: Recipes): BatchCommand | undefined {
   if (batch.lane.kind !== 'on_tap' || batch.recipe === undefined) return undefined;
-  const recipe = recipes.find(batch.recipe.name);
-  if (recipe === undefined || pullRequestRoute(recipe) === undefined) return undefined;
+  if (!recipeHasWayBack(recipes, batch.recipe.name)) return undefined;
   if (fixHeld(state, batch)) return undefined;
   const problem = pullRequestProblem(state, batch);
   if (problem === undefined) return undefined;

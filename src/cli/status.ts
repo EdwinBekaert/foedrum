@@ -34,7 +34,7 @@ import { cleanedWhat, SECRET_TO_DO, secretLines } from '../engine/order-secrets.
 import { stopAtText } from '../engine/pauses.ts';
 import { atGate, planApproval } from '../engine/plan-applied.ts';
 import { knownCommits } from '../engine/pull-request.ts';
-import { fixRoundPaused, pullRequestRoute, shownPause } from '../engine/pull-request-fix.ts';
+import { fixRoundPaused, recipeHasWayBack, shownPause } from '../engine/pull-request-fix.ts';
 import { counted, totalParts } from '../engine/receipt.ts';
 import type { Recipes } from '../engine/recipes.ts';
 import { reviewedAt, scopeLines } from '../engine/scope-review.ts';
@@ -278,8 +278,8 @@ const mergedTreeWait = (state: State, batch: Batch, slots?: CheckSlots): string[
     : [];
 
 /**
- * Whether the recipe of `batch` has a way back from its pull request, without which no fix round
- * starts. With no recipes to ask it has, as every default recipe does.
+ * `recipeHasWayBack` for the recipe of `batch`. With no recipes to ask it has, as every default
+ * recipe does.
  */
 const hasWayBack = (batch: Batch, recipes?: () => Recipes): boolean => {
   if (recipes === undefined || batch.recipe === undefined) return true;
@@ -289,8 +289,7 @@ const hasWayBack = (batch: Batch, recipes?: () => Recipes): boolean => {
   } catch {
     return true;
   }
-  const recipe = loaded.find(batch.recipe.name);
-  return recipe !== undefined && pullRequestRoute(recipe) !== undefined;
+  return recipeHasWayBack(loaded, batch.recipe.name);
 };
 
 /**

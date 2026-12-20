@@ -28,7 +28,7 @@ import {
 import { checkPassed, neverRan } from './pr-checks.ts';
 import { askedOf } from './pr-reviews.ts';
 import { openOf } from './pull-request.ts';
-import type { Recipe } from './recipes.ts';
+import type { Recipe, Recipes } from './recipes.ts';
 
 /** An open pull request whose checks failed on the head the batch pushed, with the failed ones. */
 export interface FailedPullRequest {
@@ -316,6 +316,12 @@ export const pullRequestRoute = (recipe: Recipe): string | undefined => {
     recipe.routesTo(from, 'pull_request') !== undefined ||
     recipe.routesTo(from, 'conflict') !== undefined;
   return routed ? from : undefined;
+};
+
+/** Whether the recipe `name` has a way back from its pull request, without which no fix round starts. */
+export const recipeHasWayBack = (recipes: Recipes, name: string): boolean => {
+  const recipe = recipes.find(name);
+  return recipe !== undefined && pullRequestRoute(recipe) !== undefined;
 };
 
 /** The route a pull request's problem takes from `from`: a conflict's own, if any. */
