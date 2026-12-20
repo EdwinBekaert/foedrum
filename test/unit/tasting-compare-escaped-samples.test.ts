@@ -17,6 +17,7 @@ import type { RunGit } from '../../scripts/tasting-compare/harness.ts';
 import { tastingModeOf } from '../../scripts/tasting-compare/options.ts';
 import { parseJsonc } from '../../src/formats/jsonc.ts';
 import { Recipe } from '../../src/schemas/recipe.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 import { defectOf, keyOf, lensesOfRecipe } from '../helpers/text-comparison.ts';
 
@@ -63,6 +64,32 @@ describe('escapedTastingOf: a run of a changed text', () => {
   it('tastes through the lens of every defect of a case', () => {
     const lenses = ['diff/cross-platform', 'diff/necessity'];
     includes({ 'case-a': keyOf(...lenses.map((lens) => defectOf(lens))) }, lenses);
+  });
+
+  const tasteOf = (text: string) => {
+    const taste = Recipe.parse(parseJsonc(text)).steps.find(
+      (step) => 'id' in step && step.id === 'taste',
+    );
+    assert.ok(taste && 'parallel' in taste, text);
+    return taste;
+  };
+  const textTaste = () =>
+    tasteOf(escapedTastingOf(mode(), { 'case-a': keyOfLens('diff/test-design') }).text);
+
+  it("tastes at nip's model levels: pint's Tasters as they ship, and an added lens at moderate", () => {
+    const pint = readFileSync(join(repo, 'defaults', 'recipes', 'pint.jsonc'), 'utf8');
+    assert.deepEqual(textTaste().parallel, [
+      ...tasteOf(pint).parallel,
+      brewerStep('test-design', 'taster', {
+        model: 'standard',
+        effort: 'moderate',
+        lens: 'diff/test-design',
+      }),
+    ]);
+  });
+
+  it("sends the taste group's findings back to implement once", () => {
+    assert.deepEqual(textTaste().onFindings, { goto: 'implement', maxRounds: 1 });
   });
 });
 

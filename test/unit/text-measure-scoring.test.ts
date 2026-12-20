@@ -149,6 +149,25 @@ describe('measureText: the lines that must get no finding', () => {
     assert.doesNotMatch(report, /:(33|35)\b/);
   });
 
+  it('counts a finding on those lines only for the case whose key lists them', async () => {
+    const result = await measureText(
+      { changed: [TEST_DESIGN], keys: { ...keys, other: DUPLICATE }, runs: 3 },
+      async (call) => [
+        ...(await tastedBy(['diff/test-design'], () => [at('minor', PLACE.file, 32)])({
+          ...call,
+          cases: ['dup'],
+        })),
+        ...(await tastedBy(['diff/test-design'], () => [at('minor', PLACE.file, 33)])({
+          ...call,
+          cases: ['other'],
+        })),
+      ],
+    );
+    assert.ok(result.kind === 'measured', JSON.stringify(result));
+    assert.match(result.report, named('new', 32));
+    assert.doesNotMatch(result.report, /test\/discount\.test\.mjs:33\b/);
+  });
+
   it('names a line once, however many runs put a finding on it', async () => {
     const report = await reportOf((version) =>
       version === 'new' ? [at('minor', PLACE.file, 32)] : [],
