@@ -7,6 +7,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/346 finding 1 (test-design, round 1) and finding 5 (test-design, round 2), https://github.com/EdwinBekaert/foedrum/pull/353 finding test-design 3",
+  "because": "Without a near miss for a constraint, dropping it from the pattern fails no test.",
   "created": "2026-10-22",
   "status": "active"
 }

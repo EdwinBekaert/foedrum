@@ -13,3 +13,5 @@ Rules learned from reviews of Foedrum's own pull requests (ADR 0122), for the fi
 ## factory-wiring-tested-through-the-factory (semantic)
 
 A dependency that a real-machine factory passes on (serveShell's runner, interactiveBrewerRunner's headless runner, the driver wiring's options) has a test through that factory, with a fake that answers before any real process starts, so dropping the dependency from the factory fails a test.
+
+Because: Tests that build the object themselves still pass when the real factory drops a dependency.

@@ -184,7 +184,33 @@ type RoundBefore =
  */
 export type LaterRound =
   | { kind: 'since'; step: string; commit: string }
-  | { kind: 'unread'; step: string; why: string };
+  | { kind: 'unread'; step: string; why: string }
+  // Of a guest tasting: the head its change is read from, none when it reads the whole change,
+  // and whether it has earlier findings to judge.
+  | { kind: 'guest'; since: string | undefined; judges: boolean };
+
+/** What a later guest round is told of the earlier findings it is given. */
+const JUDGE_EARLIER_TEXT = [
+  '',
+  '{earlierFindings} holds the findings the earlier tastings left open, each with its number. Judge every one of them at HEAD, and give each in your out doc\'s frontmatter under the key `earlier`, a list of `{ "id": 1, "state": "fixed", "reason": "…" }`, where `id` is the finding\'s number.',
+  '',
+  '- `fixed`: the defect is gone at HEAD.',
+  '- `argued`: the code still does it, and its author argued well why, in a reply among the comments on the order or in the change itself.',
+  '- `open`: it is still there; `reason` says why.',
+  '- `reason` is one plain sentence, which is posted on the pull request.',
+  '- Never raise an earlier finding again in `findings`.',
+];
+
+const guestRoundText = ({ since, judges }: Extract<LaterRound, { kind: 'guest' }>): string =>
+  [
+    '## A later round of a guest tasting',
+    '',
+    'An earlier tasting of this pull request posted its brief.',
+    since === undefined
+      ? 'The commits since the head reviewed then cannot be read alone, so {change} holds the whole change.'
+      : `{change} holds only the commits since ${since}, the head reviewed then. Read only those for new findings.`,
+    ...(judges ? JUDGE_EARLIER_TEXT : []),
+  ].join('\n');
 
 /** The engine's fixed text for every `diff/` lens of a later round. */
 export function laterRoundText(round: LaterRound): string {
@@ -205,6 +231,8 @@ export function laterRoundText(round: LaterRound): string {
         '',
         `An earlier round of this step, ${round.step}, reviewed the change, but the change since the round before could not be read: ${round.why}. Review the whole change in {change}.`,
       ].join('\n');
+    case 'guest':
+      return guestRoundText(round);
     default: {
       const unhandled: never = round;
       throw new Error(`Unhandled round ${JSON.stringify(unhandled)}`);
@@ -446,6 +474,13 @@ function remarkLines(remarks: ReviewAnswer['remarks']): string[] {
   });
 }
 
+/** `text` as the earlier findings input of `stepId`, held to its limit. */
+const findingsInput = (stepId: string, text: string): PromptInput => ({
+  name: 'earlierFindings',
+  source: { kind: 'findings', step: stepId },
+  text: bounded(text, MAX_EARLIER_FINDINGS_BYTES, 'earlier findings input'),
+});
+
 /**
  * The input of a later round of `stepId`: the earlier rounds' findings in the order the rounds
  * ran, each with the disposition at its place, or open, held to its limit; `of` says what the step
@@ -456,11 +491,21 @@ export function earlierFindingsInput(
   rounds: readonly EarlierRound[],
   of: Reviewed = 'change',
 ): PromptInput {
-  return {
-    name: 'earlierFindings',
-    source: { kind: 'findings', step: stepId },
-    text: bounded(roundsText(rounds, of), MAX_EARLIER_FINDINGS_BYTES, 'earlier findings input'),
-  };
+  return findingsInput(stepId, roundsText(rounds, of));
+}
+
+/**
+ * The input of a later guest round: the findings the earlier rounds left open, each on a line with
+ * the number its judgement names, held to the limit of the earlier findings.
+ */
+export function carriedFindingsInput(
+  stepId: string,
+  findings: readonly KeptFinding[],
+): PromptInput {
+  const lines = findings.map(
+    (finding, at) => `${at + 1}. ${findingLine(finding, 'change').slice('- '.length)}`,
+  );
+  return findingsInput(stepId, lines.join('\n'));
 }
 
 /** The rounds, each under its heading, its findings each with its disposition or open. */

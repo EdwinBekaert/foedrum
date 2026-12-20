@@ -10,6 +10,7 @@ import {
   type RunDeps,
   regenerateSessionRules,
 } from '../../scripts/house-yeast.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 const RULES = 'base/.foedrum/house-yeast';
 const SESSION = 'base/.claude/rules/house-yeast';
@@ -17,7 +18,7 @@ const NOT_CURRENT =
   'the session rule files are not current: run npm run house-yeast:rules and commit .claude/rules/house-yeast/\n';
 
 const ruleText = (id: string, body: string, glob: string, status = 'active'): string =>
-  `---\n${JSON.stringify({ id, scope: { globs: [glob] }, kind: 'semantic', source: 's', created: '2026-10-01', status })}\n---\n${body}\n`;
+  `---\n${JSON.stringify({ id, scope: { globs: [glob] }, kind: 'semantic', source: 's', ...WHY, created: '2026-10-01', status })}\n---\n${body}\n`;
 
 // The files `npm run house-yeast:rules` writes for these rule files, by name and text.
 const generated = (rules: Record<string, string>): { name: string; text: string }[] => {

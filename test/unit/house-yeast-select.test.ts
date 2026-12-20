@@ -9,9 +9,10 @@ import {
   ruleBlobs,
   selectRules,
 } from '../../src/brewers/house-yeast.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
-const ruleText = (id: string, scope: object, body: string, created = '2026-10-01'): string =>
-  `---\n${JSON.stringify({ id, scope, kind: 'semantic', source: 'review of #1', created, status: 'active' })}\n---\n${body}\n`;
+const ruleText = (id: string, scope: object, body: string, more: object = {}): string =>
+  `---\n${JSON.stringify({ id, scope, kind: 'semantic', source: 'review of #1', ...WHY, ...more, created: '2026-10-01', status: 'active' })}\n---\n${body}\n`;
 
 const file = (path: string, scope: object, body = `The rule of ${path}.`): RuleFile => {
   const id = (path.split('/').at(-1) ?? '').replace(/\.md$/, '');
@@ -205,6 +206,22 @@ describe('pickRules: the rules one attempt gets (ADR 0169)', () => {
     assert.ok(!inputs.some(({ text }) => text.includes('floats')));
   });
 
+  it("a Taster's houseYeast input carries the rule's do not apply when", () => {
+    const text = ruleText('records', {}, 'Leave older records alone.', {
+      because: 'A record says what was decided then.',
+      doNotApplyWhen: { when: 'the change rebuilds the index', case: 'the last call of M2' },
+    });
+    const { inputs } = pickRules(
+      { repository: [{ path: '.foedrum/house-yeast/records.md', text }], brewery: [] },
+      { files: ['docs/adr/README.md'], lens: 'diff/design-conformance' },
+    );
+    assert.equal(inputs.length, 1);
+    assert.match(
+      inputs[0]?.text ?? '',
+      /^## records \(semantic\)\n\nLeave older records alone\.\n\n?Because: A record says what was decided then\.\n\n?Do not apply when: the change rebuilds the index \(case: the last call of M2\)\n$/,
+    );
+  });
+
   it('names the files it left out as invalid, from both layers', () => {
     const { record } = pickRules({ repository, brewery }, { files: [] });
     assert.deepEqual(record.invalid, ['.foedrum/house-yeast/broken.md', 'house-yeast/unread.md']);
@@ -253,7 +270,7 @@ describe('pickRules: the rules one attempt gets (ADR 0169)', () => {
     const anywhere = file('house-yeast/anywhere.md', {}, 'Name things plainly.');
     const layers = { repository: [], brewery: [big, small, anywhere] };
     const change = { files: ['src/pay.ts'], lenses: ['diff/correctness', 'diff/security'] };
-    const { record } = pickRules(layers, change, 26);
+    const { record } = pickRules(layers, change, 46);
     assert.deepEqual(record.selected, ['big', 'small', 'anywhere']);
     assert.deepEqual(record.cut, []);
   });

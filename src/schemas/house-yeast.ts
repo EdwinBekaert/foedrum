@@ -18,6 +18,9 @@ export const HouseYeastRule = z.strictObject({
   }),
   kind: z.enum(['structural', 'semantic']),
   source: NonEmpty.describe('The review or comment that produced the rule'),
+  because: NonEmpty.describe('Why the rule exists, in one sentence'),
+  // The case is what taught the exception, so a person can judge whether it still holds.
+  doNotApplyWhen: z.strictObject({ when: NonEmpty, case: NonEmpty }).optional(),
   created: z.iso.date(),
   status: z.enum(['active', 'retired']),
 });
@@ -31,6 +34,7 @@ export const HouseYeastCandidate = z.strictObject({
     'The head branch reviewed, so every run for one pull request is one review',
   ),
   source: NonEmpty.describe('The finding or comment that taught the lesson'),
+  because: HouseYeastRule.shape.because,
   seen: z.iso.date(),
   kind: HouseYeastRule.shape.kind,
   scope: HouseYeastRule.shape.scope,

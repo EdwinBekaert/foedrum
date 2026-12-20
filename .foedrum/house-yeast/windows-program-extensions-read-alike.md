@@ -9,6 +9,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/443 finding 1, https://github.com/EdwinBekaert/foedrum/pull/1002 finding 1 (cross-platform)",
+  "because": "The shell runs the same program under each of those spellings, so a reading that knows one lets the others past.",
   "created": "2026-11-11",
   "status": "active"
 }

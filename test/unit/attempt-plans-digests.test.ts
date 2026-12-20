@@ -16,6 +16,7 @@ import { DIGEST, digestOf } from '../helpers/digest.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 // Built at run time: a prompt's nonce is hexadecimal, and a literal of that length reads as a key.
 const nonce = 'ab'.repeat(16);
@@ -47,13 +48,15 @@ const ruleFile = (id: string, body: string, status = 'active') => ({
     scope: {},
     kind: 'semantic',
     source: 'a review',
+    ...WHY,
     created: '2026-01-01',
     status,
   })}\n---\n${body}\n`,
 });
 
-/** The text of a rule's input, as the brewer reads it. */
-const ruleText = (id: string, body: string) => `## ${id} (semantic)\n\n${body}\n`;
+/** The text of a rule's input, as the brewer reads it: written out, so a wrong text fails. */
+const ruleText = (id: string, body: string) =>
+  `## ${id} (semantic)\n\n${body}\n\nBecause: ${WHY.because}\n`;
 
 const lensText = '# Lens: test design\n';
 const body = 'Add a --json flag.';

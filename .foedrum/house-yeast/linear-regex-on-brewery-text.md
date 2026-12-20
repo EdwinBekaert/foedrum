@@ -9,6 +9,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/377 finding 4, https://github.com/EdwinBekaert/foedrum/pull/494 finding security 1",
+  "because": "A pattern that backtracks lets one long text from outside stall the process that reads it.",
   "created": "2026-10-25",
   "status": "active"
 }

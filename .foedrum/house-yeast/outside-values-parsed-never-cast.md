@@ -9,6 +9,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/issues/749",
+  "because": "A cast checks nothing, so a value of another shape goes on and fails far from where it came in.",
   "created": "2026-11-01",
   "status": "active"
 }

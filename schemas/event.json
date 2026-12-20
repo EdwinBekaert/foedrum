@@ -758,6 +758,11 @@
                                 "recipe": {
                                   "type": "string",
                                   "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+                                },
+                                "because": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 300
                                 }
                               },
                               "required": [
@@ -768,7 +773,8 @@
                                 "repo",
                                 "scope",
                                 "ruleKind",
-                                "recipe"
+                                "recipe",
+                                "because"
                               ],
                               "additionalProperties": false
                             },
@@ -939,6 +945,11 @@
                                     "structural",
                                     "semantic"
                                   ]
+                                },
+                                "because": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 300
                                 }
                               },
                               "required": [
@@ -947,7 +958,8 @@
                                 "kind",
                                 "rules",
                                 "scope",
-                                "ruleKind"
+                                "ruleKind",
+                                "because"
                               ],
                               "additionalProperties": false
                             }
@@ -2369,6 +2381,11 @@
                                 "recipe": {
                                   "type": "string",
                                   "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+                                },
+                                "because": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 300
                                 }
                               },
                               "required": [
@@ -2379,7 +2396,8 @@
                                 "repo",
                                 "scope",
                                 "ruleKind",
-                                "recipe"
+                                "recipe",
+                                "because"
                               ],
                               "additionalProperties": false
                             },
@@ -2550,6 +2568,11 @@
                                     "structural",
                                     "semantic"
                                   ]
+                                },
+                                "because": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 300
                                 }
                               },
                               "required": [
@@ -2558,7 +2581,8 @@
                                 "kind",
                                 "rules",
                                 "scope",
-                                "ruleKind"
+                                "ruleKind",
+                                "because"
                               ],
                               "additionalProperties": false
                             }

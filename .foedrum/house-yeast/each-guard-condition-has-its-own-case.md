@@ -7,6 +7,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/506 finding test-design 1, https://github.com/EdwinBekaert/foedrum/pull/517 finding 1 (test-design, round 2)",
+  "because": "A condition that no test alone depends on can be deleted or loosened while every test still passes.",
   "created": "2026-10-25",
   "status": "active"
 }

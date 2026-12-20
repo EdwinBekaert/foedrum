@@ -12,3 +12,5 @@ Rules learned from reviews of Foedrum's own pull requests (ADR 0122), for the fi
 ## sandbox-bounds-never-read-from-inside (semantic)
 
 What a sandbox lets in (a bind, a read rule, a parameter) is never taken from a file the sandboxed code, or a brewer in any worktree, can write, unless something outside its reach vouches for it: a path counts as Foedrum's own only by its real path, directly in a folder only Foedrum writes.
+
+Because: Code that can write the file its own bounds come from can widen its sandbox.

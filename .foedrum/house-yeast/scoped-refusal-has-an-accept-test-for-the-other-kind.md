@@ -7,6 +7,7 @@
   },
   "kind": "semantic",
   "source": "https://github.com/EdwinBekaert/foedrum/pull/409 finding 19, https://github.com/EdwinBekaert/foedrum/pull/1093 finding 1",
+  "because": "Without the accepted case, a refusal that lost its scope and refuses everything passes every test.",
   "created": "2026-11-16",
   "status": "active"
 }

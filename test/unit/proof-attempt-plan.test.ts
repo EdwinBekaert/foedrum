@@ -19,6 +19,7 @@ import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, proofChosenEvent, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { WHY } from '../helpers/rule-why.ts';
 
 const workRoot = join('/root');
 const stateRoot = join(workRoot, 'state');
@@ -136,7 +137,7 @@ const source: Event[] = [
   ...ran('12-1', 'draft', 2, { from: 13, to: 14, commit: head }),
 ];
 
-const lesson = (id: string, text: string): Lesson => ({
+const lesson = (id: string, text: string, why: { because: string } = WHY): Lesson => ({
   id,
   text,
   kind: 'rule',
@@ -145,6 +146,7 @@ const lesson = (id: string, text: string): Lesson => ({
   scope: { globs: ['src/**'] },
   ruleKind: 'semantic',
   recipe: 'amber',
+  ...why,
 });
 
 /**
@@ -194,7 +196,7 @@ const wanted = lesson(proposal, 'A poll needs a deadline');
 const other = lesson('other-rule', 'Name every constant');
 
 const rule = (id: string, scope: object, text: string): string =>
-  `---\n${JSON.stringify({ id, scope, kind: 'semantic', source: 'review of #7', created: '2026-10-01', status: 'active' })}\n---\n${text}\n`;
+  `---\n${JSON.stringify({ id, scope, kind: 'semantic', source: 'review of #7', ...WHY, created: '2026-10-01', status: 'active' })}\n---\n${text}\n`;
 const WAITS = rule('waits', { globs: ['src/**'] }, 'Every wait has a deadline.');
 const DOCS = rule('docs-tone', { globs: ['docs/**'] }, 'One sentence per line.');
 const NEWER = rule('newer', { globs: ['src/**'] }, 'Added by the batch in its worktree.');
@@ -397,6 +399,19 @@ describe("createAttemptPlans: a prove attempt's rules are the source's plus the 
     const { plan } = planOf([...source, ...proving([wanted, other])]);
     const { prompt } = await plan;
     assert.deepEqual(ruleIds(prompt).sort(), ['poll-needs-a-deadline', 'waits']);
+  });
+
+  it("gives the proposal's input the because of the list's lesson, after its text", async () => {
+    const reason = { because: 'A poll that never ends holds its batch.' };
+    const reasoned = lesson(proposal, 'A poll needs a deadline', reason);
+    const { plan } = planOf([...source, ...proving([reasoned])]);
+    const { prompt } = await plan;
+    const [found] = blocksOf(prompt, 'houseYeast').filter(({ label }) => label.includes(proposal));
+    assert.ok(found !== undefined, prompt.slice(prompt.indexOf('## Untrusted input')));
+    assert.match(
+      found.text,
+      /A poll needs a deadline\n\n?Because: A poll that never ends holds its batch\./,
+    );
   });
 
   it("gives the proposal's text from the list's lesson as an input named houseYeast", async () => {

@@ -114,16 +114,16 @@ const lessonOf = (proposal: Proposed): Lesson => {
   const { id, text } = proposal;
   switch (proposal.kind) {
     case 'rule': {
-      const { sources, repo, scope, ruleKind, recipe } = proposal;
-      return { id, kind: 'rule', text, sources, repo, scope, ruleKind, recipe };
+      const { sources, repo, scope, ruleKind, recipe, because } = proposal;
+      return { id, kind: 'rule', text, sources, repo, scope, ruleKind, recipe, because };
     }
     case 'guidance': {
       const { sources, recipe, field } = proposal;
       return { id, kind: 'guidance', text, sources, recipe, field };
     }
     case 'combine': {
-      const { rules, scope, ruleKind } = proposal;
-      return { id, kind: 'combine', text, rules, scope, ruleKind };
+      const { rules, scope, ruleKind, because } = proposal;
+      return { id, kind: 'combine', text, rules, scope, ruleKind, because };
     }
     default: {
       const { kind, rules } = proposal;
@@ -488,6 +488,7 @@ export const learningQuestion = (
       const { kind, text } = proposal;
       return [
         `${at + 1}. ${kind}: ${text} (${scopeShown(proposal)})`,
+        ...('because' in proposal ? [`because: ${proposal.because}`] : []),
         ...('rules' in proposal ? [`rules: ${proposal.rules.join(', ')}`] : []),
         ...(state === undefined ? [] : evidenceOfSources(state, sourcesOf(proposal))),
       ].join(' ');
@@ -581,6 +582,7 @@ export const checkProposals = (
         kind: 'semantic' as const,
         scope: {},
         rule: proposal.text,
+        because: proposal.text,
       }));
     if (proposeRule(candidates, proposal.id, lessonRepeats) !== undefined) kept.push(proposal);
     else {
