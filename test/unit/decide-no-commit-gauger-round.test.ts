@@ -300,6 +300,32 @@ describe('a Gauger round its red proof sent back, with nothing to change (#2057)
     assertStops(nothingLeft(beforeImplement, 3));
   });
 
+  it('a Gauger round with nothing to change after a rewind to implement still stops for a person while implement has not succeeded since', () => {
+    const notBuiltAgain = [
+      ...rewound('implement'),
+      ...found('implement', 2, CODE),
+      ...sentByFindings('implement', 2, CODE),
+      ...refused(2, 3),
+    ];
+    assertStops(nothingLeft(notBuiltAgain, 3));
+  });
+
+  it('goes on past the red step after a rewind to before implement, once implement has succeeded again', () => {
+    const builtAgain = [
+      ...rewound('gauge'),
+      ...passed('gauge', 2, CODE, NEWER),
+      ...passed('red', 2, NEWER),
+      ...passed('taste-tests', 2, NEWER),
+      ...passed('implement', 2, NEWER, LATEST),
+      ...passed('fine', 2, LATEST, LATEST),
+      ...passed('green', 2, LATEST),
+      ...found('mutants', 2, LATEST),
+      ...sentByFindings('mutants', 3, LATEST),
+      ...refused(3, 4),
+    ];
+    assertGoesOn(nothingLeft(builtAgain, 4), 'taste-tests#3');
+  });
+
   it('a Gauger round that findings sent back, with nothing to change, still stops for a person', () => {
     const byFindings = [
       ...built,

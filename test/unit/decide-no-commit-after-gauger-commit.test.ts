@@ -13,6 +13,7 @@ import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { mergedCheckRoute } from '../helpers/answered-round.ts';
 import {
   foundFindingsAttempt,
   roundRef,
@@ -21,7 +22,6 @@ import {
   succeededAttempt,
 } from '../helpers/commit-round-events.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
-import { baseTip, fixPullRequest, OPEN } from '../helpers/open-pull-request.ts';
 
 const loaded = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
 assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
@@ -109,14 +109,7 @@ describe('the steps after a Cellarman round a merged-tree check sent back, with 
   const MERGE = 'f'.repeat(40);
   const sentBack: Event[] = [
     ...built,
-    scheduledAttempt('implement', 2, {
-      from: OPEN,
-      why: 'pull_request',
-      pullRequest: fixPullRequest,
-      head: FIRST,
-      cause: 'merged_check',
-      tip: baseTip,
-    }),
+    scheduledAttempt('implement', 2, mergedCheckRoute(FIRST)),
     startedAttempt('implement', 2, FIRST),
   ];
 

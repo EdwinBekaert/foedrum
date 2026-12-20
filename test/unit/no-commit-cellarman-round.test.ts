@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { type AttemptFacts, settleAttempt } from '../../src/engine/brewer-runner.ts';
 import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
+import { mergedCheckRoute } from '../helpers/answered-round.ts';
 import {
   answeredFindings,
   failedBrewerAttempt,
@@ -24,13 +25,7 @@ import {
 } from '../helpers/commit-round-events.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
-import {
-  baseChecked,
-  baseTip,
-  fixPullRequest,
-  mergedFailure,
-  OPEN,
-} from '../helpers/open-pull-request.ts';
+import { baseChecked, baseTip, mergedFailure } from '../helpers/open-pull-request.ts';
 import { stepLimits } from '../helpers/step-limits.ts';
 
 const BASE = 'a'.repeat(40);
@@ -419,7 +414,7 @@ describe('a Cellarman round with no commit after a failing check (#1415)', () =>
     assert.deepEqual(ending, stoppedSince(FIRST));
   });
 
-  it('stops when he marks the failure fixed and committed nothing', () => {
+  it('a round that answers a finding fixed with no commit still stops for a person', () => {
     const ending = settle(failedOnce(), 2, [{ disposition: 'fixed' }]);
     assert.deepEqual(ending, stoppedSince(FIRST));
   });
@@ -443,19 +438,9 @@ describe('a Cellarman round with no commit after a failing merged-tree check (#2
     why: 'test/unit/mash.test.ts timed out while loading, and the change does not touch it',
   };
 
-  /** The route back for the merged tree of `prHead` with the base at `tip`. */
-  const sentBack = (tip: string, prHead: string): ScheduleRoute => ({
-    from: OPEN,
-    why: 'pull_request',
-    pullRequest: fixPullRequest,
-    head: prHead,
-    cause: 'merged_check',
-    tip,
-  });
-
-  /** The Cellarman's attempt `attempt`, sent back along that route and started at `prHead`. */
+  /** The Cellarman's attempt `attempt`, sent back for the merged tree and started at `prHead`. */
   const round = (attempt: number, tip = baseTip, prHead = FIRST): Event[] => [
-    scheduledAttempt('implement', attempt, sentBack(tip, prHead)),
+    scheduledAttempt('implement', attempt, mergedCheckRoute(prHead, tip)),
     startedAttempt('implement', attempt, prHead),
   ];
 
