@@ -66,8 +66,8 @@ const sentBackSince = (batch: Batch, stepId: string, attempt: number): boolean =
  * rounds were used up, with the survivors they left: the latest attempt of a step, once its last
  * send-back is judged, and any earlier one `filed` an issue for, which keeps its note due. A batch
  * that is Stuck at the step, or that a person moved past it (a skip, or an answer to its findings)
- * or cancelled, gets none new: a step
- * whose `.claude/` findings no brewer may change stays Stuck at the cap, for a person.
+ * or cancelled, gets none new: a step whose `.claude/` findings no brewer may change stays Stuck at
+ * the cap, for a person.
  */
 const cappedOf = (
   batch: Batch,
