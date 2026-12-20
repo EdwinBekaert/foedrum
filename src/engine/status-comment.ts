@@ -58,7 +58,7 @@ import { stopAtText } from './pauses.ts';
 import { plainWithin } from './plain-within.ts';
 import { allSubIssues, atGate, planApproval } from './plan-applied.ts';
 import { checkPassed } from './pr-checks.ts';
-import { type FiledIssue, filedIssues } from './pre-existing-issues.ts';
+import { type FiledIssue, filedIssues, latestSucceeded } from './pre-existing-issues.ts';
 import { proofStepLink } from './proof.ts';
 import {
   answerer,
@@ -1382,19 +1382,6 @@ const pathLines = (batch: Batch, told: Told, login: string | undefined): string[
   return rounds.map((round, n) => `${n === 0 ? pathHead : '→ '}${round.join(' → ')}`);
 };
 
-/** The number and output of the latest attempt of `stepId` that succeeded; else undefined. */
-const latestSucceeded = (
-  batch: Batch,
-  stepId: string,
-): { attempt: number; output: unknown } | undefined => {
-  for (const attempt of latestFirst(batch, stepId)) {
-    if (attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded') {
-      return { attempt: attempt.attempt, output: attempt.outcome.output };
-    }
-  }
-  return undefined;
-};
-
 const LearnedPullRequests = z.object({ pullRequests: z.array(PullRequestUrl) });
 
 /**
@@ -1837,9 +1824,7 @@ export const renderStatus = (
   const findings = [...findingLines(batch, stepIds, told), ...survivorLines(batch, stepIds, told)];
   if (findings.length > 0) sections.push(['**Findings**', ...findings]);
   const filedLines = [
-    ...filed.map(
-      ({ number, stepId, finding }) => `- #${number}: ${told(findingText(finding), stepId)}`,
-    ),
+    ...filed.map(({ number, stepId, what }) => `- #${number}: ${told(what, stepId)}`),
     ...followOns.map(
       (found) => `- ${found.repo}#${found.number}: ${told(followOnText(found), found.stepId)}`,
     ),
