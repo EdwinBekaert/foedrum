@@ -16,7 +16,13 @@ import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { docsMapOf } from '../helpers/docs-map.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
-import { type FileChange, historyGit, historyOf, killedOnce } from '../helpers/history-git.ts';
+import {
+  type FileChange,
+  historyGit,
+  historyOf,
+  killedOnce,
+  stoppedForOutput,
+} from '../helpers/history-git.ts';
 import { usage } from '../helpers/lens-events.ts';
 
 const batchId = '12-1';
@@ -220,6 +226,14 @@ describe('docsGuarded: the docs step changes documentation only', () => {
     assert.ok(end.ending.kind === 'blocked', JSON.stringify(end.ending));
     assert.equal(end.ending.blockerKind, 'environment');
     assert.match(end.ending.summary, /docsOnly.*fatal: bad object/);
+  });
+
+  it('blocks on the environment when git was stopped part way through the listing', async () => {
+    // What git had listed by then is allowed, so judging it as the whole would pass the attempt.
+    const { end } = await guarded({ changes: ['README.md'], through: stoppedForOutput });
+    assert.ok(end.ending.kind === 'blocked', JSON.stringify(end.ending));
+    assert.equal(end.ending.blockerKind, 'environment');
+    assert.match(end.ending.summary, /docsOnly.*git printed too much output/);
   });
 
   it("reads a resumed attempt's commits on the branch of the attempt it continues", async () => {

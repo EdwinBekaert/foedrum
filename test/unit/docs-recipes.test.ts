@@ -24,7 +24,12 @@ import { createBrewing, defaultLimits } from '../helpers/brewing.ts';
 import { docsMapOf } from '../helpers/docs-map.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { behave, fakeBrewerRunner, outDoc } from '../helpers/fake-brewer-runner.ts';
-import { type FileChange, historyGit, historyOf } from '../helpers/history-git.ts';
+import {
+  type FileChange,
+  historyGit,
+  historyOf,
+  stoppedForOutput,
+} from '../helpers/history-git.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { shippedBrewer } from '../helpers/shipped-brewer.ts';
 
@@ -246,11 +251,9 @@ const plansOf = ({
     if (args.includes('log')) return ok('1111111 Change the survey\n');
     return ok('');
   });
-  const stopped: Git = async (cwd, args, options) => {
-    const answered = await git(cwd, args, options);
-    return args.includes('--name-only') && args.includes('diff')
-      ? { ...answered, code: null, killed: 'too-much-output' }
-      : answered;
+  const stopped: Git = (cwd, args, options) => {
+    const names = args.includes('--name-only') && args.includes('diff');
+    return (names ? stoppedForOutput(git) : git)(cwd, args, options);
   };
   return createAttemptPlans({
     state: () => fold(events),

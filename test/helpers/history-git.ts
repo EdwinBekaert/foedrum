@@ -188,6 +188,16 @@ export const killedOnce = (git: Git): Git => {
   };
 };
 
+/** `git`, but stopped for printing too much: what it had listed by then, and no exit code. */
+export const stoppedForOutput =
+  (git: Git): Git =>
+  async (cwd, args, options) => ({
+    ...(await git(cwd, args, options)),
+    code: null,
+    stderr: 'git printed too much output',
+    killed: 'too-much-output',
+  });
+
 /** A git over `history`, keeping each command in `asked`; `rest` answers what it does not. */
 export const historyGit = (
   history: History,

@@ -29,6 +29,7 @@ import {
   historyGit,
   historyOf,
   killedOnce,
+  stoppedForOutput,
 } from '../helpers/history-git.ts';
 
 const batchId = '12-1';
@@ -499,6 +500,15 @@ describe('createDocsSkip: how a scheduled docs attempt is skipped', () => {
   it('a change git cannot list skips no docs step: the read rejects with why', async () => {
     const diff = { code: 128, stdout: '', stderr: 'fatal: bad object\n' };
     await assert.rejects(skipOf({ diff }), /bad object/);
+  });
+
+  it('a listing git was stopped on part way skips no docs step: the read rejects with why', async () => {
+    // What git had listed by then is described by no page, so reading it as the whole would skip.
+    const changed = { [built]: [undescribed] };
+    await assert.rejects(
+      skipOf({ changed, through: stoppedForOutput }),
+      /cannot be read: git printed too much output/,
+    );
   });
 });
 
