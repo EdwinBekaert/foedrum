@@ -5392,6 +5392,28 @@ describe('the decision records list of the design-conformance lens (#2056)', () 
     assert.deepEqual(asked, []);
   });
 
+  it('gives a Stocktaker of the design-conformance lens no list, since it reads the code as it stands, and reads none: regression test', async () => {
+    const stocktaking = loadRecipes({
+      ...readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')),
+      recipes: [
+        {
+          path: 'recipes/pale.jsonc',
+          text: recipeText(
+            'pale',
+            [brewerStep('brew', 'stocktaker', { lens: 'diff/design-conformance' })],
+            { testFirst: false },
+          ),
+        },
+      ],
+    });
+    assert.ok(stocktaking.valid, stocktaking.valid ? '' : stocktaking.problems.join('\n'));
+    const { asked, prompt } = await planned(stocktaking.brewers);
+    // The lens is in its prompt, so the missing list is not a missing lens.
+    assert.match(prompt, /source="lens diff\/design-conformance, file [^"]+" name="lens"/);
+    assert.ok(!prompt.includes('## Must read'), 'the prompt holds a list');
+    assert.deepEqual(asked, []);
+  });
+
   it('fails the attempt, with the error that names the repository, when the list cannot be read', async () => {
     const failure = new Error('the decision records of acme/api were not read: git said no');
     const { plans } = setup(
