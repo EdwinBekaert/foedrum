@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { surveyed } from '../../src/checks/survey.ts';
+import { namedPaths, surveyed } from '../../src/checks/survey.ts';
 import type { ManifestFreshness, MapRead } from '../../src/checks/test-map.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { fold } from '../../src/engine/fold.ts';
@@ -32,7 +32,7 @@ const events: Event[] = [
   }),
 ];
 
-const map: TestMap = {
+const mapWithoutDocs: TestMap = {
   derivedFrom: { globs: ['**/package.json'], paths: ['package.json'] },
   modules: [
     {
@@ -44,6 +44,8 @@ const map: TestMap = {
     },
   ],
 };
+// A whole map: its docs part says the repository has no documentation.
+const map = { ...mapWithoutDocs, docs: 'none' } as TestMap;
 
 const proposed: AttemptEnd = {
   ending: {
@@ -68,6 +70,10 @@ const setup = ({
   listed = undefined as { code: number; stdout: string; stderr: string } | undefined,
   /** What git's list of changed files answers, call by call; the last answer repeats. */
   answers = undefined as GitResult[] | undefined,
+  /** Called while the wrapper reads the base's map. */
+  reading = () => {},
+  /** Called while git lists the files the attempt's commits changed. */
+  listing = () => {},
 } = {}) => {
   let listings = 0;
   const asked: string[] = [];
@@ -86,6 +92,7 @@ const setup = ({
     mapOnly: ({ stepId }) => kinds.mapOnly && stepId === 'survey',
     testMap: async (repo, commit) => {
       asked.push(`map of ${repo} at ${commit}`);
+      reading();
       return read;
     },
     keptIn: () => keptIn,
@@ -95,6 +102,7 @@ const setup = ({
     },
     git: async (cwd, args) => {
       asked.push(`git ${args.join(' ')} in ${cwd}`);
+      listing();
       if (answers !== undefined) {
         listings += 1;
         return answers[Math.min(listings, answers.length) - 1] as GitResult;
@@ -109,7 +117,7 @@ const setup = ({
   const run = () =>
     survey.start({ ref: attempt, limits: { outDoc: { file: 'survey.md', schema: SurveyOutDoc } } })
       .ended;
-  return { run, asked, started };
+  return { run, asked, started, progress: () => survey.progress(attempt) };
 };
 
 /** The map an end's out doc says the survey left, read as the driver keeps it. */
@@ -135,6 +143,31 @@ describe('surveyed: the Maltster runs only for a missing or stale map (ADR 0298)
       `map of acme/api at ${base}`,
       `manifests **/package.json in ${worktree}`,
     ]);
+  });
+
+  it('an attempt being read by a guard reports no turns without progress', async () => {
+    const seen: (number | undefined)[] = [];
+    const { run, progress } = setup({
+      reading: () => seen.push(progress()?.turnsWithoutProgress),
+    });
+    await run();
+    assert.deepEqual(seen, [0]);
+  });
+
+  it('an attempt whose commits testMapOnly is listing reports no turns without progress', async () => {
+    const seen: (number | undefined)[] = [];
+    const { run, progress } = setup({
+      listing: () => seen.push(progress()?.turnsWithoutProgress),
+    });
+    await run();
+    assert.deepEqual(seen, [0]);
+  });
+
+  it('a fresh map with no docs part runs the survey', async () => {
+    const { run, started } = setup({ read: { kind: 'map', map: mapWithoutDocs } });
+    const end = await run();
+    assert.equal(started.length, 1);
+    assert.deepEqual(end, proposed);
   });
 
   it('a survey under the Brewery fallback ends without a session', async () => {
@@ -419,6 +452,22 @@ describe('surveyed: the Maltster runs only for a missing or stale map (ADR 0298)
       retryable: true,
       reason: `the guard testMapOnly: the attempt changed ${files.slice(0, 10).join(', ')} and 2 more; it may change .foedrum/test-map.jsonc only`,
     });
+  });
+
+  it('names the first ten of 11 refused paths and says and 1 more', () => {
+    const files = Array.from({ length: 11 }, (_, at) => `src/f${at + 1}.ts`);
+    assert.equal(
+      namedPaths(files),
+      'src/f1.ts, src/f2.ts, src/f3.ts, src/f4.ts, src/f5.ts, src/f6.ts, src/f7.ts, src/f8.ts, src/f9.ts, src/f10.ts and 1 more',
+    );
+  });
+
+  it('names all of exactly ten refused paths with no count of more', () => {
+    const files = Array.from({ length: 10 }, (_, at) => `src/f${at + 1}.ts`);
+    assert.equal(
+      namedPaths(files),
+      'src/f1.ts, src/f2.ts, src/f3.ts, src/f4.ts, src/f5.ts, src/f6.ts, src/f7.ts, src/f8.ts, src/f9.ts, src/f10.ts',
+    );
   });
 
   it('lets a survey without testMapOnly commit beside the map, reading no commits: regression test', async () => {

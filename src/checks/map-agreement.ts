@@ -3,6 +3,7 @@
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
 import type { Batch } from '../engine/fold.ts';
@@ -74,6 +75,14 @@ export const surveyNeedsNoRun = (batch: Batch, of: string): boolean => {
   );
   const map = surveyOf(outputs.at(-1))?.map;
   return map === 'fresh' || map === 'brewery';
+};
+
+/** Whether `proposed` differs from `before` in its docs part only, which no test run judges. */
+export const onlyDocsChanged = (before: MapRead, proposed: MapRead): boolean => {
+  if (before.kind !== 'map' || proposed.kind !== 'map') return false;
+  const { docs: _was, ...was } = before.map;
+  const { docs: _is, ...is } = proposed.map;
+  return isDeepStrictEqual(was, is);
 };
 
 /**

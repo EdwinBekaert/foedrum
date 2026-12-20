@@ -1,7 +1,7 @@
 // Deep-brew: the build stage of the full recipe, for a change that can reach a lot, whatever its
-// size. Pint's steps to green, then Brett's mutants and one Taster through every diff lens; Brett
-// comes first, so a survivor round, which writes the code again from the red proof's tip, never
-// throws away a Taster's fixes. docs/design/recipes/defaults.md owns its steps.
+// size. Pint's steps to green, then Brett's mutants, the docs step and one Taster through every
+// diff lens; Brett comes first, so a survivor round, which writes the code again from the red
+// proof's tip, never throws away a Taster's fixes. docs/design/recipes/defaults.md owns its steps.
 {
   "$schema": "../../schemas/recipe.json",
   "name": "deep-brew",
@@ -93,6 +93,8 @@
       "blocking": true,
       "onBlocked": { "findings": { "goto": "gauge", "maxRounds": 2 } }
     },
+    // The docs are written before the final review, which reads them with the code.
+    { "id": "docs", "brewer": "scrivener-docs", "model": "standard", "effort": "larger" },
     {
       // Moderate effort is the setup several lenses together were measured in. A finding that
       // names a test the tests guard keeps from Cellarman goes to the Gauger first.

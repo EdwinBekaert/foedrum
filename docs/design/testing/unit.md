@@ -6,14 +6,16 @@ Every tool boundary but the Flight's fairness proof, which a person runs by hand
 `npm run check` is meant to stay under 20 s, a goal no check measures.
 
 The check fails when:
-- a file under `test/unit/`, `test/property/`, `test/chaos/` or `test/helpers/` imports `node:child_process` or the process runner;
-- one unit test file uses more than 5 s of CPU time (property and chaos files, whose run count sets their time, more than 15 s).
+- a file under `test/unit/`, `test/property/`, `test/chaos/` or `test/helpers/` imports `node:child_process` or the process runner and is not on the exception list of `scripts/check-test-layers.ts`, which gives each entry's reason;
+- a property or chaos test file, whose run count sets its time, uses more than 15 s of CPU time;
+- in CI's nightly run or `npm test` in CI, one unit test file uses more than 5 s of CPU time.
 
 ## The CPU-time budget
 
 The budget is CPU time, which each test process reports itself, so queueing behind a parallel check or other sessions does not count ([ADR 0036](../../adr/0036-test-budget-in-cpu-time.md)).
+A shard of `npm run check` is one process for many files, so no reading belongs to a unit file there: CI's nightly run gives each unit file a process of its own, which also catches a file that only passes beside others ([ADR 1715](../../adr/1715-the-check-runs-the-unit-tests-in-shards-and-the-nightly-run-holds-the-per-file-budget.md)).
 The same work still takes more CPU time on a loaded machine, so a file over it in the run is run again alone, up to three times, and the lowest reading counts ([ADR 0089](../../adr/0089-a-file-over-the-test-budget-is-measured-again-alone.md)).
-No run alone starts with less than 60 s left before the check step's deadline, 600 s for CI's full run, and the file then fails with the run's reading ([ADR 1713](../../adr/1713-ci-s-full-run-gives-its-steps-600-s-and-a-run-alone-starts-only-with-60-s-left.md)).
+No run alone starts with less than 60 s left of the 600 s that a step of CI's full run has, counted from the reporter's start, and the file then fails with the run's reading ([ADR 1713](../../adr/1713-ci-s-full-run-gives-its-steps-600-s-and-a-run-alone-starts-only-with-60-s-left.md)).
 That fails only in CI ([ADR 0136](../../adr/0136-the-test-budget-fails-only-in-ci.md)).
 Outside it, a file over its limit is listed in the report and fails nothing, since other sessions' load can outlast every run alone.
 
@@ -34,6 +36,18 @@ The budget catches costly files, not a file that only waits.
 That is left to the 20 s goal, the wall time the check lists beside the CPU time, and review.
 
 A process started through an imported module fails the test instead ([ADR 0038](../../adr/0038-npm-test-processes-refuse-process-starts.md)): `npm test`'s preload makes `node:child_process`'s process starts throw in the test processes and fails the file that made one.
+In a shard it does the same and fails the shard's run.
+
+## Shards
+
+`npm run check` runs the unit files in shards side by side, 4 by default (`--shards <n>`), each one node process with `--experimental-test-isolation=none`, and the property and chaos files beside them, one process per file ([ADR 1715](../../adr/1715-the-check-runs-the-unit-tests-in-shards-and-the-nightly-run-holds-the-per-file-budget.md)).
+The files are split over the shards the same way on every run.
+A test run that collects coverage writes it as LCOV in `.foedrum/tmp/` and checks no threshold, since one shard alone cannot meet them.
+Once every test run has ended, one step merges the reports: with `--all` it holds the merged report to `npm test`'s thresholds, and with `--base` it writes it to `lcov.info`.
+node's LCOV gives a branch no column and leaves out one that ran as often as the code around it.
+So the merge matches the branches of one line by their order, and counts a branch a report does not list as taken when that run ran the line and called every function declared on it.
+
+**Code:** `checkSteps` in `scripts/check.ts`; `scripts/merge-coverage.ts` and `scripts/merge-coverage/core.ts`; `scripts/refuse-process-starts.ts`.
 
 ## Which files the check runs
 

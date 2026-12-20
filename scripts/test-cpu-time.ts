@@ -15,5 +15,9 @@ testProcessPreload({
   childProcess: createRequire(import.meta.url)('node:child_process'),
   syncBuiltinESMExports,
   after,
+  execArgv: process.execArgv,
+  fail: () => {
+    process.exitCode = 1;
+  },
   cpuUsage: () => process.cpuUsage(),
 });

@@ -9,6 +9,7 @@ import { attemptSettingsCleaner } from '../brewers/attempt-settings-cleanup.ts';
 import { olderTestsReader } from '../brewers/older-tests-at.ts';
 import { brewerSanitizer } from '../brewers/sanitizer-run.ts';
 import { type CheckTree, createCheckRunner } from '../checks/check-runner.ts';
+import { docsGuarded } from '../checks/docs-guard.ts';
 import { markGaugerFindings } from '../checks/kept-findings.ts';
 import { keptTestsReader } from '../checks/kept-tests-read.ts';
 import { mutated } from '../checks/mutant-run.ts';
@@ -26,6 +27,7 @@ import { checksRerunEffects } from '../engine/checks-rerun.ts';
 import { claimEffects } from '../engine/claim-effects.ts';
 import { breweryIssueOf } from '../engine/claim-order-of.ts';
 import { createCommandLog } from '../engine/command-log.ts';
+import { createDocsSkip } from '../engine/docs-step.ts';
 import {
   type Doing,
   type Driver,
@@ -783,9 +785,19 @@ export const wireDriver = async (
     clone,
     clock,
   });
+  // The documentation step's commits change documentation only.
+  const documenting = docsGuarded({
+    runner: surveying,
+    state,
+    docsOnly: (ref) => attempts.guarded(ref, 'docsOnly'),
+    mapAt,
+    git: shell.git,
+    clone,
+    clock,
+  });
   // The brewer of a step with the testsUnchanged guard keeps the red proof's tests.
   const guarded = guardTests({
-    runner: surveying,
+    runner: documenting,
     state,
     // The attempt's brewer has the guard; the batch's recipe says which step's tests it proves red.
     protects: (ref) =>
@@ -947,6 +959,16 @@ export const wireDriver = async (
     // Before any attempt of a pull request a person claimed, whether it is still at the head they
     // approved.
     headCheck: createPullRequestHeadCheck({ reads: githubPullRequestReads(reads) }),
+    // The documentation step, the one whose brewer keeps to the docs, runs only with a doc to judge.
+    docsSkip: createDocsSkip({
+      state,
+      docsStep: (ref) => attempts.guarded(ref, 'docsOnly'),
+      repository: (batchId) => repositoryOf(state(), batchId, worktrees).repo,
+      keptIn: mapKeptIn,
+      mapAt,
+      git: shell.git,
+      clone,
+    }),
     // And whether it is a Dependabot bump whose Tasters need not run, and whose system run does.
     bumpCheck: createBumpCheck(githubBumpReads(reads)),
     runsSystem: (ref) => {
