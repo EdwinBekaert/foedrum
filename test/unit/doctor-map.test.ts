@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
+import { readTestMap } from '../../src/checks/test-map.ts';
 import { diagnose, formatDiagnosis } from '../../src/cli/doctor.ts';
 import { readDoctorMap } from '../../src/cli/doctor-map.ts';
 import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
@@ -127,7 +128,7 @@ describe('foedrum doctor: the system map (ADR 0317)', () => {
   });
 
   /** The text of a test map a Brewery keeps, with `docs` as its docs part when given. */
-  const brewed = (docs?: string) =>
+  const brewed = (docs?: unknown) =>
     JSON.stringify({
       derivedFrom: { globs: ['**/package.json'], paths: ['package.json'] },
       ...(docs === undefined ? {} : { docs }),
@@ -185,6 +186,34 @@ describe('foedrum doctor: the system map (ADR 0317)', () => {
     assert.match(report, /test-maps\/acme\/ladderlib\.jsonc/);
     assert.match(report, /"docs":/);
     assert.doesNotMatch(report, /test-maps\/acme\/ladderapp\.jsonc/);
+  });
+
+  it('a test map loads with each docs part doctor suggests adding', async () => {
+    const breweryFiles: Record<string, string> = {
+      [join(cwd, 'foedrum.jsonc')]: JSON.stringify(
+        breweryConfig({
+          brewery: 'acme/brewery',
+          repositories: { 'acme/ladderlib': repositoryConfig({ testMap: 'brewery' }) },
+        }),
+      ),
+      [join(cwd, '.foedrum', 'local.jsonc')]: files[join(cwd, '.foedrum', 'local.jsonc')] ?? '',
+      [join(cwd, 'test-maps/acme/ladderlib.jsonc')]: brewed(),
+    };
+    const systemMap = await readDoctorMap({
+      git,
+      home,
+      cwd,
+      readFile: (path) => breweryFiles[path],
+      exists: () => true,
+    });
+    const report = formatDiagnosis(diagnose({ ...linux(), systemMap }));
+    const [, pages, none] =
+      /add ("docs": .+) with your own globs, or ("docs": "none")/.exec(report) ?? [];
+    for (const suggested of [pages, none]) {
+      assert.ok(suggested, report);
+      const { docs } = JSON.parse(`{${suggested}}`);
+      assert.equal(readTestMap(brewed(docs)).kind, 'map', suggested);
+    }
   });
 
   it("says why git could not resolve a clone's base, and reads the other clones when git throws", async () => {
