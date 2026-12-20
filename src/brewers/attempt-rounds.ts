@@ -23,6 +23,7 @@ import {
   missingNote,
   placeOf,
 } from '../schemas/out-doc.ts';
+import type { GitAnswer } from './clone-reads.ts';
 import { bounded, flatLine, MAX_ROUTE_INPUT_BYTES } from './input-text.ts';
 import type { PromptInput } from './prompt.ts';
 
@@ -40,12 +41,6 @@ export const MAX_CHANGE_INPUT_BYTES = 256 * 1024;
 export interface RegressionTests {
   step: string;
   names: readonly string[];
-}
-
-/** git's answer about a range; `cut` when git was stopped for printing past its limit. */
-export interface GitAnswer {
-  stdout: string;
-  cut: boolean;
 }
 
 /** The files of `git diff --name-status -z`: a status, then a name, or both names of a rename. */

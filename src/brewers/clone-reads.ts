@@ -1,6 +1,7 @@
 // The attempt plans' git in a repository's clone: its calls, the answers it keeps about a range
 // of full shas, and whether one commit is on the line to another.
 
+import { DEFAULT_MAX_OUTPUT_BYTES } from '../platform/processes.ts';
 import { ancestryIn, inClone, isAncestorIn } from '../workspace/clone-git.ts';
 import type { GitOptions } from '../workspace/git.ts';
 import type { AttemptPlansOptions } from './attempt-plans-options.ts';
@@ -9,17 +10,20 @@ import type { RuleSource } from './house-yeast.ts';
 /** How many ranges of full shas a driver's plans keep the git answers of. */
 const MAX_KEPT_RANGES = 8;
 
-/** The most of a range's file statuses git prints: the runner's own default. */
-const MAX_STATUS_BYTES = 4 * 1024 * 1024;
+/** git's answer about a range; `cut` when git was stopped for printing past its limit. */
+export interface GitAnswer {
+  stdout: string;
+  cut: boolean;
+}
 
 /**
  * The answers git gave about one range: the change's log and diff, its files with their statuses,
  * the names of the files a stocktake's recheck lists, the rules at its start.
  */
 interface RangeReads {
-  change?: Promise<[string, { stdout: string; cut: boolean }]>;
-  files?: Promise<{ stdout: string; cut: boolean }>;
-  names?: Promise<{ stdout: string; cut: boolean }>;
+  change?: Promise<[string, GitAnswer]>;
+  files?: Promise<GitAnswer>;
+  names?: Promise<GitAnswer>;
   rules?: Promise<RuleSource[]>;
 }
 
@@ -49,7 +53,7 @@ export function createCloneReads(options: Pick<AttemptPlansOptions, 'git' | 'clo
     return async (
       args: readonly string[],
       { keepCut = false, ...more }: GitOptions & { keepCut?: boolean } = {},
-    ): Promise<{ stdout: string; cut: boolean }> => {
+    ): Promise<GitAnswer> => {
       const result = await git(clone, args, more);
       if (result.code === 0) return { stdout: result.stdout, cut: false };
       if (keepCut && result.killed === 'too-much-output') {
@@ -110,7 +114,7 @@ export function createCloneReads(options: Pick<AttemptPlansOptions, 'git' | 'clo
           since,
           head,
         ],
-        { maxOutputBytes: MAX_STATUS_BYTES, keepCut: true },
+        { maxOutputBytes: DEFAULT_MAX_OUTPUT_BYTES, keepCut: true },
       ),
     );
 

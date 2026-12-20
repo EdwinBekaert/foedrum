@@ -13,7 +13,6 @@ import {
   earlierFindingsInput,
   earlierRoundsOf,
   earlierRoundsOfSteps,
-  type GitAnswer,
   type LaterRound,
   type LeftOutCommit,
   LOG_COMMIT_MARK,
@@ -23,7 +22,7 @@ import {
   type Reviewed,
   roundBefore,
 } from './attempt-rounds.ts';
-import type { createCloneReads } from './clone-reads.ts';
+import type { createCloneReads, GitAnswer } from './clone-reads.ts';
 import { MAX_ROUTE_INPUT_BYTES } from './input-text.ts';
 import type { PromptInput } from './prompt.ts';
 
@@ -50,7 +49,8 @@ export function createChangeReads({
     head: string,
     regression: readonly RegressionTests[],
   ): Promise<PromptInput> => {
-    const read = gitCutIn(repo, `the change since commit ${since} was not read`);
+    const why = `the change since commit ${since} was not read`;
+    const read = gitCutIn(repo, why);
     const cut = { maxOutputBytes: 2 * MAX_CHANGE_INPUT_BYTES, keepCut: true };
     const [log, diff] = await remembered(
       repo,
@@ -78,12 +78,7 @@ export function createChangeReads({
         return [commits.stdout, patch];
       },
     );
-    const names = await fileStatuses(
-      repo,
-      since,
-      head,
-      `the change since commit ${since} was not read`,
-    );
+    const names = await fileStatuses(repo, since, head, why);
     return changeInput(since, log, diff, names, regression);
   };
 
