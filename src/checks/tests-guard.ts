@@ -132,22 +132,30 @@ async function stretches(
 }
 
 /**
- * Every merge of the base from where the proven step's commits end to `tip`, with `paths` at its
- * sides. A merge is the base's only when its second parent is, or is in, a base tip the ledger
- * recorded (`tips`), which a brewer's own branch never is; a branch that holds a commit of the
- * proven step is no merge of the base either, which never holds them.
+ * Every merge of the base outside the proven step's rounds, with `paths` at its sides: from each
+ * round's tip to where the next round started, and from the last round's tip to `tip`. A merge
+ * inside a round is read with the round's own diff. A merge is the base's only when its second
+ * parent is, or is in, a base tip the ledger recorded (`tips`), which a brewer's own branch never
+ * is; a branch that holds a commit of the proven step is no merge of the base either, which never
+ * holds them.
  */
 async function readBaseMerges(
   git: Git,
   cwd: string,
-  range: { gauged: { from: string; to: string }; tip: string },
+  range: { rounds: Rounds; tip: string },
   tips: readonly string[],
   paths: readonly string[],
   signal: AbortSignal,
 ): Promise<{ merges: BaseMerge[] } | { error: string }> {
   const options = { maxOutputBytes: MAX_TIP_BYTES, timeoutMs: TIP_READ_MS, signal };
-  const line = await firstParentLine(git, cwd, range.gauged.to, range.tip, signal);
-  if ('error' in line) return line;
+  const gauged = spanOf(range.rounds);
+  const line: string[][] = [];
+  for (const [index, { to }] of range.rounds.entries()) {
+    const next = range.rounds[index + 1]?.from ?? range.tip;
+    const gap = await firstParentLine(git, cwd, to, next, signal);
+    if ('error' in gap) return gap;
+    line.push(...gap.commits);
+  }
   // Under the guard's own deadline, as every other read of the merges.
   const isIn = isAncestorIn(git, cwd, signal, TIP_READ_MS);
   const holds = (commit: string, of: string) =>
@@ -159,13 +167,13 @@ async function readBaseMerges(
   // commit of the step holds it.
   let oldest: string | undefined;
   const merges: BaseMerge[] = [];
-  for (const [merge = '', first = '', ...others] of line.commits) {
+  for (const [merge = '', first = '', ...others] of line) {
     for (const main of others) {
       if (oldest === undefined) {
-        const gauged = await firstParentLine(git, cwd, range.gauged.from, range.gauged.to, signal);
-        if ('error' in gauged) return gauged;
+        const step = await firstParentLine(git, cwd, gauged.from, gauged.to, signal);
+        if ('error' in step) return step;
         // None when the step committed nothing: then the base holds nothing of it.
-        oldest = gauged.commits.at(-1)?.[0] ?? '';
+        oldest = step.commits.at(-1)?.[0] ?? '';
       }
       if (oldest !== '') {
         const held = await holds(oldest, main);
@@ -320,12 +328,12 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
       if ('error' in files) return unreadable(files.error);
       if ('error' in before) return unreadable(before.error);
-      // A line main changed through a merge of the base, one before the attempt or inside it, is
-      // main's, not the attempt's; a kept merge's own resolution only bounds it. Only a merge of a
-      // base tip the ledger recorded is the base's: the engine writes those, and checks a merge it
-      // finds in a worktree against the base tip it fetched.
+      // A line main changed through a merge of the base, one between the proven step's rounds,
+      // before the attempt or inside it, is main's, not the attempt's; a kept merge's own resolution
+      // only bounds it. Only a merge of a base tip the ledger recorded is the base's: the engine
+      // writes those, and checks a merge it finds in a worktree against the base tip it fetched.
       const tips = [...new Set(mergeResults(state(), batch.id).map(({ merge }) => merge.base))];
-      const merges = await readBaseMerges(git, cwd, { gauged: proven, tip }, tips, paths, signal);
+      const merges = await readBaseMerges(git, cwd, { rounds, tip }, tips, paths, signal);
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
       if ('error' in merges) return unreadable(merges.error);
       const left = {
