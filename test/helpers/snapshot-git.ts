@@ -136,7 +136,7 @@ const OPTIONS: Readonly<Record<string, readonly string[]>> = {
   'ls-files': ['-z'],
   diff: [
     '--color=always',
-    '--color-moved=zebra',
+    '--color-moved=blocks',
     '--color-moved-ws=allow-indentation-change',
     '--no-color',
     '--no-ext-diff',
