@@ -14,8 +14,20 @@
   },
   "steps": [
     // Ends Stuck for a person's approval of the points; approve goes on to the trial, never on tap.
-    { "id": "formulate", "brewer": "pilot-formulate", "model": "strong", "effort": "moderate" },
-    { "id": "trial", "brewer": "pilot-trial", "model": "strong", "effort": "moderate" },
+    {
+      "id": "formulate",
+      "brewer": "pilot-formulate",
+      "model": "strong",
+      "effort": "moderate",
+      "houseYeast": "everywhere"
+    },
+    {
+      "id": "trial",
+      "brewer": "pilot-trial",
+      "model": "strong",
+      "effort": "moderate",
+      "houseYeast": "everywhere"
+    },
     // The engine commits the findings to the Brewery's foedrum/pilot/<n> and comments a link to them
     // on the Brewery issue; no brewer, no model.
     { "id": "log", "action": "writeFindings" }

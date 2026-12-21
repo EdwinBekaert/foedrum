@@ -2,6 +2,8 @@
 
 Status: accepted.
 
+Amends [0457](0457-the-limits-are-one-backstop-claude-s-max-turns-a-hung-process-and-a-wall-clock.md): the Pilot's two brewers stall at 60 minutes, not the 30 of every other default brewer, and have a wall clock of 240 minutes, not the 60 of the brewers that write.
+
 ## Context
 
 A spike or research order (#1981) asks a question whose answer is findings, not a change.

@@ -36,6 +36,8 @@ Try the points of the scope in {scope}, the scope a person approved for the orde
 
 End `done` with `findings`, a list of `{ "point": 1, "text": "…" }`. `findings` holds at most 20 findings, at least one. Each `point` is the `number` of a point of the scope, used once. `text` is at most 2,000 characters. The engine writes each as one line of plain text under its point, so lead with the answer, then name the files and lines it rests on, with no Markdown and no line breaks. Every path you cite is one you read. A finding that looks like a secret is replaced in what people read: never quote a credential, a token or a key from the code.
 
+**Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews; a repository rule wins over a Brewery rule it contradicts. Follow each where your work meets it.
+
 ## Read-only
 
 You run no commands. Do not change any file but your out doc. Make the out doc with your edit tool, with an empty text to replace.

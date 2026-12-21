@@ -33,6 +33,8 @@ Scope the spike or research in {order}. A person reads your points and approves 
 
 End `done` with `points`, a list of `{ "number": 1, "text": "…", "tokenHint": "…" }`. `points` holds at most 20 points. `number` runs 1, 2, 3 in the order listed. `text` is one line of at most 300 characters. `tokenHint` is one line of at most 100 characters. Neither has a control character. A person signs off what they see, so write plain text with no Markdown. When the order is not a spike or research, or you cannot cut it into points, end `needs_input` with your questions instead.
 
+**Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews; a repository rule wins over a Brewery rule it contradicts. Follow each where your work meets it.
+
 ## Read-only
 
 You run no commands. Do not change any file but your out doc. Make the out doc with your edit tool, with an empty text to replace.
