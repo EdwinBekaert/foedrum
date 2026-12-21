@@ -1,4 +1,4 @@
-// The default recipe pilot-batch (#454): a spike or research order,
+// The default recipe pilot-batch (#1981): a spike or research order,
 // scoped by one brewer, signed off by a person, tried by another and written up by the engine. This
 // holds what the default files show once loaded, and a walk of the recipe on the engine's decide and
 // on wireDriver over fakes: no brewer runs and no process starts.
@@ -54,7 +54,7 @@ const stepOf = (id: string) => {
 
 const brewerSteps = ['formulate', 'trial'] as const;
 
-describe('pilot-batch from defaults/ (#454)', () => {
+describe('pilot-batch from defaults/ (#1981)', () => {
   it('is a recipe of type brew that formulates, tries and logs, in that order', () => {
     const { recipe } = pilotBatch();
     assert.equal(recipe.type, 'brew');
@@ -115,7 +115,7 @@ describe('pilot-batch from defaults/ (#454)', () => {
   });
 });
 
-describe('pilot-batch in the docs and the decision record (#454)', () => {
+describe('pilot-batch in the docs and the decision record (#1981)', () => {
   const read = (...path: string[]) => readFileSync(join(docs, ...path), 'utf8');
 
   it('has its row in the default recipes page, which names its file and says it opens no pull request, and lists it with the recipes that carry guidance', () => {
@@ -216,7 +216,7 @@ const scope = scopeDoc(
   ['Measure the lookup of route 3', 'about 5k'],
 );
 
-describe('a walk of pilot-batch on the engine (#454)', () => {
+describe('a walk of pilot-batch on the engine (#1981)', () => {
   it('leaves the batch Stuck as plan_review once formulate wrote a done scope, offering approve, retry, recipe and cancel', () => {
     const before = running();
     const added = run(before, succeeded('formulate', 1, scope)).slice(before.length);
@@ -299,7 +299,7 @@ const found: readonly Finding[] = [
   { point: 3, text: 'FOUND-three the index is never read' },
 ];
 
-describe('a walk of pilot-batch through wireDriver: its log step (#454)', () => {
+describe('a walk of pilot-batch through wireDriver: its log step (#1981)', () => {
   const f = serveFixture();
 
   /** The batch played to its running log attempt, then driven for eight ticks. */
