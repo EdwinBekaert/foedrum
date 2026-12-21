@@ -36,8 +36,12 @@ You could not finish:
 An assumption or a risk states only what you did or read: "I did not check X" is
 fine, but "X could not be checked" needs the attempt that failed.
 Prefer deciding and recording an assumption over asking. Ask only when a wrong
-guess would likely waste this run. Never ask questions any other way.
+guess would likely waste this run. A question must name what it is about, so its
+answer still makes sense on the batch's decisions list, apart from the run.
+Never ask questions any other way.
 ```
+
+The question rule is there because a person's answer to a brewer's question becomes a decision of the batch, which every later attempt reads without the run that asked it ([ADR 2107](../../adr/2107-a-person-s-answers-are-the-batch-s-decisions-and-a-round-of-docs-findings-goes-to-the-docs-step.md)).
 
 For a brewer with `git.commit: true`, two lines follow it ([ADR 0074](../../adr/0074-git-commit-grants-fixed-git-rules-and-done-needs-a-commit.md)):
 
