@@ -270,7 +270,53 @@ describe("a person's decisions travel with the batch (ADR 1832)", () => {
 
   it("gives the fix round its own answer's note among the decisions too, as the newest", async () => {
     const decisions = decisionsIn(await promptOf(fixRound(fixNote), 'implement', 3)) ?? '';
-    assert.match(decisions, /^Decision 1, the newest, given with an answer:\nCut the rewind/);
+    assert.match(decisions, /^Decision 1, the newest, an answer's note by ada:\nCut the rewind/);
+  });
+
+  it("gives a later Taster a person's answer to another step's question as a decision", async () => {
+    const question = {
+      q: 'How does the cache key reach the poll?',
+      options: ['direct', 'indirect'],
+      recommended: 'direct',
+      whyBlocking: 'the plan names two ways and the code supports one',
+    };
+    const events = [
+      ...findingsStopEvents({ batchId: '12-1', recipe: 'stout', at }).slice(0, 2),
+      ...runs('implement', 1),
+      eventBuilders['batch.stuck']({
+        at,
+        batchId: '12-1',
+        reason: { kind: 'needs_input', stepId: 'implement', questions: [question] },
+        options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
+        remindAt: at,
+      }),
+      eventBuilders['input.received']({
+        batchId: '12-1',
+        stepId: 'implement',
+        by: 'ada',
+        via: 'comment',
+        answers: [{ q: question.q, answer: 'indirect' }],
+      }),
+      eventBuilders['batch.resumed']({
+        batchId: '12-1',
+        by: 'ada',
+        via: 'comment',
+        action: 'answer',
+      }),
+      ...runs('implement', 2),
+      implemented(2),
+      ...runs('taste', 1),
+    ];
+    // Another step asked, and the Taster of a later step reads the answer on the list.
+    assert.equal(
+      decisionsIn(await promptOf(events, 'taste', 1)),
+      [
+        'Decision 1, the newest, an answer by ada to implement #1:',
+        `Q: ${question.q}`,
+        `Why it blocked: ${question.whyBlocking}`,
+        'A: indirect',
+      ].join('\n'),
+    );
   });
 
   it("gives a rewind's newer note after the older note of a fix answer it replaces, marked the newest", async () => {
@@ -294,7 +340,7 @@ describe("a person's decisions travel with the batch (ADR 1832)", () => {
     const decisions = decisionsIn(await promptOf(events, 'implement', 4)) ?? '';
     assert.match(
       decisions,
-      /^Decision 1, given with an answer:\nUse rule A\n\nDecision 2, the newest, given with a rewind:\nUse rule B instead of rule A$/,
+      /^Decision 1, an answer's note by ada:\nUse rule A\n\nDecision 2, the newest, a rewind's note by octocat to implement:\nUse rule B instead of rule A$/,
     );
   });
 

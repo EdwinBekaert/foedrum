@@ -218,6 +218,11 @@ export type Ending =
        * (`gaugerFindings`): they go to the Gauger, the rest along the step's own route.
        */
       ofGauger?: readonly number[];
+      /**
+       * The numbers, from 0, of the `findings` that name a file of the base's docs part: a round
+       * whose every finding is one goes to the recipe's docs step.
+       */
+      ofDocs?: readonly number[];
       /** The usage window claude said ran out, on an end blocked on the environment. */
       usageLimit?: UsageLimit;
       /** The push the secret scan refused, on an openPullRequest action's end. */
