@@ -93,7 +93,7 @@ const blockedOn = (findings: readonly Finding[], ofDocs: readonly number[]): End
   blockerKind: 'findings',
   summary: 'The Taster asks for changes',
   findings: [...findings],
-  ofDocs: [...ofDocs],
+  ...(ofDocs.length > 0 ? { ofDocs: [...ofDocs] } : {}),
 });
 
 /** The events `decide` writes when attempt 1 of `step` of the batch at `events` ends as `ending`. */
@@ -210,36 +210,53 @@ describe('the Taster of a recipe that has no docs step', () => {
 
 describe("a parallel group's round whose findings all name a docs file", () => {
   const children = ['correctness', 'acceptance', 'security', 'design-conformance'];
-  /** The group's Taster `step` ended blocked, with `findings` it recorded as all docs findings. */
-  const blockedOnDocs = (step: string, findings: readonly Finding[]): Event =>
+  /** The group's Taster `step` ended blocked on `findings`, of which those numbered `ofDocs` name a docs file. */
+  const blockedAlready = (
+    step: string,
+    findings: readonly Finding[],
+    ofDocs: readonly number[],
+  ): Event =>
     eventBuilders['step.finished']({
       ...roundRef(step, 1),
       outcome: {
         kind: 'failed',
         retryable: false,
-        reason: 'blocked (findings): the page is stale',
+        reason: 'blocked (findings): the round has findings',
       },
       findings: {
         kept: findings.map(stored),
         more: 0,
-        ofDocs: findings.map((_, number) => number),
+        ...(ofDocs.length > 0 ? { ofDocs: [...ofDocs] } : {}),
       },
     });
-  const grouped: Event[] = [
+  /** The group with `acceptance` and `design-conformance` passed and `earlier` ended blocked. */
+  const groupedAfter = (earlier: Event): Event[] => [
     ...head('pint'),
     ...ran('implement', 1),
     ...ran('docs', 1),
     ...children.flatMap((child) => [scheduledAttempt(child, 1), startedAttempt(child, 1, TIP)]),
     succeededAttempt('acceptance', 1, TIP),
     succeededAttempt('design-conformance', 1, TIP),
-    blockedOnDocs('correctness', [onPage]),
+    earlier,
   ];
+  const fromCorrectness = { from: 'correctness', why: 'findings' } as const;
 
   it('a docs-only round from a parallel group goes to the docs step', () => {
+    const grouped = groupedAfter(blockedAlready('correctness', [onPage], [0]));
     const ended = finishedWith(grouped, 'security', blockedOn([onRecord], [0]));
-    assert.deepEqual(scheduledOf(ended), [
-      { step: 'docs#2', route: { from: 'correctness', why: 'findings' } },
-    ]);
+    assert.deepEqual(scheduledOf(ended), [{ step: 'docs#2', route: fromCorrectness }]);
     assert.deepEqual(stuckOf(ended), []);
+  });
+
+  it("a group's round with docs findings from an earlier child and code findings from the last goes to the route's step: regression test", () => {
+    const grouped = groupedAfter(blockedAlready('correctness', [onPage], [0]));
+    const ended = finishedWith(grouped, 'security', blockedOn([onCode], []));
+    assert.deepEqual(scheduledOf(ended), [{ step: 'implement#2', route: fromCorrectness }]);
+  });
+
+  it("a group's round with code findings from an earlier child and docs findings from the last goes to the route's step: regression test", () => {
+    const grouped = groupedAfter(blockedAlready('correctness', [onCode], []));
+    const ended = finishedWith(grouped, 'security', blockedOn([onRecord], [0]));
+    assert.deepEqual(scheduledOf(ended), [{ step: 'implement#2', route: fromCorrectness }]);
   });
 });
