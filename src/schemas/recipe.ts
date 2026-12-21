@@ -1,5 +1,6 @@
 // Recipes: brewers, checks and actions in order, with loops (docs/design/recipes/recipes.md).
 
+import { HouseYeastSetting } from './house-yeast.ts';
 import { LensName, PathSafeId } from './ids.ts';
 import { Effort, ModelLevel } from './models.ts';
 import { CheckName, CommandObject, Duration } from './primitives.ts';
@@ -99,6 +100,9 @@ const BrewerStep = z
         "A Taster's step in a parallel group with onFindings: runs again after every round back, whatever it found; the group's other children run again only when they found something",
       ),
     deadline: Duration.optional().describe("Overrides the brewer's deadline"),
+    houseYeast: HouseYeastSetting.optional().describe(
+      "Overrides the brewer's houseYeast: the house-yeast rules that match the change (true), only those whose scope is every file (everywhere), or none (false)",
+    ),
     doneWhenChecks: z
       .int()
       .positive()
@@ -514,6 +518,9 @@ const RecipeFields = z.strictObject({
     .describe(
       'The recipe only reviews a pull request someone else wrote: its Tasters read the diff from its first step and need no findings route, since nothing in it writes, and no model is offered it as a choice',
     ),
+  laterRoundAfter: Duration.optional().describe(
+    'How long the newest push to a pull request must be quiet before serve starts its later round by itself; serve reads it from the recipe named guest-tasting; 15m by default',
+  ),
   concurrency: z
     .int()
     .min(1)
@@ -521,6 +528,13 @@ const RecipeFields = z.strictObject({
     .optional()
     .describe(
       "How many of its batches may brew at once, never above the Brewery's concurrency; no limit of its own by default",
+    ),
+  houseYeastTokens: z
+    .int()
+    .positive()
+    .optional()
+    .describe(
+      'The most tokens, at about four characters each, the house-yeast rules of one attempt take on a step whose houseYeast is "everywhere"; 600 by default',
     ),
   steps: z.array(Step).min(1),
 });

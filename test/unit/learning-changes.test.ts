@@ -18,6 +18,7 @@ import {
 import { parseJsonc } from '../../src/formats/jsonc.ts';
 import { HouseYeastRule } from '../../src/schemas/house-yeast.ts';
 import type { Lesson } from '../../src/schemas/lesson.ts';
+import { exceptionLesson } from '../helpers/exception-proposal.ts';
 import { cite, storeOf } from '../helpers/learning-store.ts';
 import { WHY } from '../helpers/rule-why.ts';
 
@@ -884,6 +885,174 @@ describe('a new rule whose file name differs from a base file only in case', () 
     assert.deepEqual(planned.changes, []);
     assert.equal(planned.leftOut[0]?.id, 'keep-errors');
     assert.match(planned.leftOut[0]?.why ?? '', /exists at the base/);
+  });
+});
+
+/** A do-not-apply-when proposal for the rule `rule`, as the store keeps it; `more` changes its fields. */
+const exception = (
+  id: string,
+  rule: string,
+  more: Parameters<typeof exceptionLesson>[0] = {},
+): Lesson => exceptionLesson({ id, rule, ...more });
+
+describe('an accepted do-not-apply-when proposal (#2061)', () => {
+  const when = 'a fake stands in for the clock';
+  const reason = 'batches 1-1 and 2-1';
+  const base = ruleFile('poll-rule', 'A poll names its deadline.');
+  const written = () => ({
+    rule: { ...readRule(base).rule, doNotApplyWhen: { when, case: reason } },
+    body: 'A poll names its deadline.',
+  });
+  const own = (id: string) => `.foedrum/house-yeast/${id}.md`;
+
+  it("an accepted do-not-apply-when proposal writes the field into the rule's file", () => {
+    const planned = plan([exception('poll-not-for-a-fake', 'poll-rule')], {
+      brewery: { 'house-yeast/poll-rule.md': base },
+    });
+    assert.deepEqual(planned.leftOut, []);
+    const change = changeOf(planned, 'brewery');
+    assert.deepEqual(paths(change), ['house-yeast/poll-rule.md']);
+    assert.deepEqual(readRule(fileOf(change, 'house-yeast/poll-rule.md')), written());
+  });
+
+  it("writes it into the rule's file of the repository the proposal names, and no other layer's file of that id", () => {
+    const planned = plan([exception('poll-not-for-a-fake', 'poll-rule', { repo: 'acme/web' })], {
+      brewery: { 'house-yeast/poll-rule.md': ruleFile('poll-rule', 'The Brewery rule.') },
+      repositories: [acme('repo', { [own('poll-rule')]: base })],
+    });
+    assert.deepEqual(planned.leftOut, []);
+    assert.deepEqual(
+      planned.changes.map(({ repo }) => repo),
+      ['acme/web'],
+    );
+    assert.deepEqual(readRule(fileOf(changeOf(planned, 'acme/web'), own('poll-rule'))), written());
+  });
+
+  it("writes it into the Brewery's folder of a repository whose rules the Brewery keeps", () => {
+    const folder = 'house-yeast/acme/web';
+    const planned = plan([exception('poll-not-for-a-fake', 'poll-rule', { repo: 'Acme/Web' })], {
+      brewery: { [`${folder}/poll-rule.md`]: base },
+      repositories: [acme('brewery')],
+    });
+    assert.deepEqual(planned.leftOut, []);
+    const change = changeOf(planned, 'brewery');
+    assert.deepEqual(paths(change), [`${folder}/poll-rule.md`]);
+    assert.deepEqual(readRule(fileOf(change, `${folder}/poll-rule.md`)), written());
+  });
+
+  it("names the proposal, its rule and its sentence in the change's text, with the evidence it cites", () => {
+    const planned = plan([exception('poll-not-for-a-fake', 'poll-rule')], {
+      brewery: { 'house-yeast/poll-rule.md': base },
+    });
+    const { body } = changeOf(planned, 'brewery');
+    assert.match(body, /poll-not-for-a-fake/);
+    assert.match(body, /poll-rule/);
+    assert.ok(body.includes(when), body);
+    assert.ok(body.includes('evidence 1-1 gauge#1: "first handover line"'), body);
+    assert.ok(body.includes('evidence 2-1 gauge#1: "second handover line"'), body);
+  });
+
+  it('keeps a case that looks like a secret out of the change text', () => {
+    const leak = ['ghp', 'A1b2'.repeat(9)].join('_');
+    const planned = plan(
+      [exception('poll-not-for-a-fake', 'poll-rule', { case: `from ${leak}` })],
+      {
+        brewery: { 'house-yeast/poll-rule.md': base },
+      },
+    );
+    const { body } = changeOf(planned, 'brewery');
+    assert.ok(!body.includes(leak), body);
+    assert.match(body, /poll-not-for-a-fake/);
+  });
+
+  it('writes the exceptions of two rules of one layer, each into its own file', () => {
+    const planned = plan(
+      [
+        exception('poll-not-for-a-fake', 'poll-rule'),
+        exception('retry-not-for-a-fake', 'retry-rule', { text: 'a fake stands in for the delay' }),
+      ],
+      {
+        brewery: {
+          'house-yeast/poll-rule.md': base,
+          'house-yeast/retry-rule.md': ruleFile('retry-rule', 'A retry names its delay.'),
+        },
+      },
+    );
+    assert.deepEqual(planned.leftOut, []);
+    const change = changeOf(planned, 'brewery');
+    assert.deepEqual(paths(change), ['house-yeast/poll-rule.md', 'house-yeast/retry-rule.md']);
+    assert.equal(
+      readRule(fileOf(change, 'house-yeast/retry-rule.md')).rule.doNotApplyWhen?.when,
+      'a fake stands in for the delay',
+    );
+  });
+
+  it('leaves out a second proposal for a rule an earlier proposal of the answer gave an exception, keeping the first', () => {
+    const planned = plan(
+      [
+        exception('first-exception', 'poll-rule'),
+        exception('second-exception', 'poll-rule', { text: 'a stub stands in for the clock' }),
+      ],
+      { brewery: { 'house-yeast/poll-rule.md': base } },
+    );
+    assert.equal(planned.leftOut.length, 1);
+    assert.equal(planned.leftOut[0]?.id, 'second-exception');
+    assert.equal(
+      readRule(fileOf(changeOf(planned, 'brewery'), 'house-yeast/poll-rule.md')).rule.doNotApplyWhen
+        ?.when,
+      when,
+    );
+  });
+
+  it('leaves out a proposal for a rule the base gained an exception for since the list was asked, and keeps that exception', () => {
+    const had = {
+      ...readRule(base).rule,
+      doNotApplyWhen: { when: 'a person wrote this one', case: 'a review by hand' },
+    };
+    const planned = plan([exception('poll-not-for-a-fake', 'poll-rule')], {
+      brewery: { 'house-yeast/poll-rule.md': formatRule(had, 'A poll names its deadline.') },
+    });
+    assert.deepEqual(planned.changes, []);
+    assert.equal(planned.leftOut[0]?.id, 'poll-not-for-a-fake');
+    assert.match(planned.leftOut[0]?.why ?? '', /poll-rule/);
+  });
+
+  it("leaves out a proposal for a rule that is not in its layer's folder, and names the rule", () => {
+    const planned = plan([exception('poll-not-for-a-fake', 'poll-rule')], {
+      brewery: { 'house-yeast/other-rule.md': ruleFile('other-rule', 'Other.') },
+    });
+    assert.deepEqual(planned.changes, []);
+    assert.equal(planned.leftOut[0]?.id, 'poll-not-for-a-fake');
+    assert.match(planned.leftOut[0]?.why ?? '', /rule poll-rule is not in house-yeast\//);
+  });
+
+  it('leaves out a proposal for a rule file that cannot be read, and names why', () => {
+    const planned = plan([exception('poll-not-for-a-fake', 'bad-one')], {
+      brewery: { 'house-yeast/bad-one.md': 'not a rule file' },
+    });
+    assert.deepEqual(planned.changes, []);
+    assert.match(planned.leftOut[0]?.why ?? '', /rule bad-one cannot be read/);
+  });
+
+  it('leaves out a proposal for a repository whose files the clone does not read', () => {
+    const planned = plan([exception('poll-not-for-a-fake', 'poll-rule', { repo: 'acme/web' })], {
+      repositories: [{ repo: 'acme/web', houseYeast: 'repo', files: undefined }],
+    });
+    assert.deepEqual(planned.changes, []);
+    assert.equal(planned.leftOut[0]?.id, 'poll-not-for-a-fake');
+    assert.match(planned.leftOut[0]?.why ?? '', /no files at its base/);
+  });
+
+  it('writes the exception whose rule is a file of the folder and leaves out the one whose id climbs out of it', () => {
+    const planned = plan(
+      [exception('poll-not-for-a-fake', 'poll-rule'), exception('climbs-out', '../../outside')],
+      { brewery: { 'house-yeast/poll-rule.md': base, 'outside.md': ruleFile('outside', 'x') } },
+    );
+    assert.deepEqual(
+      planned.leftOut.map(({ id }) => id),
+      ['climbs-out'],
+    );
+    assert.deepEqual(paths(changeOf(planned, 'brewery')), ['house-yeast/poll-rule.md']);
   });
 });
 

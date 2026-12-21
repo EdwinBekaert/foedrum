@@ -1,5 +1,5 @@
 // The learning list out doc: the proposals of a step that chooses proposals, each a
-// rule, a guidance change or a curation of the rules a person accepts by its number.
+// rule, a guidance change, an exception of a rule or a curation of the rules a person accepts by its number.
 // Built per step from the names of the recipes and the repositories the Brewery has, as a recipe
 // choice's is from the recipes it may offer.
 
@@ -65,8 +65,25 @@ const Guidance = z.strictObject({
   sources: ProposalSources,
 });
 
-/** A rule or a guidance change, as its cropper writes it: it cites its sources. */
-export type LearningProposal = z.infer<typeof Rule> | z.infer<typeof Guidance>;
+/**
+ * The `do not apply when` of one rule the base holds: `text` is its sentence, `case` the case it
+ * came from, `repo` the layer the rule lives in. It cites the attempts that taught it, as a rule does.
+ */
+const Exception = z.strictObject({
+  ...proposalLines,
+  kind: z.literal('exception'),
+  // Checked against `brewery` and the Brewery's repositories by `learningListOutDocOf`.
+  repo: z.string(),
+  rule: PathSafeId,
+  case: lineOf(MAX_PROPOSAL_LINE),
+  sources: ProposalSources,
+});
+
+/** A rule, a guidance change or an exception, as its cropper writes it: it cites its sources. */
+export type LearningProposal =
+  | z.infer<typeof Rule>
+  | z.infer<typeof Guidance>
+  | z.infer<typeof Exception>;
 
 const curationLines = {
   ...proposalLines,
@@ -103,7 +120,7 @@ const Curation = z.discriminatedUnion('kind', [
 
 /** Any proposal of a learning list. */
 export type Proposed = LearningProposal | z.infer<typeof Curation>;
-const Proposal = z.discriminatedUnion('kind', [Rule, Guidance, ...Curation.options]);
+const Proposal = z.discriminatedUnion('kind', [Rule, Guidance, Exception, ...Curation.options]);
 
 // The contract's needs_input without the questions the engine builds, then its blocked and failed.
 const [, listing, blocked, failed] = OutDocFrontmatter.options;

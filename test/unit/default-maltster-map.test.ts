@@ -389,10 +389,8 @@ describe("the map step's attempt and the brewers that read its map (ADR 0395)", 
   it('gives the Gauger no map input in a recipe without a map step: regression test', async () => {
     // A Brewery's own Pint without the map step.
     const pintText = readFileSync(join(FOEDRUM_DEFAULTS, 'recipes', 'pint.jsonc'), 'utf8');
-    const withoutStep = pintText.replace(
-      '{ "id": "map", "brewer": "maltster-map", "model": "light", "effort": "moderate" },',
-      '',
-    );
+    // The step is found by its id, whatever other fields it has.
+    const withoutStep = pintText.replace(/\{\s*"id": "map",[^}]*\},/, '');
     const { brewers } = loaded({
       ...noFiles,
       recipes: [{ path: 'recipes/pint.jsonc', text: withoutStep }],

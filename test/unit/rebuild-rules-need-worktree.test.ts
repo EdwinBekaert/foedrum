@@ -1,6 +1,7 @@
 // A prove attempt reads the house-yeast rules at the commit its source's own worktree started at:
-// a source that ran in a folder of checkouts has none, so a brewer that reads
-// rules is refused, where a brewer that reads none is rebuilt there.
+// a source that ran in a folder of checkouts has none, so a brewer that reads rules gets the
+// Brewery layer's rules of every file, as its source did. The step's houseYeast, and its recipe's
+// cap, say what a rebuild reads.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -14,6 +15,7 @@ import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, proofChosenEvent, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { scopedRuleText } from '../helpers/rule-file.ts';
 import { WHY } from '../helpers/rule-why.ts';
 
 const deadlineAt = '2026-10-17T13:00:00.000Z';
@@ -23,12 +25,21 @@ const commit = 'b'.repeat(40);
 const proposal = 'poll-needs-a-deadline';
 const proveRef = { batchId: 'b1', stepId: 'prove', attempt: 1 };
 
-const loadedOf = (readsRules: boolean) => {
+/** What the source's step, and its recipe, have on top. */
+interface Source {
+  step?: Record<string, unknown>;
+  recipe?: Record<string, unknown>;
+}
+
+const loadedOf = (readsRules: boolean, source: Source = {}) => {
   const loaded = loadRecipes({
     recipes: [
       {
         path: 'recipes/amber.jsonc',
-        text: recipeText('amber', [brewerStep('note', 'scribe')], { testFirst: false }),
+        text: recipeText('amber', [{ ...brewerStep('note', 'scribe'), ...source.step }], {
+          testFirst: false,
+          ...source.recipe,
+        }),
       },
       {
         path: 'recipes/learn.jsonc',
@@ -136,10 +147,20 @@ const events = (where: 'worktree' | 'checkouts'): Event[] => {
   ];
 };
 
-const planOf = (all: Event[], readsRules: boolean) => {
-  const plans = createAttemptPlans({
+const rule = (id: string, scope: object, body: string) => ({
+  path: `house-yeast/${id}.md`,
+  text: scopedRuleText(id, scope, body),
+});
+
+const plansOf = (
+  all: Event[],
+  readsRules: boolean,
+  files: { path: string; text: string }[] = [],
+  source: Source = {},
+) =>
+  createAttemptPlans({
     state: () => fold(all),
-    brewers: loadedOf(readsRules).brewers,
+    brewers: loadedOf(readsRules, source).brewers,
     models: claudeModels({ standard: 'claude-sonnet-5-5' }),
     repoTools: () => [],
     clone: (repo) => join('/clones', repo),
@@ -151,19 +172,29 @@ const planOf = (all: Event[], readsRules: boolean) => {
     orderComments: async () => [],
     // The change from the commit the batch started at to the one it ran at is empty: git is not asked.
     git: async () => ({ code: 0, stdout: '', stderr: '' }),
-    houseYeast: { files: [], keptIn: () => 'brewery' },
+    houseYeast: { files, keptIn: () => 'brewery' },
     files: { read: () => ({ kind: 'missing' }), makeFolder: () => {} },
     random: () => Buffer.alloc(16, 1),
   });
+
+const planOf = (
+  all: Event[],
+  readsRules: boolean,
+  files: { path: string; text: string }[] = [],
+  source: Source = {},
+) => {
+  const plans = plansOf(all, readsRules, files, source);
   return plans.plan({ ref: proveRef, limits: plans.limits(proveRef) });
 };
 
 describe('a prove attempt of a source that ran in a folder of checkouts (ADR 1797a)', () => {
-  it('refuses a brewer that reads the rules, which have no worktree of the source to be read at', async () => {
-    await assert.rejects(
-      planOf(events('checkouts'), true),
-      /^Error: the brewer "scribe" gets inputs the engine adds to its list/,
-    );
+  it("gives a brewer that reads the rules the Brewery's rules of every file, with no worktree to read the repository's at", async () => {
+    const files = [
+      rule('wide', {}, 'Say what was done.'),
+      rule('sources', { globs: ['src/**'] }, 'Sources only.'),
+    ];
+    const { houseYeast } = await planOf(events('checkouts'), true, files);
+    assert.deepEqual(houseYeast, { selected: ['wide', proposal], cut: [] });
   });
 
   it('plans a brewer that reads none, in the folder its source ran in', async () => {
@@ -175,5 +206,59 @@ describe('a prove attempt of a source that ran in a folder of checkouts (ADR 179
   it('plans a brewer that reads the rules when its source ran in a worktree of its own', async () => {
     const { prompt } = await planOf(events('worktree'), true);
     assert.match(prompt, /Add a --json flag\./);
+  });
+});
+
+describe("a rebuild reads the rules its source step's setting asks for (#845)", () => {
+  const source = { batchId: '12-1', stepId: 'note', attempt: 1 };
+  const refusal = /^Error: the brewer "scribe" gets inputs the engine adds to its list/;
+  const wide = rule('wide', {}, 'Say what was done.');
+
+  it('gives a prove attempt no rules of a source step that sets false, though its brewer asks for them', async () => {
+    const { houseYeast } = await planOf(events('worktree'), true, [wide], {
+      step: { houseYeast: false },
+    });
+    assert.deepEqual(houseYeast, { selected: [proposal], cut: [] });
+  });
+
+  it("cuts a prove attempt's everywhere rules at the cap of its source's recipe", async () => {
+    // The sections cost 8 and 57 tokens.
+    const files = [rule('a-fits', {}, 'Short.'), rule('b-passes', {}, 'x'.repeat(200))];
+    const { houseYeast } = await planOf(events('worktree'), false, files, {
+      step: { houseYeast: 'everywhere' },
+      recipe: { houseYeastTokens: 30 },
+    });
+    assert.deepEqual(houseYeast, { selected: ['a-fits', proposal], cut: ['b-passes'] });
+  });
+
+  it("cuts the everywhere rules at the recipe's cap for a source that ran in a folder of checkouts", async () => {
+    // The sections cost 8 and 57 tokens.
+    const files = [rule('a-fits', {}, 'Short.'), rule('b-passes', {}, 'x'.repeat(200))];
+    const { houseYeast } = await planOf(events('checkouts'), false, files, {
+      step: { houseYeast: 'everywhere' },
+      recipe: { houseYeastTokens: 30 },
+    });
+    assert.deepEqual(houseYeast, { selected: ['a-fits', proposal], cut: ['b-passes'] });
+  });
+
+  it('refuses a rebuild that is no prove attempt of a brewer that sets true, though its source ran in a worktree', async () => {
+    const plans = plansOf(events('worktree'), true, [wide]);
+    await assert.rejects(plans.rebuildInputs(source), refusal);
+  });
+
+  it('refuses a rebuild that is no prove attempt of a step that sets everywhere, though its source ran in a worktree', async () => {
+    const plans = plansOf(events('worktree'), false, [wide], {
+      step: { houseYeast: 'everywhere' },
+    });
+    await assert.rejects(plans.rebuildInputs(source), refusal);
+  });
+
+  it('rebuilds a step that sets false, though its brewer asks for the rules', async () => {
+    const plans = plansOf(events('worktree'), true, [wide], { step: { houseYeast: false } });
+    const rebuilt = await plans.rebuildInputs(source);
+    assert.deepEqual(
+      rebuilt.map(({ name }) => name),
+      ['order'],
+    );
   });
 });

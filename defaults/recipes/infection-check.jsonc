@@ -13,7 +13,13 @@
   },
   "steps": [
     // Ends without a session when the base's map is fresh, or the Brewery keeps it.
-    { "id": "survey", "brewer": "maltster-survey", "model": "standard", "effort": "moderate" },
+    {
+      "id": "survey",
+      "brewer": "maltster-survey",
+      "model": "standard",
+      "effort": "moderate",
+      "houseYeast": "everywhere"
+    },
     {
       // A run that still disagrees after its round back leaves the batch Stuck on its environment.
       "id": "survey-check",
@@ -21,11 +27,18 @@
       "of": "survey",
       "onFail": { "goto": "survey", "maxRounds": 1 }
     },
-    { "id": "map", "brewer": "maltster-map", "model": "light", "effort": "moderate" },
+    {
+      "id": "map",
+      "brewer": "maltster-map",
+      "model": "light",
+      "effort": "moderate",
+      "houseYeast": "everywhere"
+    },
     {
       // Ends done when the report is right, or stops at a verdict a person closes or brews anyway.
       "id": "validate",
       "brewer": "microbiologist-validate",
+      "houseYeast": "everywhere",
       "model": "strong",
       "effort": "moderate",
       "chooses": "verdict"
@@ -62,11 +75,18 @@
       // Cellarman may not change the Microbiologist's tests: one it finds wrong goes back to triage.
       "onBlocked": { "findings": { "goto": "triage", "maxRounds": 3 } }
     },
-    { "id": "fine", "brewer": "finer-fine", "model": "standard", "effort": "larger" },
+    {
+      "id": "fine",
+      "brewer": "finer-fine",
+      "model": "standard",
+      "effort": "larger",
+      "houseYeast": "everywhere"
+    },
     {
       // Only the onConflict routes below send the batch here.
       "id": "blend",
       "brewer": "blender",
+      "houseYeast": "everywhere",
       "model": "strong",
       "effort": "moderate",
       "onlyWhenSent": true

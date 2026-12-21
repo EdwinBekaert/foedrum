@@ -59,6 +59,8 @@ export interface Recipe {
   readonly type: RecipeType;
   /** How many of its batches may brew at once; absent when it has no limit of its own. */
   readonly concurrency?: number;
+  /** Its `laterRoundAfter` in milliseconds; absent when the recipe sets none (`quietPeriodMs`). */
+  readonly laterRoundAfterMs?: number;
   /**
    * Only on a stocktake recipe, one whose `stocktaking` group is of Stocktakers and that has a
    * writeReport step: its name, and the lenses those Stocktakers read through, in its order.

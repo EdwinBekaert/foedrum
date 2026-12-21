@@ -13,6 +13,7 @@
     {
       "id": "crop",
       "brewer": "cropper",
+      "houseYeast": "everywhere",
       "model": "standard",
       "effort": "moderate",
       "chooses": "proposals"

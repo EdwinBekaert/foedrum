@@ -82,6 +82,16 @@ export interface FakeApiPull {
   commits?: unknown[];
   /** The files GitHub lists of it, as its API gives them; by default none. */
   files?: unknown[];
+  /** The checks on each of its heads, by sha; a head with no entry has no check run or status. */
+  checks?: Record<string, FakeApiHeadChecks>;
+}
+
+/** The check runs and commit statuses GitHub lists on one head commit. */
+export interface FakeApiHeadChecks {
+  /** Check runs; one with no `status` is completed, and one with no `conclusion` succeeded. */
+  runs?: { name: string; status?: 'completed' | 'in_progress' | 'queued'; conclusion?: string }[];
+  /** Commit statuses, each with the state GitHub names it by. */
+  statuses?: { context: string; state: 'success' | 'failure' | 'error' | 'pending' }[];
 }
 
 /** The head commit of `pull`: the one a test set, else `headOf` its number. */
@@ -559,6 +569,7 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     head: { ref: pull.head, sha: shaOf(pull), repo: { full_name: pull.headRepo ?? pull.repo } },
     // As a listing gives it: the branch it merges into.
     base: { ref: pull.base, repo: { full_name: pull.repo } },
+    draft: pull.draft === true,
   });
   // The pull requests of a repository: listed by head (`owner:branch`), opened, and read by number,
   // each open on its head with no check run or commit status on it, as a fresh one is on GitHub.
@@ -648,14 +659,30 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     );
   };
 
-  // The check runs and commit statuses on the head of a pull request the fake opened: none.
+  // The check runs and commit statuses on the head of a pull request the fake opened: the ones its
+  // `checks` give that head, none by default.
   const onCommit = (method: string, repo: string, rest: string): Response => {
     const [, sha, what] = /^commits\/([0-9a-f]{40})\/(check-runs|status)$/.exec(rest) ?? [];
     const headed = pulls.some((pull) => pull.repo === repo.toLowerCase() && shaOf(pull) === sha);
-    if (method !== 'GET' || !headed) return notFound();
-    return what === 'check-runs'
-      ? json(200, { total_count: 0, check_runs: [] })
-      : json(200, { state: 'pending', total_count: 0, statuses: [] });
+    if (method !== 'GET' || !headed || sha === undefined) return notFound();
+    const given = pulls
+      .filter((pull) => pull.repo === repo.toLowerCase())
+      .map((pull) => pull.checks?.[sha])
+      .find((checks) => checks !== undefined);
+    if (what === 'check-runs') {
+      const runs = (given?.runs ?? []).map(({ name, status, conclusion }) => ({
+        name,
+        status: status ?? 'completed',
+        conclusion: (status ?? 'completed') === 'completed' ? (conclusion ?? 'success') : null,
+      }));
+      return json(200, { total_count: runs.length, check_runs: runs });
+    }
+    const statuses = given?.statuses ?? [];
+    return json(200, {
+      state: statuses.length === 0 ? 'pending' : statuses[0]?.state,
+      total_count: statuses.length,
+      statuses,
+    });
   };
 
   const onGit = (method: string, repo: string, rest: string, body: unknown): Response => {

@@ -2,8 +2,10 @@
 // and the new head is still a proven bump, serve cancels it, signed foedrum, and orders the new
 // head as `<alias>-<n>-<k>`; when it is no proven bump the batch stays stuck for a person, as a
 // batch a person ordered with `foedrum pr` does. A batch stopped at its brief is a person's to
-// answer, and once it has ended the next pass orders the new head. Serve's whole loop over an
-// in-memory store, fake worktrees and a fake GitHub; no process and no network.
+// answer: a person's `stop` ends it, and the next pass orders the new head; a person's `post`
+// makes the bump reviewed, so its new head is a later round that waits until the pull request is
+// ready, green and quiet for 15 minutes (test/unit/serve-later-rounds.test.ts). Serve's whole loop
+// over an in-memory store, fake worktrees and a fake GitHub; no process and no network.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -111,19 +113,28 @@ describe('serve and a Dependabot bump whose head moved', () => {
       const github = d.fresh();
       const pull = d.open(github, 7);
       let movedAt: number | undefined;
+      let movedAtMs = 0;
+      let orderedAtMs: number | undefined;
       let answered = false;
       let heldIds: string[] = [];
       let heldAtBrief = false;
       await d.serve(github, {
+        tickMs: 60_000,
         each: () => {
           if (movedAt === undefined && d.atBrief('web-7')) {
             pull.sha = MOVED;
+            // Every check on the new head passed.
+            pull.checks = { [MOVED]: { runs: [{ name: 'ci' }] } };
             movedAt = d.passes(github);
+            movedAtMs = d.clock().getTime();
           } else if (movedAt !== undefined && !answered && d.passes(github) >= movedAt + 3) {
             heldIds = d.idsOf(7);
             heldAtBrief = d.atBrief('web-7');
             answered = true;
             d.answer('web-7', word);
+          }
+          if (orderedAtMs === undefined && d.batchOf('web-7-2') !== undefined) {
+            orderedAtMs = d.clock().getTime();
           }
         },
         until: () => d.batchOf('web-7-2')?.claimedPullRequest !== undefined,
@@ -133,6 +144,13 @@ describe('serve and a Dependabot bump whose head moved', () => {
       // A person's answer ended it, never serve's cancel.
       assert.equal(d.cancelledBy('web-7'), word === 'stop' ? 'ann' : undefined);
       assert.equal(d.batchOf('web-7-2')?.claimedPullRequest?.head, MOVED);
+      if (word === 'post') {
+        // Posted, the bump is reviewed: the new head is a later round, 15 minutes after the push.
+        assert.ok(
+          orderedAtMs !== undefined && orderedAtMs >= movedAtMs + 15 * 60_000,
+          `moved at ${movedAtMs}, ordered at ${orderedAtMs}`,
+        );
+      }
     });
   }
 });

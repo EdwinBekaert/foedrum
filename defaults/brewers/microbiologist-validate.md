@@ -2,7 +2,7 @@
 {
   "name": "microbiologist-validate",
   "description": "The Microbiologist's check of a bug report: reads the report and the latest main, and ends done when the report is right, or with the verdict that it is not and its evidence; read-only.",
-  "version": 5,
+  "version": 6,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "map", "from": "step:map" },
@@ -33,6 +33,8 @@ Check the bug report in {order}. The brewers after you prove the bug with a fail
 2. Read the code in your worktree, which is the latest main, and the docs that say what it should do: the repository's `CLAUDE.md` or `AGENTS.md`, its README and its design pages.
 3. Read the Brewery's other orders of this repository and its open pull requests, in the inputs after the order: each lists what it holds, and an order whose title and body are left out changed after its check, so none of its text is yours to judge by. Your own order is on a Brewery issue, which the tag of the order input names, and an order is older when its Brewery issue has a lower number.
 4. Follow the behaviour the report describes through the code, and decide which of these holds.
+
+**Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews; a repository rule wins over a Brewery rule it contradicts. Follow each where your work meets it.
 
 ## Verdicts
 

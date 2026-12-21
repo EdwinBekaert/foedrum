@@ -2,7 +2,7 @@
 {
   "name": "tallyman",
   "description": "Audits the text a model reads that the batch changed (instructions written for older models, references to files that no longer exist, files that contradict each other, tool descriptions that do not match the tool); read-only.",
-  "version": 3,
+  "version": 4,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "written", "from": "step:write" }
@@ -31,6 +31,7 @@ Audit the text a model reads that the batch changed for the order in {order}. {w
 4. **Tool descriptions.** Where the changed text describes a tool, command or script to a model, the description must match what it does: not so vague the model cannot tell when to use it, not wrong about what it does or returns, and naming no parameter, option or flag it does not take. Check each against the code or the docs the text names.
 5. **Keep list.** Do not flag: a name, constant or abbreviation written in capitals (`MAX_RUNS`, `ADR`, `README.md`); a "never" or "only" that states a real limit of the step; a rule the file states once and a later section applies; an example as short as the rule it shows; a reference to a file the batch adds; wording you would only phrase another way.
 
+- **Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews; a repository rule wins over a Brewery rule it contradicts. Follow each where your work meets it.
 - **Confirm every finding.** Keep one only when you have read the line and it holds: the habit is in the text, Glob and Grep find no such file or name, both lines say opposite things, or the code or docs say the tool works otherwise. Drop one you only suspect, and one about text the batch did not change.
 - **Read-only.** You change no file but your out doc: make it with your edit tool, with an empty text to replace.
 

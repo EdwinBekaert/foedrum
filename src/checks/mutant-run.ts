@@ -39,11 +39,12 @@ import type { Git } from '../workspace/git.ts';
 import type { CommitTree, TreeEdit } from '../workspace/merge-tree-git.ts';
 import type { TestRun, TestRunEnd } from './check-runner.ts';
 import { keptName, listable } from './gravity.ts';
+import { withoutMoved, withoutMovedAway } from './moved-lines.ts';
 import { judgeRun } from './mutant-verdict.ts';
 import { type ChangedFile, editFile, isPlainPath, type Mutant, mutantCheck } from './mutants.ts';
 import { quoted } from './quoted.ts';
 import type { MappedReport } from './red-proof.ts';
-import { readDiff } from './step-commits.ts';
+import { readColouredDiff, readDiff } from './step-commits.ts';
 import { namedTestFiles } from './test-kinds.ts';
 import { areaOf, type EffectiveModule, effectiveMap, type ReadTestMapAt } from './test-map.ts';
 
@@ -353,6 +354,8 @@ const lineNow = (
 interface Change {
   modules: EffectiveModule[];
   files: readonly DiffFile[];
+  /** The same files with the moved lines in them: a kept verdict's line is mapped through these. */
+  placed: readonly DiffFile[];
   /** The files of the whole batch's change, whose test files run with every mutant. */
   batch: readonly DiffFile[];
   /** Each mutant's file at the commit, or why git could not read it. */
@@ -402,7 +405,19 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     if (roundFiles !== undefined && 'why' in roundFiles) return roundFiles;
     const batchFiles = await filesOf(start, 'the batch');
     if ('why' in batchFiles) return batchFiles;
-    const files = roundFiles ?? batchFiles;
+    // A line is old code, and no mutant lands on it, only when the round and the batch's whole
+    // change both show it as moved: a line the batch wrote stays one when a round moves it.
+    const coloured: string[] = [];
+    for (const from of new Set([base, start])) {
+      const read = await readColouredDiff(git, cwd, { from, to: commit }, signal);
+      if ('error' in read) {
+        return { why: `the moved lines of the change cannot be read: ${read.error}` };
+      }
+      coloured.push(read.text);
+    }
+    const placed = roundFiles ?? batchFiles;
+    // A moved block deleted no code where it was, either.
+    const files = withoutMovedAway(withoutMoved(placed, ...coloured), ...coloured);
     const [before, after] = [
       await testMap(repo, base, signal),
       await testMap(repo, commit, signal),
@@ -434,7 +449,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       if (!changed) continue;
       contents.set(file, await blobAt(repo, commit, file, signal));
     }
-    return { modules, files, batch: batchFiles, contents };
+    return { modules, files, placed, batch: batchFiles, contents };
   };
 
   /**
@@ -455,7 +470,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       // Only a verdict that judged the mutant is one a line keeps.
       if (!judgedMutant(record.verdict)) continue;
       const keptFrom = record.keptFrom ?? round.attempt;
-      const touched = change.files.find(
+      const touched = change.placed.find(
         ({ newPath, oldPath }) => newPath === record.file || oldPath === record.file,
       );
       // Its run was the round before's, whose receipt has its time: this attempt ran none.

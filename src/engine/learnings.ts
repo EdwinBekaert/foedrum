@@ -5,6 +5,7 @@
 
 import type { HouseYeastRule } from '../schemas/house-yeast.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
+import { dispositionsOf } from '../schemas/out-doc.ts';
 import type { Attempt, Batch, State, Taught } from './fold.ts';
 import type { LessonFacts } from './learning-list.ts';
 import { receiptParts } from './receipt.ts';
@@ -38,12 +39,27 @@ export const LEARNINGS_BUDGET = 200_000;
 const listOrNone = (items: readonly (string | number)[]): string =>
   items.length === 0 ? 'none' : items.join(', ');
 
+/** A word of a text: letters and digits, joined by `.`, `_` or `-`, as a rule id is written. */
+const WORD = /[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?/g;
+
+/** The ids among `ids` that `why` names as a whole word, so `poll` is not found in `polling`. */
+const namedIn = (why: string, ids: readonly string[]): string[] => {
+  const words = new Set(why.toLowerCase().match(WORD));
+  return ids.filter((id) => words.has(id));
+};
+
 /**
- * The lines of what an attempt of `batch` took and handed over, by step and then attempt number. A
- * prove attempt has none: what it hands over proves a rule and teaches no later list.
+ * The lines of what an attempt of `batch` took and handed over, by step and then attempt number, and
+ * of each finding it dismissed whose `why` names a rule among `ruleIds`. A prove attempt has none:
+ * what it hands over proves a rule and teaches no later list.
  * Only the attempts that finished after `since` and by `until` (ms since the epoch) have one.
  */
-const attemptLines = (batch: Batch, since: number, until: number): string[] =>
+const attemptLines = (
+  batch: Batch,
+  since: number,
+  until: number,
+  ruleIds: readonly string[],
+): string[] =>
   [...batch.steps.values()].flatMap(({ id: stepId, attempts }) => {
     // A session resumed after a turn overrun hands over the same line again: it counts once.
     const seen = new Set<string>();
@@ -67,6 +83,16 @@ const attemptLines = (batch: Batch, since: number, until: number): string[] =>
                 `${place} house-yeast: selected ${listOrNone(houseYeast.selected)}; cut ${listOrNone(houseYeast.cut)}`,
               ]),
           ...lines.map((line) => `${place} handover: ${oneLine(line)}`),
+          ...(attempt.outcome.kind === 'succeeded'
+            ? dispositionsOf(attempt.outcome.output)
+            : []
+          ).flatMap((each) => {
+            if (each.disposition !== 'dismissed') return [];
+            const named = namedIn(each.why, ruleIds);
+            return named.length === 0
+              ? []
+              : [`${place} dismissed a finding on rule ${named.join(', ')}: ${oneLine(each.why)}`];
+          }),
         ];
       });
   });
@@ -209,7 +235,14 @@ const ruleLines = (rules: readonly BaseRule[], unread: readonly UnreadLayer[]): 
     `Layer ${layer}:`,
     ...rules
       .filter((each) => each.layer === layer)
-      .map(({ rule, body }) => `- ${rule.id}: ${oneLine(body)}`),
+      .map(({ rule, body }) => {
+        const { doNotApplyWhen: except } = rule;
+        const exception =
+          except === undefined
+            ? ''
+            : ` Do not apply when: ${oneLine(except.when)} (case: ${oneLine(except.case)})`;
+        return `- ${rule.id}: ${oneLine(body)}${exception}`;
+      }),
   ]);
   const left = unread.map(({ layer, why }) => `Rules of ${layer} are left out: ${oneLine(why)}`);
   return lines.length + left.length === 0
@@ -235,14 +268,15 @@ export const learningsInput = (
 ): LearningsInput => {
   const batches = [...state.batches.values()];
   const cut = lastAnswered(batches, until);
+  const ruleIds = [...new Set(rulesAtBase.map(({ rule }) => rule.id))];
   // A batch before the list's keeps the lines it handed over after that list's Cropper started.
   const lines = batches.flatMap((batch, at) =>
     cut === undefined || at >= cut.from
       ? [
-          ...attemptLines(batch, Number.NEGATIVE_INFINITY, until),
+          ...attemptLines(batch, Number.NEGATIVE_INFINITY, until, ruleIds),
           ...(batch.taught ?? []).flatMap((taught) => taughtLines(batch.id, taught)),
         ]
-      : attemptLines(batch, cut.read, until),
+      : attemptLines(batch, cut.read, until, ruleIds),
   );
   const head = [
     'What the batches of the store handed over, took and were taught. Each line starts with its batch; a line of an attempt names its step and attempt as step#attempt.',
