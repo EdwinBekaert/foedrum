@@ -25,7 +25,6 @@ const EVERYWHERE: Record<string, readonly string[]> = {
   'infection-check': ['survey', 'map', 'validate', 'fine', 'blend'],
   nip: ['map'],
   repitch: ['crop'],
-  'pilot-batch': ['formulate', 'trial'],
   'split-batch': ['audit'],
   stocktake: [
     'correctness',
