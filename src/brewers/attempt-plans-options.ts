@@ -74,6 +74,12 @@ export interface AttemptPlansOptions {
     touched: readonly string[],
   ) => Promise<readonly string[]>;
   /**
+   * The decision records list of `repo`'s change from the commit `since` to `head`, for a step whose
+   * lenses include `diff/design-conformance`; a failed read rejects with an error that names the
+   * repository. Without it, no such step is given a list.
+   */
+  adrListAt?: (repo: string, since: string, head: string) => Promise<string>;
+  /**
    * Fetches a repository's clone through its worktree manager, when a plan's check finds no ref of
    * its base there.
    */

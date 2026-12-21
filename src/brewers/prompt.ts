@@ -34,6 +34,8 @@ export type InputSource =
   | { kind: 'lenses'; lenses: readonly { lens: string; path: string }[] }
   /** Where the change a Taster reviews starts: the commit its batch started at. */
   | { kind: 'change'; since: string }
+  /** The decision records of `repo` that the change since the commit `since` asks its reader for. */
+  | { kind: 'adr-list'; repo: string; since: string }
   /** The entry of the approved plan a sub-order was ordered from. */
   | { kind: 'plan-entry'; origin: PlanOrigin }
   /** The releases a sub-order waited for, each tag as written. */
@@ -201,6 +203,8 @@ function describeSource(source: InputSource): string {
       return "the Brewery's most changed lines for a sub-order";
     case 'change':
       return `the change since commit ${source.since}`;
+    case 'adr-list':
+      return `the decision records of ${source.repo} that the change since commit ${source.since} asks its reader for`;
     case 'answers':
       return `answers to the questions of step ${source.step}`;
     case 'route': {

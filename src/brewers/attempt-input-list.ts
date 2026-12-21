@@ -29,7 +29,7 @@ import type { OrderPartText } from '../engine/order-secrets.ts';
 import { type OrdersInput, ordersInput, ordersListed } from '../engine/orders-input.ts';
 import { planEntryPaths, planEntryText } from '../engine/plan-comment.ts';
 import { changedFilesText, earlierFindingsText } from '../engine/recheck-input.ts';
-import { MAX_INPUT_BYTES, type StepBrewer } from '../engine/recipe-files.ts';
+import { inputLensesOf, MAX_INPUT_BYTES, type StepBrewer } from '../engine/recipe-files.ts';
 import { releaseInput } from '../engine/release-input.ts';
 import { stocktakePlan } from '../engine/stocktake.ts';
 import { walkThroughText } from '../engine/stocktake-decisions.ts';
@@ -104,6 +104,7 @@ export function createInputsFor(
     | 'repoTestLine'
     | 'repoChecks'
     | 'olderTestsAt'
+    | 'adrListAt'
     | 'subOrderLines'
     | 'houseYeast'
     | 'orderParts'
@@ -539,6 +540,24 @@ export function createInputsFor(
         if (round.input !== undefined) inputs.push(round.input);
         laterRound = round.laterRound;
       }
+    }
+    // The decision records the change asks its reader for, for every step that reviews through the
+    // design-conformance lens, from the start of the change input's range; a brewer that reads every
+    // diff lens has no change input, and the change starts where its worktree began.
+    const listSince = since ?? start;
+    if (
+      options.adrListAt !== undefined &&
+      own !== undefined &&
+      listSince !== undefined &&
+      found.brewer.output.schema !== STOCKTAKING &&
+      found.brewer.inputs.some(({ from }) =>
+        inputLensesOf(from).includes('diff/design-conformance'),
+      )
+    ) {
+      inputs.push({
+        source: { kind: 'adr-list', repo: own.repo, since: listSince },
+        text: await options.adrListAt(own.repo, listSince, own.commit),
+      });
     }
     const reviews: Reviewed = planLens ? 'plan' : 'change';
     const judges = guest !== undefined && guest.findings.length > 0;
