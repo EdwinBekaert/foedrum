@@ -1,8 +1,14 @@
 // Which of a Taster's findings name a file of the base's docs part: those that all name one send
 // the round to the docs step. The rules are docs/design/recipes/tasting.md's.
 
-import type { DocsPart } from '../engine/docs-step.ts';
+import type { AttemptRef } from '../engine/attempt-key.ts';
+import type { BrewerRunner } from '../engine/brewer-runner.ts';
+import { confirmedDocs, type DocsPart } from '../engine/docs-step.ts';
+import type { State } from '../engine/fold.ts';
+import { matchesWithDots } from '../engine/path-globs.ts';
+import { comparedPath, foldsCase } from '../platform/paths.ts';
 import type { TastingFinding } from '../schemas/out-doc.ts';
+import type { ReadTestMapAt } from './test-map.ts';
 
 /**
  * The numbers, from 0 and in order, of the `findings` whose file lies in the decisions folder of
@@ -14,8 +20,69 @@ export function docsFindings(
   docs: DocsPart,
   foldCase = false,
 ): number[] {
-  void findings;
-  void docs;
-  void foldCase;
-  throw new Error('not implemented');
+  const folder =
+    docs.decisions === undefined ? undefined : `${comparedPath(docs.decisions, foldCase)}/`;
+  const globs = docs.pages.flatMap(({ paths }) =>
+    paths.map((glob) => comparedPath(glob, foldCase)),
+  );
+  return findings.flatMap(({ file }, number) => {
+    if (file === undefined) return [];
+    const path = comparedPath(file, foldCase);
+    const named =
+      (folder !== undefined && path.startsWith(folder)) ||
+      globs.some((glob) => matchesWithDots(path, glob));
+    return named ? [number] : [];
+  });
+}
+
+export interface DocsPartSources {
+  state: () => State;
+  /** The repository a batch's attempts work in. */
+  repository: (batchId: string) => string;
+  mapAt: ReadTestMapAt;
+}
+
+/** The docs part the batch of attempt `ref` obeys, none when it has none confirmed. */
+export const docsPartReader =
+  ({ state, repository, mapAt }: DocsPartSources) =>
+  async (ref: AttemptRef): Promise<DocsPart | undefined> => {
+    const batch = state().batches.get(ref.batchId);
+    return batch === undefined ? undefined : confirmedDocs(batch, repository(ref.batchId), mapAt);
+  };
+
+/** A runner whose attempt blocked on findings names, in `ofDocs`, those at a file of the docs part. */
+export function markDocsFindings(options: {
+  runner: BrewerRunner;
+  docsOf: (ref: AttemptRef) => Promise<DocsPart | undefined>;
+  /** Whose file system's case rule the findings' files are compared by. Default this process's. */
+  platform?: NodeJS.Platform;
+}): BrewerRunner {
+  const { runner, docsOf, platform } = options;
+  const foldCase = foldsCase(platform);
+  return {
+    start: (attempt) => {
+      const running = runner.start(attempt);
+      return {
+        stop: () => running.stop(),
+        ended: running.ended.then(async (end) => {
+          const { ending } = end;
+          if (
+            ending.kind !== 'blocked' ||
+            ending.blockerKind !== 'findings' ||
+            ending.findings === undefined
+          ) {
+            return end;
+          }
+          const docs = await docsOf(attempt.ref);
+          return docs === undefined
+            ? end
+            : {
+                ...end,
+                ending: { ...ending, ofDocs: docsFindings(ending.findings, docs, foldCase) },
+              };
+        }),
+      };
+    },
+    progress: (ref) => runner.progress(ref),
+  };
 }

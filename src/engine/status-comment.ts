@@ -34,6 +34,7 @@ import { breweryIssueOf } from './claim-order-of.ts';
 import { calledAs } from './claim-orders.ts';
 import { commentRevisions, cutForComment, type DueRevision } from './comment-revisions.ts';
 import { code, longest } from './comment-text.ts';
+import { decisionLines } from './decision-lines.ts';
 import type { DriverEffects } from './driver.ts';
 import {
   type Batch,
@@ -1806,7 +1807,9 @@ export const renderStatus = (
       ]),
     ],
   ];
-  // Before the sections that grow with the out docs, so a comment cut to length keeps it.
+  // After the steps and before the sections that grow with the out docs, so a cut keeps it.
+  const decisions = decisionLines(batch);
+  if (decisions.length > 0) sections.push(decisions);
   if (sensitive !== undefined) {
     sections.push([sensitiveLine(sensitive), ...unmeasuredLines(sensitive)]);
   }

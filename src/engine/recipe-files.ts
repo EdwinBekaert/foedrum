@@ -431,6 +431,8 @@ interface LineStep {
   conflict?: LineRoute;
   /** A brewer step that runs only when a route sends the batch to it. */
   sentOnly?: true;
+  /** A brewer step whose brewer has the docsOnly guard: the recipe's docs step. */
+  docs?: true;
   /** The action it is, which the engine runs itself; none for a brewer or a check. */
   action?: RecipeAction;
   /** How old what a delete action removes is, in milliseconds. */
@@ -800,14 +802,14 @@ function unproven(recipe: RecipeFile, commits: (step: Step) => boolean): string[
 
 /**
  * A route as its rounds are counted: where it goes back to, why, and whether per pass; and the
- * proven step, when a round of the route may go there instead, which counts as a round of the route
- * too.
+ * proven step and the docs step, when a round of the route may go there instead, which count as
+ * rounds of the route too.
  */
 export interface CountedRoute {
   why: RouteWhy;
   goto: string;
   perPass: boolean;
-  alsoGoto?: string | undefined;
+  alsoGoto?: readonly string[];
 }
 
 // Where on the batch's path attempt `attempt` of `stepId` started; an attempt that has not
@@ -865,7 +867,7 @@ export const routeRounds = (
   route: CountedRoute,
   from: readonly string[],
 ): number =>
-  [route.goto, ...(route.alsoGoto === undefined ? [] : [route.alsoGoto])].reduce(
+  [route.goto, ...(route.alsoGoto ?? [])].reduce(
     (rounds, goto) => rounds + roundsTo(batch, line, id, { ...route, goto }, from),
     0,
   );
@@ -935,6 +937,7 @@ function lineRecipe(
   const opens = steps.find((entry) => entry.action === 'openPullRequest')?.id;
   // The step the first red proof proves, as the testsUnchanged guard reads it.
   const proves = steps.find((entry) => entry.proves !== undefined)?.proves;
+  const docs = steps.find((entry) => entry.docs === true)?.id;
   // The last checks before the pull request read the code it will hold: of those the recipe runs
   // by its own settings, not a batch's whose plan turned test-first off.
   const runs = ({ when }: LineStep) => when === undefined || holds(when, settings);
@@ -969,12 +972,18 @@ function lineRecipe(
     const { group } = at(id);
     const from = why === 'findings' && group !== undefined ? (children.get(group) ?? []) : [id];
     // A findings route may send a round to the proven step instead, for the findings that name its
-    // tests.
-    const alsoGoto = why === 'findings' && proves !== route.goto ? proves : undefined;
+    // tests, or to the docs step, when every finding names a doc.
+    const alsoGoto =
+      why === 'findings'
+        ? [proves, docs].flatMap((other) =>
+            other === undefined || other === route.goto ? [] : [other],
+          )
+        : [];
     return routeRounds(batch, line, id, { ...route, alsoGoto }, from);
   };
   return {
     type,
+    ...(docs === undefined ? {} : { docs }),
     ...(concurrency === undefined ? {} : { concurrency }),
     // A recipe has at least one step (its schema).
     firstStep: steps[0] === undefined ? '' : named(steps[0]),
@@ -1401,6 +1410,7 @@ function brewerLine(
         ? undefined
         : { why: 'findings', perPass: !isTaster(brewer), ...findings },
     ...(step.onlyWhenSent === true ? { sentOnly: true as const } : {}),
+    ...(brewer.guards.includes('docsOnly') ? { docs: true as const } : {}),
     ...(group === undefined ? {} : { group }),
     ...(group !== undefined && step.everyRound === true ? { everyRound: true } : {}),
     ...(step.interactive === true ? { interactive: true } : {}),

@@ -21,7 +21,7 @@ import {
   type Step,
 } from '../engine/fold.ts';
 import { TESTS_GUARD_REFUSAL } from '../engine/guard-refusal.ts';
-import { reviewed, roundFindings } from '../engine/lens-rounds.ts';
+import { codeFindingsOf, docsFindingsOf, reviewed, roundFindings } from '../engine/lens-rounds.ts';
 import { survivorRoundOf } from '../engine/mutant-rounds.ts';
 import { failedOn, noRerunWhy } from '../engine/pull-request-fix.ts';
 import { ranIn } from '../engine/ran-in.ts';
@@ -62,7 +62,10 @@ export interface GroupStepFindings {
   lenses: readonly string[];
   /** Whether its Taster asked for changes, rather than approved. */
   asksChanges: boolean;
+  /** The findings that do not name a doc. */
   findings: readonly KeptFinding[];
+  /** The findings that name a doc, which the docs step answers. */
+  docs: readonly KeptFinding[];
   more: number;
 }
 
@@ -82,7 +85,8 @@ export interface PlannedRoute {
  * none when no route scheduled it, or the attempt a retry or an answer of it continues. `outDocOf`
  * names the out doc file of an attempt of a step, in the recipe it was scheduled under, and
  * `mergeOf` reads what the merge at an attempt's start recorded. The route inputs are
- * docs/design/recipes/recipes.md's.
+ * docs/design/recipes/recipes.md's. The findings that name a doc are the docs step's
+ * (`docsStep`): its attempts read them, and no other step answers them.
  */
 export function routeOf(
   batch: Batch,
@@ -91,11 +95,12 @@ export function routeOf(
   mergeOf: (ref: AttemptRef) => MergeResult | undefined = () => undefined,
   groupOf: GroupOf = () => undefined,
   guarded = false,
+  docsStep = false,
 ): PlannedRoute | undefined {
   const step = batch.steps.get(ref.stepId);
   if (step === undefined) return undefined;
   const route = roundRouteOf(step, ref.attempt);
-  if (route === undefined) return undefined;
+  if (route === undefined) return docsStep ? docsLeftOf(batch, ref, step, groupOf) : undefined;
   if (route.why === 'pull_request') {
     switch (route.cause) {
       case 'conflict':
@@ -182,6 +187,8 @@ export function routeOf(
     ...roundFindings(routing),
     ...(group ?? []).flatMap(({ findings }) => findings),
   ].filter(findingInClaudeFolder);
+  // The findings that name a doc are the docs step's.
+  const forDocs = [...docsFindingsOf(routing), ...(group ?? []).flatMap(({ docs }) => docs)];
   const text = [
     `Step ${from} ended: ${said}`,
     ...readings.flatMap(failedReading),
@@ -200,6 +207,9 @@ export function routeOf(
             ...person.map((found) => findingLine(found, 'change')),
           ].join('\n'),
         ]),
+    ...(forDocs.length === 0
+      ? []
+      : [[docsStep ? DOCS_ARE_YOURS : LEAVE_THE_DOCS, ...forDocs.map(changeLine)].join('\n')]),
     ...(merge?.kept !== undefined
       ? [keptLines(merge.kept), blends ? BLEND : RESOLVE]
       : checkFailed
@@ -226,6 +236,56 @@ const routingAttempt = (batch: Batch, from: string) =>
     )
     .at(-1);
 
+const changeLine = (finding: KeptFinding): string => findingLine(finding, 'change');
+
+/** What the Cellarman is told of the findings of a round that name a doc. */
+const LEAVE_THE_DOCS =
+  'Of its findings, these are about docs. You leave the docs, so they are left as they are, for the docs step:';
+/** What the docs step is told of them. */
+const DOCS_ARE_YOURS = 'Of its findings, these are about docs, so they are yours:';
+
+/**
+ * What the docs step's attempt `ref`, which no route scheduled, is told of the findings of the
+ * round that the code round before it left to the docs step: those of the latest findings round on
+ * the batch's path that name a doc, unless an earlier round of this step ran since. None when there
+ * are none.
+ */
+function docsLeftOf(
+  batch: Batch,
+  ref: AttemptRef,
+  step: Step,
+  groupOf: GroupOf,
+): PlannedRoute | undefined {
+  const first = roundStartOf(step, ref.attempt);
+  const path = (batch.path ?? []).slice(batch.runFrom ?? 0);
+  let from: string | undefined;
+  for (const { stepId, attempt } of path.toReversed()) {
+    if (stepId === ref.stepId) {
+      // An earlier round of this step has answered them already.
+      if (roundStartOf(step, attempt) !== first) return undefined;
+      continue;
+    }
+    const sent = batch.steps.get(stepId)?.attempts.get(attempt)?.route;
+    if (sent?.why === 'findings') {
+      from = sent.from;
+      break;
+    }
+  }
+  if (from === undefined) return undefined;
+  const routing = routingAttempt(batch, from);
+  if (routing === undefined) return undefined;
+  const group = groupRoundOf(batch, from, routing.attempt, groupOf) ?? [];
+  const forDocs = [...docsFindingsOf(routing), ...group.flatMap(({ docs }) => docs)];
+  if (forDocs.length === 0) return undefined;
+  return {
+    source: { kind: 'route', step: ref.stepId, from, why: 'findings' },
+    text: [
+      `Step ${from} ended with findings, and the code round after it left these to you, since they are about docs:`,
+      ...forDocs.map(changeLine),
+    ].join('\n'),
+  };
+}
+
 /**
  * The findings a person marked fix at the stop of step `from`, each with the other child of its
  * parallel group that raised it, so its brewer names that step as it does for
@@ -244,7 +304,9 @@ const fixedBy = (
   return fixed.findings.map((finding) => {
     const step = own.some((each) => sameFinding(finding, each))
       ? undefined
-      : group.find(({ findings }) => findings.some((each) => sameFinding(finding, each)))?.step;
+      : group.find(({ findings, docs }) =>
+          [...findings, ...docs].some((each) => sameFinding(finding, each)),
+        )?.step;
     return step === undefined ? { finding } : { step, finding };
   });
 };
@@ -261,6 +323,7 @@ export function findingsRouteOf(
   batch: Batch,
   ref: AttemptRef,
   groupOf: GroupOf,
+  docsStep = false,
 ): AttemptLimits['findingsRoute'] {
   const step = batch.steps.get(ref.stepId);
   if (step === undefined) return undefined;
@@ -287,15 +350,16 @@ export function findingsRouteOf(
     );
     return { from, findings: [...findings, ...joined] };
   }
-  // A finding under `.claude/` is a person's: the round answers the others.
-  const own = roundFindings(routing)
+  // A finding under `.claude/` is a person's, and one that names a doc is the docs step's: the
+  // round answers the others.
+  const own = (docsStep ? docsFindingsOf(routing) : codeFindingsOf(routing))
     .filter((finding) => !findingInClaudeFolder(finding))
     .map(place);
   const group = groupRoundOf(batch, from, routing.attempt, groupOf) ?? [];
   const unrecorded = (routing.findings?.more ?? 0) + group.reduce((sum, { more }) => sum + more, 0);
   if (unrecorded > 0) return undefined;
-  const others = group.flatMap(({ step: found, findings }) =>
-    findings
+  const others = group.flatMap(({ step: found, findings, docs }) =>
+    (docsStep ? docs : findings)
       .filter((finding) => !findingInClaudeFolder(finding))
       .map((finding) => ({ step: found, ...place(finding) })),
   );
@@ -525,7 +589,14 @@ function groupRoundOf(
         ? outcome.reason.startsWith(`${blockedBy('findings')}${ASKS_CHANGES}`)
         : outcome.kind === 'succeeded' && tastingOf(outcome.output)?.verdict === 'changes';
     const { lenses } = taster;
-    latest.set(stepId, { step: stepId, lenses, asksChanges, findings: roundFindings(ran), more });
+    latest.set(stepId, {
+      step: stepId,
+      lenses,
+      asksChanges,
+      findings: codeFindingsOf(ran),
+      docs: docsFindingsOf(ran),
+      more,
+    });
   }
   const scheduled = [...batch.steps.keys()].flatMap((id) => latest.get(id) ?? []);
   const others = [
@@ -905,7 +976,7 @@ function failedReading(reading: GravityReading): string[] {
  * that many.
  */
 function groupSections(others: readonly GroupStepFindings[]) {
-  return others.map(({ step, lenses, asksChanges, findings, more }) => {
+  return others.map(({ step, lenses, asksChanges, findings, docs, more }) => {
     const through = lenses.length === 0 ? '' : `, through ${lenses.join(' and ')}`;
     // Its verdict, as the runner wrote it on the attempt.
     const verdict = asksChanges
@@ -919,6 +990,14 @@ function groupSections(others: readonly GroupStepFindings[]) {
       text: findingLine(finding, of),
       count: 1,
     }));
+    // The ones about docs are listed apart, for the docs step: a step that asked for changes with
+    // those alone has findings.
+    if (docs.length > 0) {
+      lines.push({
+        text: `- and ${docs.length} about docs, listed apart for the docs step`,
+        count: 0,
+      });
+    }
     if (more > 0)
       lines.push({ text: `- and ${more} more its attempt did not record`, count: more });
     return {

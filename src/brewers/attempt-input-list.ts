@@ -595,6 +595,8 @@ export function createInputsFor(
       (id, attempt) => groupOfStep(stepBrewer(id, attempt)),
       // A brewer the tests guard binds reads the findings on the Gauger's tests as answered.
       found.brewer.guards.includes('testsUnchanged'),
+      // The findings that name a doc are the docs step's.
+      found.brewer.guards.includes('docsOnly'),
     );
     if (route !== undefined) {
       const { outDoc } = route;

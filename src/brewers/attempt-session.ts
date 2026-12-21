@@ -248,7 +248,9 @@ export function outDocContract(file: string, commits = false): string {
     'An assumption or a risk states only what you did or read: "I did not check X" is',
     'fine, but "X could not be checked" needs the attempt that failed.',
     'Prefer deciding and recording an assumption over asking. Ask only when a wrong',
-    'guess would likely waste this run. Never ask questions any other way.',
+    'guess would likely waste this run. A question must name what it is about, so its',
+    "answer still makes sense on the batch's decisions list, apart from the run.",
+    'Never ask questions any other way.',
     ...(commits
       ? [
           `Commit your changes with git add and git commit before you write ${file}, and leave`,

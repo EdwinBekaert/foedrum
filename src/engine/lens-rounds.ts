@@ -138,6 +138,14 @@ export const roundFindings = (ran: LensRound['ran']): readonly KeptFinding[] =>
     ? (tastingOf(ran.outcome.output)?.findings ?? [])
     : (ran.findings?.kept ?? []);
 
+/** The findings of a blocked round that name a file of the docs part, as the end recorded them. */
+export const docsFindingsOf = (ran: LensRound['ran']): readonly KeptFinding[] =>
+  roundFindings(ran).filter((_, number) => ran.findings?.ofDocs?.includes(number) === true);
+
+/** The findings of a round but those that name a doc, which the docs step answers. */
+export const codeFindingsOf = (ran: LensRound['ran']): readonly KeptFinding[] =>
+  roundFindings(ran).filter((_, number) => ran.findings?.ofDocs?.includes(number) !== true);
+
 /**
  * Each of `findings` with the first of `dispositions` at its place not already taken, or none, as
  * the merge brief pairs a disposition with its finding.

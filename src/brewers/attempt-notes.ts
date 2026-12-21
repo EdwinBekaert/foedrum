@@ -2,7 +2,14 @@
 // of an answer or a rewind, and the decisions those notes make.
 
 import type { AttemptRef } from '../engine/attempt-key.ts';
-import { type Batch, type Fixing, inFixRound, inRewindRound, sinceRewind } from '../engine/fold.ts';
+import {
+  type Batch,
+  type Decision,
+  type Fixing,
+  inFixRound,
+  inRewindRound,
+  sinceRewind,
+} from '../engine/fold.ts';
 import { followsAnswer, followsResumedAnswer } from '../engine/session-resume.ts';
 import { findSecrets } from '../formats/secrets.ts';
 import { bounded, MAX_ROUTE_INPUT_BYTES } from './input-text.ts';
@@ -104,18 +111,38 @@ export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undef
   };
 }
 
+/** How an entry of the decisions list came and what it says, each line read as `readNote` does. */
+const describedDecision = (entry: Exclude<Decision, { how: 'rewind' }>): [string, string] => {
+  switch (entry.how) {
+    case 'answer':
+      return [
+        `an answer by ${entry.by} to ${entry.stepId} #${entry.attempt}`,
+        `Q: ${readNote(entry.q).text}\nWhy it blocked: ${readNote(entry.whyBlocking).text}\nA: ${readNote(entry.answer).text}`,
+      ];
+    case 'answer-note':
+      return [`an answer's note by ${entry.by}`, readNote(entry.note).text];
+    case 'rewind-note':
+      return [`a rewind's note by ${entry.by} to ${entry.toStepId}`, readNote(entry.note).text];
+  }
+};
+
 /**
- * Every note a person gave the batch with an answer or a rewind, in the order given and numbered,
- * the newest marked, as one input of its own after theirs. It holds a note the attempt
- * also reads in another input, so that a newer note never sits apart from the older one it
- * replaces. Past `MAX_ROUTE_INPUT_BYTES` the oldest whole decisions are left out and counted.
+ * Every decision a person gave the batch, in the order given and numbered, the newest marked, with
+ * who typed it and how it came, as one input of its own after theirs: an answer to a brewer's
+ * question with the question and why it blocked, the note of an answer, the note of a rewind. It
+ * holds what the attempt also reads in another input, so that a newer decision never sits apart from
+ * the older one it replaces. Past `MAX_ROUTE_INPUT_BYTES` the oldest whole decisions are left out and
+ * counted.
  */
 export function decisionsOf(batch: Batch): PromptInput | undefined {
-  const decisions = batch.decisions ?? [];
-  const blocks = decisions.map(({ note, with: given }, at) => {
+  // A rewind with no note says nothing to a brewer and takes no number.
+  const decisions = (batch.decisions ?? []).flatMap((entry) =>
+    entry.how === 'rewind' ? [] : [entry],
+  );
+  const blocks = decisions.map((entry, at) => {
     const newest = at === decisions.length - 1 ? ', the newest' : '';
-    const how = given === 'answer' ? 'an answer' : 'a rewind';
-    return `Decision ${at + 1}${newest}, given with ${how}:\n${readNote(note).text}`;
+    const [how, text] = describedDecision(entry);
+    return `Decision ${at + 1}${newest}, ${how}:\n${text}`;
   });
   if (blocks.length === 0) return undefined;
   // The newest always stays, cut when it is past the limit alone; room is kept for the count.

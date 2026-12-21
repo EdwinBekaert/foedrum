@@ -476,8 +476,11 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const choices = found.choices?.map(({ name }) => name);
       const findingsRoute =
         batch &&
-        findingsRouteOf(batch, ref, (stepId, attempt) =>
-          groupOfStep(brewerOf({ batchId: ref.batchId, stepId, attempt })),
+        findingsRouteOf(
+          batch,
+          ref,
+          (stepId, attempt) => groupOfStep(brewerOf({ batchId: ref.batchId, stepId, attempt })),
+          found.brewer.guards.includes('docsOnly'),
         );
       // The Cellarman is the brewer whose out doc is the pull request's and who holds the tests
       // guard. A round of his or of the Gauger's that no route brought back may end done with no
