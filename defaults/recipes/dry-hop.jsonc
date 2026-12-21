@@ -14,12 +14,25 @@
   },
   "testFirst": false,
   "steps": [
-    { "id": "map", "brewer": "maltster-map", "model": "light", "effort": "moderate" },
-    { "id": "polish", "brewer": "finer-polish", "model": "strong", "effort": "moderate" },
+    {
+      "id": "map",
+      "brewer": "maltster-map",
+      "model": "light",
+      "effort": "moderate",
+      "houseYeast": "everywhere"
+    },
+    {
+      "id": "polish",
+      "brewer": "finer-polish",
+      "model": "strong",
+      "effort": "moderate",
+      "houseYeast": "everywhere"
+    },
     {
       // Only the onConflict routes below send the batch here.
       "id": "blend",
       "brewer": "blender",
+      "houseYeast": "everywhere",
       "model": "strong",
       "effort": "moderate",
       "onlyWhenSent": true

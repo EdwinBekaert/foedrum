@@ -15,7 +15,13 @@
   },
   "testFirst": false,
   "steps": [
-    { "id": "map", "brewer": "maltster-map", "model": "light", "effort": "moderate" },
+    {
+      "id": "map",
+      "brewer": "maltster-map",
+      "model": "light",
+      "effort": "moderate",
+      "houseYeast": "everywhere"
+    },
     // A finding it did not fix is listed in the pull request, each with its why.
     { "id": "nip", "brewer": "nipper", "model": "strong", "effort": "moderate" },
     {

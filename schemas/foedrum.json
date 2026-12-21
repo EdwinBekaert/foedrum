@@ -1359,7 +1359,7 @@
             }
           },
           "orderDependabot": {
-            "description": "Whether serve orders by itself a Dependabot bump of this repository that GitHub proves, as foedrum pr would; false orders nothing by itself, and foedrum pr still works; default true",
+            "description": "Whether serve orders by itself a Dependabot bump of this repository that GitHub proves, as foedrum pr would, and starts the later round of a pull request a guest tasting reviewed; false orders nothing by itself, and foedrum pr still works; default true",
             "type": "boolean"
           },
           "description": {

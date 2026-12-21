@@ -2,7 +2,7 @@
 // change for each repository a rule or a curation is written to and one for the Brewery. Pure: it
 // reads the base files it is given and starts no process.
 
-import { formatRule, readRules } from '../brewers/house-yeast.ts';
+import { formatRule, type Rule, readRules } from '../brewers/house-yeast.ts';
 import { quoted } from '../checks/quoted.ts';
 import { messageOf } from '../platform/errors.ts';
 import { BREWERY, Lesson } from '../schemas/lesson.ts';
@@ -158,7 +158,51 @@ export const planLearningChanges = ({
     };
   };
 
-  const placeCuration = (lesson: Exclude<Lesson, { kind: 'rule' | 'guidance' }>): Placed => {
+  /** The rule `id` of `folder` in the change `to`, as the answer so far leaves it, or why it cannot be read. */
+  const heldRule = (
+    base: BaseFiles,
+    to: string,
+    folder: string,
+    id: string,
+  ): { path: string; found: Rule } | { why: string } => {
+    const wanted = `${folder}/${id}.md`;
+    // A Brewery folder of a repository may be spelled in another case than the one written.
+    const path = heldAs(base, wanted) ?? wanted;
+    // An earlier proposal of the answer may have made or changed the rule.
+    const text = pending.get(to)?.files.get(path) ?? base[path];
+    if (text === undefined) return { why: `rule ${id} is not in ${folder}/ of ${to}` };
+    const read = readRules([{ path, text }]);
+    const found = read.rules[0];
+    if (found === undefined) {
+      return {
+        why: `rule ${id} cannot be read: ${read.invalid.map((one) => one.reason).join('; ')}`,
+      };
+    }
+    return { path, found };
+  };
+
+  const placeException = (lesson: Extract<Lesson, { kind: 'exception' }>): Placed => {
+    const place = placeOf(lesson.repo);
+    if (place === undefined) return unlisted(lesson.repo);
+    const { to, base, folder } = place;
+    if (base === undefined) return { why: UNREAD };
+    const held = heldRule(base, to, folder, lesson.rule);
+    if ('why' in held) return held;
+    const { path, found } = held;
+    if (found.rule.doNotApplyWhen !== undefined) {
+      return { why: `rule ${lesson.rule} already has a do not apply when` };
+    }
+    const doNotApplyWhen = { when: withoutLeaks(lesson.text), case: withoutLeaks(lesson.case) };
+    return {
+      repo: to,
+      files: [{ path, text: formatRule({ ...found.rule, doNotApplyWhen }, found.body) }],
+      line: `exception ${lesson.id} for rule ${lesson.rule} (case: ${unlinked(doNotApplyWhen.case)})`,
+    };
+  };
+
+  const placeCuration = (
+    lesson: Exclude<Lesson, { kind: 'rule' | 'guidance' | 'exception' }>,
+  ): Placed => {
     const repeated = lesson.rules.find((id, at) => lesson.rules.indexOf(id) !== at);
     if (repeated !== undefined) return { why: `it names rule ${repeated} twice` };
     const place = placeOf(lesson.repo);
@@ -171,19 +215,9 @@ export const planLearningChanges = ({
     if (taken !== undefined) return { why: taken };
     const joined = lesson.kind === 'merge' ? lesson.rules.slice(1) : lesson.rules;
     for (const id of lesson.rules) {
-      const wanted = `${folder}/${id}.md`;
-      // A Brewery folder of a repository may be spelled in another case than the one written.
-      const path = heldAs(base, wanted) ?? wanted;
-      // An earlier curation of the answer may have made or changed the rule.
-      const text = pending.get(to)?.files.get(path) ?? base[path];
-      if (text === undefined) return { why: `rule ${id} is not in ${folder}/ of ${to}` };
-      const read = readRules([{ path, text }]);
-      const found = read.rules[0];
-      if (found === undefined) {
-        return {
-          why: `rule ${id} cannot be read: ${read.invalid.map((one) => one.reason).join('; ')}`,
-        };
-      }
+      const held = heldRule(base, to, folder, id);
+      if ('why' in held) return held;
+      const { path, found } = held;
       if (joined.includes(id)) {
         files.set(path, formatRule({ ...found.rule, status: 'retired' }, found.body));
       }
@@ -251,7 +285,9 @@ export const planLearningChanges = ({
         ? placeRule(lesson)
         : lesson.kind === 'guidance'
           ? placeGuidance(lesson)
-          : placeCuration(lesson);
+          : lesson.kind === 'exception'
+            ? placeException(lesson)
+            : placeCuration(lesson);
     if ('why' in placed) {
       leftOut.push({ id: lesson.id, why: placed.why });
       continue;

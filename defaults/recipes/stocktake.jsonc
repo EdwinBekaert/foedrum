@@ -18,6 +18,7 @@
         {
           "id": "correctness",
           "brewer": "stocktaker",
+          "houseYeast": "everywhere",
           "model": "standard",
           "effort": "larger",
           "lens": "diff/correctness"
@@ -25,6 +26,7 @@
         {
           "id": "security",
           "brewer": "stocktaker",
+          "houseYeast": "everywhere",
           "model": "standard",
           "effort": "larger",
           "lens": "diff/security"
@@ -32,6 +34,7 @@
         {
           "id": "design-conformance",
           "brewer": "stocktaker",
+          "houseYeast": "everywhere",
           "model": "standard",
           "effort": "larger",
           "lens": "diff/design-conformance"
@@ -39,6 +42,7 @@
         {
           "id": "test-design",
           "brewer": "stocktaker",
+          "houseYeast": "everywhere",
           "model": "standard",
           "effort": "larger",
           "lens": "diff/test-design"
@@ -46,6 +50,7 @@
         {
           "id": "necessity",
           "brewer": "stocktaker",
+          "houseYeast": "everywhere",
           "model": "standard",
           "effort": "larger",
           "lens": "diff/necessity"
@@ -53,13 +58,20 @@
         {
           "id": "cross-platform",
           "brewer": "stocktaker",
+          "houseYeast": "everywhere",
           "model": "standard",
           "effort": "larger",
           "lens": "diff/cross-platform"
         }
       ]
     },
-    { "id": "refute", "brewer": "stocktaker-refute", "model": "standard", "effort": "larger" },
+    {
+      "id": "refute",
+      "brewer": "stocktaker-refute",
+      "model": "standard",
+      "effort": "larger",
+      "houseYeast": "everywhere"
+    },
     // The engine commits the findings file to the Brewery's foedrum/audits/stocktake and comments the report on
     // the Brewery issue; no brewer, no model.
     { "id": "report", "action": "writeReport" },
@@ -68,6 +80,7 @@
     {
       "id": "walk-through",
       "brewer": "stocktaker-walkthrough",
+      "houseYeast": "everywhere",
       "model": "strong",
       "effort": "moderate",
       "interactive": true,

@@ -128,7 +128,7 @@ export function createInputsFor(
     roundFor,
     earlierFindingsFor,
     writesAgainInputs,
-    houseYeastFor,
+    stepRulesFor,
     repositoryLayers,
     isAncestor,
   }: { platform: NodeJS.Platform; files: NonNullable<AttemptPlansOptions['files']> } & Pick<
@@ -593,17 +593,13 @@ export function createInputsFor(
         : [];
     inputs.push(...rewrite);
     // Only where the driver gives the Brewery's rules: serve always does.
-    const { houseYeast } = options;
-    const rules =
-      found.brewer.houseYeast && houseYeast !== undefined && own !== undefined
-        ? await houseYeastFor(
-            own.repo,
-            planLens ? own.commit : start,
-            own.commit,
-            stepLenses,
-            houseYeast,
-          )
-        : undefined;
+    const rules = await stepRulesFor(
+      found,
+      own,
+      ({ commit }) => (planLens ? commit : start),
+      stepLenses,
+      options.houseYeast,
+    );
     if (rules !== undefined) inputs.push(...rules.inputs);
     const again = startsAgainOf(batch, ref);
     if (again !== undefined) inputs.push(again);

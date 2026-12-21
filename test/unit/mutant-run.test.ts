@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { diffArgs, writtenLines } from '../../src/checks/adr-list.ts';
 import type { TestRun, TestRunEnd, TestScope } from '../../src/checks/check-runner.ts';
 import { mutated } from '../../src/checks/mutant-run.ts';
 import { mutantCheck } from '../../src/checks/mutants.ts';
@@ -22,8 +23,27 @@ import { Event, MAX_MUTANT_TEXT, type MutantRecord } from '../../src/schemas/eve
 import { MutantsOutDoc } from '../../src/schemas/out-doc.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 import type { CommitTree } from '../../src/workspace/merge-tree-git.ts';
+import { moved as movedColour, written as writtenColour } from '../helpers/adr-list.ts';
 import { baselineRecord, baselinesOf } from '../helpers/baselines.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import {
+  afterOnlyMove,
+  afterSharedMove,
+  beforeSharedMove,
+  colouredMoveDiff,
+  colouredOnlyMoveDiff,
+  colouredSharedMoveDiff,
+  FRESH,
+  KEEP,
+  LIMIT,
+  movedFile,
+  plainMoveDiff,
+  plainOnlyMoveDiff,
+  plainSharedMoveDiff,
+  RATE,
+  SHARED,
+  TOTAL,
+} from '../helpers/moved-diff.ts';
 import { type Mutant, mutantEdit } from '../helpers/mutant-edit.ts';
 import { onTheLineTo } from '../helpers/on-the-line-to.ts';
 
@@ -2420,5 +2440,313 @@ describe('mutated, an attempt that resumes a lost session', () => {
       attempt: { ...ref, attempt: 2 },
     });
     assert.deepStrictEqual(verdictsOf(await end()), [{ kind: 'killed', by: 'adds two numbers' }]);
+  });
+});
+
+const rateAtTen = mutant(RATE, RATE.replace('n > 10', 'n >= 10'), 2, 'rate at ten');
+const limitAtOne = mutant(LIMIT, LIMIT.replace('n < 0', 'n <= 0'), 3, 'limit at zero');
+const freshAdds = mutant(FRESH, FRESH.replace('n * 3', 'n + 3'), 4, 'fresh adds');
+
+describe('mutated, a line the change only moved is no mutant candidate', () => {
+  const file = 'src/add.mjs';
+  const coloured = colouredMoveDiff(file, movedColour);
+
+  /** git in the clone: the file at the head moves `rate` and `limit` below `keep`, and `fresh` is new. */
+  const answering = (asked: string[][]): Git => {
+    return async (cwd, args, options) => {
+      if (args.includes('diff') && args.includes(base) && args.includes(head)) {
+        const colour = args.includes('--color-moved=blocks');
+        if (colour) asked.push([...args]);
+        return ok(colour ? coloured : plainMoveDiff(file));
+      }
+      if (args.includes('cat-file') && args.includes(`${head}:${file}`)) return ok(movedFile);
+      return git(cwd, args, options);
+    };
+  };
+
+  it('records a mutant on a moved line as invalid, never run, and runs the one on a written line', async () => {
+    const { end, opened } = setup({
+      runner: brett([rateAtTen, limitAtOne, freshAdds]),
+      runs: killing,
+      clonedGit: answering([]),
+      checkedOut: movedFile,
+    });
+    assert.deepStrictEqual(verdictsOf(await end()), [
+      { kind: 'invalid', reason: 'line 2 of src/add.mjs is not a line the change added' },
+      { kind: 'invalid', reason: 'line 3 of src/add.mjs is not a line the change added' },
+      { kind: 'killed', by: 'adds two numbers' },
+    ]);
+    // The baseline and the one valid mutant: a moved line opens no tree.
+    assert.equal(opened.length, 2);
+  });
+
+  it("mutants and the review's ADR list read the same moved lines", async () => {
+    const asked: string[][] = [];
+    const { end } = setup({
+      runner: brett([rateAtTen, limitAtOne, freshAdds]),
+      runs: killing,
+      clonedGit: answering(asked),
+      checkedOut: movedFile,
+    });
+    const verdicts = verdictsOf(await end()) ?? [];
+    // The lines the step let through are the lines the ADR list reads as written.
+    const candidates = [rateAtTen, limitAtOne, freshAdds]
+      .filter((_, at) => verdicts[at]?.kind !== 'invalid')
+      .map(({ line }) => line);
+    assert.deepStrictEqual(candidates, [4]);
+    assert.deepStrictEqual(
+      writtenLines(coloured).map(({ line }) => line),
+      candidates,
+    );
+    // One coloured read of the batch's change, made with the ADR list's colours and its move rules.
+    assert.equal(asked.length, 1);
+    const [args = []] = asked;
+    const listed = diffArgs(`${base}...${head}`);
+    const colourOf = (all: readonly string[]) =>
+      all.filter((arg) => arg.startsWith('color.diff.') || arg.startsWith('--color')).sort();
+    assert.deepStrictEqual(colourOf(args), colourOf(listed));
+    assert.ok(args.includes('--color-moved-ws=allow-indentation-change'), args.join(' '));
+    assert.ok(args.indexOf(base) < args.indexOf(head), args.join(' '));
+  });
+});
+
+describe('mutated, a later round that moves lines', () => {
+  const file = 'src/add.mjs';
+
+  /**
+   * The clone's git for a round from `head` to `head2`. The coloured diff of the round's own range
+   * is `inRange`; any other range, the batch's change from its start, gets `elsewhere`. A line is
+   * old code, and no candidate, only where both show it as moved: a line the round moved that the
+   * batch wrote is the batch's own.
+   */
+  const movingGit = (diffs: {
+    round: string;
+    whole: string;
+    inRange: string;
+    elsewhere: string;
+    after: string;
+    /** The file at the round before, for a round that keeps a verdict. */
+    before?: string;
+  }): Git => {
+    const later = laterGit({
+      from: head,
+      to: head2,
+      round: diffs.round,
+      whole: diffs.whole,
+      blobs: {
+        [`${head2}:${file}`]: diffs.after,
+        ...(diffs.before === undefined ? {} : { [`${head}:${file}`]: diffs.before }),
+      },
+    });
+    return async (cwd, args, options) => {
+      if (args.includes('diff') && args.includes('--color-moved=blocks')) {
+        return ok(args.includes(head) && args.includes(head2) ? diffs.inRange : diffs.elsewhere);
+      }
+      return later(cwd, args, options);
+    };
+  };
+
+  // The round before judged no line, so no verdict of it is kept and none is mapped to a new line.
+  const events = () => batchAt([{ commit: head, mutants: [] }], head2);
+
+  it("a line moved in the round and in the batch's change is no candidate", async () => {
+    const { end, opened } = setup({
+      attempt: brettAt(2),
+      events: events(),
+      runner: brett([rateAtTen, limitAtOne, freshAdds]),
+      runs: killing,
+      clonedGit: movingGit({
+        round: plainMoveDiff(file),
+        whole: plainMoveDiff(file),
+        inRange: colouredMoveDiff(file, movedColour),
+        elsewhere: colouredMoveDiff(file, movedColour),
+        after: movedFile,
+      }),
+      checkedOut: movedFile,
+    });
+    assert.deepStrictEqual(verdictsOf(await end()), [
+      { kind: 'invalid', reason: 'line 2 of src/add.mjs is not a line the change added' },
+      { kind: 'invalid', reason: 'line 3 of src/add.mjs is not a line the change added' },
+      { kind: 'killed', by: 'adds two numbers' },
+    ]);
+    // The baseline and the one valid mutant.
+    assert.equal(opened.length, 2);
+  });
+
+  it('a line the round moved that the batch wrote stays a candidate', async () => {
+    // The batch's change is a new file: it wrote `rate` and `limit`, the round only moved them.
+    const { end, opened } = setup({
+      attempt: brettAt(2),
+      events: events(),
+      runner: brett([rateAtTen, limitAtOne, freshAdds]),
+      runs: killing,
+      clonedGit: movingGit({
+        round: plainMoveDiff(file),
+        whole: newFile(file, [KEEP, RATE, LIMIT, FRESH]),
+        inRange: colouredMoveDiff(file, movedColour),
+        elsewhere: colouredMoveDiff(file, writtenColour),
+        after: movedFile,
+      }),
+      checkedOut: movedFile,
+    });
+    assert.deepStrictEqual(verdictsOf(await end()), [
+      { kind: 'killed', by: 'adds two numbers' },
+      { kind: 'killed', by: 'adds two numbers' },
+      { kind: 'killed', by: 'adds two numbers' },
+    ]);
+    // The baseline and the three mutants.
+    assert.equal(opened.length, 4);
+  });
+
+  it("a line the batch moved that the round wrote stays a candidate, as the round's own read shows it", async () => {
+    const { end, opened } = setup({
+      attempt: brettAt(2),
+      events: events(),
+      runner: brett([rateAtTen, limitAtOne, freshAdds]),
+      runs: killing,
+      clonedGit: movingGit({
+        round: plainMoveDiff(file),
+        whole: plainMoveDiff(file),
+        inRange: colouredMoveDiff(file, writtenColour),
+        elsewhere: colouredMoveDiff(file, movedColour),
+        after: movedFile,
+      }),
+      checkedOut: movedFile,
+    });
+    assert.deepStrictEqual(verdictsOf(await end()), [
+      { kind: 'killed', by: 'adds two numbers' },
+      { kind: 'killed', by: 'adds two numbers' },
+      { kind: 'killed', by: 'adds two numbers' },
+    ]);
+    assert.equal(opened.length, 4);
+  });
+
+  it("judges again the survivor's line a round moved that the batch wrote, and drops its old verdict", async () => {
+    // The round before left `rate` alive on line 1. The round moved it to line 2, which the batch
+    // wrote: the old verdict goes with the removed line, and the new line is judged.
+    const survivedRate: MutantRecord = {
+      file,
+      line: 1,
+      description: 'rate at ten',
+      original: RATE,
+      replacement: RATE.replace('n > 10', 'n >= 10'),
+      verdict: { kind: 'survived' },
+      durationMs: 0,
+    };
+    const { end } = setup({
+      attempt: brettAt(2),
+      events: batchAt([{ commit: head, mutants: [survivedRate] }], head2),
+      runner: brett([rateAtTen]),
+      runs: killing,
+      clonedGit: movingGit({
+        round: plainOnlyMoveDiff(file),
+        whole: newFile(file, [KEEP, RATE, LIMIT]),
+        inRange: colouredOnlyMoveDiff(file, movedColour),
+        elsewhere: colouredOnlyMoveDiff(file, writtenColour),
+        before: [RATE, LIMIT, KEEP, ''].join('\n'),
+        after: afterOnlyMove,
+      }),
+      checkedOut: afterOnlyMove,
+    });
+    const ended = await end();
+    assert.equal(ended.ending.kind, 'succeeded');
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ line, verdict, keptFrom }) => ({ line, verdict, keptFrom })),
+      [{ line: 2, verdict: { kind: 'killed', by: 'adds two numbers' }, keptFrom: undefined }],
+    );
+  });
+
+  it('a round that moves a line the batch wrote has a line of code to test', async () => {
+    const { end, opened } = setup({
+      attempt: brettAt(2),
+      events: events(),
+      runner: brett([rateAtTen]),
+      runs: killing,
+      clonedGit: movingGit({
+        round: plainOnlyMoveDiff(file),
+        whole: newFile(file, [KEEP, RATE, LIMIT]),
+        inRange: colouredOnlyMoveDiff(file, movedColour),
+        elsewhere: colouredOnlyMoveDiff(file, writtenColour),
+        after: afterOnlyMove,
+      }),
+      checkedOut: afterOnlyMove,
+    });
+    const ended = await end();
+    assert.deepStrictEqual(verdictsOf(ended), [{ kind: 'killed', by: 'adds two numbers' }]);
+    // The baseline and the mutant on the moved line the batch wrote.
+    assert.equal(opened.length, 2);
+    const { ending } = ended;
+    const output = ending.kind === 'succeeded' ? ending.output : undefined;
+    const summary =
+      typeof output === 'object' && output !== null && 'summary' in output
+        ? String(output.summary)
+        : '';
+    assert.doesNotMatch(summary, /no line of code/);
+    assert.equal(summary, 'Mutants');
+  });
+
+  it('runs nothing for a round that only moved lines of main, and says it tested nothing', async () => {
+    const { end, opened, runDeadlines } = setup({
+      attempt: brettAt(2),
+      events: events(),
+      runner: brett([]),
+      clonedGit: movingGit({
+        round: plainOnlyMoveDiff(file),
+        whole: plainOnlyMoveDiff(file),
+        inRange: colouredOnlyMoveDiff(file, movedColour),
+        elsewhere: colouredOnlyMoveDiff(file, movedColour),
+        after: afterOnlyMove,
+      }),
+      checkedOut: afterOnlyMove,
+    });
+    const ended = await end();
+    assert.equal(ended.ending.kind, 'succeeded');
+    assert.deepStrictEqual(ended.mutants, []);
+    // Not even the baseline ran.
+    assert.deepStrictEqual(opened, []);
+    assert.deepStrictEqual(runDeadlines, []);
+    const { ending } = ended;
+    const output = ending.kind === 'succeeded' ? ending.output : undefined;
+    const summary =
+      typeof output === 'object' && output !== null && 'summary' in output
+        ? String(output.summary)
+        : '';
+    // A move only relocates lines, so the round deleted none: the summary is the one of a round that
+    // changed no line of code, never the one of a round that deleted code.
+    assert.equal(
+      summary,
+      'the round changed no line of code: nothing was tested, and the kept verdicts stand',
+    );
+  });
+
+  it('keeps a verdict on the line it is on after the round moved a block above it', async () => {
+    // The round moved the last `shared` line above `total`, whose verdict the round before kept: the
+    // moved line is no candidate, yet it is an added line of the round, so it takes no old line's place.
+    const judgedTotal: MutantRecord = {
+      file,
+      line: 2,
+      description: 'total subtracts',
+      verdict: { kind: 'killed', by: 'adds two numbers' },
+      durationMs: 0,
+    };
+    const { end, opened } = setup({
+      attempt: brettAt(2),
+      events: batchAt([{ commit: head, mutants: [judgedTotal] }], head2),
+      runner: brett([]),
+      clonedGit: movingGit({
+        round: plainSharedMoveDiff(file),
+        whole: plainSharedMoveDiff(file),
+        inRange: colouredSharedMoveDiff(file, movedColour),
+        elsewhere: colouredSharedMoveDiff(file, movedColour),
+        before: beforeSharedMove,
+        after: afterSharedMove,
+      }),
+      checkedOut: afterSharedMove,
+    });
+    const ended = await end();
+    assert.equal(ended.ending.kind, 'succeeded');
+    assert.deepStrictEqual(byLine(ended.mutants), [kept(judgedTotal, 1, 3)]);
+    // Nothing the round wrote is a candidate: not even the baseline ran.
+    assert.deepStrictEqual(opened, []);
   });
 });

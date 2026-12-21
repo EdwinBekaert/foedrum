@@ -87,11 +87,22 @@
       "description": "The recipe only reviews a pull request someone else wrote: its Tasters read the diff from its first step and need no findings route, since nothing in it writes, and no model is offered it as a choice",
       "type": "boolean"
     },
+    "laterRoundAfter": {
+      "description": "How long the newest push to a pull request must be quiet before serve starts its later round by itself; serve reads it from the recipe named guest-tasting; 15m by default",
+      "type": "string",
+      "pattern": "^[1-9][0-9]*[smhd]$"
+    },
     "concurrency": {
       "description": "How many of its batches may brew at once, never above the Brewery's concurrency; no limit of its own by default",
       "type": "integer",
       "minimum": 1,
       "maximum": 20
+    },
+    "houseYeastTokens": {
+      "description": "The most tokens, at about four characters each, the house-yeast rules of one attempt take on a step whose houseYeast is \"everywhere\"; 600 by default",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
     },
     "steps": {
       "minItems": 1,
@@ -207,6 +218,14 @@
               "description": "Overrides the brewer's deadline",
               "type": "string",
               "pattern": "^[1-9][0-9]*[smhd]$"
+            },
+            "houseYeast": {
+              "description": "Overrides the brewer's houseYeast: the house-yeast rules that match the change (true), only those whose scope is every file (everywhere), or none (false)",
+              "enum": [
+                true,
+                false,
+                "everywhere"
+              ]
             },
             "doneWhenChecks": {
               "description": "A step whose brewer writes a plan only: the most checks a sub-order's doneWhen lists, 10 when it is not set; more mean the sub-order is too big",
@@ -704,6 +723,14 @@
                     "description": "Overrides the brewer's deadline",
                     "type": "string",
                     "pattern": "^[1-9][0-9]*[smhd]$"
+                  },
+                  "houseYeast": {
+                    "description": "Overrides the brewer's houseYeast: the house-yeast rules that match the change (true), only those whose scope is every file (everywhere), or none (false)",
+                    "enum": [
+                      true,
+                      false,
+                      "everywhere"
+                    ]
                   },
                   "doneWhenChecks": {
                     "description": "A step whose brewer writes a plan only: the most checks a sub-order's doneWhen lists, 10 when it is not set; more mean the sub-order is too big",

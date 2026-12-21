@@ -73,7 +73,8 @@ const because = z.string().min(1).max(MAX_PROPOSAL_LINE);
  * A proposal as the store keeps it, by its kind: a rule its repository, scope, kind and reason; a
  * guidance change its recipe and line; a curation its layer and the rules it is about, and a
  * combine, which writes a rule to that layer, that rule's scope, kind and reason. A curation cites
- * no attempt.
+ * no attempt. An exception names the layer, the rule it is for and the case it came from, and cites
+ * the attempts that taught it.
  */
 export const Lesson = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -107,6 +108,14 @@ export const Lesson = z.discriminatedUnion('kind', [
     scope: RuleScope,
     ruleKind: RuleKind,
     because,
+  }),
+  z.strictObject({
+    ...lessonLines,
+    kind: z.literal('exception'),
+    sources: z.array(ProposalSource).max(MOST_SOURCES),
+    repo: RuleRepo,
+    rule: PathSafeId,
+    case: z.string().min(1).max(MAX_PROPOSAL_LINE),
   }),
 ]);
 export type Lesson = z.infer<typeof Lesson>;

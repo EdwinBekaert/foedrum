@@ -15,6 +15,7 @@ import type { Batch } from '../../src/engine/fold.ts';
 import { GUEST_BRIEF_QUESTION } from '../../src/engine/guest-brief.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
+import type { Event } from '../../src/schemas/events.ts';
 import { DEPENDABOT, WEB_FLOW } from './bump-facts.ts';
 import {
   type FakeApiPull,
@@ -51,6 +52,10 @@ export interface Run {
   until: () => boolean;
   /** Archive folders to make in the state worktree, as `<date>/<batch>`. */
   archived?: string[];
+  /** How many milliseconds of the clock each turn of the loop lasts; by default five seconds. */
+  tickMs?: number;
+  /** The guest-tasting recipe's `laterRoundAfter`, set in a recipe of the Brewery's own. */
+  laterRoundAfter?: string;
 }
 
 export const dependabotServe = (f: ServeFixture) => {
@@ -59,9 +64,23 @@ export const dependabotServe = (f: ServeFixture) => {
   // The recipe, brewers and lenses Foedrum ships, which the serve helpers' own Brewery lacks.
   const { defaults } = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
 
+  /** The guest-tasting recipe the Brewery ships, with `laterRoundAfter` set to `after`. */
+  const guestRecipeAfter = (after: string) => {
+    const shipped = defaults?.recipes?.find(({ path }) => path.endsWith('/guest-tasting.jsonc'));
+    const text = shipped !== undefined && 'text' in shipped ? shipped.text : undefined;
+    if (text === undefined || !text.includes('"guest": true,')) {
+      return assert.fail('the shipped guest-tasting recipe is not readable');
+    }
+    return {
+      path: 'recipes/guest-tasting.jsonc',
+      text: text.replace('"guest": true,', `"guest": true,\n  "laterRoundAfter": "${after}",`),
+    };
+  };
+
   const webSetup = (
     web: Record<string, unknown> = {},
     intake: Partial<ServeSetup['intake']> = {},
+    laterRoundAfter?: string,
   ): ServeSetup => {
     const files = serveInputs().files;
     const result = serveSetup(
@@ -70,7 +89,13 @@ export const dependabotServe = (f: ServeFixture) => {
           ...files,
           config: config({}, { alias: 'web', intake: { labels: ['foedrum'] }, ...web }),
           local: local({ workRoot: f.dir.path }),
-          brewery: { ...files.brewery, ...(defaults === undefined ? {} : { defaults }) },
+          brewery: {
+            ...files.brewery,
+            ...(defaults === undefined ? {} : { defaults }),
+            ...(laterRoundAfter === undefined
+              ? {}
+              : { recipes: [...files.brewery.recipes, guestRecipeAfter(laterRoundAfter)] }),
+          },
         },
       }),
     );
@@ -82,6 +107,11 @@ export const dependabotServe = (f: ServeFixture) => {
       intake: { ...result.setup.intake, pollEveryMs: 0, ...intake },
     };
   };
+
+  // The clock of the run in flight, in milliseconds: serve's turns move it.
+  let now = t0.getTime();
+  /** The clock of the run in flight, as serve reads it. */
+  const clock = (): Date => new Date(now);
 
   const state = () => createCommandLog({ store: f.store, recipes: f.setup.recipes }).state();
   /** The batches of the pull request `number` of acme/web, in the order they were ordered. */
@@ -167,7 +197,7 @@ export const dependabotServe = (f: ServeFixture) => {
     const empty = openSqliteEventStore(':memory:');
     const store: EventStore = { ...empty, close: () => {} };
     f.store = store;
-    f.setup = webSetup(run.web, run.intake);
+    f.setup = webSetup(run.web, run.intake, run.laterRoundAfter);
     for (const folder of run.archived ?? []) {
       mkdirSync(join(f.setup.stateWorktree, 'archive', folder), { recursive: true });
     }
@@ -178,7 +208,7 @@ export const dependabotServe = (f: ServeFixture) => {
       return { exitCode: 0, stdout: 'ok 1\n', stderr: '', output: 'ok 1\n' };
     };
     let waits = 0;
-    let now = t0.getTime();
+    now = t0.getTime();
     const code = await runServe(
       f.setup,
       shell({
@@ -189,7 +219,7 @@ export const dependabotServe = (f: ServeFixture) => {
           waits++;
           f.calls.push('wait');
           run.each?.();
-          now += 5000;
+          now += run.tickMs ?? 5000;
           await new Promise((resolve) => setTimeout(resolve, 1));
           if (run.until() || waits > MOST_WAITS) f.controller.abort();
         },
@@ -238,6 +268,12 @@ export const dependabotServe = (f: ServeFixture) => {
     );
     assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
   };
+  /** Appends `events` to `store` as they stand: what a Brewery's earlier runs left in it. */
+  const seed = (store: EventStore, events: readonly Event[]): void => {
+    store.withTransaction((tx) => {
+      for (const event of events) tx.append(event);
+    });
+  };
   /** The comments on the pull request `number` of acme/web. */
   const commentsOn = (github: FakeGitHubApi, number: number) =>
     github.comments.get(`${WEB}#${number}`) ?? [];
@@ -253,6 +289,7 @@ export const dependabotServe = (f: ServeFixture) => {
     batchOf,
     cancel,
     cancelledBy,
+    clock,
     commentsOn,
     commit,
     events,
@@ -263,6 +300,7 @@ export const dependabotServe = (f: ServeFixture) => {
     open,
     passes,
     sandboxed,
+    seed,
     serve,
     settledAfter,
     stuckAt,

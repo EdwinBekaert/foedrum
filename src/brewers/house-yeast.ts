@@ -41,6 +41,8 @@ export interface Selection {
 }
 
 export const defaultBudget = 2000;
+/** The cap of the rules of every file, for a recipe that names none. */
+export const defaultEverywhereTokens = 600;
 
 const oneLine = (text: string): string => text.replace(/\s*\r?\n\s*/g, '; ');
 
@@ -131,6 +133,10 @@ const fileMatches = (scope: Scope, file: string): boolean =>
 export const unscoped = ({ scope }: HouseYeastRule): boolean =>
   scope.globs === undefined && scope.language === undefined;
 
+/** A rule whose scope is every file, so it matches even where no file changed yet. */
+const everyFile = ({ scope }: HouseYeastRule): boolean =>
+  scope.language === undefined && (scope.globs?.every((glob) => glob === '**/*') ?? true);
+
 // A rule's lens by its name matches that lens in either folder: diff/<name> or plan/<name>. A lens
 // given without its folder, as /brew-review gives its own, is the diff lens of that name.
 const lensMatches = (ruleLens: string | undefined, given: string | undefined): boolean => {
@@ -149,7 +155,7 @@ const matches = (
 ): boolean =>
   rule.status === 'active' &&
   (everyLens || lensMatches(rule.scope.lens, lens)) &&
-  (unscoped(rule) || files.some((file) => fileMatches(rule.scope, file)));
+  (everyFile(rule) || files.some((file) => fileMatches(rule.scope, file)));
 
 // Lower comes first: a rule for this lens, then globs, a language alone, the whole repository.
 const rank = ({ scope }: HouseYeastRule): [number, number] => [
@@ -352,9 +358,10 @@ export const breweryLayers = (
 ];
 
 /**
- * The rules of both layers whose scope matches `change`, within `budget` (none for `everyLens`): a
- * repository rule over a Brewery rule of its id, each selected one as an input named `houseYeast`,
- * and the ids selected and cut and the files left out as invalid, which the attempt records.
+ * The rules of both layers whose scope matches `change`, within `budget`, or for `everyLens` within
+ * its `cap` alone: a repository rule over a Brewery rule of its id, each selected one as an input
+ * named `houseYeast`, and the ids selected and cut and the files left out as invalid, which the
+ * attempt records.
  */
 export const pickRules = (
   layers: { repository: readonly RuleSource[]; brewery: readonly RuleSource[] },
@@ -363,6 +370,7 @@ export const pickRules = (
     lens?: string;
     lenses?: readonly string[];
     everyLens?: boolean;
+    cap?: number;
   },
   budget: number = defaultBudget,
 ): PickedRules => {
@@ -372,9 +380,9 @@ export const pickRules = (
   const rules = [...repository.rules, ...brewery.rules.filter(({ rule }) => !own.has(rule.id))];
   // A step's lenses together get the rules each would get apart, each once, in their order, and
   // a rule one lens cut and another selected counts as selected. A step that writes gets every
-  // rule that matches the change, none cut for a budget.
+  // rule that matches the change, none cut for a budget: only a cap cuts one.
   const each = change.everyLens
-    ? [selectRules(rules, change, Infinity)]
+    ? [selectRules(rules, change, change.cap ?? Infinity)]
     : (change.lenses ?? [change.lens]).map((lens) =>
         selectRules(
           rules,
