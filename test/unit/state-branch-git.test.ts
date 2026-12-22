@@ -1440,7 +1440,7 @@ describe('openStateBranch with a fake git', () => {
         branch(undefined, true).start(),
         (error: Error) =>
           error.message.includes('unable to write new index file') &&
-          !error.message.includes('Foedrum leaves it'),
+          !error.message.includes('The state branch leaves it'),
       );
     });
 
@@ -1455,7 +1455,7 @@ describe('openStateBranch with a fake git', () => {
         branch().start(),
         (error: Error) =>
           error.message.includes(`Unable to create '${packedLock()}'`) &&
-          !error.message.includes('Foedrum leaves it'),
+          !error.message.includes('The state branch leaves it'),
       );
     });
 
@@ -1467,6 +1467,7 @@ describe('openStateBranch with a fake git', () => {
         branch(undefined, true).start(),
         (error: Error) =>
           error.message.includes(`Unable to create '${packedLock()}'`) &&
+          error.message.includes('The state branch leaves it') &&
           error.message.includes(
             `a git that runs there holds it, or a git that was stopped left it: delete ${packedLock()} once no git runs in ${clone}`,
           ),
