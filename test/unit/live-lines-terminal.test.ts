@@ -407,6 +407,15 @@ describe('liveLinesTerminal: a burst of lasting lines redraws the lines once (#1
   };
   const lines = ['| #12 brewed 5s', '| #13 brewed 5s'];
   const clearOfTwo = ['moveCursor(0, -1)', 'cursorTo(0)', 'clearScreenDown()'];
+  /** The clear of two lines that may start at row 0: from the second column, then the first row. */
+  const clearOfTwoAtTop = [
+    'moveCursor(0, -1)',
+    'cursorTo(0)',
+    'moveCursor(1, 0)',
+    'clearScreenDown()',
+    'cursorTo(0)',
+    'clearLine(1)',
+  ];
   const five = ['one', 'two', 'three', 'four', 'five'];
   const written = (line: string): string => `write(${JSON.stringify(`${line}\n`)})`;
 
@@ -416,7 +425,7 @@ describe('liveLinesTerminal: a burst of lasting lines redraws the lines once (#1
     calls.length = 0;
     for (const line of five) terminal.print(line);
     timers.fire();
-    assert.deepEqual(calls, [...clearOfTwo, ...five.map(written), frameCall(lines)]);
+    assert.deepEqual(calls, [...clearOfTwoAtTop, ...five.map(written), frameCall(lines)]);
   });
 
   it('clears the lines once and draws them once for five lasting lines that each clear, print and redraw, as serve does', () => {
@@ -429,7 +438,7 @@ describe('liveLinesTerminal: a burst of lasting lines redraws the lines once (#1
       terminal.redraw(lines);
     }
     timers.fire();
-    assert.deepEqual(calls, [...clearOfTwo, ...five.map(written), frameCall(lines)]);
+    assert.deepEqual(calls, [...clearOfTwoAtTop, ...five.map(written), frameCall(lines)]);
   });
 
   it('gives a lasting line after the burst is over a clear and a redraw of its own', () => {

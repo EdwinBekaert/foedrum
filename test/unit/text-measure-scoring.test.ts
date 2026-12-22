@@ -235,6 +235,67 @@ describe('the measuring step: a changed lens that ran in no run', () => {
     assert.match(end.ending.reason, /found no defect of dup/);
   });
 
+  /**
+   * A comparison whose every run had a Taster of the other lenses, and one of test-design that
+   * ended with `failure` and recorded `findings`.
+   */
+  const withFailedTaster =
+    (failure: string, findings: Places = []): TextComparison =>
+    async (call) =>
+      (await tastedBy(others)(call)).map((record) => ({
+        ...record,
+        attempts: [
+          ...record.attempts,
+          {
+            stepId: 'test-design',
+            lenses: ['diff/test-design'],
+            failure,
+            findings,
+            usage: undefined,
+          },
+        ],
+      }));
+
+  it('does not count a crashed Taster as a run that read the text', async () => {
+    const compare = withFailedTaster('failed: claude exited with code 1');
+    const end = await step([TEST_DESIGN], { dup: DUPLICATE }, compare);
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+    assert.match(end.measurement ?? '', /not measured[^\n]*diff\/test-design/i);
+  });
+
+  it('counts a Taster blocked by its findings, some not recorded, as a run that read the text: regression test', async () => {
+    const compare = withFailedTaster('blocked by its findings, 2 of them not recorded', [
+      at('minor', 'test/other.test.mjs', 3),
+    ]);
+    const end = await step([TEST_DESIGN], { dup: DUPLICATE }, compare);
+    assert.ok(end.ending.kind === 'failed', JSON.stringify(end.ending));
+    assert.match(end.ending.reason, /found no defect of dup/);
+  });
+
+  it('does not send the text back for a planted sample whose lens no Taster of the run has', async () => {
+    const naming = defectOf('diff/naming', { file: 'test/other.test.mjs' });
+    const end = await runTextMeasure({
+      changed: async () => [TEST_DESIGN],
+      keys: async () => ({ dup: DUPLICATE }),
+      samples: async () => ({ 'planted-naming': keyOf(naming) }),
+      compare: tastedBy(['diff/test-design'], () => [at('major')]),
+      runs: 3,
+    });
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+    assert.ok(end.measuring?.kind === 'measured', JSON.stringify(end));
+    assert.deepEqual(end.measuring.missed, []);
+    assert.deepEqual(end.measuring.new.perRun, [1, 1, 1]);
+  });
+
+  it('reports cases missed, not a lens not measured, when a comparison left no record', async () => {
+    const end = await step([TEST_DESIGN], { dup: DUPLICATE }, async () => []);
+    assert.ok(end.ending.kind === 'failed', JSON.stringify(end.ending));
+    assert.match(end.ending.reason, /found no defect of dup/);
+    assert.ok(end.measuring?.kind === 'measured', JSON.stringify(end));
+    assert.match(end.measuring.report, /No run of the new text found every defect of: dup\./);
+    assert.doesNotMatch(end.measuring.report, /not measured/i);
+  });
+
   it('measures a changed lens that ran in only one run of all', async () => {
     const all = tastedBy(others);
     const compare: TextComparison = async (call) =>
