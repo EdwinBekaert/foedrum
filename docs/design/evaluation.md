@@ -140,7 +140,8 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
   A sample is measurable when it has, beside its `NNNN-*.patch` files, an `order.md` and a `key.json` in the form of `escaped/README.md`; the first patch is the base and the rest are the change, and one without them is only run by hand.
   Cases and samples are read from the batch's worktree (`--room`), so a sample the batch adds is measured in that batch.
   The run of a changed text tastes through `pint`'s Tasters and one of its own for every other diff lens the keys of its cases name, as long as Foedrum ships that lens or the text's folder holds its file.
-  A lens that no run of the new text tasted through, changed or only named by a key, is reported as not measured, its defects left out; when no changed lens ran, nothing is measured and the batch does not go back to the brewer.
+  Whether a lens was read is asked per case: a case's defects of a lens that no run of the new text of that case tasted through, changed or only named by a key, are left out of both versions' scores, and the report names the lens as not measured, with those cases when it read another ([ADR 2144](../adr/2144-the-escaped-measure-asks-per-case-whether-a-lens-was-read.md)).
+  When no changed lens ran, or no defect is left, nothing is measured and the batch does not go back to the brewer.
   A Taster attempt that ended with no review (it crashed, was cancelled or asked a question) read no lens.
   A name that is both an escaped case and a sample with a key is refused, in a run by hand too ([ADR 2091c](../adr/2091c-the-escaped-measure-blames-a-lens-only-when-a-taster-read-it.md)).
   A case the new text found no defect of in any run goes back to the brewer once, and only those cases are measured again.
