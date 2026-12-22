@@ -691,6 +691,59 @@ describe("rebuildInputs replays a Taster's later round: the change since the rou
   });
 });
 
+describe("rebuildInputs replays an audit's later round: the findings of the rounds before (#2157)", () => {
+  const tallyman = brewerOf('tallyman', [asked.order], 'audit', { houseYeast: false });
+  const audit = brewerStep('audit', 'tallyman', {
+    onBlocked: { findings: { goto: 'implement', maxRounds: 3 } },
+  });
+  const loaded = loadedOf([steps.implement, audit], [cellarman, tallyman]);
+  const dismissal = {
+    file: 'src/wait.ts',
+    line: 7,
+    disposition: 'dismissed',
+    why: 'The caller sets the deadline',
+  };
+
+  it('digests the earlier findings and their dispositions as the fresh attempt did, whatever ran after it', async () => {
+    const replayed = await replay({
+      loaded,
+      before: [
+        ...ordered(),
+        ...brewed(ref('implement'), 5, 6, { commit: batchStart }),
+        ...brewed(ref('audit'), 7, 8, {
+          commit: roundOne,
+          outcome: blockedByFindings,
+          findings: { kept: [bitter()], more: 0 },
+        }),
+        ...brewed(ref('implement', 2), 9, 10, {
+          commit: roundOne,
+          from: 'audit',
+          output: { status: 'done', summary: 'Done', dispositions: [dismissal] },
+        }),
+      ],
+      original: brewed(ref('audit', 2), 11, undefined, { commit: head }),
+      ref: ref('audit', 2),
+      finishedAt: 12,
+      git: cloneAnswers(),
+      after: ({ events }) => {
+        events.push(
+          ...brewed(ref('implement', 3), 14, 15, { commit: head, from: 'audit' }),
+          ...brewed(ref('audit', 3), 16, 17, {
+            commit: 'f'.repeat(40),
+            outcome: blockedByFindings,
+            findings: { kept: [bitter('Found in the third round')], more: 0 },
+          }),
+        );
+      },
+    });
+    assertSameRead(replayed, ['order', 'earlierFindings']);
+    const text = textOf(replayed.rebuilt, 'earlierFindings') ?? '';
+    assert.match(text, /Round audit#1:/);
+    assert.match(text, /\n {2}dismissed: The caller sets the deadline/);
+    assert.doesNotMatch(text, /third round/);
+  });
+});
+
 describe('rebuildInputs replays the inputs a Taster of a plan read', () => {
   const taster = brewerOf('taster', [asked.order], 'tasting', { houseYeast: false });
   const brewmaster = brewerOf('brewmaster', [asked.order], 'plan');
