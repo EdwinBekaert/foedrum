@@ -20,6 +20,12 @@ describe('testsAddedBy: which opening lines a round moved to another file', () =
     assert.deepEqual(addedIn(['returns nothing'], diff, moved), []);
   });
 
+  it('reads a test moved out of a file the round deletes as moved', () => {
+    const deleted: DiffFile = { oldPath: 'test/a.test.ts', added: [], removed: [moved] };
+    const diff = [deleted, fileChange('test/b.test.ts', [moved], [])];
+    assert.deepEqual(addedIn(['returns nothing'], diff, moved), []);
+  });
+
   it('reads a test moved out of a file that also renames one as moved', () => {
     const diff = [
       fileChange('test/a.test.ts', [other], [dropped, moved]),
