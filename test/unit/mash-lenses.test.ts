@@ -560,7 +560,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       'naive-reader': [approves],
     });
     /** The setup of a Brewery whose foedrum.jsonc sets `planning`, or none. */
-    const sizedBy = (planning?: { subOrderLines: number }): ServeSetup => {
+    const sizedBy = (planning?: Record<string, number>): ServeSetup => {
       const files = serveInputs().files;
       const brewery = readBreweryFiles(dir.path);
       const result = serveSetup(
@@ -578,7 +578,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       );
       return result.kind === 'ready' ? result.setup : assert.fail(JSON.stringify(result));
     };
-    const brewWith = async (planning?: { subOrderLines: number }) => {
+    const brewWith = async (planning?: Record<string, number>) => {
       setup = sizedBy(planning);
       assert.equal(await runBrew(setup, shell(script()), request), 3, lines.join('\n'));
     };
@@ -588,6 +588,13 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       for (const key of ['plan#1', 'sizing#1']) {
         assert.match(prompts.get(key) ?? '', /\b800\b/, key);
         assert.doesNotMatch(prompts.get(key) ?? '', /1,500|1,000|\b1500\b/, key);
+      }
+    });
+
+    it('tells the Brewmaster and the sizing Taster the most foedrum.jsonc sets', async () => {
+      await brewWith({ subOrderLines: 800, subOrderMostLines: 1900 });
+      for (const key of ['plan#1', 'sizing#1']) {
+        assert.match(prompts.get(key) ?? '', /1,900 changed lines/, key);
       }
     });
 

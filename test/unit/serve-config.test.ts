@@ -473,6 +473,19 @@ describe('serveSetup', () => {
     assert.equal((ready(inputs()) as unknown as { subOrderLines?: number }).subOrderLines, 1500);
   });
 
+  it('serve passes subOrderMostLines from the Brewery config, 2500 when unset', () => {
+    const most = (planning: Record<string, number>) =>
+      ready(inputs({ files: { ...inputs().files, config: config({ planning }) } })) as unknown as {
+        subOrderMostLines?: number;
+      };
+    assert.equal(most({ subOrderMostLines: 3200 }).subOrderMostLines, 3200);
+    assert.equal(most({ subOrderLines: 900 }).subOrderMostLines, 2500);
+    assert.equal(
+      (ready(inputs()) as unknown as { subOrderMostLines?: number }).subOrderMostLines,
+      2500,
+    );
+  });
+
   it('refuses a Brewery without an allow-listed user: nothing could be ordered', () => {
     for (const users of [undefined, []]) {
       const problems = refused(inputs({ files: { ...inputs().files, config: config({ users }) } }));

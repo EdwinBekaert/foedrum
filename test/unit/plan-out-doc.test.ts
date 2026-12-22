@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { readOutDoc } from '../../src/schemas/out-doc.ts';
 import {
-  DEFAULT_MOST_CHECKS,
   MAX_CHECK,
   MAX_PLAN_LINE,
   PlanOutDoc,
@@ -319,10 +318,13 @@ describe("a sub-order's doneWhen is a list of checks (#2031)", () => {
     assert.equal(sentBack({ doneWhen: ['d'.repeat(MAX_CHECK)] }), undefined);
   });
 
-  it('refuses one check more than the 10 a step lists by default, with exactly the message that asks for a split', () => {
-    assert.equal(DEFAULT_MOST_CHECKS, 10);
-    const said = saidOf(sentBack({ doneWhen: checks(11) }), 'subOrders[0].doneWhen');
-    assert.equal(said, tooMany(10));
+  it('a plan without doneWhenChecks accepts more than 10 checks in a doneWhen', () => {
+    assert.equal(sentBack({ doneWhen: checks(11) }), undefined);
+    assert.equal(sentBack({ doneWhen: checks(40) }), undefined);
+    const walkThrough = done([subOrder('api', { doneWhen: checks(25) })], {
+      decisions: [{ finding: 1, action: 'fix', order: 'api', why: 'worth it' }],
+    });
+    assert.equal(refused(walkThrough, stocktakePlanOutDocOf(['tdd'], 1)), undefined);
   });
 
   it('takes 10 checks by default', () => {

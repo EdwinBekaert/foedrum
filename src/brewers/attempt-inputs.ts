@@ -300,6 +300,7 @@ export function inputsOf(
   walkThrough?: WalkThroughInput,
   docsPart?: DocsPartInput,
   hunters?: StepBrewer['hunters'],
+  subOrderMostLines?: number,
 ): PlannedInput[] {
   // A step the batch skipped, or one its recipe does not have, gives the input nothing.
   const stepLeftOut = (step: string): boolean =>
