@@ -1,5 +1,5 @@
-// A sub-order's `doneWhen` is a list of checks: only too much work or too many checks split it, and
-// the sizing lens that judges a split says so too.
+// A sub-order's `doneWhen` is a list of checks with no most unless the recipe sets one: only work
+// past the most splits it, and the sizing lens that judges a split says so too.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -16,11 +16,10 @@ const defaultFile = (...path: string[]): string =>
 const sizingLines = (): string[] => defaultFile('lenses', 'plan', 'sizing.md').split('\n');
 
 describe("the sizing lens and the checks of a sub-order's done-when (#2031)", () => {
-  it('reports no cut too fine for a chain whose entries together list more checks than one doneWhen may', () => {
-    const bullet =
-      sizingLines().find((line) => line.startsWith('- **Cut too fine.**')) ??
-      assert.fail('no bullet');
-    assert.match(bullet, /\bno finding\b[^.]*\bmore checks than one `doneWhen` may\b/);
+  it('never keeps entries apart for their checks: a doneWhen has no most unless the recipe sets one', () => {
+    const many =
+      /^- ask for a split because a check is long or because an entry has many checks: a `doneWhen` has no most unless the recipe sets one\b/;
+    assert.ok(sizingLines().some((line) => many.test(line)));
   });
 
   it('reads each check of a doneWhen on its own when it judges an entry too big', () => {
@@ -31,7 +30,7 @@ describe("the sizing lens and the checks of a sub-order's done-when (#2031)", ()
 
   it('never asks for a split because a check is long', () => {
     const long =
-      /^- ask for a split because a check is long: [^.]*\bonly too much work or more checks\b/;
+      /^- ask for a split because a check is long\b[^.]*\bonly work past the most splits a sub-order\b/;
     assert.ok(sizingLines().some((line) => long.test(line)));
   });
 });

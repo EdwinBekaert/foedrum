@@ -469,7 +469,7 @@ describe('serveSetup', () => {
         inputs({ files: { ...inputs().files, config: config({ planning: { subOrderLines } }) } }),
       ) as unknown as { subOrderLines?: number };
     assert.equal(sized(800).subOrderLines, 800);
-    assert.equal(sized(3000).subOrderLines, 3000);
+    assert.equal(sized(2400).subOrderLines, 2400);
     assert.equal((ready(inputs()) as unknown as { subOrderLines?: number }).subOrderLines, 1500);
   });
 

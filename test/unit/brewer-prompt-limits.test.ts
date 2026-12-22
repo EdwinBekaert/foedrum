@@ -540,13 +540,16 @@ describe("the Brewmaster and the checks of a sub-order's done-when (#2031)", () 
     sentenceWith(/\b(?:never|do not|don't)\s+drop\b[^.]*\bearlier\b[^.]*\bchecks?\b/i);
   });
 
-  it('says to split only for too much work or too many checks, never for a long check', () => {
+  it('says to split only for work past the most, never for a long check', () => {
     sentenceWith(
       /\bsplit\b/i,
-      /\bonly when\b[^.]*\btoo big\b/i,
-      /\bchecks pass the most\b/i,
+      /\bonly for work past the most\b/i,
       /\bnever because a check is long\b/i,
     );
+  });
+
+  it('says many checks are no reason to split, since a doneWhen has no most unless the recipe sets one', () => {
+    sentenceWith(/\bmany checks are no reason to split\b/i, /\bno most unless the recipe sets one\b/i);
   });
 });
 
