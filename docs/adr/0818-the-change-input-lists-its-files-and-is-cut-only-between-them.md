@@ -1,4 +1,4 @@
-# 818. The change input lists its files and is cut only between them
+# 0818. The change input lists its files and is cut only between them
 
 Date: 2026-12-20 · Status: Accepted · Amends [0331](0331-a-taster-on-a-diff-reads-the-repository-s-rules-as-its-standard.md) (when a diff Taster judges by the rules as HEAD has them)
 
