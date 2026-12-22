@@ -24,7 +24,6 @@ import {
   InvalidLogError,
   orderKey,
   orderOfBatch,
-  pauseOf,
   type Rank,
   type State,
 } from '../engine/fold.ts';
@@ -52,6 +51,7 @@ import { ORDER_CHANGED_QUESTION, PROOF_CHANGED_QUESTION } from '../engine/order-
 import { ORDER_CLEANED_QUESTION, ORDER_SECRET_QUESTION } from '../engine/order-secrets.ts';
 import { stopAtText } from '../engine/pauses.ts';
 import { PULL_REQUEST_RECIPE, type PullRequestFacts } from '../engine/pull-request-claims.ts';
+import { shownPause } from '../engine/pull-request-fix.ts';
 import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import { onePerOrder, placeAt, rankQueue, rankRefusal } from '../engine/ranks.ts';
 import { batchOf } from '../engine/state-branch.ts';
@@ -1140,7 +1140,7 @@ export const commands: readonly RegisteredCommand[] = [
               ({ id: at, event }) =>
                 batchOf(event) === id || (at > lifted && held(event)) || ranked(event),
             ),
-            pauseOf(state, batch),
+            shownPause(state, batch),
             calledAs(state, batch),
           ),
         );

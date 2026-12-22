@@ -221,7 +221,10 @@ const issueOf = (
 export const followOnIssueEffects = (options: FollowOnIssueEffectsOptions): DriverEffects => {
   const { host, brewery } = options;
   // What each key `due` gave opens; the driver asks `due` before it applies a key.
-  const issues = new Map<string, { repo: string; title: string; body: string }>();
+  const issues = new Map<
+    string,
+    { repo: string; title: string; body: string; orderedAt: string | undefined }
+  >();
   const issueFor = (key: string) => {
     const issue = issues.get(key);
     if (issue === undefined) throw new Error(`No follow-on issue ${key} is due`);
@@ -234,14 +237,17 @@ export const followOnIssueEffects = (options: FollowOnIssueEffectsOptions): Driv
       if (batch?.lane.kind !== 'on_tap' || !merged(batch) || endShownIn(state, batchId)) return [];
       const { pullRequests } = batch.lane;
       return followOnsOf(batch).map((found) => {
-        const issue = { repo: found.repo, ...issueOf(state, batch, pullRequests, found, brewery) };
+        const { orderedAt } = batch;
+        const text = issueOf(state, batch, pullRequests, found, brewery);
+        const issue = { repo: found.repo, orderedAt, ...text };
         issues.set(effectKey.encode(found.key), issue);
         return found.key;
       });
     },
     target: {
       find: async (key, signal) => {
-        const found = await host.findIssue(issueFor(key).repo, effectMarker(key), signal);
+        const { repo, orderedAt } = issueFor(key);
+        const found = await host.findIssue(repo, effectMarker(key), signal, orderedAt);
         return found === undefined ? undefined : { result: IssueNumber.parse(found) };
       },
       apply: async (key, signal) => {

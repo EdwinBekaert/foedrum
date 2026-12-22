@@ -5,28 +5,14 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { routeOf } from '../../src/brewers/attempt-routes.ts';
 import { fold } from '../../src/engine/fold.ts';
+import { mergedCheckRoute } from '../helpers/answered-round.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { approved, attempt, ordered } from '../helpers/lens-events.ts';
-
-const pullRequest = 'https://github.com/acme/api/pull/12';
-const head = 'c'.repeat(40);
-const tip = 'e'.repeat(40);
+import { baseChecked, baseTip, firstHead, mergedFailure } from '../helpers/open-pull-request.ts';
 
 const failedCheck = (check: 'lint' | 'test') =>
-  eventBuilders['pull_request.base_checked']({
-    batchId: '12-1',
-    pullRequest,
-    branch: 'main',
-    tip,
-    head,
-    failed: {
-      result: 'exited',
-      durationMs: 0,
-      check,
-      command: `npm run ${check}`,
-      exitCode: 1,
-      tail: `${check} failed`,
-    },
+  baseChecked('12-1', firstHead, baseTip, {
+    failed: { ...mergedFailure, check, command: `npm run ${check}`, tail: `${check} failed` },
   });
 
 describe('the route input of a merged-tree check', () => {
@@ -42,14 +28,7 @@ describe('the route input of a merged-tree check', () => {
         stepId: 'implement',
         attempt: 2,
         deadlineAt: '2026-10-22T13:00:00.000Z',
-        route: {
-          from: 'open-pull-request',
-          why: 'pull_request',
-          pullRequest,
-          head,
-          cause: 'merged_check',
-          tip,
-        },
+        route: mergedCheckRoute(),
       }),
     ]).batches.get('12-1');
     assert.ok(batch);

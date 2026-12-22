@@ -108,7 +108,12 @@ describe('createIntake: the later round of a pull request a guest tasting review
   };
   // Refuses what GitHub's reader refuses: a url that names no pull request, a head that is no sha.
   const reader: PullRequestCheckReader = {
-    head: async () => assert.fail('the pass reads no head'),
+    // Only the check pass reads a head: it reads web-7's claimed pull request, on tap (#2113).
+    head: async (url) => {
+      const { repo, number } = pullRequestOf(url);
+      asked.push(`head ${repo}#${number}`);
+      return NEW_HEAD;
+    },
     checks: async (url, head) => {
       const { repo, number } = pullRequestOf(url);
       assert.equal(CommitSha.safeParse(head).success, true, `${head} is no sha`);
@@ -131,21 +136,27 @@ describe('createIntake: the later round of a pull request a guest tasting review
       bumps: { reads, repositories },
       ...(readsChecks ? { checks: reader } : {}),
     });
+  /** What the check pass of one poll asks of web-7's claimed pull request, before any round. */
+  const passRead = [`head ${web}#7`, `checks ${web}#7 ${NEW_HEAD}`];
+  /** How a failed read of the check pass names that pull request. */
+  const passFailed = `reading the checks of https://github.com/${web}/pull/7`;
   const ids = () => [...log.state().batches.keys()];
   const later = (minutes: number) => {
     now = new Date(now.getTime() + minutes * MINUTE);
   };
 
-  it('starts the round 15 minutes after it first read the head, never a minute before, and reads no check until then', async () => {
+  it('starts the round 15 minutes after it first read the head, never a minute before, and reads no check for the round until then', async () => {
     const polling = intake();
     await polling.poll();
     later(14);
     await polling.poll();
     assert.deepStrictEqual(ids(), ['web-7']);
-    assert.deepStrictEqual(asked, []);
+    assert.deepStrictEqual(asked, [...passRead, ...passRead]);
     later(1);
     await polling.poll();
     assert.deepStrictEqual(ids(), ['web-7', 'web-7-2']);
+    // The check pass of each poll asked first; what is left is the round's.
+    assert.deepStrictEqual(asked.splice(0, 6), [...passRead, ...passRead, ...passRead]);
     assert.deepStrictEqual(asked, [`checks ${web}#7 ${NEW_HEAD}`, 'pull 7']);
     assert.equal(log.state().batches.get('web-7-2')?.claimedPullRequest?.head, NEW_HEAD);
   });
@@ -157,7 +168,7 @@ describe('createIntake: the later round of a pull request a guest tasting review
     later(20);
     await polling.poll();
     assert.deepStrictEqual(ids(), ['web-7']);
-    assert.deepStrictEqual(asked, []);
+    assert.deepStrictEqual(asked, [...passRead, ...passRead]);
   });
 
   it('starts nothing when the pull request moved to another head between the listing and its read', async () => {
@@ -166,6 +177,7 @@ describe('createIntake: the later round of a pull request a guest tasting review
     await polling.poll();
     later(20);
     await polling.poll();
+    assert.deepStrictEqual(asked.splice(0, 4), [...passRead, ...passRead]);
     assert.deepStrictEqual(asked, [`checks ${web}#7 ${NEW_HEAD}`, 'pull 7']);
     assert.deepStrictEqual(ids(), ['web-7']);
   });
@@ -176,6 +188,7 @@ describe('createIntake: the later round of a pull request a guest tasting review
     await polling.poll();
     later(20);
     await polling.poll();
+    assert.deepStrictEqual(asked.splice(0, 4), [...passRead, ...passRead]);
     assert.deepStrictEqual(asked, [`checks ${web}#7 ${NEW_HEAD}`]);
     assert.deepStrictEqual(ids(), ['web-7']);
   });
@@ -202,9 +215,10 @@ describe('createIntake: the later round of a pull request a guest tasting review
     later(1);
     await polling.poll();
     assert.deepStrictEqual(ids(), ['web-7']);
+    // The check pass reports its read at each poll; the round's read is said once.
     assert.deepStrictEqual(
       notices.filter((notice) => notice.kind === 'failed').map((notice) => notice.what),
-      ['reading the checks of acme/web#7'],
+      [passFailed, passFailed, 'reading the checks of acme/web#7', passFailed],
     );
     failing = false;
     later(1);
@@ -231,7 +245,13 @@ describe('createIntake: the later round of a pull request a guest tasting review
     assert.deepStrictEqual(ids(), ['web-7']);
     assert.deepStrictEqual(
       notices.filter((notice) => notice.kind === 'failed').map((notice) => notice.what),
-      ['reading the checks of acme/web#7', 'reading the checks of acme/web#7'],
+      [
+        passFailed,
+        passFailed,
+        'reading the checks of acme/web#7',
+        passFailed,
+        'reading the checks of acme/web#7',
+      ],
     );
   });
 });

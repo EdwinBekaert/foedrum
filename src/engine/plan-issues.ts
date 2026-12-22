@@ -164,7 +164,7 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
     held: boolean,
   ): EffectTarget => ({
     find: async (key, signal) => {
-      const found = await subIssues.findIssue(effectMarker(key), signal);
+      const found = await subIssues.findIssue(effectMarker(key), signal, batch.orderedAt);
       return found === undefined ? undefined : { result: OpenedIssue.parse(found) };
     },
     apply: async (key, signal) => {

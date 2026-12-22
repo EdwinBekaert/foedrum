@@ -185,12 +185,25 @@ describe('liveLinesTerminal: a lasting line over lines drawn at the top of the s
     assert.deepEqual(held(screen), ['first', 'second', ...lines(99, '/')]);
   });
 
-  it('clears the lines from the top left corner when a narrower window rewraps no more rows of them, though they fill to row 0', () => {
+  it('clears the lines from the second column when a narrower window rewraps no more rows of them and they start at row 0', () => {
     const { screen, terminal } = started();
     screen.resize(140);
     const moves = movesOf(screen);
     terminal.print('first');
-    assert.deepEqual(moves, ['0,-2']);
+    assert.deepEqual(moves, ['0,-2', '1,0']);
+  });
+
+  it('clears from the second column when the shown lines start at row 0 without a pushed frame', () => {
+    // Serve started at the window's top row: its first lines are on rows 0 to 2.
+    const { screen, terminal, timers } = recorded(185);
+    terminal.redraw(lines(130));
+    terminal.print('foedrum serve: #14 opened pull request #3');
+    terminal.redraw(lines(130, '/'));
+    timers.fire();
+    assert.deepEqual(held(screen), [
+      'foedrum serve: #14 opened pull request #3',
+      ...lines(130, '/'),
+    ]);
   });
 
   it('leaves no copy of the lines when a narrower window only just brings them to row 0 and a lasting line is printed', () => {

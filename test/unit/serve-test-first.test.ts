@@ -349,22 +349,19 @@ describe('runServe', () => {
         { action: 'openPullRequest' },
       ],
     });
-    const documentingSetup = () =>
-      testFirstSetup(
-        {},
-        documenting,
-        gauger,
-        [],
-        [
-          { path: 'brewers/writer.md', text: brewer.replace('"cellarman"', '"writer"') },
-          {
-            path: 'brewers/documenter.md',
-            text: brewer
-              .replace('"name": "cellarman"', '"name": "documenter"')
-              .replace('"maxAttempts": 1', '"maxAttempts": 1,\n  "guards": ["docsOnly"]'),
-          },
-        ],
-      );
+    const documentingSetup = (
+      web: Record<string, unknown> = {},
+      testMaps: { path: string; text: string }[] = [],
+    ) =>
+      testFirstSetup(web, documenting, gauger, testMaps, [
+        { path: 'brewers/writer.md', text: brewer.replace('"cellarman"', '"writer"') },
+        {
+          path: 'brewers/documenter.md',
+          text: brewer
+            .replace('"name": "cellarman"', '"name": "documenter"')
+            .replace('"maxAttempts": 1', '"maxAttempts": 1,\n  "guards": ["docsOnly"]'),
+        },
+      ]);
 
     it('skips the docs step through serve in a repository with no docs part, and opens the pull request', async () => {
       const { brewed, batch } = await brewTestFirst(documentingSetup());
@@ -468,6 +465,27 @@ describe('runServe', () => {
         'report.tap',
       );
       assert.deepStrictEqual([brewed, batch?.lane.kind], [['gauge', 'implement'], 'on_tap']);
+    });
+
+    /** What serve recorded each skipped step's note as. */
+    const skipNotes = (): (string | undefined)[] =>
+      f.store
+        .eventsAfter(0)
+        .flatMap(({ event }) => (event.type === 'step.skipped' ? [event.note] : []));
+
+    it("tells the docs skip through serve that a Brewery-kept map takes its docs part in the Brewery's file: regression test", async () => {
+      const maps = [{ path: 'test-maps/acme/web.jsonc', text: webMap }];
+      await brewTestFirst(documentingSetup({ testMap: 'brewery' }, maps));
+      assert.deepStrictEqual(skipNotes(), [
+        'no docs part, add or change "docs" in the Brewery\'s test-maps/acme/web.jsonc',
+      ]);
+    });
+
+    it("tells the docs skip through serve that a repository's own map takes a docs part once merged: regression test", async () => {
+      await brewTestFirst(documentingSetup());
+      assert.deepStrictEqual(skipNotes(), [
+        'no docs part, the test map where the batch started names none: a "docs" part the survey proposes takes effect once a person merged it',
+      ]);
     });
 
     it('lets a map that cannot be read past the start refusal, for the red proof to name: regression test', async () => {

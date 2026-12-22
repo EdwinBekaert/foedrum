@@ -74,11 +74,13 @@ const setup = ({
   reading = () => {},
   /** Called while git lists the files the attempt's commits changed. */
   listing = () => {},
+  /** The inner runner, when not one whose attempt ends at once with `inner`. */
+  session = undefined as BrewerRunner | undefined,
 } = {}) => {
   let listings = 0;
   const asked: string[] = [];
   const started: AttemptStart[] = [];
-  const runner: BrewerRunner = {
+  const runner: BrewerRunner = session ?? {
     start: (attempt) => {
       started.push(attempt);
       return { ended: Promise.resolve(inner), stop: () => {} };
@@ -143,6 +145,26 @@ describe('surveyed: the Maltster runs only for a missing or stale map (ADR 0298)
       `map of acme/api at ${base}`,
       `manifests **/package.json in ${worktree}`,
     ]);
+  });
+
+  it("survey wrapper forwards the inner runner's progress while a brewer's session runs", async () => {
+    const reported = { lastProgressAt: new Date(deadlineAt), turnsWithoutProgress: 3 };
+    let began = () => {};
+    const running = new Promise<void>((resolve) => {
+      began = resolve;
+    });
+    const { run, progress } = setup({
+      session: {
+        start: () => {
+          began();
+          return { ended: new Promise<AttemptEnd>(() => {}), stop: () => {} };
+        },
+        progress: () => reported,
+      },
+    });
+    void run();
+    await running;
+    assert.deepEqual(progress(), reported);
   });
 
   it('an attempt being read by a guard reports no turns without progress', async () => {

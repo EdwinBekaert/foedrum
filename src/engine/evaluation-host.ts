@@ -84,11 +84,12 @@ export const evaluationHost = (options: EvaluationHostOptions): EvaluationHost =
     if (original === undefined) {
       throw new Error(`batch ${batchId} has no Brewery issue to hold its order by`);
     }
-    return { state, repository, revision: taskTreeStart(batch, repository), original };
+    const revision = taskTreeStart(batch, repository);
+    return { state, repository, revision, original, orderedAt: batch.orderedAt };
   };
   return {
     run: async ({ batchId, textFiles, wait }, signal) => {
-      const { state, repository, revision, original } = of(batchId);
+      const { state, repository, revision, original, orderedAt } = of(batchId);
       // Before the issue goes out: a task tree that is no attempt branch can never take the restore.
       assertAttemptBranch(revision);
       const { since, commit } = scannedChanges(state, batchId, revision);
@@ -119,6 +120,7 @@ export const evaluationHost = (options: EvaluationHostOptions): EvaluationHost =
         {
           original,
           marker: effectMarker(effectKey.encode(evaluateKey(batchId, revision))),
+          orderedAt,
           changes,
           wait,
           repo: repository.repo,
