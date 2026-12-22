@@ -36,8 +36,8 @@ describe('startedOnCode over a chain of rounds red sent back that commit nothing
     { from: tipOf(3), to: tipOf(3) },
   ];
 
-  it('does not reach past the round the chain starts at when a round of it has no range', () => {
-    assert.equal(startedOnCode(batchOf(events()), 'gauge', rounds, tipOf(3), 'red'), false);
+  it('counts the chain as on code when the round it starts at directly follows a round on code, though a round of it has no range', () => {
+    assert.equal(startedOnCode(batchOf(events()), 'gauge', rounds, tipOf(3), 'red'), true);
   });
 
   it('is true when the round the chain starts at started on code, whatever its rounds commit', () => {

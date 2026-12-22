@@ -8,6 +8,7 @@ import { INFECTION_VERDICT } from '../schemas/infection-verdict.ts';
 import { LEARNING_LIST } from '../schemas/learning-list.ts';
 import type { Effort, ModelLevel } from '../schemas/models.ts';
 import {
+  AUDIT,
   FINING,
   GAUGE,
   LAB_TECH,
@@ -1757,6 +1758,7 @@ function readLenses(files: readonly BreweryFile[]): {
 
 /** The out-doc schemas Foedrum reads with keys of its own: none takes a brewer's `output.fields`. */
 const BUILT_IN_OUT_DOCS: ReadonlySet<string> = new Set([
+  AUDIT,
   TASTING,
   PULL_REQUEST,
   FINING,

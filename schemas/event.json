@@ -305,6 +305,10 @@
                 "why": {
                   "type": "string",
                   "const": "findings"
+                },
+                "needsBase": {
+                  "type": "boolean",
+                  "const": true
                 }
               },
               "required": [
