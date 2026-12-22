@@ -646,6 +646,97 @@ describe('guardTests after a resolution in a test file a kept merge left unmerge
     assert.equal(outcome(end), 'succeeded');
   });
 
+  it('passes an attempt after two merges that each left the test file unmerged, whose resolutions each rewrote lines of the Gauger', async () => {
+    const graph: Graph = {
+      ...resolved,
+      // Main's second change rewrote the other assertion line the Gauger repeated.
+      [MAIN_2]: { parents: [MAIN_1], files: { [API]: answersAgain, [SRC]: code(0) } },
+      [MERGED_2]: {
+        parents: [KEPT, MAIN_2],
+        files: {
+          [API]: [
+            ...answersAgain,
+            "test('creates', async () => {",
+            '  assert.equal(res.status, 201);',
+            '  assert.equal(res.body.ok, true);',
+            '});',
+          ],
+          [SRC]: code(0),
+        },
+      },
+    };
+    const events = [
+      ...ordered,
+      ...gauged(1, START, GAUGED),
+      ...implementing(GAUGED),
+      kept(MAIN_1, ref, API),
+      ...implementing(KEPT, 2),
+      kept(MAIN_2, { ...ref, attempt: 2 }, API),
+    ];
+    const { end } = await guarded(graph, MERGED_2, events, 2);
+    assert.equal(outcome(end), 'succeeded');
+  });
+
+  it('passes a later resolution that rewrites a Gauger line of which an earlier resolution wrote a copy more', async () => {
+    const graph: Graph = {
+      ...trunk,
+      // The first resolution wrote the `ok` assertion once more than the two sides held it.
+      [KEPT]: {
+        parents: [GAUGED, MAIN_1],
+        files: { [API]: [...mergedOnce[API], OK], [SRC]: code(0) },
+      },
+      [MAIN_2]: { parents: [MAIN_1], files: { [API]: answersAgain, [SRC]: code(0) } },
+      // The second rewrote every copy of it.
+      [MERGED_2]: {
+        parents: [KEPT, MAIN_2],
+        files: {
+          [API]: [
+            ...answersAgain,
+            "test('creates', () => {",
+            STATUS,
+            '  assert.equal(res.body.ok, true);',
+            '});',
+          ],
+          [SRC]: code(0),
+        },
+      },
+    };
+    const events = [
+      ...ordered,
+      ...gauged(1, START, GAUGED),
+      ...implementing(GAUGED),
+      kept(MAIN_1, ref, API),
+      ...implementing(KEPT, 2),
+      kept(MAIN_2, { ...ref, attempt: 2 }, API),
+    ];
+    const { end } = await guarded(graph, MERGED_2, events, 2);
+    assert.equal(outcome(end), 'succeeded');
+  });
+
+  it("refuses a line only the Gauger's test held that the attempt dropped before the merge left the test file unmerged: regression test", async () => {
+    const title = "test('creates', () => {";
+    const skipped = ["test.skip('creates', () => {", ...without(creates, title)];
+    const graph: Graph = {
+      ...trunk,
+      [BREWED]: {
+        parents: [GAUGED],
+        files: { [API]: [...answers('200'), ...skipped], [SRC]: code(0) },
+      },
+      [KEPT]: {
+        parents: [BREWED, MAIN_1],
+        files: { [API]: [...answers('201', true), ...skipped], [SRC]: code(0) },
+      },
+    };
+    const events = [
+      ...ordered,
+      ...gauged(1, START, GAUGED),
+      ...implementing(GAUGED),
+      kept(MAIN_1, ref, API),
+    ];
+    const { end } = await guarded(graph, KEPT, events);
+    assert.deepEqual(end.ending, droppedOnce(title));
+  });
+
   it('refuses only the line a resolution dropped from a test file the merge did not leave unmerged, not what it rewrote in the unmerged one', async () => {
     const OTHER = 'test/other.test.mjs';
     const lists = ["test('lists', () => {", OK, '});'];

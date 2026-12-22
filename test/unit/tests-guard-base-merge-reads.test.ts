@@ -550,6 +550,18 @@ describe('takenByBase (ADR 0501)', () => {
     assert.equal(taken.size, 0);
   });
 
+  it('takes nothing back from what main took out when a later merge holds more copies of the line than before it', () => {
+    // The second merge wrote another copy of `a`, a line main left as it was where it branched.
+    const taken = takenByBase([
+      merge(side([API, text('a', 'a')]), side([API, text('a')])),
+      merge(side([API, text('a')]), side([API, text('a', 'x')]), {
+        first: side([API, text('a')]),
+        merged: side([API, text('a', 'a', 'x')]),
+      }),
+    ]);
+    assert.deepEqual(taken.get(API), new Map([['a', 1]]));
+  });
+
   it('counts none of a line main never touched, however much the merge lost of it', () => {
     // A kept merge's resolution dropped the line; main left it as it branched.
     const taken = takenByBase([
