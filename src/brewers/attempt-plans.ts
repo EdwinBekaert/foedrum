@@ -16,6 +16,7 @@ import type { AttemptLimits, AttemptStart } from '../engine/brewer-runner.ts';
 import { attemptRecipeOf, type Batch, brewerRefOf, proofOf, roundRouteOf } from '../engine/fold.ts';
 import { checkLayers, checkProposals, type ProposalCheck } from '../engine/learning-list.ts';
 import { type BaseRule, lessonFactsOf, recordedSources } from '../engine/learnings.ts';
+import { panelBoundsOf } from '../engine/pilot-actions.ts';
 import { ranIn } from '../engine/ran-in.ts';
 import type { StepBrewer } from '../engine/recipe-files.ts';
 import { releaseInput } from '../engine/release-input.ts';
@@ -39,7 +40,8 @@ import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import type { AttemptReads, HeardComments, WorktreeRef } from '../schemas/events.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
 import { GAUGE, OutDocFrontmatter, PULL_REQUEST, TASTING } from '../schemas/out-doc.ts';
-import { PLAN, STOCKTAKE_PLAN } from '../schemas/plan.ts';
+import { ORDER_SCHEMAS, PILOT_PANEL } from '../schemas/pilot-panel.ts';
+import { STOCKTAKE_PLAN } from '../schemas/plan.ts';
 import { parseRule } from '../schemas/primitives.ts';
 import { attemptBranch, ownRemote, stateWorktreePath } from '../workspace/attempt-worktrees.ts';
 import { createChangeReads } from './attempt-changes.ts';
@@ -413,16 +415,16 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const [lens] = found.together ?? (found.lens === undefined ? [] : [found.lens]);
       const reviewsHead =
         found.brewer.output.schema === TASTING && lens?.startsWith('plan/') !== true;
-      const checked =
-        found.brewer.output.schema === PLAN || found.brewer.output.schema === STOCKTAKE_PLAN
-          ? {
-              ...prepared,
-              touches: await planRepositories(own, own === undefined ? checkouts : []),
-            }
-          : reviewsHead && own !== undefined
-            ? // Its findings are checked at the head it reviewed, in its clone.
-              { ...prepared, reviewed: { clone: options.clone(own.repo), commit: own.commit } }
-            : prepared;
+      // A panel's orders name their paths as a plan's sub-orders do.
+      const checked = ORDER_SCHEMAS.includes(found.brewer.output.schema)
+        ? {
+            ...prepared,
+            touches: await planRepositories(own, own === undefined ? checkouts : []),
+          }
+        : reviewsHead && own !== undefined
+          ? // Its findings are checked at the head it reviewed, in its clone.
+            { ...prepared, reviewed: { clone: options.clone(own.repo), commit: own.commit } }
+          : prepared;
       if (found.brewer.produces !== 'commits') return checked;
       // Its commits are counted on its branch in the clone, built from the attempt that made the
       // worktree as the worktree's is, never from the recorded branch or the worktree's own git
@@ -528,6 +530,10 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         found.brewer.output.schema === STOCKTAKE_PLAN
           ? walkedFindings(stocktakePlan(state(), ref).findings).length
           : undefined;
+      const panel =
+        found.brewer.output.schema === PILOT_PANEL
+          ? panelBoundsOf(state(), ref.batchId)
+          : undefined;
       return {
         ...attemptLimits(
           found.brewer,
@@ -540,6 +546,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           open,
           found.verdicts,
           found.doneWhenChecks,
+          panel,
         ),
         ...(batch === undefined || findingsRoute === undefined
           ? {}

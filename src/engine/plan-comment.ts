@@ -5,6 +5,7 @@
 import type { IsCommit } from '../formats/secrets.ts';
 import type { PlanOrigin, Surface } from '../schemas/events.ts';
 import type { Disposition, KeptFinding } from '../schemas/out-doc.ts';
+import { filedPlanOf } from '../schemas/pilot-panel.ts';
 import {
   type PlanAlternatives,
   type PlannedSubOrder,
@@ -150,8 +151,9 @@ const alternativesOf = (
 ];
 
 /**
- * The plan entry `origin` names, with its plan, read from the attempt's recorded out doc, which the
- * approval signed, never from a worktree; throws when that attempt wrote no plan holding the entry.
+ * The plan entry `origin` names, with its plan, read from the recorded out doc of the attempt that
+ * filed it, a planner's or a panel's, never from a worktree; throws when that attempt wrote no
+ * plan holding the entry.
  */
 const planEntryOf = (
   state: State,
@@ -161,7 +163,7 @@ const planEntryOf = (
   const ended = state.batches.get(batchId)?.steps.get(stepId)?.attempts.get(attempt);
   const plan =
     ended?.phase === 'finished' && ended.outcome.kind === 'succeeded'
-      ? planOf(ended.outcome.output)
+      ? filedPlanOf(ended.outcome.output)
       : undefined;
   const subOrder = plan?.subOrders.find(({ id }) => id === entry);
   if (plan === undefined || subOrder === undefined) {

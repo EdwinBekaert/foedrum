@@ -51,3 +51,19 @@ flowchart LR
   Only an interactive step is chosen, and a recipe has one step per option.
   After it the recipe is done, so the batch waits for a review of its plan; the plan comment says the plan was changed in a session, by whom and when it opened.
   The status comment lists the step only once it has an attempt.
+
+## A pilot's panel
+
+The `panel` step of [`pilot-batch`](defaults.md) is an interactive step of the `panelist` brewer, the one kind of step whose answer in a session sends the batch back ([ADR 1982](../../adr/1982-a-pilot-s-panel-decides-with-a-person-what-follows-each-finding.md)).
+
+```jsonc
+{ "id": "panel", "brewer": "panelist", "interactive": true, "prompt": "…", "onSendBack": { "goto": "trial", "maxRounds": 2 } }
+```
+
+- The load asks a step whose brewer answers with the out doc schema [`pilotPanel`](out-doc.md) for `interactive`, `prompt` and `onSendBack`, and no `onBlocked`, and refuses `onSendBack` on any other step.
+- Its one answer is filed first: each scaled-up point becomes a held Brewery sub-order, as [work breakdown](../intake/work-breakdown.md) says of a held one.
+  Then the batch goes back to `goto` when the answer sends points back, else on to the next step.
+- The attempt `goto` gets reads, as its `route` input, the points to go on with or redo and the panel's out doc.
+  The panel after it is a new session.
+- Rounds count per pass, as [recipes](recipes.md) says; past `maxRounds` the batch is Stuck, with the orders of that answer filed all the same.
+- Where no session opens, the batch waits at `panel` as at any interactive step.

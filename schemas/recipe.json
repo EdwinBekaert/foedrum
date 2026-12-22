@@ -223,6 +223,26 @@
               "description": "A Taster's step in a parallel group with onFindings: runs again after every round back, whatever it found; the group's other children run again only when they found something",
               "type": "boolean"
             },
+            "onSendBack": {
+              "description": "A panel's step (out doc schema pilotPanel), required there: where an answer that wants more trials or a rebrew sends the batch back, and how often",
+              "type": "object",
+              "properties": {
+                "goto": {
+                  "type": "string",
+                  "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+                },
+                "maxRounds": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "goto",
+                "maxRounds"
+              ],
+              "additionalProperties": false
+            },
             "deadline": {
               "description": "Overrides the brewer's deadline",
               "type": "string",
@@ -736,6 +756,26 @@
                   "everyRound": {
                     "description": "A Taster's step in a parallel group with onFindings: runs again after every round back, whatever it found; the group's other children run again only when they found something",
                     "type": "boolean"
+                  },
+                  "onSendBack": {
+                    "description": "A panel's step (out doc schema pilotPanel), required there: where an answer that wants more trials or a rebrew sends the batch back, and how often",
+                    "type": "object",
+                    "properties": {
+                      "goto": {
+                        "type": "string",
+                        "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+                      },
+                      "maxRounds": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "goto",
+                      "maxRounds"
+                    ],
+                    "additionalProperties": false
                   },
                   "deadline": {
                     "description": "Overrides the brewer's deadline",

@@ -41,6 +41,7 @@ import {
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import type { ProposalSource } from '../schemas/lesson.ts';
 import { type BlockerKind, type StoredFinding, tastingOf } from '../schemas/out-doc.ts';
+import { panelOf } from '../schemas/pilot-panel.ts';
 import { scopeOf } from '../schemas/pilot-scope.ts';
 import { ChosenBy } from '../schemas/recipe.ts';
 import type { InfectionVerdict, Question, StepOutcome } from '../schemas/step-outcome.ts';
@@ -99,6 +100,7 @@ import {
   PROOF_CHANGED_QUESTION,
 } from './order-changes.ts';
 import { ORDER_CLEANED_QUESTION, ORDER_SECRET_QUESTION } from './order-secrets.ts';
+import { outputOf } from './plan-applied.ts';
 import { latestPlan } from './plan-comment.ts';
 import { openedPullRequest } from './pull-request.ts';
 import { claimedPullRequestsOf } from './pull-request-claims.ts';
@@ -665,11 +667,48 @@ function endWithPullRequest(draft: Draft, event: Event): void {
   });
 }
 
+/** A panel's scaled-up orders are filed: its batch goes on as the rest of its answer says. */
+function goOnFromFiled(draft: Draft, event: Event): void {
+  if (event.type !== 'order.decomposed' || event.plan === undefined) return;
+  const { batchId, plan } = event;
+  const batch = draft.batch(batchId);
+  const answer = panelOf(outputOf(batch, plan));
+  if (answer === undefined) return;
+  if (leftRecipe(draft, recipeOf(draft, batch), batchId, plan.stepId)) return;
+  goOnFromPanel(draft, batchId, plan.stepId, answer);
+}
+
+/**
+ * A panel's batch goes back to try the points its answer sends back, along the step's route, or on
+ * when it sends none back.
+ */
+function goOnFromPanel(
+  draft: Draft,
+  batchId: string,
+  stepId: string,
+  { moreTrials, rebrew }: NonNullable<ReturnType<typeof panelOf>>,
+): void {
+  if (moreTrials.length === 0 && rebrew.length === 0) {
+    continueAfter(draft, batchId, stepId);
+    return;
+  }
+  const batch = draft.batch(batchId);
+  const recipe = recipeOf(draft, batch);
+  const back = recipe.loopBack(batch, stepId, 'panel');
+  if (back === undefined) {
+    const summary = `step ${stepId} sends points back to step ${recipe.routesTo(stepId, 'panel')}, past its ${recipe.maxRounds(stepId, 'panel')} rounds`;
+    stick(draft, batchId, { kind: 'blocked', stepId, blockerKind: 'findings', summary });
+    return;
+  }
+  goBack(draft, batchId, back, { from: stepId, why: 'panel' });
+}
+
 function run(draft: Draft, command: Command): Event[] {
   switch (command.kind) {
     case 'record':
       draft.push(command.event);
       endWithPullRequest(draft, command.event);
+      goOnFromFiled(draft, command.event);
       break;
     case 'order': {
       const { batchId, order, parentBatchId, plan, title, claimedPullRequest } = command;
@@ -1209,6 +1248,14 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       // waits for their approve.
       if (recipe.action(stepId) === 'gate' || scopeOf(ending.output) !== undefined) {
         stick(draft, batchId, { kind: 'plan_review', stepId, attempt });
+        return;
+      }
+      // A panel's scaled-up points are filed as orders first, and their breakdown goes on
+      // (`goOnFromFiled`), so no trial runs before the orders exist.
+      const answered =
+        recipe.routesTo(stepId, 'panel') === undefined ? undefined : panelOf(ending.output);
+      if (answered !== undefined) {
+        if (answered.scaleUp.length === 0) goOnFromPanel(draft, batchId, stepId, answered);
         return;
       }
       // A prove attempt's end: the list it proves is asked once none of its attempts is left.
