@@ -292,13 +292,23 @@ export const realRecipeText = (setup: RealSetup): string => {
 /** The recipe of the escaped mode's runs of a changed text. */
 const ESCAPED_TEXT_RECIPE = 'real-nip-escaped-text';
 
+/** The start of the step id of a Taster of a lens no setup has, which its record reads back. */
+const OWN_LENS_STEP = 'own-';
+
+/** Whether a setup has a Taster of one lens for `lens`. */
+export const hasTaster = (lens: string): boolean => ONE_LENS.some((each) => each.lens === lens);
+
 /**
  * The recipe of a changed text's escaped runs: `pint`'s Tasters as they ship, and a Taster of its own
- * for each other lens in `lenses`, so a changed lens is read in every run.
+ * for each other diff lens in `lenses`, so a changed lens is read in every run.
  */
 export const escapedTextRecipe = (lenses: ReadonlySet<string>): { name: string; text: string } => {
   const others = UNSHIPPED_TASTERS.filter(({ lens }) => lenses.has(lens));
-  const taste = { id: TASTE, parallel: [...SHIPPED_NIP_TASTERS, ...others], ...backTo(IMPLEMENT) };
+  const own = [...lenses]
+    .filter((lens) => lens.startsWith('diff/') && !hasTaster(lens))
+    .map((lens) => ({ id: `${OWN_LENS_STEP}${stepIdOf(lens)}`, brewer: 'taster', lens }));
+  const parallel = [...SHIPPED_NIP_TASTERS, ...others, ...own];
+  const taste = { id: TASTE, parallel, ...backTo(IMPLEMENT) };
   return {
     name: ESCAPED_TEXT_RECIPE,
     text: tastingRecipeText(
@@ -809,11 +819,17 @@ export const realRecordOf = (
   transcriptOf: (sessionId: string, worktree: string) => string | undefined,
   taster?: TasterSettings,
 ): Pick<TastedRecord, 'ended' | 'attempts' | 'taster'> => {
-  const { ended, attempts } = recordIn(events, STEPS, docsOf(events, transcriptOf));
+  const steps = new Map(STEPS);
+  for (const { event } of events) {
+    if (event.type === 'step.finished' && event.stepId.startsWith(OWN_LENS_STEP)) {
+      steps.set(event.stepId, [`diff/${event.stepId.slice(OWN_LENS_STEP.length)}`]);
+    }
+  }
+  const { ended, attempts } = recordIn(events, steps, docsOf(events, transcriptOf));
   const sessions = sessionsOf(events);
   const finished: { stepId: string; attempt: number }[] = [];
   for (const { event } of events) {
-    if (event.type === 'step.finished' && STEPS.has(event.stepId)) finished.push(event);
+    if (event.type === 'step.finished' && steps.has(event.stepId)) finished.push(event);
   }
   return {
     ended,

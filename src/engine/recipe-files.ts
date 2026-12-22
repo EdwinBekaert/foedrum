@@ -1962,6 +1962,9 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       ...unmergedConflicts(value, order, { testFirst }),
       ...chosenTwice(order),
       ...unproposed(order),
+      ...(value.laterRoundAfter !== undefined && value.guest !== true
+        ? ['"laterRoundAfter" is read only from a guest recipe: set "guest": true or remove it']
+        : []),
     ];
     problems.push(...refused.map((line) => `${path}: ${line}`));
     const unloaded = steps.length < listed.length;

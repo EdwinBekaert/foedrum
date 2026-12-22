@@ -310,6 +310,8 @@ export interface TasterAttempt {
   lenses: readonly string[];
   /** Why the attempt did not succeed with a valid out doc; undefined when it did. */
   failure: string | undefined;
+  /** The attempt ended with no review, so it is no sign that its lenses read the change. */
+  unreviewed?: true;
   findings: readonly RecordedFinding[];
   usage: Usage | undefined;
   turns: number | undefined;
@@ -458,10 +460,13 @@ const attemptsIn = (
       default:
         outcome satisfies never;
     }
+    const reviewed =
+      outcome.kind === 'succeeded' || (outcome.kind === 'failed' && onFindings(outcome));
     attempts.push({
       stepId,
       lenses,
       failure,
+      ...(reviewed ? {} : { unreviewed: true as const }),
       findings,
       usage,
       turns: receipt?.turns,
