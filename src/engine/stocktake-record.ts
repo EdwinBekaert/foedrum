@@ -15,6 +15,7 @@ export const STOCKTAKE_RECIPE = 'stocktake';
 export const FiledFinding: z.ZodType<ReportFinding> = z.object({
   // The stocktake recipe that found it: stocktakes of one repository share the findings file.
   recipe: z.string().min(1),
+  step: z.string().min(1),
   lens: z.string().min(1),
   file: z.string().min(1),
   line: z.int().positive(),
@@ -25,17 +26,22 @@ export const FiledFinding: z.ZodType<ReportFinding> = z.object({
   refuted: z.boolean(),
   fixed: z.boolean(),
   reason: z.string(),
+  needsValidation: z.string().min(1).exactOptional(),
 });
 
+/** A Stocktaker step by its id, with the lens it reads through: several steps may share a lens. */
+const StockStep = z.strictObject({ step: z.string().min(1), lens: z.string().min(1) });
+export type StockStep = z.infer<typeof StockStep>;
+
 /**
- * The repository the batch's order names, the commit every step reads, and the lenses it runs, and
- * the last stocktake of the repository it rechecks: its commit in full and the findings
- * still open, or null when there was none. A lens step's id is its lens's name.
+ * The repository the batch's order names, the commit every step reads, the Stocktaker steps it runs,
+ * and the last stocktake of the repository it rechecks: its commit in full and the findings
+ * still open, or null when there was none.
  */
 export const StocktakeRecorded = z.strictObject({
   repo: z.string().min(1),
   commit: CommitSha,
-  lenses: z.array(z.string().min(1)).min(1),
+  steps: z.array(StockStep).min(1),
   earlier: z.strictObject({ commit: CommitSha, findings: z.array(FiledFinding) }).nullable(),
 });
 export type StocktakeRecorded = z.infer<typeof StocktakeRecorded>;
@@ -76,9 +82,6 @@ export interface EarlierRecorded {
 /** What the batch recorded of the earlier stocktake, read as `recordedStocktake` reads the rest. */
 export const earlierRecorded = (state: State, batchId: string): EarlierRecorded | undefined =>
   recordedStocktake(state, batchId)?.earlier ?? undefined;
-
-/** The id of the step that runs `lens`. */
-export const stepOfLens = (lens: string): string => lens.replace(/^diff\//, '');
 
 /** The id of the sceptic's step. */
 export const REFUTE_STEP = 'refute';

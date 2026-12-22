@@ -10,7 +10,12 @@ import type { LearningsInput } from '../engine/learnings.ts';
 import type { OpenPullRequestsInput } from '../engine/open-pull-requests-input.ts';
 import type { OrdersInput } from '../engine/orders-input.ts';
 import { latestPlan } from '../engine/plan-comment.ts';
-import type { Lens, RecipeChoice, StepBrewer } from '../engine/recipe-files.ts';
+import {
+  CLASSES_INPUT,
+  type Lens,
+  type RecipeChoice,
+  type StepBrewer,
+} from '../engine/recipe-files.ts';
 import type { ReleaseInput } from '../engine/release-input.ts';
 import { outDocPath } from '../engine/state-branch.ts';
 import { succeededIn } from '../engine/succeeded-attempt.ts';
@@ -279,6 +284,13 @@ export const planLensInputs = (
     : [subOrderSizeInput('subOrderMostLines', 'sub-order-most-lines', subOrderMostLines)]),
 ];
 
+/** The input of a Stocktaker whose step names its attack classes: those classes, one a line. */
+export const classesInput = (classes: readonly string[]): PlannedInput => ({
+  name: CLASSES_INPUT,
+  source: { kind: 'classes' },
+  read: { kind: 'text', text: classes.join('\n') },
+});
+
 /**
  * Where each of `inputs` is read from, leaving out those of a step the batch skipped or that
  * `recipeHas` says its recipe does not have; throws when a step it names is no brewer's, or has no
@@ -315,10 +327,31 @@ export function inputsOf(
   docsPart?: DocsPartInput,
   hunters?: StepBrewer['hunters'],
   subOrderMostLines?: number,
+  groups: NonNullable<StepBrewer['groups']> = new Map(),
 ): PlannedInput[] {
   // A step the batch skipped, or one its recipe does not have, gives the input nothing.
   const stepLeftOut = (step: string): boolean =>
     (batch.skipped?.has(step) ?? false) || !recipeHas(step);
+  /** The input `name` of the out doc `step` wrote when it last succeeded. */
+  const outDocInput = (name: string, step: string): PlannedInput => {
+    const done = succeededIn(batch, step);
+    const doc = stepBrewer(step, done?.attempt)?.brewer.output.doc;
+    if (doc === undefined) {
+      // A check, an action or a group: a mistake in the brewer's file, never left out.
+      throw new Error(
+        `the input "${name}" names step ${step}, which is no brewer's step and has no out doc`,
+      );
+    }
+    const root = worktreeOf(done);
+    if (root === undefined) {
+      throw new Error(`the input "${name}" needs the out doc of step ${step}, which has none yet`);
+    }
+    return {
+      name,
+      source: { kind: 'out-doc', step },
+      read: { kind: 'file', path: join(root, doc), root },
+    };
+  };
   // A plan input is for a step that corrects the plan: one a person chose, or one a findings route
   // sent back; left out elsewhere. A plan entry input is a sub-order's: left out of a batch that is
   // none.
@@ -342,10 +375,11 @@ export function inputsOf(
     (from === 'hunters' && hunters === undefined) ||
     // Read after the out doc of the map it lists the tests of, so the caller adds it.
     from === 'older-tests' ||
-    (from.startsWith('step:') && stepLeftOut(from.slice('step:'.length)));
+    (from.startsWith('step:') && stepLeftOut(from.slice('step:'.length))) ||
+    (from.startsWith('group:') && stepLeftOut(from.slice('group:'.length)));
   return inputs
     .filter(({ from }) => !skipped(from))
-    .map(({ name, from }): PlannedInput => {
+    .flatMap(({ name, from }): PlannedInput | PlannedInput[] => {
       if (from === 'order') {
         const { issue, repo } = batch;
         const read: InputRead = { kind: 'order', issue, ...(repo === undefined ? {} : { repo }) };
@@ -439,31 +473,25 @@ export function inputsOf(
         return { name, source, read: { kind: 'text', text: walkThrough.findings } };
       }
       if (from === 'hunters' && hunters !== undefined) {
-        const text = hunters.map(({ field, lens }) => `${field}: ${lens}`).join('\n');
+        const text = hunters
+          .map(({ field, lens, classes }) => {
+            const hunts = classes === undefined ? '' : `, classes: ${classes.join('; ')}`;
+            return `${field}: ${lens}${hunts}`;
+          })
+          .join('\n');
         return { name, source: { kind: 'hunters' }, read: { kind: 'text', text } };
       }
       if (from === 'plan') return planInput(name, batch, stepBrewer);
-      if (from.startsWith('step:')) {
-        const step = from.slice('step:'.length);
-        const done = succeededIn(batch, step);
-        const doc = stepBrewer(step, done?.attempt)?.brewer.output.doc;
-        if (doc === undefined) {
-          // A check, an action or a group: a mistake in the brewer's file, never left out.
-          throw new Error(
-            `the input "${name}" names step ${step}, which is no brewer's step and has no out doc`,
-          );
+      if (from.startsWith('step:')) return outDocInput(name, from.slice('step:'.length));
+      if (from.startsWith('group:')) {
+        const group = from.slice('group:'.length);
+        const children = groups.get(group);
+        if (children === undefined) {
+          throw new Error(`the input "${name}" names step ${group}, which is no parallel group`);
         }
-        const root = worktreeOf(done);
-        if (root === undefined) {
-          throw new Error(
-            `the input "${name}" needs the out doc of step ${step}, which has none yet`,
-          );
-        }
-        return {
-          name,
-          source: { kind: 'out-doc', step },
-          read: { kind: 'file', path: join(root, doc), root },
-        };
+        return children
+          .filter((child) => !stepLeftOut(child))
+          .map((child) => outDocInput(name, child));
       }
       if (from.startsWith('lens:')) {
         // A step's lenses together are one input that names each.

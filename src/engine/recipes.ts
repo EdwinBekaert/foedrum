@@ -63,9 +63,13 @@ export interface Recipe {
   readonly laterRoundAfterMs?: number;
   /**
    * Only on a stocktake recipe, one whose `stocktaking` group is of Stocktakers and that has a
-   * writeReport step: its name, and the lenses those Stocktakers read through, in its order.
+   * writeReport step: its name, and those Stocktaker steps with the lens each reads through, in its
+   * order.
    */
-  readonly stocktakes?: { readonly name: string; readonly lenses: readonly string[] };
+  readonly stocktakes?: {
+    readonly name: string;
+    readonly steps: readonly { step: string; lens: string }[];
+  };
   /** The step a batch starts with. */
   readonly firstStep: string;
   /**

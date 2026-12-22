@@ -1,0 +1,112 @@
+// Security stocktake: a person's order to hunt for security defects in one repository as it stands. A
+// Brewery issue labelled recipe:security-stocktake names the repository on its first line and,
+// optionally, the hunter steps to run on a line `lenses: <step id>, <step id>`. A Watchman drafts the
+// threat model and says which hunters have something to hunt; each hunter reads the code through the
+// security lens for its own attack classes; the sceptic tries to refute each finding; the engine
+// reports what stands and the walk-through takes the engineer through it into a plan. How many
+// hunters there are and which classes each hunts is this file's choice: regroup them here.
+// docs/design/recipes/defaults.md owns its steps.
+{
+  "$schema": "../../schemas/recipe.json",
+  "name": "security-stocktake",
+  "type": "brew",
+  "description": "Hunts for security defects in one repository as it stands, from a threat model and one hunter per group of attack classes, reports the findings that survive a sceptic, then walks them through with the engineer into a plan of orders",
+  "steps": [
+    {
+      "id": "threat-model",
+      "brewer": "watchman",
+      "model": "standard",
+      "effort": "larger"
+    },
+    // Each hunter runs only when the threat model says one of its classes can be reached: its `when`
+    // names the Watchman's field of its own id.
+    {
+      "id": "stocktaking",
+      "parallel": [
+        {
+          "id": "commands",
+          "brewer": "stocktaker-hunter",
+          "houseYeast": "everywhere",
+          "model": "standard",
+          "effort": "larger",
+          "lens": "diff/security",
+          "classes": [
+            "Command execution",
+            "Prompt injection",
+            "Unsafe deserialization",
+            "Validation"
+          ],
+          "when": "threat-model.commands"
+        },
+        {
+          "id": "paths",
+          "brewer": "stocktaker-hunter",
+          "houseYeast": "everywhere",
+          "model": "standard",
+          "effort": "larger",
+          "lens": "diff/security",
+          "classes": [
+            "Paths",
+            "Races an attacker can reach",
+            "Resource exhaustion from untrusted input"
+          ],
+          "when": "threat-model.paths"
+        },
+        {
+          "id": "secrets",
+          "brewer": "stocktaker-hunter",
+          "houseYeast": "everywhere",
+          "model": "standard",
+          "effort": "larger",
+          "lens": "diff/security",
+          "classes": ["Secrets", "Data exposure", "Model or person text on its way out"],
+          "when": "threat-model.secrets"
+        },
+        {
+          "id": "supply-chain",
+          "brewer": "stocktaker-hunter",
+          "houseYeast": "everywhere",
+          "model": "standard",
+          "effort": "larger",
+          "lens": "diff/security",
+          "classes": ["Supply chain", "Injection into GitHub Actions workflows"],
+          "when": "threat-model.supply-chain"
+        },
+        {
+          "id": "web",
+          "brewer": "stocktaker-hunter",
+          "houseYeast": "everywhere",
+          "model": "standard",
+          "effort": "larger",
+          "lens": "diff/security",
+          "classes": [
+            "Access control",
+            "Server-side request forgery",
+            "Cross-site scripting",
+            "Cross-site request forgery"
+          ],
+          "when": "threat-model.web"
+        }
+      ]
+    },
+    {
+      "id": "refute",
+      "brewer": "stocktaker-refute",
+      "model": "standard",
+      "effort": "larger",
+      "houseYeast": "everywhere"
+    },
+    // The engine commits the findings file to the Brewery's foedrum/audits/stocktake and comments the report on
+    // the Brewery issue; no brewer, no model.
+    { "id": "report", "action": "writeReport" },
+    {
+      "id": "walk-through",
+      "brewer": "stocktaker-walkthrough",
+      "houseYeast": "everywhere",
+      "model": "strong",
+      "effort": "moderate",
+      "interactive": true,
+      "prompt": "The person in this session takes the security stocktake's open findings in {findings} through with you. Greet them, say how many findings are open, then go through them worst first, one by one: explain each in plain words, from the code, and propose fix, fold, leave or a question. Settle each with them, then end with the plan and a decision for every finding as your out doc. Once the out doc is written, tell the person to press Ctrl+C twice to end the session: slash commands are off, so /exit does nothing."
+    }
+  ]
+}

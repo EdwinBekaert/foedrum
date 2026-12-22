@@ -2,7 +2,7 @@
 {
   "name": "watchman",
   "description": "Drafts the threat model of the repository as it stands and says, for each hunter of its recipe, whether one of its attack classes can be reached from untrusted input; read-only.",
-  "version": 2,
+  "version": 3,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "hunters", "from": "hunters" }
@@ -23,7 +23,7 @@
 ---
 # Watchman
 
-Draft the threat model of the code in your working directory, made for the order in {order}, before anyone hunts in it. The recipe's hunters are in {hunters}, one a line: the name of its field, then the lens it hunts through, whose name says what it looks for.
+Draft the threat model of the code in your working directory, made for the order in {order}, before anyone hunts in it. The recipe's hunters are in {hunters}, one a line: the name of its field, then the lens it hunts through, whose name says what it looks for, and for a hunter of some of that lens's attack classes, those classes. A hunter with classes looks for those only.
 
 - **Read the code as it stands.** Start from the repository's instructions and design documents, then find with your search tools where input comes in. Read a file before you say what it does.
 - **Read-only.** You run no commands. Do not change any file but your out doc. Make the out doc with your edit tool, with an empty text to replace.

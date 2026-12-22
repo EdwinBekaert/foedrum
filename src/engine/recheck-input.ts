@@ -29,16 +29,21 @@ export const findingLine = (finding: ReportFinding, number: number): string => {
 
 /**
  * One line per open finding of the last stocktake, numbered from 1 in the order given: the number
- * is how the Stocktakers' and the sceptic's out docs name the finding.
+ * is how the Stocktakers' and the sceptic's out docs name the finding. With `step`, only that
+ * step's findings, each still under its number among all of them.
  */
-export const earlierFindingsText = (findings: readonly ReportFinding[]): string =>
-  findings.length === 0
-    ? 'No finding of the last stocktake is still open.'
+export const earlierFindingsText = (findings: readonly ReportFinding[], step?: string): string => {
+  const lines = findings.flatMap((finding, at) =>
+    step === undefined || finding.step === step ? [findingLine(finding, at + 1)] : [],
+  );
+  return lines.length === 0
+    ? 'No finding of the last stocktake is open for this step.'
     : listed(
-        findings.map((finding, at) => findingLine(finding, at + 1)),
+        lines,
         (count) =>
           `${count} more open findings, the last ones, are not listed: they stay open, unrechecked.`,
       );
+};
 
 /**
  * One line per file name; the names are a repository's, so a line break in one is no line of the

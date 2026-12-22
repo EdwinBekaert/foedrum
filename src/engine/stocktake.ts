@@ -17,7 +17,6 @@ import {
   REFUTE_STEP,
   recordedStocktake,
   STOCKTAKE_RECIPE,
-  stepOfLens,
 } from './stocktake-record.ts';
 import { sameRepo } from './task-tree.ts';
 
@@ -38,15 +37,15 @@ const folderOf = (repo: string): string => repo.replace('/', '.');
 /** Where the findings file of `repo` is on the audits branch: one path per repository, whatever the commit and the recipe. */
 export const findingsPathOf = (repo: string): string => `${folderOf(repo)}/findings.json`;
 
-/** The lenses of the general stocktake recipe, in its order: those of a caller that gives none. */
-const LENSES: readonly string[] = [
+/** The Stocktaker steps of the general stocktake recipe, in its order: those of a caller that gives none. */
+const GENERAL_STEPS: readonly string[] = [
   'correctness',
   'security',
   'design-conformance',
   'test-design',
   'necessity',
   'cross-platform',
-].map((name) => `diff/${name}`);
+];
 
 /** What a stocktake issue's body orders, or the one line that stops the batch. */
 export type StocktakeOrder =
@@ -54,7 +53,7 @@ export type StocktakeOrder =
       kind: 'order';
       /** The repository, as the Brewery lists it. */
       repo: string;
-      /** The `diff/` lenses to run, in the recipe's order. */
+      /** The ids of the Stocktaker steps to run, in the recipe's order. */
       lenses: readonly string[];
     }
   | { kind: 'refused'; reason: string };
@@ -66,14 +65,14 @@ const LONGEST_SHOWN = 100;
 
 /**
  * The repository the first line of `body` names, as `owner/name`, which must be one of
- * `repositories`, and which of the recipe's `lenses` its `lenses:` line names; every one with none.
- * The body is text anyone who may open an issue wrote, so a reason shows none of it but a repository
- * name or a lens name, on one line.
+ * `repositories`, and which of the recipe's Stocktaker `steps` its `lenses:` line names; every one
+ * with none. The body is text anyone who may open an issue wrote, so a reason shows none of it but a
+ * repository name or a name of that line, on one line.
  */
 export const readStocktakeOrder = (
   body: string,
   repositories: readonly string[],
-  lenses = LENSES,
+  steps = GENERAL_STEPS,
 ): StocktakeOrder => {
   const [first = '', ...rest] = body.replace(/^\u{FEFF}/u, '').split(/\r\n|[\r\n]/);
   const named = first.trim();
@@ -91,18 +90,14 @@ export const readStocktakeOrder = (
   const line = rest
     .map((text) => LENSES_LINE.exec(text.trim())?.[1])
     .find((names) => names !== undefined);
-  if (line === undefined) return { kind: 'order', repo, lenses };
+  if (line === undefined) return { kind: 'order', repo, lenses: steps };
   const chosen = line.split(',').map((name) => name.trim().toLowerCase());
-  const unknown = chosen.find((name) => !lenses.some((lens) => stepOfLens(lens) === name));
+  const unknown = chosen.find((name) => !steps.includes(name));
   if (unknown !== undefined) {
     const reason = `the stocktake has no lens ${plainWithin(unknown, LONGEST_SHOWN)}`;
     return { kind: 'refused', reason };
   }
-  return {
-    kind: 'order',
-    repo,
-    lenses: lenses.filter((lens) => chosen.includes(stepOfLens(lens))),
-  };
+  return { kind: 'order', repo, lenses: steps.filter((step) => chosen.includes(step)) };
 };
 
 /** Where a driver reads a stocktake batch's order text from. */
@@ -119,6 +114,8 @@ export interface StocktakeSource {
 export interface ReportFinding {
   /** The stocktake recipe that found it. */
   recipe: string;
+  /** The id of the Stocktaker step that found it, which a later stocktake has recheck it. */
+  step: string;
   /** The `diff/` lens of the Stocktaker's step it was found through. */
   lens: string;
   file: string;
@@ -134,13 +131,22 @@ export interface ReportFinding {
    */
   fixed: boolean;
   reason: string;
+  /**
+   * The fact that would settle a finding the sceptic could neither refute nor confirm from the
+   * source; the report then gives it no severity.
+   */
+  needsValidation?: string;
 }
 
 /** A finding as a Stocktaker wrote it: where, how bad, what is wrong, an example and how sure. */
-export type StockFinding = Omit<ReportFinding, 'recipe' | 'lens' | 'refuted' | 'fixed' | 'reason'>;
+export type StockFinding = Pick<
+  ReportFinding,
+  'file' | 'line' | 'severity' | 'what' | 'example' | 'confidence'
+>;
 
-/** A finding as the sceptic gave it back: whole, with whether it is refuted and why. */
-export type AnsweredFinding = StockFinding & Pick<ReportFinding, 'refuted' | 'reason'>;
+/** A finding as the sceptic gave it back: whole, with what the sceptic says of it. */
+export type AnsweredFinding = StockFinding &
+  Pick<ReportFinding, 'refuted' | 'reason' | 'needsValidation'>;
 
 /** Whether a finding is still open: neither the sceptic refuted it nor a recheck found it fixed. */
 export const stands = ({ refuted, fixed }: ReportFinding): boolean => !refuted && !fixed;
@@ -320,13 +326,14 @@ const repeated = ({ file, line, severity, what, example, confidence }: StockFind
 
 /**
  * What the sceptic answered to each Stocktaker's findings, as the report's findings: each of the
- * Stocktakers' findings once, in their order, with the lens of its Stocktaker and the answer the
- * sceptic gave it. The sceptic's out doc names no lens, so an answer is matched to the finding it
+ * Stocktakers' findings once, in their order, with the step and lens of its Stocktaker and the answer
+ * the sceptic gave it. The sceptic's out doc names no step, so an answer is matched to the finding it
  * repeats, in order, one answer to one finding. The sceptic is a model: a finding it left out or
  * changed stays, not refuted, and one it made up is dropped.
  */
 export const answeredFindings = (
-  stocktakers: readonly { lens: string; findings: readonly StockFinding[] }[],
+  // A step is left out only where the matching alone is asked about: a filed finding needs one.
+  stocktakers: readonly { step?: string; lens: string; findings: readonly StockFinding[] }[],
   answers: readonly AnsweredFinding[],
 ): Omit<ReportFinding, 'recipe'>[] => {
   const waiting = new Map<string, AnsweredFinding[]>();
@@ -335,18 +342,21 @@ export const answeredFindings = (
     waiting.set(key, [...(waiting.get(key) ?? []), answer]);
   }
   const taken = new Map<string, number>();
-  return stocktakers.flatMap(({ lens, findings }) =>
+  return stocktakers.flatMap(({ step = '', lens, findings }) =>
     findings.map((finding) => {
       const key = repeated(finding);
       const at = taken.get(key) ?? 0;
       taken.set(key, at + 1);
       const answer = waiting.get(key)?.[at];
+      const needs = answer?.needsValidation;
       return {
         ...finding,
+        step,
         lens,
         refuted: answer?.refuted ?? false,
         fixed: false,
         reason: answer?.reason ?? NOT_ANSWERED,
+        ...(needs === undefined ? {} : { needsValidation: needs }),
       };
     }),
   );
@@ -358,6 +368,7 @@ export interface StocktakeReportInput {
   repo: string;
   /** The commit every step read, in full. */
   commit: string;
+  /** The ids of the Stocktaker steps that ran. */
   lenses: readonly string[];
   findings: readonly ReportFinding[];
   isCommit: IsCommit;
@@ -388,11 +399,15 @@ const FIELD_LIMIT = 600;
 
 /** One kept finding as a line of the comment; a field that looks like a secret is a fixed line. */
 const entryOf = (finding: ReportFinding, number: number, isCommit: IsCommit): string => {
-  const { lens, file, line, severity, what, example, confidence } = finding;
+  const { step, file, line, severity, what, example, confidence, needsValidation } = finding;
   const shown = (text: string): string =>
     plainWithin(withoutSecrets(text, '', isCommit), FIELD_LIMIT);
-  const who = `${shown(stepOfLens(lens))}, confidence ${confidence}`;
-  return `${number}. **${severity}** ${shown(file)}:${line} (${who}): ${shown(what)} Example: ${shown(example)}`;
+  const who = `${shown(step)}, confidence ${confidence}`;
+  const [rank, needs] =
+    needsValidation === undefined
+      ? [severity, '']
+      : ['needs validation', ` Needs: ${shown(needsValidation)}`];
+  return `${number}. **${rank}** ${shown(file)}:${line} (${who}): ${shown(what)} Example: ${shown(example)}${needs}`;
 };
 
 /**
@@ -410,13 +425,14 @@ const filed = (finding: ReportFinding): ReportFinding => {
     const asEscaped = left(escaped);
     return asEscaped === escaped ? text : asEscaped;
   };
-  const { file, what, example, reason } = finding;
+  const { file, what, example, reason, needsValidation } = finding;
   return {
     ...finding,
     file: clean(file),
     what: clean(what),
     example: clean(example),
     reason: clean(reason),
+    ...(needsValidation === undefined ? {} : { needsValidation: clean(needsValidation) }),
   };
 };
 
@@ -446,7 +462,7 @@ export const stocktakeReport = (input: StocktakeReportInput, written = true): St
   const where = written
     ? `Every finding, with the sceptic's reason, is in \`${findingsPath}\` on the branch \`${AUDITS_BRANCH}\`.`
     : 'The findings file is not written: the shell gives no clone of the Brewery.';
-  const through = lenses.map((lens) => `\`${stepOfLens(lens)}\``).join(', ');
+  const through = lenses.map((step) => `\`${step}\``).join(', ');
   const head = [
     `## Stocktake of \`${repo}\``,
     `Commit \`${commit}\`, through ${through === '' ? 'no lens: every hunter was skipped' : through}.`,
@@ -478,7 +494,7 @@ export interface StocktakePlan {
   recipe: string;
   repo: string;
   commit: string;
-  /** The lenses a Stocktaker read through: those the order names, but the skipped ones. */
+  /** The ids of the Stocktaker steps that ran: those the order names, but the skipped ones. */
   lenses: readonly string[];
   findings: readonly ReportFinding[];
 }
@@ -506,20 +522,23 @@ export const stocktakePlan = (state: State, ref: AttemptRef): StocktakePlan => {
   if (batch === undefined || recipe === undefined || recorded === undefined) {
     throw new Error(`the batch ${ref.batchId} recorded no stocktake`);
   }
-  const stocktakers = recorded.lenses.map((lens) => ({
+  const stocktakers = recorded.steps.map(({ step, lens }) => ({
+    step,
     lens,
-    ...outDocOf(batch, stepOfLens(lens), StocktakingOutDoc, `the Stocktaker of ${lens}`),
+    ...outDocOf(batch, step, StocktakingOutDoc, `the Stocktaker of ${step}`),
   }));
   const sceptic = outDocOf(batch, REFUTE_STEP, RefutationOutDoc, "the stocktake's sceptic");
   const { repo, commit, earlier } = recorded;
-  const lenses = recorded.lenses.filter((lens) => batch.skipped?.has(stepOfLens(lens)) !== true);
+  const lenses = recorded.steps
+    .map(({ step }) => step)
+    .filter((step) => batch.skipped?.has(step) !== true);
+  // A Stocktaker rechecks its own step's findings alone, so its claim on another's counts for nothing.
+  const claims = stocktakers.flatMap(({ step, earlier: claimed = [] }) =>
+    claimed.filter(({ id }) => earlier?.findings[id - 1]?.step === step),
+  );
   // The earlier findings come first, each once, settled by what the Stocktakers and the sceptic said.
   const findings = [
-    ...recheckedFindings(
-      earlier?.findings ?? [],
-      stocktakers.flatMap((each) => each.earlier ?? []),
-      sceptic.earlier ?? [],
-    ),
+    ...recheckedFindings(earlier?.findings ?? [], claims, sceptic.earlier ?? []),
     ...answeredFindings(stocktakers, sceptic.findings).map((finding) => ({ recipe, ...finding })),
   ];
   return { issue: batch.issue, recipe, repo, commit, lenses, findings };

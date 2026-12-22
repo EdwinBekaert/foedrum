@@ -102,6 +102,8 @@ export type InputSource =
   | { kind: 'repositories' }
   /** The Stocktaker steps that read a Watchman's fields, an input `from: "hunters"`. */
   | { kind: 'hunters' }
+  /** The attack classes a Stocktaker's step names, which its recipe gives. */
+  | { kind: 'classes' }
   /** The earlier rounds' findings of a lens step, with their dispositions. */
   | { kind: 'findings'; step: string }
   /** The commits of `step`'s earlier attempts that a Gauger round left off its branch. */
@@ -241,6 +243,8 @@ function describeSource(source: InputSource): string {
       return "the Brewery's repositories";
     case 'hunters':
       return "the recipe's hunters, each with the field that gates it and the lens it hunts through";
+    case 'classes':
+      return 'the attack classes this step hunts, as its recipe names them';
     case 'findings':
       return `the earlier rounds' findings of step ${source.step}, with what was done with them`;
     case 'left-out':

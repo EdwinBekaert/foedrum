@@ -137,7 +137,7 @@
             "when": {
               "description": "Run the step only when this expression is true",
               "type": "string",
-              "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
+              "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9-]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
             },
             "lens": {
               "description": "Taster (out doc schema tasting), required unless lenses names several, or Stocktaker (stocktaking): the lens that sets the focus, diff/<name> or plan/<name> for a Taster, one diff/<name> for a Stocktaker",
@@ -151,6 +151,15 @@
               "items": {
                 "type": "string",
                 "pattern": "^(?:diff|plan)\\/(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+              }
+            },
+            "classes": {
+              "description": "Stocktaker only: the attack classes of its lens that the step hunts, each a bold heading under \"## Look for\", named once; left out, the step reads its whole lens",
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "\\S"
               }
             },
             "blocking": {
@@ -456,7 +465,7 @@
             "when": {
               "description": "Run the step only when this expression is true",
               "type": "string",
-              "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
+              "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9-]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
             },
             "onFail": {
               "type": "object",
@@ -526,7 +535,7 @@
             "when": {
               "description": "Run the step only when this expression is true",
               "type": "string",
-              "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
+              "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9-]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
             },
             "onFail": {
               "type": "object",
@@ -582,7 +591,7 @@
             "when": {
               "description": "Run the step only when this expression is true",
               "type": "string",
-              "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
+              "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9-]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
             },
             "onFail": {
               "type": "object",
@@ -642,7 +651,7 @@
                   "when": {
                     "description": "Run the step only when this expression is true",
                     "type": "string",
-                    "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
+                    "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9-]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
                   },
                   "lens": {
                     "description": "Taster (out doc schema tasting), required unless lenses names several, or Stocktaker (stocktaking): the lens that sets the focus, diff/<name> or plan/<name> for a Taster, one diff/<name> for a Stocktaker",
@@ -656,6 +665,15 @@
                     "items": {
                       "type": "string",
                       "pattern": "^(?:diff|plan)\\/(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+                    }
+                  },
+                  "classes": {
+                    "description": "Stocktaker only: the attack classes of its lens that the step hunts, each a bold heading under \"## Look for\", named once; left out, the step reads its whole lens",
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "\\S"
                     }
                   },
                   "blocking": {
@@ -816,7 +834,7 @@
             "when": {
               "description": "Run the step only when this expression is true",
               "type": "string",
-              "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
+              "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9-]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
             }
           },
           "required": [
@@ -842,7 +860,7 @@
                 },
                 "until": {
                   "type": "string",
-                  "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
+                  "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9-]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
                 },
                 "steps": {
                   "minItems": 1,
@@ -867,7 +885,7 @@
             "when": {
               "description": "Run the step only when this expression is true",
               "type": "string",
-              "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
+              "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9-]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
             }
           },
           "required": [
@@ -890,7 +908,7 @@
             "when": {
               "description": "Run the step only when this expression is true",
               "type": "string",
-              "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
+              "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9-]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
             },
             "deadline": {
               "type": "string",
@@ -936,7 +954,7 @@
             "when": {
               "description": "Run the step only when this expression is true",
               "type": "string",
-              "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
+              "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9-]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
             },
             "onPullRequestFail": {
               "description": "openPullRequest only: where a failing check on the open pull request sends the batch, and how often",
@@ -1019,7 +1037,7 @@
             "when": {
               "description": "Run the step only when this expression is true",
               "type": "string",
-              "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
+              "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9-]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
             }
           },
           "required": [
@@ -1043,7 +1061,7 @@
             "when": {
               "description": "Run the step only when this expression is true",
               "type": "string",
-              "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
+              "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\\.([A-Za-z][A-Za-z0-9-]*)(?:\\s*(==|!=)\\s*'([^'\\r\\n]*)')?$"
             }
           },
           "required": [
