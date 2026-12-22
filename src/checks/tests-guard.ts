@@ -110,7 +110,7 @@ async function firstParentLine(
  * The stretches between merges of an attempt's own commits, so what a merge brought in, such as a
  * fix round's moved base, is not the attempt's.
  */
-async function stretches(
+export async function stretches(
   git: Git,
   cwd: string,
   from: string,

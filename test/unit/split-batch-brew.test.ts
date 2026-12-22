@@ -13,7 +13,7 @@ import type { ServeShell } from '../../src/cli/serve.ts';
 import { serveSetup } from '../../src/cli/serve-config.ts';
 import { readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { brewFixture, request } from '../helpers/brew-fixture.ts';
-import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
+import { behave, fakeBrewerRunner, outDoc } from '../helpers/fake-brewer-runner.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { local, serveInputs } from '../helpers/serve-brewery.ts';
 import {
@@ -120,6 +120,107 @@ describe('runBrew of the recipe split-batch', () => {
     assert.deepEqual(steps, ['write#1', 'audit#1', 'taste#1']);
     assert.deepEqual(calls, []);
     assert.match(f.api.pulls[0]?.body ?? '', /no cases: the changed text steers no escaped case/);
+  });
+
+  /** Two findings of the prompt audit, as its out doc lists them in its frontmatter. */
+  const AUDITED = [12, 30].map((line) => ({
+    file: 'defaults/brewers/cellarman.md',
+    line,
+    severity: 'major',
+    why: 'The line names a record under docs/, which this batch cannot add.',
+    introduced: true,
+  }));
+  const DISMISSED = AUDITED.map(({ file, line }) => ({
+    disposition: 'dismissed',
+    file,
+    line,
+    why: `A batch of split-batch holds no file under docs/, so line ${line} stays.`,
+  }));
+
+  /**
+   * Brews it with an audit that asks for changes once, at AUDITED, and a Scrivener that answers
+   * with `dispositions` and no commit.
+   */
+  const audited = async (dispositions: readonly Record<string, unknown>[]) => {
+    ordered();
+    const comparison = fake(IMPROVED);
+    const runner = fakeBrewerRunner(({ ref }) => {
+      switch (`${ref.stepId}#${ref.attempt}`) {
+        case 'audit#1':
+          return behave.writes(
+            outDoc({
+              status: 'blocked',
+              summary: 'The audit asks for changes',
+              blockerKind: 'findings',
+              findings: AUDITED,
+            }),
+          );
+        case 'write#2':
+          return {
+            kind: 'settle',
+            facts: {
+              exit: { kind: 'exited', code: 0 },
+              outDoc: outDoc({ status: 'done', summary: 'Dismissed', dispositions }),
+              denials: 0,
+              deniedTools: [],
+              turns: 3,
+              commits: { kind: 'counted', count: 0 },
+            },
+          };
+        default:
+          return ref.stepId === 'taste'
+            ? behave.succeedWith({ verdict: 'approve', findings: [] }, 'Nothing here')
+            : behave.succeed('Done');
+      }
+    });
+    const shell: ServeShell = {
+      ...f.shell(behave.succeed()),
+      runner: () => runner,
+      // Text with no escaped case, so the measuring passes at once.
+      textMeasure: async () =>
+        runTextMeasure(
+          {
+            changed: async () => ['defaults/brewers/cellarman.md'],
+            keys: async () => KEYS,
+            compare: comparison.compare,
+            runs: 3,
+          },
+          {},
+        ),
+    };
+    const code = await runBrew(f.setup, shell, request);
+    return { code, steps: runner.started.map(({ ref }) => `${ref.stepId}#${ref.attempt}`) };
+  };
+
+  it('goes on when a round dismisses every finding of the audit with no commit', async () => {
+    const { code, steps } = await audited(DISMISSED);
+    assert.equal(code, 0, f.lines.join('\n'));
+    assert.deepEqual(steps.slice(0, 3), ['write#1', 'audit#1', 'write#2']);
+    assert.equal(steps.at(-1), 'taste#1');
+    assert.equal(f.api.pulls.length, 1);
+  });
+
+  it('lists each dismissed finding of the audit in the pull request, with its reason', async () => {
+    await audited(DISMISSED);
+    const body = f.api.pulls[0]?.body ?? '';
+    for (const line of [12, 30]) {
+      assert.ok(
+        body.includes(
+          `write: dismissed at defaults/brewers/cellarman.md:${line}: A batch of split-batch holds no file under docs/, so line ${line} stays.`,
+        ),
+        `${body}\n${f.lines.join('\n')}`,
+      );
+    }
+  });
+
+  it('stays Stuck when a round dismisses only one of two findings of the audit and commits nothing', async () => {
+    const { steps } = await audited(DISMISSED.slice(0, 1));
+    assert.deepEqual(steps, ['write#1', 'audit#1', 'write#2'], f.lines.join('\n'));
+    const lane = f.log().state().batches.get('12-1')?.lane;
+    assert.ok(lane?.kind === 'stuck', f.lines.join('\n'));
+    assert.ok(lane.reason.kind === 'blocked', JSON.stringify(lane.reason));
+    assert.equal(lane.reason.stepId, 'write');
+    assert.match(lane.reason.summary, /the brewer made no commit since/);
   });
 
   it('stops before the pull request when the batch changed code, and measures nothing', async () => {

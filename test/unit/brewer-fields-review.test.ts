@@ -132,6 +132,13 @@ describe('a built-in out-doc schema takes no declaration (#1927 review)', () => 
     });
   }
 
+  it('refuses fields under the audit schema, whose findings Foedrum reads', () => {
+    const problems = problemsOf(loadedWith('audit', { depth: required }));
+    assert.match(problems, /brewers\/surveyor\.md/);
+    assert.match(problems, /"audit"/);
+    assert.match(problems, /output\.fields/);
+  });
+
   it('takes the same fields under a name Foedrum does not know', () => {
     const loaded = loadedWith('depthReview', { depth: required });
     assert.ok(loaded.valid, problemsOf(loaded));

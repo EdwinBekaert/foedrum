@@ -60,6 +60,9 @@ Brewer-specific keys (for example a review verdict) are added by the brewer's ow
 
 A brewer file may declare values of its own under `output.fields` ([brewers](brewers.md)), which its out doc then carries under `fields`: `{ "status": "done", "summary": "…", "fields": { "depth": "detailed" } }`.
 A brewer file that declares them under the `output.schema` of a built-in schema is refused when it loads; under any other name the engine holds `fields` to the declaration: a value outside its list, of another type or a field that was not declared fails the attempt retryably and the reason names the field (`fields.depth`).
+A `blocked` out doc on `findings` may also set `"needsBase": true`: what answers them needs what the base gained since the batch started, so the round they go to merges it at its start ([open pull request](open-pull-request.md), [ADR 2124](../../adr/2124-a-fix-round-holds-the-blocked-round-s-commits-and-may-ask-for-the-base.md)).
+The contract names it in no example; a brewer whose prompt asks for it sets it.
+The `audit` schema of `split-batch` adds `findings`, each a `file`, `line`, `severity`, `why` and `introduced`, which `step.finished` keeps as a Taster's, so a later round can dismiss each.
 A `done` out doc also fails for a missing required field, and gets the `default` of a missing field that has one, the stored output holding the filled `fields`; another status (`blocked`, `needs_input`, `failed`) needs none of them and gets no default.
 A brewer that declares none has no `fields`: an out doc that has any fails the attempt retryably.
 Unlike `handover`, `fields` fail an attempt.

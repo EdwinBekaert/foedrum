@@ -157,21 +157,20 @@ export const baseMergeTarget = (
 /**
  * The route that makes attempt `ref` of `batch` merge the base at its start: a `pull_request`
  * route whose cause is a failing check on the pull request's merged tree or its conflict with the
- * base, or a `failed` route, whatever its cause: a check step's conflict with the base or its
- * failed check, whose round starts on the merge so that a failure only the merge causes fails there
- * too; of it or of the attempt it retries or answers; never a review's, which names no base. The
- * Gauger's round the tests guard's hand-over sent has the route of the refused round it came from.
+ * base, a `failed` route, whatever its cause: a check step's conflict with the base or its failed
+ * check, whose round starts on the merge so that a failure only the merge causes fails there too, or
+ * a `findings` route whose brewer asked for the base; of it or of the attempt it retries or answers;
+ * never a review's, which names no base. The Gauger's round the tests guard's hand-over sent has the
+ * route of the refused round it came from.
  */
-export const mergeRouteOf = (
-  batch: Batch,
-  ref: AttemptRef,
-): Extract<ScheduleRoute, { why: 'pull_request' | 'failed' }> | undefined => {
+export const mergeRouteOf = (batch: Batch, ref: AttemptRef): ScheduleRoute | undefined => {
   const step = batch.steps.get(ref.stepId);
   // A retry, or an answer that starts fresh, starts as the attempt before it did.
   const route =
     refusedRoundOf(batch, ref.stepId, ref.attempt)?.route ??
     (step === undefined ? undefined : roundRouteOf(step, ref.attempt));
   if (route?.why === 'failed') return route;
+  if (route?.why === 'findings') return route.needsBase === true ? route : undefined;
   if (route?.why !== 'pull_request') return undefined;
   return route.cause === 'merged_check' || route.cause === 'conflict' ? route : undefined;
 };
@@ -186,7 +185,7 @@ export const routedMerge = (batch: Batch, ref: AttemptRef): boolean =>
 
 /**
  * Whether a round merges the base at its start, keeping a conflict, given the route `mergeRouteOf`
- * named for it: a route with a cause does, and a failed check's round, which names no conflict,
+ * named for it: a route does, but for a failed check's round that names no conflict, which does
  * only when that check merges the base itself (`mergesBase`, green): the round a red proof sent
  * back starts at the task tree.
  */
