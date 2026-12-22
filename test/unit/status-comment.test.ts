@@ -1116,7 +1116,7 @@ describe('renderStatus', () => {
 
   // The reset is claude's text, shown as plain text like any summary.
   it('says which usage limit a batch is Stuck on and when it resets, as plain text', () => {
-    const summary = 'claude hit its session limit, which resets 3:45pm: retry the step after that';
+    const summary = 'claude hit its weekly limit, which resets 3:45pm: retry the step after that';
     const text = renderStatus(
       batch({
         lane: stuck({ kind: 'blocked', stepId: 'brew', blockerKind: 'environment', summary }),
@@ -2615,15 +2615,15 @@ describe('statusEffects', () => {
         kind: 'blocked',
         blockerKind: 'environment',
         summary:
-          'claude hit its session limit, which resets 3:45pm: no request goes through until then, so switch the agent or wait, then retry the step',
-        usageLimit: { limit: 'session', resets: '3:45pm' },
+          'claude hit its weekly limit, which resets 3:45pm: no request goes through until then, so switch the agent or wait, then retry the step',
+        usageLimit: { limit: 'weekly', resets: '3:45pm' },
       },
     });
     later(minute);
     await driver.tick();
     assert.match(
       only().body,
-      /`plan` is blocked \(environment\): claude hit its session limit, which resets 3:45pm: no request goes through until then, so switch the agent or wait, then retry the step/,
+      /`plan` is blocked \(environment\): claude hit its weekly limit, which resets 3:45pm: no request goes through until then, so switch the agent or wait, then retry the step/,
     );
     assert.doesNotMatch(only().body, /Usage window/);
   });

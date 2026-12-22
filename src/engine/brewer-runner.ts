@@ -205,11 +205,11 @@ export type CommitsScanned =
   | { kind: 'unscanned'; reason: string };
 
 /**
- * A usage window of claude's subscription that ran out, as claude named it: which limit, and its
+ * A weekly usage window of claude's subscription that ran out, as claude named it: which limit, and its
  * reset as claude wrote it (`3:45pm`, `Mon 12:00am`).
  */
 export interface UsageLimit {
-  limit: 'session' | 'weekly' | 'Opus' | 'Sonnet';
+  limit: 'weekly' | 'Opus' | 'Sonnet';
   resets: string;
 }
 

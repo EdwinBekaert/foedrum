@@ -1,6 +1,6 @@
 # A usage limit
 
-When claude hits a usage limit of its subscription, the batch is Stuck for the engineer, who decides: switch the agent, or wait for the next budget cycle, then retry ([ADR 1597](../../adr/1597-an-agent-is-named-in-models-jsonc-the-brewery-names-the-one-its-brewers-run-on-and-a-usage-limit-waits-for-the-engineer.md)).
+When claude hits a weekly usage limit of its subscription, the batch is Stuck for the engineer, who decides: switch the agent, or wait for the next budget cycle, then retry ([ADR 1597](../../adr/1597-an-agent-is-named-in-models-jsonc-the-brewery-names-the-one-its-brewers-run-on-and-a-usage-limit-waits-for-the-engineer.md)).
 The engine holds no other batch, waits for no reset and reads none.
 
 ```mermaid
@@ -11,8 +11,9 @@ flowchart LR
   S -->|"wait for the reset, foedrum retry"| R
 ```
 
-- The runner reads the four documented limits (`session`, `weekly`, `Opus`, `Sonnet`) into the blocked ending's `usageLimit` ([how a brewer runs](../recipes/how-a-brewer-runs.md), [ADR 0091](../../adr/0091-a-run-out-usage-window-blocks-on-the-environment.md)).
+- The runner reads the three weekly limits (`weekly`, `Opus`, `Sonnet`) into the blocked ending's `usageLimit` ([how a brewer runs](../recipes/how-a-brewer-runs.md), [ADR 0091](../../adr/0091-a-run-out-usage-window-blocks-on-the-environment.md), [ADR 2118](../../adr/2118-foedrum-looks-only-for-weekly-usage-windows.md)).
   Its summary names the limit and its reset as claude wrote it, and what the engineer does: `claude hit its <limit> limit, which resets <reset>: no request goes through until then, so switch the agent or wait, then retry the step`.
+- The 5-hour window is not read, by either name claude gives it (`session limit`, `5-hour limit`): its attempt fails as any other, and the step's retries apply.
 - `finish` records an end blocked on the environment as it does for a spend limit ([ADR 0129](../../adr/0129-a-spend-limit-or-a-too-low-credit-balance-blocks-on-the-environment.md)): `step.finished` with the blocked outcome, then `batch.stuck`.
   The Stuck options are the usual ones for a blocked batch: `retry`, `skip`, `recipe`, `rewind` and `cancel`.
 - Nothing is held: another batch's brewer starts at once, also on the same limit, and meets it itself.
