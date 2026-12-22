@@ -46,7 +46,14 @@ import {
 import { RECIPE_CHOICE } from '../schemas/recipe-choice.ts';
 import { SANITIZED } from '../schemas/sanitized.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
-import { type Attempt, type Batch, onFindings, roundRouteOf, roundStartOf } from './fold.ts';
+import {
+  type Attempt,
+  type Batch,
+  onFindings,
+  placeOnPath,
+  roundRouteOf,
+  roundStartOf,
+} from './fold.ts';
 import { MASH_IN } from './recipe-label.ts';
 import {
   ONLY_WHEN_SENT,
@@ -827,9 +834,7 @@ export interface CountedRoute {
 // Where on the batch's path attempt `attempt` of `stepId` started; an attempt that has not
 // started is the latest.
 const startedAt = (batch: Batch, stepId: string, attempt: number): number => {
-  const found = (batch.path ?? []).findIndex(
-    (ref) => ref.stepId === stepId && ref.attempt === attempt,
-  );
+  const found = placeOnPath(batch, stepId, attempt);
   return found < 0 ? Infinity : found;
 };
 

@@ -3,7 +3,7 @@
 
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import { cutFindingText } from '../engine/decide.ts';
-import { attemptBefore, type Batch } from '../engine/fold.ts';
+import { attemptBefore, type Batch, placeOnPath } from '../engine/fold.ts';
 import {
   type LensRound,
   lensRounds,
@@ -372,17 +372,14 @@ function roundsOf(
   // What a person ignored at a findings stop is settled for the rounds after it. A stop
   // of a parallel group is recorded at its first child, so every step's rounds see all of them.
   const ignored = batch.ignored ?? [];
-  const path = batch.path ?? [];
-  const placeOf = (stepId: string, attempt: number) =>
-    path.findIndex((each) => each.stepId === stepId && each.attempt === attempt);
   // An attempt not started yet is on no path: every review round before it counts.
-  const here = before === undefined ? -1 : placeOf(before.stepId, before.attempt);
+  const here = before === undefined ? -1 : placeOnPath(batch, before.stepId, before.attempt);
   const from = currentRun ? (batch.runFrom ?? 0) : 0;
   const lens = stepIds.flatMap((stepId) =>
     lensRounds(batch, stepId, before?.attempt)
       .filter(({ attempt }) => !currentRun || inCurrentRun(batch, stepId, attempt))
       .map((round) => ({
-        at: placeOf(stepId, round.attempt),
+        at: placeOnPath(batch, stepId, round.attempt),
         round: earlierRoundOf(stepId, round, ignored),
       })),
   );
@@ -402,7 +399,7 @@ function roundsOf(
     .flatMap(({ id, attempts }) =>
       [...attempts.values()].flatMap((ran) => {
         if (ran.phase !== 'finished' || !ran.findings?.held) return [];
-        const at = placeOf(id, ran.attempt);
+        const at = placeOnPath(batch, id, ran.attempt);
         const lensRound = { attempt: ran.attempt, ran, dispositions: answeredAfter(at) };
         return [{ at, round: earlierRoundOf(id, lensRound, ignored) }];
       }),

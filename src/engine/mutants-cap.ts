@@ -9,7 +9,7 @@ import { commentId, effectMarker, markedComment } from './claim-effects.ts';
 import { code } from './comment-text.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
-import { type Batch, latestAttempt, onFindings } from './fold.ts';
+import { type Batch, latestAttempt, onFindings, placeOnPath } from './fold.ts';
 import type { FollowOnHost } from './follow-on-issues.ts';
 import type { MergeBriefHost } from './merge-brief-post.ts';
 import { survivorsOfRefusedRounds } from './mutant-rounds.ts';
@@ -51,14 +51,11 @@ interface Capped {
  * used up while the round runs and may yet kill the survivors.
  */
 const sentBackSince = (batch: Batch, stepId: string, attempt: number): boolean => {
-  const path = batch.path ?? [];
-  const at = (id: string, n: number) =>
-    path.findIndex((ref) => ref.stepId === id && ref.attempt === n);
-  const judged = at(stepId, attempt);
+  const judged = placeOnPath(batch, stepId, attempt);
   return [...batch.steps.values()].some((step) =>
     [...step.attempts.values()].some(({ route, attempt: n }) => {
       if (route?.why !== 'findings' || route.from !== stepId) return false;
-      const started = at(step.id, n);
+      const started = placeOnPath(batch, step.id, n);
       return started < 0 || started > judged;
     }),
   );
