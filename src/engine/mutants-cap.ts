@@ -165,9 +165,9 @@ const issueOf = (
 };
 
 /**
- * The follow-up issue for the survivors of each step of a batch whose send-backs ran out, then a
- * note of it on the batch's pull request once that is open, for the driver: the labels made
- * first, then the issue.
+ * The follow-up issue for the survivors `cappedOf` gives of each step of a batch, then a note of it
+ * on the batch's pull request once that is open, for the driver: the labels made first, then the
+ * issue.
  */
 export const mutantsCapEffects = (options: MutantsCapEffectsOptions): DriverEffects => {
   const { host, recipes } = options;
