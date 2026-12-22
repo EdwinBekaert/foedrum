@@ -5,7 +5,7 @@ Date: 2026-12-22 · Status: Accepted · Amends [2124](2124-a-fix-round-holds-the
 ## Context
 The first bullet of [2124](2124-a-fix-round-holds-the-blocked-round-s-commits-and-may-ask-for-the-base.md)'s decision says that a blocked round's commits are the start of the step its findings go to.
 That is wider than what was built: `attemptStart` in `src/engine/task-tree.ts` reads a blocked round's tip only for the step the recipe's first red proof proves, the Gauger's in the default recipes, as [1798d](1798d-a-gauger-round-starts-at-the-latest-code-a-blocked-cellarman-s-tip-included.md) decided.
-Every other step starts at the task tree, which follows only attempts that succeeded, and a rewind.
+Every other step a findings route goes to starts at the task tree, which follows only attempts that succeeded, and a rewind.
 
 ## Decision
 - **Only an attempt at the step the recipe's first red proof proves** starts at the tip of a later round that ended blocked on findings, in every fix round, a batch an open pull request sent back included.
