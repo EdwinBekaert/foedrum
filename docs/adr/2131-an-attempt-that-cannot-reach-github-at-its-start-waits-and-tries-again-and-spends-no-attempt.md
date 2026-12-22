@@ -10,6 +10,7 @@ A network outage of a few minutes failed these, which spent the step's attempts,
 - **What counts.** A failure while an attempt gets its worktree or checkouts, merges the base or prepares its brewer, that says GitHub was not reached: no connection, a name that does not resolve, a timeout or a server error, in the words gh, git, ssh and the GitHub client write (`src/github/unreachable.ts`).
   A missing login, an answer of 401, 403 or 404, a rate limit and any other failure end as before, though gh words a missing login as it words no connection: gh's own reason decides.
   A fetch of the base that its effect's deadline ends counts as a timeout, and a merge that runs past it does not.
+  A partial clone fetches a file it lacks when a git command first needs it: when that fetch does not reach GitHub, the failure says the fetch's reason in place of git's first line, and counts.
   A commit an attempt starts at is not taken for gone when the fetch of it cannot reach GitHub.
 - **A read before a start, while the batch waits**, that cannot reach GitHub makes it wait again, so it is no failed reading.
 - **The attempt ends `failed` with `unreachable: true`.** It is scheduled again as a retry. It counts against none of the step's attempts and takes no `onFail` route.

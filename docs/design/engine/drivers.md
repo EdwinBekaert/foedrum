@@ -81,6 +81,7 @@ A batch whose status comment's own source throws cannot show its mark there, and
 An attempt that cannot reach GitHub while it starts, getting its worktree or checkouts, merging the base or preparing its brewer, ends `failed` with `unreachable: true`: it is scheduled again, spends none of its step's attempts and takes no `onFail` route ([ADR 2131](../../adr/2131-an-attempt-that-cannot-reach-github-at-its-start-waits-and-tries-again-and-spends-no-attempt.md)).
 Only no connection, a name that does not resolve, a timeout and a server error count; a missing login, a refusal and a rate limit end as any failure does (`src/github/unreachable.ts`).
 A fetch of the base that its effect's deadline ends counts as a timeout, and a merge that runs past it does not.
+A git command in a partial clone that could not fetch a file it lacks, because GitHub was not reached, says that fetch's reason in place of its first line, and counts (`gitFailure`, `src/workspace/git.ts`).
 The driver waits before the batch's next start, 30 seconds and then twice as long each time, up to 10 minutes, in its own memory, so a restart tries at once; the other batches go on.
 It says `waiting_for_github` at each wait, with its length and why.
 While a batch waits, a read before its next start that cannot reach GitHub makes it wait again, and is no failed reading.
