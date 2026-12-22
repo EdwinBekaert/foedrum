@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { inputsOf } from '../../src/brewers/attempt-inputs.ts';
 import { fold } from '../../src/engine/fold.ts';
+import { earlierFindingsText } from '../../src/engine/recheck-input.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import { Recipe } from '../../src/schemas/recipe.ts';
@@ -97,6 +98,15 @@ describe('the recipe schema: classes and a hyphenated field (#1987)', () => {
   it('takes a when whose field holds a hyphen, but none that starts with one', () => {
     assert.deepEqual(issuesOf({ when: 'threat-model.supply-chain' }), []);
     assert.deepEqual(issuesOf({ when: 'threat-model.-chain' }), ['steps.1']);
+  });
+});
+
+describe('a step with no open finding of its own (#1987)', () => {
+  it('is told that none is open for it, not that the stocktake has none', () => {
+    assert.equal(
+      earlierFindingsText([], 'paths'),
+      'No finding of the last stocktake is open for this step.',
+    );
   });
 });
 

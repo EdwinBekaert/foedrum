@@ -36,8 +36,9 @@ export const earlierFindingsText = (findings: readonly ReportFinding[], step?: s
   const lines = findings.flatMap((finding, at) =>
     step === undefined || finding.step === step ? [findingLine(finding, at + 1)] : [],
   );
+  const open = step === undefined ? 'still open' : 'open for this step';
   return lines.length === 0
-    ? 'No finding of the last stocktake is open for this step.'
+    ? `No finding of the last stocktake is ${open}.`
     : listed(
         lines,
         (count) =>
