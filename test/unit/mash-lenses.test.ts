@@ -311,6 +311,18 @@ describe('the default recipes that plan (ADR 0321)', () => {
       assert.match(brewmaster(), /changed lines/);
     });
 
+    it('names no fixed aim or most in the prompts that read them, the default most of 2,500 included', () => {
+      for (const file of [
+        join('brewers', 'brewmaster.md'),
+        join('brewers', 'stocktaker-walkthrough.md'),
+        join('brewers', 'innkeeper.md'),
+        join('lenses', 'plan', 'sizing.md'),
+      ]) {
+        const text = readFileSync(join(FOEDRUM_DEFAULTS, file), 'utf8');
+        assert.doesNotMatch(text, /1,500|2,500|\b1500\b|\b2500\b/, file);
+      }
+    });
+
     it('keeps an order whole under the most, with the strongest recipe any part needs, and splits past it near the aim', () => {
       const bullet = sizeBullet();
       assert.match(bullet, /\{subOrderMostLines\} is the most changed lines one sub-order holds/);

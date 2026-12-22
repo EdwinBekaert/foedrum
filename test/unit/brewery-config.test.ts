@@ -899,6 +899,17 @@ describe('BreweryConfig for the intake in foedrum serve (ADR 0068)', () => {
     }
   });
 
+  it('says in its refusal what the aim and the most are, and when the most was not set', () => {
+    const said = (planning: Record<string, unknown>) =>
+      BreweryConfig.safeParse(config({}, { planning })).error?.issues.map(({ message }) => message);
+    assert.deepEqual(said({ subOrderLines: 1000, subOrderMostLines: 999 }), [
+      'Must be at least subOrderLines (1000); it is 999',
+    ]);
+    assert.deepEqual(said({ subOrderLines: 2501 }), [
+      'Must be at least subOrderLines (2501); it is 2500 when it is not set',
+    ]);
+  });
+
   it("leaves planning out when the file does, so the default is the reader's: regression test", () => {
     const parsed = BreweryConfig.safeParse(config({}));
     assert.equal(parsed.success, true);
