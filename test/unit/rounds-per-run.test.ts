@@ -3,7 +3,7 @@
 // own `maxRounds`; an `onPullRequestFail` route counts over the batch's life, since its rounds
 // belong to the one pull request. An `onFail` or `onBlocked` route counts only those of its
 // current pass, since the batch last came back through its step from a later step's route, except
-// a blocking Brett step's, which counts over the batch's life too (ADR 2127).
+// a blocking Brett step's, which counts over the batch's life too.
 // The recipes are the loaded ones, the command log the real one on a store in memory.
 
 import assert from 'node:assert/strict';

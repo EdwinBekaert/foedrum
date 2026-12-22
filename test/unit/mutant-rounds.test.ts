@@ -1,5 +1,5 @@
 // The Brett attempt a later round is read from: the latest earlier attempt of the step,
-// when it succeeded, or ended blocked by survivors (ADR 2127), and a Taster's round lies between
+// when it succeeded, or ended blocked by survivors, and a Taster's round lies between
 // it and the attempt. Played on folded events.
 
 import assert from 'node:assert/strict';

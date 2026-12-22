@@ -1,4 +1,4 @@
-// Nothing inside the round Brett's survivors sent to the Gauger sends it back again (ADR 2127):
+// Nothing inside the round Brett's survivors sent to the Gauger sends it back again:
 // the findings of the Taster of its tests stay open for the final Taster and the batch goes on.
 // The recipe is the default deep-brew, the command log the real one on a store in memory, and the
 // final Taster's prompt is planned on an injected git; no process starts.
