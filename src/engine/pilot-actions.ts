@@ -21,6 +21,7 @@ import type { LearningDestination } from './learning-pull-requests.ts';
 import { issueUrl } from './order-changes.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWithin } from './plain-within.ts';
+import { outputOf } from './plan-applied.ts';
 import { brewedOf, counted, tokens as tokensText } from './receipt.ts';
 import type { StepBrewers } from './recipe-files.ts';
 import { scopeAt } from './scope-review.ts';
@@ -121,10 +122,10 @@ const commentText = (pilot: Pilot, brewery: string, commit: string | undefined):
 const latestFindings = (batch: Batch, trial: Step): PilotFinding[] => {
   const from = batch.runStarts?.[trial.id] ?? 0;
   const latest = new Map<number, PilotFinding>();
-  for (const attempt of trial.attempts.values()) {
-    if (attempt.attempt < from || attempt.phase !== 'finished') continue;
-    if (attempt.outcome.kind !== 'succeeded') continue;
-    for (const each of findingsOf(attempt.outcome.output) ?? []) latest.set(each.point, each);
+  for (const { attempt } of trial.attempts.values()) {
+    if (attempt < from) continue;
+    const output = outputOf(batch, { stepId: trial.id, attempt });
+    for (const each of findingsOf(output) ?? []) latest.set(each.point, each);
   }
   return [...latest.values()].sort((a, b) => a.point - b.point);
 };
