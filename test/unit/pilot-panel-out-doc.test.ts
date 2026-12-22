@@ -106,10 +106,16 @@ const read = (answer: PanelAnswer) => {
   return readOutDoc(`---\n${JSON.stringify(panelDoc(answer))}\n---\n# Panel\n`, outDoc.schema);
 };
 
-const refusal = (answer: PanelAnswer): string => {
+/**
+ * `answer` is refused with `reason`, a rule's words and the path of its field, while `righted`, the
+ * same answer with its wrong value put right, is accepted.
+ */
+const refuses = (answer: PanelAnswer, righted: PanelAnswer, reason: RegExp): void => {
+  const accepted = read(righted);
+  assert.equal(accepted.valid, true, accepted.valid ? '' : accepted.reason);
   const result = read(answer);
   assert.equal(result.valid, false, 'the answer was accepted');
-  return result.valid ? '' : result.reason;
+  assert.match(result.valid ? '' : result.reason, reason);
 };
 
 const better = 'read the lock files too';
@@ -127,73 +133,125 @@ describe('the out doc of a panel attempt (#1982)', () => {
   });
 
   it('refuses a rebrew note past 500 characters', () => {
-    const reason = refusal({ rebrew: [{ point: 5, better: better.padEnd(501, '.') }] });
-    assert.match(reason, /better/);
+    const noted = (length: number) => ({
+      rebrew: [{ point: 5, better: better.padEnd(length, '.') }],
+    });
+    refuses(noted(501), noted(500), /^✖ Too big.*500 characters\n {2}→ at rebrew\[0\]\.better$/m);
   });
 
   it('refuses a point both scaled up and sent to more trials', () => {
-    const reason = refusal({ scaleUp: [scaledUp(1)], moreTrials: [1, 2] });
-    assert.match(reason, /scaleUp|moreTrials|point/i);
+    refuses(
+      { scaleUp: [scaledUp(1)], moreTrials: [1, 2] },
+      { scaleUp: [scaledUp(1)], moreTrials: [2] },
+      /^✖ Point 1 is named twice.*\n {2}→ at moreTrials\[0\]$/m,
+    );
   });
 
   it('refuses a point both sent to more trials and to a rebrew', () => {
-    const reason = refusal({ moreTrials: [2], rebrew: [{ point: 2, better }] });
-    assert.match(reason, /moreTrials|rebrew|point/i);
+    refuses(
+      { moreTrials: [2], rebrew: [{ point: 2, better }] },
+      { moreTrials: [2], rebrew: [{ point: 3, better }] },
+      /^✖ Point 2 is named twice.*\n {2}→ at rebrew\[0\]\.point$/m,
+    );
   });
 
   it('refuses a point both scaled up and sent to a rebrew', () => {
-    const reason = refusal({ scaleUp: [scaledUp(2)], rebrew: [{ point: 2, better }] });
-    assert.match(reason, /scaleUp|rebrew|point/i);
+    refuses(
+      { scaleUp: [scaledUp(2)], rebrew: [{ point: 2, better }] },
+      { scaleUp: [scaledUp(2)], rebrew: [{ point: 3, better }] },
+      /^✖ Point 2 is named twice.*\n {2}→ at rebrew\[0\]\.point$/m,
+    );
   });
 
-  for (const [how, answer] of [
+  const rebrewed = (...points: number[]) => ({
+    rebrew: points.map((point) => ({ point, better })),
+  });
+  for (const [how, answer, righted, reason] of [
     // Two ids, so only the point they share is wrong.
-    ['scaled up', { scaleUp: [scaledUp(2, 'first'), scaledUp(2, 'second')] }],
-    ['sent to more trials', { moreTrials: [2, 2] }],
+    [
+      'scaled up',
+      { scaleUp: [scaledUp(2, 'first'), scaledUp(2, 'second')] },
+      { scaleUp: [scaledUp(2, 'first'), scaledUp(3, 'second')] },
+      /^✖ Point 2 is named twice.*\n {2}→ at scaleUp\[1\]\.point$/m,
+    ],
+    [
+      'sent to more trials',
+      { moreTrials: [2, 2] },
+      { moreTrials: [2, 3] },
+      /^✖ Point 2 is named twice.*\n {2}→ at moreTrials\[1\]$/m,
+    ],
     [
       'sent to a rebrew',
-      {
-        rebrew: [
-          { point: 2, better },
-          { point: 2, better: 'count the rows' },
-        ],
-      },
+      rebrewed(2, 2),
+      rebrewed(2, 3),
+      /^✖ Point 2 is named twice.*\n {2}→ at rebrew\[1\]\.point$/m,
     ],
   ] as const) {
     it(`refuses a point ${how} twice`, () => {
-      assert.match(refusal(answer), /scaleUp|moreTrials|rebrew|point/i);
+      refuses(answer, righted, reason);
     });
   }
 
-  for (const [outcome, answer] of [
-    ['scale up', { scaleUp: [scaledUp(6)] }],
-    ['more trials', { moreTrials: [6] }],
-    ['rebrew', { rebrew: [{ point: 6, better }] }],
+  for (const [outcome, answer, righted, reason] of [
+    [
+      'scale up',
+      { scaleUp: [scaledUp(6)] },
+      { scaleUp: [scaledUp(5)] },
+      /^✖ Point 6 is not in the scope\n {2}→ at scaleUp\[0\]\.point$/m,
+    ],
+    [
+      'more trials',
+      { moreTrials: [6] },
+      { moreTrials: [5] },
+      /^✖ Point 6 is not in the scope\n {2}→ at moreTrials\[0\]$/m,
+    ],
+    [
+      'rebrew',
+      rebrewed(6),
+      rebrewed(5),
+      /^✖ Point 6 is not in the scope\n {2}→ at rebrew\[0\]\.point$/m,
+    ],
   ] as const) {
     it(`refuses a point of ${outcome} that the scope does not list`, () => {
-      assert.match(refusal(answer), /scaleUp|moreTrials|rebrew|point/i);
+      refuses(answer, righted, reason);
     });
   }
 
   it('refuses two orders of one answer under the same id, which would file one of them', () => {
-    const reason = refusal({ scaleUp: [scaledUp(1, 'cache'), scaledUp(3, 'cache')] });
-    assert.match(reason, /\bid\b|unique/i);
+    refuses(
+      { scaleUp: [scaledUp(1, 'cache'), scaledUp(3, 'cache')] },
+      { scaleUp: [scaledUp(1, 'cache'), scaledUp(3, 'index')] },
+      /^✖ Must be unique\n {2}→ at scaleUp\[1\]\.order\.id$/m,
+    );
   });
 
   // The orders are filed as a walk-through's plan files them, so they meet a plan's rules.
   it('refuses an order that waits for an id the answer does not have', () => {
-    const waiting = scaledUp(3, 'later', { dependencies: [{ on: 'absent', kind: 'code' }] });
-    assert.match(refusal({ scaleUp: [scaledUp(1), waiting] }), /dependenc/i);
+    const waiting = (on: string) => ({
+      scaleUp: [scaledUp(1), scaledUp(3, 'later', { dependencies: [{ on, kind: 'code' }] })],
+    });
+    refuses(
+      waiting('absent'),
+      waiting('point-1'),
+      /^✖ Must be the id of a sub-order.*\n {2}→ at scaleUp\[1\]\.order\.dependencies\[0\]\.on$/m,
+    );
   });
 
   it('refuses orders that wait for each other', () => {
     const first = scaledUp(1, 'first', { dependencies: [{ on: 'later', kind: 'code' }] });
     const later = scaledUp(3, 'later', { dependencies: [{ on: 'first', kind: 'code' }] });
-    assert.match(refusal({ scaleUp: [first, later] }), /cycle/i);
+    refuses(
+      { scaleUp: [first, later] },
+      { scaleUp: [first, scaledUp(3, 'later')] },
+      /^✖ Must not form a cycle.*\n {2}→ at scaleUp$/m,
+    );
   });
 
   it('refuses an order whose recipe is not of type brew', () => {
-    const mashed = scaledUp(1, 'cache', { recipe: 'mash' });
-    assert.match(refusal({ scaleUp: [mashed] }), /recipe/i);
+    refuses(
+      { scaleUp: [scaledUp(1, 'cache', { recipe: 'mash' })] },
+      { scaleUp: [scaledUp(1, 'cache')] },
+      /^✖ A sub-order builds.*: not mash\n {2}→ at scaleUp\[0\]\.order\.recipe$/m,
+    );
   });
 });
