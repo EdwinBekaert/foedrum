@@ -820,17 +820,16 @@ export const realRecordOf = (
   taster?: TasterSettings,
 ): Pick<TastedRecord, 'ended' | 'attempts' | 'taster'> => {
   const steps = new Map(STEPS);
+  const finished: { stepId: string; attempt: number }[] = [];
   for (const { event } of events) {
-    if (event.type === 'step.finished' && event.stepId.startsWith(OWN_LENS_STEP)) {
+    if (event.type !== 'step.finished') continue;
+    if (event.stepId.startsWith(OWN_LENS_STEP)) {
       steps.set(event.stepId, [`diff/${event.stepId.slice(OWN_LENS_STEP.length)}`]);
     }
+    if (steps.has(event.stepId)) finished.push(event);
   }
   const { ended, attempts } = recordIn(events, steps, docsOf(events, transcriptOf));
   const sessions = sessionsOf(events);
-  const finished: { stepId: string; attempt: number }[] = [];
-  for (const { event } of events) {
-    if (event.type === 'step.finished' && steps.has(event.stepId)) finished.push(event);
-  }
   return {
     ended,
     attempts: attempts.map((attempt, at): TasterAttempt => {

@@ -485,7 +485,7 @@ const roundOf = (
   );
 
 /** Whether a brewer step or an action delivered what it is for: a success, or blocked by findings. */
-const delivered = (outcome: StepOutcome): boolean =>
+export const delivered = (outcome: StepOutcome): boolean =>
   outcome.kind === 'succeeded' || onFindings(outcome);
 
 /** The round of a brewer step or an action: its attempts since its latest that delivered. */

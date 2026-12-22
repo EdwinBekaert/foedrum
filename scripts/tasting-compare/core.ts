@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { type Defect, type Key, onDefect, readKey } from '../../src/checks/escaped-defects.ts';
 import { cutFindingText } from '../../src/engine/decide.ts';
 import { onFindings } from '../../src/engine/fold.ts';
+import { delivered } from '../../src/engine/recipe-files.ts';
 import { parseFrontmatter } from '../../src/formats/frontmatter.ts';
 import type { Event, Usage } from '../../src/schemas/events.ts';
 import { ModelId } from '../../src/schemas/ids.ts';
@@ -460,12 +461,12 @@ const attemptsIn = (
       default:
         outcome satisfies never;
     }
-    const reviewed = outcome.kind === 'succeeded' || onFindings(outcome);
     attempts.push({
       stepId,
       lenses,
       failure,
-      ...(reviewed ? {} : { unreviewed: true as const }),
+      // A Taster delivers by reviewing.
+      ...(delivered(outcome) ? {} : { unreviewed: true as const }),
       findings,
       usage,
       turns: receipt?.turns,
