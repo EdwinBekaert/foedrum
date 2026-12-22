@@ -1,6 +1,6 @@
 # 2107. A person's answers are the batch's decisions, and a round of docs findings goes to the docs step
 
-Date: 2026-12-21 · Status: Accepted · Extends [0528](0528-a-gauger-round-that-only-updates-tests-is-proven-by-passing-whoever-sent-it-and-the-tests-guard-hands-over-to-the-gauger.md) (a lone Taster's round may go to a step other than its route's `goto`: to the docs step too, not only to the Gauger, whose success hands nothing on when only a later docs step's findings are left)
+Date: 2026-12-21 · Status: Accepted · Extends [0528](0528-a-gauger-round-that-only-updates-tests-is-proven-by-passing-whoever-sent-it-and-the-tests-guard-hands-over-to-the-gauger.md) (a lone Taster's round may go to a step other than its route's `goto`: to the docs step too, not only to the Gauger, whose success hands nothing on when only a later docs step's findings are left) · Amends [0971](0971-a-documentation-step-at-the-end-of-the-build-writes-the-docs-the-change-made-stale.md) (the `docsOnly` guard lets the docs step change a decision record its own batch added)
 
 ## Context
 A person's answer to a brewer's question reached only the attempt that asked, and the attempts after it never saw it: a later Taster raised again what the person had settled, and a later brewer chose again what the person had chosen.
@@ -29,6 +29,10 @@ The Cellarman also rewrote design pages and decision records in its code round, 
   - A recipe with no docs step keeps the route it had, and so does a Taster that reads before the docs step: the route's step answers a finding about a doc as any other.
   - A Brewery order with no repository of its own, in a Brewery of several, has no one test map and so no docs part: none of its findings is recorded as naming a docs file.
   - The Cellarman and the Nipper leave the docs to the docs step, and the Scrivener of docs answers findings with dispositions.
+  - A doc that a review of the pull request or a failed check names to the Nipper is the Nipper's, since Nip shows it to no other step.
+- **A record the batch added is corrected in place.**
+  - The `docsOnly` guard lets the docs step modify, rename or delete a file of the decisions folder that the batch added since its start, or since the base it last merged; a record the base holds is still never changed.
+  - Without it, a finding about such a record goes to the docs step, whose fix the guard then refuses until the batch is Stuck.
 
 ## Consequences
 - A decision a person gave once is read by every later attempt and Taster, and shows on the status comment.
@@ -40,8 +44,8 @@ The Cellarman also rewrote design pages and decision records in its code round, 
   - Such a Brewery takes the new text, or goes without it:
     - every copy of the six: the dismissal sentence that names the decision a dismissal rests on, as `Decision N` with a quote;
     - `taster.md`: the bullet that treats a dismissal naming a decision as settled while that decision is on the list;
-    - `cellarman.md` and `nipper.md`: the rule **Leave the docs.**, and for the Cellarman the lines that a finding listed in `{route}` for the docs step is no one of its own and one not listed so is;
-    - `scrivener-docs.md`: the Findings section with its failed-check paragraph and its findings block, with `needs_input`, `dispositions`, the `step` of another child's finding and the three dispositions `"fixed"`, `"dismissed"` and `"pre-existing"`; without it, a docs attempt a round of docs findings schedules has no way to answer them.
+    - `cellarman.md` and `nipper.md`: the rule **Leave the docs.**, for the Cellarman with the lines that a finding listed in `{route}` for the docs step is no one of its own and one not listed so is, and for the Nipper with the line that a doc `{route}` names is its own;
+    - `scrivener-docs.md`: the rule that a record the batch added is corrected in place, and the Findings section with its failed-check paragraph and its findings block, with `needs_input`, `dispositions`, the `step` of another child's finding and the three dispositions `"fixed"`, `"dismissed"` and `"pre-existing"`; without it, a docs attempt a round of docs findings schedules has no way to answer them.
   - A Brewery that goes without keeps working: the engine sends the rounds and keeps the decisions whatever a brewer's text says, but its brewers do not name a decision and its Cellarman may still write the docs.
   - A Brewery with no copy of these files, which is every Brewery that took the defaults, needs to do nothing.
   - A recipe of a Brewery needs no change: the docs step is found by its brewer's guard.

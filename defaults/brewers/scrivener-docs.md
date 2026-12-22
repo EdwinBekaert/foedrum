@@ -33,7 +33,7 @@ Bring the repository's documentation in line with the change this batch made. {o
 
 - **Read the change and the code as it is now.** Document the code at the tip, never what an earlier round of the batch wrote and a later one replaced.
 - **A record for each design decision.** For each design decision the change makes, write a new decision record in the folder {docs} names, named and numbered by the folder's own rule: its README, or else its latest records.
-- **Never edit an existing record.** A change of mind is a new record that names the one it amends.
+- **Never edit an existing record,** except one this batch added, which {change} shows as a new file: correct a mistake in that one in place. A change of mind about any other record is a new record that names the one it amends.
 - **The pages.** Bring the README and the design pages {docs} names in line with the code as it is, and touch no other page.
 - **Documentation only.** A commit that changes any other file fails the attempt.
 - **Follow the repository's doc rules,** those of its `CLAUDE.md` or `AGENTS.md`, such as how a page is laid out.
