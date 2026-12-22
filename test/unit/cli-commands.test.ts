@@ -2552,6 +2552,68 @@ describe('foedrum stuck', () => {
     });
   });
 
+  // Two kinds of stop: #21 and #22 missed the routing deadline, #25 asks a question.
+  const twoKinds = () => {
+    for (const issue of [21, 22]) {
+      append(
+        eventBuilders['batch.ordered']({
+          batchId: `${issue}-1`,
+          order: { issue },
+          routeBy: iso(60),
+        }),
+        eventBuilders['batch.stuck']({
+          batchId: `${issue}-1`,
+          reason: { kind: 'routing', deadlineAt: iso(60) },
+          options: ['retry', 'recipe', 'cancel'],
+          remindAt: iso(2880),
+        }),
+      );
+    }
+    append(
+      eventBuilders['batch.ordered']({ batchId: '25-1', order: { issue: 25 }, routeBy: iso(60) }),
+      eventBuilders['batch.stuck']({
+        batchId: '25-1',
+        reason: { kind: 'needs_input', stepId: 'plan', questions },
+        options: ['answer', 'cancel'],
+        remindAt: iso(2880),
+      }),
+    );
+  };
+
+  it('stuck names how many kinds of past stops there are and lists none', async () => {
+    twoKinds();
+    const { exitCode, stdout } = await run(['stuck']);
+    assert.equal(exitCode, 0);
+    assert.match(stdout, /^3 Stuck batches\n/);
+    assert.ok(stdout.endsWith('\n\n2 kinds of past stops: foedrum stuck --history\n'), stdout);
+    assert.doesNotMatch(stdout, /resolved by a person|^ {2}#\d+ {2}\d+ stops?$/m);
+  });
+
+  it('stuck --history lists the past stops by kind', async () => {
+    twoKinds();
+    const { exitCode, stdout, stderr } = await run(['stuck', '--history']);
+    assert.deepEqual([exitCode, stderr], [0, '']);
+    assert.match(stdout, /^3 Stuck batches\n/);
+    assert.match(
+      stdout,
+      /\n\n[^\n]+: 2 stops, 2 batches, 0 resolved by a person, 0 worked\n {2}#21 {2}1 stop\n {2}#22 {2}1 stop\n[^\n]+: 1 stop, 1 batch, 0 resolved by a person, 0 worked\n {2}#25 {2}1 stop\n$/,
+    );
+    assert.doesNotMatch(stdout, /kinds? of past stops/);
+  });
+
+  it('stuck says nothing of past stops when the store holds none', async () => {
+    append(
+      eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 }, routeBy: iso(60) }),
+    );
+    for (const argv of [['stuck'], ['stuck', '--history']]) {
+      assert.deepEqual(
+        await run(argv),
+        { exitCode: 0, stdout: 'No Stuck batches.\n', stderr: '' },
+        argv.join(' '),
+      );
+    }
+  });
+
   it('lists each Stuck batch with what it offers and the questions it asks', async () => {
     append(
       eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 }, routeBy: iso(60) }),

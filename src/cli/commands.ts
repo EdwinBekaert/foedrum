@@ -1031,12 +1031,16 @@ export const commands: readonly RegisteredCommand[] = [
   }),
   define({
     name: 'stuck',
-    summary: 'List the Stuck batches with their options and questions',
+    summary:
+      'List the Stuck batches with their options and questions (--history: every past stop too, by kind)',
     changesState: false,
     positionals: [],
+    flags: ['history'],
     schema: StuckCommand,
-    handler: async (_input, context) =>
-      readBrewery('stuck', context, (_events, state) => done(formatStuck(state))),
+    handler: async (input, context) =>
+      readBrewery('stuck', context, (_events, state) =>
+        done(formatStuck(state, input.history === true)),
+      ),
   }),
   define({
     name: 'brewers',
