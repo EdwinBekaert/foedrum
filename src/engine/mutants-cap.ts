@@ -244,7 +244,10 @@ const fits = (body: string, subOrderLines: number): boolean =>
 export const mutantsCapEffects = (options: MutantsCapEffectsOptions): DriverEffects => {
   const { host, recipes, subOrderLines } = options;
   // What each key `due` gave does; the driver asks `due` before it applies a key.
-  const sections = new Map<string, { repo: string; section: string }>();
+  const sections = new Map<
+    string,
+    { repo: string; section: string; orderedAt: string | undefined }
+  >();
   const notes = new Map<string, { repo: string; number: number; text: string }>();
   const noteFor = (key: string) => {
     const note = notes.get(key);
@@ -271,7 +274,7 @@ export const mutantsCapEffects = (options: MutantsCapEffectsOptions): DriverEffe
       }
       if (!merged(batch)) return due;
       for (const { key, repo, section } of sectionsOf(capped, batchId, oneLine)) {
-        sections.set(effectKey.encode(key), { repo, section });
+        sections.set(effectKey.encode(key), { repo, section, orderedAt: batch.orderedAt });
         due.push(key);
       }
       return due;
@@ -280,8 +283,10 @@ export const mutantsCapEffects = (options: MutantsCapEffectsOptions): DriverEffe
       find: async (key, signal) => {
         const filing = sections.get(key);
         if (filing !== undefined) {
-          // Closed issues too, and ones older than the batch.
-          const found = await host.findIssue(filing.repo, effectMarker(key), signal);
+          // Closed issues too. Bounded, as reading every issue can outlast the effect's deadline;
+          // writing a section updates its issue, so one older than the batch is still found.
+          const { repo, orderedAt } = filing;
+          const found = await host.findIssue(repo, effectMarker(key), signal, orderedAt);
           return found === undefined ? undefined : { result: IssueNumber.parse(found) };
         }
         const { repo, number } = noteFor(key);
