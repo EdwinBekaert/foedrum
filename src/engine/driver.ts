@@ -6,6 +6,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { dirname } from 'node:path';
+import { cannotReachGitHub, whyUnreachable } from '../github/unreachable.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
 import {
@@ -78,6 +79,7 @@ import {
 import type { BumpCheck } from './guest-tasting.ts';
 import { waitsForOpenSlot } from './limits.ts';
 import { lostLeaseOwner } from './lost-reason.ts';
+import { createNetworkWaits } from './network-waits.ts';
 import { heardUpTo, type OrderCheck } from './order-changes.ts';
 import { checkedPartsOf, cleanedShown, type OrderSecretGate } from './order-secrets.ts';
 import { withoutSecrets } from './out-doc-text.ts';
@@ -104,6 +106,7 @@ import {
   madeBy,
   type Resumption,
   resumeOf,
+  startsAs,
 } from './session-resume.ts';
 import type { StateBranch } from './state-branch-git.ts';
 import { earlierStocktake, readStocktakeOrder, type StocktakeSource } from './stocktake.ts';
@@ -648,6 +651,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   const failureLines = createFailureLines();
   // Since when its passes fail on each batch, which marks a batch after an hour.
   const failing = createFailingBatches();
+  // The batches that wait to try a start again, because GitHub could not be reached.
+  const waits = createNetworkWaits();
   // The waits for an evaluation issue it has said, each by its effect's key. Kept while that key is
   // due, so a pass that could not read the issue does not say the wait again.
   const evaluationWaits = new Map<string, { key: string; issue: number }>();
@@ -714,13 +719,15 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
   let slots = slotsOf(checkConcurrency);
   // The checks this driver gave their slot and their deadline from it: once per attempt, so a
-  // start that keeps failing still runs out the deadline it got.
+  // start the guard keeps refusing still runs out the deadline it got.
   const slotted = new Set<string>();
   // Whether a driver would start the scheduled attempt: it holds the batch with a live lease, or
-  // it is serve, or serve holds the Brewery, and the attempt is a merged tree's check.
+  // it is serve, or serve holds the Brewery, and the attempt is a merged tree's check; never while
+  // the batch waits for GitHub, so its check takes no other's slot.
   const starts = (ref: AttemptRef): boolean =>
-    (isMergedTree(ref) && (owner === CELLAR_OWNER || serveHolds())) ||
-    store.batchLeases(clock()).some((lease) => lease.batchId === ref.batchId);
+    waits.delayMs(ref.batchId, clock()) === 0 &&
+    ((isMergedTree(ref) && (owner === CELLAR_OWNER || serveHolds())) ||
+      store.batchLeases(clock()).some((lease) => lease.batchId === ref.batchId));
   // The attempts this process started, by key: it stops their runs itself, so a retry of one it
   // stopped at a limit resumes in its worktree only once they have ended. A run of another driver,
   // or of an earlier process, may still go on there when its lease lapsed.
@@ -972,6 +979,51 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
 
   /**
+   * The end of an attempt that `reason` kept from starting: one that could not reach GitHub spends
+   * no retry.
+   */
+  const unstarted = (reason: string): Ending => ({
+    kind: 'failed',
+    retryable: true,
+    reason,
+    ...(cannotReachGitHub(reason) ? { unreachable: true } : {}),
+  });
+
+  /**
+   * Once attempt `ref` ended: one that could not reach GitHub holds its batch's next start back,
+   * and the step's deadline with it; any other end of a try since then ends the wait.
+   */
+  const noteReach = (ref: AttemptRef): void => {
+    const attempt = attemptOf(log.state(), ref);
+    if (attempt?.phase !== 'finished') return;
+    const { batchId } = ref;
+    const { outcome } = attempt;
+    if (outcome.kind === 'failed' && outcome.unreachable === true) {
+      waits.failed(batchId, outcome.reason, clock());
+      issueHolding(batchId, { kind: 'take', batchId, delayMs: waits.delayMs(batchId, clock()) });
+    } else if (outcome.kind !== 'cancelled' && waits.isTry(batchId, attemptKey.encode(ref))) {
+      waits.over(batchId);
+    }
+  };
+
+  /** A batch that waits for GitHub is failing all the while, until a try works or it stops. */
+  const noteWaits = (): void => {
+    const state = log.state();
+    for (const [batchId, wait] of waits.all()) {
+      const batch = state.batches.get(batchId);
+      // claude runs, or the repository's setup before it: the brewer was prepared.
+      const prepared = [...wait.tries].some((key) => {
+        const run = runs.get(key);
+        const progress = run && runner.progress(run.ref);
+        return progress?.turn !== undefined || progress?.settingUp === true;
+      });
+      if (prepared || batch?.lane.kind !== 'brewing' || pauseOf(state, batch) !== undefined) {
+        waits.over(batchId);
+      } else noteFailing(batchId, 'drive', whyUnreachable(wait.reason), false);
+    }
+  };
+
+  /**
    * Whether attempt `ref` of `batch` merges the base at its start, keeping a conflict:
    * `startsWithMerge`, with the merging steps of the recipe the attempt was scheduled
    * under.
@@ -1080,7 +1132,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       }
     } catch (error) {
       const reason = `the attempt could not get its worktree: ${messageOf(error)}`;
-      return endUnrun(ref, key, started, { kind: 'failed', retryable: true, reason });
+      return endUnrun(ref, key, started, unstarted(reason));
     }
     const worktree = { repo: repository.repo, ...made };
     const session = brews(ref)
@@ -1176,7 +1228,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       made = await checkOut(ref, ({ base }) => ({ kind: 'new', base }));
     } catch (error) {
       const reason = `the attempt could not get its checkouts: ${messageOf(error)}`;
-      return fail({ kind: 'failed', retryable: true, reason });
+      return fail(unstarted(reason));
     }
     const session = {
       id: sessionId(),
@@ -1233,7 +1285,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       ending = mergeEnding(result, merge.base);
     } catch (error) {
       const reason = `the base could not be merged: ${messageOf(error)}`;
-      ending = { kind: 'failed', retryable: true, reason };
+      ending = unstarted(reason);
     }
     if (ending === undefined) return true;
     if (!issue({ kind: 'finish', ...ref, ending }, (tx) => tx.releaseLease(key))) {
@@ -1352,7 +1404,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     // of another driver, or of an earlier process, may still go on in its worktree, and so may a
     // run of this one that no tick stopped yet.
     const step = batch.steps.get(ref.stepId);
-    const stopped = step && attemptBefore(step, ref.attempt);
+    const stopped = step && attemptBefore(step, startsAs(step, ref.attempt));
     const keyOf = (attempt: { attempt: number }) =>
       attemptKey.encode({ ...ref, attempt: attempt.attempt });
     // A lost attempt resumes only where its lease was this owner's and its run died with an earlier
@@ -1779,11 +1831,11 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
 
   /** Moves the deadline of `batch`'s scheduled attempt on, when it has one and this driver takes it. */
   const take = (batch: Batch): void => {
-    const waits = [...batch.steps.values()].some(
+    const scheduled = [...batch.steps.values()].some(
       (step) => runningAttempt(step)?.phase === 'scheduled',
     );
-    if (!waits || !claim(batch.id)) return;
-    issue({ kind: 'take', batchId: batch.id });
+    if (!scheduled || !claim(batch.id)) return;
+    issue({ kind: 'take', batchId: batch.id, delayMs: waits.delayMs(batch.id, clock()) });
     taken.add(batch.id);
   };
 
@@ -1821,6 +1873,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       const ref = { batchId: batch.id, stepId, attempt: latest.attempt };
       const key = attemptKey.encode(ref);
       if (refused.has(key)) continue;
+      // Not before its wait for GitHub is over, and nothing is read for it until then.
+      if (waits.delayMs(batch.id, clock()) > 0) continue;
       // Under the Brewery's cap, a check waits while the slots are full or taken by the checks
       // that wait before it; a brewer step or an action never waits for it.
       const capped = slots?.isCheck(batch, stepId) === true ? slots : undefined;
@@ -1901,8 +1955,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       try {
         if (!(await startAttempt(ref, key))) {
           refused.add(key);
+          noteReach(ref);
           continue;
         }
+        // A brewer's preparation reads GitHub too; any other step has all it needs of it now.
+        if (brews(ref)) waits.tried(batch.id, key);
+        else waits.over(batch.id);
         run = runner.start({ ref, limits: limitsOf(ref) });
       } catch (error) {
         // One that has not started is the batch's failure, tried again next drive.
@@ -1979,6 +2037,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
           const read = await tipOf(ref, end);
           command = finishOf(ref, read.end, paused, read.tip);
           if (!issue(command, (tx) => tx.releaseLease(key))) releaseAttempt(key);
+          noteReach(ref);
           // An attempt of an ended batch held its worktree until now.
           if (cleaners.length > 0 && batchIsOver(log.state(), ref.batchId)) {
             toClean.add(ref.batchId);
@@ -2401,6 +2460,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     takeBatches();
     await drive();
     await applyEffects({ setAside, first: false });
+    noteWaits();
     settleFailing();
     // A batch that ended, with no attempt running and no effect due, is let go.
     const state = log.state();

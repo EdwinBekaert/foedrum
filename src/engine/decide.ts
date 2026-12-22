@@ -121,7 +121,7 @@ import { ranIn } from './ran-in.ts';
 import { rankRefusal } from './ranks.ts';
 import { type Recipe, type Recipes, skippedByWhen } from './recipes.ts';
 import { atScope, scopeAt } from './scope-review.ts';
-import { unresumedAfterDriverStop } from './session-resume.ts';
+import { unreached, unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
 import {
   answerForms,
@@ -388,9 +388,10 @@ export type EngineCommand =
     }
   /**
    * A driver first takes the batch with an attempt scheduled and not started: that attempt's
-   * deadline, set when it was scheduled, may have run out while no driver ran.
+   * deadline, set when it was scheduled, may have run out while no driver ran. Or a driver holds
+   * the next start back for `delayMs`, through which the deadline must not run.
    */
-  | { kind: 'take'; batchId: string }
+  | { kind: 'take'; batchId: string; delayMs?: number }
   /**
    * A check step's scheduled attempt gets a slot under the Brewery's cap on check steps: its
    * deadline counts from now, its start, not from when it was scheduled.
@@ -956,7 +957,7 @@ function run(draft: Draft, command: Command): Event[] {
       draft.push({ type: 'wind_down.ended' });
       break;
     case 'take':
-      rescheduleWaiting(draft, command.batchId);
+      rescheduleWaiting(draft, command.batchId, command.delayMs);
       break;
     case 'check_slot':
       rescheduleCheck(draft, command);
@@ -1206,6 +1207,11 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       return;
     }
     case 'failed': {
+      // GitHub was down, not the step: it runs again, counted against no retry.
+      if (ending.unreachable === true) {
+        schedule(draft, batchId, stepId, { retry: true, of: attempt });
+        return;
+      }
       // A prove attempt that fails for good ran no proof: its rule goes to its next source, or the
       // list is asked without it, and the batch never sticks on it.
       const proved = listProvedBy(recipe, stepId);
@@ -3502,9 +3508,9 @@ function lift(draft: Draft, command: Extract<Command, { kind: 'continue' }>): vo
 /**
  * Gives each scheduled attempt of `batchId` that has not started a new deadline from its step, as
  * if just scheduled, when the batch is brewing and no pause holds it: when a person continues it,
- * or a driver first takes it.
+ * or a driver first takes it. With `delayMs`, as if scheduled that much later.
  */
-function rescheduleWaiting(draft: Draft, batchId: string): void {
+function rescheduleWaiting(draft: Draft, batchId: string, delayMs = 0): void {
   const batch = draft.batch(batchId);
   if (pauseOf(draft.state, batch) !== undefined || batch.lane.kind !== 'brewing') return;
   const recipe = batch.recipe && draft.context.recipes.find(batch.recipe.name);
@@ -3521,7 +3527,7 @@ function rescheduleWaiting(draft: Draft, batchId: string): void {
         batchId,
         stepId,
         attempt: each.attempt,
-        deadlineAt: draft.after(recipe.deadlineMs(stepId)),
+        deadlineAt: draft.after(delayMs + recipe.deadlineMs(stepId)),
       });
     }
   }
@@ -3608,9 +3614,10 @@ const MAX_UNCOUNTED_LOSSES = 2;
 
 /**
  * `batch` as a recipe counts the attempts of `stepId`: without those a pause stopped, those a
- * Stuck abandoned before they started, and those a person's stop abandoned, whether their end was
- * recorded or not, and those lost because their driver stopped until the step has lost two in a
- * row, and the resume of one of those that claude could not set up.
+ * Stuck abandoned before they started, those a person's stop abandoned, whether their end was
+ * recorded or not, those that could not reach GitHub, those lost because their driver stopped
+ * until the step has lost two in a row, and the resume of one of those that claude could not set
+ * up.
  */
 function countedAttempts(batch: Batch, stepId: string): Batch {
   const step = batch.steps.get(stepId);
@@ -3619,6 +3626,8 @@ function countedAttempts(batch: Batch, stepId: string): Batch {
   let lossesInARow = 0;
   // Nor does one a Stuck abandoned before it started, a wait for a session's too.
   const attempts = [...step.attempts].filter(([, attempt]) => {
+    // Before the losses are counted: an attempt that never reached GitHub ends no run of them.
+    if (unreached(attempt)) return false;
     const lost = attempt.phase === 'finished' && lostToStoppedDriver(attempt.outcome);
     lossesInARow = lost ? lossesInARow + 1 : 0;
     return (

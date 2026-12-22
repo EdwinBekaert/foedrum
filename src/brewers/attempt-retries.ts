@@ -6,6 +6,7 @@ import { type Batch, roundRouteOf } from '../engine/fold.ts';
 import { refusedByGuard } from '../engine/guard-refusal.ts';
 import { lostToStoppedDriver } from '../engine/lost-reason.ts';
 import { ranIn } from '../engine/ran-in.ts';
+import { startsAs } from '../engine/session-resume.ts';
 import { OutDocSummary } from '../schemas/out-doc.ts';
 import { bounded, MAX_ROUTE_INPUT_BYTES, unlessSecret } from './input-text.ts';
 import type { PromptInput } from './prompt.ts';
@@ -13,8 +14,9 @@ import type { PromptInput } from './prompt.ts';
 /** The attempt before `ref`, when `ref` is a retry of it and it failed. */
 function failedBefore(batch: Batch, ref: AttemptRef) {
   const step = batch.steps.get(ref.stepId);
-  if (step?.attempts.get(ref.attempt)?.retry !== true) return undefined;
-  const before = step.attempts.get(ref.attempt - 1);
+  const start = startsAs(step, ref.attempt);
+  if (step?.attempts.get(start)?.retry !== true) return undefined;
+  const before = step.attempts.get(start - 1);
   if (before?.phase !== 'finished' || before.outcome.kind !== 'failed') return undefined;
   return { attempt: before.attempt, outcome: before.outcome, finishedAt: before.finishedAt };
 }

@@ -1,0 +1,36 @@
+// Whether a failure says GitHub could not be reached: no connection, a name that does not resolve,
+// a timeout, or a server error. Only the forms gh, git, ssh and the GitHub client write count. A
+// missing login, a refusal and a rate limit do not, though gh words a missing login as it words no
+// connection (docs/design/engine/drivers.md).
+
+const FETCH = 'git (?:fetch|ls-remote) failed: ';
+
+const FORMS: readonly RegExp[] = [
+  // gh got no answer: the words after "could not ask" say why.
+  /gh could not ask GitHub for \S+ \S+: (?:error connecting to |.*(?:dial (?:tcp|udp)|i\/o timeout|TLS handshake timeout|context deadline exceeded|connection reset by peer|: (?:unexpected )?EOF))/,
+  /GitHub did not answer within \d+ ms/,
+  /GitHub answered 5\d\d to /,
+  // git over https, then over ssh, then killed at its timeout. A local git command that timed out
+  // is no network failure, so the fetch is named.
+  new RegExp(
+    `${FETCH}fatal: unable to access '[^']*': .*(?:Could not resolve host|Failed to connect|Couldn't connect|timed out|connection timeout|Connection reset|Recv failure|Empty reply from server|SSL_ERROR_SYSCALL|returned error: 5\\d\\d)`,
+  ),
+  new RegExp(`${FETCH}(?:error: RPC failed; HTTP 5\\d\\d|remote: Internal Server Error)`),
+  new RegExp(
+    `${FETCH}ssh: (?:Could not resolve hostname |connect to host \\S+ port \\d+: (?:Connection timed out|Connection refused|Network is unreachable|No route to host|Operation timed out))`,
+  ),
+  new RegExp(`${FETCH}git timed out after \\d+ ms`),
+];
+
+/**
+ * `reason`, one that says GitHub was not reached, for a line with little room: without what gh and
+ * git say before they say why.
+ */
+export const whyUnreachable = (reason: string): string =>
+  `GitHub cannot be reached: ${reason.replace(
+    /^.*(?:unable to access '[^']*': |gh could not ask GitHub for \S+ \S+: |git (?:fetch|ls-remote) failed: )/,
+    '',
+  )}`;
+
+export const cannotReachGitHub = (reason: string): boolean =>
+  FORMS.some((form) => form.test(reason));
