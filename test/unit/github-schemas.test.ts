@@ -242,7 +242,7 @@ describeSchema(
     ['a missing labels', without(issue, 'labels'), ['labels']],
     ['a label object without a name', { ...issue, labels: [{ id: 1 }] }, ['labels', 0]],
     ['a label that is a number', { ...issue, labels: [7] }, ['labels', 0]],
-    ['a milestone without a title', { ...issue, milestone: {} }, ['milestone', 'title']],
+    ['a milestone without a title', { ...issue, milestone: { number: 2 } }, ['milestone', 'title']],
     ['an assignee without a login', { ...issue, assignees: [{}] }, ['assignees', 0, 'login']],
     ['a title that is a number', { ...issue, title: 7 }, ['title']],
     ['a body that is a number', { ...issue, body: 7 }, ['body']],
