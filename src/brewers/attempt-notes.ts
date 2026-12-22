@@ -1,8 +1,15 @@
 // What a person gave the batch, as inputs of an attempt: the answers to its questions, the notes
-// of an answer or a rewind, and the decisions those notes make.
+// of an answer or a rewind, and the decisions those answers and notes make.
 
 import type { AttemptRef } from '../engine/attempt-key.ts';
-import { type Batch, type Fixing, inFixRound, inRewindRound, sinceRewind } from '../engine/fold.ts';
+import {
+  type Batch,
+  type Decision,
+  type Fixing,
+  inFixRound,
+  inRewindRound,
+  sinceRewind,
+} from '../engine/fold.ts';
 import { followsAnswer, followsResumedAnswer } from '../engine/session-resume.ts';
 import { findSecrets } from '../formats/secrets.ts';
 import { bounded, MAX_ROUTE_INPUT_BYTES } from './input-text.ts';
@@ -108,17 +115,62 @@ export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undef
 }
 
 /**
- * Every note a person gave the batch with an answer or a rewind, in the order given and numbered,
- * the newest marked, as one input of its own after theirs. It holds a note the attempt
- * also reads in another input, so that a newer note never sits apart from the older one it
- * replaces. Past `MAX_ROUTE_INPUT_BYTES` the oldest whole decisions are left out and counted.
+ * A brewer's words in a decision, read as `readNote` reads them: every line break a line feed, and
+ * a further line that reads as the head or a part of an entry quoted, so that they forge no
+ * person's words.
+ */
+const brewersWords = (text: string): string =>
+  readNote(text.replace(/\r\n?|[\u2028\u2029]/g, '\n')).text.replace(
+    /(?<=\n)(?=[^\S\n]*(?:Decision \d|Q:|Why it blocked:|A:))/g,
+    '> ',
+  );
+
+/** An entry of the decisions list that takes a number: every one but a rewind with no note. */
+type Numbered = Exclude<Decision, { how: 'rewind' }>;
+
+export const isNumbered = (entry: Decision): entry is Numbered => entry.how !== 'rewind';
+
+/**
+ * How `entry` came, as its head says it, with who typed it, each step and the sign before an
+ * attempt's number as the reader of the head shows them.
+ */
+export const cameAs = (
+  entry: Numbered,
+  who: string,
+  step: (stepId: string) => string,
+  numberSign: string,
+): string => {
+  switch (entry.how) {
+    case 'answer':
+      return `an answer by ${who} to ${step(entry.stepId)} ${numberSign}${entry.attempt}`;
+    case 'answer-note':
+      return `an answer's note by ${who}`;
+    case 'rewind-note':
+      return `a rewind's note by ${who} to ${step(entry.toStepId)}`;
+  }
+};
+
+/** What an entry of the decisions list says, each line read as `readNote` does. */
+const saidIn = (entry: Numbered): string =>
+  entry.how === 'answer'
+    ? `Q: ${brewersWords(entry.q)}\nWhy it blocked: ${brewersWords(entry.whyBlocking)}\nA: ${readNote(entry.answer).text}`
+    : readNote(entry.note).text;
+
+/**
+ * Every decision a person gave the batch, in the order given and numbered, the newest marked, with
+ * who typed it and how it came, as one input of its own after theirs: an answer to a brewer's
+ * question with the question and why it blocked, the note of an answer, the note of a rewind. It
+ * holds what the attempt also reads in another input, so that a newer decision never sits apart from
+ * the older one it replaces. Past `MAX_ROUTE_INPUT_BYTES` the oldest whole decisions are left out and
+ * counted.
  */
 export function decisionsOf(batch: Batch): PromptInput | undefined {
-  const decisions = batch.decisions ?? [];
-  const blocks = decisions.map(({ note, with: given }, at) => {
+  // A rewind with no note says nothing to a brewer and takes no number.
+  const decisions = (batch.decisions ?? []).filter(isNumbered);
+  const blocks = decisions.map((entry, at) => {
     const newest = at === decisions.length - 1 ? ', the newest' : '';
-    const how = given === 'answer' ? 'an answer' : 'a rewind';
-    return `Decision ${at + 1}${newest}, given with ${how}:\n${readNote(note).text}`;
+    const how = cameAs(entry, entry.by, (stepId) => stepId, '#');
+    return `Decision ${at + 1}${newest}, ${how}:\n${saidIn(entry)}`;
   });
   if (blocks.length === 0) return undefined;
   // The newest always stays, cut when it is past the limit alone; room is kept for the count.

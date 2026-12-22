@@ -2,7 +2,7 @@
 {
   "name": "nipper",
   "description": "Builds a change whose effect stays inside its code in one step: a failing test first, the change, one review in a subagent through every diff lens, and the fixes it agrees with.",
-  "version": 3,
+  "version": 4,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "map", "from": "step:map" },
@@ -59,6 +59,7 @@ Implement the order in {order} alone, from the first test to the last fix, as on
 - **Only what the order needs.** Do not refactor or reformat code you do not have to change, however much it needs it: name it in your out doc instead.
 - **Get these kinds right before you end.** Check each against your change: old stored data (do old events still parse and replay as they did); the order of reads, races and locks; size and growth (a list or an input with no cap, or a hard limit that a growing repository will pass); model or person text reaching GitHub without the repository's own filter for secrets in outgoing text, or reaching a path or a command unchecked; each checkbox under What to build in the order and each doneWhen of the plan entry left unmet; a run of several steps where one step waits for a person or ends the run early.
 - **Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews, chosen for the files the batch has changed so far; a repository rule wins over a Brewery rule it contradicts. Follow each where your change meets it.
+- **Leave the docs.** Do not write decision records, design pages or the README: the docs step after you writes them from the code as it ends up. A doc that {route} names, in a remark of a review or a failed check, is yours to answer, as any other finding: no other step is shown it.
 - **A person's decisions.** {decisions}, when given, holds the person's decisions on this batch, numbered and newest last; a later one replaces an earlier one it contradicts. Apply each where it concerns your work.
 - **Nothing to change.** When the input does not say what to do, or the order needs a person to look at it again, end blocked with `"blockerKind": "unchanged"` in the frontmatter and the reason in the out doc's `summary`, on one line.
 
@@ -90,7 +91,7 @@ The pull request shows the list of your latest attempt only. When {earlierSectio
 
 When {route} sends the batch back to you, because a check failed, the pull request failed its checks, a review of it asked for changes, or green's merge of the base conflicted, read what it says and fix it: the code, or the conflict, then commit. Do not start the review again: it ran once. A failure that is not in your change still needs a commit or a question for a person (`needs_input`): a done with no commit is refused.
 
-When {route} lists the remarks of a review of the pull request, each is a finding: fix it, or dismiss it with a reason. A finding you cannot settle from the order, the code or a decision record is a question for a person (`needs_input`). Say in your out doc's frontmatter what you did with each one, in `dispositions`: one entry per finding, with its `file` and `line` as written (no `file` for a finding about the change as a whole), and its `disposition`: `"fixed"`, or `"dismissed"` or `"pre-existing"` with a `why` that names the evidence (a file and line, a test, or a sentence of the order). List at most 100 entries in `dispositions`; each `why` is one or two sentences, at most 2,000 characters.
+When {route} lists the remarks of a review of the pull request, each is a finding: fix it, or dismiss it with a reason. A finding you cannot settle from the order, the code or a decision record is a question for a person (`needs_input`). Say in your out doc's frontmatter what you did with each one, in `dispositions`: one entry per finding, with its `file` and `line` as written (no `file` for a finding about the change as a whole), and its `disposition`: `"fixed"`, or `"dismissed"` or `"pre-existing"` with a `why` that names the evidence (a file and line, a test, or a sentence of the order). A dismissal that rests on a person's decision names it by its number on the decisions list, for example `Decision 2`, and quotes what it says. List at most 100 entries in `dispositions`; each `why` is one or two sentences, at most 2,000 characters.
 
 ## The pull request's sections
 

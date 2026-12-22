@@ -78,7 +78,8 @@ export const guardOnRecording = async (
     ...startedIn('implement', join('/work', 'acme.app', 'implement'), commits[startedAt] ?? ''),
     // A recording that holds main's commit is a merge of the base: the tip the ledger recorded for
     // it, kept so that the ledger counts no merge commit and the test map is read where the batch
-    // started, as in the recording. A merge of the brewer's own branch has no such record.
+    // started, as in the recording. The recorded merges were clean in the test file, so the file
+    // named as unmerged is another one. A merge of the brewer's own branch has no such record.
     ...(commits.main === undefined
       ? []
       : [
@@ -86,7 +87,7 @@ export const guardOnRecording = async (
             key: effectKey.encode(baseMergeKey(ref)),
             result: {
               base: commits.main,
-              kept: { files: [{ path: 'api.test.mjs', status: 'both modified' }], more: 0 },
+              kept: { files: [{ path: 'app.mjs', status: 'both modified' }], more: 0 },
             },
           }),
         ]),

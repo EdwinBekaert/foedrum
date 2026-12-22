@@ -1307,8 +1307,8 @@ describe('outDocContract (brewers-and-recipes §2)', () => {
     assert.ok(rule < onOneLine(contract).indexOf('---'), contract);
   });
 
-  it('stays around the 400 tokens ADR 0005, ADR 0308 and ADR 0492 give it: at most 1,600 characters', () => {
-    assert.ok(outDocContract('brew.md').length <= 1600, `${outDocContract('brew.md').length}`);
+  it('stays around the 400 tokens ADR 0005, ADR 0308 and ADR 0492 give it, with the rule that a question names its subject: at most 1,800 characters', () => {
+    assert.ok(outDocContract('brew.md').length <= 1800, `${outDocContract('brew.md').length}`);
   });
 
   it('the out doc contract tells a brewer to claim only what it did or read', () => {

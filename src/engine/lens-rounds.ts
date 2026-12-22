@@ -11,7 +11,15 @@ import {
   tastingOf,
 } from '../schemas/out-doc.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
-import { type Attempt, type Batch, latestAttempt, onFindings } from './fold.ts';
+import {
+  type Attempt,
+  type Batch,
+  inFixRound,
+  latestAttempt,
+  onFindings,
+  roundStartOf,
+  type Step,
+} from './fold.ts';
 
 /**
  * An outcome of a review: a success with a Taster's verdict, or blocked by findings (`onFindings`).
@@ -52,7 +60,8 @@ export interface LensRound {
  * each attempt of it that reviewed (`reviewed`), with the dispositions of the attempt a findings
  * route brought back, or of a retry or an answered attempt that continued that one, that are its
  * own: those that name `stepId`, and those that name no step when the route was `stepId`'s. A
- * route of another step of its group carries its findings too.
+ * route of another step of its group carries its findings too. An attempt no route brought back,
+ * as the docs step's after a code round, adds its answers at the round's findings about docs.
  */
 export function lensRounds(batch: Batch, stepId: string, before?: number): LensRound[] {
   const rounds: LensRound[] = [];
@@ -84,8 +93,9 @@ export function lensRounds(batch: Batch, stepId: string, before?: number): LensR
       answering.delete(on);
     }
     latestOf.set(on, at);
+    if (ran.phase !== 'finished' || ran.outcome.kind !== 'succeeded') continue;
     const answered = answering.get(on);
-    if (answered !== undefined && ran.phase === 'finished' && ran.outcome.kind === 'succeeded') {
+    if (answered !== undefined) {
       const { round, from, since } = answered;
       const own = dispositionsOf(ran.outcome.output).filter(
         (found) => (found.step ?? from) === stepId,
@@ -95,6 +105,17 @@ export function lensRounds(batch: Batch, stepId: string, before?: number): LensR
       if (from === stepId || (since && own.length > 0)) {
         round.dispositions = own;
         round.by = on;
+      }
+    } else if (route === undefined && latest !== undefined) {
+      // Its answers add to what the code step answered of the same round.
+      const left = docsFindingsOf(latest.ran);
+      const own = dispositionsOf(ran.outcome.output).filter(
+        ({ step = stepId, file, line }) =>
+          step === stepId && left.some((each) => each.file === file && each.line === line),
+      );
+      if (own.length > 0) {
+        latest.dispositions = [...latest.dispositions, ...own];
+        latest.by ??= on;
       }
     }
   }
@@ -137,6 +158,48 @@ export const roundFindings = (ran: LensRound['ran']): readonly KeptFinding[] =>
   ran.outcome.kind === 'succeeded'
     ? (tastingOf(ran.outcome.output)?.findings ?? [])
     : (ran.findings?.kept ?? []);
+
+/** Whether finding `number` of a round names a file of the docs part, as the end recorded it. */
+const namesDoc = (ran: LensRound['ran'], number: number): boolean =>
+  ran.findings?.ofDocs?.includes(number) === true;
+
+/** The findings of a blocked round that name a doc. */
+export const docsFindingsOf = (ran: LensRound['ran']): readonly KeptFinding[] =>
+  roundFindings(ran).filter((_, number) => namesDoc(ran, number));
+
+/** The findings of a round but those that name a doc, which the docs step answers. */
+export const codeFindingsOf = (ran: LensRound['ran']): readonly KeptFinding[] =>
+  roundFindings(ran).filter((_, number) => !namesDoc(ran, number));
+
+/**
+ * What ran since the round of `step` (`stepId`) before the one attempt `attempt` is in: the steps
+ * whose findings rounds a code round answered, latest first, and whether an attempt named a doc.
+ * A round a person's fix answer sent back ends the walk, since the findings they marked went to
+ * that round and they ignored the others.
+ */
+export function findingsSince(
+  batch: Batch,
+  stepId: string,
+  step: Step,
+  attempt: number,
+): { froms: string[]; named: boolean } {
+  const first = roundStartOf(step, attempt);
+  const froms: string[] = [];
+  let named = false;
+  for (const ref of (batch.path ?? []).slice(batch.runFrom ?? 0).toReversed()) {
+    if (ref.stepId === stepId) {
+      if (roundStartOf(step, ref.attempt) !== first) break;
+      continue;
+    }
+    const ran = batch.steps.get(ref.stepId)?.attempts.get(ref.attempt);
+    if (ran?.route?.why === 'findings') {
+      if (inFixRound(batch, ref.stepId, ref.attempt)) break;
+      froms.push(ran.route.from);
+    }
+    named ||= ran?.phase === 'finished' && ran.findings?.ofDocs !== undefined;
+  }
+  return { froms, named };
+}
 
 /**
  * Each of `findings` with the first of `dispositions` at its place not already taken, or none, as

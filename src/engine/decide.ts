@@ -218,6 +218,11 @@ export type Ending =
        * (`gaugerFindings`): they go to the Gauger, the rest along the step's own route.
        */
       ofGauger?: readonly number[];
+      /**
+       * The numbers, from 0, of the `findings` that name a file of the base's docs part: a round
+       * whose every finding is one goes to the recipe's docs step.
+       */
+      ofDocs?: readonly number[];
       /** The brewer asked for the base: the round its findings go to merges it at its start. */
       needsBase?: true;
       /** The usage window claude said ran out, on an end blocked on the environment. */
@@ -280,6 +285,8 @@ export type EngineCommand =
       stepId: string;
       attempt: number;
       ending: Ending;
+      /** On a success: the numbers, from 0, of its out doc's findings that name a docs file. */
+      ofDocs?: readonly number[];
       /** The tip of the branch a brewer's attempt that succeeded committed on. */
       tip?: string;
       usage?: Usage;
@@ -1112,11 +1119,21 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         }
       : ending;
   const stopped = !byStop && paused === true && stoppedByPause(draft, command);
-  // The findings the end names as the Gauger's, of those `step.finished` keeps.
-  const ofGauger =
+  // The findings the end names as the Gauger's or as about a doc, of those `step.finished` keeps.
+  const recordedOf = (numbers: readonly number[] = []): number[] =>
+    numbers.filter((number) => number < MOST_RECORDED_FINDINGS);
+  const ofGauger = recordedOf(ending.kind === 'blocked' ? ending.ofGauger : []);
+  const ofDocs = recordedOf(
+    ending.kind === 'blocked' ? ending.ofDocs : ending.kind === 'succeeded' ? command.ofDocs : [],
+  );
+  // A blocked Taster's findings, and those of one that approves with a finding about a doc, which
+  // is kept from the code round as a blocked one's is.
+  const found =
     ending.kind === 'blocked'
-      ? (ending.ofGauger ?? []).filter((number) => number < MOST_RECORDED_FINDINGS)
-      : [];
+      ? ending.findings
+      : ending.kind === 'succeeded' && ofDocs.length > 0
+        ? tastingOf(ending.output)?.findings
+        : undefined;
   // The Gauger's round of an answer that fixes code findings too, read before its end is folded: the
   // code findings waiting for it go to the code round it hands on to.
   const waiting = draft.batch(batchId);
@@ -1154,12 +1171,13 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(stopped ? { paused: true } : {}),
     ...(byStop ? { stopped: true } : {}),
     // A routed Taster's findings, which no other event keeps unless its rounds run out, and the
-    // numbers of those that went to the Gauger.
-    ...(ending.kind === 'blocked' && ending.findings !== undefined
+    // numbers of those that went to the Gauger and of those about a doc.
+    ...(found !== undefined
       ? {
           findings: {
-            ...cutFindings(ending.findings, MOST_RECORDED_FINDINGS),
+            ...cutFindings(found, MOST_RECORDED_FINDINGS),
             ...(ofGauger.length === 0 ? {} : { ofGauger }),
+            ...(ofDocs.length === 0 ? {} : { ofDocs }),
           },
         }
       : {}),
@@ -1335,13 +1353,18 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
             }
           } else {
             // A lone step's findings that name tests the guard keeps go to the Gauger, whose round
-            // the route counts, before the rest go to the step's own route.
+            // the route counts, before the rest go to the step's own route; findings that all name
+            // a doc go to the docs step instead, which the route counts too.
             const gauger = ofGauger.length === 0 ? undefined : gaugerOf(recipe, stepId);
-            goBack(draft, batchId, gauger ?? back, {
+            const route: ScheduleRoute = {
               from: stepId,
               why: 'findings',
               ...(ending.needsBase === true ? { needsBase: true } : {}),
-            });
+            };
+            const docs = docsStepFor(recipe, stepId, [{ kept: found, more: 0, ofDocs }]);
+            if (gauger === undefined && docs !== undefined)
+              schedule(draft, batchId, docs, { route });
+            else goBack(draft, batchId, gauger ?? back, route);
           }
           return;
         }
@@ -3302,10 +3325,37 @@ function settle(draft: Draft, batchId: string, group: string): void {
   }
   const back = recipe.loopBack(batch, first.child, 'findings');
   if (back !== undefined) {
-    goBack(draft, batchId, back, { from: first.child, why: 'findings' });
+    const route = { from: first.child, why: 'findings' } as const;
+    const docs = docsStepFor(recipe, first.child, findings);
+    if (docs === undefined) goBack(draft, batchId, back, route);
+    else schedule(draft, batchId, docs, { route });
     return;
   }
   stick(draft, batchId, stuck(summary));
+}
+
+/**
+ * The recipe's docs step, when the round of `from` found something and every finding of `rounds`
+ * (one per step that was blocked) names a doc, and the docs step comes before `from`: the findings
+ * go there, not to the route's step. The docs step is scheduled whatever it skipped on the way.
+ */
+function docsStepFor(
+  recipe: Recipe,
+  from: string,
+  rounds: readonly {
+    kept: readonly unknown[];
+    more: number;
+    ofDocs?: readonly number[] | undefined;
+  }[],
+): string | undefined {
+  const { docs } = recipe;
+  if (docs === undefined || recipe.steps.indexOf(docs) > recipe.steps.indexOf(from)) {
+    return undefined;
+  }
+  const only = rounds.every(
+    ({ kept, more, ofDocs = [] }) => more === 0 && ofDocs.length === kept.length,
+  );
+  return only && rounds.some(({ kept }) => kept.length > 0) ? docs : undefined;
 }
 
 /**
