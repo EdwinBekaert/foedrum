@@ -189,6 +189,20 @@ describe('the claim effects of a claimed pull request', () => {
         );
       });
 
+      it('holds the claim while that pull request is open, though the claimed one has ended', () => {
+        const tapped = batch(lane, { order: { issue: 40 } });
+        for (const ended of ['merged', 'closed'] as const) {
+          assert.equal(
+            claimStanding(tapped, of(ended, 'open'), () => false),
+            'held',
+            ended,
+          );
+          const effects = names(claimEffectsDue(tapped, alice, of(ended, 'open')));
+          assert.ok(effects.includes('claim.label'), effects.join());
+          assert.ok(!effects.some((name) => name.startsWith('release.')), effects.join());
+        }
+      });
+
       it('releases the claim once that pull request has ended, the claimed one still open', () => {
         const tapped = batch(lane, { order: { issue: 40 } });
         for (const ended of ['merged', 'closed'] as const) {
