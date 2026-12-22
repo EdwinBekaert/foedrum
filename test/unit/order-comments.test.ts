@@ -225,7 +225,7 @@ describe('the comments an order holds', () => {
       ],
       [
         'follow-up.note',
-        'The send-backs of `brett` are used up, so Foedrum went on to the next step and filed its 1 remaining survivors as acme/web#40.',
+        "The send-backs of `brett` are used up, so Foedrum went on to the next step. It files the survivors still alive in a mutants issue of acme/web once the batch's pull requests merged. These remain now:\n\n```text\nsrc/add.ts:2: - return a + b; / + return b + a;: swap the sum\n```",
         undefined,
         { stepId: 'brett', attempt: 2 },
       ],

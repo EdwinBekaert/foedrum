@@ -190,11 +190,13 @@ export function createChangeReads({
   };
 
   /**
-   * For a later round of a lens step: the earlier rounds' findings with their dispositions, a
-   * blocked round's as its event records them; none for a first round.
+   * For a later round of a lens step or an audit: the earlier rounds' findings with their
+   * dispositions, a blocked round's as its event records them; none for a first round. With
+   * `ownOnly`, the step's own rounds alone: no other step's held findings, no review's remarks.
    */
-  const earlierFindingsFor = (batch: Batch, ref: AttemptRef, of: Reviewed) => {
-    const rounds = earlierRoundsOf(batch, ref);
+  const earlierFindingsFor = (batch: Batch, ref: AttemptRef, of: Reviewed, ownOnly: boolean) => {
+    const all = earlierRoundsOf(batch, ref);
+    const rounds = ownOnly ? all.filter(({ step }) => step.startsWith(`${ref.stepId}#`)) : all;
     return rounds.length === 0 ? undefined : earlierFindingsInput(ref.stepId, rounds, of);
   };
 

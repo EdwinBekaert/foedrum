@@ -15,8 +15,11 @@ import {
 const SHORT = 'abcdef012345';
 const FULL = [SHORT, '6789'.repeat(7)].join('');
 
-const finding = (more: Partial<ReportFinding> = {}): ReportFinding & { recipe: string } => ({
+const finding = (
+  more: Partial<ReportFinding> = {},
+): ReportFinding & { recipe: string; step: string } => ({
   recipe: 'stocktake',
+  step: 'security',
   lens: 'diff/security',
   file: 'src/wait.ts',
   line: 13,
@@ -94,7 +97,7 @@ describe('stocktakeReport: what the comment counts of the findings that are gone
     stocktakeReport({
       repo: 'acme/web',
       commit: FULL,
-      lenses: ['diff/security'],
+      lenses: ['security'],
       findings,
       isCommit: () => false,
     }).comment;

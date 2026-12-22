@@ -46,8 +46,11 @@ const folder = 'acme.api';
 const filePath = `${folder}/findings.json`;
 const OLDER = 'acme.web/findings.json';
 
-const finding = (more: Partial<ReportFinding> = {}): ReportFinding & { recipe: string } => ({
+const finding = (
+  more: Partial<ReportFinding> = {},
+): ReportFinding & { recipe: string; step: string } => ({
   recipe: 'stocktake',
+  step: 'correctness',
   lens: 'diff/correctness',
   file: 'src/wait.ts',
   line: 13,

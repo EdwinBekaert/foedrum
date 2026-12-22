@@ -494,15 +494,20 @@ export const wireDriver = async (
   // A merged batch's unmet items and missing capabilities, as issues on the repository they are
   // in, also before the status comment.
   const followOns = followOnIssueEffects({ host: marks, brewery: setup.brewery });
-  // The survivors a blocking Brett step left when its send-backs ran out, as an issue on the
-  // repository it tested and a note on the pull request.
+  // The survivors a blocking Brett step left when its send-backs ran out, as a note on the pull
+  // request and, once it merged, in the open mutants issue of the repository it tested, before the
+  // status comment shows the batch's end.
   const mutantsCaps = mutantsCapEffects({
     host: { ...marks, find: comments.find, create: comments.create },
     recipes: setup.recipes,
+    subOrderLines: setup.subOrderLines,
   });
   const pullRequests = githubPullRequests({ client, reads, login: async () => login });
   // A pull request is ready for review while its merge brief is current, else a draft.
-  const drafts = readyForReviewEffects({ host: githubPullRequestDrafts({ client, reads }) });
+  const drafts = readyForReviewEffects({
+    host: githubPullRequestDrafts({ client, reads }),
+    recipes: setup.recipes,
+  });
   // Who can read each repository, read now and, while it could not be, after each tick: a pull
   // request names no sibling in a repository fewer people can read.
   const visibilities = repositoryVisibilities(

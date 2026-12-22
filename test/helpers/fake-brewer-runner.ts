@@ -103,6 +103,17 @@ export const behave = {
           turns: 0,
         }),
   hang: (progress: AttemptProgress): Behaviour => ({ kind: 'hang', progress }),
+  /** The brewer could not be prepared or started: claude never ran, and `reason` is why. */
+  cannotStart: (reason: string): Behaviour => ({
+    kind: 'settle',
+    facts: {
+      exit: { kind: 'unstartable', reason },
+      outDoc: undefined,
+      denials: 0,
+      deniedTools: [],
+      turns: 0,
+    },
+  }),
   /** The brewer process dies mid-step, after writing half an out doc. */
   crash: (): Behaviour =>
     settle('---\n{ "status": "do', { exit: { kind: 'killed', signal: 'SIGSEGV' }, turns: 7 }),

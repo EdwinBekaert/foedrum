@@ -13,6 +13,7 @@ import { effectKey } from './effect-key.ts';
 import type { State } from './fold.ts';
 import { briefNow, latestBrief } from './merge-brief.ts';
 import { headNotPushed, someoneElsePushed } from './pull-request.ts';
+import type { Recipes } from './recipes.ts';
 
 /** The draft state of a pull request on the code host, by its URL. */
 export interface PullRequestDrafts {
@@ -26,6 +27,8 @@ export interface PullRequestDrafts {
 
 export interface ReadyForReviewEffectsOptions {
   host: PullRequestDrafts;
+  /** Tells which recipes have a way back from their pull request; without them, all do. */
+  recipes?: Recipes;
 }
 
 /** The `k`th mark of the pull request of the `n`th merge brief of `batchId`, ready or a draft. */
@@ -82,7 +85,7 @@ interface DueDraftState {
  * does, nor for a brief a later one replaced, whose pull request the later one marks.
  */
 export const readyForReviewEffects = (options: ReadyForReviewEffectsOptions): DriverEffects => {
-  const { host } = options;
+  const { host, recipes } = options;
   // The draft marks this value started to apply: a draft found after one is Foedrum's own.
   const started = new Set<string>();
   // The pull request behind each key `due` gave; the driver asks `due` before it applies a key.
@@ -106,7 +109,7 @@ export const readyForReviewEffects = (options: ReadyForReviewEffectsOptions): Dr
       // Ready on the code host while it has one more mark to ready than to a draft.
       const ready = marks(state, batchId, n, 'ready');
       const drafted = marks(state, batchId, n, 'draft');
-      if (briefNow(state, batch) !== undefined) {
+      if (briefNow(state, batch, recipes) !== undefined) {
         if (heldByPerson(state, batchId, n)) return [];
         return ready > drafted
           ? []

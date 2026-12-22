@@ -3,7 +3,7 @@
 // line `lenses: <name>, <name>`. The Stocktakers read the repository at one commit, the sceptic tries
 // to refute each finding, the engine reports what stands, and the walk-through takes the engineer
 // through what stands into a plan. No branch, no pull request, nothing changed in the repository. A
-// lens step's id is its lens's name, which is how the order's choice leaves a lens out.
+// lens step's id is its lens's name, so the names on the order's line are lens names.
 // docs/design/recipes/defaults.md owns its steps.
 {
   "$schema": "../../schemas/recipe.json",

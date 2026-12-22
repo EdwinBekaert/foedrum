@@ -107,13 +107,14 @@ export const madeBy = (lens: string) => ({
   confidence: 0.8,
 });
 
-/** A finding as the findings file holds it, of `recipe`. */
+/** A finding as the findings file holds it, of `recipe`, found by the step `security`. */
 export const filedFinding = (
   recipe: string,
   what: string,
-  more: Partial<ReportFinding> = {},
-): ReportFinding & { recipe: string } => ({
+  more: Partial<ReportFinding> & { step?: string; needsValidation?: string } = {},
+): ReportFinding & { recipe: string; step: string } => ({
   recipe,
+  step: 'security',
   lens: 'diff/security',
   file: `src/${what}.ts`,
   line: 40,

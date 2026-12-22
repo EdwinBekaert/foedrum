@@ -697,8 +697,8 @@ export interface PullRequestText {
 
 /** GitHub's longest title of a pull request. */
 const MAX_TITLE = 256;
-/** GitHub's longest body of a pull request. */
-const MAX_BODY = 65_536;
+/** GitHub's longest body of a pull request or an issue. */
+export const MAX_BODY = 65_536;
 /** The longest what the review left is, when the sections leave room. */
 const MAX_LEFTOVERS = 25_000;
 /** Room for the lines around the leftovers: the heading, the fences and the cut. */

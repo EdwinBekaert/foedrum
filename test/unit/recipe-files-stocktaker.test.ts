@@ -10,6 +10,121 @@ import {
 } from '../../src/engine/recipe-files.ts';
 import { brewerText, recipeText, writerFile } from '../helpers/brewery-files.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { filesWith, group, report, sceptic } from '../helpers/security-stocktake.ts';
+
+describe('loadRecipes: a Stocktaker step may name its attack classes (#1987)', () => {
+  const AT_STEP = { model: 'standard', effort: 'larger' } as const;
+  const classed = (classes: string[]) =>
+    brewerStep('security', 'stocktaker', { ...AT_STEP, lens: 'diff/security', classes });
+  /** The default brewers and lenses, one Stocktaker step naming `classes`, and `lens` as the Brewery's own. */
+  const load = (classes: string[], lens?: string, sceptical: unknown = sceptic) => {
+    const files = filesWith([group(classed(classes)), sceptical, report]);
+    const own = lens === undefined ? [] : [{ path: 'lenses/diff/security.md', text: lens }];
+    return loadRecipes({ ...files, lenses: [...(files.lenses ?? []), ...own] });
+  };
+  const loads = (found: LoadedRecipes) =>
+    assert.ok(found.valid, found.valid ? '' : found.problems.join('\n'));
+  /** The one problem of files that do not load, one line that names the step `id` and its classes. */
+  const refusedAt = (id: string, found: LoadedRecipes): void => {
+    assert.equal(found.valid, false, 'the files should not load');
+    const problems = found.valid ? [] : found.problems;
+    assert.equal(problems.length, 1, problems.join('\n'));
+    assert.doesNotMatch(problems[0] ?? '', /[\r\n]/);
+    assert.match(problems[0] ?? '', new RegExp(`step "${id}"`));
+    assert.match(problems[0] ?? '', /class/i);
+  };
+  const LENS = [
+    '# Lens: security',
+    '',
+    '## Look for',
+    '',
+    '**Tokens.** A key in a log.',
+    '',
+    '## Reporting',
+    '',
+    '**Impact first.** Say what an attacker gets.',
+    '',
+  ].join('\n');
+
+  it('loads a Stocktaker step whose classes are headings under Look for in its lens', () => {
+    loads(load(['Paths', 'Races an attacker can reach']));
+  });
+
+  it('a class its lens does not have is refused when the recipe loads', () => {
+    refusedAt('security', load(['Paths', 'Telepathy']));
+  });
+
+  it('refuses part of a heading as a class', () => {
+    refusedAt('security', load(['Command']));
+  });
+
+  it('refuses a bold phrase its lens holds outside Look for', () => {
+    refusedAt('security', load(['Impact first'], LENS));
+  });
+
+  it("checks the classes against the Brewery's own lens, which replaces the default one", () => {
+    loads(load(['Tokens'], LENS));
+    refusedAt('security', load(['Paths'], LENS));
+  });
+
+  it('reads the headings of a lens written with CRLF line ends', () => {
+    loads(load(['Tokens'], LENS.replaceAll('\n', '\r\n')));
+  });
+
+  it('refuses a class named twice', () => {
+    refusedAt('security', load(['Paths', 'Paths']));
+  });
+
+  it('refuses classes on the step of a brewer that is no Stocktaker', () => {
+    refusedAt('refute', load(['Paths'], undefined, { ...sceptic, classes: ['Paths'] }));
+  });
+
+  it("refuses classes on a Taster's step, though its lens has the heading", () => {
+    const taster = brewerStep('taste', 'taster', {
+      lens: 'diff/security',
+      classes: ['Tokens'],
+      onFindings: { goto: 'cellarman', maxRounds: 2 },
+    });
+    const found = loadRecipes({
+      recipes: [
+        {
+          path: 'recipes/amber.jsonc',
+          text: recipeText(
+            'amber',
+            [brewerStep(undefined, 'cellarman'), taster, { action: 'openPullRequest' }],
+            { testFirst: false },
+          ),
+        },
+      ],
+      brewers: [
+        writerFile('cellarman'),
+        {
+          path: 'brewers/taster.md',
+          text: brewerText('taster', { output: { doc: 'taste.md', schema: 'tasting' } }),
+        },
+      ],
+      defaults: { lenses: [{ path: 'defaults/lenses/diff/security.md', text: LENS }] },
+    });
+    refusedAt('taste', found);
+  });
+
+  it('refuses a brewer that has the input classes already, which its step would give twice', () => {
+    const own = brewerText('classing', {
+      output: { doc: 'stock.md', schema: 'stocktaking' },
+      inputs: [{ name: 'classes', from: 'order' }],
+    });
+    const step = brewerStep('security', 'classing', {
+      ...AT_STEP,
+      lens: 'diff/security',
+      classes: ['Paths'],
+    });
+    const files = filesWith(
+      [group(step), sceptic, report],
+      [{ path: 'brewers/classing.md', text: own }],
+    );
+    refusedAt('security', loadRecipes(files));
+  });
+});
 
 describe("loadRecipes: a Stocktaker's step names one diff/ lens", () => {
   const stocktaking = { output: { doc: 'stock.md', schema: 'stocktaking' } };

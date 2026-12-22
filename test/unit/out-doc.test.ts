@@ -806,6 +806,20 @@ describe("the sceptic's out doc: each finding of a Stocktaker with refuted and r
     assert.equal(RefutationOutDoc.safeParse({ ...done, findings: [] }).success, true);
   });
 
+  it('takes the fact a finding needs on a finding it did not refute, never on a refuted one or empty', () => {
+    const needs = 'whether the proxy strips the header';
+    const doc = { ...done, assumptions: [], findings: [{ ...standing, needsValidation: needs }] };
+    assert.deepEqual(RefutationOutDoc.parse(doc), doc);
+    for (const bad of [
+      { ...refuting, needsValidation: needs },
+      { ...standing, needsValidation: '' },
+    ]) {
+      assert.deepEqual(issuesOf({ ...done, findings: [bad] }), [
+        ['findings', 0, 'needsValidation'],
+      ]);
+    }
+  });
+
   for (const field of ['refuted', 'reason']) {
     it(`refuses a finding without its ${field}, at its path`, () => {
       const { [field]: _, ...without } = standing as Record<string, unknown>;

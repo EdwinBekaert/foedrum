@@ -471,6 +471,12 @@ const brewers: Record<string, Expected> = {
     stated: handover,
     unstated: noDispositions,
   },
+  'stocktaker-hunter': {
+    name: 'stocktaking',
+    schema: StocktakingOutDoc,
+    stated: handover,
+    unstated: noDispositions,
+  },
   'stocktaker-refute': {
     name: 'refutation',
     schema: RefutationOutDoc,

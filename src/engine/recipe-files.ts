@@ -55,7 +55,7 @@ import {
   roundRouteOf,
   roundStartOf,
 } from './fold.ts';
-import { MASH_IN } from './recipe-label.ts';
+import { MASH_IN } from './mash-in.ts';
 import {
   ONLY_WHEN_SENT,
   type Recipe,
@@ -66,7 +66,7 @@ import {
   type Stall,
 } from './recipes.ts';
 import { resolveRecipe } from './resolve-recipe.ts';
-import { REFUTE_STEP, stepOfLens } from './stocktake-record.ts';
+import { REFUTE_STEP } from './stocktake-record.ts';
 import { storedFieldsOf } from './succeeded-attempt.ts';
 
 /** A file of the Brewery, by its path from the Brewery's root with `/`: its text, or why not. */
@@ -125,11 +125,16 @@ export interface StepBrewer {
   lens?: string;
   /** On a Taster's step of several lenses: each, in the step's order, reviewed together. */
   together?: readonly string[];
+  /** On a Stocktaker's step that names its attack classes: those it hunts. */
+  classes?: readonly string[];
   /**
    * On a Watchman's step: the field each Stocktaker step that reads it names, with the lens that
-   * step reads through. The Watchman's out doc says yes or no for each field.
+   * step reads through and the classes it hunts, when it names them. The Watchman's out doc says
+   * yes or no for each field.
    */
-  hunters?: readonly { field: string; lens: string }[];
+  hunters?: readonly { field: string; lens: string; classes?: readonly string[] }[];
+  /** Its recipe's `children`: the steps of a parallel group, which a group input reads. */
+  childrenOf?: Recipe['children'];
   /**
    * On a Taster's step: whether a `changes` verdict holds the batch up; on Brett's, whether a
    * survivor does.
@@ -776,6 +781,46 @@ function panelRefusal(step: BrewerStep, brewer: BrewerFrontmatter): string | und
 /** The input a lens step's Taster reads its lens from. */
 const LENS_INPUT = 'lens';
 
+/** The input a Stocktaker whose step names attack classes reads them from. */
+export const CLASSES_INPUT = 'classes';
+
+/** The attack classes a lens names: the bold phrase that opens a line under its "Look for". */
+const classesOf = (lens: string): string[] => {
+  const found: string[] = [];
+  let looking = false;
+  for (const line of lens.split('\n')) {
+    if (line.startsWith('## ')) looking = line.trimEnd() === '## Look for';
+    const heading = looking ? /^\*\*(.+?)\.?\*\*/.exec(line)?.[1] : undefined;
+    if (heading !== undefined) found.push(heading);
+  }
+  return found;
+};
+
+/**
+ * Why the `classes` of `step` cannot load with `brewer`: only a Stocktaker's step names them, each
+ * once, and its brewer reads them as an input the step gives. Whether its lens has them is checked
+ * against the lens that loads.
+ */
+function unclassed(step: BrewerStep, brewer: BrewerFrontmatter): string[] {
+  if (step.classes === undefined) return [];
+  const id = stepId(step);
+  if (!isStocktaker(brewer)) {
+    return [
+      `step "${id}" has "classes", but its brewer "${brewer.name}" is no Stocktaker: only a brewer that answers with the out doc schema "${STOCKTAKING}" hunts classes`,
+    ];
+  }
+  return [
+    ...(new Set(step.classes).size === step.classes.length
+      ? []
+      : [`step "${id}" names a class twice in "classes": name each once`]),
+    ...(brewer.inputs.some(({ name }) => name === CLASSES_INPUT)
+      ? [
+          `step "${id}" gives the Stocktaker "${brewer.name}" its classes as the input "${CLASSES_INPUT}", which the brewer has already`,
+        ]
+      : []),
+  ];
+}
+
 /**
  * The guards the engine follows: the out doc, which the runner requires of every attempt anyway; a
  * commit after the start for a `done` of a brewer that produces commits; and testsUnchanged, which
@@ -1409,6 +1454,7 @@ function brewerLine(
   if (mispanelled !== undefined) return [`step "${id}" ${mispanelled}`];
   const refusedLens = [
     ...untasted(step, brewer),
+    ...unclassed(step, brewer),
     ...(step.doneWhenChecks === undefined ||
     brewer.output.schema === PLAN ||
     brewer.output.schema === STOCKTAKE_PLAN
@@ -1436,6 +1482,14 @@ function brewerLine(
   }
   const stepLensFiles = named.flatMap((name) => shelf.lenses.get(name) ?? []);
   if (refusedLens.length > 0 || stepLensFiles.length < named.length) return refusedLens;
+  const headed = new Set(stepLensFiles.flatMap(({ text }) => classesOf(text)));
+  const unheaded = (step.classes ?? []).filter((name) => !headed.has(name));
+  if (unheaded.length > 0) {
+    const shown = unheaded.map((name) => JSON.stringify(name)).join(', ');
+    return [
+      `step "${id}" names in "classes" ${shown}: a class is a bold heading under "## Look for" of the lens "${step.lens}", which has no such one`,
+    ];
+  }
   const deadline = step.deadline ?? brewer.deadline;
   const long = tooLong(id, deadline);
   if (long !== undefined) return [long];
@@ -1495,6 +1549,7 @@ function brewerLine(
       ...stepLensFiles.map((lens): [string, Lens] => [lens.name, lens]),
     ]),
     ...(step.lenses === undefined ? { lens: first.name } : { together: names }),
+    ...(step.classes === undefined ? {} : { classes: step.classes }),
     // A routed Taster's changes hold the batch up and go back; an approval with findings does not.
     blocking: findings !== undefined,
     ...(group === undefined ? {} : { group }),
@@ -1877,36 +1932,25 @@ function readBrewers(
 function stocktakeOf(name: string, steps: readonly LoadedStep[]): Pick<Recipe, 'stocktakes'> {
   const grouped = steps.filter(({ line }) => line.group === STOCKTAKING_GROUP);
   // A Stocktaker's step loads only with a lens.
-  const lenses = grouped.flatMap(({ brewer }) =>
-    brewer !== undefined && isStocktaker(brewer.brewer) ? [String(brewer.lens)] : [],
+  const stocktakers = grouped.flatMap(({ line, brewer }) =>
+    brewer !== undefined && isStocktaker(brewer.brewer)
+      ? [{ step: line.id, lens: String(brewer.lens) }]
+      : [],
   );
   const reports = steps.some(({ line }) => line.action === 'writeReport');
-  return reports && lenses.length > 0 && lenses.length === grouped.length
-    ? { stocktakes: { name, lenses } }
+  return reports && stocktakers.length > 0 && stocktakers.length === grouped.length
+    ? { stocktakes: { name, steps: stocktakers } }
     : {};
 }
 
 /**
- * Why the report of the stocktake recipe of `order`, loaded as `steps`, could not read it: it finds
- * each Stocktaker's findings in the step named for its lens, and the sceptic's answers in `refute`.
+ * Why the report of the stocktake recipe of `order` could not read it: it reads the sceptic's
+ * answers in the step `refute`.
  */
-function unreportable(
-  order: readonly Step[],
-  steps: readonly LoadedStep[],
-  refutes: (step: Step) => boolean,
-): string[] {
-  const misnamed = steps.flatMap(({ line: { id, group }, brewer }) => {
-    const lens = String(brewer?.lens);
-    return group !== STOCKTAKING_GROUP || id === stepOfLens(lens)
-      ? []
-      : [
-          `step "${id}" is a Stocktaker of the lens "${lens}": the stocktake's report finds its findings by the lens's name, so give the step the id "${stepOfLens(lens)}"`,
-        ];
-  });
+function unreportable(order: readonly Step[], refutes: (step: Step) => boolean): string[] {
   return order.some((step) => stepId(step) === REFUTE_STEP && refutes(step))
-    ? misnamed
+    ? []
     : [
-        ...misnamed,
         `it is a stocktake with no step "${REFUTE_STEP}" whose brewer answers with the out doc schema "${REFUTATION}", where the report reads the sceptic's answers`,
       ];
 }
@@ -1920,7 +1964,9 @@ function watching(found: StepBrewer, id: string, steps: readonly LoadedStep[]): 
   const hunters = steps.flatMap(({ line, brewer }) => {
     if (line.group === undefined || line.when === undefined) return [];
     const { step, field } = partsOf(line.when);
-    return step === id ? [{ field, lens: String(brewer?.lens) }] : [];
+    const classes = brewer?.classes;
+    const hunts = classes === undefined ? {} : { classes };
+    return step === id ? [{ field, lens: String(brewer?.lens), ...hunts }] : [];
   });
   const fields = Object.fromEntries(
     hunters.map(({ field }) => [field, { type: 'boolean' as const }]),
@@ -2011,9 +2057,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       surveys(step) && brewerOfStep(step, shelf)?.guards.includes('testMapOnly') === true;
     const stocktake = stocktakeOf(value.name, steps);
     const refused = [
-      ...(stocktake.stocktakes === undefined
-        ? []
-        : unreportable(order, steps, answers(REFUTATION))),
+      ...(stocktake.stocktakes === undefined ? [] : unreportable(order, answers(REFUTATION))),
       ...misfolded(order, commits, stocktakes, value.guest === true),
       ...ofNothing(order, commits),
       ...(testFirst ? unproven(value, (step) => commits(step) && !mapOnly(step)) : []),
@@ -2058,6 +2102,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     if (choosing.length > 0) choosingSteps.set(value.name, choosing);
     const { houseYeastTokens } = value;
     const capped = houseYeastTokens === undefined ? {} : { houseYeastTokens };
+    const { children: childrenOf } = line;
     const docsAt = steps.findIndex(({ line }) => line.docs === true);
     const docsTakes = steps.slice(docsAt + 1).map(({ line }) => line.id);
     stepBrewers.set(
@@ -2071,6 +2116,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
                   line.id,
                   {
                     ...watching(brewer, line.id, steps),
+                    childrenOf,
                     ...capped,
                     ...(at <= docsAt ? { docsTakes } : {}),
                   },

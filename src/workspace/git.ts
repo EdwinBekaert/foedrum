@@ -2,6 +2,7 @@
 // (docs/design/engine/git-use.md). Code that drives git takes a `Git` so unit tests can pass a
 // fake one.
 
+import { lazyFetchUnreached } from '../github/unreachable.ts';
 import { withoutGitHubTokens } from '../platform/env.ts';
 import { type ExecProcess, execProcess, type Killed, whyKilled } from '../platform/processes.ts';
 
@@ -14,8 +15,12 @@ export interface GitResult {
   killed?: Killed;
 }
 
-/** Why git failed: its first line on stderr that is not blank, or how it ended. */
+/**
+ * Why git failed: its first line on stderr that is not blank, or how it ended. A fetch the command
+ * made on its own that did not reach GitHub is said instead.
+ */
 export const gitFailure = ({ code, stderr }: Pick<GitResult, 'code' | 'stderr'>): string =>
+  lazyFetchUnreached(stderr) ??
   stderr
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -65,6 +70,9 @@ export const gitEnv = (
   });
   return {
     ...withoutGitHubTokens(env, platform),
+    // A failure is told apart by git's English words. LANGUAGE chooses them over any locale, which
+    // stays as it is for what git runs.
+    LANGUAGE: 'en',
     GIT_TERMINAL_PROMPT: '0',
     GCM_INTERACTIVE: 'never',
     GIT_CONFIG_COUNT: String(count + entries.length),
