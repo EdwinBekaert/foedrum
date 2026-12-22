@@ -22,6 +22,9 @@ export interface RecipeLabelEffectsOptions {
 /** The recipe that asks which recipe brews an issue: never one to route an order by. */
 export const MASH_IN = 'mash-in';
 
+/** The reason of the choice `foedrum mash --override` records, which the fold knows it by. */
+export const MASH_OVERRIDE_REASON = 'the engineer ran foedrum mash --override';
+
 /**
  * The key of the `choice`-th time a person chose `recipe` in the batch: the first keeps the key it
  * always had, and a later one is a key of its own, so a choice back to it labels the issue again.

@@ -50,6 +50,7 @@ import type { AttemptRef } from './attempt-key.ts';
 import { breweryIssueOf, claimOrderOf, orderRefOf } from './claim-order-of.ts';
 import { effectKey } from './effect-key.ts';
 import { ranIn } from './ran-in.ts';
+import { MASH_IN, MASH_OVERRIDE_REASON } from './recipe-label.ts';
 import { stopFingerprint } from './stop-fingerprint.ts';
 
 /** Where a batch is: the board lanes (architecture §4.3), plus cancelled. */
@@ -272,6 +273,11 @@ export interface Input {
   attempt: number;
   /** What the person added to the answers, for the session that resumes. */
   note?: string;
+  /**
+   * The step's latest attempt at the first `foedrum mash --override` after an answer to the
+   * Innkeeper: that attempt may be given it, no later one.
+   */
+  cutAt?: number;
 }
 
 export interface Step {
@@ -1379,6 +1385,7 @@ function apply(state: State, event: Event): State {
           ...batch,
           ...(batch.path === undefined ? {} : { runFrom: batch.path.length }),
           runStarts: runStartsOf(batch),
+          ...(event.reason === MASH_OVERRIDE_REASON ? { steps: withAnswersCut(batch.steps) } : {}),
           ...(event.source === 'human'
             ? {
                 humanChoices: put(
@@ -2596,6 +2603,23 @@ function unfinished(steps: ReadonlyMap<string, Step>): StoppedAttempt[] {
     ),
   );
 }
+
+/**
+ * `steps` after a `foedrum mash --override`: an answer to the Innkeeper that no earlier override cut
+ * reaches its step's latest attempt and no later one.
+ */
+const withAnswersCut = (steps: ReadonlyMap<string, Step>): ReadonlyMap<string, Step> =>
+  new Map(
+    [...steps].map(([id, step]) => {
+      const latest = nextAttemptOf(step) - 1;
+      const inputs = step.inputs.map((input) =>
+        input.cutAt === undefined && step.attempts.get(input.attempt)?.recipe === MASH_IN
+          ? { ...input, cutAt: latest }
+          : input,
+      );
+      return [id, { ...step, inputs }];
+    }),
+  );
 
 /** The first attempt number of each of `batch`'s steps in a run that begins now. */
 const runStartsOf = (batch: Batch): Record<string, number> =>
