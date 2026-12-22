@@ -1418,15 +1418,18 @@ describe('answersOf (ADR 0006, ADR 0118)', () => {
   ];
   const mash = 'the engineer ran foedrum mash';
   const override = 'the engineer ran foedrum mash --override';
-  /** The answers the Innkeeper is given after `events` of a new order. */
-  const given = (...events: Event[]): string | undefined => {
+  /** A new order's batch after `events`. */
+  const after = (events: readonly Event[]) => {
     const batch = fold([
       eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 1 }, routeBy: deadlineAt }),
       ...events,
     ]).batches.get('b1');
     assert.ok(batch !== undefined);
-    return answersOf(batch, 'innkeep')?.text;
+    return batch;
   };
+  /** The answers the Innkeeper is given after `events` of a new order. */
+  const given = (...events: Event[]): string | undefined =>
+    answersOf(after(events), 'innkeep')?.text;
 
   it('still gives the answers given after a mash override', () => {
     const text = given(
@@ -1448,6 +1451,32 @@ describe('answersOf (ADR 0006, ADR 0118)', () => {
       answered('new'),
     );
     assert.equal(text, 'Q: Which new?\nA: new');
+  });
+
+  it('still leaves out the answers from before a mash override after a later recipe choice', () => {
+    const text = given(
+      ...mashed(1, mash),
+      answered('old'),
+      ...mashed(2, override),
+      answered('new'),
+      chosen('mash-in', 'a person ran foedrum recipe'),
+      eventBuilders['step.scheduled']({ ...ref, attempt: 3, deadlineAt }),
+    );
+    assert.equal(text, 'Q: Which new?\nA: new');
+  });
+
+  it('gives a rebuilt attempt the answers it read, not those a later mash override cut', () => {
+    const batch = after([
+      ...mashed(1, mash),
+      answered('old'),
+      ...mashed(2, override),
+      answered('read'),
+      eventBuilders['step.scheduled']({ ...ref, attempt: 3, deadlineAt }),
+      ...mashed(4, override),
+      answered('new'),
+    ]);
+    // What attempt 3 read: the answer after the override before it, which the later one leaves out.
+    assert.equal(answersOf(batch, 'innkeep', 'every', 3)?.text, 'Q: Which read?\nA: read');
   });
 
   it('keeps the answers from before a rewind', () => {

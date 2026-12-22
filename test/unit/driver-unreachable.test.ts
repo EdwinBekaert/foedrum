@@ -12,7 +12,15 @@ import { type CommandLog, createCommandLog } from '../../src/engine/command-log.
 import { type Driver, type DriverOptions, openDriver } from '../../src/engine/driver.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { refused } from '../../src/github/answers.ts';
+import {
+  createGitHubClient,
+  type GitHubClient,
+  GitHubRateLimited,
+} from '../../src/github/client.ts';
+import type { ExecProcess } from '../../src/platform/processes.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { gitFailure, runGitWith } from '../../src/workspace/git.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { type Behaviour, behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
@@ -31,11 +39,45 @@ const url = 'https://github.com/acme/app/';
 const fetchFailed = (said: string): string => `git fetch failed: ${said}`;
 const noAccess = (why: string): string => fetchFailed(`fatal: unable to access '${url}': ${why}`);
 const noHost = noAccess('Could not resolve host: github.com');
-// How the GitHub client words the same, through gh.
+/** A run of a tool that printed no answer, as the process runner reports it. */
+const unanswered = (ran: Partial<Awaited<ReturnType<ExecProcess>>>): ExecProcess => {
+  return async () => ({ exitCode: null, stdout: '', stderr: '', output: '', ...ran });
+};
+const timedOut = unanswered({ killed: 'timed-out' });
+const gitTimedOut = gitFailure(await runGitWith(timedOut)('.', ['fetch'], { timeoutMs: 300_000 }));
+
+// How the GitHub client words its failures, built by the client itself over a fake gh.
 const issue = 'GET /repos/acme/app/issues/1';
-const ghSaid = (what: string, said: string): string =>
-  `gh could not ask GitHub for ${what}: ${said}`;
-const noGh = ghSaid(issue, 'error connecting to api.github.com');
+const clientSays = async (
+  exec: ExecProcess,
+  ask = (client: GitHubClient): Promise<unknown> => client.rest('GET', '/repos/acme/app/issues/1'),
+): Promise<string> => {
+  try {
+    await ask(createGitHubClient({ exec }));
+  } catch (error) {
+    if (error instanceof Error) return error.message;
+    throw error;
+  }
+  return assert.fail('the client answered');
+};
+const noGh = await clientSays(
+  unanswered({ exitCode: 1, stderr: 'error connecting to api.github.com\n' }),
+);
+const noGhHost = await clientSays(
+  unanswered({
+    exitCode: 1,
+    stderr:
+      'Post "https://api.github.com/graphql": dial tcp: lookup api.github.com: no such host\n',
+  }),
+  (client) => client.graphql('query { viewer { login } }', {}),
+);
+const ghTimedOut = await clientSays(timedOut);
+const noGhLogin = await clientSays(
+  unanswered({
+    exitCode: 4,
+    stderr: 'To get started with GitHub CLI, please run:  gh auth login\n',
+  }),
+);
 
 /** The waits between tries while GitHub stays unreachable: 30 s, doubling to 10 minutes. */
 const tryTimes = [0, 30, 90, 210, 450, 930, 1530, 2130];
@@ -64,8 +106,8 @@ const recipes = fakeRecipes({
     routes: { measure: { failed: 'write' } },
     maxRounds: 1,
   }),
-  // Its green check merges the base first.
-  nip: fakeRecipe({ steps: ['implement', 'green'], merges: ['green'] }),
+  // Its green check merges the base first, under a deadline shorter than the outage.
+  nip: fakeRecipe({ steps: ['implement', 'green'], merges: ['green'], deadlineMs: 5 * 60_000 }),
 });
 
 describe('a driver that cannot reach GitHub while an attempt starts (#2131)', () => {
@@ -143,6 +185,20 @@ describe('a driver that cannot reach GitHub while an attempt starts (#2131)', ()
       await driver.tick();
     }
   };
+  /** Ticks at these seconds from t0 alone: the moments that matter over a long outage. */
+  const tickAt = async (driver: Driver, ...moments: number[]): Promise<void> => {
+    for (const moment of moments) {
+      now = at(moment);
+      await driver.tick();
+    }
+  };
+  /** The one run the driver started was stopped because its step's deadline passed. */
+  const assertExpired = (stopped: readonly string[]): void => {
+    const lane = laneOf();
+    assert.ok(lane?.kind === 'stuck', `the batch is ${lane?.kind}`);
+    assert.equal(lane.reason.kind, 'deadline_passed');
+    assert.equal(stopped.length, 1);
+  };
   const events = (): Event[] => store.eventsAfter(0).map(({ event }) => event);
   const laneOf = (batchId = 'b1') => intake.state().batches.get(batchId)?.lane;
   const marks = (): string[] =>
@@ -199,6 +255,9 @@ describe('a driver that cannot reach GitHub while an attempt starts (#2131)', ()
     assert.deepStrictEqual(runner.stopped, []);
     assert.equal(laneOf()?.kind, 'brewing');
     assert.equal(stuckEvents(), 0);
+    // The start at 2730 s worked: from then the five minutes run.
+    await tickUntil(driver, 3120);
+    assertExpired(runner.stopped);
   });
 
   it("waits longer before each new try while the brewer's preparation cannot reach GitHub, and holds the step's deadline", async () => {
@@ -210,6 +269,8 @@ describe('a driver that cannot reach GitHub while an attempt starts (#2131)', ()
     assert.deepStrictEqual(runner.stopped, []);
     assert.equal(laneOf()?.kind, 'brewing');
     assert.equal(stuckEvents(), 0);
+    await tickUntil(driver, 3120);
+    assertExpired(runner.stopped);
   });
 
   it('spends no attempt while the base merge cannot reach GitHub, and waits before each new try', async () => {
@@ -236,7 +297,12 @@ describe('a driver that cannot reach GitHub while an attempt starts (#2131)', ()
     await tickUntil(driver, 930);
     assert.deepStrictEqual(tries, [0, 30, 90, 210, 450, 930]);
     assert.deepStrictEqual(ran(), ['implement', 'green']);
+    // The step's five minutes did not run out during the outage, and run once it is over.
+    assert.deepStrictEqual(runner.stopped, []);
     assert.equal(laneOf()?.kind, 'brewing');
+    assert.equal(stuckEvents(), 0);
+    await tickUntil(driver, 1320);
+    assertExpired(runner.stopped);
   });
 
   it("waits and tries again when a Brewery order's checkout cannot reach GitHub", async () => {
@@ -272,13 +338,17 @@ describe('a driver that cannot reach GitHub while an attempt starts (#2131)', ()
         "Failed to connect to github.com port 443 after 21033 ms: Couldn't connect to server",
       ),
     ],
-    ['git times out', fetchFailed('git timed out after 300000 ms')],
+    ['git times out', fetchFailed(gitTimedOut)],
     ['git is answered a server error', noAccess('The requested URL returned error: 502')],
     [
       'ssh cannot resolve the host',
       fetchFailed(
         'ssh: Could not resolve hostname github.com: Temporary failure in name resolution',
       ),
+    ],
+    [
+      'ssh cannot connect to GitHub',
+      fetchFailed('ssh: connect to host github.com port 22: Connection timed out'),
     ],
   ] as const) {
     it(`waits and tries again when ${what}`, async () => {
@@ -292,18 +362,9 @@ describe('a driver that cannot reach GitHub while an attempt starts (#2131)', ()
   }
 
   for (const [what, reason] of [
-    [
-      "gh cannot resolve GitHub's name",
-      ghSaid(
-        'POST graphql',
-        'Post "https://api.github.com/graphql": dial tcp: lookup api.github.com: no such host',
-      ),
-    ],
-    [
-      'GitHub does not answer gh in time',
-      `GitHub did not answer within 30000 ms, tried twice: ${issue}`,
-    ],
-    ['GitHub answers a server error', `GitHub answered 502 to ${issue}: Server Error`],
+    ["gh cannot resolve GitHub's name", noGhHost],
+    ['GitHub does not answer gh in time', ghTimedOut],
+    ['GitHub answers a server error', refused(502, { message: 'Server Error' }, issue).message],
     [
       'the fetch failed inside a read of the brewer',
       `the house rules could not be read: ${noHost}`,
@@ -320,20 +381,14 @@ describe('a driver that cannot reach GitHub while an attempt starts (#2131)', ()
   }
 
   for (const [name, reason] of [
-    [
-      'still stops at once when gh has no login',
-      ghSaid(
-        issue,
-        'To get started with GitHub CLI, please run:  gh auth login; run gh auth login --hostname github.com',
-      ),
-    ],
+    ['still stops at once when gh has no login', noGhLogin],
     [
       'still stops at once when GitHub refuses a read of the brewer',
-      `GitHub answered 404 to ${issue}: Not Found`,
+      refused(404, { message: 'Not Found' }, issue).message,
     ],
     [
       "still stops at once on GitHub's rate limit while a brewer is prepared",
-      "GitHub's rate limit holds requests until 2026-12-22T14:00:00.000Z",
+      new GitHubRateLimited(at(3600)).message,
     ],
     ["still stops at once when claude's own start times out", 'spawn claude ETIMEDOUT'],
   ] as const) {
@@ -423,17 +478,20 @@ describe('a driver that cannot reach GitHub while an attempt starts (#2131)', ()
     const { tries, worktrees } = worktreesThat(() => noHost);
     order();
     const driver = await open({ worktrees });
-    await tickUntil(driver, 59 * 60);
+    // 2400 s and 3540 s fall inside a wait: a tick with no try must not start the hour again.
+    await tickAt(driver, ...tryTimes, 2400, 2730, 3330, 3540);
     assert.deepStrictEqual(marks(), []);
-    await tickUntil(driver, 70 * 60);
+    await tickAt(driver, 3930);
     assert.deepStrictEqual(marks(), ['batch.failing']);
     const mark = intake.state().batches.get('b1')?.failing;
     assert.equal(mark?.since, t0.toISOString());
     assert.match(mark?.summary ?? '', /Could not resolve host/);
-    const before = tries.length;
-    await tickUntil(driver, 180 * 60);
-    // A try every 10 minutes of the 110 since.
-    assert.ok(tries.length - before >= 10, `${tries.length - before} tries`);
+    // Into the third hour, a try every 10 minutes.
+    await tickAt(driver, 4530, 5130, 5730, 6330, 6930, 7530);
+    assert.deepStrictEqual(tries, [
+      ...tryTimes,
+      ...[2730, 3330, 3930, 4530, 5130, 5730, 6330, 6930, 7530],
+    ]);
     assert.deepStrictEqual(marks(), ['batch.failing']);
     assert.equal(laneOf()?.kind, 'brewing');
     assert.equal(stuckEvents(), 0);
@@ -444,9 +502,9 @@ describe('a driver that cannot reach GitHub while an attempt starts (#2131)', ()
     const { runner } = runnerOf(() => cannotStart(noGh));
     order();
     const driver = await open({ runner, ...worktreesThat(() => undefined) });
-    await tickUntil(driver, 59 * 60);
+    await tickAt(driver, ...tryTimes, 2730, 3330, 3540);
     assert.deepStrictEqual(marks(), []);
-    await tickUntil(driver, 90 * 60);
+    await tickAt(driver, 3930);
     assert.deepStrictEqual(marks(), ['batch.failing']);
     assert.equal(laneOf()?.kind, 'brewing');
     assert.equal(stuckEvents(), 0);
@@ -461,10 +519,10 @@ describe('a driver that cannot reach GitHub while an attempt starts (#2131)', ()
     const { worktrees } = worktreesThat(() => (down ? noHost : undefined));
     order();
     const driver = await open({ runner, worktrees });
-    await tickUntil(driver, 70 * 60);
+    await tickAt(driver, ...tryTimes, 2730, 3330, 3930);
     assert.deepStrictEqual(marks(), ['batch.failing']);
     down = false;
-    await tickUntil(driver, 81 * 60);
+    await tickAt(driver, 4530, 4560, 4590);
     assert.deepStrictEqual(ran(), ['plan', 'implement']);
     assert.deepStrictEqual(marks(), ['batch.failing', 'batch.recovered']);
     assert.equal(intake.state().batches.get('b1')?.failing, undefined);
