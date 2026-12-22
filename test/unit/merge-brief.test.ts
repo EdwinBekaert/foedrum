@@ -887,6 +887,28 @@ describe('the merge brief (ADR 0225)', () => {
       assert.match(body, /^- `docs`: .*the batch claimed a pull request/m);
     });
 
+    it("the merge brief escapes a skipped step's recorded reason that holds a mention and HTML", async () => {
+      order('paged');
+      run('implement');
+      accept({
+        kind: 'record',
+        event: eventBuilders['step.skipped']({
+          batchId: 'web-7',
+          stepId: 'docs',
+          when: 'no docs part',
+          note: 'the map of @someone names <img src=x>',
+        }),
+      });
+      run('docs');
+      run('correctness', tasting(), { commit: head });
+      run('acceptance', tasting(), { commit: head });
+      open();
+      finished([passed('ci/build')]);
+      const body = await brief();
+      assert.match(body, /^- `docs`: not run: the map of &#64;someone names &lt;img src=x&gt;\.$/m);
+      assert.doesNotMatch(body, /@someone|<img/);
+    });
+
     /**
      * Order 3 planned with the entry `web`, with `off` added to it, and approved; web-7 brews it
      * with skippy, which skips the Gauger and the red proof.

@@ -35,6 +35,7 @@ describe('scanAttribution: the lines that attribute a commit to a tool', () => {
     'Assisted-by: a second reader',
     'Assisted-by: Claudette Martin',
     'Generated with scripts/build.ts',
+    "Generated with Claudette Martin's script",
     'The trailer Co-Authored-By: Claude Code is refused',
     'The page was generated with Claude',
     'This note was Assisted-by: Claude in another repository',
