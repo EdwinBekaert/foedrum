@@ -468,6 +468,21 @@ export const dispositionsOf = (output: unknown): Disposition[] => {
   return read.success ? read.data.dispositions : [];
 };
 
+const Listed = z.object({ dispositions: z.array(z.unknown()) });
+const Dismissed = z.object({ disposition: z.literal('dismissed'), why: z.string() });
+
+/**
+ * The `why` of each finding any out doc's output dismissed, of any length: what shows one cuts it, so
+ * a long one hides neither itself nor the others.
+ */
+export const dismissedWhysOf = (output: unknown): string[] => {
+  const read = Listed.safeParse(output);
+  return (read.success ? read.data.dispositions : []).flatMap((each) => {
+    const dismissed = Dismissed.safeParse(each);
+    return dismissed.success ? [dismissed.data.why] : [];
+  });
+};
+
 /**
  * The assumptions of an out doc that succeeded, beside whatever else it holds (a brewer's own
  * fields): what the status comment shows.

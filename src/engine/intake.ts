@@ -38,7 +38,6 @@ import {
   movedBatchOf,
   openedByDependabot,
   orderedAt,
-  type ReadBump,
 } from './bump-orders.ts';
 import { breweryIssueOf, claimOfOrder, orderRefOf } from './claim-order-of.ts';
 import {
@@ -84,6 +83,7 @@ import {
   claimedPullRequestsOf,
   claimedPullRequestUrl,
   PULL_REQUEST_RECIPE,
+  type PullRequestFacts,
 } from './pull-request-claims.ts';
 import { sentBackFrom } from './pull-request-fix.ts';
 import { checkPairs } from './pull-request-pairs.ts';
@@ -780,20 +780,13 @@ export const createIntake = (options: IntakeOptions): Intake => {
     report({ kind: 'failed', what, error });
   };
 
-  /**
-   * Whether the later round of the reviewed pull request `read` may start at `head`: the head is
-   * still the one listed, no Brewery batch opened the pull request, and every check on the head
-   * finished and passed.
-   */
-  const roundReady = async (
+  /** Whether every check on `head` of the reviewed pull request finished and passed. */
+  const headGreen = async (
     { repo, number }: { repo: string; number: number },
-    read: ReadBump,
     head: string,
     signal: AbortSignal,
   ): Promise<boolean> => {
-    if (read.head !== head) return false;
-    const opened = openingBatchOf(log.state(), { repo, number, branch: read.branch });
-    if (opened !== undefined || checks === undefined) return false;
+    if (checks === undefined) return false;
     const key = `checks of ${repo}#${number}`;
     try {
       const found = await checks.checks(claimedPullRequestUrl(repo, number), head, signal);
@@ -813,8 +806,8 @@ export const createIntake = (options: IntakeOptions): Intake => {
   /**
    * Orders by itself, up to `free` of them, the Dependabot bumps GitHub proves and the later round of
    * each pull request a guest tasting reviewed (docs/design/intake/open-pull-requests.md): one
-   * listing of each repository whose bumps it orders, and a read of the facts of each such pull
-   * request at a head no batch recorded. A batch it ordered that stopped at a moved head is
+   * listing of each repository whose bumps it orders, and a read of each such pull request at a
+   * head no batch recorded, of its facts for a bump. A batch it ordered that stopped at a moved head is
    * cancelled, once a reviewed pull request's or when a bump's new head is proven, which frees the
    * claim for a later pass to order that head. Anything a person ordered, or must answer, it
    * leaves alone.
@@ -870,22 +863,32 @@ export const createIntake = (options: IntakeOptions): Intake => {
         ) {
           continue;
         }
-        // A draft, or a push not yet quiet, waits for a later pass, its facts unread.
+        // A draft, or a push not yet quiet, waits for a later pass, unread.
         if (later && (found.draft !== false || clock().getTime() - pushed < quietMs)) continue;
-        let read: ReadBump;
+        // A pass repeats while checks stay red, so they are read before the pull request is.
+        if (later && !(await headGreen({ repo, number }, head, signal))) continue;
+        let read: PullRequestFacts;
+        // A later round starts at the head listed, of a pull request no Brewery batch opened; a
+        // bump's round starts when its facts prove it one, which no later round reads.
+        let due: boolean;
         try {
-          read = await bumps.reads.read(repo, number, signal);
+          if (later) {
+            read = await bumps.reads.pull(repo, number, signal);
+            const { branch } = read;
+            due =
+              read.head === head &&
+              openingBatchOf(log.state(), { repo, number, branch }) === undefined;
+          } else {
+            const bump = await bumps.reads.read(repo, number, signal);
+            read = bump;
+            due = skipsTasters(bump.facts);
+          }
           bumpsUnread.delete(name);
         } catch (error) {
           bumpUnreadOnce(name, `reading the pull request ${name}`, error);
           continue;
         }
-        if (read.state !== 'open' || orderedAt(log.state(), repo, number, read.head)) continue;
-        if (
-          later
-            ? !(await roundReady({ repo, number }, read, head, signal))
-            : !skipsTasters(read.facts)
-        ) {
+        if (read.state !== 'open' || orderedAt(log.state(), repo, number, read.head) || !due) {
           continue;
         }
         // A wind-down that came while the facts were read claims nothing more: its order would be

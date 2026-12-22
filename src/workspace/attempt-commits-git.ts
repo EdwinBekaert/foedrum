@@ -4,6 +4,7 @@
 // scan finds in them. Git runs only through the injected `Git`, so unit tests pass a fake one.
 
 import type { CommitsScanned, CommitsSeen } from '../engine/brewer-runner.ts';
+import { scanAttribution } from '../formats/commit-scan.ts';
 import { messageOf } from '../platform/errors.ts';
 import { isCommitSha, noCommitSha } from '../schemas/store.ts';
 import { openBranchPush } from './branch-push-git.ts';
@@ -153,8 +154,9 @@ export const scanAttemptCommits =
   async (clone, branch, since, signal) => {
     const refused = unsafe(since, branch);
     if (refused !== undefined) return { kind: 'unscanned', reason: refused };
-    // The push's own scan, in the clone, with git reading the objects as committed.
-    const push = openBranchPush({ git: shared, clone });
+    // The push's own scan, in the clone, with git reading the objects as committed. It reads the
+    // messages for a tool's attribution too, which only an attempt's commits can still lose.
+    const push = openBranchPush({ git: shared, clone, alsoInMessages: scanAttribution });
     try {
       const tip = await push.commit(`refs/heads/${branch}`, signal);
       return { kind: 'scanned', findings: await push.secretScan(since, tip, signal) };

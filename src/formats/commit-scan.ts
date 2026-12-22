@@ -65,6 +65,28 @@ export const scanMessages = (log: string, isCommit: IsCommit): ScanFinding[] => 
   return found.list();
 };
 
+// A trailer or footer line that names Claude as an author. A person named Claude is none.
+const ATTRIBUTION = [
+  /^assisted-by:[^\n]*\bclaude\b/i,
+  /^co-authored-by:[^\n]*(?:\bclaude (?:code|opus|sonnet|haiku|fable)\b|\bnoreply@anthropic\.com\b)/i,
+  /^(?:🤖 )?generated with [^\n]*\bclaude\b/i,
+];
+
+/**
+ * The first line of each commit message, in the output `scanMessages` reads, that credits a tool: the
+ * `attribution` setting removes what the tool appends, never what its model writes.
+ */
+export const scanAttribution = (log: string): ScanFinding[] =>
+  log
+    .split('\0')
+    .slice(1)
+    .flatMap((chunk) => {
+      const [commit = '', ...lines] = chunk.split('\n');
+      const at = lines.findIndex((line) => ATTRIBUTION.some((each) => each.test(line)));
+      const kind = 'a tool attribution line';
+      return at === -1 ? [] : [{ commit, place: MESSAGE, line: at + 1, kind }];
+    });
+
 /**
  * The findings in the headers of each commit in the output of `git log --format=raw`: the author,
  * the committer, and every other header the push carries and `%B` does not show (a signature, an

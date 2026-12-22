@@ -12,7 +12,7 @@ import {
   scanMessages,
   scanPatches,
 } from '../formats/commit-scan.ts';
-import { COMMIT_HEX, isCommitSha, noCommitSha } from '../schemas/store.ts';
+import { COMMIT_HEX, isCommitSha, noCommitSha, type ScanFinding } from '../schemas/store.ts';
 import { AS_COMMITTED, cloneCommits } from './clone-commits.ts';
 import {
   aborts,
@@ -35,6 +35,8 @@ export interface BranchPushOptions {
    * The remote as Foedrum names it, which the base fetch reaches; without it, it refuses.
    */
   own?: OwnRemote;
+  /** What the secret scan reads in the messages besides secrets; a push reads nothing more. */
+  alsoInMessages?: (log: string) => ScanFinding[];
 }
 
 /** The largest file `fileAt` reads, as the system map reads a manifest. */
@@ -180,7 +182,7 @@ const changeDiff = (
 const REMOTE = 'origin';
 
 export const openBranchPush = (options: BranchPushOptions): BranchPush => {
-  const { git, clone } = options;
+  const { git, clone, alsoInMessages } = options;
   const local = inClone(git);
   const names = ownNamesOf(git, clone);
   // No hook of the clone's runs: `--no-verify` alone would skip only pre-push. Only this one ref
@@ -320,6 +322,7 @@ export const openBranchPush = (options: BranchPushOptions): BranchPush => {
       const isCommit = (sha: string): boolean => commits.has(sha.toLowerCase());
       return [
         ...scanMessages(messages, isCommit),
+        ...(alsoInMessages?.(messages) ?? []),
         ...scanHeaders(headers, isCommit),
         ...scanPatches(patches, isCommit),
       ];

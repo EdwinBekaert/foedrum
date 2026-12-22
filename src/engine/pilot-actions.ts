@@ -4,7 +4,7 @@
 // of the Brewery the comment holds the findings itself. Nothing is written to a target repository.
 
 import { messageOf } from '../platform/errors.ts';
-import { findingsOf, type PilotFinding } from '../schemas/pilot-findings.ts';
+import { findingsOf, PILOT_FINDINGS, type PilotFinding } from '../schemas/pilot-findings.ts';
 import { CommitSha, PushResult } from '../schemas/store.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import { type IssueMarks, markedComment } from './claim-effects.ts';
@@ -13,7 +13,7 @@ import type { Ending } from './decide.ts';
 import type { DriverActions } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
-import { batchOf, type State } from './fold.ts';
+import { attemptRecipeOf, batchOf, type State } from './fold.ts';
 import type { LearningDestination } from './learning-pull-requests.ts';
 import { succeededOutput } from './merge-brief-post.ts';
 import { withoutSecrets } from './out-doc-text.ts';
@@ -37,9 +37,13 @@ export interface PilotActionsOptions {
  * pilot's findings. Throws, naming it, when the attempt has no recipe.
  */
 export const pilotTrialOf =
-  (_brewers: Pick<StepBrewers, 'find'>): PilotActionsOptions['isTrial'] =>
-  () => {
-    throw new Error('not implemented');
+  (brewers: Pick<StepBrewers, 'find'>): PilotActionsOptions['isTrial'] =>
+  (state, ref, stepId) => {
+    const recipe = attemptRecipeOf(state, ref);
+    if (recipe === undefined) {
+      throw new Error(`the batch ${ref.batchId} has no recipe to find the pilot's trial in`);
+    }
+    return brewers.find(recipe, stepId)?.brewer.output.schema === PILOT_FINDINGS;
   };
 
 /** What the action writes, as the batch recorded it. */

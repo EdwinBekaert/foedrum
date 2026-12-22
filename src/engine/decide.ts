@@ -135,7 +135,7 @@ import { droppedRefusal } from './sub-order-dropped.ts';
 import { mergedRefusal } from './sub-order-merged.ts';
 import { succeededIn } from './succeeded-attempt.ts';
 import { survivorsOf } from './survivors.ts';
-import { inCurrentRun } from './task-tree.ts';
+import { ranAfter } from './task-tree.ts';
 
 /** Who issued a human command, and from where. */
 interface Issuer {
@@ -1374,8 +1374,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
  * The red step to pass over after the Gauger's attempt `attempt` of `stepId` ended with nothing to
  * change: the one right after it, when its failure sent this round back and the Cellarman's step
  * has succeeded, since no test can fail on code that is built. The Cellarman's step is the one a
- * later check's failure goes back to. A success the latest rewind ran again from before counts no
- * more.
+ * later check's failure goes back to. A success any rewind ran again from before counts no more.
  */
 function redProofToPass(
   recipe: Recipe,
@@ -1392,16 +1391,17 @@ function redProofToPass(
     later.push(at.stepId);
     at = recipe.after(batch, at.stepId);
   }
-  const rewoundTo = batch.rewinds.at(-1)?.toStepId;
+  const latest = batch.rewinds.length - 1;
   const built = later.some((check) => {
     const writes = recipe.check(check) ? recipe.routesTo(check, 'failed') : undefined;
     if (writes === undefined || !later.includes(writes)) return false;
     const done = succeededIn(batch, writes);
     if (done === undefined) return false;
-    return (
-      rewoundTo === undefined ||
-      pathBefore(recipe, batch, recipe.group(rewoundTo) ?? rewoundTo)?.includes(writes) === true ||
-      inCurrentRun(batch, writes, done.attempt)
+    return batch.rewinds.every(
+      ({ toStepId, ranBefore }, at) =>
+        pathBefore(recipe, batch, recipe.group(toStepId) ?? toStepId)?.includes(writes) === true ||
+        // A recipe choice after the latest rewind began another run too.
+        ranAfter(batch, writes, done.attempt, at === latest ? batch.runFrom : ranBefore),
     );
   });
   return built ? next.stepId : undefined;
