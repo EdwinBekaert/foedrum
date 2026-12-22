@@ -212,6 +212,10 @@ describe('which Taster a survivor round holds the findings of', () => {
     assert.equal(recipe.proofBefore?.('no-such-step'), undefined);
   });
 
+  it('is no other brewer step, though it runs right after the red proof', () => {
+    assert.equal(recipeOf().proofBefore?.('implement'), undefined);
+  });
+
   it('is no Taster of a group, though the group follows the red proof', () => {
     const child = (id: string, lens: string) => brewerStep(id, 'taster', { lens });
     const recipe = recipeOf({

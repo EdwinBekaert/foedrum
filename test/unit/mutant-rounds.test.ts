@@ -171,6 +171,23 @@ describe('mutantRoundBefore (ADR 0441)', () => {
     assert.equal(round, undefined);
   });
 
+  it('has none when the attempt before failed for another reason, though it recorded a survivor', () => {
+    const otherWall: StepOutcome = {
+      kind: 'failed',
+      retryable: false,
+      reason: 'blocked (environment): the suite did not run',
+    };
+    const round = roundOf(
+      [
+        ...ran('brett', 1, otherWall, { commit: first, mutants: [survivor] }),
+        ...taster(),
+        ...ran('brett', 2, succeeded, { commit: second, open: true }),
+      ],
+      2,
+    );
+    assert.equal(round, undefined);
+  });
+
   it('has none when the attempt before is still running', () => {
     const round = roundOf(
       [
