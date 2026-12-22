@@ -1,6 +1,6 @@
 # 2118. Foedrum looks only for weekly usage windows
 
-Date: 2026-12-22 · Status: Accepted · Amends [0091](0091-a-run-out-usage-window-blocks-on-the-environment.md) (the 5-hour window is no longer read) and [0206](0206-a-run-out-usage-window-holds-every-brewer-attempt-until-it-reopens.md) (of the documented messages, only the weekly, Opus and Sonnet ones are a usage limit)
+Date: 2026-12-22 · Status: Accepted · Amends [0091](0091-a-run-out-usage-window-blocks-on-the-environment.md) (the 5-hour window is no longer read), [0206](0206-a-run-out-usage-window-holds-every-brewer-attempt-until-it-reopens.md) (of the documented messages, only the weekly, Opus and Sonnet ones are a usage limit) and [1597](1597-an-agent-is-named-in-models-jsonc-the-brewery-names-the-one-its-brewers-run-on-and-a-usage-limit-waits-for-the-engineer.md) (only a weekly, Opus or Sonnet limit makes the batch Stuck at once)
 
 ## Context
 ADR 0091 reads four documented messages as a run-out usage window: `session` (the 5-hour window), `weekly`, `Opus` and `Sonnet`.
