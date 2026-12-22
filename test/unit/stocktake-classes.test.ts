@@ -100,6 +100,10 @@ describe('the recipe schema: classes and a hyphenated field (#1987)', () => {
     assert.deepEqual(issuesOf({ when: 'threat-model.supply-chain' }), []);
     assert.deepEqual(issuesOf({ when: 'threat-model.-chain' }), ['steps.1']);
   });
+
+  it('takes a when whose field is a single letter', () => {
+    assert.deepEqual(issuesOf({ when: 'threat-model.x' }), []);
+  });
 });
 
 describe('a step with no open finding of its own (#1987)', () => {

@@ -78,8 +78,14 @@ describe('which hunter a recheck gives the changed files', () => {
     assert.deepEqual(inputsNamed(first, 'changedFiles'), []);
   });
 
-  it('tells the Watchman that its hunters are listed with the attack classes they name', async () => {
-    const loaded = loadedWith(recipe);
+  it('tells the Watchman of the attack classes when only some of its hunters name them', async () => {
+    const whole = brewerStep('alpha', 'stocktaker', {
+      ...AT_STEP,
+      lens: 'diff/security',
+      when: 'threat-model.alpha',
+    });
+    const mixed = group(whole, hunts('zulu', ['Secrets']));
+    const loaded = loadedWith([threatModel, mixed, sceptic, report]);
     const taken = await takeStock(f, { recipe: SECURITY, loaded, answer });
     const prompt = await promptOf(taken, loaded, 'threat-model');
     const [hunters] = blocksOf(prompt).filter((block) => block.includes('zulu: diff/security'));
