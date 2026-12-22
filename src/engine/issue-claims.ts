@@ -283,8 +283,9 @@ export interface ClaimedBatch {
   refReleased?: boolean | undefined;
   /**
    * The pull request it claimed (`foedrum pr`), by its URL, with what a person approved of it:
-   * the claim is of the pull request: its batch holds it until the pull request ends or the batch
-   * is on tap. Absent for a claimed issue.
+   * the claim is of the pull request: its batch holds it until the pull request ends, a person
+   * cancels the batch, or the batch is on tap with no pull request of its own open. Absent for a
+   * claimed issue.
    */
   claimedPullRequest?: (PullRequestOrigin & { url: string }) | undefined;
   /**
