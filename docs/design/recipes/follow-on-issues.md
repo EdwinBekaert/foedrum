@@ -16,6 +16,7 @@ No follow-on gets a recipe label, so none is brewed until a person labels it.
 ## The issue
 
 It opens in the repository of the worktree of the attempt that said it, with the label `foedrum:follow-on`, made first.
+It takes the milestone of the target issue the batch's order came from, a sub-order's from the issue its order was split from, and none when that issue has none, was deleted or is in another repository.
 Its `## Today` names the batch, the Brewery issue, the pull requests of that repository, the latest summary of each step that built there, and the file and line where the gap is.
 Its `## What to build` holds the item or the capability as a checkbox.
 Every model text is on one line, read for secrets and escaped, as in the [status comment](../humans/github.md).

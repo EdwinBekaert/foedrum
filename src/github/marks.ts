@@ -64,6 +64,14 @@ export const githubIssueMarks = (
     const answer = expect(await reads.get(issuePath(repo, issue), signal), 200, what);
     return checked(GitHubIssue, answer.body, what);
   };
+  // As `read`, but undefined for an issue a person deleted. GitHub answers 410 for that, and also
+  // for every issue of a repository that turned issues off; a 404 may be a token that lost access.
+  const readUnlessDeleted = async (repo: string, issue: number, signal?: AbortSignal) => {
+    const what = `the issue ${repo}#${issue}`;
+    const answer = await reads.get(issuePath(repo, issue), signal);
+    if (saysDeleted(answer.status, answer.body)) return undefined;
+    return checked(GitHubIssue, expect(answer, 200, what).body, what);
+  };
   return {
     assignees: async (repo, issue, signal) =>
       assigneeLogins((await read(repo, issue, signal)).assignees),
@@ -129,14 +137,8 @@ export const githubIssueMarks = (
       if (title === undefined) throw new Error(`GitHub answered ${repo}#${issue} without a title`);
       return title;
     },
-    // GitHub answers 410 for an issue a person deleted, and also for every issue of a repository
-    // that turned issues off; a 404 may be a token that lost access. Only the first is gone.
-    issueState: async (repo, issue, signal) => {
-      const what = `the issue ${repo}#${issue}`;
-      const answer = await reads.get(issuePath(repo, issue), signal);
-      if (saysDeleted(answer.status, answer.body)) return 'gone';
-      return checked(GitHubIssue, expect(answer, 200, what).body, what).state;
-    },
+    issueState: async (repo, issue, signal) =>
+      (await readUnlessDeleted(repo, issue, signal))?.state ?? 'gone',
     setIssueState: async (repo, issue, state, signal) => {
       const what = `setting ${repo}#${issue} ${state}`;
       expect(await client.rest('PATCH', issuePath(repo, issue), { state }, signal), 200, what);
@@ -157,13 +159,17 @@ export const githubIssueMarks = (
       const what = `adding to ${repo}#${issue}`;
       expect(await client.rest('PATCH', issuePath(repo, issue), { body }, signal), 200, what);
     },
-    milestone: async () => {
-      throw new Error('not implemented');
-    },
-    openIssue: async (repo, title, body, labels, signal) => {
+    milestone: async (repo, issue, signal) =>
+      (await readUnlessDeleted(repo, issue, signal))?.milestone?.number,
+    openIssue: async (repo, title, body, labels, signal, milestone) => {
       const what = `opening an issue in ${repo}`;
       const path = `/repos/${repoPath(repo)}/issues`;
-      const request = labels.length === 0 ? { title, body } : { title, body, labels };
+      const request = {
+        title,
+        body,
+        ...(labels.length === 0 ? {} : { labels }),
+        ...(milestone === undefined ? {} : { milestone }),
+      };
       const answer = await client.rest('POST', path, request, signal);
       return checked(GitHubIssue, expect(answer, 201, what).body, what).number;
     },
