@@ -14,6 +14,7 @@ import {
   type DriverNotice,
   openDriver,
 } from '../../src/engine/driver.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import { combineEffects } from '../../src/engine/effects.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import {
@@ -22,6 +23,7 @@ import {
   followOnIssueEffects,
 } from '../../src/engine/follow-on-issues.ts';
 import type { MissingCapability } from '../../src/engine/handover.ts';
+import { orderEffects } from '../../src/engine/issue-claims.ts';
 import {
   type PreExistingHost,
   preExistingIssueEffects,
@@ -30,7 +32,9 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { type StatusComments, statusEffects } from '../../src/engine/status-comment.ts';
 import type { TastingFinding } from '../../src/schemas/out-doc.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { decomposedCommand } from '../helpers/decomposed.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import type { FakeApiIssue } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import {
@@ -42,6 +46,7 @@ import {
   inPart,
   leftAsPreExisting,
 } from '../helpers/follow-on-endings.ts';
+import { mutantsHost } from '../helpers/mutants-host.ts';
 
 const brewery = 'alice/brewery';
 const target = 'acme/web';
@@ -117,6 +122,7 @@ const repositoriesInMemory = (lost = 0) => {
       return number;
     },
     createLabel: async () => {},
+    milestone: async () => undefined,
   };
   return { host, issues };
 };
@@ -902,6 +908,155 @@ describe('followOnIssueEffects (#840)', () => {
     assert.equal(host.issues.length, 1);
     assert.match(latest(), /\*\*Filed\*\*\n- .*acme\/web#40\b/);
     assert.equal(shown(), true);
+  });
+
+  const m1 = { number: 2, title: 'M1' };
+  /** Issue 12 of the target, which a claimed order came from. */
+  const targetIssue = (more: Partial<FakeApiIssue> = {}): FakeApiIssue => ({
+    number: 12,
+    labels: [],
+    author: 'bob',
+    title: 'An order',
+    body: 'The order.',
+    ...more,
+  });
+  /** A batch that claimed issue 12 of `repo`, routed. */
+  const claimed = (repo = target): void => {
+    accept({ kind: 'order', batchId: '12-1', order: { issue: 12, repo } });
+    accept({
+      kind: 'route',
+      batchId: '12-1',
+      recipe: 'lined',
+      reason: 'label',
+      source: 'label',
+    });
+  };
+  /** The claimed batch on tap with an item built in part, and merged. */
+  const claimedAndMerged = (repo = target): void => {
+    claimed(repo);
+    run('implement', done());
+    run('acceptance', approved([inPart]));
+    ended('merged');
+  };
+  /**
+   * One pass over the Brewery's marks on a fake GitHub API whose target holds `issues`, and the
+   * follow-ons then open in a repository.
+   */
+  const filedOnGitHub = async (issues: FakeApiIssue[]) => {
+    const github = mutantsHost({ issues });
+    const driver = await open(github.host);
+    await driver.tick();
+    const followOns = (repo = target): FakeApiIssue[] =>
+      (github.api.issues[repo] ?? []).filter(({ labels }) => labels.includes('foedrum:follow-on'));
+    return { ...github, followOns };
+  };
+  const milestonesOf = (issues: readonly FakeApiIssue[]) =>
+    issues.map(({ milestone }) => milestone);
+
+  it('opens a follow-on issue with the milestone of the issue its order came from', async () => {
+    claimedAndMerged();
+    const { followOns } = await filedOnGitHub([targetIssue({ milestone: m1 })]);
+    assert.deepStrictEqual(milestonesOf(followOns()), [m1]);
+    assert.deepStrictEqual(notices, []);
+  });
+
+  it("opens an issue without a milestone when the order's issue has none", async () => {
+    claimedAndMerged();
+    const other = targetIssue({ number: 3, milestone: m1 });
+    const { api, followOns } = await filedOnGitHub([targetIssue(), other]);
+    assert.ok(api.requests.includes(`GET /repos/${target}/issues/12`), api.requests.join('\n'));
+    assert.deepStrictEqual(milestonesOf(followOns()), [undefined]);
+  });
+
+  it("takes the milestone of the order's issue when the order names its repository in another case", async () => {
+    claimedAndMerged('Acme/Web');
+    const { followOns } = await filedOnGitHub([targetIssue({ milestone: m1 })]);
+    assert.deepStrictEqual(milestonesOf(followOns()), [m1]);
+  });
+
+  it("gives a sub-order's follow-on the milestone of the target issue its order was split from", async () => {
+    accept({ kind: 'order', batchId: 'web-12', order: { issue: 12, repo: target } });
+    accept({
+      kind: 'record',
+      event: eventBuilders['effect.applied']({
+        key: effectKey.encode({ batchId: 'web-12', effect: orderEffects.open }),
+        result: 70,
+      }),
+    });
+    accept(decomposedCommand('web-12', [71], target));
+    approvedOnce([inPart], '71-1', 71);
+    ended('merged', '71-1');
+    const { followOns } = await filedOnGitHub([targetIssue({ milestone: m1 })]);
+    assert.deepStrictEqual(milestonesOf(followOns()), [m1]);
+  });
+
+  it("gives a follow-on in another repository no milestone of the order's issue", async () => {
+    claimed();
+    run('implement', done());
+    run('acceptance', approved(), { repo: 'acme/lib', missing: [capability] });
+    ended('merged');
+    const { followOns } = await filedOnGitHub([targetIssue({ milestone: m1 })]);
+    assert.deepStrictEqual(milestonesOf(followOns('acme/lib')), [undefined]);
+  });
+
+  it("takes no milestone from the target's issue for a batch of a Brewery issue", async () => {
+    approvedOnce([inPart]);
+    ended('merged');
+    const { followOns } = await filedOnGitHub([targetIssue({ milestone: m1 })]);
+    assert.deepStrictEqual(milestonesOf(followOns()), [undefined]);
+  });
+
+  it("opens no follow-on while the order's issue cannot be read", async () => {
+    claimedAndMerged();
+    const host = repositoriesInMemory();
+    const driver = await open({
+      ...host.host,
+      milestone: async () => {
+        throw new Error('GitHub answered 502');
+      },
+    });
+    await driver.tick();
+    assert.deepStrictEqual(host.issues, []);
+    assert.deepStrictEqual(
+      notices.map(({ kind }) => kind),
+      ['effect_failed'],
+    );
+  });
+
+  it("reads the milestone of the order's issue under the signal of the follow-on's effect", async () => {
+    claimedAndMerged();
+    const asked: Parameters<FollowOnHost['milestone']>[] = [];
+    const effects = followOnIssueEffects({
+      brewery,
+      host: {
+        ...repositoriesInMemory().host,
+        milestone: async (...args) => {
+          asked.push(args);
+          return undefined;
+        },
+      },
+    });
+    const [key] = effects.due(log.state(), '12-1');
+    assert.ok(key !== undefined, 'no follow-on is due');
+    const { signal } = new AbortController();
+    await effects.target.apply(effectKey.encode(key), signal);
+    assert.deepStrictEqual(
+      asked.map(([repo, issue]) => [repo, issue]),
+      [[target, 12]],
+    );
+    assert.equal(asked[0]?.[2], signal);
+  });
+});
+
+describe('the milestone of an issue opened on a target in the design pages (#2133)', () => {
+  it('says on the follow-on issues and tasting pages which milestone the issue takes', () => {
+    for (const page of ['follow-on-issues.md', 'tasting.md']) {
+      const text = readFileSync(
+        new URL(`../../docs/design/recipes/${page}`, import.meta.url),
+        'utf8',
+      );
+      assert.match(text, /^(?=.*\bmilestone\b)(?=.*\bissue\b).*$/im, page);
+    }
   });
 });
 

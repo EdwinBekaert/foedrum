@@ -382,6 +382,53 @@ describe('githubIssueMarks', () => {
     await assert.rejects(broken.marks.assignees(repo, 7), /acme\/web#7/);
   });
 
+  describe('the milestone of an issue (#2133)', () => {
+    const inMilestone = (milestone: unknown) => ({
+      ...(fixture('issue') as object),
+      milestone,
+    });
+
+    it("answers the number of the issue's milestone", async () => {
+      const { marks, requests } = marksWith([
+        { status: 200, body: inMilestone({ number: 2, title: 'M1', state: 'open' }) },
+      ]);
+      assert.equal(await marks.milestone(repo, 7), 2);
+      assert.equal(requests[0]?.url, `${api}/repos/acme/web/issues/7`);
+    });
+
+    it('answers no milestone for an issue that has none', async () => {
+      const { marks } = marksWith([{ status: 200, body: inMilestone(null) }]);
+      assert.equal(await marks.milestone(repo, 7), undefined);
+    });
+
+    it('answers no milestone for an issue a person deleted', async () => {
+      const { marks } = marksWith([{ status: 410, body: { message: 'This issue was deleted' } }]);
+      assert.equal(await marks.milestone(repo, 7), undefined);
+    });
+
+    it('fails on an issue it cannot read, rather than answer no milestone', async () => {
+      const { marks } = marksWith([{ status: 404, body: { message: 'Not Found' } }]);
+      await assert.rejects(marks.milestone(repo, 7), /404 .*acme\/web#7/);
+    });
+
+    it('fails on a milestone GitHub answers without its number', async () => {
+      const { marks } = marksWith([{ status: 200, body: inMilestone({ title: 'M1' }) }]);
+      await assert.rejects(marks.milestone(repo, 7), /acme\/web#7/);
+    });
+
+    it('opens an issue with its milestone in the same request', async () => {
+      const { marks, requests } = marksWith([{ status: 201, body: inMilestone(null) }]);
+      await marks.openIssue(repo, 'Title', 'Body', ['enhancement'], undefined, 2);
+      assert.deepStrictEqual(asked(requests), [
+        {
+          method: 'POST',
+          url: `${api}/repos/acme/web/issues`,
+          body: { title: 'Title', body: 'Body', labels: ['enhancement'], milestone: 2 },
+        },
+      ]);
+    });
+  });
+
   it('refuses a repository that is no owner/name or an issue that is no number before asking', async () => {
     const { marks, requests } = marksWith([]);
     await assert.rejects(marks.labels('acme/../x', 7), /owner\/name/);
@@ -406,6 +453,7 @@ describe('githubIssueMarks', () => {
       ['openIssue', (marks, signal) => marks.openIssue(repo, 'Title', 'Body', [], signal)],
       ['openIssuesWith', (marks, signal) => marks.openIssuesWith(repo, marker, signal)],
       ['setIssueBody', (marks, signal) => marks.setIssueBody(repo, 7, 'Body', signal)],
+      ['milestone', (marks, signal) => marks.milestone(repo, 7, signal)],
     ];
     for (const [name, call] of calls) {
       const { marks, requests } = marksWith(['hang']);

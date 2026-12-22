@@ -18,11 +18,13 @@ import {
 } from '../../src/engine/driver.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
+import { orderEffects } from '../../src/engine/issue-claims.ts';
 import { type MutantsCapHost, mutantsCapEffects } from '../../src/engine/mutants-cap.ts';
 import { pullRequestKey } from '../../src/engine/pull-request.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { MutantRecord } from '../../src/schemas/events.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { decomposedCommand } from '../helpers/decomposed.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import type { FakeApiIssue } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
@@ -185,7 +187,7 @@ describe('mutantsCapEffects (#2068, #2132)', () => {
     );
     assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
   };
-  /** The scheduled attempt of `stepId`, started in a worktree of the target (or none) and ended. */
+  /** The scheduled attempt of `stepId`, started in a worktree of `repo` (or none) and ended. */
   const run = (
     stepId: string,
     ending: Ending,
@@ -193,14 +195,20 @@ describe('mutantsCapEffects (#2068, #2132)', () => {
       mutants,
       worktree = true,
       batchId = '12-1',
-    }: { mutants?: readonly MutantRecord[]; worktree?: boolean; batchId?: string } = {},
+      repo = target,
+    }: {
+      mutants?: readonly MutantRecord[];
+      worktree?: boolean;
+      batchId?: string;
+      repo?: string;
+    } = {},
   ): void => {
     const attempts = log.state().batches.get(batchId)?.steps.get(stepId)?.attempts;
     const attempt = Math.max(...(attempts?.keys() ?? []));
     assert.equal(attempts?.get(attempt)?.phase, 'scheduled', `${stepId} is scheduled`);
     const ref = { batchId, stepId, attempt };
     const where = {
-      repo: target,
+      repo,
       path: `/w/${stepId}`,
       branch: stepId,
       commit: 'c'.repeat(40),
@@ -1125,6 +1133,116 @@ describe('mutantsCapEffects (#2068, #2132)', () => {
     const key = effectKey.encode({ batchId: '12-1', stepId: 'brett', attempt: 2, effect: 'x' });
     await assert.rejects(where.find(key), /No mutants cap effect/);
     await assert.rejects(where.apply(key), /No mutants cap effect/);
+  });
+
+  const m1 = { number: 2, title: 'M1' };
+  /** Issue 12 of the target, which a claimed order came from, in milestone M1. */
+  const targetIssue: FakeApiIssue = {
+    number: 12,
+    labels: [],
+    author: 'bob',
+    title: 'An order',
+    body: 'The order.',
+    milestone: m1,
+  };
+  /** Batch `batchId`, ordered as `order`, leaves `clamp` at the cap in `repo` and merges. */
+  const cappedOrder = (
+    order: { issue: number; repo?: string } = { issue: 12, repo: target },
+    batchId = '12-1',
+    repo = target,
+  ): void => {
+    accept({ kind: 'order', batchId, order });
+    accept({ kind: 'route', batchId, recipe: 'capped', reason: 'label', source: 'label' });
+    for (let round = 0; round < 2; round++) {
+      run('implement', done(), { batchId, repo });
+      run('brett', lived([clamp]), { mutants: [clamp], batchId, repo });
+    }
+    ship(batchId);
+  };
+  /** The issues of `repo` that list the clamp. */
+  const followUps = (api: ReturnType<typeof mutantsHost>['api'], repo = target) =>
+    (api.issues[repo] ?? []).filter((issue) => clampLine.test(bodyOf(issue)));
+
+  it('opens a mutants follow-up with the milestone of the issue its order came from', async () => {
+    cappedOrder();
+    const { host, api } = mutantsHost({ issues: [targetIssue] });
+    await pass(effectsOf(host));
+    assert.deepStrictEqual(
+      followUps(api).map(({ milestone }) => milestone),
+      [m1],
+    );
+  });
+
+  it("gives a sub-order's mutants follow-up the milestone of the target issue its order was split from", async () => {
+    accept({ kind: 'order', batchId: 'web-12', order: { issue: 12, repo: target } });
+    applied(effectKey.encode({ batchId: 'web-12', effect: orderEffects.open }), 70);
+    accept(decomposedCommand('web-12', [71], target));
+    cappedOrder({ issue: 71 }, '71-1');
+    const { host, api } = mutantsHost({ issues: [targetIssue] });
+    await pass(effectsOf(host), '71-1');
+    assert.deepStrictEqual(
+      followUps(api).map(({ milestone }) => milestone),
+      [m1],
+    );
+  });
+
+  it("gives a mutants follow-up in another repository no milestone of the order's issue", async () => {
+    cappedOrder({ issue: 12, repo: target }, '12-1', 'acme/lib');
+    const { host, api } = mutantsHost({ issues: [targetIssue] });
+    await pass(effectsOf(host));
+    assert.deepStrictEqual(
+      followUps(api, 'acme/lib').map(({ milestone }) => milestone),
+      [undefined],
+    );
+  });
+
+  it('keeps the milestone of the open mutants issue it adds the survivors to', async () => {
+    cappedOrder();
+    const m0 = { number: 1, title: 'M0' };
+    const open = mutantsIssue({ milestone: m0 });
+    const { host, api } = mutantsHost({ issues: [targetIssue, open] });
+    await pass(effectsOf(host));
+    assert.deepStrictEqual(
+      followUps(api).map(({ number, milestone }) => ({ number, milestone })),
+      [{ number: 7, milestone: m0 }],
+    );
+  });
+
+  it("opens no mutants follow-up while the order's issue cannot be read", async () => {
+    cappedOrder();
+    const { host, api } = mutantsHost({ issues: [targetIssue] });
+    const down = new Error('GitHub answered 502');
+    const effects = effectsOf({
+      ...host,
+      milestone: async () => {
+        throw down;
+      },
+    });
+    await assert.rejects(pass(effects), down);
+    assert.deepStrictEqual(followUps(api), []);
+  });
+
+  it("reads the milestone of the order's issue under the signal of the mutants effect", async () => {
+    cappedOrder();
+    const { host } = mutantsHost({ issues: [targetIssue] });
+    const asked: Parameters<MutantsCapHost['milestone']>[] = [];
+    const effects = effectsOf({
+      ...host,
+      milestone: async (...args) => {
+        asked.push(args);
+        return undefined;
+      },
+    });
+    const keys = effects.due(log.state(), '12-1').map((key) => effectKey.encode(key));
+    const section = keys.find((key) => key.includes('mutants.'));
+    assert.ok(section !== undefined, 'no section is due');
+    const { signal } = new AbortController();
+    await effects.target.apply(section, signal);
+    assert.deepStrictEqual(
+      asked.map(([repo, issue]) => [repo, issue]),
+      [[target, 12]],
+    );
+    assert.equal(asked[0]?.[2], signal);
   });
 });
 

@@ -4,14 +4,21 @@
 // step tested, each through the ledger and found by its key before it is applied. The batch went on
 // to the next step, never Stuck (docs/design/recipes/tasting.md).
 
-import { IssueNumber, type MutantRecord, pullRequestOf } from '../schemas/events.ts';
+import { IssueNumber, type MutantRecord, type OrderRef, pullRequestOf } from '../schemas/events.ts';
 import type { AttemptEffectKey, BatchEffectKey, EffectKey } from '../schemas/store.ts';
 import { commentId, effectMarker, markedComment } from './claim-effects.ts';
 import { code } from './comment-text.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
-import { type Batch, latestAttempt, onFindings, placeOnPath, type State } from './fold.ts';
-import type { FollowOnHost } from './follow-on-issues.ts';
+import {
+  type Batch,
+  latestAttempt,
+  onFindings,
+  orderOfBatch,
+  placeOnPath,
+  type State,
+} from './fold.ts';
+import { type FollowOnHost, milestoneFor } from './follow-on-issues.ts';
 import type { MergeBriefHost } from './merge-brief-post.ts';
 import { goneSince, survivorsOfRefusedRounds } from './mutant-rounds.ts';
 import { endShownIn, issueWriter, merged } from './pre-existing-issues.ts';
@@ -246,7 +253,7 @@ export const mutantsCapEffects = (options: MutantsCapEffectsOptions): DriverEffe
   // What each key `due` gave does; the driver asks `due` before it applies a key.
   const sections = new Map<
     string,
-    { repo: string; section: string; orderedAt: string | undefined }
+    { repo: string; section: string; order: OrderRef; orderedAt: string | undefined }
   >();
   const notes = new Map<string, { repo: string; number: number; text: string }>();
   const noteFor = (key: string) => {
@@ -273,8 +280,9 @@ export const mutantsCapEffects = (options: MutantsCapEffectsOptions): DriverEffe
         }
       }
       if (!merged(batch)) return due;
+      const order = orderOfBatch(state, batch);
       for (const { key, repo, section } of sectionsOf(capped, batchId, oneLine)) {
-        sections.set(effectKey.encode(key), { repo, section, orderedAt: batch.orderedAt });
+        sections.set(effectKey.encode(key), { repo, section, order, orderedAt: batch.orderedAt });
         due.push(key);
       }
       return due;
@@ -308,9 +316,13 @@ export const mutantsCapEffects = (options: MutantsCapEffectsOptions): DriverEffe
           await host.setIssueBody(repo, issue.number, body, signal);
           return IssueNumber.parse(issue.number);
         }
+        // Only a new issue takes the milestone: an open one keeps its own.
+        const milestone = await milestoneFor(host, filing.order, repo, signal);
         await host.createLabel(repo, LABEL, signal);
         const body = `${INTRO}\n\n${section}`;
-        return IssueNumber.parse(await host.openIssue(repo, TITLE, body, [LABEL], signal));
+        return IssueNumber.parse(
+          await host.openIssue(repo, TITLE, body, [LABEL], signal, milestone),
+        );
       },
     },
   };

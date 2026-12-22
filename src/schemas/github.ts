@@ -39,7 +39,10 @@ export const GitHubIssue = z.object({
   /** null for an account that was deleted since. */
   user: Account.nullable(),
   labels: z.array(z.union([z.string(), z.object({ name: z.string() })])),
-  milestone: z.object({ title: z.string() }).nullable().optional(),
+  milestone: z
+    .object({ title: z.string(), number: z.number().int().positive() })
+    .nullable()
+    .optional(),
   assignees: z.array(Account).nullable().optional(),
   /** Present when the item is a pull request: GitHub lists them among the issues. */
   pull_request: z.unknown().optional(),

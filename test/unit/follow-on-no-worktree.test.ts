@@ -47,6 +47,7 @@ describe('a follow-on of a batch with an attempt that had no worktree', () => {
         findIssue: async () => undefined,
         openIssue: async (_repo, _title, body) => bodies.push(body),
         createLabel: async () => {},
+        milestone: async () => undefined,
       },
     });
     const [key] = effects.due(state, batchId);
@@ -112,6 +113,7 @@ const filed = async (events: Event[]): Promise<{ repo: string; body: string }[]>
       findIssue: async () => undefined,
       openIssue: async (repo, _title, body) => issues.push({ repo, body }),
       createLabel: async () => {},
+      milestone: async () => undefined,
     },
   });
   for (const key of effects.due(state, batchId)) {
