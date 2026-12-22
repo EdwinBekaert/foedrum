@@ -1,6 +1,6 @@
 # 2116. A plan aims at the Brewery's sub-order size, keeps an order whole up to its most, and the Innkeeper, sizing lens and Gauger follow
 
-Date: 2026-12-22 · Status: Accepted · Amends [1802](1802-a-plan-makes-fewer-bigger-sub-orders-and-the-brewery-sets-their-size.md) (`planning.subOrderLines` is the aim, not the most, and what the sizing lens reports), and [2031](2031-a-sub-order-s-done-when-is-a-list-of-checks.md) (a `doneWhen` has no most of 10 unless its step sets one)
+Date: 2026-12-22 · Status: Accepted · Amends [1802](1802-a-plan-makes-fewer-bigger-sub-orders-and-the-brewery-sets-their-size.md) (`planning.subOrderLines` is the aim, not the most, and what the sizing lens reports), [2031](2031-a-sub-order-s-done-when-is-a-list-of-checks.md) (a `doneWhen` has no most of 10 unless its step sets one, only a ceiling of 100), and [0375](0375-every-recipe-offered-as-a-choice-carries-guidance-the-models-that-choose-read.md) (the Innkeeper suggests a plan for an order past the most, so size decides that one choice)
 
 ## Context
 `planning.subOrderLines` reached the Brewmaster and the stocktake walk-through as a ceiling, and nothing set an aim or a most; splitting by mechanism "where the parts can be built side by side" let a plan cut almost anywhere.
@@ -15,14 +15,15 @@ Three grouped orders of 1,060 to 1,990 lines were planned as 8, 7 and 5 sub-orde
   The Brewery's configuration refuses a most below the aim, each read with its default, so an aim alone past 2,500 is refused too.
   Both count changed lines the way an issue is sized: the code, its tests, its docs and the review rounds after it.
 - **The most reaches the prompts as an input.** `"from": "sub-order-most-lines"` carries it as `<number> changed lines`, the same way `"sub-order-lines"` carries the aim; serve reads both when it starts, and a step whose lenses review a plan gets both from the engine.
-- **The Brewmaster keeps an order whole up to the most.** An order that fits under the most is one sub-order, run with the strongest recipe any part of it needs, however many mechanisms it holds.
+- **The Brewmaster keeps an order whole up to the most.** The work of an order in one repository that fits under the most is one sub-order, and an order across repositories has one in each, run with the strongest recipe any part of it needs, however many mechanisms it holds.
   It splits only past the most, into sub-orders near the aim, or where a part truly needs another way of building: a change under `.claude/`, or work no test can show that is bigger than the order's own change.
   It estimates the real lines, tests, docs and review rounds included, knowing plans have run about 1.8 times low.
   The stocktake walk-through follows the same rule for the orders it files.
-- **No built-in `doneWhen` cap.** A plan's `doneWhen` has no most unless a recipe step sets `doneWhenChecks`, which still refuses more than its number; many checks are no reason to split.
+- **No built-in `doneWhen` cap of 10.** A plan's `doneWhen` has no working most unless a recipe step sets `doneWhenChecks`, which still refuses more than its number; many checks are no reason to split.
+  A ceiling of 100 checks holds for every plan, the step's number included, so the body of the sub-issue GitHub opens for a sub-order, at most 65,536 characters, always fits its checks.
 - **The sizing lens** reports a sub-order past the most as `major`, and two or more entries in one repository that together fit under the most as cut too fine, also `major`, proposing the merge.
   A sub-order that holds several mechanisms is no finding while it stays under the most.
-- **The Innkeeper reads both numbers.** It suggests a mash recipe for size only when an order is past the most.
+- **The Innkeeper reads both numbers.** It suggests a mash recipe for size only when an order is past the most: a recipe still follows what a change can reach, and size decides only whether an order needs a plan.
   It suggests one for the way of building only when the order changes a file under `.claude/`, or when its work no test can show (rewording existing comments or docs) is bigger than its own change; doc lines, a reworded comment or moved tests that go with the change stay part of the build.
 
 ## Consequences
