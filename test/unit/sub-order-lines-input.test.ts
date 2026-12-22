@@ -111,6 +111,23 @@ describe('the sub-order-lines input (#1802)', () => {
     }
   });
 
+  it('has the Innkeeper suggest a plan for size only past the most', () => {
+    const { instructions } = shippedBrewer('innkeeper');
+    assert.match(
+      instructions,
+      /\bSuggest a mash recipe for size only when the order is past the most\b/,
+    );
+    assert.match(instructions, /\bunder it, a clear order is built whole in one batch\b/);
+  });
+
+  it('has the Innkeeper keep doc lines, a reworded comment or moved tests in the build', () => {
+    const { instructions } = shippedBrewer('innkeeper');
+    assert.match(
+      instructions,
+      /\bDoc lines, a reworded comment or moved tests that go with the change are part of the build, not a second part\b/,
+    );
+  });
+
   it('is a brewer input the schema accepts, and a misspelling of it is refused', () => {
     const brewer = {
       name: 'brewmaster',
