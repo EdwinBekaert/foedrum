@@ -85,6 +85,19 @@ describe('markDocsFindings', () => {
     assert.deepEqual(ended.ending, { ...blocked.ending, ofDocs: [] });
   });
 
+  it('does not take a file that climbs out of the decisions folder for a doc', async () => {
+    const climbing: AttemptEnd = {
+      ending: {
+        kind: 'blocked',
+        blockerKind: 'findings',
+        summary: 'Changes asked for',
+        findings: [found('docs/adr/../../src/poll.ts'), found('docs/adr/0001-poll.md')],
+      },
+    };
+    const { ended } = await run(climbing, part);
+    assert.deepEqual(ended.ending, { ...climbing.ending, ofDocs: [1] });
+  });
+
   it('compares a finding’s file with the docs part by the case rule of the platform', async () => {
     const otherCase: AttemptEnd = {
       ending: {

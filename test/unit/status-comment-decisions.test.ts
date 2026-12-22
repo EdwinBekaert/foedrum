@@ -152,6 +152,21 @@ describe('the Decisions section of the status comment', () => {
     ]);
   });
 
+  it('the status comment shows the answer of a decision whose question is long', () => {
+    const q = `${cache.q} ${'The plan names two ways, and the code supports one of them. '.repeat(30)}`;
+    const answer = 'Pass it through the constructor';
+    const events = [
+      ...asking('implement', 6, [{ ...cache, q }]),
+      ...answering('implement', [{ q, answer }]),
+    ];
+    const entry = sectionOf(statusOf(events))?.find((line) => line.includes('Decision 1')) ?? '';
+    // The entry names what was asked and what the person said, and says that it was cut.
+    assert.ok(entry.includes(cache.q), entry);
+    assert.ok(entry.includes(answer), entry);
+    assert.match(entry, /…/);
+    assert.ok(entry.length < 1500, `${entry.length}`);
+  });
+
   it('the status comment cuts a long decision and counts the decisions left out', () => {
     const long = [...attemptOf('implement', 1), rewoundTo('implement', 'word '.repeat(4000))];
     const cut = (sectionOf(statusOf(long)) ?? []).join('\n');
