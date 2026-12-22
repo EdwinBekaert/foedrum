@@ -22,7 +22,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
       "setup": { "command": "dotnet restore", "timeout": "15m" },  // before a brewer attempt and a check step's checks (ADR 0163)
       "afterRules": { "command": "dotnet run --project tools/index", "timeout": "5m" }, // after the repository's rules are written (ADR 1190b)
       "systemRun": { "start": "dotnet run", "settle": "20s" },   // the system run of a proven Dependabot bump (ADR 2008)
-      "tools": ["Bash(dotnet test*)", "Bash(dotnet build*)"],    // added to every brewer's allowlist
+      "tools": ["Bash(dotnet test*)", "Bash(dotnet build*)"],    // added to every brewer's allowlist but a pilot's (ADR 1981d)
       "houseYeast": "repo",                                      // or "brewery" (ADR 0018)
       "testMap": "repo",                                         // or "brewery" (ADR 0274)
       "alias": "billing",                                        // batches billing-<issue>

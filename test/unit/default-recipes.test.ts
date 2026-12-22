@@ -60,6 +60,7 @@ describe('mash-in and the Innkeeper (ADR 0232)', () => {
         'infection-check',
         'mash',
         'nip',
+        'pilot-batch',
         'pint',
         'split-batch',
       ],
@@ -120,6 +121,15 @@ describe("mash's Brewmaster and the Brewery's recipes (ADR 0234, ADR 0232)", () 
       step?.choices?.map(({ name }) => name),
       ['deep-brew', 'dry-hop', 'infection-check', 'nip', 'pint', 'split-batch'],
     );
+  });
+
+  it("is given deep-mash's sub-order recipes without a recipe that waits for a scope's approval (regression test)", () => {
+    const loaded = loadRecipes(readBreweryFiles(join(root, '..', 'no-brewery')));
+    assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
+    const offered =
+      loaded.brewers.find('deep-mash', 'plan')?.choices?.map(({ name }) => name) ?? [];
+    assert.ok(offered.includes('pint'), String(offered));
+    assert.ok(!offered.includes('pilot-batch'), offered.join(', '));
   });
 });
 

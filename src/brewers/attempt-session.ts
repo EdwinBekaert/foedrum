@@ -366,11 +366,14 @@ export function attemptPermissions(
   agent: Pick<Agent, 'settings'>,
   testChanged?: string,
 ): AttemptPermissions {
+  // The order's text reaches a pilot's brewer and its subagents, so a repository's commands, which
+  // would let that text run its code, are not added: its own file says all it may do.
+  const pilot = [PILOT_SCOPE, PILOT_FINDINGS].includes(brewer.output.schema);
   const allow = [
     ...new Set([
       ...brewer.tools.allow,
       ...gitRulesOf(brewer),
-      ...repoTools,
+      ...(pilot ? [] : repoTools),
       ...(testChanged === undefined ? [] : [`Bash(${testChanged})`]),
     ]),
   ];
