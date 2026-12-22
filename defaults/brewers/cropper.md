@@ -1,8 +1,8 @@
 ---
 {
   "name": "cropper",
-  "description": "Reads what the Brewery's batches handed over and proposes ways-of-working rules, recipe guidance changes and curation of the house yeast a person accepts by number; read-only.",
-  "version": 5,
+  "description": "Reads what the Brewery's batches handed over and proposes ways-of-working rules, recipe guidance changes, curation of the house yeast and exceptions to its rules, which a person accepts by number; read-only.",
+  "version": 6,
   "inputs": [
     { "name": "learnings", "from": "learnings" },
     { "name": "recipes", "from": "recipes" },
@@ -35,7 +35,7 @@ Read what the Brewery's batches learned in {learnings} and propose what it keeps
 5. Read the rules the base already holds, listed by layer with their text under `Rules the base already holds` in {learnings}: each `Layer` line names `brewery` or a repository's `owner/name`, and the rules below it are that layer's. A line that says the rules of a repository are left out means you have not seen them, not that it has none. Read the rules against the `house-yeast` lines, and curate them: propose a `merge` for rules that are duplicates, a `combine` for rules that are similar and would read better as one, and a `retire` for a rule that no attempt was given in the lines you have, or that every reviewer it matched cut, in every attempt. A curation names its rules and the numbers behind it, such as "given to none of 14 attempts of 6 batches" or "cut in all 9 reviewer attempts that matched it". Never retire a rule only because the lines you have are few.
 6. Read the repository when a lesson needs more than the line says. You may search it, but a proposal carries what the batches learned, not what you found in the code.
 
-**Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews; a repository rule wins over a Brewery rule it contradicts. Follow each where your work meets it.
+**Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews; a repository rule wins over a Brewery rule it contradicts. Follow each where your work meets it. A rule you follow can still be one you propose to merge or retire.
 
 ## Proposals
 
