@@ -238,9 +238,8 @@ const fits = (body: string, subOrderLines: number): boolean =>
   body.length <= MAX_BODY;
 
 /**
- * For the driver: the note of each attempt's survivors on the batch's pull request once that is open,
- * and, once every pull request of the batch merged, the batch's section at the end of the open
- * mutants issue, or in a new one, the label made first, when none is open with room for it.
+ * The notes and sections of a batch's survivors, for the driver. A section no open mutants issue has
+ * room for opens a new one, its label made first.
  */
 export const mutantsCapEffects = (options: MutantsCapEffectsOptions): DriverEffects => {
   const { host, recipes, subOrderLines } = options;
