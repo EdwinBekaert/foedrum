@@ -120,8 +120,16 @@ export function survivorRoundOf(
 }
 
 /** The verdicts that say the tests caught a mutant. */
-export const caught = ({ verdict }: MutantRecord) =>
+const caught = ({ verdict }: MutantRecord) =>
   verdict.kind === 'killed' || verdict.kind === 'timedOut';
+
+/** The mutants the attempts of `step` after its attempt `after`, up to `last`, caught, by `editOf`. */
+export const caughtSince = (step: Step, after: number, last = Number.POSITIVE_INFINITY): string[] =>
+  [...step.attempts.values()].flatMap((run) =>
+    run.phase === 'finished' && run.attempt > after && run.attempt <= last
+      ? (run.mutants ?? []).filter(caught).map(editOf)
+      : [],
+  );
 
 /**
  * The survivors of the attempts of `step` before its attempt `last` whose round the batch went on
@@ -130,7 +138,6 @@ export const caught = ({ verdict }: MutantRecord) =>
  */
 export function survivorsOfRefusedRounds(batch: Batch, step: Step, last: number): MutantRecord[] {
   const here = placeOnPath(batch, step.id, last);
-  const runs = [...step.attempts.values()];
   const settled = new Set(
     [
       ...dismissedSurvivorsUntil(batch, step.id, here),
@@ -140,11 +147,7 @@ export function survivorsOfRefusedRounds(batch: Batch, step: Step, last: number)
   return roundsAfterEarlierAttempts(batch, step.id, here).flatMap(
     ({ attempt, survivors, rounds }) => {
       if (!rounds.some((round) => round.attempt.wentOn)) return [];
-      const since = runs.flatMap((run) =>
-        run.phase === 'finished' && run.attempt > attempt && run.attempt <= last
-          ? (run.mutants ?? []).filter(caught).map(editOf)
-          : [],
-      );
+      const since = caughtSince(step, attempt, last);
       return survivors.filter(
         (survivor) => !since.includes(editOf(survivor)) && !settled.has(editOf(survivor)),
       );

@@ -13,7 +13,7 @@ import { effectKey } from './effect-key.ts';
 import { type Batch, latestAttempt, onFindings, placeOnPath, type State } from './fold.ts';
 import type { FollowOnHost } from './follow-on-issues.ts';
 import type { MergeBriefHost } from './merge-brief-post.ts';
-import { caught, survivorsOfRefusedRounds } from './mutant-rounds.ts';
+import { caughtSince, survivorsOfRefusedRounds } from './mutant-rounds.ts';
 import { endShownIn, issueWriter, merged } from './pre-existing-issues.ts';
 import { fenceAround, MAX_BODY, openedPullRequest, shortRuns } from './pull-request.ts';
 import { recipeOf } from './rack.ts';
@@ -51,7 +51,7 @@ const INTRO = [
 ].join('\n');
 
 /** An open issue the search for the mutants issue reads. */
-export interface MarkedIssue {
+interface MarkedIssue {
   number: number;
   labels: readonly string[];
   body: string;
@@ -105,6 +105,19 @@ const sentBackSince = (batch: Batch, stepId: string, attempt: number): boolean =
 };
 
 /**
+ * The `survivors` not in `listed`, which then holds those a list of them names: the first
+ * `MOST_SURVIVORS`, as it only counts the rest.
+ */
+const unlistedIn = (
+  listed: Set<string>,
+  survivors: readonly MutantRecord[],
+): readonly MutantRecord[] => {
+  const unlisted = survivors.filter((survivor) => !listed.has(editOf(survivor)));
+  for (const survivor of unlisted.slice(0, MOST_SURVIVORS)) listed.add(editOf(survivor));
+  return unlisted;
+};
+
+/**
  * The attempts of `batch` that the batch went on past with survivors: blocked by them after the
  * route's rounds were used up, or, a later run that succeeded too, after a send-back whose round
  * killed none. A survivor a later run killed is left out, and so is one an issue in the ledger
@@ -136,9 +149,7 @@ const cappedOf = (state: State, batch: Batch, recipes: Recipes): Capped[] => {
       const ran = ranIn(step, attempt);
       if (ran === undefined) return [];
       if (state.effects.has(effectKey.encode({ ...ref, effect: 'follow-up' }))) {
-        // Such an issue counts the survivors past its most without listing them.
-        const unlisted = survivors.filter((survivor) => !filed.has(editOf(survivor)));
-        for (const survivor of unlisted.slice(0, MOST_SURVIVORS)) filed.add(editOf(survivor));
+        unlistedIn(filed, survivors);
       }
       const usedUp = recipe.loopBack(batch, stepId, 'findings') === undefined;
       // A run that succeeded sends nothing back, whatever rounds its route has left.
@@ -148,13 +159,7 @@ const cappedOf = (state: State, batch: Batch, recipes: Recipes): Capped[] => {
         batch.answered?.get(stepId) !== attempt.attempt &&
         (!blocked || (usedUp && !sentBackSince(batch, stepId, attempt.attempt)));
       if (!wentOn) return [];
-      const killed = new Set(
-        [...step.attempts.values()].flatMap((run) =>
-          run.phase === 'finished' && run.attempt > attempt.attempt
-            ? (run.mutants ?? []).filter(caught).map(editOf)
-            : [],
-        ),
-      );
+      const killed = new Set(caughtSince(step, attempt.attempt));
       const alive = survivors.filter((survivor) => !killed.has(editOf(survivor)));
       return [{ ...ref, repo: ran.worktree.repo, usedUp, survivors: alive }];
     });
@@ -191,9 +196,8 @@ const notesOf = (
 ): { key: AttemptEffectKey; text: string }[] => {
   const noted = new Set<string>();
   return capped.flatMap(({ stepId, attempt, repo, usedUp, survivors }) => {
-    const news = survivors.filter((survivor) => !noted.has(editOf(survivor)));
+    const news = unlistedIn(noted, survivors);
     if (news.length === 0) return [];
-    for (const survivor of news.slice(0, MOST_SURVIVORS)) noted.add(editOf(survivor));
     const why = usedUp
       ? `The send-backs of ${code(stepId)} are used up`
       : `A round for the survivors of ${code(stepId)} killed none`;
