@@ -18,6 +18,7 @@ interface Round {
 // The later round's id sorts before the earlier one's, so no sort of the ids tells the latest.
 const earlier: Round = { batchId: 'web-7-9', repo: 'acme/web' };
 const later: Round = { batchId: 'web-7-10', repo: 'acme/web' };
+const newest: Round = { batchId: 'web-7-11', repo: 'acme/web' };
 const url = ({ repo }: Round): string => `https://github.com/${repo}/pull/7`;
 
 const ordered = ({ batchId, repo }: Round): Event =>
@@ -114,7 +115,6 @@ describe('the lines of the end of a claimed pull request', () => {
   });
 
   it('puts the end on the latest round on tap, not on a newer round the end cancels', () => {
-    const newest: Round = { batchId: 'web-7-11', repo: 'acme/web' };
     const cancelled = eventBuilders['batch.cancelled']({
       batchId: newest.batchId,
       by: 'foedrum',
@@ -128,10 +128,30 @@ describe('the lines of the end of a claimed pull request', () => {
   });
 
   it('puts the end on the latest round when none of its rounds is on tap', () => {
+    const all = [earlier, later, newest];
     assert.deepStrictEqual(
-      said([ordered(earlier), ordered(later)], [ended(later), ended(earlier)]),
-      [[later.batchId, merged(later)]],
+      said(
+        all.map(ordered),
+        [later, newest, earlier].map((round) => ended(round)),
+      ),
+      [[newest.batchId, merged(newest)]],
     );
+  });
+
+  it('prints the end of a pull request a batch opened itself when that batch claimed another', () => {
+    const own = 'https://github.com/acme/web/pull/20';
+    const history = [
+      ordered(earlier),
+      eventBuilders['batch.on_tap']({ batchId: earlier.batchId, pullRequests: [own] }),
+    ];
+    const end = eventBuilders['pull_request.ended']({
+      batchId: earlier.batchId,
+      pullRequest: own,
+      state: 'merged',
+    });
+    assert.deepStrictEqual(said(history, [end]), [
+      [earlier.batchId, `pull request ${own} was merged`],
+    ]);
   });
 
   it('prints the end of a claimed pull request that a batch which did not claim it ended before', () => {
