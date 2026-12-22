@@ -1042,7 +1042,7 @@ describe('what the batch does after the red proof of a survivor round (ADR 2127)
     assert.deepEqual(scheduledIn(events), ['taste-tests#1']);
   });
 
-  it("sends a survivor round back when its new test fails on the round's own code: regression test", async () => {
+  it("sends a survivor round back when its new test fails on the round's own code", async () => {
     const end = await setup({ failsOnCode: ['adds negatives'] });
     const events = ended(roundOf([survivedAdd]), { stepId: 'red', attempt: 1 }, end);
     assert.deepEqual(scheduledIn(events), ['gauge#3']);

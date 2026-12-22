@@ -514,7 +514,7 @@ describe("a route's rounds per run of the recipe (ADR 0369)", () => {
       wentOn();
     });
 
-    it("still sends the first survivors back when a Taster's round came before them: regression test", () => {
+    it("still sends the first survivors back when a Taster's round came before them", () => {
       routed('capped');
       run('gauge', done);
       run('implement', done);
