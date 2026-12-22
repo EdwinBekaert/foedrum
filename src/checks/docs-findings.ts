@@ -38,8 +38,8 @@ export function docsFindings(
 
 export interface DocsPartSources {
   state: () => State;
-  /** The repository a batch's attempts work in. */
-  repository: (batchId: string) => string;
+  /** The one repository a batch's attempts work in, undefined for a batch that reads them all. */
+  repository: (batchId: string) => string | undefined;
   mapAt: ReadTestMapAt;
 }
 
@@ -48,7 +48,9 @@ export const docsPartReader =
   ({ state, repository, mapAt }: DocsPartSources) =>
   async (ref: AttemptRef): Promise<DocsPart | undefined> => {
     const batch = state().batches.get(ref.batchId);
-    return batch === undefined ? undefined : confirmedDocs(batch, repository(ref.batchId), mapAt);
+    if (batch === undefined) return undefined;
+    const repo = repository(ref.batchId);
+    return repo === undefined ? undefined : confirmedDocs(batch, repo, mapAt);
   };
 
 /**

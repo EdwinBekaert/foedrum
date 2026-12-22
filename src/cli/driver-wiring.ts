@@ -69,7 +69,7 @@ import { rackActions, withLearning, withPilot, withRack, withStocktake } from '.
 import { readyForReviewEffects } from '../engine/ready-for-review.ts';
 import { recipeLabelEffects } from '../engine/recipe-label.ts';
 import { writingBrewerOf } from '../engine/recipe-writer.ts';
-import { repositoryOf } from '../engine/repository-of.ts';
+import { ownRepoOf, repositoryOf } from '../engine/repository-of.ts';
 import { reviewReplyEffects } from '../engine/review-reply.ts';
 import { siblingEffects } from '../engine/sibling-pull-requests.ts';
 import { StateBranchStopError } from '../engine/state-branch.ts';
@@ -882,7 +882,15 @@ export const wireDriver = async (
   // And those that name a file of the base's docs part go to the docs step when all of them do.
   const brewer = markDocsFindings({
     runner: gaugerMarked,
-    docsOf: docsPartReader({ state, repository: repositoryOfBatch, mapAt }),
+    docsOf: docsPartReader({
+      state,
+      // A Brewery order with no repository of its own, in a Brewery of several, has no one map.
+      repository: (batchId) =>
+        worktrees.length > 1 && ownRepoOf(state(), batchId) === undefined
+          ? undefined
+          : repositoryOfBatch(batchId),
+      mapAt,
+    }),
   });
   const isCheck = ({ batchId, stepId }: AttemptRef) => {
     const recipe = recipeOf(batchId);
