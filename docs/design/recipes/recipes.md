@@ -126,7 +126,7 @@ A recipe does not choose the orders it runs: the load refuses a `match` field wi
 The red proof and `testsUnchanged`: [the red proof](../checks/red-proof.md).
 Parallel groups and Brett: [tasting](tasting.md).
 
-**Skipped steps.** An input from a skipped step is left out, and a `goto`, `onBlocked` or `onFindings` route to a skipped step makes the batch Stuck (`divergence`) instead of jumping.
+**Skipped steps.** An input from a skipped step is left out, and a `goto`, `onBlocked` or `onFindings` route to a skipped step makes the batch Stuck (`divergence`) instead of jumping; a round of docs findings runs the docs step though the batch skipped it ([tasting](tasting.md)).
 With `testFirst` off, Cellarman therefore gets no `tests` in-doc, and "this test is wrong" goes to a human.
 An input from a step the recipe the attempt was scheduled under does not have is left out in the same way, so a recipe of a Cellarman and a pull request, with no Gauger step, brews ([ADR 0305](../../adr/0305-a-step-input-of-a-step-the-recipe-lacks-is-left-out.md), [ADR 0309](../../adr/0309-the-attempt-plans-find-every-brewer-in-the-recipe-its-attempt-was-scheduled-under.md)).
 So a Brewery's own Pint or Deep-brew without the Maltster's `map` step brews as before, and its Gauger, Cellarman and Finer read no code map ([ADR 0395](../../adr/0395-the-maltster-maps-the-code-an-order-touches-before-the-gauger-on-the-explorer-alias.md)).
