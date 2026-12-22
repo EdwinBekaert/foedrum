@@ -24,6 +24,8 @@ import {
   LATER,
   layerOf,
   learningsOf,
+  otherCropRef,
+  otherCropStarted,
 } from '../helpers/cropper-clones.ts';
 import { attemptReadEvent, eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { storeOf } from '../helpers/learning-store.ts';
@@ -148,26 +150,31 @@ describe('a resumed cropper', () => {
       ),
       ...ownStarted(),
     ];
-    const plans = cropperPlans({ events, clones: { 'acme/api': clone, 'acme/web': clone } });
-    const { read } = await planOf(plans, cropRef);
+    const plansNow = () =>
+      cropperPlans({ events, clones: { 'acme/api': clone, 'acme/web': clone } });
+    const { read } = await planOf(plansNow(), cropRef);
     assert.ok(read, 'the plan records nothing it read');
     events.push(attemptReadEvent({ ...cropRef, at, ...read }), ...retried(worktree));
     // The base moves, and renames the rule, before the attempt is resumed.
     clone.tip = LATER;
-    const plan = await planOf(plans, cropResumedRef);
+    // The serve restarted in between, so only the store still knows what the first attempt read.
+    const restarted = plansNow();
+    const plan = await planOf(restarted, cropResumedRef);
     assert.equal(plan.call.session.kind, 'resume');
-    assert.equal(retiring(plans, cropResumedRef, 'old-rule'), 'needs_input');
-    assert.equal(retiring(plans, cropResumedRef, 'new-rule'), 'done');
+    assert.equal(retiring(restarted, cropResumedRef, 'old-rule'), 'needs_input');
+    assert.equal(retiring(restarted, cropResumedRef, 'new-rule'), 'done');
   });
 
   // What each attempt listed is kept only while it runs, so a serve does not grow by one list per
   // attempt for as long as it lives.
   it('keeps the rules an attempt listed until that attempt ends, and no longer', async () => {
-    const events = cropStarted();
+    // Another batch's cropper is planned first and still runs at the end.
+    const events = [...cropStarted(), ...otherCropStarted()];
     const plans = cropperPlans({
       events,
       clones: { 'acme/api': holding({ 'own-rule': ruleText('own-rule', OWN) }) },
     });
+    await planOf(plans, otherCropRef);
     await planOf(plans, cropRef);
     // Its out doc may be read more than once while it runs.
     assert.equal(retiring(plans, cropRef, 'own-rule'), 'needs_input');
@@ -175,6 +182,7 @@ describe('a resumed cropper', () => {
     events.push(...cropResumed().slice(cropStarted().length));
     await planOf(plans, cropResumedRef);
     assert.equal(retiring(plans, cropResumedRef, 'own-rule'), 'needs_input');
+    assert.equal(retiring(plans, otherCropRef, 'own-rule'), 'needs_input');
     // With its list gone, only the layers the Brewery's files hold are left to it.
     assert.equal(retiring(plans, cropRef, 'own-rule'), 'done');
   });

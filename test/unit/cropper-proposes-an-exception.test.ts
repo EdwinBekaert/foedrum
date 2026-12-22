@@ -60,11 +60,13 @@ describe("the default Cropper's do-not-apply-when proposal (#2061)", () => {
   });
 
   it('says a house rule the default Cropper follows can still be one it proposes to merge or retire', () => {
-    const said = instructions()
-      .split('\n')
-      .filter((line) => /\bfollow/i.test(line))
-      .filter((line) => /\bmerge\b/i.test(line) && /\bretire\b/i.test(line));
-    assert.ok(said.length > 0, instructions());
+    const permitted = instructions()
+      .split(/\n|(?<=[.!?])\s+/)
+      .filter((sentence) => /\bfollow/i.test(sentence))
+      .filter((sentence) => /\bmerged?\b/i.test(sentence) && /\bretired?\b/i.test(sentence))
+      .filter((sentence) => /\b(?:can|may) still\b/i.test(sentence))
+      .filter((sentence) => !/\b(?:never|not)\b[^.]*\b(?:merged?|retired?)\b/i.test(sentence));
+    assert.ok(permitted.length > 0, instructions());
   });
 
   it('raises the default Cropper past version 5 for its new description and prompt', () => {
