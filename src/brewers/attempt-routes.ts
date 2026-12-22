@@ -446,23 +446,19 @@ function pullRequestFindingsOf(
   }
 }
 
-/** Each base check of `route`'s head and tip whose merged tree failed a check, in the log's order. */
-const failedMergedChecksOf = (
+/**
+ * The latest base check of `route`'s head and tip, in the log's order, whose merged tree failed a
+ * check, and whether the same check failed there before it.
+ */
+const latestMergedFailureOf = (
   batch: Batch,
   { pullRequest, head, tip }: Extract<ScheduleRoute, { why: 'pull_request' }>,
-) =>
-  baseChecksOn(batch, pullRequest).flatMap((each) =>
+) => {
+  const failures = baseChecksOn(batch, pullRequest).flatMap((each) =>
     each.head === head && each.tip === tip && each.failed !== undefined
       ? [{ branch: each.branch, failed: each.failed }]
       : [],
   );
-
-/** The latest of those failures, and whether the same check failed there before it. */
-const latestMergedFailureOf = (
-  batch: Batch,
-  route: Extract<ScheduleRoute, { why: 'pull_request' }>,
-) => {
-  const failures = failedMergedChecksOf(batch, route);
   const latest = failures.pop();
   return (
     latest && {
