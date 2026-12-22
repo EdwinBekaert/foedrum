@@ -5,6 +5,7 @@ import { effectKey } from '../../src/engine/effect-key.ts';
 import { emptyState, fold, type Lane } from '../../src/engine/fold.ts';
 import type { Event, StuckReason } from '../../src/schemas/events.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { answeredStop, posted, stopped, tasting } from '../helpers/guest-rounds.ts';
 import {
   checksFinished,
   firstHead,
@@ -490,6 +491,60 @@ describe('admit records the end of a pull request the batch opened or waits for 
     }
     for (const lane of ['ordered', 'brewing', 'stuck', 'cancelled'] as const) {
       refused(lanes[lane], ended(), /batch b1 neither opened nor waits for/);
+    }
+  });
+});
+
+describe('admit records of a claimed pull request only the checks on its head (#2113)', () => {
+  const url = 'https://github.com/acme/web/pull/12';
+  /** The guest tasting of acme/web#12, on tap with no pull request of its own. */
+  const tasted = posted({ batchId: 'web-12', head: 'a'.repeat(40), issue: 12 });
+  const of = { batchId: 'web-12', pullRequest: url };
+
+  it('refuses every other record of the pull request a batch on tap claimed', () => {
+    for (const event of [
+      eventBuilders['pull_request.base_checked'](of),
+      eventBuilders['pull_request.base_check_slot'](of),
+      eventBuilders['pull_request.pair_checked']({
+        ...of,
+        other: 'https://github.com/acme/web/pull/2',
+      }),
+      eventBuilders['pull_request.reviews_read'](of),
+      eventBuilders['pull_request.checks_rerun'](of),
+    ]) {
+      refused(tasted, event, /batch web-12 has no open pull request .*\/pull\/12/);
+    }
+  });
+
+  it('refuses the checks of another pull request than the one the batch claimed', () => {
+    const other = { batchId: 'web-12', pullRequest: 'https://github.com/acme/web/pull/99' };
+    for (const event of [
+      eventBuilders['pull_request.checks_pending'](other),
+      eventBuilders['pull_request.checks_finished'](other),
+    ]) {
+      refused(tasted, event, /batch web-12 has no open pull request .*\/pull\/99/);
+    }
+  });
+
+  it('refuses the checks of a claimed pull request whose batch is not on tap', () => {
+    const round = { batchId: 'web-12', head: 'a'.repeat(40), issue: 12 };
+    for (const events of [tasting(round), stopped(round), answeredStop(round)]) {
+      for (const event of [
+        eventBuilders['pull_request.checks_pending'](of),
+        eventBuilders['pull_request.checks_finished'](of),
+      ]) {
+        refused(events, event, /batch web-12 has no open pull request .*\/pull\/12/);
+      }
+    }
+  });
+
+  it('refuses the checks of a claimed pull request that ended', () => {
+    const ended = [...tasted, eventBuilders['pull_request.ended'](of)];
+    for (const event of [
+      eventBuilders['pull_request.checks_pending'](of),
+      eventBuilders['pull_request.checks_finished'](of),
+    ]) {
+      refused(ended, event, /\/pull\/12/);
     }
   });
 });
