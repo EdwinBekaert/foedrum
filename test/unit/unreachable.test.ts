@@ -65,6 +65,14 @@ describe('cannotReachGitHub (#2131)', () => {
     port('Operation timed out'),
     fetch('git timed out after 300000 ms'),
     https('Could not resolve host: github.com').replace('git fetch', 'git ls-remote'),
+    // How Windows words a connection that was cut, to gh and to git.
+    gh(
+      'Get "https://api.github.com/x": read tcp 10.0.0.2:50000->140.82.112.6:443: wsarecv: An existing connection was forcibly closed by the remote host.',
+    ),
+    gh(
+      'Post "https://api.github.com/graphql": write tcp 10.0.0.2:50000->140.82.112.6:443: wsasend: An established connection was aborted by the software in your host machine.',
+    ),
+    https('OpenSSL SSL_read: Connection was reset, errno 10054'),
   ];
   for (const reason of unreached) {
     it(`counts: ${reason}`, () => {

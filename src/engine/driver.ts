@@ -204,6 +204,8 @@ export type DriverNotice =
    * lease, which expires at `expiresAt` unless renewed; said once per attempt.
    */
   | { kind: 'waiting_for_lease'; ref: AttemptRef; waitsFor: AttemptRef; expiresAt: Date }
+  /** The batch waits `waitMs` before it tries a start again; `reason` says why. */
+  | { kind: 'waiting_for_github'; batchId: string; waitMs: number; reason: string }
   /** What a cleanup of an ended batch's worktrees did. */
   | { kind: 'cleaned'; batchId: string; report: CleanReport };
 

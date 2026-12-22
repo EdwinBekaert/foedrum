@@ -2236,7 +2236,7 @@ describe('openDriver', () => {
       });
     });
 
-    it("gives the merge up at an effect's deadline, and fails the attempt retryably", async () => {
+    it("gives a hung fetch of the base up at an effect's deadline, as GitHub not reached", async () => {
       const { merge } = fakeMerge();
       // A fetch that hangs until it is aborted.
       merge.push.baseTip = (_base, signal) =>
@@ -2250,8 +2250,30 @@ describe('openDriver', () => {
         retryable: true,
         reason:
           'the base could not be merged: The effect ["b1","green",1,"merge_base"] took longer than its deadline of 1 ms',
+        unreachable: true,
       });
       assert.deepStrictEqual(store.currentLeases(now), []);
+    });
+
+    it("spends the attempt when the merge, not the fetch, outlasts an effect's deadline", async () => {
+      const { merge } = fakeMerge();
+      let merging = false;
+      // A merge in the worktree that hangs until it is aborted: nothing of it reaches GitHub.
+      merge.worktree.merge = (_path, _commit, _message, signal) => {
+        merging = true;
+        return new Promise((_, reject) =>
+          signal?.addEventListener('abort', () => reject(signal.reason)),
+        );
+      };
+      const effects = { due: () => [], target: fakeHost().target, deadlineMs: 1 };
+      const { driver } = await brewToGreen(merge, { effects });
+      assert.equal(merging, true);
+      assert.deepStrictEqual(greenOutcome(driver), {
+        kind: 'failed',
+        retryable: true,
+        reason:
+          'the base could not be merged: The effect ["b1","green",1,"merge_base"] took longer than its deadline of 1 ms',
+      });
     });
 
     describe("a conflict at the merge goes back along green's onFail route (#1223)", () => {

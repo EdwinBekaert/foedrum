@@ -9,9 +9,15 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { AttemptRef } from '../../src/engine/attempt-key.ts';
 import type { BaseMerge } from '../../src/engine/base-merge.ts';
+import { takeOver } from '../../src/engine/batch-leases.ts';
 import type { AttemptEnd, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
-import { type Driver, type DriverOptions, openDriver } from '../../src/engine/driver.ts';
+import {
+  type Driver,
+  type DriverNotice,
+  type DriverOptions,
+  openDriver,
+} from '../../src/engine/driver.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { refused } from '../../src/github/answers.ts';
@@ -578,6 +584,69 @@ describe('a driver that cannot reach GitHub while an attempt starts (#2131)', ()
     assert.deepStrictEqual(marks(), ['batch.failing']);
     assert.equal(laneOf()?.kind, 'brewing');
     assert.equal(stuckEvents(), 0);
+  });
+
+  it('waits again when a read before its next start cannot reach GitHub, and is never Stuck for it', async () => {
+    const reads: number[] = [];
+    // GitHub answers the first read alone: the fetch of the worktree after it fails first.
+    const orderCheck = async (): Promise<undefined> => {
+      reads.push(seconds());
+      if (reads.length > 1) throw new Error(noGhHost);
+      return undefined;
+    };
+    const { tries, worktrees } = worktreesThat(() => noHost);
+    // A claimed order, whose issue is read before each start.
+    accept({ kind: 'order', batchId: 'app-7', order: { issue: 7, repo: 'acme/app' } });
+    accept({
+      kind: 'route',
+      batchId: 'app-7',
+      recipe: 'quick',
+      reason: 'label',
+      source: 'label',
+    });
+    const driver = await open({ worktrees, orderCheck });
+    await tickUntil(driver, 210);
+    assert.deepStrictEqual(reads, [0, 30, 90, 210]);
+    await tickAt(driver, ...tryTimes.slice(4), 2730, 3330, 3930);
+    assert.deepStrictEqual(tries, [0]);
+    assert.deepStrictEqual(marks(), ['batch.failing']);
+    assert.equal(laneOf('app-7')?.kind, 'brewing');
+    assert.equal(stuckEvents(), 0);
+  });
+
+  it('starts at the short wait again once it gets back a batch another driver took over', async () => {
+    const { tries, worktrees } = worktreesThat(() => noHost);
+    order();
+    const driver = await open({ worktrees });
+    await tickUntil(driver, 90);
+    now = at(100);
+    const handover = { batchId: 'b1', owner: 'brew-2', by: 'ada', via: 'terminal' } as const;
+    const taken = takeOver(intake, { ...handover, now, leaseMs: 5 * 60_000 });
+    assert.equal(taken.kind, 'accepted', JSON.stringify(taken));
+    // The other driver never ticks, so its lease has run out 400 seconds in.
+    await tickAt(driver, 120, 390, 420, 450);
+    assert.deepStrictEqual(tries, [0, 30, 90, 420, 450]);
+  });
+
+  it('reports each wait for GitHub, with how long it is and why', async () => {
+    const notices: DriverNotice[] = [];
+    const { worktrees } = worktreesThat(() => noHost);
+    order();
+    const driver = await open({ worktrees, report: (notice) => notices.push(notice) });
+    await tickUntil(driver, 210);
+    const said = notices.flatMap((notice) =>
+      notice.kind === 'waiting_for_github' ? [notice] : [],
+    );
+    assert.deepStrictEqual(
+      said.map(({ batchId, waitMs }) => [batchId, waitMs]),
+      [
+        ['b1', 30_000],
+        ['b1', 60_000],
+        ['b1', 120_000],
+        ['b1', 240_000],
+      ],
+    );
+    for (const { reason } of said) assert.match(reason, /Could not resolve host: github\.com/);
   });
 
   it('clears the mark with the first try that works', async () => {

@@ -291,6 +291,8 @@ export const formatNotice = (notice: DriverNotice): string => {
       const { batchId, stepId, attempt } = notice.ref;
       return `step ${stepId}#${attempt} of batch ${batchId} waits until the lease of ${stepId}#${notice.waitsFor.attempt} is released; it expires at ${notice.expiresAt.toISOString()} unless it is renewed`;
     }
+    case 'waiting_for_github':
+      throw new Error('not implemented');
     case 'cleaned': {
       const { done, kept, failed } = notice.report;
       // An attempt's worktree and branch, counted: the batch's path names each.
