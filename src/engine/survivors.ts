@@ -11,16 +11,15 @@ import type { DismissedSurvivor } from './mutant-rounds.ts';
 export const survivorsOf = (mutants: readonly MutantRecord[] = []): MutantRecord[] =>
   mutants.filter(({ verdict }) => verdict.kind === 'survived');
 
+/** A mutant's place and edit, as its record holds them. */
+type MutantEdit = Pick<MutantRecord, 'file' | 'line' | 'original' | 'replacement'>;
+
 /**
  * What makes two records one mutant: the file and the edit, whatever line it moved to. A record
  * with no edit is told apart by its line.
  */
-export const editOf = <M extends Pick<MutantRecord, 'file' | 'line' | 'original' | 'replacement'>>({
-  file,
-  line,
-  original,
-  replacement,
-}: M): string => JSON.stringify([file, original ?? line, replacement]);
+export const editOf = <M extends MutantEdit>({ file, line, original, replacement }: M): string =>
+  JSON.stringify([file, original ?? line, replacement]);
 
 /**
  * The mutants no test covers, in Brett's order: they never ran, so they are no survivors
@@ -52,10 +51,7 @@ export const unjudgedTexts = (mutants: readonly MutantRecord[] = [], told: Told)
  * a count of the rest, which ends as `start` does without its colon.
  */
 const mutantTexts = (
-  all: readonly {
-    mutant: Pick<MutantRecord, 'file' | 'line' | 'original' | 'replacement'>;
-    why: string;
-  }[],
+  all: readonly { mutant: MutantEdit; why: string }[],
   start: string,
   told: Told,
 ): string[] => {

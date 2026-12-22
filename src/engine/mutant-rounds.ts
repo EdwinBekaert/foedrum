@@ -9,6 +9,7 @@ import {
   type Batch,
   latestAttempt,
   onFindings,
+  placeOnPath,
   roundRouteOf,
   type State,
   type Step,
@@ -52,7 +53,7 @@ const JUDGED: Record<MutantVerdict['kind'], boolean> = {
 export function mutantRoundBefore(state: State, ref: AttemptRef): MutantRound | undefined {
   const batch = state.batches.get(ref.batchId);
   const path = batch?.path ?? [];
-  const here = indexOnPath(batch, ref.stepId, ref.attempt);
+  const here = placeOnPath(batch, ref.stepId, ref.attempt);
   const before = path.slice(0, here).findLastIndex(({ stepId }) => stepId === ref.stepId);
   const step = batch?.steps.get(ref.stepId);
   const entry = path[before];
@@ -67,10 +68,10 @@ export function mutantRoundBefore(state: State, ref: AttemptRef): MutantRound | 
     const on = batch?.steps.get(stepId);
     return on !== undefined && roundRouteOf(on, attempt)?.from === ref.stepId;
   });
-  // A step the batch came back from for findings, other than Brett's own, that had reviewed.
+  // A step the batch came back from for findings that had reviewed.
   const tasted = between.some(({ stepId, attempt }, index) => {
     const route = batch?.steps.get(stepId)?.attempts.get(attempt)?.route;
-    if (route?.why !== 'findings' || route.from === ref.stepId) return false;
+    if (route?.why !== 'findings') return false;
     const at = path.slice(0, before + 1 + index).findLast((each) => each.stepId === route.from);
     const review =
       at === undefined ? undefined : batch?.steps.get(at.stepId)?.attempts.get(at.attempt);
@@ -128,7 +129,7 @@ const caught = ({ verdict }: MutantRecord) =>
  * caught, and that no round settled by dismissing it or answering it with a test seen to kill it.
  */
 export function survivorsOfRefusedRounds(batch: Batch, step: Step, last: number): MutantRecord[] {
-  const here = indexOnPath(batch, step.id, last);
+  const here = placeOnPath(batch, step.id, last);
   const runs = [...step.attempts.values()];
   const settled = new Set(
     [
@@ -291,15 +292,10 @@ export function dismissedAmong<S extends { file: string; line: number }>(
   });
 }
 
-/** Where attempt `attempt` of `stepId` is on the path of `batch`; -1 when it is not on it. */
-function indexOnPath(batch: Batch | undefined, stepId: string, attempt: number): number {
-  return (batch?.path ?? []).findIndex((ref) => ref.stepId === stepId && ref.attempt === attempt);
-}
-
 /** The batch of `ref` and where `ref` is on its path. */
 function placeOf(state: State, ref: AttemptRef) {
   const batch = state.batches.get(ref.batchId);
-  return { batch, here: indexOnPath(batch, ref.stepId, ref.attempt) };
+  return { batch, here: placeOnPath(batch, ref.stepId, ref.attempt) };
 }
 
 /**

@@ -23,6 +23,7 @@ import {
   joinedOfRound,
   latestAttempt,
   onFindings,
+  placeOnPath,
   type State,
   type Step,
 } from './fold.ts';
@@ -119,10 +120,6 @@ export const succeededOutput = (
     ? { attempt: latest.attempt, output: latest.outcome.output, mutants: latest.mutants ?? [] }
     : undefined;
 };
-
-/** Where `{stepId, attempt}` is on the batch's path; -1 when it never started. */
-const placeOnPath = (batch: Batch, stepId: string, attempt: number): number =>
-  (batch.path ?? []).findIndex((each) => each.stepId === stepId && each.attempt === attempt);
 
 /** The attempts a pull request's failure sent back, in the order they started. */
 const fixRounds = (batch: Batch): { step: Step; attempt: Attempt; at: number }[] =>

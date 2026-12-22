@@ -322,6 +322,10 @@ export const unendedPullRequests = ({ lane, pullRequestEnds }: Batch): readonly 
 export const deadlineHeld = (attempt: Attempt | undefined): boolean =>
   attempt?.phase === 'started' && attempt.waitingSince !== undefined;
 
+/** Where `{stepId, attempt}` is on the batch's path; -1 when it never started. */
+export const placeOnPath = (batch: Batch | undefined, stepId: string, attempt: number): number =>
+  (batch?.path ?? []).findIndex((each) => each.stepId === stepId && each.attempt === attempt);
+
 /** The attempt of `step` with the highest number, if it has one: the step's latest (I2). */
 export const latestAttempt = (step: Step): Attempt | undefined =>
   step.attempts.get(Math.max(...step.attempts.keys()));
