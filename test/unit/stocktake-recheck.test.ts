@@ -161,6 +161,12 @@ describe('readEarlierFindings: the last stocktake as its findings file left it (
     assert.equal(readOwn(body({ findings: [unstepped] }), 'acme/api'), undefined);
   });
 
+  it('gives none for a file whose finding names an empty step, which no step would recheck', () => {
+    const stepped = (step: string) => body({ findings: [{ ...finding(), step }] });
+    assert.equal(readOwn(stepped('paths'), 'acme/api')?.commit, SHORT);
+    assert.equal(readOwn(stepped(''), 'acme/api'), undefined);
+  });
+
   it('keeps the fact a finding that needs validation needs, for the next report of it', () => {
     const open = finding({ needsValidation: 'whether the proxy strips the header' });
     assert.deepEqual(readOwn(fileOf([open]), 'acme/api')?.findings, [open]);

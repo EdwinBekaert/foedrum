@@ -341,6 +341,31 @@ describe('stocktakeReport: the fact a finding needs is model text too (#1987)', 
   });
 });
 
+// A rechecked finding's step is what the findings file holds, on a branch others can write to.
+describe('stocktakeReport: the step of a finding is outside text too (#1987)', () => {
+  it('leaves a step that looks like a secret out of the comment, and keeps its finding', () => {
+    const key = ['ghp', 'D'.repeat(36)].join('_');
+    const { comment } = reportOf([finding({ step: key, what: 'WHAT-open' })]);
+    assert.ok(!comment.includes('DDDDDDDDDD'), 'the key reached the comment');
+    const line = comment.split('\n').find((each) => each.includes('WHAT-open')) ?? '';
+    assert.match(line, /left out/);
+  });
+
+  it('shows the step as plain text on the line of its finding, whatever it holds', () => {
+    const { comment } = reportOf([
+      finding({
+        what: 'WHAT-open',
+        step: 'ask @octocat\n\n## A heading the step forged <b>now</b>',
+      }),
+    ]);
+    const line = comment.split('\n').find((each) => each.includes('WHAT-open')) ?? '';
+    assert.match(line, /A heading the step forged/);
+    assert.doesNotMatch(comment, /^## A heading the step forged/m);
+    assert.doesNotMatch(comment, /(^|[^`\\\w])@octocat/);
+    assert.ok(!comment.includes('<b>'), comment);
+  });
+});
+
 describe('stocktakeReport: the findings file is model text the push scan reads (#1888)', () => {
   const key = ['ghp', 'C'.repeat(36)].join('_');
   // A 40-character hash a finding cites: the Brewery's clone holds no such commit, so the scan reads a key.
