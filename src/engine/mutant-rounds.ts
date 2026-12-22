@@ -53,9 +53,7 @@ const JUDGED: Record<MutantVerdict['kind'], boolean> = {
 export function mutantRoundBefore(state: State, ref: AttemptRef): MutantRound | undefined {
   const batch = state.batches.get(ref.batchId);
   const path = batch?.path ?? [];
-  const here = path.findIndex(
-    ({ stepId, attempt }) => stepId === ref.stepId && attempt === ref.attempt,
-  );
+  const here = indexOnPath(batch, ref.stepId, ref.attempt);
   const before = path.slice(0, here).findLastIndex(({ stepId }) => stepId === ref.stepId);
   const step = batch?.steps.get(ref.stepId);
   const entry = path[before];
@@ -130,9 +128,7 @@ const caught = ({ verdict }: MutantRecord) =>
  * refused for killing none, that no attempt since, up to `last`, caught.
  */
 export function survivorsOfRefusedRounds(batch: Batch, step: Step, last: number): MutantRecord[] {
-  const here = (batch.path ?? []).findIndex(
-    (ref) => ref.stepId === step.id && ref.attempt === last,
-  );
+  const here = indexOnPath(batch, step.id, last);
   const runs = [...step.attempts.values()];
   return roundsAfterEarlierAttempts(batch, step.id, here).flatMap(
     ({ attempt, survivors, rounds }) => {
@@ -279,13 +275,15 @@ export function dismissedAmong<S extends { file: string; line: number }>(
   });
 }
 
-/** The batch of `ref` and where `ref` is on its path; -1 when it is not on it. */
+/** Where attempt `attempt` of `stepId` is on the path of `batch`; -1 when it is not on it. */
+function indexOnPath(batch: Batch | undefined, stepId: string, attempt: number): number {
+  return (batch?.path ?? []).findIndex((ref) => ref.stepId === stepId && ref.attempt === attempt);
+}
+
+/** The batch of `ref` and where `ref` is on its path. */
 function placeOf(state: State, ref: AttemptRef) {
   const batch = state.batches.get(ref.batchId);
-  const here = (batch?.path ?? []).findIndex(
-    ({ stepId, attempt }) => stepId === ref.stepId && attempt === ref.attempt,
-  );
-  return { batch, here };
+  return { batch, here: indexOnPath(batch, ref.stepId, ref.attempt) };
 }
 
 /**
