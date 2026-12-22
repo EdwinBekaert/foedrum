@@ -16,6 +16,9 @@ describe('scanAttribution: the lines that attribute a commit to a tool', () => {
   for (const line of [
     'Co-Authored-By: Claude Opus 4 <someone@example.com>',
     'Co-Authored-By: Claude Code <someone@example.com>',
+    'Co-Authored-By: Claude Sonnet 5 <someone@example.com>',
+    'Co-Authored-By: Claude Haiku 5.5 <someone@example.com>',
+    'Co-Authored-By: Claude Fable 5.2 <someone@example.com>',
     'co-authored-by: A Model <noreply@anthropic.com>',
     'Assisted-by: Claude',
     'Generated with [Claude Code](https://claude.com/claude-code)',
@@ -29,6 +32,7 @@ describe('scanAttribution: the lines that attribute a commit to a tool', () => {
   for (const line of [
     'Co-Authored-By: Claude Debussy <claude@example.com>',
     'Assisted-by: a second reader',
+    'Assisted-by: Claudette Martin',
     'Generated with scripts/build.ts',
     'The trailer Co-Authored-By: Claude Code is refused',
     'The page was generated with Claude',

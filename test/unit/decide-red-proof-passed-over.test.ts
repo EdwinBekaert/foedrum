@@ -3,7 +3,8 @@
 // on the default deep-brew recipe, and for a Gauger whose own tree is all a later check goes back
 // to, on a fake one. It goes on after a rewind into a parallel group that follows the Cellarman's
 // step, and after two rewinds by the success the earlier one did not run again from before, on a
-// fake one. Played through `decide`.
+// fake one. A recipe choice after a rewind leaves the success before it uncounted. Played through
+// `decide`.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -152,6 +153,38 @@ describe('a Gauger round its red proof sent back after an earlier and a later re
 
   it('counts a Cellarman success between the two rewinds', () => {
     assert.equal(laneAfterTwoRewinds([succeededAttempt('implement', 2, CODE)]), 'brewing');
+  });
+});
+
+describe('a Gauger round its red proof sent back after a rewind and a later recipe choice', () => {
+  it('does not count a Cellarman success from between the rewind and the recipe choice', () => {
+    const history: Event[] = [
+      ordered,
+      recipeChosenBy.label({ batchId: 'b1', recipe: 'grouped', reason: 'a test' }),
+      scheduledAttempt('gauge', 1),
+      startedAttempt('gauge', 1, BASE),
+      succeededAttempt('gauge', 1, CODE),
+      scheduledAttempt('red', 1),
+      startedAttempt('red', 1, CODE),
+      succeededAttempt('red', 1, undefined, true),
+      scheduledAttempt('implement', 1),
+      startedAttempt('implement', 1, CODE),
+      succeededAttempt('implement', 1, CODE),
+      eventBuilders['batch.rewound']({ batchId: 'b1', toStepId: 'implement' }),
+      scheduledAttempt('implement', 2),
+      startedAttempt('implement', 2, CODE),
+      succeededAttempt('implement', 2, CODE),
+      recipeChosenBy.human({ batchId: 'b1', recipe: 'grouped', reason: 'run it again' }),
+      scheduledAttempt('gauge', 2),
+      startedAttempt('gauge', 2, CODE),
+      succeededAttempt('gauge', 2, CODE),
+      scheduledAttempt('red', 2),
+      startedAttempt('red', 2, CODE),
+      failedCheckAttempt('red', 2),
+      scheduledAttempt('gauge', 3, { from: 'red', why: 'failed' }),
+      startedAttempt('gauge', 3, CODE),
+    ];
+    assert.equal(laneAfter(history, 'gauge', 3, grouped), 'stuck');
   });
 });
 

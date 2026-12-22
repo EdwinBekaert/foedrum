@@ -50,6 +50,11 @@ describe("an exception's option: the dismissals it quotes", () => {
     assert.ok(option.includes('and 2 more dismissed'), option);
   });
 
+  it('counts a single dismissal past the three it quotes', () => {
+    const option = optionOf(naming(4));
+    assert.ok(option.includes('and 1 more dismissed'), option);
+  });
+
   it('counts no rest for three', () => {
     assert.doesNotMatch(optionOf(naming(3)), /more dismissed/);
   });
