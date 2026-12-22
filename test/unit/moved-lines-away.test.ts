@@ -7,7 +7,7 @@ import { withoutMovedAway } from '../../src/checks/moved-lines.ts';
 import { readColouredDiff } from '../../src/checks/step-commits.ts';
 import { parseDiff } from '../../src/formats/unified-diff.ts';
 import type { Git } from '../../src/workspace/git.ts';
-import { moved, written } from '../helpers/adr-list.ts';
+import { moved, removed, written } from '../helpers/adr-list.ts';
 import { colouredMoveDiff, EDITED, LIMIT, plainMoveDiff, RATE } from '../helpers/moved-diff.ts';
 
 const path = 'src/calc.ts';
@@ -77,6 +77,53 @@ describe('withoutMovedAway: the plain diff without the removed lines that moved'
     ].join('\n');
     const [file] = withoutMovedAway(parseDiff(plain, true), coloured);
     assert.deepEqual(file?.removed, []);
+  });
+
+  it('a moved line in one file does not cancel a deletion of the same text in another file', () => {
+    // `}` is deleted from the first file, and moved within the second, along with `RATE`.
+    const [first, second] = ['src/a.ts', 'src/b.ts'];
+    const header = (file: string): string[] => [
+      `diff --git a/${file} b/${file}`,
+      `--- a/${file}`,
+      `+++ b/${file}`,
+    ];
+    const plain = [
+      ...header(first),
+      '@@ -9 +8,0 @@',
+      '-}',
+      ...header(second),
+      '@@ -1,2 +0,0 @@',
+      `-${RATE}`,
+      '-}',
+      '@@ -5,0 +4,2 @@',
+      `+${RATE}`,
+      '+}',
+      '',
+    ].join('\n');
+    const bold = (file: string): string[] => header(file).map((each) => `${ESC}[1m${each}${ESC}[m`);
+    const hunk = (at: string): string => `${ESC}[36m@@ ${at} @@${ESC}[m`;
+    const gone = (text: string): string => `${ESC}[1;35m-${ESC}[m${ESC}[1;35m${text}${ESC}[m`;
+    const coloured = [
+      ...bold(first),
+      hunk('-9 +8,0'),
+      removed('}'),
+      ...bold(second),
+      hunk('-1,2 +0,0'),
+      gone(RATE),
+      gone('}'),
+      hunk('-5,0 +4,2'),
+      moved(RATE),
+      moved('}'),
+      '',
+    ].join('\n');
+    const found = withoutMovedAway(parseDiff(plain, true), coloured);
+    assert.deepEqual(
+      found.map((file) => [file.newPath, file.removed]),
+      [
+        [first, ['}']],
+        [second, []],
+      ],
+    );
   });
 
   it('leaves the files as they are when no line is moved or no removed line is numbered', () => {

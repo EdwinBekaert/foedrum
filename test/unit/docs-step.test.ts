@@ -31,6 +31,7 @@ import {
   killedOnce,
   stoppedForOutput,
 } from '../helpers/history-git.ts';
+import { claimOrigin } from '../helpers/pull-request-claim.ts';
 
 const batchId = '12-1';
 const at = '2026-12-19T12:00:00.000Z';
@@ -183,7 +184,18 @@ const historyFrom = (
     commits.push([event.tip, parent, changed[event.tip] ?? []]);
     branches[`foedrum/${batchId}/${name}`] = event.tip;
   }
-  return historyOf(start, atStart, [...also, ...commits], branches);
+  // Each commit after its parent: a merge commit made by no attempt stands between two that were.
+  const pending = [...also, ...commits];
+  const inOrder: Commit[] = [];
+  const known = new Set([start]);
+  for (let next = 0; next !== -1; ) {
+    next = pending.findIndex(([, parent]) => known.has(parent));
+    for (const commit of next === -1 ? [] : pending.splice(next, 1)) {
+      known.add(commit[0]);
+      inOrder.push(commit);
+    }
+  }
+  return historyOf(start, atStart, [...inOrder, ...pending], branches);
 };
 
 /** How the latest scheduled attempt of the batch is skipped, and what git was asked. */
@@ -250,6 +262,13 @@ describe('createDocsSkip: how a scheduled docs attempt is skipped', () => {
     const { skip } = await skipOf({ atBase: docsMapOf(), keptIn: 'brewery' });
     assert.equal(skip?.when, 'no docs part');
     assert.match(skip?.note ?? '', /test-maps\/acme\/api\.jsonc/);
+  });
+
+  it('a docs step skipped for a Brewery map that cannot be read names the Brewery file', async () => {
+    const atBase: MapRead = { kind: 'unreadable', reason: 'line 3: a trailing comma' };
+    const { skip } = await skipOf({ atBase, keptIn: 'brewery' });
+    assert.equal(skip?.when, 'no docs part');
+    assert.match(skip?.note ?? '', /test-maps\/acme\/api\.jsonc cannot be read/);
   });
 
   it('a docs part only the batch added does not run the docs step', async () => {
@@ -421,6 +440,82 @@ describe('createDocsSkip: how a scheduled docs attempt is skipped', () => {
     assert.equal(own.skip, undefined);
   });
 
+  /**
+   * The second docs round of a batch whose fix round started on a merge of main that had removed a
+   * described file, the fix round then changing `after`.
+   */
+  const mergedRound = (after: FileChange): Setup => {
+    const mainTip = '7'.repeat(40);
+    const merged = '8'.repeat(40);
+    const removed: FileChange[] = [['D', 'package.json']];
+    const merge = eventBuilders['effect.applied']({
+      key: effectKey.encode(baseMergeKey({ batchId, stepId: 'implement', attempt: 2 })),
+      result: { base: mainTip, merged },
+    });
+    const parents: Record<string, readonly string[]> = {
+      [fixed]: [merged],
+      [merged]: [documented, mainTip],
+      [documented]: [built],
+      [built]: [start],
+      [mainTip]: [start],
+    };
+    const reaches = (of: string, commit: string): boolean =>
+      of === commit || (parents[of] ?? []).some((parent) => reaches(parent, commit));
+    const head = `refs/heads/foedrum/${batchId}/implement/2`;
+    return {
+      events: [
+        ...firstRound,
+        ...ran('docs', 1, built, documented),
+        scheduled('implement', 2, { route: { from: 'taste', why: 'findings' } }),
+        merge,
+        ...ran('implement', 2, merged, fixed),
+        scheduled('docs', 2),
+      ],
+      also: [
+        [mainTip, start, removed],
+        [merged, documented, removed],
+      ],
+      changed: { [built]: [described], [documented]: [page], [fixed]: [after] },
+      rest: (args) => {
+        const [commit = '', of = ''] = args.slice(args.indexOf('--is-ancestor') + 1);
+        const code = reaches(of === head ? fixed : of, commit) ? 0 : 1;
+        return { code, stdout: '', stderr: '' };
+      },
+    };
+  };
+
+  it("does not count files a merge of main brought in as the batch's change in a later docs round", async () => {
+    const { skip } = await skipOf(mergedRound(undescribed));
+    assert.equal(skip?.when, 'no doc describes the change');
+  });
+
+  it('runs the docs step in a later round when the batch changed a described file after the merge of main', async () => {
+    const { skip } = await skipOf(mergedRound(described));
+    assert.equal(skip, undefined);
+  });
+
+  it('says why the docs step is skipped when the map cannot be read or the batch claimed a pull request', async () => {
+    const unreadable = await skipOf({
+      atBase: { kind: 'unreadable', reason: 'line 3: a trailing comma' },
+    });
+    const claimed = await skipOf({
+      events: [
+        eventBuilders['batch.ordered']({
+          batchId,
+          order: { issue: 12 },
+          routeBy: deadlineAt,
+          claimedPullRequest: claimOrigin(),
+        }),
+        ...firstRound.slice(1),
+      ],
+    });
+    const notes = [unreadable.skip?.note ?? '', claimed.skip?.note ?? ''] as const;
+    assert.match(notes[0], /read/i);
+    assert.match(notes[1], /claimed|pull request/i);
+    // Neither map was found to name none, so no survey's proposal or edit is the answer.
+    for (const note of notes) assert.doesNotMatch(note, /names none|survey|add or change/);
+  });
+
   it('a step skipped again without a note, or scheduled to run, keeps no note of its old skip', () => {
     const note = 'no docs part, add one to the map';
     const noted: Event[] = [
@@ -500,6 +595,11 @@ describe('createDocsSkip: how a scheduled docs attempt is skipped', () => {
   it('a change git cannot list skips no docs step: the read rejects with why', async () => {
     const diff = { code: 128, stdout: '', stderr: 'fatal: bad object\n' };
     await assert.rejects(skipOf({ diff }), /bad object/);
+  });
+
+  it("gives git's exit code as the reason when a failed listing has an empty stderr", async () => {
+    const diff = { code: 128, stdout: '', stderr: '' };
+    await assert.rejects(skipOf({ diff }), /git exited with 128/);
   });
 
   it('a listing git was stopped on part way skips no docs step: the read rejects with why', async () => {

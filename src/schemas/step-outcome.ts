@@ -56,7 +56,8 @@ export const StepOutcome = z.discriminatedUnion('kind', [
     reason: NonEmpty,
     // Claude stopped the run at its --max-turns, and its retry resumes its session.
     overran: z.literal('turns').optional(),
-    // The run's commits hold what the push's secret scan would refuse: its retry is told why.
+    // The scan of the run's commits refused them, for what looks like a secret or for a tool's
+    // attribution line: its retry is told why.
     secrets: z.literal(true).optional(),
     // A check was killed at the step's deadline: its retry runs on the same tree, and once its
     // attempts are used up the batch is Stuck, never sent along `onFail`.

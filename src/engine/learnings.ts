@@ -5,11 +5,14 @@
 
 import type { HouseYeastRule } from '../schemas/house-yeast.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
+import { BREWERY } from '../schemas/lesson.ts';
 import { dispositionsOf } from '../schemas/out-doc.ts';
 import type { Attempt, Batch, State, Taught } from './fold.ts';
-import type { LessonFacts } from './learning-list.ts';
+import { type LessonFacts, namedIn } from './learning-list.ts';
+import { ranIn } from './ran-in.ts';
 import { receiptParts } from './receipt.ts';
 import { oneLine } from './stuck-text.ts';
+import { sameRepo } from './task-tree.ts';
 
 /**
  * A house-yeast rule the base already holds: its layer (`brewery`, or a repository's `owner/name`),
@@ -39,28 +42,34 @@ export const LEARNINGS_BUDGET = 200_000;
 const listOrNone = (items: readonly (string | number)[]): string =>
   items.length === 0 ? 'none' : items.join(', ');
 
-/** A word of a text: letters and digits, joined by `.`, `_` or `-`, as a rule id is written. */
-const WORD = /[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?/g;
-
-/** The ids among `ids` that `why` names as a whole word, so `poll` is not found in `polling`. */
-const namedIn = (why: string, ids: readonly string[]): string[] => {
-  const words = new Set(why.toLowerCase().match(WORD));
-  return ids.filter((id) => words.has(id));
+/**
+ * The layer of rule `id` that an attempt in `repo` was held to: the repository's own over the
+ * Brewery's. Every layer that holds it, when neither does.
+ */
+const layerOf = (rules: readonly BaseRule[], id: string, repo: string): string => {
+  const holding = rules.flatMap(({ layer, rule }) => (rule.id === id ? [layer] : []));
+  return (
+    holding.find((layer) => sameRepo(layer, repo)) ??
+    holding.find((layer) => layer === BREWERY) ??
+    holding.join(' or ')
+  );
 };
 
 /**
  * The lines of what an attempt of `batch` took and handed over, by step and then attempt number, and
- * of each finding it dismissed whose `why` names a rule among `ruleIds`. A prove attempt has none:
- * what it hands over proves a rule and teaches no later list.
+ * of each finding it dismissed whose `why` names a rule among `rules`, with the layer of each. A
+ * prove attempt has none: what it hands over proves a rule and teaches no later list.
  * Only the attempts that finished after `since` and by `until` (ms since the epoch) have one.
  */
 const attemptLines = (
   batch: Batch,
   since: number,
   until: number,
-  ruleIds: readonly string[],
-): string[] =>
-  [...batch.steps.values()].flatMap(({ id: stepId, attempts }) => {
+  rules: readonly BaseRule[],
+): string[] => {
+  const ruleIds = [...new Set(rules.map(({ rule }) => rule.id))];
+  return [...batch.steps.values()].flatMap((step) => {
+    const { id: stepId, attempts } = step;
     // A session resumed after a turn overrun hands over the same line again: it counts once.
     const seen = new Set<string>();
     return [...attempts.values()]
@@ -88,7 +97,9 @@ const attemptLines = (
             : []
           ).flatMap((each) => {
             if (each.disposition !== 'dismissed') return [];
-            const named = namedIn(each.why, ruleIds);
+            const named = namedIn(each.why, ruleIds).map(
+              (id) => `${id} of ${layerOf(rules, id, ranIn(step, attempt)?.worktree.repo ?? '')}`,
+            );
             return named.length === 0
               ? []
               : [`${place} dismissed a finding on rule ${named.join(', ')}: ${oneLine(each.why)}`];
@@ -96,6 +107,7 @@ const attemptLines = (
         ];
       });
   });
+};
 
 /** The lines of one sign or list a person's answer or command left on `batch`. */
 const taughtLines = (batchId: string, taught: Taught): string[] => {
@@ -268,15 +280,14 @@ export const learningsInput = (
 ): LearningsInput => {
   const batches = [...state.batches.values()];
   const cut = lastAnswered(batches, until);
-  const ruleIds = [...new Set(rulesAtBase.map(({ rule }) => rule.id))];
   // A batch before the list's keeps the lines it handed over after that list's Cropper started.
   const lines = batches.flatMap((batch, at) =>
     cut === undefined || at >= cut.from
       ? [
-          ...attemptLines(batch, Number.NEGATIVE_INFINITY, until, ruleIds),
+          ...attemptLines(batch, Number.NEGATIVE_INFINITY, until, rulesAtBase),
           ...(batch.taught ?? []).flatMap((taught) => taughtLines(batch.id, taught)),
         ]
-      : attemptLines(batch, cut.read, until, ruleIds),
+      : attemptLines(batch, cut.read, until, rulesAtBase),
   );
   const head = [
     'What the batches of the store handed over, took and were taught. Each line starts with its batch; a line of an attempt names its step and attempt as step#attempt.',

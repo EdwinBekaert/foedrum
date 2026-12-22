@@ -16,7 +16,11 @@ const pull = 'https://github.com/acme/web/pull/5';
 describe('wireDriver with a merged batch whose brewer reported a capability missing', () => {
   const f = serveFixture();
 
-  it('opens the follow-on issue on the target repository, not in the Brewery', async () => {
+  /**
+   * A merged batch of Brewery issue 1 whose brewer reported a capability missing, applied once by
+   * the wired driver, and the bodies of the comments it posted on that issue, first to last.
+   */
+  const applied = async () => {
     const recipes = fakeRecipes({
       lined: fakeRecipe({ steps: ['implement'], pullRequests: [pull] }),
     });
@@ -55,16 +59,37 @@ describe('wireDriver with a merged batch whose brewer reported a capability miss
       },
       visibilities: { 'acme/web': 'public' },
     });
+    const comments: string[] = [];
+    const fetch: typeof api.fetch = async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (init?.method === 'POST' && /\/repos\/acme\/brewery\/issues\/1\/comments$/i.test(url)) {
+        comments.push((JSON.parse(String(init.body)) as { body: string }).body);
+      }
+      return api.fetch(input, init);
+    };
     const wired = await wireDriver(
       f.setup,
-      f.shell({ fetch: api.fetch }),
+      f.shell({ fetch }),
       { lock: f.lock },
       { takes: () => true, say: () => {}, report: () => {} },
     );
     await wired.driver.applyEffects();
+    return { api, comments };
+  };
+
+  it('opens the follow-on issue on the target repository, not in the Brewery', async () => {
+    const { api } = await applied();
     const opened = api.issues['acme/web'] ?? [];
     assert.equal(opened.length, 1);
     assert.match(opened[0]?.body ?? '', /A store of orders/);
     assert.equal(api.issues['acme/brewery']?.length, 1, 'nothing new in the Brewery');
+  });
+
+  it('files the follow-on before the status comment, whose first write already lists it', async () => {
+    const { api, comments } = await applied();
+    const [filed] = api.issues['acme/web'] ?? [];
+    const status = comments.filter((body) => body.includes('batch `1-1`'));
+    assert.ok(filed !== undefined && status.length > 0, `${status.length} status comments`);
+    assert.ok(status[0]?.includes(`acme/web#${filed.number}`), status[0]);
   });
 });

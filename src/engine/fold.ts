@@ -607,6 +607,8 @@ export interface Rewind {
   shas: Readonly<Record<string, string>>;
   /** What the person wants from the step, when the rewind gave a note. */
   note?: string;
+  /** How many attempts of the batch's path started before it; absent while none had. */
+  ranBefore?: number;
 }
 
 /** What a driver's passes failed on, in which it failed last, and since when. */
@@ -1904,7 +1906,14 @@ function apply(state: State, event: Event): State {
           lane: { kind: 'brewing' },
           rewinds: [
             ...batch.rewinds,
-            { toStepId, by, via, shas, ...(note === undefined ? {} : { note }) },
+            {
+              toStepId,
+              by,
+              via,
+              shas,
+              ...(note === undefined ? {} : { note }),
+              ...(batch.path === undefined ? {} : { ranBefore: batch.path.length }),
+            },
           ],
           taskTree: { kind: 'rewound', shas },
           // A rewind runs the change again from its step, as a recipe choice does.

@@ -158,7 +158,7 @@ const builtIn = (batch: Batch, repo: string): { stepId: string; summary: string 
   [...batch.steps.values()].flatMap(({ id: stepId, attempts }) => {
     const summaries = [...attempts.values()].flatMap((ran) => {
       if (ran.phase !== 'finished' || ran.outcome.kind !== 'succeeded') return [];
-      if (ran.worktree?.repo !== repo) return [];
+      if (!sameRepo(ran.worktree?.repo ?? '', repo)) return [];
       const read = Built.safeParse(ran.outcome.output);
       return read.success ? [read.data.summary] : [];
     });
