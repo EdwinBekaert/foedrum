@@ -5,7 +5,7 @@ import { effectKey } from '../../src/engine/effect-key.ts';
 import { emptyState, fold, type Lane } from '../../src/engine/fold.ts';
 import type { Event, StuckReason } from '../../src/schemas/events.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
-import { posted } from '../helpers/guest-rounds.ts';
+import { answeredStop, posted, stopped, tasting } from '../helpers/guest-rounds.ts';
 import {
   checksFinished,
   firstHead,
@@ -523,6 +523,18 @@ describe('admit records of a claimed pull request only the checks on its head (#
       eventBuilders['pull_request.checks_finished'](other),
     ]) {
       refused(tasted, event, /batch web-12 has no open pull request .*\/pull\/99/);
+    }
+  });
+
+  it('refuses the checks of a claimed pull request whose batch is not on tap', () => {
+    const round = { batchId: 'web-12', head: 'a'.repeat(40), issue: 12 };
+    for (const events of [tasting(round), stopped(round), answeredStop(round)]) {
+      for (const event of [
+        eventBuilders['pull_request.checks_pending'](of),
+        eventBuilders['pull_request.checks_finished'](of),
+      ]) {
+        refused(events, event, /batch web-12 has no open pull request .*\/pull\/12/);
+      }
     }
   });
 

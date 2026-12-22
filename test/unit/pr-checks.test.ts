@@ -30,7 +30,7 @@ import {
 import type { PushResult } from '../../src/schemas/store.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
-import { answeredStop, posted, stopped, tasting } from '../helpers/guest-rounds.ts';
+import { answeredPost, answeredStop, posted, stopped, tasting } from '../helpers/guest-rounds.ts';
 
 const web = 'acme/web';
 const pullRequest = 'https://github.com/acme/web/pull/12';
@@ -818,7 +818,7 @@ describe('recordChecks', () => {
     const round = (batchId = 'web-12', issue = 12) => ({ batchId, head, issue });
 
     it('records the checks on the head of a claimed pull request once its brief was answered post', async () => {
-      seed(posted(round()));
+      seed(answeredPost(round()));
       const { reader, calls } = fakeReader({ [head]: [passed('build')] });
       await pass(reader);
       assert.deepStrictEqual(calls, [`head ${pullRequest}`, `checks ${pullRequest} a`]);
@@ -862,16 +862,38 @@ describe('recordChecks', () => {
       assert.deepStrictEqual(failures, []);
     });
 
-    it('reads a claimed pull request with several rounds on tap once a pass, and records it for the latest round', async () => {
-      seed([...posted(round()), ...posted({ batchId: 'web-12-2', head: moved, issue: 12 })]);
-      const { reader, state, calls } = fakeReader({ [moved]: [passed('build')] });
+    it('reads each claimed pull request once a pass however many rounds of it are on tap, and records it for the latest of them', async () => {
+      const other = 'https://github.com/acme/web/pull/13';
+      seed([
+        ...posted(round()),
+        ...posted(round('web-13', 13)),
+        ...posted({ batchId: 'web-12-2', head: moved, issue: 12 }),
+      ]);
+      // The live head is the one the earlier round of #12 was approved at, not the latest one's.
+      const { reader, calls } = fakeReader({ [head]: [passed('build')] });
+      await pass(reader);
+      assert.deepStrictEqual([...calls].sort(), [
+        `checks ${pullRequest} a`,
+        `checks ${other} a`,
+        `head ${pullRequest}`,
+        `head ${other}`,
+      ]);
+      const finished = { kind: 'finished', head, checks: [passed('build')] };
+      assert.deepStrictEqual(batch('web-12-2').pullRequestChecks, { [pullRequest]: finished });
+      assert.deepStrictEqual(batch('web-13').pullRequestChecks, { [other]: finished });
+      assert.equal(batch('web-12').pullRequestChecks, undefined);
+      assert.deepStrictEqual(failures, []);
+    });
+
+    it('records the checks of a claimed pull request for its latest round on tap while a newer round is tasting', async () => {
+      seed([...posted(round()), ...tasting({ batchId: 'web-12-2', head: moved, issue: 12 })]);
+      const { reader, state } = fakeReader({ [moved]: [passed('build')] });
       state.head = moved;
       await pass(reader);
-      assert.deepStrictEqual(calls, [`head ${pullRequest}`, `checks ${pullRequest} f`]);
-      assert.deepStrictEqual(batch('web-12-2').pullRequestChecks, {
+      assert.deepStrictEqual(batch('web-12').pullRequestChecks, {
         [pullRequest]: { kind: 'finished', head: moved, checks: [passed('build')] },
       });
-      assert.equal(batch('web-12').pullRequestChecks, undefined);
+      assert.equal(batch('web-12-2').pullRequestChecks, undefined);
       assert.deepStrictEqual(failures, []);
     });
 
@@ -927,9 +949,14 @@ describe('recordChecks', () => {
       assert.deepStrictEqual(types(), []);
     });
 
-    it('regression: keeps a claimed pull request with a failed check out of what a batch does with a pull request of its own', async () => {
+    it('records a failed check of a claimed pull request, and keeps it out of what a batch does with a pull request of its own', async () => {
       seed(posted(round()));
       await pass(fakeReader({ [head]: [failing('test', 'failure')] }).reader);
+      assert.deepStrictEqual(batch('web-12').pullRequestChecks?.[pullRequest], {
+        kind: 'finished',
+        head,
+        checks: [failing('test', 'failure')],
+      });
       assert.equal(batch('web-12').lane.kind, 'on_tap');
       assert.equal(openOf(log.state(), batch('web-12')), undefined);
       assert.equal(pullRequestProblem(log.state(), batch('web-12')), undefined);
