@@ -549,7 +549,10 @@ describe("the Brewmaster and the checks of a sub-order's done-when (#2031)", () 
   });
 
   it('says many checks are no reason to split, since a doneWhen has no most unless the recipe sets one', () => {
-    sentenceWith(/\bmany checks are no reason to split\b/i, /\bno most unless the recipe sets one\b/i);
+    sentenceWith(
+      /\bmany checks are no reason to split\b/i,
+      /\bno most unless the recipe sets one\b/i,
+    );
   });
 });
 

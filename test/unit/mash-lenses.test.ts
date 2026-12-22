@@ -315,13 +315,22 @@ describe('the default recipes that plan (ADR 0321)', () => {
       const bullet = sizeBullet();
       assert.match(bullet, /\{subOrderMostLines\} is the most changed lines one sub-order holds/);
       assert.match(bullet, /\{subOrderLines\} the size to aim at when you must split/);
-      assert.match(bullet, /\bfits under the most, it is one sub-order, run with the strongest recipe any part of it needs\b/);
-      assert.match(bullet, /\bSplit only where the order passes the most, into sub-orders near the aim\b/);
+      assert.match(
+        bullet,
+        /\bfits under the most, it is one sub-order, run with the strongest recipe any part of it needs\b/,
+      );
+      assert.match(
+        bullet,
+        /\bSplit only where the order passes the most, into sub-orders near the aim\b/,
+      );
     });
 
     it('counts tests, docs and review rounds when it sizes, knowing plans run about 1.8 times low', () => {
       const bullet = sizeBullet();
-      assert.match(bullet, /\bthe code, its tests, the docs it changes and the review rounds after it\b/);
+      assert.match(
+        bullet,
+        /\bthe code, its tests, the docs it changes and the review rounds after it\b/,
+      );
       assert.match(bullet, /\babout 1\.8 times low\b/);
     });
 
