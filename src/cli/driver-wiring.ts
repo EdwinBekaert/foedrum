@@ -59,7 +59,7 @@ import { mergeBriefEffects } from '../engine/merge-brief-post.ts';
 import { mutantsCapEffects } from '../engine/mutants-cap.ts';
 import { createOrderCheck } from '../engine/order-changes.ts';
 import { createOrderSecretGate, type OrderSanitizer } from '../engine/order-secrets.ts';
-import { pilotActions } from '../engine/pilot-actions.ts';
+import { pilotActions, pilotTrialOf } from '../engine/pilot-actions.ts';
 import { planCommentOf, planEffects } from '../engine/plan-comment.ts';
 import { planIssueEffects } from '../engine/plan-issues.ts';
 import { preExistingIssueEffects } from '../engine/pre-existing-issues.ts';
@@ -112,7 +112,6 @@ import { messageOf } from '../platform/errors.ts';
 import { resolveExecutable } from '../platform/executables.ts';
 import type { AwakeHold } from '../platform/keep-awake.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
-import { PILOT_FINDINGS } from '../schemas/pilot-findings.ts';
 import { worktreeClonePath } from '../workspace/attempt-worktrees-git.ts';
 import { openBranchRestore } from '../workspace/branch-restore-git.ts';
 import { cloneCommits } from '../workspace/clone-commits.ts';
@@ -625,10 +624,7 @@ export const wireDriver = async (
     clone: learning?.brewery,
     marks,
     brewery: setup.brewery,
-    // Asked only for an attempt the engine scheduled, which always has a recipe.
-    isTrial: (current, ref, stepId) =>
-      setup.brewers.find(attemptRecipeOf(current, ref) as string, stepId)?.brewer.output.schema ===
-      PILOT_FINDINGS,
+    isTrial: pilotTrialOf(setup.brewers),
   });
   const orderText = githubOrderText(reads, setup.brewery);
   const tools = new Map(setup.repositories.map(({ repo, tools }) => [repo.toLowerCase(), tools]));

@@ -4,7 +4,7 @@
 // of the Brewery the comment holds the findings itself. Nothing is written to a target repository.
 
 import { messageOf } from '../platform/errors.ts';
-import { findingsOf, type PilotFinding } from '../schemas/pilot-findings.ts';
+import { findingsOf, PILOT_FINDINGS, type PilotFinding } from '../schemas/pilot-findings.ts';
 import { CommitSha, PushResult } from '../schemas/store.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import { type IssueMarks, markedComment } from './claim-effects.ts';
@@ -13,12 +13,13 @@ import type { Ending } from './decide.ts';
 import type { DriverActions } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
-import { batchOf, type State } from './fold.ts';
+import { attemptRecipeOf, batchOf, type State } from './fold.ts';
 import type { LearningDestination } from './learning-pull-requests.ts';
 import { succeededOutput } from './merge-brief-post.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWithin } from './plain-within.ts';
 import { brewedOf, counted, tokens as tokensText } from './receipt.ts';
+import type { StepBrewers } from './recipe-files.ts';
 import { fileCommit, keyedComment, pushStopped, scannedPush } from './stocktake-actions.ts';
 
 export interface PilotActionsOptions {
@@ -30,6 +31,20 @@ export interface PilotActionsOptions {
   /** Whether step `stepId` of the recipe of attempt `ref` is the pilot's trial. */
   isTrial: (state: State, ref: AttemptRef, stepId: string) => boolean;
 }
+
+/**
+ * The `isTrial` of the loaded recipes' brewers: the trial is the step whose brewer writes the
+ * pilot's findings. Throws, naming it, when the attempt has no recipe.
+ */
+export const pilotTrialOf =
+  (brewers: Pick<StepBrewers, 'find'>): PilotActionsOptions['isTrial'] =>
+  (state, ref, stepId) => {
+    const recipe = attemptRecipeOf(state, ref);
+    if (recipe === undefined) {
+      throw new Error(`the batch ${ref.batchId} has no recipe to find the pilot's trial in`);
+    }
+    return brewers.find(recipe, stepId)?.brewer.output.schema === PILOT_FINDINGS;
+  };
 
 /** What the action writes, as the batch recorded it. */
 interface Pilot {

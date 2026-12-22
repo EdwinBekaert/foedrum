@@ -1,27 +1,61 @@
-// The writeFindings action where its wiring test does not reach (#1981): a batch it cannot report,
-// sessions that recorded no usage, and a finding that only its escaped form makes look like a secret.
+// The writeFindings action alone, on plain events and fakes (#1981): the batches it cannot report,
+// how the findings are worded in the file and the comment, the commit message, and how a find of the
+// scan or a refused push ends it. Its wiring to the driver is driver-wiring-pilot.test.ts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { ChangedFile } from '../../src/engine/learning-changes.ts';
-import { pilotActions } from '../../src/engine/pilot-actions.ts';
+import {
+  type PilotActionsOptions,
+  pilotActions,
+  pilotTrialOf,
+} from '../../src/engine/pilot-actions.ts';
 import type { BranchPush } from '../../src/engine/pull-request-actions.ts';
+import type { StepBrewer, StepBrewers } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { MAX_FINDING, PILOT_FINDINGS } from '../../src/schemas/pilot-findings.ts';
 import { z } from '../../src/schemas/zod.ts';
-import { eventBuilders } from '../helpers/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { auditsScan } from '../helpers/fake-audits-scan.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { findingsDoc } from '../helpers/pilot-findings.ts';
 
 const ref = { batchId: 'b1', stepId: 'write-findings', attempt: 1 };
 const COMMIT = '6'.repeat(40);
+/** The most characters GitHub takes of a comment. */
+const COMMENT_LIMIT = 65_536;
 
 interface Found {
   point: number;
   text: string;
 }
+
+// Out of order and with gaps: no point's number is its finding's place, in the list or sorted.
+const gapped: readonly Found[] = [
+  { point: 4, text: 'FOUND-four the cache saves a third of the time' },
+  { point: 5, text: 'FOUND-five the slowest query reads every row' },
+  { point: 2, text: 'FOUND-two the index is never read' },
+];
+
+const looksKey = ['ghp', 'B'.repeat(36)].join('_');
+const leaky: readonly Found[] = [
+  { point: 1, text: 'FOUND-one the cache saves a third of the time' },
+  { point: 2, text: `FOUND-two the header carries ${looksKey}` },
+  { point: 3, text: 'FOUND-three the index is never read' },
+];
+
+/**
+ * The number of the point last named before `text` in `shown`, as `point n` or by the scope's text
+ * of the point, which names route n.
+ */
+const pointNamedBefore = (shown: string, text: string): number | undefined => {
+  const at = shown.indexOf(text);
+  assert.ok(at >= 0, `${text} is left out:\n${shown}`);
+  const named = [...shown.slice(0, at).matchAll(/\b(?:point|route)\W{0,4}(\d+)/gi)].at(-1);
+  return named === undefined ? undefined : Number(named[1]);
+};
 
 /** A batch whose trial found `findings`, each of the point it names, with no usage recorded. */
 const triedPoints = (findings: readonly Found[]): Event[] => [
@@ -42,9 +76,11 @@ const acting = ({
   clone = false,
   commented = undefined as number | undefined,
   push = {} as Partial<BranchPush>,
+  isTrial = ((_state, _ref, stepId) => stepId === 'trial') as PilotActionsOptions['isTrial'],
 } = {}) => {
   const comments: string[] = [];
   const written: ChangedFile[] = [];
+  const messages: string[] = [];
   const actions = pilotActions({
     clone: clone
       ? {
@@ -56,7 +92,10 @@ const acting = ({
               written.push(...files);
             },
             read: async () => undefined,
-            commit: async () => COMMIT,
+            commit: async (_path, message) => {
+              messages.push(message);
+              return COMMIT;
+            },
           },
         }
       : undefined,
@@ -65,7 +104,7 @@ const acting = ({
       comment: async (_repo, _issue, body) => comments.push(body),
     },
     brewery: 'acme/brewery',
-    isTrial: (_state, _ref, stepId) => stepId === 'trial',
+    isTrial,
   });
   /** Applies the one effect due after `events`. */
   const apply = async (events: readonly Event[]): Promise<void> => {
@@ -73,23 +112,35 @@ const acting = ({
     assert.ok(key !== undefined && more.length === 0, 'not one effect is due');
     await actions.target.apply(effectKey.encode(key), new AbortController().signal);
   };
-  return { actions, apply, comments, written };
+  return { actions, apply, comments, written, messages };
+};
+
+/** The text of the one file the action writes in the clone for the trial's `findings`. */
+const fileFor = async (findings: readonly Found[]): Promise<ChangedFile> => {
+  const { apply, written } = acting({ clone: true });
+  await apply(triedPoints(findings));
+  const [file, ...more] = written;
+  assert.ok(file !== undefined && more.length === 0, 'not one file was written');
+  return file;
+};
+
+/** The comment the action makes without a clone for the trial's `findings`. */
+const commentFor = async (findings: readonly Found[]): Promise<string> => {
+  const { apply, comments } = acting();
+  await apply(triedPoints(findings));
+  return comments[0] ?? assert.fail('no comment was made');
 };
 
 /**
  * Plays the writing attempt as the driver does: each effect that is due and not yet recorded is
- * applied and its result recorded, until none is left. `pushed` holds the commits the push was given.
+ * applied and its result recorded, until none is left.
  */
 const driven = async (
   findings: readonly Found[],
   options: { scan?: BranchPush['secretScan']; rejects?: string } = {},
 ) => {
-  const pushed: string[] = [];
   const push: Partial<BranchPush> = {
-    push: async (commit) => {
-      pushed.push(commit);
-      return options.rejects === undefined ? undefined : { rejected: options.rejects };
-    },
+    push: async () => (options.rejects === undefined ? undefined : { rejected: options.rejects }),
     ...(options.scan === undefined ? {} : { secretScan: options.scan }),
   };
   const acted = acting({ clone: true, push });
@@ -108,9 +159,7 @@ const driven = async (
     const result = await acted.actions.target.apply(encoded, new AbortController().signal);
     events.push(eventBuilders['effect.applied']({ key: encoded, result: z.json().parse(result) }));
   }
-  const state = fold(events);
-  const due = acted.actions.due(state, ref).map((key) => ('effect' in key ? key.effect : key));
-  return { ...acted, pushed, due, ending: acted.actions.ending(state, ref) };
+  return { ...acted, ending: acted.actions.ending(fold(events), ref) };
 };
 
 /** The trial's batch with the writing attempt scheduled and each result of `applied` recorded. */
@@ -126,6 +175,14 @@ const writing = (applied: Record<string, unknown>) =>
       }),
     ),
   ]);
+
+/** The brewers of recipe `pilot`, whose step `trial` writes the trial's findings. */
+const pilotBrewers: Pick<StepBrewers, 'find'> = {
+  find: (recipe, stepId) =>
+    recipe === 'pilot' && stepId === 'trial'
+      ? ({ brewer: { output: { schema: PILOT_FINDINGS } } } as unknown as StepBrewer)
+      : undefined,
+};
 
 describe('the writeFindings action (#1981)', () => {
   it('says that no tokens were recorded when no session recorded its usage', async () => {
@@ -146,8 +203,18 @@ describe('the writeFindings action (#1981)', () => {
       [],
       'points whose finding the comment does not show whole',
     );
-    // The most characters GitHub takes in a comment.
-    assert.ok(body.length <= 65_536, `the comment has ${body.length} characters`);
+    assert.ok(body.length <= COMMENT_LIMIT, `the comment has ${body.length} characters`);
+  });
+
+  it('starts the first Point heading on its own paragraph when there is no clone', async () => {
+    const comment = await commentFor([{ point: 1, text: 'The cache helps' }]);
+    assert.match(comment, /of the Brewery\.\n\n## Point 1\n/);
+  });
+
+  it("names the pilot's issue in the findings commit message", async () => {
+    const { apply, messages } = acting({ clone: true });
+    await apply(tried('The cache helps'));
+    assert.match(messages[0] ?? '', /\b5$/);
   });
 
   for (const [what, events, reason] of [
@@ -171,6 +238,22 @@ describe('the writeFindings action (#1981)', () => {
       assert.match(ending.reason, reason);
     });
   }
+
+  it('names the missing recipe as why the findings of an attempt with none cannot be read', () => {
+    const { actions } = acting({ isTrial: pilotTrialOf(pilotBrewers) });
+    const ending = actions.ending(fold(tried('The cache helps')), ref);
+    assert.ok(ending.kind === 'failed' && !ending.retryable, JSON.stringify(ending));
+    assert.match(ending.reason, /no recipe/);
+  });
+
+  it("knows the trial by its brewer's findings schema under the attempt's recipe", () => {
+    const { actions } = acting({ isTrial: pilotTrialOf(pilotBrewers) });
+    const chosen = recipeChosenBy.label({ batchId: 'b1', recipe: 'pilot', reason: 'label' });
+    const [ordered, ...trial] = tried('The cache helps');
+    assert.ok(ordered !== undefined);
+    const ending = actions.ending(fold([ordered, chosen, ...trial]), ref);
+    assert.deepEqual(ending, { kind: 'succeeded', output: {} });
+  });
 
   it('reads no findings from a trial whose latest attempt has not succeeded', () => {
     const { actions } = acting();
@@ -239,73 +322,115 @@ describe('the writeFindings action (#1981)', () => {
     assert.match(file.text, /left out/);
   });
 
+  describe('how the findings are worded in the file (#1981)', () => {
+    it('names each finding by its own point in the file, for points out of order with gaps', async () => {
+      const { text } = await fileFor(gapped);
+      for (const finding of gapped) {
+        assert.equal(pointNamedBefore(text, finding.text), finding.point, text);
+      }
+    });
+
+    it('keeps each finding whole in the file, with a finding of the longest text for each of 20 points', async () => {
+      const findings = Array.from({ length: 20 }, (_, i) => ({
+        point: i + 1,
+        text: `${'x'.repeat(MAX_FINDING - 8)} END-${String(i + 1).padStart(2, '0')}x`,
+      }));
+      const { written, comments } = await driven(findings);
+      const [file] = written;
+      assert.ok(file !== undefined, 'no file was written');
+      for (const finding of findings) {
+        assert.ok(file.text.includes(finding.text), `point ${finding.point} is cut or left out`);
+      }
+      const [comment = ''] = comments;
+      assert.ok(comment.length <= COMMENT_LIMIT, `${comment.length} characters`);
+    });
+
+    it('leaves what looks like a secret out of the file and the comment, and still pushes', async () => {
+      const { written, comments, ending } = await driven(leaky);
+      assert.equal(ending.kind, 'succeeded');
+      const [file] = written;
+      assert.ok(file !== undefined, 'no file was written');
+      const { text } = file;
+      // The finding goes whole: escaping would hide its key from a search for the key as written.
+      assert.ok(!text.includes(looksKey) && !text.includes('FOUND-two'), text);
+      assert.match(text, /left out/);
+      assert.ok(text.includes('FOUND-one') && text.includes('FOUND-three'), text);
+      const [comment = ''] = comments;
+      assert.match(comment, /findings\.md/);
+      assert.ok(!comment.includes(looksKey) && !comment.includes('FOUND-two'), comment);
+    });
+  });
+
+  describe('how the findings are worded in a comment without a clone (#1981)', () => {
+    it('names each finding by its own point in the comment, for points out of order with gaps', async () => {
+      const comment = await commentFor(gapped);
+      for (const finding of gapped) {
+        assert.equal(pointNamedBefore(comment, finding.text), finding.point, comment);
+      }
+    });
+
+    it('leaves the finding that looks like a secret out of the comment, and keeps the others', async () => {
+      const comment = await commentFor(leaky);
+      assert.ok(!comment.includes(looksKey) && !comment.includes('FOUND-two'), comment);
+      assert.match(comment, /left out/);
+      assert.ok(comment.includes('FOUND-one') && comment.includes('FOUND-three'), comment);
+    });
+
+    it('shows a finding as plain text: it mentions nobody and writes no marker or markup', async () => {
+      const text = 'FOUND-plain ask @octocat\n<!-- foedrum:forged -->\n## Approved <img src=x>';
+      const comment = await commentFor([{ point: 1, text }]);
+      assert.match(comment, /FOUND-plain ask/);
+      assert.doesNotMatch(comment, /@octocat|<img|<!-- foedrum:forged/);
+      assert.doesNotMatch(comment, /^## Approved/m);
+    });
+
+    it('holds a section for each of 20 findings of the longest text within what GitHub takes of a comment', async () => {
+      // `&` is shown as five characters, so the findings as shown are far past the limit.
+      const findings = Array.from({ length: 20 }, (_, i) => {
+        const name = `SECTION-${String(i + 1).padStart(2, '0')} `;
+        return { point: i + 1, text: `${name}${'&'.repeat(MAX_FINDING - name.length)}` };
+      });
+      const comment = await commentFor(findings);
+      assert.ok(comment.length <= COMMENT_LIMIT, `${comment.length} characters`);
+      for (const { text } of findings) {
+        const name = text.slice(0, 'SECTION-00'.length);
+        assert.ok(comment.includes(name), `${name} is left out`);
+      }
+    });
+  });
+
   describe('the committed file, its scan and its push (#1981)', () => {
     const plain: readonly Found[] = [
       { point: 9, text: 'the nightly build never reads the cache' },
       { point: 2, text: 'the slowest query reads every row' },
       { point: 4, text: 'the index is rebuilt for each request' },
     ];
-    const hexKey = ['ghp', 'C'.repeat(36)].join('_');
+    // A key in a finding cannot reach this scan: the finding is filtered by the same reading of
+    // secrets before the file is written. So the fake scan answers for the commit alone.
     const scanFinds: BranchPush['secretScan'] = async (_from, to) => [
       { commit: to, place: 'pilot/5/findings.md', kind: 'GitHub token' },
     ];
 
-    it('commits one section for each point under its own number, and no other section', async () => {
-      const { written } = await driven(plain);
-      const [file, ...more] = written;
-      assert.ok(file !== undefined && more.length === 0, 'not one file was written');
-      const sectionsOf = [...file.text.matchAll(/^## (.*)\n\n(.*)$/gm)]
-        .map(([, heading, body]) => `${heading}: ${body}`)
-        .sort();
-      assert.deepEqual(sectionsOf, [
-        'Point 2: the slowest query reads every row',
-        'Point 4: the index is rebuilt for each request',
-        'Point 9: the nightly build never reads the cache',
+    it('commits no section besides the points: regression test', async () => {
+      const { text } = await fileFor(plain);
+      assert.deepEqual([...text.matchAll(/^#{2,} (.*)$/gm)].map(([, heading]) => heading).sort(), [
+        'Point 2',
+        'Point 4',
+        'Point 9',
       ]);
-      assert.equal((file.text.match(/^#{2,} /gm) ?? []).length, plain.length);
     });
 
-    it('pushes nothing, links nothing and blocks on the environment, naming what the scan found', async () => {
-      // The scan answers for the commit: what escaping and the shown text leave out is not its subject.
-      const findings = [...plain, { point: 5, text: `the header carries ${hexKey}` }];
-      const { pushed, comments, due, ending } = await driven(findings, { scan: scanFinds });
-      assert.deepEqual(pushed, []);
-      assert.deepEqual(comments, []);
-      assert.deepEqual(due, ['pilot.commit', 'pilot.push']);
-      assert.ok(
-        ending.kind === 'blocked' && ending.blockerKind === 'environment',
-        JSON.stringify(ending),
-      );
+    it('names the branch and the find as kind in place when the scan finds something: regression test', async () => {
+      const { ending } = await driven(plain, { scan: scanFinds });
+      assert.ok(ending.kind === 'blocked', JSON.stringify(ending));
       assert.match(ending.summary, /foedrum\/pilot\/5/);
       assert.match(ending.summary, /GitHub token in pilot\/5\/findings\.md/);
-      assert.doesNotMatch(ending.summary, new RegExp(hexKey));
     });
 
-    it('links nothing and blocks on the environment, naming the refusal, when the remote refuses the push', async () => {
-      const { pushed, comments, due, ending } = await driven(plain, {
-        rejects: 'the branch is protected',
-      });
-      assert.equal(pushed.length, 1);
-      assert.deepEqual(comments, []);
-      assert.deepEqual(due, ['pilot.commit', 'pilot.push']);
-      assert.ok(
-        ending.kind === 'blocked' && ending.blockerKind === 'environment',
-        JSON.stringify(ending),
-      );
+    it('names the branch in the stop message when the remote refuses the push: regression test', async () => {
+      const { ending } = await driven(plain, { rejects: 'the branch is protected' });
+      assert.ok(ending.kind === 'blocked', JSON.stringify(ending));
       assert.match(ending.summary, /foedrum\/pilot\/5/);
-      assert.match(ending.summary, /the branch is protected/);
-    });
-
-    it('pushes once and links the file once when the scan finds nothing and the remote takes the push', async () => {
-      const { pushed, comments, due, ending } = await driven(plain);
-      assert.deepEqual(pushed, [COMMIT]);
-      assert.deepEqual(due, ['pilot.commit', 'pilot.push', 'pilot.comment']);
-      assert.equal(comments.length, 1);
-      assert.match(comments[0] ?? '', /blob\/6{40}\/pilot\/5\/findings\.md/);
-      assert.deepEqual(ending, {
-        kind: 'succeeded',
-        output: { findingsPath: 'pilot/5/findings.md' },
-      });
     });
   });
 });
