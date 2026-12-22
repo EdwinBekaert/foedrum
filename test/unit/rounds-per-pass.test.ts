@@ -1,5 +1,5 @@
 // What the Gauger's tests of green's rounds per pass leave to be shown: a route's
-// count where its attempt has not started, an onBlocked route's pass, and the branch a routed
+// count where its attempt has not started, a blocking Brett step's count, and the branch a routed
 // attempt's kept merge names. The batches are folded from events, the recipes the loaded ones.
 
 import assert from 'node:assert/strict';
@@ -97,7 +97,7 @@ describe("a route's rounds where its attempts started or not (#1223, ADR 0461)",
   });
 });
 
-describe("an onBlocked route's rounds per pass (#1223, ADR 0461)", () => {
+describe("a blocking Brett step's onBlocked route's rounds (#1223, ADR 2127)", () => {
   const brewed = recipes.find('brewed');
   const mutants: ScheduleRoute = { from: 'mutants', why: 'findings' };
   const fix: ScheduleRoute = { from: 'open', why: 'pull_request', pullRequest, head };
@@ -113,9 +113,9 @@ describe("an onBlocked route's rounds per pass (#1223, ADR 0461)", () => {
     assert.equal(brewed?.rounds(batchOf('brewed', firstPass), 'mutants', 'findings'), 1);
   });
 
-  it("counts none of an earlier pass's once the pull request's fix brought the batch back", () => {
+  it("still counts an earlier pass's round once the pull request's fix brought the batch back: a blocking Brett step's route counts over the batch's life (ADR 2127)", () => {
     const batch = batchOf('brewed', [...firstPass, ...attempt('implement', 2, fix)]);
-    assert.equal(brewed?.rounds(batch, 'mutants', 'findings'), 0);
+    assert.equal(brewed?.rounds(batch, 'mutants', 'findings'), 1);
   });
 });
 

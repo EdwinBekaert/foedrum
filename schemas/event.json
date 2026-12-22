@@ -1776,6 +1776,10 @@
           "type": "boolean",
           "const": true
         },
+        "wentOn": {
+          "type": "boolean",
+          "const": true
+        },
         "findings": {
           "type": "object",
           "properties": {
@@ -1859,6 +1863,10 @@
                 "minimum": 0,
                 "maximum": 9007199254740991
               }
+            },
+            "held": {
+              "type": "boolean",
+              "const": true
             },
             "ofDocs": {
               "minItems": 1,

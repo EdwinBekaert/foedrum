@@ -650,12 +650,14 @@ export type SurvivorAnswer = z.infer<typeof SurvivorAnswer>;
  * more there were; and the numbers in `kept` of
  * those that name a place the Gauger's tests guard keeps, which went back to the Gauger, absent
  * when none did; and the numbers in `kept` of those that name a file of the base's docs part, which
- * go to the recipe's docs step, absent when none did.
+ * go to the recipe's docs step, absent when none did. `held` marks those that sent nothing back: a
+ * later Taster judges them.
  */
 export const RecordedFindings = z.strictObject({
   kept: z.array(OpenFinding).max(MOST_RECORDED_FINDINGS),
   more: Count,
   ofGauger: z.array(Count).min(1).max(MOST_RECORDED_FINDINGS).optional(),
+  held: z.literal(true).optional(),
   ofDocs: z.array(Count).min(1).max(MOST_RECORDED_FINDINGS).optional(),
 });
 export type RecordedFindings = z.infer<typeof RecordedFindings>;
@@ -1151,6 +1153,8 @@ export const Event = z.discriminatedUnion('type', [
     // The cancelled end of an attempt a person's stop abandoned, recorded while its batch stays
     // Stuck: it counts against no retry, and a retry resumes its session.
     stopped: z.literal(true).optional(),
+    // A survivor round the red proof refused for killing none, which the batch went on past.
+    wentOn: z.literal(true).optional(),
     // A routed Taster's findings, whatever its verdict.
     findings: RecordedFindings.optional(),
     // A check step's: the test map it found stale without failing for it.

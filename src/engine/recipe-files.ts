@@ -46,7 +46,14 @@ import {
 import { RECIPE_CHOICE } from '../schemas/recipe-choice.ts';
 import { SANITIZED } from '../schemas/sanitized.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
-import { type Attempt, type Batch, onFindings, roundRouteOf, roundStartOf } from './fold.ts';
+import {
+  type Attempt,
+  type Batch,
+  onFindings,
+  placeOnPath,
+  roundRouteOf,
+  roundStartOf,
+} from './fold.ts';
 import { MASH_IN } from './recipe-label.ts';
 import {
   ONLY_WHEN_SENT,
@@ -409,6 +416,7 @@ interface LineRoute {
   goto: string;
   maxRounds: number;
   perPass: boolean;
+  life?: true;
 }
 
 /** A step line's `conflict`, from its `onConflict` route. */
@@ -439,6 +447,8 @@ interface LineStep {
   conflict?: LineRoute;
   /** A brewer step that runs only when a route sends the batch to it. */
   sentOnly?: true;
+  /** A Taster's step on its own, no child of a group. */
+  loneTaster?: true;
   /** A brewer step whose brewer has the docsOnly guard: the recipe's docs step. */
   docs?: true;
   /** The action it is, which the engine runs itself; none for a brewer or a check. */
@@ -809,23 +819,22 @@ function unproven(recipe: RecipeFile, commits: (step: Step) => boolean): string[
 }
 
 /**
- * A route as its rounds are counted: where it goes back to, why, and whether per pass; and the
- * proven step and the docs step, when a round of the route may go there instead, which count as
- * rounds of the route too.
+ * A route as its rounds are counted: where it goes back to, why, and whether per pass or over the
+ * batch's life; and the proven step and the docs step, when a round of the route may go there
+ * instead, which count as rounds of the route too.
  */
 export interface CountedRoute {
   why: RouteWhy;
   goto: string;
   perPass: boolean;
+  life?: true;
   alsoGoto?: readonly string[];
 }
 
 // Where on the batch's path attempt `attempt` of `stepId` started; an attempt that has not
 // started is the latest.
 const startedAt = (batch: Batch, stepId: string, attempt: number): number => {
-  const found = (batch.path ?? []).findIndex(
-    (ref) => ref.stepId === stepId && ref.attempt === attempt,
-  );
+  const found = placeOnPath(batch, stepId, attempt);
   return found < 0 ? Infinity : found;
 };
 
@@ -861,11 +870,12 @@ const passStart = (batch: Batch, line: readonly string[], id: string): number =>
  * from the steps `from`. An onFindings, onBlocked or onFail route counts only those of the batch's
  * latest run from a recipe choice or a rewind, numbered from the goto step's first attempt in that
  * run; an onPullRequestFail route counts over the batch's life, since its rounds are the one pull
- * request's; an onConflict route counts as the route beside it does, over its own goto step's
- * attempts. A route counted per pass counts only those of its current pass, since a
+ * request's; so does a route marked `life`, a Brett step's; an onConflict route counts as the
+ * route beside it does, over its own goto step's attempts. A route counted per pass counts only those of its current pass, since a
  * later step's route last brought the batch back through its step, so every pass has its own
  * rounds. A round is its routed attempt and the retries and answers of it, counted once and placed
- * at the first of them that started. The loaded recipe and the tests' fake recipe both count with
+ * at the first of them that started; one abandoned before any of them started counts for neither a
+ * pass nor a `life` route. The loaded recipe and the tests' fake recipe both count with
  * it. A round the route sent to its `alsoGoto` counts as well.
  */
 export const routeRounds = (
@@ -891,7 +901,7 @@ const roundsTo = (
   const goto = batch.steps.get(route.goto);
   if (goto === undefined) return 0;
   const { why } = route;
-  const first = why === 'pull_request' ? 0 : (batch.runStarts?.[route.goto] ?? 0);
+  const first = why === 'pull_request' || route.life ? 0 : (batch.runStarts?.[route.goto] ?? 0);
   const since = route.perPass ? passStart(batch, line, id) : -1;
   const attempts = [...goto.attempts.values()];
   return attempts.filter((start) => {
@@ -902,11 +912,11 @@ const roundsTo = (
       from.includes(start.route.from) &&
       start.route.why === why &&
       start.attempt >= first &&
-      // In a pass, a round a Stuck abandoned before any of it started is no round: it is on no
-      // pass. A per-run or a life count keeps it. The phase check only narrows the type: a
-      // finished attempt has no `abandoned`.
+      // In a pass or a `life` count, a round a Stuck abandoned before any of it started is no
+      // round. A per-run count and the pull request's keep it. The phase check only narrows the
+      // type: a finished attempt has no `abandoned`.
       !(
-        route.perPass &&
+        (route.perPass || route.life) &&
         round.every(
           (attempt) =>
             attempt.phase !== 'finished' &&
@@ -993,6 +1003,11 @@ function lineRecipe(
     type,
     ...(docs === undefined ? {} : { docs }),
     ...(concurrency === undefined ? {} : { concurrency }),
+    proofBefore: (id) => {
+      const entry = byId.get(id);
+      const before = entry?.loneTaster === true ? steps[entry.index - 1] : undefined;
+      return before?.proves === undefined ? undefined : { red: before.id, proven: before.proves };
+    },
     // A recipe has at least one step (its schema).
     firstStep: steps[0] === undefined ? '' : named(steps[0]),
     steps: line,
@@ -1417,12 +1432,18 @@ function brewerLine(
     // Each round a route, a person's choice or a person's retry brings it to has its brewer's
     // attempts afresh; a failure closes no round, so a step that keeps failing ends Stuck.
     mayRetry: (attempts) => deliveryRound(attempts).length < brewer.maxAttempts,
-    // A Taster's route keeps its rounds per run, a Brett step's onBlocked route has them per pass.
+    // A Taster's rounds count per run, a Brett step's over the batch's life, any other's per pass.
     route:
       findings === undefined
         ? undefined
-        : { why: 'findings', perPass: !isTaster(brewer), ...findings },
+        : {
+            why: 'findings',
+            perPass: !isTaster(brewer) && !isBrett(brewer),
+            ...(isBrett(brewer) ? { life: true as const } : {}),
+            ...findings,
+          },
     ...(step.onlyWhenSent === true ? { sentOnly: true as const } : {}),
+    ...(isTaster(brewer) && group === undefined ? { loneTaster: true as const } : {}),
     ...(brewer.guards.includes('docsOnly') ? { docs: true as const } : {}),
     ...(group === undefined ? {} : { group }),
     ...(group !== undefined && step.everyRound === true ? { everyRound: true } : {}),
