@@ -87,18 +87,41 @@ describe('listAdrs: Must read', () => {
 
   it('lists Must read by record number, whatever order the changed files and the written lines come in', () => {
     // The changed file (0010, 0009a) comes first and the written lines name lower ids (0003, 0009)
-    // in turn, so the order holds only if the whole list is sorted by number.
+    // in turn, so the order holds only if each of the two lists is sorted by number.
     const out = list({
       records: [record('0003'), record('0009'), record('0010')],
       changed: ['docs/adr/0010-added.md', 'docs/adr/0009a-added.md'],
       diff: colouredDiff(written('// ADR 0009'), written('// ADR 0003')),
     });
     assert.deepEqual(mustRead(out), [
-      recordPath('0003'),
-      recordPath('0009'),
       'docs/adr/0009a-added.md',
       'docs/adr/0010-added.md',
+      recordPath('0003'),
+      recordPath('0009'),
     ]);
+  });
+
+  it('lists a record the change both edits and names with the edited ones', () => {
+    const out = list({
+      records: [record('0003'), record('0009')],
+      changed: [recordPath('0009')],
+      diff: colouredDiff(written('// ADR 0003'), written('// ADR 0009')),
+    });
+    assert.deepEqual(mustRead(out), [recordPath('0009'), recordPath('0003')]);
+  });
+
+  it('a record the change edits stays under Must read when more than 40 are named', () => {
+    const named = ids(41);
+    const out = list({
+      records: [...named, '0099'].map((id) => record(id)),
+      changed: [recordPath('0099')],
+      diff: colouredDiff(...named.map((id) => written(`// ADR ${id}`))),
+    });
+    assert.deepEqual(mustRead(out), [recordPath('0099'), ...named.slice(0, 39).map(recordPath)]);
+    assert.equal(
+      section(out, 'Must read').at(-1),
+      '- Left out of this list, which holds at most 40 records: 0040, 0041',
+    );
   });
 
   it('finds the record a written line names by its file name', () => {

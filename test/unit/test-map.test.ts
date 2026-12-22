@@ -2,7 +2,7 @@
 // step, and the report paths it names in a worktree.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import {
@@ -348,6 +348,28 @@ describe('readTestMap: the test kinds of a module (#1175)', () => {
       '"kind": "integration", "run": "npm run it",',
     );
     assert.match(reasonOf(withKinds(run)), /kinds\[0\]/);
+  });
+});
+
+describe('the docs part of a new repository on the test-map page (#2194)', () => {
+  /** The sentences of the page, a line's end ending one too. */
+  const sentences = () =>
+    readFileSync(
+      join(import.meta.dirname, '..', '..', 'docs', 'design', 'checks', 'test-map.md'),
+      'utf8',
+    ).split(/(?<=\.)\s+|\n/);
+  const says = (parts: readonly RegExp[]) =>
+    assert.ok(
+      sentences().some((sentence) => parts.every((part) => part.test(sentence))),
+      `no sentence holds ${parts.join(' ')}`,
+    );
+
+  it('says that every batch that starts before a docs part is merged proposes one', () => {
+    says([/\bevery batch\b/i, /docs part/i, /\bmerged\b/i, /\bpropos/i]);
+  });
+
+  it('says that a new repository is best given one merged order before several run at once', () => {
+    says([/\bnew repository\b/i, /\bmerged\b/i, /\bbefore several\b/i]);
   });
 });
 

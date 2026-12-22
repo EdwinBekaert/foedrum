@@ -1029,6 +1029,77 @@ describe('mutantsCapEffects (#2068, #2132)', () => {
     assert.deepStrictEqual(issues(), []);
   });
 
+  /** The note's and the mutants issue's text of the batch once its pull request merged. */
+  const noteAndIssue = async (): Promise<{ notes: string; issue: string }> => {
+    opened(web);
+    ended('merged');
+    const { host, comments, issues } = mutantsHost();
+    await pass(effectsOf(host));
+    return { notes: comments.map(({ body }) => body).join('\n'), issue: bodyOf(issues()[0]) };
+  };
+  /** The batch is Stuck at the step `stepId`, a stop of another step than Brett's. */
+  const stuckAt = (stepId: string): void => {
+    const lane = log.state().batches.get('12-1')?.lane;
+    assert.ok(lane?.kind === 'stuck' && 'stepId' in lane.reason, JSON.stringify(lane));
+    assert.equal(lane.reason.stepId, stepId);
+  };
+
+  it('lists the survivors in the note and the mutants issue when a later findings stop is answered', async () => {
+    sentBack('tasted');
+    run('implement', done());
+    run('brett', lived([clamp]), { mutants: [clamp] });
+    // A second capped run, with one survivor more, and then the Taster's rounds are used up.
+    afterTaster('taste', [{ ...clamp, keptFrom: 2 }, swapped]);
+    run('taste', asksForChange);
+    stuckAt('taste');
+    accept({
+      kind: 'answer',
+      batchId: '12-1',
+      answers: [],
+      findings: { fix: [], ignore: [1] },
+      by: 'ann',
+      via: 'terminal',
+    });
+    const { notes, issue } = await noteAndIssue();
+    assert.match(notes, clampLine);
+    assert.match(notes, swapLine);
+    assert.match(issue, clampLine);
+    assert.match(issue, swapLine);
+  });
+
+  it('lists the survivors in the note and the mutants issue when a later stop is skipped', async () => {
+    atCap([clamp]);
+    run('taste', asksForChange);
+    stuckAt('taste');
+    accept({ kind: 'skip', batchId: '12-1', by: 'ann', via: 'terminal' });
+    const { notes, issue } = await noteAndIssue();
+    assert.match(notes, clampLine);
+    assert.match(issue, clampLine);
+  });
+
+  it('files nothing for a capped step that a route still sends back', async () => {
+    ordered();
+    run('implement', done());
+    // Findings no brewer may change stop the batch with Brett's one send-back still unused.
+    run('brett', lived([clamp], '.claude/rules/clamp.md'), { mutants: [clamp] });
+    stuckAt('brett');
+    accept({
+      kind: 'rewind',
+      batchId: '12-1',
+      toStepId: 'implement',
+      shas: { [target]: 'c'.repeat(40) },
+      by: 'ann',
+      via: 'terminal',
+    });
+    run('implement', done());
+    run('brett', done());
+    ship();
+    const { host, issues, comments } = mutantsHost();
+    await pass(effectsOf(host));
+    assert.deepStrictEqual(issues(), []);
+    assert.deepStrictEqual(comments, []);
+  });
+
   it('is due for no batch that is unknown or not yet routed', () => {
     const effects = effectsOf(mutantsHost().host);
     assert.deepStrictEqual(effects.due(log.state(), 'nope'), []);
@@ -1216,6 +1287,19 @@ describe('the mutants issue at the merge in the decision record and the tasting 
     const status = text.split('\n').find((line) => line.startsWith('Date: ')) ?? '';
     assert.match(status, /· Status: .*Amends .*\[2068\]\(2068-[^)]+\.md\)/);
     assert.match(readDoc('design', 'recipes', 'tasting.md'), /\]\(\.\.\/\.\.\/adr\/2132-/);
+  });
+});
+
+describe("the survivors a later stop leaves in the mutants step's hands, in the decision record (#2194)", () => {
+  it('has a new ADR 2194 that amends 2132', () => {
+    const amending = readdirSync(join(root, 'docs', 'adr'))
+      .filter((file) => file.startsWith('2194'))
+      .map((file) => readDoc('adr', file))
+      .map((text) => text.split('\n').find((line) => line.startsWith('Date: ')) ?? '');
+    assert.ok(
+      amending.some((status) => /· Status: .*Amends .*\[2132\]\(2132-[^)]+\.md\)/.test(status)),
+      `no docs/adr/2194*.md amends 2132: ${JSON.stringify(amending)}`,
+    );
   });
 });
 

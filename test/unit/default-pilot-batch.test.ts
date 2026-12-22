@@ -10,6 +10,7 @@ import { describe, it } from 'node:test';
 import { inputsOf } from '../../src/brewers/attempt-inputs.ts';
 import { wireDriver } from '../../src/cli/driver-wiring.ts';
 import type { ServeShell } from '../../src/cli/serve.ts';
+import { settleAttempt } from '../../src/engine/brewer-runner.ts';
 import { readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
@@ -18,6 +19,7 @@ import type { LearningWorktree } from '../../src/engine/learning-pull-requests.t
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { attemptPlansOf } from '../helpers/docs-plans.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { auditsScan } from '../helpers/fake-audits-scan.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
@@ -285,6 +287,81 @@ describe('a walk of pilot-batch on the engine (#1981)', () => {
       '/work/trial',
     );
     assert.equal(input?.read.kind === 'file' ? input.read.root : undefined, '/work/second');
+  });
+});
+
+/** How the trial's attempt ends after `events` when its out doc has a finding for each of `points`. */
+const trialEnding = (events: readonly Event[], ...points: number[]) => {
+  const plans = attemptPlansOf(events, defaults().brewers);
+  const doc = findingsDoc(points.map((point) => ({ point, text: `The answer to point ${point}` })));
+  return settleAttempt(
+    {
+      exit: { kind: 'exited', code: 0 },
+      outDoc: `---\n${JSON.stringify(doc)}\n---\nTried\n`,
+      denials: 0,
+      deniedTools: [],
+      turns: 3,
+    },
+    plans.limits({ batchId: BATCH, stepId: 'trial', attempt: 1 }),
+  );
+};
+
+/** `events` after a person approved the scope and the trial's attempt started. */
+const trying = (events: readonly Event[]): Event[] => [
+  ...run(events, { kind: 'approve', batchId: BATCH, ...by }),
+  started('trial'),
+];
+
+/** Asserts `ending` is a retryable failure whose reason names point 4. */
+const failsOnPointFour = (ending: ReturnType<typeof trialEnding>): void => {
+  assert.ok(ending.kind === 'failed', JSON.stringify(ending));
+  assert.equal(ending.retryable, true);
+  assert.match(ending.reason, /\bpoint\b[^\n]*\b4\b/i);
+};
+
+describe('the findings of a trial against the approved scope (#2194)', () => {
+  const approved = () => trying(run(running(), succeeded('formulate', 1, scope)));
+
+  it('a pilot finding for a point outside the approved scope fails the attempt, naming the point', () => {
+    failsOnPointFour(trialEnding(approved(), 1, 4));
+  });
+
+  it('takes a pilot finding for the last point of the approved scope', () => {
+    assert.equal(trialEnding(approved(), 3).kind, 'succeeded');
+  });
+
+  it('holds a pilot finding to the scope that was approved, not to one scoped before it', () => {
+    const longer = scopeDoc(
+      ['Measure route 1', 'about 5k'],
+      ['Measure route 2', 'about 5k'],
+      ['Measure route 3', 'about 5k'],
+      ['Measure route 4', 'about 5k'],
+    );
+    const retried = run(run(running(), succeeded('formulate', 1, longer)), {
+      kind: 'retry',
+      batchId: BATCH,
+      ...by,
+    });
+    const waiting = run(
+      [...retried, started('formulate', 2, '/work/second')],
+      succeeded('formulate', 2, scope),
+    );
+    failsOnPointFour(trialEnding(trying(waiting), 4));
+  });
+
+  it('says in the out doc page and a new ADR 2194 that a point outside the approved scope fails', () => {
+    const read = (...path: string[]) => readFileSync(join(docs, ...path), 'utf8');
+    const page = read('design', 'recipes', 'out-doc.md')
+      .split('\n')
+      .find((line) => line.includes('`pilotFindings`'));
+    assert.match(page ?? '', /approved scope/i);
+    const records = readdirSync(join(docs, 'adr'))
+      .filter((file) => file.startsWith('2194'))
+      .map((file) => read('adr', file));
+    assert.ok(
+      records.some((text) => /pilot/i.test(text) && /approved scope/i.test(text)),
+      'no docs/adr/2194*.md says it of a pilot',
+    );
   });
 });
 

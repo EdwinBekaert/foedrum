@@ -1,6 +1,6 @@
 // The edges of a later guest round: what counts as a batch's own pull request, when the whole
-// change is read again, how two judgements of one finding settle, and what a brief does when an
-// earlier one cannot be hidden. No process starts.
+// change is read again, how two judgements of one finding settle, and what a brief does when the
+// ledger holds no comment of an earlier one. No process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -40,6 +40,8 @@ const driveBriefs = async (events: Event[], host: Partial<GuestBriefHost> = {}) 
       create: async (_repo, _number, body) => bodies.push(body),
       title: async () => 'Add a --json flag',
       changedFiles: async () => [],
+      hidden: async () => 'shown',
+      hide: async () => 'hidden',
       ...host,
     },
     recipes: fakeRecipes({ 'guest-tasting': fakeRecipe({ steps: ['checks', 'run', 'taste'] }) }),
@@ -217,11 +219,5 @@ describe('the brief of a later guest round: its edges', () => {
     });
     assert.equal(bodies.length, 2);
     assert.deepStrictEqual(asked, []);
-  });
-
-  it('posts the later brief through a host that cannot hide the earlier one', async () => {
-    const bodies = await driveBriefs([...posted(earlier), ...answeredPost(second)]);
-    assert.equal(bodies.length, 1);
-    assert.match(bodies[0] ?? '', /\*\*Earlier findings\*\*/);
   });
 });
