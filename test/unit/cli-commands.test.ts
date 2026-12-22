@@ -29,6 +29,7 @@ import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { findingsEnding } from '../helpers/findings-stop.ts';
+import { openedOnTap } from '../helpers/open-pull-request.ts';
 import { blockOf, partsOf } from '../helpers/stuck-reasons.ts';
 import { windDownStarted } from '../helpers/wind-down.ts';
 
@@ -824,6 +825,23 @@ describe('foedrum: commands that change state', () => {
       const after = (await run(['replay', '23'])).stdout;
       assert.match(after, /order\.continued/);
       assert.doesNotMatch(after, / {2}paused {2}/);
+    });
+
+    it('replay shows the pause of a batch on tap that status shows', async () => {
+      // Paused while it brews, as a pause is refused for an order whose batches are all on tap.
+      const opened = openedOnTap('100-1');
+      const paused = eventBuilders['order.paused']({
+        order: { issue: 100 },
+        by: 'ann',
+        via: 'terminal',
+        why: 'end of the day',
+      });
+      store.withTransaction((tx) => {
+        for (const event of [...opened.slice(0, -1), paused, ...opened.slice(-1)]) tx.append(event);
+      });
+      assert.match((await run(['status'])).stdout, /100-1 [^\n]*paused by ann: end of the day/);
+      const replay = (await run(['replay', '100'])).stdout;
+      assert.match(replay, / {2}paused {2}by ann: end of the day\n/);
     });
   });
 

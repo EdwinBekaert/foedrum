@@ -495,8 +495,9 @@ export const unplacedNames = (reports: readonly MappedReport[]): string[] =>
  * line whose name a removed line of that file quotes is an older test whose declaration the round
  * edited. A test placed at no line is an older one when a file of `atStart`, the files the round
  * changed and the test files of the step's change that the round did not add, as they were at the
- * round's start, declares its name once for each such test of the run: a name built at run time by
- * anything but a template literal is never quoted, so it counts as added.
+ * round's start and with the round's edits counted, declares its name once for each such test of the
+ * run: a name built at run time by anything but a template literal is never quoted, so it counts as
+ * added.
  */
 export function testsAddedBy(
   reports: readonly MappedReport[],
@@ -518,11 +519,10 @@ export function testsAddedBy(
   const reported = new Map<string, number>();
   for (const name of unplacedNames(reports)) reported.set(name, (reported.get(name) ?? 0) + 1);
   const undeclared = [...reported].flatMap(([name, count]) => {
-    // `atStart` holds the edited files already, so only what their edit adds beyond what it drops is new.
-    const gained = Math.max(0, declarations(gainedText, name) - declarations(lostText, name));
-    return count > atStart.reduce((sum, text) => sum + declarations(text, name), gained)
-      ? [name]
-      : [];
+    // `atStart` holds the edited files already: what their edit adds, less what it drops, gives the
+    // declarations as the files hold them after the round.
+    const net = declarations(gainedText, name) - declarations(lostText, name);
+    return count > atStart.reduce((sum, text) => sum + declarations(text, name), net) ? [name] : [];
   });
   const removedIn = new Map(
     diff.flatMap(({ newPath, removed }) =>

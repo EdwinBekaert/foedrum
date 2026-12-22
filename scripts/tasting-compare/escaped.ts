@@ -13,6 +13,7 @@ import type { RunGit } from './harness.ts';
 import type { TastingMode } from './options.ts';
 import {
   escapedTextRecipe,
+  hasTaster,
   headBetween,
   REAL_ORDERS,
   realRecipeOf,
@@ -50,15 +51,21 @@ export const escapedCaseIn = (room: string, name: string): EscapedSource => {
   const read = (folder: string, file: string) => readFileSync(join(folder, file), 'utf8');
   // Absolute, since git applies a sample's patches from the run's scratch folder.
   const escaped = resolve(room, 'escaped', name);
+  const sample = resolve(room, 'lenses', name);
+  const files = namesIn(sample);
   if (namesIn(escaped).includes('key.json')) {
+    // The records and keys of a run are by name, so two cases of one name would be one.
+    if (files.includes('key.json')) {
+      throw new Error(
+        `${name} in ${room} is both an escaped case and a planted sample: rename the sample under lenses/`,
+      );
+    }
     return {
       order: join(escaped, 'order.md'),
       key: readKey(read(escaped, 'key.json')),
       ...readCase(read(escaped, 'case.json')),
     };
   }
-  const sample = resolve(room, 'lenses', name);
-  const files = namesIn(sample);
   if (!files.includes('key.json')) throw noCase(name, room);
   return {
     order: join(sample, 'order.md'),
@@ -156,7 +163,18 @@ export const escapedRunOf = (
     return source;
   };
   const keys = Object.fromEntries([...sources].map(([name, { key }]) => [name, key]));
-  const { name: recipe, text } = escapedTastingOf(mode, keys);
+  const lensFiles = mode.text === undefined ? {} : lensFilesIn(mode.text.texts);
+  // A lens that neither a setup nor the text holds has no file a Taster could read, as at the base
+  // of a change that adds a lens: a recipe that named it would not load.
+  const tastable = Object.fromEntries(
+    Object.entries(keys).map(([name, key]) => {
+      const defects = key.defects.filter(
+        ({ lens }) => hasTaster(lens) || `lenses/${lens}.md` in lensFiles,
+      );
+      return [name, { ...key, defects }];
+    }),
+  );
+  const { name: recipe, text } = escapedTastingOf(mode, tastable);
   return {
     names,
     keys,
@@ -165,10 +183,7 @@ export const escapedRunOf = (
     ),
     order: (name) => sourceOf(name).order,
     recipe,
-    breweryFiles: () => ({
-      [`recipes/${recipe}.jsonc`]: text,
-      ...(mode.text === undefined ? {} : lensFilesIn(mode.text.texts)),
-    }),
+    breweryFiles: () => ({ [`recipes/${recipe}.jsonc`]: text, ...lensFiles }),
     target: async (name, scratch, git) => {
       const source = sourceOf(name);
       if ('patches' in source) {

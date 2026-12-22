@@ -105,7 +105,23 @@ describe('readColouredDiff: the coloured read of a range, made as the plain read
     assert.ok(args.includes('--src-prefix=a/'), args.join(' '));
     assert.ok(args.includes('--dst-prefix=b/'), args.join(' '));
     assert.equal(args[args.indexOf('core.quotePath=false') - 1], '-c', args.join(' '));
+    // A person's diff.relative must not narrow the read to the folder git runs in.
+    assert.ok(args.includes('--no-relative'), args.join(' '));
     assert.deepEqual(args.slice(-2), [from, to]);
+  });
+
+  it('puts its own options after the diff command, where git takes them', async () => {
+    const asked: string[][] = [];
+    const git: Git = async (_cwd, args) => {
+      asked.push([...args]);
+      return { code: 0, stdout: '', stderr: '' };
+    };
+    await readColouredDiff(git, '/clone', { from, to }, signal);
+    const [args = []] = asked;
+    const command = args.indexOf('diff');
+    for (const option of ['--text', '--no-renames', '--unified=0']) {
+      assert.ok(command !== -1 && args.indexOf(option) > command, args.join(' '));
+    }
   });
 });
 

@@ -1,7 +1,7 @@
-// The example from docs/brewers-and-recipes.md §3.
+// A test-first brew with a loop of parallel lenses, a fix and a recheck.
 {
   "$schema": "../../../schemas/recipe.json",
-  "name": "half-pint",
+  "name": "tasting-loop",
   "type": "brew",
   "description": "Small feature in one repository",
   "guidance": {

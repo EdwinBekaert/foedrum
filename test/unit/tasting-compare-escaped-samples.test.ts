@@ -66,6 +66,17 @@ describe('escapedTastingOf: a run of a changed text', () => {
     includes({ 'case-a': keyOf(...lenses.map((lens) => defectOf(lens))) }, lenses);
   });
 
+  it('tastes through a diff lens that no setup has a Taster for, by a Taster of its own', () => {
+    includes({ 'case-a': keyOfLens('diff/naming') }, ['diff/naming']);
+  });
+
+  it('gives no Taster of the diff to a plan lens: regression test', () => {
+    const { text } = escapedTastingOf(mode(), { 'case-a': keyOfLens('plan/coverage') });
+    const tasted = lensesOfRecipe(text);
+    assert.ok(tasted.includes('diff/correctness'), tasted.join());
+    assert.ok(!tasted.includes('plan/coverage'), tasted.join());
+  });
+
   const tasteOf = (text: string) => {
     const taste = Recipe.parse(parseJsonc(text)).steps.find(
       (step) => 'id' in step && step.id === 'taste',
@@ -175,6 +186,30 @@ describe('escapedCaseIn', () => {
         join(sample, name),
       ),
     });
+  });
+
+  const escapedTwin = {
+    'escaped/twin/order.md': 'Order',
+    'escaped/twin/key.json': key,
+    'escaped/twin/case.json': JSON.stringify({ start, head }),
+  };
+
+  it('refuses a name that an escaped case and a sample with a key both have', () => {
+    const room = roomWith({
+      ...escapedTwin,
+      'lenses/twin/order.md': 'Order',
+      'lenses/twin/key.json': key,
+      'lenses/twin/0001-First.patch': 'first',
+    });
+    assert.throws(
+      () => escapedCaseIn(room, 'twin'),
+      /^(?=[\s\S]*twin)(?=[\s\S]*escaped)(?=[\s\S]*(sample|lenses))/,
+    );
+  });
+
+  it('reads the escaped case beside a sample of its name that has no key: regression test', () => {
+    const room = roomWith({ ...escapedTwin, 'lenses/twin/0001-First.patch': 'first' });
+    assert.ok('start' in escapedCaseIn(room, 'twin'));
   });
 
   it('finds no case in a folder that is not there, or in a sample with no key', () => {
@@ -305,6 +340,15 @@ describe('escapedRunOf: the run the script brews', () => {
       assert.ok(lensesOfRecipe(text).includes(lens), `${lens}: ${lensesOfRecipe(text).join()}`);
     }
     assert.equal(files['lenses/diff/test-design.md'], lensText);
+  });
+
+  it('tastes through a lens a setup has a Taster for, though the text does not hold its file', () => {
+    const room = folderWith(escapedCase('case-a', 'diff/necessity'));
+    const texts = folderWith({ 'diff/test-design.md': lensText });
+    const values = { cases: 'case-a', texts, folder: 'new-1', room };
+    const run = escapedRunOf(escapedMode(values), folderWith({}));
+    const tasted = lensesOfRecipe(run.breweryFiles()[`recipes/${run.recipe}.jsonc`] ?? '');
+    assert.ok(tasted.includes('diff/necessity'), tasted.join());
   });
 
   it('reads each case’s order from the mode’s tasting room', () => {

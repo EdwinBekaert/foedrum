@@ -167,7 +167,10 @@ const issueOf = (
 export const mutantsCapEffects = (options: MutantsCapEffectsOptions): DriverEffects => {
   const { host, recipes } = options;
   // What each key `due` gave does; the driver asks `due` before it applies a key.
-  const issues = new Map<string, { repo: string; title: string; body: string }>();
+  const issues = new Map<
+    string,
+    { repo: string; title: string; body: string; orderedAt: string | undefined }
+  >();
   const notes = new Map<string, { repo: string; number: number; text: string }>();
   const noteFor = (key: string) => {
     const note = notes.get(key);
@@ -186,6 +189,7 @@ export const mutantsCapEffects = (options: MutantsCapEffectsOptions): DriverEffe
         const opens = keyOf(batchId, capped, 'follow-up');
         issues.set(effectKey.encode(opens), {
           repo: capped.repo,
+          orderedAt: batch.orderedAt,
           ...issueOf(batch, capped, oneLine),
         });
         const number = IssueNumber.safeParse(state.effects.get(effectKey.encode(opens)));
@@ -201,7 +205,8 @@ export const mutantsCapEffects = (options: MutantsCapEffectsOptions): DriverEffe
       find: async (key, signal) => {
         const issue = issues.get(key);
         if (issue !== undefined) {
-          const found = await host.findIssue(issue.repo, effectMarker(key), signal);
+          const { repo, orderedAt } = issue;
+          const found = await host.findIssue(repo, effectMarker(key), signal, orderedAt);
           return found === undefined ? undefined : { result: IssueNumber.parse(found) };
         }
         const { repo, number } = noteFor(key);

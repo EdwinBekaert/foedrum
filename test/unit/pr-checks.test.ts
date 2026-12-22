@@ -9,6 +9,8 @@ import type { Ending } from '../../src/engine/decide.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import type { Batch } from '../../src/engine/fold.ts';
+import { createIntake, type IntakeNotice } from '../../src/engine/intake.ts';
+import type { PullRequestState } from '../../src/engine/issue-claims.ts';
 import {
   checkPassed,
   type PullRequestCheckReader,
@@ -16,18 +18,27 @@ import {
   recordChecks,
 } from '../../src/engine/pr-checks.ts';
 import { openOf, pullRequestKey, pushKey } from '../../src/engine/pull-request.ts';
+import { claimedPullRequestsOf } from '../../src/engine/pull-request-claims.ts';
+import { pullRequestProblem } from '../../src/engine/pull-request-fix.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { checkLines, renderStatus } from '../../src/engine/status-comment.ts';
 import {
   type CheckConclusion,
   type CheckLog,
+  type Event,
   MAX_HEAD_CHECKS,
   MAX_LOG_UNREAD_LENGTH,
   MOST_FAILED_CHECKS,
+  type PullRequestOrigin,
 } from '../../src/schemas/events.ts';
 import type { PushResult } from '../../src/schemas/store.ts';
+import { blockersNotRead } from '../helpers/blockers.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { answeredPost, answeredStop, posted, stopped, tasting } from '../helpers/guest-rounds.ts';
+import { addedByAuthor } from '../helpers/labels-added.ts';
+import { claimOrigin } from '../helpers/pull-request-claim.ts';
 
 const web = 'acme/web';
 const pullRequest = 'https://github.com/acme/web/pull/12';
@@ -117,9 +128,17 @@ describe('recordChecks', () => {
       kind: 'record',
       event: eventBuilders['effect.applied']({ key: effectKey.encode(key), result }),
     });
-  /** `web-7` on tap with the pull request its ledger opened and the commit its push recorded. */
-  const onTap = (batchId = 'web-7', issue = 7): void => {
-    accept({ kind: 'order', batchId, order: { issue, repo: web } });
+  /**
+   * `web-7` on tap with the pull request its ledger opened and the commit its push recorded; with
+   * `claim`, its order also claimed the pull request numbered `issue`.
+   */
+  const onTap = (batchId = 'web-7', issue = 7, claim?: PullRequestOrigin): void => {
+    accept({
+      kind: 'order',
+      batchId,
+      order: { issue, repo: web },
+      ...(claim === undefined ? {} : { claimedPullRequest: claim }),
+    });
     accept({ kind: 'route', batchId, recipe: 'half', reason: 'label', source: 'label' });
     const ref = { batchId, stepId: 'plan', attempt: 1 };
     accept({
@@ -803,5 +822,207 @@ describe('recordChecks', () => {
       /\*\*Pull requests\*\*\n- <https:\/\/github\.com\/acme\/web\/pull\/12> waits for its checks on `aaaaaaaa` since 2026-10-26 09:00 UTC$/,
     );
     assert.match(formatReplay(batch(), store.eventsAfter(0)), /pull_request\.checks_pending/);
+  });
+
+  describe('a pull request a guest tasting was of, claimed by a batch on tap (#2113)', () => {
+    /** Appends what the guest tastings of earlier passes left in the log. */
+    const seed = (events: readonly Event[]): void =>
+      store.withTransaction((tx) => {
+        for (const event of events) tx.append(event);
+      });
+    /** The tasting of `acme/web#<issue>` at `head`; the URL of #12 is `pullRequest`. */
+    const round = (batchId = 'web-12', issue = 12) => ({ batchId, head, issue });
+
+    it('records the checks on the head of a claimed pull request once its brief was answered post', async () => {
+      seed(answeredPost(round()));
+      const { reader, calls } = fakeReader({ [head]: [passed('build')] });
+      await pass(reader);
+      assert.deepStrictEqual(calls, [`head ${pullRequest}`, `checks ${pullRequest} a`]);
+      assert.deepStrictEqual(batch('web-12').pullRequestChecks, {
+        [pullRequest]: { kind: 'finished', head, checks: [passed('build')] },
+      });
+      assert.deepStrictEqual(failures, []);
+    });
+
+    it('reads the head a claimed pull request has now, not the one its batch was approved at', async () => {
+      seed(posted(round()));
+      const { reader, state } = fakeReader({ [moved]: [running('build')] });
+      state.head = moved;
+      await pass(reader);
+      assert.deepStrictEqual(batch('web-12').pullRequestChecks, {
+        [pullRequest]: { kind: 'pending', head: moved, since: first.toISOString() },
+      });
+      assert.deepStrictEqual(failures, []);
+    });
+
+    it('reads no job log of a claimed pull request, whose workflow its author wrote, and records the failed check without one', async () => {
+      seed(posted(round()));
+      const { reader, calls } = fakeReader(
+        { [head]: [failedJob('test', 9)] },
+        { 9: { excerpt: 'not ok 1 - adds' } },
+      );
+      await pass(reader);
+      assert.deepStrictEqual(batch('web-12').pullRequestChecks?.[pullRequest], {
+        kind: 'finished',
+        head,
+        checks: [
+          {
+            name: 'test',
+            kind: 'check_run',
+            conclusion: 'failure',
+            url: 'https://github.com/acme/web/actions/runs/1/job/9',
+          },
+        ],
+      });
+      assert.deepStrictEqual(calls, [`head ${pullRequest}`, `checks ${pullRequest} a`]);
+      assert.deepStrictEqual(failures, []);
+    });
+
+    it('reads only the open pull request of its own of a batch that also claimed one', async () => {
+      onTap('web-7', 7, claimOrigin(head));
+      assert.deepStrictEqual(claimedPullRequestsOf(batch()), [
+        'https://github.com/acme/web/pull/7',
+      ]);
+      const { reader, calls } = fakeReader({ [head]: [passed('build')] });
+      await pass(reader);
+      assert.deepStrictEqual(calls, [`head ${pullRequest}`, `checks ${pullRequest} a`]);
+      assert.deepStrictEqual(batch().pullRequestChecks, {
+        [pullRequest]: { kind: 'finished', head, checks: [passed('build')] },
+      });
+      assert.deepStrictEqual(failures, []);
+    });
+
+    it('reads each claimed pull request once a pass however many rounds of it are on tap, and records it for the latest of them', async () => {
+      const other = 'https://github.com/acme/web/pull/13';
+      seed([
+        ...posted(round()),
+        ...posted(round('web-13', 13)),
+        ...posted({ batchId: 'web-12-2', head: moved, issue: 12 }),
+      ]);
+      // The live head is the one the earlier round of #12 was approved at, not the latest one's.
+      const { reader, calls } = fakeReader({ [head]: [passed('build')] });
+      await pass(reader);
+      assert.deepStrictEqual([...calls].sort(), [
+        `checks ${pullRequest} a`,
+        `checks ${other} a`,
+        `head ${pullRequest}`,
+        `head ${other}`,
+      ]);
+      const finished = { kind: 'finished', head, checks: [passed('build')] };
+      assert.deepStrictEqual(batch('web-12-2').pullRequestChecks, { [pullRequest]: finished });
+      assert.deepStrictEqual(batch('web-13').pullRequestChecks, { [other]: finished });
+      assert.equal(batch('web-12').pullRequestChecks, undefined);
+      assert.deepStrictEqual(failures, []);
+    });
+
+    it('records the checks of a claimed pull request for its latest round on tap while a newer round is tasting', async () => {
+      seed([...posted(round()), ...tasting({ batchId: 'web-12-2', head: moved, issue: 12 })]);
+      const { reader, state } = fakeReader({ [moved]: [passed('build')] });
+      state.head = moved;
+      await pass(reader);
+      assert.deepStrictEqual(batch('web-12').pullRequestChecks, {
+        [pullRequest]: { kind: 'finished', head: moved, checks: [passed('build')] },
+      });
+      assert.equal(batch('web-12-2').pullRequestChecks, undefined);
+      assert.deepStrictEqual(failures, []);
+    });
+
+    it('reports a claimed pull request whose head it cannot read, and goes on to the next', async () => {
+      const claimed = 'https://github.com/acme/web/pull/13';
+      seed(posted(round('web-13', 13)));
+      onTap();
+      const { reader } = fakeReader({ [head]: [passed('build')] });
+      await pass({
+        ...reader,
+        head: async (url) => {
+          if (url === claimed) throw new Error('GitHub answered 502');
+          return head;
+        },
+      });
+      assert.deepStrictEqual(
+        failures.map(({ what, error }) => [what, (error as Error).message]),
+        [[`reading the checks of ${claimed}`, 'GitHub answered 502']],
+      );
+      assert.equal(batch('web-13').pullRequestChecks, undefined);
+      assert.equal(batch('web-7').pullRequestChecks?.[pullRequest]?.kind, 'finished');
+    });
+
+    it('regression: reads no claimed pull request that ended', async () => {
+      seed(posted(round()));
+      accept({
+        kind: 'record',
+        event: eventBuilders['pull_request.ended']({
+          batchId: 'web-12',
+          pullRequest,
+          state: 'closed',
+        }),
+      });
+      const { reader, calls } = fakeReader({ [head]: [passed('build')] });
+      await pass(reader);
+      assert.deepStrictEqual(calls, []);
+      assert.deepStrictEqual(types(), []);
+    });
+
+    it("reads a claimed pull request no more once the intake's own pass was told it merged", async () => {
+      seed(posted(round()));
+      const { reader, calls } = fakeReader({ [head]: [passed('build')] });
+      let answer: PullRequestState = 'open';
+      const notices: IntakeNotice[] = [];
+      const intake = createIntake({
+        log,
+        tracker: {
+          issues: async () => [],
+          pullRequest: async () => answer,
+          labelsAdded: addedByAuthor(() => []),
+          blockers: blockersNotRead,
+        },
+        claims: fakeGitHub().host,
+        claimant: { brewery: 'alice/brewery', login: 'alice' },
+        authors: ['alice'],
+        repositories: [],
+        capacity: 5,
+        clock: () => now,
+        report: (notice) => notices.push(notice),
+        checks: reader,
+      });
+      await intake.poll();
+      assert.deepStrictEqual(calls, [`head ${pullRequest}`, `checks ${pullRequest} a`]);
+      answer = 'merged';
+      // The pass that learns of the merge may still read it: only the passes after it may not.
+      await intake.poll();
+      calls.length = 0;
+      await intake.poll();
+      assert.deepStrictEqual(calls, []);
+      assert.deepStrictEqual(notices, []);
+    });
+
+    it('regression: reads no claimed pull request of a batch that is tasting, waits at its brief or was answered stop', async () => {
+      seed([
+        ...tasting(round()),
+        ...stopped(round('web-13', 13)),
+        ...answeredStop(round('web-14', 14)),
+      ]);
+      assert.deepStrictEqual(
+        ['web-12', 'web-13', 'web-14'].map((batchId) => batch(batchId).lane.kind),
+        ['brewing', 'stuck', 'cancelled'],
+      );
+      const { reader, calls } = fakeReader({ [head]: [passed('build')] });
+      await pass(reader);
+      assert.deepStrictEqual(calls, []);
+      assert.deepStrictEqual(types(), []);
+    });
+
+    it('records a failed check of a claimed pull request, and keeps it out of what a batch does with a pull request of its own', async () => {
+      seed(posted(round()));
+      await pass(fakeReader({ [head]: [failing('test', 'failure')] }).reader);
+      assert.deepStrictEqual(batch('web-12').pullRequestChecks?.[pullRequest], {
+        kind: 'finished',
+        head,
+        checks: [failing('test', 'failure')],
+      });
+      assert.equal(batch('web-12').lane.kind, 'on_tap');
+      assert.equal(openOf(log.state(), batch('web-12')), undefined);
+      assert.equal(pullRequestProblem(log.state(), batch('web-12')), undefined);
+    });
   });
 });

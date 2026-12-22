@@ -488,7 +488,7 @@ const roundOf = (
   );
 
 /** Whether a brewer step or an action delivered what it is for: a success, or blocked by findings. */
-const delivered = (outcome: StepOutcome): boolean =>
+export const delivered = (outcome: StepOutcome): boolean =>
   outcome.kind === 'succeeded' || onFindings(outcome);
 
 /** The round of a brewer step or an action: its attempts since its latest that delivered. */
@@ -1979,6 +1979,9 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       ...unmergedConflicts(value, order, { testFirst }),
       ...chosenTwice(order),
       ...unproposed(order),
+      ...(value.laterRoundAfter !== undefined && value.guest !== true
+        ? ['"laterRoundAfter" is read only from a guest recipe: set "guest": true or remove it']
+        : []),
     ];
     problems.push(...refused.map((line) => `${path}: ${line}`));
     const unloaded = steps.length < listed.length;

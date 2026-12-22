@@ -30,6 +30,8 @@ import { mutantRecord } from '../helpers/readings.ts';
 const target = 'acme/web';
 const web = 'https://github.com/acme/web/pull/31';
 const now = new Date('2026-12-20T09:00:00.000Z');
+/** When a batch is ordered: before every later command and every pass, which are at `now`. */
+const orderedAt = new Date('2026-12-20T07:00:00.000Z');
 const recipes = fakeRecipes({
   // Brett's survivors go back to `implement` once, then `taste` follows.
   capped: fakeRecipe({
@@ -174,7 +176,10 @@ describe('mutantsCapEffects (#2068)', () => {
   });
 
   const accept = (command: Parameters<CommandLog['issue']>[0]): void => {
-    const decision = log.issue(command, now);
+    const decision = log.issue(
+      command,
+      'kind' in command && command.kind === 'order' ? orderedAt : now,
+    );
     assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
   };
   /** The scheduled attempt of `stepId`, started in a worktree of the target (or none) and ended. */
@@ -278,6 +283,20 @@ describe('mutantsCapEffects (#2068)', () => {
       /^```text\nsrc\/add\.ts:2: - return a \+ b; \/ \+ return b \+ a;: swap the sum\nsrc\/clamp\.ts:7: - if \(n > 10\) return 10; \/ \+ if \(n >= 10\) return 10;: clamp at ten\n```$/m,
     );
     assert.deepStrictEqual(failedEffects(), []);
+  });
+
+  it('gives the search for its issue the time the batch was ordered', async () => {
+    atCap([clamp]);
+    const searched: (string | undefined)[] = [];
+    const driver = await drive({
+      ...hostInMemory().host,
+      findIssue: async (_repo, _marker, _signal, orderedAt) => {
+        searched.push(orderedAt);
+        return undefined;
+      },
+    });
+    await driver.tick();
+    assert.deepStrictEqual(searched, [orderedAt.toISOString()]);
   });
 
   it('files one mutant as a singular title', async () => {
