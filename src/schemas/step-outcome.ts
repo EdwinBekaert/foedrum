@@ -62,6 +62,9 @@ export const StepOutcome = z.discriminatedUnion('kind', [
     // A check was killed at the step's deadline: its retry runs on the same tree, and once its
     // attempts are used up the batch is Stuck, never sent along `onFail`.
     timedOut: z.literal(true).optional(),
+    // The attempt could not start because GitHub could not be reached: it runs again after the
+    // driver's wait, counts against no retry and is never sent along `onFail`.
+    unreachable: z.literal(true).optional(),
   }),
   z.strictObject({ kind: z.literal('needs_input'), questions: z.array(Question).min(1) }),
   z.strictObject({ kind: z.literal('cancelled') }),

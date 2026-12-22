@@ -1,5 +1,5 @@
-// A prove attempt a pause stopped runs again with the proof it had, though a later prove
-// attempt runs beside it. Folded events and decide; no process starts.
+// A prove attempt a pause stopped, or one that could not reach GitHub, runs again with the proof
+// it had, though a later prove attempt runs beside it. Folded events and decide; no process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -7,6 +7,7 @@ import { type Context, decide } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders, proofChosenEvent, recipeChosenBy } from '../helpers/events.ts';
+import { unreachableOutcome } from '../helpers/failed-attempt.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 
 const now = new Date('2026-10-15T12:00:00.000Z');
@@ -64,5 +65,23 @@ describe('decide: the end of a prove attempt a pause stopped (ADR 1192e)', () =>
       { proposal: chosen.proposal, source: chosen.source, attempt: chosen.attempt },
       { ...proofA, attempt: 3 },
     );
+  });
+});
+
+describe('decide: the end of a prove attempt that could not reach GitHub (#2131)', () => {
+  it("retries an unreachable prove attempt with its own proof, not the latest attempt's", () => {
+    const decision = decide(
+      fold(proving),
+      { kind: 'finish', ...ref(1), ending: unreachableOutcome() },
+      context,
+    );
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+    const events = decision.kind === 'accepted' ? decision.events : [];
+    const chosen = events.flatMap((event) =>
+      event.type === 'proof.chosen'
+        ? [{ proposal: event.proposal, source: event.source, attempt: event.attempt }]
+        : [],
+    );
+    assert.deepStrictEqual(chosen, [{ ...proofA, attempt: 3 }]);
   });
 });

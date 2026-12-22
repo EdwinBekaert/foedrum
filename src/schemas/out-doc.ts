@@ -422,17 +422,37 @@ export const StocktakingOutDoc = outDocFrontmatter({
 });
 
 /**
+ * A finding as the sceptic gives it back. One it can neither refute nor confirm from the source
+ * says in `needsValidation` which fact would settle it.
+ */
+const RefutedFinding = StocktakingFinding.extend({
+  refuted: z.boolean(),
+  reason: NonEmpty,
+  needsValidation: NonEmpty.exactOptional(),
+}).refine(({ refuted, needsValidation }) => !refuted || needsValidation === undefined, {
+  message: 'Only a finding that is not refuted needs validation',
+  path: ['needsValidation'],
+});
+
+/**
+ * What the sceptic answers on a Stocktaker's claim about an earlier finding: whether it confirms
+ * the finding fixed, and the fact one it can neither refute nor confirm still needs.
+ */
+const EarlierFindingAnswer = z.strictObject({
+  id: z.int().positive(),
+  fixed: z.boolean(),
+  reason: NonEmpty,
+  needsValidation: NonEmpty.exactOptional(),
+});
+
+/**
  * The out doc of the sceptic that tries to refute a Stocktaker's findings: each finding as the
- * Stocktaker wrote it, with whether it is refuted and why, and for each earlier finding the
- * Stocktakers claimed fixed whether it confirms that.
+ * Stocktaker wrote it, with whether it is refuted and why, and an answer for each claim on an
+ * earlier finding.
  */
 export const RefutationOutDoc = outDocFrontmatter({
-  findings: z
-    .array(StocktakingFinding.extend({ refuted: z.boolean(), reason: NonEmpty }))
-    .default([]),
-  earlier: z
-    .array(z.strictObject({ id: z.int().positive(), fixed: z.boolean(), reason: NonEmpty }))
-    .exactOptional(),
+  findings: z.array(RefutedFinding).default([]),
+  earlier: z.array(EarlierFindingAnswer).exactOptional(),
 });
 
 /** The lens a finding was found through: its own, or else its step's. */

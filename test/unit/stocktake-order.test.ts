@@ -9,14 +9,14 @@ import { readStocktakeOrder } from '../../src/engine/stocktake.ts';
 
 const listed = ['acme/api', 'acme/web'];
 
-/** The six lenses of the recipe, in its order. */
+/** The ids of the recipe's six Stocktaker steps, in its order. */
 const ALL = [
-  'diff/correctness',
-  'diff/security',
-  'diff/design-conformance',
-  'diff/test-design',
-  'diff/necessity',
-  'diff/cross-platform',
+  'correctness',
+  'security',
+  'design-conformance',
+  'test-design',
+  'necessity',
+  'cross-platform',
 ];
 
 /** Control characters and the Unicode line separators, which a reader of lines splits on. */
@@ -58,7 +58,7 @@ describe('readStocktakeOrder: the repository (#1888)', () => {
     assert.deepEqual(readStocktakeOrder(body, listed), {
       kind: 'order',
       repo: 'acme/web',
-      lenses: ['diff/security'],
+      lenses: ['security'],
     });
   });
 
@@ -109,27 +109,25 @@ describe('readStocktakeOrder: the lenses (#1888)', () => {
   };
 
   it('runs the one lens a lenses line names, so a check of the documents is a stocktake of design conformance', () => {
-    assert.deepEqual(lensesOf('acme/api\nlenses: design-conformance\n'), [
-      'diff/design-conformance',
-    ]);
+    assert.deepEqual(lensesOf('acme/api\nlenses: design-conformance\n'), ['design-conformance']);
   });
 
   it('runs the several lenses a line names, in the recipe order, each once', () => {
     assert.deepEqual(lensesOf('acme/api\nlenses: necessity, security,correctness, security\n'), [
-      'diff/correctness',
-      'diff/security',
-      'diff/necessity',
+      'correctness',
+      'security',
+      'necessity',
     ]);
   });
 
   it('finds the lenses line below other lines of the body', () => {
     const body =
       'acme/api\n\nDoes the code still say what docs/design says?\n\nlenses: design-conformance\n';
-    assert.deepEqual(lensesOf(body), ['diff/design-conformance']);
+    assert.deepEqual(lensesOf(body), ['design-conformance']);
   });
 
   it('reads the word lenses in any case', () => {
-    assert.deepEqual(lensesOf('acme/api\nLenses: Test-Design\n'), ['diff/test-design']);
+    assert.deepEqual(lensesOf('acme/api\nLenses: Test-Design\n'), ['test-design']);
   });
 
   it('stops a lens the recipe has no step for, with one line that names it', () => {

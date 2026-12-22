@@ -80,7 +80,7 @@ import { type PairConflict, pairsOf } from './pull-request-pairs.ts';
 import { counted, engineParts, receiptLinesOf, receiptParts, totalParts } from './receipt.ts';
 import type { Recipe, Recipes } from './recipes.ts';
 import { reviewedAt, scopeAt, scopeLines } from './scope-review.ts';
-import { resumedAfterOverrun } from './session-resume.ts';
+import { resumedAfterOverrun, unreached } from './session-resume.ts';
 import { stateText } from './sibling-pull-requests.ts';
 import { pastBySkip, pastLine } from './skip-past.ts';
 import { outDocLink, outDocPlace } from './state-branch.ts';
@@ -1349,10 +1349,16 @@ const pathLines = (batch: Batch, told: Told, login: string | undefined): string[
   const stuckAt = stuckStep(batch);
   const latest = stuckAt === undefined ? undefined : latestFirst(batch, stuckAt)[0]?.attempt;
   const onPath = path.some((each) => each.stepId === stuckAt && each.attempt === latest);
-  const all =
+  const ran =
     stuckAt === undefined || latest === undefined || onPath
       ? path
       : [...path, { stepId: stuckAt, attempt: latest }];
+  // An outage has no last try, so of a run of attempts that could not reach GitHub the first alone
+  // is listed: the comment would outgrow what GitHub takes.
+  const all = ran.filter(({ stepId, attempt }) => {
+    const attempts = batch.steps.get(stepId)?.attempts;
+    return !(unreached(attempts?.get(attempt)) && unreached(attempts?.get(attempt - 1)));
+  });
   if (all.length === 0) return [];
   const shown = all.map(({ stepId, attempt }) => {
     const mark = `${code(`${stepId} #${attempt}`)} ${markOf(batch, stepId, attempt)}`;
@@ -1922,6 +1928,7 @@ const statusDue = (
   planComment?: string,
   login?: string,
   proofUrl?: string,
+  recipes?: Recipes,
 ): DueRevision | undefined => {
   const batch = state.batches.get(batchId);
   // A batch that ended is done: its comment showed that, and nothing reads a text it no longer has.
@@ -1938,7 +1945,7 @@ const statusDue = (
     knownCommits(state, batchId),
     paused,
     pushed?.sensitive,
-    briefLine(state, batch),
+    briefLine(state, batch, recipes),
     leftBody(state, batch),
     openOf(state, batch),
     pairsOf(state, batch).conflicts,
@@ -2024,6 +2031,7 @@ export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
             planComment?.(state, batchId),
             login,
             proofUrl,
+            recipes,
           );
     byBatch.set(batchId, due);
     return due;

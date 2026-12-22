@@ -1,4 +1,4 @@
-// A stocktake's report finds each Stocktaker's findings in the step named for its lens and the
+// A stocktake's report finds each Stocktaker's findings in its step, whatever the step's id, and the
 // sceptic's answers in the step `refute`, so the loader refuses a stocktake recipe it could not
 // report. No process starts.
 
@@ -19,13 +19,12 @@ const problemsOf = (steps: readonly unknown[]): readonly string[] => {
 };
 
 const RECIPE = 'recipes/security-stocktake.jsonc';
-const MISNAMED = `${RECIPE}: step "web-hunter" is a Stocktaker of the lens "diff/security": the stocktake's report finds its findings by the lens's name, so give the step the id "security"`;
 const NO_SCEPTIC = `${RECIPE}: it is a stocktake with no step "refute" whose brewer answers with the out doc schema "refutation", where the report reads the sceptic's answers`;
 
 describe('loadRecipes: a stocktake recipe its report could not read', () => {
-  it('refuses a Stocktaker step whose id is not the name of its lens', () => {
+  it('loads a Stocktaker step whose id is not the name of its lens', () => {
     const steps = [group(webHunter, hunter('necessity')), sceptic, report];
-    assert.deepEqual(problemsOf(steps), [MISNAMED]);
+    assert.deepEqual(problemsOf(steps), []);
   });
 
   it('refuses one with no step refute', () => {
@@ -37,8 +36,8 @@ describe('loadRecipes: a stocktake recipe its report could not read', () => {
     assert.deepEqual(problemsOf([group(hunter('security')), other, report]), [NO_SCEPTIC]);
   });
 
-  it('names both at once', () => {
-    assert.deepEqual(problemsOf([group(webHunter), report]), [MISNAMED, NO_SCEPTIC]);
+  it('names the missing step refute alone when a step id is not the name of its lens', () => {
+    assert.deepEqual(problemsOf([group(webHunter), report]), [NO_SCEPTIC]);
   });
 
   it('loads such steps in a recipe with no writeReport step, which is no stocktake', () => {

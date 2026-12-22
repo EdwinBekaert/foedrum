@@ -17,7 +17,6 @@ import {
   REFUTE_STEP,
   recordedStocktake,
   STOCKTAKE_RECIPE,
-  stepOfLens,
 } from './stocktake-record.ts';
 import { sameRepo } from './task-tree.ts';
 
@@ -38,15 +37,15 @@ const folderOf = (repo: string): string => repo.replace('/', '.');
 /** Where the findings file of `repo` is on the audits branch: one path per repository, whatever the commit and the recipe. */
 export const findingsPathOf = (repo: string): string => `${folderOf(repo)}/findings.json`;
 
-/** The lenses of the general stocktake recipe, in its order: those of a caller that gives none. */
-const LENSES: readonly string[] = [
+/** The Stocktaker steps of the general stocktake recipe, in its order: those of a caller that gives none. */
+const GENERAL_STEPS: readonly string[] = [
   'correctness',
   'security',
   'design-conformance',
   'test-design',
   'necessity',
   'cross-platform',
-].map((name) => `diff/${name}`);
+];
 
 /** What a stocktake issue's body orders, or the one line that stops the batch. */
 export type StocktakeOrder =
@@ -54,7 +53,7 @@ export type StocktakeOrder =
       kind: 'order';
       /** The repository, as the Brewery lists it. */
       repo: string;
-      /** The `diff/` lenses to run, in the recipe's order. */
+      /** The ids of the Stocktaker steps to run, in the recipe's order. */
       lenses: readonly string[];
     }
   | { kind: 'refused'; reason: string };
@@ -66,14 +65,14 @@ const LONGEST_SHOWN = 100;
 
 /**
  * The repository the first line of `body` names, as `owner/name`, which must be one of
- * `repositories`, and which of the recipe's `lenses` its `lenses:` line names; every one with none.
- * The body is text anyone who may open an issue wrote, so a reason shows none of it but a repository
- * name or a lens name, on one line.
+ * `repositories`, and which of the recipe's Stocktaker `steps` its `lenses:` line names; every one
+ * with none. The body is text anyone who may open an issue wrote, so a reason shows none of it but a
+ * repository name or a name of that line, on one line.
  */
 export const readStocktakeOrder = (
   body: string,
   repositories: readonly string[],
-  lenses = LENSES,
+  steps = GENERAL_STEPS,
 ): StocktakeOrder => {
   const [first = '', ...rest] = body.replace(/^\u{FEFF}/u, '').split(/\r\n|[\r\n]/);
   const named = first.trim();
@@ -91,18 +90,14 @@ export const readStocktakeOrder = (
   const line = rest
     .map((text) => LENSES_LINE.exec(text.trim())?.[1])
     .find((names) => names !== undefined);
-  if (line === undefined) return { kind: 'order', repo, lenses };
+  if (line === undefined) return { kind: 'order', repo, lenses: steps };
   const chosen = line.split(',').map((name) => name.trim().toLowerCase());
-  const unknown = chosen.find((name) => !lenses.some((lens) => stepOfLens(lens) === name));
+  const unknown = chosen.find((name) => !steps.includes(name));
   if (unknown !== undefined) {
     const reason = `the stocktake has no lens ${plainWithin(unknown, LONGEST_SHOWN)}`;
     return { kind: 'refused', reason };
   }
-  return {
-    kind: 'order',
-    repo,
-    lenses: lenses.filter((lens) => chosen.includes(stepOfLens(lens))),
-  };
+  return { kind: 'order', repo, lenses: steps.filter((step) => chosen.includes(step)) };
 };
 
 /** Where a driver reads a stocktake batch's order text from. */
@@ -119,6 +114,8 @@ export interface StocktakeSource {
 export interface ReportFinding {
   /** The stocktake recipe that found it. */
   recipe: string;
+  /** The id of the Stocktaker step that found it, which a later stocktake has recheck it. */
+  step: string;
   /** The `diff/` lens of the Stocktaker's step it was found through. */
   lens: string;
   file: string;
@@ -134,16 +131,37 @@ export interface ReportFinding {
    */
   fixed: boolean;
   reason: string;
+  /**
+   * The fact that would settle a finding the sceptic could neither refute nor confirm from the
+   * source; the report then gives it no severity.
+   */
+  needsValidation?: string;
 }
 
 /** A finding as a Stocktaker wrote it: where, how bad, what is wrong, an example and how sure. */
-export type StockFinding = Omit<ReportFinding, 'recipe' | 'lens' | 'refuted' | 'fixed' | 'reason'>;
+export type StockFinding = Pick<
+  ReportFinding,
+  'file' | 'line' | 'severity' | 'what' | 'example' | 'confidence'
+>;
 
-/** A finding as the sceptic gave it back: whole, with whether it is refuted and why. */
-export type AnsweredFinding = StockFinding & Pick<ReportFinding, 'refuted' | 'reason'>;
+/** A finding as the sceptic gave it back: whole, with what the sceptic says of it. */
+export type AnsweredFinding = StockFinding &
+  Pick<ReportFinding, 'refuted' | 'reason' | 'needsValidation'>;
 
 /** Whether a finding is still open: neither the sceptic refuted it nor a recheck found it fixed. */
 export const stands = ({ refuted, fixed }: ReportFinding): boolean => !refuted && !fixed;
+
+/**
+ * What a finding's line shows of its rank, and what it ends with: its severity, or, for one nobody
+ * confirmed, no severity and the fact that would settle it, as `shown` makes it.
+ */
+export const rankOf = (
+  { severity, needsValidation }: ReportFinding,
+  shown: (text: string) => string,
+): [rank: string, needs: string] =>
+  needsValidation === undefined
+    ? [severity, '']
+    : ['needs validation', ` Needs: ${shown(needsValidation)}`];
 
 const SEVERITIES = ['blocker', 'major', 'minor'];
 
@@ -206,18 +224,21 @@ export const sharedFindingsText = (own: string, held: string | undefined): strin
  * in full as `resolveCommit` gives it for the file's 12 characters, which reach it only after
  * `readEarlierFindings` checked them. `null` when there is nothing to recheck: no file, a file that
  * is not this repository's findings, a commit the clone does not hold, or any failure of the
- * reads. A stocktake that cannot recheck takes stock in full.
+ * reads. A stocktake that cannot recheck takes stock in full. `ran` is told the steps that file
+ * says ran.
  */
 export const earlierStocktake = async (
   source: StocktakeSource,
   repo: string,
   resolveCommit: (prefix: string) => Promise<string | undefined>,
   recipe: string,
+  ran: (steps: readonly string[]) => void = () => {},
 ): Promise<EarlierRecorded | null> => {
   try {
-    const text = await source.earlierText(repo);
-    const read = text === undefined ? undefined : readEarlierFindings(text, repo, recipe);
+    const text = (await source.earlierText(repo)) ?? '';
+    const read = readEarlierFindings(text, repo, recipe);
     if (read === undefined) return null;
+    ran(RanHeader.parse(findingsFileOf(text, repo)?.recipes[recipe]).lenses);
     const commit = await resolveCommit(read.commit);
     return commit !== undefined && isCommitSha(commit) ? { commit, findings: read.findings } : null;
   } catch {
@@ -249,6 +270,9 @@ const RecipeHeader = z.object({
   commit: z.string().refine(isShortCommit, 'Must be 12 lowercase hex characters'),
 });
 
+/** The steps a recipe's header says ran; none where it names none, so that each reads in full. */
+const RanHeader = z.object({ lenses: z.array(z.string()) }).catch({ lenses: [] });
+
 const NOT_RECHECKED = 'no Stocktaker rechecked this finding';
 const NOT_ANSWERED = 'the sceptic gave no answer to this finding';
 
@@ -279,13 +303,16 @@ export interface EarlierAnswer {
   id: number;
   fixed: boolean;
   reason: string;
+  /** The fact still needed, when the sceptic can neither refute nor confirm the finding. */
+  needsValidation?: string;
 }
 
 /**
  * The earlier findings as this stocktake leaves them, each once in the order it was given: a finding
  * is fixed only when a Stocktaker claims it and the sceptic confirms it; one a Stocktaker found
- * standing at another file and line keeps that place; any other stays open where it was. A claim or
- * an answer that names no earlier finding, or that nobody confirms, changes nothing.
+ * standing at another file and line keeps that place; any other stays open where it was. The
+ * sceptic's answer on a claimed finding that stays open says whether it needs validation. A claim or
+ * an answer that names no earlier finding changes nothing.
  */
 export const recheckedFindings = (
   earlier: readonly ReportFinding[],
@@ -305,12 +332,16 @@ export const recheckedFindings = (
       said.every(({ fixed }) => fixed);
     if (closed) return { ...finding, fixed: true, reason: answer.reason };
     const standing = mine.find(({ state }) => state === 'standing');
-    return {
+    const open = {
       ...finding,
       file: standing?.file ?? finding.file,
       line: standing?.line ?? finding.line,
       reason: mine.length === 0 ? NOT_RECHECKED : (answer?.reason ?? NOT_ANSWERED),
     };
+    if (mine.length === 0 || answer === undefined) return open;
+    const { needsValidation: _earlier, ...settled } = open;
+    const needs = answer.needsValidation;
+    return needs === undefined ? settled : { ...settled, needsValidation: needs };
   });
 };
 
@@ -320,13 +351,13 @@ const repeated = ({ file, line, severity, what, example, confidence }: StockFind
 
 /**
  * What the sceptic answered to each Stocktaker's findings, as the report's findings: each of the
- * Stocktakers' findings once, in their order, with the lens of its Stocktaker and the answer the
- * sceptic gave it. The sceptic's out doc names no lens, so an answer is matched to the finding it
+ * Stocktakers' findings once, in their order, with the step and lens of its Stocktaker and the answer
+ * the sceptic gave it. The sceptic's out doc names no step, so an answer is matched to the finding it
  * repeats, in order, one answer to one finding. The sceptic is a model: a finding it left out or
  * changed stays, not refuted, and one it made up is dropped.
  */
 export const answeredFindings = (
-  stocktakers: readonly { lens: string; findings: readonly StockFinding[] }[],
+  stocktakers: readonly { step: string; lens: string; findings: readonly StockFinding[] }[],
   answers: readonly AnsweredFinding[],
 ): Omit<ReportFinding, 'recipe'>[] => {
   const waiting = new Map<string, AnsweredFinding[]>();
@@ -335,18 +366,21 @@ export const answeredFindings = (
     waiting.set(key, [...(waiting.get(key) ?? []), answer]);
   }
   const taken = new Map<string, number>();
-  return stocktakers.flatMap(({ lens, findings }) =>
+  return stocktakers.flatMap(({ step, lens, findings }) =>
     findings.map((finding) => {
       const key = repeated(finding);
       const at = taken.get(key) ?? 0;
       taken.set(key, at + 1);
       const answer = waiting.get(key)?.[at];
+      const needs = answer?.needsValidation;
       return {
         ...finding,
+        step,
         lens,
         refuted: answer?.refuted ?? false,
         fixed: false,
         reason: answer?.reason ?? NOT_ANSWERED,
+        ...(needs === undefined ? {} : { needsValidation: needs }),
       };
     }),
   );
@@ -358,6 +392,7 @@ export interface StocktakeReportInput {
   repo: string;
   /** The commit every step read, in full. */
   commit: string;
+  /** The ids of the Stocktaker steps that ran. */
   lenses: readonly string[];
   findings: readonly ReportFinding[];
   isCommit: IsCommit;
@@ -388,11 +423,12 @@ const FIELD_LIMIT = 600;
 
 /** One kept finding as a line of the comment; a field that looks like a secret is a fixed line. */
 const entryOf = (finding: ReportFinding, number: number, isCommit: IsCommit): string => {
-  const { lens, file, line, severity, what, example, confidence } = finding;
+  const { step, file, line, what, example, confidence } = finding;
   const shown = (text: string): string =>
     plainWithin(withoutSecrets(text, '', isCommit), FIELD_LIMIT);
-  const who = `${shown(stepOfLens(lens))}, confidence ${confidence}`;
-  return `${number}. **${severity}** ${shown(file)}:${line} (${who}): ${shown(what)} Example: ${shown(example)}`;
+  const who = `${shown(step)}, confidence ${confidence}`;
+  const [rank, needs] = rankOf(finding, shown);
+  return `${number}. **${rank}** ${shown(file)}:${line} (${who}): ${shown(what)} Example: ${shown(example)}${needs}`;
 };
 
 /**
@@ -410,13 +446,14 @@ const filed = (finding: ReportFinding): ReportFinding => {
     const asEscaped = left(escaped);
     return asEscaped === escaped ? text : asEscaped;
   };
-  const { file, what, example, reason } = finding;
+  const { file, what, example, reason, needsValidation } = finding;
   return {
     ...finding,
     file: clean(file),
     what: clean(what),
     example: clean(example),
     reason: clean(reason),
+    ...(needsValidation === undefined ? {} : { needsValidation: clean(needsValidation) }),
   };
 };
 
@@ -446,7 +483,7 @@ export const stocktakeReport = (input: StocktakeReportInput, written = true): St
   const where = written
     ? `Every finding, with the sceptic's reason, is in \`${findingsPath}\` on the branch \`${AUDITS_BRANCH}\`.`
     : 'The findings file is not written: the shell gives no clone of the Brewery.';
-  const through = lenses.map((lens) => `\`${stepOfLens(lens)}\``).join(', ');
+  const through = lenses.map((step) => `\`${step}\``).join(', ');
   const head = [
     `## Stocktake of \`${repo}\``,
     `Commit \`${commit}\`, through ${through === '' ? 'no lens: every hunter was skipped' : through}.`,
@@ -478,7 +515,7 @@ export interface StocktakePlan {
   recipe: string;
   repo: string;
   commit: string;
-  /** The lenses a Stocktaker read through: those the order names, but the skipped ones. */
+  /** The ids of the Stocktaker steps that ran: those the order names, but the skipped ones. */
   lenses: readonly string[];
   findings: readonly ReportFinding[];
 }
@@ -506,20 +543,23 @@ export const stocktakePlan = (state: State, ref: AttemptRef): StocktakePlan => {
   if (batch === undefined || recipe === undefined || recorded === undefined) {
     throw new Error(`the batch ${ref.batchId} recorded no stocktake`);
   }
-  const stocktakers = recorded.lenses.map((lens) => ({
+  const stocktakers = recorded.steps.map(({ step, lens }) => ({
+    step,
     lens,
-    ...outDocOf(batch, stepOfLens(lens), StocktakingOutDoc, `the Stocktaker of ${lens}`),
+    ...outDocOf(batch, step, StocktakingOutDoc, `the Stocktaker of ${step}`),
   }));
   const sceptic = outDocOf(batch, REFUTE_STEP, RefutationOutDoc, "the stocktake's sceptic");
   const { repo, commit, earlier } = recorded;
-  const lenses = recorded.lenses.filter((lens) => batch.skipped?.has(stepOfLens(lens)) !== true);
+  const lenses = recorded.steps
+    .map(({ step }) => step)
+    .filter((step) => batch.skipped?.has(step) !== true);
+  // A Stocktaker rechecks its own step's findings alone, so its claim on another's counts for nothing.
+  const claims = stocktakers.flatMap(({ step, earlier: claimed = [] }) =>
+    claimed.filter(({ id }) => earlier?.findings[id - 1]?.step === step),
+  );
   // The earlier findings come first, each once, settled by what the Stocktakers and the sceptic said.
   const findings = [
-    ...recheckedFindings(
-      earlier?.findings ?? [],
-      stocktakers.flatMap((each) => each.earlier ?? []),
-      sceptic.earlier ?? [],
-    ),
+    ...recheckedFindings(earlier?.findings ?? [], claims, sceptic.earlier ?? []),
     ...answeredFindings(stocktakers, sceptic.findings).map((finding) => ({ recipe, ...finding })),
   ];
   return { issue: batch.issue, recipe, repo, commit, lenses, findings };

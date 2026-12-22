@@ -504,7 +504,10 @@ export const wireDriver = async (
   });
   const pullRequests = githubPullRequests({ client, reads, login: async () => login });
   // A pull request is ready for review while its merge brief is current, else a draft.
-  const drafts = readyForReviewEffects({ host: githubPullRequestDrafts({ client, reads }) });
+  const drafts = readyForReviewEffects({
+    host: githubPullRequestDrafts({ client, reads }),
+    recipes: setup.recipes,
+  });
   // Who can read each repository, read now and, while it could not be, after each tick: a pull
   // request names no sibling in a repository fewer people can read.
   const visibilities = repositoryVisibilities(

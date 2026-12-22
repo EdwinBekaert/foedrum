@@ -9,8 +9,8 @@ The **plan** is in your input `plan`: the Brewmaster's out doc, whose frontmatte
 Read each entry's `recipe` against the recipe's description and guidance, and against what the entry says it builds and can reach.
 
 - **A recipe that does not do this work.** One whose description is for another kind of work: a recipe that writes code for a page of prose, or a recipe that opens no pull request for an entry that must merge.
-- **A recipe too light.** A recipe whose `Not when` covers the entry: what its touches, `why` or `doneWhen` show it can reach, such as a loop over every item, a shared path or a public interface, however few lines it takes, where `recipes` holds one whose `Choose when` fits it.
-- **A recipe too heavy.** A recipe whose `Choose when` the entry meets none of, where `recipes` holds one whose `Choose when` it meets, so its steps cost more than what the entry can reach needs.
+- **A recipe too light.** A recipe whose `Not when` covers the entry: what its touches, `why` or `doneWhen` show a mistake in it would do, such as a wrong write to GitHub, a break in another repository or a public interface, a wrong merge, lost state or a change that stops every batch, however few lines it takes, where `recipes` holds one whose `Choose when` fits it.
+- **A recipe too heavy.** A recipe whose `Choose when` the entry meets none of, where `recipes` holds one whose `Choose when` it meets, so its steps cost more than the harm a mistake in the entry would do calls for.
 - **A recipe the Brewery does not have.** A name `recipes` does not hold: the sub-order could not brew with it.
 - **A `why` that gives another reason.** A `why` that argues for something other than the recipe it names.
 

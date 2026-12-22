@@ -15,10 +15,14 @@ import { auditsScan } from '../helpers/fake-audits-scan.ts';
 const SHORT = '0123456789ab';
 const commit = [SHORT, 'cdef'.repeat(7)].join('');
 const isCommit = (sha: string): boolean => sha === commit;
-const LENSES = ['diff/correctness', 'diff/security'];
+const LENSES = ['correctness', 'security'];
 
-const finding = (more: Partial<ReportFinding> = {}): ReportFinding & { recipe: string } => ({
+/** More of a finding than `ReportFinding` gives a test. */
+type More = Partial<ReportFinding> & { step?: string; needsValidation?: string };
+
+const finding = (more: More = {}): ReportFinding & { recipe: string; step: string } => ({
   recipe: 'stocktake',
+  step: 'correctness',
   lens: 'diff/correctness',
   file: 'src/wait.ts',
   line: 13,
@@ -112,6 +116,14 @@ describe('stocktakeReport: the comment ranks the kept findings worst first (#188
     assert.match(comment, /EXAMPLE-open/);
   });
 
+  it('names the step that found a finding on its line, where two steps share a lens', () => {
+    const { comment } = reportOf([
+      finding({ step: 'paths', lens: 'diff/security', what: 'WHAT-open' }),
+    ]);
+    const line = comment.split('\n').find((each) => each.includes('WHAT-open')) ?? '';
+    assert.match(line, /\(paths, confidence 0\.8\)/);
+  });
+
   it('names the repository, the commit and the lenses that ran', () => {
     const { comment } = reportOf([finding()], 'acme/web');
     assert.match(comment, /acme\/web/);
@@ -162,6 +174,7 @@ describe('stocktakeReport: a refuted finding leaves the comment and stays in the
     ]).findings;
     assert.deepEqual(filed, {
       recipe: 'stocktake',
+      step: 'correctness',
       lens: 'diff/cross-platform',
       file: 'src/path.ts',
       line: 5,
@@ -298,6 +311,58 @@ describe('stocktakeReport: the comment is model text on its way to GitHub (#1888
     assert.match(comment, /first line/);
     assert.match(comment, /A heading the finding forged/);
     assert.doesNotMatch(comment, /^## A heading the finding forged/m);
+  });
+});
+
+describe('stocktakeReport: the fact a finding needs is model text too (#1987)', () => {
+  it('leaves a fact that looks like a secret out of the comment and the findings file', () => {
+    const key = ['ghp', 'E'.repeat(36)].join('_');
+    const report = reportOf([
+      finding({ what: 'WHAT-open', needsValidation: `whether ${key} is still live` }),
+    ]);
+    assert.ok(!report.comment.includes('EEEEEEEEEE'), 'the key reached the comment');
+    assert.ok(!report.findingsText.includes(key), 'the key reached the findings file');
+    assert.match(report.comment, /needs validation/i);
+    assert.match(report.findingsText, /"needsValidation": "\[left out/);
+  });
+
+  it('shows the fact as plain text on the line of its finding, whatever it holds', () => {
+    const { comment } = reportOf([
+      finding({
+        what: 'WHAT-open',
+        needsValidation: 'ask @octocat\n\n## A heading the fact forged <b>now</b>',
+      }),
+    ]);
+    const line = comment.split('\n').find((each) => each.includes('WHAT-open')) ?? '';
+    assert.match(line, /A heading the fact forged/);
+    assert.doesNotMatch(comment, /^## A heading the fact forged/m);
+    assert.doesNotMatch(comment, /(^|[^`\\\w])@octocat/);
+    assert.ok(!comment.includes('<b>'), comment);
+  });
+});
+
+// A rechecked finding's step is what the findings file holds, on a branch others can write to.
+describe('stocktakeReport: the step of a finding is outside text too (#1987)', () => {
+  it('leaves a step that looks like a secret out of the comment, and keeps its finding', () => {
+    const key = ['ghp', 'D'.repeat(36)].join('_');
+    const { comment } = reportOf([finding({ step: key, what: 'WHAT-open' })]);
+    assert.ok(!comment.includes('DDDDDDDDDD'), 'the key reached the comment');
+    const line = comment.split('\n').find((each) => each.includes('WHAT-open')) ?? '';
+    assert.match(line, /left out/);
+  });
+
+  it('shows the step as plain text on the line of its finding, whatever it holds', () => {
+    const { comment } = reportOf([
+      finding({
+        what: 'WHAT-open',
+        step: 'ask @octocat\n\n## A heading the step forged <b>now</b>',
+      }),
+    ]);
+    const line = comment.split('\n').find((each) => each.includes('WHAT-open')) ?? '';
+    assert.match(line, /A heading the step forged/);
+    assert.doesNotMatch(comment, /^## A heading the step forged/m);
+    assert.doesNotMatch(comment, /(^|[^`\\\w])@octocat/);
+    assert.ok(!comment.includes('<b>'), comment);
   });
 });
 

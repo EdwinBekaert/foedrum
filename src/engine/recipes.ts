@@ -5,6 +5,7 @@
 import type { ScheduleRoute } from '../schemas/events.ts';
 import type { ChosenBy, RecipeType } from '../schemas/recipe.ts';
 import type { Batch } from './fold.ts';
+import type { StockStep } from './stocktake-record.ts';
 
 /** Why a route sends a batch back; `conflict` is the `onConflict` route's. */
 export type RouteWhy = ScheduleRoute['why'] | 'conflict';
@@ -63,9 +64,10 @@ export interface Recipe {
   readonly laterRoundAfterMs?: number;
   /**
    * Only on a stocktake recipe, one whose `stocktaking` group is of Stocktakers and that has a
-   * writeReport step: its name, and the lenses those Stocktakers read through, in its order.
+   * writeReport step: its name, and those Stocktaker steps with the lens each reads through, in its
+   * order.
    */
-  readonly stocktakes?: { readonly name: string; readonly lenses: readonly string[] };
+  readonly stocktakes?: { readonly name: string; readonly steps: readonly StockStep[] };
   /**
    * The step whose brewer has the docsOnly guard, the recipe's docs step, where a findings round
    * that names only docs goes; absent when the recipe has none.

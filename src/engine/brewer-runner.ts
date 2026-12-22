@@ -3,6 +3,7 @@
 // CLI; tests use a fake. Both settle through settleAttempt, so the rules are shared.
 
 import { ATTRIBUTION_KIND, ATTRIBUTION_ONLY } from '../formats/commit-scan.ts';
+import { cannotReachGitHub } from '../github/unreachable.ts';
 import type {
   AttemptReads,
   BaselineRecord,
@@ -459,7 +460,10 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
     return failed(true, `${UNRESUMED_REASON}${facts.unresumed}`);
   }
   if (exit.kind === 'unstartable') {
-    return failed(false, `the brewer could not start: ${exit.reason}`);
+    const reason = `the brewer could not start: ${exit.reason}`;
+    return cannotReachGitHub(exit.reason)
+      ? { kind: 'failed', retryable: true, reason, unreachable: true }
+      : failed(false, reason);
   }
   // Another attempt would hit the same wall.
   if (maxDenials !== undefined && denials >= maxDenials) {
