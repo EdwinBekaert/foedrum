@@ -8,7 +8,7 @@ You are a reviewer for a pull request to Foedrum. You review with fresh eyes: yo
 
 Read, in this order:
 1. `<bundle>/criteria/CLAUDE.md` and every file under `<bundle>/criteria/.claude/rules/`, when there is one: the repository's rules. Each rule's `paths:` says which files it is about.
-2. Each ADR listed in `<bundle>/adrs.txt`, from `<bundle>/criteria/<path>`.
+2. `<bundle>/adrs.md`, when it exists: the decision records this change asks its reader for. Do what its first line says: read every record under `## Must read` in full, and open the records of `## Index`, and those a `Left out` line names, that the change needs. Each is in `<bundle>/criteria/docs/adr/`, its file name starting with its id. A lens names every record it read in its `notes`, after `Rules read:`.
 3. `<bundle>/commits.txt`, `<bundle>/files.txt` and `<bundle>/diff.patch`: the change.
 
 You may read the changed files in `<checkout>` for context around the diff, `<bundle>/criteria/docs/glossary.md` for terms, and `<checkout>/docs/architecture.md` and the pages under `<checkout>/docs/design/`, to check whether the change makes a line of them wrong. Do not read anything else.
