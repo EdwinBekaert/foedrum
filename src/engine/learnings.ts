@@ -5,6 +5,7 @@
 
 import type { HouseYeastRule } from '../schemas/house-yeast.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
+import { BREWERY } from '../schemas/lesson.ts';
 import { dispositionsOf } from '../schemas/out-doc.ts';
 import type { Attempt, Batch, State, Taught } from './fold.ts';
 import { type LessonFacts, namedIn } from './learning-list.ts';
@@ -49,7 +50,7 @@ const layerOf = (rules: readonly BaseRule[], id: string, repo: string): string =
   const holding = rules.flatMap(({ layer, rule }) => (rule.id === id ? [layer] : []));
   return (
     holding.find((layer) => sameRepo(layer, repo)) ??
-    holding.find((layer) => layer === 'brewery') ??
+    holding.find((layer) => layer === BREWERY) ??
     holding.join(' or ')
   );
 };
