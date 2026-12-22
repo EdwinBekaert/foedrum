@@ -120,9 +120,8 @@ describe('a Stocktaker step that names its attack classes (#1987)', () => {
     const prompt = await promptOf(taken, loaded, 'security');
     const given = inputsNamed(prompt, 'classes');
     assert.equal(given.length, 1, prompt);
-    assert.match(given[0] ?? '', /\bPaths\b/);
-    assert.match(given[0] ?? '', /\bSecrets\b/);
-    assert.doesNotMatch(given[0] ?? '', /Command execution/);
+    // One a line, between the block's two tags.
+    assert.deepEqual(given[0]?.split('\n').slice(1, -1), ['Paths', 'Secrets']);
   });
 
   it('gives a Stocktaker step with no classes its whole lens and no classes input', async () => {
@@ -144,16 +143,11 @@ describe('a Stocktaker step that names its attack classes (#1987)', () => {
     });
     const prompt = await promptOf(taken, loaded, 'threat-model');
     const [hunters = ''] = inputsNamed(prompt, 'hunters');
-    const lineOf = (field: string) =>
-      hunters.split('\n').find((line) => new RegExp(`^${field}\\b`).test(line)) ?? '';
-    for (const text of ['diff/security', 'Command execution', 'Secrets']) {
-      assert.ok(lineOf('zulu').includes(text), `zulu lacks ${text}: ${hunters}`);
-    }
-    for (const text of ['diff/security', 'Paths', 'Access control']) {
-      assert.ok(lineOf('alpha').includes(text), `alpha lacks ${text}: ${hunters}`);
-    }
-    assert.doesNotMatch(lineOf('zulu'), /Paths|Access control/);
-    assert.doesNotMatch(lineOf('alpha'), /Command execution|Secrets/);
+    // A heading may hold a comma, so a semicolon parts one class from the next.
+    assert.deepEqual(hunters.split('\n').slice(1, -1), [
+      'zulu: diff/security, classes: Command execution; Secrets',
+      'alpha: diff/security, classes: Paths; Access control',
+    ]);
   });
 });
 
