@@ -43,6 +43,10 @@ const withMainDiff = [
   '',
 ].join('\n');
 
+/** A test file only main has, and the round's change of it. */
+const mainTest = 'test/main.test.mjs';
+const mainTestDiff = ownDiff.replaceAll('test/old.test.mjs', mainTest);
+
 const tap = ['TAP version 13', 'ok 1 - adds two numbers', '1..1', ''].join('\n');
 
 const refusal =
@@ -51,11 +55,15 @@ const refusal =
 /**
  * The red proof of a second Gauger round the Cellarman's findings sent back, with the merge `merge`
  * in the ledger before an attempt of `step`; the git `lines` its first-parent line with the merge
- * when it is asked, or fails to.
+ * when it is asked, or fails to. The round's change since the merge is `own`.
  */
 const prove = async (
   merge: MergeResult,
-  { step = 'gauge', lines = true }: { step?: string; lines?: boolean } = {},
+  {
+    step = 'gauge',
+    lines = true,
+    own = ownDiff,
+  }: { step?: string; lines?: boolean; own?: string } = {},
 ) => {
   const ref = { batchId: '12-1', stepId: step, attempt: 2 };
   const events = [
@@ -86,10 +94,13 @@ const prove = async (
         ),
       );
     }
-    if (args[0] === 'ls-tree') return Promise.resolve(gitAnswer('test/old.test.mjs\0'));
+    if (args[0] === 'ls-tree') {
+      const brought = args.includes(mergedAt) ? `${mainTest}\0` : '';
+      return Promise.resolve(gitAnswer(`test/old.test.mjs\0${brought}`));
+    }
     if (args.includes('--diff-filter=D')) return Promise.resolve(gitAnswer(''));
     const from = args.at(-3);
-    if (from === mergedAt) return Promise.resolve(gitAnswer(ownDiff));
+    if (from === mergedAt) return Promise.resolve(gitAnswer(own));
     if (from === codeAt) return Promise.resolve(gitAnswer(withMainDiff));
     return Promise.resolve(gitAnswer(firstDiff));
   };
@@ -123,6 +134,11 @@ describe('the red proof of a round that merged main at its start (#2124)', () =>
 
   it('reads the round after a merge the brewer concluded, not what main brought in', async () => {
     const { ending } = await prove({ base: mainTip, kept: { files: [], more: 0 } });
+    assert.deepEqual(ending, proven);
+  });
+
+  it('proves by passing a round that updates a test file the merge brought in', async () => {
+    const { ending } = await prove({ base: mainTip, merged: mergedAt }, { own: mainTestDiff });
     assert.deepEqual(ending, proven);
   });
 
