@@ -1,7 +1,7 @@
 // The Decisions section of the status comment: every decision of the batch and every rewind in the
 // order given, with who typed it as the events recorded it (docs/design/humans/github.md).
 
-import { readNote } from '../brewers/attempt-notes.ts';
+import { cameAs, readNote } from '../brewers/attempt-notes.ts';
 import { code, longest } from './comment-text.ts';
 import type { Batch, Decision } from './fold.ts';
 import { plainWithin } from './plain-within.ts';
@@ -23,16 +23,9 @@ const answerWords = (q: string, answer: string): string => {
 /** The line of `entry`, which `number` names unless it is a rewind with no note. */
 const entryLine = (entry: Decision, number: number): string => {
   const who = plainWithin(entry.by, longest);
-  switch (entry.how) {
-    case 'answer':
-      return `- Decision ${number}, an answer by ${who} to ${code(entry.stepId)} \\#${entry.attempt}: ${answerWords(entry.q, entry.answer)}`;
-    case 'answer-note':
-      return `- Decision ${number}, an answer's note by ${who}: ${wordsOf(entry.note)}`;
-    case 'rewind-note':
-      return `- Decision ${number}, a rewind's note by ${who} to ${code(entry.toStepId)}: ${wordsOf(entry.note)}`;
-    case 'rewind':
-      return `- rewound to ${code(entry.toStepId)} by ${who}`;
-  }
+  if (entry.how === 'rewind') return `- rewound to ${code(entry.toStepId)} by ${who}`;
+  const words = entry.how === 'answer' ? answerWords(entry.q, entry.answer) : wordsOf(entry.note);
+  return `- Decision ${number}, ${cameAs(entry, who, code, '\\#')}: ${words}`;
 };
 
 /**

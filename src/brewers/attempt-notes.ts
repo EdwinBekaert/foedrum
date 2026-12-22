@@ -122,20 +122,34 @@ const brewersWords = (text: string): string =>
     '> ',
   );
 
-/** How an entry of the decisions list came and what it says, each line read as `readNote` does. */
-const describedDecision = (entry: Exclude<Decision, { how: 'rewind' }>): [string, string] => {
+/** An entry of the decisions list that takes a number: every one but a rewind with no note. */
+type Numbered = Exclude<Decision, { how: 'rewind' }>;
+
+/**
+ * How `entry` came, as its head says it, with who typed it, each step and the sign before an
+ * attempt's number as the reader of the head shows them.
+ */
+export const cameAs = (
+  entry: Numbered,
+  who: string,
+  step: (stepId: string) => string,
+  numberSign: string,
+): string => {
   switch (entry.how) {
     case 'answer':
-      return [
-        `an answer by ${entry.by} to ${entry.stepId} #${entry.attempt}`,
-        `Q: ${brewersWords(entry.q)}\nWhy it blocked: ${brewersWords(entry.whyBlocking)}\nA: ${readNote(entry.answer).text}`,
-      ];
+      return `an answer by ${who} to ${step(entry.stepId)} ${numberSign}${entry.attempt}`;
     case 'answer-note':
-      return [`an answer's note by ${entry.by}`, readNote(entry.note).text];
+      return `an answer's note by ${who}`;
     case 'rewind-note':
-      return [`a rewind's note by ${entry.by} to ${entry.toStepId}`, readNote(entry.note).text];
+      return `a rewind's note by ${who} to ${step(entry.toStepId)}`;
   }
 };
+
+/** What an entry of the decisions list says, each line read as `readNote` does. */
+const saidIn = (entry: Numbered): string =>
+  entry.how === 'answer'
+    ? `Q: ${brewersWords(entry.q)}\nWhy it blocked: ${brewersWords(entry.whyBlocking)}\nA: ${readNote(entry.answer).text}`
+    : readNote(entry.note).text;
 
 /**
  * Every decision a person gave the batch, in the order given and numbered, the newest marked, with
@@ -152,8 +166,8 @@ export function decisionsOf(batch: Batch): PromptInput | undefined {
   );
   const blocks = decisions.map((entry, at) => {
     const newest = at === decisions.length - 1 ? ', the newest' : '';
-    const [how, text] = describedDecision(entry);
-    return `Decision ${at + 1}${newest}, ${how}:\n${text}`;
+    const how = cameAs(entry, entry.by, (stepId) => stepId, '#');
+    return `Decision ${at + 1}${newest}, ${how}:\n${saidIn(entry)}`;
   });
   if (blocks.length === 0) return undefined;
   // The newest always stays, cut when it is past the limit alone; room is kept for the count.

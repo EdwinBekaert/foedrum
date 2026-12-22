@@ -68,9 +68,9 @@ export interface GroupStepFindings {
   lenses: readonly string[];
   /** Whether its Taster asked for changes, rather than approved. */
   asksChanges: boolean;
-  /** The findings that do not name a doc. */
+  /** Its findings but those in `docs`. */
   findings: readonly KeptFinding[];
-  /** The findings that name a doc, which the docs step answers. */
+  /** Those that name a doc, when the docs step takes them: it answers these. */
   docs: readonly KeptFinding[];
   more: number;
 }
