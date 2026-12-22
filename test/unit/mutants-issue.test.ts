@@ -61,10 +61,15 @@ describe('mutantsCapEffects beyond the plain cap', () => {
     const decision = log.issue(command, now);
     assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
   };
-  const run = (stepId: string, ending: Ending, mutants?: readonly MutantRecord[]): void => {
+  const run = (
+    stepId: string,
+    ending: Ending,
+    mutants?: readonly MutantRecord[],
+    repo = 'acme/web',
+  ): void => {
     const attempts = log.state().batches.get(batchId)?.steps.get(stepId)?.attempts;
     const ref = { batchId, stepId, attempt: Math.max(...(attempts?.keys() ?? [])) };
-    const worktree = { repo: 'acme/web', path: `/w/${stepId}`, branch: stepId };
+    const worktree = { repo, path: `/w/${stepId}`, branch: stepId };
     accept({
       kind: 'record',
       event: eventBuilders['step.started']({
@@ -75,18 +80,18 @@ describe('mutantsCapEffects beyond the plain cap', () => {
     });
     accept({ kind: 'finish', ...ref, ending, ...(mutants === undefined ? {} : { mutants }) });
   };
-  /** Both blocking steps reach their cap with one survivor each. */
-  const atCaps = (): void => {
+  /** Both blocking steps reach their cap with one survivor each, `second` in `secondRepo`. */
+  const atCaps = (secondRepo = 'acme/web'): void => {
     accept({ kind: 'order', batchId, order: { issue: 12 } });
     accept({ kind: 'route', batchId, recipe: 'two', reason: 'label', source: 'label' });
     run('implement', done());
     run('brett', lived(clamp), [clamp]);
     run('implement', done());
     run('brett', lived(clamp), [clamp]);
-    run('second', lived(swapped), [swapped]);
+    run('second', lived(swapped), [swapped], secondRepo);
     run('implement', done());
     run('brett', done(), []);
-    run('second', lived(swapped), [swapped]);
+    run('second', lived(swapped), [swapped], secondRepo);
   };
   const opened = (): void => {
     const key = effectKey.encode(pullRequestKey(batchId));
@@ -125,6 +130,19 @@ describe('mutantsCapEffects beyond the plain cap', () => {
     assert.match(body, /Step `second`:\n\n```text\nsrc\/add\.ts:2: [^\n]*swap the sum\n```/);
   });
 
+  it("files each repository's survivors in a mutants issue of that repository", async () => {
+    atCaps('acme/lib');
+    ship();
+    const { host, api } = mutantsHost();
+    await post(host);
+    const bodiesIn = (repo: string): string =>
+      (api.issues[repo] ?? []).map(({ body }) => body).join('\n');
+    assert.match(bodiesIn('acme/web'), /clamp at ten/);
+    assert.doesNotMatch(bodiesIn('acme/web'), /swap the sum/);
+    assert.match(bodiesIn('acme/lib'), /swap the sum/);
+    assert.doesNotMatch(bodiesIn('acme/lib'), /clamp at ten/);
+  });
+
   it('files the survivors by the recipe their attempt ran under, not one chosen since', async () => {
     atCaps();
     ship();
@@ -147,6 +165,22 @@ describe('mutantsCapEffects beyond the plain cap', () => {
     assert.equal(issues().length, 2);
     assert.equal(issues()[0]?.body, body);
     assert.match(issues()[1]?.body ?? '', /clamp at ten/);
+  });
+
+  it("adds to an open issue whose body is then exactly GitHub's longest", async () => {
+    atCaps();
+    ship();
+    const open = (body: string) =>
+      mutantsHost({ issues: [{ number: 7, labels: [], author: 'ann', title: 'Mutants', body }] });
+    // What the batch adds to a body, measured on a short one.
+    const short = open(MUTANTS_ISSUE);
+    await post(short.host);
+    const added = (short.issues()[0]?.body ?? '').length - MUTANTS_ISSUE.length;
+    const longest = 65_536;
+    const { host, issues } = open(MUTANTS_ISSUE.padEnd(longest - added, 'x'));
+    await post(host);
+    assert.equal(issues().length, 1);
+    assert.equal(issues()[0]?.body?.length, longest);
   });
 
   it('posts no note on the pull request of a cancelled batch', async () => {

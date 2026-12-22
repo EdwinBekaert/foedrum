@@ -414,6 +414,19 @@ describe('mutantsCapEffects (#2068, #2132)', () => {
     assert.ok(bodyOf(issues()[1]).includes(MUTANTS_ISSUE));
   });
 
+  it('counts a survivor line once, though its description names another place', async () => {
+    const { host, issues } = mutantsHost({ issues: [mutantsIssue()] });
+    const naming = mutantRecord({
+      file: 'src/second.ts',
+      line: 1,
+      description: 'reads as src/other.ts:12: does',
+    });
+    // 150 changed lines: three survivors.
+    await shipped(effectsOf(host, 150), '12-1', 12, [...numbered(2, 'src/first.ts'), naming]);
+    assert.equal(issues().length, 1);
+    assert.match(bodyOf(issues()[0]), /^src\/second\.ts:1: .*src\/other\.ts:12: does$/m);
+  });
+
   it('adds to the newer mutants issue once the older one is full', async () => {
     const { host, issues } = mutantsHost();
     const effects = effectsOf(host, 150);
@@ -885,6 +898,21 @@ describe('mutantsCapEffects (#2068, #2132)', () => {
     assert.equal(issues().length, 1);
     assert.match(bodyOf(issues()[0]), /clamp at ten/);
     assert.match(bodyOf(issues()[0]), /swap the sum/);
+  });
+
+  it('still notes the survivors an earlier run left when the batch is later Stuck at that step', async () => {
+    sentBack('tasted');
+    run('implement', done());
+    run('brett', lived([clamp]), { mutants: [clamp] });
+    afterTaster('taste', [swapped], lived([swapped], '.claude/rules/clamp.md'));
+    const lane = log.state().batches.get('12-1')?.lane;
+    assert.equal(lane?.kind, 'stuck');
+    opened(web);
+    const { host, comments } = mutantsHost();
+    await pass(effectsOf(host));
+    assert.equal(comments.length, 1);
+    assert.match(comments[0]?.body ?? '', clampLine);
+    assert.doesNotMatch(comments[0]?.body ?? '', swapLine);
   });
 
   it('files none for a step a person skipped past while it was Stuck at the cap', async () => {
