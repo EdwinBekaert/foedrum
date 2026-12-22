@@ -492,9 +492,13 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const failedCheck = cellarman && failedCheckRouteOf(cellarman, ref);
       // A round a route brought back answers each finding or commits. A Gauger's round a failed
       // red proof brought back has no finding to answer: its tests may pass on the code already.
+      // Nor need a round that asked for the base commit: the merge at its start, which is not
+      // counted as its commit, may be all it needed.
       const routedStep = batch?.steps.get(ref.stepId);
       const route = routedStep === undefined ? undefined : roundRouteOf(routedStep, ref.attempt);
-      const sentBack = route !== undefined && (cellarman !== undefined || route.why !== 'failed');
+      const forBase = route?.why === 'findings' && route.needsBase === true;
+      const sentBack =
+        route !== undefined && !forBase && (cellarman !== undefined || route.why !== 'failed');
       // The docs step may find nothing stale.
       const mayFindNothing =
         cellarman !== undefined ||

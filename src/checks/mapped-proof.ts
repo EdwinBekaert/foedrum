@@ -3,6 +3,7 @@
 // docs/design/checks/red-proof.md's.
 
 import type { AttemptRef } from '../engine/attempt-key.ts';
+import { mergeResults } from '../engine/base-merge.ts';
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
 import type { Batch } from '../engine/fold.ts';
 import { survivorText } from '../engine/survivors.ts';
@@ -57,13 +58,13 @@ import {
 } from './red-proof.ts';
 import type { TimedRun } from './setup.ts';
 import {
+  type CommitRange,
   dismissedSurvivorsSentBack,
   keptPaths,
   type Rounds,
   readDiff,
   readFileAt,
   readFilesAt,
-  readRounds,
   sentBackRound,
   sentFromCellarman,
   spanOf,
@@ -84,6 +85,7 @@ import {
   reportPaths,
   unclearable,
 } from './test-map.ts';
+import { stretches } from './tests-guard.ts';
 
 /** The test maps of a red proof's repository: none, or the base's and the batch's. */
 type Maps =
@@ -105,7 +107,8 @@ export interface MappedProof {
 
 /** What a red proof uses of the check runner: its options and how it runs a check and the setup. */
 export interface MappedProofOptions
-  extends Pick<CheckRunnerOptions, 'repositoryChecks' | 'git' | 'clone' | 'testMap' | 'cellarman'> {
+  extends Pick<CheckRunnerOptions, 'repositoryChecks' | 'git' | 'clone' | 'testMap' | 'cellarman'>,
+    Partial<Pick<CheckRunnerOptions, 'state'>> {
   /** Default the system clock. */
   clock?: () => Date;
   platform: NodeJS.Platform;
@@ -182,6 +185,7 @@ const MOST_NAMED_SURVIVORS = 5;
 
 export function createMappedProof(options: MappedProofOptions): MappedProof {
   const {
+    state,
     git,
     clone,
     clock = () => new Date(),
@@ -609,6 +613,42 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   };
 
   /**
+   * The files that `ranges`, commits of step `of`, changed, and where each stretch read starts.
+   * After a merge of the base before an attempt of the step, only the stretches between merges are
+   * read, so what a merge brought in is not the step's.
+   */
+  const readOwn = async (
+    batch: Batch,
+    of: string,
+    cwd: string,
+    ranges: readonly CommitRange[],
+    signal: AbortSignal,
+  ): Promise<{ files: DiffFile[]; starts: string[] } | { error: string }> => {
+    const ledger = state?.();
+    const merged =
+      ledger !== undefined &&
+      mergeResults(ledger, batch.id).some(
+        ({ stepId, merge }) =>
+          stepId === of && (merge.merged !== undefined || merge.kept !== undefined),
+      );
+    const files: DiffFile[] = [];
+    const starts: string[] = [];
+    for (const range of ranges) {
+      const split = merged
+        ? await stretches(git, cwd, range.from, range.to, signal)
+        : { ranges: [range] };
+      if ('error' in split) return split;
+      for (const each of split.ranges) {
+        const read = await readDiff(git, cwd, each, { signal });
+        if ('error' in read) return read;
+        files.push(...read.files);
+        starts.push(each.from);
+      }
+    }
+    return { files, starts };
+  };
+
+  /**
    * The round of step `of` its latest success ends, when a findings route, the Cellarman's
    * hand-over or the red step `red`'s own failure sent it back and it kept the first round's lines,
    * or a rewind scheduled it with a note, or with none when it starts on code; else undefined.
@@ -636,7 +676,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     // A rewind with no note asked for nothing, so only a round that starts on code is proven here.
     const onCode = startedOnCode(batch, of, rounds, round.from, red);
     if (round.noted === false && !onCode) return undefined;
-    const changed = await readDiff(git, clone(repo), { from: round.from, to }, { signal });
+    const changed = await readOwn(batch, of, clone(repo), [{ from: round.from, to }], signal);
     if ('error' in changed) {
       return blocked('environment', `the commits of step ${of} cannot be read: ${changed.error}`);
     }
@@ -649,7 +689,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     let rewrites = false;
     let corrects = false;
     if (firstRound !== undefined) {
-      const firstChange = await readDiff(git, clone(repo), firstRound, { signal });
+      const firstChange = await readOwn(batch, of, clone(repo), [firstRound], signal);
       if ('error' in firstChange) {
         return blocked(
           'environment',
@@ -672,19 +712,17 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     }
     // A file an earlier round added is as much the batch's own to update as one the base holds; an
     // edit names an old path, so it is not an addition, and the round's own additions are not earlier.
-    const [first, ...others] = rounds.slice(0, -1);
-    const earlier =
-      first === undefined
-        ? { files: [] }
-        : await readRounds(git, clone(repo), [first, ...others], { signal });
+    const earlier = await readOwn(batch, of, clone(repo), rounds.slice(0, -1), signal);
     if ('error' in earlier) {
       return blocked('environment', `the commits of step ${of} cannot be read: ${earlier.error}`);
     }
+    // The round's own change begins past a merge at its start.
+    const [from = round.from] = changed.starts;
     // The rounds hold the Gauger's commits only: a file another step added is there as the round
     // starts.
-    const atStart = await readFilesAt(git, clone(repo), round.from, signal);
+    const atStart = await readFilesAt(git, clone(repo), from, signal);
     if ('error' in atStart) {
-      return blocked('environment', `the files at ${round.from} cannot be read: ${atStart.error}`);
+      return blocked('environment', `the files at ${from} cannot be read: ${atStart.error}`);
     }
     const files = new Set([...atBase.files, ...addedPaths(earlier.files), ...atStart.files]);
     const held = changed.files.flatMap(({ oldPath, newPath }) => {
@@ -692,7 +730,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       return path !== undefined && files.has(path) ? [path] : [];
     });
     return {
-      from: round.from,
+      from,
       diff: changed.files,
       held,
       redTests: round.redTests,
@@ -739,7 +777,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       );
     }
     // In the clone, never by discovery in the worktree, which git would find by its `.git` file.
-    const diff = await readRounds(git, clone(worktree.repo), rounds, { signal });
+    const diff = await readOwn(batch, of, clone(worktree.repo), rounds, signal);
     if ('error' in diff) {
       return blocked('environment', `the commits of step ${of} cannot be read: ${diff.error}`);
     }

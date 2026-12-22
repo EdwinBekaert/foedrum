@@ -2,7 +2,7 @@
 {
   "name": "cellarman",
   "description": "Makes the Gauger's or the Microbiologist's failing tests pass in one repository, without changing them.",
-  "version": 41,
+  "version": 42,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "tests", "from": "step:gauge" },
@@ -41,6 +41,7 @@ Before you write any code, when there is a {tests} or a {triageTests} input, fin
 - **Keep the older tests.** Do not change or remove a file in the test map's test areas that existed before the batch started, a fixture there included: the attempt then fails. When such a test fails because the order changes what it pins, it is a finding, as below: its update is the Gauger's, whose round then starts at your tip, or in the Infection check the Microbiologist's.
 - **Replace the stubs.** Every stub that throws `not implemented` becomes the real behaviour.
 - **A wrong test is a finding.** If you believe one of the Gauger's tests, or an older test, is wrong, do not edit it: end blocked with `"blockerKind": "findings"` in the frontmatter, and in the out doc's text name each wrong test, by the name the test runner reports, and say why. The frontmatter has no key for them: the step that wrote the tests (the Gauger, or the Microbiologist in the Infection check) reads your out doc's text and writes them again.
+- **What main has gained.** When your work needs a change the base branch gained after this batch started, end blocked with `"blockerKind": "findings"` and `"needsBase": true` in the frontmatter, and say in the out doc's text what you need from it: Foedrum merges the base into the worktree of the round your finding goes to, as it starts.
 - **Start with the release.** When the sub-order waited for a release of another repository, {release} holds it: its tag as the code host wrote it, its notes when it has some, and the pull request it holds. Unless the Gauger's commits already did, move this repository's dependency on that repository to that release first: find it in the worktree's own manifests, and read the version from the released repository at that tag (its manifest or the notes), never guess it. The repository's own checks prove the bump.
 - **Without tests.** When there is no {tests} and no {triageTests} input, the recipe ran without the Gauger: implement the order and add tests for it yourself.
 - **Ask instead of guessing.** When the order is unclear and a wrong guess would waste the run, end with your questions (`needs_input`). Decide anything smaller yourself and list it as an assumption.
