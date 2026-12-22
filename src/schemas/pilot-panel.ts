@@ -85,7 +85,7 @@ export const pilotPanelOutDocOf = (
     const subOrders = ordersOf(doc);
     checkFiled(recipes, IN_SCALE_UP)({ status: doc.status, subOrders }, ctx);
     if (subOrders.length > room) {
-      const message = `Scale up at most ${room} points here: an order holds only so many sub-orders, and a sub-order is never split`;
+      const message = `Scale up at most ${room} of the points here: an order holds only so many sub-orders, and a sub-order is never split`;
       ctx.addIssue({ code: 'custom', message, path: ['scaleUp'] });
     }
   });

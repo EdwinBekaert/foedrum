@@ -16,6 +16,7 @@ import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { SubIssues } from '../../src/engine/sub-issues.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { MOST_SUB_ORDERS } from '../../src/schemas/events.ts';
+import { pilotPanelOutDocOf } from '../../src/schemas/pilot-panel.ts';
 import { z } from '../../src/schemas/zod.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
@@ -131,6 +132,28 @@ describe("what a panel's answer may name (#1982)", () => {
   });
 });
 
+describe('a panel that scales up more points than its order has room for (#1982)', () => {
+  const answer = panelDoc({ scaleUp: [scaledUp(1), scaledUp(2)] });
+  const refusalsWith = (room: number) => {
+    const read = pilotPanelOutDocOf(['nip'], [1, 2], room).safeParse(answer);
+    return read.success ? [] : read.error.issues.map(({ path, message }) => ({ path, message }));
+  };
+
+  it('is refused at scaleUp, naming the room', () => {
+    assert.deepEqual(refusalsWith(1), [
+      {
+        path: ['scaleUp'],
+        message:
+          'Scale up at most 1 of the points here: an order holds only so many sub-orders, and a sub-order is never split',
+      },
+    ]);
+  });
+
+  it('is accepted when they just fit', () => {
+    assert.deepEqual(refusalsWith(2), []);
+  });
+});
+
 describe('an order a panel filed (#1982)', () => {
   const state = fold([ordered, ...scaled, filed(1, [14, 1])]);
 
@@ -159,12 +182,16 @@ describe('the orders of a panel still to file (#1982)', () => {
     blockedBy: nothing,
     addBlockedBy: nothing,
   };
-  const due = (events: readonly Event[]): number =>
-    planIssueEffects({ subIssues }).due(fold([...events]), 'b1').length;
+  const due = (events: readonly Event[], batchId = 'b1'): number =>
+    planIssueEffects({ subIssues }).due(fold([...events]), batchId).length;
 
   it('are due while the batch brews, and not once it is cancelled', () => {
     assert.equal(due([ordered, ...scaled]), 1);
     assert.equal(due([ordered, ...scaled, eventBuilders['batch.cancelled']({})]), 0);
+  });
+
+  it('are none for a batch the log does not hold', () => {
+    assert.equal(due([ordered, ...scaled], 'b2'), 0);
   });
 });
 
