@@ -301,6 +301,22 @@ describe('claimEffects', () => {
       assert.deepStrictEqual(ledger('order.issue'), { result: made });
     });
 
+    it('gives the search for its issue the time the batch was ordered', async () => {
+      order();
+      const searched: (string | undefined)[] = [];
+      const driver = await open({
+        marks: {
+          ...github.marks('alice'),
+          findIssue: async (_repo, _marker, _signal, orderedAt) => {
+            searched.push(orderedAt);
+            return undefined;
+          },
+        },
+      });
+      await driver.tick();
+      assert.deepStrictEqual(searched, [now.toISOString()]);
+    });
+
     // Which issues count is the code host's findIssue (githubIssueMarks, test/unit/github-marks.test.ts).
     it('opens its own when the code host finds no issue of its own identity with the key', async () => {
       order();

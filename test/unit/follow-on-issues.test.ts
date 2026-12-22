@@ -307,6 +307,21 @@ describe('followOnIssueEffects (#840)', () => {
     assert.deepStrictEqual(calls, ['label foedrum:follow-on on acme/web', 'issue on acme/web']);
   });
 
+  it('gives the search for a follow-on the time the batch was ordered', async () => {
+    approvedOnce([inPart]);
+    ended('merged');
+    const searched: (string | undefined)[] = [];
+    const driver = await open({
+      ...repositoriesInMemory().host,
+      findIssue: async (_repo, _marker, _signal, orderedAt) => {
+        searched.push(orderedAt);
+        return undefined;
+      },
+    });
+    await driver.tick();
+    assert.deepStrictEqual(searched, [now.toISOString()]);
+  });
+
   it('opens a follow-on for a capability a brewer reported missing, with its file and line', async () => {
     ordered('lined');
     run('implement', done(), { missing: [capability] });

@@ -229,6 +229,22 @@ describe('planIssueEffects (ADR 0285)', () => {
     ]);
   });
 
+  it('searches for each sub-issue among the items updated since the batch was ordered', async () => {
+    approved();
+    const since: (string | null)[] = [];
+    const watched = (async (input: string | URL | Request, init: RequestInit = {}) => {
+      const { pathname, searchParams } = new URL(String(input));
+      if ((init.method ?? 'GET') === 'GET' && pathname === '/repos/alice/brewery/issues') {
+        since.push(searchParams.get('since'));
+      }
+      return api.fetch(input, init);
+    }) as typeof globalThis.fetch;
+    await (await open(watched)).applyEffects();
+    assert.deepStrictEqual(opened(), created);
+    // An hour before the batch's order at 09:00, as the search leaves for a clock apart from GitHub's.
+    assert.deepStrictEqual(since, Array(3).fill('2026-10-31T08:00:00Z'));
+  });
+
   it('creates nothing twice after a kill between two effects, and the next run finishes the rest', async () => {
     approved();
     const isOpen = (method: string, path: string) =>

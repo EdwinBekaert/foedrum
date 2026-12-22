@@ -297,6 +297,21 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
     assert.deepStrictEqual(notices, []);
   });
 
+  it('gives the search for its issue the time the batch was ordered', async () => {
+    onTap([old], [leftAsIt]);
+    ended('merged');
+    const searched: (string | undefined)[] = [];
+    const driver = await open({
+      ...breweryInMemory().host,
+      findIssue: async (_marker, _signal, orderedAt) => {
+        searched.push(orderedAt);
+        return undefined;
+      },
+    });
+    await driver.tick();
+    assert.deepStrictEqual(searched, [now.toISOString()]);
+  });
+
   it('opens none when the pull request closed without merging', async () => {
     onTap([old], [leftAsIt]);
     ended('closed');

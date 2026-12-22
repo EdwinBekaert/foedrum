@@ -59,6 +59,24 @@ describe('githubSubIssues', () => {
     assert.equal(await subIssues.findIssue('<!-- foedrum:["7-1","plan.web.issue"] -->'), undefined);
   });
 
+  it('the search for an opened sub-issue lists only items updated since the batch was ordered', async () => {
+    const orderedAt = '2026-12-22T09:00:00.000Z';
+    const at = (number: number, created: string): FakeApiIssue => ({
+      number,
+      labels: [],
+      author: login,
+      body: marker,
+      created,
+    });
+    const before = onFake([at(8, '2026-12-22T07:59:59Z')]);
+    assert.equal(await before.subIssues.findIssue(marker, undefined, orderedAt), undefined);
+    const after = onFake([at(8, '2026-12-22T07:59:59Z'), at(9, '2026-12-22T09:00:01Z')]);
+    assert.deepStrictEqual(await after.subIssues.findIssue(marker, undefined, orderedAt), {
+      number: 9,
+      id: idOf(9),
+    });
+  });
+
   it('adds a sub-issue by its id and reads the list back in order', async () => {
     const { api, subIssues } = onFake([order()]);
     const first = await subIssues.openIssue('First', 'one', []);

@@ -264,6 +264,20 @@ describe('mutantsCapEffects (#2068)', () => {
     assert.deepStrictEqual(failedEffects(), []);
   });
 
+  it('gives the search for its issue the time the batch was ordered', async () => {
+    atCap([clamp]);
+    const searched: (string | undefined)[] = [];
+    const driver = await drive({
+      ...hostInMemory().host,
+      findIssue: async (_repo, _marker, _signal, orderedAt) => {
+        searched.push(orderedAt);
+        return undefined;
+      },
+    });
+    await driver.tick();
+    assert.deepStrictEqual(searched, [now.toISOString()]);
+  });
+
   it('files one mutant as a singular title', async () => {
     atCap([clamp]);
     const { host, issues } = hostInMemory();

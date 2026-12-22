@@ -66,9 +66,16 @@ export interface IssueMarks {
   ): Promise<void>;
   /**
    * The number of an issue of `repo` that carries `marker` and that the Brewery's own identity
-   * opened, or undefined.
+   * opened, or undefined. `orderedAt` is when the batch the marker names was ordered, before which
+   * no issue carries it: a host may leave out what last changed before it. Without it, every issue
+   * is searched.
    */
-  findIssue(repo: string, marker: string, signal?: AbortSignal): Promise<number | undefined>;
+  findIssue(
+    repo: string,
+    marker: string,
+    signal?: AbortSignal,
+    orderedAt?: string,
+  ): Promise<number | undefined>;
   /** Opens an issue in `repo` with `labels`, in the same call; its number. */
   openIssue(
     repo: string,

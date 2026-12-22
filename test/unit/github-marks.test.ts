@@ -337,6 +337,17 @@ describe('githubIssueMarks', () => {
       assert.equal(await none.marks.findIssue(brewery, order), undefined);
     });
 
+    it('the search for an opened issue lists only items updated since the batch was ordered', async () => {
+      const { marks, requests } = marksWith([{ status: 200, body: [made(200, 'alice', order)] }]);
+      const orderedAt = '2026-12-22T09:00:00.000Z';
+      assert.equal(await marks.findIssue(brewery, order, undefined, orderedAt), 200);
+      const { searchParams } = new URL(requests[0]?.url ?? '');
+      // An hour before the order, for a clock that runs apart from GitHub's.
+      assert.equal(searchParams.get('since'), '2026-12-22T08:00:00Z');
+      assert.equal(searchParams.get('state'), 'all');
+      assert.equal(searchParams.get('creator'), 'alice');
+    });
+
     it('fails on an answer it did not expect, naming the repository', async () => {
       for (const call of [
         (marks: IssueMarks) => marks.findIssue(brewery, order),
