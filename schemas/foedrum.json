@@ -1290,7 +1290,7 @@
           },
           "tools": {
             "default": [],
-            "description": "Toolchain rules added to every brewer's allowlist, within the permission ceiling",
+            "description": "Toolchain rules added to every brewer's allowlist but a pilot's, within the permission ceiling",
             "type": "array",
             "items": {
               "type": "string",

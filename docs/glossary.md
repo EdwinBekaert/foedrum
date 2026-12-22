@@ -64,6 +64,7 @@ The lanes are the engine's. A person reads a batch as one of five states, on eve
 | Innkeeper | Suggests a recipe for an order and asks which brews it (`mash-in`, `foedrum mash`) |
 | Maltster | Context gathering: the default Maltster surveys a repository's manifests and proposes its test map in the test-first recipes' `survey` step, committing nothing else ([ADR 0298](adr/0298-the-maltster-s-survey-ends-without-a-session-for-a-fresh-map-and-its-check-sends-a-disagreement-back-once.md)), and in Pint's, Deep-brew's and Dry-hop's `map` step, read-only, writes the code map of an order for the Gauger, Cellarman and the Finer to start from ([ADR 0395](adr/0395-the-maltster-maps-the-code-an-order-touches-before-the-gauger-on-the-explorer-alias.md)) |
 | Brewmaster | Planning |
+| Pilot | A spike or research: scopes an order into numbered points a person approves (`pilot-formulate`), then tries the approved points by reading (`pilot-trial`), read-only, in Pilot batch ([ADR 1981d](adr/1981d-the-pilot-batch-recipe-researches-an-approved-scope-read-only.md)) |
 | Gauger | Failing tests first |
 | Cellarman | Implementation |
 | Finer | Simplifying the change before the checks and reviews (`finer-fine`); in Dry-hop, polishing: doing an order that keeps what the code does (`finer-polish`, [ADR 1510](adr/1510-dry-hop-polishes-an-order-that-keeps-what-the-code-does.md)) |
