@@ -81,13 +81,17 @@ describe('the default stocktake recipe (#1888)', () => {
     }
   });
 
-  it('runs the sceptic after the group, reading each Stocktaker step out doc, read-only', () => {
+  it("runs the sceptic after the group, reading its group's out docs and naming no step, read-only", () => {
     const { brewers } = loaded();
     const sceptic = brewers.find('stocktake', 'refute') ?? assert.fail('no sceptic step');
     assert.equal(sceptic.brewer.name, 'stocktaker-refute');
     assert.equal(sceptic.brewer.access, 'read');
-    const froms = sceptic.brewer.inputs.map(({ from }) => from);
-    for (const id of LENS_STEPS) assert.ok(froms.includes(`step:${id}`), `no step:${id}: ${froms}`);
+    const froms: string[] = sceptic.brewer.inputs.map(({ from }) => from);
+    assert.ok(froms.includes('group:stocktaking'), froms.join(', '));
+    assert.deepEqual(
+      froms.filter((from) => from.startsWith('step:')),
+      [],
+    );
     assert.ok(froms.includes('order'), froms.join(', '));
   });
 

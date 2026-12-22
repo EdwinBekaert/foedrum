@@ -38,8 +38,8 @@ import {
 } from '../helpers/security-stocktake.ts';
 import { serveFixture } from '../helpers/serve-fixture.ts';
 
-const GENERAL_LENSES = ['diff/security'];
-const SECURITY_LENSES = ['diff/necessity', 'diff/security'];
+const GENERAL_LENSES = ['security'];
+const SECURITY_LENSES = ['necessity', 'security'];
 const generalHeader = { commit: SHORT_GENERAL, lenses: GENERAL_LENSES };
 const securityHeader = { commit: SHORT_SECURITY, lenses: SECURITY_LENSES };
 
@@ -84,9 +84,10 @@ describe('a stocktake recipe of any name (#1986)', () => {
   it('a stocktake recipe of another name is recorded and reported', async () => {
     const { driver, manager, written, pushed, api } = await takeStock(f, securityStocktake());
     const recorded = recordedStocktake(driver.state(), BATCH);
+    const { steps = [] } = (recorded ?? {}) as { steps?: { step: string; lens: string }[] };
     assert.deepEqual(
-      [recorded?.repo, recorded?.commit, [...(recorded?.lenses ?? [])].sort()],
-      ['acme/web', TIP, SECURITY_LENSES],
+      [recorded?.repo, recorded?.commit, steps.map(({ step, lens }) => `${step} ${lens}`).sort()],
+      ['acme/web', TIP, ['necessity diff/necessity', 'security diff/security']],
     );
     const read = manager.calls.flatMap((call) =>
       call.kind === 'fromCommit' ? [`${call.ref.stepId} ${call.sha}`] : [],

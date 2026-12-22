@@ -20,6 +20,7 @@ import { ranIn } from '../engine/ran-in.ts';
 import type { StepBrewer } from '../engine/recipe-files.ts';
 import { releaseInput } from '../engine/release-input.ts';
 import {
+  afterAnswer,
   afterDriverStop,
   afterLimitStop,
   afterOverrun,
@@ -28,6 +29,7 @@ import {
   commentsHeardBy,
   heardKey,
   mapsReadIn,
+  startsAs,
   usageRecordedOn,
 } from '../engine/session-resume.ts';
 import { stocktakePlan } from '../engine/stocktake.ts';
@@ -271,7 +273,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       // A resumed session holds the inputs its first attempt read and the answers of the rounds
       // before, so an answered attempt gets this round's alone. Only a retry or an answered attempt
       // resumes one, which no route scheduled.
-      const answered = started?.answered === true;
+      const answered = afterAnswer(batch, ref);
       // A retry after a turn overrun finishes the work with the out doc it left.
       const overran = afterOverrun(batch, ref);
       const resumes: Resumed | undefined =
@@ -290,7 +292,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const outDocFrom =
         resumes === 'turns' ||
         (resumes !== undefined && (afterLimitStop(batch, ref) || afterDriverStop(batch, ref)))
-          ? outDocCopyOf(settingsFileOf(workRoot, { ...ref, attempt: attempt - 1 }))
+          ? outDocCopyOf(settingsFileOf(workRoot, { ...ref, attempt: startsAs(step, attempt) - 1 }))
           : undefined;
       // A retry's session is told why the attempt before it failed.
       const latest = answered ? answersOf(batch, stepId, 'latest') : retryInputOf(batch, ref);

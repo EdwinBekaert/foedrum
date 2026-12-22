@@ -21,8 +21,9 @@ const batchId = '12-1';
 const commit = 'a'.repeat(40);
 const earlierCommit = 'b'.repeat(40);
 
-const open: ReportFinding & { recipe: string } = {
+const open: ReportFinding & { recipe: string; step: string } = {
   recipe: 'stocktake',
+  step: 'security',
   lens: 'diff/security',
   file: 'src/wait.ts',
   line: 13,
@@ -38,7 +39,12 @@ const open: ReportFinding & { recipe: string } = {
 const recordedWith = (earlier: unknown) =>
   eventBuilders['effect.applied']({
     key: effectKey.encode(recordedKey(batchId)),
-    result: { repo: 'acme/web', commit, lenses: ['diff/security'], earlier },
+    result: {
+      repo: 'acme/web',
+      commit,
+      steps: [{ step: 'security', lens: 'diff/security' }],
+      earlier,
+    },
   });
 
 const stateOf = (earlier: unknown, ...later: Event[]) =>

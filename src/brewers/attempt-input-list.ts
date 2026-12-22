@@ -33,7 +33,7 @@ import { inputLensesOf, MAX_INPUT_BYTES, type StepBrewer } from '../engine/recip
 import { releaseInput } from '../engine/release-input.ts';
 import { stocktakePlan } from '../engine/stocktake.ts';
 import { walkThroughText } from '../engine/stocktake-decisions.ts';
-import { earlierRecorded } from '../engine/stocktake-record.ts';
+import { earlierRecorded, recordedStocktake } from '../engine/stocktake-record.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import type { CheckoutRef, WorktreeRef } from '../schemas/events.ts';
@@ -52,6 +52,7 @@ import type { createChangeReads } from './attempt-changes.ts';
 import type { createHouseYeastReads } from './attempt-house-yeast.ts';
 import type { createInputTexts } from './attempt-input-texts.ts';
 import {
+  classesInput,
   type DocsPartInput,
   docsPartText,
   inputsOf,
@@ -389,7 +390,13 @@ export function createInputsFor(
         ? earlierRecorded(state(), batch.id)
         : undefined;
     const filesRead =
-      earlierStock === undefined || own === undefined || !asksFrom('changed-files')
+      earlierStock === undefined ||
+      own === undefined ||
+      !asksFrom('changed-files') ||
+      // A step to be read in full gets no list to keep to.
+      recordedStocktake(state(), batch.id)?.steps.some(
+        ({ step, inFull }) => step === ref.stepId && inFull,
+      )
         ? undefined
         : await changedFilesFor(own.repo, earlierStock.commit, own.commit);
     const recheck: RecheckInputs | undefined =
@@ -398,7 +405,11 @@ export function createInputsFor(
         : {
             commit: earlierStock.commit,
             head: own.commit,
-            findings: earlierFindingsText(earlierStock.findings),
+            // A Stocktaker rechecks its own step's findings; the sceptic answers for all of them.
+            findings: earlierFindingsText(
+              earlierStock.findings,
+              found.brewer.output.schema === STOCKTAKING ? ref.stepId : undefined,
+            ),
             ...(filesRead === undefined
               ? {}
               : { changedFiles: changedFilesText(filesRead.names, filesRead.cut) }),
@@ -449,6 +460,7 @@ export function createInputsFor(
       docsPart,
       found.hunters,
       options.subOrderMostLines,
+      found.childrenOf,
     );
     // A step's lenses together share one folder. A Stocktaker reads the code as it stands through
     // its diff/ lens, so it gets no change.
@@ -458,6 +470,7 @@ export function createInputsFor(
     let mapDoc: string | undefined;
     for (const input of [
       ...planned,
+      ...(found.classes === undefined ? [] : [classesInput(found.classes)]),
       ...(planLens
         ? planLensInputs(
             batch,

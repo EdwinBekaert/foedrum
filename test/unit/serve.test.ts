@@ -1753,6 +1753,18 @@ describe('formatNotice', () => {
       'step brew#2 of batch 12-1 waits until the lease of brew#1 is released; it expires at 2026-10-17T12:00:00.000Z unless it is renewed',
     );
   });
+
+  it('says how long a batch waits for GitHub before it tries again, and why (#2131)', () => {
+    const line = formatNotice({
+      kind: 'waiting_for_github',
+      batchId: '12-1',
+      waitMs: 120_000,
+      reason: 'GitHub cannot be reached: Could not resolve host: github.com',
+    });
+    assert.match(line, /\b12-1\b/);
+    assert.match(line, /\b(120 ?s(econds)?|2 ?min(utes)?)\b/);
+    assert.match(line, /Could not resolve host: github\.com/);
+  });
 });
 
 describe('formatIntakeNotice', () => {

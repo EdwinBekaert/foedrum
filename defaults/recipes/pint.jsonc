@@ -1,4 +1,4 @@
-// Pint: a change in one repository whose effect stays inside the code it changes, built test-first
+// Pint: a change in one repository whose worst mistake a next change puts right, built test-first
 // and reviewed by four Tasters side by side. docs/design/recipes/defaults.md owns its steps.
 {
   "$schema": "../../schemas/recipe.json",
@@ -6,8 +6,8 @@
   "type": "brew",
   "description": "Builds a change in one repository, test-first, through four diff lenses",
   "guidance": {
-    "chooseWhen": "A fix or a small feature in one repository whose effect stays inside the code it changes: no caller, shared path or other repository depends on what it changes.",
-    "notWhen": "A change that can reach a lot, however small: a loop over every item, a shared path, a public interface, a credential, a migration or what other repositories read. Choose deep-brew for it. A bug report nobody has confirmed: choose infection-check.",
+    "chooseWhen": "A fix or a small feature in one repository whose worst mistake is seen and put right by a next change, such as what a command or a screen prints, its wording or layout, also when shared code or a loop over every item prints it.",
+    "notWhen": "A change that can reach a lot, however small: a mistake would break another repository or a public interface, a credential or migration, write wrongly to GitHub, change what is filed or merged, let a check pass bad work, lose state or stop every batch: deep-brew. An unconfirmed bug: infection-check.",
     "bestUsed": "With one clear outcome a test can show. Its Tasters read the diff and no mutants run, so a fix whose effect reaches past the diff can pass them. When one brewer's own review is enough, nip builds it for less."
   },
   "steps": [

@@ -23,7 +23,7 @@ const SchemaName = z
 
 // What each source holds, and when it is left out, is on the brewers page.
 const source =
-  /^(?:order|repositories|recipes|sub-order-lines|sub-order-most-lines|earlier-sections|plan|plan-entry|release|checks|test-line|test-changed|older-tests|learnings|orders|open-pull-requests|earlier-findings|changed-files|stocktake-findings|docs-part|hunters|step:(.+)|file:(.+)|lens:(.+))$/;
+  /^(?:order|repositories|recipes|sub-order-lines|sub-order-most-lines|earlier-sections|plan|plan-entry|release|checks|test-line|test-changed|older-tests|learnings|orders|open-pull-requests|earlier-findings|changed-files|stocktake-findings|docs-part|hunters|step:(.+)|group:(.+)|file:(.+)|lens:(.+))$/;
 
 const Input = z.strictObject({
   name: Identifier,
@@ -31,11 +31,12 @@ const Input = z.strictObject({
     .string()
     .regex(
       source,
-      'Must be "order", "repositories", "recipes", "sub-order-lines", "sub-order-most-lines", "earlier-sections", "earlier-findings", "changed-files", "stocktake-findings", "docs-part", "hunters", "plan", "plan-entry", "release", "checks", "test-line", "test-changed", "older-tests", "learnings", "orders", "open-pull-requests", "step:<step id>", "file:<path in the repository>" or "lens:<folder>/<lens name>"',
+      'Must be "order", "repositories", "recipes", "sub-order-lines", "sub-order-most-lines", "earlier-sections", "earlier-findings", "changed-files", "stocktake-findings", "docs-part", "hunters", "plan", "plan-entry", "release", "checks", "test-line", "test-changed", "older-tests", "learnings", "orders", "open-pull-requests", "step:<step id>", "group:<group step id>", "file:<path in the repository>" or "lens:<folder>/<lens name>"',
     )
     .refine((from) => {
-      const [, step, file, lens] = source.exec(from) ?? [];
-      if (step !== undefined) return PathSafeId.safeParse(step).success;
+      const [, step, group, file, lens] = source.exec(from) ?? [];
+      const id = step ?? group;
+      if (id !== undefined) return PathSafeId.safeParse(id).success;
       // Several lenses joined by commas are one input, as a Taster step's lenses are: no lens name
       // holds a comma.
       if (lens !== undefined)
