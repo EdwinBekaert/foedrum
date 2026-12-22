@@ -43,11 +43,13 @@ const succeeded = (stepId: string, findings: Finding[]) =>
 /** The steps a record names, each with the lens it reads through. */
 const through = (steps: readonly string[]) => steps.map((step) => ({ step, lens: `diff/${step}` }));
 
-const recorded = (steps: string[]): Event =>
+const recordedThrough = (steps: { step: string; lens: string }[]): Event =>
   eventBuilders['effect.applied']({
     key: effectKey.encode(recordedKey(batchId)),
-    result: { repo: 'acme/web', commit, steps: through(steps), earlier: null },
+    result: { repo: 'acme/web', commit, steps, earlier: null },
   });
+
+const recorded = (steps: string[]): Event => recordedThrough(through(steps));
 
 const stateOf = (events: Event[]) =>
   fold([
@@ -139,14 +141,16 @@ describe('stocktakePlan: what the report says of a stocktake (#1888)', () => {
 
   it('stops naming the Stocktaker that has no out doc, one that never ran or one that failed', () => {
     const answered = succeeded('refute', []);
+    // The step's id is not its lens's name, as with a hunter, so the lens cannot stand in for it.
+    const record = recordedThrough([{ step: 'paths', lens: 'diff/security' }]);
     assert.throws(
-      () => stocktakePlan(stateOf([recorded(['security']), ...answered]), ref),
-      /the Stocktaker of (?:diff\/)?security has no out doc/,
+      () => stocktakePlan(stateOf([record, ...answered]), ref),
+      /the Stocktaker of paths has no out doc/,
     );
-    const failed = ran('security', { kind: 'failed', retryable: false, reason: 'claude crashed' });
+    const failed = ran('paths', { kind: 'failed', retryable: false, reason: 'claude crashed' });
     assert.throws(
-      () => stocktakePlan(stateOf([recorded(['security']), ...failed, ...answered]), ref),
-      /the Stocktaker of (?:diff\/)?security has no out doc/,
+      () => stocktakePlan(stateOf([record, ...failed, ...answered]), ref),
+      /the Stocktaker of paths has no out doc/,
     );
   });
 
