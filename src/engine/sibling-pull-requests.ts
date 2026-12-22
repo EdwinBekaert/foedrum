@@ -163,7 +163,7 @@ const waitTexts = (
         waiter: `${ref} waits for its release`,
       };
     default:
-      return kind satisfies never;
+      throw new Error(`no words for a wait of kind ${kind satisfies never}`);
   }
 };
 

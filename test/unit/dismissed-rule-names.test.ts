@@ -54,6 +54,24 @@ describe("an exception's option: the dismissals it quotes", () => {
     assert.doesNotMatch(optionOf(naming(3)), /more dismissed/);
   });
 
+  it('quotes nothing of a cited attempt that did not succeed', () => {
+    const failed = fold([
+      eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1 }, routeBy: at }),
+      recipeChosenBy.label({ batchId: '1-1', recipe: 'stout', reason: 'label' }),
+      eventBuilders['step.scheduled']({ ...ref, attempt: 1, deadlineAt: at }),
+      eventBuilders['step.started']({ ...ref, attempt: 1, at }),
+      eventBuilders['step.finished']({
+        ...ref,
+        attempt: 1,
+        at,
+        outcome: { kind: 'failed', retryable: false, reason: 'poll-rule broke it' },
+      }),
+    ]);
+    const exception = exceptionProposal({ sources: [cite('1-1')] });
+    const [option = ''] = learningQuestion([exception], [], failed).options;
+    assert.doesNotMatch(option, /dismissed a finding/);
+  });
+
   it('quotes no finding that was fixed, though its why names the rule', () => {
     const option = optionOf([{ disposition: 'fixed', why: 'poll-rule is kept now' }]);
     assert.doesNotMatch(option, /dismissed a finding/);
