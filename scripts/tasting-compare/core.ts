@@ -460,8 +460,7 @@ const attemptsIn = (
       default:
         outcome satisfies never;
     }
-    const reviewed =
-      outcome.kind === 'succeeded' || (outcome.kind === 'failed' && onFindings(outcome));
+    const reviewed = outcome.kind === 'succeeded' || onFindings(outcome);
     attempts.push({
       stepId,
       lenses,
