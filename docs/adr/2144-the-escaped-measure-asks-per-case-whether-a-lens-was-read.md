@@ -1,6 +1,6 @@
 # 2144. The escaped measure asks per case whether a lens was read
 
-Date: 2026-12-22 · Status: Accepted · Amends [2091c](2091c-the-escaped-measure-blames-a-lens-only-when-a-taster-read-it.md) (which defects are left out as not measured)
+Date: 2026-12-22 · Status: Accepted · Amends [2091c](2091c-the-escaped-measure-blames-a-lens-only-when-a-taster-read-it.md) (which defects are left out as not measured) and [2046](2046-the-escaped-measure-tastes-through-the-changed-lens-and-also-measures-planted-samples.md) (a changed lens's defects are also left out of a case no run read it in, though it ran on another)
 
 ## Context
 2091c leaves out a lens that no run of the new text read, and asked that over all cases together.

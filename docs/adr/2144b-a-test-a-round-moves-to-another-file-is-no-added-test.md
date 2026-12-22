@@ -1,6 +1,6 @@
 # 2144b. A test a round moves to another file is no added test
 
-Date: 2026-12-22 · Status: Accepted · Amends [1798e](1798e-a-gauger-round-that-starts-on-code-and-adds-a-test-is-proven-by-passing.md) (a round on code that moved a test may change the files one that added a test may), [2016](2016-a-round-that-renames-or-rewrites-the-first-round-s-tests-adds-no-test.md) (a moved test is not added either) and [2091d](2091d-an-unplaced-test-s-name-counts-the-declarations-as-the-files-hold-them-after-the-round.md) (the count of a name's declarations takes in the lines a round moved)
+Date: 2026-12-22 · Status: Accepted · Amends [0474](0474-a-gauger-round-the-cellarman-sent-back-that-only-updates-older-tests-is-proven-by-passing.md) and [1798b](1798b-a-gauger-round-that-starts-on-code-and-changes-only-tests-or-nothing-is-proven-by-passing.md) (a round on code that moved a test may change a file neither the base holds nor any step added, though it adds no test), [1798e](1798e-a-gauger-round-that-starts-on-code-and-adds-a-test-is-proven-by-passing.md) (a round on code that moved a test may change the files one that added a test may), [2016](2016-a-round-that-renames-or-rewrites-the-first-round-s-tests-adds-no-test.md) (a moved test is not added either) and [2091d](2091d-an-unplaced-test-s-name-counts-the-declarations-as-the-files-hold-them-after-the-round.md) (the count of a name's declarations takes in the lines a round moved)
 
 ## Context
 2016 reads a test file that drops a line opening a `test(` or `it(` call, and adds no more of them, as an edit of its tests.
@@ -14,7 +14,8 @@ No failing test can be written for such a move, so that has to stay.
 - **A file gives away only the openings it has fewer:** no more lines than it removes above those it adds. So a test it renamed is no move, and a new test may take the old name.
 - **One moved line answers one added line,** and an edited file that gained it takes it before a file that is none.
 - **The new file holds the moved name.** A test the report places there is an older one when the moved line quotes its name, and the declarations on the moved lines count for the unplaced tests of that name.
-- **On code, a move keeps the file rule of an added test.** A sent-back round that started on code and moved a test may change any file in a test area, a new one included, as 1798e lets one that added a test. The moved test owes no kill.
+- **On code, a move keeps the file rule of an added test.** A sent-back round that started on code and moved a test into a file that is no such edit may change any file in a test area, a new one included, as 1798e lets one that added a test, and with the same refusals. The moved test owes no kill.
+- **A moved test of the first round still rewrites it.** The move removes a line the first round added to that file, so the rule for such a removed line holds as before ([1798f](1798f-a-findings-routed-gauger-round-on-code-may-correct-a-line-the-first-round-added.md), [1897](1897-a-gauger-round-a-mutant-step-sent-back-that-adds-a-test-is-proven-by-a-test-killing-a-survivor.md)).
 
 ## Consequences
 - Only the opening line is compared, so a body rewritten on the way is not seen.

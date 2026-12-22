@@ -144,7 +144,7 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
   When no changed lens ran, or no defect is left, nothing is measured and the batch does not go back to the brewer.
   A Taster attempt that ended with no review (it crashed, was cancelled or asked a question) read no lens.
   A name that is both an escaped case and a sample with a key is refused, in a run by hand too ([ADR 2091c](../adr/2091c-the-escaped-measure-blames-a-lens-only-when-a-taster-read-it.md)).
-  A case the new text found no defect of in any run goes back to the brewer once, and only those cases are measured again.
+  A case the new text found no defect of in any run goes back to the brewer once, and only those cases are measured again, with any the first measuring did not measure.
   The pull request shows each version's defects found per run, the lowest and the highest, the tokens, the lines of a key's `noFinding` a version put a finding on, and plainly when the new text is not better.
   Text with no case (a brewer file, a skill, a rule) is not measured, which the report says; the prompt audit of the last call and the diff tasting still read it.
   The comparison is `node scripts/tasting-compare.ts --escaped --cases <names> --runs 3 --texts <folder> --folder <name> --room <the worktree's tasting-room>`, started in the checkout Foedrum's own code runs from, once with the lens files of the batch's worktree (new) and once with those of the commit the batch started from (old).
