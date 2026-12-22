@@ -96,6 +96,11 @@ describe('HouseYeastRule: why a rule exists and when it does not apply (#1725)',
     assert.deepEqual(refusedAt({ ...rule, because }), [['because']]);
   });
 
+  it('refuses a because broken by a lone carriage return, at its because', () => {
+    const because = 'A swallowed error hides its fault.\rIt is found late.';
+    assert.deepEqual(refusedAt({ ...rule, because }), [['because']]);
+  });
+
   it('a rule whose because is over 300 characters is refused', () => {
     assert.deepEqual(refusedAt({ ...rule, because: 'x'.repeat(301) }), [['because']]);
   });

@@ -1081,6 +1081,16 @@ describe('mutantsCapEffects (#2068, #2132)', () => {
     assert.match(issue, clampLine);
   });
 
+  it('files nothing for a step a person decided at its own stop once a later stop is skipped too', async () => {
+    atCap([clamp], lived([clamp], '.claude/rules/clamp.md'));
+    stuckAt('brett');
+    accept({ kind: 'skip', batchId: '12-1', by: 'ann', via: 'terminal' });
+    run('taste', asksForChange);
+    stuckAt('taste');
+    accept({ kind: 'skip', batchId: '12-1', by: 'ann', via: 'terminal' });
+    assert.deepStrictEqual(await noteAndIssue(), { notes: '', issue: '' });
+  });
+
   it('files nothing for a capped step that a route still sends back', async () => {
     ordered();
     run('implement', done());
