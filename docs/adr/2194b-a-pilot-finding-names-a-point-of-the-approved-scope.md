@@ -15,3 +15,4 @@ A pilot's findings were held to points 1 to 20 only, so a trial could report on 
 ## Consequences
 
 - The trial's retry gets the reason and writes its findings for the points that were signed off.
+- A Brewery changes nothing by hand: the engine holds the out doc to the scope the batch recorded, and no brewer file or recipe changes.

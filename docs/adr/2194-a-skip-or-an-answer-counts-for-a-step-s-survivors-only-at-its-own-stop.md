@@ -1,6 +1,6 @@
 # 2194. A skip or an answer counts for a step's survivors only at its own stop
 
-Date: 2026-12-22 · Status: Accepted · Amends [2132](2132-mutant-survivors-are-filed-at-the-merge-into-one-open-mutants-issue.md) (a skip or an answer at another step's stop takes no survivor from the note on the pull request or the mutants issue)
+Date: 2026-12-22 · Status: Accepted · Amends [2068](2068-a-blocking-brett-step-whose-send-backs-ran-out-files-a-follow-up-issue-and-the-batch-goes-on.md) (a person moves the batch past a step's survivors only at that step's own stop) and [2132](2132-mutant-survivors-are-filed-at-the-merge-into-one-open-mutants-issue.md) (a skip or an answer at another step's stop takes no survivor from the note on the pull request or the mutants issue)
 
 ## Context
 
@@ -16,6 +16,7 @@ A blocking Brett step whose send-backs ran out stays blocked while the batch goe
 
 - Survivors a batch went on past are noted and filed, whatever a person later decides about another step's findings.
 - `skips` and `answered`, which the pull request's body and a later skip read, mark the steps as before.
+- A Brewery changes nothing by hand: which stop a person resolved is read from the events the store already holds.
 
 ## Alternatives considered
 
