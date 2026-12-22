@@ -28,6 +28,7 @@ A network outage of a few minutes failed these, which spent the step's attempts,
 - A restart during an outage makes the mark later, as ADR 0335 says of its hour.
 - A failure whose words are not among these ends as before.
 - The driver's other reads of GitHub keep their own retries, and an attempt that fails while its brewer runs spends an attempt, as before.
+- A read before a start, such as that of a claimed order's issue, of a batch that does not wait yet is one of those: it is tried again at each tick as a failed reading and the step's deadline runs on, so a long enough outage still makes the batch Stuck, as ADR 0335 says.
 - An existing Brewery need change nothing by hand. An older Foedrum cannot read a state branch that holds `unreachable`.
 
 ## Alternatives considered

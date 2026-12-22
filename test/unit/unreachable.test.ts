@@ -9,6 +9,7 @@ import { describe, it } from 'node:test';
 import { createNetworkWaits, firstWaitMs, longestWaitMs } from '../../src/engine/network-waits.ts';
 import { cannotReachGitHub, whyUnreachable } from '../../src/github/unreachable.ts';
 import { openAttemptWorktrees } from '../../src/workspace/attempt-worktrees-git.ts';
+import { gitFailure } from '../../src/workspace/git.ts';
 import {
   attempt,
   BASE,
@@ -181,6 +182,69 @@ describe('createNetworkWaits (#2131)', () => {
     assert.equal(waits.isTry('b1', 'implement#2'), true);
     waits.failed('b1', 'down', at(30_000));
     assert.equal(waits.isTry('b1', 'implement#2'), false);
+  });
+});
+
+// What git writes when a command in a partial clone cannot fetch a file the clone lacks.
+const lazyFetch = (...why: string[]): string =>
+  [
+    "Preparing worktree (new branch 'foedrum/12-1/implement/1')",
+    ...why,
+    `fatal: could not fetch ${BASE} from promisor remote`,
+    '',
+  ].join('\n');
+const noHostForGit =
+  "fatal: unable to access 'https://github.com/acme/app/': Could not resolve host: github.com";
+
+describe('a git command that cannot fetch a file a partial clone lacks (#2131)', () => {
+  const why = (stderr: string): string => gitFailure({ code: 128, stderr });
+
+  for (const said of [noHostForGit, 'ssh: Could not resolve hostname github.com: unknown']) {
+    it(`says the fetch failed: ${said}`, () => {
+      assert.equal(why(lazyFetch(said)), `git fetch failed: ${said}`);
+    });
+  }
+
+  it('keeps the first line when GitHub refused that fetch', () => {
+    const refused =
+      "fatal: unable to access 'https://github.com/acme/app/': The requested URL returned error: 403";
+    assert.equal(
+      why(lazyFetch(refused)),
+      "Preparing worktree (new branch 'foedrum/12-1/implement/1')",
+    );
+  });
+
+  it('keeps the first line of a failure that names no such fetch', () => {
+    assert.equal(why(`To github.com:acme/app\n${noHostForGit}\n`), 'To github.com:acme/app');
+  });
+
+  it('counts it when a worktree is added at a commit the clone already has', async () => {
+    const dir = suiteFolders('unreachable-lazy')();
+    const clone = join(dir, 'clone');
+    mkdirSync(join(clone, '.git', 'worktrees'), { recursive: true });
+    const { git } = fakeGit((_cwd, args) => {
+      if (args[0] === 'cat-file') return catFileAnswer(args, true);
+      if (args[0] === 'rev-parse') return failed('');
+      if (args[0] === 'worktree' && args[1] === 'list') return ok(porcelain([{ path: clone }]));
+      if (args[0] === 'worktree' && args[1] === 'add') return failed(lazyFetch(noHostForGit));
+      return undefined;
+    });
+    const manager = openAttemptWorktrees({
+      git,
+      workRoot: join(dir, 'work'),
+      repo: 'acme/app',
+      clone,
+      own: {
+        url: 'https://github.com/acme/app.git',
+        root: join(dir, 'work', 'git'),
+        id: () => 'f1',
+      },
+    });
+
+    await assert.rejects(manager.fromCommit(attempt, BASE), (error: Error) => {
+      assert.equal(error.message, `git worktree add failed: git fetch failed: ${noHostForGit}`);
+      return cannotReachGitHub(error.message);
+    });
   });
 });
 

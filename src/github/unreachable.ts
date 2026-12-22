@@ -42,3 +42,17 @@ export const whyUnreachable = (reason: string): string =>
 
 export const cannotReachGitHub = (reason: string): boolean =>
   FORMS.some((form) => form.test(reason));
+
+/**
+ * The line of a git command's stderr that says why a fetch it made on its own did not reach
+ * GitHub, worded as a failed fetch; nothing for any other failure. A partial clone fetches a file
+ * it lacks only when a command needs it, so a command that reads as local can fail on the network,
+ * with the reason below the command's first words.
+ */
+export const lazyFetchUnreached = (stderr: string): string | undefined => {
+  const said = stderr.split(/\r?\n/).map((line) => line.trim());
+  if (!said.some((line) => /^fatal: could not fetch \S+ from promisor remote/.test(line))) {
+    return undefined;
+  }
+  return said.map((line) => `git fetch failed: ${line}`).find(cannotReachGitHub);
+};
