@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { type Defect, type Key, onDefect, readKey } from '../../src/checks/escaped-defects.ts';
 import { cutFindingText } from '../../src/engine/decide.ts';
 import { onFindings } from '../../src/engine/fold.ts';
+import { delivered } from '../../src/engine/recipe-files.ts';
 import { parseFrontmatter } from '../../src/formats/frontmatter.ts';
 import type { Event, Usage } from '../../src/schemas/events.ts';
 import { ModelId } from '../../src/schemas/ids.ts';
@@ -310,6 +311,8 @@ export interface TasterAttempt {
   lenses: readonly string[];
   /** Why the attempt did not succeed with a valid out doc; undefined when it did. */
   failure: string | undefined;
+  /** The attempt ended with no review, so it is no sign that its lenses read the change. */
+  unreviewed?: true;
   findings: readonly RecordedFinding[];
   usage: Usage | undefined;
   turns: number | undefined;
@@ -462,6 +465,8 @@ const attemptsIn = (
       stepId,
       lenses,
       failure,
+      // A Taster delivers by reviewing.
+      ...(delivered(outcome) ? {} : { unreviewed: true as const }),
       findings,
       usage,
       turns: receipt?.turns,
