@@ -19,7 +19,8 @@ A network outage of a few minutes failed these, which spent the step's attempts,
 
 ## Consequences
 - The wait is a written exception to "every wait has a deadline": the mark, the status comment and `foedrum status` show it.
-- The log grows by the events of one attempt for each try, at most six an hour once the wait is at its longest.
+- The log grows by the events of one attempt for each try, at most six attempts an hour once the wait is at its longest.
+  The status comment's path lists only the first of a run of them, so an outage does not grow the comment.
 - A restart during an outage makes the mark later, as ADR 0335 says of its hour.
 - A failure whose words are not among these spends an attempt, as before.
 - The driver's other reads of GitHub keep their own retries, and an attempt that fails while its brewer runs spends an attempt, as before.

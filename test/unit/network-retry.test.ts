@@ -21,6 +21,7 @@ import {
   startsAs,
   unresumedAfterDriverStop,
 } from '../../src/engine/session-resume.ts';
+import { renderStatus } from '../../src/engine/status-comment.ts';
 import { expiredLeaseReason, lostReason } from '../../src/engine/supervisor.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
@@ -136,6 +137,22 @@ describe('the retry of attempts that could not reach GitHub (#2131)', () => {
     assert.equal(startsAs(batch.steps.get('plan'), 2), 1);
     assert.equal(resumeOf(batch, plan(2)), undefined);
     assert.equal(retryInputOf(batch, plan(2)), undefined);
+  });
+});
+
+describe('the status comment after many tries that could not reach GitHub (#2131)', () => {
+  it('lists the first of them alone, then the try that runs', () => {
+    const batch = batchOf([
+      scheduled(1, false),
+      ...couldNot(1),
+      scheduled(2),
+      ...couldNot(2),
+      scheduled(3),
+      ...couldNot(3),
+      scheduled(4),
+      eventBuilders['step.started']({ ...plan(4) }),
+    ]);
+    assert.deepStrictEqual(renderStatus(batch).match(/plan #\d+/g), ['plan #1', 'plan #4']);
   });
 });
 
