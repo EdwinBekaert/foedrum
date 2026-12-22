@@ -135,7 +135,7 @@ Commands:
   doctor                                                  Check the tools Foedrum needs and the isolation level
   init [--<question> <answer>]... [--no-input]            Set up a Brewery from a few questions, each answerable by its option, then run doctor
   status [<order>] [--watch] [--all]                      List the open batches and their lanes (--all: every batch), or an order's with its planning and brewing tokens
-  stuck                                                   List the Stuck batches with their options and questions
+  stuck [--history]                                       List the Stuck batches with their options and questions (--history: every past stop too, by kind)
   brewers                                                 Report each brewer's attempts, outcomes, Stuck batches and tokens
   lenses                                                  Report each lens's findings, how they ended, and its tokens
   handover <issue>                                        List what a batch's brewers handed over, each line a proposal a model wrote

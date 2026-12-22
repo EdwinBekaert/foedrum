@@ -86,7 +86,8 @@ const verdictLines = (reason: StuckReason): string[] => {
 };
 
 /** What `foedrum stuck` prints: each Stuck batch, in the order they were ordered. */
-export const formatStuck = (state: State): string => {
+export const formatStuck = (state: State, history = false): string => {
+  if (history) throw new Error('not implemented');
   const stuck = [...state.batches.values()].flatMap((batch) =>
     batch.lane.kind === 'stuck' ? [{ batch, lane: batch.lane }] : [],
   );
