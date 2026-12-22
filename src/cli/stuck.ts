@@ -42,7 +42,7 @@ import type { StuckOption, StuckReason } from '../schemas/events.ts';
 import { columns } from './columns.ts';
 import { findingLines } from './finding-lines.ts';
 import { describeState, failingParts, issueOf, stuckOn, unreadable } from './status.ts';
-import { stuckCounts } from './stuck-counts.ts';
+import { stuckCounts, stuckKinds } from './stuck-counts.ts';
 
 /** A Stuck batch's state and what it waits for; what happened is under it. */
 const stuckHead = (state: State, batch: Batch): string => {
@@ -85,9 +85,11 @@ const verdictLines = (reason: StuckReason): string[] => {
     : [`  verdict: ${shown.verdict}`, ...shown.evidence.map((line) => `    ${oneLine(line)}`)];
 };
 
-/** What `foedrum stuck` prints: each Stuck batch, in the order they were ordered. */
+/**
+ * What `foedrum stuck` prints: each Stuck batch, in the order they were ordered, and at the end how
+ * many kinds of past stops there are, or with `history` the stops themselves.
+ */
 export const formatStuck = (state: State, history = false): string => {
-  if (history) throw new Error('not implemented');
   const stuck = [...state.batches.values()].flatMap((batch) =>
     batch.lane.kind === 'stuck' ? [{ batch, lane: batch.lane }] : [],
   );
@@ -100,7 +102,7 @@ export const formatStuck = (state: State, history = false): string => {
         ),
   );
   const also = marked.length === 0 ? [] : ['', ...marked];
-  const counts = stuckCounts(state);
+  const counts = history ? stuckCounts(state) : stuckKinds(state);
   if (stuck.length === 0) return `${['No Stuck batches.', ...also, ...counts].join('\n')}\n`;
   // One whose rendering throws is still listed, with what it offers.
   const read = <T>(reading: () => T, instead: (error: unknown) => T): T => {
