@@ -39,6 +39,7 @@ import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import type { CheckoutRef, WorktreeRef } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import {
+  AUDIT,
   FINING,
   MUTANTS,
   POLISHING,
@@ -317,7 +318,7 @@ export function createInputsFor(
     listed?: BaseRule[];
     houseYeast?: HouseYeastSelection;
     laterRound?: LaterRound;
-    earlierFindings?: Reviewed;
+    earlierFindings?: Reviewed | 'audit';
     writesAgain?: true;
     maps?: { repo: string; commit: string }[];
   }> => {
@@ -593,8 +594,11 @@ export function createInputsFor(
           guest.findings.map(({ finding }) => finding),
         )
       : undefined;
+    const auditing = found.brewer.output.schema === AUDIT;
     // The carried findings have their own text, so they are not the batch's earlier rounds'.
-    const earlier = carried ?? (tasting ? earlierFindingsFor(batch, ref, reviews) : undefined);
+    const earlier =
+      carried ??
+      (tasting || auditing ? earlierFindingsFor(batch, ref, reviews, auditing) : undefined);
     if (earlier !== undefined) inputs.push(earlier);
     // The rules, the retry's notes and the route are the engine's own from here, which a rebuild
     // does not make.
@@ -691,7 +695,7 @@ export function createInputsFor(
       ...(curatable === undefined ? {} : { listed: curatable.rules }),
       ...(rules === undefined ? {} : { houseYeast: rules.record }),
       ...(laterRound === undefined ? {} : { laterRound }),
-      ...(earlier === undefined ? {} : { earlierFindings: reviews }),
+      ...(earlier === undefined ? {} : { earlierFindings: auditing ? 'audit' : reviews }),
       ...(rewrite.length === 0 ? {} : { writesAgain: true as const }),
       ...(maps.length === 0 ? {} : { maps }),
     };

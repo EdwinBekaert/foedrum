@@ -580,15 +580,24 @@ export function togetherText(lenses: readonly string[]): string {
   ].join('\n');
 }
 
+/** How a change's and an audit's earlier findings texts say what was done with each finding. */
+const WHAT_WAS_DONE =
+  'each with what the step the batch went back to did with it: fixed, dismissed as not a defect, pre-existing (there before the change), or open; a finding a person ignored says so.';
+
+/** The rules on a settled finding, for a step that would `raise` or `keep` it again. */
+const settledRules = (verb: 'raise' | 'keep'): string[] => [
+  `- Never ${verb} a fixed, dismissed or pre-existing finding again as it was, nor one a person ignored.`,
+  `- When a fix did not fix a finding, or you hold a dismissal wrong, ${verb} it once as a new finding that names the old one and says why.`,
+  `- Check the evidence a dismissed or pre-existing finding's why names: a file and line, a test, or a sentence of the order or of a decision record. Treat a dismissed or pre-existing finding whose why names no evidence, or whose evidence does not show what it claims, as held wrong, and ${verb} it once the same way.`,
+];
+
 /** The engine's fixed text for a later round of a lens step with earlier findings. */
 const EARLIER_CHANGE_FINDINGS_TEXT = [
   "## The earlier rounds' findings",
   '',
-  "{earlierFindings} holds the findings of the earlier rounds of this step, and of any other Taster's round that sent nothing back, in the order they ran, each with what the step the batch went back to did with it: fixed, dismissed as not a defect, pre-existing (there before the change), or open; a finding a person ignored says so. A review round's remarks, the comments of a person's review of the pull request, read the same way, each with the disposition and the why its brewer gave it.",
+  `{earlierFindings} holds the findings of the earlier rounds of this step, and of any other Taster's round that sent nothing back, in the order they ran, ${WHAT_WAS_DONE} A review round's remarks, the comments of a person's review of the pull request, read the same way, each with the disposition and the why its brewer gave it.`,
   '',
-  '- Never raise a fixed, dismissed or pre-existing finding again as it was, nor one a person ignored.',
-  '- When a fix did not fix a finding, or you hold a dismissal wrong, raise it once as a new finding that names the old one and says why.',
-  "- Check the evidence a dismissed or pre-existing finding's why names: a file and line, a test, or a sentence of the order or of a decision record. Treat a dismissed or pre-existing finding whose why names no evidence, or whose evidence does not show what it claims, as held wrong, and raise it once the same way.",
+  ...settledRules('raise'),
   '- After a rewrite, the code written again after a Gauger round, a fixed finding that is missing again is a regression: raise it once, name the old one and say it is missing again, not as new.',
   '- Judge an open finding again, as you judge the rest of the change.',
 ].join('\n');
@@ -675,6 +684,18 @@ const EARLIER_PLAN_FINDINGS_TEXT = [
   '- Judge an open finding again, as you judge the rest of the plan.',
 ].join('\n');
 
-/** The fixed text for a later round of a lens step that reviews `of`. */
-export const earlierFindingsText = (of: Reviewed): string =>
-  of === 'plan' ? EARLIER_PLAN_FINDINGS_TEXT : EARLIER_CHANGE_FINDINGS_TEXT;
+/** The engine's fixed text for a later audit with earlier findings. */
+const EARLIER_AUDIT_FINDINGS_TEXT = [
+  "## The earlier rounds' findings",
+  '',
+  `{earlierFindings} holds the findings of the earlier audits of this step, in the order they ran, ${WHAT_WAS_DONE}`,
+  '',
+  ...settledRules('keep'),
+  '- Judge an open finding again, as you judge the rest of the text.',
+].join('\n');
+
+/** The fixed text for a later round of a lens step that reviews `of`, or of an audit. */
+export const earlierFindingsText = (of: Reviewed | 'audit'): string => {
+  if (of === 'audit') return EARLIER_AUDIT_FINDINGS_TEXT;
+  return of === 'plan' ? EARLIER_PLAN_FINDINGS_TEXT : EARLIER_CHANGE_FINDINGS_TEXT;
+};

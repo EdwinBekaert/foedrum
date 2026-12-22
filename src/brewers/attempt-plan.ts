@@ -70,9 +70,9 @@ export interface PlanFacts {
   laterRound?: LaterRound;
   /**
    * When its inputs hold the earlier rounds' findings, which the fixed text explains: of a step
-   * that reviews a change, or a plan.
+   * that reviews a change, or a plan, or of an audit.
    */
-  earlierFindings?: Reviewed;
+  earlierFindings?: Reviewed | 'audit';
   /**
    * When a Cellarman writes the code again after a Gauger round, and its inputs hold the commits
    * that round left out, which the fixed text explains.

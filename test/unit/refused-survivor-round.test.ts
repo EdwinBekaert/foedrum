@@ -22,6 +22,7 @@ import type { Event, MutantRecord, SurvivorAnswer } from '../../src/schemas/even
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { done } from '../helpers/follow-on-endings.ts';
+import { mutantsHost } from '../helpers/mutants-host.ts';
 import { mutantRecord } from '../helpers/readings.ts';
 import { blockedOn, clampSurvivor as clamp } from '../helpers/survivor-rounds.ts';
 
@@ -122,34 +123,36 @@ function batchOf(recipes: () => Recipes) {
     store.withTransaction((tx) => {
       for (const event of events) tx.append(event);
     });
-  return { accept, order, start, run, open, stored, state: () => log.state() };
+  /** The batch's pull request merges. */
+  const merge = (): void =>
+    accept({
+      kind: 'record',
+      event: eventBuilders['pull_request.ended']({ batchId, pullRequest: web, state: 'merged' }),
+    });
+  return { accept, order, start, run, open, merge, stored, state: () => log.state() };
 }
 
-/** The follow-up issues and the notes `effects` would post, each applied once. */
-const followUps = async (recipes: Recipes, state: ReturnType<typeof batchOf>['state']) => {
-  const issues: string[] = [];
-  const notes: string[] = [];
-  const effects: DriverEffects = mutantsCapEffects({
-    host: {
-      findIssue: async () => undefined,
-      openIssue: async (_repo, _title, body) => {
-        issues.push(body);
-        return 40;
-      },
-      createLabel: async () => {},
-      find: async () => undefined,
-      create: async (_repo, _number, body) => {
-        notes.push(body);
-        return 900;
-      },
-    },
-    recipes,
-  });
-  return { effects, issues, notes, keys: () => effects.due(state(), batchId) };
+/** The effects over a code host of their own, and `post`, which applies each one due. */
+const followUps = (recipes: Recipes, state: ReturnType<typeof batchOf>['state']) => {
+  const { host, issues, comments } = mutantsHost();
+  const effects: DriverEffects = mutantsCapEffects({ host, recipes, subOrderLines: 1500 });
+  const post = async (): Promise<void> => {
+    for (const key of effects.due(state(), batchId)) {
+      const encoded = effectKey.encode(key);
+      await effects.target.find(encoded);
+      await effects.target.apply(encoded);
+    }
+  };
+  return {
+    post,
+    issues: () => issues().map(({ body }) => body ?? ''),
+    notes: () => comments.map(({ body }) => body),
+    keys: () => effects.due(state(), batchId),
+  };
 };
 
 describe('the follow-up after a refused survivor round', () => {
-  const { order, run, state } = batchOf(() => fakes);
+  const { order, run, open, merge, state } = batchOf(() => fakes);
 
   /** Brett's `survivors` went back once; the round wrote `dispositions` and red refused it. */
   const refusedRound = (
@@ -185,27 +188,29 @@ describe('the follow-up after a refused survivor round', () => {
       ],
     );
     run('brett', done(), { mutants: [] });
-    const { effects, issues, keys } = await followUps(fakes, state);
-    for (const key of keys()) await effects.target.apply(effectKey.encode(key));
-    assert.equal(issues.length, 1);
-    assert.match(issues[0] ?? '', /double instead/);
-    assert.doesNotMatch(issues[0] ?? '', /clamp at ten|swap the sum/);
+    open();
+    merge();
+    const { post, issues } = followUps(fakes, state);
+    await post();
+    assert.equal(issues().length, 1);
+    assert.match(issues()[0] ?? '', /double instead/);
+    assert.doesNotMatch(issues()[0] ?? '', /clamp at ten|swap the sum/);
   });
 
   it('claims no used-up send-backs when the route has one left', async () => {
     refusedRound([clamp], [], undefined, 'twice');
     run('brett', done(), { mutants: [] });
-    const { effects, issues, keys } = await followUps(fakes, state);
-    const [issue] = keys();
-    assert.ok(issue);
-    await effects.target.apply(effectKey.encode(issue));
-    assert.match(issues[0] ?? '', /back to a round whose new tests killed none/);
-    assert.doesNotMatch(issues[0] ?? '', /as often as its recipe allows/);
+    open();
+    merge();
+    const { post, issues } = followUps(fakes, state);
+    await post();
+    assert.match(issues()[0] ?? '', /clamp at ten/);
+    assert.doesNotMatch(issues()[0] ?? '', /as often as its recipe allows/);
   });
 });
 
 describe('the note of the follow-up when the route has a send-back left', () => {
-  const { accept, order, run, open, state } = batchOf(() => fakes);
+  const { order, run, open, state } = batchOf(() => fakes);
 
   it('says a round killed none, not that the send-backs are used up', async () => {
     order('twice');
@@ -216,22 +221,17 @@ describe('the note of the follow-up when the route has a send-back left', () => 
     run('red', killsNone);
     run('brett', done(), { mutants: [] });
     open();
-    const { effects, notes, keys } = await followUps(fakes, state);
-    const [issue] = keys();
-    assert.ok(issue);
-    accept({
-      kind: 'record',
-      event: eventBuilders['effect.applied']({ key: effectKey.encode(issue), result: 40 }),
-    });
-    for (const key of keys().slice(1)) await effects.target.apply(effectKey.encode(key));
-    assert.equal(notes.length, 1);
-    assert.match(notes[0] ?? '', /^A round for the survivors of `brett` killed none/);
-    assert.doesNotMatch(notes[0] ?? '', /used up/);
+    const { post, notes } = followUps(fakes, state);
+    await post();
+    assert.equal(notes().length, 1);
+    assert.match(notes()[0] ?? '', /^A round for the survivors of `brett` killed none/);
+    assert.match(notes()[0] ?? '', /clamp at ten/);
+    assert.doesNotMatch(notes()[0] ?? '', /used up/);
   });
 });
 
 describe('a refusal recorded before the batch went on past one', () => {
-  const { order, start, run, stored, state } = batchOf(() => fakes);
+  const { order, start, run, stored, open, merge, state } = batchOf(() => fakes);
 
   it('files nothing when the refused round was sent back again', async () => {
     order('once');
@@ -257,7 +257,9 @@ describe('a refusal recorded before the batch went on past one', () => {
     run('implement');
     run('red');
     run('brett', done(), { mutants: [] });
-    const { keys } = await followUps(fakes, state);
+    open();
+    merge();
+    const { keys } = followUps(fakes, state);
     assert.deepStrictEqual(keys(), []);
   });
 });

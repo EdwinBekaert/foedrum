@@ -77,7 +77,7 @@ const EFFECTS: Partial<Record<RecipeAction, string>> = {
 };
 
 /** The recipe the attempt `ref` was scheduled under, which defines its step. */
-const recipeOf = (state: State, recipes: Recipes, ref: AttemptRef): Recipe | undefined => {
+export const recipeOf = (state: State, recipes: Recipes, ref: AttemptRef): Recipe | undefined => {
   const batch = state.batches.get(ref.batchId);
   const name =
     batch?.steps.get(ref.stepId)?.attempts.get(ref.attempt)?.recipe ?? batch?.recipe?.name;

@@ -59,6 +59,29 @@ describe("the prompt audit's findings (#2124)", () => {
   });
 });
 
+describe("the prompt audit's earlier findings (#2157)", () => {
+  const text = textOf('tallyman');
+
+  it('is told to keep no finding again that the earlier findings show settled or ignored', () => {
+    const rule = text
+      .split('\n')
+      .find((line) => line.includes('{earlierFindings}') && /do not keep|keep no/i.test(line));
+    assert.ok(rule !== undefined, 'no line says what not to keep from {earlierFindings}');
+    assert.match(rule, /\bdismissed\b/);
+    assert.match(rule, /\bpre-existing\b/);
+    assert.match(rule, /\bholds\b/);
+    assert.match(rule, /\bignored\b/);
+    // The sentence about the latest write round's dispositions is gone.
+    assert.doesNotMatch(text, /`dispositions` in \{written\}/);
+  });
+
+  it('raises the version of the Tallyman for the new rule', () => {
+    const read = readDoc(text, BrewerFrontmatter);
+    assert.ok(read.valid, read.valid ? '' : read.reason);
+    assert.ok(read.frontmatter.version > 5, `version ${read.frontmatter.version}`);
+  });
+});
+
 describe('the key that asks for main (#2124)', () => {
   it('is named in the Cellarman’s prompt', () => {
     assert.match(textOf('cellarman'), /\bneedsBase\b/);
