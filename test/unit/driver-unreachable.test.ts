@@ -707,6 +707,18 @@ describe('a driver that cannot reach GitHub while an attempt starts (#2131)', ()
     for (const { reason } of said) assert.match(reason, /Could not resolve host: github\.com/);
   });
 
+  it('words the reason of a reported wait without what git said before why', async () => {
+    const notices: DriverNotice[] = [];
+    const { worktrees } = worktreesThat(() => noHost);
+    order();
+    const driver = await open({ worktrees, report: (notice) => notices.push(notice) });
+    await tickUntil(driver, 0);
+    assert.deepStrictEqual(
+      notices.flatMap((notice) => (notice.kind === 'waiting_for_github' ? [notice.reason] : [])),
+      ['GitHub cannot be reached: Could not resolve host: github.com'],
+    );
+  });
+
   it('clears the mark with the first try that works', async () => {
     let down = true;
     // The try that works ends too, so nothing of it is left to fail.

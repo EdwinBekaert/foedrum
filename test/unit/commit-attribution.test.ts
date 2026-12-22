@@ -32,6 +32,7 @@ describe('scanAttribution: the lines that attribute a commit to a tool', () => {
   for (const line of [
     'Co-Authored-By: Claude Debussy <claude@example.com>',
     'Co-Authored-By: Claude Codex <claude@example.com>',
+    'Co-Authored-By: A Person <noreply@anthropic.community>',
     'Assisted-by: a second reader',
     'Assisted-by: Claudette Martin',
     'Generated with scripts/build.ts',

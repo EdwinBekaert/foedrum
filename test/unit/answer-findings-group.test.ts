@@ -4,11 +4,16 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { earlierFindingsInput, earlierRoundsOf } from '../../src/brewers/attempt-rounds.ts';
+import {
+  earlierFindingsInput,
+  earlierFindingsText,
+  earlierRoundsOf,
+} from '../../src/brewers/attempt-rounds.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event, OpenFinding } from '../../src/schemas/events.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { longName, noDeadline } from '../helpers/findings-stop.ts';
+import { stored } from '../helpers/stored-finding.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 const batchId = 'b1';
@@ -94,6 +99,48 @@ describe('what a Taster of a parallel group is shown of the ignored findings (AD
 
   it('shows another finding at the place of an ignored one as open', () => {
     assert.match(security(), /the helper shadows a global\n {2}open/);
+  });
+
+  it('shows an ignored finding that a round held, sending nothing back, as ignored', () => {
+    const held = { batchId, stepId: 'design', attempt: 1 };
+    const batch = fold([
+      ...events(),
+      eventBuilders['step.scheduled']({ ...held, deadlineAt: at }),
+      eventBuilders['step.started']({ at, ...held }),
+      eventBuilders['step.finished']({
+        at,
+        ...held,
+        outcome: {
+          kind: 'succeeded',
+          output: {
+            status: 'done',
+            summary: 'Done',
+            assumptions: [],
+            verdict: 'approve',
+            findings: [{ ...longName }],
+          },
+        },
+        findings: { kept: [stored(longName)], more: 0, held: true },
+      }),
+    ]).batches.get(batchId);
+    assert.ok(batch !== undefined);
+    const { text } = earlierFindingsInput(
+      'security',
+      earlierRoundsOf(batch, { batchId, stepId: 'security', attempt: 2 }),
+    );
+    assert.match(
+      text,
+      /Round design#1:\n- [^\n]*the helper has a long name\n {2}ignored by octocat/,
+    );
+  });
+});
+
+describe("how a later Taster's earlier findings are introduced", () => {
+  it("says they also hold other Tasters' rounds that sent nothing back", () => {
+    assert.match(
+      earlierFindingsText('change'),
+      /\{earlierFindings\} holds the findings of the earlier rounds of this step, and of any other Taster's round that sent nothing back, in the order they ran/,
+    );
   });
 });
 

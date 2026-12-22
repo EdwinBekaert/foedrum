@@ -20,7 +20,8 @@ const patches = readdirSync(sample)
 describe('a duplicate test', () => {
   it('is replaced by the Gauger in the round that writes it', () => {
     const gauger = defaultFile('brewers', 'gauger.md');
-    assert.match(gauger, /"version": 34\b/);
+    // 34 brought the rules; a later change of the prompt raises it further.
+    assert.match(gauger, /"version": (3[4-9]|[4-9]\d)\b/);
     assert.match(gauger, /^- \*\*One behaviour, one test\.\*\*/m);
     assert.match(gauger, /^- \*\*A duplicate goes in the same round\.\*\*/m);
   });

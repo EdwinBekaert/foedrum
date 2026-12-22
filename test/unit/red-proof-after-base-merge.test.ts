@@ -31,7 +31,12 @@ const firstDiff = [...header, '@@ -1,0 +2 @@', "+it('adds two numbers', () => {}
 const ownDiff = [...header, '@@ -3 +3 @@', '-  assert.ok(old);', '+  assert.ok(updated);', ''].join(
   '\n',
 );
-/** The same with main's change to the code, as a diff from before the merge reads it. */
+/** A test file only main has. */
+const mainTest = 'test/main.test.mjs';
+/**
+ * The same with main's change to the code and the test file main brought, which holds a skipped
+ * test, as a diff from before the merge reads it.
+ */
 const withMainDiff = [
   ownDiff,
   'diff --git a/src/add.mjs b/src/add.mjs',
@@ -40,11 +45,16 @@ const withMainDiff = [
   '@@ -1 +1 @@',
   '-export const add = 1;',
   '+export const add = 2;',
+  `diff --git a/${mainTest} b/${mainTest}`,
+  'new file mode 100644',
+  '--- /dev/null',
+  `+++ b/${mainTest}`,
+  '@@ -0,0 +1 @@',
+  "+it.skip('waits for main', () => {});",
   '',
 ].join('\n');
 
-/** A test file only main has, and the round's change of it. */
-const mainTest = 'test/main.test.mjs';
+/** The round's change of the test file only main has. */
 const mainTestDiff = ownDiff.replaceAll('test/old.test.mjs', mainTest);
 
 const tap = ['TAP version 13', 'ok 1 - adds two numbers', '1..1', ''].join('\n');
@@ -149,11 +159,12 @@ describe('the red proof of a round that merged main at its start (#2124)', () =>
   });
 
   it('walks no first-parent line for a merge before another step', async () => {
-    const { walked } = await prove(
+    const { ending, walked } = await prove(
       { base: mainTip, merged: mergedAt },
       { step: 'implement', lines: false },
     );
     assert.equal(walked, 0);
+    assert.deepEqual(ending, { kind: 'failed', retryable: false, reason: refusal });
   });
 
   it('blocks on the environment when git cannot say where the merge lies', async () => {
