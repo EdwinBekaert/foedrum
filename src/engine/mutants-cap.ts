@@ -10,19 +10,13 @@ import { commentId, effectMarker, markedComment } from './claim-effects.ts';
 import { code } from './comment-text.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
-import {
-  attemptRecipeOf,
-  type Batch,
-  latestAttempt,
-  onFindings,
-  placeOnPath,
-  type State,
-} from './fold.ts';
+import { type Batch, latestAttempt, onFindings, placeOnPath, type State } from './fold.ts';
 import type { FollowOnHost } from './follow-on-issues.ts';
 import type { MergeBriefHost } from './merge-brief-post.ts';
 import { caught, survivorsOfRefusedRounds } from './mutant-rounds.ts';
 import { endShownIn, issueWriter, merged } from './pre-existing-issues.ts';
 import { fenceAround, MAX_BODY, openedPullRequest, shortRuns } from './pull-request.ts';
+import { recipeOf } from './rack.ts';
 import { ranIn } from './ran-in.ts';
 import type { Recipes } from './recipes.ts';
 import { editOf, survivorsOf, survivorText } from './survivors.ts';
@@ -129,8 +123,7 @@ const cappedOf = (state: State, batch: Batch, recipes: Recipes): Capped[] => {
       lane.kind === 'stuck' && 'stepId' in lane.reason && lane.reason.stepId === stepId;
     return [...step.attempts.values()].flatMap((attempt): Capped[] => {
       const ref = { batchId, stepId, attempt: attempt.attempt };
-      const name = attemptRecipeOf(state, ref);
-      const recipe = name === undefined ? undefined : recipes.find(name);
+      const recipe = recipeOf(state, recipes, ref);
       if (recipe?.maxRounds(stepId, 'findings') === undefined) return [];
       if (attempt.phase !== 'finished') return [];
       const blocked = onFindings(attempt.outcome);
@@ -237,7 +230,7 @@ const sectionsOf = (
 
 /** Whether the mutants issue may take `body`: one batch's size in survivor lines, and GitHub's. */
 const fits = (body: string, subOrderLines: number): boolean =>
-  (body.match(/^.*?:\d+: /gm)?.length ?? 0) <= subOrderLines / LINES_PER_SURVIVOR &&
+  [...body.matchAll(/^.*?:\d+: /gm)].length <= subOrderLines / LINES_PER_SURVIVOR &&
   body.length <= MAX_BODY;
 
 /**
