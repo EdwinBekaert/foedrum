@@ -10,6 +10,7 @@ import { type Git, rereadingGit } from '../workspace/git.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import { mergedBaseOnLine } from './base-merge.ts';
 import { type Batch, roundRouteOf, type State, type Step } from './fold.ts';
+import { findingsSince } from './lens-rounds.ts';
 import { matchesWithDots } from './path-globs.ts';
 import { inCurrentRun, taskTreeStart } from './task-tree.ts';
 
@@ -105,6 +106,9 @@ export const createDocsSkip =
     if (batch === undefined || step === undefined) return undefined;
     // A round a route sent back has findings to answer.
     if (roundRouteOf(step, ref.attempt) !== undefined) return undefined;
+    // So have the findings about docs that a code round left to this step.
+    const left = findingsSince(batch, ref.stepId, step, ref.attempt);
+    if (left.named && left.froms.length > 0) return undefined;
     const repo = sources.repository(ref.batchId);
     const start = changeStart(batch, repo);
     // No attempt ran in the repository yet, so nothing says where the change starts.

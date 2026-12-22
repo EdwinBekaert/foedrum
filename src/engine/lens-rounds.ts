@@ -11,7 +11,15 @@ import {
   tastingOf,
 } from '../schemas/out-doc.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
-import { type Attempt, type Batch, latestAttempt, onFindings } from './fold.ts';
+import {
+  type Attempt,
+  type Batch,
+  inFixRound,
+  latestAttempt,
+  onFindings,
+  roundStartOf,
+  type Step,
+} from './fold.ts';
 
 /**
  * An outcome of a review: a success with a Taster's verdict, or blocked by findings (`onFindings`).
@@ -145,6 +153,36 @@ export const docsFindingsOf = (ran: LensRound['ran']): readonly KeptFinding[] =>
 /** The findings of a round but those that name a doc, which the docs step answers. */
 export const codeFindingsOf = (ran: LensRound['ran']): readonly KeptFinding[] =>
   roundFindings(ran).filter((_, number) => ran.findings?.ofDocs?.includes(number) !== true);
+
+/**
+ * What ran since the round of `step` (`stepId`) before the one attempt `attempt` is in: the steps
+ * whose findings rounds a code round answered, latest first, and whether an attempt named a doc.
+ * A round a person's fix answer sent back ends the walk, since the findings they marked went to
+ * that round and they ignored the others.
+ */
+export function findingsSince(
+  batch: Batch,
+  stepId: string,
+  step: Step,
+  attempt: number,
+): { froms: string[]; named: boolean } {
+  const first = roundStartOf(step, attempt);
+  const froms: string[] = [];
+  let named = false;
+  for (const ref of (batch.path ?? []).slice(batch.runFrom ?? 0).toReversed()) {
+    if (ref.stepId === stepId) {
+      if (roundStartOf(step, ref.attempt) !== first) break;
+      continue;
+    }
+    const ran = batch.steps.get(ref.stepId)?.attempts.get(ref.attempt);
+    if (ran?.route?.why === 'findings') {
+      if (inFixRound(batch, ref.stepId, ref.attempt)) break;
+      froms.push(ran.route.from);
+    }
+    named ||= ran?.phase === 'finished' && ran.findings?.ofDocs !== undefined;
+  }
+  return { froms, named };
+}
 
 /**
  * Each of `findings` with the first of `dispositions` at its place not already taken, or none, as

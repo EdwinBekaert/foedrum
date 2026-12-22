@@ -20,6 +20,7 @@ Every object is closed, so a map that holds a key the schema does not name, such
 The docs step reads it where the batch started, so what a batch adds or widens takes effect in the next one; a batch that claimed a pull request reads none, since its head is not its own work.
 The Brewery's map gives it for a repository whose map the Brewery keeps, added by hand; `foedrum doctor` names such a map with no `docs` part and the line to add.
 Before its session, a docs step that no route brought back is skipped when there is no docs part (none, or `"none"`), or when no path changed since the step last succeeded in this run, else since the batch merged its base or started, matches a page's `describes`; the status comment says which (`src/engine/docs-step.ts`).
+It also runs when a code round left it findings about docs since it last ran, whatever changed ([tasting](../recipes/tasting.md)).
 The guard `docsOnly` holds its commits to the pages' `paths` and to new files of the decisions folder (`src/checks/docs-guard.ts`).
 
 **Reading it.** The map is read at a commit of the repository's clone, as committed: `git ls-tree` finds its entry and `git cat-file` reads its blob, at most 1 MiB and 10 s per read.

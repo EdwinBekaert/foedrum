@@ -20,7 +20,7 @@ The Cellarman also rewrote design pages and decision records in its code round, 
 - **A round of docs findings goes to the docs step.**
   - A Taster's finding names a docs file when it lies in the decisions folder of the base's docs part or matches a page's `paths`; the runner records the numbers of those findings in `ofDocs` on the end, as it records the Gauger's in `ofGauger`.
   - A round whose findings are all recorded whole and all name a docs file goes to the recipe's docs step, the step whose brewer has the `docsOnly` guard, when it comes before the Taster; the round counts as one of the `onFindings` route's rounds, and the docs attempt is never skipped.
-  - A mixed round goes to the route's step as before: its docs findings are left out of the Cellarman's route input and of the findings it must answer, listed there as for the docs step, and the next docs attempt reads them in its route input.
+  - A mixed round goes to the route's step as before: its docs findings are left out of the Cellarman's route input and of the findings it must answer, listed there as for the docs step, and the next docs attempt reads them in its route input and is not skipped; what a person ignored in a `fix` answer to the findings stop is not left to it.
   - A recipe with no docs step keeps the route it had.
   - The Cellarman and the Nipper leave the docs to the docs step, and the Scrivener of docs answers findings with dispositions.
 

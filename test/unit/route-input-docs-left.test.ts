@@ -14,7 +14,7 @@ import {
   routeOf,
 } from '../../src/brewers/attempt-routes.ts';
 import { type Batch, fold } from '../../src/engine/fold.ts';
-import type { Event, OpenFinding, ScheduleRoute } from '../../src/schemas/events.ts';
+import type { Event, OpenFinding } from '../../src/schemas/events.ts';
 import {
   failedBrewerAttempt,
   retriedAttempt,
@@ -98,6 +98,29 @@ const grouped = (): Event[] => [
   ...ran('implement', 2, FROM_CORRECTNESS),
 ];
 
+/** The stop of the group on `onCode` and `onPage`, and a person's answer that fixes `fix`. */
+const fixAnswer = (fix: readonly number[]): Event[] => [
+  eventBuilders['batch.stuck']({
+    batchId: 'b1',
+    reason: {
+      kind: 'blocked',
+      stepId: 'correctness',
+      blockerKind: 'findings',
+      summary: 'changes',
+      roundsOut: { rounds: 1, open: [onCode, onPage], more: 0 },
+    },
+    options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
+    remindAt: '2026-10-22T13:00:00.000Z',
+  }),
+  eventBuilders['batch.resumed']({
+    batchId: 'b1',
+    by: 'octocat',
+    via: 'terminal',
+    action: 'answer',
+    findings: { fix: [...fix], ignore: [1, 2].filter((each) => !fix.includes(each)) },
+  }),
+];
+
 /** What the docs attempt `attempt` reads as its route input. */
 const docsRead = (events: readonly Event[], attempt = 1) =>
   routeOf(
@@ -150,6 +173,27 @@ describe('the docs attempt no route scheduled, after a code round that left docs
       startedAttempt('docs', 2, TIP),
     ];
     assert.equal(docsRead(events, 2), undefined);
+  });
+
+  it('reads them past a later findings round that named no doc', () => {
+    const read = docsRead([
+      ...lone([onPage, onCode], [0]),
+      ...running('mutants'),
+      blockedWith('mutants', [onCode], []),
+      ...ran('gauge', 1, { from: 'mutants', why: 'findings' }),
+      ...running('docs'),
+    ]);
+    assert.equal(read?.text, [LEFT, PAGE_LINE].join('\n'));
+  });
+
+  it('reads none after a person’s fix answer chose what the code round takes', () => {
+    const events: Event[] = [
+      ...grouped().slice(0, -3),
+      ...fixAnswer([1]),
+      ...ran('implement', 2, FROM_CORRECTNESS),
+      ...running('docs'),
+    ];
+    assert.equal(docsRead(events), undefined);
   });
 
   it('reads none when the findings round named no doc', () => {
@@ -261,33 +305,12 @@ describe('a parallel group’s section for a child whose findings name docs', ()
 });
 
 describe('the round a person’s fix answer sends back when a group child raised a docs finding', () => {
-  const answered = (fix: readonly number[]): Batch => {
-    const open = [onCode, onPage];
-    const events: Event[] = [
+  const answered = (fix: readonly number[]): Batch =>
+    batchOf([
       ...grouped().slice(0, -3),
-      eventBuilders['batch.stuck']({
-        batchId: 'b1',
-        reason: {
-          kind: 'blocked',
-          stepId: 'correctness',
-          blockerKind: 'findings',
-          summary: 'changes',
-          roundsOut: { rounds: 1, open, more: 0 },
-        },
-        options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
-        remindAt: '2026-10-22T13:00:00.000Z',
-      }),
-      eventBuilders['batch.resumed']({
-        batchId: 'b1',
-        by: 'octocat',
-        via: 'terminal',
-        action: 'answer',
-        findings: { fix: [...fix], ignore: [1, 2].filter((each) => !fix.includes(each)) },
-      }),
-      scheduledAttempt('implement', 2, FROM_CORRECTNESS as ScheduleRoute),
-    ];
-    return batchOf(events);
-  };
+      ...fixAnswer(fix),
+      scheduledAttempt('implement', 2, FROM_CORRECTNESS),
+    ]);
 
   it('names the child that raised the docs finding marked fix', () => {
     assert.deepStrictEqual(findingsRouteOf(answered([2]), roundRef('implement', 2), groupOf), {

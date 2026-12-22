@@ -21,7 +21,13 @@ import {
   type Step,
 } from '../engine/fold.ts';
 import { TESTS_GUARD_REFUSAL } from '../engine/guard-refusal.ts';
-import { codeFindingsOf, docsFindingsOf, reviewed, roundFindings } from '../engine/lens-rounds.ts';
+import {
+  codeFindingsOf,
+  docsFindingsOf,
+  findingsSince,
+  reviewed,
+  roundFindings,
+} from '../engine/lens-rounds.ts';
 import { survivorRoundOf } from '../engine/mutant-rounds.ts';
 import { failedOn, noRerunWhy } from '../engine/pull-request-fix.ts';
 import { ranIn } from '../engine/ran-in.ts';
@@ -245,10 +251,9 @@ const LEAVE_THE_DOCS =
 const DOCS_ARE_YOURS = 'Of its findings, these are about docs, so they are yours:';
 
 /**
- * What the docs step's attempt `ref`, which no route scheduled, is told of the findings of the
- * round that the code round before it left to the docs step: those of the latest findings round on
- * the batch's path that name a doc, unless an earlier round of this step ran since. None when there
- * are none.
+ * What the docs step's attempt `ref`, which no route scheduled, is told of the findings that the
+ * code rounds since its earlier round left to it: those that name a doc, of the latest findings
+ * round that has any. None when there are none.
  */
 function docsLeftOf(
   batch: Batch,
@@ -256,34 +261,21 @@ function docsLeftOf(
   step: Step,
   groupOf: GroupOf,
 ): PlannedRoute | undefined {
-  const first = roundStartOf(step, ref.attempt);
-  const path = (batch.path ?? []).slice(batch.runFrom ?? 0);
-  let from: string | undefined;
-  for (const { stepId, attempt } of path.toReversed()) {
-    if (stepId === ref.stepId) {
-      // An earlier round of this step has answered them already.
-      if (roundStartOf(step, attempt) !== first) return undefined;
-      continue;
-    }
-    const sent = batch.steps.get(stepId)?.attempts.get(attempt)?.route;
-    if (sent?.why === 'findings') {
-      from = sent.from;
-      break;
-    }
+  for (const from of findingsSince(batch, ref.stepId, step, ref.attempt).froms) {
+    const routing = routingAttempt(batch, from);
+    if (routing === undefined) continue;
+    const group = groupRoundOf(batch, from, routing.attempt, groupOf) ?? [];
+    const forDocs = [...docsFindingsOf(routing), ...group.flatMap(({ docs }) => docs)];
+    if (forDocs.length === 0) continue;
+    return {
+      source: { kind: 'route', step: ref.stepId, from, why: 'findings' },
+      text: [
+        `Step ${from} ended with findings, and the code round after it left these to you, since they are about docs:`,
+        ...forDocs.map(changeLine),
+      ].join('\n'),
+    };
   }
-  if (from === undefined) return undefined;
-  const routing = routingAttempt(batch, from);
-  if (routing === undefined) return undefined;
-  const group = groupRoundOf(batch, from, routing.attempt, groupOf) ?? [];
-  const forDocs = [...docsFindingsOf(routing), ...group.flatMap(({ docs }) => docs)];
-  if (forDocs.length === 0) return undefined;
-  return {
-    source: { kind: 'route', step: ref.stepId, from, why: 'findings' },
-    text: [
-      `Step ${from} ended with findings, and the code round after it left these to you, since they are about docs:`,
-      ...forDocs.map(changeLine),
-    ].join('\n'),
-  };
+  return undefined;
 }
 
 /**
