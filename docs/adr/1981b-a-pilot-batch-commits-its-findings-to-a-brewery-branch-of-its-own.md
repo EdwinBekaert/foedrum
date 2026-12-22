@@ -1,6 +1,6 @@
 # 1981b. A pilot batch commits its findings to a Brewery branch of its own
 
-Status: accepted.
+Date: 2026-12-19 · Status: Accepted
 
 ## Context
 
