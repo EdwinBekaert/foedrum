@@ -127,10 +127,30 @@ describe('the lines of the end of a claimed pull request', () => {
     ]);
   });
 
-  it('prints the end of a claimed pull request whose only round is not on tap', () => {
-    assert.deepStrictEqual(said([ordered(earlier)], [ended(earlier)]), [
-      [earlier.batchId, merged(earlier)],
-    ]);
+  it('puts the end on the latest round when none of its rounds is on tap', () => {
+    assert.deepStrictEqual(
+      said([ordered(earlier), ordered(later)], [ended(later), ended(earlier)]),
+      [[later.batchId, merged(later)]],
+    );
+  });
+
+  it('prints the end of a claimed pull request that a batch which did not claim it ended before', () => {
+    const opener = 'web-5';
+    const history = [
+      eventBuilders['batch.ordered']({
+        batchId: opener,
+        order: { issue: 5, repo: earlier.repo },
+        routeBy: at,
+      }),
+      eventBuilders['batch.on_tap']({ batchId: opener, pullRequests: [url(earlier)] }),
+      eventBuilders['pull_request.ended']({
+        batchId: opener,
+        pullRequest: url(earlier),
+        state: 'merged',
+      }),
+      ...onTap(earlier),
+    ];
+    assert.deepStrictEqual(said(history, [ended(earlier)]), [[earlier.batchId, merged(earlier)]]);
   });
 
   it('prints the merge of a reopened pull request whose closing an older round recorded', () => {
