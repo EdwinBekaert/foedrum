@@ -342,6 +342,15 @@ describe('escapedRunOf: the run the script brews', () => {
     assert.equal(files['lenses/diff/test-design.md'], lensText);
   });
 
+  it('tastes through a lens a setup has a Taster for, though the text does not hold its file', () => {
+    const room = folderWith(escapedCase('case-a', 'diff/necessity'));
+    const texts = folderWith({ 'diff/test-design.md': lensText });
+    const values = { cases: 'case-a', texts, folder: 'new-1', room };
+    const run = escapedRunOf(escapedMode(values), folderWith({}));
+    const tasted = lensesOfRecipe(run.breweryFiles()[`recipes/${run.recipe}.jsonc`] ?? '');
+    assert.ok(tasted.includes('diff/necessity'), tasted.join());
+  });
+
   it('reads each case’s order from the mode’s tasting room', () => {
     const { room, run } = textRun();
     assert.deepEqual(

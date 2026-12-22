@@ -200,6 +200,13 @@ describe('the measuring step: a changed lens that ran in no run', () => {
     assert.doesNotMatch(report, /found 0|No run of the new text found|not better/i);
   });
 
+  it('names an unread lens once, however many defects name it', async () => {
+    const end = await step([TEST_DESIGN], { dup: DUPLICATE, twin: DUPLICATE }, tastedBy(others));
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+    const report = end.measurement ?? '';
+    assert.equal(report.match(/diff\/test-design/g)?.length, 1, report);
+  });
+
   it('measures no sample of another lens when no changed lens ran', async () => {
     const samples = { 'planted-security': keyOf(defect('diff/security')) };
     const result = await measureText(
