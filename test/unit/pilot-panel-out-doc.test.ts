@@ -116,8 +116,9 @@ const better = 'read the lock files too';
 
 describe('the out doc of a panel attempt (#1982)', () => {
   it('accepts an answer that scales points up, sends others to more trials and one to a rebrew', () => {
+    const waiting = scaledUp(3, 'point-3', { dependencies: [{ on: 'point-1', kind: 'code' }] });
     const result = read({
-      scaleUp: [scaledUp(1), scaledUp(3)],
+      scaleUp: [scaledUp(1), waiting],
       moreTrials: [2, 4],
       // The longest note a rebrew takes.
       rebrew: [{ point: 5, better: better.padEnd(500, '.') }],
@@ -140,9 +141,29 @@ describe('the out doc of a panel attempt (#1982)', () => {
     assert.match(reason, /moreTrials|rebrew|point/i);
   });
 
-  it('refuses a point named twice within one outcome', () => {
-    assert.match(refusal({ moreTrials: [2, 2] }), /moreTrials|point/i);
+  it('refuses a point both scaled up and sent to a rebrew', () => {
+    const reason = refusal({ scaleUp: [scaledUp(2)], rebrew: [{ point: 2, better }] });
+    assert.match(reason, /scaleUp|rebrew|point/i);
   });
+
+  for (const [how, answer] of [
+    // Two ids, so only the point they share is wrong.
+    ['scaled up', { scaleUp: [scaledUp(2, 'first'), scaledUp(2, 'second')] }],
+    ['sent to more trials', { moreTrials: [2, 2] }],
+    [
+      'sent to a rebrew',
+      {
+        rebrew: [
+          { point: 2, better },
+          { point: 2, better: 'count the rows' },
+        ],
+      },
+    ],
+  ] as const) {
+    it(`refuses a point ${how} twice`, () => {
+      assert.match(refusal(answer), /scaleUp|moreTrials|rebrew|point/i);
+    });
+  }
 
   for (const [outcome, answer] of [
     ['scale up', { scaleUp: [scaledUp(6)] }],
@@ -157,5 +178,22 @@ describe('the out doc of a panel attempt (#1982)', () => {
   it('refuses two orders of one answer under the same id, which would file one of them', () => {
     const reason = refusal({ scaleUp: [scaledUp(1, 'cache'), scaledUp(3, 'cache')] });
     assert.match(reason, /\bid\b|unique/i);
+  });
+
+  // The orders are filed as a walk-through's plan files them, so they meet a plan's rules.
+  it('refuses an order that waits for an id the answer does not have', () => {
+    const waiting = scaledUp(3, 'later', { dependencies: [{ on: 'absent', kind: 'code' }] });
+    assert.match(refusal({ scaleUp: [scaledUp(1), waiting] }), /dependenc/i);
+  });
+
+  it('refuses orders that wait for each other', () => {
+    const first = scaledUp(1, 'first', { dependencies: [{ on: 'later', kind: 'code' }] });
+    const later = scaledUp(3, 'later', { dependencies: [{ on: 'first', kind: 'code' }] });
+    assert.match(refusal({ scaleUp: [first, later] }), /cycle/i);
+  });
+
+  it('refuses an order whose recipe is not of type brew', () => {
+    const mashed = scaledUp(1, 'cache', { recipe: 'mash' });
+    assert.match(refusal({ scaleUp: [mashed] }), /recipe/i);
   });
 });

@@ -21,6 +21,7 @@ import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { auditsScan } from '../helpers/fake-audits-scan.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { findingsDoc } from '../helpers/pilot-findings.ts';
+import { panelDoc, scaledUp } from '../helpers/pilot-panel.ts';
 
 const ref = { batchId: 'b1', stepId: 'write-findings', attempt: 1 };
 const COMMIT = '6'.repeat(40);
@@ -138,6 +139,12 @@ const commentFor = async (findings: readonly Found[]): Promise<string> => {
 const driven = async (
   findings: readonly Found[],
   options: { scan?: BranchPush['secretScan']; rejects?: string } = {},
+) => playedThrough(triedPoints(findings), options);
+
+/** `driven` over a batch that left `batch`. */
+const playedThrough = async (
+  batch: readonly Event[],
+  options: { scan?: BranchPush['secretScan']; rejects?: string } = {},
 ) => {
   const push: Partial<BranchPush> = {
     push: async () => (options.rejects === undefined ? undefined : { rejected: options.rejects }),
@@ -145,7 +152,7 @@ const driven = async (
   };
   const acted = acting({ clone: true, push });
   const events: Event[] = [
-    ...triedPoints(findings),
+    ...batch,
     eventBuilders['step.scheduled']({ stepId: ref.stepId }),
     eventBuilders['step.started']({ stepId: ref.stepId }),
   ];
@@ -160,6 +167,93 @@ const driven = async (
     events.push(eventBuilders['effect.applied']({ key: encoded, result: z.json().parse(result) }));
   }
   return { ...acted, ending: acted.actions.ending(fold(events), ref) };
+};
+
+/** Attempt `attempt` of step `stepId`, run and succeeded with `output`. */
+const ran = (stepId: string, attempt: number, output: unknown): Event[] => [
+  eventBuilders['step.scheduled']({ stepId, attempt }),
+  eventBuilders['step.started']({ stepId, attempt }),
+  eventBuilders['step.finished']({
+    stepId,
+    attempt,
+    outcome: { kind: 'succeeded', output: z.json().parse(output) },
+  }),
+];
+
+/** The orders `issues` filed, as the breakdown after panel attempt `attempt` records them. */
+const filed = (attempt: number, ...issues: (readonly [number, number])[]): Event =>
+  eventBuilders['order.decomposed']({
+    subOrders: issues.map(([issue, point]) => ({
+      issue,
+      repo: 'acme/web',
+      entry: `point-${point}`,
+    })),
+    plan: { stepId: 'panel', attempt },
+  });
+
+/**
+ * A batch of two trials and two panels: the first panel scales up point 1 and sends point 2 back,
+ * the second trial finds point 2 anew and point 4, and the second panel scales up point 4. Each
+ * round's order is filed, and no point is in its place by number.
+ */
+const twoRounds: readonly Event[] = [
+  eventBuilders['batch.ordered']({ order: { issue: 5 } }),
+  ...ran(
+    'trial',
+    1,
+    findingsDoc([
+      { point: 3, text: 'FOUND-three the index is never read' },
+      { point: 1, text: 'FOUND-one the cache saves a third of the time' },
+      { point: 2, text: 'OLD-two the query reads every row' },
+    ]),
+  ),
+  ...ran('panel', 1, panelDoc({ scaleUp: [scaledUp(1)], moreTrials: [2] })),
+  filed(1, [41, 1]),
+  ...ran(
+    'trial',
+    2,
+    findingsDoc([
+      { point: 4, text: 'FOUND-four the log grows without bound' },
+      { point: 2, text: 'NEW-two the query reads one row' },
+    ]),
+  ),
+  ...ran('panel', 2, panelDoc({ scaleUp: [scaledUp(4)] })),
+  filed(2, [41, 1], [43, 4]),
+];
+
+/** The text of each section of point `point` in `shown`. */
+const sectionsOf = (shown: string, point: number): string[] =>
+  shown
+    .split(/^## Point /m)
+    .slice(1)
+    .filter((section) => section.startsWith(`${point}\n`));
+
+/** Each point of `twoRounds` has one section in `shown`, holding its latest finding alone. */
+const showsLatestOfEveryPoint = (shown: string): void => {
+  for (const [point, text] of [
+    [1, 'FOUND-one'],
+    [2, 'NEW-two'],
+    [3, 'FOUND-three'],
+    [4, 'FOUND-four'],
+  ] as const) {
+    const [section, ...more] = sectionsOf(shown, point);
+    assert.ok(section?.includes(text) && more.length === 0, `point ${point}:\n${shown}`);
+  }
+  assert.ok(!shown.includes('OLD-two'), shown);
+};
+
+/** The orders of both rounds of `twoRounds` are linked or named by number in `shown`. */
+const listsBothOrders = (shown: string): void => {
+  for (const issue of [41, 43]) {
+    assert.match(shown, new RegExp(`(?:#|issues/)${issue}\\b`));
+  }
+};
+
+/** The comment the action makes without a clone after `twoRounds`. */
+const commentAfterTwoRounds = async (): Promise<string> => {
+  const { apply, comments } = acting();
+  await apply(twoRounds);
+  return comments[0] ?? assert.fail('no comment was made');
 };
 
 /** The trial's batch with the writing attempt scheduled and each result of `applied` recorded. */
@@ -396,6 +490,28 @@ describe('the writeFindings action (#1981)', () => {
         const name = text.slice(0, 'SECTION-00'.length);
         assert.ok(comment.includes(name), `${name} is left out`);
       }
+    });
+  });
+
+  describe('what the log writes after a panel sent points back (#1982)', () => {
+    it('writes each point of both trials to the file by its latest finding', async () => {
+      const { written } = await playedThrough(twoRounds);
+      const [file] = written;
+      assert.ok(file !== undefined, 'no file was written');
+      showsLatestOfEveryPoint(file.text);
+    });
+
+    it('shows each point of both trials by its latest finding in a comment without a clone', async () => {
+      showsLatestOfEveryPoint(await commentAfterTwoRounds());
+    });
+
+    it('lists the orders of both panel rounds where the findings are committed', async () => {
+      const { written, comments } = await playedThrough(twoRounds);
+      listsBothOrders([...written.map(({ text }) => text), ...comments].join('\n'));
+    });
+
+    it('lists the orders of both panel rounds in a comment without a clone', async () => {
+      listsBothOrders(await commentAfterTwoRounds());
     });
   });
 

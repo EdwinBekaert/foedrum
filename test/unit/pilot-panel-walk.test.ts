@@ -247,7 +247,7 @@ describe('the panel of a pilot batch through wireDriver (#1982)', () => {
       said,
       drive,
       orders,
-      cancelled: (issue: number) => driver.state().subOrders.get(issue)?.cancelled === true,
+      subOrder: (issue: number) => driver.state().subOrders.get(issue),
       runsOf: (stepId: string) => runs.filter((each) => each.stepId === stepId),
       comments,
       logComments: () =>
@@ -279,13 +279,6 @@ describe('the panel of a pilot batch through wireDriver (#1982)', () => {
     assert.ok(trial !== undefined, `the trial did not run ${n} times: ${run.said()}`);
     return routeOfPrompt(trial.prompt);
   };
-
-  /** The section of point `point` in the findings file. */
-  const sectionsOf = (text: string, point: number): string[] =>
-    text
-      .split(/^## Point /m)
-      .slice(1)
-      .filter((section) => section.startsWith(`${point}\n`));
 
   it('gives the panel session the scope and the findings of the trial', async () => {
     const run = await walk({});
@@ -394,8 +387,11 @@ describe('the panel of a pilot batch through wireDriver (#1982)', () => {
       run.orders().map(({ number }) => number),
     );
     // A later round's breakdown cancels none of an earlier one's orders.
-    const cancelled = run.orders().filter(({ number }) => run.cancelled(number));
-    assert.deepEqual(cancelled, []);
+    for (const { number } of run.orders()) {
+      const recorded = run.subOrder(number);
+      assert.ok(recorded !== undefined, `issue ${number} is no sub-order: ${run.said()}`);
+      assert.equal(recorded.cancelled, false, `issue ${number} was cancelled`);
+    }
   });
 
   it('keeps what looks like a secret in an order out of the issue it files and out of the log', async () => {
@@ -438,7 +434,8 @@ describe('the panel of a pilot batch through wireDriver (#1982)', () => {
     assert.equal(lane(run).kind, 'stuck', run.said());
   });
 
-  it('writes the points of both trials to the log, one scaled up in the first round among them', async () => {
+  // The wiring of the log alone: how it words them is pilot-actions.test.ts.
+  it('logs through the driver the points of both trials and the orders of every panel round', async () => {
     const run = await walk({
       trials: [firstTrial, [finding(4), finding(5)]],
       panels: [{ scaleUp: [scaledUp(1)], moreTrials: [4, 5] }, { scaleUp: [scaledUp(4)] }],
@@ -446,35 +443,11 @@ describe('the panel of a pilot batch through wireDriver (#1982)', () => {
     loggedOnTap(run);
     const text = run.file();
     for (const point of [1, 2, 3, 4, 5]) {
-      const [section, ...more] = sectionsOf(text, point);
-      assert.ok(section?.includes(`FOUND-${point} `) && more.length === 0, text);
+      assert.ok(text.includes(`FOUND-${point} `), text);
     }
-  });
-
-  it('writes only the latest finding of a point that was tried again', async () => {
-    const run = await walk({
-      trials: [
-        [finding(1), finding(2, 'OLD route 2 reads every row')],
-        [finding(2, 'NEW route 2 reads one row')],
-      ],
-      panels: [{ rebrew: [{ point: 2, better: 'count the rows' }] }, { scaleUp: [scaledUp(2)] }],
-    });
-    loggedOnTap(run);
-    const text = run.file();
-    const [section, ...more] = sectionsOf(text, 2);
-    assert.ok(section?.includes('NEW route 2') && more.length === 0, text);
-    assert.ok(!text.includes('OLD route 2'), text);
-  });
-
-  it('lists in the log the orders filed over every panel round', async () => {
-    const run = await walk({
-      trials: [firstTrial, [finding(2)]],
-      panels: [{ scaleUp: [scaledUp(1)], moreTrials: [2] }, { scaleUp: [scaledUp(2)] }],
-    });
-    loggedOnTap(run);
     const filed = run.orders();
     assert.equal(filed.length, 2, run.said());
-    const logged = `${run.file()}\n${run.logComments().join('\n')}`;
+    const logged = `${text}\n${run.logComments().join('\n')}`;
     for (const { number } of filed) {
       assert.match(logged, new RegExp(`(?:#|issues/)${number}\\b`));
     }
