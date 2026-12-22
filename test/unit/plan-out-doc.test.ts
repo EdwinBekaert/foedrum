@@ -327,7 +327,7 @@ describe("a sub-order's doneWhen is a list of checks (#2031)", () => {
     assert.equal(refused(walkThrough, stocktakePlanOutDocOf(['tdd'], 1)), undefined);
   });
 
-  it('takes 10 checks by default', () => {
+  it('takes 10 checks when its step sets no doneWhenChecks', () => {
     assert.equal(sentBack({ doneWhen: checks(10) }), undefined);
   });
 

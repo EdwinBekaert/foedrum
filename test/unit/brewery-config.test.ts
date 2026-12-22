@@ -841,7 +841,7 @@ describe('BreweryConfig for the intake in foedrum serve (ADR 0068)', () => {
     assert.equal((parsed.data as { lessonRepeats?: number }).lessonRepeats, undefined);
   });
 
-  it('takes planning.subOrderLines, the most changed lines a sub-order holds, as a whole number of 1 or more (#1802)', () => {
+  it('takes planning.subOrderLines, the changed lines a plan aims a sub-order at, as a whole number of 1 or more (#1802)', () => {
     for (const subOrderLines of [1, 800, 1500, 2500]) {
       const parsed = BreweryConfig.safeParse(config({}, { planning: { subOrderLines } }));
       assert.equal(parsed.success, true, String(subOrderLines));

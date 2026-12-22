@@ -273,7 +273,7 @@ describe('the default recipes that plan (ADR 0321)', () => {
       );
     });
 
-    it('calls a chain of entries on the same files that together stay under the number cut too fine, and proposes the merge', () => {
+    it('calls a chain of entries on the same files that together fit under the most cut too fine, and proposes the merge', () => {
       const bullet = bulletOf('Cut too fine');
       assert.match(bullet, /\bchain\b/i);
       assert.match(bullet, /\bsame files\b/i);
