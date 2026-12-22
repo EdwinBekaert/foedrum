@@ -385,11 +385,14 @@ export function createInputsFor(
       asksFrom('earlier-findings') || asksFrom('changed-files')
         ? earlierRecorded(state(), batch.id)
         : undefined;
-    const readsAll = recordedStocktake(state(), batch.id)?.steps.some(
-      ({ step, inFull }) => step === ref.stepId && inFull,
-    );
     const filesRead =
-      earlierStock === undefined || own === undefined || readsAll || !asksFrom('changed-files')
+      earlierStock === undefined ||
+      own === undefined ||
+      !asksFrom('changed-files') ||
+      // A step to be read in full gets no list to keep to.
+      recordedStocktake(state(), batch.id)?.steps.some(
+        ({ step, inFull }) => step === ref.stepId && inFull,
+      )
         ? undefined
         : await changedFilesFor(own.repo, earlierStock.commit, own.commit);
     const recheck: RecheckInputs | undefined =
