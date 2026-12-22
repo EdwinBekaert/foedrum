@@ -499,6 +499,7 @@ export const wireDriver = async (
   const mutantsCaps = mutantsCapEffects({
     host: { ...marks, find: comments.find, create: comments.create },
     recipes: setup.recipes,
+    subOrderLines: setup.subOrderLines,
   });
   const pullRequests = githubPullRequests({ client, reads, login: async () => login });
   // A pull request is ready for review while its merge brief is current, else a draft.

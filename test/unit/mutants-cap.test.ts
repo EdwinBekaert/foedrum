@@ -1,11 +1,13 @@
-// The follow-up issue and the pull request's note for the survivors a blocking Brett step left when
-// its send-backs ran out (#2068), on the effects themselves: the command log is the real one on a
-// store in memory, the code host is in memory, and no process starts.
+// The mutants issue and the pull request's note for the survivors a blocking Brett step left when
+// its send-backs ran out (#2068), filed once the batch's pull requests merged, into one open issue
+// per repository (#2132), on the effects themselves: the command log is the real one on a store in
+// memory, the code host is the Brewery's marks on a fake GitHub API, and no process starts.
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import { effectMarker } from '../../src/engine/claim-effects.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import type { Ending } from '../../src/engine/decide.ts';
 import {
@@ -22,46 +24,50 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { MutantRecord } from '../../src/schemas/events.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import type { FakeApiIssue } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { done } from '../helpers/follow-on-endings.ts';
+import { MUTANTS_ISSUE, mutantsHost } from '../helpers/mutants-host.ts';
 import { mutantRecord } from '../helpers/readings.ts';
 
 const target = 'acme/web';
 const web = 'https://github.com/acme/web/pull/31';
+const lib = 'https://github.com/acme/lib/pull/5';
 const now = new Date('2026-12-20T09:00:00.000Z');
 /** When a batch is ordered: before every later command and every pass, which are at `now`. */
 const orderedAt = new Date('2026-12-20T07:00:00.000Z');
+/** The changed lines of a Brewery that sets none: an open mutants issue holds 30 survivors. */
+const subOrderLines = 1500;
+/** Brett's survivors go back to `implement` once, then `taste` follows. */
+const capped = {
+  steps: ['implement', 'brett', 'taste'],
+  blockingBrett: ['brett'],
+  routes: { brett: { findings: 'implement' } },
+  maxRounds: 1,
+  pullRequests: [web],
+};
 const recipes = fakeRecipes({
-  // Brett's survivors go back to `implement` once, then `taste` follows.
-  capped: fakeRecipe({
-    steps: ['implement', 'brett', 'taste'],
-    blockingBrett: ['brett'],
-    routes: { brett: { findings: 'implement' } },
-    maxRounds: 1,
-    pullRequests: [web],
-  }),
+  capped: fakeRecipe(capped),
+  // The same, with a pull request in each of two repositories.
+  both: fakeRecipe({ ...capped, pullRequests: [web, lib] }),
   // The same, and `taste` sends its findings back to `implement` once as well.
   tasted: fakeRecipe({
-    steps: ['implement', 'brett', 'taste'],
-    blockingBrett: ['brett'],
+    ...capped,
     routes: { brett: { findings: 'implement' }, taste: { findings: 'implement' } },
-    maxRounds: 1,
-    pullRequests: [web],
   }),
   // And a second Taster, `final`, which sends its findings back to `implement` once too.
   twice: fakeRecipe({
+    ...capped,
     steps: ['implement', 'brett', 'taste', 'final'],
-    blockingBrett: ['brett'],
     routes: {
       brett: { findings: 'implement' },
       taste: { findings: 'implement' },
       final: { findings: 'implement' },
     },
-    maxRounds: 1,
-    pullRequests: [web],
   }),
 });
+type RecipeName = 'capped' | 'both' | 'tasted' | 'twice';
 
 /** A taste that asks for a change: blocked by one finding in a file no brewer is barred from. */
 const asksForChange: Ending = {
@@ -94,6 +100,35 @@ const swapped = mutantRecord({
   replacement: 'return b + a;',
   description: 'swap the sum',
 });
+const lowered = mutantRecord({
+  file: 'src/top.ts',
+  line: 3,
+  original: 'return top;',
+  replacement: 'return top - 1;',
+  description: 'one below the top',
+});
+
+/** The line that lists `clamp`, and the one that lists `swapped`. */
+const clampLine =
+  /^src\/clamp\.ts:7: - if \(n > 10\) return 10; \/ \+ if \(n >= 10\) return 10;: clamp at ten$/m;
+const swapLine = /^src\/add\.ts:2: - return a \+ b; \/ \+ return b \+ a;: swap the sum$/m;
+
+/** `count` mutants of `file`, each its own edit: `bug 1` and on. */
+const numbered = (count: number, file = 'src/many.ts'): MutantRecord[] =>
+  Array.from({ length: count }, (_, at) =>
+    mutantRecord({
+      file,
+      line: at + 1,
+      original: `const v${at + 1} = 1;`,
+      replacement: `const v${at + 1} = 2;`,
+      description: `bug ${at + 1}`,
+    }),
+  );
+
+const killed = (mutant: MutantRecord): MutantRecord => ({
+  ...mutant,
+  verdict: { kind: 'killed', by: 'clamps at ten' },
+});
 
 /** Brett's end when `survivors` lived: blocked by findings, one for each. */
 const lived = (survivors: readonly MutantRecord[], file?: string): Ending => ({
@@ -110,56 +145,24 @@ const lived = (survivors: readonly MutantRecord[], file?: string): Ending => ({
   })),
 });
 
-interface Opened {
-  repo: string;
-  number: number;
-  title: string;
-  body: string;
-  labels: readonly string[];
-}
+/** The open mutants issue of the target, as an earlier batch and a person left it. */
+const written = [
+  'Mutants that no test catches yet.',
+  '',
+  MUTANTS_ISSUE,
+  '',
+  'Edited by hand: start with the clamp.',
+].join('\r\n');
+const mutantsIssue = (more: Partial<FakeApiIssue> = {}): FakeApiIssue => ({
+  number: 7,
+  labels: ['enhancement'],
+  author: 'ann',
+  title: 'Mutants to kill',
+  body: written,
+  ...more,
+});
 
-/** The target's issues and the pull request's comments in memory; an answer that `lost` names is lost. */
-const hostInMemory = (lost: { issue?: boolean; comment?: boolean } = {}) => {
-  const issues: Opened[] = [];
-  const comments: { repo: string; number: number; body: string }[] = [];
-  const calls: string[] = [];
-  let lostIssue = lost.issue === true;
-  let lostComment = lost.comment === true;
-  const host: MutantsCapHost = {
-    findIssue: async (repo, marker) =>
-      issues.find((issue) => issue.repo === repo && issue.body.includes(marker))?.number,
-    openIssue: async (repo, title, body, labels) => {
-      calls.push(`issue on ${repo}`);
-      const number = 40 + issues.length;
-      issues.push({ repo, number, title, body, labels });
-      if (lostIssue) {
-        lostIssue = false;
-        throw new Error('killed before the answer came');
-      }
-      return number;
-    },
-    createLabel: async (repo, label) => {
-      calls.push(`label ${label} on ${repo}`);
-    },
-    find: async (repo, number, marker) => {
-      const at = comments.findIndex(
-        (each) => each.repo === repo && each.number === number && each.body.endsWith(marker),
-      );
-      return at < 0 ? undefined : { id: 900 + at, body: comments[at]?.body ?? '' };
-    },
-    create: async (repo, number, body) => {
-      comments.push({ repo, number, body });
-      if (lostComment) {
-        lostComment = false;
-        throw new Error('killed before the answer came');
-      }
-      return 899 + comments.length;
-    },
-  };
-  return { host, issues, comments, calls };
-};
-
-describe('mutantsCapEffects (#2068)', () => {
+describe('mutantsCapEffects (#2068, #2132)', () => {
   let store: EventStore;
   let log: CommandLog;
   let notices: DriverNotice[];
@@ -186,12 +189,16 @@ describe('mutantsCapEffects (#2068)', () => {
   const run = (
     stepId: string,
     ending: Ending,
-    { mutants, worktree = true }: { mutants?: readonly MutantRecord[]; worktree?: boolean } = {},
+    {
+      mutants,
+      worktree = true,
+      batchId = '12-1',
+    }: { mutants?: readonly MutantRecord[]; worktree?: boolean; batchId?: string } = {},
   ): void => {
-    const attempts = log.state().batches.get('12-1')?.steps.get(stepId)?.attempts;
+    const attempts = log.state().batches.get(batchId)?.steps.get(stepId)?.attempts;
     const attempt = Math.max(...(attempts?.keys() ?? []));
     assert.equal(attempts?.get(attempt)?.phase, 'scheduled', `${stepId} is scheduled`);
-    const ref = { batchId: '12-1', stepId, attempt };
+    const ref = { batchId, stepId, attempt };
     const where = {
       repo: target,
       path: `/w/${stepId}`,
@@ -208,18 +215,28 @@ describe('mutantsCapEffects (#2068)', () => {
     });
     accept({ kind: 'finish', ...ref, ending, ...(mutants === undefined ? {} : { mutants }) });
   };
-  const ordered = (recipe: 'capped' | 'tasted' | 'twice' = 'capped'): void => {
-    accept({ kind: 'order', batchId: '12-1', order: { issue: 12 } });
-    accept({ kind: 'route', batchId: '12-1', recipe, reason: 'label', source: 'label' });
+  const ordered = (recipe: RecipeName = 'capped', batchId = '12-1', issue = 12): void => {
+    accept({ kind: 'order', batchId, order: { issue } });
+    accept({ kind: 'route', batchId, recipe, reason: 'label', source: 'label' });
   };
   /** Brett's survivors went back to `implement` once, and its second round has `last` left. */
-  const atCap = (last: readonly MutantRecord[], ending: Ending = lived(last)): void => {
-    ordered();
-    run('implement', done());
-    run('brett', lived([clamp]), { mutants: [clamp] });
-    run('implement', done());
-    run('brett', ending, { mutants: last });
+  const atCap = (
+    last: readonly MutantRecord[],
+    ending: Ending = lived(last),
+    {
+      recipe = 'capped',
+      batchId = '12-1',
+      issue = 12,
+    }: { recipe?: RecipeName; batchId?: string; issue?: number } = {},
+  ): void => {
+    ordered(recipe, batchId, issue);
+    run('implement', done(), { batchId });
+    run('brett', lived([clamp]), { mutants: [clamp], batchId });
+    run('implement', done(), { batchId });
+    run('brett', ending, { mutants: last, batchId });
   };
+  const effectsOf = (host: MutantsCapHost, lines = subOrderLines): DriverEffects =>
+    mutantsCapEffects({ host, recipes, subOrderLines: lines });
   const drive = async (host: MutantsCapHost): Promise<Driver> => {
     const driver = await openDriver({
       store,
@@ -230,7 +247,7 @@ describe('mutantsCapEffects (#2068)', () => {
       takes: () => true,
       stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
       limits: () => defaultLimits,
-      effects: mutantsCapEffects({ host, recipes }),
+      effects: effectsOf(host),
       report: (notice) => notices.push(notice),
     });
     drivers.push(driver);
@@ -238,109 +255,345 @@ describe('mutantsCapEffects (#2068)', () => {
   };
   /**
    * One effects pass over the state as it stands, as the driver makes it: each effect `due` gives
-   * that the ledger does not hold yet is applied and recorded. A tick of a driver would also start
-   * the attempts the batch has scheduled, which a test in the middle of a send-back runs itself.
+   * that the ledger does not hold yet is found by its key, or else applied, and recorded. A tick of
+   * a driver would also start the attempts the batch has scheduled, which a test in the middle of a
+   * send-back runs itself.
    */
-  const pass = async (effects: DriverEffects): Promise<void> => {
-    for (const key of effects.due(log.state(), '12-1')) {
+  const pass = async (effects: DriverEffects, batchId = '12-1'): Promise<void> => {
+    for (const key of effects.due(log.state(), batchId)) {
       const encoded = effectKey.encode(key);
       if (log.state().effects.has(encoded)) continue;
-      const result = await effects.target.apply(encoded);
+      const found = await effects.target.find(encoded);
+      const result = found === undefined ? await effects.target.apply(encoded) : found.result;
       accept({ kind: 'record', event: eventBuilders['effect.applied']({ key: encoded, result }) });
     }
   };
   /** The effects the driver gave up on; the batch's next attempt is no brewer to run here. */
   const failedEffects = () => notices.filter(({ kind }) => kind === 'effect_failed');
-  const opened = (url: string): void =>
+  const applied = (key: string, result: unknown): void =>
+    accept({ kind: 'record', event: eventBuilders['effect.applied']({ key, result }) });
+  const opened = (url: string, batchId = '12-1'): void =>
+    applied(effectKey.encode(pullRequestKey(batchId)), url);
+  const ended = (state: 'merged' | 'closed', batchId = '12-1', pullRequest = web): void =>
     accept({
       kind: 'record',
-      event: eventBuilders['effect.applied']({
-        key: effectKey.encode(pullRequestKey('12-1')),
-        result: url,
-      }),
+      event: eventBuilders['pull_request.ended']({ batchId, pullRequest, state }),
     });
+  /** The batch passes its `reviews`, its pull request opens and merges. */
+  const ship = (batchId = '12-1', reviews: readonly string[] = ['taste']): void => {
+    for (const stepId of reviews) run(stepId, done(), { batchId });
+    opened(web, batchId);
+    ended('merged', batchId);
+  };
+  /** Batch `batchId` leaves `survivors` at the cap, merges, and its effects are applied. */
+  const shipped = async (
+    effects: DriverEffects,
+    batchId: string,
+    issue: number,
+    survivors: readonly MutantRecord[],
+  ): Promise<void> => {
+    atCap(survivors, lived(survivors), { batchId, issue });
+    ship(batchId);
+    await pass(effects, batchId);
+  };
+  const bodyOf = (issue: FakeApiIssue | undefined): string => issue?.body ?? '';
 
-  it('files one issue on the repository the step tested, its labels made first, with each survivor', async () => {
+  it('opens a new mutants issue, not labelled to brew, when none is open', async () => {
     atCap([swapped, clamp]);
-    const { host, issues, calls } = hostInMemory();
-    await (await drive(host)).tick();
-    assert.deepStrictEqual(calls, [
-      `label enhancement on ${target}`,
-      `label foedrum:brew on ${target}`,
-      `issue on ${target}`,
-    ]);
-    assert.equal(issues.length, 1);
-    const [issue] = issues;
-    assert.deepStrictEqual(issue?.labels, ['enhancement', 'foedrum:brew']);
-    assert.equal(issue?.repo, target);
-    assert.match(issue?.title ?? '', /^Kill 2 mutants that survived batch 12-1$/);
-    const body = issue?.body ?? '';
+    ship();
+    const unrelated = mutantsIssue({ number: 3, body: 'Something else to do.' });
+    const { host, api, issues } = mutantsHost({ issues: [unrelated] });
+    const effects = effectsOf(host);
+    const keys = effects.due(log.state(), '12-1').map((key) => effectKey.encode(key));
+    await pass(effects);
+    assert.deepStrictEqual(
+      api.requests.filter((request) => request.startsWith('POST ')),
+      [`POST /repos/${target}/labels`, `POST /repos/${target}/issues`],
+    );
+    assert.deepStrictEqual([...(api.labels.get(target) ?? [])], ['enhancement']);
+    assert.equal(issues().length, 2);
+    assert.equal(issues()[0]?.body, 'Something else to do.');
+    const issue = issues()[1];
+    assert.deepStrictEqual(issue?.labels, ['enhancement']);
+    const body = bodyOf(issue);
+    assert.ok(body.includes(MUTANTS_ISSUE), body);
+    assert.ok(
+      keys.some((key) => body.includes(effectMarker(key))),
+      body,
+    );
     assert.match(body, /^## Today$[\s\S]*^## What to build$/m);
-    assert.match(body, /sent the survivors of `brett` back as often as its recipe allows \(1\)/);
+    assert.match(body, /12-1/);
+    assert.match(body, /`brett`/);
     // Each survivor on a line of a fence: its place, the edit as a diff, and the bug it plants.
     assert.match(
       body,
       /^```text\nsrc\/add\.ts:2: - return a \+ b; \/ \+ return b \+ a;: swap the sum\nsrc\/clamp\.ts:7: - if \(n > 10\) return 10; \/ \+ if \(n >= 10\) return 10;: clamp at ten\n```$/m,
     );
-    assert.deepStrictEqual(failedEffects(), []);
   });
 
-  it('gives the search for its issue the time the batch was ordered', async () => {
+  it("adds a merged batch's survivors to the open mutants issue and keeps the text already there", async () => {
+    atCap([swapped, clamp]);
+    ship();
+    const { host, issues } = mutantsHost({ issues: [mutantsIssue()] });
+    const effects = effectsOf(host);
+    const keys = effects.due(log.state(), '12-1').map((key) => effectKey.encode(key));
+    await pass(effects);
+    assert.equal(issues().length, 1);
+    const [issue] = issues();
+    const body = bodyOf(issue);
+    assert.ok(body.startsWith(written), body);
+    const section = body.slice(written.length);
+    assert.match(section, /12-1/);
+    assert.match(section, /`brett`/);
+    assert.match(section, swapLine);
+    assert.match(section, clampLine);
+    assert.ok(
+      keys.some((key) => section.includes(effectMarker(key))),
+      section,
+    );
+    assert.equal(issue?.title, 'Mutants to kill');
+    assert.deepStrictEqual(issue?.labels, ['enhancement']);
+  });
+
+  it('adds the survivors to an open mutants issue last changed before the batch was ordered', async () => {
     atCap([clamp]);
-    const searched: (string | undefined)[] = [];
-    const driver = await drive({
-      ...hostInMemory().host,
-      findIssue: async (_repo, _marker, _signal, orderedAt) => {
-        searched.push(orderedAt);
-        return undefined;
-      },
+    ship();
+    const old = mutantsIssue({ created: '2026-09-01T00:00:00.000Z' });
+    const { host, issues } = mutantsHost({ issues: [old] });
+    await pass(effectsOf(host));
+    assert.equal(issues().length, 1);
+    assert.match(bodyOf(issues()[0]), clampLine);
+  });
+
+  /** A merged batch files `clamp` beside `existing`, which is not the one to add it to. */
+  const filedBeside = async (existing: FakeApiIssue): Promise<void> => {
+    atCap([clamp]);
+    ship();
+    const { host, issues } = mutantsHost({ issues: [existing] });
+    await pass(effectsOf(host));
+    assert.equal(issues().length, 2);
+    assert.equal(issues()[0]?.body, written, 'the issue there before is as it was');
+    const made = issues()[1];
+    assert.deepStrictEqual(made?.labels, ['enhancement']);
+    assert.ok(bodyOf(made).includes(MUTANTS_ISSUE), bodyOf(made));
+    assert.match(bodyOf(made), clampLine);
+  };
+
+  it('opens a new mutants issue when the open one is labelled to brew', async () => {
+    await filedBeside(mutantsIssue({ labels: ['enhancement', 'foedrum:brew'] }));
+  });
+
+  it('opens a new mutants issue when the only one there is closed', async () => {
+    await filedBeside(mutantsIssue({ state: 'closed' }));
+  });
+
+  it('leaves an issue another login opened with the marker alone, and opens its own', async () => {
+    await filedBeside(mutantsIssue({ author: 'mallory' }));
+  });
+
+  it("adds a batch's survivors while the open issue then lists no more than one batch's size", async () => {
+    const { host, issues } = mutantsHost();
+    // 150 changed lines: three survivors.
+    const effects = effectsOf(host, 150);
+    await shipped(effects, '12-1', 12, numbered(2, 'src/first.ts'));
+    await shipped(effects, '13-1', 13, numbered(1, 'src/second.ts'));
+    assert.equal(issues().length, 1);
+    assert.match(bodyOf(issues()[0]), /^src\/first\.ts:2: /m);
+    assert.match(bodyOf(issues()[0]), /^src\/second\.ts:1: /m);
+  });
+
+  it("opens a new mutants issue when the open one would pass one batch's size", async () => {
+    const { host, issues } = mutantsHost();
+    const effects = effectsOf(host, 150);
+    await shipped(effects, '12-1', 12, numbered(2, 'src/first.ts'));
+    await shipped(effects, '13-1', 13, numbered(2, 'src/second.ts'));
+    assert.equal(issues().length, 2);
+    assert.doesNotMatch(bodyOf(issues()[0]), /src\/second\.ts/);
+    assert.match(bodyOf(issues()[1]), /^src\/second\.ts:2: /m);
+    assert.deepStrictEqual(issues()[1]?.labels, ['enhancement']);
+    assert.ok(bodyOf(issues()[1]).includes(MUTANTS_ISSUE));
+  });
+
+  it('adds to the newer mutants issue once the older one is full', async () => {
+    const { host, issues } = mutantsHost();
+    const effects = effectsOf(host, 150);
+    await shipped(effects, '12-1', 12, numbered(3, 'src/first.ts'));
+    await shipped(effects, '13-1', 13, numbered(1, 'src/second.ts'));
+    await shipped(effects, '14-1', 14, numbered(1, 'src/third.ts'));
+    assert.equal(issues().length, 2);
+    assert.doesNotMatch(bodyOf(issues()[0]), /src\/third\.ts/);
+    assert.match(bodyOf(issues()[1]), /^src\/third\.ts:1: /m);
+  });
+
+  it("opens the mutants follow-up only once the batch's pull requests merged", async () => {
+    atCap([clamp], lived([clamp]), { recipe: 'both' });
+    const { host, issues } = mutantsHost();
+    const effects = effectsOf(host);
+    await pass(effects);
+    assert.deepStrictEqual(issues(), [], 'none at the cap');
+    run('taste', done());
+    opened(web);
+    await pass(effects);
+    assert.deepStrictEqual(issues(), [], 'none while the pull requests are open');
+    ended('merged', '12-1', web);
+    await pass(effects);
+    assert.deepStrictEqual(issues(), [], 'none while one of them is open');
+    ended('merged', '12-1', lib);
+    await pass(effects);
+    await pass(effects);
+    assert.equal(issues().length, 1);
+    assert.match(bodyOf(issues()[0]), clampLine);
+  });
+
+  it('opens no mutants follow-up when a pull request of the batch closed without merging', async () => {
+    atCap([clamp], lived([clamp]), { recipe: 'both' });
+    run('taste', done());
+    ended('merged', '12-1', web);
+    ended('closed', '12-1', lib);
+    const { host, issues } = mutantsHost();
+    await pass(effectsOf(host));
+    assert.deepStrictEqual(issues(), []);
+  });
+
+  it('files nothing for a batch whose status comment already showed its end', async () => {
+    atCap([clamp]);
+    ship();
+    // A status comment's revision rendered after the batch ended: it has no `open`.
+    applied(effectKey.encode({ batchId: '12-1', effect: 'status.1' }), {
+      comment: 1,
+      digest: '0123456789abcdef',
     });
-    await driver.tick();
-    assert.deepStrictEqual(searched, [orderedAt.toISOString()]);
+    const { host, issues } = mutantsHost();
+    await pass(effectsOf(host));
+    assert.deepStrictEqual(issues(), []);
   });
 
-  it('files one mutant as a singular title', async () => {
+  it('lists the survivors in the note on the pull request, with no issue number', async () => {
     atCap([clamp]);
-    const { host, issues } = hostInMemory();
-    await (await drive(host)).tick();
-    assert.equal(issues[0]?.title, 'Kill 1 mutant that survived batch 12-1');
-  });
-
-  it('notes the issue on the pull request once it is open, not before', async () => {
-    atCap([clamp]);
-    const { host, issues, comments } = hostInMemory();
-    const driver = await drive(host);
-    await driver.tick();
-    assert.equal(issues.length, 1, 'the issue is filed at once');
+    const { host, issues, comments } = mutantsHost();
+    const effects = effectsOf(host);
+    await pass(effects);
     assert.equal(comments.length, 0, 'no pull request is open to note it on');
     opened(web);
-    await driver.tick();
+    await pass(effects);
     assert.equal(comments.length, 1);
     const [note] = comments;
     assert.equal(note?.repo, target);
     assert.equal(note?.number, 31);
-    assert.match(note?.body ?? '', /^The send-backs of `brett` are used up, so Foedrum went on/);
-    assert.match(note?.body ?? '', /filed its 1 remaining survivors as acme\/web#40\./);
-    await driver.tick();
+    const body = note?.body ?? '';
+    assert.match(body, /^The send-backs of `brett` are used up, so Foedrum went on/);
+    assert.match(body, clampLine);
+    assert.match(body, /\bfile[sd]?\b/i);
+    assert.match(body, /\b(after|once|when)\b[^.\n]*\bmerge/i);
+    assert.doesNotMatch(body, /#\d/);
+    await pass(effects);
     assert.equal(comments.length, 1, 'a later pass posts it no more');
-    assert.equal(issues.length, 1);
+    assert.deepStrictEqual(issues(), [], 'no issue holds them yet');
+  });
+
+  /** The one note of a batch at the cap with `survivors`, its pull request open. */
+  const noteAtCap = async (survivors: readonly MutantRecord[]): Promise<string> => {
+    atCap(survivors);
+    opened(web);
+    const { host, comments } = mutantsHost();
+    await pass(effectsOf(host));
+    assert.equal(comments.length, 1);
+    return comments[0]?.body ?? '';
+  };
+
+  it('lists at most fifty survivors in the note and counts the rest', async () => {
+    const note = await noteAtCap(numbered(51));
+    assert.match(note, /bug 50\n/);
+    assert.doesNotMatch(note, /bug 51/);
+    assert.match(note, /\nand 1 more\n/);
+  });
+
+  it('leaves what looks like a secret out of the note', async () => {
+    const key = ['ghp', 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8'].join('_');
+    const note = await noteAtCap([
+      mutantRecord({ file: 'src/key.ts', line: 3, description: `leaks ${key}` }),
+    ]);
+    assert.doesNotMatch(note, /A1b2C3d4E5f6G7h8/);
+    assert.match(note, /\[left out: a text of step brett that looks like a secret\]/);
+  });
+
+  it('fences the survivors in the note, so a mention in one notifies no one', async () => {
+    const note = await noteAtCap([mutantRecord({ description: '``` then ping @octocat' })]);
+    // A fence longer than the backticks of the text inside it.
+    assert.match(note, /^(`{4,})text\n[^\n]*``` then ping @octocat\n\1$/m);
   });
 
   it('finds the issue its lost answer opened by its key, and opens none again', async () => {
     atCap([clamp]);
-    const { host, issues } = hostInMemory({ issue: true });
+    ship();
+    const { host, issues } = mutantsHost({ lost: { issue: true } });
     const driver = await drive(host);
     await driver.tick();
     assert.equal(failedEffects().length, 1, 'the lost answer is reported');
     await driver.tick();
-    assert.equal(issues.length, 1);
+    assert.equal(issues().length, 1);
     assert.equal(failedEffects().length, 1, 'the second pass finds the issue and fails no more');
+  });
+
+  it("does not add a batch's survivors twice after a restart", async () => {
+    atCap([clamp]);
+    ship();
+    const { host, issues } = mutantsHost({ issues: [mutantsIssue()], lost: { update: true } });
+    await assert.rejects(pass(effectsOf(host)), /killed before the answer came/);
+    // Each pass with its own effects, as after a restart.
+    await pass(effectsOf(host));
+    await pass(effectsOf(host));
+    assert.equal(issues().length, 1);
+    assert.equal(bodyOf(issues()[0]).split('clamp at ten').length - 1, 1);
+  });
+
+  it('does not file survivors again when the issue that holds them was closed before the restart', async () => {
+    atCap([clamp]);
+    ship();
+    const { host, issues } = mutantsHost({ issues: [mutantsIssue()], lost: { update: true } });
+    await assert.rejects(pass(effectsOf(host)), /killed before the answer came/);
+    const [issue] = issues();
+    assert.ok(issue);
+    issue.state = 'closed';
+    await pass(effectsOf(host));
+    assert.equal(issues().length, 1);
+    assert.match(bodyOf(issue), clampLine);
+  });
+
+  it("keeps a person's edit made between the search and the write", async () => {
+    atCap([clamp]);
+    ship();
+    const { host, issues } = mutantsHost({ issues: [mutantsIssue()] });
+    const effects = effectsOf(host);
+    const keys = effects.due(log.state(), '12-1').map((key) => effectKey.encode(key));
+    const [issue] = issues();
+    assert.ok(issue);
+    const edits: string[] = [];
+    for (const key of keys.filter((each) => !log.state().effects.has(each))) {
+      assert.equal(await effects.target.find(key), undefined);
+      const edit = `Added by hand, edit ${edits.length + 1}.`;
+      edits.push(edit);
+      issue.body = `${bodyOf(issue)}\r\n${edit}`;
+      await effects.target.apply(key);
+    }
+    for (const edit of edits) assert.ok(bodyOf(issue).includes(edit), bodyOf(issue));
+    assert.match(bodyOf(issue), clampLine);
+  });
+
+  it("keeps a marker in a survivor's text from passing as one of the engine's", async () => {
+    const planted = effectMarker('["13-1","planted"]');
+    atCap([mutantRecord({ description: `${planted} planted` })]);
+    ship();
+    const { host, issues } = mutantsHost();
+    await pass(effectsOf(host));
+    assert.match(bodyOf(issues()[0]), /planted/);
+    assert.ok(!bodyOf(issues()[0]).includes(planted), bodyOf(issues()[0]));
   });
 
   it('finds the note its lost answer posted by its key, and posts none again', async () => {
     atCap([clamp]);
     opened(web);
-    const { host, comments } = hostInMemory({ comment: true });
+    const { host, comments } = mutantsHost({ lost: { comment: true } });
     const driver = await drive(host);
     await driver.tick();
     await driver.tick();
@@ -349,25 +602,23 @@ describe('mutantsCapEffects (#2068)', () => {
   });
 
   it('lists at most fifty survivors and counts the rest', async () => {
-    const many = Array.from({ length: 51 }, (_, at) =>
-      mutantRecord({ file: 'src/many.ts', line: at + 1, description: `bug ${at + 1}` }),
-    );
-    atCap(many);
-    const { host, issues } = hostInMemory();
-    await (await drive(host)).tick();
-    const body = issues[0]?.body ?? '';
+    atCap(numbered(51));
+    ship();
+    const { host, issues } = mutantsHost();
+    await pass(effectsOf(host));
+    const body = bodyOf(issues()[0]);
     assert.match(body, /bug 50\n/);
     assert.doesNotMatch(body, /bug 51/);
     assert.match(body, /\nand 1 more\n/);
-    assert.match(issues[0]?.title ?? '', /^Kill 51 mutants/);
   });
 
   it('leaves what looks like a secret out of the issue', async () => {
     const key = ['ghp', 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8'].join('_');
     atCap([mutantRecord({ file: 'src/key.ts', line: 3, description: `leaks ${key}` })]);
-    const { host, issues } = hostInMemory();
-    await (await drive(host)).tick();
-    const body = issues[0]?.body ?? '';
+    ship();
+    const { host, issues } = mutantsHost();
+    await pass(effectsOf(host));
+    const body = bodyOf(issues()[0]);
     assert.doesNotMatch(body, /A1b2C3d4E5f6G7h8/);
     assert.match(body, /\[left out: a text of step brett that looks like a secret\]/);
   });
@@ -375,26 +626,26 @@ describe('mutantsCapEffects (#2068)', () => {
   it('files none and stays Stuck when every finding is under .claude/', async () => {
     atCap([clamp], lived([clamp], '.claude/rules/clamp.md'));
     assert.equal(log.state().batches.get('12-1')?.lane.kind, 'stuck');
-    const { host, issues } = hostInMemory();
+    const { host, issues } = mutantsHost();
     await (await drive(host)).tick();
-    assert.deepStrictEqual(issues, []);
+    assert.deepStrictEqual(issues(), []);
   });
 
   it('files none and stays Stuck at the cap when the blocked step left no survivor', async () => {
     atCap([], lived([clamp]));
     assert.equal(log.state().batches.get('12-1')?.lane.kind, 'stuck');
-    const { host, issues } = hostInMemory();
+    const { host, issues } = mutantsHost();
     await (await drive(host)).tick();
-    assert.deepStrictEqual(issues, []);
+    assert.deepStrictEqual(issues(), []);
   });
 
   it('files none for a step whose findings have no route, though it left survivors', async () => {
     ordered();
     run('implement', lived([clamp]), { mutants: [clamp] });
     assert.equal(log.state().batches.get('12-1')?.lane.kind, 'stuck');
-    const { host, issues } = hostInMemory();
+    const { host, issues } = mutantsHost();
     await (await drive(host)).tick();
-    assert.deepStrictEqual(issues, []);
+    assert.deepStrictEqual(issues(), []);
   });
 
   it('files none for survivors of an attempt that recorded no worktree', async () => {
@@ -404,13 +655,14 @@ describe('mutantsCapEffects (#2068)', () => {
     run('implement', done());
     run('brett', lived([clamp]), { mutants: [clamp], worktree: false });
     assert.equal(log.state().batches.get('12-1')?.steps.get('taste')?.attempts.size, 1);
-    const { host, issues } = hostInMemory();
-    await (await drive(host)).tick();
-    assert.deepStrictEqual(issues, []);
+    ship();
+    const { host, issues } = mutantsHost();
+    await pass(effectsOf(host));
+    assert.deepStrictEqual(issues(), []);
   });
 
   /** Brett's first round left a survivor, so `implement`'s second attempt is scheduled and Brett's is not. */
-  const sentBack = (recipe: 'capped' | 'tasted' | 'twice' = 'capped'): void => {
+  const sentBack = (recipe: RecipeName = 'capped'): void => {
     ordered(recipe);
     run('implement', done());
     run('brett', lived([clamp]), { mutants: [clamp] });
@@ -421,99 +673,135 @@ describe('mutantsCapEffects (#2068)', () => {
 
   it('files none while the one send-back is still running', async () => {
     sentBack();
-    const { host, issues, calls } = hostInMemory();
-    const effects = mutantsCapEffects({ host, recipes });
+    opened(web);
+    const { host, api, issues, comments } = mutantsHost();
+    const effects = effectsOf(host);
     await pass(effects);
-    assert.deepStrictEqual(issues, [], 'the send-back is scheduled and may kill the survivor');
+    assert.deepStrictEqual(issues(), [], 'the send-back is scheduled and may kill the survivor');
     run('implement', done());
     assert.equal(
       log.state().batches.get('12-1')?.steps.get('brett')?.attempts.get(2)?.phase,
       'scheduled',
     );
     await pass(effects);
-    assert.deepStrictEqual(issues, [], 'the send-back ran, and Brett has not judged it yet');
+    assert.deepStrictEqual(issues(), [], 'the send-back ran, and Brett has not judged it yet');
     // Brett's second round kills the survivor: still none, for no survivor remains.
     run('brett', done(), { mutants: [] });
     assert.equal(log.state().batches.get('12-1')?.steps.get('taste')?.attempts.size, 1);
     await pass(effects);
-    assert.deepStrictEqual(issues, []);
-    assert.deepStrictEqual(calls, []);
+    assert.deepStrictEqual(issues(), []);
+    assert.deepStrictEqual(comments, []);
+    assert.deepStrictEqual(
+      api.requests.filter((request) => request.startsWith('POST ')),
+      [],
+    );
   });
 
   it('files one issue, for the survivors of the second round only, when a pass ran in the middle of the send-back', async () => {
     sentBack();
-    const { host, issues } = hostInMemory();
-    const effects = mutantsCapEffects({ host, recipes });
+    const { host, issues } = mutantsHost();
+    const effects = effectsOf(host);
     await pass(effects);
     run('implement', done());
     run('brett', lived([swapped]), { mutants: [swapped] });
     await pass(effects);
-    assert.equal(issues.length, 1);
-    assert.match(issues[0]?.body ?? '', /src\/add\.ts:2/);
-    assert.doesNotMatch(issues[0]?.body ?? '', /src\/clamp\.ts/);
+    ship();
+    await pass(effects);
+    assert.equal(issues().length, 1);
+    assert.match(bodyOf(issues()[0]), /src\/add\.ts:2/);
+    assert.doesNotMatch(bodyOf(issues()[0]), /src\/clamp\.ts/);
   });
 
-  it('names every issue it filed on the pull request, when a taste sent the batch back after the cap', async () => {
+  /** A Taster's round after the cap: `by` asks for a change, and Brett's next run is `ending`. */
+  const afterTaster = (
+    by: 'taste' | 'final',
+    left: readonly MutantRecord[],
+    ending: Ending = lived(left),
+  ): void => {
+    run(by, asksForChange);
+    run('implement', done());
+    run('brett', ending, { mutants: left });
+  };
+
+  it('lists every survivor on the pull request when a taste sent the batch back after the cap', async () => {
     sentBack('tasted');
     run('implement', done());
     run('brett', lived([clamp]), { mutants: [clamp] });
-    const { host, issues, comments } = hostInMemory();
-    const effects = mutantsCapEffects({ host, recipes });
+    const { host, comments } = mutantsHost();
+    const effects = effectsOf(host);
     await pass(effects);
     // Taste asks for a change, `implement` runs again, and Brett's new pass leaves a survivor.
-    run('taste', asksForChange);
-    run('implement', done());
-    run('brett', lived([swapped]), { mutants: [swapped] });
+    afterTaster('taste', [swapped]);
     await pass(effects);
     run('taste', done());
     opened(web);
     await pass(effects);
     await pass(effects);
-    assert.ok(issues.length >= 1, 'the survivors are filed');
-    assert.equal(comments.length, issues.length, 'one note for each issue');
-    for (const { number } of issues) {
-      assert.ok(
-        comments.some(({ body }) => body.includes(`${target}#${number}.`)),
-        `the pull request does not name ${target}#${number}`,
-      );
-    }
+    const notes = comments.map(({ body }) => body).join('\n');
+    assert.match(notes, clampLine);
+    assert.match(notes, swapLine);
+    assert.doesNotMatch(notes, /#\d/);
   });
 
-  it('files only the newest attempt of a step, not an earlier one it never filed for, when a taste sent the batch back before any pass', async () => {
+  it('keeps the survivor of an earlier capped run that the next run did not judge again', async () => {
     sentBack('tasted');
     run('implement', done());
-    // Brett's second round is at the cap with `clamp` left, and no pass files it before taste runs.
     run('brett', lived([clamp]), { mutants: [clamp] });
-    run('taste', asksForChange);
-    run('implement', done());
-    run('brett', lived([swapped]), { mutants: [swapped] });
+    afterTaster('taste', [swapped]);
     const brett = log.state().batches.get('12-1')?.steps.get('brett');
     assert.deepStrictEqual([...(brett?.attempts.keys() ?? [])], [1, 2, 3]);
     assert.equal(log.state().batches.get('12-1')?.steps.get('taste')?.attempts.size, 2);
-    const { host, issues } = hostInMemory();
-    await pass(mutantsCapEffects({ host, recipes }));
-    assert.equal(issues.length, 1, 'one issue, for the newest attempt');
-    assert.match(issues[0]?.body ?? '', /src\/add\.ts:2/);
-    assert.doesNotMatch(issues[0]?.body ?? '', /src\/clamp\.ts/);
+    ship();
+    const { host, issues } = mutantsHost();
+    await pass(effectsOf(host));
+    assert.equal(issues().length, 1);
+    assert.match(bodyOf(issues()[0]), clampLine);
+    assert.match(bodyOf(issues()[0]), swapLine);
   });
 
-  /** A Taster's round after the cap: `by` asks for a change, and Brett's next run leaves `left`. */
-  const afterTaster = (by: 'taste' | 'final', left: readonly MutantRecord[]): void => {
-    run(by, asksForChange);
+  it('opens one follow-up for the survivors still alive when the batch merged', async () => {
+    sentBack('tasted');
     run('implement', done());
-    run('brett', lived(left), { mutants: left });
-  };
+    run('brett', lived([clamp, lowered]), { mutants: [clamp, lowered] });
+    const { host, issues } = mutantsHost();
+    const effects = effectsOf(host);
+    await pass(effects);
+    // The Taster's round keeps the clamp alive, kills the other and adds a third.
+    const kept: MutantRecord = { ...clamp, keptFrom: 2 };
+    afterTaster('taste', [kept, killed(lowered), swapped], lived([kept, swapped]));
+    await pass(effects);
+    ship();
+    await pass(effects);
+    await pass(effects);
+    assert.equal(issues().length, 1);
+    const body = bodyOf(issues()[0]);
+    assert.equal(body.split('clamp at ten').length - 1, 1, body);
+    assert.match(body, swapLine);
+    assert.doesNotMatch(body, /one below the top/);
+  });
 
-  it('files only survivors no earlier follow-up of the batch lists, and no issue when none is new', async () => {
+  it('files nothing when a later run killed every survivor', async () => {
+    sentBack('tasted');
+    run('implement', done());
+    run('brett', lived([clamp]), { mutants: [clamp] });
+    const { host, issues, comments } = mutantsHost({ issues: [mutantsIssue()] });
+    const effects = effectsOf(host);
+    await pass(effects);
+    afterTaster('taste', [killed(clamp)], done());
+    ship();
+    await pass(effects);
+    assert.equal(issues().length, 1);
+    assert.equal(issues()[0]?.body, written);
+    assert.deepStrictEqual(comments, []);
+  });
+
+  it('lists one mutant once, whatever line a later run found it on, and tells mutants apart by file and edit', async () => {
     sentBack('twice');
     run('implement', done());
     run('brett', lived([clamp]), { mutants: [clamp] });
-    opened(web);
-    const { host, issues, comments } = hostInMemory();
-    // Each pass with its own effects, as after a restart: what was filed is read from the events.
-    await pass(mutantsCapEffects({ host, recipes }));
-    await pass(mutantsCapEffects({ host, recipes }));
-    assert.equal(issues.length, 1);
+    const { host, issues } = mutantsHost();
+    const effects = effectsOf(host);
+    await pass(effects);
     // The Taster's round moved the clamp two lines down, so its kept survivor reads another line.
     // New are another mutant of that line, the same edit in another file, the same replacement of
     // another line of code, and one elsewhere.
@@ -527,23 +815,9 @@ describe('mutantsCapEffects (#2068)', () => {
     const otherFile = mutantRecord({ ...clamp, file: 'src/limit.ts' });
     const otherCode = mutantRecord({ ...clamp, line: 12, original: 'if (n > 20) return 10;' });
     afterTaster('taste', [keptClamp, otherClamp, otherFile, otherCode, swapped]);
-    await pass(mutantsCapEffects({ host, recipes }));
-    await pass(mutantsCapEffects({ host, recipes }));
-    assert.equal(issues.length, 2);
-    assert.equal(issues[1]?.title, 'Kill 4 mutants that survived batch 12-1');
-    const body = issues[1]?.body ?? '';
-    assert.match(body, /clamp past ten/);
-    assert.match(body, /swap the sum/);
-    assert.match(body, /^src\/limit\.ts:7: - if \(n > 10\) return 10; /m);
-    assert.match(body, /^src\/clamp\.ts:12: - if \(n > 20\) return 10; /m);
-    assert.doesNotMatch(
-      body,
-      /src\/clamp\.ts:\d+: - if \(n > 10\) return 10; \/ \+ if \(n >= 10\) return 10;/,
-    );
-    assert.equal(comments.length, 2);
-    assert.match(comments[1]?.body ?? '', /filed its 4 [^.]*as acme\/web#41\./);
-    // A second Taster's round keeps the same survivors: none is new, so nothing more is filed.
+    await pass(effects);
     run('taste', done());
+    // A second Taster's round keeps the same survivors.
     afterTaster('final', [
       { ...keptClamp, keptFrom: 2 },
       { ...otherClamp, keptFrom: 3 },
@@ -551,36 +825,52 @@ describe('mutantsCapEffects (#2068)', () => {
       { ...otherCode, keptFrom: 3 },
       { ...swapped, keptFrom: 3 },
     ]);
-    await pass(mutantsCapEffects({ host, recipes }));
-    await pass(mutantsCapEffects({ host, recipes }));
-    assert.equal(issues.length, 2, 'no issue when no survivor is new');
-    assert.equal(comments.length, 2, 'and no note');
+    await pass(effects);
+    ship('12-1', ['taste', 'final']);
+    await pass(effects);
+    assert.equal(issues().length, 1);
+    const body = bodyOf(issues()[0]);
+    const clamps =
+      /^src\/clamp\.ts:\d+: - if \(n > 10\) return 10; \/ \+ if \(n >= 10\) return 10;/gm;
+    assert.equal(body.match(clamps)?.length, 1, body);
+    assert.match(body, /clamp past ten/);
+    assert.match(body, /swap the sum/);
+    assert.match(body, /^src\/limit\.ts:7: - if \(n > 10\) return 10; /m);
+    assert.match(body, /^src\/clamp\.ts:12: - if \(n > 20\) return 10; /m);
+  });
+
+  /** The ledger holds the issue an engine before this one opened at the cap for Brett's run 2. */
+  const filedAtCap = (): void =>
+    applied(
+      effectKey.encode({ batchId: '12-1', stepId: 'brett', attempt: 2, effect: 'follow-up' }),
+      40,
+    );
+
+  it('files nothing for survivors an issue the ledger already holds for the batch lists', async () => {
+    atCap([clamp]);
+    filedAtCap();
+    ship();
+    const { host, issues } = mutantsHost();
+    await pass(effectsOf(host));
+    assert.deepStrictEqual(issues(), []);
   });
 
   it('files the survivor an earlier follow-up only counted past its fifty', async () => {
-    const many = Array.from({ length: 51 }, (_, at) =>
-      mutantRecord({
-        file: 'src/many.ts',
-        line: at + 1,
-        original: `const v${at + 1} = 1;`,
-        replacement: `const v${at + 1} = 2;`,
-        description: `bug ${at + 1}`,
-      }),
-    );
+    const many = numbered(51);
     sentBack('tasted');
     run('implement', done());
     run('brett', lived(many), { mutants: many });
-    const { host, issues } = hostInMemory();
-    await pass(mutantsCapEffects({ host, recipes }));
+    filedAtCap();
     afterTaster(
       'taste',
       many.map((each) => ({ ...each, keptFrom: 2 })),
     );
-    await pass(mutantsCapEffects({ host, recipes }));
-    assert.equal(issues.length, 2);
-    assert.equal(issues[1]?.title, 'Kill 1 mutant that survived batch 12-1');
-    assert.match(issues[1]?.body ?? '', /bug 51/);
-    assert.doesNotMatch(issues[1]?.body ?? '', /bug 50/);
+    ship();
+    const { host, issues } = mutantsHost();
+    await pass(effectsOf(host));
+    assert.equal(issues().length, 1);
+    assert.match(bodyOf(issues()[0]), /bug 51/);
+    assert.doesNotMatch(bodyOf(issues()[0]), /bug 50/);
   });
 
   it('files a kept survivor that no earlier follow-up listed (regression test)', async () => {
@@ -589,11 +879,12 @@ describe('mutantsCapEffects (#2068)', () => {
     // At the cap with `clamp` left, and no pass files it before the Taster's round.
     run('brett', lived([clamp]), { mutants: [clamp] });
     afterTaster('taste', [{ ...clamp, keptFrom: 2 }, swapped]);
-    const { host, issues } = hostInMemory();
-    await pass(mutantsCapEffects({ host, recipes }));
-    assert.equal(issues.length, 1);
-    assert.match(issues[0]?.body ?? '', /clamp at ten/);
-    assert.match(issues[0]?.body ?? '', /swap the sum/);
+    ship();
+    const { host, issues } = mutantsHost();
+    await pass(effectsOf(host));
+    assert.equal(issues().length, 1);
+    assert.match(bodyOf(issues()[0]), /clamp at ten/);
+    assert.match(bodyOf(issues()[0]), /swap the sum/);
   });
 
   it('files none for a step a person skipped past while it was Stuck at the cap', async () => {
@@ -602,9 +893,10 @@ describe('mutantsCapEffects (#2068)', () => {
     accept({ kind: 'skip', batchId: '12-1', by: 'ann', via: 'terminal' });
     const batch = log.state().batches.get('12-1');
     assert.notEqual(batch?.lane.kind, 'stuck', 'the skip moved the batch on');
-    const { host, issues } = hostInMemory();
-    await (await drive(host)).tick();
-    assert.deepStrictEqual(issues, []);
+    ship();
+    const { host, issues } = mutantsHost();
+    await pass(effectsOf(host));
+    assert.deepStrictEqual(issues(), []);
   });
 
   it('files none for a step whose findings a person answered ignore while it was Stuck at the cap', async () => {
@@ -621,13 +913,14 @@ describe('mutantsCapEffects (#2068)', () => {
     const batch = log.state().batches.get('12-1');
     assert.notEqual(batch?.lane.kind, 'stuck', 'the answer moved the batch on');
     assert.equal(batch?.skips?.get('brett'), undefined, 'a skip did not move it');
-    const { host, issues } = hostInMemory();
-    await pass(mutantsCapEffects({ host, recipes }));
-    assert.deepStrictEqual(issues, []);
+    ship();
+    const { host, issues } = mutantsHost();
+    await pass(effectsOf(host));
+    assert.deepStrictEqual(issues(), []);
   });
 
   it('is due for no batch that is unknown or not yet routed', () => {
-    const effects = mutantsCapEffects({ host: hostInMemory().host, recipes });
+    const effects = effectsOf(mutantsHost().host);
     assert.deepStrictEqual(effects.due(log.state(), 'nope'), []);
     accept({ kind: 'order', batchId: '12-1', order: { issue: 12 } });
     assert.deepStrictEqual(effects.due(log.state(), '12-1'), []);
@@ -635,19 +928,21 @@ describe('mutantsCapEffects (#2068)', () => {
 
   it('files none for a batch whose path holds no attempt, as its send-back never started', () => {
     atCap([clamp]);
+    opened(web);
     const state = log.state();
     const batch = state.batches.get('12-1');
     assert.ok(batch);
     const { path, ...unstarted } = batch;
     assert.ok(path?.length, 'the folded batch has a path');
-    const effects = mutantsCapEffects({ host: hostInMemory().host, recipes });
-    assert.equal(effects.due(state, '12-1').length, 1, 'the batch with its path files');
+    const effects = effectsOf(mutantsHost().host);
+    assert.equal(effects.due(state, '12-1').length, 1, 'the batch with its path says something');
     const without = { ...state, batches: new Map(state.batches).set('12-1', unstarted) };
     assert.deepStrictEqual(effects.due(without, '12-1'), []);
   });
 
   it('files none while the send-back has started and not ended', async () => {
     sentBack();
+    opened(web);
     accept({
       kind: 'record',
       event: eventBuilders['step.started']({
@@ -663,48 +958,52 @@ describe('mutantsCapEffects (#2068)', () => {
         },
       }),
     });
-    const { host, issues } = hostInMemory();
-    await pass(mutantsCapEffects({ host, recipes }));
-    assert.deepStrictEqual(issues, []);
+    const { host, issues, comments } = mutantsHost();
+    await pass(effectsOf(host));
+    assert.deepStrictEqual(issues(), []);
+    assert.deepStrictEqual(comments, []);
   });
 
-  it('files none for a batch a person cancelled at the cap', async () => {
+  it('opens no mutants follow-up for a cancelled batch', async () => {
     atCap([clamp]);
+    const { host, issues } = mutantsHost();
+    const effects = effectsOf(host);
+    await pass(effects);
     accept({ kind: 'cancel', batchId: '12-1', by: 'ann', via: 'terminal' });
     assert.equal(log.state().batches.get('12-1')?.lane.kind, 'cancelled');
-    const { host, issues } = hostInMemory();
-    await pass(mutantsCapEffects({ host, recipes }));
-    assert.deepStrictEqual(issues, []);
-  });
-
-  it('notes an issue it filed before the batch was cancelled', async () => {
-    atCap([clamp]);
-    const { host, issues, comments } = hostInMemory();
-    const effects = mutantsCapEffects({ host, recipes });
-    await pass(effects);
-    accept({ kind: 'cancel', batchId: '12-1', by: 'ann', via: 'terminal' });
     opened(web);
     await pass(effects);
-    assert.equal(issues.length, 1);
-    assert.equal(comments.length, 1);
+    assert.deepStrictEqual(issues(), []);
   });
 
   it('refuses a key it gave none for', async () => {
-    const { target: where } = mutantsCapEffects({ host: hostInMemory().host, recipes });
+    const { target: where } = effectsOf(mutantsHost().host);
     const key = effectKey.encode({ batchId: '12-1', stepId: 'brett', attempt: 2, effect: 'x' });
     await assert.rejects(where.find(key), /No mutants cap effect/);
     await assert.rejects(where.apply(key), /No mutants cap effect/);
   });
 });
 
-describe('the one mutants send-back in the design pages and the decision record (#2127)', () => {
-  const root = join(import.meta.dirname, '..', '..');
-  const read = (...path: string[]) => readFileSync(join(root, 'docs', ...path), 'utf8');
+const root = join(import.meta.dirname, '..', '..');
+const readDoc = (...path: string[]) => readFileSync(join(root, 'docs', ...path), 'utf8');
 
+describe('the mutants issue at the merge in the decision record and the tasting page (#2132)', () => {
+  it('has a new ADR 2132 that amends 2068, which the tasting page links', () => {
+    const name = readdirSync(join(root, 'docs', 'adr')).find((file) => file.startsWith('2132-'));
+    assert.ok(name !== undefined, 'no docs/adr/2132-*.md');
+    const text = readDoc('adr', name);
+    assert.match(text, /^# 2132\. /m);
+    const status = text.split('\n').find((line) => line.startsWith('Date: ')) ?? '';
+    assert.match(status, /· Status: .*Amends .*\[2068\]\(2068-[^)]+\.md\)/);
+    assert.match(readDoc('design', 'recipes', 'tasting.md'), /\]\(\.\.\/\.\.\/adr\/2132-/);
+  });
+});
+
+describe('the one mutants send-back in the design pages and the decision record (#2127)', () => {
   it('has a new ADR 2127 that amends 2068, 0461, 0441 and 1897', () => {
     const name = readdirSync(join(root, 'docs', 'adr')).find((file) => file.startsWith('2127-'));
     assert.ok(name !== undefined, 'no docs/adr/2127-*.md');
-    const text = read('adr', name);
+    const text = readDoc('adr', name);
     assert.match(text, /^# 2127\. /m);
     const status = text.split('\n').find((line) => line.startsWith('Date: ')) ?? '';
     assert.match(status, /· Status: .*Amends /);
@@ -719,7 +1018,7 @@ describe('the one mutants send-back in the design pages and the decision record 
     const who = '(?:[Bb]rett|[Bb]locking|mutants)';
     const rule = new RegExp(`${who}[^.\\n]*batch's life|batch's life[^.\\n]*${who}`);
     for (const page of ['recipes.md', 'tasting.md']) {
-      const text = read('design', 'recipes', page);
+      const text = readDoc('design', 'recipes', page);
       assert.match(text, rule, page);
       assert.match(text, /\]\(\.\.\/\.\.\/adr\/2127-[^)]+\.md\)/, page);
     }

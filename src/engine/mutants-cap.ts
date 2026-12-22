@@ -31,6 +31,8 @@ export interface MutantsCapHost extends FollowOnHost, Pick<MergeBriefHost, 'find
 export interface MutantsCapEffectsOptions {
   host: MutantsCapHost;
   recipes: Recipes;
+  /** The Brewery's `planning.subOrderLines`, which sizes the open mutants issue. */
+  subOrderLines: number;
 }
 
 /** A step with survivors for a follow-up issue, which the batch went on past. */

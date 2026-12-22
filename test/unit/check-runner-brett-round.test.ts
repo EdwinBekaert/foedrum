@@ -23,6 +23,7 @@ import type { CommitTree } from '../../src/workspace/merge-tree-git.ts';
 import { gitOnHistory, lineOf } from '../helpers/commit-history.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { attemptStartedAt, gaugeSentBack, redFailedAt, tipOf } from '../helpers/gauge-attempts.ts';
+import { mutantsHost } from '../helpers/mutants-host.ts';
 import { attemptOf, rewoundTo } from '../helpers/rewind-events.ts';
 
 /** The folder of attempt `attempt` of the red step, where its run writes the test report. */
@@ -938,31 +939,31 @@ describe('what the batch does after the red proof of a survivor round (ADR 2127)
 
   /** The follow-up issues of a batch, filed by one effects pass after another, as the driver makes them. */
   const followUps = () => {
-    const bodies: string[] = [];
-    const effects = mutantsCapEffects({
-      recipes,
-      host: {
-        findIssue: async () => undefined,
-        openIssue: async (_repo, _title, body) => {
-          bodies.push(body);
-          return 40 + bodies.length;
-        },
-        createLabel: async () => {},
-        find: async () => undefined,
-        create: async () => 900,
-      },
-    });
+    const { host, issues } = mutantsHost();
+    const effects = mutantsCapEffects({ recipes, host, subOrderLines: 1500 });
     const pass = async (events: Event[]): Promise<Event[]> => {
       let after = events;
       for (const key of effects.due(fold(after), '12-1')) {
         const encoded = effectKey.encode(key);
         if (fold(after).effects.has(encoded)) continue;
+        await effects.target.find(encoded);
         const result = await effects.target.apply(encoded);
         after = [...after, eventBuilders['effect.applied']({ key: encoded, result })];
       }
       return after;
     };
+    const bodies = (): string[] => issues().map(({ body }) => body ?? '');
     return { bodies, pass };
+  };
+
+  /** `events`, then the batch on tap with its pull request, which merged. */
+  const merged = (events: readonly Event[]): Event[] => {
+    const pullRequest = 'https://github.com/acme/api/pull/7';
+    return [
+      ...events,
+      eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [pullRequest] }),
+      eventBuilders['pull_request.ended']({ batchId: '12-1', pullRequest, state: 'merged' }),
+    ];
   };
 
   /**
@@ -983,8 +984,8 @@ describe('what the batch does after the red proof of a survivor round (ADR 2127)
     }
     events = await pass(ran(events, 'mutants', secondRun));
     for (const stepId of ['docs', 'taste']) events = await pass(ran(events, stepId, succeeded));
-    await pass(events);
-    return bodies;
+    await pass(merged(events));
+    return bodies();
   };
 
   const listed = (bodies: readonly string[], description: string): number =>
