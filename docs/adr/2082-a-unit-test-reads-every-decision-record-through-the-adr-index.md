@@ -10,6 +10,7 @@ Only a milestone's last call ran it over `docs/adr/`, so three records it refuse
 ## Decision
 - `test/unit/adr-folder.test.ts` gives the `run` of `scripts/adr-index.ts` the records as they are in the repository, with `--check`, and fails on any problem it names.
 - It ignores what differs: the README table and the back links stay a last-call job.
+- The index skips a file whose name is no record's, so `test/unit/adr-folder-names.test.ts` fails on such a Markdown file in `docs/adr/`, `README.md` apart.
 
 ## Consequences
 - A record the index refuses, such as one with no `Date: … · Status: …` line, a title with another number than its file name, a link to a number with no record or a number another record has, fails the test.
