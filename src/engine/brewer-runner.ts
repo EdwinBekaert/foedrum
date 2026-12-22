@@ -2,6 +2,7 @@
 // typed outcome (docs/design/recipes/how-a-brewer-runs.md). The real runner drives the `claude`
 // CLI; tests use a fake. Both settle through settleAttempt, so the rules are shared.
 
+import { ATTRIBUTION_KIND, ATTRIBUTION_ONLY } from '../formats/commit-scan.ts';
 import type {
   AttemptReads,
   BaselineRecord,
@@ -594,8 +595,12 @@ export function scannedEnding(ending: Ending, scanned: CommitsScanned, since: st
         );
       const more = findings.length - named.length;
       const places = [...named, ...(more > 0 ? [`and ${more} more`] : [])].join('; ');
+      // A tool's attribution is no secret, so alone it never reads as one.
+      const what = findings.every(({ kind }) => kind === ATTRIBUTION_KIND)
+        ? ATTRIBUTION_ONLY
+        : "the attempt's commits hold what looks like a secret, or what the scan cannot read";
       // The mark tells its retry's plan why it runs.
-      const reason = `the attempt's commits hold what looks like a secret, or what the scan cannot read: ${places}`;
+      const reason = `${what}: ${places}`;
       return { kind: 'failed', retryable: true, reason, secrets: true };
     }
     case 'unscanned': {

@@ -72,6 +72,15 @@ export const scanMessages = (log: string, isCommit: IsCommit): ScanFinding[] => 
   return found.list();
 };
 
+/** The kind of a finding that is a tool's attribution, which is no secret. */
+export const ATTRIBUTION_KIND = 'a tool attribution line';
+
+/**
+ * How a failed scan's reason starts when attribution lines are all it found: the retry reads it
+ * there, as the failed attempt records no findings.
+ */
+export const ATTRIBUTION_ONLY = "the attempt's commit messages credit a tool as an author";
+
 // A trailer or footer line that names Claude as an author. A person named Claude is none.
 const ATTRIBUTION = [
   /^assisted-by:[^\n]*\bclaude\b/i,
@@ -86,8 +95,7 @@ const ATTRIBUTION = [
 export const scanAttribution = (log: string): ScanFinding[] =>
   messagesOf(log).flatMap(({ commit, lines }) => {
     const at = lines.findIndex((line) => ATTRIBUTION.some((each) => each.test(line)));
-    const kind = 'a tool attribution line';
-    return at === -1 ? [] : [{ commit, place: MESSAGE, line: at + 1, kind }];
+    return at === -1 ? [] : [{ commit, place: MESSAGE, line: at + 1, kind: ATTRIBUTION_KIND }];
   });
 
 /**

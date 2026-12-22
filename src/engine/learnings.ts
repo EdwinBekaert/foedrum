@@ -8,6 +8,7 @@ import type { Proposed } from '../schemas/learning-list.ts';
 import { dispositionsOf } from '../schemas/out-doc.ts';
 import type { Attempt, Batch, State, Taught } from './fold.ts';
 import { type LessonFacts, namedIn } from './learning-list.ts';
+import { ranIn } from './ran-in.ts';
 import { receiptParts } from './receipt.ts';
 import { oneLine } from './stuck-text.ts';
 import { sameRepo } from './task-tree.ts';
@@ -66,7 +67,8 @@ const attemptLines = (
   rules: readonly BaseRule[],
 ): string[] => {
   const ruleIds = [...new Set(rules.map(({ rule }) => rule.id))];
-  return [...batch.steps.values()].flatMap(({ id: stepId, attempts }) => {
+  return [...batch.steps.values()].flatMap((step) => {
+    const { id: stepId, attempts } = step;
     // A session resumed after a turn overrun hands over the same line again: it counts once.
     const seen = new Set<string>();
     return [...attempts.values()]
@@ -95,7 +97,7 @@ const attemptLines = (
           ).flatMap((each) => {
             if (each.disposition !== 'dismissed') return [];
             const named = namedIn(each.why, ruleIds).map(
-              (id) => `${id} of ${layerOf(rules, id, attempt.worktree?.repo ?? '')}`,
+              (id) => `${id} of ${layerOf(rules, id, ranIn(step, attempt)?.worktree.repo ?? '')}`,
             );
             return named.length === 0
               ? []
