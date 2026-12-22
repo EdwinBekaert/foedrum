@@ -85,6 +85,34 @@ describe('the lines of the end of a claimed pull request', () => {
     );
   });
 
+  it('prints the end of a claimed pull request after another claimed one ended the same way', () => {
+    const api: Round = { batchId: 'api-7', repo: 'acme/api' };
+    const history = [...onTap(earlier), ...onTap(api), ended(earlier)];
+    assert.deepStrictEqual(said(history, [ended(api)]), [[api.batchId, merged(api)]]);
+  });
+
+  it('prints a line for each batch that shares a pull request no round claimed', () => {
+    const shared = 'https://github.com/acme/web/pull/20';
+    const ids = ['web-11', 'web-12', 'web-13'] as const;
+    const opened = ids.flatMap((batchId, i) => [
+      eventBuilders['batch.ordered']({
+        batchId,
+        order: { issue: 11 + i, repo: 'acme/web' },
+        routeBy: at,
+      }),
+      eventBuilders['batch.on_tap']({ batchId, pullRequests: [shared] }),
+    ]);
+    const [first, second, third] = ids.map((batchId) =>
+      eventBuilders['pull_request.ended']({ batchId, pullRequest: shared, state: 'merged' }),
+    ) as [Event, Event, Event];
+    // One end is stored and two come in one tick, so neither hides another.
+    const text = `pull request ${shared} was merged`;
+    assert.deepStrictEqual(said([...opened, first], [second, third]), [
+      ['web-12', text],
+      ['web-13', text],
+    ]);
+  });
+
   it('puts the end on the latest round on tap, not on a newer round the end cancels', () => {
     const newest: Round = { batchId: 'web-7-11', repo: 'acme/web' };
     const cancelled = eventBuilders['batch.cancelled']({
