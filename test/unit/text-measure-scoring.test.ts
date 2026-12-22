@@ -228,6 +228,84 @@ describe('the measuring step: a changed lens that ran in no run', () => {
     );
   });
 
+  /** A comparison whose runs of each case were tasted through the lenses `read` gives that case. */
+  const tastedPerCase =
+    (
+      read: Readonly<Record<string, readonly string[]>>,
+      found: readonly unknown[] = [],
+    ): TextComparison =>
+    async (call) =>
+      (
+        await Promise.all(
+          call.cases.map((name) =>
+            tastedBy(read[name] ?? [], () => found)({ ...call, cases: [name] }),
+          ),
+        )
+      ).flat();
+  const bothLenses = ['diff/test-design', 'diff/correctness'];
+
+  it("does not blame the new text for a case its lens's Taster read in no run, when it read another", async () => {
+    const compare = tastedPerCase({ 'crashed-case': others, 'read-case': bothLenses }, [
+      at('major'),
+    ]);
+    const end = await step(
+      [TEST_DESIGN],
+      { 'crashed-case': DUPLICATE, 'read-case': DUPLICATE },
+      compare,
+    );
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+    assert.ok(end.measuring?.kind === 'measured', JSON.stringify(end));
+    assert.deepEqual(end.measuring.cases, ['read-case']);
+    assert.equal(end.measuring.defects, 1);
+    assert.deepEqual(end.measuring.missed, []);
+    const said = end.measuring.report.split('\n').find((line) => line.includes('crashed-case'));
+    assert.match(said ?? '', /diff\/test-design/, end.measuring.report);
+    assert.match(said ?? '', /\b(not|no)\b/i, end.measuring.report);
+  });
+
+  it('keeps the defect of a lens that read a case, and reports the case and the lens that read it in no run', async () => {
+    const mixed: Key = { defects: [defect('diff/test-design'), ...STALE.defects] };
+    const compare = tastedPerCase({ mixed: others, 'read-case': bothLenses }, [at('major')]);
+    const end = await step([TEST_DESIGN, CORRECTNESS], { mixed, 'read-case': DUPLICATE }, compare);
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+    assert.ok(end.measuring?.kind === 'measured', JSON.stringify(end));
+    assert.deepEqual(end.measuring.cases, ['mixed', 'read-case']);
+    assert.equal(end.measuring.defects, 2);
+    assert.deepEqual(end.measuring.missed, []);
+    const said = end.measuring.report
+      .split('\n')
+      .find((line) => line.includes('mixed') && line.includes('diff/test-design'));
+    assert.match(said ?? '', /\b(not|no)\b/i, end.measuring.report);
+  });
+
+  it('leaves nothing out, and says so of no case, when each case was read by the lens of its defect', async () => {
+    const compare = tastedPerCase({ dup: ['diff/test-design'], stale: ['diff/correctness'] }, [
+      at('major'),
+    ]);
+    const result = await measureText(
+      { changed: [TEST_DESIGN, CORRECTNESS], keys: both, runs: 3 },
+      compare,
+    );
+    assert.ok(result.kind === 'measured', JSON.stringify(result));
+    assert.equal(result.defects, 2);
+    assert.deepEqual(result.missed, []);
+    assert.doesNotMatch(result.report, /not measured/i);
+  });
+
+  it('skips, naming the lens, when no case was read by the lens of its defect', async () => {
+    const compare = tastedPerCase({
+      dup: ['diff/correctness'],
+      stale: ['diff/test-design'],
+    });
+    const result = await measureText(
+      { changed: [TEST_DESIGN, CORRECTNESS], keys: both, runs: 3 },
+      compare,
+    );
+    assert.ok(result.kind === 'skipped', JSON.stringify(result));
+    assert.match(result.reason, /diff\/test-design/);
+    assert.match(result.reason, /diff\/correctness/);
+  });
+
   it('sends back only the cases of the lens that ran and missed', async () => {
     const end = await step([TEST_DESIGN, CORRECTNESS], both, tastedBy(others));
     assert.ok(end.ending.kind === 'failed', JSON.stringify(end.ending));

@@ -49,10 +49,10 @@ describe('startedOnCode over a chain of rounds red sent back that commit nothing
       ...refused(2),
       ...gaugeSentBack(4, 'red', 'failed', tipOf(2)),
     ];
+    // No range starts where the latest round started, so only the start of the chain finds one.
     const ranges = [
       { from: base, to: tipOf(1) },
       { from: codeStart, to: tipOf(2) },
-      { from: tipOf(2), to: tipOf(2) },
     ];
     assert.equal(startedOnCode(batchOf(onCode), 'gauge', ranges, tipOf(2), 'red'), true);
   });

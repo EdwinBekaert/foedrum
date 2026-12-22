@@ -234,6 +234,8 @@ export function judgeMapped(
   // code: it changed nothing, or added tests in test areas, which the code it started on passes.
   const heldKeys = new Set(run.round?.held.map((path) => keyOf(path, foldCase)));
   const addsOnCode = run.round?.addsTest === true && run.round.onCode;
+  // A moved test is no added one, yet the code passes it in a new file as it passes an added one.
+  const movesOnCode = run.round?.onCode === true && movedOpenings(run.round.diff).size > 0;
   // A helper in a code area is code, so only one in no area counts as test support, and only one
   // the batch holds: a new one is code the round wrote.
   const supports = (path: string): boolean =>
@@ -249,7 +251,7 @@ export function judgeMapped(
       const path = newPath ?? oldPath;
       return (
         path !== undefined &&
-        (addsOnCode || heldKeys.has(keyOf(path, foldCase))) &&
+        (addsOnCode || movesOnCode || heldKeys.has(keyOf(path, foldCase))) &&
         (inTests(path) || supports(path))
       );
     });
@@ -489,9 +491,54 @@ export const unplacedNames = (reports: readonly MappedReport[]): string[] =>
   );
 
 /**
+ * The files whose change drops a line that opens a test call and opens no more: an edit of their
+ * tests, a rename included.
+ */
+const editedTestFiles = (diff: readonly DiffFile[]): DiffFile[] =>
+  diff.filter(
+    ({ added, removed }) =>
+      countOf(removed, TEST_OPENING) > 0 &&
+      countOf(added, TEST_OPENING) <= countOf(removed, TEST_OPENING),
+  );
+
+/**
+ * The opening lines of tests that `diff` moved, unchanged but for their indentation, from a file of
+ * `editing` into a file that is none, by the path that gained them. A file gives away no more lines
+ * than it has openings fewer, so one it renamed is no move and a new test may take the old name.
+ */
+function movedOpenings(
+  diff: readonly DiffFile[],
+  editing: readonly DiffFile[] = editedTestFiles(diff),
+): ReadonlyMap<string | undefined, readonly string[]> {
+  const openings = (lines: readonly string[]) =>
+    lines.filter((line) => TEST_OPENING.test(line)).map((line) => line.trim());
+  const sources = editing.map((file) => {
+    const lines = openings(file.removed);
+    return { file, lines, spare: lines.length - countOf(file.added, TEST_OPENING) };
+  });
+  const moved = new Map<string | undefined, string[]>();
+  // An edited file's added lines are counted already, so it takes what moved into it first.
+  for (const file of [...editing, ...diff.filter((each) => !editing.includes(each))]) {
+    for (const line of openings(file.added)) {
+      const source = sources.find(
+        (each) => each.file !== file && each.spare > 0 && each.lines.includes(line),
+      );
+      if (source === undefined) continue;
+      source.spare -= 1;
+      source.lines.splice(source.lines.indexOf(line), 1);
+      if (!editing.includes(file)) {
+        moved.set(file.newPath, [...(moved.get(file.newPath) ?? []), line]);
+      }
+    }
+  }
+  return moved;
+}
+
+/**
  * The tests a Gauger round's `diff`, run as `reports`, added, each name once. A file whose change
  * drops a line that opens a test call and opens no more is an edit of its tests, a rename included:
- * a test placed in it, or a name only its added lines declare, is an older test. A test in an added
+ * a test placed in it, or a name only its added lines declare, is an older test. So is a test the
+ * round moved out of such a file (`movedOpenings`). A test in an added
  * line whose name a removed line of that file quotes is an older test whose declaration the round
  * edited. A test placed at no line is an older one when a file of `atStart`, the files the round
  * changed and the test files of the step's change that the round did not add, as they were at the
@@ -508,13 +555,12 @@ export function testsAddedBy(
   realRoot?: string,
   moduleOf?: (path: string) => string | undefined,
 ): string[] {
-  const editing = diff.filter(
-    ({ added, removed }) =>
-      countOf(removed, TEST_OPENING) > 0 &&
-      countOf(added, TEST_OPENING) <= countOf(removed, TEST_OPENING),
-  );
+  const editing = editedTestFiles(diff);
   const editedPaths = new Set(editing.map(({ newPath }) => newPath));
-  const gainedText = editing.flatMap(({ added }) => added).join('\n');
+  const moved = movedOpenings(diff, editing);
+  const gainedText = [...editing.flatMap(({ added }) => added), ...[...moved.values()].flat()].join(
+    '\n',
+  );
   const lostText = editing.flatMap(({ removed }) => removed).join('\n');
   const reported = new Map<string, number>();
   for (const name of unplacedNames(reports)) reported.set(name, (reported.get(name) ?? 0) + 1);
@@ -524,9 +570,12 @@ export function testsAddedBy(
     const net = declarations(gainedText, name) - declarations(lostText, name);
     return count > atStart.reduce((sum, text) => sum + declarations(text, name), net) ? [name] : [];
   });
-  const removedIn = new Map(
+  // The lines whose names a file held already: what it lost, and what moved into it.
+  const heldBy = new Map(
     diff.flatMap(({ newPath, removed }) =>
-      newPath === undefined ? [] : [[newPath, removed] as const],
+      newPath === undefined
+        ? []
+        : [[newPath, [...removed, ...(moved.get(newPath) ?? [])]] as const],
     ),
   );
   const placed = testsInAddedLines(
@@ -538,7 +587,7 @@ export function testsAddedBy(
     moduleOf,
   ).flatMap(({ name, path }) =>
     editedPaths.has(path) ||
-    removedIn.get(path)?.some((line) => QUOTES.some((quote) => line.includes(quote + name + quote)))
+    heldBy.get(path)?.some((line) => QUOTES.some((quote) => line.includes(quote + name + quote)))
       ? []
       : [name],
   );
