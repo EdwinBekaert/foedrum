@@ -18,6 +18,7 @@ import {
   recordChecks,
 } from '../../src/engine/pr-checks.ts';
 import { openOf, pullRequestKey, pushKey } from '../../src/engine/pull-request.ts';
+import { claimedPullRequestsOf } from '../../src/engine/pull-request-claims.ts';
 import { pullRequestProblem } from '../../src/engine/pull-request-fix.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { checkLines, renderStatus } from '../../src/engine/status-comment.ts';
@@ -28,6 +29,7 @@ import {
   MAX_HEAD_CHECKS,
   MAX_LOG_UNREAD_LENGTH,
   MOST_FAILED_CHECKS,
+  type PullRequestOrigin,
 } from '../../src/schemas/events.ts';
 import type { PushResult } from '../../src/schemas/store.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
@@ -36,6 +38,7 @@ import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { answeredPost, answeredStop, posted, stopped, tasting } from '../helpers/guest-rounds.ts';
 import { addedByAuthor } from '../helpers/labels-added.ts';
+import { claimOrigin } from '../helpers/pull-request-claim.ts';
 
 const web = 'acme/web';
 const pullRequest = 'https://github.com/acme/web/pull/12';
@@ -125,9 +128,17 @@ describe('recordChecks', () => {
       kind: 'record',
       event: eventBuilders['effect.applied']({ key: effectKey.encode(key), result }),
     });
-  /** `web-7` on tap with the pull request its ledger opened and the commit its push recorded. */
-  const onTap = (batchId = 'web-7', issue = 7): void => {
-    accept({ kind: 'order', batchId, order: { issue, repo: web } });
+  /**
+   * `web-7` on tap with the pull request its ledger opened and the commit its push recorded; with
+   * `claim`, its order also claimed the pull request numbered `issue`.
+   */
+  const onTap = (batchId = 'web-7', issue = 7, claim?: PullRequestOrigin): void => {
+    accept({
+      kind: 'order',
+      batchId,
+      order: { issue, repo: web },
+      ...(claim === undefined ? {} : { claimedPullRequest: claim }),
+    });
     accept({ kind: 'route', batchId, recipe: 'half', reason: 'label', source: 'label' });
     const ref = { batchId, stepId: 'plan', attempt: 1 };
     accept({
@@ -864,6 +875,20 @@ describe('recordChecks', () => {
         ],
       });
       assert.deepStrictEqual(calls, [`head ${pullRequest}`, `checks ${pullRequest} a`]);
+      assert.deepStrictEqual(failures, []);
+    });
+
+    it('reads only the open pull request of its own of a batch that also claimed one', async () => {
+      onTap('web-7', 7, claimOrigin(head));
+      assert.deepStrictEqual(claimedPullRequestsOf(batch()), [
+        'https://github.com/acme/web/pull/7',
+      ]);
+      const { reader, calls } = fakeReader({ [head]: [passed('build')] });
+      await pass(reader);
+      assert.deepStrictEqual(calls, [`head ${pullRequest}`, `checks ${pullRequest} a`]);
+      assert.deepStrictEqual(batch().pullRequestChecks, {
+        [pullRequest]: { kind: 'finished', head, checks: [passed('build')] },
+      });
       assert.deepStrictEqual(failures, []);
     });
 
