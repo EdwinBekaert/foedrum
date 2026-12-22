@@ -105,6 +105,9 @@ const BrewerStep = z
       .describe(
         "A Taster's step in a parallel group with onFindings: runs again after every round back, whatever it found; the group's other children run again only when they found something",
       ),
+    onSendBack: Route.optional().describe(
+      "A panel's step (out doc schema pilotPanel), required there: where an answer that wants more trials or a rebrew sends the batch back, and how often",
+    ),
     deadline: Duration.optional().describe("Overrides the brewer's deadline"),
     houseYeast: HouseYeastSetting.optional().describe(
       "Overrides the brewer's houseYeast: the house-yeast rules that match the change (true), only those whose scope is every file (everywhere), or none (false)",
@@ -413,6 +416,9 @@ function references(step: Step): Reference[] {
   }
   if ('onFindings' in step && step.onFindings) {
     found.push({ id: step.onFindings.goto, path: ['onFindings', 'goto'], kind: 'route' });
+  }
+  if ('onSendBack' in step && step.onSendBack) {
+    found.push({ id: step.onSendBack.goto, path: ['onSendBack', 'goto'], kind: 'route' });
   }
   if ('onPullRequestFail' in step && step.onPullRequestFail) {
     const path = ['onPullRequestFail', 'goto'];

@@ -3,7 +3,7 @@
 // keep the order open and why. The order's status comment shows it, and the close of the
 // order's Brewery issue waits for it (`brewery-closes.ts`).
 
-import { planOf } from '../schemas/plan.ts';
+import { filedPlanOf } from '../schemas/pilot-panel.ts';
 import { type BatchState, batchState } from './batch-state.ts';
 import type { Batch, Release, State, SubOrder } from './fold.ts';
 import { droppedOf } from './order-end-rows.ts';
@@ -39,8 +39,8 @@ const notReady = (state: State, { plan }: SubOrder): boolean => {
   if (plan === undefined) return false;
   const ended = state.batches.get(plan.batchId)?.steps.get(plan.stepId)?.attempts.get(plan.attempt);
   if (ended?.phase !== 'finished' || ended.outcome.kind !== 'succeeded') return false;
-  const entry = planOf(ended.outcome.output)?.subOrders.find(({ id }) => id === plan.entry);
-  // A stocktake's orders are all held, whatever the plan marked.
+  const entry = filedPlanOf(ended.outcome.output)?.subOrders.find(({ id }) => id === plan.entry);
+  // A stocktake's orders and a panel's are all held, whatever their entries marked.
   return entry !== undefined && (!entry.ready || isHeld(state, plan));
 };
 

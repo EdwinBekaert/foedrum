@@ -1,10 +1,13 @@
-// The writeFindings action of a pilot (docs/design/recipes/recipes.md): the trial's findings are
-// committed to the Brewery's branch `foedrum/pilot/<n>`, n the Brewery issue, pushed and linked in a
-// comment on that issue, each a ledger effect found by its key (I4). Where the shell gives no clone
-// of the Brewery the comment holds the findings itself. Nothing is written to a target repository.
+// The writeFindings action of a pilot (docs/design/recipes/recipes.md): each point's latest finding
+// over every trial, and the orders its panel filed, are committed to the Brewery's branch
+// `foedrum/pilot/<n>`, n the Brewery issue, pushed and linked in a comment on that issue, each a
+// ledger effect found by its key (I4). Where the shell gives no clone of the Brewery the comment
+// holds the findings itself. Nothing is written to a target repository.
 
 import { messageOf } from '../platform/errors.ts';
+import { MOST_SUB_ORDERS } from '../schemas/events.ts';
 import { findingsOf, PILOT_FINDINGS, type PilotFinding } from '../schemas/pilot-findings.ts';
+import type { PanelBounds } from '../schemas/pilot-panel.ts';
 import { CommitSha, PushResult } from '../schemas/store.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import { type IssueMarks, markedComment } from './claim-effects.ts';
@@ -13,13 +16,13 @@ import type { Ending } from './decide.ts';
 import type { DriverActions } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
-import { attemptRecipeOf, batchOf, type State } from './fold.ts';
+import { attemptRecipeOf, type Batch, batchOf, orderOf, type State, type Step } from './fold.ts';
 import type { LearningDestination } from './learning-pull-requests.ts';
-import { succeededOutput } from './merge-brief-post.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWithin } from './plain-within.ts';
 import { brewedOf, counted, tokens as tokensText } from './receipt.ts';
 import type { StepBrewers } from './recipe-files.ts';
+import { scopeAt } from './scope-review.ts';
 import { fileCommit, keyedComment, pushStopped, scannedPush } from './stocktake-actions.ts';
 
 export interface PilotActionsOptions {
@@ -51,6 +54,8 @@ interface Pilot {
   /** The Brewery issue the findings are commented on, and the number the branch is named after. */
   issue: number;
   findings: readonly PilotFinding[];
+  /** The orders its panel filed, over every round: Brewery issues. */
+  orders: readonly { issue: number; repo: string }[];
   /** The attempts of the trial. */
   rounds: number;
   /** The tokens of every session of the batch; none when none recorded its usage. */
@@ -87,19 +92,40 @@ const shown = (text: string, most: number): string => {
 const sections = (findings: readonly PilotFinding[], most: number): string =>
   findings.map(({ point, text }) => `## Point ${point}\n\n${shown(text, most)}`).join('\n\n');
 
-const fileText = ({ issue, findings }: Pilot): string =>
-  `# Findings of pilot ${issue}\n\n${sections(findings, Number.POSITIVE_INFINITY)}\n`;
+/** The list of the orders filed, by full link since a file links no `#n`; nothing for none. */
+const ordersText = ({ orders }: Pilot, brewery: string): string => {
+  const lines = orders.map(
+    ({ issue, repo }) => `- [#${issue}](https://github.com/${brewery}/issues/${issue}) in ${repo}`,
+  );
+  return lines.length === 0 ? '' : `\n\n## Orders filed\n\n${lines.join('\n')}`;
+};
+
+const fileText = (pilot: Pilot, brewery: string): string =>
+  `# Findings of pilot ${pilot.issue}\n\n${sections(pilot.findings, Number.POSITIVE_INFINITY)}${ordersText(pilot, brewery)}\n`;
 
 const commentText = (pilot: Pilot, brewery: string, commit: string | undefined): string => {
   const { issue, findings, rounds, tokens } = pilot;
   const took = tokens === undefined ? 'no tokens recorded' : tokensText(tokens);
   const head = `# Pilot findings\n\n${counted(rounds, 'round')}, ${took}.`;
+  const orders = ordersText(pilot, brewery);
   if (commit === undefined) {
-    const each = Math.floor(COMMENT_ROOM / findings.length);
-    return `${head} The findings are not committed: the shell gives no clone of the Brewery.\n\n${sections(findings, each)}`;
+    const each = Math.floor((COMMENT_ROOM - orders.length) / findings.length);
+    return `${head} The findings are not committed: the shell gives no clone of the Brewery.\n\n${sections(findings, each)}${orders}`;
   }
   const path = pathOf(issue);
-  return `${head}\n\nThe findings are in [\`${path}\`](https://github.com/${brewery}/blob/${commit}/${path}).`;
+  return `${head}\n\nThe findings are in [\`${path}\`](https://github.com/${brewery}/blob/${commit}/${path}).${orders}`;
+};
+
+/** Each point's latest finding over every trial of the batch's run, by point. */
+const latestFindings = (batch: Batch, trial: Step): PilotFinding[] => {
+  const from = batch.runStarts?.[trial.id] ?? 0;
+  const latest = new Map<number, PilotFinding>();
+  for (const attempt of trial.attempts.values()) {
+    if (attempt.attempt < from || attempt.phase !== 'finished') continue;
+    if (attempt.outcome.kind !== 'succeeded') continue;
+    for (const each of findingsOf(attempt.outcome.output) ?? []) latest.set(each.point, each);
+  }
+  return [...latest.values()].sort((a, b) => a.point - b.point);
 };
 
 /** What the findings of `ref`'s batch are; throws when there are none to write. */
@@ -107,12 +133,32 @@ const pilotOf = (state: State, ref: AttemptRef, isTrial: PilotActionsOptions['is
   const batch = batchOf(state, ref.batchId);
   const issue = breweryIssueOf(state, batch);
   if (issue === undefined) throw new Error(`the batch ${ref.batchId} has no Brewery issue`);
-  const trial = [...batch.steps].find(([stepId]) => isTrial(state, ref, stepId));
-  const findings = trial && findingsOf(succeededOutput(batch, trial[0])?.output);
-  if (trial === undefined || findings === undefined) {
+  const trial = [...batch.steps].find(([stepId]) => isTrial(state, ref, stepId))?.[1];
+  const findings = trial === undefined ? [] : latestFindings(batch, trial);
+  if (trial === undefined || findings.length === 0) {
     throw new Error("the pilot's trial left no findings to read");
   }
-  return { issue, findings, rounds: trial[1].attempts.size, tokens: brewedOf(batch)?.tokens };
+  const orders = [...state.subOrders.values()]
+    .filter(({ plan, cancelled }) => plan?.batchId === batch.id && !cancelled)
+    .map(({ issue, repo }) => ({ issue, repo }));
+  return { issue, findings, orders, rounds: trial.attempts.size, tokens: brewedOf(batch)?.tokens };
+};
+
+/**
+ * What a panel's answer may name in `batchId`: the points of the scope its approval signed off, and
+ * as many orders as its order has room for, which is none for a sub-order, since it is never split.
+ */
+export const panelBoundsOf = (state: State, batchId: string): PanelBounds => {
+  const batch = batchOf(state, batchId);
+  const scope = batch.approval === undefined ? undefined : scopeAt(batch, batch.approval);
+  const order = breweryIssueOf(state, batch);
+  return {
+    points: scope?.map(({ number }) => number) ?? [],
+    room:
+      order === undefined || state.subOrders.has(order)
+        ? 0
+        : MOST_SUB_ORDERS - orderOf(state, order).subOrders.length,
+  };
 };
 
 const keyOf = (ref: AttemptRef, stage: Stage) => ({ ...ref, effect: `pilot.${stage}` });
@@ -142,7 +188,7 @@ export const pilotActions = (options: PilotActionsOptions): DriverActions => {
     const branch = branchOf(pilot.issue);
     switch (effect.stage) {
       case 'commit': {
-        const file = { path: pathOf(pilot.issue), text: fileText(pilot) };
+        const file = { path: pathOf(pilot.issue), text: fileText(pilot, brewery) };
         const message = `Add the findings of pilot ${pilot.issue}`;
         return fileCommit(effect.clone.worktree, branch, message, async () => file);
       }

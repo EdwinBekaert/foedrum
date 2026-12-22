@@ -1,16 +1,17 @@
 // Pilot batch: a spike or research order whose answer is findings, not a change. One brewer scopes
 // the order into numbered points and the batch waits for a person to approve them; a second brewer
-// tries the approved points read-only; the engine writes what it found. No branch of the target
-// repository, no pull request. docs/design/recipes/defaults.md owns its steps.
+// tries the approved points read-only; a person decides what follows from each; the engine writes
+// what it found. No branch of the target repository, no pull request.
+// docs/design/recipes/defaults.md owns its steps.
 {
   "$schema": "../../schemas/recipe.json",
   "name": "pilot-batch",
   "type": "brew",
-  "description": "Researches an order read-only: scopes it into numbered points a person approves, tries each point, and writes the findings to the Brewery",
+  "description": "Researches an order read-only: scopes it into numbered points a person approves, tries each point, takes the person through the findings, and writes them to the Brewery",
   "guidance": {
     "chooseWhen": "A spike or research whose answer is findings, not a change: whether something can be done, what a design costs, where a bug comes from.",
     "notWhen": "An order that builds a change in code, however small: choose pint, nip or deep-brew for it.",
-    "bestUsed": "With a question the scope can cut into a few points, each of which can be tried by reading the code. The batch waits for a person to approve the scope before it tries any point, and ends with the findings on the Brewery issue and no pull request."
+    "bestUsed": "With a question the scope can cut into a few points, each of which can be tried by reading the code. The batch waits for a person to approve the scope before it tries any point and to go through the findings after, and ends with them on the Brewery issue and no pull request."
   },
   "steps": [
     // Ends Stuck for a person's approval of the points; approve goes on to the trial, never on tap.
@@ -27,6 +28,18 @@
       "model": "strong",
       "effort": "moderate",
       "houseYeast": "everywhere"
+    },
+    // A person goes through the findings in a `foedrum brew` session: points to scale up are filed
+    // as held orders, and points to try more or redo send the batch back to the trial first.
+    {
+      "id": "panel",
+      "brewer": "panelist",
+      "model": "strong",
+      "effort": "moderate",
+      "interactive": true,
+      "prompt": "The person in this session takes the pilot's findings in {findings} through with you, for the points of the scope in {scope}. Greet them, say how many points have findings, then go through them one by one: explain each in plain words, from the code, and propose scale up, more trials, rebrew or leave. Settle each with them, then end with what they decided as your out doc. Once the out doc is written, tell the person to press Ctrl+C twice to end the session: slash commands are off, so /exit does nothing.",
+      "houseYeast": "everywhere",
+      "onSendBack": { "goto": "trial", "maxRounds": 2 }
     },
     // The engine commits the findings to the Brewery's foedrum/pilot/<n> and comments a link to them
     // on the Brewery issue; no brewer, no model.

@@ -23,6 +23,7 @@ import {
   THREAT_MODEL,
 } from '../schemas/out-doc.ts';
 import { PILOT_FINDINGS } from '../schemas/pilot-findings.ts';
+import { PILOT_PANEL } from '../schemas/pilot-panel.ts';
 import { PILOT_SCOPE } from '../schemas/pilot-scope.ts';
 import { PLAN, STOCKTAKE_PLAN } from '../schemas/plan.ts';
 import { durationMs } from '../schemas/primitives.ts';
@@ -757,6 +758,21 @@ function unrouted(step: BrewerStep, group: string | undefined): string[] {
     : [];
 }
 
+/**
+ * Why `step` and its `brewer` disagree on being a panel: a panel is a person's session whose answer
+ * sends points back along `onSendBack`, its one route, and no other step takes that route.
+ */
+function panelRefusal(step: BrewerStep, brewer: BrewerFrontmatter): string | undefined {
+  if (brewer.output.schema !== PILOT_PANEL) {
+    return step.onSendBack === undefined
+      ? undefined
+      : `has "onSendBack", but its brewer "${brewer.name}" does not answer with the out doc schema "${PILOT_PANEL}"`;
+  }
+  return step.interactive === true && step.onSendBack !== undefined && step.onBlocked === undefined
+    ? undefined
+    : `has the brewer "${brewer.name}", which answers with the out doc schema "${PILOT_PANEL}": give the step "interactive": true, a "prompt" and "onSendBack": { "goto": <the trial's step>, "maxRounds": 2 }, and no "onBlocked"`;
+}
+
 /** The input a lens step's Taster reads its lens from. */
 const LENS_INPUT = 'lens';
 
@@ -1389,6 +1405,8 @@ function brewerLine(
       `step "${id}" has "chooses", but its brewer "${brewer.name}" does not answer with the out doc schema "${schema}"`,
     ];
   }
+  const mispanelled = panelRefusal(step, brewer);
+  if (mispanelled !== undefined) return [`step "${id}" ${mispanelled}`];
   const refusedLens = [
     ...untasted(step, brewer),
     ...(step.doneWhenChecks === undefined ||
@@ -1434,14 +1452,16 @@ function brewerLine(
     mayRetry: (attempts) => deliveryRound(attempts).length < brewer.maxAttempts,
     // A Taster's rounds count per run, a Brett step's over the batch's life, any other's per pass.
     route:
-      findings === undefined
-        ? undefined
-        : {
-            why: 'findings',
-            perPass: !isTaster(brewer) && !isBrett(brewer),
-            ...(isBrett(brewer) ? { life: true as const } : {}),
-            ...findings,
-          },
+      step.onSendBack !== undefined
+        ? { why: 'panel', perPass: true, ...step.onSendBack }
+        : findings === undefined
+          ? undefined
+          : {
+              why: 'findings',
+              perPass: !isTaster(brewer) && !isBrett(brewer),
+              ...(isBrett(brewer) ? { life: true as const } : {}),
+              ...findings,
+            },
     ...(step.onlyWhenSent === true ? { sentOnly: true as const } : {}),
     ...(isTaster(brewer) && group === undefined ? { loneTaster: true as const } : {}),
     ...(brewer.guards.includes('docsOnly') ? { docs: true as const } : {}),
@@ -1799,6 +1819,7 @@ const BUILT_IN_OUT_DOCS: ReadonlySet<string> = new Set([
   THREAT_MODEL,
   PILOT_SCOPE,
   PILOT_FINDINGS,
+  PILOT_PANEL,
 ]);
 
 /**
@@ -2096,8 +2117,8 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     const given = [...steps].map(([id, found]): [string, StepBrewer] => {
       if (chooses.includes(id)) return [id, { ...found, choices, verdicts }];
       const names = found.brewer.inputs.some(({ from }) => from === 'recipes');
-      const plans =
-        found.brewer.output.schema === PLAN || found.brewer.output.schema === STOCKTAKE_PLAN;
+      // A panel's orders name a recipe as a plan's sub-orders do.
+      const plans = [PLAN, STOCKTAKE_PLAN, PILOT_PANEL].includes(found.brewer.output.schema);
       const tastesPlan = (found.together?.[0] ?? found.lens)?.startsWith('plan/') === true;
       return names || plans || tastesPlan ? [id, { ...found, choices: building }] : [id, found];
     });

@@ -2,6 +2,7 @@
 // its effects, and the issues opened so far, which the plan comment and the status comment show.
 
 import { isDeepStrictEqual } from 'node:util';
+import { panelPlanOf } from '../schemas/pilot-panel.ts';
 import { type PlannedSubOrder, type PlanReport, planOf } from '../schemas/plan.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
@@ -27,19 +28,22 @@ export const doneWhenLines = (
 };
 
 /**
- * A stocktake's order as its issue tells it: not ready, whatever the plan marked, for the reason
- * its entry gives or else that a person refines it first.
+ * A held order as its issue tells it: not ready, whatever its entry marked, for the reason the
+ * entry gives or else that a person refines it first; `from` is what it came from.
  */
-export const heldEntry = (subOrder: PlannedSubOrder): PlannedSubOrder => ({
+export const heldEntry = (
+  subOrder: PlannedSubOrder,
+  from = "a stocktake's walk-through",
+): PlannedSubOrder => ({
   ...subOrder,
   ready: false,
   refinement:
     subOrder.refinement ??
-    "it came from a stocktake's walk-through: refine it, add its recipe label and take needs-refinement off",
+    `it came from ${from}: refine it, add its recipe label and take needs-refinement off`,
 });
 
 /** What attempt `attempt` of `stepId` succeeded with, or `undefined` when it did not. */
-const outputOf = (
+export const outputOf = (
   batch: Batch | undefined,
   { stepId, attempt }: { stepId: string; attempt: number },
 ): unknown => {
@@ -50,14 +54,19 @@ const outputOf = (
 };
 
 /**
- * Whether the plan of attempt `ref` is a stocktake's walk-through's: its orders wait for a person.
- * Its batch recorded a stocktake as a batch of the attempt's recipe, or its out doc has the
- * walk-through's decisions, which no other plan has: the second holds a walk-through whose batch
- * has no record, so its orders are never filed ready.
+ * Whether the orders of attempt `ref` wait for a person: a stocktake's walk-through's plan, or a
+ * panel's answer. A walk-through's batch recorded a stocktake as a batch of the attempt's recipe,
+ * or its out doc has the walk-through's decisions, which no other plan has: the second holds a
+ * walk-through whose batch has no record, so its orders are never filed ready.
  */
-export const isHeld = (state: State, ref: AttemptRef): boolean =>
-  recordedStocktake(state, ref.batchId, attemptRecipeOf(state, ref)) !== undefined ||
-  Decided.safeParse(outputOf(state.batches.get(ref.batchId), ref)).success;
+export const isHeld = (state: State, ref: AttemptRef): boolean => {
+  const output = outputOf(state.batches.get(ref.batchId), ref);
+  return (
+    recordedStocktake(state, ref.batchId, attemptRecipeOf(state, ref)) !== undefined ||
+    Decided.safeParse(output).success ||
+    panelPlanOf(output) !== undefined
+  );
+};
 
 /** An out doc with a walk-through's decision on each finding. */
 const Decided = z.looseObject({ decisions: z.array(z.unknown()) });
@@ -67,7 +76,7 @@ const Decided = z.looseObject({ decisions: z.array(z.unknown()) });
  * issues are, so the plan comment and the order's status say a person must act.
  */
 export const asHeld = (state: State, ref: AttemptRef, plan: PlanReport): PlanReport =>
-  isHeld(state, ref) ? { ...plan, subOrders: plan.subOrders.map(heldEntry) } : plan;
+  isHeld(state, ref) ? { ...plan, subOrders: plan.subOrders.map((each) => heldEntry(each)) } : plan;
 
 /** Whether attempt `attempt` of `stepId` is a human gate's, which waits for a go, not a plan. */
 export const atGate = (batch: Batch, ref: { stepId: string; attempt: number }): boolean =>

@@ -3,8 +3,9 @@
 // it is applied, and the `order.decomposed` that follows the last of them
 // (docs/design/intake/work-breakdown.md).
 
-import type { Event } from '../schemas/events.ts';
-import { isPersons, type PlannedSubOrder } from '../schemas/plan.ts';
+import type { Dependency, Event, SubOrderRef } from '../schemas/events.ts';
+import { panelPlanOf } from '../schemas/pilot-panel.ts';
+import { isPersons, type PlannedSubOrder, type PlanReport } from '../schemas/plan.ts';
 import { effectMarker } from './claim-effects.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
 import { code } from './comment-text.ts';
@@ -12,13 +13,14 @@ import type { RecordedEvent } from './decide.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
-import type { Batch, State } from './fold.ts';
+import { type Batch, latestAttempt, orderOf, type State } from './fold.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWhole } from './plain-within.ts';
 import {
   approvedPlan,
   asHeld,
   doneWhenLines,
+  heldEntry,
   isHeld,
   issueKey,
   linkKey,
@@ -48,19 +50,86 @@ export interface PlanIssueEffectsOptions {
   deadlineMs?: number;
 }
 
+/** What a batch files under its order: an approved plan's entries, or a panel's orders. */
+interface Filing {
+  batch: Batch;
+  order: number;
+  stepId: string;
+  attempt: number;
+  /** As its issues tell it: a held order not ready. */
+  plan: PlanReport;
+  held: boolean;
+  /** What tells an entry's effects apart from those of the same id in another filing. */
+  scope: string;
+  /** The order's breakdown so far, which the new one lists again so that it cancels none of it. */
+  listed: { subOrders: SubOrderRef[]; dependencies: Dependency[] };
+}
+
 /**
- * What an approved, not yet decomposed order's batch applies, or undefined: the Brewery issue the
- * sub-issues open under is the batch's own, or a claimed batch's once the ledger records it.
+ * The orders of a panel's answer that are still to file: its latest attempt's, while its batch
+ * brews and no sub-order names that attempt.
  */
-const applying = (state: State, batchId: string) => {
+const unfiledPanel = (state: State, batch: Batch) => {
+  if (batch.lane.kind !== 'brewing') return undefined;
+  for (const [stepId, step] of batch.steps) {
+    const latest = latestAttempt(step);
+    if (latest?.phase !== 'finished' || latest.outcome.kind !== 'succeeded') continue;
+    const { attempt, outcome } = latest;
+    const plan = panelPlanOf(outcome.output);
+    if (plan === undefined) continue;
+    const filed = [...state.subOrders.values()].some(
+      ({ plan: from }) =>
+        from?.batchId === batch.id && from.stepId === stepId && from.attempt === attempt,
+    );
+    if (!filed) return { stepId, attempt, plan };
+  }
+  return undefined;
+};
+
+/**
+ * What a batch files now, or undefined: the Brewery issue the sub-issues open under is the batch's
+ * own, or a claimed batch's once the ledger records it.
+ */
+const applying = (state: State, batchId: string): Filing | undefined => {
   const batch = state.batches.get(batchId);
-  // One breakdown per approval.
-  if (batch === undefined || batch.decomposed === true) return;
+  if (batch === undefined) return;
   const order = breweryIssueOf(state, batch);
   // Sub-orders are Brewery issues of a Brewery order.
   if (order === undefined || state.subOrders.has(order)) return;
+  const answered = unfiledPanel(state, batch);
+  if (answered !== undefined) {
+    const { stepId, attempt, plan } = answered;
+    const subOrders = [...state.subOrders.values()]
+      .filter((each) => each.order === order && !each.cancelled)
+      .map(({ issue, repo, touches }) => ({ issue, repo, touches: touches?.slice() }));
+    return {
+      batch,
+      order,
+      stepId,
+      attempt,
+      held: true,
+      plan: { subOrders: plan.subOrders.map((each) => heldEntry(each, "a pilot's panel")) },
+      scope: `${stepId}.${attempt}.`,
+      listed: { subOrders, dependencies: [...orderOf(state, order).dependencies] },
+    };
+  }
+  // One breakdown per approval.
+  if (batch.decomposed === true) return;
   const approved = approvedPlan(batch);
-  return approved === undefined ? undefined : { batch, order, ...approved };
+  if (approved === undefined) return;
+  const { stepId, attempt } = approved;
+  const ref = { batchId, stepId, attempt };
+  return {
+    batch,
+    order,
+    stepId,
+    attempt,
+    // A stocktake's walk-through plans orders for a person to refine before anything brews them.
+    held: isHeld(state, ref),
+    plan: asHeld(state, ref, approved.plan),
+    scope: '',
+    listed: { subOrders: [], dependencies: [] },
+  };
 };
 
 /**
@@ -201,20 +270,19 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
     return target;
   };
 
-  /** Every key of the plan whose issues are in the ledger, its issues first. */
+  /** Every key of the filing whose issues are in the ledger, its issues first. */
   const keysOf = (state: State, batchId: string) => {
     const applied = applying(state, batchId);
     if (applied === undefined) return undefined;
-    const { batch, order, stepId, attempt } = applied;
-    // A stocktake's walk-through plans orders for a person to refine before anything brews them.
-    const ref = { batchId, stepId, attempt };
-    const held = isHeld(state, ref);
-    const plan = asHeld(state, ref, applied.plan);
+    const { batch, order, stepId, held, plan, scope, listed } = applied;
+    const keyed = (id: string): string => `${scope}${id}`;
     const issues = new Map(
-      plan.subOrders.map(({ id }) => [id, openedIssue(state, issueKey(batchId, id))]),
+      plan.subOrders.map(({ id }) => [id, openedIssue(state, issueKey(batchId, keyed(id)))]),
     );
     const due: { key: ReturnType<typeof issueKey>; target: () => EffectTarget }[] = [];
-    for (const [place, subOrder] of plan.subOrders.entries()) {
+    for (const [index, subOrder] of plan.subOrders.entries()) {
+      // Past the order's earlier sub-orders, so two panel answers give no two entries one ADR id.
+      const place = listed.subOrders.length + index;
       const waits = subOrder.dependencies.flatMap(({ on, kind }) => {
         const blocker = issues.get(on);
         return blocker === undefined ? [] : [{ number: blocker.number, kind }];
@@ -222,21 +290,22 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
       // A person's entry names the issues it waits for, so it opens after them.
       if (isPersons(subOrder) && waits.length < subOrder.dependencies.length) continue;
       due.push({
-        key: issueKey(batchId, subOrder.id),
+        key: issueKey(batchId, keyed(subOrder.id)),
         target: () => issueTarget(batch, order, stepId, subOrder, place, waits, held),
       });
     }
     for (const { id } of plan.subOrders) {
       const child = issues.get(id);
       if (child === undefined) continue;
-      due.push({ key: parentKey(batchId, id), target: () => parentTarget(order, child) });
+      due.push({ key: parentKey(batchId, keyed(id)), target: () => parentTarget(order, child) });
     }
     for (const { id, dependencies } of plan.subOrders) {
       for (const { on } of dependencies) {
         const blocked = issues.get(id);
         const blocker = issues.get(on);
         if (blocked === undefined || blocker === undefined) continue;
-        due.push({ key: linkKey(batchId, id, on), target: () => linkTarget(blocked, blocker) });
+        const key = linkKey(batchId, keyed(id), on);
+        due.push({ key, target: () => linkTarget(blocked, blocker) });
       }
     }
     return { applied, issues, due };
@@ -257,7 +326,7 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
       const keys = keysOf(state, batchId);
       if (keys === undefined) return [];
       const { applied, issues, due } = keys;
-      const { plan, stepId, attempt } = applied;
+      const { plan, stepId, attempt, listed } = applied;
       // An issue key is due from the start, except a person's entry's, which is due once the issues
       // it waits for are recorded; a parent and its links are due once their issues are. A key not
       // yet in the ledger is the only sign that something is left: while the entry's key is not due,
@@ -273,19 +342,25 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
       const event: Extract<Event, { type: 'order.decomposed' }> = {
         type: 'order.decomposed',
         batchId,
-        subOrders: plan.subOrders.map(({ id, repo, touches }) => ({
-          issue: number(id),
-          repo,
-          touches: touches.map(({ path }) => path),
-          entry: id,
-        })),
-        dependencies: plan.subOrders.flatMap(({ id, dependencies }) =>
-          dependencies.map(({ on, kind }) => ({
-            subOrder: number(id),
-            blockedBy: number(on),
-            kind,
+        subOrders: [
+          ...listed.subOrders,
+          ...plan.subOrders.map(({ id, repo, touches }) => ({
+            issue: number(id),
+            repo,
+            touches: touches.map(({ path }) => path),
+            entry: id,
           })),
-        ),
+        ],
+        dependencies: [
+          ...listed.dependencies,
+          ...plan.subOrders.flatMap(({ id, dependencies }) =>
+            dependencies.map(({ on, kind }) => ({
+              subOrder: number(id),
+              blockedBy: number(on),
+              kind,
+            })),
+          ),
+        ],
         plan: { stepId, attempt },
       };
       return [event];
