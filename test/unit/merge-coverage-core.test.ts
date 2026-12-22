@@ -532,11 +532,25 @@ describe('the merged coverage of a run since --base', () => {
     const again = await merged([text]);
     for (const lcov of [text, again.text]) {
       assert.deepEqual(
-        startingWith(recordOf(lcov, 'src/a.ts'), 'FNF', 'FNH'),
-        ['FNF:2', 'FNH:1'],
+        startingWith(recordOf(lcov, 'src/a.ts'), 'FN', 'FNDA', 'FNF', 'FNH'),
+        [
+          'FN:1,anonymous_0',
+          'FN:1,anonymous_1',
+          'FNDA:0,anonymous_1',
+          'FNDA:1,anonymous_0',
+          'FNF:2',
+          'FNH:1',
+        ],
         lcov,
       );
     }
+  });
+
+  it("writes a function's calls summed over the reports into lcov.info", async () => {
+    const calling = (times: number): string =>
+      record('src/a.ts', { lines: { 1: 1 }, functions: [[1, 'called', times]] });
+    const { text } = await merged([calling(2), calling(3)]);
+    assert.deepEqual(startingWith(recordOf(text, 'src/a.ts'), 'FNDA'), ['FNDA:5,called'], text);
   });
 
   it('waits for lcov.info to be written before the merge resolves', async () => {

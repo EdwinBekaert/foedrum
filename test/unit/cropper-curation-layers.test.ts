@@ -24,6 +24,7 @@ import {
   LATER,
   layerOf,
   learningsOf,
+  movedSince,
   otherCropRef,
   otherCropStarted,
 } from '../helpers/cropper-clones.ts';
@@ -158,6 +159,40 @@ describe('a resumed cropper', () => {
     // The base moves, and renames the rule, before the attempt is resumed.
     clone.tip = LATER;
     // The serve restarted in between, so only the store still knows what the first attempt read.
+    const restarted = plansNow();
+    const plan = await planOf(restarted, cropResumedRef);
+    assert.equal(plan.call.session.kind, 'resume');
+    assert.equal(retiring(restarted, cropResumedRef, 'old-rule'), 'needs_input');
+    assert.equal(retiring(restarted, cropResumedRef, 'new-rule'), 'done');
+  });
+
+  it('a resumed cropper with checkouts checks its curations against the rules of its checkouts, not of the map it read', async () => {
+    const clone = movedSince(
+      { 'old-rule': ruleText('old-rule', OWN) },
+      { 'new-rule': ruleText('new-rule', OWN) },
+    );
+    const events: Event[] = [
+      ...cropStarted(),
+      // The base moved past the commit of the checkouts before the map was read.
+      ...['acme/api', 'acme/web'].map((repo) =>
+        eventBuilders['system.mapped']({
+          repo,
+          commit: LATER,
+          entry: mapEntryOf(repo.replace('/', '-')),
+        }),
+      ),
+    ];
+    const plansNow = () =>
+      cropperPlans({ events, clones: { 'acme/api': clone, 'acme/web': clone } });
+    const { read } = await planOf(plansNow(), cropRef);
+    assert.deepEqual(
+      read?.maps?.map(({ commit }) => commit),
+      [LATER, LATER],
+    );
+    events.push(
+      attemptReadEvent({ ...cropRef, at, ...read }),
+      ...cropResumed().slice(cropStarted().length),
+    );
     const restarted = plansNow();
     const plan = await planOf(restarted, cropResumedRef);
     assert.equal(plan.call.session.kind, 'resume');
