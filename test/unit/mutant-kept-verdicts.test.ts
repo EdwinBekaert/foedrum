@@ -272,6 +272,16 @@ describe('mutated, the verdicts a later round keeps (ADR 0441)', () => {
     assert.deepStrictEqual(ended.mutants, [{ ...earlier[1], keptFrom: 1 }]);
   });
 
+  // The event's schema takes a dropped mutant's place and edit alone, so the round that decided
+  // its verdict stays behind.
+  it('records the place and edit of a dropped verdict an earlier round had already kept, without the round that decided it', async () => {
+    const edit = { original: 'export const add = 1;', replacement: 'export const add = 2;' };
+    const earlier = [{ ...record(1, { kind: 'survived' }), ...edit, keptFrom: 1 }];
+    const git = gitOf(deleted('src/add.mjs', [edit.original]));
+    const ended = await run({ earlier, git });
+    assert.deepStrictEqual(ended.droppedMutants, [{ file: 'src/add.mjs', line: 1, ...edit }]);
+  });
+
   it('puts a verdict on the line of its text nearest to where it was, never on a line the round added', async () => {
     const dup = 'export const dup = 1;';
     const before = [dup, 'export const p = 1;', 'export const q = 1;', dup, 'export const r = 1;'];
