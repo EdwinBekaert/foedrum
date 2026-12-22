@@ -243,17 +243,20 @@ const ofCurrentRecipe = (state: State, batch: Batch): Batch => {
 };
 
 /**
- * The `when` that was false for `stepId`, or its group's, when the batch skipped it, and the
- * approved plan's reason, model text of its plan step, when it turned test-first off.
+ * Why the batch skipped `stepId`: the reason it recorded, else the `when` that was false for the step
+ * or its group, and the approved plan's reason, model text of its plan step, when it turned
+ * test-first off.
  */
 const skippedBy = (
   { batch, recipe }: Steps,
   stepId: string,
-): { when?: string; off?: { reason: string; stepId: string } } | undefined => {
+): { note?: string; when?: string; off?: { reason: string; stepId: string } } | undefined => {
   const group = recipe?.group(stepId);
   const skipped = batch.skipped?.has(stepId) === true;
   const groupSkipped = group !== undefined && batch.skipped?.has(group) === true;
   if (!skipped && !groupSkipped) return undefined;
+  const note = batch.skipNotes?.get(stepId);
+  if (note !== undefined) return { note };
   const when = recipe?.skip(batch, skipped ? stepId : (group ?? stepId));
   if (when === undefined) return {};
   const { testFirstOff, plan } = batch;
@@ -263,9 +266,10 @@ const skippedBy = (
 };
 
 const notRunText = (
-  { when, off }: NonNullable<ReturnType<typeof skippedBy>>,
+  { note, when, off }: NonNullable<ReturnType<typeof skippedBy>>,
   told: Told,
 ): string => {
+  if (note !== undefined) return `not run: ${plain(note)}`;
   if (off !== undefined) return `not run: ${testFirstOffText(told(off.reason, off.stepId))}`;
   return when === undefined ? 'not run' : `not run: its when "${plain(when)}" was false`;
 };

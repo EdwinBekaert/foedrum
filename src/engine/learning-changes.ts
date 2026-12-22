@@ -8,7 +8,7 @@ import { messageOf } from '../platform/errors.ts';
 import { BREWERY, Lesson } from '../schemas/lesson.ts';
 import type { State } from './fold.ts';
 import { editGuidance } from './guidance-edit.ts';
-import { evidenceOfSources } from './learning-list.ts';
+import { evidenceOfSources, ruleExcepted } from './learning-list.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { unlinked } from './pull-request.ts';
 
@@ -299,7 +299,9 @@ export const planLearningChanges = ({
     change.entries.push(
       [
         `- ${placed.line}: ${unlinked(quoted(withoutLeaks(lesson.text)))}`,
-        ...evidenceOfSources(state, sources).map((line) => `  - ${unlinked(withoutLeaks(line))}`),
+        ...evidenceOfSources(state, sources, ruleExcepted(lesson)).map(
+          (line) => `  - ${unlinked(withoutLeaks(line))}`,
+        ),
       ].join('\n'),
     );
   }

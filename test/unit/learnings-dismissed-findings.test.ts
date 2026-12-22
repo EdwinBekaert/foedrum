@@ -8,6 +8,7 @@ import { describe, it } from 'node:test';
 import { fold } from '../../src/engine/fold.ts';
 import { type BaseRule, learningsInput } from '../../src/engine/learnings.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { finishedAttempt as attempt } from '../helpers/finished-attempt.ts';
 import { ordered } from '../helpers/lens-events.ts';
 import { WHY } from '../helpers/rule-why.ts';
@@ -95,6 +96,40 @@ describe('the learnings input: a dismissed finding that names a rule (#2061)', (
     assert.equal(lines.length, 2, lines.join('\n'));
     assert.ok(lines[0]?.startsWith('288-1 brew#1') && lines[0].includes('fake of git'), lines[0]);
     assert.ok(lines[1]?.startsWith('288-1 brew#2') && lines[1].includes('fake of gh'), lines[1]);
+  });
+
+  it('names the layer of a dismissed rule when two layers hold a rule of its id', () => {
+    const why = 'poll does not apply to a loop a fake clock drives';
+    /** A brew attempt of `batch` that ran in `repo` and dismissed a finding on rule `poll`. */
+    const ranIn = (batch: string, repo: string): Event[] => {
+      const ref = { batchId: batch, stepId: 'brew', attempt: 1 };
+      const worktree = { repo, path: `/w/${batch}`, branch: 'brew', commit: 'c'.repeat(40) };
+      const output = {
+        status: 'done',
+        summary: 'answered',
+        assumptions: [],
+        dispositions: [dismissed(why)],
+      };
+      const at = '2026-10-15T12:00:00.000Z';
+      return [
+        ...ordered(batch, 1, 'pint'),
+        eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
+        eventBuilders['step.started']({ ...ref, at, worktree }),
+        eventBuilders['step.finished']({ ...ref, at, outcome: { kind: 'succeeded', output } }),
+      ];
+    };
+    const layered = [held('poll'), { ...held('poll'), layer: 'acme/web' }];
+    const events = [...ranIn('288-1', 'acme/web'), ...ranIn('289-1', 'acme/api')];
+    const lines = learningsInput(fold(events), layered).text.split('\n');
+    /** What the dismissal line of `batch` says before the why. */
+    const head = (batch: string): string =>
+      lines.find((line) => line.startsWith(`${batch} `) && line.endsWith(why))?.split(why)[0] ??
+      assert.fail(lines.join('\n'));
+    // The more specific layer wins where the repository has a rule of the id.
+    assert.match(head('288-1'), /acme\/web/);
+    assert.doesNotMatch(head('288-1'), /brewery/i);
+    assert.match(head('289-1'), /brewery/i);
+    assert.doesNotMatch(head('289-1'), /acme\/web/);
   });
 
   it('keeps a why that holds a line break on its own line, so it cannot forge a line of the input', () => {

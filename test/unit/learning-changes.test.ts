@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { formatRule } from '../../src/brewers/house-yeast.ts';
+import { fold } from '../../src/engine/fold.ts';
 import { editGuidance } from '../../src/engine/guidance-edit.ts';
 import {
   type BaseFiles,
@@ -19,7 +20,9 @@ import { parseJsonc } from '../../src/formats/jsonc.ts';
 import { HouseYeastRule } from '../../src/schemas/house-yeast.ts';
 import type { Lesson } from '../../src/schemas/lesson.ts';
 import { exceptionLesson } from '../helpers/exception-proposal.ts';
+import { finishedAttempt } from '../helpers/finished-attempt.ts';
 import { cite, storeOf } from '../helpers/learning-store.ts';
+import { ordered } from '../helpers/lens-events.ts';
 import { WHY } from '../helpers/rule-why.ts';
 
 const today = '2026-12-10';
@@ -950,6 +953,33 @@ describe('an accepted do-not-apply-when proposal (#2061)', () => {
     assert.ok(body.includes(when), body);
     assert.ok(body.includes('evidence 1-1 gauge#1: "first handover line"'), body);
     assert.ok(body.includes('evidence 2-1 gauge#1: "second handover line"'), body);
+  });
+
+  it("quotes in the change's text the dismissals of the rule by the attempts an exception cites, without a secret", () => {
+    const leak = ['ghp', 'A1b2'.repeat(9)].join('_');
+    const argued = 'a fake clock drives the poll';
+    const dismissed = (why: string) => ({ disposition: 'dismissed', why });
+    const dispositions = [
+      dismissed(`poll-rule does not apply: ${argued}`),
+      dismissed(`poll-rule does not apply with the key ${leak}`),
+      dismissed('name-rule is about exports'),
+    ];
+    const output = { status: 'done', summary: 'Done', assumptions: [], dispositions };
+    const state = fold(
+      ['1-1', '2-1'].flatMap((batch, at) => [
+        ...ordered(batch, at + 1, 'stout'),
+        ...finishedAttempt(batch, 'gauge', 1, { outcome: { kind: 'succeeded', output } }),
+      ]),
+    );
+    const planned = plan([exception('poll-not-for-a-fake', 'poll-rule')], {
+      state,
+      brewery: { 'house-yeast/poll-rule.md': base },
+    });
+    const { body } = changeOf(planned, 'brewery');
+    assert.match(body, /dismissed a finding on rule poll-rule/);
+    assert.ok(body.includes(argued), body);
+    assert.ok(!body.includes(leak), body);
+    assert.doesNotMatch(body, /name-rule/);
   });
 
   it('keeps a case that looks like a secret out of the change text', () => {

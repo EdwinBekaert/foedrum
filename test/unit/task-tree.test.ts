@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Attempt, Batch, Step, TaskTree } from '../../src/engine/fold.ts';
-import { attemptStart, taskTreeStart } from '../../src/engine/task-tree.ts';
+import { attemptStart, inCurrentRun, taskTreeStart } from '../../src/engine/task-tree.ts';
 
 const repository = { repo: 'acme/app', base: 'origin/main' };
 const batchWith = (taskTree?: TaskTree): Batch => ({
@@ -43,6 +43,13 @@ describe('taskTreeStart (ADR 0066)', () => {
       () => taskTreeStart(batchWith(rewound), repository),
       /^Error: the rewind of batch b1 names no commit of acme\/app$/,
     );
+  });
+});
+
+describe('inCurrentRun', () => {
+  it("counts the first attempt of the batch's path while no rewind or recipe choice began another run", () => {
+    const batch = { ...batchWith(), path: [{ stepId: 'gauge', attempt: 1 }] };
+    assert.equal(inCurrentRun(batch, 'gauge', 1), true);
   });
 });
 

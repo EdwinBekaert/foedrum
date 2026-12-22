@@ -51,19 +51,52 @@ const collect = () => {
   };
 };
 
-/** The findings in the output of `git log --format=%x00%H%n%B`: one commit after each NUL. */
+/** Each commit of the output of `git log --format=%x00%H%n%B`, in order: one after each NUL. */
+const messagesOf = (log: string): { commit: string; lines: string[] }[] =>
+  log
+    .split('\0')
+    .slice(1)
+    .map((chunk) => {
+      const [commit = '', ...lines] = chunk.split('\n');
+      return { commit, lines };
+    });
+
+/** The findings in the messages of the commits `messagesOf` reads. */
 export const scanMessages = (log: string, isCommit: IsCommit): ScanFinding[] => {
   const found = collect();
-  for (const chunk of log.split('\0').slice(1)) {
-    const newline = chunk.indexOf('\n');
-    const commit = newline === -1 ? chunk : chunk.slice(0, newline);
-    const message = newline === -1 ? '' : chunk.slice(newline + 1);
-    for (const { kind, line } of findSecrets(message, isCommit)) {
+  for (const { commit, lines } of messagesOf(log)) {
+    for (const { kind, line } of findSecrets(lines.join('\n'), isCommit)) {
       found.add({ commit, place: MESSAGE, line, kind });
     }
   }
   return found.list();
 };
+
+/** The kind of a finding that is a tool's attribution, which is no secret. */
+export const ATTRIBUTION_KIND = 'a tool attribution line';
+
+/**
+ * How a failed scan's reason starts when attribution lines are all it found: the retry reads it
+ * there, as the failed attempt records no findings.
+ */
+export const ATTRIBUTION_ONLY = "the attempt's commit messages credit a tool as an author";
+
+// A trailer or footer line that names Claude as an author. A person named Claude is none.
+const ATTRIBUTION = [
+  /^assisted-by:[^\n]*\bclaude\b/i,
+  /^co-authored-by:[^\n]*(?:\bclaude (?:code|opus|sonnet|haiku|fable)\b|\bnoreply@anthropic\.com\b)/i,
+  /^(?:🤖 )?generated with [^\n]*\bclaude\b/i,
+];
+
+/**
+ * The first line of each commit message, in the output `scanMessages` reads, that credits a tool: the
+ * `attribution` setting removes what the tool appends, never what its model writes.
+ */
+export const scanAttribution = (log: string): ScanFinding[] =>
+  messagesOf(log).flatMap(({ commit, lines }) => {
+    const at = lines.findIndex((line) => ATTRIBUTION.some((each) => each.test(line)));
+    return at === -1 ? [] : [{ commit, place: MESSAGE, line: at + 1, kind: ATTRIBUTION_KIND }];
+  });
 
 /**
  * The findings in the headers of each commit in the output of `git log --format=raw`: the author,
@@ -114,10 +147,7 @@ export const scanHeaders = (log: string, isCommit: IsCommit): ScanFinding[] => {
 
 /** The commits of the output of `git log --format=%x00%H%n%B`, in order. */
 export const messageCommits = (log: string): string[] =>
-  log
-    .split('\0')
-    .slice(1)
-    .map((chunk) => chunk.split('\n', 1)[0] ?? '');
+  messagesOf(log).map(({ commit }) => commit);
 
 /** The commits of the output of `git log --format=raw`, in order. */
 export const rawCommits = (log: string): string[] =>
