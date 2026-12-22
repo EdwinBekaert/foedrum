@@ -2388,23 +2388,12 @@ const withSkipsPast = (batch: Batch, reason: StuckReason): Batch => {
   return skips.size === 0 ? batch : { ...batch, skips };
 };
 
-/**
- * `batch` with the latest attempt of each step of the stop `reason` marked as decided by a person:
- * the step it names, and each whose findings it lists, as a parallel group's stop lists those of
- * every blocked child.
- */
+/** `batch` with the latest attempt of the step the stop `reason` names marked as decided by a person. */
 const withDecided = (batch: Batch, reason: StuckReason): Batch => {
-  const open = reason.kind === 'blocked' ? (reason.roundsOut?.open ?? []) : [];
-  const decided = new Map(batch.decided);
-  for (const step of batch.steps.values()) {
-    const latest = latestAttempt(step);
-    const own = stepOfReason(reason) === step.id;
-    const listed =
-      latest?.phase === 'finished' &&
-      latest.findings?.kept.some((each) => open.some((one) => isDeepStrictEqual(each, one)));
-    if (latest !== undefined && (own || listed)) decided.set(step.id, latest.attempt);
-  }
-  return decided.size === 0 ? batch : { ...batch, decided };
+  const step = batch.steps.get(stepOfReason(reason) ?? '');
+  const latest = step && latestAttempt(step);
+  if (step === undefined || latest === undefined) return batch;
+  return { ...batch, decided: new Map(batch.decided).set(step.id, latest.attempt) };
 };
 
 /**

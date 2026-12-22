@@ -788,7 +788,7 @@
                                 "because": {
                                   "type": "string",
                                   "maxLength": 300,
-                                  "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$"
+                                  "pattern": "^[^\\S\\r\\n]*\\S[^\\r\\n]*$"
                                 }
                               },
                               "required": [
@@ -1000,7 +1000,7 @@
                                 "because": {
                                   "type": "string",
                                   "maxLength": 300,
-                                  "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$"
+                                  "pattern": "^[^\\S\\r\\n]*\\S[^\\r\\n]*$"
                                 }
                               },
                               "required": [
@@ -2532,7 +2532,7 @@
                                 "because": {
                                   "type": "string",
                                   "maxLength": 300,
-                                  "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$"
+                                  "pattern": "^[^\\S\\r\\n]*\\S[^\\r\\n]*$"
                                 }
                               },
                               "required": [
@@ -2744,7 +2744,7 @@
                                 "because": {
                                   "type": "string",
                                   "maxLength": 300,
-                                  "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$"
+                                  "pattern": "^[^\\S\\r\\n]*\\S[^\\r\\n]*$"
                                 }
                               },
                               "required": [

@@ -10,7 +10,7 @@ A blocking Brett step whose send-backs ran out stays blocked while the batch goe
 ## Decision
 
 - A skip or a findings answer takes a step's survivors out only when the stop it resolves was that step's.
-- A stop is a step's when it names the step, or lists that step's findings, as a parallel group's stop lists those of every blocked child.
+- A stop is a step's when it names the step.
 
 ## Consequences
 
