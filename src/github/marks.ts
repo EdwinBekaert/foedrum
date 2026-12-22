@@ -14,6 +14,7 @@ import {
 import { assigneeLogins, checked, labelNames, refused, repoPath, saysDeleted } from './answers.ts';
 import { LABEL_COLOR } from './brewery-repository.ts';
 import type { GitHubAnswer, GitHubClient } from './client.ts';
+import { openedIssuesQuery } from './opened-issues.ts';
 import { type GitHubReads, pageSize } from './reads.ts';
 
 export interface GitHubIssueMarksOptions {
@@ -125,10 +126,9 @@ export const githubIssueMarks = (
     },
     // The issues its own login opened, closed ones too: a Brewery issue is found once a merge
     // closed it.
-    findIssue: async (repo, marker, signal) => {
+    findIssue: async (repo, marker, signal, orderedAt) => {
       const what = `the issues ${login} opened in ${repo}`;
-      const query = `state=all&creator=${encodeURIComponent(login)}&per_page=${pageSize}`;
-      const path = `/repos/${repoPath(repo)}/issues?${query}`;
+      const path = `/repos/${repoPath(repo)}/issues?${openedIssuesQuery(login, orderedAt)}`;
       for (const item of await reads.pages(path, what, signal)) {
         const issue = checked(GitHubIssue, item, what);
         const author = issue.user?.login;
