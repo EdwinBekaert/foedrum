@@ -235,6 +235,24 @@ describe('the brief of a later guest round: each earlier finding’s outcome', (
     assert.ok(body.includes(added), body);
   });
 
+  it('keeps the file and line of an earlier finding listed in the later brief', async () => {
+    const body = await laterBrief(
+      { findings: [guestFinding(GREY, 'src/flags.ts', 9)] },
+      { earlier: [{ id: 1, state: 'open', reason: 'Still grey' }] },
+    );
+    const lines = linesWith(body, GREY);
+    assert.equal(lines.length, 1, body);
+    assert.ok(lines[0]?.includes('src/flags.ts:9'), body);
+  });
+
+  it("a first round's brief has no heading for earlier findings", async () => {
+    const host = fakeHost();
+    await driveAll(effectsOf(host.host), answeredPost(first({ findings: two })));
+    const body = host.comments[0]?.body ?? '';
+    assert.ok(body.includes('**Findings**') && body.includes(GREY), body);
+    assert.doesNotMatch(body, /earlier findings/i);
+  });
+
   it('keeps an earlier finding the later Taster did not judge open', async () => {
     const body = await laterBrief(
       { findings: two },

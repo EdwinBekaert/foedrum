@@ -18,9 +18,16 @@ import {
   BASE,
   cropperPlans,
   cropRef,
+  cropResumed,
+  cropResumedRef,
+  cropStarted,
   holding,
+  LATER,
   layerOf,
   learningsOf,
+  movedSince,
+  otherCropRef,
+  otherCropStarted,
 } from '../helpers/cropper-clones.ts';
 import { attemptReadEvent, eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { storeOf } from '../helpers/learning-store.ts';
@@ -90,6 +97,130 @@ describe("a cropper of a repository's order, which has no checkouts", () => {
     assert.equal(layerOf(text, 'old-rule', OWN), 'acme/api', text);
     assert.doesNotMatch(text, /new-rule/);
     assert.match(text, /^Rules of acme\/web are left out: .*no base commit was recorded$/m);
+  });
+});
+
+/** The status of a cropper's out doc that retires the rule `id` of acme/api, as attempt `ref`'s. */
+const retiring = (
+  plans: ReturnType<typeof cropperPlans>,
+  ref: typeof cropRef,
+  id: string,
+): string => {
+  const retire = {
+    id: 'retire-it',
+    kind: 'retire',
+    text: 'No attempt was given it',
+    scope: 'every lens',
+    repo: 'acme/api',
+    rules: [id],
+  };
+  const { schema } = plans.limits(ref).outDoc;
+  return schema.parse({ status: 'needs_input', summary: 'One', proposals: [retire] }).status;
+};
+
+describe('a resumed cropper', () => {
+  const planOf = (plans: ReturnType<typeof cropperPlans>, ref: typeof cropRef) =>
+    plans.plan({ ref, limits: plans.limits(ref) });
+  const failed = { kind: 'failed', retryable: true, reason: 'claude crashed' } as const;
+
+  /** The first attempt failed, and the second started in its session. */
+  const retried = (session: string): Event[] => [
+    eventBuilders['step.finished']({ ...cropRef, at, outcome: failed }),
+    eventBuilders['step.scheduled']({ ...cropResumedRef, deadlineAt, retry: true }),
+    eventBuilders['step.started']({
+      ...cropResumedRef,
+      at,
+      session: { id: sessionId, agent: 'claude_sub', resumes: sessionId, worktree: session },
+    }),
+  ];
+
+  it('a resumed cropper without checkouts checks its curations against the rules it was shown', async () => {
+    const clone = {
+      tip: BASE,
+      at: {
+        [BASE]: { 'old-rule': ruleText('old-rule', OWN) },
+        [LATER]: { 'new-rule': ruleText('new-rule', OWN) },
+      },
+    };
+    const events: Event[] = [
+      ...['acme/api', 'acme/web'].map((repo) =>
+        eventBuilders['system.mapped']({
+          repo,
+          commit: BASE,
+          entry: mapEntryOf(repo.replace('/', '-')),
+        }),
+      ),
+      ...ownStarted(),
+    ];
+    const plansNow = () =>
+      cropperPlans({ events, clones: { 'acme/api': clone, 'acme/web': clone } });
+    const { read } = await planOf(plansNow(), cropRef);
+    assert.ok(read, 'the plan records nothing it read');
+    events.push(attemptReadEvent({ ...cropRef, at, ...read }), ...retried(worktree));
+    // The base moves, and renames the rule, before the attempt is resumed.
+    clone.tip = LATER;
+    // The serve restarted in between, so only the store still knows what the first attempt read.
+    const restarted = plansNow();
+    const plan = await planOf(restarted, cropResumedRef);
+    assert.equal(plan.call.session.kind, 'resume');
+    assert.equal(retiring(restarted, cropResumedRef, 'old-rule'), 'needs_input');
+    assert.equal(retiring(restarted, cropResumedRef, 'new-rule'), 'done');
+  });
+
+  it('a resumed cropper with checkouts checks its curations against the rules of its checkouts, not of the map it read', async () => {
+    const clone = movedSince(
+      { 'old-rule': ruleText('old-rule', OWN) },
+      { 'new-rule': ruleText('new-rule', OWN) },
+    );
+    const events: Event[] = [
+      ...cropStarted(),
+      // The base moved past the commit of the checkouts before the map was read.
+      ...['acme/api', 'acme/web'].map((repo) =>
+        eventBuilders['system.mapped']({
+          repo,
+          commit: LATER,
+          entry: mapEntryOf(repo.replace('/', '-')),
+        }),
+      ),
+    ];
+    const plansNow = () =>
+      cropperPlans({ events, clones: { 'acme/api': clone, 'acme/web': clone } });
+    const { read } = await planOf(plansNow(), cropRef);
+    assert.deepEqual(
+      read?.maps?.map(({ commit }) => commit),
+      [LATER, LATER],
+    );
+    events.push(
+      attemptReadEvent({ ...cropRef, at, ...read }),
+      ...cropResumed().slice(cropStarted().length),
+    );
+    const restarted = plansNow();
+    const plan = await planOf(restarted, cropResumedRef);
+    assert.equal(plan.call.session.kind, 'resume');
+    assert.equal(retiring(restarted, cropResumedRef, 'old-rule'), 'needs_input');
+    assert.equal(retiring(restarted, cropResumedRef, 'new-rule'), 'done');
+  });
+
+  // What each attempt listed is kept only while it runs, so a serve does not grow by one list per
+  // attempt for as long as it lives.
+  it('keeps the rules an attempt listed until that attempt ends, and no longer', async () => {
+    // Another batch's cropper is planned first and still runs at the end.
+    const events = [...cropStarted(), ...otherCropStarted()];
+    const plans = cropperPlans({
+      events,
+      clones: { 'acme/api': holding({ 'own-rule': ruleText('own-rule', OWN) }) },
+    });
+    await planOf(plans, otherCropRef);
+    await planOf(plans, cropRef);
+    // Its out doc may be read more than once while it runs.
+    assert.equal(retiring(plans, cropRef, 'own-rule'), 'needs_input');
+    assert.equal(retiring(plans, cropRef, 'own-rule'), 'needs_input');
+    events.push(...cropResumed().slice(cropStarted().length));
+    await planOf(plans, cropResumedRef);
+    assert.equal(retiring(plans, cropResumedRef, 'own-rule'), 'needs_input');
+    assert.equal(retiring(plans, otherCropRef, 'own-rule'), 'needs_input');
+    // With its list gone, only the layers the Brewery's files hold are left to it.
+    assert.equal(retiring(plans, cropRef, 'own-rule'), 'done');
   });
 });
 

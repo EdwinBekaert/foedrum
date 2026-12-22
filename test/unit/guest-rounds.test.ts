@@ -10,7 +10,9 @@ import { fold } from '../../src/engine/fold.ts';
 import { type GuestBriefHost, guestBriefEffects } from '../../src/engine/guest-brief.ts';
 import { carriedFindings } from '../../src/engine/guest-rounds.ts';
 import { openingBatchOf } from '../../src/engine/open-pull-requests-input.ts';
+import { bottleBranch } from '../../src/engine/pull-request.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { remoteBranch } from '../../src/workspace/attempt-worktrees.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -80,6 +82,10 @@ describe('the batch that opened a pull request', () => {
     ]) {
       assert.equal(of(near), 'none', near);
     }
+  });
+
+  it("recognises a Brewery's own branch built the way the push builds it", () => {
+    assert.equal(of(remoteBranch('acme/brewery', bottleBranch('web-9', 'acme/web'))), 'web-9');
   });
 
   // A batch pushes to a repository only the branch that ends in that repository's own name.
