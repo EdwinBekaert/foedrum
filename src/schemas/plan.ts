@@ -246,13 +246,19 @@ const checkRecipes =
   };
 
 /**
- * The rule of a plan whose step lets a sub-order's `doneWhen` list at most `most` checks, any number
- * when it sets none: more mean too much work for one sub-order, never that a check is dropped.
+ * The most checks any sub-order's `doneWhen` lists: 100 checks of the longest line still fit the body
+ * of the sub-issue GitHub opens for it, which takes at most 65,536 characters.
+ */
+const CEILING_CHECKS = 100;
+
+/**
+ * The rule of a plan whose step lets a sub-order's `doneWhen` list at most `most` checks, and up to
+ * the ceiling when it sets none: more mean too much work for one sub-order, never that a check is dropped.
  */
 const checkChecks =
-  (most: number | undefined) =>
+  (stepMost: number | undefined) =>
   (doc: PlanDoc, ctx: z.RefinementCtx): void => {
-    if (most === undefined) return;
+    const most = Math.min(stepMost ?? CEILING_CHECKS, CEILING_CHECKS);
     (doc.subOrders ?? []).forEach(({ doneWhen }, at) => {
       if (doneWhen.length <= most) return;
       ctx.addIssue({

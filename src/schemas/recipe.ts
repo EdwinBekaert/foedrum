@@ -108,7 +108,7 @@ const BrewerStep = z
       .positive()
       .optional()
       .describe(
-        "A step whose brewer writes a plan only: the most checks a sub-order's doneWhen lists, no most when it is not set; more mean the sub-order is too big",
+        "A step whose brewer writes a plan only: the most checks a sub-order's doneWhen lists, up to the ceiling of 100 that holds when it is not set; more mean the sub-order is too big",
       ),
     // Required on every brewer step: the recipe loader refuses a step without one, naming the step
     // and the field, which a union of step kinds cannot.
