@@ -1,6 +1,7 @@
 // What a blocking Brett step does when its mutants send-backs are used up (#2068), through
-// `foedrum serve`'s wiring: the engine files one follow-up issue with the survivors that remain,
-// notes it on the pull request, and goes on to the next step instead of leaving the batch Stuck.
+// `foedrum serve`'s wiring: the engine notes the survivors that remain on the pull request, goes on
+// to the next step instead of leaving the batch Stuck, and files them once the pull request merged
+// (#2132).
 // Fake scratch trees, a fake test command and a fake GitHub API: no process starts, no network.
 
 import assert from 'node:assert/strict';
@@ -67,11 +68,8 @@ const outputOf =
 /** The one survivor in every round. */
 const alwaysSurvives = outputOf(() => [survivor]);
 
-/** The issues the engine opened with the intake label, in any repository the fake holds. */
-const filedWithIntakeLabel = (api: FakeGitHubApi): FakeApiIssue[] =>
-  Object.values(api.issues).flatMap((issues) =>
-    issues.filter((issue) => issue.labels.includes('foedrum:brew')),
-  );
+/** The issues of the repository the steps tested, which the engine opens its mutants issue in. */
+const issuesOfTarget = (api: FakeGitHubApi): FakeApiIssue[] => api.issues['acme/web'] ?? [];
 
 describe('runServe: the mutants send-backs are used up (#2068)', () => {
   let dir: TempDir;
@@ -84,36 +82,60 @@ describe('runServe: the mutants send-backs are used up (#2068)', () => {
   });
   afterEach(() => dir.remove());
 
-  it('files a follow-up issue with the survivors when the mutants cap is reached', async () => {
+  it('files the survivors of the mutants cap in an issue not labelled to brew once the pull request merged', async () => {
     // The first round has one survivor; the round after the one send-back the step allows has two,
     // and those two are what remains.
     const { api } = await brewServed(
       { dir, store },
       recipe,
       outputOf((attempt) => (attempt === 1 ? [survivor] : [otherSurvivor, survivor])),
+      { merge: true },
     );
-    const filed = filedWithIntakeLabel(api);
+    const filed = issuesOfTarget(api);
     assert.equal(filed.length, 1, JSON.stringify(api.issues));
     const [followUp] = filed;
-    assert.ok(followUp?.labels.includes('enhancement'), String(followUp?.labels));
+    assert.deepStrictEqual(followUp?.labels, ['enhancement']);
     // Each survivor by place, by the mutant and by the bug it plants.
     const text = followUp?.body ?? '';
+    assert.ok(text.includes('<!-- foedrum:mutants-issue -->'), text);
     assert.match(text, /src\/add\.mjs:2/);
     assert.ok(text.includes('n >= 10'), text);
     assert.ok(text.includes('clamp at ten'), text);
     assert.match(text, /src\/add\.mjs:1\b/);
     assert.ok(text.includes('(b, a) => a + b'), text);
     assert.ok(text.includes('swap the parameters of add'), text);
-    // The pull request that opens afterwards carries a note of it, in its body or a comment.
+    // The pull request carries a note that lists them, with no issue number.
     const [pull] = api.pulls;
     assert.ok(pull !== undefined, 'no pull request opened');
-    const comments = [...api.comments.entries()]
-      .filter(([key]) => key === `${pull.repo}#${pull.number}`)
-      .flatMap(([, list]) => list.map(({ body }) => body));
-    const noted = [pull.body, ...comments].some((each) =>
-      new RegExp(`#${followUp?.number}\\b`).test(each),
-    );
-    assert.ok(noted, `the pull request does not name follow-up #${followUp?.number}`);
+    const note = (api.comments.get(`${pull.repo}#${pull.number}`) ?? [])
+      .map(({ body }) => body)
+      .find((body) => body.startsWith('The send-backs of `brett`'));
+    assert.ok(note !== undefined, 'the pull request has no note');
+    assert.ok(note.includes('clamp at ten'), note);
+    assert.ok(note.includes('swap the parameters of add'), note);
+    assert.doesNotMatch(note, /#\d/);
+  });
+
+  it('opens a new mutants issue once the open one passes the size planning.subOrderLines gives', async () => {
+    const body = [
+      '<!-- foedrum:mutants-issue -->',
+      '',
+      '```text',
+      'src/old.mjs:3: - return a; / + return b;: return the other one',
+      '```',
+    ].join('\n');
+    const open = { number: 7, labels: ['enhancement'], author: 'ann', title: 'Mutants', body };
+    // 50 changed lines: one survivor, which the open issue already lists.
+    const { api } = await brewServed({ dir, store }, recipe, alwaysSurvives, {
+      merge: true,
+      config: { planning: { subOrderLines: 50 } },
+      issues: [open],
+    });
+    const [before, made] = issuesOfTarget(api);
+    assert.equal(issuesOfTarget(api).length, 2, JSON.stringify(api.issues));
+    assert.equal(before?.body, body);
+    assert.deepStrictEqual(made?.labels, ['enhancement']);
+    assert.ok(made?.body?.includes('clamp at ten'), made?.body);
   });
 
   it('goes on to taste after filing the follow-up, not Stuck', async () => {
@@ -171,8 +193,9 @@ describe('runServe: the mutants send-backs are used up (#2068)', () => {
       { dir, store },
       recipe,
       outputOf((attempt) => (attempt === 1 ? [survivor] : [])),
+      { merge: true },
     );
-    assert.deepStrictEqual(filedWithIntakeLabel(api), []);
+    assert.deepStrictEqual(issuesOfTarget(api), []);
     assert.equal(batch.steps.get('brett')?.attempts.size, 2);
     assert.equal(batch.lane.kind, 'on_tap');
   });

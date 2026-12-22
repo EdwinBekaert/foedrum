@@ -758,10 +758,13 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
       const all = url.searchParams.get('state') === 'all';
       const creator = url.searchParams.get('creator');
       // An issue a test gave no time is listed whatever `since` says: the times the fake makes up
-      // follow no batch's clock.
+      // follow no batch's clock. One given a time was last updated then, or at a later edit of its
+      // body, as GitHub's `since` reads the update and not the creation.
       const since = url.searchParams.get('since');
-      const updated = ({ created }: FakeApiIssue) =>
-        since === null || created === undefined || Date.parse(created) >= Date.parse(since);
+      const updated = ({ created, edited = [] }: FakeApiIssue) =>
+        since === null ||
+        created === undefined ||
+        [created, ...edited.map(({ at }) => at)].some((at) => Date.parse(at) >= Date.parse(since));
       const listed = [
         ...repoIssues(repo)
           .filter(updated)

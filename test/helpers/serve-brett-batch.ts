@@ -17,9 +17,10 @@ import type { ExecProcess } from '../../src/platform/processes.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import type { CommitTree } from '../../src/workspace/merge-tree-git.ts';
 import { testGuidance } from './brewery-files.ts';
+import { eventBuilders } from './events.ts';
 import { fakeBranchPush } from './fake-branch-push.ts';
 import { ghOver } from './fake-gh.ts';
-import { fakeGitHubApi } from './fake-github-api.ts';
+import { type FakeApiIssue, fakeGitHubApi } from './fake-github-api.ts';
 import { fakeLock } from './fake-lock.ts';
 import { FAKE_COMMIT, fakeWorktreeMerge, fakeWorktrees } from './fake-worktrees.ts';
 import { brewerStep } from './recipe-steps.ts';
@@ -77,18 +78,29 @@ const diff = [
   '',
 ].join('\n');
 
+/** What a test adds to the batch `brewServed` brews. */
+export interface ServedOptions {
+  /** Its pull request merges once it is on tap, and serve runs on for a few ticks. */
+  merge?: boolean;
+  /** Fields of the Brewery's config. */
+  config?: Record<string, unknown>;
+  /** The issues `acme/web` holds before the batch runs. */
+  issues?: FakeApiIssue[];
+}
+
 /** Batch 12-1 brewed by runServe with `recipe`, each attempt ending with `output`'s out doc. */
 export const brewServed = async (
   { dir, store }: { dir: TempDir; store: EventStore },
   recipe: string,
   output: (ref: AttemptRef) => Extract<AttemptEnd['ending'], { kind: 'succeeded' }>['output'],
+  options: ServedOptions = {},
 ) => {
   const files = serveInputs().files;
   const result = serveSetup(
     serveInputs({
       files: {
         ...files,
-        config: config({}, { testMap: 'brewery' }),
+        config: config(options.config, { testMap: 'brewery' }),
         local: local({ workRoot: dir.path }),
         brewery: {
           ...readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')),
@@ -113,10 +125,31 @@ export const brewServed = async (
       'acme/brewery': [
         { number: 12, labels: [], author: 'ann', title: 'Add clamp', body: 'Add clamp.' },
       ],
+      ...(options.issues === undefined ? {} : { 'acme/web': [...options.issues] }),
     },
   });
   const controller = new AbortController();
   let ticks = 0;
+  let sinceMerge: number | undefined;
+  /** Merges the pull request of the batch once it is on tap, and records that as the intake does. */
+  const merge = (): void => {
+    const current = createCommandLog({ store, recipes: setup.recipes });
+    const lane = current.state().batches.get('12-1')?.lane;
+    const [pull] = api.pulls;
+    if (lane?.kind !== 'on_tap' || pull === undefined) return;
+    const [pullRequest] = lane.pullRequests;
+    assert.ok(pullRequest !== undefined);
+    const at = t0.toISOString();
+    api.merge(pull.repo, pull.number, { sha: 'f'.repeat(40), at });
+    const event = eventBuilders['pull_request.ended']({
+      batchId: '12-1',
+      pullRequest,
+      state: 'merged',
+      at,
+    });
+    current.issue({ kind: 'record', event }, t0);
+    sinceMerge = 0;
+  };
   const runner: BrewerRunner = {
     start: ({ ref }) => ({
       ended: Promise.resolve({ ending: { kind: 'succeeded', output: output(ref) } }),
@@ -171,7 +204,10 @@ export const brewServed = async (
       ticks += 1;
       const lane = createCommandLog({ store, recipes: setup.recipes }).state().batches.get('12-1')
         ?.lane.kind;
-      if (lane === 'on_tap' || lane === 'stuck' || ticks > 30) controller.abort();
+      if (options.merge === true && sinceMerge === undefined) merge();
+      else if (sinceMerge !== undefined) sinceMerge += 1;
+      const waiting = sinceMerge === undefined ? options.merge === true : sinceMerge < 3;
+      if ((lane === 'on_tap' && !waiting) || lane === 'stuck' || ticks > 30) controller.abort();
     },
     lock: () => fakeLock('cellar'),
     openStore: () => store,

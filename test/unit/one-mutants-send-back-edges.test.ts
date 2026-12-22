@@ -26,6 +26,7 @@ import { recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { done } from '../helpers/follow-on-endings.ts';
+import { mutantsHost } from '../helpers/mutants-host.ts';
 import { mutantRecord } from '../helpers/readings.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { blockedOn, clampSurvivor as clamp } from '../helpers/survivor-rounds.ts';
@@ -103,22 +104,31 @@ describe('the follow-up for the survivors of a round that killed none', () => {
   });
   const { accept, run, state } = batchOf(() => recipes, 'tasted');
 
-  const due = () =>
-    mutantsCapEffects({
-      host: {
-        findIssue: async () => undefined,
-        openIssue: async () => 40,
-        createLabel: async () => {},
-        find: async () => undefined,
-        create: async () => 900,
-      },
-      recipes,
-    })
-      .due(state(), batchId)
-      .map((key) => effectKey.encode(key));
-  /** The key of an effect of Brett's run `attempt`. */
-  const ofRun = (attempt: number, effect = 'follow-up') =>
-    effectKey.encode({ batchId, stepId: 'brett', attempt, effect });
+  /** The bodies of the issues and notes that applying each effect due writes. */
+  const posted = async () => {
+    const { host, issues, comments } = mutantsHost();
+    const effects = mutantsCapEffects({ host, recipes, subOrderLines: 1500 });
+    for (const key of effects.due(state(), batchId)) {
+      const encoded = effectKey.encode(key);
+      await effects.target.find(encoded);
+      await effects.target.apply(encoded);
+    }
+    return {
+      issues: issues().map(({ body }) => body ?? ''),
+      notes: comments.map(({ body }) => body),
+    };
+  };
+  /** `taste` passes, and the batch's pull request opens and merges. */
+  const ship = (): void => {
+    run('taste', done());
+    const url = 'https://github.com/acme/web/pull/31';
+    const key = effectKey.encode(pullRequestKey(batchId));
+    accept({ kind: 'record', event: eventBuilders['effect.applied']({ key, result: url }) });
+    accept({
+      kind: 'record',
+      event: eventBuilders['pull_request.ended']({ batchId, pullRequest: url, state: 'merged' }),
+    });
+  };
 
   /** Brett's survivor went back once, and that round's tests killed none. */
   const refusedRound = (): void => {
@@ -127,40 +137,44 @@ describe('the follow-up for the survivors of a round that killed none', () => {
     run('implement', killsNone);
   };
 
-  it('is due once a later run ends, not after one that failed', () => {
+  it('is due once a later run ends, not after one that failed', async () => {
     refusedRound();
     run('brett', { kind: 'failed', retryable: true, reason: 'the runner was lost' });
-    assert.deepStrictEqual(due(), []);
+    assert.deepStrictEqual((await posted()).issues, []);
     run('brett', done(), []);
-    assert.deepStrictEqual(due(), [ofRun(3)]);
+    ship();
+    const { issues } = await posted();
+    assert.equal(issues.length, 1);
+    assert.match(issues[0] ?? '', /clamp at ten/);
   });
 
-  it('lists a survivor that only a run before the one that sent it back had killed', () => {
+  it('lists a survivor that only a run before the one that sent it back had killed', async () => {
     run('implement', done());
     run('brett', done(), [{ ...clamp, verdict: { kind: 'killed', by: 'clamps at ten' } }]);
     run('taste', blockedOn('src/name.ts', 1, 'rename the helper'));
     refusedRound();
     run('brett', done(), []);
-    assert.deepStrictEqual(due(), [ofRun(3)]);
+    ship();
+    const { issues } = await posted();
+    assert.equal(issues.length, 1);
+    assert.match(issues[0] ?? '', /clamp at ten/);
   });
 
-  it('leaves out a survivor a later run timed out on', () => {
+  it('leaves out a survivor a later run timed out on', async () => {
     refusedRound();
     run('brett', done(), [{ ...clamp, verdict: { kind: 'timedOut' } }]);
-    assert.deepStrictEqual(due(), []);
+    ship();
+    assert.deepStrictEqual((await posted()).issues, []);
   });
 
-  it('keeps its note due when a run after the one it was filed for kills the survivor', () => {
+  it('drops a survivor a later run killed, though an earlier run left it to file', async () => {
     refusedRound();
     run('brett', done(), []);
-    const applied = (key: string, result: unknown) =>
-      accept({ kind: 'record', event: eventBuilders['effect.applied']({ key, result }) });
-    applied(ofRun(2), 40);
     run('taste', blockedOn('src/name.ts', 1, 'rename the helper'));
     run('implement', done());
     run('brett', done(), [{ ...clamp, verdict: { kind: 'killed', by: 'clamps at ten' } }]);
-    applied(effectKey.encode(pullRequestKey(batchId)), 'https://github.com/acme/web/pull/31');
-    assert.deepStrictEqual(due(), [ofRun(2), ofRun(2, 'follow-up.note')]);
+    ship();
+    assert.deepStrictEqual(await posted(), { issues: [], notes: [] });
   });
 });
 

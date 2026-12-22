@@ -5,6 +5,7 @@
 import type { IssueMarks } from '../engine/claim-effects.ts';
 import { claimRef, same } from '../engine/issue-claims.ts';
 import type { LaneLabelHost } from '../engine/lane-labels.ts';
+import type { MutantsIssueHost } from '../engine/mutants-cap.ts';
 import {
   GitHubComment,
   GitHubError,
@@ -40,8 +41,20 @@ const alreadyExists = ({ code }: { code: string }): boolean => code === 'already
 
 export const githubIssueMarks = (
   options: GitHubIssueMarksOptions,
-): IssueMarks & Pick<LaneLabelHost, 'createLabel'> => {
+): IssueMarks & Pick<LaneLabelHost, 'createLabel'> & MutantsIssueHost => {
   const { client, reads, login } = options;
+  // The issues `query` lists in `repo` that carry `marker` and that its own login opened.
+  const marked = async (repo: string, query: string, marker: string, signal?: AbortSignal) => {
+    const what = `the issues ${login} opened in ${repo}`;
+    const path = `/repos/${repoPath(repo)}/issues?${query}`;
+    return (await reads.pages(path, what, signal)).flatMap((item) => {
+      const issue = checked(GitHubIssue, item, what);
+      const author = issue.user?.login;
+      if (issue.pull_request !== undefined || author === undefined || !same(author, login))
+        return [];
+      return issue.body?.includes(marker) === true ? [{ ...issue, body: issue.body }] : [];
+    });
+  };
   const read = async (repo: string, issue: number, signal?: AbortSignal) => {
     const what = `the issue ${repo}#${issue}`;
     const answer = expect(await reads.get(issuePath(repo, issue), signal), 200, what);
@@ -126,17 +139,19 @@ export const githubIssueMarks = (
     },
     // The issues its own login opened, closed ones too: a Brewery issue is found once a merge
     // closed it.
-    findIssue: async (repo, marker, signal, orderedAt) => {
-      const what = `the issues ${login} opened in ${repo}`;
-      const path = `/repos/${repoPath(repo)}/issues?${openedIssuesQuery(login, orderedAt)}`;
-      for (const item of await reads.pages(path, what, signal)) {
-        const issue = checked(GitHubIssue, item, what);
-        const author = issue.user?.login;
-        if (issue.pull_request !== undefined || author === undefined || !same(author, login))
-          continue;
-        if (issue.body?.includes(marker) === true) return issue.number;
-      }
-      return undefined;
+    findIssue: async (repo, marker, signal, orderedAt) =>
+      (await marked(repo, openedIssuesQuery(login, orderedAt), marker, signal))[0]?.number,
+    openIssuesWith: async (repo, marker, signal) => {
+      const query = `state=open&creator=${encodeURIComponent(login)}&per_page=${pageSize}`;
+      return (await marked(repo, query, marker, signal)).map(({ number, labels, body }) => ({
+        number,
+        labels: labelNames(labels),
+        body,
+      }));
+    },
+    setIssueBody: async (repo, issue, body, signal) => {
+      const what = `adding to ${repo}#${issue}`;
+      expect(await client.rest('PATCH', issuePath(repo, issue), { body }, signal), 200, what);
     },
     openIssue: async (repo, title, body, labels, signal) => {
       const what = `opening an issue in ${repo}`;
