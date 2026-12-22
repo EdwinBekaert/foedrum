@@ -14,6 +14,7 @@ import {
 import { PathSafeId } from './ids.ts';
 import { lineOf, outDocFrontmatter } from './out-doc.ts';
 import { RelativePath } from './primitives.ts';
+import { MOST_DONE_WHEN_CHECKS } from './recipe.ts';
 import { z } from './zod.ts';
 
 /** The name of a plan's out doc schema (`output.schema`). */
@@ -27,9 +28,8 @@ export const MAX_TITLE = 120;
 export const MAX_PLAN_LINE = 300;
 export const MAX_TOUCH_PATH = 300;
 
-/** The longest check of a sub-order's `doneWhen`, and the most checks it lists unless its step sets it. */
+/** The longest check of a sub-order's `doneWhen`; how many it lists has no most unless its step sets one. */
 export const MAX_CHECK = 200;
-export const DEFAULT_MOST_CHECKS = 10;
 
 // One line, so the plan comment stays within GitHub's length.
 const line = lineOf(MAX_PLAN_LINE);
@@ -247,12 +247,13 @@ const checkRecipes =
   };
 
 /**
- * The rule of a plan whose step lets a sub-order's `doneWhen` list at most `most` checks: more mean
- * too much work for one sub-order, never that a check is dropped.
+ * The rule of a plan whose step lets a sub-order's `doneWhen` list at most `most` checks, and up to
+ * the ceiling when it sets none: more mean too much work for one sub-order, never that a check is dropped.
  */
 const checkChecks =
-  (most: number) =>
+  (stepMost: number | undefined) =>
   (doc: PlanDoc, ctx: z.RefinementCtx): void => {
+    const most = Math.min(stepMost ?? MOST_DONE_WHEN_CHECKS, MOST_DONE_WHEN_CHECKS);
     (doc.subOrders ?? []).forEach(({ doneWhen }, at) => {
       if (doneWhen.length <= most) return;
       ctx.addIssue({
@@ -265,12 +266,12 @@ const checkChecks =
 
 /**
  * The out doc of a plan attempt whose sub-orders may run with `recipes`, the Brewery's recipes of
- * type `brew`, each `doneWhen` listing at most `mostChecks` checks: a sub-order builds, and one that
+ * type `brew`, each `doneWhen` listing at most `mostChecks` checks when it is given: a sub-order builds, and one that
  * needs planning again is marked not ready instead.
  */
 export const planOutDocOf = (
   recipes: readonly string[],
-  mostChecks = DEFAULT_MOST_CHECKS,
+  mostChecks?: number,
 ): z.ZodType<PlanOutDoc> =>
   PlanOutDoc.superRefine(checkRecipes(recipes)).superRefine(checkChecks(mostChecks));
 
@@ -312,7 +313,7 @@ const StoredPlanOutDoc = outDocFrontmatter({
 export const stocktakePlanOutDocOf = (
   recipes: readonly string[],
   open: number,
-  mostChecks = DEFAULT_MOST_CHECKS,
+  mostChecks?: number,
 ): z.ZodType<StocktakePlanOutDoc> =>
   StocktakePlanOutDoc.superRefine(checkRecipes(recipes, true))
     .superRefine(checkChecks(mostChecks))

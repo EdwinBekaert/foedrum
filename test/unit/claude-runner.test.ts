@@ -37,6 +37,7 @@ import {
   documentedUsageLimits,
   limitResults,
   rejectedRateLimit,
+  shortWindowTexts,
 } from '../fixtures/claude-usage-limits.ts';
 import { baseMerge } from '../helpers/base-merge.ts';
 import { assistantLine, initLine, resultLine } from '../helpers/claude-stream-lines.ts';
@@ -1309,6 +1310,23 @@ describe('claudeBrewerRunner', () => {
         assert.match(ending.summary, /switch the agent/);
         assert.match(ending.summary, /retry the step/);
         assert.equal(calls.length, 1);
+      }
+    }
+  });
+
+  // Foedrum looks only for weekly windows: a 5-hour hit is an attempt that failed.
+  it('fails a run the 5-hour window refused as any failed attempt, to be retried', async () => {
+    const [initLine] = fixture('success.jsonl');
+    for (const text of shortWindowTexts) {
+      for (const end of limitResults(text)) {
+        const { runner } = setup(
+          { lines: [initLine ?? '', rejectedRateLimit, end], result: exited(1) },
+          { outDoc: undefined },
+        );
+        const { ending } = await runner.start(attempt).ended;
+        assert.equal(ending.kind, 'failed', text);
+        if (ending.kind !== 'failed') continue;
+        assert.equal(ending.retryable, true, text);
       }
     }
   });

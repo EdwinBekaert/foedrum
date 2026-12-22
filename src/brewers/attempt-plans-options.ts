@@ -74,6 +74,12 @@ export interface AttemptPlansOptions {
     touched: readonly string[],
   ) => Promise<readonly string[]>;
   /**
+   * The decision records list of `repo`'s change from the commit `since` to `head`, for a step whose
+   * lenses include `diff/design-conformance`; a failed read rejects with an error that names the
+   * repository. Without it, no such step is given a list.
+   */
+  adrListAt?: (repo: string, since: string, head: string) => Promise<string>;
+  /**
    * Fetches a repository's clone through its worktree manager, when a plan's check finds no ref of
    * its base there.
    */
@@ -84,10 +90,15 @@ export interface AttemptPlansOptions {
    */
   lessonRepeats?: number;
   /**
-   * The most changed lines a sub-order holds (`planning.subOrderLines`), for a brewer that asks for
-   * it (`from: "sub-order-lines"`) and for the lenses that review a plan.
+   * The changed lines a plan aims each sub-order at (`planning.subOrderLines`), for a brewer that
+   * asks for it (`from: "sub-order-lines"`) and for the lenses that review a plan.
    */
   subOrderLines?: number;
+  /**
+   * The most changed lines a sub-order holds (`planning.subOrderMostLines`), for a brewer that asks
+   * for it (`from: "sub-order-most-lines"`) and for the lenses that review a plan.
+   */
+  subOrderMostLines?: number;
   /** The Brewery's work root. */
   workRoot: string;
   /** The brewer's minimal base environment and the runner's forced variables. */

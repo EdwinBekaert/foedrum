@@ -238,8 +238,11 @@ export type SystemRun = z.infer<typeof SystemRun>;
 /** The system run of a repository that names none: `npm start` fits every npm repository. */
 export const DEFAULT_SYSTEM_RUN: SystemRun = { start: 'npm start', settle: '10s', briefLines: 30 };
 
-/** The most changed lines a sub-order holds when `planning.subOrderLines` is not set. */
+/** The changed lines a plan aims each sub-order at when `planning.subOrderLines` is not set. */
 export const DEFAULT_SUB_ORDER_LINES = 1500;
+
+/** The most changed lines a sub-order holds when `planning.subOrderMostLines` is not set. */
+export const DEFAULT_SUB_ORDER_MOST_LINES = 2500;
 
 /** The longest description of a repository. */
 export const MAX_DESCRIPTION_LENGTH = 200;
@@ -385,8 +388,27 @@ export const BreweryConfig = z
           .min(1)
           .optional()
           .describe(
-            `The most changed lines a sub-order of a plan holds, which the Brewmaster plans to and the sizing lens judges by; default ${DEFAULT_SUB_ORDER_LINES}`,
+            `The changed lines a plan aims each sub-order at when it splits an order; default ${DEFAULT_SUB_ORDER_LINES}`,
           ),
+        subOrderMostLines: z
+          .int()
+          .min(1)
+          .optional()
+          .describe(
+            `The most changed lines a sub-order holds: an order under it stays whole; at least subOrderLines; default ${DEFAULT_SUB_ORDER_MOST_LINES}`,
+          ),
+      })
+      // Compared as serve reads them, defaults filled in, so an aim alone past the default most is refused too.
+      .superRefine((planning, ctx) => {
+        const aim = planning.subOrderLines ?? DEFAULT_SUB_ORDER_LINES;
+        const most = planning.subOrderMostLines ?? DEFAULT_SUB_ORDER_MOST_LINES;
+        // A value its own rule refuses is reported there, once.
+        if (!Number.isInteger(aim) || !Number.isInteger(most) || most < 1 || most >= aim) return;
+        ctx.addIssue({
+          code: 'custom',
+          message: `Must be at least subOrderLines (${aim}); it is ${most}${planning.subOrderMostLines === undefined ? ' when it is not set' : ''}`,
+          path: ['subOrderMostLines'],
+        });
       })
       .optional()
       .describe('How plans are cut into sub-orders'),

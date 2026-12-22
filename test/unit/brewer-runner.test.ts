@@ -294,7 +294,7 @@ describe('settleAttempt', () => {
   // A limit the result names lasts whatever session ran: a fresh attempt would meet it too.
   it('puts a usage or spend limit before a session claude could not resume (review of #371)', () => {
     const unresumed = 'You have hit your limit';
-    const usageLimit = { limit: 'session', resets: '3:45pm' } as const;
+    const usageLimit = { limit: 'weekly', resets: '3:45pm' } as const;
     assertUsageEnding(settleAttempt(facts({ unresumed, usageLimit }), limits), usageLimit);
     const spendLimit = { kind: 'credit' } as const;
     const ending = settleAttempt(facts({ unresumed, spendLimit }), limits);
@@ -308,7 +308,7 @@ describe('settleAttempt', () => {
       blockerKind: 'environment',
       summary: 'claude did not set up the session the runner asked for: no init',
     });
-    const usageLimit = { limit: 'session', resets: '3:45pm' } as const;
+    const usageLimit = { limit: 'weekly', resets: '3:45pm' } as const;
     assertUsageEnding(settleAttempt(facts({ usageLimit, spendLimit }), limits), usageLimit);
   });
 

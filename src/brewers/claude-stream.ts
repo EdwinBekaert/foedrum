@@ -179,15 +179,16 @@ const LASTING = new Set([
 const TOO_LONG = /^prompt is too long/i;
 
 /**
- * A run-out usage window, only in the forms Claude Code's error reference gives: the whole text,
- * one line, such as `You've hit your weekly limit · resets Mon 12:00am`.
+ * A run-out weekly window, only in the forms Claude Code's error reference gives: the whole text,
+ * one line, such as `You've hit your weekly limit · resets Mon 12:00am`. The 5-hour window is not
+ * read: it is an ordinary error.
  */
-const USAGE_LIMIT = /^You've hit your (session|weekly|Opus|Sonnet) limit · resets (\S.*)$/;
+const USAGE_LIMIT = /^You've hit your (weekly|Opus|Sonnet) limit · resets (\S.*)$/;
 
 const usageLimitIn = (text: string): UsageLimit | undefined => {
   const found = USAGE_LIMIT.exec(text.trim());
   if (found === null) return undefined;
-  // The pattern only matches one of the four limits and a reset.
+  // The pattern only matches one of the three limits and a reset.
   const [, limit, resets = ''] = found;
   return { limit: limit as UsageLimit['limit'], resets: cut(resets) };
 };

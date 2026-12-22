@@ -14,6 +14,7 @@ import {
   otherLimitTexts,
   otherSpendTexts,
   rejectedRateLimit,
+  shortWindowTexts,
 } from '../fixtures/claude-usage-limits.ts';
 import {
   assistantLine as assistant,
@@ -263,6 +264,18 @@ describe('readClaudeStream', () => {
     }
   });
 
+  // Foedrum looks only for weekly windows: a 5-hour hit is an attempt that failed.
+  it('reads no usage limit from the 5-hour window, by its session or 5-hour name: it stays a stream error', () => {
+    for (const text of shortWindowTexts) {
+      for (const end of limitResults(text)) {
+        const { facts } = readAll([init(), end], asked);
+        assert.equal(facts.usageLimit, undefined, text);
+        assert.equal(facts.environment, undefined, text);
+        assert.notEqual(facts.streamError, undefined, text);
+      }
+    }
+  });
+
   // The whole text is read trimmed, and the reset is cut like any stream text.
   it('reads a usage limit with whitespace around it, and cuts a long reset', () => {
     const padded = limitResults("  You've hit your weekly limit · resets Mon 12:00am\n");
@@ -270,9 +283,9 @@ describe('readClaudeStream', () => {
       const { facts } = readAll([init(), end], asked);
       assert.deepEqual(facts.usageLimit, { limit: 'weekly', resets: 'Mon 12:00am' });
     }
-    for (const end of limitResults(`You've hit your session limit · resets ${'x'.repeat(5000)}`)) {
+    for (const end of limitResults(`You've hit your weekly limit · resets ${'x'.repeat(5000)}`)) {
       const { facts } = readAll([init(), end], asked);
-      assert.deepEqual(facts.usageLimit, { limit: 'session', resets: `${'x'.repeat(200)}…` });
+      assert.deepEqual(facts.usageLimit, { limit: 'weekly', resets: `${'x'.repeat(200)}…` });
     }
   });
 
