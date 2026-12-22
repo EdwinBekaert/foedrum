@@ -73,6 +73,7 @@ import {
   PILOT_FINDINGS,
   PilotFindingsOutDoc,
 } from '../../src/schemas/pilot-findings.ts';
+import { PilotPanelOutDoc } from '../../src/schemas/pilot-panel.ts';
 import {
   MAX_POINT,
   MAX_TOKEN_HINT,
@@ -429,6 +430,26 @@ const brewers: Record<string, Expected> = {
       ...handover,
       ['findings', MOST_POINTS, 'findings'],
       ['text', MAX_FINDING, 'characters'],
+    ],
+    unstated: noDispositions,
+  },
+  // The panel's answer: each point of the scope in one outcome, a scaled-up one with its order.
+  panelist: {
+    name: 'pilotPanel',
+    schema: PilotPanelOutDoc,
+    stated: [
+      ...handover,
+      ['scaleUp', MOST_POINTS, 'entries'],
+      ['moreTrials', MOST_POINTS, 'points'],
+      ['rebrew', MOST_POINTS, 'entries'],
+      ['better', 500, 'characters'],
+      ['title', MAX_TITLE, 'characters'],
+      ...['mechanism', 'why', 'testFirstOff', 'securityMark', 'refinement'].map(
+        (field): Limit => [field, MAX_PLAN_LINE, 'characters'],
+      ),
+      ['doneWhen', MAX_CHECK, 'characters'],
+      ['touches', MOST_TOUCHES, 'paths'],
+      ['path', MAX_TOUCH_PATH, 'characters'],
     ],
     unstated: noDispositions,
   },
