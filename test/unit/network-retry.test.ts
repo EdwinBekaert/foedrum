@@ -158,6 +158,20 @@ describe('a fresh retry after the answered attempt could not reach GitHub (#2131
 
     assert.equal(followsResumedAnswer(batch, plan(4)), true);
   });
+
+  it('follows no answered run when a resumed retry was led to by no answer', () => {
+    const batch = batchOf([
+      ...fresh(1),
+      scheduled(2),
+      eventBuilders['step.started']({
+        ...plan(2),
+        session: { id: id(1), resumes: id(1), agent: 'claude_sub', worktree: worktree(1).path },
+      }),
+      eventBuilders['step.finished']({ ...plan(2), outcome: crashed, claude }),
+    ]);
+
+    assert.equal(followsResumedAnswer(batch, plan(2)), false);
+  });
 });
 
 describe('the status comment after many tries that could not reach GitHub (#2131)', () => {
