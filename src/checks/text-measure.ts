@@ -130,14 +130,14 @@ const casesOf = (
 
 /**
  * `steered` without the defects of the `unread` lenses, which say nothing of their text; nothing when
- * no changed lens was read at all.
+ * no changed lens (`lenses`) was read at all.
  */
 const readBy = (
   steered: Steered,
   lenses: ReadonlySet<string>,
   unread: readonly string[],
 ): Steered =>
-  unread.length === lenses.size
+  [...lenses].every((lens) => unread.includes(lens))
     ? []
     : steered
         .map(([name, key]): Steered[number] => [
@@ -211,7 +211,7 @@ const versionLine = (
 const unreadLine = (unread: readonly string[]): string =>
   unread.length === 0
     ? ''
-    : `Not measured: ${unread.join(', ')} ran in no run of the new text, so nothing is said of its text.`;
+    : `Not measured: ${unread.join(', ')} was read in no run of the new text, so nothing is said of its text.`;
 
 /** The measuring of `records` over `steered`, with its report. */
 const measuredOf = (
@@ -253,7 +253,7 @@ const measuredOf = (
 /**
  * Measures the change: stops on a file that is no text a model reads and no planted sample, skips
  * when no case is steered, and otherwise runs the old and the new text on the steered cases and
- * reports, leaving out a changed lens no run of the new text tasted through. With `before`, only the
+ * reports, leaving out a lens no run of the new text tasted through. With `before`, only the
  * cases it missed are measured again, with the new text, and the cases it did not measure with both.
  */
 export const measureText = async (
@@ -289,8 +289,11 @@ export const measureText = async (
   const ran = new Set(
     records.new.flatMap(({ attempts }) => attempts.flatMap((attempt) => attempt.lenses)),
   );
+  // A sample, or a case's other defect, may name a lens that no change touched and no Taster has.
+  const named = steered.flatMap(([, key]) => key.defects.map(({ lens }) => lens));
   // With no run at all there is nothing to say which lenses ran.
-  const unread = records.new.length === 0 ? [] : [...lenses].filter((lens) => !ran.has(lens));
+  const unread =
+    records.new.length === 0 ? [] : [...new Set([...lenses, ...named])].filter((l) => !ran.has(l));
   const measured = readBy(steered, lenses, unread);
   return measured.length === 0
     ? { kind: 'skipped', reason: unreadLine(unread) }

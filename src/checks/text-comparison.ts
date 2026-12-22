@@ -109,6 +109,7 @@ const RunLine = z.looseObject({
   attempts: z.array(
     z.looseObject({
       lenses: z.array(z.string()),
+      unreviewed: z.literal(true).optional(),
       findings: z.array(
         z.looseObject({
           file: z.string().optional(),
@@ -131,7 +132,12 @@ const runsIn = (text: string): TextRun[] =>
       return {
         setup,
         run,
-        attempts: attempts.map(({ lenses, findings, usage }) => ({ lenses, findings, usage })),
+        // A Taster that ended with no review read no lens's text: its tokens still count.
+        attempts: attempts.map(({ lenses, unreviewed, findings, usage }) => ({
+          lenses: unreviewed ? [] : lenses,
+          findings,
+          usage,
+        })),
       };
     });
 
