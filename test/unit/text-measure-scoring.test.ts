@@ -263,7 +263,7 @@ describe('the measuring step: a changed lens that ran in no run', () => {
     assert.match(said ?? '', /\b(not|no)\b/i, end.measuring.report);
   });
 
-  it('keeps the defect of a lens that read a case beside one that read it in no run', async () => {
+  it('keeps the defect of a lens that read a case, and reports the case and the lens that read it in no run', async () => {
     const mixed: Key = { defects: [defect('diff/test-design'), ...STALE.defects] };
     const compare = tastedPerCase({ mixed: others, 'read-case': bothLenses }, [at('major')]);
     const end = await step([TEST_DESIGN, CORRECTNESS], { mixed, 'read-case': DUPLICATE }, compare);
@@ -272,6 +272,10 @@ describe('the measuring step: a changed lens that ran in no run', () => {
     assert.deepEqual(end.measuring.cases, ['mixed', 'read-case']);
     assert.equal(end.measuring.defects, 2);
     assert.deepEqual(end.measuring.missed, []);
+    const said = end.measuring.report
+      .split('\n')
+      .find((line) => line.includes('mixed') && line.includes('diff/test-design'));
+    assert.match(said ?? '', /\b(not|no)\b/i, end.measuring.report);
   });
 
   it('skips, naming the lens, when no case was read by the lens of its defect', async () => {

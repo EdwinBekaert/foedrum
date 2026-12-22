@@ -53,22 +53,31 @@ describe('testsAddedBy: a name an edited file keeps is declared once, not twice'
     assert.deepEqual(testsAddedBy(reports, [movedAway, movedIn], root, false, atStart), []);
   });
 
+  /** A report that places a test of the moved name at the added line of each of `files`. */
+  const placedIn = (...files: string[]): MappedReport[] => [
+    {
+      tests: files.map((file) => ({
+        name: 'returns nothing',
+        result: 'failed' as const,
+        leaf: true,
+        detail: '',
+        location: { file: `${root}/${file}`, line: 3 },
+      })),
+      other: '',
+    },
+  ];
+
   it('adds no test when the report places the moved one in its new file', () => {
-    const placed: MappedReport[] = [
-      {
-        tests: [
-          {
-            name: 'returns nothing',
-            result: 'failed',
-            leaf: true,
-            detail: '',
-            location: { file: `${root}/test/b.test.ts`, line: 3 },
-          },
-        ],
-        other: '',
-      },
-    ];
+    const placed = placedIn('test/b.test.ts');
     assert.deepEqual(testsAddedBy(placed, [movedAway, movedIn], root, false, atStart), []);
+  });
+
+  it('counts a new test the report places, of the name of one the same round moved: regression test', () => {
+    const added = change('test/c.test.ts', [moved], []);
+    const placed = placedIn('test/b.test.ts', 'test/c.test.ts');
+    assert.deepEqual(testsAddedBy(placed, [movedAway, movedIn, added], root, false, atStart), [
+      'returns nothing',
+    ]);
   });
 
   it('counts a new test of the name of one the same round moved: regression test', () => {
