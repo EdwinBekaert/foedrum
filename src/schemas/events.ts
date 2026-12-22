@@ -1144,6 +1144,8 @@ export const Event = z.discriminatedUnion('type', [
     // The cancelled end of an attempt a person's stop abandoned, recorded while its batch stays
     // Stuck: it counts against no retry, and a retry resumes its session.
     stopped: z.literal(true).optional(),
+    // A survivor round the red proof refused for killing none, which the batch went on past.
+    wentOn: z.literal(true).optional(),
     // A routed Taster's findings, whatever its verdict.
     findings: RecordedFindings.optional(),
     // A check step's: the test map it found stale without failing for it.

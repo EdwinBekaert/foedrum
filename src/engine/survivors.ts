@@ -15,8 +15,12 @@ export const survivorsOf = (mutants: readonly MutantRecord[] = []): MutantRecord
  * What makes two records one mutant: the file and the edit, whatever line it moved to. A record
  * with no edit is told apart by its line.
  */
-export const editOf = ({ file, line, original, replacement }: MutantRecord): string =>
-  JSON.stringify([file, original ?? line, replacement]);
+export const editOf = <M extends Pick<MutantRecord, 'file' | 'line' | 'original' | 'replacement'>>({
+  file,
+  line,
+  original,
+  replacement,
+}: M): string => JSON.stringify([file, original ?? line, replacement]);
 
 /**
  * The mutants no test covers, in Brett's order: they never ran, so they are no survivors

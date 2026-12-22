@@ -2,7 +2,6 @@
 // attempt before it tested, and the verdicts that attempt recorded, which a line the round left
 // keeps; none when the base was merged in since.
 
-import { refusedForNoKill } from '../checks/red-proof.ts';
 import type { MutantRecord, MutantVerdict, ScheduleRoute } from '../schemas/events.ts';
 import { type Disposition, dispositionsOf } from '../schemas/out-doc.ts';
 import type { AttemptRef } from './attempt-key.ts';
@@ -124,21 +123,30 @@ const caught = ({ verdict }: MutantRecord) =>
   verdict.kind === 'killed' || verdict.kind === 'timedOut';
 
 /**
- * The survivors of the attempts of `step` before its attempt `last` whose round the red proof
- * refused for killing none, that no attempt since, up to `last`, caught.
+ * The survivors of the attempts of `step` before its attempt `last` whose round the batch went on
+ * past though the red proof refused it for killing none, that no attempt since, up to `last`,
+ * caught, and that no round settled by dismissing it or answering it with a test seen to kill it.
  */
 export function survivorsOfRefusedRounds(batch: Batch, step: Step, last: number): MutantRecord[] {
   const here = indexOnPath(batch, step.id, last);
   const runs = [...step.attempts.values()];
+  const settled = new Set(
+    [
+      ...dismissedSurvivorsUntil(batch, step.id, here),
+      ...answeredSurvivorsUntil(batch, step.id, here),
+    ].map(editOf),
+  );
   return roundsAfterEarlierAttempts(batch, step.id, here).flatMap(
     ({ attempt, survivors, rounds }) => {
-      if (!rounds.some((round) => refusedForNoKill(round.attempt.outcome))) return [];
+      if (!rounds.some((round) => round.attempt.wentOn)) return [];
       const since = runs.flatMap((run) =>
         run.phase === 'finished' && run.attempt > attempt && run.attempt <= last
           ? (run.mutants ?? []).filter(caught).map(editOf)
           : [],
       );
-      return survivors.filter((survivor) => !since.includes(editOf(survivor)));
+      return survivors.filter(
+        (survivor) => !since.includes(editOf(survivor)) && !settled.has(editOf(survivor)),
+      );
     },
   );
 }
@@ -159,7 +167,15 @@ export interface AnsweredSurvivor {
  */
 export function answeredSurvivorsBefore(state: State, ref: AttemptRef): AnsweredSurvivor[] {
   const { batch, here } = placeOf(state, ref);
-  return roundsAfterEarlierAttempts(batch, ref.stepId, here).flatMap(({ survivors, rounds }) => {
+  return answeredSurvivorsUntil(batch, ref.stepId, here);
+}
+
+function answeredSurvivorsUntil(
+  batch: Batch | undefined,
+  stepId: string,
+  here: number,
+): AnsweredSurvivor[] {
+  return roundsAfterEarlierAttempts(batch, stepId, here).flatMap(({ survivors, rounds }) => {
     const answers = rounds.flatMap(({ attempt }) => attempt.survivorAnswers ?? []);
     return survivors.flatMap(({ file, line, original, replacement }) => {
       const killed = answers.find(

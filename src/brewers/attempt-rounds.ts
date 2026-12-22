@@ -390,20 +390,22 @@ function roundsOf(
     at,
     round: { step: `${stepId}#${attempt}`, dispositions: [], remarks },
   }));
-  // A round that held its findings sent nothing back: a later Taster judges them with its own.
+  // A round that held its findings sent nothing back: a later Taster judges them with its own, and
+  // the answer a later round got at a finding's place answers the held one too, the latest first.
+  const answeredAfter = (at: number) =>
+    lens
+      .filter((each) => each.at > at)
+      .sort((a, b) => b.at - a.at)
+      .flatMap(({ round }) => round.dispositions);
   const held = [...batch.steps.values()]
     .filter(({ id }) => before !== undefined && id !== before.stepId)
     .flatMap(({ id, attempts }) =>
-      [...attempts.values()].flatMap((ran) =>
-        ran.phase === 'finished' && ran.findings?.held
-          ? [
-              {
-                at: placeOf(id, ran.attempt),
-                round: earlierRoundOf(id, { attempt: ran.attempt, ran, dispositions: [] }, ignored),
-              },
-            ]
-          : [],
-      ),
+      [...attempts.values()].flatMap((ran) => {
+        if (ran.phase !== 'finished' || !ran.findings?.held) return [];
+        const at = placeOf(id, ran.attempt);
+        const lensRound = { attempt: ran.attempt, ran, dispositions: answeredAfter(at) };
+        return [{ at, round: earlierRoundOf(id, lensRound, ignored) }];
+      }),
     );
   const others = [...reviews, ...held].filter(({ at }) => (here < 0 || at < here) && at >= from);
   return [...lens, ...others].sort((a, b) => a.at - b.at).map(({ round }) => round);

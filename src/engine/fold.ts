@@ -250,6 +250,8 @@ export type Attempt =
       paused?: true;
       /** Stopped by a person: it counts against no retry, and a retry resumes it. */
       stopped?: true;
+      /** A survivor round the red proof refused for killing none, which the batch went on past. */
+      wentOn?: true;
       /** A routed Taster's findings, whatever its verdict. */
       findings?: RecordedFindings;
       /** A check step's: the test map it found stale without failing for it. */
@@ -1571,6 +1573,7 @@ function apply(state: State, event: Event): State {
           ...(event.outDoc === undefined ? {} : { outDoc: event.outDoc }),
           ...(event.paused === undefined ? {} : { paused: event.paused }),
           ...(event.stopped === undefined ? {} : { stopped: event.stopped }),
+          ...(event.wentOn === undefined ? {} : { wentOn: event.wentOn }),
           ...(event.findings === undefined ? {} : { findings: event.findings }),
           ...(event.staleMap === undefined ? {} : { staleMap: event.staleMap }),
           ...(event.unreported === undefined ? {} : { unreported: event.unreported }),

@@ -130,14 +130,14 @@ export const fakeRecipe = ({
     if (goto === undefined) return undefined;
     const group = groupOf(stepId);
     const from = why === 'findings' && group !== undefined ? (groups[group] ?? []) : [stepId];
-    if (why === 'findings' && blockingBrett.includes(stepId)) {
-      // A life count, through the same `routeRounds`: with no run's first attempt every run's
-      // rounds count, and an empty line begins no pass while a round a Stuck abandoned before it
-      // started still does not count.
-      const everyRun = { ...batch, runStarts: {} };
-      return routeRounds(everyRun, [], stepId, { why, goto, perPass: true }, from);
-    }
-    return routeRounds(batch, line, stepId, { why, goto, perPass: why === 'failed' }, from);
+    const life = why === 'findings' && blockingBrett.includes(stepId);
+    const route = {
+      why,
+      goto,
+      perPass: why === 'failed',
+      ...(life ? { life: true as const } : {}),
+    };
+    return routeRounds(batch, line, stepId, route, from);
   };
   return {
     type,
@@ -158,6 +158,8 @@ export const fakeRecipe = ({
     olderThan: (stepId) => olderThan[stepId],
     mergesBase: (stepId) => merges.includes(stepId),
     proven: (stepId) => stepId === proven,
+    // Its steps have no brewer, so none is a Taster that reads a red proof's tests.
+    proofBefore: () => undefined,
     // As the loaded recipe does, a parallel group has no deadline: only its children are scheduled.
     deadlineMs: (stepId) => {
       if (groups[stepId] !== undefined) throw new Error(`${stepId} is a parallel group`);

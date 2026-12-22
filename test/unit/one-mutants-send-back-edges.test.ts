@@ -24,31 +24,12 @@ import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { done } from '../helpers/follow-on-endings.ts';
 import { mutantRecord } from '../helpers/readings.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
+import { blockedOn, clampSurvivor as clamp } from '../helpers/survivor-rounds.ts';
 
 const batchId = '12-1';
 const now = new Date('2026-12-22T09:00:00.000Z');
 const defaults = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
 
-const clamp = mutantRecord({
-  file: 'src/clamp.ts',
-  line: 7,
-  original: 'if (n > 10) return 10;',
-  replacement: 'if (n >= 10) return 10;',
-  description: 'clamp at ten',
-});
-
-const blockedOn = (
-  file: string,
-  line: number,
-  why: string,
-  ofGauger?: readonly number[],
-): Ending => ({
-  kind: 'blocked',
-  blockerKind: 'findings',
-  summary: why,
-  findings: [{ file, line, severity: 'major', why, introduced: true, confidence: 0.9 }],
-  ...(ofGauger === undefined ? {} : { ofGauger }),
-});
 const lived = blockedOn(clamp.file, clamp.line, 'the tests let a mutant survive');
 /** A round the red proof refused only because no new test kills a survivor. */
 const killsNone: Ending = {

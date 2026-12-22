@@ -278,6 +278,11 @@ const redProofLine = (steps: Steps, proof: string | undefined, told: Told): stri
   if (proof === undefined) return '- Red proof: none in the recipe.';
   const skipped = skippedBy(steps, proof);
   if (skipped !== undefined) return `- Red proof ${code(proof)}: ${notRunText(skipped, told)}.`;
+  const step = steps.batch.steps.get(proof);
+  const latest = step && latestAttempt(step);
+  if (latest?.phase === 'finished' && latest.wentOn) {
+    return `- Red proof ${code(proof)}: refused, since no new test fails on a surviving mutant, and the batch went on.`;
+  }
   const readings = checkReadings(steps.batch, proof);
   if (readings === undefined) return `- Red proof ${code(proof)}: not run.`;
   const read = readings.map((reading) => plain(readingText(reading))).join('; ');

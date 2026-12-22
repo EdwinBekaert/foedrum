@@ -134,7 +134,7 @@ export interface Recipe {
    * The red proof a Taster on its own comes right after, and the step it proves: that Taster reads
    * the new tests alone. `undefined` for any other step.
    */
-  proofBefore?(stepId: string): { red: string; proven: string } | undefined;
+  proofBefore(stepId: string): { red: string; proven: string } | undefined;
   /** How long an attempt at `stepId` may take, in milliseconds. */
   deadlineMs(stepId: string): number;
   /** When an attempt at `stepId` stalls, or `undefined` when it has no stall limit. */

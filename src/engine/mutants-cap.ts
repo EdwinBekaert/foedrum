@@ -1,7 +1,7 @@
-// The survivors a blocking Brett step left when its send-backs ran out: a follow-up issue on the
-// repository the step tested, and a note of it on the batch's pull request, each through the
-// ledger and found by its key before it is applied. The batch went on to the next step, never
-// Stuck (docs/design/recipes/tasting.md).
+// The survivors a blocking Brett step left when its send-backs ran out, or that a sent-back round
+// which killed none left: a follow-up issue on the repository the step tested, and a note of it on
+// the batch's pull request, each through the ledger and found by its key before it is applied. The
+// batch went on to the next step, never Stuck (docs/design/recipes/tasting.md).
 
 import { IssueNumber, type MutantRecord, pullRequestOf } from '../schemas/events.ts';
 import type { AttemptEffectKey } from '../schemas/store.ts';
@@ -33,13 +33,15 @@ export interface MutantsCapEffectsOptions {
   recipes: Recipes;
 }
 
-/** A step whose send-backs ran out with survivors, and the batch went on past it. */
+/** A step with survivors for a follow-up issue, which the batch went on past. */
 interface Capped {
   stepId: string;
   attempt: number;
   repo: string;
   /** How many send-backs the route allowed. */
   rounds: number;
+  /** Whether it has none left; with one left, the survivors are those a refused round left. */
+  usedUp: boolean;
   survivors: readonly MutantRecord[];
 }
 
@@ -102,6 +104,7 @@ const cappedOf = (
       );
       const ran = ranIn(step, attempt);
       if (survivors.length === 0 || ran === undefined) return [];
+      const usedUp = recipe.loopBack(batch, stepId, 'findings') === undefined;
       // A run that succeeded sends nothing back, whatever rounds its route has left.
       const goesOn =
         attempt.attempt === newest &&
@@ -109,13 +112,12 @@ const cappedOf = (
         lane.kind !== 'cancelled' &&
         batch.skips?.get(stepId) !== attempt.attempt &&
         batch.answered?.get(stepId) !== attempt.attempt &&
-        (!blocked ||
-          (recipe.loopBack(batch, stepId, 'findings') === undefined &&
-            !sentBackSince(batch, stepId, attempt.attempt)));
+        (!blocked || (usedUp && !sentBackSince(batch, stepId, attempt.attempt)));
       if (!goesOn && !filed(stepId, attempt.attempt)) return [];
       // The issue counts the survivors past its most without listing them.
       for (const survivor of survivors.slice(0, MOST_SURVIVORS)) listed.add(editOf(survivor));
-      return [{ stepId, attempt: attempt.attempt, repo: ran.worktree.repo, rounds, survivors }];
+      const { repo } = ran.worktree;
+      return [{ stepId, attempt: attempt.attempt, repo, rounds, usedUp, survivors }];
     });
   });
 };
@@ -134,11 +136,14 @@ const keyOf = (
 /** The follow-up issue's title and body: each survivor's place, mutant and the bug it plants. */
 const issueOf = (
   batch: Batch,
-  { stepId, survivors, rounds }: Capped,
+  { stepId, survivors, rounds, usedUp }: Capped,
   oneLine: (text: string, stepId: string) => string,
 ) => {
   const count = survivors.length;
   const mutants = `${count} mutant${count === 1 ? '' : 's'}`;
+  const sent = usedUp
+    ? `sent the survivors of ${code(stepId)} back as often as its recipe allows (${rounds})`
+    : `sent survivors of ${code(stepId)} back to a round whose new tests killed none`;
   const lines = survivors
     .slice(0, MOST_SURVIVORS)
     .map((survivor) => survivorText(survivor, (text) => oneLine(text, stepId)));
@@ -148,7 +153,7 @@ const issueOf = (
   const body = [
     '## Today',
     '',
-    `Batch ${code(batch.id)} sent the survivors of ${code(stepId)} back as often as its recipe allows (${rounds}), and ${mutants} that no earlier follow-up of the batch lists still survived. The batch went on without them.`,
+    `Batch ${code(batch.id)} ${sent}, and ${mutants} that no earlier follow-up of the batch lists still survived. The batch went on without them.`,
     '',
     '## What to build',
     '',
@@ -196,7 +201,10 @@ export const mutantsCapEffects = (options: MutantsCapEffectsOptions): DriverEffe
         if (!number.success || url === undefined) return [opens];
         const noted = keyOf(batchId, capped, 'follow-up.note');
         const { repo, number: pull } = pullRequestOf(url);
-        const text = `The send-backs of ${code(capped.stepId)} are used up, so Foedrum went on to the next step and filed its ${capped.survivors.length} remaining survivors as ${capped.repo}#${number.data}.`;
+        const why = capped.usedUp
+          ? `The send-backs of ${code(capped.stepId)} are used up`
+          : `A round for the survivors of ${code(capped.stepId)} killed none`;
+        const text = `${why}, so Foedrum went on to the next step and filed its ${capped.survivors.length} remaining survivors as ${capped.repo}#${number.data}.`;
         notes.set(effectKey.encode(noted), { repo, number: pull, text });
         return [opens, noted];
       });

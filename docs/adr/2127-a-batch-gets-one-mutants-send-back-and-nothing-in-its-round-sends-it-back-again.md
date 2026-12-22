@@ -23,9 +23,10 @@ A follow-up lists only survivors that no earlier follow-up of the batch lists, a
 Two survivors are one mutant when their file and edit match.
 
 In the round the step sent to the Gauger, nothing sends it back again.
-The findings of the Taster on its own right after the red proof send nothing back: the attempt's event marks them `held`, the batch goes on, and each later Taster reads them as open findings.
-When the red proof refuses the round only because no new test kills a survivor, the batch goes on, neither back to the Gauger nor Stuck.
-The survivors of the run that sent that round, those no later run killed or timed out on, go to the follow-up.
+The findings of the Taster on its own right after the red proof send nothing back: the attempt's event marks them `held`, the batch goes on, and each later Taster reads them as open findings until a later round answers a finding at their place.
+When the red proof refuses the round only because no new test kills a survivor, the batch goes on, neither back to the Gauger nor Stuck, and the attempt's event says so (`wentOn`).
+The follow-up and the merge brief read that mark, so a refusal recorded before it, which was sent back or Stuck, files nothing.
+The survivors of the run that sent that round go to the follow-up, except those a later run killed or timed out on, and those a round dismissed as equivalent or answered with a test file the engine saw kill them, which stay settled.
 A new test that fails on the round's own code still goes back along the red step's route.
 
 ## Consequences

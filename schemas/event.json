@@ -1772,6 +1772,10 @@
           "type": "boolean",
           "const": true
         },
+        "wentOn": {
+          "type": "boolean",
+          "const": true
+        },
         "findings": {
           "type": "object",
           "properties": {
