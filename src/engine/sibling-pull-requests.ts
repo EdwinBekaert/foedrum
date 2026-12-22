@@ -144,6 +144,30 @@ export const stateText: Record<SubOrderPullRequestState, string> = {
 };
 
 /**
+ * How a wait of `kind` reads: on the line of the one that waits for `ref`, a sub-order of repository
+ * `by`, and on the line of the one `ref` waits for.
+ */
+const waitTexts = (
+  kind: Dependency['kind'],
+  ref: string,
+  by: string,
+): { blocker: string; waiter: string } => {
+  switch (kind) {
+    case 'code':
+      return { blocker: `${ref} merges`, waiter: `${ref} waits for its merge` };
+    // Only a person's entry waits for a branch, and no line here is one's.
+    case 'branch':
+    case 'release':
+      return {
+        blocker: `${ref} merges and ${by} has a release after it`,
+        waiter: `${ref} waits for its release`,
+      };
+    default:
+      throw new Error(`no words for a wait of kind ${kind satisfies never}`);
+  }
+};
+
+/**
  * The title of the approved plan entry sub-order `issue` was opened from, as a pull request body
  * may show it; undefined when it has none, or its plan is not recorded as succeeded.
  */
@@ -213,13 +237,11 @@ export const siblingSection = (
       const by = hidden.has(blockedBy)
         ? 'its repository'
         : (state.subOrders.get(blockedBy)?.repo ?? '');
-      return [kind === 'code' ? `${ref} merges` : `${ref} merges and ${by} has a release after it`];
+      return [waitTexts(kind, ref, by).blocker];
     });
     const waiters = dependencies.flatMap(({ subOrder: waiting, blockedBy, kind }) => {
       const ref = blockedBy === subOrder ? refs.get(waiting) : undefined;
-      return ref === undefined
-        ? []
-        : [`${ref} waits for its ${kind === 'code' ? 'merge' : 'release'}`];
+      return ref === undefined ? [] : [waitTexts(kind, ref, '').waiter];
     });
     const when =
       blockers.length > 0

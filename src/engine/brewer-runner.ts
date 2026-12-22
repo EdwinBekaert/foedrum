@@ -2,6 +2,7 @@
 // typed outcome (docs/design/recipes/how-a-brewer-runs.md). The real runner drives the `claude`
 // CLI; tests use a fake. Both settle through settleAttempt, so the rules are shared.
 
+import { ATTRIBUTION_KIND, ATTRIBUTION_ONLY } from '../formats/commit-scan.ts';
 import type {
   AttemptReads,
   BaselineRecord,
@@ -583,8 +584,8 @@ const SHORT_COMMIT = 12;
 
 /**
  * A succeeded attempt of a brewer that produces commits, once the commits after `since` were
- * scanned for secrets: a finding fails it retryably, naming each commit, place and kind, never
- * the matched text, which may be the secret.
+ * scanned for secrets and attribution lines: a finding fails it retryably, naming each commit, place
+ * and kind, never the matched text, which may be the secret.
  */
 export function scannedEnding(ending: Ending, scanned: CommitsScanned, since: string): Ending {
   if (ending.kind !== 'succeeded') return ending;
@@ -592,8 +593,12 @@ export function scannedEnding(ending: Ending, scanned: CommitsScanned, since: st
     case 'scanned': {
       const { findings } = scanned;
       if (findings.length === 0) return ending;
+      // An attribution line is named first: the retry is told of it only when the reason names it.
+      const byAttribution = findings.toSorted(
+        (a, b) => Number(b.kind === ATTRIBUTION_KIND) - Number(a.kind === ATTRIBUTION_KIND),
+      );
       // The place comes last, so a file named `token` never reads as an assignment.
-      const named = findings
+      const named = byAttribution
         .slice(0, NAMED_FINDINGS)
         .map(
           ({ commit, place, kind }) =>
@@ -601,8 +606,12 @@ export function scannedEnding(ending: Ending, scanned: CommitsScanned, since: st
         );
       const more = findings.length - named.length;
       const places = [...named, ...(more > 0 ? [`and ${more} more`] : [])].join('; ');
+      // A tool's attribution is no secret, so alone it never reads as one.
+      const what = findings.every(({ kind }) => kind === ATTRIBUTION_KIND)
+        ? ATTRIBUTION_ONLY
+        : "the attempt's commits hold what looks like a secret, or what the scan cannot read";
       // The mark tells its retry's plan why it runs.
-      const reason = `the attempt's commits hold what looks like a secret, or what the scan cannot read: ${places}`;
+      const reason = `${what}: ${places}`;
       return { kind: 'failed', retryable: true, reason, secrets: true };
     }
     case 'unscanned': {
