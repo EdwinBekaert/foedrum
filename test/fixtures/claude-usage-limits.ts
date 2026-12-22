@@ -29,7 +29,7 @@ export const shortWindowTexts = [
  * apostrophe, inside other text, with another separator, or followed by more lines.
  */
 export const otherLimitTexts = [
-  "You've used 85% of your session limit · resets 3:45pm",
+  "You've used 85% of your weekly limit · resets 3:45pm",
   'Usage limit reached · limit resets 3:45pm',
   "You've hit your monthly spend limit · raise it at https://claude.ai/settings/usage",
   "You've hit your individual usage limit · ask your admin for a higher limit",
