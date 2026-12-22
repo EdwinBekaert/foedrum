@@ -50,7 +50,8 @@
     },
     "because": {
       "type": "string",
-      "pattern": "\\S",
+      "maxLength": 300,
+      "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
       "description": "Why the rule exists, in one sentence"
     },
     "doNotApplyWhen": {

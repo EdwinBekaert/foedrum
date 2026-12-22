@@ -30,6 +30,16 @@ export const PilotFindingsOutDoc = outDocFrontmatter({
   }
 });
 
+/** `PilotFindingsOutDoc` held to `points`, those of the scope a person approved. */
+export const pilotFindingsOutDocOf = (points: readonly number[]) =>
+  PilotFindingsOutDoc.superRefine((doc, ctx) => {
+    for (const { point } of doc.findings ?? []) {
+      if (points.includes(point)) continue;
+      const message = `Point ${point} is not in the approved scope`;
+      ctx.addIssue({ code: 'custom', message, path: ['findings'] });
+    }
+  });
+
 /** The findings of an attempt's `output` when a pilot's trial wrote it and was done; else undefined. */
 export const findingsOf = (output: unknown): readonly PilotFinding[] | undefined => {
   const read = PilotFindingsOutDoc.safeParse(output);

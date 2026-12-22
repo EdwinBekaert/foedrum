@@ -194,8 +194,8 @@
                         },
                         "because": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 300
+                          "maxLength": 300,
+                          "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$"
                         }
                       },
                       "required": [
@@ -406,8 +406,8 @@
                         },
                         "because": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 300
+                          "maxLength": 300,
+                          "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$"
                         }
                       },
                       "required": [

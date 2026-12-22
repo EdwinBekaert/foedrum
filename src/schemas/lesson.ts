@@ -22,6 +22,12 @@ export const ProposalSources = z.array(ProposalSource).min(1).max(MOST_SOURCES);
 /** The longest `text` and `scope` of a proposal, and each glob of a rule's scope, each one line. */
 export const MAX_PROPOSAL_LINE = 300;
 
+/** Why a rule exists, wherever one is kept: one line that says something. */
+export const Because = z
+  .string()
+  .max(MAX_PROPOSAL_LINE)
+  .regex(/^[^\r\n]*\S[^\r\n]*$/, 'Must be one line, and not empty');
+
 /** The Brewery's own files, as the repository of a rule. */
 export const BREWERY = 'brewery';
 
@@ -66,8 +72,6 @@ const lessonLines = {
   text: z.string().min(1).max(MAX_PROPOSAL_LINE),
 };
 const curationRules = z.array(PathSafeId).min(1).max(MOST_CURATION_RULES);
-/** Why the rule a lesson writes exists. */
-const because = z.string().min(1).max(MAX_PROPOSAL_LINE);
 
 /**
  * A proposal as the store keeps it, by its kind: a rule its repository, scope, kind and reason; a
@@ -85,7 +89,7 @@ export const Lesson = z.discriminatedUnion('kind', [
     scope: RuleScope,
     ruleKind: RuleKind,
     recipe: PathSafeId,
-    because,
+    because: Because,
   }),
   z.strictObject({
     ...lessonLines,
@@ -107,7 +111,7 @@ export const Lesson = z.discriminatedUnion('kind', [
     rules: curationRules,
     scope: RuleScope,
     ruleKind: RuleKind,
-    because,
+    because: Because,
   }),
   z.strictObject({
     ...lessonLines,

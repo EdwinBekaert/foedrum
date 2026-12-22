@@ -820,6 +820,12 @@ export interface Batch {
    * which a later skip does not go past: its findings were answered. Absent before one.
    */
   answered?: ReadonlyMap<string, number>;
+  /**
+   * The latest attempt of each step whose own stop a person skipped or answered the findings of, so
+   * its survivors are theirs; absent before one. `skips` and `answered` mark every step left open at
+   * a stop, one the batch had gone past too.
+   */
+  decided?: ReadonlyMap<string, number>;
   /** Its latest handover from one driver to another; absent while it had none. */
   takeover?: Takeover;
   /** A driver's passes failed on it for an hour and have not since gone clean. */
@@ -1768,9 +1774,13 @@ function apply(state: State, event: Event): State {
         lane.reason.kind === 'blocked' &&
         lane.reason.roundsOut !== undefined
       ) {
+        const { reason } = lane;
         const { stepId, roundsOut } = lane.reason;
         return updateBatch(resumed, event.batchId, (batch) =>
-          withFindingsAnswer(batch, stepId, roundsOut.open, findings, note, event.by),
+          withDecided(
+            withFindingsAnswer(batch, stepId, roundsOut.open, findings, note, event.by),
+            reason,
+          ),
         );
       }
       // A retry of a push the remote refused, or of a branch another pull request holds, pushes it
@@ -1790,7 +1800,9 @@ function apply(state: State, event: Event): State {
       if (event.action !== 'skip' || lane?.kind !== 'stuck') return resumed;
       if (lane.reason.kind !== 'pull_request_failed') {
         const { reason } = lane;
-        return updateBatch(resumed, event.batchId, (batch) => withSkipsPast(batch, reason));
+        return updateBatch(resumed, event.batchId, (batch) =>
+          withDecided(withSkipsPast(batch, reason), reason),
+        );
       }
       const { pullRequest, head } = lane.reason;
       return updateBatch(resumed, event.batchId, (batch) => ({
@@ -2362,6 +2374,25 @@ const withSkipsPast = (batch: Batch, reason: StuckReason): Batch => {
   }
   if ('stepId' in reason && !batch.steps.has(reason.stepId)) skips.set(reason.stepId, undefined);
   return skips.size === 0 ? batch : { ...batch, skips };
+};
+
+/**
+ * `batch` with the latest attempt of each step of the stop `reason` marked as decided by a person:
+ * the step it names, and each whose findings it lists, as a parallel group's stop lists those of
+ * every blocked child.
+ */
+const withDecided = (batch: Batch, reason: StuckReason): Batch => {
+  const open = reason.kind === 'blocked' ? (reason.roundsOut?.open ?? []) : [];
+  const decided = new Map(batch.decided);
+  for (const step of batch.steps.values()) {
+    const latest = latestAttempt(step);
+    const own = 'stepId' in reason && reason.stepId === step.id;
+    const listed =
+      latest?.phase === 'finished' &&
+      latest.findings?.kept.some((each) => open.some((one) => isDeepStrictEqual(each, one)));
+    if (latest !== undefined && (own || listed)) decided.set(step.id, latest.attempt);
+  }
+  return decided.size === 0 ? batch : { ...batch, decided };
 };
 
 /**

@@ -56,13 +56,9 @@ import { checkOf, plain, readingText, shortSha } from './status-comment.ts';
 export const GUEST_BRIEF_QUESTION =
   'The guest tasting is done: post its brief as a comment on the pull request, or stop the batch?';
 
-/**
- * The pull request's comments, title and changed files on the code host, as the Brewery has them.
- * A host that cannot hide a comment leaves the earlier briefs as they are.
- */
+/** The pull request's comments, title and changed files on the code host, as the Brewery has them. */
 export interface GuestBriefHost
-  extends Pick<MergeBriefHost, 'find' | 'create' | 'title'>,
-    Partial<Pick<MergeBriefHost, 'hidden' | 'hide'>> {
+  extends Pick<MergeBriefHost, 'find' | 'create' | 'title' | 'hidden' | 'hide'> {
   /** The files the pull request changes, each with the lines it adds and deletes. */
   changedFiles(repo: string, number: number, signal?: AbortSignal): Promise<readonly ChangedFile[]>;
 }
@@ -244,14 +240,6 @@ interface DueBrief {
   render: (title: string, files: readonly ChangedFile[]) => string;
 }
 
-type HidingHost = GuestBriefHost & Pick<MergeBriefHost, 'hidden' | 'hide'>;
-
-const canHide = (host: GuestBriefHost): host is HidingHost =>
-  host.hidden !== undefined && host.hide !== undefined;
-
-/** An earlier brief to hide that is due, with the host that can hide it. */
-type DueGuestHide = DueHide & { host: HidingHost };
-
 /**
  * The text of the brief of `batch` of `repo`, less what only the code host knows: the title and the
  * files. The brief of a proven Dependabot bump opens with its verdict and shows the system.
@@ -307,7 +295,7 @@ export const guestBriefEffects = (options: GuestBriefEffectsOptions): DriverEffe
   // The brief, or the brief to hide, behind each key `due` gave; the driver asks `due` before it
   // applies a key.
   const briefs = new Map<string, DueBrief>();
-  const hides = new Map<string, DueGuestHide>();
+  const hides = new Map<string, DueHide>();
   const briefFor = (key: string): DueBrief => {
     const due = briefs.get(key);
     if (due === undefined) throw new Error(`No guest brief ${key} is due`);
@@ -316,14 +304,14 @@ export const guestBriefEffects = (options: GuestBriefEffectsOptions): DriverEffe
   const target: EffectTarget = {
     find: async (key, signal) => {
       const hide = hides.get(key);
-      if (hide !== undefined) return findHide(hide.host, hide, signal);
+      if (hide !== undefined) return findHide(host, hide, signal);
       const { repo, number } = briefFor(key);
       const found = await host.find(repo, number, effectMarker(key), signal);
       return found === undefined ? undefined : { result: { comment: commentId(found.id) } };
     },
     apply: async (key, signal) => {
       const hide = hides.get(key);
-      if (hide !== undefined) return applyHide(hide.host, hide, signal);
+      if (hide !== undefined) return applyHide(host, hide, signal);
       const { repo, number, render } = briefFor(key);
       const title = await host.title(repo, number, signal);
       const files = await host.changedFiles(repo, number, signal);
@@ -352,13 +340,12 @@ export const guestBriefEffects = (options: GuestBriefEffectsOptions): DriverEffe
         number,
         render: renderOf(state, batch, repo, claimed.head, options),
       });
-      if (!canHide(host)) return [key];
       // Before the brief, so the pull request never shows two at once.
       const earlier = earlierBriefComments(state, batch).flatMap((comment) => {
         const hideKey = guestBriefHiddenKey(batchId, comment);
         const hideText = effectKey.encode(hideKey);
         if (state.effects.has(hideText)) return [];
-        hides.set(hideText, { host, repo, comment });
+        hides.set(hideText, { repo, comment });
         return [hideKey];
       });
       return [...earlier, key];
