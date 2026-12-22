@@ -1919,6 +1919,7 @@ const statusDue = (
   planComment?: string,
   login?: string,
   proofUrl?: string,
+  recipes?: Recipes,
 ): DueRevision | undefined => {
   const batch = state.batches.get(batchId);
   // A batch that ended is done: its comment showed that, and nothing reads a text it no longer has.
@@ -1935,7 +1936,7 @@ const statusDue = (
     knownCommits(state, batchId),
     paused,
     pushed?.sensitive,
-    briefLine(state, batch),
+    briefLine(state, batch, recipes),
     leftBody(state, batch),
     openOf(state, batch),
     pairsOf(state, batch).conflicts,
@@ -2021,6 +2022,7 @@ export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
             planComment?.(state, batchId),
             login,
             proofUrl,
+            recipes,
           );
     byBatch.set(batchId, due);
     return due;

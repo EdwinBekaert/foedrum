@@ -821,7 +821,7 @@ export const mergeBriefEffects = (options: MergeBriefEffectsOptions): DriverEffe
         hides.set(effectKey.encode(key), { repo: where.repo, comment: brief.comment });
         return [key];
       });
-      const ready = readyOf(state, batch);
+      const ready = readyOf(state, batch, recipes);
       if (ready === undefined || currentBrief(state, batchId, ready) !== undefined) return outdated;
       const where = whereOf(ready.pullRequest);
       if (where === undefined) return outdated;
