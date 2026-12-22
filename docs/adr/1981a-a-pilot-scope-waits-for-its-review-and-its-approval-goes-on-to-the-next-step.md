@@ -1,7 +1,6 @@
 # 1981a. A pilot scope waits for its review and its approval goes on to the next step
 
-Status: accepted.
-Amends [0281](0281-foedrum-approve-signs-off-a-plan-by-its-hash-and-puts-the-batch-on-tap.md): an approval of a pilot's scope does not put the batch on tap.
+Date: 2026-12-19 · Status: Accepted · Amends [0281](0281-foedrum-approve-signs-off-a-plan-by-its-hash-and-puts-the-batch-on-tap.md) (an approval of a pilot's scope does not put the batch on tap)
 
 ## Context
 
