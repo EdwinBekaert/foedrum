@@ -411,7 +411,7 @@ describe('the writeFindings action (#1981)', () => {
       { commit: to, place: 'pilot/5/findings.md', kind: 'GitHub token' },
     ];
 
-    it('commits no section besides the points', async () => {
+    it('commits no section besides the points: regression test', async () => {
       const { text } = await fileFor(plain);
       assert.deepEqual([...text.matchAll(/^#{2,} (.*)$/gm)].map(([, heading]) => heading).sort(), [
         'Point 2',
@@ -420,14 +420,14 @@ describe('the writeFindings action (#1981)', () => {
       ]);
     });
 
-    it('names the branch and the find as kind in place when the scan finds something', async () => {
+    it('names the branch and the find as kind in place when the scan finds something: regression test', async () => {
       const { ending } = await driven(plain, { scan: scanFinds });
       assert.ok(ending.kind === 'blocked', JSON.stringify(ending));
       assert.match(ending.summary, /foedrum\/pilot\/5/);
       assert.match(ending.summary, /GitHub token in pilot\/5\/findings\.md/);
     });
 
-    it('names the branch in the stop message when the remote refuses the push', async () => {
+    it('names the branch in the stop message when the remote refuses the push: regression test', async () => {
       const { ending } = await driven(plain, { rejects: 'the branch is protected' });
       assert.ok(ending.kind === 'blocked', JSON.stringify(ending));
       assert.match(ending.summary, /foedrum\/pilot\/5/);
