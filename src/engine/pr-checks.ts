@@ -234,10 +234,9 @@ export const recordChecks = async (
     // Each batch as the log has it now: other writers append beside the pass.
     const state = log.state();
     const batch = state.batches.get(batchId);
-    if (batch === undefined) continue;
-    const opened = openOf(state, batch)?.url;
-    const url = opened ?? claimedOpenOf(state, batch);
-    if (url === undefined) continue;
+    const opened = batch && openOf(state, batch)?.url;
+    const url = opened ?? (batch && claimedOpenOf(state, batch));
+    if (batch === undefined || url === undefined) continue;
     const latest = batch.pullRequestChecks?.[url];
     let head: string;
     let read: readonly ReadCheck[];
