@@ -1,13 +1,12 @@
 # 2116. A plan aims at the Brewery's sub-order size, keeps an order whole up to its most, and the Innkeeper, sizing lens and Gauger follow
 
-Date: 2026-12-22 · Status: Accepted · Amends [1802](1802-a-plan-makes-fewer-bigger-sub-orders-and-the-brewery-sets-their-size.md) (`planning.subOrderLines` is the aim, not the most, and what the sizing lens reports), [2031](2031-a-sub-order-s-done-when-is-a-list-of-checks.md) (a `doneWhen` has no most of 10 unless its step sets one) and [2025b](2025b-the-gauger-keeps-one-test-a-behaviour-and-the-taster-of-its-tests-flags-a-duplicate.md) (an older test the order names for removal may go)
+Date: 2026-12-22 · Status: Accepted · Amends [1802](1802-a-plan-makes-fewer-bigger-sub-orders-and-the-brewery-sets-their-size.md) (`planning.subOrderLines` is the aim, not the most, and what the sizing lens reports), and [2031](2031-a-sub-order-s-done-when-is-a-list-of-checks.md) (a `doneWhen` has no most of 10 unless its step sets one)
 
 ## Context
 `planning.subOrderLines` reached the Brewmaster and the stocktake walk-through as a ceiling, and nothing set an aim or a most; splitting by mechanism "where the parts can be built side by side" let a plan cut almost anywhere.
 Plans also guessed low: over 88 built pieces, the real changed lines came out about 1.8 times the planned lines.
 The Innkeeper had no size at all, and its rule for an order that mixes work a test can show with work none can sent most grouped issues to a plan, a few doc lines or a reworded comment included.
 The sizing lens reported two mechanisms that could be built side by side as `major`, and a `doneWhen` held at most 10 checks unless a recipe step set `doneWhenChecks`, which no shipped recipe did: a grouped order of about 1,820 lines with 28 items needed about 32 checks.
-The Gauger's rules kept every older test, even one the order asked to remove or replace.
 Three grouped orders of 1,060 to 1,990 lines were planned as 8, 7 and 5 sub-orders, each carrying about an hour of fixed batch cost.
 
 ## Decision
@@ -25,14 +24,13 @@ Three grouped orders of 1,060 to 1,990 lines were planned as 8, 7 and 5 sub-orde
   A sub-order that holds several mechanisms is no finding while it stays under the most.
 - **The Innkeeper reads both numbers.** It suggests a mash recipe for size only when an order is past the most.
   It suggests one for the way of building only when the order changes a file under `.claude/`, or when its work no test can show (rewording existing comments or docs) is bigger than its own change; doc lines, a reworded comment or moved tests that go with the change stay part of the build.
-- **The Gauger may remove an older test** that the order, or its plan entry, names for removal or replacement, and it names each one it removed, and why, in its out doc's body; every other older test stays.
 
 ## Consequences
 - A Brewery that sets nothing keeps grouped orders up to about 2,500 changed lines in one batch, so fewer orders go through a plan and plans hold fewer, bigger sub-orders.
 - A bigger sub-order is a bigger review, and a `doneWhen` may list many checks; a Brewery that wants a cap sets `doneWhenChecks` on its plan steps, or a lower `planning.subOrderMostLines`.
 - A Brewery that set `planning.subOrderLines` above 2,500 is refused until it also sets `planning.subOrderMostLines` at or above it.
-- The Brewmaster's file is version 17, the walk-through's 4, the Innkeeper's 17 and the Gauger's 34.
-  A Brewery with its own `brewmaster.md`, `stocktaker-walkthrough.md`, `innkeeper.md`, `gauger.md` or `lenses/plan/sizing.md` keeps its own text until it names the new input and the rules by hand; its plans are no longer capped at 10 checks either way.
+- The Brewmaster's file is version 17, the walk-through's 4 and the Innkeeper's 17.
+  A Brewery with its own `brewmaster.md`, `stocktaker-walkthrough.md`, `innkeeper.md` or `lenses/plan/sizing.md` keeps its own text until it names the new input and the rules by hand; its plans are no longer capped at 10 checks either way.
 - The proof is on the three grouped orders that were paused: after the merge and the next serve restart they go back through the Innkeeper, and their plans or builds are compared with the 8, 7 and 5 sub-orders they got before.
 
 ## Alternatives considered
