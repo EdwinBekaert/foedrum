@@ -35,9 +35,10 @@ export const stocked = (what: string, more: Partial<Stocked> = {}): Stocked => (
 export const reported = (
   what: string,
   more: Partial<ReportFinding> = {},
-): ReportFinding & { recipe: string } => ({
+): ReportFinding & { recipe: string; step: string } => ({
   recipe: 'stocktake',
   ...stocked(what),
+  step: 'security',
   lens: 'diff/security',
   refuted: false,
   fixed: false,
@@ -132,7 +133,10 @@ export const walkEvents = (
       result: {
         repo: 'acme/api',
         commit: COMMIT,
-        lenses: necessity === undefined ? ['diff/security'] : ['diff/security', 'diff/necessity'],
+        steps: (necessity === undefined ? ['security'] : ['security', 'necessity']).map((step) => ({
+          step,
+          lens: `diff/${step}`,
+        })),
         earlier: earlier === undefined ? null : { commit: EARLIER, ...earlier },
       },
     }),

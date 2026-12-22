@@ -40,11 +40,16 @@ const ran = (stepId: string, outcome: Extract<Event, { type: 'step.finished' }>[
 const succeeded = (stepId: string, findings: Finding[]) =>
   ran(stepId, { kind: 'succeeded', output: output(findings) });
 
-const recorded = (lenses: string[]): Event =>
+/** The steps a record names, each with the lens it reads through. */
+const through = (steps: readonly string[]) => steps.map((step) => ({ step, lens: `diff/${step}` }));
+
+const recordedThrough = (steps: { step: string; lens: string }[]): Event =>
   eventBuilders['effect.applied']({
     key: effectKey.encode(recordedKey(batchId)),
-    result: { repo: 'acme/web', commit, lenses, earlier: null },
+    result: { repo: 'acme/web', commit, steps, earlier: null },
   });
+
+const recorded = (steps: string[]): Event => recordedThrough(through(steps));
 
 const stateOf = (events: Event[]) =>
   fold([
@@ -59,8 +64,8 @@ describe('stocktakePlan: what the report says of a stocktake (#1888)', () => {
 
   it('gives the findings of each lens that ran, as the sceptic answered them, with the batch’s record', () => {
     const state = stateOf([
-      recorded(['diff/security', 'diff/necessity']),
-      // The Stocktakers ended in the opposite order to the recorded lenses.
+      recorded(['security', 'necessity']),
+      // The Stocktakers ended in the opposite order to the recorded steps.
       ...succeeded('necessity', [necessity]),
       ...succeeded('security', [security]),
       ...succeeded('refute', [
@@ -71,7 +76,7 @@ describe('stocktakePlan: what the report says of a stocktake (#1888)', () => {
     const plan = stocktakePlan(state, ref);
     assert.deepEqual(
       { issue: plan.issue, repo: plan.repo, commit: plan.commit, lenses: plan.lenses },
-      { issue: 12, repo: 'acme/web', commit, lenses: ['diff/security', 'diff/necessity'] },
+      { issue: 12, repo: 'acme/web', commit, lenses: ['security', 'necessity'] },
     );
     assert.deepEqual(
       plan.findings.map(({ lens, what, refuted, reason }) => [lens, what, refuted, reason]),
@@ -80,17 +85,26 @@ describe('stocktakePlan: what the report says of a stocktake (#1888)', () => {
         ['diff/necessity', 'WHAT-necessity', true, 'src/guard.ts:7 checks it'],
       ],
     );
+    assert.deepEqual(
+      plan.findings.map((each) => (each as { step?: string }).step),
+      ['security', 'necessity'],
+    );
   });
 
   it('gives each finding, new or rechecked, the recipe of the batch', () => {
-    const earlier = { ...found('WHAT-earlier'), lens: 'diff/security', recipe: 'stocktake' };
+    const earlier = {
+      ...found('WHAT-earlier'),
+      step: 'security',
+      lens: 'diff/security',
+      recipe: 'stocktake',
+    };
     const state = stateOf([
       eventBuilders['effect.applied']({
         key: effectKey.encode(recordedKey(batchId)),
         result: {
           repo: 'acme/web',
           commit,
-          lenses: ['diff/security'],
+          steps: through(['security']),
           earlier: {
             commit: 'b'.repeat(40),
             findings: [{ ...earlier, refuted: false, fixed: false, reason: 'no check' }],
@@ -109,7 +123,7 @@ describe('stocktakePlan: what the report says of a stocktake (#1888)', () => {
 
   it('reads no step of a lens the order left out', () => {
     const state = stateOf([
-      recorded(['diff/security']),
+      recorded(['security']),
       ...succeeded('security', [security]),
       eventBuilders['step.skipped']({ batchId, stepId: 'necessity', when: 'lenses' }),
       ...succeeded('refute', [{ ...security, refuted: false, reason: 'nothing rules it out' }]),
@@ -127,20 +141,22 @@ describe('stocktakePlan: what the report says of a stocktake (#1888)', () => {
 
   it('stops naming the Stocktaker that has no out doc, one that never ran or one that failed', () => {
     const answered = succeeded('refute', []);
+    // The step's id is not its lens's name, as with a hunter, so the lens cannot stand in for it.
+    const record = recordedThrough([{ step: 'paths', lens: 'diff/security' }]);
     assert.throws(
-      () => stocktakePlan(stateOf([recorded(['diff/security']), ...answered]), ref),
-      /the Stocktaker of diff\/security has no out doc/,
+      () => stocktakePlan(stateOf([record, ...answered]), ref),
+      /the Stocktaker of paths has no out doc/,
     );
-    const failed = ran('security', { kind: 'failed', retryable: false, reason: 'claude crashed' });
+    const failed = ran('paths', { kind: 'failed', retryable: false, reason: 'claude crashed' });
     assert.throws(
-      () => stocktakePlan(stateOf([recorded(['diff/security']), ...failed, ...answered]), ref),
-      /the Stocktaker of diff\/security has no out doc/,
+      () => stocktakePlan(stateOf([record, ...failed, ...answered]), ref),
+      /the Stocktaker of paths has no out doc/,
     );
   });
 
   it('stops naming the sceptic when its out doc is not a refutation of each finding', () => {
     const state = stateOf([
-      recorded(['diff/security']),
+      recorded(['security']),
       ...succeeded('security', [security]),
       // A finding the sceptic gave back with no `refuted`.
       ...succeeded('refute', [security]),

@@ -110,12 +110,7 @@ import {
 } from './session-resume.ts';
 import type { StateBranch } from './state-branch-git.ts';
 import { earlierStocktake, readStocktakeOrder, type StocktakeSource } from './stocktake.ts';
-import {
-  recordedKey,
-  recordedStocktake,
-  StocktakeRecorded,
-  stepOfLens,
-} from './stocktake-record.ts';
+import { recordedKey, recordedStocktake, StocktakeRecorded } from './stocktake-record.ts';
 import type { AttemptProgress } from './supervisor.ts';
 import { createSupervisor, type FailurePass, type Notice } from './supervisor-loop.ts';
 import { attemptStart, sameRepo } from './task-tree.ts';
@@ -1530,21 +1525,21 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
 
   /**
    * What a stocktake batch's first attempt records: the repository its order names, the
-   * tip of that repository's base, the lenses it runs and the last stocktake of the repository to
-   * recheck, so every attempt reads one commit and rechecks the same findings; or the
+   * tip of that repository's base, the Stocktaker steps it runs and the last stocktake of the
+   * repository to recheck, so every attempt reads one commit and rechecks the same findings; or the
    * one line that stops the batch. Never reads the order or the last stocktake again once recorded.
    */
   const stockOf = async (
     ref: AttemptRef,
     source: StocktakeSource,
-    { name, lenses }: NonNullable<Recipe['stocktakes']>,
+    { name, steps }: NonNullable<Recipe['stocktakes']>,
   ): Promise<StocktakeRecorded | { reason: string }> => {
     const recorded = recordedStocktake(log.state(), ref.batchId, name);
     if (recorded !== undefined) return recorded;
     const order = readStocktakeOrder(
       await source.orderText(ref.batchId),
       worktrees.map(({ repo }) => repo),
-      lenses,
+      steps.map(({ step }) => step),
     );
     if (order.kind === 'refused') return { reason: order.reason };
     const own = worktrees.filter(({ repo }) => repo === order.repo);
@@ -1555,16 +1550,22 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       }),
     );
     // After the fetch, so the clone holds the commit the last stocktake read.
+    let ran: readonly string[] = [];
     const earlier = await earlierStocktake(
       source,
       order.repo,
       async (prefix) => own[0]?.manager.resolveCommit?.(prefix),
       name,
+      (last) => {
+        ran = last;
+      },
     );
     const stock = StocktakeRecorded.parse({
       repo: order.repo,
       commit: tips[0],
-      lenses: order.lenses,
+      steps: steps
+        .filter(({ step }) => order.lenses.includes(step))
+        .map((each) => (ran.includes(each.step) ? each : { ...each, inFull: true })),
       earlier,
     });
     ledger.record(recordedKey(ref.batchId, name), stock);
@@ -1574,7 +1575,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   /**
    * Whether the attempt `ref` ended before it started: a stocktake batch's order cannot be taken,
    * which fails it for good with one line, or a child of a parallel group is left out, which skips
-   * it: a Stocktaker whose lens the order leaves out, or one whose `when` is false.
+   * it: a Stocktaker step the order leaves out, or one whose `when` is false.
    */
   const endsUnrun = async (batch: Batch, ref: AttemptRef, key: string): Promise<boolean> => {
     const recipe = recipeWith(log.state(), recipes, ref);
@@ -1592,7 +1593,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         endUnrun(ref, key, bare(), { kind: 'failed', retryable: false, reason: stock.reason });
         return true;
       }
-      const left = !stock.lenses.map(stepOfLens).includes(ref.stepId);
+      const left = !stock.steps.some(({ step }) => step === ref.stepId);
       if (grouped === STOCKTAKING_GROUP && left) when = 'lenses';
     }
     if (grouped !== undefined) when ??= recipe?.skip(batch, ref.stepId);

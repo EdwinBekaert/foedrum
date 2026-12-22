@@ -2,7 +2,7 @@
 {
   "name": "stocktaker-walkthrough",
   "description": "Walks the findings a stocktake left open through with the engineer, worst first: explains each in plain words from the code, proposes fix, fold, leave or a question, and ends with a plan of orders and a decision for every finding; read-only.",
-  "version": 4,
+  "version": 5,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "findings", "from": "stocktake-findings" },
@@ -34,7 +34,7 @@ A stocktake of the repository in the order {order} left the findings in {finding
 Take the findings in the order given. For each one:
 
 1. Read the code at its `file` and `line`, and what it calls or is called by, so you explain it from the code, never from the finding's words alone.
-2. Explain it plainly: what is wrong, an example of it going wrong, and how bad it is, in a few sentences a person who has not read the code understands.
+2. Explain it plainly: what is wrong, an example of it going wrong, and how bad it is, in a few sentences a person who has not read the code understands. A finding listed as `needs validation` was neither confirmed nor refuted and has no severity: say so, and name the fact after `Needs:` that would settle it, in place of how bad it is. Propose `question` for it unless the engineer knows that fact.
 3. Propose one of four things and say why:
    - **fix**: it needs a change of its own, in an order of the plan.
    - **fold**: it is fixed best together with another change, so it goes into an order of the plan that already holds that change.

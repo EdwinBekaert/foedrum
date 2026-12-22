@@ -34,8 +34,11 @@ const recipes = (() => {
   return loaded.recipes;
 })();
 
-const finding = (more: Partial<ReportFinding> = {}): ReportFinding & { recipe: string } => ({
+const finding = (
+  more: Partial<ReportFinding> = {},
+): ReportFinding & { recipe: string; step: string } => ({
   recipe: 'stocktake',
+  step: 'security',
   lens: 'diff/security',
   file: 'src/wait.ts',
   line: 13,
@@ -251,6 +254,7 @@ describe('a stocktake batch reads the last stocktake of its repository at its fi
     ['is no JSON', 'not json {'],
     ['is another kind of JSON', '[]'],
     ['holds a finding with no line', fileOf([{ ...finding(), line: undefined } as never])],
+    ['holds a finding with no step', fileOf([{ ...finding(), step: undefined } as never])],
   ] as const) {
     it(`takes stock in full when the findings file ${why}`, async () => {
       const driver = await open(text);

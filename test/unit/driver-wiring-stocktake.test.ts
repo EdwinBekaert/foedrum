@@ -48,6 +48,7 @@ const finding = {
 const earlierFinding = {
   ...finding,
   recipe: 'stocktake',
+  step: 'security',
   lens: 'diff/security',
   file: 'src/old.ts',
   line: 40,

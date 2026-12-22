@@ -3,7 +3,7 @@
 // grow with the repository, so each is cut at a size, whole lines only, and says how many it left out.
 
 import { flatLine } from '../brewers/input-text.ts';
-import type { ReportFinding } from './stocktake.ts';
+import { type ReportFinding, rankOf } from './stocktake.ts';
 
 /** The most bytes of one list: a cut list names the lines it left out. */
 export const MAX_LIST_BYTES = 256 * 1024;
@@ -23,22 +23,29 @@ const listed = (lines: readonly string[], leftOut: (count: number) => string): s
 
 /** A finding as one numbered line: the model's text in it never starts a line of its own. */
 export const findingLine = (finding: ReportFinding, number: number): string => {
-  const { severity, file, line, lens, confidence, what, example } = finding;
-  return `${number}. ${severity} ${flatLine(file)}:${line} (${flatLine(lens)}, confidence ${confidence}): ${flatLine(what)} Example: ${flatLine(example)}`;
+  const { file, line, lens, confidence, what, example } = finding;
+  const [rank, needs] = rankOf(finding, flatLine);
+  return `${number}. ${rank} ${flatLine(file)}:${line} (${flatLine(lens)}, confidence ${confidence}): ${flatLine(what)} Example: ${flatLine(example)}${needs}`;
 };
 
 /**
  * One line per open finding of the last stocktake, numbered from 1 in the order given: the number
- * is how the Stocktakers' and the sceptic's out docs name the finding.
+ * is how the Stocktakers' and the sceptic's out docs name the finding. With `step`, only that
+ * step's findings, each still under its number among all of them.
  */
-export const earlierFindingsText = (findings: readonly ReportFinding[]): string =>
-  findings.length === 0
-    ? 'No finding of the last stocktake is still open.'
+export const earlierFindingsText = (findings: readonly ReportFinding[], step?: string): string => {
+  const lines = findings.flatMap((finding, at) =>
+    step === undefined || finding.step === step ? [findingLine(finding, at + 1)] : [],
+  );
+  const open = step === undefined ? 'still open' : 'open for this step';
+  return lines.length === 0
+    ? `No finding of the last stocktake is ${open}.`
     : listed(
-        findings.map((finding, at) => findingLine(finding, at + 1)),
+        lines,
         (count) =>
           `${count} more open findings, the last ones, are not listed: they stay open, unrechecked.`,
       );
+};
 
 /**
  * One line per file name; the names are a repository's, so a line break in one is no line of the

@@ -48,7 +48,7 @@ describe('the report of a stocktake with skipped hunters', () => {
   const f = serveFixture();
 
   for (const [fields, lenses, through] of [
-    [{ web: false, paths: true }, ['diff/necessity'], 'through `necessity`.'],
+    [{ web: false, paths: true }, ['necessity'], 'through `necessity`.'],
     [{ web: false, paths: false }, [], 'through no lens: every hunter was skipped.'],
   ] as const) {
     it(`names only the lenses that ran: ${lenses.length}`, async () => {
