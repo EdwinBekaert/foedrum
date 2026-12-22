@@ -47,7 +47,13 @@
       "type": "object",
       "properties": {
         "subOrderLines": {
-          "description": "The most changed lines a sub-order of a plan holds, which the Brewmaster plans to and the sizing lens judges by; default 1500",
+          "description": "The changed lines a plan aims each sub-order at when it splits an order; default 1500",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "subOrderMostLines": {
+          "description": "The most changed lines a sub-order holds: an order under it stays whole; at least subOrderLines; default 2500",
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991

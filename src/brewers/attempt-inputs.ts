@@ -240,17 +240,25 @@ const recipesInput = (name: string, choices: readonly RecipeChoice[]): PlannedIn
   },
 });
 
-/** The input `name`: the most changed lines a sub-order holds, as the Brewery sets it. */
-const subOrderLinesInput = (name: string, lines: number): PlannedInput => ({
+/**
+ * The input `name`: the changed lines a plan aims a sub-order at (`sub-order-lines`), or the most
+ * a sub-order holds (`sub-order-most-lines`), as the Brewery sets them.
+ */
+const subOrderSizeInput = (
+  name: string,
+  kind: 'sub-order-lines' | 'sub-order-most-lines',
+  lines: number,
+): PlannedInput => ({
   name,
-  source: { kind: 'sub-order-lines' },
+  source: { kind },
   read: { kind: 'text', text: `${lines.toLocaleString('en-US')} changed lines` },
 });
 
 /**
  * What the engine gives a step whose lenses review a plan, after its brewer's own inputs: the
  * batch's latest plan as `plan`, the Brewery's repositories as `repositories`, its recipes as
- * `recipes`, the list the Brewmaster reads, and the size of a sub-order as `subOrderLines`.
+ * `recipes`, the list the Brewmaster reads, and the size of a sub-order: the aim as `subOrderLines`
+ * and the most as `subOrderMostLines`.
  */
 export const planLensInputs = (
   batch: Batch,
@@ -258,11 +266,17 @@ export const planLensInputs = (
   brewery: BreweryRepositories,
   choices: readonly RecipeChoice[] = [],
   subOrderLines?: number,
+  subOrderMostLines?: number,
 ): PlannedInput[] => [
   planInput('plan', batch, stepBrewer),
   repositoriesInput('repositories', brewery),
   recipesInput('recipes', choices),
-  ...(subOrderLines === undefined ? [] : [subOrderLinesInput('subOrderLines', subOrderLines)]),
+  ...(subOrderLines === undefined
+    ? []
+    : [subOrderSizeInput('subOrderLines', 'sub-order-lines', subOrderLines)]),
+  ...(subOrderMostLines === undefined
+    ? []
+    : [subOrderSizeInput('subOrderMostLines', 'sub-order-most-lines', subOrderMostLines)]),
 ];
 
 /**
@@ -318,6 +332,7 @@ export function inputsOf(
     (from === 'test-changed' && testChanged === undefined) ||
     (from === 'learnings' && learnings === undefined) ||
     (from === 'sub-order-lines' && subOrderLines === undefined) ||
+    (from === 'sub-order-most-lines' && subOrderMostLines === undefined) ||
     (from === 'orders' && orders === undefined) ||
     (from === 'open-pull-requests' && openPullRequests === undefined) ||
     (from === 'earlier-findings' && recheck === undefined) ||
@@ -343,7 +358,10 @@ export function inputsOf(
       }
       if (from === 'recipes') return recipesInput(name, choices);
       if (from === 'sub-order-lines' && subOrderLines !== undefined) {
-        return subOrderLinesInput(name, subOrderLines);
+        return subOrderSizeInput(name, from, subOrderLines);
+      }
+      if (from === 'sub-order-most-lines' && subOrderMostLines !== undefined) {
+        return subOrderSizeInput(name, from, subOrderMostLines);
       }
       if (from === 'plan-entry' && batch.plan !== undefined) {
         const origin = batch.plan;

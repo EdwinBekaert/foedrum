@@ -708,6 +708,7 @@ export const wireDriver = async (
     // A learning list offers the proposals this many batches cite.
     lessonRepeats: setup.lessonRepeats,
     subOrderLines: setup.subOrderLines,
+    subOrderMostLines: setup.subOrderMostLines,
     workRoot: setup.workRoot,
     env: setup.brewerEnv,
     orderText,

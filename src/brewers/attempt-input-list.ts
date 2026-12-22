@@ -106,6 +106,7 @@ export function createInputsFor(
     | 'olderTestsAt'
     | 'adrListAt'
     | 'subOrderLines'
+    | 'subOrderMostLines'
     | 'houseYeast'
     | 'orderParts'
     | 'openPullRequests'
@@ -443,6 +444,7 @@ export function createInputsFor(
       walkThrough,
       docsPart,
       found.hunters,
+      options.subOrderMostLines,
     );
     // A step's lenses together share one folder. A Stocktaker reads the code as it stands through
     // its diff/ lens, so it gets no change.
@@ -453,7 +455,14 @@ export function createInputsFor(
     for (const input of [
       ...planned,
       ...(planLens
-        ? planLensInputs(batch, stepBrewer, repositories, found.choices, options.subOrderLines)
+        ? planLensInputs(
+            batch,
+            stepBrewer,
+            repositories,
+            found.choices,
+            options.subOrderLines,
+            options.subOrderMostLines,
+          )
         : []),
     ]) {
       const text = await textOf(

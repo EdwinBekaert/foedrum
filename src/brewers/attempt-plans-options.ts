@@ -90,10 +90,15 @@ export interface AttemptPlansOptions {
    */
   lessonRepeats?: number;
   /**
-   * The most changed lines a sub-order holds (`planning.subOrderLines`), for a brewer that asks for
-   * it (`from: "sub-order-lines"`) and for the lenses that review a plan.
+   * The changed lines a plan aims each sub-order at (`planning.subOrderLines`), for a brewer that
+   * asks for it (`from: "sub-order-lines"`) and for the lenses that review a plan.
    */
   subOrderLines?: number;
+  /**
+   * The most changed lines a sub-order holds (`planning.subOrderMostLines`), for a brewer that asks
+   * for it (`from: "sub-order-most-lines"`) and for the lenses that review a plan.
+   */
+  subOrderMostLines?: number;
   /** The Brewery's work root. */
   workRoot: string;
   /** The brewer's minimal base environment and the runner's forced variables. */

@@ -2,13 +2,14 @@
 {
   "name": "stocktaker-walkthrough",
   "description": "Walks the findings a stocktake left open through with the engineer, worst first: explains each in plain words from the code, proposes fix, fold, leave or a question, and ends with a plan of orders and a decision for every finding; read-only.",
-  "version": 3,
+  "version": 4,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "findings", "from": "stocktake-findings" },
     { "name": "repositories", "from": "repositories" },
     { "name": "recipes", "from": "recipes" },
-    { "name": "subOrderLines", "from": "sub-order-lines" }
+    { "name": "subOrderLines", "from": "sub-order-lines" },
+    { "name": "subOrderMostLines", "from": "sub-order-most-lines" }
   ],
   "output": { "doc": "plan.md", "schema": "stocktake-plan" },
   "produces": "report",
@@ -47,8 +48,8 @@ When you are told no finding is open, say so and end with `needs_input` or `done
 
 ## Break what you settled into orders
 
-- **Orders, not findings.** A `fix` or a `fold` goes into an order of the plan; findings of one mechanism, or that change the same files, share one order. A `leave` and a `question` go into none.
-- **One repository, a size the Brewery sets.** Each order is at most about the number of changed lines in {subOrderLines}, in exactly one repository of {repositories}.
+- **Orders, not findings.** A `fix` or a `fold` goes into an order of the plan; fixes in one repository that together fit under the most share one order. A `leave` and a `question` go into none.
+- **Keep fixes whole up to the most.** {subOrderMostLines} is the most changed lines one order holds, and {subOrderLines} the size to aim at when you must split. Count the lines as an issue is sized: the code, its tests, the docs it changes and the review rounds after it, never the code alone; plans have come out about 1.8 times low, so do not guess low. Split only past the most, into orders near the aim, or where a part truly needs another way of building, such as a change under `.claude/`. Each order is in exactly one repository of {repositories}.
 - **A recipe for each.** Name the recipe each order should run with, one of the Brewery's recipes in {recipes}, by its guidance. The order is filed as a Brewery issue that a person refines first and gives its recipe label themselves, so the recipe is your proposal.
 - **Done when a test or a run can show it, touches you read.** As a sub-order of any plan: `doneWhen` is a list of checks, each its own short entry naming a test that passes or a result a person can observe, and every `touches` path exists in its repository, marked `"new": true` when the order creates it.
 - **A change under `.claude/` is for a person.** Give it its own order whose `touches` are all under `.claude/`; Foedrum opens it as an issue with no label.
@@ -72,7 +73,7 @@ End with `done` and your plan in the frontmatter. It has these top-level keys, s
 - `"decisions"`: below.
 - `"alternatives"`, when you considered other cuts of the orders: `{ "considered": [{ "cut", "whyNot" }], "whyThis" }`. It describes the plan as a whole, so it stands beside `"subOrders"`, never inside an order.
 
-An `id` is a short name of lower-case letters, digits and `-` that the dependencies and the decisions use; every text is one line. A `title` is at most 120 characters. Each `mechanism`, `why`, `testFirstOff`, `securityMark`, `refinement`, `cut`, `whyNot` and `whyThis` is at most 300 characters. Each check in `doneWhen` is at most 200 characters. A `doneWhen` lists at least 1 check and at most 10, unless the recipe sets another number, which Foedrum names when it refuses more. An order's `touches` list at most 20 paths, and each `path` is at most 300 characters. The alternatives' `considered` lists at most 10 cuts.
+An `id` is a short name of lower-case letters, digits and `-` that the dependencies and the decisions use; every text is one line. A `title` is at most 120 characters. Each `mechanism`, `why`, `testFirstOff`, `securityMark`, `refinement`, `cut`, `whyNot` and `whyThis` is at most 300 characters. Each check in `doneWhen` is at most 200 characters. A `doneWhen` lists at least 1 check, and has no most unless the recipe sets one, which Foedrum names when it refuses more. An order's `touches` list at most 20 paths, and each `path` is at most 300 characters. The alternatives' `considered` lists at most 10 cuts.
 
 `"decisions"` is a top-level key too, never inside an order: exactly one entry for each finding in {findings}, `{ "finding": 1, "action": "fix", "order": "guard", "why": "…" }`. `finding` is the finding's number in {findings}; `action` is `fix`, `fold`, `leave` or `question`; `order` is the `id` of an order of your plan and is given for `fix` and `fold` only, and Foedrum refuses it on a `leave` or a `question`; `why` is the engineer's reason in one line of at most 300 characters. The plan is refused when a finding has no decision, when a decision is for a finding that was not listed or for one finding twice, or when its `order` is not an order of your plan.
 
