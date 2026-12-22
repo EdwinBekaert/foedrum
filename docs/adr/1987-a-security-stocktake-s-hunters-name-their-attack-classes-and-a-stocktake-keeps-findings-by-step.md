@@ -16,7 +16,7 @@ A security stocktake hunts one lens's attack classes with several hunters, so th
 
 ## Consequences
 - A findings file or a recorded stocktake written before this decision names no step and is not migrated.
-- A step that did not run in the last stocktake, a regrouped one included, has no earlier finding to recheck.
+- A step that did not run in the last stocktake, a regrouped one included, has no earlier finding to recheck. It is still given the changed files, so it reads in full only those: a hunter the threat model turns on for the first time does not read the unchanged code in full.
 - The findings keep their severity in the file and in the order they are ranked, a needs-validation one too.
 - A lens whose headings are renamed fails the load of a recipe that names one of them.
 
