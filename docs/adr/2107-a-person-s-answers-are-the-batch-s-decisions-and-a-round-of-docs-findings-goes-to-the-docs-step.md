@@ -21,8 +21,11 @@ The Cellarman also rewrote design pages and decision records in its code round, 
 - **A round of docs findings goes to the docs step.**
   - A Taster's finding names a docs file when it lies in the decisions folder of the base's docs part or matches a page's `paths`, and a file with a `..` segment is none; the runner records the numbers of those findings in `ofDocs` on the end, as it records the Gauger's in `ofGauger`.
   - A round whose findings are all recorded whole and all name a docs file goes to the recipe's docs step, the step whose brewer has the `docsOnly` guard, when it comes before the Taster; the round counts as one of the `onFindings` route's rounds, and the docs attempt is never skipped.
-  - A mixed round goes to the route's step as before: its docs findings are left out of the Cellarman's route input and of the findings it must answer, listed there as for the docs step, and the next docs attempt reads them in its route input and is not skipped; what a person ignored in a `fix` answer to the findings stop is not left to it.
-  - A recipe with no docs step keeps the route it had.
+  - The docs step takes the docs findings of a round that goes elsewhere only when it is that step or a later one, and comes before the Taster.
+  - A mixed round then goes to the route's step as before: that step is asked no disposition of the docs findings, and its route input lists them as for the docs step, though the routing Taster's out doc, which the input quotes, still holds its own; the next docs attempt reads them in its route input and is not skipped; what a person ignored in a `fix` answer to the findings stop is not left to it.
+  - What the docs step answers of them, at the place of the finding, is added to the answers of the round, so the next round reads the finding as answered.
+  - A docs attempt of a group's round reads another child's findings under that child's step, which its disposition names.
+  - A recipe with no docs step keeps the route it had, and so does a Taster that reads before the docs step: the route's step answers a finding about a doc as any other.
   - The Cellarman and the Nipper leave the docs to the docs step, and the Scrivener of docs answers findings with dispositions.
 
 ## Consequences
@@ -35,8 +38,8 @@ The Cellarman also rewrote design pages and decision records in its code round, 
   - Such a Brewery takes the new text, or goes without it:
     - every copy of the six: the dismissal sentence that names the decision a dismissal rests on, as `Decision N` with a quote;
     - `taster.md`: the bullet that treats a dismissal naming a decision as settled while that decision is on the list;
-    - `cellarman.md` and `nipper.md`: the rule **Leave the docs.**, and for the Cellarman the line that a finding listed in `{route}` for the docs step is no one of its own;
-    - `scrivener-docs.md`: the Findings section with its failed-check paragraph and its findings block, with `needs_input`, `dispositions` and the three dispositions `"fixed"`, `"dismissed"` and `"pre-existing"`; without it, a docs attempt a round of docs findings schedules has no way to answer them.
+    - `cellarman.md` and `nipper.md`: the rule **Leave the docs.**, and for the Cellarman the lines that a finding listed in `{route}` for the docs step is no one of its own and one not listed so is;
+    - `scrivener-docs.md`: the Findings section with its failed-check paragraph and its findings block, with `needs_input`, `dispositions`, the `step` of another child's finding and the three dispositions `"fixed"`, `"dismissed"` and `"pre-existing"`; without it, a docs attempt a round of docs findings schedules has no way to answer them.
   - A Brewery that goes without keeps working: the engine sends the rounds and keeps the decisions whatever a brewer's text says, but its brewers do not name a decision and its Cellarman may still write the docs.
   - A Brewery with no copy of these files, which is every Brewery that took the defaults, needs to do nothing.
   - A recipe of a Brewery needs no change: the docs step is found by its brewer's guard.

@@ -133,6 +133,12 @@ export interface StepBrewer {
   /** On a step a person's choice schedules: that choice. */
   chosenBy?: ChosenBy;
   /**
+   * On a step no later than the recipe's docs step: the steps after the docs step. The findings about
+   * docs of a round one of them sends to this step are left to the docs step, which runs before that
+   * step reads again.
+   */
+  docsTakes?: readonly string[];
+  /**
    * On a step that chooses the recipe or accepts proposals: the Brewery's recipes but those with
    * such a step, in order; on a step whose brewer names the recipes input or writes a plan, or that
    * reviews a plan, those of type `brew`, the recipes a sub-order may run with.
@@ -2005,13 +2011,24 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     if (choosing.length > 0) choosingSteps.set(value.name, choosing);
     const { houseYeastTokens } = value;
     const capped = houseYeastTokens === undefined ? {} : { houseYeastTokens };
+    const docsAt = steps.findIndex(({ line }) => line.docs === true);
+    const docsTakes = steps.slice(docsAt + 1).map(({ line }) => line.id);
     stepBrewers.set(
       value.name,
       new Map(
-        steps.flatMap(({ line, brewer }) =>
+        steps.flatMap(({ line, brewer }, at) =>
           brewer === undefined
             ? []
-            : [[line.id, { ...watching(brewer, line.id, steps), ...capped }]],
+            : [
+                [
+                  line.id,
+                  {
+                    ...watching(brewer, line.id, steps),
+                    ...capped,
+                    ...(at <= docsAt ? { docsTakes } : {}),
+                  },
+                ],
+              ],
         ),
       ),
     );

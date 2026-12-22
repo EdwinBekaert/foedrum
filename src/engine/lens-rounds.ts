@@ -60,7 +60,8 @@ export interface LensRound {
  * each attempt of it that reviewed (`reviewed`), with the dispositions of the attempt a findings
  * route brought back, or of a retry or an answered attempt that continued that one, that are its
  * own: those that name `stepId`, and those that name no step when the route was `stepId`'s. A
- * route of another step of its group carries its findings too.
+ * route of another step of its group carries its findings too. An attempt no route brought back,
+ * as the docs step's after a code round, adds its answers at the round's findings about docs.
  */
 export function lensRounds(batch: Batch, stepId: string, before?: number): LensRound[] {
   const rounds: LensRound[] = [];
@@ -92,8 +93,9 @@ export function lensRounds(batch: Batch, stepId: string, before?: number): LensR
       answering.delete(on);
     }
     latestOf.set(on, at);
+    if (ran.phase !== 'finished' || ran.outcome.kind !== 'succeeded') continue;
     const answered = answering.get(on);
-    if (answered !== undefined && ran.phase === 'finished' && ran.outcome.kind === 'succeeded') {
+    if (answered !== undefined) {
       const { round, from, since } = answered;
       const own = dispositionsOf(ran.outcome.output).filter(
         (found) => (found.step ?? from) === stepId,
@@ -103,6 +105,17 @@ export function lensRounds(batch: Batch, stepId: string, before?: number): LensR
       if (from === stepId || (since && own.length > 0)) {
         round.dispositions = own;
         round.by = on;
+      }
+    } else if (route === undefined && latest !== undefined) {
+      // Its answers add to what the code step answered of the same round.
+      const left = docsFindingsOf(latest.ran);
+      const own = dispositionsOf(ran.outcome.output).filter(
+        ({ step = stepId, file, line }) =>
+          step === stepId && left.some((each) => each.file === file && each.line === line),
+      );
+      if (own.length > 0) {
+        latest.dispositions = [...latest.dispositions, ...own];
+        latest.by ??= on;
       }
     }
   }

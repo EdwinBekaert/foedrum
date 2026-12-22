@@ -87,12 +87,30 @@ export interface PlannedRoute {
 }
 
 /**
+ * Whether the recipe's docs step takes the findings about docs of a round of Taster `from`, sent to
+ * the step of an attempt; with no, that step answers them as any other finding.
+ */
+export type DocsTake = (from: string) => boolean;
+
+/** `DocsTake` of the step `found` is the brewer of. */
+export const docsTakeOf =
+  (found: StepBrewer): DocsTake =>
+  (from) =>
+    found.docsTakes?.includes(from) === true;
+
+/** `lines` of another child `step` of the routing step's group, under its name. */
+const ofStep = (step: string, lines: readonly string[]): string[] => [
+  `Of step ${step}, in the same parallel group:`,
+  ...lines,
+];
+
+/**
  * What sent attempt `ref` back, from the latest finished attempt of the step its route came from;
  * none when no route scheduled it, or the attempt a retry or an answer of it continues. `outDocOf`
  * names the out doc file of an attempt of a step, in the recipe it was scheduled under, and
  * `mergeOf` reads what the merge at an attempt's start recorded. The route inputs are
- * docs/design/recipes/recipes.md's. The findings that name a doc are the docs step's
- * (`docsStep`): its attempts read them, and no other step answers them.
+ * docs/design/recipes/recipes.md's. Where the docs step takes the findings that name a doc
+ * (`takes`), its attempts (`docsStep`) read them, and no other step answers them.
  */
 export function routeOf(
   batch: Batch,
@@ -102,11 +120,14 @@ export function routeOf(
   groupOf: GroupOf = () => undefined,
   guarded = false,
   docsStep = false,
+  takes: DocsTake = () => true,
 ): PlannedRoute | undefined {
   const step = batch.steps.get(ref.stepId);
   if (step === undefined) return undefined;
   const route = roundRouteOf(step, ref.attempt);
-  if (route === undefined) return docsStep ? docsLeftOf(batch, ref, step, groupOf) : undefined;
+  if (route === undefined) {
+    return docsStep ? docsLeftOf(batch, ref, step, groupOf, takes) : undefined;
+  }
   if (route.why === 'pull_request') {
     switch (route.cause) {
       case 'conflict':
@@ -147,10 +168,7 @@ export function routeOf(
     const text = [
       head,
       ...linesOf(undefined),
-      ...[...others].flatMap((step) => [
-        `Of step ${step}, in the same parallel group:`,
-        ...linesOf(step),
-      ]),
+      ...[...others].flatMap((step) => ofStep(step, linesOf(step))),
     ].join('\n');
     return { source, text };
   }
@@ -183,16 +201,26 @@ export function routeOf(
   const ofMine = guarded
     ? 'Of its findings, these name tests the guard keeps from you, which the Gauger has answered, so leave them as they are:'
     : 'Of its findings, these name tests the guard keeps from the Cellarman, so they are yours; the rest wait for the Cellarman, so leave them as they are:';
+  const apart = takes(from);
   const group =
-    why === 'findings' ? groupRoundOf(batch, from, routing.attempt, groupOf) : undefined;
+    why === 'findings' ? groupRoundOf(batch, from, routing.attempt, groupOf, apart) : undefined;
   // The findings under `.claude/`, which no brewer may change, wait for a person; the round answers
   // the others.
   const person = [
     ...roundFindings(routing),
     ...(group ?? []).flatMap(({ findings }) => findings),
   ].filter(findingInClaudeFolder);
-  // The findings that name a doc are the docs step's.
-  const forDocs = roundDocsFindings(routing, group);
+  const forDocs = !apart
+    ? []
+    : docsStep
+      ? // The docs step answers them, so it reads which child raised each.
+        [
+          ...docsFindingsOf(routing).map(changeLine),
+          ...(group ?? []).flatMap(({ step, docs }) =>
+            docs.length === 0 ? [] : ofStep(step, docs.map(changeLine)),
+          ),
+        ]
+      : roundDocsFindings(routing, group).map(changeLine);
   const text = [
     `Step ${from} ended: ${said}`,
     ...readings.flatMap(failedReading),
@@ -211,7 +239,7 @@ export function routeOf(
         ]),
     ...(forDocs.length === 0
       ? []
-      : [[docsStep ? DOCS_ARE_YOURS : LEAVE_THE_DOCS, ...forDocs.map(changeLine)].join('\n')]),
+      : [[docsStep ? DOCS_ARE_YOURS : LEAVE_THE_DOCS, ...forDocs].join('\n')]),
     ...(merge?.kept !== undefined
       ? [keptLines(merge.kept), blends ? BLEND : RESOLVE]
       : checkFailed
@@ -258,17 +286,18 @@ const DOCS_ARE_YOURS = 'Of its findings, these are about docs, so they are yours
 /**
  * What the docs step's attempt `ref`, which no route scheduled, is told of the findings that the
  * code rounds since its earlier round left to it: those that name a doc, of the latest findings
- * round that has any. None when there are none.
+ * round whose ones it takes and that has any. None when there are none.
  */
 function docsLeftOf(
   batch: Batch,
   ref: AttemptRef,
   step: Step,
   groupOf: GroupOf,
+  takes: DocsTake,
 ): PlannedRoute | undefined {
   for (const from of findingsSince(batch, ref.stepId, step, ref.attempt).froms) {
     const routing = routingAttempt(batch, from);
-    if (routing === undefined) continue;
+    if (routing === undefined || !takes(from)) continue;
     const forDocs = roundDocsFindings(routing, groupRoundOf(batch, from, routing.attempt, groupOf));
     if (forDocs.length === 0) continue;
     return {
@@ -320,6 +349,7 @@ export function findingsRouteOf(
   ref: AttemptRef,
   groupOf: GroupOf,
   docsStep = false,
+  takes: DocsTake = () => true,
 ): AttemptLimits['findingsRoute'] {
   const step = batch.steps.get(ref.stepId);
   if (step === undefined) return undefined;
@@ -346,12 +376,14 @@ export function findingsRouteOf(
     );
     return { from, findings: [...findings, ...joined] };
   }
-  // A finding under `.claude/` is a person's, and one that names a doc is the docs step's: the
-  // round answers the others.
-  const own = (docsStep ? docsFindingsOf(routing) : codeFindingsOf(routing))
+  // A finding under `.claude/` is a person's, and one that names a doc is the docs step's where it
+  // takes them: the round answers the others.
+  const apart = takes(from);
+  const answered = docsStep ? docsFindingsOf : apart ? codeFindingsOf : roundFindings;
+  const own = answered(routing)
     .filter((finding) => !findingInClaudeFolder(finding))
     .map(place);
-  const group = groupRoundOf(batch, from, routing.attempt, groupOf) ?? [];
+  const group = groupRoundOf(batch, from, routing.attempt, groupOf, apart) ?? [];
   const unrecorded = (routing.findings?.more ?? 0) + group.reduce((sum, { more }) => sum + more, 0);
   if (unrecorded > 0) return undefined;
   const others = group.flatMap(({ step: found, findings, docs }) =>
@@ -549,13 +581,15 @@ function joinedFindingsOf(
  * that round: the attempts of the group's steps on the batch's path around it, with no attempt of
  * another step between, since entering the group schedules every child at once and a round back
  * leaves it. Each child's latest attempt there that reviewed gives its findings, children that
- * asked for changes first, each in the order the batch scheduled them.
+ * asked for changes first, each in the order the batch scheduled them; those that name a doc are
+ * apart only when the docs step takes them (`apart`).
  */
 function groupRoundOf(
   batch: Batch,
   from: string,
   attempt: number,
   groupOf: GroupOf,
+  apart = true,
 ): PlannedRoute['group'] {
   const own = groupOf(from, attempt);
   if (own === undefined) return undefined;
@@ -589,8 +623,8 @@ function groupRoundOf(
       step: stepId,
       lenses,
       asksChanges,
-      findings: codeFindingsOf(ran),
-      docs: docsFindingsOf(ran),
+      findings: apart ? codeFindingsOf(ran) : roundFindings(ran),
+      docs: apart ? docsFindingsOf(ran) : [],
       more,
     });
   }

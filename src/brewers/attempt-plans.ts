@@ -50,6 +50,7 @@ import { createRebuilds } from './attempt-rebuilds.ts';
 import { createRepositoryReads } from './attempt-repositories.ts';
 import { handBackInputOf, retryInputOf } from './attempt-retries.ts';
 import {
+  docsTakeOf,
   failedCheckRouteOf,
   findingsRouteOf,
   groupOfStep,
@@ -482,6 +483,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           ref,
           (stepId, attempt) => groupOfStep(brewerOf({ batchId: ref.batchId, stepId, attempt })),
           docsStep,
+          docsTakeOf(found),
         );
       // The Cellarman is the brewer whose out doc is the pull request's and who holds the tests
       // guard. A round of his or of the Gauger's that no route brought back may end done with no
