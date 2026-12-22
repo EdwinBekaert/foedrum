@@ -28,6 +28,8 @@ export interface ReadBump extends PullRequestFacts {
 export interface BumpOrderReads {
   /** Every open pull request of `repo`. */
   list(repo: string, signal?: AbortSignal): Promise<readonly ListedBump[]>;
+  /** The pull request `number` of `repo` as it stands now, its commits and files unread. */
+  pull(repo: string, number: number, signal?: AbortSignal): Promise<PullRequestFacts>;
   /** The pull request `number` of `repo` as it stands now, with its facts. */
   read(repo: string, number: number, signal?: AbortSignal): Promise<ReadBump>;
 }

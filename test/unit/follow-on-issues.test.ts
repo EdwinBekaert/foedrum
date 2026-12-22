@@ -203,14 +203,18 @@ describe('followOnIssueEffects (#840)', () => {
   const run = (
     stepId: string,
     ending: Ending,
-    { missing, batchId = '12-1' }: { missing?: MissingCapability[]; batchId?: string } = {},
+    {
+      missing,
+      batchId = '12-1',
+      repo = target,
+    }: { missing?: MissingCapability[]; batchId?: string; repo?: string } = {},
   ): void => {
     const attempts = log.state().batches.get(batchId)?.steps.get(stepId)?.attempts;
     const attempt = Math.max(...(attempts?.keys() ?? []));
     assert.equal(attempts?.get(attempt)?.phase, 'scheduled', `${stepId} is scheduled`);
     const ref = { batchId, stepId, attempt };
     const worktree = {
-      repo: target,
+      repo,
       path: `/w/${stepId}`,
       branch: stepId,
       commit: 'c'.repeat(40),
@@ -549,6 +553,58 @@ describe('followOnIssueEffects (#840)', () => {
     await driver.tick();
     await driver.tick();
     assert.equal(host.issues.length, 10);
+  });
+
+  it('opens the follow-ons of ten unmet items of one step in the order the review raised them', async () => {
+    const lines = Array.from({ length: 10 }, (_, at) => at + 1);
+    approvedOnce(lines.map((line) => ({ ...inPart, line })));
+    ended('merged');
+    const issues = await opened();
+    assert.deepStrictEqual(
+      issues.map(({ body }) => Number(/src\/status\.ts:(\d+)/.exec(body)?.[1])),
+      lines,
+    );
+  });
+
+  it('does not file an item a middle round raised and a later round closed', async () => {
+    ordered('lined');
+    run('implement', done());
+    run('acceptance', blocked([absent]));
+    run('implement', done([leftAsPreExisting(absent)]));
+    run('acceptance', blocked([absent]));
+    run('implement', done([fixed(absent)]));
+    run('acceptance', approved([inPart]));
+    ended('merged');
+    const issues = await opened();
+    assert.equal(issues.length, 1);
+    assert.match(bodies(issues), /share the ordering code/);
+    assert.doesNotMatch(bodies(issues), /add a --yaml flag/);
+  });
+
+  it('matches a long placeless reason with line breaks between a blocked round and an approval', async () => {
+    const { file: _, line: _line, ...rest } = absent;
+    // Longer than the part two rounds are matched by, with breaks that each flatten to one space.
+    const why = `The item "a design page"\n\nis not built ${'and so on\n\n'.repeat(40)}`;
+    const carried: TastingFinding = { ...rest, why };
+    ordered('lined');
+    run('implement', done());
+    run('acceptance', blocked([carried]));
+    run('implement', done([leftAsPreExisting(carried)]));
+    run('acceptance', approved([carried]));
+    ended('merged');
+    const issues = await opened();
+    assert.equal(issues.length, 1);
+    assert.match(bodies(issues), /a design page/);
+  });
+
+  it("files a follow-on for a repository named in another case than the target's", async () => {
+    ordered('lined');
+    run('implement', done(), { repo: 'Acme/Web' });
+    run('acceptance', approved([inPart]));
+    ended('merged');
+    const [issue, ...more] = await opened();
+    assert.equal(more.length, 0);
+    assert.match(issue?.body ?? '', /^- `implement`: Added the --json flag to status$/m);
   });
 
   it('opens one follow-on for a capability several attempts and steps report, and one for another', async () => {

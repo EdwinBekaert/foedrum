@@ -9,6 +9,7 @@ import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import type { AttemptPlansOptions } from '../../src/brewers/attempt-plans-options.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { planLearningChanges } from '../../src/engine/learning-changes.ts';
+import { checkLayers } from '../../src/engine/learning-list.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { Lesson } from '../../src/schemas/lesson.ts';
@@ -161,6 +162,27 @@ describe('the check of a curation, in plans without a repeat setting', () => {
 
   it('offers none where the plans are given no rules, as their input lists none', () => {
     assert.equal(readRetire('held'), 'done');
+  });
+});
+
+describe('a curation whose layer is named in another case', () => {
+  it('refuses a curation whose layer is named in another case than it is listed in', () => {
+    const retire = {
+      id: 'drop-old',
+      kind: 'retire' as const,
+      text: 'old',
+      scope: 'every lens',
+      repo: 'Acme/Web',
+      rules: ['old-rule'],
+    };
+    const { kept, refused } = checkLayers(
+      [retire],
+      [{ layer: 'acme/web', rule: { id: 'old-rule' } }],
+    );
+    assert.deepEqual(kept, []);
+    assert.deepEqual(refused, [
+      { id: 'drop-old', why: 'the input lists no rule old-rule of Acme/Web' },
+    ]);
   });
 });
 

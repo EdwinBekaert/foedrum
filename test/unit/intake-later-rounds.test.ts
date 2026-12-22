@@ -1,8 +1,9 @@
 // The edges of the intake's own start of a later round of a guest tasting: the quiet period without
 // a guest-tasting recipe, a listing that does not say whether a pull request is a draft, a head that
 // moved between the listing and the read, a head with no check, no reader of checks, and a read of
-// the checks that fails. The intake alone over fake reads, a fake claim host and an in-memory store;
-// no process and no network. Serve's whole loop is test/unit/serve-later-rounds.test.ts.
+// the checks that fails; and that the checks are read first, then the pull request without its
+// commits and files. The intake alone over fake reads, a fake claim host and an in-memory store; no
+// process and no network. Serve's whole loop is test/unit/serve-later-rounds.test.ts.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -95,6 +96,11 @@ describe('createIntake: the later round of a pull request a guest tasting review
 
   const reads: BumpOrderReads = {
     list: async () => [listed],
+    pull: async (_repo, number) => {
+      asked.push(`pull ${number}`);
+      return pullRequestFacts(readHead);
+    },
+    // The full facts, commits and files with them, which no later round asks for.
     read: async (_repo, number): Promise<ReadBump> => {
       asked.push(`read ${number}`);
       return { ...pullRequestFacts(readHead), facts: bumpFacts() };
@@ -140,7 +146,7 @@ describe('createIntake: the later round of a pull request a guest tasting review
     later(1);
     await polling.poll();
     assert.deepStrictEqual(ids(), ['web-7', 'web-7-2']);
-    assert.deepStrictEqual(asked, ['read 7', `checks ${web}#7 ${NEW_HEAD}`]);
+    assert.deepStrictEqual(asked, [`checks ${web}#7 ${NEW_HEAD}`, 'pull 7']);
     assert.equal(log.state().batches.get('web-7-2')?.claimedPullRequest?.head, NEW_HEAD);
   });
 
@@ -154,13 +160,13 @@ describe('createIntake: the later round of a pull request a guest tasting review
     assert.deepStrictEqual(asked, []);
   });
 
-  it('starts nothing when the pull request moved to another head between the listing and its read, and reads no check', async () => {
+  it('starts nothing when the pull request moved to another head between the listing and its read', async () => {
     readHead = THIRD_HEAD;
     const polling = intake();
     await polling.poll();
     later(20);
     await polling.poll();
-    assert.deepStrictEqual(asked, ['read 7']);
+    assert.deepStrictEqual(asked, [`checks ${web}#7 ${NEW_HEAD}`, 'pull 7']);
     assert.deepStrictEqual(ids(), ['web-7']);
   });
 
@@ -170,7 +176,7 @@ describe('createIntake: the later round of a pull request a guest tasting review
     await polling.poll();
     later(20);
     await polling.poll();
-    assert.deepStrictEqual(asked, ['read 7', `checks ${web}#7 ${NEW_HEAD}`]);
+    assert.deepStrictEqual(asked, [`checks ${web}#7 ${NEW_HEAD}`]);
     assert.deepStrictEqual(ids(), ['web-7']);
   });
 
@@ -179,7 +185,7 @@ describe('createIntake: the later round of a pull request a guest tasting review
     await polling.poll();
     later(20);
     await polling.poll();
-    assert.deepStrictEqual(asked, ['read 7']);
+    assert.deepStrictEqual(asked, []);
     assert.deepStrictEqual(ids(), ['web-7']);
   });
 

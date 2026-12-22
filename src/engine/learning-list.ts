@@ -544,6 +544,11 @@ const sameSource = (a: LessonSource, b: LessonSource) =>
 /** The distinct batches that must cite an exception: one batch's dismissal is no exception yet. */
 const EXCEPTION_BATCHES = 2;
 
+/** Why an exception that `cited` distinct batches cite is refused when it needs `needed`. */
+export const tooFewBatches = (_cited: number, _needed: number): string => {
+  throw new Error('not implemented');
+};
+
 /**
  * Refuses each curation that names a rule the layer in its `repo` lacks among `listed`, so one
  * curation never mixes layers, and each exception for a rule its layer lacks, that already has one, or

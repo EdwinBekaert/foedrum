@@ -8,7 +8,8 @@ import { learningQuestion } from '../../src/engine/learning-list.ts';
 import type { Event, Receipt } from '../../src/schemas/events.ts';
 import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
-import { RULE_PLACE, RULE_PLACE_SHOWN, WHY_SHOWN } from '../helpers/learning-store.ts';
+import { exceptionProposal } from '../helpers/exception-proposal.ts';
+import { cite, RULE_PLACE, RULE_PLACE_SHOWN, WHY_SHOWN } from '../helpers/learning-store.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 const ref = { batchId: '1-1', stepId: 'gauge' };
@@ -84,6 +85,35 @@ describe('learningQuestion: the evidence of an attempt (ADR 0908a)', () => {
       [1],
     );
     assert.ok(option.endsWith(': "one\\u2028two\\u2029three"'), option);
+  });
+
+  it("quotes in an exception's option the dismissals of its rule by the attempts it cites", () => {
+    const argued = 'a fake clock drives the poll';
+    const dismissed = (why: string) => ({ disposition: 'dismissed', why });
+    const dispositions = [
+      dismissed(`poll-rule does not apply: ${argued} ${'y'.repeat(2000)}`),
+      dismissed('name-rule is about exports'),
+    ];
+    const output = { status: 'done', summary: 'Done', assumptions: [], dispositions };
+    const state = fold([
+      eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1 }, routeBy: at }),
+      recipeChosenBy.label({ batchId: '1-1', recipe: 'stout', reason: 'label' }),
+      eventBuilders['step.scheduled']({ ...ref, attempt: 1, deadlineAt: at }),
+      eventBuilders['step.started']({ ...ref, attempt: 1, at }),
+      eventBuilders['step.finished']({
+        ...ref,
+        attempt: 1,
+        at,
+        outcome: { kind: 'succeeded', output },
+      }),
+    ]);
+    const exception = exceptionProposal({ sources: [cite('1-1')] });
+    const [option = ''] = learningQuestion([exception], [], state).options;
+    assert.match(option, /dismissed a finding on rule poll-rule/);
+    assert.ok(option.includes(argued), option);
+    assert.doesNotMatch(option, /name-rule/);
+    // An option reaches a terminal and a comment whole: a long why is cut.
+    assert.ok(!option.includes('y'.repeat(500)), `${option.length} characters`);
   });
 
   it('shows no evidence of an attempt that has not finished, and counts it as one more source', () => {

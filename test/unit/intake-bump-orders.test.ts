@@ -83,6 +83,7 @@ describe('createIntake: the order of a Dependabot bump', () => {
       if (found instanceof Error) throw found;
       return found ?? [];
     },
+    pull: async () => assert.fail('a bump is read with its facts'),
     read: async (_repo, number) => {
       asked.push(`read ${number}`);
       const found = pulls[number];

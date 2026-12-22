@@ -2,7 +2,8 @@
 // though a later step has succeeded, for another step than the Gauger's that its check sent back,
 // on the default deep-brew recipe, and for a Gauger whose own tree is all a later check goes back
 // to, on a fake one. It goes on after a rewind into a parallel group that follows the Cellarman's
-// step, on a fake one. Played through `decide`.
+// step, and after two rewinds by the success the earlier one did not run again from before, on a
+// fake one. Played through `decide`.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -13,6 +14,7 @@ import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import {
+  failedBrewerAttempt,
   failedCheckAttempt,
   foundFindingsAttempt,
   roundRef,
@@ -85,21 +87,80 @@ describe('a Gauger round its red proof sent back, when a later check goes back t
   });
 });
 
+/** A recipe whose Tasters run in a group after the Cellarman's step and its check. */
+const grouped = fakeRecipes({
+  grouped: fakeRecipe({
+    steps: ['gauge', 'red', 'implement', 'green', 'tasting'],
+    groups: { tasting: ['design', 'safety'] },
+    checks: ['red', 'green'],
+    proven: 'gauge',
+    routes: {
+      red: { failed: 'gauge' },
+      green: { failed: 'implement' },
+      design: { findings: 'gauge' },
+    },
+  }),
+});
+
+describe('a Gauger round its red proof sent back after an earlier and a later rewind', () => {
+  /**
+   * The lane after the third Gauger round ends with nothing to change: the batch was rewound to the
+   * Cellarman's step, which then ran as `again`, and later rewound to a step of the tasting.
+   */
+  const laneAfterTwoRewinds = (again: readonly Event[]) =>
+    laneAfter(
+      [
+        ordered,
+        recipeChosenBy.label({ batchId: 'b1', recipe: 'grouped', reason: 'a test' }),
+        scheduledAttempt('gauge', 1),
+        startedAttempt('gauge', 1, BASE),
+        succeededAttempt('gauge', 1, CODE),
+        scheduledAttempt('red', 1),
+        startedAttempt('red', 1, CODE),
+        succeededAttempt('red', 1, undefined, true),
+        scheduledAttempt('implement', 1),
+        startedAttempt('implement', 1, CODE),
+        succeededAttempt('implement', 1, CODE),
+        scheduledAttempt('green', 1),
+        startedAttempt('green', 1, CODE),
+        succeededAttempt('green', 1, undefined, true),
+        scheduledAttempt('design', 1),
+        startedAttempt('design', 1, CODE),
+        foundFindingsAttempt('design', 1),
+        stuckOnFindings('design', []),
+        eventBuilders['batch.rewound']({ batchId: 'b1', toStepId: 'implement' }),
+        scheduledAttempt('implement', 2),
+        startedAttempt('implement', 2, CODE),
+        ...again,
+        eventBuilders['batch.rewound']({ batchId: 'b1', toStepId: 'design' }),
+        scheduledAttempt('design', 2),
+        startedAttempt('design', 2, CODE),
+        foundFindingsAttempt('design', 2),
+        scheduledAttempt('gauge', 2, { from: 'design', why: 'findings' }),
+        startedAttempt('gauge', 2, CODE),
+        succeededAttempt('gauge', 2, CODE),
+        scheduledAttempt('red', 2),
+        startedAttempt('red', 2, CODE),
+        failedCheckAttempt('red', 2),
+        scheduledAttempt('gauge', 3, { from: 'red', why: 'failed' }),
+        startedAttempt('gauge', 3, CODE),
+      ],
+      'gauge',
+      3,
+      grouped,
+    );
+
+  it('does not count a Cellarman success from before an earlier rewind after a later rewind', () => {
+    assert.equal(laneAfterTwoRewinds([failedBrewerAttempt('implement', 2)]), 'stuck');
+  });
+
+  it('counts a Cellarman success between the two rewinds', () => {
+    assert.equal(laneAfterTwoRewinds([succeededAttempt('implement', 2, CODE)]), 'brewing');
+  });
+});
+
 describe('a Gauger round its red proof sent back after a rewind to a child of a parallel group', () => {
   it('goes on when the group follows the Cellarman’s step, which succeeded before the rewind', () => {
-    const recipes = fakeRecipes({
-      grouped: fakeRecipe({
-        steps: ['gauge', 'red', 'implement', 'green', 'tasting'],
-        groups: { tasting: ['design', 'safety'] },
-        checks: ['red', 'green'],
-        proven: 'gauge',
-        routes: {
-          red: { failed: 'gauge' },
-          green: { failed: 'implement' },
-          design: { findings: 'gauge' },
-        },
-      }),
-    });
     const history: Event[] = [
       ordered,
       recipeChosenBy.label({ batchId: 'b1', recipe: 'grouped', reason: 'a test' }),
@@ -132,7 +193,7 @@ describe('a Gauger round its red proof sent back after a rewind to a child of a 
       scheduledAttempt('gauge', 3, { from: 'red', why: 'failed' }),
       startedAttempt('gauge', 3, CODE),
     ];
-    assert.equal(laneAfter(history, 'gauge', 3, recipes), 'brewing');
+    assert.equal(laneAfter(history, 'gauge', 3, grouped), 'brewing');
   });
 });
 

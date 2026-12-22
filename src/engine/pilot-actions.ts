@@ -19,6 +19,7 @@ import { succeededOutput } from './merge-brief-post.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWithin } from './plain-within.ts';
 import { brewedOf, counted, tokens as tokensText } from './receipt.ts';
+import type { StepBrewers } from './recipe-files.ts';
 import { fileCommit, keyedComment, pushStopped, scannedPush } from './stocktake-actions.ts';
 
 export interface PilotActionsOptions {
@@ -30,6 +31,16 @@ export interface PilotActionsOptions {
   /** Whether step `stepId` of the recipe of attempt `ref` is the pilot's trial. */
   isTrial: (state: State, ref: AttemptRef, stepId: string) => boolean;
 }
+
+/**
+ * The `isTrial` of the loaded recipes' brewers: the trial is the step whose brewer writes the
+ * pilot's findings. Throws, naming it, when the attempt has no recipe.
+ */
+export const pilotTrialOf =
+  (_brewers: Pick<StepBrewers, 'find'>): PilotActionsOptions['isTrial'] =>
+  () => {
+    throw new Error('not implemented');
+  };
 
 /** What the action writes, as the batch recorded it. */
 interface Pilot {

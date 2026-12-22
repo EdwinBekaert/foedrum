@@ -232,6 +232,18 @@ describe('the stop of a mixed change: what the answers decide', () => {
     assert.deepEqual(step.questions, asked(changed));
   });
 
+  it('obeys an `evaluate` answer to the questions of a change that has text needing its code', () => {
+    const [mixed, needing] = [[CORRECTNESS, CODE], [CORRECTNESS]];
+    const step = evaluateStep(mixed, undefined, needing);
+    assert.ok(step.kind === 'ask', JSON.stringify(step));
+    const given = answers(step.questions, 'evaluate', 'yes');
+    assert.deepEqual(evaluateStep(mixed, given, needing), {
+      kind: 'evaluate',
+      wait: true,
+      textFiles: [CORRECTNESS],
+    });
+  });
+
   it('asks again when the answers are to questions nobody asked', () => {
     const step = evaluateStep(changed, [{ q: 'Ship it?', answer: 'evaluate' }]);
     assert.equal(step.kind, 'ask');

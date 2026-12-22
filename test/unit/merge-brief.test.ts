@@ -77,6 +77,14 @@ const recipes = fakeRecipes({
     skips: { gauge: 'recipe.testFirst', red: 'recipe.testFirst' },
     pullRequests: [],
   }),
+  // A documentation step between the change and its tasting.
+  paged: fakeRecipe({
+    steps: ['implement', 'docs', 'taste', OPEN],
+    groups: taste,
+    actions: { [OPEN]: 'openPullRequest' },
+    routes: { [OPEN]: { pull_request: 'implement' } },
+    pullRequests: [],
+  }),
   // One plan step and no pull request: its plan waits for review.
   planning: fakeRecipe({ steps: ['plan'], pullRequests: [] }),
   // One blocking Taster in a line, whose findings go back to implement once.
@@ -856,6 +864,27 @@ describe('the merge brief (ADR 0225)', () => {
       const body = await brief();
       assert.match(body, /- Red proof `red`: not run: its when "recipe\.testFirst" was false\./);
       assert.match(body, /- `gauge`: not run: its when "recipe\.testFirst" was false\./);
+    });
+
+    it('shows the recorded reason of a skipped docs step in the merge brief', async () => {
+      order('paged');
+      run('implement');
+      accept({
+        kind: 'record',
+        event: eventBuilders['step.skipped']({
+          batchId: 'web-7',
+          stepId: 'docs',
+          when: 'no docs part',
+          note: 'the batch claimed a pull request, so no docs part is confirmed',
+        }),
+      });
+      run('docs');
+      run('correctness', tasting(), { commit: head });
+      run('acceptance', tasting(), { commit: head });
+      open();
+      finished([passed('ci/build')]);
+      const body = await brief();
+      assert.match(body, /^- `docs`: .*the batch claimed a pull request/m);
     });
 
     /**

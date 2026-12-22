@@ -208,6 +208,9 @@ export const githubBumpOrderReads = (reads: GitHubReads): BumpOrderReads => {
         return { number, author: user?.login, head: head.sha, draft };
       });
     },
+    pull: async () => {
+      throw new Error('not implemented');
+    },
     read: async (repo, number, signal) => ({
       ...(await pull.read(repo, number, signal)),
       facts: await bump(repo, number, signal),

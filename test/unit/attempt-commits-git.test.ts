@@ -604,6 +604,48 @@ describe('scanAttemptCommits (ADR 0187)', () => {
   });
 });
 
+describe('scanAttemptCommits, on a commit message that names a tool as author (ADR 0151)', () => {
+  const TIP = 'e'.repeat(40);
+
+  /** What the scan finds in one commit after the start, with `trailer` under its subject. */
+  const found = async (trailer: string) => {
+    const git: Git = async (_cwd, args) => {
+      if (args[0] === 'rev-parse') return ok(`${TIP}\n`);
+      if (args[0] === 'rev-list') return ok();
+      if (args[0] !== 'log') return exited(2, 'unexpected call');
+      if (args.includes('--patch')) return ok(`\0${TIP}\n\n`);
+      if (args.includes('--format=raw')) {
+        return ok(`commit ${TIP}\nauthor B <b@example.com> 1792484716 +0200\n\n    Add\n`);
+      }
+      return ok(`\0${TIP}\nAdd the export flag\n\n${trailer}\n`);
+    };
+    const scanned = await scanAttemptCommits(git)(clone, branch, START);
+    assert.ok(scanned.kind === 'scanned', JSON.stringify(scanned));
+    return scanned.findings;
+  };
+
+  for (const trailer of [
+    'Assisted-by: Claude Code',
+    'Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>',
+    'Generated with [Claude Code](https://claude.com/claude-code)',
+  ]) {
+    it(`finds the attribution in a brewer's commit that carries "${trailer}"`, async () => {
+      const [finding, ...more] = await found(trailer);
+      assert.deepEqual([finding?.commit, finding?.place, more], [TIP, 'message', []]);
+      assert.match(finding?.kind ?? '', /attribution/i);
+    });
+  }
+
+  for (const [what, line] of [
+    ['a person as co-author', 'Co-authored-by: Ann Peeters <ann@example.com>'],
+    ['a tool in its prose alone', 'Reads the settings that Claude Code is started with.'],
+  ] as const) {
+    it(`finds nothing in a commit message that names ${what}`, async () => {
+      assert.deepEqual(await found(line), []);
+    });
+  }
+});
+
 describe('changedPaths (ADR 0381)', () => {
   it('lists in the clone the paths the commits after the start changed and left, whole names', async () => {
     const { git, calls } = recordingGit({ diff: ok('src/a.ts\0src/b c.ts\0') });
