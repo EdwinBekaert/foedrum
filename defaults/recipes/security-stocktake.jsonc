@@ -18,8 +18,8 @@
       "model": "standard",
       "effort": "larger"
     },
-    // Each hunter runs only when the threat model says one of its classes can be reached: its `when`
-    // names the Watchman's field of its own id.
+    // Each hunter runs only when the threat model says it has something to hunt: its `when` names
+    // the Watchman's field of its own id.
     {
       "id": "stocktaking",
       "parallel": [
