@@ -1,5 +1,5 @@
 // The docsOnly guard around the brewer runner: the documentation step's commits change the base's
-// docs part only, and never a decision record it already held. Through an injected map reader, an
+// docs part only, and never a decision record the base holds. Through an injected map reader, an
 // inner runner and a fake git over the batch's commits.
 
 import assert from 'node:assert/strict';
@@ -8,8 +8,10 @@ import { describe, it } from 'node:test';
 import { docsGuarded } from '../../src/checks/docs-guard.ts';
 import { LIST_MS } from '../../src/checks/survey.ts';
 import type { MapRead } from '../../src/checks/test-map.ts';
+import { baseMergeKey } from '../../src/engine/base-merge.ts';
 import type { AttemptEnd, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import type { Docs } from '../../src/engine/docs-step.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
@@ -32,6 +34,8 @@ const deadlineAt = '2026-12-19T13:00:00.000Z';
 const start = 'a'.repeat(40);
 const built = '1'.repeat(40);
 const tip = '2'.repeat(40);
+// What main had when the batch merged it, before the docs attempt.
+const main = 'b'.repeat(40);
 const ref = { batchId, stepId: 'docs', attempt: 1 };
 
 const worktreeAt = (stepId: string, commit: string) => ({
@@ -62,6 +66,15 @@ const events: Event[] = [
   }),
   eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
   eventBuilders['step.started']({ at, ...ref, worktree: worktreeAt('docs', built) }),
+];
+
+/** The same batch, once it merged main at `main`: `built` is its merge commit. */
+const mergedEvents: Event[] = [
+  ...events,
+  eventBuilders['effect.applied']({
+    key: effectKey.encode(baseMergeKey({ batchId, stepId: 'implement', attempt: 1 })),
+    result: { base: main, merged: built },
+  }),
 ];
 
 const docs: Docs = {
@@ -99,6 +112,8 @@ const guarded = async ({
   /** The batch's events, and the attempt of them the guard ends. */
   batch = events,
   target = ref,
+  /** What main gained since the batch started, which `built` merged. */
+  gained = [] as readonly FileChange[],
   through = (git: Git): Git => git,
 } = {}) => {
   const asked: string[] = [];
@@ -106,7 +121,8 @@ const guarded = async ({
     start,
     atStart,
     [
-      [built, start, implemented],
+      [main, start, gained],
+      [built, main, implemented],
       [tip, built, changes],
     ],
     { [`foedrum/${batchId}/implement/1`]: built, [`foedrum/${batchId}/docs/1`]: tip },
@@ -124,7 +140,12 @@ const guarded = async ({
     state: () => fold(batch),
     docsOnly: () => docsOnly,
     mapAt: async (_repo, commit) => (commit === start ? atBase : (later ?? atBase)),
-    git: through(broken === undefined ? historyGit(history, asked) : failing),
+    // The rest it is asked is whether the merge is on the line to the attempt's branch: it is.
+    git: through(
+      broken === undefined
+        ? historyGit(history, asked, () => ({ code: 0, stdout: '', stderr: '' }))
+        : failing,
+    ),
     clone: () => join('/work', 'acme.api', 'clone.git'),
   });
   const limits = { outDoc: { file: 'docs.md', schema: OutDocFrontmatter } };
@@ -156,9 +177,49 @@ describe('docsGuarded: the docs step changes documentation only', () => {
     assert.match(reason, /docs\/adr\/0001-first\.md/);
   });
 
-  it('the docs-only guard fails an attempt that edited a record an earlier step of the batch added', async () => {
-    const reason = refused((await guarded({ changes: ['docs/adr/0002-built.md'] })).end);
-    assert.match(reason, /docs\/adr\/0002-built\.md/);
+  it('the docs-only guard passes an attempt that corrected a record the batch itself added', async () => {
+    for (const batch of [events, mergedEvents]) {
+      const { end } = await guarded({ changes: ['docs/adr/0002-built.md'], batch });
+      assert.deepEqual(end, succeeded);
+    }
+  });
+
+  it('the docs-only guard passes an attempt that renamed or deleted a record the batch itself added', async () => {
+    const own = 'docs/adr/0002-built.md';
+    for (const change of [
+      ['R', own, 'docs/adr/0012-built.md'],
+      ['D', own],
+    ] as const) {
+      const { end } = await guarded({ changes: [change] });
+      assert.deepEqual(end, succeeded, change[0]);
+    }
+  });
+
+  it('the docs-only guard fails an attempt that edited a record main gained and the batch merged', async () => {
+    const reason = refused(
+      (
+        await guarded({
+          gained: ['docs/adr/0005-from-main.md'],
+          changes: ['docs/adr/0002-built.md', 'docs/adr/0005-from-main.md'],
+          batch: mergedEvents,
+        })
+      ).end,
+    );
+    assert.match(reason, /docs\/adr\/0005-from-main\.md/);
+    assert.doesNotMatch(reason, /0002-built/);
+  });
+
+  it('blocks on the environment when git cannot list the records the batch added', async () => {
+    const through =
+      (git: Git): Git =>
+      async (cwd, args, options) =>
+        args.includes('--diff-filter=A')
+          ? { code: 128, stdout: '', stderr: 'fatal: bad object\n' }
+          : git(cwd, args, options);
+    const { end } = await guarded({ changes: ['docs/adr/0002-built.md'], through });
+    assert.ok(end.ending.kind === 'blocked', JSON.stringify(end.ending));
+    assert.equal(end.ending.blockerKind, 'environment');
+    assert.match(end.ending.summary, /docsOnly.*fatal: bad object/);
   });
 
   it('the docs-only guard fails an attempt that deleted an existing decision record', async () => {
