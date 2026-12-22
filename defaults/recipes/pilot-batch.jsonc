@@ -1,0 +1,35 @@
+// Pilot batch: a spike or research order whose answer is findings, not a change. One brewer scopes
+// the order into numbered points and the batch waits for a person to approve them; a second brewer
+// tries the approved points read-only; the engine writes what it found. No branch of the target
+// repository, no pull request. docs/design/recipes/defaults.md owns its steps.
+{
+  "$schema": "../../schemas/recipe.json",
+  "name": "pilot-batch",
+  "type": "brew",
+  "description": "Researches an order read-only: scopes it into numbered points a person approves, tries each point, and writes the findings to the Brewery",
+  "guidance": {
+    "chooseWhen": "A spike or research whose answer is findings, not a change: whether something can be done, what a design costs, where a bug comes from.",
+    "notWhen": "An order that builds a change in code, however small: choose pint, nip or deep-brew for it.",
+    "bestUsed": "With a question the scope can cut into a few points, each of which can be tried by reading the code. The batch waits for a person to approve the scope before it tries any point, and ends with the findings on the Brewery issue and no pull request."
+  },
+  "steps": [
+    // Ends Stuck for a person's approval of the points; approve goes on to the trial, never on tap.
+    {
+      "id": "formulate",
+      "brewer": "pilot-formulate",
+      "model": "strong",
+      "effort": "moderate",
+      "houseYeast": "everywhere"
+    },
+    {
+      "id": "trial",
+      "brewer": "pilot-trial",
+      "model": "strong",
+      "effort": "moderate",
+      "houseYeast": "everywhere"
+    },
+    // The engine commits the findings to the Brewery's foedrum/pilot/<n> and comments a link to them
+    // on the Brewery issue; no brewer, no model.
+    { "id": "log", "action": "writeFindings" }
+  ]
+}

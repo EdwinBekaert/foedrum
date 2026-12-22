@@ -94,6 +94,7 @@ describe('what a step is offered, by type (ADR 0365)', () => {
       'infection-check brew',
       'mash mash',
       'nip brew',
+      'pilot-batch brew',
       'pint brew',
       'split-batch brew',
     ]);
