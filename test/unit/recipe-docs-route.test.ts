@@ -8,8 +8,9 @@ import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
-import { roundRef } from '../helpers/commit-round-events.ts';
-import { head, ran, running } from '../helpers/docs-round.ts';
+import { roundRef, scheduledAttempt } from '../helpers/commit-round-events.ts';
+import { attemptPlansOf } from '../helpers/docs-plans.ts';
+import { blockedWith, head, ran, running } from '../helpers/docs-round.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
@@ -53,6 +54,53 @@ const blocked = (attempt: number): Event =>
     outcome: { kind: 'failed', retryable: false, reason: 'blocked (findings): changes' },
     findings: { kept: [], more: 0 },
   });
+
+describe('a recipe whose findings route goes to a step after the docs step', () => {
+  const later = loadRecipes({
+    recipes: [
+      {
+        path: 'recipes/porter.jsonc',
+        text: recipeText(
+          'porter',
+          [
+            brewerStep('implement', 'brewmaster'),
+            brewerStep('docs', 'docswriter'),
+            brewerStep('polish', 'brewmaster'),
+            brewerStep('taste', 'brewmaster', {
+              onBlocked: { findings: { goto: 'polish', maxRounds: 2 } },
+            }),
+          ],
+          { testFirst: false },
+        ),
+      },
+    ],
+    brewers: [brewer('brewmaster'), brewer('docswriter', ['requiresOutDoc', 'docsOnly'])],
+  });
+  assert.ok(later.valid, later.valid ? '' : later.problems.join('\n'));
+
+  it('has that step answer the findings about docs with the others: regression test', () => {
+    const finding = { severity: 'minor', why: 'out of date', introduced: true } as const;
+    const onPage = { ...finding, file: 'docs/design/README.md', line: 3 };
+    const onCode = { ...finding, file: 'src/poll.ts', line: 4 };
+    const events: Event[] = [
+      ...head('porter'),
+      ...ran('implement', 1),
+      ...ran('docs', 1),
+      ...ran('polish', 1),
+      ...running('taste'),
+      blockedWith('taste', [onPage, onCode], [0]),
+      scheduledAttempt('polish', 2, { from: 'taste', why: 'findings' }),
+    ];
+    const plans = attemptPlansOf(events, later.brewers);
+    assert.deepStrictEqual(plans.limits(roundRef('polish', 2)).findingsRoute, {
+      from: 'taste',
+      findings: [
+        { file: onPage.file, line: onPage.line },
+        { file: onCode.file, line: onCode.line },
+      ],
+    });
+  });
+});
 
 describe('a recipe whose findings route goes to the docs step', () => {
   it('names the docs step by its brewer’s guard', () => {

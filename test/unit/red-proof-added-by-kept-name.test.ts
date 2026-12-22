@@ -44,6 +44,41 @@ describe('testsAddedBy: a name an edited file keeps is declared once, not twice'
     ]);
   });
 
+  const moved = "it('returns nothing', () => {});";
+  const movedAway = change('test/a.test.ts', [], [moved]);
+  const movedIn = change('test/b.test.ts', [moved], []);
+
+  it('adds no test when a round moves one to another file', () => {
+    const reports = unplaced('returns nothing');
+    assert.deepEqual(testsAddedBy(reports, [movedAway, movedIn], root, false, atStart), []);
+  });
+
+  it('adds no test when the report places the moved one in its new file', () => {
+    const placed: MappedReport[] = [
+      {
+        tests: [
+          {
+            name: 'returns nothing',
+            result: 'failed',
+            leaf: true,
+            detail: '',
+            location: { file: `${root}/test/b.test.ts`, line: 3 },
+          },
+        ],
+        other: '',
+      },
+    ];
+    assert.deepEqual(testsAddedBy(placed, [movedAway, movedIn], root, false, atStart), []);
+  });
+
+  it('counts a new test of the name of one the same round moved: regression test', () => {
+    const added = change('test/c.test.ts', [moved], []);
+    const reports = unplaced('returns nothing', 'returns nothing');
+    assert.deepEqual(testsAddedBy(reports, [movedAway, movedIn, added], root, false, atStart), [
+      'returns nothing',
+    ]);
+  });
+
   it('takes the declarations an edit drops off the ones the start files hold', () => {
     const startFile = ["it('old name', () => {});\nconst label = 'returns nothing';"];
     const droppingEdit = change(

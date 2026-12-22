@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { escapedRunOf } from '../../scripts/tasting-compare/escaped.ts';
 import { tastingModeOf } from '../../scripts/tasting-compare/options.ts';
@@ -57,6 +57,64 @@ describe('a diff lens that no setup has a Taster for', () => {
     const tasted = tastedWith({ 'diff/correctness.md': 'Correct.\n' });
     assert.ok(tasted.includes('diff/correctness'), tasted.join());
     assert.ok(!tasted.includes('diff/naming'), tasted.join());
+  });
+
+  it('reads an own-lens Taster with its own transcript', () => {
+    const at = '2026-10-15T12:00:00.000Z';
+    const worktree = resolve('scratch', 'attempts', 'taste');
+    /** One Taster's two events, in a session named after its step. */
+    const tasted = (stepId: string) =>
+      [
+        eventBuilders['step.started']({
+          at,
+          batchId: '1-1',
+          stepId,
+          attempt: 1,
+          session: { id: `session-${stepId}`, agent: 'claude_sub', worktree },
+        }),
+        eventBuilders['step.finished']({
+          at,
+          batchId: '1-1',
+          stepId,
+          attempt: 1,
+          outcome: { kind: 'succeeded', output: { findings: [] } },
+        }),
+      ].map((event) => ({ event }));
+    /** A transcript of one read of `file`, as claude writes the call and its result. */
+    const reading = (file: string): string =>
+      [
+        {
+          type: 'assistant',
+          message: {
+            content: [
+              {
+                type: 'tool_use',
+                id: 'r1',
+                name: 'Read',
+                input: { file_path: join(worktree, file) },
+              },
+            ],
+          },
+        },
+        { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'r1' }] } },
+      ]
+        .map((line) => JSON.stringify(line))
+        .join('\n');
+    const transcripts = new Map([
+      ['session-own-naming', reading('naming.ts')],
+      ['session-correctness', reading('correctness.ts')],
+    ]);
+    const { attempts } = realRecordOf(
+      [...tasted('own-naming'), ...tasted('correctness')],
+      (sessionId) => transcripts.get(sessionId),
+    );
+    assert.deepEqual(
+      attempts.map(({ stepId, opened }) => ({ stepId, opened })),
+      [
+        { stepId: 'own-naming', opened: ['naming.ts'] },
+        { stepId: 'correctness', opened: ['correctness.ts'] },
+      ],
+    );
   });
 
   it('is read back from its Taster’s step in the record of a run', () => {

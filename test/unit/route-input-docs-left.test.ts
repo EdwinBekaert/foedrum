@@ -14,7 +14,7 @@ import {
   routeOf,
 } from '../../src/brewers/attempt-routes.ts';
 import { MAX_ROUTE_INPUT_BYTES } from '../../src/brewers/input-text.ts';
-import { type Batch, fold } from '../../src/engine/fold.ts';
+import type { Batch } from '../../src/engine/fold.ts';
 import type { Event, OpenFinding } from '../../src/schemas/events.ts';
 import {
   failedBrewerAttempt,
@@ -23,7 +23,7 @@ import {
   scheduledAttempt,
   startedAttempt,
 } from '../helpers/commit-round-events.ts';
-import { findingsRecorded, head, ran, running, TIP } from '../helpers/docs-round.ts';
+import { batchOf, blockedWith, head, ran, running, TIP } from '../helpers/docs-round.ts';
 import { eventBuilders } from '../helpers/events.ts';
 
 const onPage: OpenFinding = {
@@ -50,19 +50,6 @@ const groupOf: GroupOf = (stepId) =>
   stepId === 'correctness' || stepId === 'security'
     ? { group: 'tasting', lenses: [`diff/${stepId}`] }
     : undefined;
-
-/** `stepId`'s attempt ended blocked on `findings`, of which those numbered `ofDocs` name a doc. */
-const blockedWith = (
-  stepId: string,
-  findings: readonly OpenFinding[],
-  ofDocs: readonly number[],
-): Event => findingsRecorded(roundRef(stepId, 1), findings, ofDocs);
-
-const batchOf = (events: readonly Event[]): Batch => {
-  const batch = fold([...events]).batches.get('b1');
-  assert.ok(batch !== undefined);
-  return batch;
-};
 
 /** The events of a lone Taster whose findings `ofDocs` name docs, and the code round after it. */
 const lone = (findings: readonly OpenFinding[], ofDocs: readonly number[]): Event[] => [

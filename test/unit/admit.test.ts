@@ -544,7 +544,7 @@ describe('admit records of a claimed pull request only the checks on its head (#
       eventBuilders['pull_request.checks_pending'](of),
       eventBuilders['pull_request.checks_finished'](of),
     ]) {
-      refused(ended, event, /\/pull\/12/);
+      refused(ended, event, /\/pull\/12 of batch web-12 has ended/);
     }
   });
 });
