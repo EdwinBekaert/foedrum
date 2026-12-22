@@ -1,6 +1,6 @@
 # 2116. A plan aims at the Brewery's sub-order size, keeps an order whole up to its most, and the Innkeeper, sizing lens and Gauger follow
 
-Date: 2026-12-22 · Status: Accepted · Amends [1802](1802-a-plan-makes-fewer-bigger-sub-orders-and-the-brewery-sets-their-size.md) (`planning.subOrderLines` is the aim, not the most, and what the sizing lens reports), [2031](2031-a-sub-order-s-done-when-is-a-list-of-checks.md) (a `doneWhen` has no most of 10 unless its step sets one, only a ceiling of 100), and [0375](0375-every-recipe-offered-as-a-choice-carries-guidance-the-models-that-choose-read.md) (the Innkeeper suggests a plan for an order past the most, so size decides that one choice)
+Date: 2026-12-22 · Status: Accepted · Amends [1802](1802-a-plan-makes-fewer-bigger-sub-orders-and-the-brewery-sets-their-size.md) (`planning.subOrderLines` is the aim, not the most, and what the sizing lens reports), [2031](2031-a-sub-order-s-done-when-is-a-list-of-checks.md) (a `doneWhen` has no most of 10 unless its step sets one, only a ceiling of 50), and [0375](0375-every-recipe-offered-as-a-choice-carries-guidance-the-models-that-choose-read.md) (the Innkeeper suggests a plan for an order past the most, so size decides that one choice)
 
 ## Context
 `planning.subOrderLines` reached the Brewmaster and the stocktake walk-through as a ceiling, and nothing set an aim or a most; splitting by mechanism "where the parts can be built side by side" let a plan cut almost anywhere.
@@ -20,7 +20,7 @@ Three grouped orders of 1,060 to 1,990 lines were planned as 8, 7 and 5 sub-orde
   It estimates the real lines, tests, docs and review rounds included, knowing plans have run about 1.8 times low.
   The stocktake walk-through follows the same rule for the orders it files.
 - **No built-in `doneWhen` cap of 10.** A plan's `doneWhen` has no working most unless a recipe step sets `doneWhenChecks`, which still refuses more than its number; many checks are no reason to split.
-  A ceiling of 100 checks holds for every plan, the step's number included, so the body of the sub-issue GitHub opens for a sub-order, at most 65,536 characters, always fits its checks.
+  A ceiling of 50 checks holds for every plan, and the recipe loader refuses a step's `doneWhenChecks` past it: the body of the sub-issue GitHub opens for a sub-order takes at most 65,536 characters, and 50 checks of 200 characters still fit when escaping makes each up to five times longer.
 - **The sizing lens** reports a sub-order past the most as `major`, and two or more entries in one repository that together fit under the most as cut too fine, also `major`, proposing the merge.
   A sub-order that holds several mechanisms is no finding while it stays under the most.
 - **The Innkeeper reads both numbers.** It suggests a mash recipe for size only when an order is past the most: a recipe still follows what a change can reach, and size decides only whether an order needs a plan.
