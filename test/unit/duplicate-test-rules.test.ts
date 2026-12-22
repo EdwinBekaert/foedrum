@@ -20,9 +20,16 @@ const patches = readdirSync(sample)
 describe('a duplicate test', () => {
   it('is replaced by the Gauger in the round that writes it', () => {
     const gauger = defaultFile('brewers', 'gauger.md');
-    assert.match(gauger, /"version": 33\b/);
+    assert.match(gauger, /"version": 34\b/);
     assert.match(gauger, /^- \*\*One behaviour, one test\.\*\*/m);
     assert.match(gauger, /^- \*\*A duplicate goes in the same round\.\*\*/m);
+  });
+
+  it('leaves an older test unless the order names it for removal or replacement, and names each one removed in the out doc', () => {
+    assert.match(
+      defaultFile('brewers', 'gauger.md'),
+      /^- \*\*An older test goes only when the order says so\.\*\* No test that was there before the batch is removed, unless the order, or its plan entry, names it for removal or replacement: [^\n]*in your out doc's body name each older test you removed, and why\. Every other older test stays\.$/m,
+    );
   });
 
   it('is named in the out doc of the Gauger that replaced it', () => {

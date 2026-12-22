@@ -256,6 +256,22 @@ describe('the Taster of a later guest round: only the new commits', () => {
     assertChangeFrom(read, REVIEWED_HEAD, NEW_HEAD);
   });
 
+  it('gives the decision records list of the commits it reads, from the reviewed head, not from where the pull request branched', async () => {
+    const asked: { repo: string; since: string; head: string }[] = [];
+    const adrListAt = async (repo: string, since: string, head: string) => {
+      asked.push({ repo, since, head });
+      return 'The records list of the later round.';
+    };
+    const read = await promptOf(posted(first({ findings: two })), second(), 0, { adrListAt });
+    assertChangeFrom(read, REVIEWED_HEAD, NEW_HEAD);
+    assert.notEqual(REVIEWED_HEAD, BRANCH_POINT);
+    assert.deepStrictEqual(asked, [{ repo: 'acme/web', since: REVIEWED_HEAD, head: NEW_HEAD }]);
+    assert.ok(
+      read.prompt.includes('The records list of the later round.'),
+      'the prompt has no list',
+    );
+  });
+
   it('reads the whole change, with the earlier findings, when the reviewed head is no longer on the line to the new one', async () => {
     const read = await promptOf(posted(first({ findings: two })), second(), 1);
     assert.notEqual(listed(read.prompt, UNDOCUMENTED), '');

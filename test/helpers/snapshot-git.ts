@@ -11,13 +11,18 @@
 //
 // What it understands, after any `-c key=value` pairs and `--literal-pathspecs`:
 // - a revision as a commit id, `refs/heads/<branch>`, `<rev>^` or `<rev>:<path>` (cat-file);
-// - `ls-tree [-r] [-z] [--full-tree] [--name-only] <rev> [-- <paths>]`, every file of the snapshot;
-// - `cat-file blob <blob or rev:path>` and `cat-file -t <rev:path>`;
+// - `ls-tree [-r] [-l] [-z] [--full-tree] [--name-only] <rev> [-- <paths>]`, every file of the
+//   snapshot, `-l` with the size in bytes before the tab as git pads it; a path that ends in `/`
+//   names the files directly in that folder;
+// - `cat-file blob <blob or rev:path>`, `cat-file -t <rev:path>` and `cat-file --batch`, which
+//   answers each blob id on stdin with `<id> blob <size>`, the text and a line feed, or `<id> missing`;
 // - `ls-files -z <pathspecs>` in a worktree `worktreeAt` places at a commit;
-// - `diff A B [-- <pathspecs>]` with `--unified=0` (the default too), `--name-only`,
+// - `diff A B [-- <pathspecs>]` or `diff A..B` with `--unified=0` (the default too), `--name-only`,
 //   `--name-status`, `--diff-filter=D` and `-z`, and the options that only keep git's own
 //   settings out (`--no-color`, `--no-ext-diff`, `--no-textconv`, `--text`, `--no-renames`,
-//   `--src-prefix=a/`, `--dst-prefix=b/`);
+//   `--src-prefix=a/`, `--dst-prefix=b/`); with `--color=always` the lines are coloured as git
+//   colours them (bold headers, cyan hunk headers, green added lines, red removed ones), and no
+//   line is painted as moved, whatever `--color-moved` says;
 // - `rev-list [--first-parent] [--parents] A..B`, newest first;
 // - `log [--no-show-signature] [--first-parent] --format=%h %s A..B`, as rev-list lists them;
 // - `merge-base A B` and `merge-base --is-ancestor A B`, along first parents: a history without
@@ -68,8 +73,16 @@ const linesOf = (text: string): string[] => {
   return lines;
 };
 
-/** The hunks of `--unified=0` from `before` to `after`, by their longest common subsequence. */
-function hunks(before: readonly string[], after: readonly string[]): string {
+const ESC = '\u001b';
+/** One line as git colours it under `--color=always`: the colour's escape, the text and a reset. */
+const painted = (colour: string, text: string, on: boolean): string =>
+  on ? `${ESC}[${colour}m${text}${ESC}[m` : text;
+
+/**
+ * The hunks of `--unified=0` from `before` to `after`, by their longest common subsequence,
+ * coloured when `colour` is set.
+ */
+function hunks(before: readonly string[], after: readonly string[], colour: boolean): string {
   const rows = before.length;
   const cols = after.length;
   const common: number[][] = Array.from({ length: rows + 1 }, () =>
@@ -105,18 +118,26 @@ function hunks(before: readonly string[], after: readonly string[]): string {
     const added = after.slice(fromJ, j);
     const range = (start: number, count: number) =>
       count === 1 ? `${start + 1}` : `${count === 0 ? start : start + 1},${count}`;
-    out.push(`@@ -${range(fromI, removed.length)} +${range(fromJ, added.length)} @@\n`);
-    out.push(...removed.map((line) => `-${line}\n`), ...added.map((line) => `+${line}\n`));
+    out.push(
+      `${painted('36', `@@ -${range(fromI, removed.length)} +${range(fromJ, added.length)} @@`, colour)}\n`,
+    );
+    out.push(
+      ...removed.map((line) => `${painted('31', `-${line}`, colour)}\n`),
+      ...added.map((line) => `${painted('32', `+${line}`, colour)}\n`),
+    );
   }
   return out.join('');
 }
 
 /** The options each command takes; any other is one the fake does not know. */
 const OPTIONS: Readonly<Record<string, readonly string[]>> = {
-  'ls-tree': ['-r', '-z', '--full-tree', '--name-only'],
-  'cat-file': ['-t'],
+  'ls-tree': ['-r', '-l', '-z', '--full-tree', '--name-only'],
+  'cat-file': ['-t', '--batch'],
   'ls-files': ['-z'],
   diff: [
+    '--color=always',
+    '--color-moved=blocks',
+    '--color-moved-ws=allow-indentation-change',
     '--no-color',
     '--no-ext-diff',
     '--no-textconv',
@@ -193,19 +214,52 @@ export const snapshotGit = (
     const files = filesAt(rev);
     if (files === undefined) return fatal(`not a tree object: ${rev}`);
     const end = args.includes('-z') ? '\0' : '\n';
+    // A spec that ends in `/` names the files directly in that folder, as git lists a folder.
+    const inFolder = (path: string, spec: string) =>
+      spec.endsWith('/') && path.startsWith(spec) && !path.slice(spec.length).includes('/');
     const paths = Object.keys(files)
-      .filter((path) => named(path, specs, literal))
+      .filter(
+        (path) =>
+          specs.length === 0 ||
+          specs.some((spec) => inFolder(path, spec) || named(path, [spec], literal)),
+      )
       .sort();
+    const size = (path: string) =>
+      args.includes('-l') ? ` ${String(Buffer.byteLength(files[path] ?? '')).padStart(7)}` : '';
     return done(
       paths
         .map((path) =>
           args.includes('--name-only')
             ? `${path}${end}`
-            : `100644 blob ${blobOf(files[path] ?? '')}\t${path}${end}`,
+            : `100644 blob ${blobOf(files[path] ?? '')}${size(path)}\t${path}${end}`,
         )
         .join(''),
     );
   };
+
+  /** The text of the blob with this id in any commit. */
+  const blobText = (id: string): string | undefined => {
+    for (const commit of commits.values()) {
+      const found = Object.values(commit.files).find((each) => blobOf(each) === id);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+
+  /** `cat-file --batch`: each id on stdin answered with its size line and text, or `missing`. */
+  const catBatch = (stdin: string): GitResult =>
+    done(
+      stdin
+        .split('\n')
+        .filter((id) => id !== '')
+        .map((id) => {
+          const text = blobText(id);
+          return text === undefined
+            ? `${id} missing\n`
+            : `${id} blob ${Buffer.byteLength(text)}\n${text}\n`;
+        })
+        .join(''),
+    );
 
   const catFile = (args: string[]): GitResult => {
     const [kind = '', object = ''] = args;
@@ -238,9 +292,12 @@ export const snapshotGit = (
 
   const diff = (args: string[]): GitResult => {
     const stop = args.indexOf('--');
-    const [from = '', to = ''] = (stop < 0 ? args : args.slice(0, stop)).filter(
+    const [first = '', second] = (stop < 0 ? args : args.slice(0, stop)).filter(
       (arg) => !arg.startsWith('-'),
     );
+    // `A B` or the range `A..B`.
+    const [from = '', to = ''] = second === undefined ? first.split('..') : [first, second];
+    const colour = args.includes('--color=always');
     const specs = stop < 0 ? [] : args.slice(stop + 1);
     const before = filesAt(from);
     const after = filesAt(to);
@@ -261,14 +318,17 @@ export const snapshotGit = (
       changed
         .map((path) => {
           const [old, now] = [before[path], after[path]];
-          const head = [`diff --git a/${path} b/${path}\n`];
-          if (old === undefined) head.push('new file mode 100644\n');
-          if (now === undefined) head.push('deleted file mode 100644\n');
+          const head = [`diff --git a/${path} b/${path}`];
+          if (old === undefined) head.push('new file mode 100644');
+          if (now === undefined) head.push('deleted file mode 100644');
           head.push(
-            `--- ${old === undefined ? '/dev/null' : `a/${path}`}\n`,
-            `+++ ${now === undefined ? '/dev/null' : `b/${path}`}\n`,
+            `--- ${old === undefined ? '/dev/null' : `a/${path}`}`,
+            `+++ ${now === undefined ? '/dev/null' : `b/${path}`}`,
           );
-          return head.join('') + hunks(linesOf(old ?? ''), linesOf(now ?? ''));
+          return (
+            head.map((line) => `${painted('1', line, colour)}\n`).join('') +
+            hunks(linesOf(old ?? ''), linesOf(now ?? ''), colour)
+          );
         })
         .join(''),
     );
@@ -310,7 +370,7 @@ export const snapshotGit = (
     return { code: 1, stdout: '', stderr: '' };
   };
 
-  const git: Git = async (cwd, all) => {
+  const git: Git = async (cwd, all, callOptions) => {
     const args = [...all];
     literal = false;
     while (args[0] === '-c' || args[0] === '--literal-pathspecs') {
@@ -329,18 +389,19 @@ export const snapshotGit = (
       .filter((arg) => !arg.startsWith('-'))
       .filter((arg) => verb !== 'cat-file' || arg !== 'blob')
       .flatMap((arg) => {
-        if (ranged) return arg.split('..');
+        if (ranged || verb === 'diff') return arg.split('..');
         if (verb === 'cat-file') return arg.includes(':') ? [arg.split(':')[0] ?? ''] : [];
         return verb === 'ls-files' ? [] : [arg];
       });
     if (revisions.some((rev) => !REVISION.test(rev))) throw unknown();
-    if (verb === 'cat-file' && before[0] !== 'blob' && before[0] !== '-t') throw unknown();
+    if (verb === 'cat-file' && !['blob', '-t', '--batch'].includes(before[0] ?? ''))
+      throw unknown();
     if (ranged && !before.some((arg) => /^[^-].*\.\.[^.]/.test(arg))) throw unknown();
     switch (verb) {
       case 'ls-tree':
         return lsTree(rest);
       case 'cat-file':
-        return catFile(rest);
+        return before[0] === '--batch' ? catBatch(callOptions?.stdin ?? '') : catFile(rest);
       case 'ls-files':
         return lsFiles(cwd, rest);
       case 'diff':

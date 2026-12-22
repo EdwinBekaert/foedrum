@@ -11,7 +11,7 @@ src/
   github/       client, auth, intake, projection
   workspace/    git (a non-interactive runner with timeouts) and worktrees
   platform/     OS differences: removal, path comparison, process trees ([cross-platform rules](platform/cross-platform.md))
-  checks/       gravity readings and the setup, the red proof, the testsUnchanged guard, the test map and its survey, the uncovered-line check, Brett's mutant runs (ADR 0274, ADR 0298, ADR 0313), the lines a change only moved, which a mutant run leaves out and the list of decision records a change asks its reviewer to read, which `scripts/adr-list.ts` prints, takes no record from (ADR 0844b, ADR 2062b)
+  checks/       gravity readings and the setup, the red proof, the testsUnchanged guard, the test map and its survey, the uncovered-line check, Brett's mutant runs (ADR 0274, ADR 0298, ADR 0313), the lines a change only moved, which a mutant run leaves out and the list of decision records a change asks its reviewer to read, which `scripts/adr-list.ts` prints, takes no record from (ADR 0844b, ADR 2062b) and `src/brewers/adr-list-at.ts` reads with git in the clone for the design-conformance lens (ADR 2056)
   evals/        flight, blind tasting, tasting suggestions
   schemas/      zod schemas (source of types, validation and JSON Schema)
   formats/      JSONC, frontmatter and TOML readers (limits for untrusted input: 64 levels, 1 MiB; ADR 0020), TAP, JUnit XML, LCOV and Cobertura readers (ADR 0274), the system map's manifest readers (ADR 0317, ADR 0320), and git diff readers

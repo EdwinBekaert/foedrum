@@ -841,8 +841,8 @@ describe('BreweryConfig for the intake in foedrum serve (ADR 0068)', () => {
     assert.equal((parsed.data as { lessonRepeats?: number }).lessonRepeats, undefined);
   });
 
-  it('takes planning.subOrderLines, the most changed lines a sub-order holds, as a whole number of 1 or more (#1802)', () => {
-    for (const subOrderLines of [1, 800, 1500, 4000]) {
+  it('takes planning.subOrderLines, the changed lines a plan aims a sub-order at, as a whole number of 1 or more (#1802)', () => {
+    for (const subOrderLines of [1, 800, 1500, 2500]) {
       const parsed = BreweryConfig.safeParse(config({}, { planning: { subOrderLines } }));
       assert.equal(parsed.success, true, String(subOrderLines));
       assert.deepEqual(
@@ -862,6 +862,52 @@ describe('BreweryConfig for the intake in foedrum serve (ADR 0068)', () => {
         String(subOrderLines),
       );
     }
+  });
+
+  it('subOrderMostLines defaults to 2500 and is refused below subOrderLines', () => {
+    const read = (planning: Record<string, unknown>) =>
+      BreweryConfig.safeParse(config({}, { planning }));
+    for (const planning of [
+      { subOrderMostLines: 2500 },
+      { subOrderMostLines: 1500 },
+      { subOrderLines: 2500 },
+      { subOrderLines: 800, subOrderMostLines: 800 },
+      { subOrderLines: 3000, subOrderMostLines: 4000 },
+    ]) {
+      const parsed = read(planning);
+      assert.equal(parsed.success, true, JSON.stringify(planning));
+      assert.deepEqual(
+        (parsed.data as { planning?: unknown }).planning,
+        planning,
+        JSON.stringify(planning),
+      );
+    }
+    // Below the aim the Brewery sets, or below the 1500 it aims at when it sets none; and an aim
+    // past the 2500 a Brewery that sets no most holds.
+    for (const planning of [
+      { subOrderLines: 1000, subOrderMostLines: 999 },
+      { subOrderMostLines: 1499 },
+      { subOrderLines: 2501 },
+      { subOrderMostLines: 0 },
+      { subOrderMostLines: 1.5 },
+    ]) {
+      assert.deepEqual(
+        read(planning).error?.issues.map(({ path }) => path),
+        [['planning', 'subOrderMostLines']],
+        JSON.stringify(planning),
+      );
+    }
+  });
+
+  it('says in its refusal what the aim and the most are, and when the most was not set', () => {
+    const said = (planning: Record<string, unknown>) =>
+      BreweryConfig.safeParse(config({}, { planning })).error?.issues.map(({ message }) => message);
+    assert.deepEqual(said({ subOrderLines: 1000, subOrderMostLines: 999 }), [
+      'Must be at least subOrderLines (1000); it is 999',
+    ]);
+    assert.deepEqual(said({ subOrderLines: 2501 }), [
+      'Must be at least subOrderLines (2501); it is 2500 when it is not set',
+    ]);
   });
 
   it("leaves planning out when the file does, so the default is the reader's: regression test", () => {

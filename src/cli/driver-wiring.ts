@@ -4,6 +4,7 @@
 // its driver takes. The rules are docs/design/engine/drivers.md's.
 
 import { dirname, join } from 'node:path';
+import { adrListReader } from '../brewers/adr-list-at.ts';
 import { createAttemptPlans } from '../brewers/attempt-plans.ts';
 import { attemptSettingsCleaner } from '../brewers/attempt-settings-cleanup.ts';
 import { olderTestsReader } from '../brewers/older-tests-at.ts';
@@ -707,6 +708,7 @@ export const wireDriver = async (
     // A learning list offers the proposals this many batches cite.
     lessonRepeats: setup.lessonRepeats,
     subOrderLines: setup.subOrderLines,
+    subOrderMostLines: setup.subOrderMostLines,
     workRoot: setup.workRoot,
     env: setup.brewerEnv,
     orderText,
@@ -731,6 +733,8 @@ export const wireDriver = async (
     testMapAt: mapAt,
     // The Gauger is told which older test files its change reaches, or why the list is missing.
     olderTestsAt: olderTestsReader({ git: shell.git, clone, testMap: mapAt, say }),
+    // The design-conformance lens is given the decision records the change asks its reader for.
+    adrListAt: adrListReader({ git: shell.git, clone }),
     mapUnread: (repo, reason) => say(`the system map of ${repo} was not read: ${reason}`),
     // A brewer that asks for house yeast gets the rules that match its change.
     houseYeast: {

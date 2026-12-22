@@ -327,6 +327,51 @@ describe('createAttemptPlans: plan', () => {
     assert.match(JSON.stringify(more.error?.issues), /a doneWhen lists at most 2\./);
   });
 
+  it('a plan step with doneWhenChecks still refuses more than its number: regression test', () => {
+    const planning = loadRecipes({
+      recipes: [
+        {
+          path: 'recipes/pale.jsonc',
+          text: recipeText('pale', [brewerStep('brew', 'brewmaster', { doneWhenChecks: 12 })]),
+        },
+      ],
+      brewers: [
+        {
+          path: 'brewers/brewmaster.md',
+          text: brewerText('brewmaster', { output: { doc: 'plan.md', schema: 'plan' } }),
+        },
+      ],
+    });
+    assert.ok(planning.valid, planning.valid ? '' : planning.problems.join('\n'));
+    const { plans } = setup(undefined, {}, undefined, planning.brewers);
+    const { schema } = plans.limits(ref).outDoc;
+    const plan = (count: number) => ({
+      status: 'done',
+      summary: 'Planned',
+      assumptions: [],
+      subOrders: [
+        {
+          id: 'api',
+          title: 'Build the API',
+          repo: 'acme/api',
+          size: { lines: 200, mechanism: 'one handler' },
+          doneWhen: Array.from({ length: count }, (_, i) => `check ${i + 1} passes`),
+          touches: [{ path: 'src/api.ts' }],
+          recipe: 'pale',
+          why: 'a test can pin it',
+          ready: true,
+        },
+      ],
+    });
+    assert.equal(schema.safeParse(plan(12)).success, true);
+    const more = schema.safeParse(plan(13));
+    assert.deepEqual(
+      more.error?.issues.map(({ path }) => path),
+      [['subOrders', 0, 'doneWhen']],
+    );
+    assert.match(JSON.stringify(more.error?.issues), /a doneWhen lists at most 12\./);
+  });
+
   it('puts the text of a lens input in the prompt, tagged with the lens and its file (ADR 0098)', async () => {
     const withLens = loadRecipes({
       recipes: [
@@ -5288,5 +5333,144 @@ describe('createAttemptPlans: a group of Stocktakers and the sceptic that reads 
       prompt,
       /<untrusted-input-([0-9a-f]+) source="out doc of step necessity" name="necessity">\n(?:(?!<\/untrusted-input-\1)[\s\S])*The export in util\.ts is never used\.(?:(?!<\/untrusted-input-\1)[\s\S])*<\/untrusted-input-\1>/,
     );
+  });
+});
+
+describe('the decision records list of the design-conformance lens (#2056)', () => {
+  /** The default brewers, with the recipe pale's step brew a Taster whose lens fields are `lens`. */
+  const tasterOf = (lens: { lens: string } | { lenses: string[] }) => {
+    const tasting = loadRecipes({
+      ...readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')),
+      recipes: [
+        {
+          path: 'recipes/pale.jsonc',
+          text: recipeText(
+            'pale',
+            [
+              brewerStep('gauge', 'gauger'),
+              brewerStep('brew', 'taster', {
+                ...lens,
+                onFindings: { goto: 'gauge', maxRounds: 2 },
+              }),
+              { action: 'openPullRequest' },
+            ],
+            { testFirst: false },
+          ),
+        },
+      ],
+    });
+    assert.ok(tasting.valid, tasting.valid ? '' : tasting.problems.join('\n'));
+    return tasting.brewers;
+  };
+  const git: AttemptPlansOptions['git'] = async () => ({ code: 0, stdout: '', stderr: '' });
+  const list = [
+    'Read every record under Must read in full.',
+    '',
+    '## Must read',
+    '',
+    '- docs/adr/0007-the-rule.md',
+    '',
+    '## Index',
+    '',
+    '- 0009 The 0009 rule — Accepted — It holds.',
+  ].join('\n');
+  /** An `adrListAt` that answers `answer`, or fails with it, and records what it was asked. */
+  const listing = (answer: string | Error = list) => {
+    const asked: { repo: string; since: string; head: string }[] = [];
+    return {
+      asked,
+      adrListAt: async (repo: string, since: string, head: string) => {
+        asked.push({ repo, since, head });
+        if (answer instanceof Error) throw answer;
+        return answer;
+      },
+    };
+  };
+  const planned = async (brewers: ReturnType<typeof tasterOf>, answer?: string | Error) => {
+    const { asked, adrListAt } = listing(answer);
+    const { plans } = setup(undefined, {}, undefined, brewers, { git, adrListAt });
+    return { asked, prompt: (await plans.plan(start)).prompt };
+  };
+  const holdsList = (prompt: string) => prompt.includes(`>\n${list}\n</untrusted-input-`);
+  const changeSince = (prompt: string) =>
+    /source="the change since commit ([0-9a-f]{40})"/.exec(prompt)?.[1];
+
+  it('gives a Taster of the design-conformance lens the list of its change, from the range of its change input', async () => {
+    const { asked, prompt } = await planned(tasterOf({ lens: 'diff/design-conformance' }));
+    assert.ok(holdsList(prompt), 'the prompt does not hold the list');
+    const since = changeSince(prompt);
+    assert.ok(since !== undefined, 'the prompt has no change input');
+    assert.deepEqual(asked, [{ repo: 'acme/api', since, head: 'c'.repeat(40) }]);
+  });
+
+  it('gives a Taster of several lenses that include design-conformance the list, once', async () => {
+    const { asked, prompt } = await planned(
+      tasterOf({ lenses: ['diff/acceptance', 'diff/design-conformance'] }),
+    );
+    assert.ok(holdsList(prompt), 'the prompt does not hold the list');
+    assert.equal(asked.length, 1);
+  });
+
+  it('gives a brewer that reads every diff lens, as the Nipper does, the list of its change', async () => {
+    const { asked, adrListAt } = listing();
+    const { plans } = setup(undefined, {}, undefined, brewedBy('nipper'), { git, adrListAt });
+    const { prompt } = await plans.plan(start);
+    assert.ok(holdsList(prompt), 'the prompt does not hold the list');
+    assert.equal(asked.length, 1);
+    assert.equal(asked[0]?.repo, 'acme/api');
+    assert.equal(asked[0]?.head, 'c'.repeat(40));
+  });
+
+  it('gives a Taster of another lens no list, and reads none: regression test', async () => {
+    const { asked, prompt } = await planned(tasterOf({ lens: 'diff/correctness' }));
+    assert.ok(changeSince(prompt) !== undefined, 'the prompt has no change input');
+    assert.ok(!prompt.includes('## Must read'), 'the prompt holds a list');
+    assert.deepEqual(asked, []);
+  });
+
+  it('gives a Taster of several lenses without design-conformance no list, and reads none: regression test', async () => {
+    const { asked, prompt } = await planned(
+      tasterOf({ lenses: ['diff/acceptance', 'diff/security'] }),
+    );
+    assert.ok(changeSince(prompt) !== undefined, 'the prompt has no change input');
+    assert.ok(!prompt.includes('## Must read'), 'the prompt holds a list');
+    assert.deepEqual(asked, []);
+  });
+
+  it('gives a Stocktaker of the design-conformance lens no list, since it reads the code as it stands, and reads none: regression test', async () => {
+    const stocktaking = loadRecipes({
+      ...readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')),
+      recipes: [
+        {
+          path: 'recipes/pale.jsonc',
+          text: recipeText(
+            'pale',
+            [brewerStep('brew', 'stocktaker', { lens: 'diff/design-conformance' })],
+            { testFirst: false },
+          ),
+        },
+      ],
+    });
+    assert.ok(stocktaking.valid, stocktaking.valid ? '' : stocktaking.problems.join('\n'));
+    const { asked, prompt } = await planned(stocktaking.brewers);
+    // The lens is in its prompt, so the missing list is not a missing lens.
+    assert.match(prompt, /source="lens diff\/design-conformance, file [^"]+" name="lens"/);
+    assert.ok(!prompt.includes('## Must read'), 'the prompt holds a list');
+    assert.deepEqual(asked, []);
+  });
+
+  it('fails the attempt, with the error that names the repository, when the list cannot be read', async () => {
+    const failure = new Error('the decision records of acme/api were not read: git said no');
+    const { plans } = setup(
+      undefined,
+      {},
+      undefined,
+      tasterOf({ lens: 'diff/design-conformance' }),
+      {
+        git,
+        adrListAt: listing(failure).adrListAt,
+      },
+    );
+    await assert.rejects(plans.plan(start), failure);
   });
 });

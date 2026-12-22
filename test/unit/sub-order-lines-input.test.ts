@@ -7,6 +7,7 @@ import { inputsOf } from '../../src/brewers/attempt-inputs.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { shippedBrewer } from '../helpers/shipped-brewer.ts';
 
 const batch = () => {
   const found = fold([
@@ -24,10 +25,14 @@ const inputs: BrewerFrontmatter['inputs'] = [
   { name: 'subOrderLines', from: 'sub-order-lines', trusted: false },
 ];
 
-/** inputsOf of the one input, with `subOrderLines` as its last argument. */
-const read = (subOrderLines?: number) =>
+/** inputsOf of `of`, with the Brewery's aim and most for a sub-order. */
+const sized = (
+  of: BrewerFrontmatter['inputs'],
+  subOrderLines?: number,
+  subOrderMostLines?: number,
+) =>
   inputsOf(
-    inputs,
+    of,
     batch(),
     () => undefined,
     '/work',
@@ -45,7 +50,17 @@ const read = (subOrderLines?: number) =>
     undefined,
     undefined,
     subOrderLines,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    subOrderMostLines,
   );
+
+/** inputsOf of the one input, with `subOrderLines` the Brewery's aim. */
+const read = (subOrderLines?: number) => sized(inputs, subOrderLines, 2500);
 
 describe('the sub-order-lines input (#1802)', () => {
   it('is the Brewery number with its thousands separated, from the Brewery source', () => {
@@ -64,6 +79,53 @@ describe('the sub-order-lines input (#1802)', () => {
 
   it('is left out when the caller has no number', () => {
     assert.deepEqual(read(), []);
+  });
+
+  it("a brewer input from sub-order-most-lines carries the Brewery's most", () => {
+    const most: BrewerFrontmatter['inputs'] = [
+      { name: 'mostLines', from: 'sub-order-most-lines', trusted: false },
+    ];
+    assert.deepEqual(sized(most, 1500, 2500), [
+      {
+        name: 'mostLines',
+        source: { kind: 'sub-order-most-lines' },
+        read: { kind: 'text', text: '2,500 changed lines' },
+      },
+    ]);
+    assert.deepEqual(sized(most, 1500, 900)[0]?.read, { kind: 'text', text: '900 changed lines' });
+    assert.deepEqual(sized(most, 1500), []);
+  });
+
+  it("the Innkeeper's inputs carry the sub-order aim and most", () => {
+    const innkeeper = shippedBrewer('innkeeper');
+    const size = innkeeper.brewer.inputs.filter(({ from }) => from.startsWith('sub-order-'));
+    assert.deepEqual(
+      sized(size, 1200, 2700).map(({ name, read }) => ({ name, read })),
+      [
+        { name: 'subOrderLines', read: { kind: 'text', text: '1,200 changed lines' } },
+        { name: 'subOrderMostLines', read: { kind: 'text', text: '2,700 changed lines' } },
+      ],
+    );
+    for (const name of size.map(({ name }) => name)) {
+      assert.match(innkeeper.instructions, new RegExp(`\\{${name}\\}`), name);
+    }
+  });
+
+  it('has the Innkeeper suggest a plan for size only past the most', () => {
+    const { instructions } = shippedBrewer('innkeeper');
+    assert.match(
+      instructions,
+      /\bSuggest a mash recipe for size only when the order is past the most\b/,
+    );
+    assert.match(instructions, /\bunder it, a clear order is built whole in one batch\b/);
+  });
+
+  it('has the Innkeeper keep doc lines, a reworded comment or moved tests in the build', () => {
+    const { instructions } = shippedBrewer('innkeeper');
+    assert.match(
+      instructions,
+      /\bDoc lines, a reworded comment or moved tests that go with the change are part of the build, not a second part\b/,
+    );
   });
 
   it('is a brewer input the schema accepts, and a misspelling of it is refused', () => {

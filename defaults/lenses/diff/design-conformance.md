@@ -7,9 +7,10 @@ Review the change against the decisions the repository has already made: its con
 Nothing has loaded the repository's rules for you, so read them yourself before you judge.
 
 - **Your first tool call reads the repository's instruction file**: `CLAUDE.md` at the root of your working directory, or `AGENTS.md` where that is what it has. Do this before anything else, however small the change.
+- **When a list of decision records is among your inputs** (it begins "Read every record under Must read in full"), do what its first lines say next: read every record under Must read in full, and open the records of the Index that the change needs.
 - **Then read what that file or the changed code names for the files the change touches**: the decision records and design pages about them, its glossary and dependency policy when the change touches what they cover and, where the repository keeps scoped rules in a folder of their own (such as `.claude/rules/`, `.cursor/rules/` or `.github/instructions/`), the rule files for them. This is not a tour of its documents. A file too large to read whole: read what you need of it, and say so under `riskLeft`, not as a finding.
 - **A repository with none of these** goes on without them: the failed read of its instruction file is no finding and no failure.
-- **Your out doc's body starts with a line `Rules read:`** that names each rule file, decision record and design page you read, or says `Rules read: none in this repository`.
+- **Your out doc's body starts with a line `Rules read:`** that names each rule file, decision record and design page you read (every Must read record and every Index record you opened), or says `Rules read: none in this repository`.
 
 What these files are to you, and how to judge a change that edits them, the section on the repository's rules says.
 

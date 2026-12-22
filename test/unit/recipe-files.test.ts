@@ -397,6 +397,24 @@ describe('loadRecipes: fails closed on what a brewer step cannot do yet (#151)',
     ]);
   });
 
+  it('refuses a number of doneWhen checks past the ceiling of 50, and takes 50', () => {
+    const planner = brewer('planner', { output: { doc: 'plan.md', schema: 'plan' } });
+    const at = (doneWhenChecks: number) =>
+      loadRecipes({
+        recipes: [recipe('mash', [brewerStep('plan', 'planner', { doneWhenChecks })])],
+        brewers: [planner],
+      });
+    const fifty = at(50);
+    assert.ok(fifty.valid, fifty.valid ? '' : fifty.problems.join('\n'));
+    const problems = problemsOf({
+      recipes: [recipe('mash', [brewerStep('plan', 'planner', { doneWhenChecks: 51 })])],
+      brewers: [planner],
+    });
+    assert.equal(problems.length, 1, problems.join('\n'));
+    assert.match(problems[0] ?? '', /doneWhenChecks/);
+    assert.match(problems[0] ?? '', /\b50\b/);
+  });
+
   it("gives a plan step's brewer the number of doneWhen checks its step sets, and none when it sets none (#2031)", () => {
     const planner = brewer('planner', { output: { doc: 'plan.md', schema: 'plan' } });
     const steps = [

@@ -30,6 +30,7 @@ import {
   type CheckRef,
   type ChosenBy,
   MEASURE_TEXT,
+  MOST_DONE_WHEN_CHECKS,
   Recipe as RecipeFile,
   type RecipeGuidance,
   type RecipeType,
@@ -353,7 +354,7 @@ function defaultsInUse(files: BreweryFiles): string[] {
 }
 
 /** The lenses a brewer input reads (`"from": "lens:<folder>/<name>"`, joined by commas), none for any other. */
-const inputLensesOf = (from: string): string[] =>
+export const inputLensesOf = (from: string): string[] =>
   from.startsWith('lens:') ? from.slice('lens:'.length).split(',') : [];
 
 /** Each file's checked content, or the problems that make the load fail. */
@@ -1366,6 +1367,11 @@ function brewerLine(
       : [
           `step "${id}" has "doneWhenChecks", but its brewer "${brewer.name}" writes no plan: only a step whose brewer answers with the out doc schema "${PLAN}" or "${STOCKTAKE_PLAN}" lists checks`,
         ]),
+    ...((step.doneWhenChecks ?? 0) > MOST_DONE_WHEN_CHECKS
+      ? [
+          `step "${id}" has "doneWhenChecks" ${step.doneWhenChecks}, past the ceiling of ${MOST_DONE_WHEN_CHECKS}: no sub-order lists more checks, so its sub-issue fits on GitHub`,
+        ]
+      : []),
     // A guest recipe's findings go nowhere: nothing in it writes.
     ...(isTaster(brewer) && !guest ? unrouted(step, group) : []),
   ];
