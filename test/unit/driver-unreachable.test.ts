@@ -38,6 +38,7 @@ import {
   fakeWorktreeMerge,
   fakeWorktrees,
 } from '../helpers/fake-worktrees.ts';
+import { succeeded } from '../helpers/hand-driven.ts';
 import { continueCommand, pauseCommand } from '../helpers/pause-commands.ts';
 
 const t0 = new Date('2026-12-22T13:00:00.000Z');
@@ -464,8 +465,7 @@ describe('a driver that cannot reach GitHub while an attempt starts (#2131)', ()
     const runner: BrewerRunner = {
       start: () => ({
         ended: new Promise<AttemptEnd>((resolve) => {
-          const output = { status: 'done', summary: 'Done', assumptions: [] };
-          finish = () => resolve({ ending: { kind: 'succeeded', output } });
+          finish = () => resolve({ ending: succeeded });
         }),
         stop: () => {},
       }),
@@ -481,10 +481,10 @@ describe('a driver that cannot reach GitHub while an attempt starts (#2131)', ()
     assert.deepStrictEqual(tries, [0, 0]);
     finish();
     await tickAt(driver, 10, 20);
-    const succeeded = events().flatMap((e) =>
+    const done = events().flatMap((e) =>
       e.type === 'step.finished' && e.outcome.kind === 'succeeded' ? [e.stepId] : [],
     );
-    assert.deepStrictEqual(succeeded, ['correctness']);
+    assert.deepStrictEqual(done, ['correctness']);
     assert.deepStrictEqual(tries, [0, 0]);
     await tickAt(driver, 30);
     assert.deepStrictEqual(tries, [0, 0, 30]);

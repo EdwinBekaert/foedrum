@@ -7,6 +7,7 @@ import { type Context, decide } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders, proofChosenEvent, recipeChosenBy } from '../helpers/events.ts';
+import { unreachableOutcome } from '../helpers/failed-attempt.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 
 const now = new Date('2026-10-15T12:00:00.000Z');
@@ -71,16 +72,7 @@ describe('decide: the end of a prove attempt that could not reach GitHub (#2131)
   it("retries an unreachable prove attempt with its own proof, not the latest attempt's", () => {
     const decision = decide(
       fold(proving),
-      {
-        kind: 'finish',
-        ...ref(1),
-        ending: {
-          kind: 'failed',
-          retryable: true,
-          reason: 'GitHub did not answer within 30000 ms',
-          unreachable: true,
-        },
-      },
+      { kind: 'finish', ...ref(1), ending: unreachableOutcome() },
       context,
     );
     assert.equal(decision.kind, 'accepted', JSON.stringify(decision));

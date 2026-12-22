@@ -28,6 +28,7 @@ import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { unreachableOutcome } from '../helpers/failed-attempt.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import {
@@ -42,16 +43,10 @@ import {
 } from '../helpers/session-events.ts';
 
 const failedFor = (reason: string): StepOutcome => ({ kind: 'failed', retryable: true, reason });
-const unreachable: StepOutcome = {
-  kind: 'failed',
-  retryable: true,
-  reason: 'GitHub did not answer within 30000 ms',
-  unreachable: true,
-};
 /** Attempt `n` as the driver ends one whose brewer never ran: it could not reach GitHub. */
 const couldNot = (n: number): Event[] => [
   eventBuilders['step.started']({ ...plan(n) }),
-  eventBuilders['step.finished']({ ...plan(n), outcome: unreachable }),
+  eventBuilders['step.finished']({ ...plan(n), outcome: unreachableOutcome() }),
 ];
 const stoppedDriver = failedFor(
   lostReason(expiredLeaseReason('cellar', new Date('2026-10-15T12:30:00.000Z'))),
@@ -162,8 +157,39 @@ describe('the plan of a retry after a try that could not reach GitHub (#2131)', 
   const sessionId = '0f8fad5b-d9cb-469f-a165-70867728950e';
   const ref = (attempt: number) => ({ batchId: '12-1', stepId: 'brew', attempt });
   const at = '2026-10-15T12:00:00.000Z';
+  const session = { id: sessionId, agent: 'claude_sub' as const, worktree: tree };
+  const resuming = { ...session, resumes: sessionId };
 
-  it('names the copy of the out doc the cut-off run left, from before the try', async () => {
+  /** Brew attempt 1 of batch 12-1, started in a session of its own and ended as `outcome`. */
+  const firstRun = (outcome: StepOutcome): Event[] => [
+    eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+    recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'label', source: 'label' }),
+    eventBuilders['step.scheduled']({ ...ref(1), deadlineAt }),
+    eventBuilders['step.started']({
+      at,
+      ...ref(1),
+      session,
+      worktree: {
+        repo: 'acme/api',
+        path: tree,
+        branch: 'foedrum/12-1/brew/1',
+        commit: 'c'.repeat(40),
+      },
+    }),
+    eventBuilders['step.finished']({ at, ...ref(1), outcome }),
+  ];
+
+  /** Attempt 2, as `marks` scheduled it, cannot reach GitHub; attempt 3 retries it. */
+  const retriedTry = (marks: { retry?: true; answered?: true }): Event[] => [
+    eventBuilders['step.scheduled']({ ...ref(2), deadlineAt, ...marks }),
+    eventBuilders['step.started']({ at, ...ref(2) }),
+    eventBuilders['step.finished']({ at, ...ref(2), outcome: unreachableOutcome() }),
+    eventBuilders['step.scheduled']({ ...ref(3), deadlineAt, retry: true }),
+    eventBuilders['step.started']({ at, ...ref(3), session: resuming }),
+  ];
+
+  /** The plan of attempt 3, over `events`. */
+  const planThird = async (events: Event[]) => {
     const loaded = loadRecipes({
       recipes: [
         {
@@ -184,36 +210,6 @@ describe('the plan of a retry after a try that could not reach GitHub (#2131)', 
       ],
     });
     assert.ok(loaded.valid);
-    const events: Event[] = [
-      eventBuilders['batch.ordered']({
-        batchId: '12-1',
-        order: { issue: 12 },
-        routeBy: deadlineAt,
-      }),
-      recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'label', source: 'label' }),
-      eventBuilders['step.scheduled']({ ...ref(1), deadlineAt }),
-      eventBuilders['step.started']({
-        at,
-        ...ref(1),
-        session: { id: sessionId, agent: 'claude_sub', worktree: tree },
-        worktree: {
-          repo: 'acme/api',
-          path: tree,
-          branch: 'foedrum/12-1/brew/1',
-          commit: 'c'.repeat(40),
-        },
-      }),
-      eventBuilders['step.finished']({ at, ...ref(1), outcome: stoppedDriver }),
-      eventBuilders['step.scheduled']({ ...ref(2), deadlineAt, retry: true }),
-      eventBuilders['step.started']({ at, ...ref(2) }),
-      eventBuilders['step.finished']({ at, ...ref(2), outcome: unreachable }),
-      eventBuilders['step.scheduled']({ ...ref(3), deadlineAt, retry: true }),
-      eventBuilders['step.started']({
-        at,
-        ...ref(3),
-        session: { id: sessionId, agent: 'claude_sub', resumes: sessionId, worktree: tree },
-      }),
-    ];
     const plans = createAttemptPlans({
       state: () => fold(events),
       brewers: loaded.brewers,
@@ -230,10 +226,30 @@ describe('the plan of a retry after a try that could not reach GitHub (#2131)', 
       random: () => Buffer.alloc(32, 1),
     });
     const limits = { outDoc: { file: 'brew.md', schema: OutDocFrontmatter } };
+    return plans.plan({ ref: ref(3), limits });
+  };
 
-    const made = await plans.plan({ ref: ref(3), limits });
+  it('names the copy of the out doc the cut-off run left, from before the try', async () => {
+    const made = await planThird([...firstRun(stoppedDriver), ...retriedTry({ retry: true })]);
 
     assert.equal(made.outDocFrom, join(workRoot, 'attempt-settings', '12-1', 'brew', '1.out.md'));
+  });
+
+  it('gives the resumed session the answers the unreachable attempt was scheduled with', async () => {
+    const question = { options: ['a', 'b'], recommended: 'a', whyBlocking: 'x' };
+    const made = await planThird([
+      ...firstRun({ kind: 'needs_input', questions: [{ q: 'Which flag?', ...question }] }),
+      eventBuilders['input.received']({
+        batchId: '12-1',
+        stepId: 'brew',
+        by: 'ada',
+        via: 'terminal',
+        answers: [{ q: 'Which flag?', answer: '--yaml' }],
+      }),
+      ...retriedTry({ answered: true }),
+    ]);
+
+    assert.match(made.prompt, /Q: Which flag\?\nA: --yaml/);
   });
 });
 

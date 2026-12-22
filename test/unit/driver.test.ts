@@ -44,6 +44,7 @@ import type { KeptFile } from '../../src/schemas/store.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { guardRefusedOutcome } from '../helpers/commit-round-events.ts';
 import { attemptReadEvent, eventBuilders } from '../helpers/events.ts';
+import { unreachableOutcome } from '../helpers/failed-attempt.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { FAKE_COMMIT, type FakeWorktrees, fakeWorktrees } from '../helpers/fake-worktrees.ts';
@@ -2245,13 +2246,12 @@ describe('openDriver', () => {
       const { driver, hand } = await brewToGreen(merge, { effects });
       assert.deepStrictEqual(hand.started, [implement]);
       assert.equal(ledgerOf(driver), undefined);
-      assert.deepStrictEqual(greenOutcome(driver), {
-        kind: 'failed',
-        retryable: true,
-        reason:
+      assert.deepStrictEqual(
+        greenOutcome(driver),
+        unreachableOutcome(
           'the base could not be merged: The effect ["b1","green",1,"merge_base"] took longer than its deadline of 1 ms',
-        unreachable: true,
-      });
+        ),
+      );
       assert.deepStrictEqual(store.currentLeases(now), []);
     });
 

@@ -10,6 +10,7 @@ import { fold } from '../../src/engine/fold.ts';
 import { expiredLeaseReason, lostReason } from '../../src/engine/supervisor.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { unreachableOutcome } from '../helpers/failed-attempt.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 
 const now = new Date('2026-10-15T12:00:00.000Z');
@@ -106,12 +107,7 @@ describe('a step that keeps losing its driver (#1754)', () => {
         batchId: 'b1',
         stepId: 'plan',
         attempt: 3,
-        outcome: {
-          kind: 'failed',
-          retryable: true,
-          reason: 'GitHub did not answer within 30000 ms',
-          unreachable: true,
-        },
+        outcome: unreachableOutcome(),
       }),
       eventBuilders['step.scheduled']({
         batchId: 'b1',

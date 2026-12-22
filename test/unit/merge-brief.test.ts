@@ -3036,6 +3036,20 @@ describe('the merge brief (ADR 0225)', () => {
       assert.deepStrictEqual(asked, []);
     });
 
+    it('turns a pull request marked ready back into a draft once a review is recorded, before its fix round starts', async () => {
+      nip();
+      const { drafts, asked } = fakeDrafts();
+      finished([passed('ci/test')]);
+      assert.deepStrictEqual(await both(drafts), ['brief.1', 'brief.1.ready.1']);
+      reviewed();
+      // No fix round yet: the batch still waits on its pull request.
+      assert.equal(batch().lane.kind, 'on_tap');
+      assert.deepStrictEqual(await post(readyForReviewEffects({ host: drafts })), [
+        'brief.1.draft.1',
+      ]);
+      assert.deepStrictEqual(asked.slice(2), [`isDraft ${url}`, `markDraft ${url}`]);
+    });
+
     it('gives no merge brief while a pause holds the fix round of a recorded review', async () => {
       nip();
       finished([passed('ci/test')]);
