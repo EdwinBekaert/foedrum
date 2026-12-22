@@ -20,7 +20,7 @@ A lens file directly in `lenses/` fails the load.
 The default lenses in [`defaults/lenses/diff/`](../../../defaults/lenses/diff/) and [`defaults/lenses/plan/`](../../../defaults/lenses/plan/) share one shape, and a lens of your own does well to keep it:
 
 - a title, `# Lens: <name>`, and an opening paragraph that says what the lens reviews and to stay inside it;
-- **Look for**: the defects it asks the Taster to find, each with what counts as one; a paragraph that opens with a bold heading is a class that a Stocktaker's step can name in its `classes` ([recipes](recipes.md));
+- **Look for**: the defects it asks the Taster to find, each with what counts as one; a paragraph that opens with a bold heading is a class that a Stocktaker's step can name in its `classes`, so renaming or dropping one that a recipe names, the default Security stocktake's included, fails the load ([recipes](recipes.md));
 - **Do not**: what the Taster must leave alone, such as arguing against what it should not weigh;
 - **Leave to other lenses**: what the other lenses report, so two lenses do not report one defect;
 - **Reporting**: what each finding of this lens names.
