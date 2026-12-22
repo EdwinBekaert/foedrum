@@ -137,6 +137,8 @@ const setup = ({
   /** The map at the commit the survey started at, and the map it left. */
   surveyedFrom = { kind: 'none' } as MapRead,
   proposedMap = { kind: 'map', map } as MapRead,
+  /** The maps at other commits, such as an earlier survey round's tip. */
+  otherMaps = {} as Record<string, MapRead>,
 } = {}) => {
   const ran: string[] = [];
   const stepChecks: StepChecks = {
@@ -149,7 +151,7 @@ const setup = ({
       recipe === 'nip' && stepId === 'survey-check' ? { of: 'survey', maxRounds: 1 } : undefined,
     surveyCheck: () => ({ id: 'survey-check', of: 'survey' }),
   };
-  const maps: Record<string, MapRead> = { [base]: surveyedFrom, [tip]: proposedMap };
+  const maps: Record<string, MapRead> = { ...otherMaps, [base]: surveyedFrom, [tip]: proposedMap };
   /** The signal each read of the map got, by the commit or branch read. */
   const signals = new Map<string, AbortSignal | undefined>();
   const runner = createCheckRunner({
@@ -394,6 +396,33 @@ describe("createCheckRunner: a survey's check against one run (ADR 0298)", () =>
       found: reported,
       surveyedFrom: { kind: 'map', map },
       proposedMap: withDocs(changed),
+    });
+    await run();
+    assert.deepEqual(ran, ['npm test']);
+  });
+
+  it('compares the proposed map with the map where the batch started in a second survey round', async () => {
+    const changed: TestMap = {
+      ...map,
+      modules: map.modules.map((module) => ({ ...module, code: ['lib/**'] })),
+    };
+    // The first round changed a module; the second, which starts at its tip, added the docs only.
+    const firstTip = 'b'.repeat(40);
+    const events = [
+      ...ordered,
+      ...attempt('survey', 1, base, { kind: 'succeeded', output: proposed }),
+      ...attempt('survey-check', 1, firstTip, disagreed),
+      ...attempt('survey', 2, firstTip, { kind: 'succeeded', output: proposed }, back),
+      ...checking(2),
+    ];
+    const { run, ran } = setup({
+      events,
+      found: {
+        'reports/test.tap': [join(pathOf('survey-check', 2), 'reports', 'test.tap')],
+      },
+      surveyedFrom: { kind: 'map', map },
+      proposedMap: withDocs(changed),
+      otherMaps: { [firstTip]: { kind: 'map', map: changed } },
     });
     await run();
     assert.deepEqual(ran, ['npm test']);

@@ -13,6 +13,8 @@ import { INFECTION_VERDICT, infectionVerdictOutDoc } from '../schemas/infection-
 import { LEARNING_LIST, learningListOutDocOf, type Proposed } from '../schemas/learning-list.ts';
 import type { Agent, ClaudeEffort } from '../schemas/models.ts';
 import {
+  AUDIT,
+  AuditOutDoc,
   declaredOutDoc,
   FINING,
   FiningOutDoc,
@@ -117,9 +119,11 @@ export function attemptLimits(
                                         ? PilotScopeOutDoc
                                         : name === PILOT_FINDINGS
                                           ? PilotFindingsOutDoc
-                                          : brewer.output.fields === undefined
-                                            ? OutDocFrontmatter
-                                            : declaredOutDoc(brewer.output.fields);
+                                          : name === AUDIT
+                                            ? AuditOutDoc
+                                            : brewer.output.fields === undefined
+                                              ? OutDocFrontmatter
+                                              : declaredOutDoc(brewer.output.fields);
   return {
     outDoc: { file: brewer.output.doc, schema },
     ...(blocking ? { blocking } : {}),

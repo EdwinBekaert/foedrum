@@ -8,6 +8,7 @@ import { INFECTION_VERDICT } from '../schemas/infection-verdict.ts';
 import { LEARNING_LIST } from '../schemas/learning-list.ts';
 import type { Effort, ModelLevel } from '../schemas/models.ts';
 import {
+  AUDIT,
   FINING,
   GAUGE,
   LAB_TECH,
@@ -493,7 +494,7 @@ const roundOf = (
   );
 
 /** Whether a brewer step or an action delivered what it is for: a success, or blocked by findings. */
-const delivered = (outcome: StepOutcome): boolean =>
+export const delivered = (outcome: StepOutcome): boolean =>
   outcome.kind === 'succeeded' || onFindings(outcome);
 
 /** The round of a brewer step or an action: its attempts since its latest that delivered. */
@@ -1756,6 +1757,7 @@ function readLenses(files: readonly BreweryFile[]): {
 
 /** The out-doc schemas Foedrum reads with keys of its own: none takes a brewer's `output.fields`. */
 const BUILT_IN_OUT_DOCS: ReadonlySet<string> = new Set([
+  AUDIT,
   TASTING,
   PULL_REQUEST,
   FINING,
@@ -1978,6 +1980,9 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       ...unmergedConflicts(value, order, { testFirst }),
       ...chosenTwice(order),
       ...unproposed(order),
+      ...(value.laterRoundAfter !== undefined && value.guest !== true
+        ? ['"laterRoundAfter" is read only from a guest recipe: set "guest": true or remove it']
+        : []),
     ];
     problems.push(...refused.map((line) => `${path}: ${line}`));
     const unloaded = steps.length < listed.length;

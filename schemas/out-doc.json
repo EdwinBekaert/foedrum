@@ -894,6 +894,9 @@
             "divergence",
             "unchanged"
           ]
+        },
+        "needsBase": {
+          "type": "boolean"
         }
       },
       "required": [

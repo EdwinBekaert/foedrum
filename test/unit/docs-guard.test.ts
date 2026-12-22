@@ -162,6 +162,23 @@ const refused = (end: AttemptEnd): string => {
 };
 
 describe('docsGuarded: the docs step changes documentation only', () => {
+  it("forwards the inner runner's progress while a brewer's session runs", () => {
+    const session = { lastProgressAt: new Date(at), turnsWithoutProgress: 3 };
+    const brewers = docsGuarded({
+      runner: {
+        start: () => ({ ended: new Promise<AttemptEnd>(() => {}), stop: () => {} }),
+        progress: () => session,
+      },
+      state: () => fold(events),
+      docsOnly: () => true,
+      mapAt: async () => docsMapOf(docs),
+      git: async () => assert.fail('no git while the session runs'),
+      clone: () => join('/work', 'acme.api', 'clone.git'),
+    });
+    brewers.start({ ref, limits: { outDoc: { file: 'docs.md', schema: OutDocFrontmatter } } });
+    assert.deepEqual(brewers.progress(ref), session);
+  });
+
   it('the docs-only guard fails an attempt that changed a code file', async () => {
     const reason = refused((await guarded({ changes: ['README.md', 'src/app.ts'] })).end);
     assert.match(reason, /docsOnly/);

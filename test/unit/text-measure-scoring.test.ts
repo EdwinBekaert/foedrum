@@ -200,6 +200,13 @@ describe('the measuring step: a changed lens that ran in no run', () => {
     assert.doesNotMatch(report, /found 0|No run of the new text found|not better/i);
   });
 
+  it('names an unread lens once, however many defects name it', async () => {
+    const end = await step([TEST_DESIGN], { dup: DUPLICATE, twin: DUPLICATE }, tastedBy(others));
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+    const report = end.measurement ?? '';
+    assert.equal(report.match(/diff\/test-design/g)?.length, 1, report);
+  });
+
   it('measures no sample of another lens when no changed lens ran', async () => {
     const samples = { 'planted-security': keyOf(defect('diff/security')) };
     const result = await measureText(
@@ -233,6 +240,30 @@ describe('the measuring step: a changed lens that ran in no run', () => {
     assert.ok(end.ending.kind === 'failed', JSON.stringify(end.ending));
     assert.equal(end.ending.retryable, false);
     assert.match(end.ending.reason, /found no defect of dup/);
+  });
+
+  it('does not send the text back for a planted sample whose lens no Taster of the run has', async () => {
+    const naming = defectOf('diff/naming', { file: 'test/other.test.mjs' });
+    const end = await runTextMeasure({
+      changed: async () => [TEST_DESIGN],
+      keys: async () => ({ dup: DUPLICATE }),
+      samples: async () => ({ 'planted-naming': keyOf(naming) }),
+      compare: tastedBy(['diff/test-design'], () => [at('major')]),
+      runs: 3,
+    });
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+    assert.ok(end.measuring?.kind === 'measured', JSON.stringify(end));
+    assert.deepEqual(end.measuring.missed, []);
+    assert.deepEqual(end.measuring.new.perRun, [1, 1, 1]);
+  });
+
+  it('reports cases missed, not a lens not measured, when a comparison left no record', async () => {
+    const end = await step([TEST_DESIGN], { dup: DUPLICATE }, async () => []);
+    assert.ok(end.ending.kind === 'failed', JSON.stringify(end.ending));
+    assert.match(end.ending.reason, /found no defect of dup/);
+    assert.ok(end.measuring?.kind === 'measured', JSON.stringify(end));
+    assert.match(end.measuring.report, /No run of the new text found every defect of: dup\./);
+    assert.doesNotMatch(end.measuring.report, /not measured/i);
   });
 
   it('measures a changed lens that ran in only one run of all', async () => {

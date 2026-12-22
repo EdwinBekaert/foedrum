@@ -223,6 +223,8 @@ export type Ending =
        * whose every finding is one goes to the recipe's docs step.
        */
       ofDocs?: readonly number[];
+      /** The brewer asked for the base: the round its findings go to merges it at its start. */
+      needsBase?: true;
       /** The usage window claude said ran out, on an end blocked on the environment. */
       usageLimit?: UsageLimit;
       /** The push the secret scan refused, on an openPullRequest action's end. */
@@ -1348,7 +1350,11 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
             // the route counts, before the rest go to the step's own route; findings that all name
             // a doc go to the docs step instead, which the route counts too.
             const gauger = ofGauger.length === 0 ? undefined : gaugerOf(recipe, stepId);
-            const route = { from: stepId, why: 'findings' } as const;
+            const route: ScheduleRoute = {
+              from: stepId,
+              why: 'findings',
+              ...(ending.needsBase === true ? { needsBase: true } : {}),
+            };
             const docs = docsStepFor(recipe, stepId, [{ kept: found, more: 0, ofDocs }]);
             if (gauger === undefined && docs !== undefined)
               schedule(draft, batchId, docs, { route });

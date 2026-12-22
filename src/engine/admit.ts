@@ -443,7 +443,7 @@ function endable(
 
 /**
  * A batch records how an open pull request it opened merges with its base, and the checks on its
- * head.
+ * head; of one it claimed, only the checks.
  */
 function checkable(
   state: State,
@@ -474,10 +474,14 @@ function checkable(
     event.type === 'pull_request.base_check_slot' &&
     event.phase === 'released' &&
     lane.kind !== 'cancelled';
+  const claimedChecks =
+    (event.type === 'pull_request.checks_pending' ||
+      event.type === 'pull_request.checks_finished') &&
+    claimedPullRequestsOf(batch).includes(event.pullRequest);
   if (
     !brewing &&
     !releasing &&
-    (lane.kind !== 'on_tap' || !lane.pullRequests.includes(event.pullRequest))
+    (lane.kind !== 'on_tap' || !(claimedChecks || lane.pullRequests.includes(event.pullRequest)))
   ) {
     return `batch ${event.batchId} has no open pull request ${event.pullRequest}`;
   }

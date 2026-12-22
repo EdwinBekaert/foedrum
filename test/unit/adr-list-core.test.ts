@@ -163,6 +163,17 @@ describe('listAdrs: the index', () => {
     assert.deepEqual(indexed(out), ['0008']);
   });
 
+  it('reads a record generalised by or extended by another as superseded in part', () => {
+    const records = [
+      reached('0007'),
+      record('0008', { status: 'Accepted · Generalises [0007](0007-record.md)' }),
+      record('0009', { status: 'Accepted · Extends [0007](0007-record.md)' }),
+    ];
+    assert.deepEqual(indexLines(list({ records, changed })), [
+      '- 0007 The 0007 rule — Accepted, generalised by 0008; extended by 0009 — Decision of 0007.',
+    ]);
+  });
+
   it('counts one changed file named by its path and by its file name as one hit', () => {
     const once = record('0007', { body: '`src/alpha.ts`, that is `alpha.ts`.' });
     const out = list({ records: [once, reached('0008')], changed });

@@ -160,6 +160,29 @@ describe('foedrum doctor: the system map (ADR 0317)', () => {
     assert.doesNotMatch(report, /test-maps\/acme\/ladderlib\.jsonc/);
   });
 
+  it('reads a test map the Brewery keeps', async () => {
+    const breweryFiles: Record<string, string> = {
+      [join(cwd, 'foedrum.jsonc')]: JSON.stringify(
+        breweryConfig({
+          brewery: 'acme/brewery',
+          repositories: { 'acme/ladderlib': repositoryConfig({ testMap: 'brewery' }) },
+        }),
+      ),
+      [join(cwd, '.foedrum', 'local.jsonc')]: files[join(cwd, '.foedrum', 'local.jsonc')] ?? '',
+      [join(cwd, 'test-maps/acme/ladderlib.jsonc')]: brewed('none'),
+    };
+    const [library] = await readDoctorMap({
+      git,
+      home,
+      cwd,
+      readFile: (path) => breweryFiles[path],
+      exists: () => true,
+    });
+    assert.ok(library !== undefined && 'entry' in library.read, JSON.stringify(library));
+    assert.deepEqual(library.read.entry.modules, ['web']);
+    assert.deepEqual(library.read.entry.unreadable, []);
+  });
+
   it('doctor names a Brewery test map with no docs part', async () => {
     const breweryFiles: Record<string, string> = {
       [join(cwd, 'foedrum.jsonc')]: JSON.stringify(

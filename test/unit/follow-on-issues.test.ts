@@ -50,6 +50,8 @@ const lib = 'https://github.com/acme/lib/pull/8';
 /** The target's pull request, its repository in another case than the worktree names it. */
 const cased = 'https://github.com/Acme/Web/pull/31';
 const now = new Date('2026-12-19T09:00:00.000Z');
+/** When a batch is ordered: before every later command and every pass, which are at `now`. */
+const orderedAt = new Date('2026-12-19T07:00:00.000Z');
 const recipes = fakeRecipes({
   lined: fakeRecipe({
     steps: ['implement', 'acceptance'],
@@ -196,7 +198,10 @@ describe('followOnIssueEffects (#840)', () => {
   };
 
   const accept = (command: Parameters<CommandLog['issue']>[0]): void => {
-    const decision = log.issue(command, now);
+    const decision = log.issue(
+      command,
+      'kind' in command && command.kind === 'order' ? orderedAt : now,
+    );
     assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
   };
   /** The scheduled attempt of `stepId`, started in a worktree of the target and ended. */
@@ -305,6 +310,21 @@ describe('followOnIssueEffects (#840)', () => {
     });
     await driver.tick();
     assert.deepStrictEqual(calls, ['label foedrum:follow-on on acme/web', 'issue on acme/web']);
+  });
+
+  it('gives the search for a follow-on the time the batch was ordered', async () => {
+    approvedOnce([inPart]);
+    ended('merged');
+    const searched: (string | undefined)[] = [];
+    const driver = await open({
+      ...repositoriesInMemory().host,
+      findIssue: async (_repo, _marker, _signal, orderedAt) => {
+        searched.push(orderedAt);
+        return undefined;
+      },
+    });
+    await driver.tick();
+    assert.deepStrictEqual(searched, [orderedAt.toISOString()]);
   });
 
   it('opens a follow-on for a capability a brewer reported missing, with its file and line', async () => {
