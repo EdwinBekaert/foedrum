@@ -474,13 +474,14 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const start = worktreeOf(batch, ref)?.worktree.commit;
       const lenses = found.together ?? (found.lens === undefined ? undefined : [found.lens]);
       const choices = found.choices?.map(({ name }) => name);
+      const docsStep = found.brewer.guards.includes('docsOnly');
       const findingsRoute =
         batch &&
         findingsRouteOf(
           batch,
           ref,
           (stepId, attempt) => groupOfStep(brewerOf({ batchId: ref.batchId, stepId, attempt })),
-          found.brewer.guards.includes('docsOnly'),
+          docsStep,
         );
       // The Cellarman is the brewer whose out doc is the pull request's and who holds the tests
       // guard. A round of his or of the Gauger's that no route brought back may end done with no
@@ -500,9 +501,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const sentBack = route !== undefined && (cellarman !== undefined || route.why !== 'failed');
       // The docs step may find nothing stale.
       const mayFindNothing =
-        cellarman !== undefined ||
-        found.brewer.output.schema === GAUGE ||
-        found.brewer.guards.includes('docsOnly');
+        cellarman !== undefined || found.brewer.output.schema === GAUGE || docsStep;
       // The walk-through decides each finding it was listed, so its out doc is read against them.
       const open =
         found.brewer.output.schema === STOCKTAKE_PLAN

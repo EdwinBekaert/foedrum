@@ -1,5 +1,5 @@
 // What a person gave the batch, as inputs of an attempt: the answers to its questions, the notes
-// of an answer or a rewind, and the decisions those notes make.
+// of an answer or a rewind, and the decisions those answers and notes make.
 
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import {
