@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { checkLayers } from '../../src/engine/learning-list.ts';
+import { checkLayers, tooFewBatches } from '../../src/engine/learning-list.ts';
 import { exceptionProposal } from '../helpers/exception-proposal.ts';
 
 const cite = (batch: string, attempt = 1) => ({ batch, step: 'taste', attempt });
@@ -20,6 +20,11 @@ describe('checkLayers: an exception needs two distinct batches (#2061)', () => {
     assert.deepEqual(result.refused, [
       { id: 'one-batch', why: 'only 1 batch cites it, and an exception needs 2' },
     ]);
+  });
+
+  it('says how many batches cite an exception and how many it needs, whatever that number is', () => {
+    assert.equal(tooFewBatches(1, 2), 'only 1 batch cites it, and an exception needs 2');
+    assert.equal(tooFewBatches(2, 3), 'only 2 batches cite it, and an exception needs 3');
   });
 
   it('keeps an exception whose sources are two batches', () => {

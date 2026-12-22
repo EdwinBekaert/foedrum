@@ -3,12 +3,13 @@
 // Brewery batch opened, the listing's pages, an archived pull request, `orderDependabot: false`,
 // the pull requests it never starts a round on, a reviewed Dependabot bump and a round whose head
 // moved. The setting is the same: serve's whole
-// loop over an in-memory store and a fake GitHub, a turn of the loop lasting a minute. No process
-// and no network.
+// loop over an in-memory store and a fake GitHub, a turn of the loop lasting five minutes. No
+// process and no network.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { DEPENDABOT } from '../helpers/bump-facts.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import {
   answeredStop,
   NEW_HEAD,
@@ -53,6 +54,29 @@ describe('serve starts the later round of a pull request a guest tasting reviewe
     });
     assert.deepStrictEqual(d.idsOf(7), ['web-7', 'web-7-2']);
     assert.deepStrictEqual(d.idsOf(9), ['web-9']);
+    assert.equal(github.refs.has(CLAIM_REF(9)), false);
+  });
+
+  it("starts no round on a pull request a Brewery batch holds, though its head branch is an ordinary one: another reviewed pull request's round starts", async () => {
+    const github = d.fresh();
+    pushed(github, 7);
+    pushed(github, 9);
+    // Brewery issue 4's batch is on tap with pull request 9, which its branch does not say.
+    const holding = [
+      eventBuilders['batch.ordered']({ batchId: 'web-4', order: { issue: 4 } }),
+      recipeChosenBy.label({ batchId: 'web-4', recipe: 'nip', reason: 'label' }),
+      eventBuilders['batch.on_tap']({
+        batchId: 'web-4',
+        pullRequests: ['https://github.com/acme/web/pull/9'],
+      }),
+    ];
+    await d.serve(github, {
+      tickMs: STEP,
+      before: (store) => d.seed(store, [...reviewed(7), ...reviewed(9), ...holding]),
+      until: d.settledAfter(github, () => d.batchOf('web-7-2') !== undefined),
+    });
+    assert.deepStrictEqual(d.idsOf(7), ['web-7', 'web-7-2']);
+    assert.equal(d.batchOf('web-9-2'), undefined);
     assert.equal(github.refs.has(CLAIM_REF(9)), false);
   });
 

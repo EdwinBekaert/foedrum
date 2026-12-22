@@ -3,7 +3,7 @@
 // checks on the new head all finished and passed, and the newest push has been quiet for the
 // recipe's `laterRoundAfter` (15 minutes by default). The earlier rounds are seeded as the events
 // they leave; each test then runs serve's whole loop over an in-memory store, fake worktrees and a
-// fake GitHub, a turn of the loop lasting a minute of the clock. No process and no network. This
+// fake GitHub, a turn of the loop lasting five minutes of the clock. No process and no network. This
 // file holds the gates and the quiet period; serve-later-rounds-more.test.ts holds the rest.
 
 import assert from 'node:assert/strict';
@@ -66,6 +66,27 @@ describe('serve starts the later round of a pull request a guest tasting reviewe
     });
     assert.equal(startedBefore, false);
     assert.equal(d.batchOf('web-7-2')?.claimedPullRequest?.head, NEW_HEAD);
+  });
+
+  it('claims a later round having read neither the commits nor the files of the pull request', async () => {
+    const github = d.fresh();
+    pushed(github);
+    await d.serve(github, {
+      tickMs: STEP,
+      before: (store) => d.seed(store, reviewed()),
+      until: () => d.batchOf('web-7-2') !== undefined,
+    });
+    // What was read up to the claim of the new round: what the round itself reads is not held here.
+    const claim = github.requests.findIndex(
+      (request) => request.startsWith('POST ') && request.endsWith('/git/refs'),
+    );
+    assert.ok(claim >= 0, 'the round was claimed');
+    assert.deepStrictEqual(
+      github.requests
+        .slice(0, claim)
+        .filter((request) => /\/pulls\/7\/(commits|files)/.test(request)),
+      [],
+    );
   });
 
   it('starts nothing while a check run on its new head has not finished, and starts the round once it has', async () => {

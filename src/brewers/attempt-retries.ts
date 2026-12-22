@@ -1,4 +1,4 @@
-// What a retry is told of the attempt before it: why it failed, what the secret scan named, or
+// What a retry is told of the attempt before it: why it failed, what the commit scan named, or
 // what the Gauger did after a guard hand-over.
 
 import type { AttemptRef } from '../engine/attempt-key.ts';
@@ -6,6 +6,7 @@ import { type Batch, roundRouteOf } from '../engine/fold.ts';
 import { refusedByGuard } from '../engine/guard-refusal.ts';
 import { lostToStoppedDriver } from '../engine/lost-reason.ts';
 import { ranIn } from '../engine/ran-in.ts';
+import { ATTRIBUTION_KIND, ATTRIBUTION_ONLY } from '../formats/commit-scan.ts';
 import { OutDocSummary } from '../schemas/out-doc.ts';
 import { bounded, MAX_ROUTE_INPUT_BYTES, unlessSecret } from './input-text.ts';
 import type { PromptInput } from './prompt.ts';
@@ -22,10 +23,15 @@ function failedBefore(batch: Batch, ref: AttemptRef) {
 const credentialRuleAdvice =
   'A credential assignment is the word password, passwd, token or secret, then an equals sign or a colon, then a quoted value without spaces or a bare value that holds a digit; prose after a colon is not one. Write that line another way, so that no such value follows the word.';
 
+const secretAdvice =
+  "Write what the scan named so that it does not look like a secret: build a key-shaped value, such as a test fixture, at run time (['ghp', 'x'].join('_')), never as a literal.";
+
+const attributionAdvice =
+  'Leave each tool attribution line out of the commit message: no trailer or footer credits a tool or model as an author.';
+
 /**
- * What a retry is told when the secret scan failed the attempt before it: its reason,
- * and to write that text another way, with what the credential rule matches when that
- * was the kind; none for any other attempt.
+ * What a retry is told when the commit scan failed the attempt before it: its reason,
+ * and how to write what it named, by kind; none for any other attempt.
  */
 export function scanRetryOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
   const before = failedBefore(batch, ref);
@@ -35,11 +41,13 @@ export function scanRetryOf(batch: Batch, ref: AttemptRef): PromptInput | undefi
   // Engine text naming commit, kind and place only, but a path can still look like a secret.
   const said = unlessSecret(reason);
   const name = `${ref.stepId}#${before.attempt}`;
+  const attributionOnly = said.startsWith(ATTRIBUTION_ONLY);
   return {
     source: { kind: 'scan', step: ref.stepId, attempt: before.attempt },
     text: [
-      `The secret scan failed the attempt before this one, ${name}: ${said}`,
-      "This attempt starts where that one started, without its commits. Write what the scan named so that it does not look like a secret: build a key-shaped value, such as a test fixture, at run time (['ghp', 'x'].join('_')), never as a literal.",
+      `The ${attributionOnly ? 'commit' : 'secret'} scan failed the attempt before this one, ${name}: ${said}`,
+      `This attempt starts where that one started, without its commits. ${attributionOnly ? attributionAdvice : secretAdvice}`,
+      ...(!attributionOnly && said.includes(ATTRIBUTION_KIND) ? [attributionAdvice] : []),
       ...(said.includes('credential assignment') ? [credentialRuleAdvice] : []),
     ].join('\n\n'),
   };
@@ -47,7 +55,7 @@ export function scanRetryOf(batch: Batch, ref: AttemptRef): PromptInput | undefi
 
 /**
  * What a retry is told when the attempt before it failed: that attempt's reason; none
- * for any other attempt, nor a retry after the secret scan, a turn overrun or a stopped driver,
+ * for any other attempt, nor a retry after the commit scan, a turn overrun or a stopped driver,
  * which have their own words or none, as nothing failed.
  */
 export function retryInputOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {

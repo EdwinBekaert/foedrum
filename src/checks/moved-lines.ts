@@ -116,20 +116,23 @@ export const withoutMoved = (files: readonly DiffFile[], ...coloured: string[]):
 
 /**
  * `files` without the removed lines that moved: each moved line of `coloured` takes one removed line
- * of its text, indentation apart, out of `removed` and `removedAt`, from whichever file the block
- * left. The colours of the old side are no setting this reading fixes, so it matches by text.
+ * of its text, indentation apart, out of `removed` and `removedAt` of its own file. The colours of
+ * the old side are no setting this reading fixes, so it matches by text, and only within a file: a
+ * short line such as `}` moved in one file must not hide its deletion in another.
  */
 export const withoutMovedAway = (files: readonly DiffFile[], ...coloured: string[]): DiffFile[] => {
   const owed = new Map<string, number>();
-  for (const { text } of movedInAll(coloured)) {
-    owed.set(text.trim(), (owed.get(text.trim()) ?? 0) + 1);
+  const keyOf = (file: string | undefined, text: string): string => `${file}\0${text.trim()}`;
+  for (const { file, text } of movedInAll(coloured)) {
+    owed.set(keyOf(file, text), (owed.get(keyOf(file, text)) ?? 0) + 1);
   }
   return files.map((file) => {
     const { removedAt } = file;
     if (removedAt === undefined) return file;
     const kept = file.removed.map((text) => {
-      const left = owed.get(text.trim()) ?? 0;
-      if (left > 0) owed.set(text.trim(), left - 1);
+      const key = keyOf(file.newPath, text);
+      const left = owed.get(key) ?? 0;
+      if (left > 0) owed.set(key, left - 1);
       return left === 0;
     });
     return {
