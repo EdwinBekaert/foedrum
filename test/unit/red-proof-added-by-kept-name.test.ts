@@ -44,6 +44,50 @@ describe('testsAddedBy: a name an edited file keeps is declared once, not twice'
     ]);
   });
 
+  const moved = "it('returns nothing', () => {});";
+  const movedAway = change('test/a.test.ts', [], [moved]);
+  const movedIn = change('test/b.test.ts', [moved], []);
+
+  it('adds no test when a round moves one to another file', () => {
+    const reports = unplaced('returns nothing');
+    assert.deepEqual(testsAddedBy(reports, [movedAway, movedIn], root, false, atStart), []);
+  });
+
+  /** A report that places a test of the moved name at the added line of each of `files`. */
+  const placedIn = (...files: string[]): MappedReport[] => [
+    {
+      tests: files.map((file) => ({
+        name: 'returns nothing',
+        result: 'failed' as const,
+        leaf: true,
+        detail: '',
+        location: { file: `${root}/${file}`, line: 3 },
+      })),
+      other: '',
+    },
+  ];
+
+  it('adds no test when the report places the moved one in its new file', () => {
+    const placed = placedIn('test/b.test.ts');
+    assert.deepEqual(testsAddedBy(placed, [movedAway, movedIn], root, false, atStart), []);
+  });
+
+  it('counts a new test the report places, of the name of one the same round moved: regression test', () => {
+    const added = change('test/c.test.ts', [moved], []);
+    const placed = placedIn('test/b.test.ts', 'test/c.test.ts');
+    assert.deepEqual(testsAddedBy(placed, [movedAway, movedIn, added], root, false, atStart), [
+      'returns nothing',
+    ]);
+  });
+
+  it('counts a new test of the name of one the same round moved: regression test', () => {
+    const added = change('test/c.test.ts', [moved], []);
+    const reports = unplaced('returns nothing', 'returns nothing');
+    assert.deepEqual(testsAddedBy(reports, [movedAway, movedIn, added], root, false, atStart), [
+      'returns nothing',
+    ]);
+  });
+
   it('takes the declarations an edit drops off the ones the start files hold', () => {
     const startFile = ["it('old name', () => {});\nconst label = 'returns nothing';"];
     const droppingEdit = change(
