@@ -1,5 +1,5 @@
-// The end of a claimed pull request is recorded in each of its rounds on tap (ADR 2113), and
-// serve says it once, on the latest of those rounds (#2114). Pure: states folded from events.
+// The end of a claimed pull request is recorded in each of its rounds on tap, and serve says it
+// once, on the latest of those rounds. Pure: states folded from events.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
