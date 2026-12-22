@@ -21,6 +21,7 @@ A security stocktake hunts one lens's attack classes with several hunters, so th
 - Steps are told apart by their ids alone: a step that keeps its id and gains a class reads in full only the changed files, that class's included.
 - The findings keep their severity in the file and in the order they are ranked, a needs-validation one too.
 - A Brewery whose own `lenses/diff/security.md` lacks a heading that `security-stocktake` names no longer loads at all, since its files load all or nothing, even if it never runs that recipe. It must add the heading to its lens, or replace the recipe with its own `recipes/security-stocktake.jsonc` that names only headings its lens has. The same holds when a lens's headings are renamed.
+- A Brewery whose own `brewers/stocktaker-refute.md` names a `step:` input per lens step must have it read `group:stocktaking` instead, before it runs `security-stocktake`: that recipe has no step of those ids, so its sceptic would be given no hunter's out doc.
 
 ## Alternatives considered
 - **A lens per hunter.** Five lens files would repeat `diff/security` and drift from it.
