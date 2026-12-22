@@ -65,7 +65,6 @@ import type {
 import { createFailingBatches } from './failing-batches.ts';
 import { createFailureLines } from './failure-lines.ts';
 import {
-  attemptBefore,
   attemptRecipeOf,
   type Batch,
   deadlineHeld,
@@ -106,7 +105,7 @@ import {
   madeBy,
   type Resumption,
   resumeOf,
-  startsAs,
+  retriedBy,
   unreached,
 } from './session-resume.ts';
 import type { StateBranch } from './state-branch-git.ts';
@@ -1434,8 +1433,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     // A limit stop resumes only when this process ran the stopped attempt and stopped it: the run
     // of another driver, or of an earlier process, may still go on in its worktree, and so may a
     // run of this one that no tick stopped yet.
-    const step = batch.steps.get(ref.stepId);
-    const stopped = step && attemptBefore(step, startsAs(step, ref.attempt));
+    const stopped = retriedBy(batch.steps.get(ref.stepId), ref.attempt);
     const keyOf = (attempt: { attempt: number }) =>
       attemptKey.encode({ ...ref, attempt: attempt.attempt });
     // A lost attempt resumes only where its lease was this owner's and its run died with an earlier
