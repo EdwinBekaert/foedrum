@@ -2386,7 +2386,7 @@ const withDecided = (batch: Batch, reason: StuckReason): Batch => {
   const decided = new Map(batch.decided);
   for (const step of batch.steps.values()) {
     const latest = latestAttempt(step);
-    const own = 'stepId' in reason && reason.stepId === step.id;
+    const own = stepOfReason(reason) === step.id;
     const listed =
       latest?.phase === 'finished' &&
       latest.findings?.kept.some((each) => open.some((one) => isDeepStrictEqual(each, one)));
