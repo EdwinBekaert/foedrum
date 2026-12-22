@@ -66,4 +66,11 @@ describe('the findings that name a file of the docs part', () => {
     assert.deepEqual(docsFindings(findings, docs, true), [0, 1]);
     assert.deepEqual(docsFindings(findings, docs, false), []);
   });
+
+  it('compares a decisions folder written with capitals by that same rule', () => {
+    const capitals: DocsPart = { decisions: 'Docs/ADR', pages: [] };
+    const findings = at('Docs/ADR/0001-first.md', 'docs/adr/0002-second.md');
+    assert.deepEqual(docsFindings(findings, capitals, false), [0]);
+    assert.deepEqual(docsFindings(findings, capitals, true), [0, 1]);
+  });
 });
