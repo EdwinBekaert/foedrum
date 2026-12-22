@@ -55,7 +55,7 @@ export function scanRetryOf(batch: Batch, ref: AttemptRef): PromptInput | undefi
 
 /**
  * What a retry is told when the attempt before it failed: that attempt's reason; none
- * for any other attempt, nor a retry after the secret scan, a turn overrun or a stopped driver,
+ * for any other attempt, nor a retry after the commit scan, a turn overrun or a stopped driver,
  * which have their own words or none, as nothing failed.
  */
 export function retryInputOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {

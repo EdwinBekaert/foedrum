@@ -577,8 +577,8 @@ const SHORT_COMMIT = 12;
 
 /**
  * A succeeded attempt of a brewer that produces commits, once the commits after `since` were
- * scanned for secrets: a finding fails it retryably, naming each commit, place and kind, never
- * the matched text, which may be the secret.
+ * scanned for secrets and attribution lines: a finding fails it retryably, naming each commit, place
+ * and kind, never the matched text, which may be the secret.
  */
 export function scannedEnding(ending: Ending, scanned: CommitsScanned, since: string): Ending {
   if (ending.kind !== 'succeeded') return ending;

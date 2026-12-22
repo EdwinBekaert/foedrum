@@ -86,14 +86,14 @@ const noDocsNote = async (
   if (batch.claimedPullRequest !== undefined) {
     return "the batch claimed a pull request, so no docs part is confirmed at its author's head";
   }
-  const inBrewery = keptIn(repo) === 'brewery';
+  const breweryMap =
+    keptIn(repo) === 'brewery' ? `the Brewery's ${breweryMapPath(repo)}` : undefined;
   if ((await mapAt(repo, start)).kind === 'unreadable') {
-    const where = inBrewery ? `the Brewery's ${breweryMapPath(repo)}` : 'the test map';
-    return `${where} cannot be read where the batch started: a person fixes it`;
+    return `${breweryMap ?? 'the test map'} cannot be read where the batch started: a person fixes it`;
   }
-  return inBrewery
-    ? `add or change "docs" in the Brewery's ${breweryMapPath(repo)}`
-    : 'the test map where the batch started names none: a "docs" part the survey proposes takes effect once a person merged it';
+  return breweryMap === undefined
+    ? 'the test map where the batch started names none: a "docs" part the survey proposes takes effect once a person merged it'
+    : `add or change "docs" in ${breweryMap}`;
 };
 
 /** The tip the latest run of the step in the current run of the batch succeeded at. */
