@@ -115,6 +115,8 @@ export interface AttemptStart {
 /** How an attempt ended, with the tokens it used when the stream reported them. */
 export interface AttemptEnd {
   ending: Ending;
+  /** A success's findings that name a docs file, by their number from 0 (`markDocsFindings`). */
+  ofDocs?: readonly number[];
   usage?: Usage;
   /** What the attempt took, when the runner read its stream. */
   receipt?: Receipt;
