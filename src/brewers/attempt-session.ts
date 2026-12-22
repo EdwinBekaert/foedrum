@@ -42,6 +42,7 @@ import {
   tastingOutDocOf,
 } from '../schemas/out-doc.ts';
 import { PILOT_FINDINGS, PilotFindingsOutDoc } from '../schemas/pilot-findings.ts';
+import { type PanelBounds, PILOT_PANEL, pilotPanelOutDocOf } from '../schemas/pilot-panel.ts';
 import { PILOT_SCOPE, PilotScopeOutDoc } from '../schemas/pilot-scope.ts';
 import { PLAN, planOutDocOf, STOCKTAKE_PLAN, stocktakePlanOutDocOf } from '../schemas/plan.ts';
 import { parseRule } from '../schemas/primitives.ts';
@@ -59,7 +60,7 @@ import { type AttemptPermissions, toolchainOf } from './attempt-settings.ts';
  * added when the question lacks it, a plan's sub-orders run
  * only with them, and so does each proposal of a learning list, which `check` also holds to the store,
  * and each rule of it to the Brewery or one of the `repositories`. A walk-through's plan decides each
- * of the `open` findings it was given.
+ * of the `open` findings it was given, and a panel's answer keeps to its `panel` bounds.
  */
 export function attemptLimits(
   brewer: BrewerFrontmatter,
@@ -72,6 +73,7 @@ export function attemptLimits(
   open = 0,
   verdicts: readonly string[] = [],
   doneWhenChecks?: number,
+  panel: PanelBounds = { points: [], room: 0 },
 ): AttemptLimits {
   const { maxTurns, maxDenials } = brewer;
   // Each out doc schema a brewer names is read with what it holds beyond the contract
@@ -119,11 +121,13 @@ export function attemptLimits(
                                         ? PilotScopeOutDoc
                                         : name === PILOT_FINDINGS
                                           ? PilotFindingsOutDoc
-                                          : name === AUDIT
-                                            ? AuditOutDoc
-                                            : brewer.output.fields === undefined
-                                              ? OutDocFrontmatter
-                                              : declaredOutDoc(brewer.output.fields);
+                                          : name === PILOT_PANEL
+                                            ? pilotPanelOutDocOf(choices, panel.points, panel.room)
+                                            : name === AUDIT
+                                              ? AuditOutDoc
+                                              : brewer.output.fields === undefined
+                                                ? OutDocFrontmatter
+                                                : declaredOutDoc(brewer.output.fields);
   return {
     outDoc: { file: brewer.output.doc, schema },
     ...(blocking ? { blocking } : {}),
@@ -372,7 +376,7 @@ export function attemptPermissions(
 ): AttemptPermissions {
   // The order's text reaches a pilot's brewer and its subagents, so a repository's commands, which
   // would let that text run its code, are not added: its own file says all it may do.
-  const pilot = [PILOT_SCOPE, PILOT_FINDINGS].includes(brewer.output.schema);
+  const pilot = [PILOT_SCOPE, PILOT_FINDINGS, PILOT_PANEL].includes(brewer.output.schema);
   const allow = [
     ...new Set([
       ...brewer.tools.allow,

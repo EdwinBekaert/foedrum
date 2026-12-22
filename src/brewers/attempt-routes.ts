@@ -29,6 +29,7 @@ import {
   roundFindings,
 } from '../engine/lens-rounds.ts';
 import { survivorRoundOf } from '../engine/mutant-rounds.ts';
+import { outputOf } from '../engine/plan-applied.ts';
 import { failedOn, noRerunWhy } from '../engine/pull-request-fix.ts';
 import { ranIn } from '../engine/ran-in.ts';
 import type { StepBrewer } from '../engine/recipe-files.ts';
@@ -36,6 +37,7 @@ import { remarksOf, reviewsOfRoute } from '../engine/review-remarks.ts';
 import { findingInClaudeFolder } from '../schemas/claude-folder.ts';
 import type { GravityReading, HeadCheck, OpenFinding, ScheduleRoute } from '../schemas/events.ts';
 import { type KeptFinding, tastingOf } from '../schemas/out-doc.ts';
+import { PilotPanelOutDoc } from '../schemas/pilot-panel.ts';
 import type { KeptFile, MergeResult } from '../schemas/store.ts';
 import { fixedFor } from './attempt-notes.ts';
 import { findingLine, type Reviewed, sameFinding } from './attempt-rounds.ts';
@@ -157,6 +159,10 @@ export function routeOf(
   };
   const routing = routingAttempt(batch, from);
   if (routing === undefined) return { source, text: `Step ${from} sent this step back.` };
+  if (why === 'panel') {
+    const text = panelText(from, outputOf(batch, { stepId: from, attempt: routing.attempt }));
+    return { source, text, ...outDocIn(routing, outDocOf(from, routing.attempt)) };
+  }
   // A round a person's fix answer sent back reads only the findings it marked fix.
   const fixed = fixedFor(batch, ref);
   if (fixed !== undefined) {
@@ -246,17 +252,34 @@ export function routeOf(
         ? [`At this step's start, ${baseMergeOf(merge)}.`]
         : []),
   ].join('\n\n');
-  const doc = outDocOf(from, routing.attempt);
-  // A resumed attempt ran in the worktree of the session it continues.
-  const root = routing.worktree?.path ?? routing.session?.worktree;
-  const others = group === undefined ? {} : { group };
   // A check's failure sends no out doc, but a refusal of the tests guard does: it names the tests
   // the refused attempt wanted changed.
   const refused = outcome.kind === 'failed' && outcome.reason.startsWith(TESTS_GUARD_REFUSAL);
-  if ((why === 'failed' && !refused) || root === undefined || doc === undefined)
-    return { source, text, ...others };
-  return { source, text, outDoc: { path: join(root, doc), root }, ...others };
+  const doc = why === 'failed' && !refused ? undefined : outDocOf(from, routing.attempt);
+  return { source, text, ...outDocIn(routing, doc), ...(group === undefined ? {} : { group }) };
 }
+
+/** The out doc `doc` of attempt `routing`, in the worktree it ran in; nothing without either. */
+const outDocIn = (
+  routing: Extract<Attempt, { phase: 'finished' }>,
+  doc: string | undefined,
+): Pick<PlannedRoute, 'outDoc'> => {
+  // A resumed attempt ran in the worktree of the session it continues.
+  const root = routing.worktree?.path ?? routing.session?.worktree;
+  return root === undefined || doc === undefined ? {} : { outDoc: { path: join(root, doc), root } };
+};
+
+/** What a panel's answer `output` asks of the step it sends back: the points to try, and no other. */
+const panelText = (step: string, output: unknown): string => {
+  const { moreTrials = [], rebrew = [] } = PilotPanelOutDoc.parse(output);
+  return [
+    `The person's panel, step ${step}, sent points of the approved scope back to this step. Try these points and no other:`,
+    ...(moreTrials.length === 0 ? [] : [`Go on with points ${moreTrials.join(', ')}.`]),
+    ...rebrew.map(
+      ({ point, better }) => `Redo point ${point}; what was missed or could be better: ${better}`,
+    ),
+  ].join('\n');
+};
 
 /** The attempt of step `from` that routed: its latest that finished, never an earlier round's. */
 const routingAttempt = (batch: Batch, from: string) =>

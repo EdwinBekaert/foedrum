@@ -63,6 +63,9 @@ const stocktaking = [
 // wall clock of 240 minutes, a far backstop of 600 turns and a stall of 60 minutes of silence.
 const pilots = ['pilot-formulate', 'pilot-trial'];
 
+// The Panelist is a person's session over a pilot's findings, built like the walk-through.
+const panel = 'panelist';
+
 const brewer = (name: string) => {
   const found = defaults.get(name);
   assert.ok(found !== undefined, `defaults/brewers/${name}.md is missing`);
@@ -73,8 +76,13 @@ describe('the default brewers (ADR 0457)', () => {
   it('holds the brewers this test judges, and no other', () => {
     assert.deepEqual(
       [...defaults.keys()].sort(),
-      [...writers, ...Object.keys(others), ...stocktaking, ...pilots].sort(),
+      [...writers, ...Object.keys(others), ...stocktaking, ...pilots, panel].sort(),
     );
+  });
+
+  it("gives panelist, a person's session, a far backstop of at least 300 turns", () => {
+    const { maxTurns } = brewer(panel);
+    assert.ok(maxTurns !== undefined && maxTurns >= 300, `maxTurns is ${maxTurns}`);
   });
 
   for (const name of pilots) {
@@ -112,7 +120,7 @@ describe('the default brewers (ADR 0457)', () => {
   }
 
   it("stalls every default brewer for a hung process only: no line for 30 minutes, 60 for the Pilot's, no turns", () => {
-    for (const name of [...writers, ...Object.keys(others), ...stocktaking, ...pilots]) {
+    for (const name of [...writers, ...Object.keys(others), ...stocktaking, ...pilots, panel]) {
       assert.deepEqual(brewer(name).stall, { minutes: pilots.includes(name) ? 60 : 30 }, name);
     }
   });

@@ -3,7 +3,7 @@
 // against. Git runs only through the injected `ReadPaths`, so no model and no fold is involved.
 
 import { messageOf } from '../platform/errors.ts';
-import { planOf } from '../schemas/plan.ts';
+import { filedPlanOf } from '../schemas/pilot-panel.ts';
 import type { Ending } from './decide.ts';
 import { sameRepo } from './task-tree.ts';
 
@@ -51,7 +51,7 @@ export async function touchesChecked(
   signal?: AbortSignal,
 ): Promise<Ending> {
   if (ending.kind !== 'succeeded' || repositories === undefined) return ending;
-  const plan = planOf(ending.output);
+  const plan = filedPlanOf(ending.output);
   if (plan === undefined) return ending;
   const unknown: string[] = [];
   // The paths to read in each repository, in the order the plan names them, each once.

@@ -282,7 +282,8 @@ export type OrderRef = z.infer<typeof OrderRef>;
 /**
  * The route back that scheduled an attempt: `failed` from a check step's `onFail`, with the
  * conflict of its base merge at `tip` as its cause when that merge conflicted; `findings` from a
- * brewer's `onBlocked`, with `needsBase` when it asked for the base; `pull_request` from the
+ * brewer's `onBlocked`, with `needsBase` when it asked for the base; `panel` from a panel's
+ * `onSendBack`, when its answer sends points back; `pull_request` from the
  * openPullRequest step's `onPullRequestFail`: its
  * pull request failed its checks on `head`, or, by `cause`, on its tree merged with the base at
  * `tip`, conflicts with the base at `tip`, or got changes asked for in `reviews` of someone in the
@@ -299,6 +300,7 @@ export const ScheduleRoute = z.discriminatedUnion('why', [
     why: z.literal('findings'),
     needsBase: z.literal(true).optional(),
   }),
+  z.strictObject({ from: StepId, why: z.literal('panel') }),
   z
     .strictObject({
       from: StepId,

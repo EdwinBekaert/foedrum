@@ -4,7 +4,7 @@
 
 import { forAPerson } from '../schemas/claude-folder.ts';
 import { type Dependency, pullRequestOf, type Surface } from '../schemas/events.ts';
-import { planOf } from '../schemas/plan.ts';
+import { filedPlanOf } from '../schemas/pilot-panel.ts';
 import { type BatchEffectKey, SiblingResult } from '../schemas/store.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
@@ -177,7 +177,7 @@ const titleOf = (state: State, issue: number): string | undefined => {
   const { batchId, stepId, attempt, entry } = origin;
   const ended = state.batches.get(batchId)?.steps.get(stepId)?.attempts.get(attempt);
   if (ended?.phase !== 'finished' || ended.outcome.kind !== 'succeeded') return undefined;
-  const found = planOf(ended.outcome.output)?.subOrders.find(({ id }) => id === entry);
+  const found = filedPlanOf(ended.outcome.output)?.subOrders.find(({ id }) => id === entry);
   return found === undefined
     ? undefined
     : unlinked(withoutSecrets(found.title, stepId, () => false));

@@ -155,13 +155,26 @@ const checkPlan = (doc: PlanDoc, ctx: z.RefinementCtx): void => {
   checkOrders(doc, ctx);
 };
 
+/** Where an out doc lists its sub-orders: entry `i` of `list`, under the keys of `within`. */
+interface Listed {
+  list: string;
+  within: readonly string[];
+}
+
+const AS_SUB_ORDERS: Listed = { list: 'subOrders', within: [] };
+
 /** The rules of a plan's sub-orders among themselves: unique ids, and dependencies that can be met. */
-const checkOrders = (doc: PlanDoc, ctx: z.RefinementCtx): void => {
+export const checkOrders = (doc: PlanDoc, ctx: z.RefinementCtx, where = AS_SUB_ORDERS): void => {
   const { subOrders = [] } = doc;
+  const { list, within } = where;
   const ids = new Set<string>();
   subOrders.forEach(({ id }, at) => {
     if (ids.has(id)) {
-      ctx.addIssue({ code: 'custom', message: 'Must be unique', path: ['subOrders', at, 'id'] });
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Must be unique',
+        path: [list, at, ...within, 'id'],
+      });
     }
     ids.add(id);
   });
@@ -172,7 +185,7 @@ const checkOrders = (doc: PlanDoc, ctx: z.RefinementCtx): void => {
     ctx.addIssue({
       code: 'custom',
       message: `Must have at most ${MOST_PLAN_DEPENDENCIES} dependencies in all`,
-      path: ['subOrders'],
+      path: [list],
     });
     return;
   }
@@ -197,13 +210,14 @@ const checkOrders = (doc: PlanDoc, ctx: z.RefinementCtx): void => {
                 : undefined;
     named.add(pair);
     if (message === undefined) continue;
-    ctx.addIssue({ code: 'custom', message, path: ['subOrders', at, 'dependencies', each, 'on'] });
+    const path = [list, at, ...within, 'dependencies', each, 'on'];
+    ctx.addIssue({ code: 'custom', message, path });
   }
   if (hasCycle(waits)) {
     ctx.addIssue({
       code: 'custom',
       message: 'Must not form a cycle: those sub-orders would wait for each other forever',
-      path: ['subOrders'],
+      path: [list],
     });
   }
 };
@@ -217,7 +231,7 @@ export type PlanOutDoc = z.infer<typeof PlanOutDoc>;
 
 /** The rule of a plan whose sub-orders may run with `recipes`, the Brewery's recipes of type `brew`. */
 const checkRecipes =
-  (recipes: readonly string[], mayBrewNone = false) =>
+  (recipes: readonly string[], mayBrewNone = false, { list, within } = AS_SUB_ORDERS) =>
   (doc: PlanDoc, ctx: z.RefinementCtx): void => {
     const { subOrders = [] } = doc;
     // A person's entry is no row of its order, so a plan of those alone would never end.
@@ -230,7 +244,7 @@ const checkRecipes =
         code: 'custom',
         message:
           'A done plan has a brewed sub-order: every entry touches only .claude/, which no brewer builds, so the order would never end',
-        path: ['subOrders'],
+        path: [list],
       });
     }
     subOrders.forEach(({ recipe }, at) => {
@@ -241,7 +255,7 @@ const checkRecipes =
           recipes.length === 0
             ? `A sub-order builds, and the Brewery has no recipe of type brew: it has no ${recipe} to run`
             : `A sub-order builds, so its recipe is one of the Brewery's recipes of type brew, ${recipes.join(', ')}: not ${recipe}`,
-        path: ['subOrders', at, 'recipe'],
+        path: [list, at, ...within, 'recipe'],
       });
     });
   };
@@ -251,7 +265,7 @@ const checkRecipes =
  * the ceiling when it sets none: more mean too much work for one sub-order, never that a check is dropped.
  */
 const checkChecks =
-  (stepMost: number | undefined) =>
+  (stepMost: number | undefined, { list, within } = AS_SUB_ORDERS) =>
   (doc: PlanDoc, ctx: z.RefinementCtx): void => {
     const most = Math.min(stepMost ?? MOST_DONE_WHEN_CHECKS, MOST_DONE_WHEN_CHECKS);
     (doc.subOrders ?? []).forEach(({ doneWhen }, at) => {
@@ -259,9 +273,17 @@ const checkChecks =
       ctx.addIssue({
         code: 'custom',
         message: `Too many checks: a doneWhen lists at most ${most}. A sub-order that needs more is too big: split it`,
-        path: ['subOrders', at, 'doneWhen'],
+        path: [list, at, ...within, 'doneWhen'],
       });
     });
+  };
+
+/** What `recipes` and the ceiling on checks hold orders to that are filed with no planner. */
+export const checkFiled =
+  (recipes: readonly string[], where: Listed) =>
+  (doc: PlanDoc, ctx: z.RefinementCtx): void => {
+    checkRecipes(recipes, true, where)(doc, ctx);
+    checkChecks(undefined, where)(doc, ctx);
   };
 
 /**

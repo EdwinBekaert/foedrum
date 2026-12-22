@@ -32,6 +32,15 @@ describe("a pilot's permissions in a repository that names commands", () => {
     });
   }
 
+  it("gives the panel's attempt no command of the repository, whose text reaches it too", () => {
+    const allow = allowed('pilot-batch', 'panel');
+    assert.ok(allow.includes('Read'), allow.join(', '));
+    assert.deepEqual(
+      toolsOf(allow).filter((tool) => tool === 'Bash' || tool === 'PowerShell'),
+      [],
+    );
+  });
+
   it("still gives another read-only brewer the repository's commands", () => {
     const allow = allowed('pint', 'map');
     assert.deepEqual(
