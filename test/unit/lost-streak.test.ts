@@ -97,6 +97,42 @@ describe('a step that keeps losing its driver (#1754)', () => {
     assert.equal(stuck.reason.kind === 'attempts_exhausted' && stuck.reason.stepId, 'plan');
   });
 
+  it('ends no run of losses at an attempt that could not reach GitHub (#2131)', () => {
+    // Attempts 1 and 2 were lost, 3 never reached GitHub, and 4 runs: its loss is the third.
+    const events = [
+      ...afterLosses([stopped, stopped]),
+      eventBuilders['step.finished']({
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        stepId: 'plan',
+        attempt: 3,
+        outcome: {
+          kind: 'failed',
+          retryable: true,
+          reason: 'GitHub did not answer within 30000 ms',
+          unreachable: true,
+        },
+      }),
+      eventBuilders['step.scheduled']({
+        batchId: 'b1',
+        stepId: 'plan',
+        attempt: 4,
+        deadlineAt: '2026-10-15T11:00:00.000Z',
+        retry: true,
+      }),
+      eventBuilders['step.started']({
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        stepId: 'plan',
+        attempt: 4,
+      }),
+    ];
+    assert.deepStrictEqual(
+      lose(events, 4, expired).map(({ type }) => type),
+      ['step.finished', 'batch.stuck'],
+    );
+  });
+
   it('schedules the attempt again after the first loss to a stopped driver: regression test', () => {
     const events = lose(afterLosses([]), 1, expired);
     assert.deepStrictEqual(

@@ -90,16 +90,7 @@ describe('a wait for GitHub that ends before its try does (#2131)', () => {
     let down = true;
     const play = (): Behaviour =>
       down
-        ? {
-            kind: 'settle',
-            facts: {
-              exit: { kind: 'unstartable', reason: noAnswer },
-              outDoc: undefined,
-              denials: 0,
-              deniedTools: [],
-              turns: 0,
-            },
-          }
+        ? behave.cannotStart(noAnswer)
         : behave.hang({ lastProgressAt: t0, turnsWithoutProgress: 0, ...progress });
     const { driver } = await open(play, () => undefined);
     await tickAt(driver, 0, 30, 90, 210, 450, 930, 1530, 2130, 2730, 3330, 3930);

@@ -5,9 +5,11 @@
 // through the real settleAttempt. Design: docs/design/engine/drivers.md.
 
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { AttemptRef } from '../../src/engine/attempt-key.ts';
 import type { BaseMerge } from '../../src/engine/base-merge.ts';
+import type { AttemptEnd, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import { type Driver, type DriverOptions, openDriver } from '../../src/engine/driver.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
@@ -82,17 +84,7 @@ const noGhLogin = await clientSays(
 /** The waits between tries while GitHub stays unreachable: 30 s, doubling to 10 minutes. */
 const tryTimes = [0, 30, 90, 210, 450, 930, 1530, 2130];
 
-/** A brewer whose preparation threw `reason`, which the real runners end it with. */
-const cannotStart = (reason: string): Behaviour => ({
-  kind: 'settle',
-  facts: {
-    exit: { kind: 'unstartable', reason },
-    outDoc: undefined,
-    denials: 0,
-    deniedTools: [],
-    turns: 0,
-  },
-});
+const { cannotStart } = behave;
 const running = behave.hang({ lastProgressAt: t0, turnsWithoutProgress: 0 });
 
 const recipes = fakeRecipes({
@@ -108,6 +100,8 @@ const recipes = fakeRecipes({
   }),
   // Its green check merges the base first, under a deadline shorter than the outage.
   nip: fakeRecipe({ steps: ['implement', 'green'], merges: ['green'], deadlineMs: 5 * 60_000 }),
+  // Two children side by side: one runs while the other's start fails.
+  flight: fakeRecipe({ steps: ['tasting'], groups: { tasting: ['correctness', 'security'] } }),
   // Two checks alone: the deadline of the first stays the earlier one through a short wait.
   sooner: fakeRecipe({ steps: ['measure'], checks: ['measure'], deadlineMs: 5 * 60_000 }),
   later: fakeRecipe({ steps: ['measure'], checks: ['measure'] }),
@@ -428,6 +422,66 @@ describe('a driver that cannot reach GitHub while an attempt starts (#2131)', ()
       assert.equal(lane.reason.kind, 'attempts_exhausted');
     });
   }
+
+  it('still resumes a cut-off session after a try that could not reach GitHub', async () => {
+    const [cutOff, next] = [
+      '0f8fad5b-d9cb-469f-a165-708677289500',
+      '0f8fad5b-d9cb-469f-a165-708677289501',
+    ];
+    const worktrees = () => worktreesThat(() => undefined).worktrees;
+    order();
+    // A serve that started plan#1 and stopped: the next one loses it.
+    const earlier = await open({ worktrees: worktrees(), sessionId: () => cutOff });
+    await earlier.tick();
+    earlier.close();
+    const { runner, tries } = runnerOf(({ attempt }) =>
+      attempt === 2 ? cannotStart(noGh) : running,
+    );
+    const driver = await open({ runner, worktrees: worktrees(), sessionId: () => next });
+    await tickUntil(driver, 60);
+    assert.deepStrictEqual(tries, [0, 30]);
+    const sessions = events().flatMap((e) =>
+      e.type === 'step.started' ? [[e.attempt, e.session?.resumes, e.session?.worktree]] : [],
+    );
+    const folder = join('work', 'acme.app', 'attempts', 'b1', 'plan', '1');
+    assert.deepStrictEqual(sessions, [
+      [1, undefined, folder],
+      [2, cutOff, folder],
+      [3, cutOff, folder],
+    ]);
+  });
+
+  it('keeps the wait when an attempt started before the outage ends well', async () => {
+    let finish = (): void => {};
+    // Its attempts run until `finish` ends the latest one as done.
+    const runner: BrewerRunner = {
+      start: () => ({
+        ended: new Promise<AttemptEnd>((resolve) => {
+          const output = { status: 'done', summary: 'Done', assumptions: [] };
+          finish = () => resolve({ ending: { kind: 'succeeded', output } });
+        }),
+        stop: () => {},
+      }),
+      progress: () => ({ lastProgressAt: t0, turnsWithoutProgress: 0 }),
+    };
+    const { tries, worktrees } = worktreesThat(({ stepId }) =>
+      stepId === 'security' ? noHost : undefined,
+    );
+    order('b1', 'flight');
+    const driver = await open({ runner, worktrees });
+    await tickAt(driver, 0);
+    // correctness got its worktree and runs; security's did not reach GitHub.
+    assert.deepStrictEqual(tries, [0, 0]);
+    finish();
+    await tickAt(driver, 10, 20);
+    const succeeded = events().flatMap((e) =>
+      e.type === 'step.finished' && e.outcome.kind === 'succeeded' ? [e.stepId] : [],
+    );
+    assert.deepStrictEqual(succeeded, ['correctness']);
+    assert.deepStrictEqual(tries, [0, 0]);
+    await tickAt(driver, 30);
+    assert.deepStrictEqual(tries, [0, 0, 30]);
+  });
 
   it('starts at the short wait again after a try that worked', async () => {
     const implemented: number[] = [];
