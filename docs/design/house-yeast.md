@@ -34,7 +34,7 @@ The setting is the brewer file's, or the recipe step's, which overrides it:
 - `true`: the rules that match the change, as the default Taster, Gauger and Cellarman take them ([ADR 0268](../adr/0268-the-brewers-that-write-a-change-get-the-house-yeast-rules-of-every-lens.md)).
 - `"everywhere"`: only the active rules of every file (no `globs` and no `language`, or `globs` that are only `**/*`), of every lens, within the recipe's `houseYeastTokens` (600 by default, priced as the budget is); a rule that would pass it is cut and recorded as cut.
   On a Taster's step it replaces the selection by lens, never adds to it.
-  The shipped recipes set it on the steps of the brewers that plan, route, survey, map, simplify, blend, mutate, check, audit, crop and take stock.
+  The shipped recipes set it on the steps of the brewers that plan, route, survey, map, simplify, blend, mutate, check, audit, crop, take stock, and scope and try a pilot's order.
 - `false`, the default: none.
 
 No guard, permission, tool or check reads the setting: the rules are only data in a prompt.
