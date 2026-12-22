@@ -814,7 +814,9 @@ describe("the sceptic's out doc: each finding of a Stocktaker with refuted and r
       { ...refuting, needsValidation: needs },
       { ...standing, needsValidation: '' },
     ]) {
-      assert.equal(RefutationOutDoc.safeParse({ ...done, findings: [bad] }).success, false);
+      assert.deepEqual(issuesOf({ ...done, findings: [bad] }), [
+        ['findings', 0, 'needsValidation'],
+      ]);
     }
   });
 

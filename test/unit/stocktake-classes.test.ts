@@ -38,6 +38,7 @@ describe('which lines of a lens are its attack classes (#1987)', () => {
 
   for (const [what, lines] of [
     ['a bold phrase inside a line', ['## Look for', 'Flag the **Tokens.** it logs.']],
+    ['a bold paragraph above the first heading', ['**Tokens.**', '## Look for', '**Paths.**']],
     ['a heading of a section whose title only starts alike', ['## Look formerly', '**Tokens.**']],
     ['a heading under a section after Look for', ['## Look for', '## Reporting', '**Tokens.**']],
   ] as const) {
