@@ -15,6 +15,7 @@ import type { Event, OpenFinding, ScheduleRoute } from '../../src/schemas/events
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { roundRef, scheduledAttempt, startedAttempt } from '../helpers/commit-round-events.ts';
+import { findingsRecorded } from '../helpers/docs-round.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { findingsStopEvents } from '../helpers/findings-stop.ts';
 import { claudeModels } from '../helpers/models.ts';
@@ -40,25 +41,14 @@ const PAGE_LINE =
 const CODE_LINE = '- major in src/poll.ts:3: the poll has no deadline';
 const ROUTE = { from: 'taste', why: 'findings' } as const;
 
+const REASON = 'blocked (findings): a poll has no deadline';
+
 /** A Taster's end on `findings`, of which those numbered `ofDocs` name a docs file. */
 const tasted = (
   attempt: number,
   findings: readonly OpenFinding[],
   ofDocs: readonly number[],
-): Event =>
-  eventBuilders['step.finished']({
-    ...roundRef('taste', attempt),
-    outcome: {
-      kind: 'failed',
-      retryable: false,
-      reason: 'blocked (findings): a poll has no deadline',
-    },
-    findings: {
-      kept: [...findings],
-      more: 0,
-      ...(ofDocs.length === 0 ? {} : { ofDocs: [...ofDocs] }),
-    },
-  });
+): Event => findingsRecorded(roundRef('taste', attempt), findings, ofDocs, { reason: REASON });
 
 const batchOf = (events: readonly Event[]) => {
   const batch = fold(events).batches.get('b1');
@@ -173,25 +163,16 @@ describe('the next docs attempt after a round that mixed docs findings with othe
       outcome: { kind: 'succeeded', output: null },
     });
   const tastedOf = (findings: readonly OpenFinding[], ofDocs: readonly number[]): Event =>
-    eventBuilders['step.finished']({
-      ...refOf('taste', 1),
-      at,
-      outcome: {
-        kind: 'failed',
-        retryable: false,
-        reason: 'blocked (findings): a poll has no deadline',
-      },
-      findings: {
-        kept: [...findings],
-        more: 0,
-        ...(ofDocs.length === 0 ? {} : { ofDocs: [...ofDocs] }),
-      },
-    });
+    findingsRecorded(refOf('taste', 1), findings, ofDocs, { reason: REASON });
+
+  const chosen: Event[] = [
+    eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: at }),
+    recipeChosenBy.label({ batchId: '12-1', recipe: 'stout', reason: 'label' }),
+  ];
 
   /** taste#1 asked for changes, the code round implement#2 answered them and docs#1 runs. */
   const docsRuns = (findings: readonly OpenFinding[], ofDocs: readonly number[]): Event[] => [
-    eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: at }),
-    recipeChosenBy.label({ batchId: '12-1', recipe: 'stout', reason: 'label' }),
+    ...chosen,
     ...runs('implement', 1),
     finished('implement', 1),
     ...runs('taste', 1),
@@ -201,9 +182,8 @@ describe('the next docs attempt after a round that mixed docs findings with othe
     ...runs('docs', 1),
   ];
 
-  /** The text of the input named `route` of the docs attempt's prompt; none when it has none. */
-  const routeIn = async (events: Event[]): Promise<string | undefined> => {
-    const plans = createAttemptPlans({
+  const plansOf = (events: Event[]) =>
+    createAttemptPlans({
       state: () => fold(events),
       brewers: loaded.valid ? loaded.brewers : assert.fail('no brewers'),
       models: claudeModels({ standard: 'claude-sonnet-5-5' }),
@@ -218,14 +198,59 @@ describe('the next docs attempt after a round that mixed docs findings with othe
       files: { read: () => ({ kind: 'text', text: '# Guide' }), makeFolder: () => undefined },
       random: (size) => Buffer.alloc(size, 7),
     });
-    const { prompt } = await plans.plan({
-      ref: refOf('docs', 1),
+
+  /** The text of the input named `route` of an attempt's prompt; none when it has none. */
+  const routeIn = async (
+    events: Event[],
+    stepId = 'docs',
+    attempt = 1,
+  ): Promise<string | undefined> => {
+    const { prompt } = await plansOf(events).plan({
+      ref: refOf(stepId, attempt),
       limits: { outDoc: { file: 'brew.md', schema: OutDocFrontmatter } },
     });
     return /<untrusted-input-[0-9a-f]+ [^>]*name="route">\n([\s\S]*?)\n<\/untrusted-input-/.exec(
       prompt,
     )?.[1];
   };
+
+  /** The docs step ran once, then taste#1 found `onPage` alone and sent the batch to docs#2. */
+  const docsOnlyRound = (): Event[] => [
+    ...chosen,
+    ...runs('implement', 1),
+    finished('implement', 1),
+    ...runs('docs', 1),
+    finished('docs', 1),
+    ...runs('taste', 1),
+    tastedOf([onPage], [0]),
+    ...runs('docs', 2, { from: 'taste', why: 'findings' }),
+  ];
+  /** taste#1 found a doc and code and sent the code round back: implement#2 runs. */
+  const mixedRound = (): Event[] => docsRuns([onPage, onCode], [0]).slice(0, -3);
+
+  it('has the docs attempt a docs-only round scheduled answer the docs findings', () => {
+    const limits = plansOf(docsOnlyRound()).limits(refOf('docs', 2));
+    assert.deepStrictEqual(limits.findingsRoute, {
+      from: 'taste',
+      findings: [{ file: 'docs/design/recipes/tasting.md', line: 26 }],
+    });
+  });
+
+  it('has the code step of a mixed round answer the code findings alone', () => {
+    const limits = plansOf(mixedRound()).limits(refOf('implement', 2));
+    assert.deepStrictEqual(limits.findingsRoute, {
+      from: 'taste',
+      findings: [{ file: 'src/poll.ts', line: 3 }],
+    });
+  });
+
+  it('tells the code step of a mixed round, in its prompt, to leave the docs findings', async () => {
+    const route = (await routeIn(mixedRound(), 'implement', 2)) ?? '';
+    const lines = route.split('\n');
+    const at = lines.indexOf(PAGE_LINE);
+    assert.ok(at > 0, route);
+    assert.match(lines[at - 1] ?? '', /for the docs step:$/);
+  });
 
   it('a mixed round hands its docs findings to the next docs attempt', async () => {
     const route = (await routeIn(docsRuns([onPage, onCode], [0]))) ?? '';

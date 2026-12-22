@@ -7,110 +7,40 @@
 // the Gauger's in `ofGauger`.
 
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
-import { type Context, decide, type Ending } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
-import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { roundRef } from '../helpers/commit-round-events.ts';
 import {
-  roundRef,
-  scheduledAttempt,
-  startedAttempt,
-  succeededAttempt,
-} from '../helpers/commit-round-events.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+  blockedOn,
+  type EndFinding,
+  findingAt,
+  findingsRecorded,
+  finishedWith,
+  head,
+  pintTastingAfter,
+  ran,
+  running,
+  scheduledOf,
+  shipped,
+  stuckOf,
+} from '../helpers/docs-round.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { stored } from '../helpers/stored-finding.ts';
 
-const loaded = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
-assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
-const context: Context = {
-  now: new Date('2026-10-15T12:00:00.000Z'),
-  reminderMs: 48 * 3_600_000,
-  routingMs: 3_600_000,
-  recipes: loaded.recipes,
-};
-const TIP = 'c'.repeat(40);
 const ROUTE = { from: 'taste', why: 'findings' } as const;
 
-type Blocked = Extract<Ending, { kind: 'blocked' }>;
-type Finding = NonNullable<Blocked['findings']>[number];
-
-const onPage: Finding = {
-  file: 'docs/design/recipes/tasting.md',
-  line: 26,
-  severity: 'minor',
-  why: 'the page still says every finding goes to implement',
-  introduced: true,
-  confidence: 0.9,
-};
-const onRecord: Finding = {
-  file: 'docs/adr/0528-a-gauger-round.md',
-  line: 3,
-  severity: 'minor',
-  why: 'the record names the old route',
-  introduced: true,
-  confidence: 0.9,
-};
-const onCode: Finding = {
-  file: 'src/poll.ts',
-  line: 3,
-  severity: 'major',
-  why: 'the poll has no deadline',
-  introduced: true,
-  confidence: 0.9,
-};
-
-const head = (recipe: string): Event[] => [
-  eventBuilders['batch.ordered']({
-    batchId: 'b1',
-    order: { issue: 100 },
-    routeBy: '2026-12-31T00:00:00.000Z',
-  }),
-  recipeChosenBy.label({ batchId: 'b1', recipe, reason: 'x' }),
-];
-
-/** The attempt of `stepId` run to its success on `TIP`, sent by `route` when given. */
-const ran = (stepId: string, attempt: number, route?: typeof ROUTE): Event[] => [
-  scheduledAttempt(stepId, attempt, route),
-  startedAttempt(stepId, attempt, TIP),
-  succeededAttempt(stepId, attempt, TIP),
-];
+const onPage = findingAt('docs/design/recipes/tasting.md', 26);
+const onRecord = findingAt('docs/adr/0528-a-gauger-round.md');
+const onCode = findingAt('src/poll.ts');
 
 /** deep-brew with its docs step run once and its lone Taster reading: its first attempt runs. */
 const tasting: Event[] = [
   ...head('deep-brew'),
   ...ran('implement', 1),
   ...ran('docs', 1),
-  scheduledAttempt('taste', 1),
-  startedAttempt('taste', 1, TIP),
+  ...running('taste'),
 ];
-
-/** The Taster's end: blocked on `findings`, of which those numbered `ofDocs` name a docs file. */
-const blockedOn = (findings: readonly Finding[], ofDocs: readonly number[]): Ending => ({
-  kind: 'blocked',
-  blockerKind: 'findings',
-  summary: 'The Taster asks for changes',
-  findings: [...findings],
-  ...(ofDocs.length > 0 ? { ofDocs: [...ofDocs] } : {}),
-});
-
-/** The events `decide` writes when attempt 1 of `step` of the batch at `events` ends as `ending`. */
-const finishedWith = (events: Event[], step: string, ending: Ending): readonly Event[] => {
-  const decision = decide(fold(events), { kind: 'finish', ...roundRef(step, 1), ending }, context);
-  assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
-  return decision.kind === 'accepted' ? decision.events : [];
-};
-
-const scheduledOf = (events: readonly Event[]) =>
-  events.flatMap((event) =>
-    event.type === 'step.scheduled'
-      ? [{ step: `${event.stepId}#${event.attempt}`, route: event.route }]
-      : [],
-  );
-const stuckOf = (events: readonly Event[]) =>
-  events.flatMap((event) => (event.type === 'batch.stuck' ? [event.reason.kind] : []));
 
 /** deep-brew's batch after `events`. */
 const batchAfter = (events: readonly Event[]) => {
@@ -118,7 +48,7 @@ const batchAfter = (events: readonly Event[]) => {
   assert.ok(batch !== undefined);
   return batch;
 };
-const deepBrew = loaded.recipes.find('deep-brew');
+const deepBrew = shipped.find('deep-brew');
 assert.ok(deepBrew !== undefined);
 
 describe('a lone Taster whose findings all name a docs file', () => {
@@ -144,8 +74,7 @@ describe('a lone Taster whose findings all name a docs file', () => {
       ...ran('docs', 1),
       ...ran('implement', 2, ROUTE),
       ...ran('implement', 3, ROUTE),
-      scheduledAttempt('taste', 1),
-      startedAttempt('taste', 1, TIP),
+      ...running('taste'),
     ];
     assert.equal(deepBrew.rounds(batchAfter(rounds), 'taste', 'findings'), 2);
     const ended = finishedWith(rounds, 'taste', blockedOn([onPage], [0]));
@@ -164,8 +93,7 @@ describe('a lone Taster whose findings all name a docs file', () => {
       ...ran('implement', 2, ROUTE),
       ...ran('implement', 3, ROUTE),
       ...ran('implement', 4, ROUTE),
-      scheduledAttempt('taste', 1),
-      startedAttempt('taste', 1, TIP),
+      ...running('taste'),
     ];
     const ended = finishedWith(rounds, 'taste', blockedOn([onPage], [0]));
     assert.deepEqual(scheduledOf(ended), []);
@@ -181,8 +109,7 @@ describe('a lone Taster whose findings all name a docs file', () => {
         stepId: 'docs',
         when: 'no doc describes the change',
       }),
-      scheduledAttempt('taste', 1),
-      startedAttempt('taste', 1, TIP),
+      ...running('taste'),
     ];
     const ended = finishedWith(skipped, 'taste', blockedOn([onPage], [0]));
     assert.deepEqual(scheduledOf(ended), [{ step: 'docs#1', route: ROUTE }]);
@@ -197,65 +124,36 @@ describe('a lone Taster whose findings all name a docs file', () => {
 
 describe('the Taster of a recipe that has no docs step', () => {
   it("a recipe without a docs step sends a docs finding to its route's step: regression test", () => {
-    const events: Event[] = [
-      ...head('split-batch'),
-      ...ran('write', 1),
-      scheduledAttempt('taste', 1),
-      startedAttempt('taste', 1, TIP),
-    ];
+    const events: Event[] = [...head('split-batch'), ...ran('write', 1), ...running('taste')];
     const ended = finishedWith(events, 'taste', blockedOn([onPage], [0]));
     assert.deepEqual(scheduledOf(ended), [{ step: 'write#2', route: ROUTE }]);
   });
 });
 
 describe("a parallel group's round whose findings all name a docs file", () => {
-  const children = ['correctness', 'acceptance', 'security', 'design-conformance'];
-  /** The group's Taster `step` ended blocked on `findings`, of which those numbered `ofDocs` name a docs file. */
-  const blockedAlready = (
+  /** pint's group with the child `step` ended blocked on `findings`, of which those numbered `ofDocs` name a docs file. */
+  const groupedAfter = (
     step: string,
-    findings: readonly Finding[],
+    findings: readonly EndFinding[],
     ofDocs: readonly number[],
-  ): Event =>
-    eventBuilders['step.finished']({
-      ...roundRef(step, 1),
-      outcome: {
-        kind: 'failed',
-        retryable: false,
-        reason: 'blocked (findings): the round has findings',
-      },
-      findings: {
-        kept: findings.map(stored),
-        more: 0,
-        ...(ofDocs.length > 0 ? { ofDocs: [...ofDocs] } : {}),
-      },
-    });
-  /** The group with `acceptance` and `design-conformance` passed and `earlier` ended blocked. */
-  const groupedAfter = (earlier: Event): Event[] => [
-    ...head('pint'),
-    ...ran('implement', 1),
-    ...ran('docs', 1),
-    ...children.flatMap((child) => [scheduledAttempt(child, 1), startedAttempt(child, 1, TIP)]),
-    succeededAttempt('acceptance', 1, TIP),
-    succeededAttempt('design-conformance', 1, TIP),
-    earlier,
-  ];
+  ): Event[] => pintTastingAfter(findingsRecorded(roundRef(step, 1), findings.map(stored), ofDocs));
   const fromCorrectness = { from: 'correctness', why: 'findings' } as const;
 
   it('a docs-only round from a parallel group goes to the docs step', () => {
-    const grouped = groupedAfter(blockedAlready('correctness', [onPage], [0]));
+    const grouped = groupedAfter('correctness', [onPage], [0]);
     const ended = finishedWith(grouped, 'security', blockedOn([onRecord], [0]));
     assert.deepEqual(scheduledOf(ended), [{ step: 'docs#2', route: fromCorrectness }]);
     assert.deepEqual(stuckOf(ended), []);
   });
 
   it("a group's round with docs findings from an earlier child and code findings from the last goes to the route's step: regression test", () => {
-    const grouped = groupedAfter(blockedAlready('correctness', [onPage], [0]));
+    const grouped = groupedAfter('correctness', [onPage], [0]);
     const ended = finishedWith(grouped, 'security', blockedOn([onCode], []));
     assert.deepEqual(scheduledOf(ended), [{ step: 'implement#2', route: fromCorrectness }]);
   });
 
   it("a group's round with code findings from an earlier child and docs findings from the last goes to the route's step: regression test", () => {
-    const grouped = groupedAfter(blockedAlready('correctness', [onCode], []));
+    const grouped = groupedAfter('correctness', [onCode], []);
     const ended = finishedWith(grouped, 'security', blockedOn([onRecord], [0]));
     assert.deepEqual(scheduledOf(ended), [{ step: 'implement#2', route: fromCorrectness }]);
   });

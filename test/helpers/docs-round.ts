@@ -1,13 +1,15 @@
 // What a test of a Taster's round needs to play it through `decide` on the shipped recipes: the
-// batch's first events, an attempt run to its success, a Taster's end blocked on findings, and what
-// `decide` wrote of the end. Batch `b1`.
+// batch's first events, an attempt run to its success, a Taster's end blocked on findings, as it is
+// given to `decide` or as the log records it, and what `decide` wrote of the end. Batch `b1`, unless
+// a test names another.
 
 import { join } from 'node:path';
+import type { AttemptRef } from '../../src/engine/attempt-key.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { type Context, decide, type Ending } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
-import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
+import type { Event, OpenFinding, ScheduleRoute } from '../../src/schemas/events.ts';
 import {
   roundRef,
   scheduledAttempt,
@@ -76,6 +78,42 @@ export const blockedOn = (findings: readonly EndFinding[], ofDocs: readonly numb
   findings: [...findings],
   ...(ofDocs.length > 0 ? { ofDocs: [...ofDocs] } : {}),
 });
+
+/**
+ * The attempt `ref` ended blocked on `findings`, as the log records it: `ofDocs` numbers those that
+ * name a docs file, and `more` counts those not kept.
+ */
+export const findingsRecorded = (
+  ref: AttemptRef,
+  findings: readonly OpenFinding[],
+  ofDocs: readonly number[],
+  { more = 0, reason = 'blocked (findings): the Taster asks for changes' } = {},
+): Event =>
+  eventBuilders['step.finished']({
+    ...ref,
+    outcome: { kind: 'failed', retryable: false, reason },
+    findings: {
+      kept: [...findings],
+      more,
+      ...(ofDocs.length > 0 ? { ofDocs: [...ofDocs] } : {}),
+    },
+  });
+
+/**
+ * pint's batch with its parallel tasting running, `acceptance` and `design-conformance` passed, and
+ * `earlier`, the end of another child.
+ */
+export const pintTastingAfter = (earlier: Event): Event[] => [
+  ...head('pint'),
+  ...ran('implement', 1),
+  ...ran('docs', 1),
+  ...['correctness', 'acceptance', 'security', 'design-conformance'].flatMap((child) =>
+    running(child),
+  ),
+  succeededAttempt('acceptance', 1, TIP),
+  succeededAttempt('design-conformance', 1, TIP),
+  earlier,
+];
 
 /** The events `decide` writes when attempt 1 of `step` of the batch at `events` ends as `ending`. */
 export const finishedWith = (events: Event[], step: string, ending: Ending): readonly Event[] => {

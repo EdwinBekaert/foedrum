@@ -93,6 +93,39 @@ describe('the Decisions section of the status comment', () => {
     assert.match(text, /keep the rest/);
   });
 
+  it('the status comment leaves a secret-looking line of a question and of its answer out', () => {
+    const inQuestion = ['ghp', 'C3d4'.repeat(9)].join('_');
+    const inAnswer = ['ghp', 'E5f6'.repeat(9)].join('_');
+    const asked = { ...cache, q: `${cache.q}\n${inQuestion}` };
+    const events = [
+      ...asking('implement', 6, [asked]),
+      ...answering('implement', [{ q: asked.q, answer: `indirect\n${inAnswer}` }]),
+    ];
+    const comment = statusOf(events).join('\n');
+    assert.doesNotMatch(comment, /C3d4|E5f6/);
+    const text = (sectionOf(statusOf(events)) ?? []).join('\n');
+    assert.ok(text.includes(cache.q), text);
+    assert.match(text, /indirect/);
+    assert.match(text, /left out/);
+  });
+
+  it('the status comment leaves a secret-looking line of an answer’s note out', () => {
+    const planted = ['ghp', 'G7h8'.repeat(9)].join('_');
+    const events = [
+      ...asking('implement', 6, [cache]),
+      ...answering('implement', [{ q: cache.q, answer: 'indirect' }], {
+        note: `Use the pool\n${planted}\nkeep the rest`,
+      }),
+    ];
+    const comment = statusOf(events).join('\n');
+    assert.doesNotMatch(comment, /G7h8/);
+    const note =
+      sectionOf(statusOf(events))?.find((line) => line.includes("an answer's note")) ?? '';
+    assert.match(note, /Use the pool/);
+    assert.match(note, /keep the rest/);
+    assert.match(note, /left out/);
+  });
+
   it('shows the text a person wrote escaped, as any text an issue wrote', () => {
     const events = [...attemptOf('implement', 1), rewoundTo('implement', '@team <b>stop</b>')];
     const text = (sectionOf(statusOf(events)) ?? []).join('\n');

@@ -11,22 +11,17 @@ import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { roundRef, scheduledAttempt } from '../helpers/commit-round-events.ts';
 import { docsMapOf } from '../helpers/docs-map.ts';
-import { head, ran, running } from '../helpers/docs-round.ts';
-import { eventBuilders } from '../helpers/events.ts';
+import { findingsRecorded, head, ran, running } from '../helpers/docs-round.ts';
 
 const part: DocsPart = { pages: [{ paths: ['README.md'], describes: ['src/cli/**'] }] };
 const ROUTE = { from: 'taste', why: 'findings' } as const;
 
 const blockedTaste = (ofDocs: readonly number[]): Event =>
-  eventBuilders['step.finished']({
-    ...roundRef('taste', 1),
-    outcome: { kind: 'failed', retryable: false, reason: 'blocked (findings): changes' },
-    findings: {
-      kept: [{ file: 'README.md', severity: 'minor', why: 'out of date', introduced: true }],
-      more: 0,
-      ...(ofDocs.length === 0 ? {} : { ofDocs: [...ofDocs] }),
-    },
-  });
+  findingsRecorded(
+    roundRef('taste', 1),
+    [{ file: 'README.md', severity: 'minor', why: 'out of date', introduced: true }],
+    ofDocs,
+  );
 
 /** The batch whose docs step ran once, then its Taster ended on a finding; `after` follows. */
 const events = (ofDocs: readonly number[], after: readonly Event[]): Event[] => [

@@ -6,19 +6,20 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Event } from '../../src/schemas/events.ts';
-import { roundRef, scheduledAttempt, startedAttempt } from '../helpers/commit-round-events.ts';
+import { roundRef } from '../helpers/commit-round-events.ts';
 import {
   blockedOn,
   findingAt,
+  findingsRecorded,
   finishedWith,
   head,
+  pintTastingAfter,
   ran,
   running,
   scheduledOf,
   shipped,
   stuckOf,
 } from '../helpers/docs-round.ts';
-import { eventBuilders } from '../helpers/events.ts';
 import { stored } from '../helpers/stored-finding.ts';
 
 const onPage = findingAt('docs/design/recipes/tasting.md', 26);
@@ -66,56 +67,18 @@ describe('a lone Taster whose round is not made of docs findings alone', () => {
 });
 
 describe('a parallel group’s round that is not made of docs findings alone', () => {
-  const children = ['correctness', 'acceptance', 'security', 'design-conformance'];
-  const blockedBefore = (
-    step: string,
-    findings: readonly ReturnType<typeof findingAt>[],
-    more: number,
-    ofDocs: readonly number[],
-  ): Event =>
-    eventBuilders['step.finished']({
-      ...roundRef(step, 1),
-      outcome: {
-        kind: 'failed',
-        retryable: false,
-        reason: 'blocked (findings): the round has findings',
-      },
-      findings: {
-        kept: findings.map(stored),
-        more,
-        ...(ofDocs.length > 0 ? { ofDocs: [...ofDocs] } : {}),
-      },
-    });
-  const groupedAfter = (earlier: Event): Event[] => [
-    ...head('pint'),
-    ...ran('implement', 1),
-    ...ran('docs', 1),
-    ...children.flatMap((child) => [
-      scheduledAttempt(child, 1),
-      startedAttempt(child, 1, 'c'.repeat(40)),
-    ]),
-    eventBuilders['step.finished']({
-      ...roundRef('acceptance', 1),
-      outcome: { kind: 'succeeded', output: null },
-      tip: 'c'.repeat(40),
-    }),
-    eventBuilders['step.finished']({
-      ...roundRef('design-conformance', 1),
-      outcome: { kind: 'succeeded', output: null },
-      tip: 'c'.repeat(40),
-    }),
-    earlier,
-  ];
   const fromCorrectness = { from: 'correctness', why: 'findings' } as const;
 
   it('goes back to the route’s step when an earlier child left findings unrecorded', () => {
-    const grouped = groupedAfter(blockedBefore('correctness', [onPage], 1, [0]));
-    const ended = finishedWith(grouped, 'security', blockedOn([onPage], [0]));
+    const earlier = findingsRecorded(roundRef('correctness', 1), [stored(onPage)], [0], {
+      more: 1,
+    });
+    const ended = finishedWith(pintTastingAfter(earlier), 'security', blockedOn([onPage], [0]));
     assert.deepEqual(scheduledOf(ended), [{ step: 'implement#2', route: fromCorrectness }]);
   });
 
   it('goes back to the route’s step when no child recorded a finding', () => {
-    const grouped = groupedAfter(blockedBefore('correctness', [], 0, []));
+    const grouped = pintTastingAfter(findingsRecorded(roundRef('correctness', 1), [], []));
     const ended = finishedWith(grouped, 'security', blockedOn([], []));
     assert.deepEqual(scheduledOf(ended), [{ step: 'implement#2', route: fromCorrectness }]);
   });

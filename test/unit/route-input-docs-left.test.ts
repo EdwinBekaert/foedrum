@@ -22,7 +22,7 @@ import {
   scheduledAttempt,
   startedAttempt,
 } from '../helpers/commit-round-events.ts';
-import { head, ran, running, TIP } from '../helpers/docs-round.ts';
+import { findingsRecorded, head, ran, running, TIP } from '../helpers/docs-round.ts';
 import { eventBuilders } from '../helpers/events.ts';
 
 const onPage: OpenFinding = {
@@ -55,20 +55,7 @@ const blockedWith = (
   stepId: string,
   findings: readonly OpenFinding[],
   ofDocs: readonly number[],
-): Event =>
-  eventBuilders['step.finished']({
-    ...roundRef(stepId, 1),
-    outcome: {
-      kind: 'failed',
-      retryable: false,
-      reason: 'blocked (findings): the Taster asks for changes',
-    },
-    findings: {
-      kept: [...findings],
-      more: 0,
-      ...(ofDocs.length === 0 ? {} : { ofDocs: [...ofDocs] }),
-    },
-  });
+): Event => findingsRecorded(roundRef(stepId, 1), findings, ofDocs);
 
 const batchOf = (events: readonly Event[]): Batch => {
   const batch = fold([...events]).batches.get('b1');
