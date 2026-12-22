@@ -1063,7 +1063,11 @@ describe('mutantsCapEffects (#2068, #2132)', () => {
     const { notes, issue } = await noteAndIssue();
     assert.match(notes, clampLine);
     assert.match(notes, swapLine);
-    assert.match(issue, clampLine);
+    // The issue reads each survivor as the latest run that left it recorded it.
+    assert.match(
+      issue,
+      /^src\/clamp\.ts:7: - if \(n > 10\) return 10; \/ \+ if \(n >= 10\) return 10;: clamp at ten \(kept from round 2\)$/m,
+    );
     assert.match(issue, swapLine);
   });
 
