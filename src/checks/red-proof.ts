@@ -501,7 +501,7 @@ function movedOpenings(
     lines.filter((line) => TEST_OPENING.test(line)).map((line) => line.trim());
   const sources = editing.map((file) => {
     const lines = openings(file.removed);
-    return { file, lines, spare: lines.length - openings(file.added).length };
+    return { file, lines, spare: lines.length - countOf(file.added, TEST_OPENING) };
   });
   const moved = new Map<string | undefined, string[]>();
   // An edited file's added lines are counted already, so it takes what moved into it first.

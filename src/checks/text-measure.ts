@@ -69,7 +69,7 @@ export interface MeasuredText {
 /** What measuring a change ends with. */
 type TextMeasuring =
   | MeasuredText
-  /** The change steers no case, or no run read a changed lens: there is nothing to measure. */
+  /** The change steers no case, or its runs left no defect to measure. */
   | { kind: 'skipped'; reason: string }
   /** The change touches a file that is not text a model reads: the batch stops before its pull request. */
   | { kind: 'stopped'; outside: readonly string[]; reason: string };
@@ -127,6 +127,10 @@ const casesOf = (
     ...(lenses.size === 0 ? {} : samples),
   });
 };
+
+/** The lenses the defects of `steered` name, each once. */
+const lensesNamed = (steered: Steered): ReadonlySet<string> =>
+  new Set(steered.flatMap(([, key]) => key.defects.map(({ lens }) => lens)));
 
 /** The lenses some attempt of `records` tasted through. */
 const lensesRead = (records: readonly TextRun[]): ReadonlySet<string> =>
@@ -227,8 +231,7 @@ const unreadLines = (steered: Steered, unread: readonly string[], leftOut: LeftO
       : [
           `Not measured: ${unread.join(', ')} was read in no run of the new text, so nothing is said of its text.`,
         ];
-  const named = new Set(steered.flatMap(([, key]) => key.defects.map(({ lens }) => lens)));
-  const perCase = [...named]
+  const perCase = [...lensesNamed(steered)]
     .filter((lens) => !unread.includes(lens))
     .flatMap((lens) => {
       const cases = steered
@@ -319,7 +322,7 @@ export const measureText = async (
   const records = { old: [...keptOld, ...old], new: [...kept, ...text] };
   const ran = lensesRead(records.new);
   // A sample, or a case's other defect, may name a lens that no change touched and no Taster has.
-  const named = steered.flatMap(([, key]) => key.defects.map(({ lens }) => lens));
+  const named = lensesNamed(steered);
   // With no run at all there is nothing to say which lenses ran.
   const silent = records.new.length === 0;
   const unread = silent ? [] : [...new Set([...lenses, ...named])].filter((l) => !ran.has(l));
