@@ -3,17 +3,22 @@
 // missing login, a refusal and a rate limit do not, though gh words a missing login as it words no
 // connection (docs/design/engine/drivers.md).
 
-const FETCH = 'git (?:fetch|ls-remote) failed: ';
+// What gh and git say before they say why.
+const GH = /gh could not ask GitHub for \S+ \S+: /.source;
+const FETCH = /git (?:fetch|ls-remote) failed: /.source;
+const ACCESS = /unable to access '[^']*': /.source;
 
 const FORMS: readonly RegExp[] = [
   // gh got no answer: the words after "could not ask" say why.
-  /gh could not ask GitHub for \S+ \S+: (?:error connecting to |.*(?:dial (?:tcp|udp)|i\/o timeout|TLS handshake timeout|context deadline exceeded|connection reset by peer|: (?:unexpected )?EOF))/,
+  new RegExp(
+    `${GH}(?:error connecting to |.*(?:dial (?:tcp|udp)|i/o timeout|TLS handshake timeout|context deadline exceeded|connection reset by peer|: (?:unexpected )?EOF))`,
+  ),
   /GitHub did not answer within \d+ ms/,
   /GitHub answered 5\d\d to /,
   // git over https, then over ssh, then killed at its timeout. A local git command that timed out
   // is no network failure, so the fetch is named.
   new RegExp(
-    `${FETCH}fatal: unable to access '[^']*': .*(?:Could not resolve host|Failed to connect|Couldn't connect|timed out|connection timeout|Connection reset|Recv failure|Empty reply from server|SSL_ERROR_SYSCALL|returned error: 5\\d\\d)`,
+    `${FETCH}fatal: ${ACCESS}.*(?:Could not resolve host|Failed to connect|Couldn't connect|timed out|connection timeout|Connection reset|Recv failure|Empty reply from server|SSL_ERROR_SYSCALL|returned error: 5\\d\\d)`,
   ),
   new RegExp(`${FETCH}(?:error: RPC failed; HTTP 5\\d\\d|remote: Internal Server Error)`),
   new RegExp(
@@ -22,15 +27,14 @@ const FORMS: readonly RegExp[] = [
   new RegExp(`${FETCH}git timed out after \\d+ ms`),
 ];
 
+const BEFORE_WHY = new RegExp(`^.*(?:${ACCESS}|${GH}|${FETCH})`);
+
 /**
  * `reason`, one that says GitHub was not reached, for a line with little room: without what gh and
  * git say before they say why.
  */
 export const whyUnreachable = (reason: string): string =>
-  `GitHub cannot be reached: ${reason.replace(
-    /^.*(?:unable to access '[^']*': |gh could not ask GitHub for \S+ \S+: |git (?:fetch|ls-remote) failed: )/,
-    '',
-  )}`;
+  `GitHub cannot be reached: ${reason.replace(BEFORE_WHY, '')}`;
 
 export const cannotReachGitHub = (reason: string): boolean =>
   FORMS.some((form) => form.test(reason));

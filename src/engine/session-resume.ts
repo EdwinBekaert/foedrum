@@ -52,6 +52,12 @@ export const startsAs = (step: Step | undefined, n: number): number => {
   return start;
 };
 
+/** The attempt that attempt `n` of `step` retries, as `startsAs` has it; none when it is no retry. */
+const retriedBy = (step: Step | undefined, n: number): Attempt | undefined => {
+  const start = startsAs(step, n);
+  return step?.attempts.get(start)?.retry === true ? attemptBefore(step, start) : undefined;
+};
+
 /** The attempt of `step` that made the checkouts session `id` runs in, and those. */
 export function checkoutsOf(
   step: Step,
@@ -183,14 +189,8 @@ export function afterOverrun(batch: Batch, ref: AttemptRef): boolean {
  * limit never throws the work done away.
  */
 export function afterLimitStop(batch: Batch, ref: AttemptRef): boolean {
-  const step = batch.steps.get(ref.stepId);
-  const start = startsAs(step, ref.attempt);
-  const previous = step && attemptBefore(step, start);
-  return (
-    step?.attempts.get(start)?.retry === true &&
-    previous?.phase === 'started' &&
-    previous.limitStopped === true
-  );
+  const previous = retriedBy(batch.steps.get(ref.stepId), ref.attempt);
+  return previous?.phase === 'started' && previous.limitStopped === true;
 }
 
 /**
@@ -199,14 +199,8 @@ export function afterLimitStop(batch: Batch, ref: AttemptRef): boolean {
  * done away.
  */
 export function afterDriverStop(batch: Batch, ref: AttemptRef): boolean {
-  const step = batch.steps.get(ref.stepId);
-  const start = startsAs(step, ref.attempt);
-  const previous = step && attemptBefore(step, start);
-  return (
-    step?.attempts.get(start)?.retry === true &&
-    previous?.phase === 'finished' &&
-    lostToStoppedDriver(previous.outcome)
-  );
+  const previous = retriedBy(batch.steps.get(ref.stepId), ref.attempt);
+  return previous?.phase === 'finished' && lostToStoppedDriver(previous.outcome);
 }
 
 // How `settleAttempt` words a missing or an invalid out doc, from the start of the reason only: a
@@ -226,14 +220,8 @@ const refusedOutDoc = (outcome: StepOutcome): boolean =>
  * so what the engineer settled in it is kept.
  */
 export function afterRefusedOutDoc(batch: Batch | undefined, ref: AttemptRef): boolean {
-  const step = batch?.steps.get(ref.stepId);
-  const start = startsAs(step, ref.attempt);
-  const previous = step && attemptBefore(step, start);
-  return (
-    step?.attempts.get(start)?.retry === true &&
-    previous?.phase === 'finished' &&
-    refusedOutDoc(previous.outcome)
-  );
+  const previous = retriedBy(batch?.steps.get(ref.stepId), ref.attempt);
+  return previous?.phase === 'finished' && refusedOutDoc(previous.outcome);
 }
 
 /**

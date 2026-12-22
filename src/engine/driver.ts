@@ -107,6 +107,7 @@ import {
   type Resumption,
   resumeOf,
   startsAs,
+  unreached,
 } from './session-resume.ts';
 import type { StateBranch } from './state-branch-git.ts';
 import { earlierStocktake, readStocktakeOrder, type StocktakeSource } from './stocktake.ts';
@@ -998,7 +999,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     if (attempt?.phase !== 'finished') return;
     const { batchId } = ref;
     const { outcome } = attempt;
-    if (outcome.kind === 'failed' && outcome.unreachable === true) {
+    if (outcome.kind === 'failed' && unreached(attempt)) {
       waits.failed(batchId, outcome.reason, clock());
       issueHolding(batchId, { kind: 'take', batchId, delayMs: waits.delayMs(batchId, clock()) });
     } else if (outcome.kind !== 'cancelled' && waits.isTry(batchId, attemptKey.encode(ref))) {

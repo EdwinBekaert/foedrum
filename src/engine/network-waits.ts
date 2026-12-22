@@ -7,7 +7,7 @@ export const firstWaitMs = 30_000;
 /** The longest wait. */
 export const longestWaitMs = 600_000;
 
-export interface NetworkWait {
+interface NetworkWait {
   retryAt: number;
   waitMs: number;
   /** Why the latest try failed. */
