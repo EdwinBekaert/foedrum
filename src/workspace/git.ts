@@ -70,6 +70,9 @@ export const gitEnv = (
   });
   return {
     ...withoutGitHubTokens(env, platform),
+    // A failure is told apart by git's English words. LANGUAGE chooses them over any locale, which
+    // stays as it is for what git runs.
+    LANGUAGE: 'en',
     GIT_TERMINAL_PROMPT: '0',
     GCM_INTERACTIVE: 'never',
     GIT_CONFIG_COUNT: String(count + entries.length),

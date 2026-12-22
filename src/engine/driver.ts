@@ -1021,11 +1021,17 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     const state = log.state();
     for (const [batchId, wait] of waits.all()) {
       const batch = state.batches.get(batchId);
-      // claude runs, or the repository's setup before it: the brewer was prepared.
+      // claude runs, or the repository's setup before it: the brewer was prepared. A person's
+      // session shows neither, and has progress only once its brewer was.
       const prepared = [...wait.tries].some((key) => {
         const run = runs.get(key);
         const progress = run && runner.progress(run.ref);
-        return progress?.turn !== undefined || progress?.settingUp === true;
+        if (run === undefined || progress === undefined) return false;
+        return (
+          progress.turn !== undefined ||
+          progress.settingUp === true ||
+          interactiveOf(state, recipes, run.ref)
+        );
       });
       if (
         prepared ||
@@ -1478,6 +1484,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       return { kind: 'resumed', session: resumedIn, ...(start === undefined ? {} : { start }) };
     } catch (error) {
       const why = `the worktree of ${name} could not be recreated: ${messageOf(error)}`;
+      // The session waits for GitHub with the attempt: a fresh start would throw its work away.
+      if (cannotReachGitHub(why)) throw new Error(why);
       return { kind: 'fresh', fallback: why };
     }
   };

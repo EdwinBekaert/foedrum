@@ -281,13 +281,16 @@ export function followsAnswer(batch: Batch, ref: AttemptRef): boolean {
  * attempt must also have a session claude started, as `resumeOf` asks.
  */
 export function followsResumedAnswer(batch: Batch, ref: AttemptRef): boolean {
-  const attempt = answeredAttemptOf(batch, ref);
-  return (
-    attempt?.answered === true &&
-    attempt.phase !== 'scheduled' &&
-    attempt.session?.resumes !== undefined &&
-    claudeStarted(attempt)
-  );
+  if (answeredAttemptOf(batch, ref)?.answered !== true) return false;
+  const step = batch.steps.get(ref.stepId);
+  // A try that could not reach GitHub never ran: the first after it, in its place, is judged.
+  let ran = step?.attempts.get(ref.attempt);
+  let attempt = ran;
+  while (step !== undefined && attempt?.retry === true) {
+    attempt = attemptBefore(step, attempt.attempt);
+    if (!unreached(attempt)) ran = attempt;
+  }
+  return ran?.phase !== 'scheduled' && ran?.session?.resumes !== undefined && claudeStarted(ran);
 }
 
 /**

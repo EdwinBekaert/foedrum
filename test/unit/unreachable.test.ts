@@ -9,7 +9,7 @@ import { describe, it } from 'node:test';
 import { createNetworkWaits, firstWaitMs, longestWaitMs } from '../../src/engine/network-waits.ts';
 import { cannotReachGitHub, whyUnreachable } from '../../src/github/unreachable.ts';
 import { openAttemptWorktrees } from '../../src/workspace/attempt-worktrees-git.ts';
-import { gitFailure } from '../../src/workspace/git.ts';
+import { gitEnv, gitFailure } from '../../src/workspace/git.ts';
 import {
   attempt,
   BASE,
@@ -245,6 +245,17 @@ describe('a git command that cannot fetch a file a partial clone lacks (#2131)',
       assert.equal(error.message, `git worktree add failed: git fetch failed: ${noHostForGit}`);
       return cannotReachGitHub(error.message);
     });
+  });
+});
+
+// The forms are git's English words, and git writes them in the machine's language otherwise.
+describe('the language git answers in (#2131)', () => {
+  it('is English whatever language the machine asks for, with its locale left as it is', () => {
+    const env = gitEnv({ LANG: 'de_DE.UTF-8', LANGUAGE: 'de' });
+
+    assert.equal(env.LANGUAGE, 'en');
+    assert.equal(env.LANG, 'de_DE.UTF-8');
+    assert.equal(env.LC_ALL, undefined);
   });
 });
 

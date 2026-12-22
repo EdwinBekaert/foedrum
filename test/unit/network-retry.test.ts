@@ -17,6 +17,7 @@ import {
   afterLimitStop,
   afterOverrun,
   afterRefusedOutDoc,
+  followsResumedAnswer,
   resumeOf,
   startsAs,
   unresumedAfterDriverStop,
@@ -33,6 +34,7 @@ import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import {
   batchOf,
+  claude,
   crashed,
   deadlineAt,
   fresh,
@@ -132,6 +134,29 @@ describe('the retry of attempts that could not reach GitHub (#2131)', () => {
     assert.equal(startsAs(batch.steps.get('plan'), 2), 1);
     assert.equal(resumeOf(batch, plan(2)), undefined);
     assert.equal(retryInputOf(batch, plan(2)), undefined);
+  });
+});
+
+describe('a fresh retry after the answered attempt could not reach GitHub (#2131)', () => {
+  it('follows an answered run that was continued by the try in its place', () => {
+    const asked: StepOutcome = {
+      kind: 'needs_input',
+      questions: [{ q: 'Which?', options: ['a', 'b'], recommended: 'a', whyBlocking: 'x' }],
+    };
+    const batch = batchOf([
+      ...fresh(1, asked),
+      eventBuilders['step.scheduled']({ ...plan(2), deadlineAt, answered: true }),
+      ...couldNot(2),
+      scheduled(3),
+      eventBuilders['step.started']({
+        ...plan(3),
+        session: { id: id(1), resumes: id(1), agent: 'claude_sub', worktree: worktree(1).path },
+      }),
+      eventBuilders['step.finished']({ ...plan(3), outcome: crashed, claude }),
+      scheduled(4),
+    ]);
+
+    assert.equal(followsResumedAnswer(batch, plan(4)), true);
   });
 });
 
