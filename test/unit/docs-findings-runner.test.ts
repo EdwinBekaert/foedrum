@@ -98,6 +98,19 @@ describe('markDocsFindings', () => {
     assert.deepEqual(ended.ending, { ...climbing.ending, ofDocs: [1] });
   });
 
+  it('does not take a file that climbs out of a page’s paths for a doc: regression test', async () => {
+    const climbing: AttemptEnd = {
+      ending: {
+        kind: 'blocked',
+        blockerKind: 'findings',
+        summary: 'Changes asked for',
+        findings: [found('docs/design/../../src/notes.md'), found('docs/design/notes.md')],
+      },
+    };
+    const { ended } = await run(climbing, part);
+    assert.deepEqual(ended.ending, { ...climbing.ending, ofDocs: [1] });
+  });
+
   it('compares a finding’s file with the docs part by the case rule of the platform', async () => {
     const otherCase: AttemptEnd = {
       ending: {
@@ -119,7 +132,7 @@ describe('markDocsFindings', () => {
     assert.deepEqual(asked, [ref]);
   });
 
-  it('passes a succeeded end as it was, without reading the docs part', async () => {
+  it('passes a succeeded end with no output as it was, without reading the docs part', async () => {
     const done: AttemptEnd = { ending: { kind: 'succeeded', output: null } };
     const { ended, asked } = await run(done, part);
     assert.deepEqual(ended, done);

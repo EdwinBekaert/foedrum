@@ -126,6 +126,30 @@ describe('the docs findings beside the Gauger’s, once his round succeeds', () 
     });
   });
 
+  it('go along the Taster’s route to the docs step when that route goes to the docs step itself: regression test', () => {
+    const on: Context = {
+      ...context,
+      recipes: fakeRecipes({
+        stout: {
+          ...fakeRecipe({
+            steps: ['gauge', 'implement', 'docs', 'taste'],
+            routes: { taste: { findings: 'docs' } },
+            proven: 'gauge',
+            maxRounds: 5,
+            pullRequests: [],
+          }),
+          docs: 'docs',
+        },
+      }),
+    };
+    const before = [...head('stout'), ...ran('implement', 1), ...running('taste')];
+    const after = gauged(before, blocked([inTest, onPage], [0], [1]), on);
+    assert.deepStrictEqual(lastScheduled(after), {
+      step: 'docs#1',
+      route: { from: 'taste', why: 'findings' },
+    });
+  });
+
   it('count a finding that is both the Gauger’s and about a doc once', () => {
     const mixed = gauged(deepBrewTasting, blocked([inTest, onCode], [0], [0]));
     assert.deepStrictEqual(lastScheduled(mixed), {
@@ -216,6 +240,22 @@ describe('the docs findings of a group’s Taster that approves', () => {
       file: 'docs/design/recipes/tasting.md',
       line: 26,
     });
+  });
+
+  it('leave an approval with no finding about a doc with no findings recorded: regression test', () => {
+    const [finished] = accepted(
+      deepBrewTasting,
+      {
+        kind: 'finish',
+        ...roundRef('taste', 1),
+        ending: { kind: 'succeeded', output: approving([{ ...onCode }]) },
+        ofDocs: [],
+      },
+      context,
+    );
+    assert.ok(finished?.type === 'step.finished');
+    assert.equal(finished.outcome.kind, 'succeeded');
+    assert.equal(finished.findings, undefined);
   });
 
   it('are not recorded for an attempt that did not succeed', () => {

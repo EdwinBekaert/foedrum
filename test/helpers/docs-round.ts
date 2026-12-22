@@ -3,11 +3,12 @@
 // given to `decide` or as the log records it, and what `decide` wrote of the end. Batch `b1`, unless
 // a test names another.
 
+import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import type { AttemptRef } from '../../src/engine/attempt-key.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { type Context, decide, type Ending } from '../../src/engine/decide.ts';
-import { fold } from '../../src/engine/fold.ts';
+import { type Batch, fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event, OpenFinding, ScheduleRoute } from '../../src/schemas/events.ts';
 import {
@@ -98,6 +99,20 @@ export const findingsRecorded = (
       ...(ofDocs.length > 0 ? { ofDocs: [...ofDocs] } : {}),
     },
   });
+
+/** `stepId`'s first attempt ended blocked on `findings`, those numbered `ofDocs` about docs. */
+export const blockedWith = (
+  stepId: string,
+  findings: readonly OpenFinding[],
+  ofDocs: readonly number[],
+): Event => findingsRecorded(roundRef(stepId, 1), findings, ofDocs);
+
+/** The batch `b1` of `events`, folded. */
+export const batchOf = (events: readonly Event[]): Batch => {
+  const batch = fold([...events]).batches.get('b1');
+  assert.ok(batch !== undefined);
+  return batch;
+};
 
 /**
  * pint's batch with its parallel tasting running, `acceptance` and `design-conformance` passed, and

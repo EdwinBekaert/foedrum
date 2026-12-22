@@ -1,6 +1,7 @@
 // The writeFindings action alone, on plain events and fakes (#1981): the batches it cannot report,
-// how the findings are worded in the file and the comment, the commit message, and how a find of the
-// scan or a refused push ends it. Its wiring to the driver is driver-wiring-pilot.test.ts.
+// how the findings are worded in the file and the comment, the commit message, the attempt's signal,
+// and how a find of the scan or a refused push ends it. Its wiring to the driver is
+// driver-wiring-pilot.test.ts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -81,19 +82,27 @@ const acting = ({
   const comments: string[] = [];
   const written: ChangedFile[] = [];
   const messages: string[] = [];
+  /** The signal each commit, push and comment was given, in the order they were made. */
+  const signals: (AbortSignal | undefined)[] = [];
   const actions = pilotActions({
     clone: clone
       ? {
           base: 'main',
-          push: fakeBranchPush(push),
+          push: fakeBranchPush({
+            push: async (_commit, _branch, signal) => {
+              signals.push(signal);
+            },
+            ...push,
+          }),
           worktree: {
             open: async () => '/pilot',
             write: async (_path, files) => {
               written.push(...files);
             },
             read: async () => undefined,
-            commit: async (_path, message) => {
+            commit: async (_path, message, signal) => {
               messages.push(message);
+              signals.push(signal);
               return COMMIT;
             },
           },
@@ -101,7 +110,10 @@ const acting = ({
       : undefined,
     marks: {
       findComment: async () => commented,
-      comment: async (_repo, _issue, body) => comments.push(body),
+      comment: async (_repo, _issue, body, signal) => {
+        signals.push(signal);
+        return comments.push(body);
+      },
     },
     brewery: 'acme/brewery',
     isTrial,
@@ -112,7 +124,7 @@ const acting = ({
     assert.ok(key !== undefined && more.length === 0, 'not one effect is due');
     await actions.target.apply(effectKey.encode(key), new AbortController().signal);
   };
-  return { actions, apply, comments, written, messages };
+  return { actions, apply, comments, messages, signals, written };
 };
 
 /** The text of the one file the action writes in the clone for the trial's `findings`. */
@@ -303,6 +315,26 @@ describe('the writeFindings action (#1981)', () => {
       assert.deepEqual(actions.ending(writing(applied), ref), { kind: 'succeeded', output });
     });
   }
+
+  it('gives the commit, the push and the comment of the findings the signal of the attempt', async () => {
+    const { actions, signals } = acting({ clone: true });
+    const { signal } = new AbortController();
+    const pushed = { branch: 'foedrum/pilot/5', commit: COMMIT, from: COMMIT };
+    // Each state leaves the next effect as the last one due.
+    for (const applied of [
+      {},
+      { 'pilot.commit': COMMIT },
+      { 'pilot.commit': COMMIT, 'pilot.push': pushed },
+    ]) {
+      const key = actions.due(writing(applied), ref).at(-1);
+      assert.ok(key !== undefined, 'no effect is due');
+      await actions.target.apply(effectKey.encode(key), signal);
+    }
+    assert.deepEqual(
+      signals.map((given) => given === signal),
+      [true, true, true],
+    );
+  });
 
   it('refuses an effect that was not due', async () => {
     const { actions } = acting();

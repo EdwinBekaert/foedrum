@@ -125,10 +125,9 @@ describe('startedOnCode for a round the red proof sent back (#1937)', () => {
   ];
 
   it('is true when the round red refused started on code, which still lies under the round after it', () => {
-    assert.equal(
-      startedOnCode(sentBy(codeStart), 'gauge', rounds(codeStart), tipOf(2), 'red'),
-      true,
-    );
+    // No range starts where the round red sent back started, so only the chain finds a round.
+    const without = rounds(codeStart).filter(({ from }) => from !== tipOf(2));
+    assert.equal(startedOnCode(sentBy(codeStart), 'gauge', without, tipOf(2), 'red'), true);
   });
 
   it('is false when no round of the chain started on code', () => {
@@ -166,8 +165,8 @@ describe('startedOnCode for a round the red proof sent back (#1937)', () => {
       ...refused(2),
       ...gaugeSentBack(4, 'red', 'failed', tipOf(3)),
     ]);
-    const all = [...rounds(codeStart), { from: tipOf(3), to: tipOf(4) }];
-    assert.equal(startedOnCode(batch, 'gauge', all, tipOf(3), 'red'), true);
+    // No range starts where the latest round red sent back started, so only the chain finds one.
+    assert.equal(startedOnCode(batch, 'gauge', rounds(codeStart), tipOf(3), 'red'), true);
   });
 
   it('judges two rounds that leave a gap by themselves when the step is not in the batch', () => {
