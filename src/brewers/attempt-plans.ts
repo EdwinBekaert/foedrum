@@ -38,8 +38,8 @@ import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import type { AttemptReads, HeardComments, WorktreeRef } from '../schemas/events.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
 import { GAUGE, OutDocFrontmatter, PULL_REQUEST, TASTING } from '../schemas/out-doc.ts';
-import { PILOT_PANEL } from '../schemas/pilot-panel.ts';
-import { PLAN, STOCKTAKE_PLAN } from '../schemas/plan.ts';
+import { ORDER_SCHEMAS, PILOT_PANEL } from '../schemas/pilot-panel.ts';
+import { STOCKTAKE_PLAN } from '../schemas/plan.ts';
 import { parseRule } from '../schemas/primitives.ts';
 import { attemptBranch, ownRemote, stateWorktreePath } from '../workspace/attempt-worktrees.ts';
 import { createChangeReads } from './attempt-changes.ts';
@@ -414,7 +414,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const reviewsHead =
         found.brewer.output.schema === TASTING && lens?.startsWith('plan/') !== true;
       // A panel's orders name their paths as a plan's sub-orders do.
-      const checked = [PLAN, STOCKTAKE_PLAN, PILOT_PANEL].includes(found.brewer.output.schema)
+      const checked = ORDER_SCHEMAS.includes(found.brewer.output.schema)
         ? {
             ...prepared,
             touches: await planRepositories(own, own === undefined ? checkouts : []),

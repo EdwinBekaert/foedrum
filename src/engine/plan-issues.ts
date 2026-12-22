@@ -1,6 +1,6 @@
-// An approved plan as Brewery sub-issues: the driver's effects that open each sub-order's issue,
-// add it under its order and link it to what blocks it, each through the ledger and found before
-// it is applied, and the `order.decomposed` that follows the last of them
+// An approved plan, or a panel's orders, as Brewery sub-issues: the driver's effects that open each
+// sub-order's issue, add it under its order and link it to what blocks it, each through the ledger
+// and found before it is applied, and the `order.decomposed` that follows the last of them
 // (docs/design/intake/work-breakdown.md).
 
 import type { Dependency, Event, SubOrderRef } from '../schemas/events.ts';
@@ -216,9 +216,9 @@ const listedTarget = (
 });
 
 /**
- * The effects that apply the plan an approval signed off, for the driver, in their order: each
- * sub-order's issue, then its place under the order once that issue is in the ledger, then each
- * "blocked by" link once both its issues are; and `order.decomposed` once all are.
+ * The effects that apply a filing (an approved plan's entries or a panel's orders), for the driver,
+ * in their order: each sub-order's issue, then its place under the order once that issue is in the
+ * ledger, then each "blocked by" link once both its issues are; and `order.decomposed` once all are.
  */
 export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffects => {
   const { subIssues, deadlineMs } = options;

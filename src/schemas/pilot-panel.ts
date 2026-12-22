@@ -3,11 +3,22 @@
 
 import { lineOf, outDocFrontmatter } from './out-doc.ts';
 import { MOST_POINTS } from './pilot-scope.ts';
-import { checkFiled, checkOrders, PlannedSubOrder, type PlanReport, planOf } from './plan.ts';
+import {
+  checkFiled,
+  checkOrders,
+  PLAN,
+  PlannedSubOrder,
+  type PlanReport,
+  planOf,
+  STOCKTAKE_PLAN,
+} from './plan.ts';
 import { z } from './zod.ts';
 
 /** The name of the panel's out doc schema (`output.schema`). */
 export const PILOT_PANEL = 'pilotPanel';
+
+/** The out doc schemas that hold orders, each with the paths it touches and its recipe. */
+export const ORDER_SCHEMAS: readonly string[] = [PLAN, STOCKTAKE_PLAN, PILOT_PANEL];
 
 /** The longest note of what a rebrew of a point missed or could do better. */
 export const MAX_BETTER = 500;
@@ -29,11 +40,7 @@ const keys = {
     .exactOptional(),
 };
 
-interface Answered {
-  scaleUp?: readonly { point: number; order: PlannedSubOrder }[] | undefined;
-  moreTrials?: readonly number[] | undefined;
-  rebrew?: readonly { point: number; better: string }[] | undefined;
-}
+type Answered = z.infer<z.ZodObject<typeof keys>>;
 
 /** Every point an answer names, with where it names it. */
 const pointsOf = ({ scaleUp = [], moreTrials = [], rebrew = [] }: Answered) => [

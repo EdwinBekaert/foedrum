@@ -23,7 +23,7 @@ import {
   THREAT_MODEL,
 } from '../schemas/out-doc.ts';
 import { PILOT_FINDINGS } from '../schemas/pilot-findings.ts';
-import { PILOT_PANEL } from '../schemas/pilot-panel.ts';
+import { ORDER_SCHEMAS, PILOT_PANEL } from '../schemas/pilot-panel.ts';
 import { PILOT_SCOPE } from '../schemas/pilot-scope.ts';
 import { PLAN, STOCKTAKE_PLAN } from '../schemas/plan.ts';
 import { durationMs } from '../schemas/primitives.ts';
@@ -2118,7 +2118,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       if (chooses.includes(id)) return [id, { ...found, choices, verdicts }];
       const names = found.brewer.inputs.some(({ from }) => from === 'recipes');
       // A panel's orders name a recipe as a plan's sub-orders do.
-      const plans = [PLAN, STOCKTAKE_PLAN, PILOT_PANEL].includes(found.brewer.output.schema);
+      const plans = ORDER_SCHEMAS.includes(found.brewer.output.schema);
       const tastesPlan = (found.together?.[0] ?? found.lens)?.startsWith('plan/') === true;
       return names || plans || tastesPlan ? [id, { ...found, choices: building }] : [id, found];
     });
