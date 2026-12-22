@@ -8,6 +8,7 @@ import type { BreweryIssue, SubIssues } from '../engine/sub-issues.ts';
 import { GitHubIssueWithId } from '../schemas/github.ts';
 import { checked, refused, repoPath } from './answers.ts';
 import type { GitHubAnswer, GitHubClient } from './client.ts';
+import { openedIssuesQuery } from './opened-issues.ts';
 import { createGitHubReads, pageSize } from './reads.ts';
 
 /** The API version these calls were tried under. */
@@ -60,10 +61,10 @@ export const githubSubIssues = (options: GitHubSubIssuesOptions): SubIssues => {
   };
   return {
     // The issues its own login opened, closed ones too: a sub-issue is found once a merge closed it.
-    findIssue: async (marker, signal) => {
+    findIssue: async (marker, signal, orderedAt) => {
       const what = `the issues ${login} opened in ${brewery}`;
-      const query = `state=all&creator=${encodeURIComponent(login)}&per_page=${pageSize}`;
-      for (const item of await reads.pages(`${root}?${query}`, what, signal)) {
+      const path = `${root}?${openedIssuesQuery(login, orderedAt)}`;
+      for (const item of await reads.pages(path, what, signal)) {
         const issue = checked(GitHubIssueWithId, item, what);
         const author = issue.user?.login;
         if (issue.pull_request !== undefined || author === undefined || !same(author, login))

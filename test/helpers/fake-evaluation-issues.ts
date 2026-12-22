@@ -15,10 +15,13 @@ export interface FakeIssuesOptions {
 export const fakeIssues = (options: FakeIssuesOptions = {}) => {
   const events: string[] = [];
   const opened: { title: string; body: string; labels: readonly string[] }[] = [];
+  /** The order time each search was given. */
+  const searched: (string | undefined)[] = [];
   const blocked = options.blocked ?? [];
   const issues: SubIssues = {
-    findIssue: async (marker) => {
+    findIssue: async (marker, _signal, orderedAt) => {
       events.push(`find ${marker}`);
+      searched.push(orderedAt);
       return options.found;
     },
     openIssue: async (title, body, labels) => {
@@ -35,5 +38,5 @@ export const fakeIssues = (options: FakeIssuesOptions = {}) => {
       if (options.refuseAdd === true) throw new Error('422: already blocked');
     },
   };
-  return { issues, events, opened };
+  return { issues, events, opened, searched };
 };
