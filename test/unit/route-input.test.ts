@@ -863,27 +863,65 @@ describe('routeOf: a pull request that fails its checks on the merged tree (ADR 
       ...checked(),
       failed: { ...reading, tail: 'not ok 2 - later' },
     });
-    const sentAgain = eventBuilders['step.scheduled']({
-      batchId: '12-1',
-      stepId: 'implement',
-      attempt: 3,
-      deadlineAt,
-      route: { from: open, why: 'pull_request', pullRequest, head, cause: 'merged_check', tip },
-    });
-    const route = planned(
+    const route = failedTwice(later);
+    assert.match(route?.text ?? '', /not ok 2 - later/);
+    assert.doesNotMatch(route?.text ?? '', /not ok 1 - adds/);
+  });
+
+  /**
+   * The route of the round after the merged-tree check of the same head and tip failed once, sent
+   * the step back, and then recorded `second`.
+   */
+  const failedTwice = (second: ReturnType<(typeof eventBuilders)['pull_request.base_checked']>) =>
+    planned(
       [
         ...opened,
         eventBuilders['pull_request.base_checked'](checked()),
         sentBack,
         ...attempt('implement', 2).slice(1),
-        later,
-        sentAgain,
+        second,
+        { ...sentBack, attempt: 3 },
       ],
       'implement',
       3,
     );
-    assert.match(route?.text ?? '', /not ok 2 - later/);
-    assert.doesNotMatch(route?.text ?? '', /not ok 1 - adds/);
+
+  /** A text that says a check failed before. */
+  const FAILED_BEFORE = /\bfailed\b[^.\n]*\bbefore\b/i;
+
+  it('tells the Cellarman that the merged-tree check failed before when it fails again on the same head and tip', () => {
+    const route = failedTwice(eventBuilders['pull_request.base_checked'](checked()));
+    assert.match(route?.text ?? '', FAILED_BEFORE);
+    assert.match(route?.text ?? '', /not ok 1 - adds/);
+  });
+
+  it('says nothing of an earlier failure when the merged-tree check failed only at another tip or head', () => {
+    const route = planned(
+      [
+        ...opened,
+        eventBuilders['pull_request.base_checked'](checked(head, 'f'.repeat(40))),
+        eventBuilders['pull_request.base_checked'](checked('d'.repeat(40))),
+        eventBuilders['pull_request.base_checked'](checked()),
+        sentBack,
+      ],
+      'implement',
+      2,
+    );
+    assert.match(route?.text ?? '', /not ok 1 - adds/);
+    assert.doesNotMatch(route?.text ?? '', FAILED_BEFORE);
+  });
+
+  it('does not count a merged-tree check record with no failure as a failed one for the same head and tip', () => {
+    const { failed: _, ...clean } = checked();
+    const route = planned(
+      [...opened, eventBuilders['pull_request.base_checked'](clean), sentBack],
+      'implement',
+      2,
+    );
+    assert.equal(
+      route?.text,
+      `Pull request ${pullRequest} failed its checks on the merged tree with main at ${tip}; the record of it is no longer there.`,
+    );
   });
 
   it('says so in one line when no check of that head and tip failed', () => {

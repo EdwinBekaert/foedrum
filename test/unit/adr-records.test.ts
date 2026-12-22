@@ -88,6 +88,61 @@ describe('readRecords', () => {
     });
   });
 
+  it('takes a file whose id has two letters for no record', () => {
+    const result = read([
+      record('1452bb-x.md', 'First', 'Accepted'),
+      record('0002-b.md', 'Second', 'Accepted'),
+    ]);
+    assert.deepEqual(result, {
+      records: [{ name: '0002-b.md', number: '0002', title: 'Second' }],
+      refused: [],
+    });
+  });
+
+  it('takes a file with an empty slug for no record', () => {
+    const result = read([
+      record('0001-.md', 'First', 'Accepted'),
+      record('0002-b.md', 'Second', 'Accepted'),
+    ]);
+    assert.deepEqual(result, {
+      records: [{ name: '0002-b.md', number: '0002', title: 'Second' }],
+      refused: [],
+    });
+  });
+
+  it('reads no possessive from an apostrophe and a longer word starting with s', () => {
+    const { records } = readRecords([
+      record('0005-e.md', 'Fifth', "Accepted · Supersedes [0004](0004-d.md)'sample shell"),
+    ]);
+    assert.deepEqual(
+      records.map(({ forward, partly }) => ({ forward, partly })),
+      [{ forward: new Map([['superseded', new Set(['0004'])]]), partly: new Set() }],
+    );
+  });
+
+  it('ends the status prefix at the first Status marker', () => {
+    const { records } = readRecords([
+      record('0003-c.md', 'Third', 'Amends [0001](0001-a.md) · Status: Accepted'),
+    ]);
+    assert.deepEqual(
+      records.map(({ prefix, segments }) => ({ prefix, segments })),
+      [
+        {
+          prefix: 'Date: 2026-10-01 · Status: ',
+          segments: ['Amends [0001](0001-a.md)', 'Status: Accepted'],
+        },
+      ],
+    );
+  });
+
+  it('reads a link with an empty target as a link', () => {
+    const { records } = readRecords([record('0003-c.md', 'Third', 'Accepted · Amends [0001]()')]);
+    assert.deepEqual(
+      linkGraph(records).forward,
+      new Map([['0003', new Map([['amended', new Set(['0001'])]])]]),
+    );
+  });
+
   it('refuses a status line with text before Date:', () => {
     const result = read([
       { name: '0001-a.md', text: '# 0001. First\n\nUpdated Date: 2026-10-01 · Status: Accepted\n' },

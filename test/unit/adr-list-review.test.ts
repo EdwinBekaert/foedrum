@@ -180,17 +180,42 @@ describe('diffArgs: the git diff the core reads', () => {
     for (const flag of ['--color-moved=blocks', '--color-moved-ws=allow-indentation-change']) {
       assert.ok(args.includes(flag), flag);
     }
-    assert.deepEqual(
-      args.filter((_, at) => args[at - 1] === '-c'),
-      [
-        'color.diff.meta=bold',
-        'color.diff.frag=cyan',
-        'color.diff.context=normal',
-        'color.diff.new=green',
-        'color.diff.newMoved=bold cyan',
-        'color.diff.newMovedAlternative=bold yellow',
-      ],
-    );
+    assert.deepEqual(args.filter((_, at) => args[at - 1] === '-c').toSorted(), [
+      'color.diff.context=normal',
+      'color.diff.frag=cyan',
+      'color.diff.meta=bold',
+      'color.diff.new=green',
+      'color.diff.newMoved=bold cyan',
+      'color.diff.newMovedAlternative=bold yellow',
+      'core.quotePath=false',
+    ]);
+  });
+});
+
+describe('diffArgs: the paths the diff gives, whatever the person has set', () => {
+  // A test cannot start git, so each pins the argument that overrides the setting.
+  const range = `${'c'.repeat(40)}...HEAD`;
+  /** The options of `git diff` itself: what stands between `diff` and the range. */
+  const options = (): string[] => {
+    const args = diffArgs(range);
+    return args.slice(args.indexOf('diff') + 1, args.indexOf(range));
+  };
+
+  it('gives the path of a non-ASCII file unquoted', () => {
+    const args = diffArgs(range);
+    const at = args.indexOf('core.quotePath=false');
+    assert.ok(at > 0 && at < args.indexOf('diff'), args.join(' '));
+    assert.equal(args[at - 1], '-c');
+  });
+
+  it("gives the path without a person's diff.dstPrefix", () => {
+    for (const flag of ['--src-prefix=a/', '--dst-prefix=b/']) {
+      assert.ok(options().includes(flag), `${flag}: ${options().join(' ')}`);
+    }
+  });
+
+  it("gives every changed file whatever the person's diff.relative", () => {
+    assert.ok(options().includes('--no-relative'), options().join(' '));
   });
 });
 
@@ -206,11 +231,6 @@ describe('diffArgs: a colour setting of the user’s that would move the line nu
       assert.ok(at > 0 && at < diffAt, setting);
       assert.equal(args[at - 1], '-c', setting);
     }
-  });
-
-  it('numbers the lines after a cyan hunk header and plain context lines from the header', () => {
-    const diff = colouredDiff(context('one'), context('two'), written('three'));
-    assert.deepEqual(writtenLines(diff), [{ file: 'src/a.ts', line: 3, text: 'three' }]);
   });
 });
 

@@ -576,13 +576,15 @@ export const createIntake = (options: IntakeOptions): Intake => {
    * Records the end of each pull request of a batch on tap that merged or closed: a Brewery
    * issue's too, so its base is checked no more; of the pull request a batch brews a fix of,
    * Stuck or not, so its action pushes nothing to it; and of the one a batch claimed with
-   * `foedrum pr`, until the batch is on tap or cancelled: either releases its claim at once.
+   * `foedrum pr`, unless the batch is cancelled: before it is on tap the end releases its claim
+   * at once, and on tap it stops the read of its checks.
    */
   const endable = (batch: Batch): readonly string[] => {
     const { lane } = batch;
-    if (lane.kind === 'on_tap') return lane.pullRequests;
+    if (lane.kind === 'cancelled') return [];
     return [
-      ...(lane.kind === 'cancelled' ? [] : claimedPullRequestsOf(batch)),
+      ...claimedPullRequestsOf(batch),
+      ...(lane.kind === 'on_tap' ? lane.pullRequests : []),
       ...(lane.kind === 'brewing' || lane.kind === 'stuck' ? sentBackFrom(batch) : []),
     ];
   };

@@ -31,7 +31,20 @@ describe('testsAddedBy: a name an edited file keeps is declared once, not twice'
     assert.deepEqual(testsAddedBy(reports, diff, root, false, atStart), ['returns nothing']);
   });
 
-  it('does not let the declarations an edit drops cancel the ones the start files hold', () => {
+  it('owes a kill for a new test that takes the name of one the same round renamed away', () => {
+    const renamed = change(
+      'test/a.test.ts',
+      ["it('returns a list', () => {"],
+      ["it('returns nothing', () => {"],
+    );
+    const added = change('test/b.test.ts', ["it('returns nothing', () => {"], []);
+    const reports = unplaced('returns a list', 'returns nothing');
+    assert.deepEqual(testsAddedBy(reports, [renamed, added], root, false, atStart), [
+      'returns nothing',
+    ]);
+  });
+
+  it('takes the declarations an edit drops off the ones the start files hold', () => {
     const startFile = ["it('old name', () => {});\nconst label = 'returns nothing';"];
     const droppingEdit = change(
       'test/a.test.ts',
@@ -40,7 +53,7 @@ describe('testsAddedBy: a name an edited file keeps is declared once, not twice'
     );
     assert.deepEqual(
       testsAddedBy(unplaced('returns nothing'), [droppingEdit], root, false, startFile),
-      [],
+      ['returns nothing'],
     );
   });
 

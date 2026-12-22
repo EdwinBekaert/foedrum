@@ -189,6 +189,36 @@ describe('the claim effects of a claimed pull request', () => {
         );
       });
 
+      it('holds the claim while that pull request is open, though the claimed one has ended', () => {
+        const tapped = batch(lane, { order: { issue: 40 } });
+        for (const ended of ['merged', 'closed'] as const) {
+          assert.equal(
+            claimStanding(tapped, of(ended, 'open'), () => false),
+            'held',
+            ended,
+          );
+          const effects = names(claimEffectsDue(tapped, alice, of(ended, 'open')));
+          assert.ok(effects.includes('claim.label'), effects.join());
+          assert.ok(!effects.some((name) => name.startsWith('release.')), effects.join());
+        }
+      });
+
+      it('holds the claim while a later pull request of its own is open, though the first has ended', () => {
+        const later = 'https://github.com/acme/web/pull/9';
+        const tapped = batch(
+          { kind: 'on_tap', pullRequests: [own, later] },
+          { order: { issue: 40 } },
+        );
+        const ownStates = (u: string): PullRequestState => (u === own ? 'merged' : 'open');
+        assert.equal(
+          claimStanding(tapped, ownStates, () => false),
+          'held',
+        );
+        const effects = names(claimEffectsDue(tapped, alice, ownStates));
+        assert.ok(effects.includes('claim.label'), effects.join());
+        assert.ok(!effects.some((name) => name.startsWith('release.')), effects.join());
+      });
+
       it('releases the claim once that pull request has ended, the claimed one still open', () => {
         const tapped = batch(lane, { order: { issue: 40 } });
         for (const ended of ['merged', 'closed'] as const) {

@@ -68,10 +68,13 @@ const oneLine = (text: string): string => {
 
 /**
  * The arguments of the `git diff` whose output `addedLines` reads: the colours of a written and of a
- * moved line, and how git finds a moved block, are fixed here so no setting of the user decides them.
+ * moved line, how git finds a moved block, and the paths it gives (from the root, unquoted, behind
+ * `a/` and `b/`) are fixed here so no setting of the user decides them.
  * `blocks` paints a moved line with `newMoved` and nothing else.
  */
 export const diffArgs = (range: string): string[] => [
+  '-c',
+  'core.quotePath=false',
   '-c',
   'color.diff.meta=bold',
   '-c',
@@ -90,6 +93,9 @@ export const diffArgs = (range: string): string[] => [
   '--color-moved-ws=allow-indentation-change',
   '--no-ext-diff',
   '--no-textconv',
+  '--src-prefix=a/',
+  '--dst-prefix=b/',
+  '--no-relative',
   range,
 ];
 
