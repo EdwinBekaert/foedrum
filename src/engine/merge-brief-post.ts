@@ -23,6 +23,7 @@ import {
   joinedOfRound,
   latestAttempt,
   onFindings,
+  placeOnPath,
   type State,
   type Step,
 } from './fold.ts';
@@ -119,10 +120,6 @@ export const succeededOutput = (
     ? { attempt: latest.attempt, output: latest.outcome.output, mutants: latest.mutants ?? [] }
     : undefined;
 };
-
-/** Where `{stepId, attempt}` is on the batch's path; -1 when it never started. */
-const placeOnPath = (batch: Batch, stepId: string, attempt: number): number =>
-  (batch.path ?? []).findIndex((each) => each.stepId === stepId && each.attempt === attempt);
 
 /** The attempts a pull request's failure sent back, in the order they started. */
 const fixRounds = (batch: Batch): { step: Step; attempt: Attempt; at: number }[] =>
@@ -282,6 +279,11 @@ const redProofLine = (steps: Steps, proof: string | undefined, told: Told): stri
   if (proof === undefined) return '- Red proof: none in the recipe.';
   const skipped = skippedBy(steps, proof);
   if (skipped !== undefined) return `- Red proof ${code(proof)}: ${notRunText(skipped, told)}.`;
+  const step = steps.batch.steps.get(proof);
+  const latest = step && latestAttempt(step);
+  if (latest?.phase === 'finished' && latest.wentOn) {
+    return `- Red proof ${code(proof)}: refused, since no new test fails on a surviving mutant, and the batch went on.`;
+  }
   const readings = checkReadings(steps.batch, proof);
   if (readings === undefined) return `- Red proof ${code(proof)}: not run.`;
   const read = readings.map((reading) => plain(readingText(reading))).join('; ');

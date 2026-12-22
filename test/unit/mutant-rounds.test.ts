@@ -1,5 +1,6 @@
 // The Brett attempt a later round is read from: the latest earlier attempt of the step,
-// when it succeeded and a Taster's round lies between it and the attempt. Played on folded events.
+// when it succeeded, or ended blocked by survivors, and a Taster's round lies between
+// it and the attempt. Played on folded events.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -88,6 +89,45 @@ describe('mutantRoundBefore (ADR 0441)', () => {
     assert.equal(round?.commit, second);
   });
 
+  const blockedBySurvivor: StepOutcome = {
+    kind: 'failed',
+    retryable: false,
+    reason: 'blocked (findings): the tests let a mutant survive',
+  };
+  const survivor: MutantRecord = { ...killed, verdict: { kind: 'survived' } };
+  /** Brett's first attempt, at the cap: blocked by the survivor its send-back left. */
+  const capped = (): Event[] =>
+    ran('brett', 1, blockedBySurvivor, { commit: first, mutants: [survivor] });
+
+  it("tests only the lines of the Taster's round after a run that ended at the cap", () => {
+    const round = roundOf(
+      [...capped(), ...taster(), ...ran('brett', 2, succeeded, { commit: second, open: true })],
+      2,
+    );
+    assert.deepStrictEqual(round, {
+      attempt: 1,
+      repo: 'acme/api',
+      commit: first,
+      mutants: [survivor],
+    });
+  });
+
+  it('tests the whole change after the round the mutants step sent back', () => {
+    // A Taster's round lies between the two as well: the step's own round still wins.
+    const round = roundOf(
+      [
+        ...capped(),
+        ...ran('gauge', 1, succeeded, { route: 'findings', from: 'brett', commit: first }),
+        ...ran('implement', 2, succeeded, { commit: first }),
+        ...ran('tasting', 1, asksChanges, { commit: first }),
+        ...ran('implement', 3, succeeded, { route: 'findings', from: 'tasting', commit: first }),
+        ...ran('brett', 2, succeeded, { commit: second, open: true }),
+      ],
+      2,
+    );
+    assert.equal(round, undefined);
+  });
+
   it('has none for a first attempt', () => {
     assert.equal(roundOf(ran('brett', 1, succeeded, { commit: first, open: true }), 1), undefined);
   });
@@ -118,15 +158,28 @@ describe('mutantRoundBefore (ADR 0441)', () => {
     assert.equal(round, undefined);
   });
 
-  it('has none when the attempt before did not succeed', () => {
-    const blocked: StepOutcome = {
+  it('has none when the attempt before was blocked and left no survivor: regression test', () => {
+    // The reason reads as the capped run's does: only the verdicts say that no mutant survived.
+    const round = roundOf(
+      [
+        ...ran('brett', 1, blockedBySurvivor, { commit: first, mutants: [killed] }),
+        ...taster(),
+        ...ran('brett', 2, succeeded, { commit: second, open: true }),
+      ],
+      2,
+    );
+    assert.equal(round, undefined);
+  });
+
+  it('has none when the attempt before failed for another reason, though it recorded a survivor', () => {
+    const otherWall: StepOutcome = {
       kind: 'failed',
       retryable: false,
-      reason: 'blocked (findings): the tests let a mutant survive',
+      reason: 'blocked (environment): the suite did not run',
     };
     const round = roundOf(
       [
-        ...ran('brett', 1, blocked, { commit: first }),
+        ...ran('brett', 1, otherWall, { commit: first, mutants: [survivor] }),
         ...taster(),
         ...ran('brett', 2, succeeded, { commit: second, open: true }),
       ],

@@ -6,6 +6,7 @@ import { posix } from 'node:path';
 import { isAbsolutePath, reportPath } from '../formats/coverage-report.ts';
 import type { ReportedTest, TestReport } from '../formats/test-report.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
+import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { inSupportFolder } from './gravity.ts';
 import { areaOf, type EffectiveModule, kindFiles } from './test-map.ts';
 
@@ -39,6 +40,14 @@ const LOAD_ERRORS: readonly RegExp[] = [
   /\bcompil(?:e|ation) (?:error|failed|failure)\b/i,
   /\b(?:failed to|could not) compile\b/i,
 ];
+
+const NO_KILL = 'no new test fails on a surviving mutant: ';
+
+const REFUSED_FOR_NO_KILL = new RegExp(`^the red proof of step \\S+ failed: ${NO_KILL}`);
+
+/** Whether a red proof refused a round only because no new test of it kills a survivor. */
+export const refusedForNoKill = (outcome: StepOutcome): boolean =>
+  outcome.kind === 'failed' && REFUSED_FOR_NO_KILL.test(outcome.reason);
 
 /** Longer quotes of a run are cut to this, for the reason that reaches the event log. */
 const MAX_QUOTE = 200;
@@ -255,9 +264,6 @@ export function judgeMapped(
       );
     }
   }
-  if (kills?.killing.length === 0) {
-    return refused(`no new test fails on a surviving mutant: ${kills.survivors.join('; ')}`);
-  }
   if (
     failing.length === 0 &&
     !updatesOlderTests &&
@@ -298,6 +304,8 @@ export function judgeMapped(
     if (switchedOff !== undefined) return refused(switchedOff);
   }
   if (kills !== undefined) {
+    // After every other check, so this reason says the round is refused for nothing else.
+    if (kills.killing.length === 0) return refused(`${NO_KILL}${kills.survivors.join('; ')}`);
     const killsNoMutant = kills.added.filter((name) => !kills.killing.includes(name));
     return {
       proven: true,
