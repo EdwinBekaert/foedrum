@@ -29,7 +29,12 @@ export const mutantsHost = ({
   issues?: FakeApiIssue[];
   lost?: Lost;
 } = {}) => {
-  const api = fakeGitHubApi({ login: 'ann', issues: { 'acme/web': [...issues] } });
+  const api = fakeGitHubApi({
+    login: 'ann',
+    issues: { 'acme/web': [...issues] },
+    // An edit through the API comes after the order of a test's batch, as a write does on GitHub.
+    clock: () => new Date('2026-12-20T09:00:00.000Z'),
+  });
   const pending = { ...lost };
   const losing = (kind: keyof Lost): void => {
     if (pending[kind] !== true) return;

@@ -380,7 +380,8 @@ describe('githubIssueMarks', () => {
   });
 
   it('stops each call when its signal aborts', async () => {
-    const calls: [string, (marks: IssueMarks, signal: AbortSignal) => Promise<unknown>][] = [
+    type Marks = ReturnType<typeof marksWith>['marks'];
+    const calls: [string, (marks: Marks, signal: AbortSignal) => Promise<unknown>][] = [
       ['assignees', (marks, signal) => marks.assignees(repo, 7, signal)],
       ['assign', (marks, signal) => marks.assign(repo, 7, 'alice', signal)],
       ['labels', (marks, signal) => marks.labels(repo, 7, signal)],
@@ -393,6 +394,8 @@ describe('githubIssueMarks', () => {
       ['setIssueState', (marks, signal) => marks.setIssueState(repo, 7, 'open', signal)],
       ['findIssue', (marks, signal) => marks.findIssue(repo, marker, signal)],
       ['openIssue', (marks, signal) => marks.openIssue(repo, 'Title', 'Body', [], signal)],
+      ['openIssuesWith', (marks, signal) => marks.openIssuesWith(repo, marker, signal)],
+      ['setIssueBody', (marks, signal) => marks.setIssueBody(repo, 7, 'Body', signal)],
     ];
     for (const [name, call] of calls) {
       const { marks, requests } = marksWith(['hang']);

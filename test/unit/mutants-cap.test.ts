@@ -548,10 +548,28 @@ describe('mutantsCapEffects (#2068, #2132)', () => {
     assert.equal(failedEffects().length, 1, 'the second pass finds the issue and fails no more');
   });
 
+  it('gives the search for its section the time the batch was ordered', async () => {
+    atCap([clamp]);
+    ship();
+    const { host, api } = mutantsHost();
+    await pass(effectsOf(host));
+    // The search by the section's key reads closed issues too; the one for the open mutants issue
+    // asks for the open ones alone.
+    const since = api.requests
+      .filter((request) => request.startsWith(`GET /repos/${target}/issues?`))
+      .map((request) => new URLSearchParams(request.slice(request.indexOf('?'))))
+      .filter((query) => query.get('state') === 'all')
+      .map((query) => query.get('since'));
+    // An hour before the order, for a clock that runs apart from GitHub's.
+    assert.deepStrictEqual(since, ['2026-12-20T06:00:00Z']);
+  });
+
   it("does not add a batch's survivors twice after a restart", async () => {
     atCap([clamp]);
     ship();
-    const { host, issues } = mutantsHost({ issues: [mutantsIssue()], lost: { update: true } });
+    // Older than the batch, so only the section written to it makes it one updated since the order.
+    const old = mutantsIssue({ created: '2026-09-01T00:00:00.000Z' });
+    const { host, issues } = mutantsHost({ issues: [old], lost: { update: true } });
     await assert.rejects(pass(effectsOf(host)), /killed before the answer came/);
     // Each pass with its own effects, as after a restart.
     await pass(effectsOf(host));
