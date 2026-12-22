@@ -212,18 +212,21 @@ export const sharedFindingsText = (own: string, held: string | undefined): strin
  * in full as `resolveCommit` gives it for the file's 12 characters, which reach it only after
  * `readEarlierFindings` checked them. `null` when there is nothing to recheck: no file, a file that
  * is not this repository's findings, a commit the clone does not hold, or any failure of the
- * reads. A stocktake that cannot recheck takes stock in full.
+ * reads. A stocktake that cannot recheck takes stock in full. `ran` is told the steps that file
+ * says ran.
  */
 export const earlierStocktake = async (
   source: StocktakeSource,
   repo: string,
   resolveCommit: (prefix: string) => Promise<string | undefined>,
   recipe: string,
+  ran: (steps: readonly string[]) => void = () => {},
 ): Promise<EarlierRecorded | null> => {
   try {
-    const text = await source.earlierText(repo);
-    const read = text === undefined ? undefined : readEarlierFindings(text, repo, recipe);
+    const text = (await source.earlierText(repo)) ?? '';
+    const read = readEarlierFindings(text, repo, recipe);
     if (read === undefined) return null;
+    ran(RanHeader.parse(findingsFileOf(text, repo)?.recipes[recipe]).lenses);
     const commit = await resolveCommit(read.commit);
     return commit !== undefined && isCommitSha(commit) ? { commit, findings: read.findings } : null;
   } catch {
@@ -255,6 +258,9 @@ const RecipeHeader = z.object({
   commit: z.string().refine(isShortCommit, 'Must be 12 lowercase hex characters'),
 });
 
+/** The steps a recipe's header says ran; none where it names none, so that each reads in full. */
+const RanHeader = z.object({ lenses: z.array(z.string()) }).catch({ lenses: [] });
+
 const NOT_RECHECKED = 'no Stocktaker rechecked this finding';
 const NOT_ANSWERED = 'the sceptic gave no answer to this finding';
 
@@ -285,13 +291,16 @@ export interface EarlierAnswer {
   id: number;
   fixed: boolean;
   reason: string;
+  /** The fact still needed, when the sceptic can neither refute nor confirm the finding. */
+  needsValidation?: string;
 }
 
 /**
  * The earlier findings as this stocktake leaves them, each once in the order it was given: a finding
  * is fixed only when a Stocktaker claims it and the sceptic confirms it; one a Stocktaker found
- * standing at another file and line keeps that place; any other stays open where it was. A claim or
- * an answer that names no earlier finding, or that nobody confirms, changes nothing.
+ * standing at another file and line keeps that place; any other stays open where it was. The
+ * sceptic's answer on a claimed finding that stays open says whether it needs validation. A claim or
+ * an answer that names no earlier finding changes nothing.
  */
 export const recheckedFindings = (
   earlier: readonly ReportFinding[],
@@ -311,12 +320,16 @@ export const recheckedFindings = (
       said.every(({ fixed }) => fixed);
     if (closed) return { ...finding, fixed: true, reason: answer.reason };
     const standing = mine.find(({ state }) => state === 'standing');
-    return {
+    const open = {
       ...finding,
       file: standing?.file ?? finding.file,
       line: standing?.line ?? finding.line,
       reason: mine.length === 0 ? NOT_RECHECKED : (answer?.reason ?? NOT_ANSWERED),
     };
+    if (mine.length === 0 || answer === undefined) return open;
+    const { needsValidation: _earlier, ...settled } = open;
+    const needs = answer.needsValidation;
+    return needs === undefined ? settled : { ...settled, needsValidation: needs };
   });
 };
 
@@ -332,8 +345,7 @@ const repeated = ({ file, line, severity, what, example, confidence }: StockFind
  * changed stays, not refuted, and one it made up is dropped.
  */
 export const answeredFindings = (
-  // A step is left out only where the matching alone is asked about: a filed finding needs one.
-  stocktakers: readonly { step?: string; lens: string; findings: readonly StockFinding[] }[],
+  stocktakers: readonly { step: string; lens: string; findings: readonly StockFinding[] }[],
   answers: readonly AnsweredFinding[],
 ): Omit<ReportFinding, 'recipe'>[] => {
   const waiting = new Map<string, AnsweredFinding[]>();
@@ -342,7 +354,7 @@ export const answeredFindings = (
     waiting.set(key, [...(waiting.get(key) ?? []), answer]);
   }
   const taken = new Map<string, number>();
-  return stocktakers.flatMap(({ step = '', lens, findings }) =>
+  return stocktakers.flatMap(({ step, lens, findings }) =>
     findings.map((finding) => {
       const key = repeated(finding);
       const at = taken.get(key) ?? 0;

@@ -23,8 +23,13 @@ const listed = (lines: readonly string[], leftOut: (count: number) => string): s
 
 /** A finding as one numbered line: the model's text in it never starts a line of its own. */
 export const findingLine = (finding: ReportFinding, number: number): string => {
-  const { severity, file, line, lens, confidence, what, example } = finding;
-  return `${number}. ${severity} ${flatLine(file)}:${line} (${flatLine(lens)}, confidence ${confidence}): ${flatLine(what)} Example: ${flatLine(example)}`;
+  const { severity, file, line, lens, confidence, what, example, needsValidation } = finding;
+  // As in the report, a finding nobody confirmed shows no severity, and the fact that would settle it.
+  const [rank, needs] =
+    needsValidation === undefined
+      ? [severity, '']
+      : ['needs validation', ` Needs: ${flatLine(needsValidation)}`];
+  return `${number}. ${rank} ${flatLine(file)}:${line} (${flatLine(lens)}, confidence ${confidence}): ${flatLine(what)} Example: ${flatLine(example)}${needs}`;
 };
 
 /**

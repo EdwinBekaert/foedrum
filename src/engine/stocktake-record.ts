@@ -30,7 +30,12 @@ export const FiledFinding: z.ZodType<ReportFinding> = z.object({
 });
 
 /** A Stocktaker step by its id, with the lens it reads through: several steps may share a lens. */
-const StockStep = z.strictObject({ step: z.string().min(1), lens: z.string().min(1) });
+const StockStep = z.strictObject({
+  step: z.string().min(1),
+  lens: z.string().min(1),
+  // Set where the last stocktake did not run the step, so it gets no list of changed files to keep to.
+  inFull: z.literal(true).exactOptional(),
+});
 export type StockStep = z.infer<typeof StockStep>;
 
 /**

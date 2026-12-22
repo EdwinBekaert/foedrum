@@ -33,7 +33,7 @@ import { inputLensesOf, MAX_INPUT_BYTES, type StepBrewer } from '../engine/recip
 import { releaseInput } from '../engine/release-input.ts';
 import { stocktakePlan } from '../engine/stocktake.ts';
 import { walkThroughText } from '../engine/stocktake-decisions.ts';
-import { earlierRecorded } from '../engine/stocktake-record.ts';
+import { earlierRecorded, recordedStocktake } from '../engine/stocktake-record.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import type { CheckoutRef, WorktreeRef } from '../schemas/events.ts';
@@ -385,8 +385,11 @@ export function createInputsFor(
       asksFrom('earlier-findings') || asksFrom('changed-files')
         ? earlierRecorded(state(), batch.id)
         : undefined;
+    const readsAll = recordedStocktake(state(), batch.id)?.steps.some(
+      ({ step, inFull }) => step === ref.stepId && inFull,
+    );
     const filesRead =
-      earlierStock === undefined || own === undefined || !asksFrom('changed-files')
+      earlierStock === undefined || own === undefined || readsAll || !asksFrom('changed-files')
         ? undefined
         : await changedFilesFor(own.repo, earlierStock.commit, own.commit);
     const recheck: RecheckInputs | undefined =

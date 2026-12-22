@@ -1467,16 +1467,22 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       }),
     );
     // After the fetch, so the clone holds the commit the last stocktake read.
+    let ran: readonly string[] = [];
     const earlier = await earlierStocktake(
       source,
       order.repo,
       async (prefix) => own[0]?.manager.resolveCommit?.(prefix),
       name,
+      (last) => {
+        ran = last;
+      },
     );
     const stock = StocktakeRecorded.parse({
       repo: order.repo,
       commit: tips[0],
-      steps: steps.filter(({ step }) => order.lenses.includes(step)),
+      steps: steps
+        .filter(({ step }) => order.lenses.includes(step))
+        .map((each) => (ran.includes(each.step) ? each : { ...each, inFull: true })),
       earlier,
     });
     ledger.record(recordedKey(ref.batchId, name), stock);

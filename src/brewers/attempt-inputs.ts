@@ -479,7 +479,8 @@ export function inputsOf(
             return `${field}: ${lens}${hunts}`;
           })
           .join('\n');
-        return { name, source: { kind: 'hunters' }, read: { kind: 'text', text } };
+        const classed = hunters.some(({ classes }) => classes !== undefined);
+        return { name, source: { kind: 'hunters', classed }, read: { kind: 'text', text } };
       }
       if (from === 'plan') return planInput(name, batch, stepBrewer);
       if (from.startsWith('step:')) return outDocInput(name, from.slice('step:'.length));
