@@ -14,7 +14,7 @@ import {
 } from '../../src/engine/pilot-actions.ts';
 import type { BranchPush } from '../../src/engine/pull-request-actions.ts';
 import type { StepBrewer, StepBrewers } from '../../src/engine/recipe-files.ts';
-import type { Event } from '../../src/schemas/events.ts';
+import { type Event, MOST_SUB_ORDERS } from '../../src/schemas/events.ts';
 import { MAX_FINDING, PILOT_FINDINGS } from '../../src/schemas/pilot-findings.ts';
 import { z } from '../../src/schemas/zod.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
@@ -483,13 +483,36 @@ describe('the writeFindings action (#1981)', () => {
       showsLatestOfEveryPoint(await commentAfterTwoRounds());
     });
 
-    it('lists the orders of both panel rounds where the findings are committed', async () => {
+    it('lists the orders of both panel rounds in the committed file and in the comment that links it', async () => {
       const { written, comments } = await playedThrough(twoRounds);
-      listsBothOrders([...written.map(({ text }) => text), ...comments].join('\n'));
+      listsBothOrders(written[0]?.text ?? assert.fail('no file was written'));
+      listsBothOrders(comments[0] ?? assert.fail('no comment was made'));
     });
 
     it('lists the orders of both panel rounds in a comment without a clone', async () => {
       listsBothOrders(await commentAfterTwoRounds());
+    });
+
+    it('keeps a comment without a clone within what GitHub takes beside the most orders an order holds', async () => {
+      // `&` is shown as five characters, so each finding as shown is cut to its share of the room.
+      const findings = Array.from({ length: 20 }, (_, i) => {
+        const name = `SECTION-${String(i + 1).padStart(2, '0')} `;
+        return { point: i + 1, text: `${name}${'&'.repeat(MAX_FINDING - name.length)}` };
+      });
+      const issues = Array.from({ length: MOST_SUB_ORDERS }, (_, i) => [101 + i, 1] as const);
+      const { apply, comments } = acting();
+      await apply([
+        ...triedPoints(findings),
+        ...ran('panel', 1, panelDoc({ scaleUp: [scaledUp(1)] })),
+        filed(1, ...issues),
+      ]);
+      const [comment = ''] = comments;
+      for (const { text } of findings) {
+        const name = text.slice(0, 'SECTION-00'.length);
+        assert.ok(comment.includes(name), `${name} is left out`);
+      }
+      assert.match(comment, new RegExp(`issues/${100 + MOST_SUB_ORDERS}\\b`));
+      assert.ok(comment.length <= COMMENT_LIMIT, `${comment.length} characters`);
     });
   });
 

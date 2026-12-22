@@ -15,48 +15,54 @@ import { planIssueEffects } from '../../src/engine/plan-issues.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { siblingSection } from '../../src/engine/sibling-pull-requests.ts';
 import type { SubIssues } from '../../src/engine/sub-issues.ts';
-import type { Event } from '../../src/schemas/events.ts';
+import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
 import { MOST_SUB_ORDERS } from '../../src/schemas/events.ts';
 import { pilotPanelOutDocOf } from '../../src/schemas/pilot-panel.ts';
+import { z } from '../../src/schemas/zod.ts';
+import { attemptEvents } from '../helpers/attempt-events.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { findingsDoc } from '../helpers/pilot-findings.ts';
 import { filed, panelDoc, ran, scaledUp } from '../helpers/pilot-panel.ts';
 import { scopeDoc } from '../helpers/pilot-scope.ts';
-import { brewerStep } from '../helpers/recipe-steps.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 
 const ordered = eventBuilders['batch.ordered']({ order: { issue: 13 } });
 const scaled = ran('panel', 1, panelDoc({ scaleUp: [scaledUp(1)] }));
+const session = { interactive: true, prompt: 'Go through them.' };
+
+/** The load of recipe `spike`: a trial, then `step` as the panel, with `after` behind it. */
+const loadedWith = (step: Record<string, unknown>, after: readonly unknown[] = []) =>
+  loadRecipes({
+    recipes: [
+      {
+        path: 'recipes/spike.jsonc',
+        text: recipeText(
+          'spike',
+          [brewerStep('trial', 'malt'), { id: 'panel', ...step }, ...after],
+          { testFirst: false },
+        ),
+      },
+    ],
+    brewers: [
+      { path: 'brewers/malt.md', text: brewerText('malt') },
+      {
+        path: 'brewers/asker.md',
+        text: brewerText('asker', { output: { doc: 'panel.md', schema: 'pilotPanel' } }),
+      },
+    ],
+  });
 
 describe("loading a recipe with a panel's step (#1982)", () => {
   const route = { goto: 'trial', maxRounds: 2 };
-  const session = { interactive: true, prompt: 'Go through them.' };
 
   /** What the load says of a recipe whose second step is `step`, with `after` behind it. */
   const problemsOf = (
     step: Record<string, unknown>,
     after: readonly unknown[] = [],
   ): readonly string[] => {
-    const loaded = loadRecipes({
-      recipes: [
-        {
-          path: 'recipes/spike.jsonc',
-          text: recipeText('spike', [
-            brewerStep('trial', 'malt'),
-            { id: 'panel', ...step },
-            ...after,
-          ]),
-        },
-      ],
-      brewers: [
-        { path: 'brewers/malt.md', text: brewerText('malt') },
-        {
-          path: 'brewers/asker.md',
-          text: brewerText('asker', { output: { doc: 'panel.md', schema: 'pilotPanel' } }),
-        },
-      ],
-    });
+    const loaded = loadedWith(step, after);
     return loaded.valid ? [] : loaded.problems;
   };
 
@@ -95,6 +101,42 @@ describe("loading a recipe with a panel's step (#1982)", () => {
       );
     });
   }
+});
+
+describe("the rounds of a panel's route (#1982)", () => {
+  it("are counted per pass: a later step's failure gives the new pass rounds of its own", () => {
+    const loaded = loadedWith(
+      { brewer: 'asker', ...session, onSendBack: { goto: 'trial', maxRounds: 1 } },
+      [checkStep('green', 'test', { onFail: { goto: 'trial', maxRounds: 1 } })],
+    );
+    assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
+    const recipe = loaded.recipes.find('spike') ?? assert.fail('no recipe spike');
+    const back: ScheduleRoute = { from: 'panel', why: 'panel' };
+    const failed: ScheduleRoute = { from: 'green', why: 'failed' };
+    const firstPass = [
+      eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 } }),
+      recipeChosenBy.label({ batchId: '12-1', recipe: 'spike' }),
+      ...attemptEvents('trial', 1),
+      ...attemptEvents('panel', 1),
+      ...attemptEvents('trial', 2, back),
+      ...attemptEvents('panel', 2),
+      ...attemptEvents('green', 1),
+    ];
+    const secondPass = [
+      ...firstPass,
+      ...attemptEvents('trial', 3, failed),
+      ...attemptEvents('panel', 3),
+    ];
+    const roundsAfter = (events: readonly Event[]) => {
+      const batch = fold([...events]).batches.get('12-1') ?? assert.fail('no batch 12-1');
+      return {
+        used: recipe.rounds(batch, 'panel', 'panel'),
+        next: recipe.loopBack(batch, 'panel', 'panel'),
+      };
+    };
+    assert.deepEqual(roundsAfter(firstPass), { used: 1, next: undefined });
+    assert.deepEqual(roundsAfter(secondPass), { used: 0, next: 'trial' });
+  });
 });
 
 describe("what a panel's answer may name (#1982)", () => {
@@ -220,6 +262,56 @@ describe('the orders of a panel still to file (#1982)', () => {
 
   it('are none for a batch the log does not hold', () => {
     assert.equal(due([ordered, ...scaled], 'b2'), 0);
+  });
+
+  /** An earlier breakdown of order 13 into the sub-orders `issues`, each touching its own file. */
+  const brokenInto = (...issues: number[]) =>
+    eventBuilders['order.decomposed']({
+      subOrders: issues.map((issue) => ({
+        issue,
+        repo: 'acme/web',
+        touches: [`src/${issue}.ts`],
+      })),
+    });
+
+  /**
+   * The state once every effect that files the panel's order after `events` is applied, as issue 21,
+   * and the breakdown they call for is recorded.
+   */
+  const stateOnceFiled = async (events: readonly Event[]) => {
+    const effects = planIssueEffects({
+      subIssues: {
+        ...subIssues,
+        openIssue: async () => ({ number: 21, id: 9021 }),
+        subIssues: async () => [],
+        addSubIssue: async () => {},
+      },
+    });
+    const log = [...events];
+    for (let round = 0; round < 5; round++) {
+      const state = fold(log);
+      const next = effects
+        .due(state, 'b1')
+        .find((key) => !state.effects.has(effectKey.encode(key)));
+      if (next === undefined) return fold([...log, ...(effects.recorded?.(state, 'b1') ?? [])]);
+      const key = effectKey.encode(next);
+      const result = await effects.target.apply(key, new AbortController().signal);
+      log.push(eventBuilders['effect.applied']({ key, result: z.json().parse(result) }));
+    }
+    return assert.fail('an effect of the filing stays due');
+  };
+
+  it('are filed without reviving a sub-order an earlier breakdown cancelled', async () => {
+    const events = [ordered, brokenInto(14, 15), brokenInto(15), ...scaled];
+    const state = await stateOnceFiled(events);
+    assert.deepEqual(state.orders.get(13)?.subOrders, [15, 21]);
+    assert.equal(state.subOrders.get(14)?.cancelled, true);
+  });
+
+  it('are filed with the paths an earlier sub-order touches kept', async () => {
+    const state = await stateOnceFiled([ordered, brokenInto(15), ...scaled]);
+    assert.deepEqual(state.orders.get(13)?.subOrders, [15, 21]);
+    assert.deepEqual(state.subOrders.get(15)?.touches, ['src/15.ts']);
   });
 });
 
