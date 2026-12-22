@@ -1011,7 +1011,7 @@ function groupSections(others: readonly GroupStepFindings[]) {
     // Its verdict, as the runner wrote it on the attempt.
     const verdict = asksChanges
       ? 'asks for changes'
-      : findings.length + more > 0
+      : findings.length + docs.length + more > 0
         ? 'approves with findings'
         : 'approves';
     const head = `Step ${step}${through}, ${verdict}:`;

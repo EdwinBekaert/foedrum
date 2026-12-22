@@ -1,6 +1,6 @@
 # 2107. A person's answers are the batch's decisions, and a round of docs findings goes to the docs step
 
-Date: 2026-12-21 · Status: Accepted · Extends [0528](0528-a-gauger-round-that-only-updates-tests-is-proven-by-passing-whoever-sent-it-and-the-tests-guard-hands-over-to-the-gauger.md) (a lone Taster's round may go to a step other than its route's `goto`: to the docs step too, not only to the Gauger)
+Date: 2026-12-21 · Status: Accepted · Extends [0528](0528-a-gauger-round-that-only-updates-tests-is-proven-by-passing-whoever-sent-it-and-the-tests-guard-hands-over-to-the-gauger.md) (a lone Taster's round may go to a step other than its route's `goto`: to the docs step too, not only to the Gauger, whose success hands nothing on when only a later docs step's findings are left)
 
 ## Context
 A person's answer to a brewer's question reached only the attempt that asked, and the attempts after it never saw it: a later Taster raised again what the person had settled, and a later brewer chose again what the person had chosen.
@@ -19,10 +19,11 @@ The Cellarman also rewrote design pages and decision records in its code round, 
 - **The status comment lists them.** A **Decisions** section follows the steps: the newest 20 entries, the older ones counted, the words of each cut at 600 characters (a question takes at most half of them), each line read for a secret and escaped; it is absent while there is no entry.
 - **A dismissal names its decision.** The Cellarman, the Finer (`finer-polish`), the Scrivener, the Scrivener of docs, the Nipper and the Taster name a decision a dismissal rests on as `Decision N` and quote it; the Taster treats such a dismissal as settled while that decision is on the list and says what the dismissal claims.
 - **A round of docs findings goes to the docs step.**
-  - A Taster's finding names a docs file when it lies in the decisions folder of the base's docs part or matches a page's `paths`, and a file with a `..` segment is none; the runner records the numbers of those findings in `ofDocs` on the end, as it records the Gauger's in `ofGauger`.
+  - A Taster's finding names a docs file when it lies in the decisions folder of the base's docs part or matches a page's `paths`, and a file with a `..` segment is none; the runner records the numbers of those findings in `ofDocs` on the end, an approval's too, as it records the Gauger's in `ofGauger`.
   - A round whose findings are all recorded whole and all name a docs file goes to the recipe's docs step, the step whose brewer has the `docsOnly` guard, when it comes before the Taster; the round counts as one of the `onFindings` route's rounds, and the docs attempt is never skipped.
   - The docs step takes the docs findings of a round that goes elsewhere only when it is that step or a later one, and comes before the Taster.
   - A mixed round then goes to the route's step as before: that step is asked no disposition of the docs findings, and its route input lists them as for the docs step, though the routing Taster's out doc, which the input quotes, still holds its own; the next docs attempt reads them in its route input and is not skipped; what a person ignored in a `fix` answer to the findings stop is not left to it.
+  - When every finding a lone Taster leaves beside the Gauger's is a docs finding and a docs step stands between the route's step and the Taster, the Gauger's success hands nothing on: the batch goes on in recipe order and reaches the docs step, so the checks still run on the Gauger's commit.
   - What the docs step answers of them, at the place of the finding, is added to the answers of the round, so the next round reads the finding as answered.
   - A docs attempt of a group's round reads another child's findings under that child's step, which its disposition names.
   - A recipe with no docs step keeps the route it had, and so does a Taster that reads before the docs step: the route's step answers a finding about a doc as any other.

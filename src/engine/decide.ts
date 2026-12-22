@@ -283,6 +283,8 @@ export type EngineCommand =
       stepId: string;
       attempt: number;
       ending: Ending;
+      /** On a success: the numbers, from 0, of its out doc's findings that name a docs file. */
+      ofDocs?: readonly number[];
       /** The tip of the branch a brewer's attempt that succeeded committed on. */
       tip?: string;
       usage?: Usage;
@@ -1115,12 +1117,20 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       : ending;
   const stopped = !byStop && paused === true && stoppedByPause(draft, command);
   // The findings the end names as the Gauger's or as about a doc, of those `step.finished` keeps.
-  const recordedOf = (list: 'ofGauger' | 'ofDocs'): number[] =>
+  const recordedOf = (numbers: readonly number[] = []): number[] =>
+    numbers.filter((number) => number < MOST_RECORDED_FINDINGS);
+  const ofGauger = recordedOf(ending.kind === 'blocked' ? ending.ofGauger : []);
+  const ofDocs = recordedOf(
+    ending.kind === 'blocked' ? ending.ofDocs : ending.kind === 'succeeded' ? command.ofDocs : [],
+  );
+  // A blocked Taster's findings, and those of one that approves with a finding about a doc, which
+  // is kept from the code round as a blocked one's is.
+  const found =
     ending.kind === 'blocked'
-      ? (ending[list] ?? []).filter((number) => number < MOST_RECORDED_FINDINGS)
-      : [];
-  const ofGauger = recordedOf('ofGauger');
-  const ofDocs = recordedOf('ofDocs');
+      ? ending.findings
+      : ending.kind === 'succeeded' && ofDocs.length > 0
+        ? tastingOf(ending.output)?.findings
+        : undefined;
   // The Gauger's round of an answer that fixes code findings too, read before its end is folded: the
   // code findings waiting for it go to the code round it hands on to.
   const waiting = draft.batch(batchId);
@@ -1159,10 +1169,10 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(byStop ? { stopped: true } : {}),
     // A routed Taster's findings, which no other event keeps unless its rounds run out, and the
     // numbers of those that went to the Gauger and of those about a doc.
-    ...(ending.kind === 'blocked' && ending.findings !== undefined
+    ...(found !== undefined
       ? {
           findings: {
-            ...cutFindings(ending.findings, MOST_RECORDED_FINDINGS),
+            ...cutFindings(found, MOST_RECORDED_FINDINGS),
             ...(ofGauger.length === 0 ? {} : { ofGauger }),
             ...(ofDocs.length === 0 ? {} : { ofDocs }),
           },

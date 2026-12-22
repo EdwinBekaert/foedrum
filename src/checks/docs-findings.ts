@@ -7,7 +7,7 @@ import { confirmedDocs, type DocsPart } from '../engine/docs-step.ts';
 import type { State } from '../engine/fold.ts';
 import { matchesWithDots } from '../engine/path-globs.ts';
 import { comparedPath, foldsCase } from '../platform/paths.ts';
-import type { TastingFinding } from '../schemas/out-doc.ts';
+import { type TastingFinding, tastingOf } from '../schemas/out-doc.ts';
 import type { ReadTestMapAt } from './test-map.ts';
 
 /**
@@ -51,7 +51,11 @@ export const docsPartReader =
     return batch === undefined ? undefined : confirmedDocs(batch, repository(ref.batchId), mapAt);
   };
 
-/** A runner whose attempt blocked on findings names, in `ofDocs`, those at a file of the docs part. */
+/**
+ * A runner whose Taster's end names, in `ofDocs`, its findings at a file of the docs part: on the
+ * ending of one blocked on findings, beside the end of one that succeeded, whose ending is a step
+ * outcome.
+ */
 export function markDocsFindings(options: {
   runner: BrewerRunner;
   docsOf: (ref: AttemptRef) => Promise<DocsPart | undefined>;
@@ -67,20 +71,19 @@ export function markDocsFindings(options: {
         stop: () => running.stop(),
         ended: running.ended.then(async (end) => {
           const { ending } = end;
-          if (
-            ending.kind !== 'blocked' ||
-            ending.blockerKind !== 'findings' ||
-            ending.findings === undefined
-          ) {
-            return end;
-          }
+          const findings =
+            ending.kind === 'succeeded'
+              ? tastingOf(ending.output)?.findings
+              : ending.kind === 'blocked' && ending.blockerKind === 'findings'
+                ? ending.findings
+                : undefined;
+          if (findings === undefined || findings.length === 0) return end;
           const docs = await docsOf(attempt.ref);
-          return docs === undefined
-            ? end
-            : {
-                ...end,
-                ending: { ...ending, ofDocs: docsFindings(ending.findings, docs, foldCase) },
-              };
+          if (docs === undefined) return end;
+          const ofDocs = docsFindings(findings, docs, foldCase);
+          return ending.kind === 'blocked'
+            ? { ...end, ending: { ...ending, ofDocs } }
+            : { ...end, ofDocs };
         }),
       };
     },
