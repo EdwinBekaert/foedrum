@@ -45,7 +45,7 @@ describe('writeJsonSchemas', () => {
   for (const [file, schema] of [
     ['config/foedrum.jsonc', 'foedrum.json'],
     ['config/models.jsonc', 'models.json'],
-    ['recipes/half-pint.jsonc', 'recipe.json'],
+    ['recipes/tasting-loop.jsonc', 'recipe.json'],
   ] as const) {
     it(`lets ${file} name ${schema} as its $schema`, () => {
       const fixture = join(import.meta.dirname, '..', 'fixtures', ...file.split('/'));

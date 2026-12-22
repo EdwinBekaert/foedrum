@@ -757,8 +757,15 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
       const wanted = url.searchParams.get('labels')?.split(',') ?? [];
       const all = url.searchParams.get('state') === 'all';
       const creator = url.searchParams.get('creator');
+      // An issue a test gave no time is listed whatever `since` says: the times the fake makes up
+      // follow no batch's clock.
+      const since = url.searchParams.get('since');
+      const updated = ({ created }: FakeApiIssue) =>
+        since === null || created === undefined || Date.parse(created) >= Date.parse(since);
       const listed = [
-        ...repoIssues(repo).map((each) => asIssue(repo, each)),
+        ...repoIssues(repo)
+          .filter(updated)
+          .map((each) => asIssue(repo, each)),
         ...pulls.filter((pull) => pull.repo === repo.toLowerCase()).map(asPullIssue),
       ].filter(
         (each) =>

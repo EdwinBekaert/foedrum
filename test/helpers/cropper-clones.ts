@@ -126,25 +126,46 @@ const loaded = loadRecipes({
   ],
 });
 
+/** The order of `issue`, whose crop step started in the session `id`, in checkouts under `path`. */
+const orderStarted = (issue: number, id: string, path: string, commit: string): Event[] => {
+  const ref = { ...cropRef, batchId: `${issue}-1` };
+  const { batchId } = ref;
+  return [
+    eventBuilders['batch.ordered']({ batchId, order: { issue }, routeBy: deadlineAt }),
+    recipeChosenBy.label({ batchId, recipe: 'cropping', reason: 'label' }),
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+    eventBuilders['step.started']({
+      ...ref,
+      at,
+      session: { id, agent: 'claude_sub', worktree: path },
+      checkouts: ['acme/api', 'acme/web'].map((repo) => ({
+        repo,
+        path: join(path, repo),
+        commit,
+      })),
+    }),
+  ];
+};
+
 /** A Brewery order whose crop step started in checkouts of both repositories at `commit`. */
 export const cropStarted = (commit = BASE): Event[] => [
   ...['acme/api', 'acme/web'].map((repo) =>
     eventBuilders['system.mapped']({ repo, commit, entry: mapEntryOf(repo.replace('/', '-')) }),
   ),
-  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
-  recipeChosenBy.label({ batchId: '12-1', recipe: 'cropping', reason: 'label' }),
-  eventBuilders['step.scheduled']({ ...cropRef, deadlineAt }),
-  eventBuilders['step.started']({
-    ...cropRef,
-    at,
-    session: { id: sessionId, agent: 'claude_sub', worktree: folder },
-    checkouts: ['acme/api', 'acme/web'].map((repo) => ({
-      repo,
-      path: join(folder, repo),
-      commit,
-    })),
-  }),
+  ...orderStarted(12, sessionId, folder, commit),
 ];
+
+/** The crop step's attempt of a second order, which can run beside `cropStarted`'s. */
+export const otherCropRef = { ...cropRef, batchId: '13-1' };
+
+/** The second order's events; the system map is `cropStarted`'s. */
+export const otherCropStarted = (): Event[] =>
+  orderStarted(
+    13,
+    ['00000000', '0000', '4000', '8000', '000000000005'].join('-'),
+    join('/work', 'crop-13'),
+    BASE,
+  );
 
 /** The crop step's second attempt, which resumes the session of the first after it failed. */
 export const cropResumedRef = { ...cropRef, attempt: 2 };

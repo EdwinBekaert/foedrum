@@ -118,6 +118,20 @@ describe('handing the text of a mixed change to the Brewery', () => {
     assert.ok(opened[0]?.body.endsWith(marker), opened[0]?.body);
   });
 
+  it('gives the search for the issue the time the batch was ordered', async () => {
+    const orderedAt = '2026-12-15T07:00:00.000Z';
+    const folded = brewingToOpen(scanned);
+    const batches = [...folded.batches].map(
+      ([id, batch]) => [id, { ...batch, orderedAt }] as const,
+    );
+    const { host, searched } = harness({
+      files: lens,
+      state: { ...folded, batches: new Map(batches) },
+    });
+    await host.run(request(false));
+    assert.deepEqual(searched, [orderedAt]);
+  });
+
   it('puts the files back as the commit the change starts from has them, for the task tree it read', async () => {
     const { host, restored } = harness({ files: lens });
     await host.run(request(false, [CORRECTNESS, ACCEPTANCE]));

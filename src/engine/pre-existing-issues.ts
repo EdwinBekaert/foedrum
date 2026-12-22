@@ -234,25 +234,31 @@ const issueOf = (state: State, batch: Batch, found: PreExisting) => {
 export const preExistingIssueEffects = (options: PreExistingIssueEffectsOptions): DriverEffects => {
   const { host, brewery } = options;
   // What each key `due` gave opens; the driver asks `due` before it applies a key.
-  const issues = new Map<string, { title: string; body: string }>();
+  const issues = new Map<string, { title: string; body: string; orderedAt: string | undefined }>();
+  const issueFor = (key: string) => {
+    const issue = issues.get(key);
+    if (issue === undefined) throw new Error(`No pre-existing finding's issue ${key} is due`);
+    return issue;
+  };
   return {
     // A batch whose end its status comment showed, before this record too, opens none.
     due: (state, batchId) => {
       const batch = state.batches.get(batchId);
       if (batch === undefined || endShownIn(state, batchId)) return [];
       return preExistingOf(batch).map((found) => {
-        issues.set(effectKey.encode(found.key), issueOf(state, batch, found));
+        const { orderedAt } = batch;
+        issues.set(effectKey.encode(found.key), { orderedAt, ...issueOf(state, batch, found) });
         return found.key;
       });
     },
     target: {
       find: async (key, signal) => {
-        const found = await host.findIssue(effectMarker(key), signal);
+        const { orderedAt } = issueFor(key);
+        const found = await host.findIssue(effectMarker(key), signal, orderedAt);
         return found === undefined ? undefined : { result: OpenedIssue.parse(found) };
       },
       apply: async (key, signal) => {
-        const issue = issues.get(key);
-        if (issue === undefined) throw new Error(`No pre-existing finding's issue ${key} is due`);
+        const issue = issueFor(key);
         await host.createLabel(brewery, PRE_EXISTING, signal);
         const body = `${issue.body}\n\n${effectMarker(key)}`;
         return OpenedIssue.parse(await host.openIssue(issue.title, body, [PRE_EXISTING], signal));

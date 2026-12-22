@@ -81,6 +81,8 @@ export interface EvaluateInput {
   original: number;
   /** The text the evaluation issue's body ends with, by which a repeat finds that issue. */
   marker: string;
+  /** When the batch was ordered, before which no issue carries the marker; absent when unrecorded. */
+  orderedAt?: string | undefined;
   changes: readonly TextChange[];
   /** Whether the original is marked as blocked by the evaluation issue. */
   wait: boolean;
@@ -257,8 +259,8 @@ export const evaluateText = async (
   signal?: AbortSignal,
 ): Promise<{ issue: BreweryIssue }> => {
   const { issues, restore, log, now } = deps;
-  const { original, marker, changes, wait, repo } = input;
-  const found = await issues.findIssue(marker, signal);
+  const { original, marker, orderedAt, changes, wait, repo } = input;
+  const found = await issues.findIssue(marker, signal, orderedAt);
   const { title, body, labels } = evaluationOf(changes, original, repo);
   const issue = found ?? (await issues.openIssue(title, `${body}\n\n${marker}`, labels, signal));
   // A rank the log refuses (the intake claimed the issue already) leaves the rest to do.

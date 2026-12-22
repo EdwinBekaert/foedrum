@@ -1,6 +1,6 @@
 // The intake records how the pull request a batch claimed (`foedrum pr`) ends, in every lane but
-// on tap (whose claim is released already) and cancelled: its claim waits for that record. A fake
-// tracker and recorded events; no network.
+// cancelled: its claim waits for that record, and on tap the read of its head's checks stops at it.
+// A fake tracker and recorded events; no network.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -153,28 +153,38 @@ describe('the intake records the end of a claimed pull request', () => {
     assert.equal(ends().length, 1);
   });
 
-  it('reads the pull request it claimed until the batch is on tap, and no more once it is', async () => {
+  it('reads the pull request it claimed on tap too, and records its end', async () => {
     ordered({ claimedPullRequest });
     await poll();
     assert.deepStrictEqual(asked, [url]);
     putOnTap();
     answer = 'merged';
     await poll();
-    // The claim is released at once on tap: the pull request's end would end nothing.
-    assert.deepStrictEqual(asked, [url]);
-    assert.deepStrictEqual(ends(), []);
+    assert.deepStrictEqual(asked, [url, url]);
+    assert.deepStrictEqual(ends(), [
+      eventBuilders['pull_request.ended']({
+        batchId: 'web-7',
+        pullRequest: url,
+        state: 'merged',
+        at: now.toISOString(),
+      }),
+    ]);
+    // The batch stays on tap: the record ends the reads, not the batch.
+    assert.equal(log.state().batches.get('web-7')?.lane.kind, 'on_tap');
   });
 
-  it("reads only the pull requests in the lane of a claimed pull request's batch on tap, not the one it claimed", async () => {
+  it("reads the pull requests in the lane of a claimed pull request's batch on tap, and the one it claimed", async () => {
     const own = 'https://github.com/acme/web/pull/8';
     ordered({ claimedPullRequest });
     putOnTap([own]);
     answer = 'closed';
     await poll();
-    assert.deepStrictEqual(asked, [own]);
+    assert.deepStrictEqual([...asked].sort(), [url, own]);
     assert.deepStrictEqual(
-      ends().map((event) => event.type === 'pull_request.ended' && event.pullRequest),
-      [own],
+      ends()
+        .map((event) => event.type === 'pull_request.ended' && event.pullRequest)
+        .sort(),
+      [url, own],
     );
   });
 

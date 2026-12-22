@@ -28,6 +28,7 @@ import {
   checkoutsOf,
   commentsHeardBy,
   heardKey,
+  mapsReadIn,
   startsAs,
   usageRecordedOn,
 } from '../engine/session-resume.ts';
@@ -185,7 +186,14 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
 
   // The rules each attempt's learnings input listed, which its curations are held to: both runners
   // plan an attempt, a resumed one too, before they read its out doc.
-  const listedFor = new Map<string, readonly BaseRule[]>();
+  const listedFor = new Map<string, { ref: AttemptRef; rules: readonly BaseRule[] }>();
+
+  // An ended attempt's out doc is not read again, so its list is dropped: a serve lives long.
+  const forgetEnded = () => {
+    for (const [key, { ref }] of listedFor) {
+      if (startedOf(state().batches.get(ref.batchId), ref) === undefined) listedFor.delete(key);
+    }
+  };
 
   // The layers and the store's word on a learning list's proposals, read when its out doc is.
   const { lessonRepeats } = options;
@@ -195,7 +203,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const { houseYeast, repositories = [] } = options;
       // The layers the Brewery's files hold need no plan.
       const listed =
-        listedFor.get(attemptKey.encode(ref)) ??
+        listedFor.get(attemptKey.encode(ref))?.rules ??
         (houseYeast === undefined ? [] : breweryLayers(houseYeast, repositories));
       const layered = checkLayers(proposals, listed);
       if (lessonRepeats === undefined) return layered;
@@ -231,6 +239,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
 
   return {
     plan: async ({ ref }) => {
+      forgetEnded();
       const { batchId, stepId, attempt } = ref;
       const batch = state().batches.get(batchId);
       const ranIn = worktreeOf(batch, ref);
@@ -314,8 +323,12 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         : [];
       // A review the round took on in this attempt, which its session did not read.
       const joined = joinedRouteOf(batch, ref);
-      // A resumed session reads no inputs again, but its curations are still held to the layers.
-      const again = resumes === undefined ? undefined : await curatableFor(found, checkouts);
+      // A resumed session reads no inputs again, but its curations are still held to the layers
+      // it was shown.
+      const again =
+        resumes === undefined
+          ? undefined
+          : await curatableFor(found, checkouts, undefined, step && mapsReadIn(step, session.id));
       const { inputs, listed, houseYeast, laterRound, earlierFindings, writesAgain, maps } =
         resumes === undefined
           ? proof === undefined
@@ -330,7 +343,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
               ].filter((input) => input !== undefined),
               listed: again?.rules,
             };
-      if (listed !== undefined) listedFor.set(attemptKey.encode(ref), listed);
+      if (listed !== undefined) listedFor.set(attemptKey.encode(ref), { ref, rules: listed });
       const commentsHeard = heardIn(inputs);
       // The line the brewer is told to run is allowed to its shell: a resumed session holds it from
       // its first attempt, which no input of this one carries.

@@ -1,7 +1,7 @@
-// Large feature: decomposed into single-repository sub-orders, bottled per repository.
+// A fan-out a person approves, bottled per repository, into the tasting-loop fixture.
 {
   "$schema": "../../../schemas/recipe.json",
-  "name": "growler",
+  "name": "approved-fan-out",
   "type": "brew",
   "description": "Large feature, split into sub-orders",
   "guidance": {
@@ -15,7 +15,7 @@
     { "id": "breakdown", "brewer": "brewmaster", "model": "strong", "effort": "larger" },
     {
       "id": "brew",
-      "fanOut": { "recipe": "half-pint", "approval": true, "bottling": "perRepo" }
+      "fanOut": { "recipe": "tasting-loop", "approval": true, "bottling": "perRepo" }
     },
     { "action": "comment" }
   ]

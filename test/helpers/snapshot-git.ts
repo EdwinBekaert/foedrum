@@ -146,6 +146,7 @@ const OPTIONS: Readonly<Record<string, readonly string[]>> = {
     '--unified=0',
     '--src-prefix=a/',
     '--dst-prefix=b/',
+    '--no-relative',
     '--name-only',
     '--name-status',
     '--diff-filter=D',

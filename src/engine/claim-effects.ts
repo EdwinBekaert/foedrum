@@ -66,9 +66,16 @@ export interface IssueMarks {
   ): Promise<void>;
   /**
    * The number of an issue of `repo` that carries `marker` and that the Brewery's own identity
-   * opened, or undefined.
+   * opened, or undefined. `orderedAt` is when the batch the marker names was ordered, before which
+   * no issue carries it: a host may leave out what last changed before it. Without it, every issue
+   * is searched.
    */
-  findIssue(repo: string, marker: string, signal?: AbortSignal): Promise<number | undefined>;
+  findIssue(
+    repo: string,
+    marker: string,
+    signal?: AbortSignal,
+    orderedAt?: string,
+  ): Promise<number | undefined>;
   /** Opens an issue in `repo` with `labels`, in the same call; its number. */
   openIssue(
     repo: string,
@@ -128,11 +135,15 @@ const positive =
 export const commentId = positive('a comment id');
 const issueNumber = positive('an issue number');
 
-/** Where `effect` lands: found by being there, by its key in our own comment, or by a gone ref. */
+/**
+ * Where `effect` lands: found by being there, by its key in our own comment, or by a gone ref.
+ * `orderedAt` is when its batch was ordered, which bounds the search for the Brewery issue.
+ */
 export const claimEffectTarget = (
   effect: ClaimEffect,
   marks: IssueMarks,
   claims: ClaimHost,
+  orderedAt?: string,
 ): EffectTarget => {
   const { repo, issue } = effect;
   const labelled = async (label: string, signal?: AbortSignal): Promise<boolean> =>
@@ -190,7 +201,8 @@ export const claimEffectTarget = (
       return {
         // Found by its key in an issue of the Brewery its own identity opened.
         find: async (key, signal) => {
-          const number = await marks.findIssue(effect.brewery, effectMarker(key), signal);
+          const marker = effectMarker(key);
+          const number = await marks.findIssue(effect.brewery, marker, signal, orderedAt);
           return number === undefined ? undefined : { result: issueNumber(number) };
         },
         // Only the title is copied: the target issue's text stays where it is, and a pull request's
@@ -239,11 +251,11 @@ export const claimEffectTarget = (
 export const claimEffects = (options: ClaimEffectsOptions): DriverEffects => {
   const { claimant, marks, claims, intakeLabel, visibility, deadlineMs } = options;
   // The effect behind each key `due` gave; the driver asks `due` before it applies a key.
-  const effects = new Map<string, ClaimEffect>();
+  const effects = new Map<string, { effect: ClaimEffect; orderedAt: string | undefined }>();
   const targetOf = (key: string): EffectTarget => {
-    const effect = effects.get(key);
-    if (effect === undefined) throw new Error(`No claim effect ${key} is due`);
-    return claimEffectTarget(effect, marks, claims);
+    const found = effects.get(key);
+    if (found === undefined) throw new Error(`No claim effect ${key} is due`);
+    return claimEffectTarget(found.effect, marks, claims, found.orderedAt);
   };
   return {
     due: (state, batchId) => {
@@ -274,7 +286,8 @@ export const claimEffects = (options: ClaimEffectsOptions): DriverEffects => {
         claimant,
         (url) => ends[url] ?? 'open',
       );
-      for (const { key, effect } of due) effects.set(effectKey.encode(key), effect);
+      const { orderedAt } = batch;
+      for (const { key, effect } of due) effects.set(effectKey.encode(key), { effect, orderedAt });
       return due.map(({ key }) => key);
     },
     target: {

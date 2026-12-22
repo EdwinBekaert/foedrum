@@ -139,8 +139,10 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
   With a changed lens it also measures each planted sample under `lenses/` that the change edits or a changed text names by its path, whatever lens the sample's key names; the change may add or edit such samples ([ADR 2046](../adr/2046-the-escaped-measure-tastes-through-the-changed-lens-and-also-measures-planted-samples.md)).
   A sample is measurable when it has, beside its `NNNN-*.patch` files, an `order.md` and a `key.json` in the form of `escaped/README.md`; the first patch is the base and the rest are the change, and one without them is only run by hand.
   Cases and samples are read from the batch's worktree (`--room`), so a sample the batch adds is measured in that batch.
-  The run of a changed text tastes through `pint`'s Tasters and one of its own for every other lens the keys of its cases name.
-  A changed lens that no run of the new text tasted through is reported as not measured, its defects left out; when no changed lens ran, nothing is measured and the batch does not go back to the brewer.
+  The run of a changed text tastes through `pint`'s Tasters and one of its own for every other diff lens the keys of its cases name, as long as Foedrum ships that lens or the text's folder holds its file.
+  A lens that no run of the new text tasted through, changed or only named by a key, is reported as not measured, its defects left out; when no changed lens ran, nothing is measured and the batch does not go back to the brewer.
+  A Taster attempt that ended with no review (it crashed, was cancelled or asked a question) read no lens.
+  A name that is both an escaped case and a sample with a key is refused, in a run by hand too ([ADR 2091c](../adr/2091c-the-escaped-measure-blames-a-lens-only-when-a-taster-read-it.md)).
   A case the new text found no defect of in any run goes back to the brewer once, and only those cases are measured again.
   The pull request shows each version's defects found per run, the lowest and the highest, the tokens, the lines of a key's `noFinding` a version put a finding on, and plainly when the new text is not better.
   Text with no case (a brewer file, a skill, a rule) is not measured, which the report says; the prompt audit of the last call and the diff tasting still read it.

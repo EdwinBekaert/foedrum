@@ -71,6 +71,19 @@ export function checkoutsOf(
   return undefined;
 }
 
+/** The base commits recorded as read by the attempt of `step` that began session `id`. */
+export function mapsReadIn(
+  step: Step,
+  id: string,
+): readonly { repo: string; commit: string }[] | undefined {
+  for (const attempt of step.attempts.values()) {
+    if (attempt.phase === 'scheduled' || attempt.session?.id !== id) continue;
+    const maps = attempt.read?.maps;
+    if (maps !== undefined) return maps;
+  }
+  return undefined;
+}
+
 /** A repository and issue as one key: GitHub reads a repository's name in any case. */
 export const heardKey = ({ repo, issue }: { repo: string; issue: number }): string =>
   `${repo.toLowerCase()}#${issue}`;

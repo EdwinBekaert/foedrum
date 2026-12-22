@@ -18,8 +18,15 @@ export interface BreweryIssue {
  * Every call stops when `signal` aborts.
  */
 export interface SubIssues {
-  /** The issue of the Brewery its own identity opened whose body carries `marker`, or undefined. */
-  findIssue(marker: string, signal?: AbortSignal): Promise<BreweryIssue | undefined>;
+  /**
+   * The issue of the Brewery its own identity opened whose body carries `marker`, or undefined.
+   * `orderedAt` is when the batch the marker names was ordered, as for `IssueMarks.findIssue`.
+   */
+  findIssue(
+    marker: string,
+    signal?: AbortSignal,
+    orderedAt?: string,
+  ): Promise<BreweryIssue | undefined>;
   /** Opens an issue in the Brewery with `labels`. */
   openIssue(
     title: string,
