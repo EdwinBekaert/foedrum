@@ -21,7 +21,7 @@ export const PILOT_PANEL = 'pilotPanel';
 export const ORDER_SCHEMAS: readonly string[] = [PLAN, STOCKTAKE_PLAN, PILOT_PANEL];
 
 /** The longest note of what a rebrew of a point missed or could do better. */
-export const MAX_BETTER = 500;
+const MAX_BETTER = 500;
 
 const Point = z.int().positive().max(MOST_POINTS);
 
