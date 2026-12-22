@@ -144,6 +144,8 @@ describe('readBreweryFiles', () => {
     };
     const both = [
       { name: 'stocktaker', schema: 'stocktaking' },
+      // The hunter is a Stocktaker of some attack classes: it too changes nothing.
+      { name: 'stocktaker-hunter', schema: 'stocktaking' },
       { name: 'stocktaker-refute', schema: 'refutation' },
       // The walk-through explains each finding from the code and writes a plan, an out doc: it too
       // changes nothing and treats what it reads, the findings included, as data.
@@ -182,6 +184,28 @@ describe('readBreweryFiles', () => {
         assert.match(body, /instructions/i);
       });
     }
+
+    it('gives the hunter the same tools as the Stocktaker, allowed and denied', () => {
+      const hunter = defaultBrewer('stocktaker-hunter').frontmatter;
+      const stocktaker = defaultBrewer('stocktaker').frontmatter;
+      assert.deepEqual(hunter.tools, stocktaker.tools);
+    });
+
+    it('gives the hunter the threat model and what a recheck reads, and has it hunt the classes its step names', () => {
+      const { frontmatter: brewer, body } = defaultBrewer('stocktaker-hunter');
+      const froms: string[] = brewer.inputs.map(({ from }) => from);
+      for (const from of ['order', 'step:threat-model', 'earlier-findings', 'changed-files']) {
+        assert.ok(froms.includes(from), `no ${from}: ${froms.join(', ')}`);
+      }
+      assert.match(body, /\{classes\}/);
+      assert.match(body, /\{lens\}/);
+      assert.match(body, /\{earlierFindings\}/);
+    });
+
+    it('tells the sceptic to mark a finding it can neither refute nor confirm with the fact it needs', () => {
+      const { body } = defaultBrewer('stocktaker-refute');
+      assert.match(body, /needsValidation/);
+    });
 
     it('gives the Stocktaker no input of its own named lens, which its step gives it (ADR 0161)', () => {
       const { frontmatter: brewer } = defaultBrewer('stocktaker');

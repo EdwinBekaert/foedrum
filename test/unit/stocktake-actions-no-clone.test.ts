@@ -34,8 +34,11 @@ const PARENT = 'a'.repeat(40);
 const BASE_TIP = 'b'.repeat(40);
 const REMOTE_TIP = 'e'.repeat(40);
 
-const finding = (more: Partial<ReportFinding> = {}): ReportFinding & { recipe: string } => ({
+const finding = (
+  more: Partial<ReportFinding> = {},
+): ReportFinding & { recipe: string; step: string } => ({
   recipe: 'stocktake',
+  step: 'correctness',
   lens: 'diff/correctness',
   file: 'src/wait.ts',
   line: 13,

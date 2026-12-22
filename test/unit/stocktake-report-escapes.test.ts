@@ -12,8 +12,9 @@ const commit = '0123456789ab'.padEnd(40, 'c');
 // 39 characters of both cases and digits, not all hexadecimal: below the scan's 40, until `\n` adds its letter.
 const run = 'xY7'.repeat(13);
 
-const finding = (what: string): ReportFinding & { recipe: string } => ({
+const finding = (what: string): ReportFinding & { recipe: string; step: string } => ({
   recipe: 'stocktake',
+  step: 'correctness',
   lens: 'diff/correctness',
   file: 'src/wait.ts',
   line: 13,
@@ -31,7 +32,7 @@ const reportOf = (what: string) => {
     recipe: 'stocktake',
     repo: 'acme/api',
     commit,
-    lenses: ['diff/correctness'],
+    lenses: ['correctness'],
     findings: [finding(what)],
     isCommit: () => false,
   };

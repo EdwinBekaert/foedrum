@@ -49,9 +49,15 @@ const others = {
   taster: 150,
 } as const;
 
-// The Stocktaker, its sceptic, the walk-through and the Watchman read a whole repository, so each
-// has at least a Taster's far backstop.
-const stocktaking = ['stocktaker', 'stocktaker-refute', 'stocktaker-walkthrough', 'watchman'];
+// The Stocktaker, the hunter, the sceptic, the walk-through and the Watchman read a whole
+// repository, so each has at least a Taster's far backstop.
+const stocktaking = [
+  'stocktaker',
+  'stocktaker-hunter',
+  'stocktaker-refute',
+  'stocktaker-walkthrough',
+  'watchman',
+];
 
 // The Pilot's two brewers research an approved scope for hours in one session, with no commit: a
 // wall clock of 240 minutes, a far backstop of 600 turns and a stall of 60 minutes of silence.

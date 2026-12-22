@@ -7,8 +7,11 @@ import { describe, it } from 'node:test';
 import { changedFilesText, earlierFindingsText } from '../../src/engine/recheck-input.ts';
 import type { ReportFinding } from '../../src/engine/stocktake.ts';
 
-const finding = (more: Partial<ReportFinding> = {}): ReportFinding & { recipe: string } => ({
+const finding = (
+  more: Partial<ReportFinding> = {},
+): ReportFinding & { recipe: string; step: string } => ({
   recipe: 'stocktake',
+  step: 'security',
   lens: 'diff/security',
   file: 'src/wait.ts',
   line: 13,

@@ -19,8 +19,11 @@ import {
 const SHORT = '0123456789ab';
 const commit = [SHORT, 'cdef'.repeat(7)].join('');
 
-const finding = (more: Partial<ReportFinding> = {}): ReportFinding & { recipe: string } => ({
+const finding = (
+  more: Partial<ReportFinding> & { needsValidation?: string } = {},
+): ReportFinding & { recipe: string; step: string } => ({
   recipe: 'stocktake',
+  step: 'correctness',
   lens: 'diff/correctness',
   file: 'src/wait.ts',
   line: 13,
@@ -40,7 +43,7 @@ const fileOf = (findings: readonly ReportFinding[], repo = 'acme/api'): string =
     recipe: 'stocktake',
     repo,
     commit,
-    lenses: ['diff/correctness'],
+    lenses: ['correctness'],
     findings,
     isCommit: () => false,
   };
@@ -151,6 +154,16 @@ describe('readEarlierFindings: the last stocktake as its findings file left it (
     assert.equal(readOwn(body({ findings: [unnamed] }), 'acme/api'), undefined);
     const old = { repo: 'acme/api', commit: SHORT, lenses: [], findings: [unnamed] };
     assert.equal(readOwn(JSON.stringify(old), 'acme/api'), undefined);
+  });
+
+  it('gives none for a file whose finding names no step, as one written before findings were by step', () => {
+    const { step: _step, ...unstepped } = finding();
+    assert.equal(readOwn(body({ findings: [unstepped] }), 'acme/api'), undefined);
+  });
+
+  it('keeps the fact a finding that needs validation needs, for the next report of it', () => {
+    const open = finding({ needsValidation: 'whether the proxy strips the header' });
+    assert.deepEqual(readOwn(fileOf([open]), 'acme/api')?.findings, [open]);
   });
 
   for (const name of [

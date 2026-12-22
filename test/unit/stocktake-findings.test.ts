@@ -27,23 +27,31 @@ const answer = (
   reason = 'checked it',
 ): AnsweredFinding => ({ ...finding, refuted, reason });
 
+/** What the Stocktaker of the step `step` found, through the lens of that name. */
+const through = (step: string, findings: readonly StockFinding[]) => ({
+  step,
+  lens: `diff/${step}`,
+  findings,
+});
+
 describe('answeredFindings (#1888)', () => {
-  it('gives each finding the lens of its Stocktaker and the answer of the sceptic, in the Stocktakers order', () => {
+  it('gives each finding the step and the lens of its Stocktaker and the answer of the sceptic, in the Stocktakers order', () => {
     const a = stock({ what: 'WHAT-a' });
     const b = stock({ what: 'WHAT-b', line: 20 });
     const c = stock({ what: 'WHAT-c', file: 'src/net.ts' });
     const found = answeredFindings(
       [
-        { lens: 'diff/correctness', findings: [a, b] },
-        { lens: 'diff/security', findings: [c] },
+        { ...through('commands', [a, b]), lens: 'diff/security' },
+        { ...through('paths', [c]), lens: 'diff/security' },
       ],
       [answer(a, false, 'REASON-a'), answer(b, true, 'REASON-b'), answer(c, false, 'REASON-c')],
     );
     // A finding the Stocktakers just made is not fixed: only a recheck of an earlier one is.
+    const by = (step: string) => ({ step, lens: 'diff/security', fixed: false });
     assert.deepEqual(found, [
-      { ...a, lens: 'diff/correctness', refuted: false, fixed: false, reason: 'REASON-a' },
-      { ...b, lens: 'diff/correctness', refuted: true, fixed: false, reason: 'REASON-b' },
-      { ...c, lens: 'diff/security', refuted: false, fixed: false, reason: 'REASON-c' },
+      { ...a, ...by('commands'), refuted: false, reason: 'REASON-a' },
+      { ...b, ...by('commands'), refuted: true, reason: 'REASON-b' },
+      { ...c, ...by('paths'), refuted: false, reason: 'REASON-c' },
     ]);
   });
 

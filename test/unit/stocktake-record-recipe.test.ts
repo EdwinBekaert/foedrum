@@ -10,7 +10,12 @@ import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { BATCH, SECURITY, TIP } from '../helpers/security-stocktake.ts';
 
 describe('recordedStocktake under a recipe the batch is not on', () => {
-  const record = { repo: 'acme/web', commit: TIP, lenses: ['diff/security'], earlier: null };
+  const record = {
+    repo: 'acme/web',
+    commit: TIP,
+    steps: [{ step: 'security', lens: 'diff/security' }],
+    earlier: null,
+  };
   const state = fold([
     eventBuilders['batch.ordered']({ batchId: BATCH, order: { issue: 12 } }),
     recipeChosenBy.label({ batchId: BATCH, recipe: 'stocktake', reason: 'label' }),
