@@ -40,7 +40,7 @@ import type {
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import type { Lesson, ProposalSource } from '../schemas/lesson.ts';
 import type { BlockerKind, MissingCapability } from '../schemas/out-doc.ts';
-import { planOf } from '../schemas/plan.ts';
+import { filedPlanOf } from '../schemas/pilot-panel.ts';
 import type { RecipeType } from '../schemas/recipe.ts';
 import { StatusRevision } from '../schemas/status-comment.ts';
 import type { InfectionVerdict, Question, StepOutcome } from '../schemas/step-outcome.ts';
@@ -293,6 +293,11 @@ export interface Step {
    * that took none.
    */
   joined?: ReadonlyMap<number, { pullRequest: string; reviews: readonly number[] }>;
+  /**
+   * The attempt that last ran it anew: its first after a recipe choice or a rewind, unless a
+   * panel sent it back, which adds to what it did before; absent while none has.
+   */
+  anewAt?: number;
 }
 
 /** How a blocked out doc's failure reason starts, by its blocker kind. */
@@ -1496,6 +1501,9 @@ function apply(state: State, event: Event): State {
           lane: { kind: 'brewing' },
           steps: put(batch.steps, stepId, {
             ...step,
+            ...(batch.runStarts?.[stepId] === attempt && route?.why !== 'panel'
+              ? { anewAt: attempt }
+              : {}),
             inputs:
               withAnswers === undefined
                 ? step.inputs
@@ -1841,6 +1849,12 @@ function apply(state: State, event: Event): State {
         if (earlier !== undefined && earlier.order !== issue) {
           throw reject(`sub-order ${subIssue} already belongs to order ${earlier.order}`);
         }
+        // A sub-order listed again with no entry keeps the plan it was filed from, as a later
+        // panel's breakdown lists the earlier ones.
+        const filedFrom =
+          entry === undefined || event.plan === undefined
+            ? earlier?.plan
+            : { batchId: event.batchId, ...event.plan, entry };
         subOrders.set(subIssue, {
           issue: subIssue,
           repo,
@@ -1851,9 +1865,7 @@ function apply(state: State, event: Event): State {
           // A person's record of its merge or drop outlives a later breakdown.
           ...(earlier?.merged === undefined ? {} : { merged: earlier.merged }),
           ...(earlier?.dropped === undefined ? {} : { dropped: earlier.dropped }),
-          ...(entry === undefined || event.plan === undefined
-            ? {}
-            : { plan: { batchId: event.batchId, ...event.plan, entry } }),
+          ...(filedFrom === undefined ? {} : { plan: filedFrom }),
         });
       }
       const decomposed = updateBatch(state, event.batchId, (batch) => ({
@@ -2320,7 +2332,7 @@ const attemptError = (
 ): Rejection => reject(`attempt ${stepId}#${attempt} of batch ${batchId} ${what}`);
 
 /** The order of an issue, or a new one when it has no batches yet. */
-const orderOf = (state: State, issue: number): Order =>
+export const orderOf = (state: State, issue: number): Order =>
   state.orders.get(issue) ?? { issue, batchIds: [], subOrders: [], dependencies: [] };
 
 /**
@@ -2404,7 +2416,7 @@ function offOf(state: State, origin: PlanOrigin | undefined): { testFirstOff?: s
   const { batchId, stepId, attempt, entry } = origin;
   const ended = state.batches.get(batchId)?.steps.get(stepId)?.attempts.get(attempt);
   if (ended?.phase !== 'finished' || ended.outcome.kind !== 'succeeded') return {};
-  const found = planOf(ended.outcome.output)?.subOrders.find(({ id }) => id === entry);
+  const found = filedPlanOf(ended.outcome.output)?.subOrders.find(({ id }) => id === entry);
   return found?.testFirst === false && found.testFirstOff !== undefined
     ? { testFirstOff: found.testFirstOff }
     : {};

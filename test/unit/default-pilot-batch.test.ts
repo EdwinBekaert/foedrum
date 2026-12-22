@@ -25,6 +25,7 @@ import { auditsScan } from '../helpers/fake-audits-scan.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { findingsDoc } from '../helpers/pilot-findings.ts';
+import { panelDoc, scaledUp } from '../helpers/pilot-panel.ts';
 import { scopeDoc } from '../helpers/pilot-scope.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 
@@ -60,7 +61,7 @@ describe('pilot-batch from defaults/ (#1981)', () => {
   it('is a recipe of type brew that formulates, tries and logs, in that order', () => {
     const { recipe } = pilotBatch();
     assert.equal(recipe.type, 'brew');
-    assert.deepEqual(recipe.steps, ['formulate', 'trial', 'log']);
+    assert.deepEqual(recipe.steps, ['formulate', 'trial', 'panel', 'log']);
     assert.equal(recipe.firstStep, 'formulate');
   });
 
@@ -143,6 +144,68 @@ describe('pilot-batch in the docs and the decision record (#1981)', () => {
     const text = read('adr', name);
     assert.match(text, /^# 1981d\. \S/m);
     assert.match(text, /pilot-batch/);
+  });
+});
+
+describe("pilot-batch's panel from defaults/ (#1982)", () => {
+  it("runs the panel as a person's session of the panelist brewer, with a first message", () => {
+    const { recipe } = pilotBatch();
+    assert.equal(recipe.has('panel'), true, 'pilot-batch has no panel step');
+    assert.equal(recipe.interactive('panel'), true);
+    const found = stepOf('panel');
+    assert.equal(found.brewer.name, 'panelist');
+    assert.equal(found.brewer.output.schema, 'pilotPanel');
+    assert.match(found.interactive?.prompt ?? '', /\S/);
+  });
+
+  it('gives the panelist a read-only session with no shell, no web and no commits', () => {
+    const { brewer } = stepOf('panel');
+    assert.equal(brewer.access, 'read');
+    assert.notEqual(brewer.produces, 'commits');
+    for (const rule of ['Read', 'Grep', 'Glob', `Edit(${brewer.output.doc})`]) {
+      assert.ok(brewer.tools.allow.includes(rule), `${rule} is not allowed`);
+    }
+    const reaching = brewer.tools.allow.filter((rule) =>
+      /^(?:Bash|PowerShell|Write|Web)/.test(rule),
+    );
+    assert.deepEqual(reaching, []);
+    assert.deepEqual([...brewer.tools.deny].sort(), ['WebFetch', 'WebSearch']);
+  });
+
+  it("tells the trial what to do with the panel's answer, which its route input holds", () => {
+    assert.ok(stepOf('trial').instructions.includes('{route}'));
+  });
+});
+
+describe('the panel in the docs and the decision record (#1982)', () => {
+  const read = (...path: string[]) => readFileSync(join(docs, ...path), 'utf8');
+
+  it("names the panelist's file in a row of the default brewers' table", () => {
+    const rows = read('design', 'recipes', 'defaults.md')
+      .split('\n')
+      .filter((line) => line.startsWith('|'));
+    assert.ok(
+      rows.some((row) => row.includes('panelist.md')),
+      'no row names panelist.md',
+    );
+  });
+
+  for (const [page, names] of [
+    ['out-doc.md', /pilotPanel/],
+    ['interactive-steps.md', /\bpanel\b/i],
+    ['recipes.md', /\bpanel\b/i],
+  ] as const) {
+    it(`describes the panel in ${page}`, () => {
+      assert.match(read('design', 'recipes', page), names);
+    });
+  }
+
+  it('has a new ADR 1982 that is titled for the order and names the panel', () => {
+    const name = readdirSync(join(docs, 'adr')).find((file) => file.startsWith('1982-'));
+    assert.ok(name !== undefined, 'no docs/adr/1982-*.md');
+    const text = read('adr', name);
+    assert.match(text, /^# 1982\. \S/m);
+    assert.match(text, /\bpanel\b/i);
   });
 });
 
@@ -398,7 +461,9 @@ describe('a walk of pilot-batch through wireDriver: its log step (#1981)', () =>
       usage,
       receipt,
     });
-    events.push(started('log'));
+    assert.ok(fold(events).batches.get(BATCH)?.steps.has('panel'), 'no panel follows the trial');
+    events.push(started('panel'));
+    events = run(events, succeeded('panel', 1, panelDoc({ scaleUp: [scaledUp(1)] })));
     store.replay(events);
 
     const api = fakeGitHubApi({

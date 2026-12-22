@@ -228,7 +228,8 @@ function describeSource(source: InputSource): string {
       if (source.cause === 'conflict') {
         return `why step ${source.step} ${runs}: the conflict of step ${source.from}'s base merge`;
       }
-      const what = source.why === 'failed' ? 'the failed checks' : 'the findings';
+      const sent = { failed: 'the failed checks', findings: 'the findings', panel: 'the answer' };
+      const what = sent[source.why];
       return `why step ${source.step} runs again: ${what} of step ${source.from}`;
     }
     case 'merge':

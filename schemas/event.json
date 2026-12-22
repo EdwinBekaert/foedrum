@@ -326,6 +326,24 @@
                 },
                 "why": {
                   "type": "string",
+                  "const": "panel"
+                }
+              },
+              "required": [
+                "from",
+                "why"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+                },
+                "why": {
+                  "type": "string",
                   "const": "pull_request"
                 },
                 "pullRequest": {
