@@ -86,10 +86,24 @@ describe('the default Blender (#1402)', () => {
     assert.match(instructions, /rewrit/i);
   });
 
-  it('resolves a conflicting test file in the merge commit, which the tests guard does not read (ADR 0485)', () => {
+  it('resolves a conflicting test file in the merge commit, and says which lines the tests guard still refuses (ADR 0485, #2147)', () => {
     const { instructions } = shippedBrewer('blender');
-    assert.match(instructions, /test file/i);
     assert.match(instructions, /merge commit/i);
+    assert.doesNotMatch(instructions, /tests guard does not read/i);
+    // The guard excuses the resolution in a test file the merge left unmerged, and nowhere else.
+    assert.match(
+      instructions,
+      /\btest files?\b[^.]*\bleft unmerged\b|\bleft unmerged\b[^.]*\btest files?\b/i,
+    );
+    assert.match(
+      instructions,
+      /\bdid not (leave unmerged|conflict)\b[^.]*\b(refuse[sd]?|fails?)\b|\b(refuse[sd]?|fails?)\b[^.]*\bdid not (leave unmerged|conflict)\b/i,
+    );
+  });
+
+  it('raises the version of the default Blender, whose prompt changed (#2147)', () => {
+    const { version } = shippedBrewer('blender').brewer;
+    assert.ok(version > 6, String(version));
   });
 
   it('is a file of defaults/brewers, as the defaults table says', () => {
