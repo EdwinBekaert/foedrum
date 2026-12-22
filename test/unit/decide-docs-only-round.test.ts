@@ -116,6 +116,19 @@ describe('a lone Taster whose findings all name a docs file', () => {
     assert.deepEqual(stuckOf(ended), []);
   });
 
+  it('a round whose findings all name docs goes to the Gauger first when one of them is his', () => {
+    const inTest = findingAt('test/unit/poll.test.ts', 12);
+    const ended = finishedWith(tasting, 'taste', {
+      kind: 'blocked',
+      blockerKind: 'findings',
+      summary: 'The Taster asks for changes',
+      findings: [inTest, onPage],
+      ofGauger: [0],
+      ofDocs: [0, 1],
+    });
+    assert.deepEqual(scheduledOf(ended), [{ step: 'gauge#1', route: ROUTE }]);
+  });
+
   it("a mixed round goes back to the route's step, as it did: regression test", () => {
     const ended = finishedWith(tasting, 'taste', blockedOn([onPage, onCode], [0]));
     assert.deepEqual(scheduledOf(ended), [{ step: 'implement#2', route: ROUTE }]);

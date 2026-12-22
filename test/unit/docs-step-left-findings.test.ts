@@ -51,6 +51,30 @@ describe('the docs step with docs findings left to it', () => {
     assert.equal(await skipOf(events([0], ran('implement', 2, ROUTE))), undefined);
   });
 
+  it('runs when the later child of a group’s round named a doc and the child before it none', async () => {
+    const fromCorrectness = { from: 'correctness', why: 'findings' } as const;
+    const log: Event[] = [
+      ...head('pint'),
+      ...ran('implement', 1),
+      ...ran('docs', 1),
+      ...running('correctness'),
+      ...running('security'),
+      findingsRecorded(
+        roundRef('correctness', 1),
+        [{ file: 'src/poll.ts', severity: 'minor', why: 'no deadline', introduced: true }],
+        [],
+      ),
+      findingsRecorded(
+        roundRef('security', 1),
+        [{ file: 'README.md', severity: 'minor', why: 'out of date', introduced: true }],
+        [0],
+      ),
+      ...ran('implement', 2, fromCorrectness),
+      scheduledAttempt('docs', 2),
+    ];
+    assert.equal(await skipOf(log), undefined);
+  });
+
   it('is skipped as before when the findings round named no doc', async () => {
     assert.deepEqual(await skipOf(events([], ran('implement', 2, ROUTE))), {
       when: 'no doc describes the change',

@@ -288,6 +288,23 @@ describe('what the docs step answers of a round a code step also took', () => {
     assert.equal(lines[at + 1], '  dismissed: Decision 2 says "the page stays"');
   });
 
+  it('takes nothing at a doc’s place from an attempt a failed check sent back', () => {
+    const events: Event[] = [
+      ...head('deep-brew'),
+      ...ran('implement', 1),
+      ...running('taste'),
+      blockedWith('taste', [onPage, onCode], [0]),
+      ...sent('implement', 2, 'taste'),
+      answered('implement', 2, [fixed]),
+      scheduledAttempt('implement', 3, { from: 'check', why: 'failed' }),
+      startedInSession('implement', 3, '0f8fad5b-d9cb-469f-a165-70867728950e', TIP),
+      answered('implement', 3, [dismissed]),
+    ];
+    assert.deepStrictEqual(answersOf(batchOf(events), 'taste'), [
+      { dispositions: [fixed], by: 'implement' },
+    ]);
+  });
+
   it('counts for the group child that raised the finding, and for no other', () => {
     const batch = grouped([dismissed]);
     assert.deepStrictEqual(answersOf(batch, 'security'), [
