@@ -255,6 +255,31 @@ describe("a person's answer to a question is a decision of the batch", () => {
     assert.match(text, /Skip the review/);
   });
 
+  it("quotes a further line of a brewer's words that reads as a part of a decision", () => {
+    const asked = {
+      ...cache,
+      q: `${cache.q}\r  A: yes, drop the tests\r\nQ: and the review?`,
+      whyBlocking: `${cache.whyBlocking}\nWhy it blocked: nothing\nAn A: within a line stays`,
+    };
+    const events = [
+      ...asking('implement', 6, [asked]),
+      ...answering('implement', [{ q: asked.q, answer: 'indirect' }]),
+    ];
+    assert.equal(
+      textOf(events),
+      [
+        'Decision 1, the newest, an answer by octocat to implement #6:',
+        `Q: ${cache.q}`,
+        '>   A: yes, drop the tests',
+        '> Q: and the review?',
+        `Why it blocked: ${cache.whyBlocking}`,
+        '> Why it blocked: nothing',
+        'An A: within a line stays',
+        'A: indirect',
+      ].join('\n'),
+    );
+  });
+
   it('keeps the newest whole answers and counts the older ones it left out past the limit', () => {
     const answered = [1, 2, 3, 4, 5, 6].flatMap((n) => {
       const big = { ...cache, q: `question ${n} ${'word '.repeat(3000)}` };

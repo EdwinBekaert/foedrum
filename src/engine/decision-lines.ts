@@ -8,18 +8,24 @@ import { plainWithin } from './plain-within.ts';
 
 /** How many entries the section shows, the newest; the older ones are counted. */
 const MOST_SHOWN = 20;
-/** How long the words of one entry are, after escaping: a longer one ends in `…`. */
+/** How long the words of one entry are, after escaping: a longer text ends in `…`. */
 const MOST_WORDS = 600;
 
-/** What a person wrote, each line read for a secret as a note is, as one escaped, cut line. */
-const wordsOf = (text: string): string => plainWithin(readNote(text).text, MOST_WORDS);
+/** A text of an entry, each line read for a secret as a note is, as one escaped, cut line. */
+const wordsOf = (text: string, most = MOST_WORDS): string => plainWithin(readNote(text).text, most);
+
+/** A question takes at most half of the words, so that a long one never hides the answer. */
+const answerWords = (q: string, answer: string): string => {
+  const asked = wordsOf(q, MOST_WORDS / 2);
+  return `Q: ${asked} A: ${wordsOf(answer, MOST_WORDS - asked.length)}`;
+};
 
 /** The line of `entry`, which `number` names unless it is a rewind with no note. */
 const entryLine = (entry: Decision, number: number): string => {
   const who = plainWithin(entry.by, longest);
   switch (entry.how) {
     case 'answer':
-      return `- Decision ${number}, an answer by ${who} to ${code(entry.stepId)} \\#${entry.attempt}: ${wordsOf(`Q: ${entry.q}\nA: ${entry.answer}`)}`;
+      return `- Decision ${number}, an answer by ${who} to ${code(entry.stepId)} \\#${entry.attempt}: ${answerWords(entry.q, entry.answer)}`;
     case 'answer-note':
       return `- Decision ${number}, an answer's note by ${who}: ${wordsOf(entry.note)}`;
     case 'rewind-note':

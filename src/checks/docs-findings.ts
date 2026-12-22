@@ -13,7 +13,7 @@ import type { ReadTestMapAt } from './test-map.ts';
 /**
  * The numbers, from 0 and in order, of the `findings` whose file lies in the decisions folder of
  * `docs` or matches the `paths` of one of its pages. A finding's file, which a model wrote, and the
- * map's paths are compared in one form.
+ * map's paths are compared in one form; a file with a `..` segment may lie anywhere and is none.
  */
 export function docsFindings(
   findings: readonly Pick<TastingFinding, 'file'>[],
@@ -28,6 +28,7 @@ export function docsFindings(
   return findings.flatMap(({ file }, number) => {
     if (file === undefined) return [];
     const path = comparedPath(file, foldCase);
+    if (path.split('/').includes('..')) return [];
     const named =
       (folder !== undefined && path.startsWith(folder)) ||
       globs.some((glob) => matchesWithDots(path, glob));

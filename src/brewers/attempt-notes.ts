@@ -111,13 +111,24 @@ export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undef
   };
 }
 
+/**
+ * A brewer's words in a decision, read as `readNote` reads them: every line break a line feed, and
+ * a further line that reads as the head or a part of an entry quoted, so that they forge no
+ * person's words.
+ */
+const brewersWords = (text: string): string =>
+  readNote(text.replace(/\r\n?|[\u2028\u2029]/g, '\n')).text.replace(
+    /(?<=\n)(?=[^\S\n]*(?:Decision \d|Q:|Why it blocked:|A:))/g,
+    '> ',
+  );
+
 /** How an entry of the decisions list came and what it says, each line read as `readNote` does. */
 const describedDecision = (entry: Exclude<Decision, { how: 'rewind' }>): [string, string] => {
   switch (entry.how) {
     case 'answer':
       return [
         `an answer by ${entry.by} to ${entry.stepId} #${entry.attempt}`,
-        `Q: ${readNote(entry.q).text}\nWhy it blocked: ${readNote(entry.whyBlocking).text}\nA: ${readNote(entry.answer).text}`,
+        `Q: ${brewersWords(entry.q)}\nWhy it blocked: ${brewersWords(entry.whyBlocking)}\nA: ${readNote(entry.answer).text}`,
       ];
     case 'answer-note':
       return [`an answer's note by ${entry.by}`, readNote(entry.note).text];
