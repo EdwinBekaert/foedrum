@@ -17,6 +17,7 @@ import type { AttemptProgress } from '../engine/supervisor.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
 import { lastLine, messageOf } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
+import type { MergeResult } from '../schemas/store.ts';
 import type { TestMap } from '../schemas/test-map.ts';
 import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import { isAncestorIn } from '../workspace/clone-git.ts';
@@ -135,19 +136,21 @@ async function stretches(
  * Every merge of the base outside the proven step's rounds, with `paths` at its sides: from each
  * round's tip to where the next round started, and from the last round's tip to `tip`. A merge
  * inside a round is read with the round's own diff. A merge is the base's only when its second
- * parent is, or is in, a base tip the ledger recorded (`tips`), which a brewer's own branch never
- * is; a branch that holds a commit of the proven step is no merge of the base either, which never
- * holds them.
+ * parent is, or is in, a base tip the ledger recorded (`recorded`), which a brewer's own branch
+ * never is; a branch that holds a commit of the proven step is no merge of the base either, which
+ * never holds them. A merge of a tip at which the ledger kept a conflict has the files it named as
+ * left unmerged.
  */
 async function readBaseMerges(
   git: Git,
   cwd: string,
   range: { rounds: Rounds; tip: string },
-  tips: readonly string[],
+  recorded: readonly MergeResult[],
   paths: readonly string[],
   signal: AbortSignal,
 ): Promise<{ merges: BaseMerge[] } | { error: string }> {
   const options = { maxOutputBytes: MAX_TIP_BYTES, timeoutMs: TIP_READ_MS, signal };
+  const tips = [...new Set(recorded.map(({ base }) => base))];
   const gauged = spanOf(range.rounds);
   const line: string[][] = [];
   for (const [index, { to }] of range.rounds.entries()) {
@@ -180,16 +183,16 @@ async function readBaseMerges(
         if ('error' in held) return held;
         if (held.answer) continue;
       }
-      let recorded = false;
+      let ofBase = false;
       for (const tip of tips) {
         const inTip = await holds(main, tip);
         if ('error' in inTip) return inTip;
         if (inTip.answer) {
-          recorded = true;
+          ofBase = true;
           break;
         }
       }
-      if (!recorded) continue;
+      if (!ofBase) continue;
       const found = await git(cwd, ['merge-base', first, main], options);
       if (found.code !== 0) return { error: failure('merge-base', found) };
       const branched = await readTip(git, cwd, found.stdout.trim(), paths, signal);
@@ -206,6 +209,11 @@ async function readBaseMerges(
         main: atMain.files,
         first: onLine.files,
         merged: atMerge.files,
+        unmerged: new Set(
+          recorded
+            .filter(({ base }) => base === main)
+            .flatMap(({ kept }) => kept?.files.map(({ path }) => path) ?? []),
+        ),
       });
     }
   }
@@ -329,17 +337,19 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
       if ('error' in files) return unreadable(files.error);
       if ('error' in before) return unreadable(before.error);
       // A line main changed through a merge of the base, one between the proven step's rounds,
-      // before the attempt or inside it, is main's, not the attempt's; a kept merge's own resolution
-      // only bounds it. Only a merge of a base tip the ledger recorded is the base's: the engine
-      // writes those, and checks a merge it finds in a worktree against the base tip it fetched.
-      const tips = [...new Set(mergeResults(state(), batch.id).map(({ merge }) => merge.base))];
-      const merges = await readBaseMerges(git, cwd, { rounds, tip }, tips, paths, signal);
+      // before the attempt or inside it, is main's, not the attempt's; so is what a resolution
+      // changed in a file its merge left unmerged, whichever attempt concluded it. Only a merge of
+      // a base tip the ledger recorded is the base's: the engine writes those, and checks a merge
+      // it finds in a worktree against the base tip it fetched.
+      const recorded = mergeResults(state(), batch.id).map(({ merge }) => merge);
+      const merges = await readBaseMerges(git, cwd, { rounds, tip }, recorded, paths, signal);
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
       if ('error' in merges) return unreadable(merges.error);
       const left = {
         files: files.files,
         before: before.files,
         takenByBase: takenByBase(merges.merges),
+        merges: merges.merges,
       };
       const changed = changedTestLines(tests.files, left, kept.modules, { foldCase });
       const [first] = changed;

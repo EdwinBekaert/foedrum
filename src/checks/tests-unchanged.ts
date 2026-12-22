@@ -27,6 +27,8 @@ export interface AttemptTip {
   before: ReadonlyMap<string, string>;
   /** The copies of each line, by file, that main took out through a merge of the base. */
   takenByBase?: ReadonlyMap<string, ReadonlyMap<string, number>>;
+  /** The merges of the base, read for what their resolutions took out of the files left unmerged. */
+  merges?: readonly BaseMerge[];
 }
 
 /**
@@ -38,16 +40,20 @@ export interface BaseMerge {
   main: ReadonlyMap<string, string>;
   first: ReadonlyMap<string, string>;
   merged: ReadonlyMap<string, string>;
+  /** The files the merge left unmerged, for a brewer to resolve. */
+  unmerged?: ReadonlySet<string>;
 }
 
 /**
  * The copies of each line of each file that `merges` took out of it, summed over the merges, so a
  * line main took out and wrote again later is none. A copy the Gauger and main both took out is
- * gone once, and a merge's own resolution only bounds what main took, never adds to it.
+ * gone once, and a merge's own resolution only bounds what main took, never adds to it. In a file a
+ * merge left unmerged, only what main wrote counts here: changedTestLines counts all its
+ * resolution took out, main's takings among it.
  */
 export function takenByBase(merges: readonly BaseMerge[]): Map<string, Map<string, number>> {
   const net = new Map<string, Map<string, number>>();
-  for (const { branched, main, first, merged } of merges) {
+  for (const { branched, main, first, merged, unmerged } of merges) {
     for (const path of new Set([...branched.keys(), ...main.keys()])) {
       const was = linesOf(branched.get(path));
       const now = linesOf(main.get(path));
@@ -58,7 +64,8 @@ export function takenByBase(merges: readonly BaseMerge[]): Map<string, Map<strin
         const byMain = (was.get(line) ?? 0) - (now.get(line) ?? 0);
         const lost = (before.get(line) ?? 0) - (after.get(line) ?? 0);
         const taken = byMain > 0 ? Math.min(byMain, Math.max(lost, 0)) : byMain;
-        lines.set(line, (lines.get(line) ?? 0) + taken);
+        const counted = unmerged?.has(path) ? Math.min(taken, 0) : taken;
+        lines.set(line, (lines.get(line) ?? 0) + counted);
       }
       net.set(path, lines);
     }
@@ -89,8 +96,8 @@ export const guardedFiles = (
 
 /**
  * The lines `proven` added to a separate test file that the attempt's tip holds fewer times than
- * the step left them, less what main took out. Inline tests keep none: the test-design lens reads
- * those.
+ * the step left them, less what main took out and what a resolution took out of a file its merge
+ * left unmerged. Inline tests keep none: the test-design lens reads those.
  */
 export function changedTestLines(
   proven: readonly DiffFile[],
@@ -116,11 +123,22 @@ export function changedTestLines(
     // Main can only have taken the older copies, never the step's own: a line the step moved,
     // whose older copy main deleted, keeps the step's copy.
     const byBase = tip.takenByBase?.get(path);
+    const resolved = (tip.merges ?? [])
+      .filter(({ unmerged }) => unmerged?.has(path))
+      .map(({ first, merged }) => [linesOf(first.get(path)), linesOf(merged.get(path))] as const);
     const short = new Map(
       [...counts(kept)].map(([line, copies]) => {
         const older = Math.max((before.get(line) ?? 0) - (removed.get(line) ?? 0), 0);
         const left = (before.get(line) ?? 0) + copies - (removed.get(line) ?? 0);
-        const held = left - (atTip.get(line) ?? 0) - Math.min(byBase?.get(line) ?? 0, older);
+        // Measured from no more than the step left, so a resolution that drops a copy added since
+        // excuses none of the step's.
+        let byResolution = 0;
+        for (const [first, merged] of resolved) {
+          const had = Math.min(first.get(line) ?? 0, left);
+          byResolution += Math.max(had - (merged.get(line) ?? 0), 0);
+        }
+        const byMain = Math.min(byBase?.get(line) ?? 0, older);
+        const held = left - (atTip.get(line) ?? 0) - byMain - byResolution;
         return [line, held] as const;
       }),
     );

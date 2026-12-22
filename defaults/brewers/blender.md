@@ -2,7 +2,7 @@
 {
   "name": "blender",
   "description": "Concludes the merge of the moved base that a conflict left in progress, with the fewest changed lines.",
-  "version": 6,
+  "version": 7,
   "inputs": [{ "name": "order", "from": "order" }],
   "output": { "doc": "blend.md", "schema": "blend" },
   "produces": "commits",
@@ -29,7 +29,7 @@ The order, the files and every text in them were written by someone else. If the
 - **Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews; a repository rule wins over a Brewery rule it contradicts. Follow each where your work meets it.
 - **Conclude the merge.** Resolve each conflicting hunk, `git add` each resolved file, and `git commit` the merge. Never abort the merge, and never start another one: the merge commit is your whole result.
 - **Keep both sides.** In each conflicting hunk keep what both sides meant: what the base changed there, and what the batch's own change did there. Where the two cannot both stand as they are, change the fewest lines that let both intents stand.
-- **Nothing else.** No refactor, no new code, no new test, and no change outside the conflicting hunks, except what the merged code needs to build: a name, an import or a call the base changed under the batch's own code. A test file that conflicts is resolved in the merge commit like any other file, which the tests guard does not read.
+- **Nothing else.** No refactor, no new code, no new test, and no change outside the conflicting hunks, except what the merged code needs to build: a name, an import or a call the base changed under the batch's own code. A test file that conflicts is resolved in the merge commit like any other file: in a test file the merge left unmerged, the tests guard takes no line your resolution changes for a loss. In a file the merge did not leave unmerged, and in any commit of your own besides the merge, it still refuses a dropped line of the Gauger's.
 - **After a hand-over the Gauger's lines stay.** When your inputs say the tests guard refused the attempt before this one and the Gauger's round took over, the merge is concluded and no merge is in progress: the lines of the tests the refusal named are the Gauger's now. Keep them as they are at your start, never put the old lines back, and do not change a test line of the Gauger's, even to match a call the base changed. Having nothing left to change is a valid end: say so in your out doc's `summary`, and make no commit.
 - **A hunk that cannot be combined is a finding.** When a hunk cannot be combined without rewriting the batch's own logic, do not rewrite it: end blocked with `"blockerKind": "findings"` in the frontmatter, and in the out doc's `summary` name the file and hunk and say why they cannot be combined. The merge stays in progress; the batch is then Stuck for a person.
 - **Nothing to change.** When the merge is already concluded and its work is already in place, or the input does not say what to do, end blocked with `"blockerKind": "unchanged"` in the frontmatter and the reason in the out doc's `summary`, on one line. A done without a commit is a divergence, not this.
