@@ -1,0 +1,112 @@
+// The end of a claimed pull request is recorded in each of its rounds on tap (ADR 2113), and
+// serve says it once, on the latest of those rounds (#2114). Pure: states folded from events.
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { announcedIn, lastingBatchLines } from '../../src/cli/serve-lines.ts';
+import { fold } from '../../src/engine/fold.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { claimOrigin } from '../helpers/pull-request-claim.ts';
+
+const at = '2026-10-17T12:00:00.000Z';
+
+interface Round {
+  batchId: string;
+  repo: string;
+}
+// The later round's id sorts before the earlier one's, so no sort of the ids tells the latest.
+const earlier: Round = { batchId: 'web-7-9', repo: 'acme/web' };
+const later: Round = { batchId: 'web-7-10', repo: 'acme/web' };
+const url = ({ repo }: Round): string => `https://github.com/${repo}/pull/7`;
+
+const ordered = ({ batchId, repo }: Round): Event =>
+  eventBuilders['batch.ordered']({
+    batchId,
+    order: { issue: 7, repo },
+    routeBy: at,
+    claimedPullRequest: claimOrigin(),
+  });
+const onTap = (round: Round): Event[] => [
+  ordered(round),
+  recipeChosenBy.label({ batchId: round.batchId, recipe: 'guest-tasting', reason: 'label' }),
+  eventBuilders['batch.on_tap']({ batchId: round.batchId, pullRequests: [] }),
+];
+const ended = (round: Round, state: 'merged' | 'closed' = 'merged'): Event =>
+  eventBuilders['pull_request.ended']({ batchId: round.batchId, pullRequest: url(round), state });
+
+/** The lines of a tick that stores `tick` after `history`, by a serve that starts from `history`. */
+const said = (history: Event[], tick: Event[]): [string, string][] => {
+  const before = fold(history);
+  return lastingBatchLines(before, fold(tick, before), announcedIn(history)).map(
+    ({ batch, text }) => [batch.id, text],
+  );
+};
+const merged = (round: Round): string => `pull request ${url(round)} was merged`;
+
+describe('the lines of the end of a claimed pull request', () => {
+  const rounds = [...onTap(earlier), ...onTap(later)];
+
+  it('prints the end of a claimed pull request once when two of its rounds on tap record it in one tick', () => {
+    assert.deepStrictEqual(said(rounds, [ended(later), ended(earlier)]), [
+      [later.batchId, merged(later)],
+    ]);
+  });
+
+  it('prints nothing more when an older round records the end a tick later', () => {
+    const first = [ended(later)];
+    assert.deepStrictEqual(said(rounds, first), [[later.batchId, merged(later)]]);
+    assert.deepStrictEqual(said([...rounds, ...first], [ended(earlier)]), []);
+  });
+
+  it('prints nothing more when a newer round records the closing a tick later', () => {
+    const closed = `pull request ${url(earlier)} was closed without merging`;
+    const first = [ended(earlier, 'closed')];
+    assert.deepStrictEqual(
+      said(rounds, first).map(([, text]) => text),
+      [closed],
+    );
+    assert.deepStrictEqual(said([...rounds, ...first], [ended(later, 'closed')]), []);
+  });
+
+  it('prints a line each for two claimed pull requests that end in one tick', () => {
+    const apiEarlier: Round = { batchId: 'api-7', repo: 'acme/api' };
+    const apiLater: Round = { batchId: 'api-7-2', repo: 'acme/api' };
+    const all = [earlier, apiEarlier, later, apiLater];
+    assert.deepStrictEqual(
+      said(
+        all.flatMap(onTap),
+        all.map((round) => ended(round)),
+      ),
+      [
+        [later.batchId, merged(later)],
+        [apiLater.batchId, merged(apiLater)],
+      ],
+    );
+  });
+
+  it('puts the end on the latest round on tap, not on a newer round the end cancels', () => {
+    const newest: Round = { batchId: 'web-7-11', repo: 'acme/web' };
+    const cancelled = eventBuilders['batch.cancelled']({
+      batchId: newest.batchId,
+      by: 'foedrum',
+      via: 'terminal',
+      at,
+    });
+    const tick = [ended(earlier), ended(later), ended(newest), cancelled];
+    assert.deepStrictEqual(said([...rounds, ordered(newest)], tick), [
+      [later.batchId, merged(later)],
+    ]);
+  });
+
+  it('prints the end of a claimed pull request whose only round is not on tap', () => {
+    assert.deepStrictEqual(said([ordered(earlier)], [ended(earlier)]), [
+      [earlier.batchId, merged(earlier)],
+    ]);
+  });
+
+  it('prints the merge of a reopened pull request whose closing an older round recorded', () => {
+    const history = [...onTap(earlier), ended(earlier, 'closed'), ...onTap(later)];
+    assert.deepStrictEqual(said(history, [ended(later)]), [[later.batchId, merged(later)]]);
+  });
+});
