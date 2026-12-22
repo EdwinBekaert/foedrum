@@ -2,7 +2,7 @@
 {
   "name": "microbiologist-reproduce",
   "description": "The Microbiologist's proof of a bug report: writes the failing test that shows the bug on the latest main and names its root cause; no fix.",
-  "version": 3,
+  "version": 4,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "map", "from": "step:map" },
