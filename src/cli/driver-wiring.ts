@@ -10,6 +10,7 @@ import { attemptSettingsCleaner } from '../brewers/attempt-settings-cleanup.ts';
 import { olderTestsReader } from '../brewers/older-tests-at.ts';
 import { brewerSanitizer } from '../brewers/sanitizer-run.ts';
 import { type CheckTree, createCheckRunner } from '../checks/check-runner.ts';
+import { docsPartReader, markDocsFindings } from '../checks/docs-findings.ts';
 import { docsGuarded } from '../checks/docs-guard.ts';
 import { markGaugerFindings } from '../checks/kept-findings.ts';
 import { keptTestsReader } from '../checks/kept-tests-read.ts';
@@ -68,7 +69,7 @@ import { rackActions, withLearning, withPilot, withRack, withStocktake } from '.
 import { readyForReviewEffects } from '../engine/ready-for-review.ts';
 import { recipeLabelEffects } from '../engine/recipe-label.ts';
 import { writingBrewerOf } from '../engine/recipe-writer.ts';
-import { repositoryOf } from '../engine/repository-of.ts';
+import { ownRepoOf, repositoryOf } from '../engine/repository-of.ts';
 import { reviewReplyEffects } from '../engine/review-reply.ts';
 import { siblingEffects } from '../engine/sibling-pull-requests.ts';
 import { StateBranchStopError } from '../engine/state-branch.ts';
@@ -780,6 +781,8 @@ export const wireDriver = async (
   };
   // What the batch's recipe schedules next, a check or a red proof, is the batch's.
   const recipeOf = (batchId: string) => state().batches.get(batchId)?.recipe?.name;
+  // The repository a batch's attempts work in.
+  const repositoryOfBatch = (batchId: string) => repositoryOf(state(), batchId, worktrees).repo;
   // An attempt's brewer is the one of the recipe it was scheduled under, as its plan's.
   const attempts = attemptBrewers({ state, brewers: setup.brewers });
   // The Lab tech's proof: rack's shelf, and the runner that stops a step without agent-browser and
@@ -862,7 +865,7 @@ export const wireDriver = async (
         });
   // A Taster's findings that name a place the Gauger's tests guard keeps go back to the Gauger, in
   // the recipe the attempt was scheduled under (docs/design/checks/red-proof.md).
-  const brewer = markGaugerFindings({
+  const gaugerMarked = markGaugerFindings({
     runner: claiming,
     keptOf: keptTestsReader({
       state,
@@ -870,6 +873,19 @@ export const wireDriver = async (
       git: shell.git,
       clone,
       testMap: mapAt,
+    }),
+  });
+  // And those that name a file of the base's docs part go to the docs step when all of them do.
+  const brewer = markDocsFindings({
+    runner: gaugerMarked,
+    docsOf: docsPartReader({
+      state,
+      // A Brewery order with no repository of its own, in a Brewery of several, has no one map.
+      repository: (batchId) =>
+        worktrees.length > 1 && ownRepoOf(state(), batchId) === undefined
+          ? undefined
+          : repositoryOfBatch(batchId),
+      mapAt,
     }),
   });
   const isCheck = ({ batchId, stepId }: AttemptRef) => {
@@ -885,7 +901,7 @@ export const wireDriver = async (
       redProof: (recipe) => setup.checks.redProof(recipe)?.id,
       survey: (recipe) => setup.checks.surveyCheck?.(recipe)?.id,
       skip: (recipe, batch, stepId) => setup.recipes.find(recipe)?.skip(batch, stepId),
-      repository: (batchId) => repositoryOf(state(), batchId, worktrees).repo,
+      repository: repositoryOfBatch,
       keptIn: mapKeptIn,
       breweryHasMap: (repo) => repositoryNamed(repo)?.testMap?.text !== undefined,
       mapAt,
@@ -988,7 +1004,7 @@ export const wireDriver = async (
     docsSkip: createDocsSkip({
       state,
       docsStep: (ref) => attempts.guarded(ref, 'docsOnly'),
-      repository: (batchId) => repositoryOf(state(), batchId, worktrees).repo,
+      repository: repositoryOfBatch,
       keptIn: mapKeptIn,
       mapAt,
       git: shell.git,

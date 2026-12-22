@@ -34,10 +34,10 @@ export function gaugerOf(recipe: Recipe, stepId: string): string | undefined {
 
 /**
  * Where the code round goes once attempt `attempt` of `stepId`, the Gauger, succeeds, and from which
- * step's findings: the Taster whose route sent it, when some of that Taster's findings were not the
- * Gauger's, so they go on along the Taster's own findings route. None for a round a person's
- * answer sent, which hands its own findings on, and for a round the step's own
- * route sent.
+ * step's findings: the Taster whose route sent it, when some of that Taster's findings are neither
+ * the Gauger's nor a later docs step's, so they go on along the Taster's own findings route. None
+ * for a round a person's answer sent, which hands its own findings on, and for a round the step's
+ * own route sent.
  */
 export function handOnOf(
   recipe: Recipe,
@@ -52,10 +52,16 @@ export function handOnOf(
   const taster = batch.steps.get(route.from);
   const latest = taster === undefined ? undefined : latestAttempt(taster);
   const found = latest?.phase === 'finished' ? latest.findings : undefined;
-  const { kept = [], more = 0, ofGauger = [] } = found ?? {};
+  const { kept = [], more = 0, ofGauger = [], ofDocs = [] } = found ?? {};
   const back = recipe.routesTo(route.from, 'findings');
-  const waiting = ofGauger.length > 0 && kept.length + more > ofGauger.length;
-  return back === undefined || !waiting ? undefined : { from: route.from, back };
+  if (back === undefined || ofGauger.length === 0) return undefined;
+  // A docs step between the route's step and the Taster is on the batch's way in recipe order, so
+  // the findings about docs need no code round (docs/design/recipes/tasting.md).
+  const docsAt = recipe.steps.indexOf(recipe.docs ?? '');
+  const onTheWay =
+    docsAt > recipe.steps.indexOf(back) && docsAt < recipe.steps.indexOf(route.from) ? ofDocs : [];
+  const waiting = kept.length + more > new Set([...ofGauger, ...onTheWay]).size;
+  return waiting ? { from: route.from, back } : undefined;
 }
 
 /**

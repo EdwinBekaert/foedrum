@@ -1,8 +1,10 @@
 // The docsOnly guard around the brewer runner: it fails an attempt whose commits change a path
-// outside the base's docs part, or change a decision record it already held. The rules are
+// outside the base's docs part, or change a decision record the base holds. The rules are
 // docs/design/checks/test-map.md's.
 
+import { changeStart } from '../brewers/attempt-rounds.ts';
 import type { AttemptRef } from '../engine/attempt-key.ts';
+import { mergedBaseOnLine } from '../engine/base-merge.ts';
 import {
   type AttemptEnd,
   type AttemptStart,
@@ -16,6 +18,7 @@ import { ranIn } from '../engine/ran-in.ts';
 import { gitWhy } from '../engine/system-map.ts';
 import { messageOf } from '../platform/errors.ts';
 import { attemptBranch } from '../workspace/attempt-worktrees.ts';
+import { isAncestorIn } from '../workspace/clone-git.ts';
 import { type Git, rereadingGit } from '../workspace/git.ts';
 import { attemptReads, LIST_MS, namedPaths } from './survey.ts';
 import type { ReadTestMapAt } from './test-map.ts';
@@ -34,11 +37,15 @@ export interface DocsGuardOptions {
   clock?: () => Date;
 }
 
-/** Whether the docs step may make the change `status` to `path`. */
+/** Whether `path` lies in the decisions folder of `docs`. */
+const isRecord = (docs: DocsPart | undefined, path: string): boolean =>
+  docs?.decisions !== undefined && path.startsWith(`${docs.decisions}/`);
+
+/** Whether the docs step may make the change `status` to `path`, whoever added the file. */
 const allowed = (docs: DocsPart | undefined, status: string, path: string): boolean => {
   if (docs === undefined) return false;
-  // A change of mind is a new record: one the folder holds is never changed.
-  if (docs.decisions !== undefined && path.startsWith(`${docs.decisions}/`)) return status === 'A';
+  // A change of mind is a new record: one the base holds is never changed.
+  if (isRecord(docs, path)) return status === 'A';
   return docs.pages.some(({ paths }) => paths.some((glob) => matchesWithDots(path, glob)));
 };
 
@@ -73,10 +80,12 @@ export function docsGuarded(options: DocsGuardOptions): BrewerRunner {
     const tip = `refs/heads/${attemptBranch({ ...ref, attempt: ran.attempt })}`;
     // Without renames, a moved file is its old path's deletion and its new path's addition.
     const args = ['diff', '--name-status', '-z', '--no-renames', commit, tip];
+    const cwd = clone(repo);
+    const options = { timeoutMs: LIST_MS, signal };
     let listed: Awaited<ReturnType<Git>>;
     let docs: DocsPart | undefined;
     try {
-      listed = await rereadingGit(git)(clone(repo), args, { timeoutMs: LIST_MS, signal });
+      listed = await rereadingGit(git)(cwd, args, options);
       docs = await confirmedDocs(batch, repo, mapAt, signal);
     } catch (error) {
       return unreadable(messageOf(error));
@@ -84,13 +93,36 @@ export function docsGuarded(options: DocsGuardOptions): BrewerRunner {
     if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
     if (listed.code !== 0) return unreadable(gitWhy(listed));
     const fields = listed.stdout.split('\0');
-    const refused: string[] = [];
+    let refused: string[] = [];
     for (let at = 0; at + 1 < fields.length; at += 2) {
       const [status = '', path = ''] = [fields[at], fields[at + 1]];
       if (!allowed(docs, status, path)) refused.push(path);
     }
+    // A record the batch itself added is on no base yet, so a mistake in it is corrected in place.
+    if (refused.some((path) => isRecord(docs, path))) {
+      let added: Awaited<ReturnType<Git>>;
+      try {
+        const base =
+          (await mergedBaseOnLine(state(), batch.id, {
+            head: tip,
+            isAncestor: isAncestorIn(git, cwd, signal, LIST_MS),
+          })) ?? changeStart(batch, repo);
+        // The docs part was read where the batch started, so there is a start.
+        added = await rereadingGit(git)(
+          cwd,
+          ['diff', '--name-only', '-z', '--no-renames', '--diff-filter=A', base ?? commit, commit],
+          options,
+        );
+      } catch (error) {
+        return unreadable(messageOf(error));
+      }
+      if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
+      if (added.code !== 0) return unreadable(gitWhy(added));
+      const own = new Set(added.stdout.split('\0'));
+      refused = refused.filter((path) => !(isRecord(docs, path) && own.has(path)));
+    }
     if (refused.length === 0) return end;
-    const reason = `the guard docsOnly: the attempt changed ${namedPaths(refused)}; it may change the pages of the test map's docs part and add new decision records only`;
+    const reason = `the guard docsOnly: the attempt changed ${namedPaths(refused)}; it may change the pages of the test map's docs part and the decision records its batch added only`;
     // Another attempt starts afresh at the task tree.
     return { ...end, ending: { kind: 'failed', retryable: true, reason } };
   };

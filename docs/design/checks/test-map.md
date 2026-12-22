@@ -21,7 +21,9 @@ The docs step reads it where the batch started, so what a batch adds or widens t
 The Brewery's map gives it for a repository whose map the Brewery keeps, added by hand; `foedrum doctor` names such a map with no `docs` part and the line to add.
 Before its session, a docs step that no route brought back is skipped when there is no docs part (none, or `"none"`), or when no path changed since the step last succeeded in this run, else since the batch merged its base or started, matches a page's `describes`; after a merge of the base since that success, a path counts only when it also changed since the merge, so what the merge brought in does not.
 The status comment and the merge brief say which, and for no docs part why: a claimed pull request, a map that cannot be read, or none given (`src/engine/docs-step.ts`).
-The guard `docsOnly` holds its commits to the pages' `paths` and to new files of the decisions folder (`src/checks/docs-guard.ts`).
+It also runs when a code round left it findings about docs since it last ran, whatever changed ([tasting](../recipes/tasting.md)).
+The same part, read where the batch started, says which of a Taster's findings name a doc.
+The guard `docsOnly` holds its commits to the pages' `paths`, to new files of the decisions folder, and to the files of that folder the batch itself added, which no base holds yet (`src/checks/docs-guard.ts`, [ADR 2107](../../adr/2107-a-person-s-answers-are-the-batch-s-decisions-and-a-round-of-docs-findings-goes-to-the-docs-step.md)).
 
 **Reading it.** The map is read at a commit of the repository's clone, as committed: `git ls-tree` finds its entry and `git cat-file` reads its blob, at most 1 MiB and 10 s per read.
 A map that does not parse, that is a link or a folder, or that git cannot read is read as a reason, never as no map.

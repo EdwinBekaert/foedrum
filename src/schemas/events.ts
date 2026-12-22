@@ -645,15 +645,18 @@ export const SurvivorAnswer = z.strictObject({
 export type SurvivorAnswer = z.infer<typeof SurvivorAnswer>;
 
 /**
- * The findings of an attempt blocked by findings, a routed Taster's: the first of them, cut as a
- * Stuck reason's open findings are, and how many more there were; and the numbers in `kept` of
+ * The findings of a routed Taster's attempt blocked by findings, or of one that approves with a
+ * finding about a doc: the first of them, cut as a Stuck reason's open findings are, and how many
+ * more there were; and the numbers in `kept` of
  * those that name a place the Gauger's tests guard keeps, which went back to the Gauger, absent
- * when none did.
+ * when none did; and the numbers in `kept` of those that name a file of the base's docs part, which
+ * go to the recipe's docs step, absent when none did.
  */
 export const RecordedFindings = z.strictObject({
   kept: z.array(OpenFinding).max(MOST_RECORDED_FINDINGS),
   more: Count,
   ofGauger: z.array(Count).min(1).max(MOST_RECORDED_FINDINGS).optional(),
+  ofDocs: z.array(Count).min(1).max(MOST_RECORDED_FINDINGS).optional(),
 });
 export type RecordedFindings = z.infer<typeof RecordedFindings>;
 

@@ -2,7 +2,7 @@
 {
   "name": "scrivener",
   "description": "Rewrites text a model reads (a lens, a brewer file, a house-yeast rule, a skill or rule, a model level) as the order says, and tightens it once for the escaped cases it still misses.",
-  "version": 2,
+  "version": 3,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "planEntry", "from": "plan-entry" },
@@ -55,7 +55,7 @@ In your out doc, say what you changed and why, name each changed file on its own
 When the audit or the Taster sent the batch back to you, {route} holds its out doc with its `findings`. Every finding sent the batch back, a minor one too, and each is yours: fix it, or dismiss it with a reason. A finding you cannot settle from the order or the files is a question for a person: end with your questions (`needs_input`), one per finding, each naming its file and line. Say in your out doc's frontmatter what you did with each one, in `dispositions`: one entry per finding, with its `file` and `line` exactly as it was written (no `file` for a finding about the change as a whole), and its `disposition`:
 
 - `"fixed"`: you fixed it. A `why` is optional.
-- `"dismissed"`, with a `why`: it is not a defect, and the `why` names the evidence: a file and line, or the sentence of the order it relies on.
+- `"dismissed"`, with a `why`: it is not a defect, and the `why` names the evidence: a file and line, or the sentence of the order it relies on. A dismissal that rests on a person's decision names it by its number on the decisions list, for example `Decision 2`, and quotes what it says.
 - `"pre-existing"`, with a `why`: it was there before the change and the change does not make it worse, and the `why` names the evidence. Do not fix it in this change; the pull request lists it for a person to file.
 
 A `why` is one or two sentences, at most 2,000 characters. List at most 100 entries in `dispositions`. Write no `dispositions` when {route} holds no findings. A round in which you dismiss every finding, none as `"fixed"`, needs no commit: end done with no commit, and the dispositions are your answer.
