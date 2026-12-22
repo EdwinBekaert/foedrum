@@ -85,7 +85,7 @@ describe('listAdrs: Must read', () => {
     assert.deepEqual(mustRead(out), ['docs/adr/1208c-added.md', recordPath('1981a')]);
   });
 
-  it('lists Must read by record number, whatever order the changed files and the written lines come in', () => {
+  it('lists the changed records under Must read before the named ones, each group in number order', () => {
     // The changed file (0010, 0009a) comes first and the written lines name lower ids (0003, 0009)
     // in turn, so the order holds only if each of the two lists is sorted by number.
     const out = list({
