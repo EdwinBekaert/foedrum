@@ -100,6 +100,25 @@ describe('the Decisions section of the status comment', () => {
     assert.doesNotMatch(text, /@team|<b>/);
   });
 
+  it('shows who typed an entry escaped, so a name mentions nobody and marks nothing up', () => {
+    const events = [
+      ...asking('implement', 6, [cache]),
+      ...answering('implement', [{ q: cache.q, answer: 'indirect' }], {
+        by: 'ada@acme-team as __ops__',
+      }),
+    ];
+    const text = (sectionOf(statusOf(events)) ?? []).join('\n');
+    assert.ok(text.includes('an answer by ada&#64;acme-team as \\_\\_ops\\_\\_ to '), text);
+    assert.doesNotMatch(text, /@acme|__ops__/);
+  });
+
+  it('cuts the words of an entry at 600 characters, ending them in an ellipsis', () => {
+    const events = [...attemptOf('implement', 1), rewoundTo('implement', 'x'.repeat(2000))];
+    assert.deepEqual(sectionOf(statusOf(events)), [
+      `- Decision 1, a rewind's note by octocat to \`implement\`: ${'x'.repeat(599)}…`,
+    ]);
+  });
+
   it('the status comment cuts a long decision and counts the decisions left out', () => {
     const long = [...attemptOf('implement', 1), rewoundTo('implement', 'word '.repeat(4000))];
     const cut = (sectionOf(statusOf(long)) ?? []).join('\n');

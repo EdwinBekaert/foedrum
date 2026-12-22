@@ -54,7 +54,11 @@ const runnerEnding = (end: AttemptEnd): BrewerRunner & { started: AttemptStart[]
   };
 };
 
-const run = async (end: AttemptEnd, docs: DocsPart | undefined) => {
+const run = async (
+  end: AttemptEnd,
+  docs: DocsPart | undefined,
+  platform: NodeJS.Platform = 'linux',
+) => {
   const asked: AttemptRef[] = [];
   const runner = markDocsFindings({
     runner: runnerEnding(end),
@@ -62,7 +66,7 @@ const run = async (end: AttemptEnd, docs: DocsPart | undefined) => {
       asked.push(attempt);
       return docs;
     },
-    platform: 'linux',
+    platform,
   });
   return { ended: await runner.start(start).ended, asked };
 };
@@ -79,6 +83,21 @@ describe('markDocsFindings', () => {
       pages: [{ paths: ['README.md'], describes: ['src/**'] }],
     });
     assert.deepEqual(ended.ending, { ...blocked.ending, ofDocs: [] });
+  });
+
+  it('compares a finding’s file with the docs part by the case rule of the platform', async () => {
+    const otherCase: AttemptEnd = {
+      ending: {
+        kind: 'blocked',
+        blockerKind: 'findings',
+        summary: 'Changes asked for',
+        findings: [found('Docs/Design/Recipes/Tasting.md')],
+      },
+    };
+    const folded = await run(otherCase, part, 'darwin');
+    assert.deepEqual(folded.ended.ending, { ...otherCase.ending, ofDocs: [0] });
+    const exact = await run(otherCase, part, 'linux');
+    assert.deepEqual(exact.ended.ending, { ...otherCase.ending, ofDocs: [] });
   });
 
   it('passes the end as it was when the batch has no docs part', async () => {

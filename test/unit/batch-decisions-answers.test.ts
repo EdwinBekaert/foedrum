@@ -205,6 +205,31 @@ describe("a person's answer to a question is a decision of the batch", () => {
     assert.match(text, /Use the pool\n\[left out: a line that looks like a secret\]$/);
   });
 
+  it('leaves a secret-looking line of a question and of why it blocked out', () => {
+    // Built at run time, so no scanner takes this file for one that holds a token.
+    const token = ['ghp', 'A1b2'.repeat(9)].join('_');
+    const asked = {
+      ...cache,
+      q: `${cache.q}\n${token}`,
+      whyBlocking: `${token}\n${cache.whyBlocking}`,
+    };
+    const events = [
+      ...asking('implement', 6, [asked]),
+      ...answering('implement', [{ q: asked.q, answer: 'indirect' }]),
+    ];
+    assert.equal(
+      textOf(events),
+      [
+        'Decision 1, the newest, an answer by octocat to implement #6:',
+        `Q: ${cache.q}`,
+        '[left out: a line that looks like a secret]',
+        'Why it blocked: [left out: a line that looks like a secret]',
+        cache.whyBlocking,
+        'A: indirect',
+      ].join('\n'),
+    );
+  });
+
   it('keeps the newest whole answers and counts the older ones it left out past the limit', () => {
     const answered = [1, 2, 3, 4, 5, 6].flatMap((n) => {
       const big = { ...cache, q: `question ${n} ${'word '.repeat(3000)}` };

@@ -196,6 +196,23 @@ describe('the docs attempt no route scheduled, after a code round that left docs
     assert.equal(docsRead(events), undefined);
   });
 
+  it('reads none of a findings round from before a rewind ran the change again', () => {
+    const before = lone([onPage], [0]);
+    // Without the rewind, the round's docs finding is left to the docs step.
+    assert.equal(docsRead([...before, ...running('docs')])?.text, [LEFT, PAGE_LINE].join('\n'));
+    const rewound = eventBuilders['batch.rewound']({
+      batchId: 'b1',
+      toStepId: 'implement',
+      by: 'octocat',
+      via: 'terminal',
+      shas: { 'acme/api': TIP },
+    });
+    assert.equal(
+      docsRead([...before, rewound, ...ran('implement', 3), ...running('docs')]),
+      undefined,
+    );
+  });
+
   it('reads none when the findings round named no doc', () => {
     assert.equal(docsRead([...lone([onCode], []), ...running('docs')]), undefined);
   });
