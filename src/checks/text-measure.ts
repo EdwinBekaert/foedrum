@@ -128,21 +128,29 @@ const casesOf = (
   });
 };
 
+/** The lenses some attempt of `records` tasted through. */
+const lensesRead = (records: readonly TextRun[]): ReadonlySet<string> =>
+  new Set(records.flatMap(({ attempts }) => attempts.flatMap(({ lenses }) => lenses)));
+
+/** Whether a defect of `lens` is left out of the case `name`: no run of it read the lens. */
+type LeftOut = (name: string, lens: string) => boolean;
+
 /**
- * `steered` without the defects of the `unread` lenses, which say nothing of their text; nothing when
- * no changed lens (`lenses`) was read at all.
+ * `steered` without the defects left out, which say nothing of their lens's text; nothing when no
+ * changed lens (`lenses`) was read at all.
  */
 const readBy = (
   steered: Steered,
   lenses: ReadonlySet<string>,
   unread: readonly string[],
+  leftOut: LeftOut,
 ): Steered =>
   [...lenses].every((lens) => unread.includes(lens))
     ? []
     : steered
         .map(([name, key]): Steered[number] => [
           name,
-          { ...key, defects: key.defects.filter(({ lens }) => !unread.includes(lens)) },
+          { ...key, defects: key.defects.filter(({ lens }) => !leftOut(name, lens)) },
         ])
         .filter(([, key]) => key.defects.length > 0);
 
@@ -208,17 +216,39 @@ const versionLine = (
 ): string =>
   `${version}: found ${found.perRun.join(', ')} of ${defects} defects in runs 1 to ${found.perRun.length} (lowest ${found.lowest}, highest ${found.highest}; ${tokensIn(records).toLocaleString('en-US')} tokens)`;
 
-const unreadLine = (unread: readonly string[]): string =>
-  unread.length === 0
-    ? ''
-    : `Not measured: ${unread.join(', ')} was read in no run of the new text, so nothing is said of its text.`;
+/**
+ * What the report says was not measured: the lenses no run read, then each other lens with the cases
+ * whose own runs did not read it.
+ */
+const unreadLines = (steered: Steered, unread: readonly string[], leftOut: LeftOut): string[] => {
+  const all =
+    unread.length === 0
+      ? []
+      : [
+          `Not measured: ${unread.join(', ')} was read in no run of the new text, so nothing is said of its text.`,
+        ];
+  const named = new Set(steered.flatMap(([, key]) => key.defects.map(({ lens }) => lens)));
+  const perCase = [...named]
+    .filter((lens) => !unread.includes(lens))
+    .flatMap((lens) => {
+      const cases = steered
+        .filter(([name, key]) => key.defects.some((d) => d.lens === lens) && leftOut(name, lens))
+        .map(([name]) => name);
+      return cases.length === 0
+        ? []
+        : [
+            `Not measured: ${lens} was read in no run of the new text of ${cases.join(', ')}, so its defects there are left out.`,
+          ];
+    });
+  return [...all, ...perCase];
+};
 
 /** The measuring of `records` over `steered`, with its report. */
 const measuredOf = (
   steered: Steered,
   records: MeasuredText['records'],
   runs: number,
-  unread: readonly string[],
+  notMeasured: readonly string[],
 ): MeasuredText => {
   const cases = steered.map(([name]) => name);
   const defects = steered.reduce((sum, [, key]) => sum + key.defects.length, 0);
@@ -243,7 +273,7 @@ const measuredOf = (
         ? ''
         : `${version}: findings on lines that must get none: ${places.join(', ')}.`;
     }),
-    unreadLine(unread),
+    ...notMeasured,
   ]
     .filter((line) => line !== '')
     .join('\n');
@@ -253,8 +283,9 @@ const measuredOf = (
 /**
  * Measures the change: stops on a file that is no text a model reads and no planted sample, skips
  * when no case is steered, and otherwise runs the old and the new text on the steered cases and
- * reports, leaving out a lens no run of the new text tasted through. With `before`, only the
- * cases it missed are measured again, with the new text, and the cases it did not measure with both.
+ * reports, leaving out of each case the defects of a lens no run of the new text of that case tasted
+ * through. With `before`, only the cases it missed are measured again, with the new text, and the
+ * cases it did not measure with both.
  */
 export const measureText = async (
   { changed, keys, samples = {}, runs, before }: TextMeasureInput,
@@ -286,18 +317,19 @@ export const measureText = async (
   const kept = (before?.records.new ?? []).filter(({ setup }) => !again.includes(setup));
   const keptOld = (before?.records.old ?? []).filter(({ setup }) => !added.includes(setup));
   const records = { old: [...keptOld, ...old], new: [...kept, ...text] };
-  const ran = new Set(
-    records.new.flatMap(({ attempts }) => attempts.flatMap((attempt) => attempt.lenses)),
-  );
+  const ran = lensesRead(records.new);
   // A sample, or a case's other defect, may name a lens that no change touched and no Taster has.
   const named = steered.flatMap(([, key]) => key.defects.map(({ lens }) => lens));
   // With no run at all there is nothing to say which lenses ran.
-  const unread =
-    records.new.length === 0 ? [] : [...new Set([...lenses, ...named])].filter((l) => !ran.has(l));
-  const measured = readBy(steered, lenses, unread);
+  const silent = records.new.length === 0;
+  const unread = silent ? [] : [...new Set([...lenses, ...named])].filter((l) => !ran.has(l));
+  const leftOut: LeftOut = (name, lens) =>
+    !silent && !lensesRead(records.new.filter(({ setup }) => setup === name)).has(lens);
+  const measured = readBy(steered, lenses, unread, leftOut);
+  const notMeasured = unreadLines(steered, unread, leftOut);
   return measured.length === 0
-    ? { kind: 'skipped', reason: unreadLine(unread) }
-    : measuredOf(measured, records, runs, unread);
+    ? { kind: 'skipped', reason: notMeasured.join(' ') }
+    : measuredOf(measured, records, runs, notMeasured);
 };
 
 interface TextMeasureDeps {
