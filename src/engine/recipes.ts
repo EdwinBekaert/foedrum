@@ -66,6 +66,11 @@ export interface Recipe {
    * writeReport step: its name, and the lenses those Stocktakers read through, in its order.
    */
   readonly stocktakes?: { readonly name: string; readonly lenses: readonly string[] };
+  /**
+   * The step whose brewer has the docsOnly guard, the recipe's docs step, where a findings round
+   * that names only docs goes; absent when the recipe has none.
+   */
+  readonly docs?: string;
   /** The step a batch starts with. */
   readonly firstStep: string;
   /**

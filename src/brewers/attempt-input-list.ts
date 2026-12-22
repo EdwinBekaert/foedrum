@@ -76,7 +76,7 @@ import {
   rewoundFindingsInput,
   roundsBeforeRewind,
 } from './attempt-rounds.ts';
-import { groupOfStep, joinedRouteOf, routeInput, routeOf } from './attempt-routes.ts';
+import { docsTakeOf, groupOfStep, joinedRouteOf, routeInput, routeOf } from './attempt-routes.ts';
 import type { createCloneReads } from './clone-reads.ts';
 import { breweryLayers } from './house-yeast.ts';
 import type { PromptInput } from './prompt.ts';
@@ -626,6 +626,9 @@ export function createInputsFor(
       (id, attempt) => groupOfStep(stepBrewer(id, attempt)),
       // A brewer the tests guard binds reads the findings on the Gauger's tests as answered.
       found.brewer.guards.includes('testsUnchanged'),
+      // The findings that name a doc are the docs step's, where one runs before the Taster.
+      found.brewer.guards.includes('docsOnly'),
+      docsTakeOf(found),
     );
     if (route !== undefined) {
       const { outDoc } = route;

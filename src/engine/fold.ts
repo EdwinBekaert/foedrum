@@ -574,13 +574,25 @@ export interface Fixed {
 }
 
 /**
- * A note a person gave the batch with an answer or with a rewind: what they decided, which every
- * later attempt of the batch reads as settled.
+ * An entry of the batch's decisions list, in the order a person gave it, with who typed it and from
+ * where: an answer to a brewer's question (the step and attempt that asked, the question as asked,
+ * why it blocked and the answer), the note given with an answer, the note given with a rewind, or a
+ * rewind with no note, which says nothing to a brewer and takes no number. Every later attempt of
+ * the batch reads the first three as settled (docs/design/recipes/brewers.md).
  */
-export interface Decision {
-  note: string;
-  with: 'answer' | 'rewind';
-}
+export type Decision = { by: string; via: Surface } & (
+  | {
+      how: 'answer';
+      stepId: string;
+      attempt: number;
+      q: string;
+      whyBlocking: string;
+      answer: string;
+    }
+  | { how: 'answer-note'; note: string }
+  | { how: 'rewind-note'; toStepId: string; note: string }
+  | { how: 'rewind'; toStepId: string }
+);
 
 export interface Rewind {
   toStepId: string;
@@ -776,8 +788,13 @@ export interface Batch {
   /** Its status comment showed it ended, and a text that differs later is no reason to edit it. */
   endShown?: true;
   rewinds: readonly Rewind[];
-  /** The notes of its answers and rewinds, in the order they came; absent while none had one. */
+  /** The person's decisions and rewinds, in the order they came; absent while there were none. */
   decisions?: readonly Decision[];
+  /**
+   * The decisions the answers just received make, which the `batch.resumed` that follows them adds
+   * unless it accepts proposals; absent before the first answer.
+   */
+  pendingAnswers?: readonly Decision[];
   /** What its latest answer to a findings stop sent back for a fix; absent before one. */
   fixing?: Fixing;
   /** Every finding a person ignored in an answer to a findings stop; absent while none was. */
@@ -1599,12 +1616,31 @@ function apply(state: State, event: Event): State {
       return updateBatch(state, event.batchId, (batch) => {
         const step = stepOf(batch, stepId);
         const attempt = Math.max(...step.attempts.keys());
+        const questions = askedByBrewer(batch.lane);
+        const pendingAnswers = answers.flatMap(({ q, answer }): Decision[] => {
+          const asked = questions.find((question) => question.q === q);
+          return asked === undefined
+            ? []
+            : [
+                {
+                  how: 'answer',
+                  by,
+                  via,
+                  stepId,
+                  attempt,
+                  q,
+                  whyBlocking: asked.whyBlocking,
+                  answer,
+                },
+              ];
+        });
         return {
           ...batch,
           steps: put(batch.steps, stepId, {
             ...step,
             inputs: [...step.inputs, { by, via, answers, attempt }],
           }),
+          pendingAnswers,
         };
       });
     }
@@ -1657,9 +1693,13 @@ function apply(state: State, event: Event): State {
       // The lane the batch was Stuck in, read before `setLane` writes its next one into the map.
       const lane = state.batches.get(event.batchId)?.lane;
       const { action, by, via } = event;
-      const resolved = updateBatch(state, event.batchId, (batch) => ({
+      const resolved = updateBatch(state, event.batchId, ({ pendingAnswers = [], ...batch }) => ({
         ...resolving(batch, { command: action, by, via }),
-        ...decided(batch, note, 'answer'),
+        ...appended(batch, [
+          // The answer that accepts proposals only steers the engine, as the choice of a recipe does.
+          ...(accepted === undefined ? pendingAnswers : []),
+          ...(note === undefined ? [] : [{ how: 'answer-note' as const, by, via, note }]),
+        ]),
       }));
       // A retry of a batch Stuck on routing waits to be routed again.
       const lifted = setLane(
@@ -1849,7 +1889,11 @@ function apply(state: State, event: Event): State {
         const attempt = step === undefined ? 1 : nextAttemptOf(step);
         return {
           ...resolving(batch, { command: 'rewind', toStepId, by, via }),
-          ...decided(batch, note, 'rewind'),
+          ...appended(batch, [
+            note === undefined
+              ? { how: 'rewind', by, via, toStepId }
+              : { how: 'rewind-note', by, via, toStepId, note },
+          ]),
           lane: { kind: 'brewing' },
           rewinds: [
             ...batch.rewinds,
@@ -2427,13 +2471,20 @@ const withFindingsAnswer = (
   };
 };
 
-/** `batch`'s decisions with `note` added when there is one, from an answer or a rewind. */
-const decided = (
-  batch: Batch,
-  note: string | undefined,
-  given: Decision['with'],
-): Pick<Batch, 'decisions'> =>
-  note === undefined ? {} : { decisions: [...(batch.decisions ?? []), { note, with: given }] };
+/** `batch`'s decisions with `entries` added after them, none kept as absent. */
+const appended = (batch: Batch, entries: readonly Decision[]): Pick<Batch, 'decisions'> =>
+  entries.length === 0 ? {} : { decisions: [...(batch.decisions ?? []), ...entries] };
+
+/**
+ * The questions of the stop `lane` is, whose answers decide something about the work: those a
+ * brewer asked. The answers that choose the recipe, a verdict or proposals only steer the engine.
+ */
+const askedByBrewer = (lane: Batch['lane']): readonly Question[] => {
+  const asking = askingOf(lane);
+  return asking === undefined || asking.choosesRecipe === true || asking.choosesVerdict === true
+    ? []
+    : asking.questions;
+};
 
 /**
  * `batch` with `stepId` added to its skipped steps, with the note of the skip when it has one, or
