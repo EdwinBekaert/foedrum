@@ -13,40 +13,18 @@ import { panelBoundsOf, pilotActions } from '../../src/engine/pilot-actions.ts';
 import { planEntryText } from '../../src/engine/plan-comment.ts';
 import { planIssueEffects } from '../../src/engine/plan-issues.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
+import { siblingSection } from '../../src/engine/sibling-pull-requests.ts';
 import type { SubIssues } from '../../src/engine/sub-issues.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { MOST_SUB_ORDERS } from '../../src/schemas/events.ts';
 import { pilotPanelOutDocOf } from '../../src/schemas/pilot-panel.ts';
-import { z } from '../../src/schemas/zod.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { findingsDoc } from '../helpers/pilot-findings.ts';
-import { panelDoc, scaledUp } from '../helpers/pilot-panel.ts';
+import { filed, panelDoc, ran, scaledUp } from '../helpers/pilot-panel.ts';
 import { scopeDoc } from '../helpers/pilot-scope.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
-
-/** Attempt `attempt` of step `stepId`, run and succeeded with `output`. */
-const ran = (stepId: string, attempt: number, output: unknown): Event[] => [
-  eventBuilders['step.scheduled']({ stepId, attempt }),
-  eventBuilders['step.started']({ stepId, attempt }),
-  eventBuilders['step.finished']({
-    stepId,
-    attempt,
-    outcome: { kind: 'succeeded', output: z.json().parse(output) },
-  }),
-];
-
-/** The orders `issues` filed, as the breakdown after panel attempt `attempt` records them. */
-const filed = (attempt: number, ...issues: (readonly [number, number])[]) =>
-  eventBuilders['order.decomposed']({
-    subOrders: issues.map(([issue, point]) => ({
-      issue,
-      repo: 'acme/web',
-      entry: `point-${point}`,
-    })),
-    plan: { stepId: 'panel', attempt },
-  });
 
 const ordered = eventBuilders['batch.ordered']({ order: { issue: 13 } });
 const scaled = ran('panel', 1, panelDoc({ scaleUp: [scaledUp(1)] }));
@@ -55,13 +33,20 @@ describe("loading a recipe with a panel's step (#1982)", () => {
   const route = { goto: 'trial', maxRounds: 2 };
   const session = { interactive: true, prompt: 'Go through them.' };
 
-  /** What the load says of a recipe whose second step is `step`. */
-  const problemsOf = (step: Record<string, unknown>): readonly string[] => {
+  /** What the load says of a recipe whose second step is `step`, with `after` behind it. */
+  const problemsOf = (
+    step: Record<string, unknown>,
+    after: readonly unknown[] = [],
+  ): readonly string[] => {
     const loaded = loadRecipes({
       recipes: [
         {
           path: 'recipes/spike.jsonc',
-          text: recipeText('spike', [brewerStep('trial', 'malt'), { id: 'panel', ...step }]),
+          text: recipeText('spike', [
+            brewerStep('trial', 'malt'),
+            { id: 'panel', ...step },
+            ...after,
+          ]),
         },
       ],
       brewers: [
@@ -77,6 +62,16 @@ describe("loading a recipe with a panel's step (#1982)", () => {
 
   it('loads a panel step with a session and a route back', () => {
     assert.deepEqual(problemsOf({ brewer: 'asker', ...session, onSendBack: route }), []);
+  });
+
+  it('refuses an onSendBack that goes to a step after the panel', () => {
+    const step = { brewer: 'asker', ...session, onSendBack: { goto: 'later', maxRounds: 2 } };
+    const [problem, ...more] = problemsOf(step, [brewerStep('later', 'malt')]);
+    assert.deepEqual(more, []);
+    assert.match(
+      problem ?? '',
+      /recipes\/spike\.jsonc.*A route goes back to an earlier step.*steps\[1\]\.onSendBack\.goto/,
+    );
   });
 
   it('refuses onSendBack on a step whose brewer does not answer as a panel', () => {
@@ -167,6 +162,39 @@ describe('an order a panel filed (#1982)', () => {
   it("gives its brewers the entry the panel's answer holds", () => {
     const origin = { batchId: 'b1', stepId: 'panel', attempt: 1, entry: 'point-1' };
     assert.match(planEntryText(state, origin), /one guard/);
+  });
+
+  /** The batch of the sub-order opened as `issue` from the panel's entry `point-<point>`. */
+  const orderedFrom = (issue: number, point: number) =>
+    eventBuilders['batch.ordered']({
+      batchId: `${issue}-1`,
+      order: { issue },
+      parentBatchId: 'b1',
+      plan: { batchId: 'b1', stepId: 'panel', attempt: 1, entry: `point-${point}` },
+    });
+
+  it("turns test-first off for its batch with the reason the panel's answer gave", () => {
+    const reason = 'it only rewords the help text';
+    const off = scaledUp(1, 'point-1', { testFirst: false, testFirstOff: reason });
+    const events = [
+      ordered,
+      ...ran('panel', 1, panelDoc({ scaleUp: [off] })),
+      filed(1, [14, 1]),
+      orderedFrom(14, 1),
+    ];
+    assert.equal(fold(events).batches.get('14-1')?.testFirstOff, reason);
+  });
+
+  it("is named on a sibling's pull request by the title the panel's answer gave it", () => {
+    const two = panelDoc({ scaleUp: [scaledUp(1), scaledUp(2)] });
+    const events = [
+      ordered,
+      ...ran('panel', 1, two),
+      filed(1, [14, 1], [15, 2]),
+      orderedFrom(14, 1),
+    ];
+    const section = siblingSection(fold(events), '14-1', () => 'public', 'acme/brewery');
+    assert.match(section ?? '', /^\d\. acme\/brewery#15: Fix point-2: not opened yet/m);
   });
 });
 

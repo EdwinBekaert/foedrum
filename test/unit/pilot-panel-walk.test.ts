@@ -77,6 +77,8 @@ interface Run {
   prompt: string;
   /** The orders filed when the run started. */
   orders: number;
+  /** The repositories its plan has the paths of its orders checked in. */
+  touches: readonly { repo: string }[] | undefined;
 }
 
 describe('the panel of a pilot batch through wireDriver (#1982)', () => {
@@ -173,13 +175,14 @@ describe('the panel of a pilot batch through wireDriver (#1982)', () => {
     const play = async (start: AttemptStart): Promise<AttemptEnd> => {
       const made = f.plans.at(-1) ?? assert.fail('the attempt has no plan');
       const { stepId, attempt } = start.ref;
-      runs.push({ stepId, attempt, prompt: made.prompt, orders: orders().length });
+      const { prompt, touches } = made;
+      runs.push({ stepId, attempt, prompt, touches, orders: orders().length });
       const output = outputs[stepId]?.shift();
       if (output === undefined) return new Promise<AttemptEnd>(() => {});
       mkdirSync(made.cwd, { recursive: true });
       writeFileSync(
         join(made.cwd, docOf(stepId)),
-        `---\n${JSON.stringify(output)}\n---\n# ${stepId}\n`,
+        `---\n${JSON.stringify(output)}\n---\n# ${stepId}\n\nBODY-of-${stepId}-${attempt}\n`,
       );
       return { ending: { kind: 'succeeded', output: output as null }, usage, receipt };
     };
@@ -248,6 +251,8 @@ describe('the panel of a pilot batch through wireDriver (#1982)', () => {
       drive,
       orders,
       subOrder: (issue: number) => driver.state().subOrders.get(issue),
+      /** The waits recorded between the sub-orders of the batch's order. */
+      waits: () => driver.state().orders.get(13)?.dependencies,
       runsOf: (stepId: string) => runs.filter((each) => each.stepId === stepId),
       comments,
       logComments: () =>
@@ -287,6 +292,22 @@ describe('the panel of a pilot batch through wireDriver (#1982)', () => {
     for (const text of ['SCOPED-point-1', 'SCOPED-point-5', 'FOUND-1 ', 'FOUND-3 ']) {
       assert.ok(panel.prompt.includes(text), `${text} is not in the panel's prompt`);
     }
+  });
+
+  it('plans the panel attempt with the repository the paths of its orders are checked in', async () => {
+    const run = await walk({});
+    const [panel] = run.runsOf('panel');
+    assert.ok(panel !== undefined, `the panel did not run: ${run.said()}`);
+    assert.deepEqual(
+      panel.touches?.map(({ repo }) => repo),
+      ['acme/web'],
+    );
+  });
+
+  it('gives the trial that runs again the body of the out doc the panel wrote', async () => {
+    const run = await walk({ panels: [{ moreTrials: [2] }] });
+    const route = sentBack(run);
+    assert.ok(route.includes('BODY-of-panel-1'), route);
   });
 
   it('waits Stuck at the panel where no session opens, with the trial findings linked', async () => {
@@ -393,6 +414,31 @@ describe('the panel of a pilot batch through wireDriver (#1982)', () => {
       assert.ok(recorded !== undefined, `issue ${number} is no sub-order: ${run.said()}`);
       assert.equal(recorded.cancelled, false, `issue ${number} was cancelled`);
     }
+  });
+
+  /** A second trial and panel after `first`, which scales point 2 up. */
+  const secondRound = (first: PanelAnswer) => ({
+    trials: [firstTrial, [finding(2)]],
+    panels: [{ ...first, moreTrials: [2] }, { scaleUp: [scaledUp(2)] }],
+  });
+
+  it('gives the orders of two panel rounds ADR ids of their own', async () => {
+    const run = await walk(secondRound({ scaleUp: [scaledUp(1)] }));
+    assert.deepEqual(
+      run.orders().map(({ body }) => /ADR id `([^`]+)`/.exec(body ?? '')?.[1]),
+      ['0013a', '0013b'],
+      run.said(),
+    );
+  });
+
+  it("keeps the waits among the first round's orders when a second round files its own", async () => {
+    const waiting = scaledUp(3, 'later', { dependencies: [{ on: 'first', kind: 'code' }] });
+    const run = await walk(secondRound({ scaleUp: [scaledUp(1, 'first'), waiting] }));
+    const [first, later, second] = run.orders();
+    assert.ok(first !== undefined && later !== undefined && second !== undefined, run.said());
+    assert.deepEqual(run.waits(), [
+      { subOrder: later.number, blockedBy: first.number, kind: 'code' },
+    ]);
   });
 
   it('keeps what looks like a secret in an order out of the issue it files and out of the log', async () => {

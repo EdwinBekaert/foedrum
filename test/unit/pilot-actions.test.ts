@@ -21,7 +21,7 @@ import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { auditsScan } from '../helpers/fake-audits-scan.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { findingsDoc } from '../helpers/pilot-findings.ts';
-import { panelDoc, scaledUp } from '../helpers/pilot-panel.ts';
+import { filed, panelDoc, ran, scaledUp } from '../helpers/pilot-panel.ts';
 
 const ref = { batchId: 'b1', stepId: 'write-findings', attempt: 1 };
 const COMMIT = '6'.repeat(40);
@@ -168,28 +168,6 @@ const playedThrough = async (
   }
   return { ...acted, ending: acted.actions.ending(fold(events), ref) };
 };
-
-/** Attempt `attempt` of step `stepId`, run and succeeded with `output`. */
-const ran = (stepId: string, attempt: number, output: unknown): Event[] => [
-  eventBuilders['step.scheduled']({ stepId, attempt }),
-  eventBuilders['step.started']({ stepId, attempt }),
-  eventBuilders['step.finished']({
-    stepId,
-    attempt,
-    outcome: { kind: 'succeeded', output: z.json().parse(output) },
-  }),
-];
-
-/** The orders `issues` filed, as the breakdown after panel attempt `attempt` records them. */
-const filed = (attempt: number, ...issues: (readonly [number, number])[]): Event =>
-  eventBuilders['order.decomposed']({
-    subOrders: issues.map(([issue, point]) => ({
-      issue,
-      repo: 'acme/web',
-      entry: `point-${point}`,
-    })),
-    plan: { stepId: 'panel', attempt },
-  });
 
 /**
  * A batch of two trials and two panels: the first panel scales up point 1 and sends point 2 back,

@@ -6,6 +6,7 @@ import {
   type PlanRepository,
   touchesChecked,
 } from '../../src/engine/plan-touches.ts';
+import { panelDoc, scaledUp } from '../helpers/pilot-panel.ts';
 
 const api = 'a'.repeat(40);
 const web = 'b'.repeat(40);
@@ -169,5 +170,26 @@ describe('touchesChecked (ADR 0233)', () => {
     const plan = succeeded(subOrder('api', 'acme/api', [{ path: 'gone' }]));
     assert.deepEqual(await touchesChecked(read, plan, undefined), plan);
     assert.deepEqual(calls, []);
+  });
+});
+
+describe("touchesChecked of a panel's answer (#1982)", () => {
+  const answer = (touch: { path: string; new?: true }): Ending => ({
+    kind: 'succeeded',
+    output: JSON.parse(
+      JSON.stringify(panelDoc({ scaleUp: [scaledUp(1, 'cache', { touches: [touch] })] })),
+    ),
+  });
+
+  it('fails an answer whose order touches a path that does not exist, unless it is marked new', async () => {
+    const { read } = reader({});
+    assert.deepEqual(await touchesChecked(read, answer({ path: 'src/gone.ts' }), repositories), {
+      kind: 'failed',
+      retryable: true,
+      reason:
+        'the plan touches paths that do not exist; mark a path new: true when its sub-order creates it: sub-order cache, src/gone.ts in acme/web at bbbbbbbbbbbb',
+    });
+    const marked = answer({ path: 'src/gone.ts', new: true });
+    assert.deepEqual(await touchesChecked(read, marked, repositories), marked);
   });
 });
