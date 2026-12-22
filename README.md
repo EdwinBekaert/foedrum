@@ -66,7 +66,7 @@ Foedrum lists everything it writes on your machine, in the Brewery and on GitHub
 | Principle | What it means |
 |---|---|
 | **Never silently stuck** | Every step ends in a typed outcome, every wait has a deadline, and anything that needs a human is surfaced loudly. Proven by fault-injection tests, not claimed. |
-| **Recipes, not one pipeline** | A change that stays inside the code it touches doesn't need the ceremony of one that can reach a lot. Compose your own recipes from your own brewers, with loops. |
+| **Recipes, not one pipeline** | A change whose mistakes are easy to put right doesn't need the ceremony of one that can do real harm. Compose your own recipes from your own brewers, with loops. |
 | **Bring your own Claude** | Foedrum drives your installed `claude` CLI — it works with a Claude subscription or an API key. Foedrum never reads or stores your credentials. |
 | **Orchestration costs (almost) no tokens** | The engine is plain code. Tokens are spent on the work, not on coordinating it. |
 | **Measured quality** | Deterministic checks first (tests, lint, types), AI review second. Lenses and models are measured on planted defects and practice orders, [the tasting room](tasting-room/README.md); proposing a model upgrade as a pull request, run by hand, was the exit of milestone M4. |
@@ -78,7 +78,7 @@ Foedrum lists everything it writes on your machine, in the Brewery and on GitHub
 
 [![The recipes that choose, plan and keep: Mash-in, Mash, Deep-mash, Repitch and Rack, and how to write your own](docs/images/foedrum-recipes-1-choose-plan-keep.png)](docs/images/foedrum-recipes-1-choose-plan-keep.png)
 
-Pint, which builds a change whose effect stays inside the code it changes and works today, starts at the Maltster's survey and is tasted through four lenses, correctness, acceptance, security and design conformance.
+Pint, which builds a change whose worst mistake a next change puts right and works today, starts at the Maltster's survey and is tasted through four lenses, correctness, acceptance, security and design conformance.
 
 Nip, for a change of the same reach that needs no separate writers and reviewers, builds it in one step, as a hand session does: its brewer writes a failing test and then the change, reviews it once in a subagent through every diff lens, fixes what it agrees with and lists in the pull request each finding it did not fix, with its reason.
 

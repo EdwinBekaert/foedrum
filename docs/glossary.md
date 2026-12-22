@@ -83,15 +83,15 @@ The lanes are the engine's. A person reads a batch as one of five states, on eve
 
 ## Default recipes — one for each kind of work
 
-Choose a recipe by what the work is and what it can reach, not by its size ([ADR 0366](adr/0366-deep-brew-builds-a-change-that-can-reach-a-lot-through-every-diff-lens-and-a-blocking-brett-step.md)). Choose one with a label such as `recipe:pint`, or run `foedrum mash` and choose with the Innkeeper's suggestion ([ADR 0232](adr/0232-foedrum-mash-routes-an-issue-to-the-innkeeper-whose-question-the-answer-chooses-the-recipe-by.md)); `foedrum brew` on an issue with no label does the same, through the Brewery's default recipe, Mash-in unless `foedrum.jsonc`'s `defaultRecipe` names another of type `mash` ([ADR 0370](adr/0370-foedrum-brew-runs-the-brewery-s-default-recipe-on-an-issue-with-no-recipe-label.md)).
+Choose a recipe by what the work is and what breaks if it is wrong, not by its size or where its code sits ([ADR 0366](adr/0366-deep-brew-builds-a-change-that-can-reach-a-lot-through-every-diff-lens-and-a-blocking-brett-step.md), [ADR 2174](adr/2174-the-recipe-is-chosen-by-what-breaks-if-the-change-is-wrong-not-by-where-its-code-sits.md)). Choose one with a label such as `recipe:pint`, or run `foedrum mash` and choose with the Innkeeper's suggestion ([ADR 0232](adr/0232-foedrum-mash-routes-an-issue-to-the-innkeeper-whose-question-the-answer-chooses-the-recipe-by.md)); `foedrum brew` on an issue with no label does the same, through the Brewery's default recipe, Mash-in unless `foedrum.jsonc`'s `defaultRecipe` names another of type `mash` ([ADR 0370](adr/0370-foedrum-brew-runs-the-brewery-s-default-recipe-on-an-issue-with-no-recipe-label.md)).
 
 | Recipe | Use |
 |---|---|
 | Mash-in | Suggest a recipe for an order and ask which brews it (`foedrum mash`) |
-| Pint | A change in one repository whose effect stays inside the code it changes, test-first |
+| Pint | A change in one repository whose worst mistake a next change puts right, test-first |
 | Mash | A plan of sub-orders for an order, reviewed through three plan lenses, shown on its issue, corrected in a lauter session if the engineer chooses; nothing built |
 | Deep-mash | A careful plan of an order whose cut carries a risk: Mash through all seven plan lenses |
-| Deep-brew | A change that can reach a lot, whatever its size: every diff lens and Brett's mutants |
+| Deep-brew | A change that can reach a lot, since a mistake in it does real harm, whatever its size: every diff lens and Brett's mutants |
 | Dry-hop | An order that keeps what the code does: moving, rewriting or sharing tests, cleaning up comments and docs; not test-first |
 | Rack | The Brewery's cleanup: archive finished batches, delete old archive folders and old temporary files |
 | Pilot batch | Spike or research, run by the default recipe `pilot-batch`: a scope a person approves, a read-only trial of it, and findings written to the Brewery, with no pull request |
