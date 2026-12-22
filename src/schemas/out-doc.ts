@@ -102,7 +102,14 @@ const variants = [
     ...shared,
     questions: z.array(BrewerQuestion).min(1),
   }),
-  z.strictObject({ status: z.literal('blocked'), ...shared, blockerKind: BlockerKind }),
+  z.strictObject({
+    status: z.literal('blocked'),
+    ...shared,
+    blockerKind: BlockerKind,
+    // Blocked on findings only: what answers them needs what the base gained since the batch
+    // started, so the round they go to merges it at its start.
+    needsBase: z.boolean().exactOptional(),
+  }),
   z.strictObject({ status: z.literal('failed'), ...shared }),
 ] as const;
 
@@ -244,6 +251,27 @@ const StoredFinding = TastingFinding.extend({
   confidence: TastingFinding.shape.confidence.optional(),
 });
 export type StoredFinding = z.infer<typeof StoredFinding>;
+
+/**
+ * The name of the prompt audit's out doc schema (`output.schema`): the default Tallyman's. A
+ * blocked one lists its findings in the frontmatter, where a later round's dismissal matches them.
+ */
+export const AUDIT = 'audit';
+
+export const AuditOutDoc = outDocFrontmatter({
+  findings: z
+    .array(
+      TastingFinding.pick({ file: true, line: true, severity: true, why: true, introduced: true }),
+    )
+    .exactOptional(),
+});
+
+/** The findings an audit's out doc lists; undefined for one with none, and any other brewer's. */
+export const auditFindingsOf = (output: unknown): readonly StoredFinding[] | undefined => {
+  const read = AuditOutDoc.safeParse(output);
+  const findings = read.success ? (read.data.findings ?? []) : [];
+  return findings.length === 0 ? undefined : findings;
+};
 
 /** The most items a Taster's `riskLeft` lists, and the longest one. */
 export const MOST_RISKS_LEFT = 10;
