@@ -251,6 +251,8 @@ export type Attempt =
       paused?: true;
       /** Stopped by a person: it counts against no retry, and a retry resumes it. */
       stopped?: true;
+      /** A survivor round the red proof refused for killing none, which the batch went on past. */
+      wentOn?: true;
       /** A routed Taster's findings, whatever its verdict. */
       findings?: RecordedFindings;
       /** A check step's: the test map it found stale without failing for it. */
@@ -325,6 +327,10 @@ export const unendedPullRequests = ({ lane, pullRequestEnds }: Batch): readonly 
 /** Whether `attempt`'s deadline is held: it waits for an evaluation issue. */
 export const deadlineHeld = (attempt: Attempt | undefined): boolean =>
   attempt?.phase === 'started' && attempt.waitingSince !== undefined;
+
+/** Where `{stepId, attempt}` is on the batch's path; -1 when it never started. */
+export const placeOnPath = (batch: Batch | undefined, stepId: string, attempt: number): number =>
+  (batch?.path ?? []).findIndex((each) => each.stepId === stepId && each.attempt === attempt);
 
 /** The attempt of `step` with the highest number, if it has one: the step's latest (I2). */
 export const latestAttempt = (step: Step): Attempt | undefined =>
@@ -1597,6 +1603,7 @@ function apply(state: State, event: Event): State {
           ...(event.outDoc === undefined ? {} : { outDoc: event.outDoc }),
           ...(event.paused === undefined ? {} : { paused: event.paused }),
           ...(event.stopped === undefined ? {} : { stopped: event.stopped }),
+          ...(event.wentOn === undefined ? {} : { wentOn: event.wentOn }),
           ...(event.findings === undefined ? {} : { findings: event.findings }),
           ...(event.staleMap === undefined ? {} : { staleMap: event.staleMap }),
           ...(event.unreported === undefined ? {} : { unreported: event.unreported }),

@@ -39,6 +39,8 @@ export interface FakeRecipe {
   routes?: Readonly<Record<string, Partial<Record<RouteWhy, string>>>>;
   /** The rounds of every route; default no limit. */
   maxRounds?: number;
+  /** The blocking Brett steps, whose findings route counts over the batch's life; default none. */
+  blockingBrett?: readonly string[];
   /** The deadline of each of its steps, in milliseconds; default an hour. */
   deadlineMs?: number;
   /** The check steps, whose checks the engine runs; default none. */
@@ -94,6 +96,7 @@ export const fakeRecipe = ({
   proves = {},
   chosen = {},
   maxRounds = Number.POSITIVE_INFINITY,
+  blockingBrett = [],
   deadlineMs = hour,
 }: FakeRecipe): Recipe => {
   const [firstStep] = steps;
@@ -119,14 +122,22 @@ export const fakeRecipe = ({
   const line = steps.flatMap((stepId) => groups[stepId] ?? [stepId]);
   // Through the loaded recipe's count (`routeRounds`): the children of a group share its findings
   // route's rounds, a failed check's route counts per pass, and an open pull request's route over
-  // the batch's life. Every findings route counts per run, as a
-  // Taster's does: the fake has no non-Taster brewer, whose onBlocked route counts per pass.
+  // the batch's life. A findings route counts per run, as a Taster's does, but a blocking Brett
+  // step's, which counts over the batch's life. The fake has no other brewer whose onBlocked route
+  // counts per pass.
   const roundsOf: Recipe['rounds'] = (batch, stepId, why) => {
     const goto = routes[stepId]?.[why];
     if (goto === undefined) return undefined;
     const group = groupOf(stepId);
     const from = why === 'findings' && group !== undefined ? (groups[group] ?? []) : [stepId];
-    return routeRounds(batch, line, stepId, { why, goto, perPass: why === 'failed' }, from);
+    const life = why === 'findings' && blockingBrett.includes(stepId);
+    const route = {
+      why,
+      goto,
+      perPass: why === 'failed',
+      ...(life ? { life: true as const } : {}),
+    };
+    return routeRounds(batch, line, stepId, route, from);
   };
   return {
     type,
@@ -147,6 +158,8 @@ export const fakeRecipe = ({
     olderThan: (stepId) => olderThan[stepId],
     mergesBase: (stepId) => merges.includes(stepId),
     proven: (stepId) => stepId === proven,
+    // Its steps have no brewer, so none is a Taster that reads a red proof's tests.
+    proofBefore: () => undefined,
     // As the loaded recipe does, a parallel group has no deadline: only its children are scheduled.
     deadlineMs: (stepId) => {
       if (groups[stepId] !== undefined) throw new Error(`${stepId} is a parallel group`);

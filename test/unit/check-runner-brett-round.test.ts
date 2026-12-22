@@ -4,13 +4,18 @@
 // scratch tree.
 
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import type { OutDocRead } from '../../src/brewers/claude-runner.ts';
 import { createCheckRunner } from '../../src/checks/check-runner.ts';
 import type { MapRead } from '../../src/checks/test-map.ts';
 import type { AttemptEnd } from '../../src/engine/brewer-runner.ts';
+import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
+import { type Context, decide } from '../../src/engine/decide.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
-import type { StepChecks } from '../../src/engine/recipe-files.ts';
+import { mutantsCapEffects } from '../../src/engine/mutants-cap.ts';
+import { loadRecipes, type StepChecks } from '../../src/engine/recipe-files.ts';
 import type { Event, MutantRecord, ScheduleRoute } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
@@ -872,5 +877,193 @@ describe('the red proof of a Gauger round red sent back after a round the mutant
     const end = await setup({ refused: true, route: { from: 'mutants', why: 'failed' }, opened });
     assert.deepEqual(end.ending, failedWith(refusal));
     assert.equal(opened.length, 0);
+  });
+});
+
+describe('what the batch does after the red proof of a survivor round (ADR 2127)', () => {
+  const loaded = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
+  assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
+  const { recipes } = loaded;
+  const context: Context = {
+    now: new Date('2026-10-18T12:00:00.000Z'),
+    reminderMs: 48 * 3_600_000,
+    routingMs: 3_600_000,
+    recipes,
+  };
+
+  /** The events of a round sent back for the survivors of `mutants`, on deep-brew, red running. */
+  const roundOf = (mutants: readonly MutantRecord[], refused = false): Event[] =>
+    eventsOf(mutants, fromBrett, false, refused).map((event) =>
+      event.type === 'batch.recipe_chosen' ? { ...event, recipe: 'deep-brew' } : event,
+    );
+
+  /** `events` with what `decide` records when the attempt `of` ends as `end`, as the driver says it. */
+  const ended = (
+    events: readonly Event[],
+    of: { stepId: string; attempt: number },
+    { session: _session, receipt: _receipt, outDoc: _outDoc, ...end }: AttemptEnd,
+  ): Event[] => {
+    const command = { kind: 'finish' as const, batchId: '12-1', ...of, ...end };
+    const decision = decide(fold(events), command, context);
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+    return decision.kind === 'accepted' ? [...events, ...decision.events] : [];
+  };
+
+  const scheduledIn = (events: readonly Event[]): string[] =>
+    [...(fold(events).batches.get('12-1')?.steps.values() ?? [])].flatMap((step) =>
+      [...step.attempts.values()]
+        .filter(({ phase }) => phase === 'scheduled')
+        .map(({ attempt }) => `${step.id}#${attempt}`),
+    );
+
+  /** The scheduled attempt of `stepId`, started and ended with `end`. */
+  const ran = (events: readonly Event[], stepId: string, end: AttemptEnd): Event[] => {
+    const next = scheduledIn(events).find((each) => each.startsWith(`${stepId}#`));
+    assert.ok(next !== undefined, `${stepId} is scheduled, not ${scheduledIn(events).join(', ')}`);
+    const of = { stepId, attempt: Number(next.slice(stepId.length + 1)) };
+    const started = eventBuilders['step.started']({
+      batchId: '12-1',
+      ...of,
+      worktree: {
+        repo: 'acme/api',
+        path: `/work/acme.api/attempts/12-1/${stepId}/${of.attempt}`,
+        branch: `foedrum/12-1/${stepId}/${of.attempt}`,
+        commit: roundTip,
+      },
+    });
+    return ended([...events, started], of, end);
+  };
+
+  const succeeded: AttemptEnd = { ending: { kind: 'succeeded', output: null } };
+
+  /** The follow-up issues of a batch, filed by one effects pass after another, as the driver makes them. */
+  const followUps = () => {
+    const bodies: string[] = [];
+    const effects = mutantsCapEffects({
+      recipes,
+      host: {
+        findIssue: async () => undefined,
+        openIssue: async (_repo, _title, body) => {
+          bodies.push(body);
+          return 40 + bodies.length;
+        },
+        createLabel: async () => {},
+        find: async () => undefined,
+        create: async () => 900,
+      },
+    });
+    const pass = async (events: Event[]): Promise<Event[]> => {
+      let after = events;
+      for (const key of effects.due(fold(after), '12-1')) {
+        const encoded = effectKey.encode(key);
+        if (fold(after).effects.has(encoded)) continue;
+        const result = await effects.target.apply(encoded);
+        after = [...after, eventBuilders['effect.applied']({ key: encoded, result })];
+      }
+      return after;
+    };
+    return { bodies, pass };
+  };
+
+  /**
+   * The batch from the red proof of the refused round on to its final review, the mutants step's
+   * next run ending as `secondRun`; the follow-up bodies filed on the way.
+   */
+  const toTheReview = async (
+    refusedRound: Event[],
+    refusedEnd: AttemptEnd,
+    secondRun: AttemptEnd,
+  ): Promise<string[]> => {
+    const { bodies, pass } = followUps();
+    const red = { stepId: 'red', attempt: 1 };
+    let events = await pass(ended(refusedRound, red, refusedEnd));
+    assert.deepEqual(scheduledIn(events), ['taste-tests#1']);
+    for (const stepId of ['taste-tests', 'implement', 'fine', 'green']) {
+      events = await pass(ran(events, stepId, succeeded));
+    }
+    events = await pass(ran(events, 'mutants', secondRun));
+    for (const stepId of ['docs', 'taste']) events = await pass(ran(events, stepId, succeeded));
+    await pass(events);
+    return bodies;
+  };
+
+  const listed = (bodies: readonly string[], description: string): number =>
+    bodies.join('\n').split(description).length - 1;
+
+  it("goes on when a survivor round's tests kill no survivor, and files those survivors", async () => {
+    const end = await setup({ failsOn: () => [] });
+    // The next run proposes another mutant, which the tests kill.
+    const bodies = await toTheReview(roundOf([survivedAdd]), end, {
+      ...succeeded,
+      mutants: [killedMultiply],
+    });
+    assert.equal(listed(bodies, 'add subtracts'), 1, bodies.join('\n'));
+    assert.match(bodies.join('\n'), /src\/add\.mjs:1:/);
+  });
+
+  it('files no survivor of the run that sent the refused round that a later run killed', async () => {
+    const mutants = [survivedAdd, survivedClamp];
+    const end = await setup({ mutants, failsOn: () => [] });
+    const bodies = await toTheReview(roundOf(mutants), end, {
+      ...succeeded,
+      mutants: [{ ...survivedAdd, verdict: { kind: 'killed', by: 'adds two numbers' } }],
+    });
+    assert.equal(listed(bodies, 'clamp keeps the larger'), 1, bodies.join('\n'));
+    assert.equal(listed(bodies, 'add subtracts'), 0, bodies.join('\n'));
+  });
+
+  it('lists each survivor the refused round left once, when the next run finds only one of them surviving again', async () => {
+    const mutants = [survivedAdd, survivedClamp];
+    const end = await setup({ mutants, failsOn: () => [] });
+    const bodies = await toTheReview(roundOf(mutants), end, {
+      ending: {
+        kind: 'blocked',
+        blockerKind: 'findings',
+        summary: 'the tests let a mutant survive',
+        findings: [
+          {
+            file: 'src/add.mjs',
+            line: 1,
+            severity: 'major',
+            why: 'the tests let a mutant survive: add subtracts',
+            introduced: true,
+            confidence: 1,
+          },
+        ],
+      },
+      mutants: [survivedAdd],
+    });
+    assert.equal(listed(bodies, 'add subtracts'), 1, bodies.join('\n'));
+    assert.equal(listed(bodies, 'clamp keeps the larger'), 1, bodies.join('\n'));
+  });
+
+  it('goes on when the refused survivor round is one the red step had sent back once', async () => {
+    const end = await setup({ refused: true, failsOn: () => [] });
+    const events = ended(roundOf([survivedAdd], true), { stepId: 'red', attempt: 2 }, end);
+    assert.equal(fold(events).batches.get('12-1')?.lane.kind, 'brewing');
+    assert.deepEqual(scheduledIn(events), ['taste-tests#1']);
+  });
+
+  it("sends a survivor round back when its new test fails on the round's own code", async () => {
+    const end = await setup({ failsOnCode: ['adds negatives'] });
+    const events = ended(roundOf([survivedAdd]), { stepId: 'red', attempt: 1 }, end);
+    assert.deepEqual(scheduledIn(events), ['gauge#3']);
+    assert.deepEqual(fold(events).batches.get('12-1')?.steps.get('gauge')?.attempts.get(3)?.route, {
+      from: 'red',
+      why: 'failed',
+    });
+  });
+
+  it('sends a survivor round back when it kills no survivor and also switches a suite off: regression test', async () => {
+    const roundDiff = `${addedTests('adds negatives')}@@ -9,0 +13 @@\n+describe.skip('old suite', () => {});\n`;
+    const end = await setup({ roundDiff, failsOn: () => [] });
+    const events = ended(roundOf([survivedAdd]), { stepId: 'red', attempt: 1 }, end);
+    assert.deepEqual(scheduledIn(events), ['gauge#3']);
+  });
+
+  it('stays Stuck when no new test kills a survivor and one could not be judged: regression test', async () => {
+    const end = await setup({ mutants: [survivedMultiply], unmakable: 'a * b' });
+    const events = ended(roundOf([survivedMultiply]), { stepId: 'red', attempt: 1 }, end);
+    assert.equal(fold(events).batches.get('12-1')?.lane.kind, 'stuck');
   });
 });

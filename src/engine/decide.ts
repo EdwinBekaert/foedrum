@@ -2,6 +2,8 @@
 // It takes the folded state and one command, and returns the events to append or a refusal.
 // Pure: the caller passes the time, and the recipes through a small interface.
 
+import { refusedForNoKill } from '../checks/red-proof.ts';
+import { survivorsSentBack } from '../checks/step-commits.ts';
 import { allInClaudeFolder, findingInClaudeFolder } from '../schemas/claude-folder.ts';
 import {
   type Answer,
@@ -1142,6 +1144,16 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     fixing?.later !== undefined && inFixRound(waiting, stepId, attempt)
       ? { from: fixing.stepId, back: recipe?.routesTo(fixing.stepId, 'findings') }
       : undefined;
+  // The Taster of the tests of a round Brett's survivors sent sends nothing back: that round was
+  // the one send-back. Its findings are held for a later Taster.
+  const proof = recipe?.proofBefore(stepId);
+  const held =
+    proof !== undefined &&
+    ending.kind === 'blocked' &&
+    ending.blockerKind === 'findings' &&
+    survivorsSentBack(waiting, proof.proven, proof.red).length > 0;
+  // A survivor round whose new tests kill no survivor goes on, and its end says so.
+  const wentOn = refusedForNoKill(outcome);
   if (read !== undefined) {
     draft.push({ type: 'attempt.read', batchId, stepId, attempt, at: draft.after(0), ...read });
   }
@@ -1170,6 +1182,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(wroteOutDoc === undefined ? {} : { outDoc: true }),
     ...(stopped ? { paused: true } : {}),
     ...(byStop ? { stopped: true } : {}),
+    ...(wentOn ? { wentOn } : {}),
     // A routed Taster's findings, which no other event keeps unless its rounds run out, and the
     // numbers of those that went to the Gauger and of those about a doc.
     ...(found !== undefined
@@ -1177,6 +1190,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
           findings: {
             ...cutFindings(found, MOST_RECORDED_FINDINGS),
             ...(ofGauger.length === 0 ? {} : { ofGauger }),
+            ...(held ? { held: true as const } : {}),
             ...(ofDocs.length === 0 ? {} : { ofDocs }),
           },
         }
@@ -1239,6 +1253,10 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         if (!proveNext(draft, batchId, proved, stepId, attempt)) {
           askProved(draft, batchId, proved, stepId);
         }
+        return;
+      }
+      if (wentOn) {
+        continueAfter(draft, batchId, stepId);
         return;
       }
       // An attempt the tests guard refused, of a step whose findings route goes to the Gauger, goes
@@ -1336,6 +1354,8 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
               summary: everyUnderClaude(summary),
               roundsOut: roundsOut(rounds, found),
             });
+          } else if (held) {
+            continueAfter(draft, batchId, stepId);
           } else if (back === undefined) {
             const rounds = recipe.rounds(batch, stepId, 'findings');
             if (rounds !== undefined && survivorsOf(mutants).length > 0) {
