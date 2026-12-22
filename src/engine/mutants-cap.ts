@@ -94,7 +94,7 @@ const cappedOf = (
       const blocked = onFindings(attempt.outcome);
       if (!blocked && attempt.outcome.kind !== 'succeeded') return [];
       const own = blocked ? survivorsOf(attempt.mutants) : [];
-      const earlier = survivorsOfRefusedRounds(batch, stepId, attempt.attempt);
+      const earlier = survivorsOfRefusedRounds(batch, step, attempt.attempt);
       const left = new Map(earlier.map((survivor) => [editOf(survivor), survivor]));
       for (const survivor of own) left.delete(editOf(survivor));
       const survivors = [...own, ...left.values()].filter(

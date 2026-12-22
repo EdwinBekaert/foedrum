@@ -6,7 +6,14 @@ import { refusedForNoKill } from '../checks/red-proof.ts';
 import type { MutantRecord, MutantVerdict, ScheduleRoute } from '../schemas/events.ts';
 import { type Disposition, dispositionsOf } from '../schemas/out-doc.ts';
 import type { AttemptRef } from './attempt-key.ts';
-import { type Batch, latestAttempt, onFindings, roundRouteOf, type State } from './fold.ts';
+import {
+  type Batch,
+  latestAttempt,
+  onFindings,
+  roundRouteOf,
+  type State,
+  type Step,
+} from './fold.ts';
 import { reviewed } from './lens-rounds.ts';
 import { ranIn } from './ran-in.ts';
 import { editOf, survivorsOf } from './survivors.ts';
@@ -119,17 +126,15 @@ const caught = ({ verdict }: MutantRecord) =>
   verdict.kind === 'killed' || verdict.kind === 'timedOut';
 
 /**
- * The survivors of the attempts of the step `stepId` before its attempt `last` whose round the red
- * proof refused for killing none, that no attempt since, up to `last`, caught.
+ * The survivors of the attempts of `step` before its attempt `last` whose round the red proof
+ * refused for killing none, that no attempt since, up to `last`, caught.
  */
-export function survivorsOfRefusedRounds(
-  batch: Batch,
-  stepId: string,
-  last: number,
-): MutantRecord[] {
-  const here = (batch.path ?? []).findIndex((ref) => ref.stepId === stepId && ref.attempt === last);
-  const runs = [...(batch.steps.get(stepId)?.attempts.values() ?? [])];
-  return roundsAfterEarlierAttempts(batch, stepId, here).flatMap(
+export function survivorsOfRefusedRounds(batch: Batch, step: Step, last: number): MutantRecord[] {
+  const here = (batch.path ?? []).findIndex(
+    (ref) => ref.stepId === step.id && ref.attempt === last,
+  );
+  const runs = [...step.attempts.values()];
+  return roundsAfterEarlierAttempts(batch, step.id, here).flatMap(
     ({ attempt, survivors, rounds }) => {
       if (!rounds.some((round) => refusedForNoKill(round.attempt.outcome))) return [];
       const since = runs.flatMap((run) =>
