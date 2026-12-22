@@ -4,7 +4,7 @@
 // label (docs/design/recipes/follow-on-issues.md).
 
 import { flatLine } from '../brewers/input-text.ts';
-import { IssueNumber, pullRequestOf } from '../schemas/events.ts';
+import { IssueNumber, type OrderRef, pullRequestOf } from '../schemas/events.ts';
 import { type KeptFinding, lensFirst, OutDocSummary, placeOf } from '../schemas/out-doc.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
@@ -13,7 +13,7 @@ import { breweryIssueOf } from './claim-order-of.ts';
 import { code, longest } from './comment-text.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
-import type { Batch, State } from './fold.ts';
+import { type Batch, orderOfBatch, type State } from './fold.ts';
 import type { LaneLabelHost } from './lane-labels.ts';
 import { lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
 import {
@@ -39,7 +39,25 @@ const longestBuilt = 500;
 /** Where the issues open: the issues and labels of a repository. */
 export interface FollowOnHost
   extends Pick<IssueMarks, 'findIssue' | 'openIssue'>,
-    Pick<LaneLabelHost, 'createLabel'> {}
+    Pick<LaneLabelHost, 'createLabel'> {
+  /** The number of the milestone of the issue; none when it has none, or a person deleted it. */
+  milestone(repo: string, issue: number, signal?: AbortSignal): Promise<number | undefined>;
+}
+
+/**
+ * The milestone an issue opening in `repo` for a batch of `order` takes: that of the target issue
+ * the order came from. A milestone's number belongs to its repository, so an issue elsewhere takes
+ * none.
+ */
+export const milestoneFor = async (
+  host: Pick<FollowOnHost, 'milestone'>,
+  order: OrderRef,
+  repo: string,
+  signal: AbortSignal | undefined,
+): Promise<number | undefined> =>
+  order.repo !== undefined && sameRepo(order.repo, repo)
+    ? host.milestone(order.repo, order.issue, signal)
+    : undefined;
 
 interface FollowOnIssueEffectsOptions {
   host: FollowOnHost;
@@ -223,7 +241,7 @@ export const followOnIssueEffects = (options: FollowOnIssueEffectsOptions): Driv
   // What each key `due` gave opens; the driver asks `due` before it applies a key.
   const issues = new Map<
     string,
-    { repo: string; title: string; body: string; orderedAt: string | undefined }
+    { repo: string; title: string; body: string; order: OrderRef; orderedAt: string | undefined }
   >();
   const issueFor = (key: string) => {
     const issue = issues.get(key);
@@ -236,10 +254,11 @@ export const followOnIssueEffects = (options: FollowOnIssueEffectsOptions): Driv
       const batch = state.batches.get(batchId);
       if (batch?.lane.kind !== 'on_tap' || !merged(batch) || endShownIn(state, batchId)) return [];
       const { pullRequests } = batch.lane;
+      const order = orderOfBatch(state, batch);
       return followOnsOf(batch).map((found) => {
         const { orderedAt } = batch;
         const text = issueOf(state, batch, pullRequests, found, brewery);
-        const issue = { repo: found.repo, orderedAt, ...text };
+        const issue = { repo: found.repo, order, orderedAt, ...text };
         issues.set(effectKey.encode(found.key), issue);
         return found.key;
       });
@@ -251,10 +270,13 @@ export const followOnIssueEffects = (options: FollowOnIssueEffectsOptions): Driv
         return found === undefined ? undefined : { result: IssueNumber.parse(found) };
       },
       apply: async (key, signal) => {
-        const { repo, title, body } = issueFor(key);
+        const { repo, title, body, order } = issueFor(key);
+        const milestone = await milestoneFor(host, order, repo, signal);
         await host.createLabel(repo, FOLLOW_ON, signal);
         const marked = `${body}\n\n${effectMarker(key)}`;
-        return IssueNumber.parse(await host.openIssue(repo, title, marked, [FOLLOW_ON], signal));
+        return IssueNumber.parse(
+          await host.openIssue(repo, title, marked, [FOLLOW_ON], signal, milestone),
+        );
       },
     },
   };

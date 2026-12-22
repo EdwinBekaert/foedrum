@@ -76,13 +76,17 @@ export interface IssueMarks {
     signal?: AbortSignal,
     orderedAt?: string,
   ): Promise<number | undefined>;
-  /** Opens an issue in `repo` with `labels`, in the same call; its number. */
+  /**
+   * Opens an issue in `repo` with `labels` and in the milestone numbered `milestone`, when there is
+   * one, in the same call; its number.
+   */
   openIssue(
     repo: string,
     title: string,
     body: string,
     labels: readonly string[],
     signal?: AbortSignal,
+    milestone?: number,
   ): Promise<number>;
 }
 

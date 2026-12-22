@@ -45,6 +45,7 @@ describe('a follow-on of a batch with an attempt that had no worktree', () => {
         findIssue: async () => undefined,
         openIssue: async (_repo, _title, body) => bodies.push(body),
         createLabel: async () => {},
+        milestone: async () => undefined,
       },
     });
     const [key] = effects.due(state, batchId);
