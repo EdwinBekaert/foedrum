@@ -7,6 +7,7 @@ import type { DriverNotice } from '../engine/driver.ts';
 import { type Batch, fold, foldedBatch, type State } from '../engine/fold.ts';
 import type { IntakeNotice } from '../engine/intake.ts';
 import { atGate } from '../engine/plan-applied.ts';
+import { claimedPullRequestOf } from '../engine/pull-request-claims.ts';
 import { counted, testRunsOf, timeOf } from '../engine/receipt.ts';
 import { reviewedAt } from '../engine/scope-review.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -152,6 +153,27 @@ export const stopsIn = (
 };
 
 /**
+ * Whether `batch` is the one to say that `url` ended as `end`. Each round of a claimed pull request
+ * records its end, so one line says it: on the latest round on tap that has it, or on the latest one
+ * when none is on tap, and none when a round of `before` had it.
+ */
+const saysEnd = (
+  before: State,
+  after: State,
+  batch: Batch,
+  [url, end]: [string, string],
+): boolean => {
+  if (claimedPullRequestOf(batch)?.url !== url) return true;
+  const roundsWithIt = (state: State): Batch[] =>
+    [...state.batches.values()].filter(
+      (each) => claimedPullRequestOf(each)?.url === url && each.pullRequestEnds?.[url] === end,
+    );
+  if (roundsWithIt(before).length > 0) return false;
+  const rounds = roundsWithIt(after);
+  return (rounds.findLast(({ lane }) => lane.kind === 'on_tap') ?? rounds.at(-1)) === batch;
+};
+
+/**
  * The lines for what changed in each batch from `before` to `after`, the folded states of two ticks:
  * a step that ended, a batch that got Stuck, a pull request that opened, merged or closed. No line
  * for a batch that stays as it was. `announced` is the memory of the pull requests said opened,
@@ -188,6 +210,7 @@ export const lastingBatchLines = (
       });
     const ended = Object.entries(batch.pullRequestEnds ?? {})
       .filter(([url]) => earlier?.pullRequestEnds?.[url] === undefined)
+      .filter((entry) => saysEnd(before, after, batch, entry))
       .map(
         ([url, end]) =>
           `pull request ${url} was ${end === 'merged' ? 'merged' : 'closed without merging'}`,
