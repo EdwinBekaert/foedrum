@@ -249,13 +249,16 @@ export function createInputsFor(
   /**
    * The rules a curation can be about, of each layer: those the Brewery's files hold, and those of
    * each repository that keeps its own, read at its base: the commit of its checkout, else for a
-   * rebuild the one its original's map recorded, else the base itself. None without the Brewery's
-   * rules; undefined for a brewer that asks for no learnings.
+   * rebuild or a resumed attempt the one the original's map recorded, else the base itself, which
+   * a rebuild never reads. None without the Brewery's rules; undefined for a brewer that asks for
+   * no learnings.
    */
   const curatableFor = async (
     found: StepBrewer,
     checkouts: readonly CheckoutRef[] | undefined,
     rebuilding?: Rebuilding,
+    // What a resumed attempt's session was shown.
+    resumed?: Rebuilding['maps'],
   ) => {
     if (!found.brewer.inputs.some(({ from }) => from === 'learnings')) return undefined;
     const { houseYeast, repositories = [] } = options;
@@ -264,10 +267,10 @@ export function createInputsFor(
     const read = await repositoryLayers(
       own.map(({ repo, base }) => {
         const checkout = checkouts?.find((each) => sameRepo(each.repo, repo));
-        const recorded = rebuilding?.maps.find((each) => sameRepo(each.repo, repo));
+        const recorded = (rebuilding?.maps ?? resumed)?.find((each) => sameRepo(each.repo, repo));
         return {
           repo,
-          at: checkout?.commit ?? (rebuilding === undefined ? base : recorded?.commit),
+          at: checkout?.commit ?? recorded?.commit ?? (rebuilding === undefined ? base : undefined),
         };
       }),
     );

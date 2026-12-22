@@ -67,8 +67,8 @@ interface MergedFile {
   lines: Map<number, number>;
   // Line number to whether each of its branches was taken.
   branches: Map<number, boolean[]>;
-  // By line, name and place among the functions of that line and name, to whether it was called.
-  functions: Map<string, boolean>;
+  // By line, name and place among the functions of that line and name.
+  functions: Map<string, FileRecord['functions'][number]>;
 }
 
 // Whether the run of `record` ran `line` with every block of it listed: V8 lists no block of a
@@ -81,7 +81,7 @@ const ran = ({ lines, functions }: FileRecord, line: number): boolean =>
 // LCOV gives a branch no column: the branches of one line are matched by their order.
 const mergeFile = (records: readonly FileRecord[]): MergedFile => {
   const lines = new Map<number, number>();
-  const functions = new Map<string, boolean>();
+  const functions: MergedFile['functions'] = new Map();
   const totals = new Map<number, number>();
   for (const record of records) {
     for (const [line, hits] of record.lines) lines.set(line, (lines.get(line) ?? 0) + hits);
@@ -91,7 +91,7 @@ const mergeFile = (records: readonly FileRecord[]): MergedFile => {
       const place = places.get(named) ?? 0;
       places.set(named, place + 1);
       const key = `${named},${place}`;
-      functions.set(key, functions.get(key) === true || count > 0);
+      functions.set(key, { line, name, count: (functions.get(key)?.count ?? 0) + count });
     }
     for (const [line, listed] of record.branches) {
       totals.set(line, Math.max(totals.get(line) ?? 0, listed.length));
@@ -108,19 +108,6 @@ const mergeFile = (records: readonly FileRecord[]): MergedFile => {
   return { lines, branches, functions };
 };
 
-const lcovOf = (files: readonly [string, MergedFile][]): string =>
-  files
-    .flatMap(([file, { lines, branches }]) => [
-      `SF:${file}`,
-      ...[...branches].flatMap(([line, taken]) =>
-        taken.map((ok, at) => `BRDA:${line},${at},0,${ok ? 1 : 0}`),
-      ),
-      ...[...lines].map(([line, hits]) => `DA:${line},${hits}`),
-      'end_of_record',
-    ])
-    .map((line) => `${line}\n`)
-    .join('');
-
 const METRICS = ['lines', 'branches', 'functions'] as const;
 type Metric = (typeof METRICS)[number];
 
@@ -128,8 +115,42 @@ type Metric = (typeof METRICS)[number];
 const countsOf = ({ lines, branches, functions }: MergedFile): Record<Metric, boolean[]> => ({
   lines: [...lines.values()].map((hits) => hits > 0),
   branches: [...branches.values()].flat(),
-  functions: [...functions.values()],
+  functions: [...functions.values()].map(({ count }) => count > 0),
 });
+
+// The two total lines LCOV gives a metric: how many there are and how many ran.
+const summed = (found: string, hit: string, ran: readonly boolean[]): string[] => [
+  `${found}:${ran.length}`,
+  `${hit}:${ran.filter(Boolean).length}`,
+];
+
+const lcovOf = (files: readonly [string, MergedFile][]): string =>
+  files
+    .flatMap(([file, merged]) => {
+      const counts = countsOf(merged);
+      // FNDA lines are read by their place, so they keep the order of the FN lines. An anonymous
+      // function gets the name node gives it, which the reader takes back as none.
+      const functions = [...merged.functions.values()].map(({ line, name, count }, at) => ({
+        line,
+        name: name || `anonymous_${at}`,
+        count,
+      }));
+      return [
+        `SF:${file}`,
+        ...functions.map(({ line, name }) => `FN:${line},${name}`),
+        ...functions.map(({ name, count }) => `FNDA:${count},${name}`),
+        ...summed('FNF', 'FNH', counts.functions),
+        ...[...merged.branches].flatMap(([line, taken]) =>
+          taken.map((ok, at) => `BRDA:${line},${at},0,${ok ? 1 : 0}`),
+        ),
+        ...summed('BRF', 'BRH', counts.branches),
+        ...[...merged.lines].map(([line, hits]) => `DA:${line},${hits}`),
+        ...summed('LF', 'LH', counts.lines),
+        'end_of_record',
+      ];
+    })
+    .map((line) => `${line}\n`)
+    .join('');
 
 const percentOf = (ran: readonly boolean[]): number =>
   ran.length === 0 ? 100 : (ran.filter(Boolean).length / ran.length) * 100;
