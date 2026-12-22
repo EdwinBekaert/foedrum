@@ -1479,6 +1479,17 @@ describe('answersOf (ADR 0006, ADR 0118)', () => {
     assert.equal(answersOf(batch, 'innkeep', 'every', 3)?.text, 'Q: Which read?\nA: read');
   });
 
+  it('gives a rebuild of the first attempt after a mash override no answer the override cut', () => {
+    const batch = after([
+      ...mashed(1, mash),
+      answered('old'),
+      chosen('mash-in', override),
+      answered('new'),
+      eventBuilders['step.scheduled']({ ...ref, attempt: 2, deadlineAt }),
+    ]);
+    assert.equal(answersOf(batch, 'innkeep', 'every', 2)?.text, 'Q: Which new?\nA: new');
+  });
+
   it('keeps the answers from before a rewind', () => {
     const text = given(
       ...mashed(1, mash),

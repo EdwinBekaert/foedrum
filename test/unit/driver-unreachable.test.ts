@@ -108,6 +108,9 @@ const recipes = fakeRecipes({
   }),
   // Its green check merges the base first, under a deadline shorter than the outage.
   nip: fakeRecipe({ steps: ['implement', 'green'], merges: ['green'], deadlineMs: 5 * 60_000 }),
+  // Two checks alone: the deadline of the first stays the earlier one through a short wait.
+  sooner: fakeRecipe({ steps: ['measure'], checks: ['measure'], deadlineMs: 5 * 60_000 }),
+  later: fakeRecipe({ steps: ['measure'], checks: ['measure'] }),
 });
 
 describe('a driver that cannot reach GitHub while an attempt starts (#2131)', () => {
@@ -460,6 +463,19 @@ describe('a driver that cannot reach GitHub while an attempt starts (#2131)', ()
       ['b2'],
     );
     assert.deepStrictEqual(tried, [0]);
+  });
+
+  it('gives the only check slot to another batch while the check before it waits for GitHub', async () => {
+    const { runner } = runnerOf();
+    const { worktrees } = worktreesThat(({ batchId }) => (batchId === 'b1' ? noHost : undefined));
+    order('b1', 'sooner');
+    order('b2', 'later');
+    const driver = await open({ runner, worktrees, checkConcurrency: 1 });
+    await tickUntil(driver, 0);
+    assert.deepStrictEqual(
+      runner.started.map(({ ref }) => ref.batchId),
+      ['b2'],
+    );
   });
 
   it('stops trying once its batch is cancelled during a wait', async () => {
