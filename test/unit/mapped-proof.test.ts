@@ -2396,7 +2396,7 @@ describe('createMappedProof: a sent-back Gauger round on a test file a step of t
     );
   });
 
-  it("refuses a hand-over round that removed a test from the Cellarman's file and added two, with no code between: regression test", async () => {
+  it("proves a hand-over round that removed a test from the Cellarman's file and added two, right after a round on code, by passing", async () => {
     const { end } = await prove({
       ...handedOver(removalAndTwoAdded),
       ...wrote({
@@ -2406,7 +2406,7 @@ describe('createMappedProof: a sent-back Gauger round on a test file a step of t
         ),
       }),
     });
-    assert.deepEqual(end.ending, green);
+    assert.deepEqual(end.ending, shownBy);
   });
 
   it("proves a mutants findings round that renamed a test of the Cellarman's file by passing, as it owes no kill for a rename", async () => {

@@ -1055,6 +1055,9 @@
             "unchanged"
           ]
         },
+        "needsBase": {
+          "type": "boolean"
+        },
         "mutants": {
           "default": [],
           "maxItems": 5,

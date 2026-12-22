@@ -138,8 +138,9 @@ describe('startedOnCode for a round the red proof sent back (#1937)', () => {
     );
   });
 
-  it('is false for the same rounds when no red step is given, as the round red refused is then not followed', () => {
-    assert.equal(startedOnCode(sentBy(codeStart), 'gauge', rounds(codeStart), tipOf(2)), false);
+  it('counts a Gauger round that directly follows a round on code as on code', () => {
+    // No red step is given, so only that the round follows one on code can make it count.
+    assert.equal(startedOnCode(sentBy(codeStart), 'gauge', rounds(codeStart), tipOf(2)), true);
   });
 
   it('is true when the round itself started on code', () => {
@@ -191,8 +192,8 @@ describe('startedOnCode for a round the red proof sent back (#1937)', () => {
     assert.equal(startedOnCode(batchOf([scheduled]), 'gauge', two, codeStart, 'red'), true);
   });
 
-  it('does not look past the round the chain starts at: regression test', () => {
-    // Round 2 started on code, round 3 did not and a Taster sent it; red sent round 4 back.
+  it('counts a round red sent back as on code when the round red refused directly follows a round on code', () => {
+    // Round 2 started on code, round 3 follows it and a Taster sent it; red sent round 4 back.
     const batch = batchOf([
       ...first,
       ...gaugeSentBack(2, 'implement', 'findings', lateCodeStart),
@@ -206,6 +207,33 @@ describe('startedOnCode for a round the red proof sent back (#1937)', () => {
       { from: tipOf(2), to: tipOf(3) },
       { from: tipOf(3), to: tipOf(4) },
     ];
-    assert.equal(startedOnCode(batch, 'gauge', all, tipOf(3), 'red'), false);
+    assert.equal(startedOnCode(batch, 'gauge', all, tipOf(3), 'red'), true);
+  });
+});
+
+describe('startedOnCode for a round that follows a round on code (#2124)', () => {
+  it('counts each later Gauger round as on code, not only the one right after the code', () => {
+    const batch = batchOf([
+      ...first,
+      ...gaugeSentBack(2, 'implement', 'findings', codeStart),
+      ...gaugeSentBack(3, 'taste-tests', 'findings', tipOf(2)),
+      ...gaugeSentBack(4, 'taste-tests', 'findings', tipOf(3)),
+    ]);
+    const all = [
+      { from: base, to: tipOf(1) },
+      { from: codeStart, to: tipOf(2) },
+      { from: tipOf(2), to: tipOf(3) },
+      { from: tipOf(3), to: tipOf(4) },
+    ];
+    assert.equal(startedOnCode(batch, 'gauge', all, tipOf(3), 'red'), true);
+  });
+
+  it('does not count a round as on code when no code lies before the round it follows', () => {
+    const batch = batchOf([...first, ...gaugeSentBack(2, 'taste-tests', 'findings', tipOf(1))]);
+    const two = [
+      { from: base, to: tipOf(1) },
+      { from: tipOf(1), to: tipOf(2) },
+    ];
+    assert.equal(startedOnCode(batch, 'gauge', two, tipOf(1), 'red'), false);
   });
 });

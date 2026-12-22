@@ -4,7 +4,6 @@
 
 import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import { type Batch, onFindings } from './fold.ts';
-import { sentBackFrom } from './pull-request-fix.ts';
 import { ranIn } from './ran-in.ts';
 
 // GitHub names are case-insensitive.
@@ -96,8 +95,8 @@ const blockedAfterTaskTree = (
 
 /**
  * The revision a new attempt of `batch` starts at: the task tree, the latest code. For the step a
- * red proof proves (`proven`), while no open pull request sent the batch back, the tip of a later
- * round that ended blocked on findings instead, so its commits are held.
+ * red proof proves (`proven`), the tip of a later round that ended blocked on findings instead, so
+ * its commits are held.
  */
 export const attemptStart = (
   batch: Batch,
@@ -105,8 +104,7 @@ export const attemptStart = (
   repository: { readonly repo: string; readonly base: string },
   proven: boolean,
 ): string => {
-  // An open pull request's branch holds the code already, and is never pushed again without it.
-  if (!proven || sentBackFrom(batch).size > 0) return taskTreeStart(batch, repository);
+  if (!proven) return taskTreeStart(batch, repository);
   const blocked = blockedAfterTaskTree(batch, stepId, repository);
   if (blocked === undefined) return taskTreeStart(batch, repository);
   // Built from the attempt, never the recorded branch.

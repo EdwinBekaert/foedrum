@@ -161,11 +161,11 @@ export function routeOf(
             ...missing.map((found) => findingLine(found, 'change')),
           ].join('\n'),
         ];
-  // A conflict at the base merge of the step that routed, which this attempt's start merge kept
-  // for it to resolve; where it kept none, what became of the base. A failed check's round merges
-  // the base at its start too, which it names once the ledger recorded it.
+  // A conflict this attempt's start merge kept for it to resolve; where it kept none, what became
+  // of the base: told after a conflict at the routing step's own merge, and of any start merge the
+  // ledger recorded.
   const merge = mergeOf(ref);
-  const checkFailed = route.why === 'failed' && (route.cause !== undefined || merge !== undefined);
+  const merging = merge !== undefined || (route.why === 'failed' && route.cause !== undefined);
   // Of the findings it recorded, those that name tests the guard keeps are the Gauger's: the Gauger
   // reads the rest as waiting for the step the Taster's route goes to, and that step reads these as
   // answered.
@@ -202,7 +202,7 @@ export function routeOf(
         ]),
     ...(merge?.kept !== undefined
       ? [keptLines(merge.kept), blends ? BLEND : RESOLVE]
-      : checkFailed
+      : merging
         ? [`At this step's start, ${baseMergeOf(merge)}.`]
         : []),
   ].join('\n\n');

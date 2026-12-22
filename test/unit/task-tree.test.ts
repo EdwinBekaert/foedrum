@@ -240,7 +240,7 @@ describe('attemptStart (ADR 0358)', () => {
       assert.equal(attemptStart(batch, 'gauge', repository, true), atImplement);
     });
 
-    it('starts the proven step at the task tree once an open pull request sent the batch back: regression test', () => {
+    it("starts the Gauger at a blocked round's tip when an open pull request sent the batch back", () => {
       const route = {
         from: 'open',
         why: 'pull_request',
@@ -252,7 +252,10 @@ describe('attemptStart (ADR 0358)', () => {
         done('implement', 2, { route }),
         blocked('implement', 3),
       ]);
-      assert.equal(attemptStart(batch, 'gauge', repository, true), atImplement);
+      assert.equal(
+        attemptStart(batch, 'gauge', repository, true),
+        'refs/heads/foedrum/b1/implement/3',
+      );
     });
   });
 });
