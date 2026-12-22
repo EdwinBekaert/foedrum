@@ -5723,8 +5723,8 @@ describe('openDriver', () => {
       brewer.end(plan('b2'), {
         kind: 'blocked',
         blockerKind: 'environment',
-        summary: 'claude hit its session limit, which resets 3:45pm',
-        usageLimit: { limit: 'session', resets: '3:45pm' },
+        summary: 'claude hit its weekly limit, which resets 3:45pm',
+        usageLimit: { limit: 'weekly', resets: '3:45pm' },
       });
       await driver.tick();
       assert.equal(driver.state().batches.get('b2')?.lane.kind, 'stuck');
@@ -6349,16 +6349,13 @@ describe('openDriver', () => {
   });
 
   describe('a usage limit makes the batch Stuck for the engineer (ADR 1597)', () => {
-    const limitedBy = (
-      limit: 'session' | 'weekly' | 'Opus' | 'Sonnet',
-      resets = '3:45pm',
-    ): Ending => ({
+    const limitedBy = (limit: 'weekly' | 'Opus' | 'Sonnet', resets = '3:45pm'): Ending => ({
       kind: 'blocked',
       blockerKind: 'environment',
       summary: `claude hit its ${limit} limit, which resets ${resets}: no request goes through until then, so switch the agent or wait, then retry the step`,
       usageLimit: { limit, resets },
     });
-    const limited = limitedBy('session');
+    const limited = limitedBy('weekly');
     const stuckAt = (driver: Driver, batchId: string) => {
       const lane = driver.state().batches.get(batchId)?.lane;
       return lane?.kind === 'stuck' ? lane.reason : undefined;
@@ -6395,7 +6392,7 @@ describe('openDriver', () => {
       assert.equal(stuckAt(driver, 'b1')?.kind, 'blocked');
     });
 
-    for (const limit of ['session', 'weekly', 'Opus', 'Sonnet'] as const) {
+    for (const limit of ['weekly', 'Opus', 'Sonnet'] as const) {
       it(`holds no other batch's brewer at a ${limit} limit, whatever its model: it starts at once`, async () => {
         const { runner, started, end } = handRunner();
         order('b1');

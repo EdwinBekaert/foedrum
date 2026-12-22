@@ -3,9 +3,8 @@
 // (code.claude.com/docs/en/errors, "Usage limits"); the result's shape is the Agent SDK's
 // `SDKResultMessage`, which the docs leave open for a usage limit, so both arms carry the text.
 
-/** The four documented messages, with the limit and the reset text they name. */
+/** The documented messages Foedrum reads, with the limit and the reset text they name. */
 export const documentedUsageLimits = [
-  { text: "You've hit your session limit · resets 3:45pm", limit: 'session', resets: '3:45pm' },
   {
     text: "You've hit your weekly limit · resets Mon 12:00am",
     limit: 'weekly',
@@ -16,7 +15,16 @@ export const documentedUsageLimits = [
 ] as const;
 
 /**
- * Texts near a usage limit that are none of the four: a warning before the window runs out, the
+ * The documented message of the 5-hour window, by its older and its newer name. Foedrum looks
+ * only for weekly windows, so each is an ordinary error.
+ */
+export const shortWindowTexts = [
+  "You've hit your session limit · resets 3:45pm",
+  "You've hit your 5-hour limit · resets 3:45pm",
+] as const;
+
+/**
+ * Texts near a usage limit that are none of those read: a warning before the window runs out, the
  * interactive wait's line, a spend limit, a server throttle, and the message with a curly
  * apostrophe, inside other text, with another separator, or followed by more lines.
  */
@@ -26,12 +34,12 @@ export const otherLimitTexts = [
   "You've hit your monthly spend limit · raise it at https://claude.ai/settings/usage",
   "You've hit your individual usage limit · ask your admin for a higher limit",
   'API Error: Server is temporarily limiting requests (not your usage limit)',
-  'You’ve hit your session limit · resets 3:45pm',
-  "Claude said: You've hit your session limit · resets 3:45pm",
-  "You've hit your session limit - resets 3:45pm",
+  'You’ve hit your weekly limit · resets 3:45pm',
+  "Claude said: You've hit your weekly limit · resets 3:45pm",
+  "You've hit your weekly limit - resets 3:45pm",
   "You've hit your Haiku limit · resets 3:45pm",
-  "You've hit your session limit · resets ",
-  "You've hit your session limit · resets 3:45pm\nSee https://status.claude.com",
+  "You've hit your weekly limit · resets ",
+  "You've hit your weekly limit · resets 3:45pm\nSee https://status.claude.com",
 ] as const;
 
 /**

@@ -1155,8 +1155,8 @@ describe('foedrum: commands that change state', () => {
 
   describe('a usage limit (ADR 1597)', () => {
     const summary =
-      'claude hit its session limit, which resets 3:45pm: no request goes through until then, so switch the agent or wait, then retry the step';
-    /** 23-1's plan hits claude's session limit. */
+      'claude hit its weekly limit, which resets 3:45pm: no request goes through until then, so switch the agent or wait, then retry the step';
+    /** 23-1's plan hits claude's weekly limit. */
     const limitHit = (): void => {
       const decision = createCommandLog({ store, recipes }).issue(
         {
@@ -1168,7 +1168,7 @@ describe('foedrum: commands that change state', () => {
             kind: 'blocked',
             blockerKind: 'environment',
             summary,
-            usageLimit: { limit: 'session', resets: '3:45pm' },
+            usageLimit: { limit: 'weekly', resets: '3:45pm' },
           },
         },
         t0,
