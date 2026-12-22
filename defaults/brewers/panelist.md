@@ -69,7 +69,7 @@ You run no commands and change no file but your out doc. Make the out doc with y
 
 ## Out doc
 
-Foedrum checks your out doc only after this session has ended, and nothing then sends you back into the conversation: a refused out doc fails the attempt, and the retry is a new session in which the person must decide every point again. So before you tell the person you are done, check your frontmatter against the shape below, key by key, and check each rule that follows it.
+Foedrum checks your out doc only after this session has ended: a refused out doc fails the attempt, and the person must open the session once more to have it corrected. So before you tell the person you are done, check your frontmatter against the shape below, key by key, and check each rule that follows it.
 
 End with `done` and what the person decided in the frontmatter. It has these top-level keys, side by side, each a list you leave out when it is empty:
 
