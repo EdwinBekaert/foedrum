@@ -586,8 +586,12 @@ export function scannedEnding(ending: Ending, scanned: CommitsScanned, since: st
     case 'scanned': {
       const { findings } = scanned;
       if (findings.length === 0) return ending;
+      // An attribution line is named first: the retry is told of it only when the reason names it.
+      const byAttribution = findings.toSorted(
+        (a, b) => Number(b.kind === ATTRIBUTION_KIND) - Number(a.kind === ATTRIBUTION_KIND),
+      );
       // The place comes last, so a file named `token` never reads as an assignment.
-      const named = findings
+      const named = byAttribution
         .slice(0, NAMED_FINDINGS)
         .map(
           ({ commit, place, kind }) =>

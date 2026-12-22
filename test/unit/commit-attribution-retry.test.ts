@@ -63,6 +63,14 @@ describe('a commit scan that found a tool attribution line', () => {
     assert.match(retry, /Leave each tool attribution line out of the commit message/);
   });
 
+  it('names the line though more secrets than a reason names were found before it', () => {
+    const keys = ['a', 'b', 'c'].map((name) => ({ ...key, place: `test/${name}.test.ts` }));
+
+    const { retry } = told([...keys, ...credits]);
+
+    assert.match(retry, /Leave each tool attribution line out of the commit message/);
+  });
+
   it('says nothing of the line to a retry after a secret alone', () => {
     assert.doesNotMatch(told([key]).retry, /attribution/);
   });
