@@ -386,3 +386,98 @@ describe('the log of a pilot run again (#1982)', () => {
     assert.deepEqual(text.match(/\[#\d+\]/g), ['[#43]']);
   });
 });
+
+describe('the log of a pilot a person rewound (#1982)', () => {
+  /** A trial the panel sent back, as attempt `attempt`, up to its start. */
+  const sentBack = (attempt: number): Event[] => [
+    eventBuilders['step.scheduled']({
+      stepId: 'trial',
+      attempt,
+      route: { from: 'panel', why: 'panel' },
+    }),
+    eventBuilders['step.started']({ stepId: 'trial', attempt }),
+  ];
+  const found = (attempt: number, points: Parameters<typeof findingsDoc>[0]): Event =>
+    eventBuilders['step.finished']({
+      stepId: 'trial',
+      attempt,
+      outcome: { kind: 'succeeded', output: z.json().parse(findingsDoc(points)) },
+    });
+  const twoTrials: readonly Event[] = [
+    eventBuilders['batch.ordered']({ order: { issue: 5 } }),
+    ...ran(
+      'trial',
+      1,
+      findingsDoc([
+        { point: 1, text: 'FIRST-one' },
+        { point: 2, text: 'FIRST-two' },
+      ]),
+    ),
+    ...ran('panel', 1, panelDoc({ moreTrials: [2] })),
+    ...sentBack(2),
+    found(2, [{ point: 2, text: 'SECOND-two' }]),
+    ...ran('panel', 2, panelDoc({})),
+  ];
+  const rewoundTo = (toStepId: string): Event => eventBuilders['batch.rewound']({ toStepId });
+
+  /** Which findings the file the log writes after `events` holds, by point. */
+  const loggedAfter = async (events: readonly Event[]) => {
+    const written: ChangedFile[] = [];
+    const actions = pilotActions({
+      clone: {
+        base: 'main',
+        push: fakeBranchPush({}),
+        worktree: {
+          open: async () => '/pilot',
+          write: async (_path, files) => {
+            written.push(...files);
+          },
+          read: async () => undefined,
+          commit: async () => '6'.repeat(40),
+        },
+      },
+      marks: { findComment: async () => undefined, comment: async () => 1 },
+      brewery: 'acme/brewery',
+      isTrial: (_state, _ref, stepId) => stepId === 'trial',
+    });
+    const [key] = actions.due(fold([...events]), { batchId: 'b1', stepId: 'log', attempt: 1 });
+    assert.ok(key !== undefined, 'no effect is due');
+    await actions.target.apply(effectKey.encode(key), new AbortController().signal);
+    return written[0]?.text.match(/(FIRST|SECOND|THIRD)-\w+/g);
+  };
+
+  it('keeps the findings of every trial after a rewind to the panel', async () => {
+    const events = [...twoTrials, rewoundTo('panel'), ...ran('panel', 3, panelDoc({}))];
+    assert.deepEqual(await loggedAfter(events), ['FIRST-one', 'SECOND-two']);
+  });
+
+  it('keeps the findings of every trial after a rewind to the log', async () => {
+    assert.deepEqual(await loggedAfter([...twoTrials, rewoundTo('log')]), [
+      'FIRST-one',
+      'SECOND-two',
+    ]);
+  });
+
+  it('leaves out what was found before a trial run anew by a rewind to it', async () => {
+    const again = ran('trial', 3, findingsDoc([{ point: 1, text: 'THIRD-one' }]));
+    const events = [...twoTrials, rewoundTo('trial'), ...again];
+    assert.deepEqual(await loggedAfter(events), ['THIRD-one']);
+  });
+
+  it('keeps the earlier findings when the panel after a rewind to it sends a point back', async () => {
+    const events = [
+      ...twoTrials,
+      rewoundTo('panel'),
+      ...ran('panel', 3, panelDoc({ moreTrials: [2] })),
+      ...sentBack(3),
+      found(3, [{ point: 2, text: 'THIRD-two' }]),
+    ];
+    assert.deepEqual(await loggedAfter(events), ['FIRST-one', 'THIRD-two']);
+  });
+
+  it('leaves them out still after a later rewind to the panel', async () => {
+    const again = ran('trial', 3, findingsDoc([{ point: 1, text: 'THIRD-one' }]));
+    const events = [...twoTrials, rewoundTo('trial'), ...again, rewoundTo('panel')];
+    assert.deepEqual(await loggedAfter(events), ['THIRD-one']);
+  });
+});

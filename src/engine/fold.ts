@@ -293,6 +293,11 @@ export interface Step {
    * that took none.
    */
   joined?: ReadonlyMap<number, { pullRequest: string; reviews: readonly number[] }>;
+  /**
+   * The attempt that last ran it anew: its first after a recipe choice or a rewind, unless a
+   * panel sent it back, which adds to what it did before; absent while none has.
+   */
+  anewAt?: number;
 }
 
 /** How a blocked out doc's failure reason starts, by its blocker kind. */
@@ -1490,6 +1495,9 @@ function apply(state: State, event: Event): State {
           lane: { kind: 'brewing' },
           steps: put(batch.steps, stepId, {
             ...step,
+            ...(batch.runStarts?.[stepId] === attempt && route?.why !== 'panel'
+              ? { anewAt: attempt }
+              : {}),
             inputs:
               withAnswers === undefined
                 ? step.inputs

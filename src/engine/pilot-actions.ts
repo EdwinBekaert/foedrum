@@ -102,9 +102,9 @@ const commentText = (pilot: Pilot, brewery: string, commit: string | undefined):
   return `${head}\n\nThe findings are in [\`${path}\`](https://github.com/${brewery}/blob/${commit}/${path}).${orders}`;
 };
 
-/** Each point's latest finding over every trial of the batch's run, by point. */
+/** Each point's latest finding over every trial since the trial last ran anew, by point. */
 const latestFindings = (batch: Batch, trial: Step): PilotFinding[] => {
-  const from = batch.runStarts?.[trial.id] ?? 0;
+  const from = trial.anewAt ?? 0;
   const latest = new Map<number, PilotFinding>();
   for (const { attempt } of trial.attempts.values()) {
     if (attempt < from) continue;
