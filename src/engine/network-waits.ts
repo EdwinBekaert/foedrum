@@ -23,13 +23,17 @@ export const createNetworkWaits = () => {
   return {
     /** How long `batchId` still waits before it may try again; 0 when it need not. */
     delayMs,
-    failed: (batchId: string, reason: string, now: Date): void => {
+    /** Starts the next wait of `batchId` and gives its length; undefined during one. */
+    failed: (batchId: string, reason: string, now: Date): number | undefined => {
       // The children of a group that fail side by side are one try.
-      if (delayMs(batchId, now) > 0) return;
+      if (delayMs(batchId, now) > 0) return undefined;
       const last = waits.get(batchId)?.waitMs;
       const waitMs = last === undefined ? firstWaitMs : Math.min(last * 2, longestWaitMs);
       waits.set(batchId, { retryAt: now.getTime() + waitMs, waitMs, reason, tries: new Set() });
+      return waitMs;
     },
+    /** Whether `batchId` waits, or has waited with no try that worked since. */
+    has: (batchId: string): boolean => waits.has(batchId),
     tried: (batchId: string, key: string): void => {
       waits.get(batchId)?.tries.add(key);
     },

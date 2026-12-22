@@ -47,7 +47,7 @@ import { RECIPE_CHOICE } from '../schemas/recipe-choice.ts';
 import { SANITIZED } from '../schemas/sanitized.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { type Attempt, type Batch, onFindings, roundRouteOf, roundStartOf } from './fold.ts';
-import { MASH_IN } from './recipe-label.ts';
+import { MASH_IN } from './mash-in.ts';
 import {
   ONLY_WHEN_SENT,
   type Recipe,

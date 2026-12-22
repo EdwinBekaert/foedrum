@@ -985,26 +985,33 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
    * The end of an attempt that `reason` kept from starting: one that could not reach GitHub spends
    * no retry.
    */
-  const unstarted = (reason: string): Ending => ({
+  const unstarted = (reason: string, unreachable = cannotReachGitHub(reason)): Ending => ({
     kind: 'failed',
     retryable: true,
     reason,
-    ...(cannotReachGitHub(reason) ? { unreachable: true } : {}),
+    ...(unreachable ? { unreachable } : {}),
   });
 
+  /** Holds the next start of `batchId` back, and its step's deadline with it: GitHub was not reached. */
+  const waitForGitHub = (batchId: string, reason: string): void => {
+    const waitMs = waits.failed(batchId, reason, clock());
+    if (waitMs !== undefined) {
+      report({ kind: 'waiting_for_github', batchId, waitMs, reason: whyUnreachable(reason) });
+    }
+    issueHolding(batchId, { kind: 'take', batchId, delayMs: waits.delayMs(batchId, clock()) });
+  };
+
   /**
-   * Once attempt `ref` ended: one that could not reach GitHub holds its batch's next start back,
-   * and the step's deadline with it; any other end of a try since then ends the wait.
+   * Once attempt `ref` ended: one that could not reach GitHub makes its batch wait; any other end
+   * of a try since then ends the wait.
    */
   const noteReach = (ref: AttemptRef): void => {
     const attempt = attemptOf(log.state(), ref);
     if (attempt?.phase !== 'finished') return;
     const { batchId } = ref;
     const { outcome } = attempt;
-    if (outcome.kind === 'failed' && unreached(attempt)) {
-      waits.failed(batchId, outcome.reason, clock());
-      issueHolding(batchId, { kind: 'take', batchId, delayMs: waits.delayMs(batchId, clock()) });
-    } else if (outcome.kind !== 'cancelled' && waits.isTry(batchId, attemptKey.encode(ref))) {
+    if (outcome.kind === 'failed' && unreached(attempt)) waitForGitHub(batchId, outcome.reason);
+    else if (outcome.kind !== 'cancelled' && waits.isTry(batchId, attemptKey.encode(ref))) {
       waits.over(batchId);
     }
   };
@@ -1020,7 +1027,13 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         const progress = run && runner.progress(run.ref);
         return progress?.turn !== undefined || progress?.settingUp === true;
       });
-      if (prepared || batch?.lane.kind !== 'brewing' || pauseOf(state, batch) !== undefined) {
+      if (
+        prepared ||
+        // Another driver's now: what it waits for is that driver's to find out.
+        !held.has(batchId) ||
+        batch?.lane.kind !== 'brewing' ||
+        pauseOf(state, batch) !== undefined
+      ) {
         waits.over(batchId);
       } else noteFailing(batchId, 'drive', whyUnreachable(wait.reason), false);
     }
@@ -1271,6 +1284,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     const merges = recipes.find(name)?.mergesBase(ref.stepId) === true || keep;
     if (!merges) return true;
     let ending: Ending | undefined;
+    // The signal of the fetch of the base under way: a deadline that aborts it found GitHub hung,
+    // where one that ends the merge itself says nothing of GitHub.
+    let fetching: AbortSignal | undefined;
     // Renewed before it, as before every effect: none is renewed during one.
     heartbeat();
     try {
@@ -1278,8 +1294,14 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       // The fetch of `create` left the base's tip in the clone: read once, before the ledger looks
       // at the worktree, and merged as it is, so the push fetches nothing a second time.
       const tip = fetched ? await manager.baseTip?.(base) : undefined;
-      const own =
-        tip === undefined ? merge : { ...merge, push: { ...merge.push, baseTip: async () => tip } };
+      const fetchTip: BaseMerge['push']['baseTip'] = async (name, signal) => {
+        fetching = signal;
+        const found = await merge.push.baseTip(name, signal);
+        fetching = undefined;
+        return found;
+      };
+      const baseTip = tip === undefined ? fetchTip : async () => tip;
+      const own = { ...merge, push: { ...merge.push, baseTip } };
       const target = baseMergeTarget(own, tree, ref.stepId, keep);
       const merging = baseMergeKey(ref);
       const { result } = await withinDeadline(merging, (signal) =>
@@ -1288,7 +1310,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       ending = mergeEnding(result, merge.base);
     } catch (error) {
       const reason = `the base could not be merged: ${messageOf(error)}`;
-      ending = unstarted(reason);
+      ending = unstarted(reason, fetching?.aborted === true || cannotReachGitHub(reason));
     }
     if (ending === undefined) return true;
     if (!issue({ kind: 'finish', ...ref, ending }, (tx) => tx.releaseLease(key))) {
@@ -2000,7 +2022,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     const setAside = new Set<string>();
     const failed = (batchId: string, error: unknown): void => {
       setAside.add(batchId);
-      if (itsOwn(batchId)) sayFailure({ kind: 'batch_failed', batchId, pass: 'drive', error });
+      if (!itsOwn(batchId)) return;
+      // A batch that waits for GitHub and cannot read it before its next start waits again: no
+      // failed reading, which would make it Stuck.
+      const reason = messageOf(error);
+      if (waits.has(batchId) && cannotReachGitHub(reason)) waitForGitHub(batchId, reason);
+      else sayFailure({ kind: 'batch_failed', batchId, pass: 'drive', error });
     };
     // A cleanup that threw is tried again at the next drive, never twice in one.
     cleanFailed.clear();

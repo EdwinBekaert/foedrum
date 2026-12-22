@@ -1,6 +1,6 @@
 # 2131. An attempt that cannot reach GitHub at its start waits and tries again, and spends no attempt
 
-Date: 2026-12-22 · Status: Accepted · Amends [0335](0335-a-batch-that-keeps-failing-is-marked-after-an-hour-and-stuck-when-a-reading-hides-its-deadline.md) (an hour of these failures marks a brewing batch and never makes it Stuck) and [0028](0028-brewer-runner-outcomes-environment-and-test-first.md) (a process that could not start because GitHub could not be reached is retried)
+Date: 2026-12-22 · Status: Accepted · Amends [0335](0335-a-batch-that-keeps-failing-is-marked-after-an-hour-and-stuck-when-a-reading-hides-its-deadline.md) (an hour of these failures marks a brewing batch and never makes it Stuck), [0028](0028-brewer-runner-outcomes-environment-and-test-first.md) (a process that could not start because GitHub could not be reached is retried), [1754](1754-losses-to-a-stopped-driver-count-after-two-in-a-row-on-one-step.md) (an attempt that could not reach GitHub neither counts nor ends a run of losses), [0248](0248-a-retry-is-told-why-the-attempt-before-it-failed.md) (the retry of such an attempt is told why the attempt before the first of them failed) and [0154](0154-lane-labels-on-the-order-s-issue-and-the-status-comment-s-path-line.md) (the path lists only the first of a run of such attempts)
 
 ## Context
 An attempt reads GitHub before its brewer runs: the driver fetches to make its worktree and to merge the base, and the brewer's preparation reads the issue.

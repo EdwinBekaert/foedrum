@@ -11,14 +11,15 @@ const ACCESS = /unable to access '[^']*': /.source;
 const FORMS: readonly RegExp[] = [
   // gh got no answer: the words after "could not ask" say why.
   new RegExp(
-    `${GH}(?:error connecting to |.*(?:dial (?:tcp|udp)|i/o timeout|TLS handshake timeout|context deadline exceeded|connection reset by peer|: (?:unexpected )?EOF))`,
+    // On Windows the words after wsarecv and wsasend are in the system's own language.
+    `${GH}(?:error connecting to |.*(?:dial (?:tcp|udp)|i/o timeout|TLS handshake timeout|context deadline exceeded|connection reset by peer|wsarecv: |wsasend: |: (?:unexpected )?EOF))`,
   ),
   /GitHub did not answer within \d+ ms/,
   /GitHub answered 5\d\d to /,
   // git over https, then over ssh, then killed at its timeout. A local git command that timed out
   // is no network failure, so the fetch is named.
   new RegExp(
-    `${FETCH}fatal: ${ACCESS}.*(?:Could not resolve host|Failed to connect|Couldn't connect|timed out|connection timeout|Connection reset|Recv failure|Empty reply from server|SSL_ERROR_SYSCALL|returned error: 5\\d\\d)`,
+    `${FETCH}fatal: ${ACCESS}.*(?:Could not resolve host|Failed to connect|Couldn't connect|timed out|connection timeout|Connection (?:was )?reset|Recv failure|Empty reply from server|SSL_ERROR_SYSCALL|returned error: 5\\d\\d)`,
   ),
   // Once the transfer began, git names curl's own code: 28 is a timeout, 56 a lost connection.
   new RegExp(

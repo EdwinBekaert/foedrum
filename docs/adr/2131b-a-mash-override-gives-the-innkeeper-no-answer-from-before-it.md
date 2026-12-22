@@ -11,7 +11,7 @@ The new attempt was still given every earlier answer of its step ([ADR 0059](005
   An attempt scheduled before it is still rebuilt with what it read.
 - **Answers given after the override reach the Innkeeper**, also one given before the new run's first attempt started.
 - **Nothing else cuts an answer**: a rewind, `foedrum recipe`, an answer that chooses a recipe and `foedrum mash` without `--override` keep them all, and so do the answers to the steps of other recipes.
-- **The fold works the cut out from the log.** It knows an override by the reason of its `batch.recipe_chosen`, `MASH_OVERRIDE_REASON` (`src/engine/recipe-label.ts`), and notes on each cut answer the step's latest attempt then (`Input.cutAt`).
+- **The fold works the cut out from the log.** It knows an override by the reason of its `batch.recipe_chosen`, `MASH_OVERRIDE_REASON` (`src/engine/mash-in.ts`), and notes on each cut answer the step's latest attempt then (`Input.cutAt`).
   No event or field is new.
 
 ## Consequences

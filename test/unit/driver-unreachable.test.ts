@@ -666,4 +666,35 @@ describe('a driver that cannot reach GitHub while an attempt starts (#2131)', ()
     assert.deepStrictEqual(marks(), ['batch.failing', 'batch.recovered']);
     assert.equal(intake.state().batches.get('b1')?.failing, undefined);
   });
+
+  for (const [what, said, firstFailed] of [
+    ['cannot reach GitHub while its batch does not wait', noGhHost, 1],
+    ['fails for another reason while its batch waits', 'boom', 2],
+  ] as const) {
+    it(`reads again at the next tick when a read before a start ${what}`, async () => {
+      const reads: number[] = [];
+      const orderCheck = async (): Promise<undefined> => {
+        reads.push(seconds());
+        if (reads.length >= firstFailed) throw new Error(said);
+        return undefined;
+      };
+      // A claimed order, whose issue is read before each start.
+      accept({ kind: 'order', batchId: 'app-7', order: { issue: 7, repo: 'acme/app' } });
+      accept({ kind: 'route', batchId: 'app-7', recipe: 'pint', reason: 'label', source: 'label' });
+      const driver = await open({ ...worktreesThat(() => noHost), orderCheck });
+      await tickUntil(driver, 90);
+      assert.deepStrictEqual(reads, [0, 30, 60, 90]);
+    });
+  }
+
+  it('reports one wait when two children of a group cannot reach GitHub side by side', async () => {
+    const notices: DriverNotice[] = [];
+    const { runner, tries } = runnerOf(() => cannotStart(noGh));
+    order('b1', 'flight');
+    const report = (notice: DriverNotice) => notices.push(notice);
+    const driver = await open({ runner, ...worktreesThat(() => undefined), report });
+    await tickAt(driver, 0);
+    assert.deepStrictEqual(tries, [0, 0]);
+    assert.equal(notices.filter(({ kind }) => kind === 'waiting_for_github').length, 1);
+  });
 });

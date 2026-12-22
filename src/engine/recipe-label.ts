@@ -12,18 +12,13 @@ import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import { same } from './issue-claims.ts';
 import type { LaneLabelHost } from './lane-labels.ts';
+import { MASH_IN } from './mash-in.ts';
 
 export interface RecipeLabelEffectsOptions {
   /** The Brewery's repository, `owner/name`, where its issues are. */
   brewery: string;
   host: LaneLabelHost;
 }
-
-/** The recipe that asks which recipe brews an issue: never one to route an order by. */
-export const MASH_IN = 'mash-in';
-
-/** The reason of the choice `foedrum mash --override` records, which the fold knows it by. */
-export const MASH_OVERRIDE_REASON = 'the engineer ran foedrum mash --override';
 
 /**
  * The key of the `choice`-th time a person chose `recipe` in the batch: the first keeps the key it
