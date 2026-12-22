@@ -15,6 +15,7 @@ const linesOf = (last: string) => scanAttribution(logOf(last)).map(({ line }) =>
 describe('scanAttribution: the lines that attribute a commit to a tool', () => {
   for (const line of [
     'Co-Authored-By: Claude Opus 4 <someone@example.com>',
+    'Co-Authored-By: Claude Code <someone@example.com>',
     'co-authored-by: A Model <noreply@anthropic.com>',
     'Assisted-by: Claude',
     'Generated with [Claude Code](https://claude.com/claude-code)',

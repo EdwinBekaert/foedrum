@@ -264,6 +264,13 @@ describe('createDocsSkip: how a scheduled docs attempt is skipped', () => {
     assert.match(skip?.note ?? '', /test-maps\/acme\/api\.jsonc/);
   });
 
+  it('a docs step skipped for a Brewery map that cannot be read names the Brewery file', async () => {
+    const atBase: MapRead = { kind: 'unreadable', reason: 'line 3: a trailing comma' };
+    const { skip } = await skipOf({ atBase, keptIn: 'brewery' });
+    assert.equal(skip?.when, 'no docs part');
+    assert.match(skip?.note ?? '', /test-maps\/acme\/api\.jsonc cannot be read/);
+  });
+
   it('a docs part only the batch added does not run the docs step', async () => {
     const { skip } = await skipOf({ atBase: docsMapOf(), later: docsMapOf(docs) });
     assert.equal(skip?.when, 'no docs part');

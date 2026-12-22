@@ -607,6 +607,15 @@ describe('followOnIssueEffects (#840)', () => {
     assert.match(issue?.body ?? '', /^- `implement`: Added the --json flag to status$/m);
   });
 
+  it("lists the work built when the item's attempt names its repository with capitals", async () => {
+    ordered('lined');
+    run('implement', done());
+    run('acceptance', approved([inPart]), { repo: 'Acme/Web' });
+    ended('merged');
+    const [issue] = await opened();
+    assert.match(issue?.body ?? '', /^- `implement`: Added the --json flag to status$/m);
+  });
+
   it('opens one follow-on for a capability several attempts and steps report, and one for another', async () => {
     const other = { ...capability, capability: 'A group of Tasters with a findings route' };
     ordered('lined');

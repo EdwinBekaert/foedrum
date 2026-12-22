@@ -105,7 +105,9 @@ const grouped = fakeRecipes({
 describe('a Gauger round its red proof sent back after an earlier and a later rewind', () => {
   /**
    * The lane after the third Gauger round ends with nothing to change: the batch was rewound to the
-   * Cellarman's step, which then ran as `again`, and later rewound to a step of the tasting.
+   * Cellarman's step, which then ran as `again`, and later rewound to a step of the tasting. No
+   * attempt starts between the Cellarman's first success and the earlier rewind, so that success is
+   * the last one the rewind ran again from before.
    */
   const laneAfterTwoRewinds = (again: readonly Event[]) =>
     laneAfter(
@@ -122,20 +124,14 @@ describe('a Gauger round its red proof sent back after an earlier and a later re
         startedAttempt('implement', 1, CODE),
         succeededAttempt('implement', 1, CODE),
         scheduledAttempt('green', 1),
-        startedAttempt('green', 1, CODE),
-        succeededAttempt('green', 1, undefined, true),
-        scheduledAttempt('design', 1),
-        startedAttempt('design', 1, CODE),
-        foundFindingsAttempt('design', 1),
-        stuckOnFindings('design', []),
         eventBuilders['batch.rewound']({ batchId: 'b1', toStepId: 'implement' }),
         scheduledAttempt('implement', 2),
         startedAttempt('implement', 2, CODE),
         ...again,
         eventBuilders['batch.rewound']({ batchId: 'b1', toStepId: 'design' }),
-        scheduledAttempt('design', 2),
-        startedAttempt('design', 2, CODE),
-        foundFindingsAttempt('design', 2),
+        scheduledAttempt('design', 1),
+        startedAttempt('design', 1, CODE),
+        foundFindingsAttempt('design', 1),
         scheduledAttempt('gauge', 2, { from: 'design', why: 'findings' }),
         startedAttempt('gauge', 2, CODE),
         succeededAttempt('gauge', 2, CODE),

@@ -116,6 +116,31 @@ describe('learningQuestion: the evidence of an attempt (ADR 0908a)', () => {
     assert.ok(!option.includes('y'.repeat(500)), `${option.length} characters`);
   });
 
+  it('leaves out a dismissal whose key the cut of a quoted line would shorten', () => {
+    // Built at run time, so no key is written here. It starts near the cut, which would keep too
+    // little of it to be read as a key.
+    const leak = ['ghp', 'A1b2'.repeat(9)].join('_');
+    const why = `poll-rule does not apply: ${'y'.repeat(113)} ${leak}`;
+    const dispositions = [{ disposition: 'dismissed', why }];
+    const output = { status: 'done', summary: 'Done', assumptions: [], dispositions };
+    const state = fold([
+      eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1 }, routeBy: at }),
+      recipeChosenBy.label({ batchId: '1-1', recipe: 'stout', reason: 'label' }),
+      eventBuilders['step.scheduled']({ ...ref, attempt: 1, deadlineAt: at }),
+      eventBuilders['step.started']({ ...ref, attempt: 1, at }),
+      eventBuilders['step.finished']({
+        ...ref,
+        attempt: 1,
+        at,
+        outcome: { kind: 'succeeded', output },
+      }),
+    ]);
+    const exception = exceptionProposal({ sources: [cite('1-1')] });
+    const [option = ''] = learningQuestion([exception], [], state).options;
+    assert.match(option, /dismissed a finding on rule poll-rule: "\[left out: /);
+    assert.doesNotMatch(option, /ghp_/);
+  });
+
   it('shows no evidence of an attempt that has not finished, and counts it as one more source', () => {
     const option = optionOf(
       [
