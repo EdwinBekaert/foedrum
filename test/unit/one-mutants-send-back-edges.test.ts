@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { earlierRoundsOf } from '../../src/brewers/attempt-rounds.ts';
+import { earlierRoundsOf, earlierRoundsOfSteps } from '../../src/brewers/attempt-rounds.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import type { Ending } from '../../src/engine/decide.ts';
@@ -245,7 +245,8 @@ describe('a held round among the earlier rounds', () => {
     assert.fail(`the batch never reached ${stepId}`);
   };
 
-  it('stands once among those of its own step, which reads it as its own round', () => {
+  /** Holds a finding of the Taster of the tests, which the final Taster then sends a test back on. */
+  const heldThenSentBack = () => {
     until('mutants');
     run('mutants', lived, [clamp]);
     until('taste-tests');
@@ -255,14 +256,30 @@ describe('a held round among the earlier rounds', () => {
       ...held,
       ending: blockedOn('test/clamp.test.ts', 4, 'The boundary at ten is never asserted'),
     });
-    // The final Taster sends a test back, so the Taster of the tests reviews once more.
     until('taste');
     run('taste', blockedOn('test/clamp.test.ts', 9, 'It cannot fail', [0]));
+    return held;
+  };
+
+  it('stands once among those of its own step, which reads it as its own round', () => {
+    const held = heldThenSentBack();
+    // The test sent back makes the Taster of the tests review once more.
     until('taste-tests');
     const later = start('taste-tests');
     const batch = state().batches.get(batchId);
     assert.ok(batch);
     const steps = earlierRoundsOf(batch, later).map(({ step }) => step);
+    assert.deepStrictEqual(
+      steps.filter((step) => step === `taste-tests#${held.attempt}`),
+      [`taste-tests#${held.attempt}`],
+    );
+  });
+
+  it('stands once among the rounds of several steps read together', () => {
+    const held = heldThenSentBack();
+    const batch = state().batches.get(batchId);
+    assert.ok(batch);
+    const steps = earlierRoundsOfSteps(batch, ['taste-tests', 'taste']).map(({ step }) => step);
     assert.deepStrictEqual(
       steps.filter((step) => step === `taste-tests#${held.attempt}`),
       [`taste-tests#${held.attempt}`],

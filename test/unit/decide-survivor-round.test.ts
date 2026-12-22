@@ -209,6 +209,22 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
     wentOn();
   });
 
+  it('sends a survivor round back when the failing test is named like the no-kill refusal', () => {
+    ordered();
+    until('mutants');
+    run('mutants', lived, [survivor]);
+    run('gauge', done());
+    const quoted =
+      'the red proof of step gauge failed: no new test fails on a surviving mutant: clamp';
+    run('red', {
+      kind: 'failed',
+      retryable: false,
+      reason: `the red proof of step gauge failed: new test "${quoted}" fails on the round's own code`,
+    });
+    assert.deepStrictEqual(routeOfLatest('gauge'), { from: 'red', why: 'failed' });
+    assert.deepStrictEqual(scheduled(), ['gauge#3']);
+  });
+
   it('stops in a survivor round when taste-tests is blocked on something other than findings: regression test', () => {
     ordered();
     survivorRound();
