@@ -18,9 +18,9 @@ Every object is closed, so a map that holds a key the schema does not name, such
 
 **The docs part.** A map may also say where the repository keeps its documentation, under `docs`: `"none"`, or an object with `decisions`, the folder of the decision records when there is one, and `pages`, each with the `paths` globs of the doc files and the `describes` globs of what they describe ([ADR 0971](../../adr/0971-a-documentation-step-at-the-end-of-the-build-writes-the-docs-the-change-made-stale.md)).
 The docs step reads it where the batch started, so what a batch adds or widens takes effect in the next one; a batch that claimed a pull request reads none, since its head is not its own work.
-A survey's session runs while the map has no docs part, so every batch with a survey that starts before a docs part is merged proposes one, several running at once each their own.
-A new repository is best given one merged order before several run at once, so those after it start with its map and docs part.
 The Brewery's map gives it for a repository whose map the Brewery keeps, added by hand; `foedrum doctor` names such a map with no `docs` part and the line to add.
+A survey's session runs while the repository's own map has no docs part, so every batch with a survey that starts before a docs part is merged proposes one, several running at once each their own.
+A new repository is best given one merged order before several run at once, so those after it start with its map and docs part.
 Before its session, a docs step that no route brought back is skipped when there is no docs part (none, or `"none"`), or when no path changed since the step last succeeded in this run, else since the batch merged its base or started, matches a page's `describes`; after a merge of the base since that success, a path counts only when it also changed since the merge, so what the merge brought in does not.
 The status comment and the merge brief say which, and for no docs part why: a claimed pull request, a map that cannot be read, or none given (`src/engine/docs-step.ts`).
 It also runs when a code round left it findings about docs since it last ran, whatever changed ([tasting](../recipes/tasting.md)).
