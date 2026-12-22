@@ -7,12 +7,16 @@ import assert from 'node:assert/strict';
 import { basename, dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 import { parseArgs } from 'node:util';
+import { recordIn, type TasterAttempt } from '../../scripts/tasting-compare/core.ts';
 import { escapedTastingOf } from '../../scripts/tasting-compare/escaped.ts';
 import { TASTING_OPTIONS, tastingModeOf } from '../../scripts/tasting-compare/options.ts';
 import { type TextFiles, textMeasureOf } from '../../src/checks/text-comparison.ts';
 import type { TextVersion } from '../../src/checks/text-measure.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
+import type { Event } from '../../src/schemas/events.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { eventBuilders } from '../helpers/events.ts';
+import { finding as found, kept as recordedFindings } from '../helpers/lens-events.ts';
 import {
   defectOf,
   finding,
@@ -55,6 +59,8 @@ interface Setup {
   checkout?: Record<string, string>;
   /** The lenses of each run's Tasters, from the script's command line. */
   lenses?: (args: readonly string[]) => readonly string[];
+  /** The Taster attempts each run's record holds, in place of the one that tasted `lenses`. */
+  attempts?: readonly TasterAttempt[];
 }
 
 /** One measuring of a change in the worktree, and what the script was asked. */
@@ -66,6 +72,7 @@ const measure = async ({
   unkeyed = [],
   checkout = {},
   lenses = () => ['diff/test-design'],
+  attempts: recorded,
 }: Setup) => {
   const scripts: (readonly string[])[] = [];
   const records = new Map<string, string>();
@@ -79,7 +86,7 @@ const measure = async ({
         [1, 2, 3].map((n) => {
           const found: Places = [at(version === 'old' ? 'minor' : 'major')];
           const record = run(name, n, found);
-          const attempts = record.attempts.map((each) => ({ ...each, lenses: tasted }));
+          const attempts = recorded ?? record.attempts.map((each) => ({ ...each, lenses: tasted }));
           return JSON.stringify({ ...record, attempts });
         }),
       );
@@ -171,6 +178,60 @@ describe('the measuring step: the tasting of a changed lens', () => {
         assert.ok(ran.includes('diff/test-design'), `${version}: ${ran.join()}`);
       }
     }
+  });
+});
+
+describe('the measuring step: a Taster attempt that failed', () => {
+  type Finished = Extract<Event, { type: 'step.finished' }>;
+
+  /**
+   * The attempts the script records of a run whose correctness Taster succeeded and whose
+   * test-design Taster ended with `reason`, having recorded `findings`.
+   */
+  const recordedWith = (reason: string, findings?: Finished['findings']) => {
+    const finished = (stepId: string, ran: Partial<Finished>) => ({
+      event: eventBuilders['step.finished']({
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '1-1',
+        stepId,
+        attempt: 1,
+        outcome: { kind: 'succeeded', output: { findings: [] } },
+        ...ran,
+      }),
+    });
+    const steps = new Map([
+      ['correctness', ['diff/correctness']],
+      ['test-design', ['diff/test-design']],
+    ]);
+    const failed: Finished['outcome'] = { kind: 'failed', retryable: false, reason };
+    return recordIn(
+      [
+        finished('correctness', {}),
+        finished('test-design', { outcome: failed, ...(findings && { findings }) }),
+      ],
+      steps,
+    ).attempts;
+  };
+
+  it('does not count a crashed Taster as a run that read the text', async () => {
+    const { end } = await measure({
+      escaped: { 'case-a': keyText() },
+      attempts: recordedWith('claude exited with code 1'),
+    });
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+    assert.match(end.measurement ?? '', /not measured[^\n]*diff\/test-design/i);
+  });
+
+  it('counts a Taster blocked by its findings, some not recorded, as a run that read the text: regression test', async () => {
+    const { end } = await measure({
+      escaped: { 'case-a': keyText() },
+      attempts: recordedWith(
+        'blocked (findings): the Taster asks for changes: Three findings',
+        recordedFindings(2, found('test/other.test.mjs', 3)),
+      ),
+    });
+    assert.ok(end.ending.kind === 'failed', JSON.stringify(end.ending));
+    assert.match(end.ending.reason, /found no defect of case-a/);
   });
 });
 

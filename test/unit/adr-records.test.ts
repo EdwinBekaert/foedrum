@@ -135,8 +135,7 @@ describe('readRecords', () => {
     );
   });
 
-  // The name is the order's. A link with an empty target is read as a link today, and stays so.
-  it('reads no link with an empty target', () => {
+  it('reads a link with an empty target as a link', () => {
     const { records } = readRecords([record('0003-c.md', 'Third', 'Accepted · Amends [0001]()')]);
     assert.deepEqual(
       linkGraph(records).forward,
