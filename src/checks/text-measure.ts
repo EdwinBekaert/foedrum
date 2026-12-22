@@ -211,7 +211,7 @@ const versionLine = (
 const unreadLine = (unread: readonly string[]): string =>
   unread.length === 0
     ? ''
-    : `Not measured: ${unread.join(', ')} ran in no run of the new text, so nothing is said of its text.`;
+    : `Not measured: ${unread.join(', ')} was read in no run of the new text, so nothing is said of its text.`;
 
 /** The measuring of `records` over `steered`, with its report. */
 const measuredOf = (
