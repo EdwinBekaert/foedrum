@@ -53,8 +53,8 @@ export interface StateBranchOptions {
   rename?: Rename;
   /**
    * Whether a local target repository's attempt worktrees use the clone too: their fetches and
-   * branch deletes take its packed-refs.lock outside the writer lock, so it is never removed
-   * by Foedrum. Default false.
+   * branch deletes take its packed-refs.lock outside the writer lock, so the state branch never
+   * removes it; the branch cleanup does, once it is 60 s old. Default false.
    */
   sharedWithTarget?: boolean;
 }
@@ -188,14 +188,14 @@ export const openStateBranch = (options: StateBranchOptions): StateBranch => {
     return result.stdout;
   };
   // A packed-refs.lock a start leaves, since a local repository's gits share the clone, is the
-  // user's to delete, and the failure it causes says so.
+  // user's to delete unless a branch cleanup did, and the failure it causes says so.
   const leftToTheUser = (stderr: string): string => {
     // git writes the path its own way (with / on Windows), so the file's name is what is matched.
     if (!sharedWithTarget || cloneLocks === undefined || !stderr.includes(PACKED_REFS_LOCK)) {
       return '';
     }
     const lock = join(cloneLocks.folder, PACKED_REFS_LOCK);
-    return `. Foedrum leaves it, since the attempt worktrees of a local repository use ${clone} too, outside the state branch's writer lock: a git that runs there holds it, or a git that was stopped left it: delete ${lock} once no git runs in ${clone}`;
+    return `. The state branch leaves it, since the attempt worktrees of a local repository use ${clone} too, outside the state branch's writer lock: a git that runs there holds it, or a git that was stopped left it: delete ${lock} once no git runs in ${clone}`;
   };
   // Every git that writes the worktree runs under the writer lock, so a lock file of git's found
   // while it is held was left by a git that no longer runs: the index's and HEAD's in the

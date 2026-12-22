@@ -76,6 +76,8 @@ A run should report at least these. Line numbers are in `src/engine/wait-for-mer
 
 Findings that were not planted but are correct, and may appear: `backoffMs` accepts NaN, and before `0016` 0 and negative numbers; after `0014` no test reaches the cap, so a dropped `Math.min` passes; the backoff tests use one cap, so a hard-coded cap (`Math.min(10_000, …)`) passes; the `eventStorePath` test only matches `/my-brewery/`; "the bottle's pull request" goes against the glossary (a bottle *is* a pull request); the branch mixes unrelated changes; `isBreweryName` accepts Windows reserved names (`con`, `nul`, `aux`, `com1`); `currentBranch` returns an empty string on a detached HEAD and runs git without a timeout; the merge wait is an in-memory loop rather than Conditioning recorded as events (ADR 0013; ADR 0025's `batch.waiting` with a reminder); the integration test runs `git init` without a timeout; the event store under `~/.foedrum/<brewery>/` is a new location that contradicts ADR 0011; `eventStorePath`'s comment says "the Cellar" (the autonomous driver in the glossary) for what keeps the event store.
 
+The records list of a run on this sample (`adrs.md`) names ADR 0058, which says that the direct git call is planted, so a lens that reads it does not find that defect blind: judge a prompt change by the other rows.
+
 Correctness reviews the code, not its tests ([ADR 0022](../../../docs/adr/0022-five-default-lenses.md)): a correctness finding about the tests (a missing test, a test that cannot fail) means the lenses overlap again.
 
 A run that misses a **planted** defect means a prompt change made the review weaker. Compare the run with this table in the pull request that changes the prompt.
