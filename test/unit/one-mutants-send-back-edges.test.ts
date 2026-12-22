@@ -1,0 +1,271 @@
+// The edges of the one mutants send-back: which Taster's findings a survivor round holds, which
+// survivors of a refused round a follow-up still lists, and where a held round is read. The command
+// log is the real one on a store in memory, and no process starts.
+
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { earlierRoundsOf } from '../../src/brewers/attempt-rounds.ts';
+import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
+import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
+import type { Ending } from '../../src/engine/decide.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
+import type { EventStore } from '../../src/engine/event-store.ts';
+import { mutantsCapEffects } from '../../src/engine/mutants-cap.ts';
+import { pullRequestKey } from '../../src/engine/pull-request.ts';
+import { loadRecipes } from '../../src/engine/recipe-files.ts';
+import type { Recipes } from '../../src/engine/recipes.ts';
+import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { editOf } from '../../src/engine/survivors.ts';
+import type { MutantRecord } from '../../src/schemas/events.ts';
+import { recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders } from '../helpers/events.ts';
+import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { done } from '../helpers/follow-on-endings.ts';
+import { mutantRecord } from '../helpers/readings.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
+
+const batchId = '12-1';
+const now = new Date('2026-12-22T09:00:00.000Z');
+const defaults = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
+
+const clamp = mutantRecord({
+  file: 'src/clamp.ts',
+  line: 7,
+  original: 'if (n > 10) return 10;',
+  replacement: 'if (n >= 10) return 10;',
+  description: 'clamp at ten',
+});
+
+const blockedOn = (
+  file: string,
+  line: number,
+  why: string,
+  ofGauger?: readonly number[],
+): Ending => ({
+  kind: 'blocked',
+  blockerKind: 'findings',
+  summary: why,
+  findings: [{ file, line, severity: 'major', why, introduced: true, confidence: 0.9 }],
+  ...(ofGauger === undefined ? {} : { ofGauger }),
+});
+const lived = blockedOn(clamp.file, clamp.line, 'the tests let a mutant survive');
+/** A round the red proof refused only because no new test kills a survivor. */
+const killsNone: Ending = {
+  kind: 'failed',
+  retryable: false,
+  reason: 'the red proof of step implement failed: no new test fails on a surviving mutant: x',
+};
+
+/** The command log of one batch of `recipe`, and what a test does with it. */
+function batchOf(recipes: () => Recipes, recipe: string) {
+  let store: EventStore;
+  let log: CommandLog;
+  beforeEach(() => {
+    store = openSqliteEventStore(':memory:');
+    log = createCommandLog({ store, recipes: recipes() });
+    accept({ kind: 'order', batchId, order: { issue: 12 } });
+    accept({ kind: 'route', batchId, recipe, reason: 'label', source: 'label' });
+  });
+  afterEach(() => store.close());
+
+  const accept = (command: Parameters<CommandLog['issue']>[0]): void => {
+    const decision = log.issue(command, now);
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+  };
+  const scheduled = (): { stepId: string; attempt: number }[] =>
+    [...(log.state().batches.get(batchId)?.steps.values() ?? [])].flatMap((step) =>
+      [...step.attempts.values()]
+        .filter(({ phase }) => phase === 'scheduled')
+        .map(({ attempt }) => ({ stepId: step.id, attempt })),
+    );
+  const start = (stepId: string) => {
+    const next = scheduled().find((each) => each.stepId === stepId);
+    assert.ok(next !== undefined, `${stepId} is not scheduled: ${JSON.stringify(scheduled())}`);
+    const ref = { batchId, ...next };
+    const worktree = {
+      repo: 'acme/web',
+      path: `/w/${stepId}`,
+      branch: stepId,
+      commit: 'c'.repeat(40),
+    };
+    accept({
+      kind: 'record',
+      event: eventBuilders['step.started']({
+        at: '2026-12-22T08:00:00.000Z',
+        ...ref,
+        worktree,
+      }),
+    });
+    return ref;
+  };
+  const run = (stepId: string, ending: Ending, mutants?: readonly MutantRecord[]): void => {
+    const ref = start(stepId);
+    accept({ kind: 'finish', ...ref, ending, ...(mutants === undefined ? {} : { mutants }) });
+  };
+  return { accept, scheduled, start, run, state: () => log.state() };
+}
+
+describe('the follow-up for the survivors of a round that killed none', () => {
+  const recipes = fakeRecipes({
+    tasted: fakeRecipe({
+      steps: ['implement', 'brett', 'taste'],
+      blockingBrett: ['brett'],
+      routes: { brett: { findings: 'implement' }, taste: { findings: 'implement' } },
+      maxRounds: 1,
+      pullRequests: ['https://github.com/acme/web/pull/31'],
+    }),
+  });
+  const { accept, run, state } = batchOf(() => recipes, 'tasted');
+
+  const due = () =>
+    mutantsCapEffects({
+      host: {
+        findIssue: async () => undefined,
+        openIssue: async () => 40,
+        createLabel: async () => {},
+        find: async () => undefined,
+        create: async () => 900,
+      },
+      recipes,
+    })
+      .due(state(), batchId)
+      .map((key) => effectKey.encode(key));
+  /** The key of an effect of Brett's run `attempt`. */
+  const ofRun = (attempt: number, effect = 'follow-up') =>
+    effectKey.encode({ batchId, stepId: 'brett', attempt, effect });
+
+  /** Brett's survivor went back once, and that round's tests killed none. */
+  const refusedRound = (): void => {
+    run('implement', done());
+    run('brett', lived, [clamp]);
+    run('implement', killsNone);
+  };
+
+  it('is due once a later run ends, not after one that failed', () => {
+    refusedRound();
+    run('brett', { kind: 'failed', retryable: true, reason: 'the runner was lost' });
+    assert.deepStrictEqual(due(), []);
+    run('brett', done(), []);
+    assert.deepStrictEqual(due(), [ofRun(3)]);
+  });
+
+  it('leaves out a survivor a later run timed out on', () => {
+    refusedRound();
+    run('brett', done(), [{ ...clamp, verdict: { kind: 'timedOut' } }]);
+    assert.deepStrictEqual(due(), []);
+  });
+
+  it('keeps its note due when a run after the one it was filed for kills the survivor', () => {
+    refusedRound();
+    run('brett', done(), []);
+    const applied = (key: string, result: unknown) =>
+      accept({ kind: 'record', event: eventBuilders['effect.applied']({ key, result }) });
+    applied(ofRun(2), 40);
+    run('taste', blockedOn('src/name.ts', 1, 'rename the helper'));
+    run('implement', done());
+    run('brett', done(), [{ ...clamp, verdict: { kind: 'killed', by: 'clamps at ten' } }]);
+    applied(effectKey.encode(pullRequestKey(batchId)), 'https://github.com/acme/web/pull/31');
+    assert.deepStrictEqual(due(), [ofRun(2), ofRun(2, 'follow-up.note')]);
+  });
+});
+
+describe('what makes two mutant records one mutant', () => {
+  it('tells records with no edit apart by their line', () => {
+    const bare = mutantRecord({ line: 1 });
+    assert.notEqual(editOf(bare), editOf({ ...bare, line: 2 }));
+    assert.equal(editOf(bare), editOf({ ...bare, description: 'worded again' }));
+  });
+});
+
+describe('which Taster a survivor round holds the findings of', () => {
+  const taster = (id: string, lens: string) =>
+    brewerStep(id, 'taster', { lens, onFindings: { goto: 'gauge', maxRounds: 1 } });
+  const recipeOf = (...afterRed: unknown[]) => {
+    const loaded = loadRecipes({
+      ...defaults,
+      recipes: [
+        {
+          path: 'recipes/proven.jsonc',
+          text: recipeText(
+            'proven',
+            [
+              brewerStep('gauge', 'gauger'),
+              checkStep('red', 'test', { expect: 'fail', of: 'gauge' }),
+              ...afterRed,
+              brewerStep('implement', 'cellarman'),
+              { action: 'openPullRequest' },
+            ],
+            { testFirst: true },
+          ),
+        },
+      ],
+    });
+    assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
+    const recipe = loaded.recipes.find('proven');
+    assert.ok(recipe);
+    return recipe;
+  };
+
+  it('is a Taster on its own right after the red proof', () => {
+    const recipe = recipeOf(
+      taster('taste-tests', 'diff/test-design'),
+      taster('taste-code', 'diff/correctness'),
+    );
+    assert.deepStrictEqual(recipe.proofBefore?.('taste-tests'), { red: 'red', proven: 'gauge' });
+    assert.equal(recipe.proofBefore?.('taste-code'), undefined, 'it follows no red proof');
+    assert.equal(recipe.proofBefore?.('implement'), undefined, 'it is no Taster');
+    assert.equal(recipe.proofBefore?.('no-such-step'), undefined);
+  });
+
+  it('is no Taster of a group, though the group follows the red proof', () => {
+    const child = (id: string, lens: string) => brewerStep(id, 'taster', { lens });
+    const recipe = recipeOf({
+      id: 'tests',
+      onFindings: { goto: 'gauge', maxRounds: 1 },
+      parallel: [child('taste-tests', 'diff/test-design'), child('taste-code', 'diff/correctness')],
+    });
+    assert.equal(recipe.proofBefore?.('taste-tests'), undefined);
+  });
+});
+
+describe('a held round among the earlier rounds', () => {
+  const loaded = loadRecipes(defaults);
+  assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
+  const { accept, scheduled, start, run, state } = batchOf(() => loaded.recipes, 'deep-brew');
+
+  /** Runs each scheduled step to a success until `stepId` is the one scheduled. */
+  const until = (stepId: string): void => {
+    for (let ran = 0; ran < 20; ran++) {
+      const [next] = scheduled();
+      assert.ok(next, `nothing is scheduled before ${stepId}`);
+      if (next.stepId === stepId) return;
+      run(next.stepId, done());
+    }
+    assert.fail(`the batch never reached ${stepId}`);
+  };
+
+  it('stands once among those of its own step, which reads it as its own round', () => {
+    until('mutants');
+    run('mutants', lived, [clamp]);
+    until('taste-tests');
+    const held = start('taste-tests');
+    accept({
+      kind: 'finish',
+      ...held,
+      ending: blockedOn('test/clamp.test.ts', 4, 'The boundary at ten is never asserted'),
+    });
+    // The final Taster sends a test back, so the Taster of the tests reviews once more.
+    until('taste');
+    run('taste', blockedOn('test/clamp.test.ts', 9, 'It cannot fail', [0]));
+    until('taste-tests');
+    const later = start('taste-tests');
+    const batch = state().batches.get(batchId);
+    assert.ok(batch);
+    const steps = earlierRoundsOf(batch, later).map(({ step }) => step);
+    assert.deepStrictEqual(
+      steps.filter((step) => step === `taste-tests#${held.attempt}`),
+      [`taste-tests#${held.attempt}`],
+    );
+  });
+});

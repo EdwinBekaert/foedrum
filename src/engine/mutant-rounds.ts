@@ -2,13 +2,14 @@
 // attempt before it tested, and the verdicts that attempt recorded, which a line the round left
 // keeps; none when the base was merged in since.
 
+import { refusedForNoKill } from '../checks/red-proof.ts';
 import type { MutantRecord, MutantVerdict, ScheduleRoute } from '../schemas/events.ts';
 import { type Disposition, dispositionsOf } from '../schemas/out-doc.ts';
 import type { AttemptRef } from './attempt-key.ts';
-import { type Batch, latestAttempt, roundRouteOf, type State } from './fold.ts';
+import { type Batch, latestAttempt, onFindings, roundRouteOf, type State } from './fold.ts';
 import { reviewed } from './lens-rounds.ts';
 import { ranIn } from './ran-in.ts';
-import { survivorsOf } from './survivors.ts';
+import { editOf, survivorsOf } from './survivors.ts';
 
 /** The Brett attempt before a later round: where it tested, and what it found. */
 export interface MutantRound {
@@ -37,9 +38,10 @@ const JUDGED: Record<MutantVerdict['kind'], boolean> = {
 
 /**
  * The Brett attempt before `ref` when a Taster's round lies between the two on the batch's path:
- * the latest earlier attempt of the step, when it succeeded, with the commit it tested. An attempt
- * the Gauger's round follows (a route from the step itself), a first one, or one that recorded
- * mutants and judged none of them has none: it tests the whole change, since no line was tested.
+ * the latest earlier attempt of the step, when it succeeded or ended blocked by survivors, with
+ * the commit it tested. An attempt the Gauger's round follows (a route from the step itself), a
+ * first one, or one that recorded mutants and judged none of them has none: it tests the whole
+ * change, since no line was tested.
  */
 export function mutantRoundBefore(state: State, ref: AttemptRef): MutantRound | undefined {
   const batch = state.batches.get(ref.batchId);
@@ -51,16 +53,18 @@ export function mutantRoundBefore(state: State, ref: AttemptRef): MutantRound | 
   const step = batch?.steps.get(ref.stepId);
   const entry = path[before];
   const earlier = entry === undefined ? undefined : step?.attempts.get(entry.attempt);
-  if (
-    here < 0 ||
-    step === undefined ||
-    earlier?.phase !== 'finished' ||
-    earlier.outcome.kind !== 'succeeded'
-  ) {
-    return undefined;
-  }
+  if (here < 0 || step === undefined || earlier?.phase !== 'finished') return undefined;
+  const mutants = earlier.mutants ?? [];
+  const blockedBySurvivors = onFindings(earlier.outcome) && survivorsOf(mutants).length > 0;
+  if (earlier.outcome.kind !== 'succeeded' && !blockedBySurvivors) return undefined;
+  const between = path.slice(before + 1, here);
+  // The round Brett's own survivors sent writes the code again, so no line of it is tested yet.
+  const sentBack = between.some(({ stepId, attempt }) => {
+    const on = batch?.steps.get(stepId);
+    return on !== undefined && roundRouteOf(on, attempt)?.from === ref.stepId;
+  });
   // A step the batch came back from for findings, other than Brett's own, that had reviewed.
-  const tasted = path.slice(before + 1, here).some(({ stepId, attempt }, index) => {
+  const tasted = between.some(({ stepId, attempt }, index) => {
     const route = batch?.steps.get(stepId)?.attempts.get(attempt)?.route;
     if (route?.why !== 'findings' || route.from === ref.stepId) return false;
     const at = path.slice(0, before + 1 + index).findLast((each) => each.stepId === route.from);
@@ -69,9 +73,8 @@ export function mutantRoundBefore(state: State, ref: AttemptRef): MutantRound | 
     return review?.phase === 'finished' && reviewed(review.outcome);
   });
   const ran = ranIn(step, earlier);
-  const mutants = earlier.mutants ?? [];
   const untested = mutants.length > 0 && !mutants.some(({ verdict }) => judgedMutant(verdict));
-  if (!tasted || ran === undefined || untested) return undefined;
+  if (sentBack || !tasted || ran === undefined || untested) return undefined;
   const { repo, commit } = ran.worktree;
   return { attempt: earlier.attempt, repo, commit, mutants };
 }
@@ -109,6 +112,34 @@ export function survivorRoundOf(
   if (survivors.length === 0 || ran === undefined) return undefined;
   const { repo, commit } = ran.worktree;
   return { from: found.id, repo, commit, survivors, deadlineAt: attempt.deadlineAt };
+}
+
+/** The verdicts that say the tests caught a mutant. */
+const caught = ({ verdict }: MutantRecord) =>
+  verdict.kind === 'killed' || verdict.kind === 'timedOut';
+
+/**
+ * The survivors of the attempts of the step `stepId` before its attempt `last` whose round the red
+ * proof refused for killing none, that no attempt since, up to `last`, caught.
+ */
+export function survivorsOfRefusedRounds(
+  batch: Batch,
+  stepId: string,
+  last: number,
+): MutantRecord[] {
+  const here = (batch.path ?? []).findIndex((ref) => ref.stepId === stepId && ref.attempt === last);
+  const runs = [...(batch.steps.get(stepId)?.attempts.values() ?? [])];
+  return roundsAfterEarlierAttempts(batch, stepId, here).flatMap(
+    ({ attempt, survivors, rounds }) => {
+      if (!rounds.some((round) => refusedForNoKill(round.attempt.outcome))) return [];
+      const since = runs.flatMap((run) =>
+        run.phase === 'finished' && run.attempt > attempt && run.attempt <= last
+          ? (run.mutants ?? []).filter(caught).map(editOf)
+          : [],
+      );
+      return survivors.filter((survivor) => !since.includes(editOf(survivor)));
+    },
+  );
 }
 
 /** A survivor of an earlier Brett attempt, with the test file a round answered it with. */
@@ -272,7 +303,7 @@ function roundsAfterEarlierAttempts(batch: Batch | undefined, stepId: string, he
         ? [{ stepId: each.stepId, attempt, route: roundRouteOf(step, each.attempt) }]
         : [];
     });
-    return [{ survivors: survivorsOf(found.mutants), rounds }];
+    return [{ attempt: entry.attempt, survivors: survivorsOf(found.mutants), rounds }];
   });
 }
 

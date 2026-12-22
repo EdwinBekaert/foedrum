@@ -1,4 +1,4 @@
-// The survivors a blocking Brett step left when its send-backs ran out: one follow-up issue on the
+// The survivors a blocking Brett step left when its send-backs ran out: a follow-up issue on the
 // repository the step tested, and a note of it on the batch's pull request, each through the
 // ledger and found by its key before it is applied. The batch went on to the next step, never
 // Stuck (docs/design/recipes/tasting.md).
@@ -12,11 +12,12 @@ import { effectKey } from './effect-key.ts';
 import { type Batch, latestAttempt, onFindings } from './fold.ts';
 import type { FollowOnHost } from './follow-on-issues.ts';
 import type { MergeBriefHost } from './merge-brief-post.ts';
+import { survivorsOfRefusedRounds } from './mutant-rounds.ts';
 import { cutTitle, issueWriter } from './pre-existing-issues.ts';
 import { fenceAround, openedPullRequest, shortRuns } from './pull-request.ts';
 import { ranIn } from './ran-in.ts';
 import type { Recipes } from './recipes.ts';
-import { survivorsOf, survivorText } from './survivors.ts';
+import { editOf, survivorsOf, survivorText } from './survivors.ts';
 
 /** The labels of the follow-up issue: an improvement, which the intake orders. */
 const LABELS = ['enhancement', 'foedrum:brew'] as const;
@@ -62,12 +63,13 @@ const sentBackSince = (batch: Batch, stepId: string, attempt: number): boolean =
 };
 
 /**
- * The attempts of the steps of `batch` that were blocked by surviving mutants after the route's
- * rounds were used up, with the survivors they left: the latest attempt of a step, once its last
- * send-back is judged, and any earlier one `filed` an issue for, which keeps its note due. A batch
- * that is Stuck at the step, or that a person moved past it (a skip, or an answer to its findings)
- * or cancelled, gets none new: a step whose `.claude/` findings no brewer may change stays Stuck at
- * the cap, for a person.
+ * The attempts of the steps of `batch` that leave survivors for a follow-up issue, with those
+ * survivors: blocked by them after the route's rounds were used up, or, a later run that succeeded
+ * too, after a send-back whose round killed none. Only what no earlier follow-up of the batch lists
+ * counts. They are the latest attempt of a step, once its last send-back is judged, and any earlier
+ * one `filed` an issue for, which keeps its note due. A batch that is Stuck at the step, or that a
+ * person moved past it (a skip, or an answer to its findings) or cancelled, gets none new: a step
+ * whose `.claude/` findings no brewer may change stays Stuck at the cap, for a person.
  */
 const cappedOf = (
   batch: Batch,
@@ -78,6 +80,8 @@ const cappedOf = (
   const recipe = name === undefined ? undefined : recipes.find(name);
   if (recipe === undefined) return [];
   const { lane } = batch;
+  // What the follow-ups so far list, one by one in the order of the runs they were filed for.
+  const listed = new Set<string>();
   return recipe.steps.flatMap((stepId) => {
     const step = batch.steps.get(stepId);
     const rounds = recipe.maxRounds(stepId, 'findings');
@@ -86,19 +90,31 @@ const cappedOf = (
     const stuckHere =
       lane.kind === 'stuck' && 'stepId' in lane.reason && lane.reason.stepId === stepId;
     return [...step.attempts.values()].flatMap((attempt) => {
-      if (attempt.phase !== 'finished' || !onFindings(attempt.outcome)) return [];
-      const survivors = survivorsOf(attempt.mutants);
+      if (attempt.phase !== 'finished') return [];
+      const blocked = onFindings(attempt.outcome);
+      if (!blocked && attempt.outcome.kind !== 'succeeded') return [];
+      const own = blocked ? survivorsOf(attempt.mutants) : [];
+      const earlier = survivorsOfRefusedRounds(batch, stepId, attempt.attempt);
+      const left = new Map(earlier.map((survivor) => [editOf(survivor), survivor]));
+      for (const survivor of own) left.delete(editOf(survivor));
+      const survivors = [...own, ...left.values()].filter(
+        (survivor) => !listed.has(editOf(survivor)),
+      );
       const ran = ranIn(step, attempt);
       if (survivors.length === 0 || ran === undefined) return [];
+      // A run that succeeded sends nothing back, whatever rounds its route has left.
       const goesOn =
         attempt.attempt === newest &&
         !stuckHere &&
         lane.kind !== 'cancelled' &&
         batch.skips?.get(stepId) !== attempt.attempt &&
         batch.answered?.get(stepId) !== attempt.attempt &&
-        recipe.loopBack(batch, stepId, 'findings') === undefined &&
-        !sentBackSince(batch, stepId, attempt.attempt);
+        (!blocked ||
+          (recipe.loopBack(batch, stepId, 'findings') === undefined &&
+            !sentBackSince(batch, stepId, attempt.attempt)));
       if (!goesOn && !filed(stepId, attempt.attempt)) return [];
+      // The issue counts the survivors past its most without listing them.
+      for (const survivor of survivors.slice(0, MOST_SURVIVORS)) listed.add(editOf(survivor));
       return [{ stepId, attempt: attempt.attempt, repo: ran.worktree.repo, rounds, survivors }];
     });
   });
@@ -132,7 +148,7 @@ const issueOf = (
   const body = [
     '## Today',
     '',
-    `Batch ${code(batch.id)} sent the survivors of ${code(stepId)} back as often as its recipe allows (${rounds}), and ${mutants} still survived. The batch went on without them.`,
+    `Batch ${code(batch.id)} sent the survivors of ${code(stepId)} back as often as its recipe allows (${rounds}), and ${mutants} that no earlier follow-up of the batch lists still survived. The batch went on without them.`,
     '',
     '## What to build',
     '',

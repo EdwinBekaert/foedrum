@@ -261,7 +261,8 @@ export type EarlierRound = {
  * The earlier rounds of the lens step of attempt `ref`, in the order they started: each attempt of
  * it that reviewed, and each review round the batch ran before `ref`, at its place among them. Each
  * gets the dispositions of the attempt its findings route brought back, or of a retry or an
- * answered attempt that continued that one; a route of another step is never its own.
+ * answered attempt that continued that one; a route of another step is never its own. A round of
+ * another step that held its findings stands among them, its findings open.
  */
 export function earlierRoundsOf(batch: Batch, ref: AttemptRef): EarlierRound[] {
   return roundsOf(batch, [ref.stepId], ref);
@@ -385,13 +386,27 @@ function roundsOf(
         round: earlierRoundOf(stepId, round, ignored),
       })),
   );
-  const reviews = reviewAnswers(batch)
-    .filter(({ at }) => (here < 0 || at < here) && at >= from)
-    .map(({ at, stepId, attempt, remarks }) => ({
-      at,
-      round: { step: `${stepId}#${attempt}`, dispositions: [], remarks },
-    }));
-  return [...lens, ...reviews].sort((a, b) => a.at - b.at).map(({ round }) => round);
+  const reviews = reviewAnswers(batch).map(({ at, stepId, attempt, remarks }) => ({
+    at,
+    round: { step: `${stepId}#${attempt}`, dispositions: [], remarks },
+  }));
+  // A round that held its findings sent nothing back: a later Taster judges them with its own.
+  const held = [...batch.steps.values()]
+    .filter(({ id }) => before !== undefined && id !== before.stepId)
+    .flatMap(({ id, attempts }) =>
+      [...attempts.values()].flatMap((ran) =>
+        ran.phase === 'finished' && ran.findings?.held
+          ? [
+              {
+                at: placeOf(id, ran.attempt),
+                round: earlierRoundOf(id, { attempt: ran.attempt, ran, dispositions: [] }, ignored),
+              },
+            ]
+          : [],
+      ),
+    );
+  const others = [...reviews, ...held].filter(({ at }) => (here < 0 || at < here) && at >= from);
+  return [...lens, ...others].sort((a, b) => a.at - b.at).map(({ round }) => round);
 }
 
 /** The most of the earlier findings input a prompt holds, in UTF-8 bytes. */
@@ -570,7 +585,7 @@ export function togetherText(lenses: readonly string[]): string {
 const EARLIER_CHANGE_FINDINGS_TEXT = [
   "## The earlier rounds' findings",
   '',
-  "{earlierFindings} holds the findings of the earlier rounds of this step, in the order they ran, each with what the step the batch went back to did with it: fixed, dismissed as not a defect, pre-existing (there before the change), or open; a finding a person ignored says so. A review round's remarks, the comments of a person's review of the pull request, read the same way, each with the disposition and the why its brewer gave it.",
+  "{earlierFindings} holds the findings of the earlier rounds of this step, and of any other Taster's round that sent nothing back, in the order they ran, each with what the step the batch went back to did with it: fixed, dismissed as not a defect, pre-existing (there before the change), or open; a finding a person ignored says so. A review round's remarks, the comments of a person's review of the pull request, read the same way, each with the disposition and the why its brewer gave it.",
   '',
   '- Never raise a fixed, dismissed or pre-existing finding again as it was, nor one a person ignored.',
   '- When a fix did not fix a finding, or you hold a dismissal wrong, raise it once as a new finding that names the old one and says why.',
