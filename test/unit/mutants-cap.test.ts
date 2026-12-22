@@ -774,6 +774,62 @@ describe('mutantsCapEffects (#2068, #2132)', () => {
     assert.doesNotMatch(notes, /#\d/);
   });
 
+  it('notes a survivor on the pull request once, though a later run left it again', async () => {
+    sentBack('tasted');
+    run('implement', done());
+    run('brett', lived([clamp]), { mutants: [clamp] });
+    afterTaster('taste', [{ ...clamp, keptFrom: 2 }, swapped]);
+    opened(web);
+    const { host, comments } = mutantsHost();
+    await pass(effectsOf(host));
+    assert.equal(comments.length, 2);
+    const notes = comments.map(({ body }) => body).join('\n');
+    assert.equal(notes.match(/clamp at ten/g)?.length, 1, notes);
+    assert.match(notes, swapLine);
+  });
+
+  /** The section of a merged batch that left `clamp`, due over `host` and not yet applied. */
+  const dueSection = (host: MutantsCapHost) => {
+    atCap([clamp]);
+    ship();
+    const effects = effectsOf(host);
+    const [key, ...more] = effects
+      .due(log.state(), '12-1')
+      .map((each) => effectKey.encode(each))
+      .filter((each) => !log.state().effects.has(each) && each.includes('mutants.'));
+    assert.ok(key !== undefined && more.length === 0, 'one section is due');
+    return { target: effects.target, key };
+  };
+  const pastDeadline = new Error('the effect is past its deadline');
+
+  it('stops the search for the open mutants issue when the effect is aborted', async () => {
+    const { host, api } = mutantsHost({ issues: [mutantsIssue()] });
+    const effect = new AbortController();
+    const { target: where, key } = dueSection({
+      ...host,
+      openIssuesWith: (repo, marker, signal) => {
+        effect.abort(pastDeadline);
+        return host.openIssuesWith(repo, marker, signal);
+      },
+    });
+    await assert.rejects(where.apply(key, effect.signal), pastDeadline);
+    assert.deepStrictEqual(api.requests, [], 'the search never reached GitHub');
+  });
+
+  it('stops the write of the mutants issue when the effect is aborted', async () => {
+    const { host, issues } = mutantsHost({ issues: [mutantsIssue()] });
+    const effect = new AbortController();
+    const { target: where, key } = dueSection({
+      ...host,
+      setIssueBody: (repo, issue, body, signal) => {
+        effect.abort(pastDeadline);
+        return host.setIssueBody(repo, issue, body, signal);
+      },
+    });
+    await assert.rejects(where.apply(key, effect.signal), pastDeadline);
+    assert.equal(issues()[0]?.body, written);
+  });
+
   it('keeps the survivor of an earlier capped run that the next run did not judge again', async () => {
     sentBack('tasted');
     run('implement', done());
