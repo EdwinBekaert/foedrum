@@ -278,6 +278,20 @@ describe('the measuring step: a changed lens that ran in no run', () => {
     assert.match(said ?? '', /\b(not|no)\b/i, end.measuring.report);
   });
 
+  it('leaves nothing out, and says so of no case, when each case was read by the lens of its defect', async () => {
+    const compare = tastedPerCase({ dup: ['diff/test-design'], stale: ['diff/correctness'] }, [
+      at('major'),
+    ]);
+    const result = await measureText(
+      { changed: [TEST_DESIGN, CORRECTNESS], keys: both, runs: 3 },
+      compare,
+    );
+    assert.ok(result.kind === 'measured', JSON.stringify(result));
+    assert.equal(result.defects, 2);
+    assert.deepEqual(result.missed, []);
+    assert.doesNotMatch(result.report, /not measured/i);
+  });
+
   it('skips, naming the lens, when no case was read by the lens of its defect', async () => {
     const compare = tastedPerCase({
       dup: ['diff/correctness'],
