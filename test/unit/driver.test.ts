@@ -2122,7 +2122,8 @@ describe('openDriver', () => {
 
     it('fails the attempt retryably, recording nothing, when the base cannot be fetched', async () => {
       const { merge, failFetch } = fakeMerge();
-      failFetch('git fetch failed: no route');
+      // A fetch GitHub answers: one that cannot reach it spends no attempt (#2131).
+      failFetch("git fetch failed: fatal: couldn't find remote ref refs/heads/main");
       const { driver, hand } = await brewToGreen(merge);
       assert.deepStrictEqual(hand.started, [implement]);
       assert.equal(ledgerOf(driver), undefined);
@@ -2130,7 +2131,8 @@ describe('openDriver', () => {
       assert.deepStrictEqual(attempt?.phase === 'finished' && attempt.outcome, {
         kind: 'failed',
         retryable: true,
-        reason: 'the base could not be merged: git fetch failed: no route',
+        reason:
+          "the base could not be merged: git fetch failed: fatal: couldn't find remote ref refs/heads/main",
       });
       assert.deepStrictEqual(store.currentLeases(now), []);
     });

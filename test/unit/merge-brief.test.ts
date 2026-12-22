@@ -40,6 +40,7 @@ import type {
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { notCovered } from '../helpers/not-covered.ts';
+import { pauseCommand } from '../helpers/pause-commands.ts';
 
 const url = 'https://github.com/acme/web/pull/12';
 const now = new Date('2026-10-26T09:00:00.000Z');
@@ -2938,6 +2939,90 @@ describe('the merge brief (ADR 0225)', () => {
       finished([passed('ci/test')]);
       assert.deepStrictEqual(await both(drafts), ['brief.1', 'brief.1.ready.1']);
       assert.deepStrictEqual(asked, [`isDraft ${url}`, `markReady ${url}`]);
+    });
+
+    /** The intake records review `id` of the pull request, which asks for changes. */
+    const reviewed = (id = 81): void =>
+      accept({
+        kind: 'record',
+        event: eventBuilders['pull_request.reviews_read']({
+          batchId: 'web-7',
+          pullRequest: url,
+          reviews: [{ id, by: 'ann', body: 'Name the flag.', comments: [] }],
+        }),
+      });
+    const sentBack = (id: number, on = head): void =>
+      accept({
+        kind: 'fix_pull_request',
+        batchId: 'web-7',
+        pullRequest: url,
+        head: on,
+        cause: { kind: 'review', reviews: [id] },
+      });
+
+    it('gives no merge brief and no ready mark while a recorded review has to start a fix round', async () => {
+      nip();
+      const { drafts, asked } = fakeDrafts();
+      finished([passed('ci/test')]);
+      reviewed();
+      assert.equal(readyOf(log.state(), batch()), undefined);
+      assert.deepStrictEqual(await both(drafts), []);
+      assert.deepStrictEqual(asked, []);
+      // Once a round acted on it, the review holds nothing back.
+      sentBack(81);
+      nipFromImplement(2, fixed);
+      finished([passed('ci/test')], fixed);
+      assert.deepStrictEqual(await both(drafts), ['brief.1', 'brief.1.ready.1']);
+    });
+
+    it('marks no pull request ready whose brief was posted before a review that has to start a fix round', async () => {
+      nip();
+      const { drafts, asked } = fakeDrafts();
+      finished([passed('ci/test')]);
+      assert.deepStrictEqual(await post(effectsOf(fakeHost().host)), ['brief.1']);
+      reviewed();
+      assert.deepStrictEqual(await post(readyForReviewEffects({ host: drafts })), []);
+      assert.deepStrictEqual(asked, []);
+    });
+
+    it('gives no merge brief while a pause holds the fix round of a recorded review', async () => {
+      nip();
+      finished([passed('ci/test')]);
+      reviewed();
+      // `foedrum pause --all`: the round waits, and still has to start.
+      accept(pauseCommand());
+      assert.deepStrictEqual(await post(effectsOf(fakeHost().host)), []);
+      assert.equal(readyOf(log.state(), batch()), undefined);
+    });
+
+    it("posts the brief of a head a person's skip left, whatever a later review asks", async () => {
+      // One round back from the pull request: the second review finds none left.
+      order('lined');
+      run('implement');
+      run('taste', tasting(), { commit: head });
+      open();
+      finished([passed('ci/test')]);
+      reviewed(81);
+      sentBack(81);
+      run('implement');
+      run('taste', tasting(), { commit: fixed });
+      open(2, fixed);
+      finished([passed('ci/test')], fixed);
+      reviewed(90);
+      sentBack(90, fixed);
+      assert.equal(batch().lane.kind, 'stuck');
+      accept({ kind: 'skip', batchId: 'web-7', by: 'ann', via: 'terminal' });
+      assert.equal(batch().lane.kind, 'on_tap');
+      assert.deepStrictEqual(await post(effectsOf(fakeHost().host)), ['brief.1']);
+    });
+
+    it('posts the brief of a recipe with no way back, whose recorded review starts no fix round', async () => {
+      order('bare');
+      run('implement');
+      open();
+      finished([passed('ci/test')]);
+      reviewed();
+      assert.deepStrictEqual(await post(effectsOf(fakeHost().host)), ['brief.1']);
     });
 
     it('records as ready, without marking it, a pull request that is no draft', async () => {

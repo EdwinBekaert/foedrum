@@ -1398,6 +1398,77 @@ describe('answersOf (ADR 0006, ADR 0118)', () => {
     assert.equal(answersOf(batch, 'plan', 'latest')?.text, 'Q: Which third?\nA: third');
     assert.equal(answersOf(batch, 'gauge', 'latest'), undefined);
   });
+
+  const ref = { batchId: 'b1', stepId: 'innkeep' };
+  const deadlineAt = '2026-10-22T13:00:00.000Z';
+  const person = { batchId: 'b1', by: 'ada', via: 'terminal' } as const;
+  const answered = (answer: string): Event =>
+    eventBuilders['input.received']({
+      ...ref,
+      by: 'ada',
+      via: 'terminal',
+      answers: [{ q: `Which ${answer}?`, answer }],
+    });
+  const chosen = (recipe: string, reason: string): Event =>
+    recipeChosenBy.human({ ...person, recipe, reason });
+  /** A mash run of the Innkeeper's, its attempt `attempt`, as `foedrum mash` records it. */
+  const mashed = (attempt: number, reason: string): Event[] => [
+    chosen('mash-in', reason),
+    eventBuilders['step.scheduled']({ ...ref, attempt, deadlineAt }),
+  ];
+  const mash = 'the engineer ran foedrum mash';
+  const override = 'the engineer ran foedrum mash --override';
+  /** The answers the Innkeeper is given after `events` of a new order. */
+  const given = (...events: Event[]): string | undefined => {
+    const batch = fold([
+      eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 1 }, routeBy: deadlineAt }),
+      ...events,
+    ]).batches.get('b1');
+    assert.ok(batch !== undefined);
+    return answersOf(batch, 'innkeep')?.text;
+  };
+
+  it('still gives the answers given after a mash override', () => {
+    const text = given(
+      ...mashed(1, mash),
+      answered('old'),
+      ...mashed(2, override),
+      answered('new'),
+    );
+    assert.equal(text, 'Q: Which new?\nA: new');
+  });
+
+  it('leaves out the answers between two mash overrides', () => {
+    const text = given(
+      ...mashed(1, mash),
+      answered('old'),
+      ...mashed(2, override),
+      answered('between'),
+      ...mashed(3, override),
+      answered('new'),
+    );
+    assert.equal(text, 'Q: Which new?\nA: new');
+  });
+
+  it('keeps the answers from before a rewind', () => {
+    const text = given(
+      ...mashed(1, mash),
+      answered('old'),
+      eventBuilders['batch.rewound']({ ...person, toStepId: 'innkeep', shas: {} }),
+      eventBuilders['step.scheduled']({ ...ref, attempt: 2, deadlineAt }),
+    );
+    assert.equal(text, 'Q: Which old?\nA: old');
+  });
+
+  it('keeps the answers from before a recipe choice that is no override', () => {
+    const text = given(
+      ...mashed(1, mash),
+      answered('old'),
+      chosen('mash-in', 'a person ran foedrum recipe'),
+      eventBuilders['step.scheduled']({ ...ref, attempt: 2, deadlineAt }),
+    );
+    assert.equal(text, 'Q: Which old?\nA: old');
+  });
 });
 
 describe('settingsFileOf', () => {
