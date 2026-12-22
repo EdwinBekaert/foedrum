@@ -5,8 +5,14 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import type { AttemptRef } from '../../src/engine/attempt-key.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
-import { type Driver, type DriverOptions, openDriver } from '../../src/engine/driver.ts';
+import {
+  type Driver,
+  type DriverNotice,
+  type DriverOptions,
+  openDriver,
+} from '../../src/engine/driver.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { AttemptProgress } from '../../src/engine/supervisor.ts';
@@ -21,7 +27,11 @@ const t0 = new Date('2026-12-22T13:00:00.000Z');
 const at = (seconds: number): Date => new Date(t0.getTime() + seconds * 1000);
 const noAnswer = 'GitHub did not answer within 30000 ms';
 const noHost = 'git fetch failed: ssh: Could not resolve hostname github.com';
-const recipes = fakeRecipes({ pint: fakeRecipe({ steps: ['plan'] }) });
+const recipes = fakeRecipes({
+  pint: fakeRecipe({ steps: ['plan'] }),
+  // Two children side by side: one can end the batch while the other's start waits.
+  flight: fakeRecipe({ steps: ['tasting'], groups: { tasting: ['correctness', 'security'] } }),
+});
 
 describe('a wait for GitHub that ends before its try does (#2131)', () => {
   let store: EventStore;
@@ -33,8 +43,6 @@ describe('a wait for GitHub that ends before its try does (#2131)', () => {
     store = openSqliteEventStore(':memory:');
     now = t0;
     intake = createCommandLog({ store, recipes });
-    accept({ kind: 'order', batchId: 'b1', order: { issue: 1 } });
-    accept({ kind: 'route', batchId: 'b1', recipe: 'pint', reason: 'label', source: 'label' });
   });
   afterEach(() => {
     for (const driver of drivers.splice(0)) driver.close();
@@ -45,17 +53,21 @@ describe('a wait for GitHub that ends before its try does (#2131)', () => {
     const decision = intake.issue(command, now);
     assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
   };
+  const order = (recipe = 'pint'): void => {
+    accept({ kind: 'order', batchId: 'b1', order: { issue: 1 } });
+    accept({ kind: 'route', batchId: 'b1', recipe, reason: 'label', source: 'label' });
+  };
   /** A driver whose attempts play what `play` gives, and the second of each try at a worktree. */
   const open = async (
     play: () => Behaviour,
-    refuse: () => string | undefined,
-    options: Pick<DriverOptions, 'brews'> = {},
+    refuse: (ref: AttemptRef) => string | undefined,
+    options: Pick<DriverOptions, 'brews' | 'report'> = {},
   ) => {
     const tries: number[] = [];
     const manager = fakeWorktrees({
-      refuse: () => {
+      refuse: (ref) => {
         tries.push((now.getTime() - t0.getTime()) / 1000);
-        return refuse();
+        return refuse(ref);
       },
     });
     const driver = await openDriver({
@@ -92,6 +104,7 @@ describe('a wait for GitHub that ends before its try does (#2131)', () => {
       down
         ? behave.cannotStart(noAnswer)
         : behave.hang({ lastProgressAt: t0, turnsWithoutProgress: 0, ...progress });
+    order();
     const { driver } = await open(play, () => undefined);
     await tickAt(driver, 0, 30, 90, 210, 450, 930, 1530, 2130, 2730, 3330, 3930);
     assert.deepStrictEqual(marks(), ['batch.failing']);
@@ -120,6 +133,7 @@ describe('a wait for GitHub that ends before its try does (#2131)', () => {
 
   it('clears the mark once a step that runs no brewer starts', async () => {
     let down = true;
+    order();
     const { driver } = await open(
       () => behave.hang({ lastProgressAt: t0, turnsWithoutProgress: 0 }),
       () => (down ? noHost : undefined),
@@ -132,7 +146,24 @@ describe('a wait for GitHub that ends before its try does (#2131)', () => {
     assert.deepStrictEqual(marks(), ['batch.failing', 'batch.recovered']);
   });
 
+  it('marks no batch that went Stuck during a wait, an hour on', async () => {
+    const notices: DriverNotice[] = [];
+    order('flight');
+    // security does not reach GitHub, and correctness, started beside it, fails for good.
+    const { driver } = await open(
+      () => behave.fail(false),
+      ({ stepId }) => (stepId === 'security' ? noHost : undefined),
+      { report: (notice) => notices.push(notice) },
+    );
+    await tickAt(driver, 0);
+    assert.equal(notices.filter(({ kind }) => kind === 'waiting_for_github').length, 1);
+    assert.equal(intake.state().batches.get('b1')?.lane.kind, 'stuck');
+    await tickAt(driver, 30, 1800, 3630, 3660);
+    assert.deepStrictEqual(marks(), []);
+  });
+
   it('marks no batch that was cancelled during a wait, an hour on', async () => {
+    order();
     const { driver, tries } = await open(
       () => behave.succeed(),
       () => noHost,
@@ -145,6 +176,7 @@ describe('a wait for GitHub that ends before its try does (#2131)', () => {
   });
 
   it('tries at once, and waits short again, after a pause ended', async () => {
+    order();
     const { driver, tries } = await open(
       () => behave.succeed(),
       () => noHost,

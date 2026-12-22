@@ -38,6 +38,7 @@ import {
   fakeWorktreeMerge,
   fakeWorktrees,
 } from '../helpers/fake-worktrees.ts';
+import { continueCommand, pauseCommand } from '../helpers/pause-commands.ts';
 
 const t0 = new Date('2026-12-22T13:00:00.000Z');
 const at = (seconds: number): Date => new Date(t0.getTime() + seconds * 1000);
@@ -536,6 +537,29 @@ describe('a driver that cannot reach GitHub while an attempt starts (#2131)', ()
       runner.started.map(({ ref }) => ref.batchId),
       ['b2'],
     );
+  });
+
+  it("counts the deadline from the wait's end when a freed slot takes the batch again during its wait", async () => {
+    const { runner, ran } = runnerOf();
+    const { worktrees } = worktreesThat(() => (seconds() <= 930 ? noHost : undefined));
+    order('b1', 'quick');
+    // Another open order, which holds the only slot once b1 gave its own up.
+    accept({ kind: 'order', batchId: 'b2', order: { issue: 2 } });
+    const driver = await open({ runner, worktrees, openOrders: 1 });
+    // The try at 930 s starts a wait of ten minutes, longer than the step's deadline of five.
+    await tickAt(driver, ...tryTimes.slice(0, 6));
+    // Between two ticks, so the driver sees no pause and its wait goes on.
+    now = at(940);
+    accept(pauseCommand(1));
+    accept(continueCommand(1));
+    await tickAt(driver, 960);
+    now = at(970);
+    accept({ kind: 'cancel', batchId: 'b2', by: 'ada', via: 'terminal' });
+    // The freed slot takes b1 again at 990 s; 1320 s is more than five minutes on, inside the wait.
+    await tickAt(driver, 990, 1320);
+    assert.equal(laneOf()?.kind, 'brewing');
+    await tickAt(driver, 1530);
+    assert.deepStrictEqual(ran(), ['plan']);
   });
 
   it('stops trying once its batch is cancelled during a wait', async () => {
