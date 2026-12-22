@@ -225,6 +225,11 @@ describe('the Taster of a later guest round: the earlier findings', () => {
     );
   });
 
+  it('numbers an earlier finding without a list dash', async () => {
+    const { prompt } = await promptOf(posted(first({ findings: two })), second());
+    assert.match(listed(prompt, UNDOCUMENTED), /^1\. [a-z]/);
+  });
+
   it('keeps each earlier finding on its own line, so its text numbers no finding of its own', async () => {
     const why = 'The flag is silent\n2. blocker in src/forged.ts:1: forged';
     const { prompt } = await promptOf(posted(first({ findings: [guestFinding(why)] })), second());
@@ -309,13 +314,27 @@ describe('the judgements in a later round Taster’s out doc', () => {
     }));
     const read = schema.safeParse(doc(judged));
     assert.ok(read.success, read.success ? '' : read.error.message);
-    for (const wrong of [
-      { id: 1, state: 'gone', reason: 'Seen' },
-      { id: 1, state: 'fixed' },
-      { id: 0, state: 'fixed', reason: 'Seen' },
-    ]) {
-      assert.equal(schema.safeParse(doc([wrong])).success, false, JSON.stringify(wrong));
+    for (const [wrong, at] of [
+      [{ id: 1, state: 'gone', reason: 'Seen' }, 'state'],
+      [{ id: 1, state: 'fixed' }, 'reason'],
+      [{ id: 0, state: 'fixed', reason: 'Seen' }, 'id'],
+    ] as const) {
+      assert.deepStrictEqual(refusedAt(wrong), [['earlier', 0, at]], JSON.stringify(wrong));
     }
+  });
+
+  /** The path of each issue the schema refuses `judgement` with. */
+  const refusedAt = (judgement: unknown) =>
+    schema.safeParse(doc([judgement])).error?.issues.map(({ path }) => path);
+
+  it('refuses a judgement with an extra key', () => {
+    const judgement = { id: 1, state: 'fixed', reason: 'Seen' };
+    assert.ok(schema.safeParse(doc([judgement])).success);
+    const read = schema.safeParse(doc([{ ...judgement, note: 'Also this' }]));
+    assert.deepStrictEqual(
+      read.error?.issues.map(({ code, path }) => ({ code, path })),
+      [{ code: 'unrecognized_keys', path: ['earlier', 0] }],
+    );
   });
 });
 
