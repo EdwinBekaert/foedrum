@@ -1,6 +1,6 @@
-// The red step's test files, as the testsUnchanged guard reads them, for the checks before a
-// brewer's end. None when git or a map cannot say: green is still the gate. The rules are
-// docs/design/checks/check-steps.md's.
+// The red step's test files, read as the red proof reads them, without what a merge of the base
+// brought in, for the checks before a brewer's end. None when git or a map cannot say: green is
+// still the gate. The rules are docs/design/checks/check-steps.md's.
 
 import { mergedBaseOnLine } from '../engine/base-merge.ts';
 import type { Batch, State } from '../engine/fold.ts';

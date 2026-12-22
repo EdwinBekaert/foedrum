@@ -272,4 +272,47 @@ describe('mutantsCapEffects, a survivor a later run of the step dropped (#2148)'
     assert.match(filed, /one is zero/);
     assert.doesNotMatch(filed, /two is three/);
   });
+
+  it('files a survivor whose line a later run found moved within its file', async () => {
+    const [two, three] = ['export const two = 2;', 'export const three = 3;'];
+    const filed = await filedAfter(
+      survivorIn('src/add.mjs', 2),
+      [
+        'diff --git a/src/add.mjs b/src/add.mjs',
+        '--- a/src/add.mjs',
+        '+++ b/src/add.mjs',
+        '@@ -2 +1,0 @@',
+        `-  ${two}`,
+        '@@ -3,0 +3 @@',
+        `+${two}`,
+      ],
+      {
+        [`${tested}:src/add.mjs`]: `${ONE}  ${two}\n${three}\n`,
+        [`${later}:src/add.mjs`]: `${ONE}${three}\n${two}\n`,
+      },
+    );
+    assert.match(filed, /two is three/);
+  });
+
+  it('files a survivor whose line a later run found moved to another file', async () => {
+    const filed = await filedAfter(
+      survivorIn('src/old.mjs', 1),
+      [
+        'diff --git a/src/new.mjs b/src/new.mjs',
+        'new file mode 100644',
+        '--- /dev/null',
+        '+++ b/src/new.mjs',
+        '@@ -0,0 +1 @@',
+        '+  export const two = 2;',
+        'diff --git a/src/old.mjs b/src/old.mjs',
+        'deleted file mode 100644',
+        '--- a/src/old.mjs',
+        '+++ /dev/null',
+        '@@ -1 +0,0 @@',
+        '-export const two = 2;',
+      ],
+      {},
+    );
+    assert.match(filed, /two is three/);
+  });
 });

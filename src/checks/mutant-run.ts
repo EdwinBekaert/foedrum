@@ -453,18 +453,31 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
   };
 
   /**
-   * The verdicts of the round before that a later round keeps, each on the line it is on now, and
-   * those it dropped, as that round recorded them; or why git could not read a file the round
-   * changed.
+   * The verdicts of the round before that a later round keeps, each on the line it is on now, those
+   * it dropped, as that round recorded them, and of these the ones whose line's code is gone; or why
+   * git could not read a file the round changed.
    */
   const keptOf = async (
     round: MutantRound,
     change: Change,
     commit: string,
     signal: AbortSignal,
-  ): Promise<{ kept: MutantRecord[]; dropped: MutantRecord[] } | { why: string }> => {
+  ): Promise<
+    { kept: MutantRecord[]; dropped: MutantRecord[]; gone: MutantRecord[] } | { why: string }
+  > => {
     const kept: MutantRecord[] = [];
     const dropped: MutantRecord[] = [];
+    const gone: MutantRecord[] = [];
+    const addedTexts = new Set(change.placed.flatMap(({ added }) => added.map((t) => t.trim())));
+    // A line the round only moved, within its file or to another, loses its verdict but is not gone:
+    // its code is still there to test.
+    const drop = (record: MutantRecord, { removed, removedAt }: DiffFile): void => {
+      const moved = removed.some(
+        (text, at) => removedAt?.[at] === record.line && addedTexts.has(text.trim()),
+      );
+      dropped.push(record);
+      if (!moved) gone.push(record);
+    };
     for (const record of round.mutants) {
       // Only a verdict that judged the mutant is one a line keeps.
       if (!judgedMutant(record.verdict)) continue;
@@ -479,7 +492,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       }
       // A file the round deleted or moved holds no line of it.
       if (touched.newPath !== record.file) {
-        dropped.push(record);
+        drop(record, touched);
         continue;
       }
       const old = await blobAt(round.repo, round.commit, record.file, signal);
@@ -496,10 +509,10 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         new Set(touched.addedAt),
         new Set(touched.removedAt),
       );
-      if (line === undefined) dropped.push(record);
+      if (line === undefined) drop(record, touched);
       else kept.push({ ...record, line, keptFrom, durationMs: 0 });
     }
-    return { kept, dropped };
+    return { kept, dropped, gone };
   };
 
   /**
@@ -557,9 +570,11 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       ended(proposed.map((mutant) => recordOf(mutant, mutant.line, notJudged(why))));
     if ('why' in change) return noneJudged(change.why);
     const keeping =
-      round === undefined ? { kept: [], dropped: [] } : await keptOf(round, change, commit, signal);
+      round === undefined
+        ? { kept: [], dropped: [], gone: [] }
+        : await keptOf(round, change, commit, signal);
     if ('why' in keeping) return noneJudged(keeping.why);
-    const { kept, dropped } = keeping;
+    const { kept, dropped, gone } = keeping;
     // Each mutant checked against the change: valid ones run, in Brett's order.
     const target = {
       inCode: (path: string) => areaOf(change.modules, path, foldCase)?.area === 'code',
@@ -701,12 +716,12 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     }
     // The verdicts kept from earlier rounds are cut, oldest first, to what the step's event holds.
     const cut = Math.max(0, kept.length + records.length - MOST_RECORDED_MUTANTS);
-    const droppedMutants = dropped.map(
+    const droppedMutants = gone.map(
       ({ description: _, verdict: _verdict, durationMs: _ms, keptFrom: _from, ...place }) => place,
     );
     const result = {
       ...ended([...kept.slice(cut), ...records]),
-      ...(dropped.length === 0 ? {} : { droppedMutants }),
+      ...(gone.length === 0 ? {} : { droppedMutants }),
     };
     // A round that added no line of code says so, where the step's summary is shown, and when it
     // deleted lines of code, which kept verdicts it dropped.
