@@ -43,7 +43,7 @@ const told = (findings: typeof credits) => {
 };
 
 describe('a commit scan that found a tool attribution line', () => {
-  it('says the message credits a tool, and to leave the line out, with no word of a secret', () => {
+  it('says the message credits a tool, and once to leave the line out, with no word of a secret', () => {
     const { reason, retry } = told(credits);
 
     assert.equal(
@@ -51,7 +51,11 @@ describe('a commit scan that found a tool attribution line', () => {
       "the attempt's commit messages credit a tool as an author: commit aaaaaaaaaaaa, a tool attribution line in message",
     );
     assert.ok(retry.startsWith('The commit scan failed the attempt before this one'), retry);
-    assert.match(retry, /Leave each tool attribution line out of the commit message/);
+    assert.equal(
+      retry.match(/Leave each tool attribution line out of the commit message/g)?.length,
+      1,
+      retry,
+    );
     assert.doesNotMatch(retry, /secret/);
   });
 
