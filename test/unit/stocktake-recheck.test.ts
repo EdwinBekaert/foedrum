@@ -166,6 +166,13 @@ describe('readEarlierFindings: the last stocktake as its findings file left it (
     assert.deepEqual(readOwn(fileOf([open]), 'acme/api')?.findings, [open]);
   });
 
+  it('gives none for a file whose finding needs validation and names an empty fact', () => {
+    const needing = (needsValidation: string) =>
+      body({ findings: [{ ...finding(), needsValidation }] });
+    assert.equal(readOwn(needing('FACT'), 'acme/api')?.commit, SHORT);
+    assert.equal(readOwn(needing(''), 'acme/api'), undefined);
+  });
+
   for (const name of [
     '--upload-pack=x',
     '',
