@@ -327,7 +327,7 @@ export function inputsOf(
   docsPart?: DocsPartInput,
   hunters?: StepBrewer['hunters'],
   subOrderMostLines?: number,
-  groups: NonNullable<StepBrewer['groups']> = new Map(),
+  childrenOf: NonNullable<StepBrewer['childrenOf']> = () => undefined,
 ): PlannedInput[] {
   // A step the batch skipped, or one its recipe does not have, gives the input nothing.
   const stepLeftOut = (step: string): boolean =>
@@ -485,7 +485,7 @@ export function inputsOf(
       if (from.startsWith('step:')) return outDocInput(name, from.slice('step:'.length));
       if (from.startsWith('group:')) {
         const group = from.slice('group:'.length);
-        const children = groups.get(group);
+        const children = childrenOf(group);
         if (children === undefined) {
           throw new Error(`the input "${name}" names step ${group}, which is no parallel group`);
         }

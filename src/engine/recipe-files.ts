@@ -124,8 +124,8 @@ export interface StepBrewer {
    * yes or no for each field.
    */
   hunters?: readonly { field: string; lens: string; classes?: readonly string[] }[];
-  /** The children of each of the recipe's parallel groups, in its order: what a group input reads. */
-  groups?: ReadonlyMap<string, readonly string[]>;
+  /** Its recipe's `children`: the steps of a parallel group, which a group input reads. */
+  childrenOf?: Recipe['children'];
   /**
    * On a Taster's step: whether a `changes` verdict holds the batch up; on Brett's, whether a
    * survivor does.
@@ -2039,19 +2039,14 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
     if (choosing.length > 0) choosingSteps.set(value.name, choosing);
     const { houseYeastTokens } = value;
     const capped = houseYeastTokens === undefined ? {} : { houseYeastTokens };
-    const children = new Map(
-      [...groups.keys()].map((group) => [
-        group,
-        steps.filter(({ line }) => line.group === group).map(({ line }) => line.id),
-      ]),
-    );
+    const { children: childrenOf } = line;
     stepBrewers.set(
       value.name,
       new Map(
         steps.flatMap(({ line, brewer }) =>
           brewer === undefined
             ? []
-            : [[line.id, { ...watching(brewer, line.id, steps), groups: children, ...capped }]],
+            : [[line.id, { ...watching(brewer, line.id, steps), childrenOf, ...capped }]],
         ),
       ),
     );

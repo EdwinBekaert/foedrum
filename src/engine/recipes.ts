@@ -5,6 +5,7 @@
 import type { ScheduleRoute } from '../schemas/events.ts';
 import type { ChosenBy, RecipeType } from '../schemas/recipe.ts';
 import type { Batch } from './fold.ts';
+import type { StockStep } from './stocktake-record.ts';
 
 /** Why a route sends a batch back; `conflict` is the `onConflict` route's. */
 export type RouteWhy = ScheduleRoute['why'] | 'conflict';
@@ -66,10 +67,7 @@ export interface Recipe {
    * writeReport step: its name, and those Stocktaker steps with the lens each reads through, in its
    * order.
    */
-  readonly stocktakes?: {
-    readonly name: string;
-    readonly steps: readonly { step: string; lens: string }[];
-  };
+  readonly stocktakes?: { readonly name: string; readonly steps: readonly StockStep[] };
   /** The step a batch starts with. */
   readonly firstStep: string;
   /**
