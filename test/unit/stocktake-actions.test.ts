@@ -450,7 +450,7 @@ describe('the stocktake report action: the findings file two recipes share (#198
 });
 
 describe('the stocktake report action: the signal of its effects (#2133)', () => {
-  it("hands each effect's signal to every call it makes on the worktree, the push and the code host", async () => {
+  it("hands each stocktake effect's signal to every call on the worktree, the push and the code host", async () => {
     const fakes = world();
     const { signal } = new AbortController();
     const calls: [string, AbortSignal | undefined][] = [];

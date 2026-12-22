@@ -304,7 +304,7 @@ describe('the writeFindings action (#1981)', () => {
     });
   }
 
-  it("hands each effect's signal to every call it makes on the worktree, the push and the code host", async () => {
+  it("hands each writeFindings effect's signal to every call on the worktree, the push and the code host", async () => {
     const { signal } = new AbortController();
     const calls: [string, AbortSignal | undefined][] = [];
     /** A fake call that records the signal it was given and answers `answer`. */
