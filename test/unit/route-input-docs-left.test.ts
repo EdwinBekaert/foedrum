@@ -13,6 +13,7 @@ import {
   routeInput,
   routeOf,
 } from '../../src/brewers/attempt-routes.ts';
+import { MAX_ROUTE_INPUT_BYTES } from '../../src/brewers/input-text.ts';
 import { type Batch, fold } from '../../src/engine/fold.ts';
 import type { Event, OpenFinding } from '../../src/schemas/events.ts';
 import {
@@ -72,8 +73,11 @@ const lone = (findings: readonly OpenFinding[], ofDocs: readonly number[]): Even
   ...ran('implement', 2, ROUTE),
 ];
 
-/** The events of a group whose correctness found `onCode` and whose security found `onPage`. */
-const grouped = (): Event[] => [
+/**
+ * The events of a group whose correctness found `onCode` and whose security found `security`, of
+ * which those numbered `ofDocs` name a doc: `onPage` alone, unless a test gives others.
+ */
+const grouped = (security: readonly OpenFinding[] = [onPage], ofDocs = [0]): Event[] => [
   ...head('nip'),
   ...ran('implement', 1),
   scheduledAttempt('correctness', 1),
@@ -81,7 +85,7 @@ const grouped = (): Event[] => [
   startedAttempt('correctness', 1, TIP),
   startedAttempt('security', 1, TIP),
   blockedWith('correctness', [onCode], []),
-  blockedWith('security', [onPage], [0]),
+  blockedWith('security', security, ofDocs),
   ...ran('implement', 2, FROM_CORRECTNESS),
 ];
 
@@ -304,6 +308,26 @@ describe('a parallel group’s section for a child whose findings name docs', ()
     assert.match(
       planned.text,
       /for the docs step:\n- minor in docs\/design\/recipes\/tasting\.md:26/,
+    );
+  });
+
+  it('counts no finding about docs among those a cut of the group’s findings left out', () => {
+    const planned = routeOf(
+      batchOf(grouped([onCode, onPage], [1])),
+      roundRef('implement', 2),
+      () => undefined,
+      () => undefined,
+      groupOf,
+    );
+    assert.ok(planned !== undefined);
+    // An out doc as long as the limit leaves no room for any line of the other child's section.
+    const doc = 'd'.repeat(MAX_ROUTE_INPUT_BYTES);
+    const { text } = routeInput(planned, { kind: 'text', text: doc });
+    assert.ok(
+      text.endsWith(
+        `\n[cut: past the route input's limit of ${MAX_ROUTE_INPUT_BYTES} bytes, left out: 1 finding of security]`,
+      ),
+      text.slice(-200),
     );
   });
 });

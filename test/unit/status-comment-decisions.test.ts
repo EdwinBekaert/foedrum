@@ -152,6 +152,18 @@ describe('the Decisions section of the status comment', () => {
     ]);
   });
 
+  it('cuts the question and the answer of an entry at 600 characters together', () => {
+    const events = [
+      ...asking('implement', 6, [cache]),
+      ...answering('implement', [{ q: cache.q, answer: 'x'.repeat(2000) }]),
+    ];
+    // The question, shown whole, takes its length from the answer's share; the ellipsis takes one.
+    const shown = 'x'.repeat(600 - cache.q.length - 1);
+    assert.deepEqual(sectionOf(statusOf(events)), [
+      `- Decision 1, an answer by octocat to \`implement\` \\#6: Q: ${cache.q} A: ${shown}…`,
+    ]);
+  });
+
   it('the status comment shows the answer of a decision whose question is long', () => {
     const q = `${cache.q} ${'The plan names two ways, and the code supports one of them. '.repeat(30)}`;
     const answer = 'Pass it through the constructor';
