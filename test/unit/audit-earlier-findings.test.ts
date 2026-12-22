@@ -199,6 +199,20 @@ const earlierOf = (prompt: string): string => {
 const engineLines = (prompt: string): string[] =>
   prompt.replace(/<(untrusted-input-\w+) [^>]*>\n[\s\S]*?\n<\/\1>/g, '').split('\n');
 
+/**
+ * The first audit's prompt, and the lines outside its inputs that a second audit's prompt has and
+ * the first's has not.
+ */
+const introduction = async (): Promise<{ first: string; added: string }> => {
+  const first = await promptOf(FIRST_AUDIT, 1);
+  const before = new Set(engineLines(first));
+  const second = await promptOf([...answered([emphasis], [dismissed]), ...started('audit', 2)], 2);
+  const added = engineLines(second)
+    .filter((line) => !before.has(line))
+    .join('\n');
+  return { first, added };
+};
+
 const ROUND_ONE_DISMISSED = [
   'Round audit#1:',
   `- major in ${FILE}:30: The rule is written in capitals`,
@@ -354,14 +368,42 @@ describe('a later audit gets the earlier findings with their dispositions (#2157
   });
 
   it("introduces a later audit's earlier findings as audits', not as tastings'", async () => {
-    const first = new Set(engineLines(await promptOf(FIRST_AUDIT, 1)));
-    const second = engineLines(
-      await promptOf([...answered([emphasis], [dismissed]), ...started('audit', 2)], 2),
-    );
-    const added = second.filter((line) => !first.has(line)).join('\n');
+    const { added } = await introduction();
     assert.match(added, /\{earlierFindings\}/);
     assert.match(added, /\baudit/i);
     assert.doesNotMatch(added, /\btast(er|ing)/i);
+  });
+
+  it('tells a later audit what each disposition under an earlier finding means', async () => {
+    const { first, added } = await introduction();
+    const meaning =
+      /fixed, dismissed as not a defect, pre-existing \(there before the change\), or open; a finding a person ignored says so/;
+    assert.match(added, meaning);
+    assert.doesNotMatch(first, meaning);
+  });
+
+  it('tells a later audit to keep no settled or ignored finding again', async () => {
+    const { first, added } = await introduction();
+    const rule =
+      /Never keep a fixed, dismissed or pre-existing finding again as it was, nor one a person ignored/;
+    assert.match(added, rule);
+    assert.doesNotMatch(first, rule);
+  });
+
+  it('tells a later audit to keep a failed fix or a wrong dismissal once, as a new finding', async () => {
+    const { first, added } = await introduction();
+    const rule =
+      /When a fix did not fix a finding, or you hold a dismissal wrong, keep it once as a new finding that names the old one and says why/;
+    assert.match(added, rule);
+    assert.doesNotMatch(first, rule);
+  });
+
+  it("tells a later audit to check the evidence a dismissal's why names", async () => {
+    const { first, added } = await introduction();
+    const rule =
+      /Check the evidence a dismissed or pre-existing finding's why names\b.*as held wrong, and keep it once the same way/;
+    assert.match(added, rule);
+    assert.doesNotMatch(first, rule);
   });
 
   it("holds a later audit's earlier findings to the limit of a Taster's", async () => {
@@ -427,16 +469,16 @@ describe('a later audit gets the earlier findings with their dispositions (#2157
     assert.equal(earlierOf(prompt), ROUND_ONE_DISMISSED.replace('audit#1', 'check-text#1'));
   });
 
-  it("gives an audit none of a Taster's findings that sent nothing back", async () => {
+  it("gives an audit none of the findings held by a step whose id starts with the audit's", async () => {
     const prompt = await promptOf(
       [
         ...ordered('split-batch'),
         ...done('write', 1),
         ...done('measure', 1),
-        ...started('taste', 1),
+        ...started('audit-wording', 1),
         eventBuilders['step.finished']({
           at: AT,
-          ...ref('taste', 1),
+          ...ref('audit-wording', 1),
           outcome: {
             kind: 'succeeded',
             output: {
