@@ -133,7 +133,17 @@ describe('a resumed cropper', () => {
     }),
   ];
 
-  it('a resumed cropper without checkouts checks its curations against the rules it was shown', async () => {
+  /** The system map holds both repositories at `commit`. */
+  const mappedAt = (commit: string): Event[] =>
+    ['acme/api', 'acme/web'].map((repo) =>
+      eventBuilders['system.mapped']({ repo, commit, entry: mapEntryOf(repo.replace('/', '-')) }),
+    );
+
+  /**
+   * The plans, and the plan, of a cropper without checkouts resumed after the base moved and renamed
+   * `old-rule` to `new-rule`; its first attempt recorded each repository as `spelled` writes it.
+   */
+  const resumedAfterMove = async (spelled = (repo: string) => repo) => {
     const clone = {
       tip: BASE,
       at: {
@@ -141,27 +151,30 @@ describe('a resumed cropper', () => {
         [LATER]: { 'new-rule': ruleText('new-rule', OWN) },
       },
     };
-    const events: Event[] = [
-      ...['acme/api', 'acme/web'].map((repo) =>
-        eventBuilders['system.mapped']({
-          repo,
-          commit: BASE,
-          entry: mapEntryOf(repo.replace('/', '-')),
-        }),
-      ),
-      ...ownStarted(),
-    ];
+    const events: Event[] = [...mappedAt(BASE), ...ownStarted()];
     const plansNow = () =>
       cropperPlans({ events, clones: { 'acme/api': clone, 'acme/web': clone } });
     const { read } = await planOf(plansNow(), cropRef);
-    assert.ok(read, 'the plan records nothing it read');
-    events.push(attemptReadEvent({ ...cropRef, at, ...read }), ...retried(worktree));
-    // The base moves, and renames the rule, before the attempt is resumed.
+    assert.ok(read?.maps, 'the plan records no map it read');
+    const maps = read.maps.map(({ repo, commit }) => ({ repo: spelled(repo), commit }));
+    events.push(attemptReadEvent({ ...cropRef, at, ...read, maps }), ...retried(worktree));
+    // The base moves, and the system map with it, before the attempt is resumed.
     clone.tip = LATER;
+    events.push(...mappedAt(LATER));
     // The serve restarted in between, so only the store still knows what the first attempt read.
     const restarted = plansNow();
-    const plan = await planOf(restarted, cropResumedRef);
+    return { restarted, plan: await planOf(restarted, cropResumedRef) };
+  };
+
+  it('a resumed cropper without checkouts checks its curations against the rules it was shown', async () => {
+    const { restarted, plan } = await resumedAfterMove();
     assert.equal(plan.call.session.kind, 'resume');
+    assert.equal(retiring(restarted, cropResumedRef, 'old-rule'), 'needs_input');
+    assert.equal(retiring(restarted, cropResumedRef, 'new-rule'), 'done');
+  });
+
+  it('finds the commit its session read where the record spells the repository in another case', async () => {
+    const { restarted } = await resumedAfterMove((repo) => repo.toUpperCase());
     assert.equal(retiring(restarted, cropResumedRef, 'old-rule'), 'needs_input');
     assert.equal(retiring(restarted, cropResumedRef, 'new-rule'), 'done');
   });
@@ -171,17 +184,8 @@ describe('a resumed cropper', () => {
       { 'old-rule': ruleText('old-rule', OWN) },
       { 'new-rule': ruleText('new-rule', OWN) },
     );
-    const events: Event[] = [
-      ...cropStarted(),
-      // The base moved past the commit of the checkouts before the map was read.
-      ...['acme/api', 'acme/web'].map((repo) =>
-        eventBuilders['system.mapped']({
-          repo,
-          commit: LATER,
-          entry: mapEntryOf(repo.replace('/', '-')),
-        }),
-      ),
-    ];
+    // The base moved past the commit of the checkouts before the map was read.
+    const events: Event[] = [...cropStarted(), ...mappedAt(LATER)];
     const plansNow = () =>
       cropperPlans({ events, clones: { 'acme/api': clone, 'acme/web': clone } });
     const { read } = await planOf(plansNow(), cropRef);
