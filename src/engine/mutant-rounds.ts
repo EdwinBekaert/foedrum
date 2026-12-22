@@ -120,7 +120,7 @@ export function survivorRoundOf(
 }
 
 /** The verdicts that say the tests caught a mutant. */
-const caught = ({ verdict }: MutantRecord) =>
+export const caught = ({ verdict }: MutantRecord) =>
   verdict.kind === 'killed' || verdict.kind === 'timedOut';
 
 /**

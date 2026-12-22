@@ -494,8 +494,9 @@ export const wireDriver = async (
   // A merged batch's unmet items and missing capabilities, as issues on the repository they are
   // in, also before the status comment.
   const followOns = followOnIssueEffects({ host: marks, brewery: setup.brewery });
-  // The survivors a blocking Brett step left when its send-backs ran out, as an issue on the
-  // repository it tested and a note on the pull request.
+  // The survivors a blocking Brett step left when its send-backs ran out, as a note on the pull
+  // request and, once it merged, in the open mutants issue of the repository it tested, before the
+  // status comment shows the batch's end.
   const mutantsCaps = mutantsCapEffects({
     host: { ...marks, find: comments.find, create: comments.create },
     recipes: setup.recipes,
