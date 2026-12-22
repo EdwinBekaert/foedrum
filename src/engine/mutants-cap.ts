@@ -13,7 +13,7 @@ import { effectKey } from './effect-key.ts';
 import { type Batch, latestAttempt, onFindings, placeOnPath, type State } from './fold.ts';
 import type { FollowOnHost } from './follow-on-issues.ts';
 import type { MergeBriefHost } from './merge-brief-post.ts';
-import { caughtSince, survivorsOfRefusedRounds } from './mutant-rounds.ts';
+import { goneSince, survivorsOfRefusedRounds } from './mutant-rounds.ts';
 import { endShownIn, issueWriter, merged } from './pre-existing-issues.ts';
 import { fenceAround, MAX_BODY, openedPullRequest, shortRuns } from './pull-request.ts';
 import { recipeOf } from './rack.ts';
@@ -120,8 +120,8 @@ const unlistedIn = (
 /**
  * The attempts of `batch` that the batch went on past with survivors: blocked by them after the
  * route's rounds were used up, or, a later run that succeeded too, after a send-back whose round
- * killed none. A survivor a later run killed is left out, and so is one an issue in the ledger
- * already lists. A step a person moved the batch past (a skip, or an answer to its findings) gives
+ * killed none. A survivor a later run killed, or dropped as its line is gone, is left out, and so
+ * is one an issue in the ledger already lists. A step a person moved the batch past (a skip, or an answer to its findings) gives
  * none, and neither does one the batch is Stuck at: `.claude/` findings no brewer may change stay
  * there for a person.
  */
@@ -159,8 +159,8 @@ const cappedOf = (state: State, batch: Batch, recipes: Recipes): Capped[] => {
         batch.answered?.get(stepId) !== attempt.attempt &&
         (!blocked || (usedUp && !sentBackSince(batch, stepId, attempt.attempt)));
       if (!wentOn) return [];
-      const killed = new Set(caughtSince(step, attempt.attempt));
-      const alive = survivors.filter((survivor) => !killed.has(editOf(survivor)));
+      const gone = new Set(goneSince(step, attempt.attempt));
+      const alive = survivors.filter((survivor) => !gone.has(editOf(survivor)));
       return [{ ...ref, repo: ran.worktree.repo, usedUp, survivors: alive }];
     });
   });

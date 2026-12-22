@@ -624,6 +624,15 @@ export const MutantRecord = z.strictObject({
 });
 export type MutantRecord = z.infer<typeof MutantRecord>;
 
+/** A recorded mutant's place, and its edit when the record holds one. */
+export const MutantPlace = MutantRecord.pick({
+  file: true,
+  line: true,
+  original: true,
+  replacement: true,
+});
+export type MutantPlace = z.infer<typeof MutantPlace>;
+
 /** One unmutated run of a Brett attempt: how long it took, setup included, for the engine's time. */
 export const BaselineRecord = z.strictObject({ durationMs: Count });
 export type BaselineRecord = z.infer<typeof BaselineRecord>;
@@ -1166,6 +1175,9 @@ export const Event = z.discriminatedUnion('type', [
     // A Brett attempt's mutants, each with what the engine's runs found, and the verdicts an
     // earlier round's it kept.
     mutants: z.array(MutantRecord).min(1).max(MOST_RECORDED_MUTANTS).optional(),
+    // The mutants of the round before whose verdict a Brett attempt dropped, their line rewritten
+    // or deleted, at the place that round had them: no code of theirs is left to test.
+    droppedMutants: z.array(MutantPlace).min(1).max(MOST_RECORDED_MUTANTS).optional(),
     // The claims of a brewer's out doc that a test file catches a survivor, with what the engine found.
     survivorAnswers: z.array(SurvivorAnswer).min(1).max(MOST_DISPOSITIONS).optional(),
     // Its unmutated runs, one per set of test files a round ran, in the order they ran.

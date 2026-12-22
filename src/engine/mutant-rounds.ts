@@ -123,18 +123,22 @@ export function survivorRoundOf(
 const caught = ({ verdict }: MutantRecord) =>
   verdict.kind === 'killed' || verdict.kind === 'timedOut';
 
-/** The mutants the attempts of `step` after its attempt `after`, up to `last`, caught, by `editOf`. */
-export const caughtSince = (step: Step, after: number, last = Number.POSITIVE_INFINITY): string[] =>
+/**
+ * The mutants the attempts of `step` after its attempt `after`, up to `last`, left nothing to test
+ * of, by `editOf`: the tests caught them, or their line is gone.
+ */
+export const goneSince = (step: Step, after: number, last = Number.POSITIVE_INFINITY): string[] =>
   [...step.attempts.values()].flatMap((run) =>
     run.phase === 'finished' && run.attempt > after && run.attempt <= last
-      ? (run.mutants ?? []).filter(caught).map(editOf)
+      ? [...(run.mutants ?? []).filter(caught), ...(run.droppedMutants ?? [])].map(editOf)
       : [],
   );
 
 /**
  * The survivors of the attempts of `step` before its attempt `last` whose round the batch went on
  * past though the red proof refused it for killing none, that no attempt since, up to `last`,
- * caught, and that no round settled by dismissing it or answering it with a test seen to kill it.
+ * caught or found its line gone, and that no round settled by dismissing it or answering it with a
+ * test seen to kill it.
  */
 export function survivorsOfRefusedRounds(batch: Batch, step: Step, last: number): MutantRecord[] {
   const here = placeOnPath(batch, step.id, last);
@@ -147,7 +151,7 @@ export function survivorsOfRefusedRounds(batch: Batch, step: Step, last: number)
   return roundsAfterEarlierAttempts(batch, step.id, here).flatMap(
     ({ attempt, survivors, rounds }) => {
       if (!rounds.some((round) => round.attempt.wentOn)) return [];
-      const since = caughtSince(step, attempt, last);
+      const since = goneSince(step, attempt, last);
       return survivors.filter(
         (survivor) => !since.includes(editOf(survivor)) && !settled.has(editOf(survivor)),
       );

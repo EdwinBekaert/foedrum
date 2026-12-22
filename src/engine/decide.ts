@@ -20,6 +20,7 @@ import {
   MOST_FAILED_CHECKS,
   MOST_OPEN_FINDINGS,
   MOST_RECORDED_FINDINGS,
+  type MutantPlace,
   type MutantRecord,
   type OrderRef,
   type OrderSecret,
@@ -302,6 +303,8 @@ export type EngineCommand =
       unreported?: UnreportedTests;
       /** A Brett attempt's mutants, with what the engine's runs found. */
       mutants?: readonly MutantRecord[];
+      /** The mutants of the round before whose verdict it dropped, their line gone. */
+      droppedMutants?: readonly MutantPlace[];
       /** The claims of a brewer's out doc that a test file catches a survivor, with what the engine found. */
       survivorAnswers?: readonly SurvivorAnswer[];
       /** A Brett attempt's unmutated runs, in the order they ran. */
@@ -1090,6 +1093,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     coverage,
     unreported,
     mutants,
+    droppedMutants,
     survivorAnswers,
     baselines,
     claude,
@@ -1171,6 +1175,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(unreported === undefined ? {} : { unreported }),
     ...(coverage === undefined ? {} : { coverage }),
     ...(mutants === undefined || mutants.length === 0 ? {} : { mutants: [...mutants] }),
+    ...(droppedMutants === undefined ? {} : { droppedMutants: [...droppedMutants] }),
     ...(survivorAnswers === undefined ? {} : { survivorAnswers: [...survivorAnswers] }),
     ...(baselines === undefined ? {} : { baselines: [...baselines] }),
     ...(claude === undefined ? {} : { claude }),

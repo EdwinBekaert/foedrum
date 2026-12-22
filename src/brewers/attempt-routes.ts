@@ -871,10 +871,10 @@ export const mergeBranchOf = (batch: Batch, route: ScheduleRoute): string =>
 
 /**
  * What a brewer does with a merge its start kept in progress: a test file's conflict is resolved
- * in the merge commit too, which the tests guard does not read.
+ * in the merge commit too, the one place where the tests guard excuses the change.
  */
 const CONCLUDE =
-  'Resolve each file, git add it, and git commit to conclude the merge; never abort it. Every conflicting file is resolved in the merge commit, a test file included, since the tests guard does not read what a merge resolves';
+  'Resolve each file, git add it, and git commit to conclude the merge; never abort it. Every conflicting file is resolved in the merge commit, a test file included: the tests guard excuses what the resolution changed only in a file the merge left unmerged, and refuses a line dropped in any other file';
 const CHECKS_AFTER = "The recipe's own checks run on your change after this step.";
 const RESOLVE = `${CONCLUDE}; only a test the batch's own change breaks goes to the Gauger. ${CHECKS_AFTER}`;
 /** RESOLVE without the Gauger, which the Blender has no route to. */
