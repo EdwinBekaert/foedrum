@@ -27,6 +27,7 @@ The Cellarman also rewrote design pages and decision records in its code round, 
   - What the docs step answers of them, at the place of the finding, is added to the answers of the round, so the next round reads the finding as answered.
   - A docs attempt of a group's round reads another child's findings under that child's step, which its disposition names.
   - A recipe with no docs step keeps the route it had, and so does a Taster that reads before the docs step: the route's step answers a finding about a doc as any other.
+  - A Brewery order with no repository of its own, in a Brewery of several, has no one test map and so no docs part: none of its findings is recorded as naming a docs file.
   - The Cellarman and the Nipper leave the docs to the docs step, and the Scrivener of docs answers findings with dispositions.
 
 ## Consequences
