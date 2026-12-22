@@ -495,7 +495,7 @@ export async function readColouredDiff(
 export async function readRounds(
   git: Git,
   cwd: string,
-  rounds: Rounds,
+  rounds: readonly CommitRange[],
   options: Parameters<typeof readDiff>[3] = {},
 ): Promise<{ files: DiffFile[] } | { error: string }> {
   const files: DiffFile[] = [];

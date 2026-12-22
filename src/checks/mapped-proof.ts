@@ -62,9 +62,9 @@ import {
   dismissedSurvivorsSentBack,
   keptPaths,
   type Rounds,
-  readDiff,
   readFileAt,
   readFilesAt,
+  readRounds,
   sentBackRound,
   sentFromCellarman,
   spanOf,
@@ -613,9 +613,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   };
 
   /**
-   * The files that `ranges`, commits of step `of`, changed, and where each stretch read starts.
-   * After a merge of the base before an attempt of the step, only the stretches between merges are
-   * read, so what a merge brought in is not the step's.
+   * The files that `ranges`, commits of step `of`, changed, and the stretches read. After a merge
+   * of the base before an attempt of the step, only the stretches between merges are read, so what
+   * a merge brought in is not the step's.
    */
   const readOwn = async (
     batch: Batch,
@@ -623,7 +623,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     cwd: string,
     ranges: readonly CommitRange[],
     signal: AbortSignal,
-  ): Promise<{ files: DiffFile[]; starts: string[] } | { error: string }> => {
+  ): Promise<{ files: DiffFile[]; ranges: CommitRange[] } | { error: string }> => {
     const ledger = state?.();
     const merged =
       ledger !== undefined &&
@@ -631,21 +631,17 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         ({ stepId, merge }) =>
           stepId === of && (merge.merged !== undefined || merge.kept !== undefined),
       );
-    const files: DiffFile[] = [];
-    const starts: string[] = [];
+    const own: CommitRange[] = [];
     for (const range of ranges) {
       const split = merged
         ? await stretches(git, cwd, range.from, range.to, signal)
         : { ranges: [range] };
       if ('error' in split) return split;
-      for (const each of split.ranges) {
-        const read = await readDiff(git, cwd, each, { signal });
-        if ('error' in read) return read;
-        files.push(...read.files);
-        starts.push(each.from);
-      }
+      own.push(...split.ranges);
     }
-    return { files, starts };
+    const read = await readRounds(git, cwd, own, { signal });
+    if ('error' in read) return read;
+    return { files: read.files, ranges: own };
   };
 
   /**
@@ -717,7 +713,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       return blocked('environment', `the commits of step ${of} cannot be read: ${earlier.error}`);
     }
     // The round's own change begins past a merge at its start.
-    const [from = round.from] = changed.starts;
+    const [{ from } = round] = changed.ranges;
     // The rounds hold the Gauger's commits only: a file another step added is there as the round
     // starts.
     const atStart = await readFilesAt(git, clone(repo), from, signal);
