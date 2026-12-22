@@ -505,6 +505,40 @@ describe('a driver that cannot reach GitHub while an attempt starts (#2131)', ()
     assert.equal(laneOf()?.kind, 'brewing');
   });
 
+  it('waits longer still after a try that a pause stopped, continued before the driver looked again', async () => {
+    const notices: DriverNotice[] = [];
+    const { runner, tries } = runnerOf(() => (seconds() === 30 ? running : cannotStart(noGh)));
+    // A person continues the batch while the driver stops its try.
+    const continuing: BrewerRunner = {
+      ...runner,
+      start: (attempt) => {
+        const run = runner.start(attempt);
+        const stop = (): void => {
+          run.stop();
+          accept(continueCommand(1));
+        };
+        return { ended: run.ended, stop };
+      },
+    };
+    order();
+    const report = (notice: DriverNotice) => notices.push(notice);
+    const worktrees = worktreesThat(() => undefined).worktrees;
+    const driver = await open({ runner: continuing, worktrees, report });
+    await tickUntil(driver, 30);
+    now = at(40);
+    accept(pauseCommand(1, { stopAt: { at: at(40), zone: 'UTC' } }));
+    await tickAt(driver, 60);
+    const cancelled = events().flatMap((e) =>
+      e.type === 'step.finished' && e.outcome.kind === 'cancelled' ? [e.attempt] : [],
+    );
+    assert.deepStrictEqual(cancelled, [2]);
+    assert.deepStrictEqual(tries, [0, 30, 60]);
+    assert.deepStrictEqual(
+      notices.flatMap((notice) => (notice.kind === 'waiting_for_github' ? [notice.waitMs] : [])),
+      [30_000, 60_000],
+    );
+  });
+
   it('goes on with the other batches while one waits for GitHub', async () => {
     const tried: number[] = [];
     const { runner } = runnerOf();
