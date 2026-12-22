@@ -27,6 +27,7 @@ import {
 } from '../../src/engine/stocktake-actions.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { ScanFinding } from '../../src/schemas/store.ts';
+import { z } from '../../src/schemas/zod.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { auditsScan } from '../helpers/fake-audits-scan.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
@@ -445,6 +446,75 @@ describe('the stocktake report action: the findings file two recipes share (#198
     await other;
     assert.deepEqual(whatsOf(fakes, 'security-stocktake'), ['WHAT-security']);
     assert.deepEqual(whatsOf(fakes, 'stocktake'), ['WHAT-kept']);
+  });
+});
+
+describe('the stocktake report action: the signal of its effects (#2133)', () => {
+  it("hands each effect's signal to every call it makes on the worktree, the push and the code host", async () => {
+    const fakes = world();
+    const { signal } = new AbortController();
+    const calls: [string, AbortSignal | undefined][] = [];
+    const seen = (call: string, given: AbortSignal | undefined): void => {
+      calls.push([call, given]);
+    };
+    const { worktree, push, marks } = fakes;
+    const actions = stocktakeActions({
+      audits: {
+        base: 'main',
+        worktree: {
+          open: (branch, given) => (seen('open', given), worktree.open(branch)),
+          write: (path, files, given) => (seen('write', given), worktree.write(path, files)),
+          read: (path, file, given) => (seen('read', given), worktree.read(path, file)),
+          commit: (path, message, given) => (seen('commit', given), worktree.commit(path, message)),
+        },
+        push: {
+          ...push,
+          remoteTip: (branch, given) => (seen('remoteTip', given), push.remoteTip(branch)),
+          baseTip: (base, given) => (seen('baseTip', given), push.baseTip(base)),
+          secretScan: (from, to, given) => (seen('secretScan', given), push.secretScan(from, to)),
+          push: (sha, branch, given) => (seen('push', given), push.push(sha, branch)),
+        },
+      },
+      marks: {
+        findComment: (repo, issue, marker, given) => (
+          seen('findComment', given), marks.findComment(repo, issue, marker)
+        ),
+        comment: (repo, issue, body, given) => (
+          seen('comment', given), marks.comment(repo, issue, body)
+        ),
+      },
+      brewery: BREWERY,
+      isCommit: () => false,
+      plan: () => planOf([finding()]),
+    });
+    const events = ordered();
+    for (let round = 0; round < 10; round++) {
+      const state = fold(events);
+      const next = actions
+        .due(state, ref())
+        .find((key) => !state.effects.has(effectKey.encode(key)));
+      if (next === undefined) break;
+      const key = effectKey.encode(next);
+      const found = await actions.target.find(key, signal);
+      const result = found === undefined ? await actions.target.apply(key, signal) : found.result;
+      events.push(eventBuilders['effect.applied']({ key, result: z.json().parse(result) }));
+    }
+    assert.deepStrictEqual([...new Set(calls.map(([call]) => call))].sort(), [
+      'baseTip',
+      'comment',
+      'commit',
+      'findComment',
+      'open',
+      'push',
+      'read',
+      'remoteTip',
+      'secretScan',
+      'write',
+    ]);
+    assert.deepStrictEqual(
+      calls.filter(([, given]) => given !== signal).map(([call]) => call),
+      [],
+    );
   });
 });
 

@@ -113,6 +113,7 @@ describe('the edges of follow-on issues (#840)', () => {
       host: {
         findIssue: async () => undefined,
         createLabel,
+        milestone: async () => undefined,
         openIssue: async (repo, _title, body) => issues.push({ repo, body }),
       },
     });
@@ -345,6 +346,7 @@ describe('the edges of follow-on issues (#840)', () => {
         findIssue: async () => assert.fail('nothing is due'),
         openIssue: async () => assert.fail('nothing is due'),
         createLabel: async () => assert.fail('nothing is due'),
+        milestone: async () => assert.fail('nothing is due'),
       },
     });
     assert.deepEqual(effects.due(log.state(), '99-1'), []);

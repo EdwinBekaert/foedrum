@@ -212,7 +212,7 @@ describeSchema(
       {
         ...issue,
         state: 'closed',
-        milestone: { title: 'M1' },
+        milestone: { number: 2, title: 'M1' },
         assignees: [{ login: 'bob' }],
         pull_request: { url: 'https://example.test/pull/12' },
         title: 'An order',

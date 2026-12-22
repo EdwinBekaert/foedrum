@@ -3,6 +3,7 @@
 // them. Reads are conditional; a comment counts only when `login` made it.
 
 import type { IssueMarks } from '../engine/claim-effects.ts';
+import type { FollowOnHost } from '../engine/follow-on-issues.ts';
 import { claimRef, same } from '../engine/issue-claims.ts';
 import type { LaneLabelHost } from '../engine/lane-labels.ts';
 import type { MutantsIssueHost } from '../engine/mutants-cap.ts';
@@ -41,7 +42,10 @@ const alreadyExists = ({ code }: { code: string }): boolean => code === 'already
 
 export const githubIssueMarks = (
   options: GitHubIssueMarksOptions,
-): IssueMarks & Pick<LaneLabelHost, 'createLabel'> & MutantsIssueHost => {
+): IssueMarks &
+  Pick<LaneLabelHost, 'createLabel'> &
+  Pick<FollowOnHost, 'milestone'> &
+  MutantsIssueHost => {
   const { client, reads, login } = options;
   // The issues `query` lists in `repo` that carry `marker` and that its own login opened.
   const marked = async (repo: string, query: string, marker: string, signal?: AbortSignal) => {
@@ -152,6 +156,9 @@ export const githubIssueMarks = (
     setIssueBody: async (repo, issue, body, signal) => {
       const what = `adding to ${repo}#${issue}`;
       expect(await client.rest('PATCH', issuePath(repo, issue), { body }, signal), 200, what);
+    },
+    milestone: async () => {
+      throw new Error('not implemented');
     },
     openIssue: async (repo, title, body, labels, signal) => {
       const what = `opening an issue in ${repo}`;

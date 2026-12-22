@@ -39,7 +39,10 @@ const longestBuilt = 500;
 /** Where the issues open: the issues and labels of a repository. */
 export interface FollowOnHost
   extends Pick<IssueMarks, 'findIssue' | 'openIssue'>,
-    Pick<LaneLabelHost, 'createLabel'> {}
+    Pick<LaneLabelHost, 'createLabel'> {
+  /** The number of the milestone of the issue; none when it has none, or a person deleted it. */
+  milestone(repo: string, issue: number, signal?: AbortSignal): Promise<number | undefined>;
+}
 
 interface FollowOnIssueEffectsOptions {
   host: FollowOnHost;

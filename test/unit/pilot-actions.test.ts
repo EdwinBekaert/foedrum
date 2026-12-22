@@ -304,6 +304,68 @@ describe('the writeFindings action (#1981)', () => {
     });
   }
 
+  it("hands each effect's signal to every call it makes on the worktree, the push and the code host", async () => {
+    const { signal } = new AbortController();
+    const calls: [string, AbortSignal | undefined][] = [];
+    /** A fake call that records the signal it was given and answers `answer`. */
+    const seen = <T>(call: string, given: AbortSignal | undefined, answer: T): Promise<T> => {
+      calls.push([call, given]);
+      return Promise.resolve(answer);
+    };
+    const actions = pilotActions({
+      clone: {
+        base: 'main',
+        push: fakeBranchPush({
+          remoteTip: (_branch, given) => seen('remoteTip', given, undefined),
+          baseTip: (_base, given) => seen('baseTip', given, 'b'.repeat(40)),
+          secretScan: (_from, _to, given) => seen('secretScan', given, []),
+          push: (_commit, _branch, given) => seen('push', given, undefined),
+        }),
+        worktree: {
+          open: (_branch, given) => seen('open', given, '/pilot'),
+          write: (_path, _files, given) => seen('write', given, undefined),
+          read: async () => assert.fail('the findings file is written, never read'),
+          commit: (_path, _message, given) => seen('commit', given, COMMIT),
+        },
+      },
+      marks: {
+        findComment: (_repo, _issue, _marker, given) => seen('findComment', given, undefined),
+        comment: (_repo, _issue, _body, given) => seen('comment', given, 1),
+      },
+      brewery: 'acme/brewery',
+      isTrial: (_state, _ref, stepId) => stepId === 'trial',
+    });
+    const events: Event[] = [
+      ...tried('The cache helps'),
+      eventBuilders['step.scheduled']({ stepId: ref.stepId }),
+      eventBuilders['step.started']({ stepId: ref.stepId }),
+    ];
+    for (let round = 0; round < 10; round++) {
+      const state = fold(events);
+      const next = actions.due(state, ref).find((key) => !state.effects.has(effectKey.encode(key)));
+      if (next === undefined) break;
+      const key = effectKey.encode(next);
+      const found = await actions.target.find(key, signal);
+      const result = found === undefined ? await actions.target.apply(key, signal) : found.result;
+      events.push(eventBuilders['effect.applied']({ key, result: z.json().parse(result) }));
+    }
+    assert.deepStrictEqual([...new Set(calls.map(([call]) => call))].sort(), [
+      'baseTip',
+      'comment',
+      'commit',
+      'findComment',
+      'open',
+      'push',
+      'remoteTip',
+      'secretScan',
+      'write',
+    ]);
+    assert.deepStrictEqual(
+      calls.filter(([, given]) => given !== signal).map(([call]) => call),
+      [],
+    );
+  });
+
   it('refuses an effect that was not due', async () => {
     const { actions } = acting();
     const signal = new AbortController().signal;

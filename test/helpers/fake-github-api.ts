@@ -26,6 +26,8 @@ export interface FakeApiIssue {
   edited?: { by: string; at: string }[];
   /** Whether it is a pull request, which GitHub lists among the issues. */
   pullRequest?: boolean;
+  /** The milestone it is in; none by default. */
+  milestone?: { number: number; title: string };
 }
 
 /** The REST id the fake gives an issue that names none: never its number, as on GitHub. */
@@ -247,14 +249,19 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
       ...repoIssues(key).map((each) => each.number),
       ...pulls.filter((pull) => pull.repo === key).map((pull) => pull.number),
     ) + 1;
+  /** The milestone `number` of `repo`, as one of its issues is in it. */
+  const milestoneOf = (repo: string, number: number) =>
+    repoIssues(repo).find((each) => each.milestone?.number === number)?.milestone;
   // An issue opened through the API.
   const openIssue = (
     repo: string,
-    fields: { title?: string; body?: string; labels?: string[] },
+    fields: { title?: string; body?: string; labels?: string[]; milestone?: number },
   ): FakeApiIssue => {
     const key = repo.toLowerCase();
     const listed = options.issues[key] ?? [];
     options.issues[key] = listed;
+    const milestone =
+      fields.milestone === undefined ? undefined : milestoneOf(key, fields.milestone);
     const made: FakeApiIssue = {
       number: nextNumber(key),
       labels: [...(fields.labels ?? [])],
@@ -262,6 +269,7 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
       title: fields.title ?? '',
       body: fields.body ?? '',
       state: 'open',
+      ...(milestone === undefined ? {} : { milestone }),
     };
     listed.push(made);
     return made;
@@ -290,6 +298,7 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     body: found.body ?? null,
     created_at: found.created ?? createdOf(found.number),
     repository_url: `https://api.github.com/repos/${repo}`,
+    ...(found.milestone === undefined ? {} : { milestone: found.milestone }),
     ...(found.title === undefined ? {} : { title: found.title }),
     // GitHub gives a pull request in the issue list no dependencies summary, an issue one.
     ...(found.pullRequest === true
@@ -779,7 +788,16 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
       return paged(url, listed);
     }
     if (method === 'POST' && rest === 'issues') {
-      const fields = body as { title?: string; body?: string; labels?: string[] };
+      const fields = body as {
+        title?: string;
+        body?: string;
+        labels?: string[];
+        milestone?: number;
+      };
+      // GitHub refuses a milestone number the repository does not have.
+      if (fields.milestone !== undefined && milestoneOf(repo, fields.milestone) === undefined) {
+        return json(422, { message: 'Validation Failed', errors: [{ code: 'invalid' }] });
+      }
       return json(201, asIssue(repo, openIssue(repo, fields)));
     }
     const [, id] = /^issues\/comments\/(\d+)$/.exec(rest) ?? [];
