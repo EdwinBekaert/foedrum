@@ -244,7 +244,7 @@ describe('the measuring step: a changed lens that ran in no run', () => {
       ).flat();
   const bothLenses = ['diff/test-design', 'diff/correctness'];
 
-  it('does not blame the new text for a case its lens’s Taster read in no run, when it read another', async () => {
+  it("does not blame the new text for a case its lens's Taster read in no run, when it read another", async () => {
     const compare = tastedPerCase({ 'crashed-case': others, 'read-case': bothLenses }, [
       at('major'),
     ]);
