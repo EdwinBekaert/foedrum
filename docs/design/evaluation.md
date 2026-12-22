@@ -142,7 +142,7 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
   The run of a changed text tastes through `pint`'s Tasters and one of its own for every other diff lens the keys of its cases name, as long as Foedrum ships that lens or the text's folder holds its file.
   A lens that no run of the new text tasted through, changed or only named by a key, is reported as not measured, its defects left out; when no changed lens ran, nothing is measured and the batch does not go back to the brewer.
   A Taster attempt that ended with no review (it crashed, was cancelled or asked a question) read no lens.
-  A name that is both an escaped case and a sample with a key is refused.
+  A name that is both an escaped case and a sample with a key is refused, in a run by hand too ([ADR 2091c](../adr/2091c-the-escaped-measure-blames-a-lens-only-when-a-taster-read-it.md)).
   A case the new text found no defect of in any run goes back to the brewer once, and only those cases are measured again.
   The pull request shows each version's defects found per run, the lowest and the highest, the tokens, the lines of a key's `noFinding` a version put a finding on, and plainly when the new text is not better.
   Text with no case (a brewer file, a skill, a rule) is not measured, which the report says; the prompt audit of the last call and the diff tasting still read it.
