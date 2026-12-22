@@ -893,7 +893,7 @@ export const wireDriver = async (
       redProof: (recipe) => setup.checks.redProof(recipe)?.id,
       survey: (recipe) => setup.checks.surveyCheck?.(recipe)?.id,
       skip: (recipe, batch, stepId) => setup.recipes.find(recipe)?.skip(batch, stepId),
-      repository: (batchId) => repositoryOf(state(), batchId, worktrees).repo,
+      repository: repositoryOfBatch,
       keptIn: mapKeptIn,
       breweryHasMap: (repo) => repositoryNamed(repo)?.testMap?.text !== undefined,
       mapAt,

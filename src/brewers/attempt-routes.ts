@@ -141,9 +141,7 @@ export function routeOf(
   if (fixed !== undefined) {
     const marked = fixedBy(batch, routing, from, fixed, groupOf);
     const linesOf = (step: string | undefined) =>
-      marked
-        .filter((each) => each.step === step)
-        .map(({ finding }) => findingLine(finding, 'change'));
+      marked.filter((each) => each.step === step).map(({ finding }) => changeLine(finding));
     const others = new Set(marked.flatMap(({ step }) => (step === undefined ? [] : [step])));
     const head = `Step ${from} ended with findings, of which a person marked these to fix:`;
     const text = [
@@ -169,7 +167,7 @@ export function routeOf(
       : [
           [
             'Of its findings, these cite a place that does not exist in the reviewed code:',
-            ...missing.map((found) => findingLine(found, 'change')),
+            ...missing.map(changeLine),
           ].join('\n'),
         ];
   // A conflict at the base merge of the step that routed, which this attempt's start merge kept
@@ -194,7 +192,7 @@ export function routeOf(
     ...(group ?? []).flatMap(({ findings }) => findings),
   ].filter(findingInClaudeFolder);
   // The findings that name a doc are the docs step's.
-  const forDocs = [...docsFindingsOf(routing), ...(group ?? []).flatMap(({ docs }) => docs)];
+  const forDocs = roundDocsFindings(routing, group);
   const text = [
     `Step ${from} ended: ${said}`,
     ...readings.flatMap(failedReading),
@@ -202,15 +200,13 @@ export function routeOf(
       ? [`Step ${from} failed before on the same tree.`]
       : []),
     ...unfound,
-    ...(mine.length === 0
-      ? []
-      : [[ofMine, ...mine.map((found) => findingLine(found, 'change'))].join('\n')]),
+    ...(mine.length === 0 ? [] : [[ofMine, ...mine.map(changeLine)].join('\n')]),
     ...(person.length === 0
       ? []
       : [
           [
             'Of its findings, these are under .claude/, which no brewer may change, so leave them as they are for a person:',
-            ...person.map((found) => findingLine(found, 'change')),
+            ...person.map(changeLine),
           ].join('\n'),
         ]),
     ...(forDocs.length === 0
@@ -244,6 +240,15 @@ const routingAttempt = (batch: Batch, from: string) =>
 
 const changeLine = (finding: KeptFinding): string => findingLine(finding, 'change');
 
+/** The findings of a round that name a doc: the routing attempt's, then its group's. */
+const roundDocsFindings = (
+  routing: Extract<Attempt, { phase: 'finished' }>,
+  group: PlannedRoute['group'],
+): readonly KeptFinding[] => [
+  ...docsFindingsOf(routing),
+  ...(group ?? []).flatMap(({ docs }) => docs),
+];
+
 /** What the Cellarman is told of the findings of a round that name a doc. */
 const LEAVE_THE_DOCS =
   'Of its findings, these are about docs. You leave the docs, so they are left as they are, for the docs step:';
@@ -264,8 +269,7 @@ function docsLeftOf(
   for (const from of findingsSince(batch, ref.stepId, step, ref.attempt).froms) {
     const routing = routingAttempt(batch, from);
     if (routing === undefined) continue;
-    const group = groupRoundOf(batch, from, routing.attempt, groupOf) ?? [];
-    const forDocs = [...docsFindingsOf(routing), ...group.flatMap(({ docs }) => docs)];
+    const forDocs = roundDocsFindings(routing, groupRoundOf(batch, from, routing.attempt, groupOf));
     if (forDocs.length === 0) continue;
     return {
       source: { kind: 'route', step: ref.stepId, from, why: 'findings' },

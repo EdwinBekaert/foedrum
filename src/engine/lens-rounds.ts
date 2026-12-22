@@ -146,13 +146,17 @@ export const roundFindings = (ran: LensRound['ran']): readonly KeptFinding[] =>
     ? (tastingOf(ran.outcome.output)?.findings ?? [])
     : (ran.findings?.kept ?? []);
 
-/** The findings of a blocked round that name a file of the docs part, as the end recorded them. */
+/** Whether finding `number` of a round names a file of the docs part, as the end recorded it. */
+const namesDoc = (ran: LensRound['ran'], number: number): boolean =>
+  ran.findings?.ofDocs?.includes(number) === true;
+
+/** The findings of a blocked round that name a doc. */
 export const docsFindingsOf = (ran: LensRound['ran']): readonly KeptFinding[] =>
-  roundFindings(ran).filter((_, number) => ran.findings?.ofDocs?.includes(number) === true);
+  roundFindings(ran).filter((_, number) => namesDoc(ran, number));
 
 /** The findings of a round but those that name a doc, which the docs step answers. */
 export const codeFindingsOf = (ran: LensRound['ran']): readonly KeptFinding[] =>
-  roundFindings(ran).filter((_, number) => ran.findings?.ofDocs?.includes(number) !== true);
+  roundFindings(ran).filter((_, number) => !namesDoc(ran, number));
 
 /**
  * What ran since the round of `step` (`stepId`) before the one attempt `attempt` is in: the steps

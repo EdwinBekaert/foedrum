@@ -1114,16 +1114,13 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         }
       : ending;
   const stopped = !byStop && paused === true && stoppedByPause(draft, command);
-  // The findings the end names as the Gauger's, of those `step.finished` keeps.
-  const ofGauger =
+  // The findings the end names as the Gauger's or as about a doc, of those `step.finished` keeps.
+  const recordedOf = (list: 'ofGauger' | 'ofDocs'): number[] =>
     ending.kind === 'blocked'
-      ? (ending.ofGauger ?? []).filter((number) => number < MOST_RECORDED_FINDINGS)
+      ? (ending[list] ?? []).filter((number) => number < MOST_RECORDED_FINDINGS)
       : [];
-  // The findings the end names as about a doc, of those `step.finished` keeps.
-  const ofDocs =
-    ending.kind === 'blocked'
-      ? (ending.ofDocs ?? []).filter((number) => number < MOST_RECORDED_FINDINGS)
-      : [];
+  const ofGauger = recordedOf('ofGauger');
+  const ofDocs = recordedOf('ofDocs');
   // The Gauger's round of an answer that fixes code findings too, read before its end is folded: the
   // code findings waiting for it go to the code round it hands on to.
   const waiting = draft.batch(batchId);
