@@ -18,6 +18,7 @@ import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
 import { attemptRecipeOf, type Batch, batchOf, orderOf, type State, type Step } from './fold.ts';
 import type { LearningDestination } from './learning-pull-requests.ts';
+import { issueUrl } from './order-changes.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWithin } from './plain-within.ts';
 import { brewedOf, counted, tokens as tokensText } from './receipt.ts';
@@ -95,7 +96,7 @@ const sections = (findings: readonly PilotFinding[], most: number): string =>
 /** The list of the orders filed, by full link since a file links no `#n`; nothing for none. */
 const ordersText = ({ orders }: Pilot, brewery: string): string => {
   const lines = orders.map(
-    ({ issue, repo }) => `- [#${issue}](https://github.com/${brewery}/issues/${issue}) in ${repo}`,
+    ({ issue, repo }) => `- [#${issue}](${issueUrl(brewery, issue)}) in ${repo}`,
   );
   return lines.length === 0 ? '' : `\n\n## Orders filed\n\n${lines.join('\n')}`;
 };

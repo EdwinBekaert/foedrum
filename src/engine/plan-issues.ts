@@ -13,7 +13,8 @@ import type { RecordedEvent } from './decide.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
-import { type Batch, latestAttempt, orderOf, type State } from './fold.ts';
+import { type Batch, orderOf, type State } from './fold.ts';
+import { succeededOutput } from './merge-brief-post.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWhole } from './plain-within.ts';
 import {
@@ -71,12 +72,11 @@ interface Filing {
  */
 const unfiledPanel = (state: State, batch: Batch) => {
   if (batch.lane.kind !== 'brewing') return undefined;
-  for (const [stepId, step] of batch.steps) {
-    const latest = latestAttempt(step);
-    if (latest?.phase !== 'finished' || latest.outcome.kind !== 'succeeded') continue;
-    const { attempt, outcome } = latest;
-    const plan = panelPlanOf(outcome.output);
-    if (plan === undefined) continue;
+  for (const stepId of batch.steps.keys()) {
+    const done = succeededOutput(batch, stepId);
+    const plan = panelPlanOf(done?.output);
+    if (done === undefined || plan === undefined) continue;
+    const { attempt } = done;
     const filed = [...state.subOrders.values()].some(
       ({ plan: from }) =>
         from?.batchId === batch.id && from.stepId === stepId && from.attempt === attempt,

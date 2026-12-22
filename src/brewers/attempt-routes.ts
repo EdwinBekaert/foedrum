@@ -252,12 +252,11 @@ export function routeOf(
         ? [`At this step's start, ${baseMergeOf(merge)}.`]
         : []),
   ].join('\n\n');
-  const others = group === undefined ? {} : { group };
   // A check's failure sends no out doc, but a refusal of the tests guard does: it names the tests
   // the refused attempt wanted changed.
   const refused = outcome.kind === 'failed' && outcome.reason.startsWith(TESTS_GUARD_REFUSAL);
-  if (why === 'failed' && !refused) return { source, text, ...others };
-  return { source, text, ...outDocIn(routing, outDocOf(from, routing.attempt)), ...others };
+  const doc = why === 'failed' && !refused ? undefined : outDocOf(from, routing.attempt);
+  return { source, text, ...outDocIn(routing, doc), ...(group === undefined ? {} : { group }) };
 }
 
 /** The out doc `doc` of attempt `routing`, in the worktree it ran in; nothing without either. */
