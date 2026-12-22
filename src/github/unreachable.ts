@@ -20,7 +20,10 @@ const FORMS: readonly RegExp[] = [
   new RegExp(
     `${FETCH}fatal: ${ACCESS}.*(?:Could not resolve host|Failed to connect|Couldn't connect|timed out|connection timeout|Connection reset|Recv failure|Empty reply from server|SSL_ERROR_SYSCALL|returned error: 5\\d\\d)`,
   ),
-  new RegExp(`${FETCH}(?:error: RPC failed; HTTP 5\\d\\d|remote: Internal Server Error)`),
+  // Once the transfer began, git names curl's own code: 28 is a timeout, 56 a lost connection.
+  new RegExp(
+    `${FETCH}(?:error: RPC failed; (?:HTTP 5\\d\\d|curl (?:28|56))|remote: Internal Server Error)`,
+  ),
   new RegExp(
     `${FETCH}ssh: (?:Could not resolve hostname |connect to host \\S+ port \\d+: (?:Connection timed out|Connection refused|Network is unreachable|No route to host|Operation timed out))`,
   ),
