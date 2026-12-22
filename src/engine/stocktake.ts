@@ -151,6 +151,18 @@ export type AnsweredFinding = StockFinding &
 /** Whether a finding is still open: neither the sceptic refuted it nor a recheck found it fixed. */
 export const stands = ({ refuted, fixed }: ReportFinding): boolean => !refuted && !fixed;
 
+/**
+ * What a finding's line shows of its rank, and what it ends with: its severity, or, for one nobody
+ * confirmed, no severity and the fact that would settle it, as `shown` makes it.
+ */
+export const rankOf = (
+  { severity, needsValidation }: ReportFinding,
+  shown: (text: string) => string,
+): [rank: string, needs: string] =>
+  needsValidation === undefined
+    ? [severity, '']
+    : ['needs validation', ` Needs: ${shown(needsValidation)}`];
+
 const SEVERITIES = ['blocker', 'major', 'minor'];
 
 /** The order of findings worst first: a blocker before a major before a minor, the surest first among those of a severity. */
@@ -411,14 +423,11 @@ const FIELD_LIMIT = 600;
 
 /** One kept finding as a line of the comment; a field that looks like a secret is a fixed line. */
 const entryOf = (finding: ReportFinding, number: number, isCommit: IsCommit): string => {
-  const { step, file, line, severity, what, example, confidence, needsValidation } = finding;
+  const { step, file, line, what, example, confidence } = finding;
   const shown = (text: string): string =>
     plainWithin(withoutSecrets(text, '', isCommit), FIELD_LIMIT);
   const who = `${shown(step)}, confidence ${confidence}`;
-  const [rank, needs] =
-    needsValidation === undefined
-      ? [severity, '']
-      : ['needs validation', ` Needs: ${shown(needsValidation)}`];
+  const [rank, needs] = rankOf(finding, shown);
   return `${number}. **${rank}** ${shown(file)}:${line} (${who}): ${shown(what)} Example: ${shown(example)}${needs}`;
 };
 

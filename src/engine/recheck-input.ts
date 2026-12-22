@@ -3,7 +3,7 @@
 // grow with the repository, so each is cut at a size, whole lines only, and says how many it left out.
 
 import { flatLine } from '../brewers/input-text.ts';
-import type { ReportFinding } from './stocktake.ts';
+import { type ReportFinding, rankOf } from './stocktake.ts';
 
 /** The most bytes of one list: a cut list names the lines it left out. */
 export const MAX_LIST_BYTES = 256 * 1024;
@@ -23,12 +23,8 @@ const listed = (lines: readonly string[], leftOut: (count: number) => string): s
 
 /** A finding as one numbered line: the model's text in it never starts a line of its own. */
 export const findingLine = (finding: ReportFinding, number: number): string => {
-  const { severity, file, line, lens, confidence, what, example, needsValidation } = finding;
-  // As in the report, a finding nobody confirmed shows no severity, and the fact that would settle it.
-  const [rank, needs] =
-    needsValidation === undefined
-      ? [severity, '']
-      : ['needs validation', ` Needs: ${flatLine(needsValidation)}`];
+  const { file, line, lens, confidence, what, example } = finding;
+  const [rank, needs] = rankOf(finding, flatLine);
   return `${number}. ${rank} ${flatLine(file)}:${line} (${flatLine(lens)}, confidence ${confidence}): ${flatLine(what)} Example: ${flatLine(example)}${needs}`;
 };
 
