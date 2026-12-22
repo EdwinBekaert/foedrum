@@ -125,6 +125,8 @@ const brewersWords = (text: string): string =>
 /** An entry of the decisions list that takes a number: every one but a rewind with no note. */
 type Numbered = Exclude<Decision, { how: 'rewind' }>;
 
+export const isNumbered = (entry: Decision): entry is Numbered => entry.how !== 'rewind';
+
 /**
  * How `entry` came, as its head says it, with who typed it, each step and the sign before an
  * attempt's number as the reader of the head shows them.
@@ -161,9 +163,7 @@ const saidIn = (entry: Numbered): string =>
  */
 export function decisionsOf(batch: Batch): PromptInput | undefined {
   // A rewind with no note says nothing to a brewer and takes no number.
-  const decisions = (batch.decisions ?? []).flatMap((entry) =>
-    entry.how === 'rewind' ? [] : [entry],
-  );
+  const decisions = (batch.decisions ?? []).filter(isNumbered);
   const blocks = decisions.map((entry, at) => {
     const newest = at === decisions.length - 1 ? ', the newest' : '';
     const how = cameAs(entry, entry.by, (stepId) => stepId, '#');

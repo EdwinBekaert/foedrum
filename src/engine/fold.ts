@@ -2479,13 +2479,12 @@ const appended = (batch: Batch, entries: readonly Decision[]): Pick<Batch, 'deci
  * The questions of the stop `lane` is, whose answers decide something about the work: those a
  * brewer asked. The answers that choose the recipe, a verdict or proposals only steer the engine.
  */
-const askedByBrewer = (lane: Batch['lane']): readonly Question[] =>
-  lane.kind === 'stuck' &&
-  lane.reason.kind === 'needs_input' &&
-  lane.reason.choosesRecipe !== true &&
-  lane.reason.choosesVerdict !== true
-    ? lane.reason.questions
-    : [];
+const askedByBrewer = (lane: Batch['lane']): readonly Question[] => {
+  const asking = askingOf(lane);
+  return asking === undefined || asking.choosesRecipe === true || asking.choosesVerdict === true
+    ? []
+    : asking.questions;
+};
 
 /**
  * `batch` with `stepId` added to its skipped steps, with the note of the skip when it has one, or
