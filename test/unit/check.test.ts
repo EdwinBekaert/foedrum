@@ -15,6 +15,7 @@ import {
   stepDeadlineMs,
   TEST_COMMAND,
   TEST_GLOB,
+  type TestRun,
 } from '../../scripts/check.ts';
 import type { ReadText } from '../../scripts/deps-sync.ts';
 import type { ProcessOutcome, RunOptions, RunProcess } from '../../scripts/process-runner.ts';
@@ -377,6 +378,32 @@ describe('checkSteps for the test files a change reaches', () => {
         tests.kind,
       );
     }
+  });
+
+  it("labels a test step 'with coverage' exactly when the run collects coverage", () => {
+    const some: Affected = { kind: 'some', files: ['test/unit/a.test.ts'] };
+    const all: Affected = { kind: 'all', why: 'package.json changed' };
+    const saysCoverage = (tests: TestRun, lcov: boolean): boolean[] => [
+      ...new Set(
+        testStepOf(checkSteps(npmCli, tests, lcov)).map(({ label }) =>
+          label.includes('with coverage'),
+        ),
+      ),
+    ];
+    assert.deepEqual(saysCoverage({ kind: 'coverage' }, false), [true]);
+    for (const tests of [some, all]) {
+      assert.deepEqual(saysCoverage(tests, true), [true], tests.kind);
+      assert.deepEqual(saysCoverage(tests, false), [false], tests.kind);
+    }
+  });
+
+  it('writes lcov.info only for a run that asks for coverage', () => {
+    const merged = (lcov: boolean): string[] =>
+      checkSteps(npmCli, { kind: 'coverage' }, lcov).find(isMerge)?.args ?? [];
+    // The --all run: its merge holds the thresholds and writes no file.
+    assert.ok(merged(false).includes('--lines=90'), merged(false).join(' '));
+    assert.ok(!merged(false).includes('--out=lcov.info'), merged(false).join(' '));
+    assert.ok(merged(true).includes('--out=lcov.info'), merged(true).join(' '));
   });
 
   it('merges the coverage of every test file when the change reaches them all and it is asked (ADR 0242)', () => {

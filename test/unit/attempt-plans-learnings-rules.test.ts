@@ -15,7 +15,7 @@ import { layerOf } from '../helpers/cropper-clones.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
-import { WHY } from '../helpers/rule-why.ts';
+import { ruleText } from '../helpers/rule-file.ts';
 
 // Built at run time: a prompt's nonce is hexadecimal, and a literal of that length reads as a key.
 const nonce = 'ab'.repeat(16);
@@ -24,18 +24,10 @@ const deadlineAt = '2026-10-17T13:00:00.000Z';
 const at = '2026-10-15T12:00:00.000Z';
 const sessionId = ['00000000', '0000', '4000', '8000', '000000000001'].join('-');
 
-/** A rule file as the Brewery holds it: JSON frontmatter, then the rule. */
-const ruleFile = (path: string, id: string, body: string, status = 'active') => ({
+/** A rule file at `path`, as the Brewery holds it. */
+const ruleFile = (path: string, id: string, body: string, status?: string) => ({
   path,
-  text: `---\n${JSON.stringify({
-    id,
-    scope: {},
-    kind: 'semantic',
-    source: 'a review',
-    ...WHY,
-    created: '2026-01-01',
-    status,
-  })}\n---\n${body}\n`,
+  text: ruleText(id, body, status),
 });
 
 const files = [

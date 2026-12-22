@@ -462,6 +462,98 @@ describe('the merged coverage of a run since --base', () => {
     }
   });
 
+  /** The lines of the record of `file` in the LCOV `text`, in a fixed order. */
+  const recordOf = (text: string, file: string): string[] => {
+    const found = text.split('end_of_record\n').find((each) => each.startsWith(`SF:${file}\n`));
+    return (found ?? '')
+      .split('\n')
+      .filter((line) => line !== '')
+      .sort();
+  };
+  const startingWith = (lines: string[], ...keys: string[]): string[] =>
+    lines.filter((line) => keys.includes(line.slice(0, line.indexOf(':'))));
+  const TOTALS = ['BRF', 'BRH', 'FNF', 'FNH', 'LF', 'LH'];
+
+  it('writes the functions and the totals of each file into lcov.info', async () => {
+    const { text } = await merged([
+      [
+        record('src/a.ts', {
+          lines: { 1: 1, 2: 0, 3: 1 },
+          branches: [
+            [1, 1],
+            [3, 0],
+          ],
+          functions: [
+            [1, 'called', 1],
+            [2, 'idle', 0],
+          ],
+        }),
+        record('src/b.ts', { lines: { 1: 1 } }),
+      ].join(''),
+    ]);
+    // Merged again, so the functions are read back as the merge reads any report.
+    const again = await merged([text]);
+    for (const lcov of [text, again.text]) {
+      const a = recordOf(lcov, 'src/a.ts');
+      assert.deepEqual(startingWith(a, 'FN'), ['FN:1,called', 'FN:2,idle'], lcov);
+      const [idle, called, ...more] = startingWith(a, 'FNDA');
+      assert.equal(idle, 'FNDA:0,idle', lcov);
+      assert.match(called ?? '', /^FNDA:[1-9]\d*,called$/, lcov);
+      assert.deepEqual(more, []);
+    }
+    assert.deepEqual(startingWith(recordOf(text, 'src/a.ts'), ...TOTALS), [
+      'BRF:2',
+      'BRH:1',
+      'FNF:2',
+      'FNH:1',
+      'LF:3',
+      'LH:2',
+    ]);
+    assert.deepEqual(startingWith(recordOf(text, 'src/b.ts'), ...TOTALS), [
+      'BRF:0',
+      'BRH:0',
+      'FNF:0',
+      'FNH:0',
+      'LF:1',
+      'LH:1',
+    ]);
+  });
+
+  it('writes two anonymous functions of one line into lcov.info as two functions', async () => {
+    const { text } = await merged([
+      record('src/a.ts', {
+        lines: { 1: 1 },
+        functions: [
+          [1, undefined, 1],
+          [1, undefined, 0],
+        ],
+      }),
+    ]);
+    const again = await merged([text]);
+    for (const lcov of [text, again.text]) {
+      assert.deepEqual(
+        startingWith(recordOf(lcov, 'src/a.ts'), 'FNF', 'FNH'),
+        ['FNF:2', 'FNH:1'],
+        lcov,
+      );
+    }
+  });
+
+  it('waits for lcov.info to be written before the merge resolves', async () => {
+    const report = record('src/a.ts', { lines: { 1: 1 } });
+    const merging = mergeCoverage({
+      argv: ['--out=lcov.info', 'shard.lcov'],
+      root: ROOT,
+      read: async () => report,
+      save: async () => {
+        await new Promise((done) => setImmediate(done));
+        throw new Error('the disk is full');
+      },
+      write: () => {},
+    });
+    await assert.rejects(merging, /the disk is full/);
+  });
+
   it("fails when a test run's report is not there", async () => {
     const report = record('src/a.ts', { lines: { 1: 1 } });
     const { exitCode } = await merge([report], { tests, lcov: true, missing: 0 });
@@ -532,6 +624,12 @@ describe('the printed coverage report', () => {
     assert.match(written, /^src\/a\.ts +\|.*\| 3-5$/m);
   });
 
+  // So a threshold error written after it does not land on the end marker's line.
+  it('ends the coverage report with a final newline', async () => {
+    const { written } = await merge([record('src/a.ts', { lines: { 1: 1 } })]);
+    assert.ok(written.endsWith('end of coverage report\n'), JSON.stringify(written));
+  });
+
   // Where the column separators of the header and of each row stand.
   const columnsOf = (written: string): string[] =>
     written
@@ -588,7 +686,20 @@ describe('node scripts/merge-coverage.ts', () => {
     writeFileSync(report, record('src/a.ts', { lines: { 1: 1 } }));
     const { exitCode, written } = await run([report, '--out', out]);
     assert.equal(exitCode, 0, written);
-    assert.equal(readFileSync(out, 'utf8'), 'SF:src/a.ts\nDA:1,1\nend_of_record\n');
+    const text = readFileSync(out, 'utf8');
+    assert.ok(text.startsWith('SF:src/a.ts\n') && text.endsWith('\nend_of_record\n'), text);
+    assert.deepEqual(text.split('\n').sort(), [
+      '',
+      'BRF:0',
+      'BRH:0',
+      'DA:1,1',
+      'FNF:0',
+      'FNH:0',
+      'LF:1',
+      'LH:1',
+      'SF:src/a.ts',
+      'end_of_record',
+    ]);
   });
 });
 

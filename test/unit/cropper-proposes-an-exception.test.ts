@@ -54,6 +54,23 @@ describe("the default Cropper's do-not-apply-when proposal (#2061)", () => {
     assert.equal(found.brewer.name, 'cropper');
     assert.ok(found.brewer.version > 3, String(found.brewer.version));
   });
+
+  it('names exceptions in the description of the default Cropper', () => {
+    assert.match(shippedBrewer('cropper').brewer.description, /\bexceptions?\b/i);
+  });
+
+  it('says a house rule the default Cropper follows can still be one it proposes to merge or retire', () => {
+    const said = instructions()
+      .split('\n')
+      .filter((line) => /\bfollow/i.test(line))
+      .filter((line) => /\bmerge\b/i.test(line) && /\bretire\b/i.test(line));
+    assert.ok(said.length > 0, instructions());
+  });
+
+  it('raises the default Cropper past version 5 for its new description and prompt', () => {
+    const { version } = shippedBrewer('cropper').brewer;
+    assert.ok(version > 5, String(version));
+  });
 });
 
 describe('the do-not-apply-when proposal in the docs (#2061)', () => {
