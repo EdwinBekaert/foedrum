@@ -3,6 +3,7 @@
 // issue, each a ledger effect found by its key, so a kill between them never pushes or comments
 // twice (I4). Where the shell gives no clone of the Brewery the comment alone is made, and says the
 // findings file is not written. Nothing is written to the repository the stocktake read.
+// `filingActions` is that commit, push and comment, which the pilot's writeFindings action makes too.
 
 import type { IsCommit } from '../formats/secrets.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -21,23 +22,18 @@ import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
 import type { State } from './fold.ts';
 import type { ChangedFile } from './learning-changes.ts';
-import type { LearningWorktree } from './learning-pull-requests.ts';
+import type { LearningDestination, LearningWorktree } from './learning-pull-requests.ts';
 import type { BranchPush } from './pull-request-actions.ts';
 import {
   AUDITS_BRANCH,
   type StocktakePlan,
-  type StocktakeReport,
   sharedFindingsText,
   shortCommit,
   stocktakeReport,
 } from './stocktake.ts';
 
-/** The Brewery's clone as the findings file is committed in it. */
-interface Audits {
-  worktree: LearningWorktree;
-  push: BranchPush;
-  base: string;
-}
+/** The Brewery's clone as a file is committed in it. */
+export type BreweryClone = Pick<LearningDestination, 'worktree' | 'push' | 'base'>;
 
 export interface StocktakeActionsOptions {
   /**
@@ -45,7 +41,7 @@ export interface StocktakeActionsOptions {
    * and the base branch the push's scan starts from while that branch is not on the remote. Without
    * it the findings file is not written.
    */
-  audits: Audits | undefined;
+  audits: BreweryClone | undefined;
   marks: Pick<IssueMarks, 'findComment' | 'comment'>;
   /** The Brewery repository, `owner/name`: where the report is commented. */
   brewery: string;
@@ -54,21 +50,38 @@ export interface StocktakeActionsOptions {
   plan: (state: State, ref: AttemptRef) => StocktakePlan;
 }
 
-type Stage = 'commit' | 'push' | 'comment';
+/** What one attempt files in the Brewery and comments, as read from its batch. */
+export interface Filing {
+  /** The Brewery's branch the file is committed to. */
+  branch: string;
+  /** The Brewery issue commented on. */
+  issue: number;
+  message: string;
+  findingsPath: string;
+  /** The text of the file at `findingsPath`, for the worktree at `path`. */
+  text: (worktree: LearningWorktree, path: string, signal?: AbortSignal) => Promise<string>;
+  /** The comment; `commit` is the pushed commit of the file, none without a clone. */
+  comment: (key: string, commit: string | undefined) => MarkedComment;
+}
 
-/** What one effect does, as `due` worked it out. */
-type Effect = { plan: StocktakePlan; report: StocktakeReport } & (
-  | { stage: 'comment' }
-  | { stage: 'commit'; audits: Audits }
-  /** `commit` is the commit of the findings file. */
-  | { stage: 'push'; audits: Audits; commit: string }
-);
+export interface FilingActionsOptions {
+  /** The effects are named `<name>.<stage>`. */
+  name: string;
+  /** Without it the comment alone is made. */
+  clone: BreweryClone | undefined;
+  marks: Pick<IssueMarks, 'findComment' | 'comment'>;
+  brewery: string;
+  /** It throws when the batch's steps cannot be read. */
+  read: (state: State, ref: AttemptRef) => Filing;
+}
+
+type Stage = 'commit' | 'push' | 'comment';
 
 /** The findings the blocked summary names; it counts the rest. */
 const NAMED_FINDINGS = 3;
 
 /** The commit to the Brewery's `branch` of the file `fileIn` gives for its worktree. */
-export const fileCommit = (
+const fileCommit = (
   worktree: LearningWorktree,
   branch: string,
   message: string,
@@ -84,7 +97,7 @@ export const fileCommit = (
 });
 
 /** A comment on the issue `issue` of `repo`, found again by the effect's key. */
-export const keyedComment = (
+const keyedComment = (
   marks: Pick<IssueMarks, 'findComment' | 'comment'>,
   repo: string,
   issue: number,
@@ -98,7 +111,7 @@ export const keyedComment = (
 });
 
 /** The push of `commit` to the Brewery's `branch`, scanned first. */
-export const scannedPush = (
+const scannedPush = (
   push: BranchPush,
   branch: string,
   base: string,
@@ -122,7 +135,7 @@ export const scannedPush = (
 };
 
 /** How an action ends whose push to `branch` did not go; `undefined` when it did. */
-export const pushStopped = (branch: string, answer: PushResult | undefined): Ending | undefined => {
+const pushStopped = (branch: string, answer: PushResult | undefined): Ending | undefined => {
   if (answer?.refused !== undefined) {
     const named = answer.refused
       .slice(0, NAMED_FINDINGS)
@@ -145,104 +158,116 @@ export const pushStopped = (branch: string, answer: PushResult | undefined): End
   return undefined;
 };
 
-/** The effects of this action are named `stocktake.<stage>`, which routes them to it. */
-export const STOCKTAKE_EFFECT = /^stocktake\./;
+/** The effects and ending, for the driver, of an action that commits, pushes and comments a file. */
+export const filingActions = (options: FilingActionsOptions): DriverActions => {
+  const { name, clone, marks, brewery } = options;
 
-const keyOf = (ref: AttemptRef, stage: Stage) => ({ ...ref, effect: `stocktake.${stage}` });
-
-const notDue = (key: string): Error => new Error(`No stocktake effect ${key} is due`);
-
-/** The report action's effects and ending, for the driver. */
-export const stocktakeActions = (options: StocktakeActionsOptions): DriverActions => {
-  const { audits, marks, brewery, isCommit } = options;
-
-  /** What the report says, or why the batch's steps cannot be read. */
-  const read = (
-    state: State,
-    ref: AttemptRef,
-  ): { plan: StocktakePlan; report: StocktakeReport } | { reason: string } => {
+  /** What the attempt files, or why the batch's steps cannot be read. */
+  const read = (state: State, ref: AttemptRef): { filing: Filing } | { reason: string } => {
     try {
-      const plan = options.plan(state, ref);
-      return { plan, report: stocktakeReport({ ...plan, isCommit }, audits !== undefined) };
+      return { filing: options.read(state, ref) };
     } catch (error) {
       return { reason: messageOf(error) };
     }
   };
 
   // The effect behind each key `due` gave; the driver asks `due` before it applies a key.
-  const effects = new Map<string, Effect>();
-  const effectOf = (key: string): Effect => {
+  const effects = new Map<string, EffectTarget>();
+  const effectOf = (key: string): EffectTarget => {
     const effect = effects.get(key);
-    if (effect === undefined) throw notDue(key);
+    if (effect === undefined) throw new Error(`No ${name} effect ${key} is due`);
     return effect;
   };
 
-  const targetOf = (effect: Effect): EffectTarget => {
-    const { plan, report } = effect;
-    switch (effect.stage) {
-      case 'commit': {
-        const { worktree } = effect.audits;
-        const message = `Add the stocktake of ${plan.repo} at ${shortCommit(plan.commit)}`;
-        return fileCommit(worktree, AUDITS_BRANCH, message, async (path, signal) => {
-          // Read here, not when the batch started: another recipe's stocktake of the repository
-          // may have filed its findings since.
-          const held = await worktree.read(path, report.findingsPath, signal, true);
-          const text = sharedFindingsText(report.findingsText, held);
-          return { path: report.findingsPath, text };
-        });
-      }
-      case 'push': {
-        const { push, base } = effect.audits;
-        return scannedPush(push, AUDITS_BRANCH, base, CommitSha.parse(effect.commit));
-      }
-      case 'comment':
-        return keyedComment(marks, brewery, plan.issue, (key) =>
-          markedComment(report.comment, key),
-        );
-    }
-  };
+  const keyOf = (ref: AttemptRef, stage: Stage) => ({ ...ref, effect: `${name}.${stage}` });
+
+  const recorded = (state: State, ref: AttemptRef, stage: Stage): unknown =>
+    state.effects.get(effectKey.encode(keyOf(ref, stage)));
 
   /** What the ledger holds of the push, when the commit is. */
-  const pushed = (state: State, ref: AttemptRef): PushResult | undefined => {
-    const result = PushResult.safeParse(state.effects.get(effectKey.encode(keyOf(ref, 'push'))));
-    return result.success ? result.data : undefined;
-  };
+  const pushed = (state: State, ref: AttemptRef): PushResult | undefined =>
+    PushResult.safeParse(recorded(state, ref, 'push')).data;
 
   return {
     due: (state, ref) => {
       const said = read(state, ref);
       if ('reason' in said) return [];
-      const { plan, report } = said;
-      const commentKey = keyOf(ref, 'comment');
-      effects.set(effectKey.encode(commentKey), { stage: 'comment', plan, report });
-      if (audits === undefined) return [commentKey];
-      const commitKey = keyOf(ref, 'commit');
-      effects.set(effectKey.encode(commitKey), { stage: 'commit', plan, report, audits });
-      const commit = CommitSha.safeParse(state.effects.get(effectKey.encode(commitKey)));
+      const { filing } = said;
+      const { branch, findingsPath } = filing;
+      const due = (stage: Stage, effect: EffectTarget) => {
+        const key = keyOf(ref, stage);
+        effects.set(effectKey.encode(key), effect);
+        return key;
+      };
+      const comment = (commit: string | undefined) =>
+        due(
+          'comment',
+          keyedComment(marks, brewery, filing.issue, (key) => filing.comment(key, commit)),
+        );
+      if (clone === undefined) return [comment(undefined)];
+      const { worktree, push, base } = clone;
+      const commitKey = due(
+        'commit',
+        fileCommit(worktree, branch, filing.message, async (path, signal) => ({
+          path: findingsPath,
+          text: await filing.text(worktree, path, signal),
+        })),
+      );
+      const commit = CommitSha.safeParse(recorded(state, ref, 'commit'));
       if (!commit.success) return [commitKey];
-      const pushKey = keyOf(ref, 'push');
-      const push = { stage: 'push', plan, report, audits, commit: commit.data } as const;
-      effects.set(effectKey.encode(pushKey), push);
+      const pushKey = due('push', scannedPush(push, branch, base, commit.data));
       const answer = pushed(state, ref);
       // The comment follows a push that went: a refused or rejected one ends the action instead.
-      if (answer === undefined || pushStopped(AUDITS_BRANCH, answer) !== undefined) {
+      if (answer === undefined || pushStopped(branch, answer) !== undefined) {
         return [commitKey, pushKey];
       }
-      return [commitKey, pushKey, commentKey];
+      return [commitKey, pushKey, comment(commit.data)];
     },
     target: {
-      find: async (key, signal) => targetOf(effectOf(key)).find(key, signal),
-      apply: async (key, signal) => targetOf(effectOf(key)).apply(key, signal),
+      find: async (key, signal) => effectOf(key).find(key, signal),
+      apply: async (key, signal) => effectOf(key).apply(key, signal),
     },
     ending: (state, ref): Ending => {
       const said = read(state, ref);
       if ('reason' in said) return { kind: 'failed', retryable: false, reason: said.reason };
+      const { branch, findingsPath } = said.filing;
       return (
-        pushStopped(AUDITS_BRANCH, pushed(state, ref)) ?? {
+        pushStopped(branch, pushed(state, ref)) ?? {
           kind: 'succeeded',
-          output: audits === undefined ? {} : { findingsPath: said.report.findingsPath },
+          output: clone === undefined ? {} : { findingsPath },
         }
       );
     },
   };
+};
+
+/** The effects of this action are named `stocktake.<stage>`, which routes them to it. */
+export const STOCKTAKE_EFFECT = /^stocktake\./;
+
+/** The report action's effects and ending, for the driver. */
+export const stocktakeActions = (options: StocktakeActionsOptions): DriverActions => {
+  const { audits, marks, brewery, isCommit } = options;
+  return filingActions({
+    name: 'stocktake',
+    clone: audits,
+    marks,
+    brewery,
+    read: (state, ref) => {
+      const plan = options.plan(state, ref);
+      const report = stocktakeReport({ ...plan, isCommit }, audits !== undefined);
+      return {
+        branch: AUDITS_BRANCH,
+        issue: plan.issue,
+        message: `Add the stocktake of ${plan.repo} at ${shortCommit(plan.commit)}`,
+        findingsPath: report.findingsPath,
+        text: async (worktree, path, signal) => {
+          // Read here, not when the batch started: another recipe's stocktake of the repository
+          // may have filed its findings since.
+          const held = await worktree.read(path, report.findingsPath, signal, true);
+          return sharedFindingsText(report.findingsText, held);
+        },
+        comment: (key) => markedComment(report.comment, key),
+      };
+    },
+  });
 };
