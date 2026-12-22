@@ -327,6 +327,12 @@ describe("a sub-order's doneWhen is a list of checks (#2031)", () => {
     assert.equal(refused(walkThrough, stocktakePlanOutDocOf(['tdd'], 1)), undefined);
   });
 
+  it('refuses more than 100 checks even when its step sets no doneWhenChecks, so the sub-issue body fits', () => {
+    assert.equal(sentBack({ doneWhen: checks(100) }), undefined);
+    const said = saidOf(sentBack({ doneWhen: checks(101) }), 'subOrders[0].doneWhen');
+    assert.equal(said, tooMany(100));
+  });
+
   it('takes 10 checks when its step sets no doneWhenChecks', () => {
     assert.equal(sentBack({ doneWhen: checks(10) }), undefined);
   });

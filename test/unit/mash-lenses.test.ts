@@ -317,12 +317,27 @@ describe('the default recipes that plan (ADR 0321)', () => {
       assert.match(bullet, /\{subOrderLines\} the size to aim at when you must split/);
       assert.match(
         bullet,
-        /\bfits under the most, it is one sub-order, run with the strongest recipe any part of it needs\b/,
+        /\bwork in one repository fits under the most, it is one sub-order, run with the strongest recipe any part of it needs\b/,
       );
+      assert.match(bullet, /\bAn order across repositories has one sub-order in each\b/);
       assert.match(
         bullet,
         /\bSplit only where the order passes the most, into sub-orders near the aim\b/,
       );
+    });
+
+    it('has the stocktake walk-through keep fixes whole up to the most, one order in each repository', () => {
+      const walkThrough = readFileSync(
+        join(FOEDRUM_DEFAULTS, 'brewers', 'stocktaker-walkthrough.md'),
+        'utf8',
+      );
+      const bullet =
+        walkThrough
+          .split(/^- /m)
+          .find((b) => b.startsWith('**Keep fixes whole up to the most.**')) ??
+        assert.fail('no bullet Keep fixes whole up to the most');
+      assert.match(bullet, /\bSplit only past the most, into orders near the aim\b/);
+      assert.match(bullet, /\bFixes in several repositories make one order in each\b/);
     });
 
     it('counts tests, docs and review rounds when it sizes, knowing plans run about 1.8 times low', () => {
