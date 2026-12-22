@@ -302,7 +302,10 @@ describe('claimEffects', () => {
     });
 
     it('gives the search for its issue the time the batch was ordered', async () => {
-      order();
+      // Before the pass, which runs at `now`: the search gets the order's time, not the pass's.
+      const orderedAt = new Date(now.getTime() - 60_000);
+      const command = { kind: 'order', batchId: 'web-7', order: { issue: 7, repo } } as const;
+      assert.equal(intake.issue(command, orderedAt).kind, 'accepted');
       const searched: (string | undefined)[] = [];
       const driver = await open({
         marks: {
@@ -314,7 +317,7 @@ describe('claimEffects', () => {
         },
       });
       await driver.tick();
-      assert.deepStrictEqual(searched, [now.toISOString()]);
+      assert.deepStrictEqual(searched, [orderedAt.toISOString()]);
     });
 
     // Which issues count is the code host's findIssue (githubIssueMarks, test/unit/github-marks.test.ts).

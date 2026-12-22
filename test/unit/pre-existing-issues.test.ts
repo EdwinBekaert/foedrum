@@ -30,6 +30,8 @@ const brewery = 'alice/brewery';
 const web = 'https://github.com/acme/web/pull/31';
 const lib = 'https://github.com/acme/lib/pull/8';
 const now = new Date('2026-11-08T09:00:00.000Z');
+/** When a batch is ordered: before every later command and every pass, which are at `now`. */
+const orderedAt = new Date('2026-11-08T07:00:00.000Z');
 const recipes = fakeRecipes({
   // One Taster whose findings go back to implement once.
   lined: fakeRecipe({
@@ -230,7 +232,10 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
     return driver;
   };
   const accept = (command: Parameters<CommandLog['issue']>[0]): void => {
-    const decision = log.issue(command, now);
+    const decision = log.issue(
+      command,
+      'kind' in command && command.kind === 'order' ? orderedAt : now,
+    );
     assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
   };
   /** The scheduled attempt of `stepId`, started and ended with `ending`. */
@@ -309,7 +314,7 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
       },
     });
     await driver.tick();
-    assert.deepStrictEqual(searched, [now.toISOString()]);
+    assert.deepStrictEqual(searched, [orderedAt.toISOString()]);
   });
 
   it('opens none when the pull request closed without merging', async () => {

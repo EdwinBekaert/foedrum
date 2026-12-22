@@ -28,6 +28,8 @@ import { mutantRecord } from '../helpers/readings.ts';
 const target = 'acme/web';
 const web = 'https://github.com/acme/web/pull/31';
 const now = new Date('2026-12-20T09:00:00.000Z');
+/** When a batch is ordered: before every later command and every pass, which are at `now`. */
+const orderedAt = new Date('2026-12-20T07:00:00.000Z');
 const recipes = fakeRecipes({
   // Brett's survivors go back to `implement` once, then `taste` follows.
   capped: fakeRecipe({
@@ -158,7 +160,10 @@ describe('mutantsCapEffects (#2068)', () => {
   });
 
   const accept = (command: Parameters<CommandLog['issue']>[0]): void => {
-    const decision = log.issue(command, now);
+    const decision = log.issue(
+      command,
+      'kind' in command && command.kind === 'order' ? orderedAt : now,
+    );
     assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
   };
   /** The scheduled attempt of `stepId`, started in a worktree of the target (or none) and ended. */
@@ -275,7 +280,7 @@ describe('mutantsCapEffects (#2068)', () => {
       },
     });
     await driver.tick();
-    assert.deepStrictEqual(searched, [now.toISOString()]);
+    assert.deepStrictEqual(searched, [orderedAt.toISOString()]);
   });
 
   it('files one mutant as a singular title', async () => {

@@ -38,6 +38,8 @@ import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 const brewery = 'alice/brewery';
 const login = 'alice';
 const at = new Date('2026-10-31T09:00:00.000Z');
+/** When a batch is ordered: before every later command and every pass, which are at `at`. */
+const orderedAt = new Date('2026-10-31T07:00:00.000Z');
 
 const subOrder = (id: string, more: Partial<PlannedSubOrder> = {}): PlannedSubOrder => ({
   id,
@@ -168,7 +170,10 @@ describe('planIssueEffects (ADR 0285)', () => {
     return driver;
   };
   const issue = (command: Parameters<CommandLog['issue']>[0]): void => {
-    const decision = log.issue(command, at);
+    const decision = log.issue(
+      command,
+      'kind' in command && command.kind === 'order' ? orderedAt : at,
+    );
     assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
   };
   /** Order 7 planned as `three`, and the plan approved: the batch is on tap. */
@@ -241,8 +246,8 @@ describe('planIssueEffects (ADR 0285)', () => {
     }) as typeof globalThis.fetch;
     await (await open(watched)).applyEffects();
     assert.deepStrictEqual(opened(), created);
-    // An hour before the batch's order at 09:00, as the search leaves for a clock apart from GitHub's.
-    assert.deepStrictEqual(since, Array(3).fill('2026-10-31T08:00:00Z'));
+    // An hour before the batch's order at 07:00, as the search leaves for a clock apart from GitHub's.
+    assert.deepStrictEqual(since, Array(3).fill('2026-10-31T06:00:00Z'));
   });
 
   it('creates nothing twice after a kill between two effects, and the next run finishes the rest', async () => {
