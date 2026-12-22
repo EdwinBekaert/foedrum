@@ -130,7 +130,7 @@ describe('a resumed cropper', () => {
     }),
   ];
 
-  it('without checkouts checks its curations against the rules it was shown', async () => {
+  it('a resumed cropper without checkouts checks its curations against the rules it was shown', async () => {
     const clone = {
       tip: BASE,
       at: {
