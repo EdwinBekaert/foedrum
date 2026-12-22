@@ -39,6 +39,8 @@ export interface FakeRecipe {
   routes?: Readonly<Record<string, Partial<Record<RouteWhy, string>>>>;
   /** The rounds of every route; default no limit. */
   maxRounds?: number;
+  /** The blocking Brett steps, whose findings route counts over the batch's life; default none. */
+  blockingBrett?: readonly string[];
   /** The deadline of each of its steps, in milliseconds; default an hour. */
   deadlineMs?: number;
   /** The check steps, whose checks the engine runs; default none. */
@@ -94,6 +96,7 @@ export const fakeRecipe = ({
   proves = {},
   chosen = {},
   maxRounds = Number.POSITIVE_INFINITY,
+  blockingBrett = [],
   deadlineMs = hour,
 }: FakeRecipe): Recipe => {
   const [firstStep] = steps;
@@ -119,13 +122,21 @@ export const fakeRecipe = ({
   const line = steps.flatMap((stepId) => groups[stepId] ?? [stepId]);
   // Through the loaded recipe's count (`routeRounds`): the children of a group share its findings
   // route's rounds, a failed check's route counts per pass, and an open pull request's route over
-  // the batch's life. Every findings route counts per run, as a
-  // Taster's does: the fake has no non-Taster brewer, whose onBlocked route counts per pass.
+  // the batch's life. A findings route counts per run, as a Taster's does, but a blocking Brett
+  // step's, which counts over the batch's life. The fake has no other brewer whose onBlocked route
+  // counts per pass.
   const roundsOf: Recipe['rounds'] = (batch, stepId, why) => {
     const goto = routes[stepId]?.[why];
     if (goto === undefined) return undefined;
     const group = groupOf(stepId);
     const from = why === 'findings' && group !== undefined ? (groups[group] ?? []) : [stepId];
+    if (why === 'findings' && blockingBrett.includes(stepId)) {
+      // A life count, through the same `routeRounds`: with no run's first attempt every run's
+      // rounds count, and an empty line begins no pass while a round a Stuck abandoned before it
+      // started still does not count.
+      const everyRun = { ...batch, runStarts: {} };
+      return routeRounds(everyRun, [], stepId, { why, goto, perPass: true }, from);
+    }
     return routeRounds(batch, line, stepId, { why, goto, perPass: why === 'failed' }, from);
   };
   return {

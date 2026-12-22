@@ -1012,9 +1012,10 @@ describe('what the batch does after the red proof of a survivor round (ADR 2127)
     assert.equal(listed(bodies, 'add subtracts'), 0, bodies.join('\n'));
   });
 
-  it('lists a survivor the refused round left once, when the next run finds it surviving again', async () => {
-    const end = await setup({ failsOn: () => [] });
-    const bodies = await toTheReview(roundOf([survivedAdd]), end, {
+  it('lists each survivor the refused round left once, when the next run finds only one of them surviving again', async () => {
+    const mutants = [survivedAdd, survivedClamp];
+    const end = await setup({ mutants, failsOn: () => [] });
+    const bodies = await toTheReview(roundOf(mutants), end, {
       ending: {
         kind: 'blocked',
         blockerKind: 'findings',
@@ -1033,6 +1034,7 @@ describe('what the batch does after the red proof of a survivor round (ADR 2127)
       mutants: [survivedAdd],
     });
     assert.equal(listed(bodies, 'add subtracts'), 1, bodies.join('\n'));
+    assert.equal(listed(bodies, 'clamp keeps the larger'), 1, bodies.join('\n'));
   });
 
   it('goes on when the refused survivor round is one the red step had sent back once', async () => {

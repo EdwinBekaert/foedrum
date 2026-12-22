@@ -34,6 +34,7 @@ const recipes = fakeRecipes({
   // Brett's survivors go back to `implement` once, then `taste` follows.
   capped: fakeRecipe({
     steps: ['implement', 'brett', 'taste'],
+    blockingBrett: ['brett'],
     routes: { brett: { findings: 'implement' } },
     maxRounds: 1,
     pullRequests: [web],
@@ -41,6 +42,7 @@ const recipes = fakeRecipes({
   // The same, and `taste` sends its findings back to `implement` once as well.
   tasted: fakeRecipe({
     steps: ['implement', 'brett', 'taste'],
+    blockingBrett: ['brett'],
     routes: { brett: { findings: 'implement' }, taste: { findings: 'implement' } },
     maxRounds: 1,
     pullRequests: [web],
@@ -48,6 +50,7 @@ const recipes = fakeRecipes({
   // And a second Taster, `final`, which sends its findings back to `implement` once too.
   twice: fakeRecipe({
     steps: ['implement', 'brett', 'taste', 'final'],
+    blockingBrett: ['brett'],
     routes: {
       brett: { findings: 'implement' },
       taste: { findings: 'implement' },
@@ -492,8 +495,9 @@ describe('mutantsCapEffects (#2068)', () => {
     await pass(mutantsCapEffects({ host, recipes }));
     await pass(mutantsCapEffects({ host, recipes }));
     assert.equal(issues.length, 1);
-    // The Taster's round moved the clamp two lines down, so its kept survivor reads another line;
-    // another mutant of the same line of code, and one elsewhere, are new.
+    // The Taster's round moved the clamp two lines down, so its kept survivor reads another line.
+    // New are another mutant of that line, the same edit in another file, the same replacement of
+    // another line of code, and one elsewhere.
     const keptClamp: MutantRecord = { ...clamp, line: 9, keptFrom: 2 };
     const otherClamp = mutantRecord({
       ...clamp,
@@ -501,22 +505,31 @@ describe('mutantsCapEffects (#2068)', () => {
       replacement: 'if (n > 10) return 11;',
       description: 'clamp past ten',
     });
-    afterTaster('taste', [keptClamp, otherClamp, swapped]);
+    const otherFile = mutantRecord({ ...clamp, file: 'src/limit.ts' });
+    const otherCode = mutantRecord({ ...clamp, line: 12, original: 'if (n > 20) return 10;' });
+    afterTaster('taste', [keptClamp, otherClamp, otherFile, otherCode, swapped]);
     await pass(mutantsCapEffects({ host, recipes }));
     await pass(mutantsCapEffects({ host, recipes }));
     assert.equal(issues.length, 2);
-    assert.equal(issues[1]?.title, 'Kill 2 mutants that survived batch 12-1');
+    assert.equal(issues[1]?.title, 'Kill 4 mutants that survived batch 12-1');
     const body = issues[1]?.body ?? '';
     assert.match(body, /clamp past ten/);
     assert.match(body, /swap the sum/);
-    assert.doesNotMatch(body, /clamp at ten/);
+    assert.match(body, /^src\/limit\.ts:7: - if \(n > 10\) return 10; /m);
+    assert.match(body, /^src\/clamp\.ts:12: - if \(n > 20\) return 10; /m);
+    assert.doesNotMatch(
+      body,
+      /src\/clamp\.ts:\d+: - if \(n > 10\) return 10; \/ \+ if \(n >= 10\) return 10;/,
+    );
     assert.equal(comments.length, 2);
-    assert.match(comments[1]?.body ?? '', /filed its 2 [^.]*as acme\/web#41\./);
+    assert.match(comments[1]?.body ?? '', /filed its 4 [^.]*as acme\/web#41\./);
     // A second Taster's round keeps the same survivors: none is new, so nothing more is filed.
     run('taste', done());
     afterTaster('final', [
       { ...keptClamp, keptFrom: 2 },
       { ...otherClamp, keptFrom: 3 },
+      { ...otherFile, keptFrom: 3 },
+      { ...otherCode, keptFrom: 3 },
       { ...swapped, keptFrom: 3 },
     ]);
     await pass(mutantsCapEffects({ host, recipes }));
@@ -681,9 +694,15 @@ describe('the one mutants send-back in the design pages and the decision record 
     }
   });
 
-  it('says the new rule in the recipes and tasting pages, each linking ADR 2127', () => {
+  it("says the mutants send-back counts over the batch's life in the recipes and tasting pages, each linking ADR 2127", () => {
+    // One sentence that names Brett's blocking step and the batch's life: the recipes page speaks
+    // of the batch's life for a pull request's rounds already, which this does not match.
+    const who = '(?:[Bb]rett|[Bb]locking|mutants)';
+    const rule = new RegExp(`${who}[^.\\n]*batch's life|batch's life[^.\\n]*${who}`);
     for (const page of ['recipes.md', 'tasting.md']) {
-      assert.match(read('design', 'recipes', page), /\]\(\.\.\/\.\.\/adr\/2127-[^)]+\.md\)/, page);
+      const text = read('design', 'recipes', page);
+      assert.match(text, rule, page);
+      assert.match(text, /\]\(\.\.\/\.\.\/adr\/2127-[^)]+\.md\)/, page);
     }
   });
 });

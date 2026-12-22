@@ -209,6 +209,20 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
     wentOn();
   });
 
+  it('stops in a survivor round when taste-tests is blocked on something other than findings: regression test', () => {
+    ordered();
+    survivorRound();
+    run('taste-tests', { kind: 'blocked', blockerKind: 'environment', summary: 'no disk left' });
+    const lane = batch()?.lane;
+    assert.equal(lane?.kind, 'stuck', JSON.stringify(lane));
+    assert.deepStrictEqual(lane?.kind === 'stuck' ? lane.reason : undefined, {
+      kind: 'blocked',
+      stepId: 'taste-tests',
+      blockerKind: 'environment',
+      summary: 'no disk left',
+    });
+  });
+
   it("sends taste-tests' findings back to the Gauger in a round that follows the survivor round: regression test", () => {
     ordered();
     survivorRound();

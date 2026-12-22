@@ -158,15 +158,11 @@ describe('mutantRoundBefore (ADR 0441)', () => {
     assert.equal(round, undefined);
   });
 
-  it('has none when the attempt before did not succeed', () => {
-    const blocked: StepOutcome = {
-      kind: 'failed',
-      retryable: false,
-      reason: 'blocked (findings): the tests let a mutant survive',
-    };
+  it('has none when the attempt before was blocked and left no survivor: regression test', () => {
+    // The reason reads as the capped run's does: only the verdicts say that no mutant survived.
     const round = roundOf(
       [
-        ...ran('brett', 1, blocked, { commit: first }),
+        ...ran('brett', 1, blockedBySurvivor, { commit: first, mutants: [killed] }),
         ...taster(),
         ...ran('brett', 2, succeeded, { commit: second, open: true }),
       ],
