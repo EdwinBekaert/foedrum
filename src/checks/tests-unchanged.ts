@@ -63,9 +63,8 @@ export function takenByBase(merges: readonly BaseMerge[]): Map<string, Map<strin
       for (const line of new Set([...was.keys(), ...now.keys()])) {
         const byMain = (was.get(line) ?? 0) - (now.get(line) ?? 0);
         const lost = (before.get(line) ?? 0) - (after.get(line) ?? 0);
-        const taken = byMain > 0 ? Math.min(byMain, Math.max(lost, 0)) : byMain;
-        const counted = unmerged?.has(path) ? Math.min(taken, 0) : taken;
-        lines.set(line, (lines.get(line) ?? 0) + counted);
+        const bound = unmerged?.has(path) ? 0 : Math.max(lost, 0);
+        lines.set(line, (lines.get(line) ?? 0) + Math.min(byMain, bound));
       }
       net.set(path, lines);
     }

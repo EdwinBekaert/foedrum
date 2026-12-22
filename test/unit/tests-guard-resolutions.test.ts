@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { changedTestLines, takenByBase } from '../../src/checks/tests-unchanged.ts';
+import { areaModule } from '../helpers/test-map-module.ts';
 
 const API = 'test/api.test.mjs';
 const LINE = 'assert.ok(res.body.ok);';
@@ -21,18 +22,7 @@ const missing = (first: Map<string, string>, merged: Map<string, string>) =>
       before: side(),
       merges: [{ branched: side(), main: side(), first, merged, unmerged }],
     },
-    [
-      {
-        module: {
-          name: 'api',
-          code: ['src/**'],
-          tests: { paths: ['test/**'] },
-          testReport: { format: 'tap', path: 'report.tap' },
-          coverage: 'none',
-        },
-        added: false,
-      },
-    ],
+    [areaModule('api', ['test/**'])],
     { foldCase: false },
   );
 
