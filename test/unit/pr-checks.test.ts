@@ -9,6 +9,8 @@ import type { Ending } from '../../src/engine/decide.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import type { Batch } from '../../src/engine/fold.ts';
+import { createIntake, type IntakeNotice } from '../../src/engine/intake.ts';
+import type { PullRequestState } from '../../src/engine/issue-claims.ts';
 import {
   checkPassed,
   type PullRequestCheckReader,
@@ -28,9 +30,12 @@ import {
   MOST_FAILED_CHECKS,
 } from '../../src/schemas/events.ts';
 import type { PushResult } from '../../src/schemas/store.ts';
+import { blockersNotRead } from '../helpers/blockers.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { answeredPost, answeredStop, posted, stopped, tasting } from '../helpers/guest-rounds.ts';
+import { addedByAuthor } from '../helpers/labels-added.ts';
 
 const web = 'acme/web';
 const pullRequest = 'https://github.com/acme/web/pull/12';
@@ -931,6 +936,39 @@ describe('recordChecks', () => {
       await pass(reader);
       assert.deepStrictEqual(calls, []);
       assert.deepStrictEqual(types(), []);
+    });
+
+    it("reads a claimed pull request no more once the intake's own pass was told it merged", async () => {
+      seed(posted(round()));
+      const { reader, calls } = fakeReader({ [head]: [passed('build')] });
+      let answer: PullRequestState = 'open';
+      const notices: IntakeNotice[] = [];
+      const intake = createIntake({
+        log,
+        tracker: {
+          issues: async () => [],
+          pullRequest: async () => answer,
+          labelsAdded: addedByAuthor(() => []),
+          blockers: blockersNotRead,
+        },
+        claims: fakeGitHub().host,
+        claimant: { brewery: 'alice/brewery', login: 'alice' },
+        authors: ['alice'],
+        repositories: [],
+        capacity: 5,
+        clock: () => now,
+        report: (notice) => notices.push(notice),
+        checks: reader,
+      });
+      await intake.poll();
+      assert.deepStrictEqual(calls, [`head ${pullRequest}`, `checks ${pullRequest} a`]);
+      answer = 'merged';
+      // The pass that learns of the merge may still read it: only the passes after it may not.
+      await intake.poll();
+      calls.length = 0;
+      await intake.poll();
+      assert.deepStrictEqual(calls, []);
+      assert.deepStrictEqual(notices, []);
     });
 
     it('regression: reads no claimed pull request of a batch that is tasting, waits at its brief or was answered stop', async () => {
