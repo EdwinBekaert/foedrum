@@ -1,6 +1,6 @@
-# 840. An unmet item and a missing capability become follow-on issues on the target repository
+# 0840. An unmet item and a missing capability become follow-on issues on the target repository
 
-Date: 2026-12-19 · Status: Accepted · Amends [0356](0356-a-pre-existing-finding-becomes-a-brewery-issue-once-the-pull-request-merges.md) (an unmet item opens no Brewery issue) and [0340](0340-a-brewer-s-handover-is-kept-as-a-proposal-and-reaches-no-later-prompt.md) (an out doc may also report capabilities missing)
+Date: 2026-12-19 · Status: Accepted · Amends [0356](0356-a-pre-existing-finding-becomes-a-brewery-issue-once-the-pull-request-merges.md) (an unmet item opens no Brewery issue), [0340](0340-a-brewer-s-handover-is-kept-as-a-proposal-and-reaches-no-later-prompt.md) (an out doc may also report capabilities missing), [1434](1434-a-taster-s-approval-with-a-finding-from-before-the-change-sends-no-round-and-its-mark-opens-the-brewery-issue.md) and [1757](1757-an-approving-round-s-mark-files-its-finding-a-cancel-asks-to-unassign-and-a-claim-holds-back-only-an-issue-it-can-have-made.md) (an approving Taster's mark on an unmet item opens no Brewery issue)
 
 ## Context
 Foedrum noticed partial work and filed none of it. The acceptance lens judged an item built in part and, when that was minor, the gap stayed in the review notes. A brewer that found the work resting on something that does not exist could only say so in its handover, which no one has to read.
