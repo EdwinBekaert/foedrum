@@ -2390,7 +2390,7 @@ const withSkipsPast = (batch: Batch, reason: StuckReason): Batch => {
 
 /** `batch` with the latest attempt of the step the stop `reason` names marked as decided by a person. */
 const withDecided = (batch: Batch, reason: StuckReason): Batch => {
-  const step = batch.steps.get(stepOfReason(reason) ?? '');
+  const step = [...batch.steps.values()].find(({ id }) => id === stepOfReason(reason));
   const latest = step && latestAttempt(step);
   if (step === undefined || latest === undefined) return batch;
   return { ...batch, decided: new Map(batch.decided).set(step.id, latest.attempt) };
