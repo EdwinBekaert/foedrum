@@ -36,6 +36,11 @@ describe('which lines of a lens are its attack classes (#1987)', () => {
     assert.deepEqual(problemsOf('Tokens', ['## Look for', '### Keys', '**Tokens.**']), []);
   });
 
+  it('takes a bold heading with emphasis inside it whole, up to its closing bold', () => {
+    const lines = ['## Look for', '**Tokens *in transit* and at rest.**'];
+    assert.deepEqual(problemsOf('Tokens *in transit* and at rest', lines), []);
+  });
+
   for (const [what, lines] of [
     ['a bold phrase inside a line', ['## Look for', 'Flag the **Tokens.** it logs.']],
     ['a bold paragraph above the first heading', ['**Tokens.**', '## Look for', '**Paths.**']],
