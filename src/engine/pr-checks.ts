@@ -1,9 +1,9 @@
-// The checks GitHub runs on an open pull request's head: each intake pass reads the head
-// of every open pull request of a batch on tap that its ledger opened, and every check on it, and
-// records when it began to wait for them and, once they have all finished, how each one finished.
-// There is no deadline: the engine waits as long as they run, and the status comment says so.
-// A record with failed checks keeps the end of each failed Actions job's log
-// (docs/design/intake/open-pull-requests.md).
+// The checks GitHub runs on an open pull request's head: each intake pass reads the head of every
+// open pull request a batch on tap opened or claimed, and every check on it, and records when it
+// began to wait for them and, once they have all finished, how each one finished.
+// There is no deadline: the engine waits as long as they run, and the status comment says so for a
+// pull request the batch opened. A record of one with failed checks keeps the end of each failed
+// Actions job's log (docs/design/intake/open-pull-requests.md).
 
 import {
   type CheckConclusion,
@@ -15,10 +15,12 @@ import {
   MOST_FAILED_CHECKS,
   pullRequestOf,
 } from '../schemas/events.ts';
+import { batchesOf } from './bump-orders.ts';
 import type { CommandLog } from './command-log.ts';
 import type { RecordedEvent } from './decide.ts';
-import { sameHeadChecks } from './fold.ts';
+import { type Batch, type State, sameHeadChecks } from './fold.ts';
 import { openOf } from './pull-request.ts';
+import { claimedPullRequestUrl } from './pull-request-claims.ts';
 
 /**
  * A check on a pull request's head as the code host has it now; no `conclusion` while it runs;
@@ -197,6 +199,18 @@ const withLogs = async (
   return recorded;
 };
 
+/**
+ * The URL of the open pull request `batch` claimed, only for the latest of its rounds on tap, so a
+ * pass reads it once.
+ */
+const claimedOpenOf = (state: State, batch: Batch): string | undefined => {
+  const { repo, issue, claimedPullRequest } = batch;
+  if (repo === undefined || claimedPullRequest === undefined) return undefined;
+  const latest = batchesOf(state, repo, issue).findLast(({ lane }) => lane.kind === 'on_tap');
+  const url = claimedPullRequestUrl(repo, issue);
+  return latest === batch && batch.pullRequestEnds?.[url] === undefined ? url : undefined;
+};
+
 /** One pass: reads the checks on the head of every open pull request, and records what changed. */
 export const recordChecks = async (
   options: CheckReadOptions,
@@ -220,17 +234,19 @@ export const recordChecks = async (
     // Each batch as the log has it now: other writers append beside the pass.
     const state = log.state();
     const batch = state.batches.get(batchId);
-    const open = batch === undefined ? undefined : openOf(state, batch);
-    if (batch === undefined || open === undefined) continue;
-    const latest = batch.pullRequestChecks?.[open.url];
+    if (batch === undefined) continue;
+    const opened = openOf(state, batch)?.url;
+    const url = opened ?? claimedOpenOf(state, batch);
+    if (url === undefined) continue;
+    const latest = batch.pullRequestChecks?.[url];
     let head: string;
     let read: readonly ReadCheck[];
     try {
-      head = await reader.head(open.url, signal);
+      head = await reader.head(url, signal);
       // Every pass reads them again: a re-run, or a check that registered late, changes them.
-      read = await reader.checks(open.url, head, signal);
+      read = await reader.checks(url, head, signal);
     } catch (error) {
-      failed(`reading the checks of ${open.url}`, error);
+      failed(`reading the checks of ${url}`, error);
       continue;
     }
     // A pass given up at its deadline records nothing more.
@@ -247,20 +263,24 @@ export const recordChecks = async (
       const checks = kept(finished);
       if (before?.kind === 'finished' && sameHeadChecks(before, checks)) continue;
       // Only a record about to be written reads a log, so an unchanged one never reads it again.
-      const logged = await withLogs(options, open.url, checks.checks, signal, until);
+      // A claimed pull request's author wrote its workflow, so none of its log text is read.
+      const logged =
+        opened === undefined
+          ? checks.checks.map(({ job, ...check }) => check)
+          : await withLogs(options, url, checks.checks, signal, until);
       if (signal.aborted) return;
       if (logged === undefined) continue;
       record({
         type: 'pull_request.checks_finished',
         batchId,
-        pullRequest: open.url,
+        pullRequest: url,
         head,
         ...checks,
         checks: logged,
       });
     } else if (before?.kind !== 'pending') {
       const since = clock().toISOString();
-      record({ type: 'pull_request.checks_pending', batchId, pullRequest: open.url, head, since });
+      record({ type: 'pull_request.checks_pending', batchId, pullRequest: url, head, since });
     }
   }
 };
