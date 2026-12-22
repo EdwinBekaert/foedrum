@@ -5,7 +5,11 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { earlierRoundsOf, earlierRoundsOfSteps } from '../../src/brewers/attempt-rounds.ts';
+import {
+  earlierFindingsInput,
+  earlierRoundsOf,
+  earlierRoundsOfSteps,
+} from '../../src/brewers/attempt-rounds.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import type { Ending } from '../../src/engine/decide.ts';
@@ -127,6 +131,15 @@ describe('the follow-up for the survivors of a round that killed none', () => {
     refusedRound();
     run('brett', { kind: 'failed', retryable: true, reason: 'the runner was lost' });
     assert.deepStrictEqual(due(), []);
+    run('brett', done(), []);
+    assert.deepStrictEqual(due(), [ofRun(3)]);
+  });
+
+  it('lists a survivor that only a run before the one that sent it back had killed', () => {
+    run('implement', done());
+    run('brett', done(), [{ ...clamp, verdict: { kind: 'killed', by: 'clamps at ten' } }]);
+    run('taste', blockedOn('src/name.ts', 1, 'rename the helper'));
+    refusedRound();
     run('brett', done(), []);
     assert.deepStrictEqual(due(), [ofRun(3)]);
   });
@@ -253,6 +266,42 @@ describe('a held round among the earlier rounds', () => {
     assert.deepStrictEqual(
       steps.filter((step) => step === `taste-tests#${held.attempt}`),
       [`taste-tests#${held.attempt}`],
+    );
+  });
+
+  it('reads as open when its place was answered only by a round that ran before it', () => {
+    const asked = blockedOn('test/clamp.test.ts', 4, 'The boundary at ten is never asserted');
+    // The final Taster raises the finding first and is answered, before the survivor round.
+    until('taste');
+    run('taste', asked);
+    const [answering] = scheduled();
+    assert.ok(answering);
+    const dismissed = {
+      file: 'test/clamp.test.ts',
+      line: 4,
+      disposition: 'dismissed',
+      why: 'asserted in the sum test',
+    };
+    const output = { status: 'done', summary: 'Answered', assumptions: [] };
+    run(answering.stepId, {
+      kind: 'succeeded',
+      output: { ...output, dispositions: [dismissed] },
+    });
+    until('mutants');
+    run('mutants', lived, [clamp]);
+    until('taste-tests');
+    const held = start('taste-tests');
+    accept({ kind: 'finish', ...held, ending: asked });
+    until('taste');
+    const later = start('taste');
+    const batch = state().batches.get(batchId);
+    assert.ok(batch);
+    const rounds = earlierRoundsOf(batch, later).filter(
+      ({ step }) => step === `taste-tests#${held.attempt}`,
+    );
+    assert.match(
+      earlierFindingsInput('taste', rounds).text,
+      /- major in test\/clamp\.test\.ts:4: [^\n]*\n {2}open$/,
     );
   });
 
