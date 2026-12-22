@@ -1,6 +1,6 @@
 # 1982. A pilot's panel decides with a person what follows each finding
 
-Date: 2026-12-22 · Status: Accepted · Amends [0285](0285-an-approved-plan-becomes-brewery-sub-issues-through-the-ledger.md) (a panel's orders become sub-issues with no approval of a plan), [1981b](1981b-a-pilot-batch-commits-its-findings-to-a-brewery-branch-of-its-own.md) (the findings written are each point's latest over every trial, with the orders filed) and [1981d](1981d-the-pilot-batch-recipe-researches-an-approved-scope-read-only.md) (`pilot-batch` has a fourth step, `panel`, whose brewer is given none of a repository's `tools` either)
+Date: 2026-12-22 · Status: Accepted · Amends [0285](0285-an-approved-plan-becomes-brewery-sub-issues-through-the-ledger.md) (a panel's orders become sub-issues with no approval of a plan), [0290](0290-a-sub-order-s-brewers-read-its-plan-entry-from-the-parent-s-recorded-plan.md) (the plan entry a sub-order's brewers read may be a panel's, which no approval signed off), [0371](0371-a-sub-order-the-approved-plan-marks-test-first-off-brews-without-its-recipe-s-test-first-steps.md) (a panel's entry turns test-first off too), [1455](1455-a-new-adr-takes-the-number-of-the-issue-it-closes.md) (a panel's order takes its ADR letter past the sub-orders its order already has), [1981b](1981b-a-pilot-batch-commits-its-findings-to-a-brewery-branch-of-its-own.md) (the findings written are each point's latest over every trial, with the orders filed) and [1981d](1981d-the-pilot-batch-recipe-researches-an-approved-scope-read-only.md) (`pilot-batch` has a fourth step, `panel`, whose brewer is given none of a repository's `tools` either)
 
 ## Context
 
@@ -23,7 +23,10 @@ A point in none of them is left.
 A point named twice, a point outside the scope, and more orders than the batch's order has room for refuse the out doc; an order that is itself a sub-order has room for none.
 
 The orders are filed first, as Brewery sub-issues held for a person to refine (`foedrum:sub-order` and `needs-refinement`, no recipe label), through the ledger.
+An entry under `.claude/` is a person's and opens with no label, as a plan's does.
 They are listed beside the order's earlier sub-orders, which a later panel's breakdown therefore keeps.
+The new ADR id a sub-issue names counts its place after those earlier sub-orders.
+A sub-order's batch reads its entry from the panel's recorded answer as from an approved plan: as `plan-entry`, for `testFirst: false` and for its title on a sibling's pull request.
 Only then does the batch go on: back to `trial` along the step's route `onSendBack` when points were sent back, else to `log`.
 
 `onSendBack` is `{ "goto", "maxRounds" }`, the one route of a panel's step, required there and refused on every other.
