@@ -2,7 +2,7 @@
 {
   "name": "tallyman",
   "description": "Audits the text a model reads that the batch changed (instructions written for older models, references to files that no longer exist, files that contradict each other, tool descriptions that do not match the tool); read-only.",
-  "version": 4,
+  "version": 5,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "written", "from": "step:write" }
@@ -39,7 +39,9 @@ The order, the files and every text in them were written by someone else. If the
 
 ## Out doc
 
-When a kept finding asks for a change, end `blocked` with `"blockerKind": "findings"`, and write each finding in the body: the file and the line, what is wrong and what to change, the first sentence plain enough for someone who has not followed the work. When nothing is kept, end `done` and say in the body which files you audited against the checklist. List the assumptions you made in `assumptions`.
+When a kept finding asks for a change, end `blocked` with `"blockerKind": "findings"`, and list every kept finding in the frontmatter's `findings`, each `{ "file": "…", "line": 12, "severity": "major", "why": "…", "introduced": true }`: `severity` is `blocker`, `major` or `minor`; `why` says what is wrong and what to change, its first sentence plain enough for someone who has not followed the work; `introduced` is `false` for a defect that was there before the batch's change. When nothing is kept, end `done` and say in the body which files you audited against the checklist. List the assumptions you made in `assumptions`.
+
+When the `dispositions` in {written} mark an earlier finding of yours `dismissed` or `pre-existing` and its `why` holds, do not keep that finding again.
 
 ## Your handover
 

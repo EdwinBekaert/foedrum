@@ -218,6 +218,8 @@ export type Ending =
        * (`gaugerFindings`): they go to the Gauger, the rest along the step's own route.
        */
       ofGauger?: readonly number[];
+      /** The brewer asked for the base: the round its findings go to merges it at its start. */
+      needsBase?: true;
       /** The usage window claude said ran out, on an end blocked on the environment. */
       usageLimit?: UsageLimit;
       /** The push the secret scan refused, on an openPullRequest action's end. */
@@ -1335,7 +1337,11 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
             // A lone step's findings that name tests the guard keeps go to the Gauger, whose round
             // the route counts, before the rest go to the step's own route.
             const gauger = ofGauger.length === 0 ? undefined : gaugerOf(recipe, stepId);
-            goBack(draft, batchId, gauger ?? back, { from: stepId, why: 'findings' });
+            goBack(draft, batchId, gauger ?? back, {
+              from: stepId,
+              why: 'findings',
+              ...(ending.needsBase === true ? { needsBase: true } : {}),
+            });
           }
           return;
         }
