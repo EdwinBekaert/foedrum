@@ -348,6 +348,12 @@ describe('githubIssueMarks', () => {
       assert.equal(searchParams.get('creator'), 'alice');
     });
 
+    it('the search for an issue of a batch with no recorded order time lists every item', async () => {
+      const { marks, requests } = marksWith([{ status: 200, body: [made(200, 'alice', order)] }]);
+      assert.equal(await marks.findIssue(brewery, order, undefined, undefined), 200);
+      assert.equal(new URL(requests[0]?.url ?? '').searchParams.has('since'), false);
+    });
+
     it('fails on an answer it did not expect, naming the repository', async () => {
       for (const call of [
         (marks: IssueMarks) => marks.findIssue(brewery, order),

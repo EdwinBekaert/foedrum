@@ -77,6 +77,15 @@ describe('githubSubIssues', () => {
     });
   });
 
+  it("an issue opened a few minutes before the recorded order time by GitHub's clock is still found", async () => {
+    const early = { labels: [], author: login, body: marker, created: '2026-12-22T08:55:00Z' };
+    const { subIssues } = onFake([{ number: 8, ...early }]);
+    assert.deepStrictEqual(
+      await subIssues.findIssue(marker, undefined, '2026-12-22T09:00:00.000Z'),
+      { number: 8, id: idOf(8) },
+    );
+  });
+
   it('adds a sub-issue by its id and reads the list back in order', async () => {
     const { api, subIssues } = onFake([order()]);
     const first = await subIssues.openIssue('First', 'one', []);
