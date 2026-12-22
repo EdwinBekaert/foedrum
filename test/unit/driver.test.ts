@@ -44,6 +44,7 @@ import type { KeptFile } from '../../src/schemas/store.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { guardRefusedOutcome } from '../helpers/commit-round-events.ts';
 import { attemptReadEvent, eventBuilders } from '../helpers/events.ts';
+import { unreachableOutcome } from '../helpers/failed-attempt.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { FAKE_COMMIT, type FakeWorktrees, fakeWorktrees } from '../helpers/fake-worktrees.ts';
@@ -2122,7 +2123,8 @@ describe('openDriver', () => {
 
     it('fails the attempt retryably, recording nothing, when the base cannot be fetched', async () => {
       const { merge, failFetch } = fakeMerge();
-      failFetch('git fetch failed: no route');
+      // A fetch GitHub answers: one that cannot reach it spends no attempt (#2131).
+      failFetch("git fetch failed: fatal: couldn't find remote ref refs/heads/main");
       const { driver, hand } = await brewToGreen(merge);
       assert.deepStrictEqual(hand.started, [implement]);
       assert.equal(ledgerOf(driver), undefined);
@@ -2130,7 +2132,8 @@ describe('openDriver', () => {
       assert.deepStrictEqual(attempt?.phase === 'finished' && attempt.outcome, {
         kind: 'failed',
         retryable: true,
-        reason: 'the base could not be merged: git fetch failed: no route',
+        reason:
+          "the base could not be merged: git fetch failed: fatal: couldn't find remote ref refs/heads/main",
       });
       assert.deepStrictEqual(store.currentLeases(now), []);
     });
@@ -2234,7 +2237,7 @@ describe('openDriver', () => {
       });
     });
 
-    it("gives the merge up at an effect's deadline, and fails the attempt retryably", async () => {
+    it("gives a hung fetch of the base up at an effect's deadline, as GitHub not reached", async () => {
       const { merge } = fakeMerge();
       // A fetch that hangs until it is aborted.
       merge.push.baseTip = (_base, signal) =>
@@ -2243,13 +2246,34 @@ describe('openDriver', () => {
       const { driver, hand } = await brewToGreen(merge, { effects });
       assert.deepStrictEqual(hand.started, [implement]);
       assert.equal(ledgerOf(driver), undefined);
+      assert.deepStrictEqual(
+        greenOutcome(driver),
+        unreachableOutcome(
+          'the base could not be merged: The effect ["b1","green",1,"merge_base"] took longer than its deadline of 1 ms',
+        ),
+      );
+      assert.deepStrictEqual(store.currentLeases(now), []);
+    });
+
+    it("spends the attempt when the merge, not the fetch, outlasts an effect's deadline", async () => {
+      const { merge } = fakeMerge();
+      let merging = false;
+      // A merge in the worktree that hangs until it is aborted: nothing of it reaches GitHub.
+      merge.worktree.merge = (_path, _commit, _message, signal) => {
+        merging = true;
+        return new Promise((_, reject) =>
+          signal?.addEventListener('abort', () => reject(signal.reason)),
+        );
+      };
+      const effects = { due: () => [], target: fakeHost().target, deadlineMs: 1 };
+      const { driver } = await brewToGreen(merge, { effects });
+      assert.equal(merging, true);
       assert.deepStrictEqual(greenOutcome(driver), {
         kind: 'failed',
         retryable: true,
         reason:
           'the base could not be merged: The effect ["b1","green",1,"merge_base"] took longer than its deadline of 1 ms',
       });
-      assert.deepStrictEqual(store.currentLeases(now), []);
     });
 
     describe("a conflict at the merge goes back along green's onFail route (#1223)", () => {

@@ -54,7 +54,7 @@ import {
   roundRouteOf,
   roundStartOf,
 } from './fold.ts';
-import { MASH_IN } from './recipe-label.ts';
+import { MASH_IN } from './mash-in.ts';
 import {
   ONLY_WHEN_SENT,
   type Recipe,
