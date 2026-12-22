@@ -18,6 +18,7 @@ An accepted record is never edited, but the index reads the file itself, so a ne
 
 ## Consequences
 - The index reads every record in the folder.
+- The "Amended by" part of 0281 names `1981a` once a milestone's last call rebuilds the back links.
 - The "Amended by" part of 0331 names `0818` once a milestone's last call rebuilds the back links.
 - The "Amended by" parts of 1434 and 1757 name `0840` once a milestone's last call rebuilds the back links.
 - Existing Brewery: nothing by hand.
