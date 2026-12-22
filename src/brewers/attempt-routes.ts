@@ -440,12 +440,8 @@ function pullRequestFindingsOf(
       return undefined;
     case 'merged_check': {
       // A second failure on the same tree leaves none, so a done with no commit stops.
-      const failures = failedMergedChecksOf(batch, route);
-      const latest = failures.pop();
-      return latest === undefined ||
-        failures.some(({ failed }) => failed.check === latest.failed.check)
-        ? undefined
-        : { from, findings: [{}] };
+      const latest = latestMergedFailureOf(batch, route);
+      return latest === undefined || latest.again ? undefined : { from, findings: [{}] };
     }
   }
 }
@@ -460,6 +456,21 @@ const failedMergedChecksOf = (
       ? [{ branch: each.branch, failed: each.failed }]
       : [],
   );
+
+/** The latest of those failures, and whether the same check failed there before it. */
+const latestMergedFailureOf = (
+  batch: Batch,
+  route: Extract<ScheduleRoute, { why: 'pull_request' }>,
+) => {
+  const failures = failedMergedChecksOf(batch, route);
+  const latest = failures.pop();
+  return (
+    latest && {
+      ...latest,
+      again: failures.some(({ failed }) => failed.check === latest.failed.check),
+    }
+  );
+};
 
 /**
  * The place of each remark of the reviews the round attempt `n` of `step` took on: none
@@ -724,7 +735,7 @@ function mergedCheckRouteOf(
 ): PlannedRoute {
   const { from, why, pullRequest, tip } = route;
   const source = { kind: 'route', step, from, why, pullRequest, cause: 'merged_check' } as const;
-  const check = failedMergedChecksOf(batch, route).at(-1);
+  const check = latestMergedFailureOf(batch, route);
   if (check === undefined) {
     const base = batch.baseChecks?.find((each) => each.pullRequest === pullRequest)?.branch;
     return {
@@ -735,6 +746,11 @@ function mergedCheckRouteOf(
   const text = [
     `Pull request ${pullRequest} merges cleanly with ${check.branch} at ${tip} but fails its checks there:`,
     ...failedReading(check.failed),
+    ...(check.again
+      ? [
+          'This check failed before on the same head and base tip, so it gives no finding, and a done with no commit stops the batch.',
+        ]
+      : []),
     // The base moved again into a conflict, which the start merge kept for the brewer.
     ...(merge?.kept === undefined
       ? [

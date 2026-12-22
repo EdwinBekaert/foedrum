@@ -539,7 +539,8 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
       settingUp = false;
       if (!before.every(passed)) return { ending: settleReadings(before), readings: before };
       if (before.length > 0) claudeFrom = deps.now();
-      // The readings of what ran after claude: a lockfile's refresh.
+      // The readings of what ran after claude: a lockfile's refresh, and a check that failed before
+      // the end of a round with no commit.
       const after: GravityReading[] = [];
       const withReadings = (end: AttemptEnd): AttemptEnd => {
         const readings = [...before, ...after];
