@@ -53,7 +53,7 @@ export const startsAs = (step: Step | undefined, n: number): number => {
 };
 
 /** The attempt that attempt `n` of `step` retries, as `startsAs` has it; none when it is no retry. */
-const retriedBy = (step: Step | undefined, n: number): Attempt | undefined => {
+export const retriedBy = (step: Step | undefined, n: number): Attempt | undefined => {
   const start = startsAs(step, n);
   return step?.attempts.get(start)?.retry === true ? attemptBefore(step, start) : undefined;
 };
