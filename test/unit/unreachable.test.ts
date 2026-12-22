@@ -51,6 +51,11 @@ describe('cannotReachGitHub (#2131)', () => {
     https('OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to github.com:443'),
     https('The requested URL returned error: 503'),
     fetch('error: RPC failed; HTTP 502 curl 22'),
+    // git's words for a connection that failed once the transfer had begun.
+    fetch(
+      'error: RPC failed; curl 28 Operation too slow. Less than 1000 bytes/sec transferred the last 10 seconds',
+    ),
+    fetch('error: RPC failed; curl 56 Recv failure: Connection reset by peer'),
     fetch('remote: Internal Server Error'),
     ssh('Could not resolve hostname github.com: Name or service not known'),
     port('Connection timed out'),
@@ -77,6 +82,8 @@ describe('cannotReachGitHub (#2131)', () => {
     https('The requested URL returned error: 403'),
     fetch("fatal: could not read Username for 'https://github.com': terminal prompts disabled"),
     fetch('error: RPC failed; HTTP 403 curl 22'),
+    // A failure of this machine during the transfer says nothing of GitHub.
+    fetch('error: RPC failed; curl 23 Failure writing output to destination'),
     port('Permission denied'),
     fetch('git@github.com: Permission denied (publickey).'),
     // A local git command, and a push, are no fetch of an attempt's start.
