@@ -675,6 +675,20 @@ const EARLIER_PLAN_FINDINGS_TEXT = [
   '- Judge an open finding again, as you judge the rest of the plan.',
 ].join('\n');
 
-/** The fixed text for a later round of a lens step that reviews `of`. */
-export const earlierFindingsText = (of: Reviewed): string =>
-  of === 'plan' ? EARLIER_PLAN_FINDINGS_TEXT : EARLIER_CHANGE_FINDINGS_TEXT;
+/** The engine's fixed text for a later audit with earlier findings. */
+const EARLIER_AUDIT_FINDINGS_TEXT = [
+  "## The earlier rounds' findings",
+  '',
+  '{earlierFindings} holds the findings of the earlier audits of this step, in the order they ran, each with what the step the batch went back to did with it: fixed, dismissed as not a defect, pre-existing (there before the change), or open; a finding a person ignored says so.',
+  '',
+  '- Never keep a fixed, dismissed or pre-existing finding again as it was, nor one a person ignored.',
+  '- When a fix did not fix a finding, or you hold a dismissal wrong, keep it once as a new finding that names the old one and says why.',
+  "- Check the evidence a dismissed or pre-existing finding's why names: a file and line, a test, or a sentence of the order or of a decision record. Treat a dismissed or pre-existing finding whose why names no evidence, or whose evidence does not show what it claims, as held wrong, and keep it once the same way.",
+  '- Judge an open finding again, as you judge the rest of the text.',
+].join('\n');
+
+/** The fixed text for a later round of a lens step that reviews `of`, or of an audit. */
+export const earlierFindingsText = (of: Reviewed | 'audit'): string => {
+  if (of === 'audit') return EARLIER_AUDIT_FINDINGS_TEXT;
+  return of === 'plan' ? EARLIER_PLAN_FINDINGS_TEXT : EARLIER_CHANGE_FINDINGS_TEXT;
+};

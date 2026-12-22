@@ -426,4 +426,42 @@ describe('a later audit gets the earlier findings with their dispositions (#2157
     );
     assert.equal(earlierOf(prompt), ROUND_ONE_DISMISSED.replace('audit#1', 'check-text#1'));
   });
+
+  it("gives an audit none of a Taster's findings that sent nothing back", async () => {
+    const prompt = await promptOf(
+      [
+        ...ordered('split-batch'),
+        ...done('write', 1),
+        ...done('measure', 1),
+        ...started('taste', 1),
+        eventBuilders['step.finished']({
+          at: AT,
+          ...ref('taste', 1),
+          outcome: {
+            kind: 'succeeded',
+            output: {
+              status: 'done',
+              summary: 'Done',
+              assumptions: [],
+              verdict: 'approve',
+              findings: [
+                {
+                  file: FILE,
+                  line: 44,
+                  severity: 'major',
+                  why: 'The two files state another limit',
+                  introduced: true,
+                  confidence: 0.9,
+                },
+              ],
+            },
+          },
+          findings: { kept: [stored(older)], more: 0, held: true },
+        }),
+        ...started('audit', 1),
+      ],
+      1,
+    );
+    assert.doesNotMatch(prompt, /name="earlierFindings"/);
+  });
 });
