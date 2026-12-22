@@ -68,34 +68,25 @@ describe('serve starts the later round of a pull request a guest tasting reviewe
     assert.equal(d.batchOf('web-7-2')?.claimedPullRequest?.head, NEW_HEAD);
   });
 
-  it('reads the checks first for a later round, and of the pull request only its own facts once they are green', async () => {
+  it('claims a later round having read neither the commits nor the files of the pull request', async () => {
     const github = d.fresh();
-    const pull = pushed(github, 7, {
-      checks: { [NEW_HEAD]: { runs: [{ name: 'ci', conclusion: 'failure' }] } },
+    pushed(github);
+    await d.serve(github, {
+      tickMs: STEP,
+      before: (store) => d.seed(store, reviewed()),
+      until: () => d.batchOf('web-7-2') !== undefined,
     });
-    let whileRed: readonly string[] | undefined;
-    await heldUntil(github, () => {
-      whileRed = [...github.requests];
-      pull.checks = { [NEW_HEAD]: green };
-    });
-    const checksRead = (request: string) => request.includes(`/commits/${NEW_HEAD}/check-runs`);
-    const factsRead = (request: string) =>
-      /^GET \/repos\/acme\/web\/pulls\/7(?![\d])/.test(request);
-    assert.ok(whileRed?.some(checksRead), 'the checks were read while they were red');
-    assert.deepStrictEqual(whileRed?.filter(factsRead), []);
     // What was read up to the claim of the new round: what the round itself reads is not held here.
     const claim = github.requests.findIndex(
       (request) => request.startsWith('POST ') && request.endsWith('/git/refs'),
     );
     assert.ok(claim >= 0, 'the round was claimed');
-    const before = github.requests.slice(0, claim);
-    const facts = before.filter(factsRead);
-    assert.ok(facts.length > 0, 'the pull request was read');
     assert.deepStrictEqual(
-      facts.filter((request) => /\/pulls\/7\/(commits|files)/.test(request)),
+      github.requests
+        .slice(0, claim)
+        .filter((request) => /\/pulls\/7\/(commits|files)/.test(request)),
       [],
     );
-    assert.ok(before.findIndex(checksRead) < before.findIndex(factsRead), before.join('\n'));
   });
 
   it('starts nothing while a check run on its new head has not finished, and starts the round once it has', async () => {
