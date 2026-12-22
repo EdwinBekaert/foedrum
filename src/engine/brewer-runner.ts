@@ -17,6 +17,7 @@ import type {
 } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import {
+  auditFindingsOf,
   type Disposition,
   dispositionsOf,
   MOST_DISPOSITIONS,
@@ -539,7 +540,7 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
       );
     case 'needs_input':
       return { kind: 'needs_input', questions: frontmatter.questions };
-    case 'blocked':
+    case 'blocked': {
       // A brewer that made commits has changed something, so it did not end with nothing to change.
       if (
         frontmatter.blockerKind === 'unchanged' &&
@@ -552,11 +553,15 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
           madeCommits('nothing to change', facts.commits.count, limits.commitsSince),
         );
       }
+      const findings = auditFindingsOf(frontmatter);
       return {
         kind: 'blocked',
         blockerKind: frontmatter.blockerKind,
         summary: frontmatter.summary,
+        ...(findings === undefined ? {} : { findings }),
+        ...(frontmatter.needsBase === true ? { needsBase: true } : {}),
       };
+    }
     case 'failed':
       return failed(true, `the brewer failed: ${frontmatter.summary}`);
     default: {
