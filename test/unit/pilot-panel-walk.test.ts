@@ -158,7 +158,7 @@ describe('the panel of a pilot batch through wireDriver (#1982)', () => {
         ],
       },
       instead: (method, url) =>
-        refusing && method === 'POST' && url.pathname === '/repos/acme/brewery/issues'
+        refusing && method === 'POST' && url.pathname === '/repos/Acme/Brewery/issues'
           ? { status: 422, body: { message: 'Validation Failed' } }
           : undefined,
     });
@@ -355,6 +355,7 @@ describe('the panel of a pilot batch through wireDriver (#1982)', () => {
     });
     // The panel has answered and GitHub refuses its orders: the trial waits.
     assert.equal(run.runsOf('panel').length, 1, run.said());
+    assert.deepEqual(run.orders(), []);
     assert.equal(run.runsOf('trial').length, 1, run.said());
     run.accept();
     await run.drive();
