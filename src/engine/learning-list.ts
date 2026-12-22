@@ -2,11 +2,11 @@
 // engine builds the numbered question from the proposals, and reads the answer as the numbers
 // accepted. Pure: no process starts.
 
-import { proposeRule } from '../brewers/house-yeast.ts';
 import { quoted } from '../checks/quoted.ts';
 import type { AttemptReads, Receipt } from '../schemas/events.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
 import type { Lesson, LessonSource, RuleScope } from '../schemas/lesson.ts';
+import { dismissedWhysOf } from '../schemas/out-doc.ts';
 import type { Question } from '../schemas/step-outcome.ts';
 import type { Attempt, Proof, State, Step, Taught } from './fold.ts';
 import { withoutSecrets } from './out-doc-text.ts';
@@ -16,19 +16,33 @@ import { counted, receiptParts } from './receipt.ts';
 /** The answer that accepts no proposal. */
 const NONE = 'none';
 
+/** A word of a text: letters and digits, joined by `.`, `_` or `-`, as a rule id is written. */
+const WORD = /[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?/g;
+
+/** The ids among `ids` that `why` names as a whole word, so `poll` is not found in `polling`. */
+export const namedIn = (why: string, ids: readonly string[]): string[] => {
+  const words = new Set(why.toLowerCase().match(WORD));
+  return ids.filter((id) => words.has(id));
+};
+
 /** The attempts `proposal` cites: none for a curation. */
 const sourcesOf = (proposal: Proposed): readonly LessonSource[] =>
   'sources' in proposal ? proposal.sources : [];
+
+/** The rule `proposal` excepts; none for any kind but an exception. */
+export const ruleExcepted = (proposal: Proposed | Lesson): string | undefined =>
+  proposal.kind === 'exception' ? proposal.rule : undefined;
 
 /** The one line that says how many of `total` proposals the check left out, and why. */
 export const leftOutLine = (refused: ProposalCheck['refused'], total: number): string =>
   `${refused.length} of ${total} proposals left out: ${refused.map(({ id, why }) => `${id} (${why})`).join('; ')}`;
 
 /**
- * How many sources an option quotes, and how long a handover line may be: a proposal cites up to 50
- * sources, and an option reaches a terminal and a comment whole.
+ * How many sources an option quotes, how many dismissals of one of them, and how long a quoted line
+ * may be: a proposal cites up to 50 sources, and an option reaches a terminal and a comment whole.
  */
 const MOST_SOURCES_SHOWN = 5;
+const MOST_DISMISSALS_SHOWN = 3;
 const LONGEST_LINE = 160;
 
 /** `line` cut at `LONGEST_LINE` characters, ending in `…`, as the lines of a finding are. */
@@ -38,12 +52,37 @@ const cutLine = (line: string): string => {
 };
 
 /**
+ * `text`, which a model may have written, cut and quoted as a handover line is, and read for a secret
+ * before it is cut, which could hide one.
+ */
+const quotedWithoutSecrets = (text: string): string =>
+  quoted(cutLine(withoutSecrets(text, '', () => false)));
+
+/** Why `ran` dismissed each finding whose why names `rule`. */
+const dismissalsOf = (ran: Finished, rule: string): string[] => {
+  const dismissals = (
+    ran.outcome.kind === 'succeeded' ? dismissedWhysOf(ran.outcome.output) : []
+  ).filter((why) => namedIn(why, [rule]).length > 0);
+  const more = dismissals.length - MOST_DISMISSALS_SHOWN;
+  return [
+    ...dismissals
+      .slice(0, MOST_DISMISSALS_SHOWN)
+      .map((why) => `dismissed a finding on rule ${rule}: ${quotedWithoutSecrets(why)}`),
+    ...(more > 0 ? [`and ${more} more dismissed`] : []),
+  ];
+};
+
+/**
  * What `state` records of the attempt a proposal cites, after a fixed prefix: the handover lines it
  * left, each cut and then JSON-quoted, since the model that wrote them must not pass for an option,
- * then the counts of its receipt. None for an attempt that did not finish, or that the store does
- * not hold.
+ * then the counts of its receipt, then, for an exception to `rule`, its dismissals of that rule.
+ * None for an attempt that did not finish, or that the store does not hold.
  */
-const evidenceOf = (state: State, { batch, step, attempt }: LessonSource) => {
+const evidenceOf = (
+  state: State,
+  { batch, step, attempt }: LessonSource,
+  rule: string | undefined,
+) => {
   const found = state.batches.get(batch)?.steps.get(step)?.attempts.get(attempt);
   if (found?.phase !== 'finished') return [];
   const { receipt, usage, handover = [] } = found;
@@ -61,6 +100,7 @@ const evidenceOf = (state: State, { batch, step, attempt }: LessonSource) => {
       `evidence ${batch} ${step}#${attempt}:`,
       ...handover.map((line) => quoted(cutLine(line))),
       ...(counts.length === 0 ? [] : [`(${counts.join(', ')})`]),
+      ...(rule === undefined ? [] : dismissalsOf(found, rule)),
     ].join(' '),
   ];
 };
@@ -68,14 +108,18 @@ const evidenceOf = (state: State, { batch, step, attempt }: LessonSource) => {
 /**
  * The evidence an option quotes for `sources`: each distinct source once, where it is first cited,
  * the first `MOST_SOURCES_SHOWN` that have evidence as one part each, then how many more sources
- * there were, those without evidence included.
+ * there were, those without evidence included. `rule` is the one an exception is for.
  */
-export const evidenceOfSources = (state: State, sources: readonly LessonSource[]): string[] => {
+export const evidenceOfSources = (
+  state: State,
+  sources: readonly LessonSource[],
+  rule?: string,
+): string[] => {
   const distinct = sources.filter(
     (source, at) => sources.findIndex((first) => sameSource(first, source)) === at,
   );
   const shown = distinct
-    .flatMap((source) => evidenceOf(state, source))
+    .flatMap((source) => evidenceOf(state, source, rule))
     .slice(0, MOST_SOURCES_SHOWN);
   const more = distinct.length - shown.length;
   return [...shown, ...(more > 0 ? [`and ${more} more source${more === 1 ? '' : 's'}`] : [])];
@@ -363,8 +407,7 @@ const withChanges = (head: string, changes: readonly string[]): string => {
 };
 
 /** A proof's failure reason, as its mark says it. */
-const failedMark = (reason: string): string =>
-  `proof: ${quoted(cutLine(withoutSecrets(reason, '', () => false)))}`;
+const failedMark = (reason: string): string => `proof: ${quotedWithoutSecrets(reason)}`;
 
 /**
  * What an option says of its rule's latest proof: no provable source when no source the rule cites
@@ -497,7 +540,9 @@ export const learningQuestion = (
         ...('because' in proposal ? [`because: ${proposal.because}`] : []),
         ...('case' in proposal ? [`case: ${proposal.case}`] : []),
         ...('rules' in proposal ? [`rules: ${proposal.rules.join(', ')}`] : []),
-        ...(state === undefined ? [] : evidenceOfSources(state, sourcesOf(proposal))),
+        ...(state === undefined
+          ? []
+          : evidenceOfSources(state, sourcesOf(proposal), ruleExcepted(proposal))),
       ].join(' ');
     }),
     NONE,
@@ -544,6 +589,10 @@ const sameSource = (a: LessonSource, b: LessonSource) =>
 /** The distinct batches that must cite an exception: one batch's dismissal is no exception yet. */
 const EXCEPTION_BATCHES = 2;
 
+/** Why an exception that `cited` distinct batches cite is refused when it needs `needed`. */
+export const tooFewBatches = (cited: number, needed: number): string =>
+  `only ${cited} ${cited === 1 ? 'batch cites' : 'batches cite'} it, and an exception needs ${needed}`;
+
 /**
  * Refuses each curation that names a rule the layer in its `repo` lacks among `listed`, so one
  * curation never mixes layers, and each exception for a rule its layer lacks, that already has one, or
@@ -560,6 +609,7 @@ export const checkLayers = (
       const held = listed.find(
         ({ layer, rule }) => layer === proposal.repo && rule.id === proposal.rule,
       );
+      const batches = new Set(proposal.sources.map(({ batch }) => batch)).size;
       if (held === undefined) {
         refused.push({
           id: proposal.id,
@@ -570,11 +620,8 @@ export const checkLayers = (
           id: proposal.id,
           why: `rule ${proposal.rule} of ${proposal.repo} already has a do not apply when`,
         });
-      } else if (new Set(proposal.sources.map(({ batch }) => batch)).size < EXCEPTION_BATCHES) {
-        refused.push({
-          id: proposal.id,
-          why: `only 1 batch cites it, and an exception needs ${EXCEPTION_BATCHES}`,
-        });
+      } else if (batches < EXCEPTION_BATCHES) {
+        refused.push({ id: proposal.id, why: tooFewBatches(batches, EXCEPTION_BATCHES) });
       } else kept.push(proposal);
       continue;
     }
@@ -596,12 +643,16 @@ export const checkLayers = (
   return { kept, refused };
 };
 
+/** How many distinct batches of `citing` are among `counted`. */
+const distinctCounted = (citing: readonly string[], counted: ReadonlySet<string>): number =>
+  new Set(citing.filter((batch) => counted.has(batch))).size;
+
 /**
- * Holds each of `proposals` to `lessonRepeats` distinct batches of `facts` that cite it, through the
- * shared counter. A proposal a person left out counts only the batches the store gained
- * after the latest answer of a list that left out its id or a source it cites, never a batch that list
- * cited, and a guidance change only batches with a sign. A curation cites no batch: it is kept unless
- * a person left it out, and then it counts every batch after that answer.
+ * Holds each of `proposals` to `lessonRepeats` distinct batches of `facts` that cite it. A proposal a
+ * person left out counts only the batches the store gained after the latest answer of a list that
+ * left out its id or a source it cites, never a batch that list cited, and a guidance change only
+ * batches with a sign. A curation cites no batch: it is kept unless a person left it out, and then
+ * it counts every batch after that answer.
  */
 export const checkProposals = (
   proposals: readonly Proposed[],
@@ -634,24 +685,12 @@ export const checkProposals = (
         .map(({ id }) => id),
     );
     const citing = isCuration ? [...counted] : cited.map(({ batch }) => batch);
-    const candidates = citing
-      .filter((batch) => counted.has(batch))
-      .map((batch) => ({
-        lesson: proposal.id,
-        review: batch,
-        source: batch,
-        seen: '1970-01-01',
-        kind: 'semantic' as const,
-        scope: {},
-        rule: proposal.text,
-        because: proposal.text,
-      }));
+    const batches = distinctCounted(citing, counted);
     // Whatever the Brewery asks of a rule, an exception needs its batches too.
     const needed =
       proposal.kind === 'exception' ? Math.max(EXCEPTION_BATCHES, lessonRepeats) : lessonRepeats;
-    if (proposeRule(candidates, proposal.id, needed) !== undefined) kept.push(proposal);
+    if (batches >= needed) kept.push(proposal);
     else {
-      const batches = new Set(candidates.map(({ review }) => review)).size;
       refused.push({
         id: proposal.id,
         why: isCuration

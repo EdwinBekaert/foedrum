@@ -46,13 +46,20 @@ export const taskTreeStart = (
 };
 
 /**
+ * Whether attempt `attempt` of `stepId` started after the first `before` attempts of the batch's
+ * path; an attempt of a batch with no path did.
+ */
+export const ranAfter = (batch: Batch, stepId: string, attempt: number, before = 0): boolean => {
+  const at = batch.path?.findIndex((each) => each.stepId === stepId && each.attempt === attempt);
+  return at === undefined || at >= before;
+};
+
+/**
  * Whether attempt `attempt` of `stepId` ran in the batch's current run: an attempt before the
  * latest rewind or recipe choice belongs to the run before it.
  */
-export const inCurrentRun = (batch: Batch, stepId: string, attempt: number): boolean => {
-  const at = batch.path?.findIndex((each) => each.stepId === stepId && each.attempt === attempt);
-  return at === undefined || at >= (batch.runFrom ?? 0);
-};
+export const inCurrentRun = (batch: Batch, stepId: string, attempt: number): boolean =>
+  ranAfter(batch, stepId, attempt, batch.runFrom);
 
 /**
  * The latest attempt of the batch's current run that ended blocked on findings and recorded a

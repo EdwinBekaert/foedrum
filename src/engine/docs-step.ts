@@ -77,10 +77,25 @@ export interface DocsSkipSources {
   clone: (repo: string) => string;
 }
 
-const noDocsNote = (repo: string, keptIn: 'repo' | 'brewery'): string =>
-  keptIn === 'brewery'
-    ? `add or change "docs" in the Brewery's ${breweryMapPath(repo)}`
-    : 'the test map where the batch started names none: a "docs" part the survey proposes takes effect once a person merged it';
+/** What the note says of a docs part that is not confirmed: why, and what a person does about it. */
+const noDocsNote = async (
+  batch: Batch,
+  repo: string,
+  start: string,
+  { keptIn, mapAt }: Pick<DocsSkipSources, 'keptIn' | 'mapAt'>,
+): Promise<string> => {
+  if (batch.claimedPullRequest !== undefined) {
+    return "the batch claimed a pull request, so no docs part is confirmed at its author's head";
+  }
+  const breweryMap =
+    keptIn(repo) === 'brewery' ? `the Brewery's ${breweryMapPath(repo)}` : undefined;
+  if ((await mapAt(repo, start)).kind === 'unreadable') {
+    return `${breweryMap ?? 'the test map'} cannot be read where the batch started: a person fixes it`;
+  }
+  return breweryMap === undefined
+    ? 'the test map where the batch started names none: a "docs" part the survey proposes takes effect once a person merged it'
+    : `add or change "docs" in ${breweryMap}`;
+};
 
 /** The tip the latest run of the step in the current run of the batch succeeded at. */
 const documentedUpTo = (batch: Batch, stepId: string, step: Step): string | undefined =>
@@ -115,28 +130,41 @@ export const createDocsSkip =
     if (start === undefined) return undefined;
     const docs = await confirmedDocs(batch, repo, sources.mapAt);
     if (docs === undefined) {
-      return { when: 'no docs part', note: noDocsNote(repo, sources.keptIn(repo)) };
+      return { when: 'no docs part', note: await noDocsNote(batch, repo, start, sources) };
     }
     const cwd = sources.clone(repo);
     // With no commit since the batch started, the task tree is the base, and nothing changed.
     const head = taskTreeStart(batch, { repo, base: start });
-    const from =
-      documentedUpTo(batch, ref.stepId, step) ??
-      (await mergedBaseOnLine(state, batch.id, {
-        head,
+    const mergedUpTo = (line: string): Promise<string | undefined> =>
+      mergedBaseOnLine(state, batch.id, {
+        head: line,
         isAncestor: isAncestorIn(sources.git, cwd),
-      })) ??
-      start;
-    const listed = await rereadingGit(sources.git)(
-      cwd,
-      ['diff', '--name-only', '-z', '--no-renames', from, head],
-      { timeoutMs: LIST_MS },
-    );
-    if (listed.code !== 0) {
-      const why = listed.stderr.trim() || `git exited with ${listed.code ?? 'no code'}`;
-      throw new Error(`the files the documentation step's change touched cannot be read: ${why}`);
+      });
+    const changedSince = async (from: string): Promise<string[]> => {
+      const listed = await rereadingGit(sources.git)(
+        cwd,
+        ['diff', '--name-only', '-z', '--no-renames', from, head],
+        { timeoutMs: LIST_MS },
+      );
+      if (listed.code !== 0) {
+        const why = listed.stderr.trim() || `git exited with ${listed.code ?? 'no code'}`;
+        throw new Error(`the files the documentation step's change touched cannot be read: ${why}`);
+      }
+      return listed.stdout.split('\0').filter((path) => path !== '');
+    };
+    const documented = documentedUpTo(batch, ref.stepId, step);
+    const merged = await mergedUpTo(head);
+    let changed = await changedSince(documented ?? merged ?? start);
+    // A merge of the base since the last docs run brought in files that are not the batch's: those
+    // differ from that run, but not from the merged base.
+    if (
+      documented !== undefined &&
+      merged !== undefined &&
+      merged !== (await mergedUpTo(documented))
+    ) {
+      const own = new Set(await changedSince(merged));
+      changed = changed.filter((path) => own.has(path));
     }
-    const changed = listed.stdout.split('\0').filter((path) => path !== '');
     const when = docsSkip(changed, docs);
     return when === undefined ? undefined : { when };
   };

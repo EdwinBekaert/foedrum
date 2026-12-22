@@ -571,6 +571,25 @@ describe('the brief of a guest tasting: what it holds', () => {
     const body = await briefOf({ dependabot: true });
     assert.match(body, /the check "test" failed with exit code 1/);
   });
+
+  it('shows the recorded reason of a skipped step in the guest brief', async () => {
+    const note = 'GitHub proves it a Dependabot bump';
+    const events = answered();
+    // As the driver records a skip: after the attempt is scheduled, before it ends.
+    const scheduled = events.findIndex(
+      (event) => event.type === 'step.scheduled' && event.stepId === 'taste',
+    );
+    const skipped = eventBuilders['step.skipped']({
+      batchId,
+      stepId: 'taste',
+      when: 'dependabot',
+      note,
+    });
+    events.splice(scheduled + 1, 0, skipped);
+    const { host, comments } = fakeHost();
+    assert.deepStrictEqual(await drive(effectsOf(host), events), ['guest-brief']);
+    assert.match(comments[0]?.body ?? '', new RegExp(`^- \`taste\`: .*${note}`, 'm'));
+  });
 });
 
 describe('the brief of a guest tasting: model and stranger text stays inert', () => {
