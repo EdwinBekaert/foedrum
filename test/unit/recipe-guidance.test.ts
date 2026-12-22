@@ -158,7 +158,7 @@ describe('a recipe is chosen by what breaks if the change is wrong, not by where
   const read = (...path: string[]) =>
     readFileSync(join(import.meta.dirname, '..', '..', 'defaults', ...path), 'utf8');
   /** A place code can sit in, which says nothing of what a mistake in it does. */
-  const place = /a shared path|a public interface|no caller/;
+  const place = /a shared path|no caller/;
 
   it('deep-brew is for a mistake that writes wrongly to GitHub, changes what is filed or merged, loses state or stops every batch', () => {
     const { chooseWhen, notWhen } = guidanceOf('deep-brew');
@@ -175,6 +175,19 @@ describe('a recipe is chosen by what breaks if the change is wrong, not by where
     assert.match(chooseWhen, /shared code or a loop over every item/);
     assert.doesNotMatch(`${chooseWhen} ${notWhen}`, place);
     assert.match(notWhen, /stop every batch/);
+  });
+
+  it('a mistake that breaks another repository or a public interface is deep-brew, not pint, in every text that chooses or judges a recipe', () => {
+    const texts = {
+      'deep-brew chooseWhen': guidanceOf('deep-brew').chooseWhen,
+      'pint notWhen': guidanceOf('pint').notWhen,
+      innkeeper: read('brewers', 'innkeeper.md'),
+      brewmaster: read('brewers', 'brewmaster.md'),
+      'recipe-fit': read('lenses', 'plan', 'recipe-fit.md'),
+    };
+    for (const [name, text] of Object.entries(texts)) {
+      assert.match(text, /break(ing| in)? another repository or a public interface/, name);
+    }
   });
 
   it('nip does not ask for code that nothing calls', () => {
