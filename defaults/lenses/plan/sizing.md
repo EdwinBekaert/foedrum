@@ -23,7 +23,7 @@ A tool's generated output and a fixture count for less than code: judge the work
 - judge the recipe each sub-order names: recipe fit does;
 - judge a trust boundary: security does;
 - report an entry under the most because it holds several mechanisms, or because it is past the aim: the aim is where a split cuts, not a limit;
-- ask for a split because a check is long or because an entry has many checks: a `doneWhen` has no most unless the recipe sets one, and only work past the most splits a sub-order;
+- ask for a split because a check is long or because an entry has many checks: a `doneWhen` has no most unless the recipe sets one, and never more than 50 checks, and only work past the most splits a sub-order;
 - rewrite the plan: say where the cut goes.
 
 ## Reporting

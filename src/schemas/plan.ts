@@ -14,6 +14,7 @@ import {
 import { PathSafeId } from './ids.ts';
 import { lineOf, outDocFrontmatter } from './out-doc.ts';
 import { RelativePath } from './primitives.ts';
+import { MOST_DONE_WHEN_CHECKS } from './recipe.ts';
 import { z } from './zod.ts';
 
 /** The name of a plan's out doc schema (`output.schema`). */
@@ -246,19 +247,13 @@ const checkRecipes =
   };
 
 /**
- * The most checks any sub-order's `doneWhen` lists: 100 checks of the longest line still fit the body
- * of the sub-issue GitHub opens for it, which takes at most 65,536 characters.
- */
-const CEILING_CHECKS = 100;
-
-/**
  * The rule of a plan whose step lets a sub-order's `doneWhen` list at most `most` checks, and up to
  * the ceiling when it sets none: more mean too much work for one sub-order, never that a check is dropped.
  */
 const checkChecks =
   (stepMost: number | undefined) =>
   (doc: PlanDoc, ctx: z.RefinementCtx): void => {
-    const most = Math.min(stepMost ?? CEILING_CHECKS, CEILING_CHECKS);
+    const most = Math.min(stepMost ?? MOST_DONE_WHEN_CHECKS, MOST_DONE_WHEN_CHECKS);
     (doc.subOrders ?? []).forEach(({ doneWhen }, at) => {
       if (doneWhen.length <= most) return;
       ctx.addIssue({

@@ -7,6 +7,12 @@ import { CheckName, CommandObject, Duration } from './primitives.ts';
 import { NonEmpty } from './step-outcome.ts';
 import { z } from './zod.ts';
 
+/**
+ * The most checks any sub-order's `doneWhen` lists: the sub-issue GitHub opens for a sub-order takes at
+ * most 65,536 characters, and 50 checks of 200 characters still fit when escaping makes each five times longer.
+ */
+export const MOST_DONE_WHEN_CHECKS = 50;
+
 /** A step id: a file name on the state branch; `recipe` names the recipe's settings. */
 const StepId = PathSafeId.refine(
   (id) => id !== 'recipe',
@@ -108,7 +114,7 @@ const BrewerStep = z
       .positive()
       .optional()
       .describe(
-        "A step whose brewer writes a plan only: the most checks a sub-order's doneWhen lists, up to the ceiling of 100 that holds when it is not set; more mean the sub-order is too big",
+        "A step whose brewer writes a plan only: the most checks a sub-order's doneWhen lists, which the recipe loader refuses past 50, the ceiling that holds when it is not set; more mean the sub-order is too big",
       ),
     // Required on every brewer step: the recipe loader refuses a step without one, naming the step
     // and the field, which a union of step kinds cannot.
