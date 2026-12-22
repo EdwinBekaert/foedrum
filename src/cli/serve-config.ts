@@ -27,6 +27,7 @@ import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import {
   BreweryConfig,
   DEFAULT_SUB_ORDER_LINES,
+  DEFAULT_SUB_ORDER_MOST_LINES,
   githubHostOf,
   type RepositorySource,
   type Schedule,
@@ -196,8 +197,10 @@ export interface ServeSetup {
   checkConcurrency?: number;
   /** How many distinct batches must cite a proposal of a learning list before a person sees it. */
   lessonRepeats: number;
-  /** The most changed lines a sub-order of a plan holds, which plans and their sizing lens read. */
+  /** The changed lines a plan aims each sub-order at, which plans and their sizing lens read. */
   subOrderLines: number;
+  /** The most changed lines a sub-order holds, at least `subOrderLines`; an order under it stays whole. */
+  subOrderMostLines: number;
   /** The Brewery issues serve opens when they are due: `schedules` of foedrum.jsonc. */
   schedules: readonly Schedule[];
 }
@@ -623,6 +626,7 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       keepAwake: local?.keepAwake ?? config.keepAwake ?? true,
       lessonRepeats: config.lessonRepeats ?? DEFAULT_LESSON_REPEATS,
       subOrderLines: config.planning?.subOrderLines ?? DEFAULT_SUB_ORDER_LINES,
+      subOrderMostLines: config.planning?.subOrderMostLines ?? DEFAULT_SUB_ORDER_MOST_LINES,
       schedules: config.schedules ?? [],
       ...(config.checkConcurrency === undefined
         ? {}

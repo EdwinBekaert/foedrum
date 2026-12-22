@@ -48,8 +48,10 @@ export type InputSource =
   | { kind: 'order-part'; part: OrderPart; by?: string }
   /** The Brewery's recipes a step that chooses the recipe may offer. */
   | { kind: 'recipes' }
-  /** The most changed lines a sub-order holds, from the Brewery's `planning.subOrderLines`. */
+  /** The changed lines a plan aims a sub-order at, from the Brewery's `planning.subOrderLines`. */
   | { kind: 'sub-order-lines' }
+  /** The most changed lines a sub-order holds, from the Brewery's `planning.subOrderMostLines`. */
+  | { kind: 'sub-order-most-lines' }
   /** The docs part of the test map where the batch started, with the pages the change matched. */
   | { kind: 'docs-part'; repo: string; since: string }
   /** The test line `foedrum.jsonc` gives the attempt's repository. */
@@ -200,6 +202,8 @@ function describeSource(source: InputSource): string {
     case 'recipes':
       return "the Brewery's recipes to offer";
     case 'sub-order-lines':
+      return "the Brewery's aim in changed lines for a sub-order";
+    case 'sub-order-most-lines':
       return "the Brewery's most changed lines for a sub-order";
     case 'change':
       return `the change since commit ${source.since}`;

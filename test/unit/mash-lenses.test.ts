@@ -91,7 +91,7 @@ describe('the default recipes that plan (ADR 0321)', () => {
   it('each default plan lens loads under plan/ and names its question', () => {
     const questions: Record<string, string> = {
       coverage: 'builds what the order asks',
-      sizing: "within the Brewery's number of changed lines",
+      sizing: 'within the most changed lines the Brewery lets a sub-order hold',
       'naive-reader': 'as the brewer that builds it',
       'order-and-overlap': 'touch the same files',
       testability: 'a test or a run can show',
@@ -249,17 +249,31 @@ describe('the default recipes that plan (ADR 0321)', () => {
 
     it('names no fixed number of lines: the Brewery gives it', () => {
       assert.doesNotMatch(lensText(), /1,000|1,500|\b1000\b|\b1500\b/);
-      assert.match(bulletOf('Too big'), /\bpast about\b/i);
+      assert.match(bulletOf('Too big'), /^\*\*Too big\.\*\* An entry past the most\b/);
     });
 
-    it('reports two mechanisms only when the two could be built side by side, not when they change the same files', () => {
-      const bullet = bulletOf('Two mechanisms');
-      assert.match(bullet, /\bside by side\b/i);
-      assert.match(bullet, /\bsame files\b/i);
-      assert.match(bullet, /\b(?:chain|one after another)\b/i);
+    it('reports no finding for a sub-order that holds several mechanisms while it stays under the most', () => {
+      assert.doesNotMatch(lensText(), /^- \*\*Two mechanisms\.\*\*/m);
+      assert.match(
+        lensText(),
+        /^- report an entry under the most because it holds several mechanisms\b/m,
+      );
     });
 
-    it('calls a chain of entries on the same files that together stay under the number cut too fine, and proposes the merge', () => {
+    it('calls independent entries that together fit under the most cut too fine, whether they chain or could be built side by side', () => {
+      const bullet = bulletOf('Cut too fine');
+      assert.match(bullet, /\btogether fit under the most\b/);
+      assert.match(bullet, /\bside by side\b/);
+    });
+
+    it('reports a sub-order past the most, and a plan cut too fine, as major', () => {
+      assert.match(
+        lensText(),
+        /`major` when a sub-order is past the most\b[^.]*\bor when entries are cut too fine\b/,
+      );
+    });
+
+    it('calls a chain of entries on the same files that together fit under the most cut too fine, and proposes the merge', () => {
       const bullet = bulletOf('Cut too fine');
       assert.match(bullet, /\bchain\b/i);
       assert.match(bullet, /\bsame files\b/i);
@@ -297,12 +311,54 @@ describe('the default recipes that plan (ADR 0321)', () => {
       assert.match(brewmaster(), /changed lines/);
     });
 
-    it('puts related mechanisms that change the same files in one sub-order, and splits by mechanism only where the parts can be built side by side or one passes the number', () => {
+    it('names no fixed aim or most in the prompts that read them, the default most of 2,500 included', () => {
+      for (const file of [
+        join('brewers', 'brewmaster.md'),
+        join('brewers', 'stocktaker-walkthrough.md'),
+        join('brewers', 'innkeeper.md'),
+        join('lenses', 'plan', 'sizing.md'),
+      ]) {
+        const text = readFileSync(join(FOEDRUM_DEFAULTS, file), 'utf8');
+        assert.doesNotMatch(text, /1,500|2,500|\b1500\b|\b2500\b/, file);
+      }
+    });
+
+    it('keeps an order whole under the most, with the strongest recipe any part needs, and splits past it near the aim', () => {
       const bullet = sizeBullet();
-      assert.match(bullet, /\bsame files\b/i);
-      assert.match(bullet, /\bone after another\b/i);
-      assert.match(bullet, /\bside by side\b/i);
-      assert.match(bullet, /\bnumber\b/i);
+      assert.match(bullet, /\{subOrderMostLines\} is the most changed lines one sub-order holds/);
+      assert.match(bullet, /\{subOrderLines\} the size to aim at when you must split/);
+      assert.match(
+        bullet,
+        /\bwork in one repository fits under the most, it is one sub-order, run with the strongest recipe any part of it needs\b/,
+      );
+      assert.match(bullet, /\bAn order across repositories has one sub-order in each\b/);
+      assert.match(
+        bullet,
+        /\bSplit only where the order passes the most, into sub-orders near the aim\b/,
+      );
+    });
+
+    it('has the stocktake walk-through keep fixes whole up to the most, one order in each repository', () => {
+      const walkThrough = readFileSync(
+        join(FOEDRUM_DEFAULTS, 'brewers', 'stocktaker-walkthrough.md'),
+        'utf8',
+      );
+      const bullet =
+        walkThrough
+          .split(/^- /m)
+          .find((b) => b.startsWith('**Keep fixes whole up to the most.**')) ??
+        assert.fail('no bullet Keep fixes whole up to the most');
+      assert.match(bullet, /\bSplit only past the most, into orders near the aim\b/);
+      assert.match(bullet, /\bFixes in several repositories make one order in each\b/);
+    });
+
+    it('counts tests, docs and review rounds when it sizes, knowing plans run about 1.8 times low', () => {
+      const bullet = sizeBullet();
+      assert.match(
+        bullet,
+        /\bthe code, its tests, the docs it changes and the review rounds after it\b/,
+      );
+      assert.match(bullet, /\babout 1\.8 times low\b/);
     });
 
     it('asks for each sub-order in exactly one repository, and for a small, clear order as one sub-order: regression test', () => {
@@ -560,7 +616,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       'naive-reader': [approves],
     });
     /** The setup of a Brewery whose foedrum.jsonc sets `planning`, or none. */
-    const sizedBy = (planning?: { subOrderLines: number }): ServeSetup => {
+    const sizedBy = (planning?: Record<string, number>): ServeSetup => {
       const files = serveInputs().files;
       const brewery = readBreweryFiles(dir.path);
       const result = serveSetup(
@@ -578,7 +634,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       );
       return result.kind === 'ready' ? result.setup : assert.fail(JSON.stringify(result));
     };
-    const brewWith = async (planning?: { subOrderLines: number }) => {
+    const brewWith = async (planning?: Record<string, number>) => {
       setup = sizedBy(planning);
       assert.equal(await runBrew(setup, shell(script()), request), 3, lines.join('\n'));
     };
@@ -588,6 +644,13 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       for (const key of ['plan#1', 'sizing#1']) {
         assert.match(prompts.get(key) ?? '', /\b800\b/, key);
         assert.doesNotMatch(prompts.get(key) ?? '', /1,500|1,000|\b1500\b/, key);
+      }
+    });
+
+    it('tells the Brewmaster and the sizing Taster the most foedrum.jsonc sets', async () => {
+      await brewWith({ subOrderLines: 800, subOrderMostLines: 1900 });
+      for (const key of ['plan#1', 'sizing#1']) {
+        assert.match(prompts.get(key) ?? '', /1,900 changed lines/, key);
       }
     });
 

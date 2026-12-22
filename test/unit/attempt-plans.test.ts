@@ -327,6 +327,51 @@ describe('createAttemptPlans: plan', () => {
     assert.match(JSON.stringify(more.error?.issues), /a doneWhen lists at most 2\./);
   });
 
+  it('a plan step with doneWhenChecks still refuses more than its number: regression test', () => {
+    const planning = loadRecipes({
+      recipes: [
+        {
+          path: 'recipes/pale.jsonc',
+          text: recipeText('pale', [brewerStep('brew', 'brewmaster', { doneWhenChecks: 12 })]),
+        },
+      ],
+      brewers: [
+        {
+          path: 'brewers/brewmaster.md',
+          text: brewerText('brewmaster', { output: { doc: 'plan.md', schema: 'plan' } }),
+        },
+      ],
+    });
+    assert.ok(planning.valid, planning.valid ? '' : planning.problems.join('\n'));
+    const { plans } = setup(undefined, {}, undefined, planning.brewers);
+    const { schema } = plans.limits(ref).outDoc;
+    const plan = (count: number) => ({
+      status: 'done',
+      summary: 'Planned',
+      assumptions: [],
+      subOrders: [
+        {
+          id: 'api',
+          title: 'Build the API',
+          repo: 'acme/api',
+          size: { lines: 200, mechanism: 'one handler' },
+          doneWhen: Array.from({ length: count }, (_, i) => `check ${i + 1} passes`),
+          touches: [{ path: 'src/api.ts' }],
+          recipe: 'pale',
+          why: 'a test can pin it',
+          ready: true,
+        },
+      ],
+    });
+    assert.equal(schema.safeParse(plan(12)).success, true);
+    const more = schema.safeParse(plan(13));
+    assert.deepEqual(
+      more.error?.issues.map(({ path }) => path),
+      [['subOrders', 0, 'doneWhen']],
+    );
+    assert.match(JSON.stringify(more.error?.issues), /a doneWhen lists at most 12\./);
+  });
+
   it('puts the text of a lens input in the prompt, tagged with the lens and its file (ADR 0098)', async () => {
     const withLens = loadRecipes({
       recipes: [
