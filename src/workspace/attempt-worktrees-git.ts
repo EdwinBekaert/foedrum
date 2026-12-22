@@ -5,6 +5,7 @@
 import { type Dirent, existsSync } from 'node:fs';
 import { lstat, mkdir, readdir, readFile, realpath, rm, rmdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { cannotReachGitHub } from '../github/unreachable.ts';
 import { errorCode, messageOf } from '../platform/errors.ts';
 import { removeStaleIndexLock, removeStaleLock } from '../platform/index-lock.ts';
 import { pathInside, samePath } from '../platform/paths.ts';
@@ -522,12 +523,17 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
         // No `--prune` and no destination: the commit is wanted, not a ref. A failed fetch is no
         // answer of its own: the look after it says whether the commit came.
         const byShaArgs = ['fetch', '--quiet', '--no-auto-maintenance', '--no-recurse-submodules'];
-        await fetchSerially(() =>
+        const fetched = await fetchSerially(() =>
           git(clone, [...byShaArgs, '--end-of-options', REMOTE, sha], {
             timeoutMs: FETCH_TIMEOUT_MS,
           }),
         );
-        if (!(await hasCommit(sha))) return { kind: 'gone' };
+        if (!(await hasCommit(sha))) {
+          // A commit that did not come because GitHub is down is not gone.
+          const why = `git fetch failed: ${gitFailure(fetched)}`;
+          if (fetched.code !== 0 && cannotReachGitHub(why)) throw new Error(why);
+          return { kind: 'gone' };
+        }
       }
       return { kind: 'made', worktree: await attach(ref, { kind: 'resume', commit: sha }) };
     },

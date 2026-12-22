@@ -3,6 +3,7 @@
 // the models that choose a recipe read in their recipes input. Pure: no process starts.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { inputsOf } from '../../src/brewers/attempt-inputs.ts';
@@ -145,6 +146,73 @@ describe("a default recipe's guidance (ADR 0375)", () => {
       `${guidance.chooseWhen} ${guidance.notWhen} ${guidance.bestUsed}`,
       /\bnip\b/i,
     );
+  });
+});
+
+describe('a recipe is chosen by what breaks if the change is wrong, not by where its code sits', () => {
+  const guidanceOf = (name: string) => {
+    const loaded = valid(loadRecipes(defaults()));
+    const found = loaded.brewers.find('mash-in', 'innkeep')?.choices?.find((c) => c.name === name);
+    return found?.guidance ?? assert.fail(`${name} has no guidance`);
+  };
+  const read = (...path: string[]) =>
+    readFileSync(join(import.meta.dirname, '..', '..', 'defaults', ...path), 'utf8');
+  /** A place code can sit in, which says nothing of what a mistake in it does. */
+  const place = /a shared path|no caller/;
+
+  it('deep-brew is for a mistake that writes wrongly to GitHub, changes what is filed or merged, loses state or stops every batch', () => {
+    const { chooseWhen, notWhen } = guidanceOf('deep-brew');
+    for (const harm of [/GitHub/, /filed/, /merged/, /lose recorded state/, /stop every batch/]) {
+      assert.match(chooseWhen, harm);
+    }
+    assert.doesNotMatch(chooseWhen, place);
+    assert.match(notWhen, /printed line, even in a loop over every item/);
+  });
+
+  it('pint takes a change to what is printed, also when shared code prints it, and not one that can stop every batch', () => {
+    const { chooseWhen, notWhen } = guidanceOf('pint');
+    assert.match(chooseWhen, /prints/);
+    assert.match(chooseWhen, /shared code or a loop over every item/);
+    assert.doesNotMatch(`${chooseWhen} ${notWhen}`, place);
+    assert.match(notWhen, /stop every batch/);
+  });
+
+  it('a mistake that breaks another repository or a public interface is deep-brew, not pint, in every text that chooses or judges a recipe', () => {
+    const texts = {
+      'deep-brew chooseWhen': guidanceOf('deep-brew').chooseWhen,
+      'pint notWhen': guidanceOf('pint').notWhen,
+      innkeeper: read('brewers', 'innkeeper.md'),
+      brewmaster: read('brewers', 'brewmaster.md'),
+      'recipe-fit': read('lenses', 'plan', 'recipe-fit.md'),
+    };
+    for (const [name, text] of Object.entries(texts)) {
+      assert.match(text, /break(ing| in)? another repository or a public interface/, name);
+    }
+  });
+
+  it('nip does not ask for code that nothing calls', () => {
+    const { chooseWhen } = guidanceOf('nip');
+    assert.doesNotMatch(chooseWhen, place);
+    assert.match(chooseWhen, /only changes what is printed/);
+  });
+
+  it('the Innkeeper judges the harm, not the place, and its examples name what a mistake breaks', () => {
+    const text = read('brewers', 'innkeeper.md');
+    assert.match(text, /\*\*Judge the harm, not the place\.\*\*/);
+    assert.match(text, /stop every batch/);
+    assert.match(text, /Suggested: pint: a mistake would only/);
+    assert.match(text, /Suggested: deep-brew: a mistake would file/);
+    assert.doesNotMatch(text, /reaches (all of them|every batch)/);
+  });
+
+  it('the Brewmaster and the recipe-fit lens judge a sub-order by the same harms', () => {
+    const planner = read('brewers', 'brewmaster.md');
+    const lens = read('lenses', 'plan', 'recipe-fit.md');
+    assert.match(planner, /the harm a mistake in the sub-order would do/);
+    for (const text of [planner, lens]) {
+      assert.match(text, /stop(s|ping)? every batch/);
+      assert.doesNotMatch(text, place);
+    }
   });
 });
 

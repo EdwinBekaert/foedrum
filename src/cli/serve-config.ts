@@ -10,6 +10,7 @@ import { breweryMapPath } from '../checks/test-map.ts';
 import { brewerBaseEnv, brewerForcedEnv, type Env } from '../engine/brewer-env.ts';
 import { type IntakeRepository, intakeRepositories } from '../engine/intake.ts';
 import { DEFAULT_OPEN_ORDERS } from '../engine/limits.ts';
+import { MASH_IN } from '../engine/mash-in.ts';
 import {
   type BreweryFile,
   type BreweryFiles,
@@ -20,7 +21,6 @@ import {
   type StepBrewers,
   type StepChecks,
 } from '../engine/recipe-files.ts';
-import { MASH_IN } from '../engine/recipe-label.ts';
 import type { Recipes } from '../engine/recipes.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';

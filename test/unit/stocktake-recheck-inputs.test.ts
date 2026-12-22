@@ -52,6 +52,7 @@ const at1 = (stepId: string) => ({ batchId, stepId, attempt: 1 });
 
 const earlierFinding = (n: number, more: Record<string, unknown> = {}) => ({
   recipe: 'stocktake',
+  step: 'security',
   lens: 'diff/security',
   file: `src/earlier-${n}.ts`,
   line: 10 * n,
@@ -72,7 +73,7 @@ const recorded = (earlier: unknown): Event =>
     result: {
       repo: 'acme/api',
       commit: COMMIT,
-      lenses: LENS_STEPS.map((id) => `diff/${id}`),
+      steps: LENS_STEPS.map((step) => ({ step, lens: `diff/${step}` })),
       earlier,
     },
   });
@@ -260,10 +261,10 @@ describe("a Stocktaker's inputs when the stocktake rechecks an earlier one (ADR 
     assert.equal(blocksOf(rechecking).length - blocksOf(prompt).length, 2);
   });
 
-  it('gives every Stocktaker of the group the same two inputs', async () => {
+  it('gives every Stocktaker of the group the changed files, and the earlier findings of its own step alone', async () => {
     for (const lens of LENS_STEPS) {
       const { prompt } = await stocktaker(EARLIER_RECORD, ['src/changed.ts'], lens);
-      assert.equal(holding(prompt, 'WHAT-earlier-1').length, 1, lens);
+      assert.equal(holding(prompt, 'WHAT-earlier-1').length, lens === 'security' ? 1 : 0, lens);
       assert.equal(holding(prompt, 'src/changed.ts').length, 1, lens);
     }
   });

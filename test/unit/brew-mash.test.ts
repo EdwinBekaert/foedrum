@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { type BrewRequest, runBrew } from '../../src/cli/brew.ts';
+import type { ServeShell } from '../../src/cli/serve.ts';
 import { type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
 import { readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
@@ -463,6 +464,50 @@ describe('runBrew', () => {
         assert.equal(log().state().batches.get('12-1')?.recipe?.name, 'mild');
         // mild's first step, brew, runs again after stout's attempt and the Innkeeper's.
         assert.deepStrictEqual(f.started.slice(before), ['brew#2']);
+      });
+
+      it('leaves out the answers from before a mash override', async () => {
+        const brewing = mashSetup();
+        const prompts: string[] = [];
+        /**
+         * A shell as `steps`, whose runner plans each attempt as the claude runner does before it
+         * plays it, and keeps the Innkeeper's prompts.
+         */
+        const planning = (): ServeShell => {
+          const planned: Promise<unknown>[] = [];
+          return shell(blocked, {
+            lock: () => fakeLock('ann'),
+            wait: async () => {
+              assert.ok(planned.length < 20, f.lines.join('\n'));
+              await Promise.all(planned);
+              await new Promise((resolve) => setImmediate(resolve));
+            },
+            runner: (_claude, plan) => {
+              const inner = fakeBrewerRunner(({ ref }) =>
+                ref.stepId === 'innkeep' ? behave.needInput([which(13)]) : blocked,
+              );
+              return {
+                progress: inner.progress,
+                start: (start) => {
+                  const run = inner.start(start);
+                  const made = plan(start).then(({ prompt }) => {
+                    if (start.ref.stepId === 'innkeep') prompts.push(prompt);
+                  });
+                  planned.push(made);
+                  return { stop: run.stop, ended: made.then(() => run.ended) };
+                },
+              };
+            },
+          });
+        };
+        assert.equal(await runBrew(brewing, planning(), mash(13)), 4, f.lines.join('\n'));
+        answer(brewing, '13-1', 13, 'stout');
+        assert.equal(await runBrew(brewing, planning(), brew(13)), 3, f.lines.join('\n'));
+        assert.equal(await runBrew(brewing, planning(), override(13)), 4, f.lines.join('\n'));
+        assert.equal(prompts.length, 2);
+        const [, again = ''] = prompts;
+        assert.ok(again.includes('No recipe.'), again);
+        assert.ok(!again.includes(`A: stout`), again);
       });
 
       it('a re-mash leaves the issue exactly one recipe label', async () => {

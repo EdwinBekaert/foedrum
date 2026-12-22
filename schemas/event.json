@@ -618,6 +618,10 @@
                 "timedOut": {
                   "type": "boolean",
                   "const": true
+                },
+                "unreachable": {
+                  "type": "boolean",
+                  "const": true
                 }
               },
               "required": [

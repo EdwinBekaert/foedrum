@@ -19,9 +19,10 @@ const StepId = PathSafeId.refine(
   '"recipe" is reserved: expressions read the recipe settings through it',
 );
 
-// `<step>.<field>`, optionally compared with a quoted value: `tasting.verdict != 'approve'`.
+// `<step>.<field>`, optionally compared with a quoted value: `tasting.verdict != 'approve'`. A
+// field may hold a `-`: a Watchman's fields are its recipe's to name, as `supply-chain`.
 const expression =
-  /^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\.([A-Za-z][A-Za-z0-9]*)(?:\s*(==|!=)\s*'([^'\r\n]*)')?$/;
+  /^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)\.([A-Za-z][A-Za-z0-9-]*)(?:\s*(==|!=)\s*'([^'\r\n]*)')?$/;
 
 /** An expression's parts: what it reads, and the value it compares that with, if any. */
 export interface ExpressionParts {
@@ -81,6 +82,13 @@ const BrewerStep = z
       .optional()
       .describe(
         'Taster only, instead of lens: two or more lenses of one folder that one Taster reviews through together, in one attempt and one out doc whose findings each name their lens',
+      ),
+    classes: z
+      .array(NonEmpty)
+      .min(1)
+      .optional()
+      .describe(
+        'Stocktaker only: the attack classes of its lens that the step hunts, each a bold heading under "## Look for", named once; left out, the step reads its whole lens',
       ),
     blocking: z
       .boolean()
