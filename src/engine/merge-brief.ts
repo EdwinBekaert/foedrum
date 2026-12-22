@@ -1,8 +1,9 @@
 // When a brewed pull request is ready to merge: the latest record of the checks on the head the
 // batch pushed finished with none failed, its latest base check of that head found no conflict and
-// no failing check on the merged tree, and the batch is On tap. And the merge briefs the ledger
-// recorded, one per ready record, and those outdated, to be hidden
-// (docs/design/humans/github.md). Pure: the brief's effects and the status comment read it.
+// no failing check on the merged tree, no recorded review of it has to start a fix round, and the
+// batch is On tap. And the merge briefs the ledger recorded, one per ready record, and those
+// outdated, to be hidden (docs/design/humans/github.md). Pure: the brief's effects and the status
+// comment read it.
 
 import { createHash } from 'node:crypto';
 import type { HeadCheck } from '../schemas/events.ts';
@@ -12,6 +13,8 @@ import { effectKey, numberedEffects } from './effect-key.ts';
 import { type Batch, baseChecksOn, headChecksText, type State } from './fold.ts';
 import { checkPassed } from './pr-checks.ts';
 import { openOf, recordedPushes } from './pull-request.ts';
+import { pullRequestProblem, recipeHasWayBack } from './pull-request-fix.ts';
+import type { Recipes } from './recipes.ts';
 import type { BriefLine } from './status-comment.ts';
 
 /** The record of a pull request's checks that makes it ready to merge. */
@@ -25,10 +28,21 @@ export interface ReadyRecord {
 }
 
 /**
+ * Whether a recorded review of the open pull request of `batch` still has to start a fix round,
+ * which a recipe with no way back never does. With no `recipes` to ask, its recipe has a way back,
+ * as every default recipe does.
+ */
+const reviewToFix = (state: State, batch: Batch, recipes?: Recipes): boolean =>
+  pullRequestProblem(state, batch)?.kind === 'review' &&
+  (recipes === undefined ||
+    batch.recipe === undefined ||
+    recipeHasWayBack(recipes, batch.recipe.name));
+
+/**
  * The record that makes the open pull request of `batch` ready to merge, or `undefined` while it
  * is not.
  */
-export const readyOf = (state: State, batch: Batch): ReadyRecord | undefined => {
+export const readyOf = (state: State, batch: Batch, recipes?: Recipes): ReadyRecord | undefined => {
   // On tap, opened by its ledger, not ended, and its branch still the batch's push.
   const open = openOf(state, batch);
   if (open === undefined) return undefined;
@@ -41,6 +55,7 @@ export const readyOf = (state: State, batch: Batch): ReadyRecord | undefined => 
   // checked is not, nor an older head's.
   const base = baseChecksOn(batch, open.url, open.head).at(-1);
   if (base?.conflicts !== undefined || base?.failed !== undefined) return undefined;
+  if (reviewToFix(state, batch, recipes)) return undefined;
   const { checks, more } = latest;
   return {
     pullRequest: open.url,
@@ -97,19 +112,19 @@ export const currentBrief = (
 };
 
 /** The latest merge brief of `batch` while it is of the record that makes it ready now. */
-export const briefNow = (state: State, batch: Batch): MergeBrief | undefined => {
-  const ready = readyOf(state, batch);
+export const briefNow = (state: State, batch: Batch, recipes?: Recipes): MergeBrief | undefined => {
+  const ready = readyOf(state, batch, recipes);
   return ready === undefined ? undefined : currentBrief(state, batch.id, ready);
 };
 
 /**
  * What the status comment says of the open pull request of `batch`: its current brief; else its
  * latest brief shown on its head that no longer holds, while a re-run or a base check of that head
- * says otherwise; else that it has none; nothing once no pull request of it
- * is open.
+ * says otherwise or a review of it has to start a fix round; else that it has none; nothing once
+ * no pull request of it is open.
  */
-export const briefLine = (state: State, batch: Batch): BriefLine | undefined => {
-  const now = briefNow(state, batch);
+export const briefLine = (state: State, batch: Batch, recipes?: Recipes): BriefLine | undefined => {
+  const now = briefNow(state, batch, recipes);
   if (now !== undefined) return now;
   const open = openOf(state, batch);
   if (open === undefined) return undefined;

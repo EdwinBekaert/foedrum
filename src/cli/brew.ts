@@ -31,9 +31,9 @@ import {
 } from '../engine/fold.ts';
 import { DEFAULT_REASON, type PullRequestEnded, recordEndsOf } from '../engine/intake.ts';
 import { slotWaitText, waitsForOpenSlot } from '../engine/limits.ts';
+import { MASH_IN, MASH_OVERRIDE_REASON } from '../engine/mash-in.ts';
 import { planCommentOf } from '../engine/plan-comment.ts';
 import { PULL_REQUEST_RECIPE } from '../engine/pull-request-claims.ts';
-import { MASH_IN } from '../engine/recipe-label.ts';
 import { recipeLabels } from '../engine/recipe-labels.ts';
 import { archivedIds } from '../engine/state-branch-git.ts';
 import { statusCommentOf } from '../engine/status-comment.ts';
@@ -593,9 +593,7 @@ export const runBrew = async (
         kind: 'recipe',
         batchId,
         recipe: MASH_IN,
-        reason: override
-          ? 'the engineer ran foedrum mash --override'
-          : 'the engineer ran foedrum mash',
+        reason: override ? MASH_OVERRIDE_REASON : 'the engineer ran foedrum mash',
         by,
         via,
       } as const;

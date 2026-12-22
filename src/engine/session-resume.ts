@@ -31,6 +31,33 @@ export type Resumption =
     }
   | { kind: 'fresh'; why: string };
 
+/** Whether `attempt` could not start because GitHub could not be reached. */
+export const unreached = (attempt: Attempt | undefined): boolean =>
+  attempt?.phase === 'finished' &&
+  attempt.outcome.kind === 'failed' &&
+  attempt.outcome.unreachable === true;
+
+/**
+ * The attempt that attempt `n` of `step` starts as: `n` itself, or, for the retry of an attempt
+ * that could not reach GitHub, the first of the attempts that could not. That one never ran, so
+ * what `n` resumes and is told is what that one would have.
+ */
+export const startsAs = (step: Step | undefined, n: number): number => {
+  let start = n;
+  while (step?.attempts.get(start)?.retry === true) {
+    const before = attemptBefore(step, start);
+    if (before === undefined || !unreached(before)) break;
+    start = before.attempt;
+  }
+  return start;
+};
+
+/** The attempt that attempt `n` of `step` retries, as `startsAs` has it; none when it is no retry. */
+export const retriedBy = (step: Step | undefined, n: number): Attempt | undefined => {
+  const start = startsAs(step, n);
+  return step?.attempts.get(start)?.retry === true ? attemptBefore(step, start) : undefined;
+};
+
 /** The attempt of `step` that made the checkouts session `id` runs in, and those. */
 export function checkoutsOf(
   step: Step,
@@ -163,7 +190,10 @@ export function madeBy(batch: Batch | undefined, ref: AttemptRef): AttemptRef {
  */
 export function afterOverrun(batch: Batch, ref: AttemptRef): boolean {
   const step = batch.steps.get(ref.stepId);
-  return step?.attempts.get(ref.attempt)?.retry === true && overranBefore(step, ref.attempt);
+  return (
+    step?.attempts.get(startsAs(step, ref.attempt))?.retry === true &&
+    overranBefore(step, ref.attempt)
+  );
 }
 
 /**
@@ -172,13 +202,8 @@ export function afterOverrun(batch: Batch, ref: AttemptRef): boolean {
  * limit never throws the work done away.
  */
 export function afterLimitStop(batch: Batch, ref: AttemptRef): boolean {
-  const step = batch.steps.get(ref.stepId);
-  const previous = step && attemptBefore(step, ref.attempt);
-  return (
-    step?.attempts.get(ref.attempt)?.retry === true &&
-    previous?.phase === 'started' &&
-    previous.limitStopped === true
-  );
+  const previous = retriedBy(batch.steps.get(ref.stepId), ref.attempt);
+  return previous?.phase === 'started' && previous.limitStopped === true;
 }
 
 /**
@@ -187,13 +212,8 @@ export function afterLimitStop(batch: Batch, ref: AttemptRef): boolean {
  * done away.
  */
 export function afterDriverStop(batch: Batch, ref: AttemptRef): boolean {
-  const step = batch.steps.get(ref.stepId);
-  const previous = step && attemptBefore(step, ref.attempt);
-  return (
-    step?.attempts.get(ref.attempt)?.retry === true &&
-    previous?.phase === 'finished' &&
-    lostToStoppedDriver(previous.outcome)
-  );
+  const previous = retriedBy(batch.steps.get(ref.stepId), ref.attempt);
+  return previous?.phase === 'finished' && lostToStoppedDriver(previous.outcome);
 }
 
 // How `settleAttempt` words a missing or an invalid out doc, from the start of the reason only: a
@@ -213,13 +233,8 @@ const refusedOutDoc = (outcome: StepOutcome): boolean =>
  * so what the engineer settled in it is kept.
  */
 export function afterRefusedOutDoc(batch: Batch | undefined, ref: AttemptRef): boolean {
-  const step = batch?.steps.get(ref.stepId);
-  const previous = step && attemptBefore(step, ref.attempt);
-  return (
-    step?.attempts.get(ref.attempt)?.retry === true &&
-    previous?.phase === 'finished' &&
-    refusedOutDoc(previous.outcome)
-  );
+  const previous = retriedBy(batch?.steps.get(ref.stepId), ref.attempt);
+  return previous?.phase === 'finished' && refusedOutDoc(previous.outcome);
 }
 
 /**
@@ -233,7 +248,7 @@ export function unresumedAfterDriverStop(
   attempt: Extract<Attempt, { phase: 'finished' }>,
 ): boolean {
   const { outcome } = attempt;
-  const previous = attemptBefore(step, attempt.attempt);
+  const previous = attemptBefore(step, startsAs(step, attempt.attempt));
   return (
     outcome.kind === 'failed' &&
     outcome.reason.startsWith(UNRESUMED_REASON) &&
@@ -247,7 +262,8 @@ export function unresumedAfterDriverStop(
  * asked whatever the brewer's `retryMode`, which decides only what a retry after a failure does.
  */
 export function afterAnswer(batch: Batch, ref: AttemptRef): boolean {
-  return batch.steps.get(ref.stepId)?.attempts.get(ref.attempt)?.answered === true;
+  const step = batch.steps.get(ref.stepId);
+  return step?.attempts.get(startsAs(step, ref.attempt))?.answered === true;
 }
 
 /**
@@ -265,13 +281,16 @@ export function followsAnswer(batch: Batch, ref: AttemptRef): boolean {
  * attempt must also have a session claude started, as `resumeOf` asks.
  */
 export function followsResumedAnswer(batch: Batch, ref: AttemptRef): boolean {
-  const attempt = answeredAttemptOf(batch, ref);
-  return (
-    attempt?.answered === true &&
-    attempt.phase !== 'scheduled' &&
-    attempt.session?.resumes !== undefined &&
-    claudeStarted(attempt)
-  );
+  if (answeredAttemptOf(batch, ref)?.answered !== true) return false;
+  const step = batch.steps.get(ref.stepId);
+  // A try that could not reach GitHub never ran: the first after it, in its place, is judged.
+  let ran = step?.attempts.get(ref.attempt);
+  let attempt = ran;
+  while (step !== undefined && attempt?.retry === true) {
+    attempt = attemptBefore(step, attempt.attempt);
+    if (!unreached(attempt)) ran = attempt;
+  }
+  return ran?.phase !== 'scheduled' && ran?.session?.resumes !== undefined && claudeStarted(ran);
 }
 
 /**
@@ -309,7 +328,7 @@ export function resumedAfterOverrun(batch: Batch, ref: AttemptRef): boolean {
 
 /** Whether the attempt of `step` before attempt `n` ran out of its turns, by its outcome's mark. */
 const overranBefore = (step: Step, n: number): boolean => {
-  const previous = attemptBefore(step, n);
+  const previous = attemptBefore(step, startsAs(step, n));
   return (
     previous?.phase === 'finished' &&
     previous.outcome.kind === 'failed' &&
@@ -327,10 +346,11 @@ const overranBefore = (step: Step, n: number): boolean => {
  */
 export function resumeOf(batch: Batch, ref: AttemptRef): Resumption | undefined {
   const step = batch.steps.get(ref.stepId);
-  const current = step?.attempts.get(ref.attempt);
+  const start = startsAs(step, ref.attempt);
+  const current = step?.attempts.get(start);
   const resumable = current?.retry === true || current?.answered === true;
   if (step === undefined || !resumable) return undefined;
-  let previous = attemptBefore(step, ref.attempt);
+  let previous = attemptBefore(step, start);
   while (current?.answered === true && previous?.phase === 'scheduled') {
     previous = attemptBefore(step, previous.attempt);
   }
