@@ -7,7 +7,6 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import {
   findingsRouteOf,
   type GroupOf,
@@ -15,7 +14,7 @@ import {
   routeOf,
 } from '../../src/brewers/attempt-routes.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
-import { type Batch, fold } from '../../src/engine/fold.ts';
+import type { Batch } from '../../src/engine/fold.ts';
 import { lensRounds } from '../../src/engine/lens-rounds.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event, OpenFinding, ScheduleRoute } from '../../src/schemas/events.ts';
@@ -25,7 +24,8 @@ import {
   startedInSession,
   succeededWithOutput,
 } from '../helpers/commit-round-events.ts';
-import { findingsRecorded, head, ran, running, TIP } from '../helpers/docs-round.ts';
+import { attemptPlansOf } from '../helpers/docs-plans.ts';
+import { batchOf, blockedWith, head, ran, running, TIP } from '../helpers/docs-round.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { shippedBrewer } from '../helpers/shipped-brewer.ts';
 
@@ -54,42 +54,18 @@ const sent = (stepId: string, attempt: number, from?: string): Event[] => [
   startedInSession(stepId, attempt, '0f8fad5b-d9cb-469f-a165-70867728950e', TIP),
 ];
 
-const blockedWith = (
-  stepId: string,
-  findings: readonly OpenFinding[],
-  ofDocs: readonly number[],
-): Event => findingsRecorded(roundRef(stepId, 1), findings, ofDocs);
-
-const batchOf = (events: readonly Event[]): Batch => {
-  const batch = fold([...events]).batches.get('b1');
-  assert.ok(batch !== undefined);
-  return batch;
-};
-
 const plansOf = (events: Event[]) =>
-  createAttemptPlans({
-    state: () => fold(events),
-    brewers: loaded.valid ? loaded.brewers : assert.fail('no brewers'),
+  attemptPlansOf(events, loaded.valid ? loaded.brewers : assert.fail('no brewers'), {
     models: claudeModels({
       light: 'claude-haiku-5-5',
       standard: 'claude-sonnet-5-5',
       strong: 'claude-opus-5-5',
     }),
-    repoTools: () => [],
-    clone: (repo) => join('/clones', repo),
-    sandbox: false,
-    workRoot: join('/root'),
-    env: { base: { PATH: '/usr/bin' }, forced: {} },
-    platform: 'linux',
-    orderText: async () => 'Add a --json flag.',
-    orderComments: async () => [],
     git: async (_cwd, args) => ({
       code: 0,
       stdout: args.includes('diff') || args.includes('log') ? '' : `${TIP}\n`,
       stderr: '',
     }),
-    files: { read: () => ({ kind: 'text', text: '# Guide' }), makeFolder: () => undefined },
-    random: (size) => Buffer.alloc(size, 7),
   });
 
 /** The text of the input `name` in the prompt of an attempt; none when it has none. */

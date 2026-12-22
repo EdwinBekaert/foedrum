@@ -7,7 +7,6 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { findingsRouteOf, routeOf } from '../../src/brewers/attempt-routes.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
@@ -15,10 +14,10 @@ import type { Event, OpenFinding, ScheduleRoute } from '../../src/schemas/events
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { roundRef, scheduledAttempt, startedAttempt } from '../helpers/commit-round-events.ts';
+import { attemptPlansOf } from '../helpers/docs-plans.ts';
 import { findingsRecorded } from '../helpers/docs-round.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { findingsStopEvents } from '../helpers/findings-stop.ts';
-import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const TIP = 'c'.repeat(40);
@@ -183,20 +182,8 @@ describe('the next docs attempt after a round that mixed docs findings with othe
   ];
 
   const plansOf = (events: Event[]) =>
-    createAttemptPlans({
-      state: () => fold(events),
-      brewers: loaded.valid ? loaded.brewers : assert.fail('no brewers'),
-      models: claudeModels({ standard: 'claude-sonnet-5-5' }),
-      repoTools: () => [],
-      clone: (repo) => join('/clones', repo),
-      sandbox: false,
-      workRoot: join('/root'),
+    attemptPlansOf(events, loaded.valid ? loaded.brewers : assert.fail('no brewers'), {
       env: { base: { PATH: '/usr/bin' }, forced: { npm_config_ignore_scripts: 'true' } },
-      platform: 'linux',
-      orderText: async () => 'Add a --json flag.',
-      orderComments: async () => [],
-      files: { read: () => ({ kind: 'text', text: '# Guide' }), makeFolder: () => undefined },
-      random: (size) => Buffer.alloc(size, 7),
     });
 
   /** The text of the input named `route` of an attempt's prompt; none when it has none. */

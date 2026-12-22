@@ -96,7 +96,7 @@ const fakeGit = (world: World, calls: Call[]): Git => {
       const folder = rest.includes('--') ? (rest[rest.indexOf('--') + 1] ?? '') : '';
       const end = rest.includes('-z') ? '\0' : '\n';
       const long = rest.includes('-l') || rest.includes('--long');
-      const namesOnly = rest.includes('--name-only') || rest.includes('--format=%(path)');
+      const namesOnly = rest.includes('--name-only');
       return answer(
         tree
           .filter(({ path }) => path.startsWith(folder))
@@ -110,11 +110,6 @@ const fakeGit = (world: World, calls: Call[]): Git => {
     }
     if (command === 'cat-file') {
       const ids = (options?.stdin ?? '').split('\n').filter((id) => id !== '');
-      if (rest[0] === '--batch-check') {
-        return answer(
-          ids.map((id) => `${id} blob ${Buffer.byteLength(byId(id)?.text ?? '')}\n`).join(''),
-        );
-      }
       if (rest[0] === '--batch') {
         return answer(
           ids
@@ -127,11 +122,6 @@ const fakeGit = (world: World, calls: Call[]): Git => {
       }
       const id = rest.at(-1) ?? '';
       return byId(id) === undefined ? failed : answer(byId(id)?.text ?? '');
-    }
-    if (command === 'show') {
-      const [rev = '', path = ''] = (rest[0] ?? '').split(':');
-      const file = world.trees[rev]?.find((stored) => stored.path === path);
-      return file === undefined ? failed : answer(file.text);
     }
     if (command === 'diff' && rest.includes('--name-only')) {
       const end = rest.includes('-z') ? '\0' : '\n';
@@ -228,14 +218,14 @@ describe('the decision records list of a change, read from git', () => {
     assert.deepEqual([...new Set(calls.map(({ cwd }) => cwd))], [join('/clones', repo)]);
   });
 
-  for (const command of [['ls-tree'], ['cat-file', 'show'], ['diff']]) {
-    it(`fails, naming the repository, when git fails on ${command.join(' or ')}`, async () => {
+  for (const command of ['ls-tree', 'cat-file', 'diff']) {
+    it(`fails, naming the repository, when git fails on ${command}`, async () => {
       await assert.rejects(
         read({
           trees: { [since]: [stored('0001')], [head]: [stored('0001')] },
           changed: ['src/a.ts'],
           diff: colouredDiff(),
-          failing: (args) => command.includes(commandOf(args)),
+          failing: (args) => commandOf(args) === command,
         }),
         (error: unknown) => {
           assert.ok(error instanceof Error);
