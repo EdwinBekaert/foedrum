@@ -327,10 +327,28 @@ describe("a sub-order's doneWhen is a list of checks (#2031)", () => {
     assert.equal(refused(walkThrough, stocktakePlanOutDocOf(['tdd'], 1)), undefined);
   });
 
-  it('refuses more than 100 checks even when its step sets no doneWhenChecks, so the sub-issue body fits', () => {
-    assert.equal(sentBack({ doneWhen: checks(100) }), undefined);
-    const said = saidOf(sentBack({ doneWhen: checks(101) }), 'subOrders[0].doneWhen');
-    assert.equal(said, tooMany(100));
+  it('refuses more than 50 checks even when its step sets no doneWhenChecks, so the sub-issue body fits', () => {
+    assert.equal(sentBack({ doneWhen: checks(50) }), undefined);
+    const said = saidOf(sentBack({ doneWhen: checks(51) }), 'subOrders[0].doneWhen');
+    assert.equal(said, tooMany(50));
+  });
+
+  it("holds a step's own number past the ceiling to 50 checks", () => {
+    assert.equal(sentBack({ doneWhen: checks(50) }, 80), undefined);
+    const said = saidOf(sentBack({ doneWhen: checks(51) }, 80), 'subOrders[0].doneWhen');
+    assert.equal(said, tooMany(50));
+  });
+
+  it("refuses more than 50 checks in a walk-through's plan whose step sets no doneWhenChecks", () => {
+    const plan = (count: number) =>
+      done([subOrder('api', { doneWhen: checks(count) })], {
+        decisions: [{ finding: 1, action: 'fix', order: 'api', why: 'worth it' }],
+      });
+    assert.equal(refused(plan(50), stocktakePlanOutDocOf(['tdd'], 1)), undefined);
+    assert.equal(
+      saidOf(refused(plan(51), stocktakePlanOutDocOf(['tdd'], 1)), 'subOrders[0].doneWhen'),
+      tooMany(50),
+    );
   });
 
   it('takes 10 checks when its step sets no doneWhenChecks', () => {
