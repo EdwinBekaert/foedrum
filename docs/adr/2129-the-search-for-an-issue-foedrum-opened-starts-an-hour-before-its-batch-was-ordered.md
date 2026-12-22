@@ -1,6 +1,6 @@
 # 2129. The search for an issue Foedrum opened starts an hour before its batch was ordered
 
-Date: 2026-12-22 · Status: Accepted · Amends [0144](0144-a-claimed-target-issue-gets-a-brewery-issue-that-is-its-order.md), [0285](0285-an-approved-plan-becomes-brewery-sub-issues-through-the-ledger.md), [0356](0356-a-pre-existing-finding-becomes-a-brewery-issue-once-the-pull-request-merges.md), [0840](0840-an-unmet-item-and-a-missing-capability-become-follow-on-issues-on-the-target-repository.md) and [2068](2068-a-blocking-brett-step-whose-send-backs-ran-out-files-a-follow-up-issue-and-the-batch-goes-on.md) (which issues the search by an effect's key lists)
+Date: 2026-12-22 · Status: Accepted · Amends [0144](0144-a-claimed-target-issue-gets-a-brewery-issue-that-is-its-order.md), [0285](0285-an-approved-plan-becomes-brewery-sub-issues-through-the-ledger.md), [0356](0356-a-pre-existing-finding-becomes-a-brewery-issue-once-the-pull-request-merges.md), [0840](0840-an-unmet-item-and-a-missing-capability-become-follow-on-issues-on-the-target-repository.md), [1896](1896-a-change-of-text-and-code-stops-before-its-pull-request-and-may-hand-its-text-to-split-batch.md) and [2068](2068-a-blocking-brett-step-whose-send-backs-ran-out-files-a-follow-up-issue-and-the-batch-goes-on.md) (which issues the search by an effect's key lists)
 
 ## Context
 Before Foedrum opens an issue, it searches for one it already opened with the effect's key in its body.
