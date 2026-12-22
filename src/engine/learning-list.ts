@@ -52,9 +52,13 @@ const cutLine = (line: string): string => {
 };
 
 /**
- * Why `ran` dismissed each finding whose why names `rule`, as quoted as a handover line is, and read
- * for a secret before it is cut, which could hide one.
+ * `text`, which a model may have written, cut and quoted as a handover line is, and read for a secret
+ * before it is cut, which could hide one.
  */
+const quotedWithoutSecrets = (text: string): string =>
+  quoted(cutLine(withoutSecrets(text, '', () => false)));
+
+/** Why `ran` dismissed each finding whose why names `rule`. */
 const dismissalsOf = (ran: Finished, rule: string): string[] => {
   const dismissals = (
     ran.outcome.kind === 'succeeded' ? dismissedWhysOf(ran.outcome.output) : []
@@ -63,10 +67,7 @@ const dismissalsOf = (ran: Finished, rule: string): string[] => {
   return [
     ...dismissals
       .slice(0, MOST_DISMISSALS_SHOWN)
-      .map(
-        (why) =>
-          `dismissed a finding on rule ${rule}: ${quoted(cutLine(withoutSecrets(why, '', () => false)))}`,
-      ),
+      .map((why) => `dismissed a finding on rule ${rule}: ${quotedWithoutSecrets(why)}`),
     ...(more > 0 ? [`and ${more} more dismissed`] : []),
   ];
 };
@@ -406,8 +407,7 @@ const withChanges = (head: string, changes: readonly string[]): string => {
 };
 
 /** A proof's failure reason, as its mark says it. */
-const failedMark = (reason: string): string =>
-  `proof: ${quoted(cutLine(withoutSecrets(reason, '', () => false)))}`;
+const failedMark = (reason: string): string => `proof: ${quotedWithoutSecrets(reason)}`;
 
 /**
  * What an option says of its rule's latest proof: no provable source when no source the rule cites

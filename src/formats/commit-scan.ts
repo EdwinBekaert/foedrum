@@ -51,14 +51,21 @@ const collect = () => {
   };
 };
 
-/** The findings in the output of `git log --format=%x00%H%n%B`: one commit after each NUL. */
+/** Each commit of the output of `git log --format=%x00%H%n%B`, in order: one after each NUL. */
+const messagesOf = (log: string): { commit: string; lines: string[] }[] =>
+  log
+    .split('\0')
+    .slice(1)
+    .map((chunk) => {
+      const [commit = '', ...lines] = chunk.split('\n');
+      return { commit, lines };
+    });
+
+/** The findings in the messages of the commits `messagesOf` reads. */
 export const scanMessages = (log: string, isCommit: IsCommit): ScanFinding[] => {
   const found = collect();
-  for (const chunk of log.split('\0').slice(1)) {
-    const newline = chunk.indexOf('\n');
-    const commit = newline === -1 ? chunk : chunk.slice(0, newline);
-    const message = newline === -1 ? '' : chunk.slice(newline + 1);
-    for (const { kind, line } of findSecrets(message, isCommit)) {
+  for (const { commit, lines } of messagesOf(log)) {
+    for (const { kind, line } of findSecrets(lines.join('\n'), isCommit)) {
       found.add({ commit, place: MESSAGE, line, kind });
     }
   }
@@ -77,15 +84,11 @@ const ATTRIBUTION = [
  * `attribution` setting removes what the tool appends, never what its model writes.
  */
 export const scanAttribution = (log: string): ScanFinding[] =>
-  log
-    .split('\0')
-    .slice(1)
-    .flatMap((chunk) => {
-      const [commit = '', ...lines] = chunk.split('\n');
-      const at = lines.findIndex((line) => ATTRIBUTION.some((each) => each.test(line)));
-      const kind = 'a tool attribution line';
-      return at === -1 ? [] : [{ commit, place: MESSAGE, line: at + 1, kind }];
-    });
+  messagesOf(log).flatMap(({ commit, lines }) => {
+    const at = lines.findIndex((line) => ATTRIBUTION.some((each) => each.test(line)));
+    const kind = 'a tool attribution line';
+    return at === -1 ? [] : [{ commit, place: MESSAGE, line: at + 1, kind }];
+  });
 
 /**
  * The findings in the headers of each commit in the output of `git log --format=raw`: the author,
@@ -136,10 +139,7 @@ export const scanHeaders = (log: string, isCommit: IsCommit): ScanFinding[] => {
 
 /** The commits of the output of `git log --format=%x00%H%n%B`, in order. */
 export const messageCommits = (log: string): string[] =>
-  log
-    .split('\0')
-    .slice(1)
-    .map((chunk) => chunk.split('\n', 1)[0] ?? '');
+  messagesOf(log).map(({ commit }) => commit);
 
 /** The commits of the output of `git log --format=raw`, in order. */
 export const rawCommits = (log: string): string[] =>
