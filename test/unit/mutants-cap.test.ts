@@ -3,6 +3,8 @@
 // store in memory, the code host is in memory, and no process starts.
 
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import type { Ending } from '../../src/engine/decide.ts';
@@ -40,6 +42,17 @@ const recipes = fakeRecipes({
   tasted: fakeRecipe({
     steps: ['implement', 'brett', 'taste'],
     routes: { brett: { findings: 'implement' }, taste: { findings: 'implement' } },
+    maxRounds: 1,
+    pullRequests: [web],
+  }),
+  // And a second Taster, `final`, which sends its findings back to `implement` once too.
+  twice: fakeRecipe({
+    steps: ['implement', 'brett', 'taste', 'final'],
+    routes: {
+      brett: { findings: 'implement' },
+      taste: { findings: 'implement' },
+      final: { findings: 'implement' },
+    },
     maxRounds: 1,
     pullRequests: [web],
   }),
@@ -187,7 +200,7 @@ describe('mutantsCapEffects (#2068)', () => {
     });
     accept({ kind: 'finish', ...ref, ending, ...(mutants === undefined ? {} : { mutants }) });
   };
-  const ordered = (recipe: 'capped' | 'tasted' = 'capped'): void => {
+  const ordered = (recipe: 'capped' | 'tasted' | 'twice' = 'capped'): void => {
     accept({ kind: 'order', batchId: '12-1', order: { issue: 12 } });
     accept({ kind: 'route', batchId: '12-1', recipe, reason: 'label', source: 'label' });
   };
@@ -375,7 +388,7 @@ describe('mutantsCapEffects (#2068)', () => {
   });
 
   /** Brett's first round left a survivor, so `implement`'s second attempt is scheduled and Brett's is not. */
-  const sentBack = (recipe: 'capped' | 'tasted' = 'capped'): void => {
+  const sentBack = (recipe: 'capped' | 'tasted' | 'twice' = 'capped'): void => {
     ordered(recipe);
     run('implement', done());
     run('brett', lived([clamp]), { mutants: [clamp] });
@@ -460,6 +473,95 @@ describe('mutantsCapEffects (#2068)', () => {
     assert.equal(issues.length, 1, 'one issue, for the newest attempt');
     assert.match(issues[0]?.body ?? '', /src\/add\.ts:2/);
     assert.doesNotMatch(issues[0]?.body ?? '', /src\/clamp\.ts/);
+  });
+
+  /** A Taster's round after the cap: `by` asks for a change, and Brett's next run leaves `left`. */
+  const afterTaster = (by: 'taste' | 'final', left: readonly MutantRecord[]): void => {
+    run(by, asksForChange);
+    run('implement', done());
+    run('brett', lived(left), { mutants: left });
+  };
+
+  it('files only survivors no earlier follow-up of the batch lists, and no issue when none is new', async () => {
+    sentBack('twice');
+    run('implement', done());
+    run('brett', lived([clamp]), { mutants: [clamp] });
+    opened(web);
+    const { host, issues, comments } = hostInMemory();
+    // Each pass with its own effects, as after a restart: what was filed is read from the events.
+    await pass(mutantsCapEffects({ host, recipes }));
+    await pass(mutantsCapEffects({ host, recipes }));
+    assert.equal(issues.length, 1);
+    // The Taster's round moved the clamp two lines down, so its kept survivor reads another line;
+    // another mutant of the same line of code, and one elsewhere, are new.
+    const keptClamp: MutantRecord = { ...clamp, line: 9, keptFrom: 2 };
+    const otherClamp = mutantRecord({
+      ...clamp,
+      line: 9,
+      replacement: 'if (n > 10) return 11;',
+      description: 'clamp past ten',
+    });
+    afterTaster('taste', [keptClamp, otherClamp, swapped]);
+    await pass(mutantsCapEffects({ host, recipes }));
+    await pass(mutantsCapEffects({ host, recipes }));
+    assert.equal(issues.length, 2);
+    assert.equal(issues[1]?.title, 'Kill 2 mutants that survived batch 12-1');
+    const body = issues[1]?.body ?? '';
+    assert.match(body, /clamp past ten/);
+    assert.match(body, /swap the sum/);
+    assert.doesNotMatch(body, /clamp at ten/);
+    assert.equal(comments.length, 2);
+    assert.match(comments[1]?.body ?? '', /filed its 2 [^.]*as acme\/web#41\./);
+    // A second Taster's round keeps the same survivors: none is new, so nothing more is filed.
+    run('taste', done());
+    afterTaster('final', [
+      { ...keptClamp, keptFrom: 2 },
+      { ...otherClamp, keptFrom: 3 },
+      { ...swapped, keptFrom: 3 },
+    ]);
+    await pass(mutantsCapEffects({ host, recipes }));
+    await pass(mutantsCapEffects({ host, recipes }));
+    assert.equal(issues.length, 2, 'no issue when no survivor is new');
+    assert.equal(comments.length, 2, 'and no note');
+  });
+
+  it('files the survivor an earlier follow-up only counted past its fifty', async () => {
+    const many = Array.from({ length: 51 }, (_, at) =>
+      mutantRecord({
+        file: 'src/many.ts',
+        line: at + 1,
+        original: `const v${at + 1} = 1;`,
+        replacement: `const v${at + 1} = 2;`,
+        description: `bug ${at + 1}`,
+      }),
+    );
+    sentBack('tasted');
+    run('implement', done());
+    run('brett', lived(many), { mutants: many });
+    const { host, issues } = hostInMemory();
+    await pass(mutantsCapEffects({ host, recipes }));
+    afterTaster(
+      'taste',
+      many.map((each) => ({ ...each, keptFrom: 2 })),
+    );
+    await pass(mutantsCapEffects({ host, recipes }));
+    assert.equal(issues.length, 2);
+    assert.equal(issues[1]?.title, 'Kill 1 mutant that survived batch 12-1');
+    assert.match(issues[1]?.body ?? '', /bug 51/);
+    assert.doesNotMatch(issues[1]?.body ?? '', /bug 50/);
+  });
+
+  it('files a kept survivor that no earlier follow-up listed (regression test)', async () => {
+    sentBack('tasted');
+    run('implement', done());
+    // At the cap with `clamp` left, and no pass files it before the Taster's round.
+    run('brett', lived([clamp]), { mutants: [clamp] });
+    afterTaster('taste', [{ ...clamp, keptFrom: 2 }, swapped]);
+    const { host, issues } = hostInMemory();
+    await pass(mutantsCapEffects({ host, recipes }));
+    assert.equal(issues.length, 1);
+    assert.match(issues[0]?.body ?? '', /clamp at ten/);
+    assert.match(issues[0]?.body ?? '', /swap the sum/);
   });
 
   it('files none for a step a person skipped past while it was Stuck at the cap', async () => {
@@ -560,5 +662,28 @@ describe('mutantsCapEffects (#2068)', () => {
     const key = effectKey.encode({ batchId: '12-1', stepId: 'brett', attempt: 2, effect: 'x' });
     await assert.rejects(where.find(key), /No mutants cap effect/);
     await assert.rejects(where.apply(key), /No mutants cap effect/);
+  });
+});
+
+describe('the one mutants send-back in the design pages and the decision record (#2127)', () => {
+  const root = join(import.meta.dirname, '..', '..');
+  const read = (...path: string[]) => readFileSync(join(root, 'docs', ...path), 'utf8');
+
+  it('has a new ADR 2127 that amends 2068, 0461, 0441 and 1897', () => {
+    const name = readdirSync(join(root, 'docs', 'adr')).find((file) => file.startsWith('2127-'));
+    assert.ok(name !== undefined, 'no docs/adr/2127-*.md');
+    const text = read('adr', name);
+    assert.match(text, /^# 2127\. /m);
+    const status = text.split('\n').find((line) => line.startsWith('Date: ')) ?? '';
+    assert.match(status, /· Status: .*Amends /);
+    for (const amended of ['2068', '0461', '0441', '1897']) {
+      assert.match(status, new RegExp(`\\[${amended}\\]\\(${amended}-[^)]+\\.md\\)`), amended);
+    }
+  });
+
+  it('says the new rule in the recipes and tasting pages, each linking ADR 2127', () => {
+    for (const page of ['recipes.md', 'tasting.md']) {
+      assert.match(read('design', 'recipes', page), /\]\(\.\.\/\.\.\/adr\/2127-[^)]+\.md\)/, page);
+    }
   });
 });

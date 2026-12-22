@@ -2,7 +2,8 @@
 // attempts it scheduled since the batch's latest recipe choice or rewind, so a later run gets its
 // own `maxRounds`; an `onPullRequestFail` route counts over the batch's life, since its rounds
 // belong to the one pull request. An `onFail` or `onBlocked` route counts only those of its
-// current pass, since the batch last came back through its step from a later step's route.
+// current pass, since the batch last came back through its step from a later step's route, except
+// a blocking Brett step's, which counts over the batch's life too (ADR 2127).
 // The recipes are the loaded ones, the command log the real one on a store in memory.
 
 import assert from 'node:assert/strict';
@@ -17,10 +18,11 @@ import type { Lane } from '../../src/engine/fold.ts';
 import { pullRequestKey, pushKey } from '../../src/engine/pull-request.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import type { HeadCheck } from '../../src/schemas/events.ts';
+import type { HeadCheck, MutantRecord } from '../../src/schemas/events.ts';
 import type { PushResult } from '../../src/schemas/store.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { mutantRecord } from '../helpers/readings.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 
 const url = 'https://github.com/acme/web/pull/12';
@@ -77,6 +79,36 @@ const loaded = loadRecipes({
       brewerStep('mutants', 'brett', {
         blocking: true,
         onBlocked: { findings: { goto: 'gauge', maxRounds: 2 } },
+      }),
+      { id: 'open', action: 'openPullRequest' },
+    ]),
+    // A change whose surviving mutants go back to the Gauger once, with a Taster after them.
+    building('capped', [
+      brewerStep('gauge', 'gauger'),
+      brewerStep('implement', 'cellarman'),
+      brewerStep('mutants', 'brett', {
+        blocking: true,
+        onBlocked: { findings: { goto: 'gauge', maxRounds: 1 } },
+      }),
+      brewerStep('taste', 'taster', {
+        lens: 'diff/correctness',
+        onFindings: { goto: 'implement', maxRounds: 1 },
+      }),
+      {
+        id: 'open',
+        action: 'openPullRequest',
+        onPullRequestFail: { goto: 'implement', maxRounds: 1 },
+      },
+    ]),
+    // A change whose Cellarman sends a wrong test back to the Gauger once in each pass.
+    building('asked', [
+      brewerStep('gauge', 'gauger'),
+      brewerStep('implement', 'cellarman', {
+        onBlocked: { findings: { goto: 'gauge', maxRounds: 1 } },
+      }),
+      brewerStep('taste', 'taster', {
+        lens: 'diff/correctness',
+        onFindings: { goto: 'implement', maxRounds: 1 },
       }),
       { id: 'open', action: 'openPullRequest' },
     ]),
@@ -142,8 +174,8 @@ describe("a route's rounds per run of the recipe (ADR 0369)", () => {
     const attempts = log.state().batches.get(batchId)?.steps.get(stepId)?.attempts;
     return attempts?.get(Math.max(...(attempts?.keys() ?? [])));
   };
-  /** The scheduled attempt of `stepId`, started and ended with `ending`. */
-  const run = (stepId: string, ending: Ending): void => {
+  /** The scheduled attempt of `stepId`, started and ended with `ending`, with Brett's `mutants`. */
+  const run = (stepId: string, ending: Ending, mutants?: readonly MutantRecord[]): void => {
     const attempt = latest(stepId);
     assert.equal(attempt?.phase, 'scheduled', `${stepId} is scheduled`);
     const ref = { batchId, stepId, attempt: attempt.attempt };
@@ -151,7 +183,7 @@ describe("a route's rounds per run of the recipe (ADR 0369)", () => {
       kind: 'record',
       event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
     });
-    accept({ kind: 'finish', ...ref, ending });
+    accept({ kind: 'finish', ...ref, ending, ...(mutants === undefined ? {} : { mutants }) });
   };
   const routed = (recipe: string): void => {
     accept({ kind: 'order', batchId, order: { issue: 7 } });
@@ -375,47 +407,163 @@ describe("a route's rounds per run of the recipe (ADR 0369)", () => {
     });
   });
 
-  describe('an onPullRequestFail route', () => {
-    const ledger = (key: Parameters<typeof effectKey.encode>[0], result: unknown): void =>
+  const ledger = (key: Parameters<typeof effectKey.encode>[0], result: unknown): void =>
+    accept({
+      kind: 'record',
+      event: eventBuilders['effect.applied']({ key: effectKey.encode(key), result }),
+    });
+  /**
+   * The open action of the batch, its push of `round` at `head` recorded unless the ledger has it
+   * (`round` undefined), then its checks on `head` failed, recorded unless they are already.
+   */
+  const openedAndFailed = (round: number | undefined, head: string): void => {
+    const attempt = latest('open');
+    assert.equal(attempt?.phase, 'scheduled', 'open is scheduled');
+    const ref = { batchId, stepId: 'open', attempt: attempt.attempt };
+    accept({
+      kind: 'record',
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
+    });
+    const pushed: PushResult = { branch: 'foedrum/web-7/acme.web', commit: head, from: 'start' };
+    if (round !== undefined) ledger(pushKey(batchId, round), pushed);
+    if (round === 1) ledger(pullRequestKey(batchId), url);
+    accept({ kind: 'finish', ...ref, ending: done });
+    if (round !== undefined)
       accept({
         kind: 'record',
-        event: eventBuilders['effect.applied']({ key: effectKey.encode(key), result }),
+        event: eventBuilders['pull_request.checks_finished']({
+          batchId,
+          pullRequest: url,
+          head,
+          checks: [failing],
+        }),
       });
-    /**
-     * The open action of the batch, its push of `round` at `head` recorded unless the ledger has it
-     * (`round` undefined), then its checks on `head` failed, recorded unless they are already.
-     */
-    const openedAndFailed = (round: number | undefined, head: string): void => {
-      const attempt = latest('open');
-      assert.equal(attempt?.phase, 'scheduled', 'open is scheduled');
-      const ref = { batchId, stepId: 'open', attempt: attempt.attempt };
-      accept({
-        kind: 'record',
-        event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
-      });
-      const pushed: PushResult = { branch: 'foedrum/web-7/acme.web', commit: head, from: 'start' };
-      if (round !== undefined) ledger(pushKey(batchId, round), pushed);
-      if (round === 1) ledger(pullRequestKey(batchId), url);
-      accept({ kind: 'finish', ...ref, ending: done });
-      if (round !== undefined)
-        accept({
-          kind: 'record',
-          event: eventBuilders['pull_request.checks_finished']({
-            batchId,
-            pullRequest: url,
-            head,
-            checks: [failing],
-          }),
-        });
-      accept({
-        kind: 'fix_pull_request',
-        batchId,
-        pullRequest: url,
-        head,
-        cause: { kind: 'checks' },
-      });
+    accept({
+      kind: 'fix_pull_request',
+      batchId,
+      pullRequest: url,
+      head,
+      cause: { kind: 'checks' },
+    });
+  };
+
+  describe("a blocking Brett step's send-back, once in the batch's life (ADR 2127)", () => {
+    const survivor = mutantRecord({ file: 'src/add.ts', line: 2 });
+    const survived = (): void => run('mutants', blocked, [survivor]);
+    const noSurvivor = (): void => run('mutants', done);
+    /** How many attempts of the Gauger the mutants step's findings scheduled. */
+    const sentBack = (): number =>
+      [...(log.state().batches.get(batchId)?.steps.get('gauge')?.attempts.values() ?? [])].filter(
+        ({ route }) => route?.why === 'findings' && route.from === 'mutants',
+      ).length;
+    /** The one send-back, its round built again, and the batch at the mutants step once more. */
+    const oneRound = (): void => {
+      routed('capped');
+      run('gauge', done);
+      run('implement', done);
+      survived();
+      assert.equal(sentBack(), 1, 'the first survivors go back to the Gauger');
+      run('gauge', done);
+      run('implement', done);
+    };
+    /** The batch went past the survivors to the Taster, with no second send-back. */
+    const wentOn = (): void => {
+      assert.equal(sentBack(), 1, 'the survivors go back no second time');
+      assert.equal(lane()?.kind, 'brewing', JSON.stringify(lane()));
+      assert.equal(latest('taste')?.phase, 'scheduled', 'the batch goes on to the Taster');
+    };
+    /** A Stuck on the environment, which a person moves the batch out of. */
+    const stuckOnEnvironment = (stepId: string): void => {
+      run(stepId, { kind: 'blocked', blockerKind: 'environment', summary: 'no disk left' });
+      assert.equal(lane()?.kind, 'stuck');
     };
 
+    it("sends survivors back once in the batch's life, also after a Taster's round", () => {
+      oneRound();
+      noSurvivor();
+      run('taste', blocked);
+      run('implement', done);
+      survived();
+      wentOn();
+    });
+
+    it("sends survivors back once in the batch's life, also after a pull request's round and a rewind", () => {
+      oneRound();
+      noSurvivor();
+      run('taste', done);
+      openedAndFailed(1, 'a'.repeat(40));
+      assert.deepStrictEqual(latest('implement')?.route?.why, 'pull_request');
+      run('implement', done);
+      survived();
+      wentOn();
+      stuckOnEnvironment('taste');
+      rewind('implement');
+      run('implement', done);
+      survived();
+      wentOn();
+    });
+
+    it("sends survivors back once in the batch's life, also after a new recipe choice", () => {
+      oneRound();
+      noSurvivor();
+      stuckOnEnvironment('taste');
+      choose('capped');
+      run('gauge', done);
+      run('implement', done);
+      survived();
+      wentOn();
+    });
+
+    it("still sends the first survivors back when a Taster's round came before them: regression test", () => {
+      routed('capped');
+      run('gauge', done);
+      run('implement', done);
+      noSurvivor();
+      run('taste', blocked);
+      run('implement', done);
+      survived();
+      assert.equal(sentBack(), 1);
+      assert.equal(latest('gauge')?.phase, 'scheduled');
+      assert.deepStrictEqual(latest('gauge')?.route, { from: 'mutants', why: 'findings' });
+    });
+
+    it("does not count a send-back abandoned before it started against the batch's life: regression test", () => {
+      routed('capped');
+      run('gauge', done);
+      run('implement', done);
+      survived();
+      const sent = latest('gauge');
+      assert.equal(sent?.phase, 'scheduled');
+      const due = new Date(Date.parse(sent.deadlineAt) + 1);
+      const expired = log.issue(
+        { kind: 'expire', batchId, stepId: 'gauge', attempt: sent.attempt },
+        due,
+      );
+      assert.equal(expired.kind, 'accepted', JSON.stringify(expired));
+      assert.equal(lane()?.kind, 'stuck');
+      rewind('gauge');
+      run('gauge', done);
+      run('implement', done);
+      survived();
+      assert.equal(latest('gauge')?.phase, 'scheduled', JSON.stringify(lane()));
+      assert.deepStrictEqual(latest('gauge')?.route, { from: 'mutants', why: 'findings' });
+    });
+
+    it("gives Cellarman's wrong-test route its round again in the pass a Taster's findings bring: regression test", () => {
+      routed('asked');
+      run('gauge', done);
+      run('implement', blocked);
+      assert.deepStrictEqual(latest('gauge')?.route, { from: 'implement', why: 'findings' });
+      run('gauge', done);
+      run('implement', done);
+      run('taste', blocked);
+      run('implement', blocked);
+      assert.equal(latest('gauge')?.phase, 'scheduled', JSON.stringify(lane()));
+      assert.deepStrictEqual(latest('gauge')?.route, { from: 'implement', why: 'findings' });
+    });
+  });
+
+  describe('an onPullRequestFail route', () => {
     it('stays out of rounds after a rewind once its rounds ran out: regression test', () => {
       routed('fixed');
       run('implement', done);
