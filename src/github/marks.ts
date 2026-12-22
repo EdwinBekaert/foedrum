@@ -59,18 +59,18 @@ export const githubIssueMarks = (
       return issue.body?.includes(marker) === true ? [{ ...issue, body: issue.body }] : [];
     });
   };
-  const read = async (repo: string, issue: number, signal?: AbortSignal) => {
+  // The issue in GitHub's answer for it.
+  const issueIn = (answer: GitHubAnswer, repo: string, issue: number) => {
     const what = `the issue ${repo}#${issue}`;
-    const answer = expect(await reads.get(issuePath(repo, issue), signal), 200, what);
-    return checked(GitHubIssue, answer.body, what);
+    return checked(GitHubIssue, expect(answer, 200, what).body, what);
   };
+  const read = async (repo: string, issue: number, signal?: AbortSignal) =>
+    issueIn(await reads.get(issuePath(repo, issue), signal), repo, issue);
   // As `read`, but undefined for an issue a person deleted. GitHub answers 410 for that, and also
   // for every issue of a repository that turned issues off; a 404 may be a token that lost access.
   const readUnlessDeleted = async (repo: string, issue: number, signal?: AbortSignal) => {
-    const what = `the issue ${repo}#${issue}`;
     const answer = await reads.get(issuePath(repo, issue), signal);
-    if (saysDeleted(answer.status, answer.body)) return undefined;
-    return checked(GitHubIssue, expect(answer, 200, what).body, what);
+    return saysDeleted(answer.status, answer.body) ? undefined : issueIn(answer, repo, issue);
   };
   return {
     assignees: async (repo, issue, signal) =>
