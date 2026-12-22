@@ -28,5 +28,4 @@ A plan's sub-orders are never offered a recipe with a scope step (ADR 1981a).
 ## Consequences
 
 A spike costs more time and tokens than a change of the same size, and its wall clock is four times a writer's.
-The 60-minute stall belongs to the Pilot's brewers alone; every other default brewer stalls at 30.
 A trial that needs a command run, a web page or a file written is out of this recipe's reach: its finding says what is left open.
