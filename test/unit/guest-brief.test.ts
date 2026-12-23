@@ -354,6 +354,8 @@ const fakeHost = (title = 'Add a --json flag', changed: readonly ChangedFile[] =
   const asked: string[] = [];
   let made = 100;
   const host: GuestBriefHost = {
+    hidden: async () => 'shown',
+    hide: async () => 'hidden',
     find: async (repo, number, end) =>
       comments.find(
         (each) => each.repo === repo && each.number === number && each.body.endsWith(end),

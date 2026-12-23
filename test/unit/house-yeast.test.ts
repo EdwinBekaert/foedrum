@@ -3,7 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { formatRule, proposeRule, readRules } from '../../src/brewers/house-yeast.ts';
-import { type HouseYeastCandidate, HouseYeastRule } from '../../src/schemas/house-yeast.ts';
+import { HouseYeastCandidate, HouseYeastRule } from '../../src/schemas/house-yeast.ts';
+import { Lesson } from '../../src/schemas/lesson.ts';
 import { readDoc } from '../../src/schemas/read.ts';
 import { WHY } from '../helpers/rule-why.ts';
 
@@ -90,6 +91,50 @@ describe('HouseYeastRule: why a rule exists and when it does not apply (#1725)',
     assert.deepEqual(refusedAt({ ...rule, because: '  ' }), [['because']]);
   });
 
+  it('a rule whose because has a line break is refused', () => {
+    const because = 'A swallowed error hides its fault.\nIt is found late.';
+    assert.deepEqual(refusedAt({ ...rule, because }), [['because']]);
+  });
+
+  it('refuses a because broken by a lone carriage return, at its because', () => {
+    const because = 'A swallowed error hides its fault.\rIt is found late.';
+    assert.deepEqual(refusedAt({ ...rule, because }), [['because']]);
+  });
+
+  it('a rule whose because is over 300 characters is refused', () => {
+    assert.deepEqual(refusedAt({ ...rule, because: 'x'.repeat(301) }), [['because']]);
+  });
+
+  it('accepts a because of 300 characters', () => {
+    assert.equal(accepted({ ...rule, because: 'x'.repeat(300) }), true);
+  });
+
+  it('refuses a candidate whose because is over 300 characters, at its because', () => {
+    const candidate = seen('no-swallowed-errors', 'a', { because: 'x'.repeat(301) });
+    assert.deepEqual(
+      HouseYeastCandidate.safeParse(candidate).error?.issues.map(({ path }) => path),
+      [['because']],
+    );
+  });
+
+  it('refuses a lesson of the store whose because has a line break, at its because', () => {
+    const lesson = {
+      id: 'no-swallowed-errors',
+      text: 'No error is swallowed.',
+      kind: 'rule',
+      sources: [],
+      repo: 'brewery',
+      scope: {},
+      ruleKind: 'semantic',
+      recipe: 'nip',
+      because: 'A swallowed error hides its fault.\nIt is found late.',
+    };
+    assert.deepEqual(
+      Lesson.safeParse(lesson).error?.issues.map(({ path }) => path),
+      [['because']],
+    );
+  });
+
   it('accepts a rule that says when it does not apply, with the case that came from', () => {
     const excepted = { ...rule, doNotApplyWhen: exception };
     const read = HouseYeastRule.safeParse(excepted);
@@ -150,6 +195,16 @@ describe("the repository's own house-yeast rules (#1725)", () => {
       /index rebuild by `?scripts\/adr-index\.ts`? at a milestone's last call, which only writes the generated back links and the README table, never a record's decision text/i,
     );
     assert.match(doNotApplyWhen?.case ?? '', /last call's index rebuild/i);
+  });
+});
+
+describe('the globs of every file, on the house-yeast page (#2194)', () => {
+  it('says that ** is every file as **/* is, and that * is not', () => {
+    const page = readFileSync(join(root, 'docs', 'design', 'house-yeast.md'), 'utf8');
+    const line = page.split('\n').find((each) => each.startsWith('- `"everywhere"`')) ?? '';
+    assert.match(line, /`\*\*\/\*`/);
+    assert.match(line, /`\*\*`/);
+    assert.match(line, /`\*`/);
   });
 });
 

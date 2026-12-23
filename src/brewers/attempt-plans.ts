@@ -20,6 +20,7 @@ import { panelBoundsOf } from '../engine/pilot-actions.ts';
 import { ranIn } from '../engine/ran-in.ts';
 import type { StepBrewer } from '../engine/recipe-files.ts';
 import { releaseInput } from '../engine/release-input.ts';
+import { scopeAt } from '../engine/scope-review.ts';
 import {
   afterAnswer,
   afterDriverStop,
@@ -546,6 +547,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           open,
           found.verdicts,
           found.doneWhenChecks,
+          // The only scope a batch approves is its pilot's; an approved plan gives none.
+          batch?.approval && scopeAt(batch, batch.approval),
           panel,
         ),
         ...(batch === undefined || findingsRoute === undefined

@@ -3,6 +3,8 @@
 // whole load with one line per problem, the line doctor and a refused command give.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { attemptLimits } from '../../src/brewers/attempt-session.ts';
 import type { Attempt, Batch } from '../../src/engine/fold.ts';
@@ -631,6 +633,27 @@ describe('loadRecipes: an onBlocked route and its rounds (ADR 0064)', () => {
     assert.equal(
       withRoute(2).rounds(routedBatch([undefined, findings, findings]), 'implement', 'findings'),
       2,
+    );
+  });
+});
+
+describe('the rounds of an onBlocked route on the recipes page (#2194)', () => {
+  it('says in the onBlocked row that every route may leave maxRounds out, not a Brett step alone', () => {
+    const page = join(import.meta.dirname, '..', '..', 'docs', 'design', 'recipes', 'recipes.md');
+    const row =
+      readFileSync(page, 'utf8')
+        .split('\n')
+        .find((line) => line.startsWith('| `onBlocked` |')) ?? '';
+    const forEvery = row
+      .split(/(?<=\.)\s+/)
+      .filter((sentence) => /\b(?:every|each|any)\b/i.test(sentence) && !/Brett/.test(sentence));
+    assert.ok(
+      forEvery.some(
+        (sentence) =>
+          /maxRounds/.test(sentence) &&
+          /default|optional|left out|leaves? [^.]*out/i.test(sentence),
+      ),
+      row,
     );
   });
 });

@@ -135,7 +135,8 @@ export const unscoped = ({ scope }: HouseYeastRule): boolean =>
 
 /** A rule whose scope is every file, so it matches even where no file changed yet. */
 const everyFile = ({ scope }: HouseYeastRule): boolean =>
-  scope.language === undefined && (scope.globs?.every((glob) => glob === '**/*') ?? true);
+  scope.language === undefined &&
+  (scope.globs?.every((glob) => glob === '**/*' || glob === '**') ?? true);
 
 // A rule's lens by its name matches that lens in either folder: diff/<name> or plan/<name>. A lens
 // given without its folder, as /brew-review gives its own, is the diff lens of that name.

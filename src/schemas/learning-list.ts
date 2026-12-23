@@ -6,6 +6,7 @@
 import { learningQuestion, leftOutLine, type ProposalCheck } from '../engine/learning-list.ts';
 import { PathSafeId } from './ids.ts';
 import {
+  Because,
   BREWERY,
   GUIDANCE_FIELDS,
   MAX_PROPOSAL_LINE,
@@ -35,16 +36,13 @@ const proposalLines = {
 /** The scope of a guidance change and of a curation: one line of text. */
 const scopeLine = lineOf(MAX_PROPOSAL_LINE);
 
-/** Why a rule a proposal writes exists. */
-const because = lineOf(MAX_PROPOSAL_LINE);
-
 /**
  * A rule: it names the repository it is written to, the scope it holds in, its kind and why it
  * exists.
  */
 const Rule = z.strictObject({
   ...proposalLines,
-  because,
+  because: Because,
   kind: z.literal('rule'),
   // Checked against `brewery` and the Brewery's repositories by `learningListOutDocOf`.
   repo: z.string(),
@@ -108,7 +106,7 @@ const Curation = z.discriminatedUnion('kind', [
     ruleKind: RuleKind,
     kind: z.literal('combine'),
     rules: z.array(PathSafeId).min(2).max(MOST_CURATION_RULES),
-    because,
+    because: Because,
   }),
   z.strictObject({
     ...curationLines,

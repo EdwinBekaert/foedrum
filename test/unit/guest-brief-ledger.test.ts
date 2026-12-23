@@ -24,6 +24,8 @@ const bare: GuestBriefHost = {
   create: async () => 102,
   title: async () => 'Add a --json flag',
   changedFiles: async () => [],
+  hidden: async () => 'shown',
+  hide: async () => 'hidden',
 };
 
 /** A host whose earlier comment is `there`, and that answers a hide with `made`. */
@@ -98,14 +100,6 @@ describe('the hide of an earlier guest brief in the ledger', () => {
       eventBuilders['effect.applied']({ key: hide, result: { comment: 101, hidden: 'outdated' } }),
     ];
     assert.deepStrictEqual(dueKeys(effects, events), [BRIEF]);
-  });
-
-  it('is not due on a host that cannot both ask about a comment and hide it', () => {
-    const asks: GuestBriefHost = { ...bare, hidden: async () => 'shown' };
-    const hidesOnly: GuestBriefHost = { ...bare, hide: async () => 'hidden' };
-    for (const host of [asks, hidesOnly]) {
-      assert.deepStrictEqual(dueKeys(effectsOf(host), twoRounds()), [BRIEF]);
-    }
   });
 });
 

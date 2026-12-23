@@ -179,9 +179,18 @@ describe('selectRules', () => {
     assert.deepEqual(ids(selected), ['x-a', 'x_a']);
   });
 
+  it('a rule whose glob is ** counts as every file, and one whose glob is * does not', () => {
+    const own = [rule('all', { globs: ['**'] }, 'A.'), rule('top', { globs: ['*'] }, 'T.')];
+    // With no file changed yet, and for a file in a folder that starts with a dot.
+    for (const files of [[], ['.claude/x.md']]) {
+      const selected = selectRules(own, { files, lens: 'correctness' }).selected;
+      assert.deepEqual(ids(selected), ['all'], JSON.stringify(files));
+    }
+  });
+
   it('matches a folder that starts with a dot only by a glob that names it', () => {
     const own = [
-      rule('any', { globs: ['**'] }, 'A.'),
+      rule('any', { globs: ['**/*.md'] }, 'A.'),
       rule('dot', { globs: ['.claude/**'] }, 'D.'),
     ];
     const selected = selectRules(own, { files: ['.claude/x.md'], lens: 'correctness' }).selected;

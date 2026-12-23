@@ -128,9 +128,9 @@ const unlistedIn = (
  * The attempts of `batch` that the batch went on past with survivors: blocked by them after the
  * route's rounds were used up, or, a later run that succeeded too, after a send-back whose round
  * killed none. A survivor a later run killed, or dropped as its line is gone, is left out, and so
- * is one an issue in the ledger already lists. A step a person moved the batch past (a skip, or an answer to its findings) gives
- * none, and neither does one the batch is Stuck at: `.claude/` findings no brewer may change stay
- * there for a person.
+ * is one an issue in the ledger already lists. An attempt whose own stop a person skipped or
+ * answered gives none, and neither does one the batch is Stuck at: `.claude/` findings no brewer
+ * may change stay there for a person.
  */
 const cappedOf = (state: State, batch: Batch, recipes: Recipes): Capped[] => {
   const { id: batchId, lane } = batch;
@@ -162,8 +162,7 @@ const cappedOf = (state: State, batch: Batch, recipes: Recipes): Capped[] => {
       // A run that succeeded sends nothing back, whatever rounds its route has left.
       const wentOn =
         !(attempt.attempt === newest && stuckHere) &&
-        batch.skips?.get(stepId) !== attempt.attempt &&
-        batch.answered?.get(stepId) !== attempt.attempt &&
+        batch.decided?.get(stepId) !== attempt.attempt &&
         (!blocked || (usedUp && !sentBackSince(batch, stepId, attempt.attempt)));
       if (!wentOn) return [];
       const gone = new Set(goneSince(step, attempt.attempt));

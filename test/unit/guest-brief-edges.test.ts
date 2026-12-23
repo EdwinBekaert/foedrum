@@ -67,6 +67,8 @@ const answered = (): Event[] => {
 const hostOf = (changed: readonly ChangedFile[]) => {
   const bodies: string[] = [];
   const host: GuestBriefHost = {
+    hidden: async () => 'shown',
+    hide: async () => 'hidden',
     find: async () => undefined,
     create: async (_repo, _number, body) => {
       bodies.push(body);

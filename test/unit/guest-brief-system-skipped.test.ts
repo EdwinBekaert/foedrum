@@ -102,6 +102,8 @@ const skippedRun = (skipper: string, buildTail = ''): Event[] => [
 const briefOf = async (events: Event[]): Promise<string> => {
   const comments: string[] = [];
   const host: GuestBriefHost = {
+    hidden: async () => 'shown',
+    hide: async () => 'hidden',
     find: async () => undefined,
     create: async (_repo, _number, body) => comments.push(body),
     title: async () => 'Bump left-pad from 1.0.0 to 1.1.0',
