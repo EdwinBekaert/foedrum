@@ -336,17 +336,11 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const lastEnd = Date.parse(deadlineAt) - DEADLINE_MARGIN_MS;
     // Where the latest run's tree was, which its report's absolute paths start at.
     let roots: string[] = [];
-    const inTree = tree(repo);
-    const noted: CommitTree = (at, use, treeOptions) =>
-      inTree(
-        at,
-        (path) => {
-          roots = [path, realPathOf(path)];
-          return use(path);
-        },
-        treeOptions,
-      );
-    const where = { scratch: noted, testRun, repo, commit, modules, signal };
+    const notedRun: TestRun = (at, ...rest) => {
+      roots = [at.path, realPathOf(at.path)];
+      return testRun(at, ...rest);
+    };
+    const where = { scratch: tree(repo), testRun: notedRun, repo, commit, modules, signal };
     const unmutated = unmutatedRuns(
       (files) => runInTree(where, lastEnd, undefined, files),
       clock,
@@ -617,7 +611,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       }
     }
     // A kind's run names no test, so a file of a kind the round changed is proven by the kind failing,
-    // unless the Cellarman's code ran and the round only edited a held file where it declares no
+    // unless the round may correct (`corrects`) and only edited a held file where it declares no
     // more tests than before.
     const kindPaths = new Set(
       sentBack === undefined
