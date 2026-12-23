@@ -34,7 +34,13 @@ import {
   type State,
   type Step,
 } from './fold.ts';
-import { lensRounds, MOST_FINDINGS_LISTED, markedFindings, roundFindings } from './lens-rounds.ts';
+import {
+  lensRounds,
+  MOST_FINDINGS_LISTED,
+  markedFindings,
+  raisedAgain,
+  roundFindings,
+} from './lens-rounds.ts';
 import { lookLine } from './look-before-merging.ts';
 import {
   briefKey,
@@ -403,7 +409,7 @@ const tastedLine = (steps: Steps, ready: ReadyRecord): string => {
  */
 const dispositionLines = (steps: Steps, told: Told, secret: ReadonlySet<string>): string[] => {
   const lines = tastingSteps(steps).flatMap((stepId) =>
-    lensRounds(steps.batch, stepId).flatMap(({ ran, dispositions }) => {
+    lensRounds(steps.batch, stepId).flatMap(({ ran, dispositions }, nth, rounds) => {
       const left = [...roundFindings(ran)];
       return dispositions.flatMap((found) => {
         const at = left.findIndex(({ file, line }) => file === found.file && line === found.line);
@@ -413,11 +419,13 @@ const dispositionLines = (steps: Steps, told: Told, secret: ReadonlySet<string>)
         const lens = finding === undefined ? '' : lensFirst(finding);
         const why = found.why === undefined ? '' : `: ${told(found.why, stepId)}`;
         // A pre-existing finding goes to the leftovers issue once the pull request merges, one
-        // with no finding at its place nowhere, and an unmet item is listed under Filed.
+        // with no finding at its place nowhere, one a later round raised again by that round, and
+        // an unmet item is listed under Filed.
         const filed =
           found.disposition === 'pre-existing' &&
           finding !== undefined &&
-          finding.unmet === undefined
+          finding.unmet === undefined &&
+          !raisedAgain(rounds, nth, finding)
             ? ', filed in the leftovers issue once this merges'
             : '';
         return [

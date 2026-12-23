@@ -20,7 +20,7 @@ import { code, longest } from './comment-text.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
-import { markedFindings, roundFindings, spotOf, withDispositions } from './lens-rounds.ts';
+import { markedFindings, raisedAgain, roundFindings, withDispositions } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWithin } from './plain-within.ts';
 import { OpenedIssue, openedIssue } from './plan-applied.ts';
@@ -133,32 +133,24 @@ export const endShownIn = (state: State, batchId: string): boolean =>
     "a status comment's revision",
   ).some((revision) => revision.open !== true);
 
-/** Whether a later round of the step of `found` raised its finding again, by its lens and place. */
-const raisedAgain = (found: PreExisting, all: readonly PreExisting[]): boolean => {
-  if (found.by === 'finer' || found.finding.file === undefined) return false;
-  const spot = (each: PreExisting) =>
-    JSON.stringify([each.stepId, each.by === 'taster' && spotOf(each.finding)]);
-  return all.some((later) => later.attempt > found.attempt && spot(later) === spot(found));
-};
-
 /**
  * The findings of `batch` the step a findings route went back to left as pre-existing, each paired
  * with its disposition as the merge brief pairs them, and those a Taster's approval marked as there
  * before the change, which sent no round and which no disposition answered, but no unmet item,
  * keyed by its step, its round and its place among the round's findings. Every approving round's
  * mark counts, only as many as the merge brief lists (`markedFindings`), and a finding a later
- * round raised again counts once, from that round. A Finer's test findings follow its step's, each
- * of them, keyed the same way.
+ * round raised again is left to that round, however it was settled there. A Finer's test findings
+ * follow its step's, each of them, keyed the same way.
  */
-export const preExistingOf = (batch: Batch, lensesOf: StepLenses): PreExisting[] => {
-  const all = [...batch.steps.keys()].flatMap((stepId) => {
+export const preExistingOf = (batch: Batch, lensesOf: StepLenses): PreExisting[] =>
+  [...batch.steps.keys()].flatMap((stepId) => {
     const { rounds, filed } = markedFindings(batch, stepId);
     const tasted = rounds.flatMap((round, nth) => {
       const { attempt, ran, dispositions, by: leftBy = stepId } = round;
       return withDispositions(roundFindings(ran), dispositions).flatMap(
         ({ finding, disposition }, at): PreExisting[] => {
           // An unmet item is listed as still missing, however it was left.
-          if (finding.unmet !== undefined) return [];
+          if (finding.unmet !== undefined || raisedAgain(rounds, nth, finding)) return [];
           const left = disposition?.disposition === 'pre-existing' ? disposition : undefined;
           if (left === undefined && filed[nth]?.[at] !== true) return [];
           const key = keyOf(batch, stepId, attempt, at);
@@ -169,8 +161,6 @@ export const preExistingOf = (batch: Batch, lensesOf: StepLenses): PreExisting[]
     });
     return [...tasted, ...testFindingsIn(batch, stepId)];
   });
-  return all.filter((found) => !raisedAgain(found, all));
-};
 
 /** The issues the ledger has for the security findings of `batchId`, in the order they are due. */
 export const filedIssues = (state: State, batchId: string): FiledIssue[] => {

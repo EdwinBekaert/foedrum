@@ -59,6 +59,7 @@ const lined = {
 };
 const recipes = fakeRecipes({
   lined: fakeRecipe(lined),
+  twice: fakeRecipe({ ...lined, maxRounds: 2 }),
   secured: fakeRecipe({ ...lined, lenses: { review: ['diff/security'] } }),
   mutated: fakeRecipe({
     steps: ['implement', 'brett', OPEN],
@@ -251,6 +252,34 @@ describe('the edges of the leftovers of a merged batch', () => {
     const items = bodies(github).flatMap(itemsOf);
     assert.equal(items.length, 1, items.join('\n'));
     assert.match(items[0] ?? '', /no jitter at all/);
+  });
+
+  it('neither files nor says filed what a later round raised again and had fixed', async () => {
+    const other = { ...old, file: 'src/other.ts', why: 'Nothing is logged' };
+    ordered('1-1', 'twice');
+    run('1-1', 'implement', done());
+    run('1-1', 'review', blocked([old, other]));
+    run('1-1', 'implement', done([old, other].map(leftAsPreExisting)));
+    run('1-1', 'review', blocked([old]));
+    run('1-1', 'implement', done([fixed(old)]));
+    run('1-1', 'review', approved());
+    run('1-1', 'audit', approved());
+    const posted = await brief('1-1');
+    assert.match(posted, /pre-existing at src\/old\.ts:9: It was never there$/m);
+    assert.match(posted, /at src\/other\.ts:9: It was never there, filed in the leftovers issue/);
+    accept({
+      kind: 'record',
+      event: eventBuilders['pull_request.ended']({
+        batchId: '1-1',
+        pullRequest: url,
+        state: 'merged',
+      }),
+    });
+    const github = mutantsHost();
+    await file('1-1', github);
+    const items = bodies(github).flatMap(itemsOf);
+    assert.equal(items.length, 1, items.join('\n'));
+    assert.match(items[0] ?? '', /Nothing is logged/);
   });
 
   /** The items filed after `left` was left as pre-existing and the next round approved `next`. */
@@ -508,6 +537,45 @@ describe('the edges of the leftovers of a merged batch', () => {
     const { posted, body } = await shownOutside('1-1');
     assert.match(posted, /open: [^\n]*logged in full/);
     assert.match(body, /^review: open: [^\n]*logged in full/m);
+  });
+
+  /**
+   * The body of a batch of `recipe` after its rounds ran out and the brewer a person rewound to,
+   * which no findings route gives a round, left three places as pre-existing: a security finding's,
+   * another finding's and one no finding has.
+   */
+  const afterRewind = async (recipe: string): Promise<string> => {
+    const found = [{ ...exposed, severity: 'major' as const }, old];
+    ordered('1-1', recipe);
+    run('1-1', 'implement', done());
+    run('1-1', 'review', blocked(found));
+    run('1-1', 'implement', done(found.map(fixed)));
+    run('1-1', 'review', blocked(found));
+    accept({
+      kind: 'rewind',
+      batchId: '1-1',
+      toStepId: 'implement',
+      shas: { 'acme/web': head },
+      by: 'octocat',
+      via: 'comment',
+    });
+    const elsewhere = { ...old, file: 'src/token-store.ts' };
+    run('1-1', 'implement', done([exposed, old, elsewhere].map(leftAsPreExisting)));
+    run('1-1', 'review', approved());
+    run('1-1', 'audit', approved());
+    return (await shownOutside('1-1')).body;
+  };
+
+  it('names no security finding the brewer a rewind scheduled left as pre-existing', async () => {
+    const body = await afterRewind('lined');
+    assert.doesNotMatch(body, /src\/token\.ts/);
+    assert.match(body, /^implement: pre-existing at src\/old\.ts:9: /m);
+    assert.match(body, /^implement: pre-existing at src\/token-store\.ts:9: /m);
+  });
+
+  it('names no pre-existing answer after a rewind once a security step tasted', async () => {
+    const body = await afterRewind('secured');
+    assert.doesNotMatch(body, /pre-existing at/);
   });
 
   it('reads the body of an issue that has none as empty', async () => {

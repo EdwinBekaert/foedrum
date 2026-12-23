@@ -2,7 +2,7 @@
 // the Brewery and is named nowhere outside it: a target repository may be public, and the finding
 // would be readable there before it is fixed (docs/design/recipes/follow-on-issues.md).
 
-import { type KeptFinding, placeOf } from '../schemas/out-doc.ts';
+import { dispositionsOf, type KeptFinding, placeOf } from '../schemas/out-doc.ts';
 import type { Batch } from './fold.ts';
 import { lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
 import type { Recipes } from './recipes.ts';
@@ -39,25 +39,52 @@ export const dispositionKey = (found: {
 }): string => JSON.stringify([found.file, found.line, found.why]);
 
 /**
- * The dispositions of `batch` that left a security finding as pre-existing. One at a place no
- * finding has counts when its step is a security one, as its words may still say what.
+ * The dispositions of every succeeded attempt of `batch` that left a security finding as
+ * pre-existing. One at a place no finding has counts when its step is a security one, as its words
+ * may still say what. No round holds what a brewer with no findings route answered, as the one a
+ * rewind scheduled: that counts by every finding at its place, and where none is, by any step.
  */
-const leftSecurity = (batch: Batch, lensesOf: StepLenses) =>
-  [...batch.steps.keys()].flatMap((stepId) =>
-    lensRounds(batch, stepId).flatMap(({ attempt, ran, dispositions }) => {
-      const paired = withDispositions(roundFindings(ran), dispositions);
-      const answering = new Map(
-        paired.flatMap(({ finding, disposition }) =>
-          disposition === undefined ? [] : [[dispositionKey(disposition), finding] as const],
-        ),
-      );
-      return dispositions.filter(
-        (found) =>
-          found.disposition === 'pre-existing' &&
-          securityFinding(answering.get(dispositionKey(found)) ?? {}, lensesOf(stepId, attempt)),
-      );
-    }),
+const leftSecurity = (batch: Batch, lensesOf: StepLenses) => {
+  const rounds = [...batch.steps.keys()].flatMap((stepId) =>
+    lensRounds(batch, stepId).map(({ attempt, ran, dispositions }) => ({
+      findings: roundFindings(ran),
+      dispositions,
+      lenses: lensesOf(stepId, attempt),
+    })),
   );
+  const held = rounds.flatMap(({ findings, dispositions, lenses }) => {
+    const answering = new Map(
+      withDispositions(findings, dispositions).flatMap(({ finding, disposition }) =>
+        disposition === undefined ? [] : [[dispositionKey(disposition), finding] as const],
+      ),
+    );
+    return dispositions.filter(
+      (found) =>
+        found.disposition === 'pre-existing' &&
+        securityFinding(answering.get(dispositionKey(found)) ?? {}, lenses),
+    );
+  });
+  const credited = new Set(rounds.flatMap(({ dispositions }) => dispositions.map(dispositionKey)));
+  const unheld = [...batch.steps.values()]
+    .flatMap(({ attempts }) => [...attempts.values()])
+    .flatMap((ran) =>
+      ran.phase === 'finished' && ran.outcome.kind === 'succeeded'
+        ? dispositionsOf(ran.outcome.output)
+        : [],
+    )
+    .filter((found) => {
+      if (found.disposition !== 'pre-existing' || credited.has(dispositionKey(found))) return false;
+      const there = rounds.flatMap(({ findings, lenses }) =>
+        findings
+          .filter(({ file, line }) => file === found.file && line === found.line)
+          .map((finding) => securityFinding(finding, lenses)),
+      );
+      return there.length > 0
+        ? there.includes(true)
+        : rounds.some(({ lenses }) => securityFinding({}, lenses));
+    });
+  return [...held, ...unheld];
+};
 
 /** `leftSecurity` of `batch`, by their keys. */
 export const securityDispositions = (batch: Batch, lensesOf: StepLenses): Set<string> =>

@@ -254,8 +254,22 @@ export const leftByMark = (round: LensRound): boolean[] => {
 };
 
 /** What a later round of a step raises a finding again by: its lens and its place. */
-export const spotOf = (finding: KeptFinding): string =>
+const spotOf = (finding: KeptFinding): string =>
   JSON.stringify([lensFirst(finding), placeOf(finding)]);
+
+/**
+ * Whether a round after the `nth` of `rounds` raised `finding` again, by its lens and place. One
+ * with no file is never the same: no place tells it from another.
+ */
+export const raisedAgain = (
+  rounds: readonly LensRound[],
+  nth: number,
+  finding: KeptFinding,
+): boolean =>
+  finding.file !== undefined &&
+  rounds
+    .slice(nth + 1)
+    .some(({ ran }) => roundFindings(ran).some((each) => spotOf(each) === spotOf(finding)));
 
 /**
  * `leftByMark` of each of `rounds`, the rounds of one step in the order they ran, with a finding
