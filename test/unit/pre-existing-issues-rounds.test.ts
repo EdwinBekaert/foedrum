@@ -41,6 +41,7 @@ const old: TastingFinding = {
   file: 'src/old.ts',
   line: 9,
   severity: 'minor',
+  lens: 'diff/security',
   why: 'The retry loop sleeps without a jitter',
   introduced: false,
   confidence: 0.5,
@@ -127,7 +128,7 @@ const issuesOf = async (
       },
       createLabel: async () => undefined,
     };
-    const effects = preExistingIssueEffects({ host, brewery });
+    const effects = preExistingIssueEffects({ host, brewery, recipes });
     for (const key of effects.due(log.state(), '12-1')) {
       const encoded = effectKey.encode(key);
       await effects.target.apply(encoded);

@@ -90,6 +90,11 @@ export interface Recipe {
   /** The parallel group `stepId` is a child of, or `undefined` when it is none's. */
   group(stepId: string): string | undefined;
   /**
+   * The lenses the Taster at `stepId` reviews through, in the step's order; none for any other
+   * step.
+   */
+  lenses(stepId: string): readonly string[];
+  /**
    * Whether the child `stepId` of a parallel group runs again after every round back along the
    * group's findings route, whatever it found (`everyRound`).
    */

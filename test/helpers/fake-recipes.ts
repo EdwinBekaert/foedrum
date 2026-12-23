@@ -58,6 +58,8 @@ export interface FakeRecipe {
   groups?: Readonly<Record<string, readonly string[]>>;
   /** The children that run again after every round back for findings; default none. */
   everyRound?: readonly string[];
+  /** The lenses each Taster's step reviews through, by step id; default none. */
+  lenses?: Readonly<Record<string, readonly string[]>>;
   /** The interactive steps, whose attempts run as a person's session; default none. */
   interactive?: readonly string[];
   /** The steps whose answer chooses the batch's recipe; default none. */
@@ -89,6 +91,7 @@ export const fakeRecipe = ({
   proven,
   groups = {},
   everyRound = [],
+  lenses = {},
   interactive = [],
   chooses = [],
   proposes = [],
@@ -146,6 +149,7 @@ export const fakeRecipe = ({
     has: (stepId) => steps.includes(stepId) || groupOf(stepId) !== undefined,
     children: (stepId) => groups[stepId],
     group: groupOf,
+    lenses: (stepId) => lenses[stepId] ?? [],
     everyRound: (stepId) => everyRound.includes(stepId),
     interactive: (stepId) => interactive.includes(stepId),
     choosesRecipe: (stepId) => chooses.includes(stepId),

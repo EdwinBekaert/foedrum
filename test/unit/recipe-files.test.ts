@@ -1764,6 +1764,23 @@ describe('loadRecipes: lens steps with a Taster (ADR 0161)', () => {
     assert.deepEqual(lensesOf('correctness'), ['diff/correctness']);
   });
 
+  it("says which lenses a Taster's step reviews through, in its order, and none for another step", () => {
+    const correctness = { path: 'defaults/lenses/diff/correctness.md', text: 'Look at logic.' };
+    const files = {
+      ...tasting([
+        brewerStep('taste', 'taster', { lens: 'diff/security' }),
+        brewerStep('both', 'taster', { lenses: ['diff/security', 'diff/correctness'] }),
+      ]),
+      defaults: { lenses: [security, correctness] },
+    };
+    const amber = loaded(loadRecipes(files)).find('amber');
+    assert.ok(amber !== undefined);
+    assert.deepEqual(
+      ['taste', 'both', 'cellarman'].map((id) => amber.lenses(id)),
+      [['diff/security'], ['diff/security', 'diff/correctness'], []],
+    );
+  });
+
   it('a recipe with a blocking Brett step loads', () => {
     const brett = brewer('brett', { output: { doc: 'mutants.md', schema: 'mutants' } });
     const step = brewerStep('mutants', 'brett', {

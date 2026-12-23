@@ -1077,6 +1077,9 @@ function lineRecipe(
     has: (id) => byId.has(id) || groups.has(id),
     children: (id) => children.get(id),
     group: (id) => byId.get(id)?.group,
+    lenses: () => {
+      throw new Error('not implemented');
+    },
     everyRound: (id) => byId.get(id)?.everyRound === true,
     interactive: (id) => byId.get(id)?.interactive === true,
     choosesRecipe: (id) => byId.get(id)?.chooses === 'recipe',

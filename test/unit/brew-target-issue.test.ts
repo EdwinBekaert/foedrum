@@ -715,6 +715,7 @@ describe('runBrew', () => {
           file: 'src/old.ts',
           line: 9,
           severity: 'minor',
+          lens: 'diff/security',
           why: 'The retry loop sleeps without a jitter',
           introduced: false,
           confidence: 0.5,
@@ -770,7 +771,7 @@ describe('runBrew', () => {
         const own = shell(behave.succeed(), { gh: ghOver(host.fetch).exec });
         assert.equal(await runBrew(f.setup, own, request), 0, f.lines.join('\n'));
         const opened = host.issue('acme/brewery', 13);
-        assert.equal(opened?.title, 'Pre-existing: minor in src/old.ts:9');
+        assert.equal(opened?.title, 'Pre-existing: diff/security, minor in src/old.ts:9');
         assert.deepStrictEqual(opened?.labels, ['foedrum:pre-existing']);
       });
 

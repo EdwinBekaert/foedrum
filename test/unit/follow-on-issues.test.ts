@@ -1,7 +1,7 @@
 // Once a batch's pull requests merged, each acceptance item left built in part or missing, and each
-// capability a brewer reported missing, becomes a follow-on issue on the target repository (#840).
-// The command log is the real one on a store in memory, the code host is in memory, and no process
-// starts.
+// capability a brewer reported missing, is an item of the batch's section in the leftovers issue of
+// the target repository (#840). The command log is the real one on a store in memory, the target's
+// code host is the Brewery's marks on a fake GitHub API, and no process starts.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -17,13 +17,9 @@ import {
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { combineEffects } from '../../src/engine/effects.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
-import {
-  type FollowOnHost,
-  filedFollowOns,
-  followOnIssueEffects,
-} from '../../src/engine/follow-on-issues.ts';
 import type { MissingCapability } from '../../src/engine/handover.ts';
 import { orderEffects } from '../../src/engine/issue-claims.ts';
+import { type MutantsCapHost, mutantsCapEffects } from '../../src/engine/mutants-cap.ts';
 import {
   type PreExistingHost,
   preExistingIssueEffects,
@@ -46,7 +42,8 @@ import {
   inPart,
   leftAsPreExisting,
 } from '../helpers/follow-on-endings.ts';
-import { mutantsHost } from '../helpers/mutants-host.ts';
+import { filedOf, itemsOf } from '../helpers/leftovers.ts';
+import { LEFTOVERS_ISSUE, mutantsHost } from '../helpers/mutants-host.ts';
 
 const brewery = 'alice/brewery';
 const target = 'acme/web';
@@ -97,36 +94,6 @@ const capability: MissingCapability = {
   line: 12,
 };
 
-interface Opened {
-  repo: string;
-  number: number;
-  title: string;
-  body: string;
-  labels: readonly string[];
-}
-
-/**
- * The issues of the repositories in memory, numbered from 40; the open that `lost` names lands and
- * then throws, as an answer lost on the way back.
- */
-const repositoriesInMemory = (lost = 0) => {
-  const issues: Opened[] = [];
-  let opens = 0;
-  const host: FollowOnHost = {
-    findIssue: async (repo, marker) =>
-      issues.find((issue) => issue.repo === repo && issue.body.includes(marker))?.number,
-    openIssue: async (repo, title, body, labels) => {
-      const number = 40 + issues.length;
-      issues.push({ repo, number, title, body, labels });
-      if (++opens === lost) throw new Error('killed before the answer came');
-      return number;
-    },
-    createLabel: async () => {},
-    milestone: async () => undefined,
-  };
-  return { host, issues };
-};
-
 /** The Brewery's issues in memory, numbered from 70, by the titles opened. */
 const breweryInMemory = () => {
   const titles: string[] = [];
@@ -162,7 +129,7 @@ const commentsInMemory = () => {
   return { comments, latest: () => [...bodies.values()].at(-1) ?? '' };
 };
 
-describe('followOnIssueEffects (#840)', () => {
+describe('unmet items and missing capabilities in the leftovers issue (#840)', () => {
   let store: EventStore;
   let log: CommandLog;
   let notices: DriverNotice[];
@@ -196,12 +163,14 @@ describe('followOnIssueEffects (#840)', () => {
   };
   const statusOf = (comments: StatusComments) =>
     statusEffects({ brewery, comments, recipes, clock: () => now });
-  const open = (host: FollowOnHost, comments?: StatusComments): Promise<Driver> => {
-    const followOns = followOnIssueEffects({ host, brewery });
-    return drive(
-      comments === undefined ? followOns : combineEffects(followOns, statusOf(comments)),
+  const leftoversOn = (host: MutantsCapHost) =>
+    mutantsCapEffects({ host, recipes, subOrderLines: 1500 });
+  const open = (host: MutantsCapHost, comments?: StatusComments): Promise<Driver> =>
+    drive(
+      comments === undefined
+        ? leftoversOn(host)
+        : combineEffects(leftoversOn(host), statusOf(comments)),
     );
-  };
 
   const accept = (command: Parameters<CommandLog['issue']>[0]): void => {
     const decision = log.issue(
@@ -253,60 +222,62 @@ describe('followOnIssueEffects (#840)', () => {
     assert.equal(log.state().batches.get(batchId)?.lane.kind, 'on_tap');
   };
   /** The issues open after one pass over the batches as they stand. */
-  const opened = async (): Promise<Opened[]> => {
-    const host = repositoriesInMemory();
-    const driver = await open(host.host);
+  const opened = async (): Promise<FakeApiIssue[]> => {
+    const github = mutantsHost();
+    const driver = await open(github.host);
     await driver.tick();
-    return host.issues;
+    return github.issues();
   };
-  const bodies = (issues: readonly Opened[]): string => issues.map(({ body }) => body).join('\n');
+  /** The body of the one issue open after one pass. */
+  const filedBody = async (): Promise<string> => {
+    const [issue, ...more] = await opened();
+    assert.ok(issue !== undefined && more.length === 0, 'one leftovers issue');
+    return issue.body ?? '';
+  };
+  /** The items of the one issue open after one pass. */
+  const filedItems = async (): Promise<string[]> => itemsOf(await filedBody());
   /** Whether the status comment showed the end of batch 12-1, as the store folds it now. */
   const shown = (): boolean | undefined =>
     createCommandLog({ store, recipes }).state().batches.get('12-1')?.endShown;
 
-  it('opens a follow-on on the target repository for an item an approval left built in part, once merged', async () => {
+  it('lists an item an approval left built in part in the leftovers issue of the target, once merged', async () => {
     approvedOnce([inPart]);
-    const host = repositoriesInMemory();
-    const driver = await open(host.host);
+    const github = mutantsHost();
+    const driver = await open(github.host);
     await driver.tick();
-    assert.equal(host.issues.length, 0, 'none while the pull request is open');
+    assert.equal(github.issues().length, 0, 'none while the pull request is open');
     ended('merged');
     await driver.tick();
     await driver.tick();
-    assert.equal(host.issues.length, 1);
-    const [issue] = host.issues;
-    assert.equal(issue?.repo, target);
-    const body = issue?.body ?? '';
-    assert.match(body, /^## Today$[\s\S]*^## What to build$/m);
-    assert.match(body.split('## What to build')[1] ?? '', /share the ordering code with the pr/);
-    assert.match(body, /Added the --json flag to status/);
-    assert.match(body, /src\/status\.ts:40/);
+    assert.equal(github.api.issues[target]?.length, 1);
+    assert.equal(github.issues().length, 1);
+    const body = github.issues()[0]?.body ?? '';
+    assert.match(body, /Still missing/);
+    const [item = '', ...more] = itemsOf(body);
+    assert.deepStrictEqual(more, []);
+    assert.match(item, /share the ordering code with the pr/);
+    assert.match(item, /src\/status\.ts:40/);
     assert.match(body, /acme\/web#31|github\.com\/acme\/web\/pull\/31/);
     assert.match(body, /12-1/);
     // A bare #12 would link to issue 12 of the target repository, not to the Brewery's.
     assert.doesNotMatch(body, /(?<![\w/.-])#12\b/);
-    assert.deepStrictEqual(
-      issue?.labels.filter((label) => !label.startsWith('foedrum:')),
-      [],
-      'no brew label',
-    );
     assert.deepStrictEqual(notices, []);
   });
 
-  it('a follow-on issue opens with the foedrum:follow-on label', async () => {
+  it('opens the issue for an unmet item with the foedrum:leftovers label alone', async () => {
     approvedOnce([inPart]);
     ended('merged');
     const issues = await opened();
     assert.deepStrictEqual(
       issues.map(({ labels }) => labels),
-      [['foedrum:follow-on']],
+      [['foedrum:leftovers']],
     );
   });
 
-  it('the follow-on label is made on the target repository before the issue opens', async () => {
+  it('the leftovers label is made on the target repository before the issue opens', async () => {
     approvedOnce([inPart]);
     ended('merged');
-    const { host } = repositoriesInMemory();
+    const { host } = mutantsHost();
     const calls: string[] = [];
     const driver = await open({
       ...host,
@@ -319,15 +290,15 @@ describe('followOnIssueEffects (#840)', () => {
       },
     });
     await driver.tick();
-    assert.deepStrictEqual(calls, ['label foedrum:follow-on on acme/web', 'issue on acme/web']);
+    assert.deepStrictEqual(calls, ['label foedrum:leftovers on acme/web', 'issue on acme/web']);
   });
 
-  it('gives the search for a follow-on the time the batch was ordered', async () => {
+  it('gives the search for the section the time the batch was ordered', async () => {
     approvedOnce([inPart]);
     ended('merged');
     const searched: (string | undefined)[] = [];
     const driver = await open({
-      ...repositoriesInMemory().host,
+      ...mutantsHost().host,
       findIssue: async (_repo, _marker, _signal, orderedAt) => {
         searched.push(orderedAt);
         return undefined;
@@ -337,52 +308,43 @@ describe('followOnIssueEffects (#840)', () => {
     assert.deepStrictEqual(searched, [orderedAt.toISOString()]);
   });
 
-  it('opens a follow-on for a capability a brewer reported missing, with its file and line', async () => {
+  it('lists a capability a brewer reported missing, with its file and line', async () => {
     ordered('lined');
     run('implement', done(), { missing: [capability] });
     run('acceptance', approved());
     ended('merged');
-    const issues = await opened();
-    assert.equal(issues.length, 1);
-    const [issue] = issues;
-    assert.equal(issue?.repo, target);
-    const body = issue?.body ?? '';
-    assert.match(body, /^## Today$[\s\S]*^## What to build$/m);
-    assert.match(body.split('## What to build')[1] ?? '', /A repository of its own/);
-    assert.match(body, /Added the --json flag to status/);
-    assert.match(body, /src\/order\.ts:12/);
+    const body = await filedBody();
+    assert.match(body, /Still missing/);
+    const [item = '', ...more] = itemsOf(body);
+    assert.deepStrictEqual(more, []);
+    assert.match(item, /A repository of its own/);
+    assert.match(item, /src\/order\.ts:12/);
     assert.match(body, /acme\/web#31|github\.com\/acme\/web\/pull\/31/);
     assert.match(body, /12-1/);
-    assert.deepStrictEqual(
-      issue?.labels.filter((label) => !label.startsWith('foedrum:')),
-      [],
-      'no brew label',
-    );
   });
 
-  it('opens none for an acceptance finding that judges no item unmet, beside an item that is', async () => {
+  it('lists none for an acceptance finding that judges no item unmet, beside an item that is', async () => {
     approvedOnce([unasked, absent]);
     ended('merged');
-    const issues = await opened();
-    assert.equal(issues.length, 1);
-    assert.match(bodies(issues), /add a --yaml flag/);
-    assert.doesNotMatch(bodies(issues), /--verbose/);
+    const body = await filedBody();
+    assert.equal(itemsOf(body).length, 1);
+    assert.match(body, /add a --yaml flag/);
+    assert.doesNotMatch(body, /--verbose/);
   });
 
-  it('opens none for an item a fix round closed, and one for the item the next round still judges unmet', async () => {
+  it('lists none for an item a fix round closed, and the item the next round still judges unmet', async () => {
     ordered('lined');
     run('implement', done());
     run('acceptance', blocked([absent, inPart]));
     run('implement', done([fixed(absent), fixed(inPart)], 'Added the --yaml flag'));
     run('acceptance', approved([inPart]));
     ended('merged');
-    const issues = await opened();
-    assert.equal(issues.length, 1);
-    assert.match(bodies(issues), /share the ordering code/);
-    assert.doesNotMatch(bodies(issues), /add a --yaml flag/);
+    const [item = '', ...more] = await filedItems();
+    assert.deepStrictEqual(more, []);
+    assert.match(item, /share the ordering code/);
   });
 
-  it('opens one follow-on for an item two approving rounds both judge unmet', async () => {
+  it('lists an item two approving rounds both judge unmet once', async () => {
     ordered('pair');
     run('implement', done());
     run('acceptance', approved([inPart]));
@@ -391,12 +353,12 @@ describe('followOnIssueEffects (#840)', () => {
     run('acceptance', approved([inPart]));
     run('audit', approved());
     ended('merged');
-    const issues = await opened();
-    assert.equal(issues.length, 1);
-    assert.match(bodies(issues), /share the ordering code/);
+    const items = await filedItems();
+    assert.equal(items.length, 1);
+    assert.match(items[0] ?? '', /share the ordering code/);
   });
 
-  it('opens a follow-on for an unmet item a person skipped past with no fix round', async () => {
+  it('lists an unmet item a person skipped past with no fix round', async () => {
     ordered('strict');
     run('implement', done());
     run('acceptance', blocked([absent]));
@@ -404,12 +366,12 @@ describe('followOnIssueEffects (#840)', () => {
     accept({ kind: 'skip', batchId: '12-1', by: 'ann', via: 'terminal' });
     run('tidy', done());
     ended('merged');
-    const issues = await opened();
-    assert.equal(issues.length, 1);
-    assert.match(bodies(issues), /add a --yaml flag/);
+    const items = await filedItems();
+    assert.equal(items.length, 1);
+    assert.match(items[0] ?? '', /add a --yaml flag/);
   });
 
-  it('opens a follow-on for an item still unmet when the fix rounds are used up and a person skips on', async () => {
+  it('lists an item still unmet when the fix rounds are used up and a person skips on', async () => {
     ordered('pair');
     run('implement', done());
     run('acceptance', blocked([absent]));
@@ -419,35 +381,34 @@ describe('followOnIssueEffects (#840)', () => {
     accept({ kind: 'skip', batchId: '12-1', by: 'ann', via: 'terminal' });
     run('audit', approved());
     ended('merged');
-    const issues = await opened();
-    assert.equal(issues.length, 1);
-    assert.match(bodies(issues), /add a --yaml flag/);
+    const items = await filedItems();
+    assert.equal(items.length, 1);
+    assert.match(items[0] ?? '', /add a --yaml flag/);
   });
 
   /** What both filing paths open, over two passes. */
   const filedByBoth = async () => {
-    const onTarget = repositoriesInMemory();
+    const onTarget = mutantsHost();
     const inBrewery = breweryInMemory();
     const driver = await drive(
       combineEffects(
-        preExistingIssueEffects({ host: inBrewery.host, brewery }),
-        followOnIssueEffects({ host: onTarget.host, brewery }),
+        preExistingIssueEffects({ host: inBrewery.host, brewery, recipes }),
+        leftoversOn(onTarget.host),
       ),
     );
     await driver.tick();
     await driver.tick();
-    return { onTarget: onTarget.issues, inBrewery: inBrewery.titles };
+    assert.equal(onTarget.api.issues[target]?.length, 1);
+    assert.equal(onTarget.issues().length, 1);
+    return { items: itemsOf(onTarget.issues()[0]?.body ?? ''), inBrewery: inBrewery.titles };
   };
 
   it('files an unmet item an approval also marks as there before the change once, on the target', async () => {
     approvedOnce([{ ...absent, introduced: false }]);
     ended('merged');
-    const { onTarget, inBrewery } = await filedByBoth();
-    assert.deepStrictEqual(
-      onTarget.map(({ repo }) => repo),
-      [target],
-    );
-    assert.match(bodies(onTarget), /add a --yaml flag/);
+    const { items, inBrewery } = await filedByBoth();
+    assert.equal(items.length, 1);
+    assert.match(items[0] ?? '', /add a --yaml flag/);
     assert.deepStrictEqual(inBrewery, []);
   });
 
@@ -458,12 +419,9 @@ describe('followOnIssueEffects (#840)', () => {
     run('implement', done([leftAsPreExisting(absent)]));
     run('acceptance', approved([absent]));
     ended('merged');
-    const { onTarget, inBrewery } = await filedByBoth();
-    assert.deepStrictEqual(
-      onTarget.map(({ repo }) => repo),
-      [target],
-    );
-    assert.match(bodies(onTarget), /add a --yaml flag/);
+    const { items, inBrewery } = await filedByBoth();
+    assert.equal(items.length, 1);
+    assert.match(items[0] ?? '', /add a --yaml flag/);
     assert.deepStrictEqual(inBrewery, []);
   });
 
@@ -474,60 +432,34 @@ describe('followOnIssueEffects (#840)', () => {
     run('implement', done([leftAsPreExisting(absent)]));
     run('acceptance', approved());
     ended('merged');
-    const { onTarget, inBrewery } = await filedByBoth();
-    assert.deepStrictEqual(
-      onTarget.map(({ repo }) => repo),
-      [target],
-    );
-    assert.match(bodies(onTarget), /add a --yaml flag/);
+    const { items, inBrewery } = await filedByBoth();
+    assert.equal(items.length, 1);
+    assert.match(items[0] ?? '', /add a --yaml flag/);
     assert.deepStrictEqual(inBrewery, []);
   });
 
-  it('opens one follow-on each for two unmet items at the same place', async () => {
+  it('lists two unmet items at the same place one each', async () => {
     const whole = { severity: 'major', introduced: true, confidence: 0.9, unmet: 'missing' };
     approvedOnce([
       { ...whole, why: 'No decision record' } as TastingFinding,
       { ...whole, why: 'No design page' } as TastingFinding,
     ]);
     ended('merged');
-    const host = repositoriesInMemory();
-    const driver = await open(host.host);
-    await driver.tick();
-    await driver.tick();
-    assert.equal(host.issues.length, 2);
-    assert.match(bodies(host.issues), /No decision record/);
-    assert.match(bodies(host.issues), /No design page/);
+    const [first = '', second = '', ...more] = await filedItems();
+    assert.deepStrictEqual(more, []);
+    assert.match(first, /No decision record/);
+    assert.match(second, /No design page/);
   });
 
-  it('opens both follow-ons when one attempt leaves an item unmet and reports a capability', async () => {
+  it('lists both when one attempt leaves an item unmet and reports a capability', async () => {
     ordered('lined');
     run('implement', done());
     run('acceptance', approved([inPart]), { missing: [capability] });
     ended('merged');
-    const issues = await opened();
-    assert.equal(issues.length, 2);
-    assert.match(bodies(issues), /share the ordering code/);
-    assert.match(bodies(issues), /A repository of its own/);
-  });
-
-  it("quotes a step's latest summary as what the batch built, not an earlier one", async () => {
-    ordered('lined');
-    run('implement', done([], 'Built the first cut'));
-    run('acceptance', blocked([absent]));
-    run('implement', done([fixed(absent)], 'Reworked the flags'));
-    run('acceptance', approved([inPart]));
-    ended('merged');
-    const [issue] = await opened();
-    assert.match(issue?.body ?? '', /^- `implement`: Reworked the flags$/m);
-    assert.doesNotMatch(issue?.body ?? '', /Built the first cut/);
-  });
-
-  it("lists no Taster's review summary as work the batch built", async () => {
-    approvedOnce([inPart]);
-    ended('merged');
-    const [issue] = await opened();
-    assert.match(issue?.body ?? '', /^- `implement`: Added the --json flag to status$/m);
-    assert.doesNotMatch(issue?.body ?? '', /Tasted|^- `acceptance`:/m);
+    const items = await filedItems();
+    assert.equal(items.length, 2);
+    assert.match(items.join('\n'), /share the ordering code/);
+    assert.match(items.join('\n'), /A repository of its own/);
   });
 
   it('names a pull request whose URL differs in case from the repository of the work', async () => {
@@ -535,59 +467,45 @@ describe('followOnIssueEffects (#840)', () => {
     run('implement', done());
     run('acceptance', approved([inPart]));
     ended('merged', '12-1', cased);
-    const [issue] = await opened();
-    assert.equal(issue?.repo, target);
-    assert.match(issue?.body ?? '', /which merged as Acme\/Web#31\./);
+    assert.match(await filedBody(), /acme\/web#31\b/i);
   });
 
-  it('says an unmet item was judged and a missing capability was reported', async () => {
+  it('names in each item the step that judged it unmet or reported it', async () => {
     ordered('lined');
     run('implement', done(), { missing: [capability] });
     run('acceptance', approved([inPart]));
     ended('merged');
-    const issues = await opened();
-    assert.equal(issues.length, 2);
-    assert.match(bodies(issues), /built in part, as `acceptance` judged it in its attempt 1\./);
-    assert.match(
-      bodies(issues),
-      /missing capability, as `implement` reported it in its attempt 1\./,
-    );
+    const items = await filedItems();
+    assert.equal(items.length, 2);
+    assert.match(items.find((item) => item.includes('ordering code')) ?? '', /acceptance/);
+    assert.match(items.find((item) => item.includes('of its own')) ?? '', /implement/);
   });
 
-  it("files two Taster steps' unmet items at the same attempt and position under a key each, holding its step", async () => {
+  it("lists two Taster steps' unmet items at the same attempt and position", async () => {
     ordered('pair');
     run('implement', done());
     run('acceptance', approved([{ ...inPart, lens: 'diff/acceptance' }]));
     run('audit', approved([{ ...absent, lens: 'diff/scope' }]));
     ended('merged');
-    const issues = await opened();
-    assert.equal(issues.length, 2);
-    assert.match(bodies(issues), /share the ordering code/);
-    assert.match(bodies(issues), /add a --yaml flag/);
-    const filed = filedFollowOns(createCommandLog({ store, recipes }).state(), '12-1');
-    const [first = '', second = ''] = filed.map(({ key }) => key.effect);
-    assert.notEqual(first, second);
-    assert.match(first, /\.acceptance\./);
-    assert.match(second, /\.audit\./);
+    const items = await filedItems();
+    assert.equal(items.length, 2);
+    assert.match(items.join('\n'), /share the ordering code/);
+    assert.match(items.join('\n'), /add a --yaml flag/);
   });
 
-  it('opens at most ten follow-ons for the unmet items of one step', async () => {
+  it('lists at most ten of the unmet items of one step', async () => {
     approvedOnce(Array.from({ length: 12 }, (_, at) => ({ ...inPart, line: at + 1 })));
     ended('merged');
-    const host = repositoriesInMemory();
-    const driver = await open(host.host);
-    await driver.tick();
-    await driver.tick();
-    assert.equal(host.issues.length, 10);
+    assert.equal((await filedItems()).length, 10);
   });
 
-  it('opens the follow-ons of ten unmet items of one step in the order the review raised them', async () => {
+  it('lists ten unmet items of one step in the order the review raised them', async () => {
     const lines = Array.from({ length: 10 }, (_, at) => at + 1);
     approvedOnce(lines.map((line) => ({ ...inPart, line })));
     ended('merged');
-    const issues = await opened();
+    const items = await filedItems();
     assert.deepStrictEqual(
-      issues.map(({ body }) => Number(/src\/status\.ts:(\d+)/.exec(body)?.[1])),
+      items.map((item) => Number(/src\/status\.ts:(\d+)/.exec(item)?.[1])),
       lines,
     );
   });
@@ -601,10 +519,9 @@ describe('followOnIssueEffects (#840)', () => {
     run('implement', done([fixed(absent)]));
     run('acceptance', approved([inPart]));
     ended('merged');
-    const issues = await opened();
-    assert.equal(issues.length, 1);
-    assert.match(bodies(issues), /share the ordering code/);
-    assert.doesNotMatch(bodies(issues), /add a --yaml flag/);
+    const items = await filedItems();
+    assert.equal(items.length, 1);
+    assert.match(items[0] ?? '', /share the ordering code/);
   });
 
   it('matches a long placeless reason with line breaks between a blocked round and an approval', async () => {
@@ -618,31 +535,32 @@ describe('followOnIssueEffects (#840)', () => {
     run('implement', done([leftAsPreExisting(carried)]));
     run('acceptance', approved([carried]));
     ended('merged');
-    const issues = await opened();
-    assert.equal(issues.length, 1);
-    assert.match(bodies(issues), /a design page/);
+    const items = await filedItems();
+    assert.equal(items.length, 1);
+    assert.match(items[0] ?? '', /a design page/);
   });
 
-  it("files a follow-on for a repository named in another case than the target's", async () => {
+  it("names the pull request for work in a repository named in another case than the target's", async () => {
     ordered('lined');
     run('implement', done(), { repo: 'Acme/Web' });
     run('acceptance', approved([inPart]));
     ended('merged');
-    const [issue, ...more] = await opened();
-    assert.equal(more.length, 0);
-    assert.match(issue?.body ?? '', /^- `implement`: Added the --json flag to status$/m);
+    const body = await filedBody();
+    assert.equal(itemsOf(body).length, 1);
+    assert.match(body, /acme\/web#31\b/i);
   });
 
-  it("lists the work built when the item's attempt names its repository with capitals", async () => {
+  it("names the pull request when the item's attempt names its repository with capitals", async () => {
     ordered('lined');
     run('implement', done());
     run('acceptance', approved([inPart]), { repo: 'Acme/Web' });
     ended('merged');
-    const [issue] = await opened();
-    assert.match(issue?.body ?? '', /^- `implement`: Added the --json flag to status$/m);
+    const body = await filedBody();
+    assert.equal(itemsOf(body).length, 1);
+    assert.match(body, /acme\/web#31\b/i);
   });
 
-  it('opens one follow-on for a capability several attempts and steps report, and one for another', async () => {
+  it('lists a capability several attempts and steps report once, and another', async () => {
     const other = { ...capability, capability: 'A group of Tasters with a findings route' };
     ordered('lined');
     run('implement', done(), { missing: [capability, other] });
@@ -650,13 +568,13 @@ describe('followOnIssueEffects (#840)', () => {
     run('implement', done([fixed(absent)]), { missing: [capability] });
     run('acceptance', approved());
     ended('merged');
-    const issues = await opened();
-    assert.equal(issues.length, 2);
-    assert.match(bodies(issues), /A repository of its own/);
-    assert.match(bodies(issues), /A group of Tasters with a findings route/);
+    const items = await filedItems();
+    assert.equal(items.length, 2);
+    assert.match(items.join('\n'), /A repository of its own/);
+    assert.match(items.join('\n'), /A group of Tasters with a findings route/);
   });
 
-  it('two attempts of one step that report different capabilities file two follow-ons', async () => {
+  it('two attempts of one step that report different capabilities list two items', async () => {
     const other = { ...capability, capability: 'A group of Tasters with a findings route' };
     ordered('lined');
     run('implement', done(), { missing: [capability] });
@@ -664,24 +582,13 @@ describe('followOnIssueEffects (#840)', () => {
     run('implement', done([fixed(absent)]), { missing: [other] });
     run('acceptance', approved());
     ended('merged');
-    const issues = await opened();
-    assert.equal(issues.length, 2);
-    assert.match(bodies(issues), /A repository of its own/);
-    assert.match(bodies(issues), /A group of Tasters with a findings route/);
+    const items = await filedItems();
+    assert.equal(items.length, 2);
+    assert.match(items.join('\n'), /A repository of its own/);
+    assert.match(items.join('\n'), /A group of Tasters with a findings route/);
   });
 
-  it('a step summary longer than 500 characters is cut at 500 in the issue body', async () => {
-    const summary = 'Added one more part of the report and '.repeat(40).trim();
-    ordered('lined');
-    run('implement', done([], summary));
-    run('acceptance', approved([inPart]));
-    ended('merged');
-    const [issue] = await opened();
-    const line = /^- `implement`: (.*)$/m.exec(issue?.body ?? '')?.[1];
-    assert.equal(line, `${summary.slice(0, 499)}…`);
-  });
-
-  it('opens a follow-on for a capability reported by an attempt that failed and was retried', async () => {
+  it('lists a capability reported by an attempt that failed and was retried', async () => {
     ordered('lined');
     run(
       'implement',
@@ -691,50 +598,48 @@ describe('followOnIssueEffects (#840)', () => {
     run('implement', done());
     run('acceptance', approved());
     ended('merged');
-    const issues = await opened();
-    assert.equal(issues.length, 1);
-    assert.match(bodies(issues), /A repository of its own/);
+    const items = await filedItems();
+    assert.equal(items.length, 1);
+    assert.match(items[0] ?? '', /A repository of its own/);
   });
 
-  it('opens none for a batch whose pull request closed without merging, beside a merged one', async () => {
+  it('lists nothing of a batch whose pull request closed without merging, beside a merged one', async () => {
     approvedOnce([absent]);
     approvedOnce([inPart], '13-1', 13);
     ended('closed');
     ended('merged', '13-1');
-    const issues = await opened();
-    assert.equal(issues.length, 1);
-    assert.match(bodies(issues), /share the ordering code/);
+    const items = await filedItems();
+    assert.equal(items.length, 1);
+    assert.match(items[0] ?? '', /share the ordering code/);
   });
 
-  it('waits for every pull request of the batch before it opens a follow-on', async () => {
+  it('waits for every pull request of the batch before it files', async () => {
     ordered('both');
     run('implement', done());
     run('acceptance', approved([absent]));
     ended('merged');
-    const host = repositoriesInMemory();
-    const driver = await open(host.host);
+    const github = mutantsHost();
+    const driver = await open(github.host);
     await driver.tick();
-    assert.equal(host.issues.length, 0, 'one pull request is still open');
+    assert.equal(github.issues().length, 0, 'one pull request is still open');
     ended('merged', '12-1', lib);
     await driver.tick();
-    assert.deepStrictEqual(
-      host.issues.map(({ repo }) => repo),
-      [target],
-    );
+    assert.equal(github.api.issues[target]?.length, 1);
+    assert.equal(github.issues().length, 1);
   });
 
-  it('opens none for a batch on tap with no pull request, beside a merged one', async () => {
+  it('lists nothing of a batch on tap with no pull request, beside a merged one', async () => {
     ordered('none', '13-1', 13);
     run('implement', done(), { batchId: '13-1' });
     run('acceptance', approved([absent]), { batchId: '13-1' });
     approvedOnce([inPart]);
     ended('merged');
-    const issues = await opened();
-    assert.equal(issues.length, 1);
-    assert.match(bodies(issues), /share the ordering code/);
+    const items = await filedItems();
+    assert.equal(items.length, 1);
+    assert.match(items[0] ?? '', /share the ordering code/);
   });
 
-  it('opens none for a batch whose status comment showed its end before this record', async () => {
+  it('files nothing for a batch whose status comment showed its end before this record', async () => {
     approvedOnce([absent]);
     ended('merged');
     const { comments, latest } = commentsInMemory();
@@ -744,26 +649,27 @@ describe('followOnIssueEffects (#840)', () => {
     assert.match(latest(), /batch `12-1`/);
     // Its lease is let go, so the next driver reads the batch.
     for (const driver of drivers.splice(0)) driver.close();
-    const host = repositoriesInMemory();
-    const driver = await open(host.host);
+    const github = mutantsHost();
+    const driver = await open(github.host);
     await driver.tick();
-    assert.equal(host.issues.length, 0);
+    assert.equal(github.issues().length, 0);
     assert.deepStrictEqual(notices, []);
   });
 
-  it('finds a follow-on whose answer was lost and opens it no second time', async () => {
+  it('finds a new issue whose answer was lost and opens it no second time', async () => {
     approvedOnce([absent]);
     ended('merged');
-    const host = repositoriesInMemory(1);
-    const driver = await open(host.host);
+    const github = mutantsHost({ lost: { issue: true } });
+    const driver = await open(github.host);
     await driver.tick();
     await driver.tick();
     await driver.tick();
-    assert.equal(host.issues.length, 1);
+    assert.equal(github.issues().length, 1);
+    assert.equal(itemsOf(github.issues()[0]?.body ?? '').length, 1);
     assert.equal(notices.length, 1, 'only the lost answer failed');
   });
 
-  it("leaves a secret out of a follow-on and shows a model's mentions and markup as text", async () => {
+  it("leaves a secret out of the items and shows a model's mentions and markup as text", async () => {
     const key = ['ghp', 'a1B2'.repeat(9)].join('_');
     ordered('lined');
     run('implement', done([], `Ping @carol: the key ${key} is set`), {
@@ -781,52 +687,30 @@ describe('followOnIssueEffects (#840)', () => {
     );
     ended('merged');
     const issues = await opened();
-    assert.equal(issues.length, 4);
     const text = issues.map(({ title, body }) => `${title}\n${body}`).join('\n');
+    assert.equal(itemsOf(issues[0]?.body ?? '').length, 4, text);
     assert.doesNotMatch(text, /ghp_/);
     assert.match(text, /looks like a secret/);
-    assert.doesNotMatch(bodies(issues), /@(alice|bob|carol)|<b>/);
-    assert.match(bodies(issues), /Ping &#64;alice about &lt;b&gt;this/);
-    assert.match(bodies(issues), /Ping &#64;bob about &lt;b&gt;that/);
+    assert.doesNotMatch(text, /@(alice|bob|carol)|<b>/);
+    assert.match(text, /Ping &#64;alice about &lt;b&gt;this/);
+    assert.match(text, /Ping &#64;bob about &lt;b&gt;that/);
   });
 
-  it('says in its title that a capability is missing, and titles an unmet item by its reason', async () => {
-    ordered('lined');
-    run('implement', done(), { missing: [capability] });
-    run('acceptance', approved([inPart]));
+  it('keeps a reason of several lines inside its item', async () => {
+    approvedOnce([{ ...absent, why: `First line\n${'one-two '.repeat(60)}` }]);
     ended('merged');
-    const titles = (await opened()).map(({ title }) => title);
-    assert.equal(titles.length, 2);
-    assert.ok(
-      titles.includes('Follow-on: missing A repository of its own for a Brewery order'),
-      titles.join('\n'),
-    );
-    assert.ok(
-      titles.some((title) => title.startsWith('Follow-on: The item ')),
-      titles.join('\n'),
-    );
+    const body = await filedBody();
+    assert.equal(itemsOf(body).length, 1);
+    assert.match(itemsOf(body)[0] ?? '', /First line[\s\S]*one-two/);
+    assert.doesNotMatch(body, /^one-two/m);
   });
 
-  it("keeps a follow-on's title on one line within GitHub's 256 characters", async () => {
-    ordered('lined');
-    run('implement', done(), {
-      missing: [{ capability: 'one-two '.repeat(37).trim(), file: 'src/a.ts', line: 1 }],
-    });
-    run('acceptance', approved([{ ...absent, why: `First line\n${'one-two '.repeat(60)}` }]));
-    ended('merged');
-    const issues = await opened();
-    assert.equal(issues.length, 2);
-    for (const { title } of issues) {
-      assert.ok(title.length > 0 && title.length <= 256, `${title.length} characters`);
-      assert.doesNotMatch(title, /[\r\n]/);
-    }
-  });
-
-  it('lists the follow-ons under Filed beside the Brewery issues, naming their repository', async () => {
+  it('lists under Filed one line for the leftovers issue beside the line of a Brewery issue', async () => {
     const old: TastingFinding = {
       file: 'src/old.ts',
       line: 9,
       severity: 'minor',
+      lens: 'diff/security',
       why: 'The retry loop sleeps without a jitter',
       introduced: false,
       confidence: 0.5,
@@ -835,78 +719,69 @@ describe('followOnIssueEffects (#840)', () => {
     run('implement', done(), { missing: [capability] });
     run('acceptance', approved([old, inPart]));
     ended('merged');
-    const host = repositoriesInMemory();
+    const github = mutantsHost();
     const { comments, latest } = commentsInMemory();
     const driver = await drive(
       combineEffects(
-        preExistingIssueEffects({ host: breweryInMemory().host, brewery }),
-        followOnIssueEffects({ host: host.host, brewery }),
+        preExistingIssueEffects({ host: breweryInMemory().host, brewery, recipes }),
+        leftoversOn(github.host),
         statusOf(comments),
       ),
     );
     await driver.tick();
     await driver.tick();
-    const text = latest();
-    assert.equal(text.match(/\*\*Filed\*\*/g)?.length, 1);
-    const filed = text.split('**Filed**\n')[1]?.split('\n\n')[0] ?? '';
-    assert.match(filed, /^- #70: .*src\/old\.ts:9/m);
-    assert.match(filed, /^- .*acme\/web#4[01]\b.*src\/status\.ts:40/m);
-    assert.match(filed, /^- .*acme\/web#4[01]\b.*src\/order\.ts:12/m);
-    assert.equal(filed.split('\n').length, 3);
+    const [issue] = github.issues();
+    assert.ok(issue);
+    assert.equal(latest().match(/\*\*Filed\*\*/g)?.length, 1);
+    const filed = filedOf(latest());
+    assert.equal(filed.length, 2, latest());
+    assert.match(filed.join('\n'), /^- #70\b.*Brewery/m);
+    assert.match(
+      filed.join('\n'),
+      new RegExp(`^- .*acme/web#${issue.number}\\b.*\\b2 items\\b`, 'm'),
+    );
     assert.equal(shown(), true);
   });
 
-  /** The lines under Filed once the follow-on of one approved unmet item said `why` is opened. */
-  const filedUnder = async (why: string): Promise<string[]> => {
-    approvedOnce([{ ...absent, why }]);
-    ended('merged');
-    const { comments, latest } = commentsInMemory();
-    const driver = await open(repositoriesInMemory().host, comments);
-    await driver.tick();
-    await driver.tick();
-    return latest().split('**Filed**\n')[1]?.split('\n\n')[0]?.split('\n') ?? [];
-  };
-
-  it("shows a follow-on's long text of several lines under Filed on one line, escaped and cut", async () => {
-    const tail = 'and so on '.repeat(30);
-    const lines = await filedUnder(
-      `The item "**a** <b>flag</b>" is not built,\nas @alice said:\n${tail}`,
-    );
-    const shownHead =
-      'not built (src/flags.ts:7): The item "\\*\\*a\\*\\* &lt;b&gt;flag&lt;/b&gt;" is not built, as &#64;alice said: ';
-    // 200 characters, the last of them the mark of the cut.
-    assert.deepStrictEqual(lines, [`- acme/web#40: ${`${shownHead}${tail}`.slice(0, 199)}…`]);
-  });
-
-  it("leaves a secret out of a follow-on's line under Filed", async () => {
+  it("says nothing of an item's words on the Filed line of the status comment", async () => {
     const key = ['ghp', 'a1B2'.repeat(9)].join('_');
-    const lines = await filedUnder(`The key ${key} is unused`);
-    assert.equal(lines.length, 1);
-    assert.match(lines[0] ?? '', /^- acme\/web#40: .*looks like a secret/);
-    assert.doesNotMatch(lines[0] ?? '', /ghp/);
+    approvedOnce([{ ...absent, why: `The item "**a** flag" of @alice needs ${key}` }]);
+    ended('merged');
+    const github = mutantsHost();
+    const { comments, latest } = commentsInMemory();
+    const driver = await open(github.host, comments);
+    await driver.tick();
+    await driver.tick();
+    const [issue] = github.issues();
+    assert.ok(issue);
+    const filed = filedOf(latest());
+    assert.equal(filed.length, 1, latest());
+    assert.match(filed[0] ?? '', new RegExp(`acme/web#${issue.number}\\b.*\\b1 item\\b`));
+    assert.doesNotMatch(filed[0] ?? '', /flag|alice|ghp|secret/);
   });
 
-  it('keeps the status comment open until the follow-on it lists is opened', async () => {
+  it('keeps the status comment open until the issue it links holds the section', async () => {
     approvedOnce([absent]);
     ended('merged');
-    const host = repositoriesInMemory();
+    const github = mutantsHost();
     let down = true;
-    const failing: FollowOnHost = {
-      ...host.host,
+    const failing: MutantsCapHost = {
+      ...github.host,
       openIssue: async (...args) => {
         if (down) throw new Error('GitHub is down');
-        return host.host.openIssue(...args);
+        return github.host.openIssue(...args);
       },
     };
     const { comments, latest } = commentsInMemory();
     const driver = await open(failing, comments);
     await driver.tick();
-    assert.equal(host.issues.length, 0);
+    assert.equal(github.issues().length, 0);
     assert.notEqual(shown(), true, 'the end is not shown without the link');
     down = false;
     await driver.tick();
-    assert.equal(host.issues.length, 1);
-    assert.match(latest(), /\*\*Filed\*\*\n- .*acme\/web#40\b/);
+    const [issue] = github.issues();
+    assert.ok(issue);
+    assert.match(filedOf(latest()).join('\n'), new RegExp(`acme/web#${issue.number}\\b`));
     assert.equal(shown(), true);
   });
 
@@ -940,41 +815,41 @@ describe('followOnIssueEffects (#840)', () => {
   };
   /**
    * One pass over the Brewery's marks on a fake GitHub API whose target holds `issues`, and the
-   * follow-ons then open in a repository.
+   * leftovers issues then open in a repository.
    */
   const filedOnGitHub = async (issues: FakeApiIssue[]) => {
     const github = mutantsHost({ issues });
     const driver = await open(github.host);
     await driver.tick();
-    const followOns = (repo = target): FakeApiIssue[] =>
-      (github.api.issues[repo] ?? []).filter(({ labels }) => labels.includes('foedrum:follow-on'));
-    return { ...github, followOns };
+    const leftovers = (repo = target): FakeApiIssue[] =>
+      (github.api.issues[repo] ?? []).filter(({ body }) => body?.includes(LEFTOVERS_ISSUE));
+    return { ...github, leftovers };
   };
   const milestonesOf = (issues: readonly FakeApiIssue[]) =>
     issues.map(({ milestone }) => milestone);
 
-  it('opens a follow-on issue with the milestone of the issue its order came from', async () => {
+  it('opens a new leftovers issue with the milestone of the issue its order came from', async () => {
     claimedAndMerged();
-    const { followOns } = await filedOnGitHub([targetIssue({ milestone: m1 })]);
-    assert.deepStrictEqual(milestonesOf(followOns()), [m1]);
+    const { leftovers } = await filedOnGitHub([targetIssue({ milestone: m1 })]);
+    assert.deepStrictEqual(milestonesOf(leftovers()), [m1]);
     assert.deepStrictEqual(notices, []);
   });
 
   it("opens an issue without a milestone when the order's issue has none", async () => {
     claimedAndMerged();
     const other = targetIssue({ number: 3, milestone: m1 });
-    const { api, followOns } = await filedOnGitHub([targetIssue(), other]);
+    const { api, leftovers } = await filedOnGitHub([targetIssue(), other]);
     assert.ok(api.requests.includes(`GET /repos/${target}/issues/12`), api.requests.join('\n'));
-    assert.deepStrictEqual(milestonesOf(followOns()), [undefined]);
+    assert.deepStrictEqual(milestonesOf(leftovers()), [undefined]);
   });
 
   it("takes the milestone of the order's issue when the order names its repository in another case", async () => {
     claimedAndMerged('Acme/Web');
-    const { followOns } = await filedOnGitHub([targetIssue({ milestone: m1 })]);
-    assert.deepStrictEqual(milestonesOf(followOns()), [m1]);
+    const { leftovers } = await filedOnGitHub([targetIssue({ milestone: m1 })]);
+    assert.deepStrictEqual(milestonesOf(leftovers()), [m1]);
   });
 
-  it("gives a sub-order's follow-on the milestone of the target issue its order was split from", async () => {
+  it("gives a sub-order's leftovers issue the milestone of the target issue its order was split from", async () => {
     accept({ kind: 'order', batchId: 'web-12', order: { issue: 12, repo: target } });
     accept({
       kind: 'record',
@@ -986,58 +861,55 @@ describe('followOnIssueEffects (#840)', () => {
     accept(decomposedCommand('web-12', [71], target));
     approvedOnce([inPart], '71-1', 71);
     ended('merged', '71-1');
-    const { followOns } = await filedOnGitHub([targetIssue({ milestone: m1 })]);
-    assert.deepStrictEqual(milestonesOf(followOns()), [m1]);
+    const { leftovers } = await filedOnGitHub([targetIssue({ milestone: m1 })]);
+    assert.deepStrictEqual(milestonesOf(leftovers()), [m1]);
   });
 
-  it("gives a follow-on in another repository no milestone of the order's issue", async () => {
+  it("gives a leftovers issue of another repository no milestone of the order's issue", async () => {
     claimed();
     run('implement', done());
     run('acceptance', approved(), { repo: 'acme/lib', missing: [capability] });
     ended('merged');
-    const { followOns } = await filedOnGitHub([targetIssue({ milestone: m1 })]);
-    assert.deepStrictEqual(milestonesOf(followOns('acme/lib')), [undefined]);
+    const { leftovers } = await filedOnGitHub([targetIssue({ milestone: m1 })]);
+    assert.deepStrictEqual(milestonesOf(leftovers('acme/lib')), [undefined]);
   });
 
   it("takes no milestone from the target's issue for a batch of a Brewery issue", async () => {
     approvedOnce([inPart]);
     ended('merged');
-    const { followOns } = await filedOnGitHub([targetIssue({ milestone: m1 })]);
-    assert.deepStrictEqual(milestonesOf(followOns()), [undefined]);
+    const { leftovers } = await filedOnGitHub([targetIssue({ milestone: m1 })]);
+    assert.deepStrictEqual(milestonesOf(leftovers()), [undefined]);
   });
 
-  it("opens no follow-on while the order's issue cannot be read", async () => {
+  it("opens no leftovers issue while the order's issue cannot be read", async () => {
     claimedAndMerged();
-    const host = repositoriesInMemory();
+    const github = mutantsHost();
     const driver = await open({
-      ...host.host,
+      ...github.host,
       milestone: async () => {
         throw new Error('GitHub answered 502');
       },
     });
     await driver.tick();
-    assert.deepStrictEqual(host.issues, []);
+    assert.deepStrictEqual(github.issues(), []);
     assert.deepStrictEqual(
       notices.map(({ kind }) => kind),
       ['effect_failed'],
     );
   });
 
-  it("reads the milestone of the order's issue under the signal of the follow-on's effect", async () => {
+  it("reads the milestone of the order's issue under the signal of the section's effect", async () => {
     claimedAndMerged();
-    const asked: Parameters<FollowOnHost['milestone']>[] = [];
-    const effects = followOnIssueEffects({
-      brewery,
-      host: {
-        ...repositoriesInMemory().host,
-        milestone: async (...args) => {
-          asked.push(args);
-          return undefined;
-        },
+    const asked: Parameters<MutantsCapHost['milestone']>[] = [];
+    const effects = leftoversOn({
+      ...mutantsHost().host,
+      milestone: async (...args) => {
+        asked.push(args);
+        return undefined;
       },
     });
     const [key] = effects.due(log.state(), '12-1');
-    assert.ok(key !== undefined, 'no follow-on is due');
+    assert.ok(key !== undefined, 'no section is due');
     const { signal } = new AbortController();
     await effects.target.apply(effectKey.encode(key), signal);
     assert.deepStrictEqual(
@@ -1067,11 +939,25 @@ describe('the milestone of an issue opened on a target in the design pages (#213
     );
   });
 
-  it('says a new mutants issue takes a milestone as a follow-on does, and an open one keeps its own', () => {
-    assert.match(
-      page('tasting.md'),
-      /^A new one takes a milestone as a \[follow-on issue\]\(follow-on-issues\.md#the-issue\) does, and an open one keeps its own\b/m,
-    );
+  it('links from the tasting page to the leftovers issue on the page of all leftovers', () => {
+    assert.match(page('tasting.md'), /leftovers issue\]\(follow-on-issues\.md\b/);
+  });
+});
+
+describe('the leftovers issue in the design pages and the glossary', () => {
+  const doc = (path: string): string =>
+    readFileSync(new URL(`../../docs/${path}`, import.meta.url), 'utf8');
+
+  it('names its label on the page of all leftovers', () => {
+    assert.match(doc('design/recipes/follow-on-issues.md'), /`foedrum:leftovers`/);
+  });
+
+  it('is among what the GitHub page says Foedrum writes', () => {
+    assert.match(doc('design/humans/github.md'), /leftovers issue/i);
+  });
+
+  it('has a row of its own in the glossary', () => {
+    assert.match(doc('glossary.md'), /^\| (\*\*)?Leftovers issue(\*\*)? \|/im);
   });
 });
 

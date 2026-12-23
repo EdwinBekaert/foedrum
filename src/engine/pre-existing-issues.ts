@@ -26,6 +26,7 @@ import { withoutSecrets } from './out-doc-text.ts';
 import { plainWithin } from './plain-within.ts';
 import { OpenedIssue, openedIssue } from './plan-applied.ts';
 import { findingText, knownCommits } from './pull-request.ts';
+import type { Recipes } from './recipes.ts';
 import { latestFirst } from './stuck-text.ts';
 import type { SubIssues } from './sub-issues.ts';
 
@@ -48,6 +49,8 @@ export interface PreExistingIssueEffectsOptions {
   host: PreExistingHost;
   /** The Brewery repository, `owner/name`. */
   brewery: string;
+  /** The Brewery's recipes, which say what lenses the step of a finding runs. */
+  recipes?: Recipes;
 }
 
 /** An issue the ledger has for a pre-existing finding of a batch, and the finding as a line. */

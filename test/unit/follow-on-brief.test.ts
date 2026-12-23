@@ -1,6 +1,6 @@
-// The merge brief lists under "Filed" what becomes a follow-on issue once the pull request merges:
-// each acceptance item left built in part or missing, and each capability a brewer reported missing
-// (#840). The command log is the real one on a store in memory and a fake code host takes the brief.
+// The merge brief lists under "Filed" what goes to the leftovers issue once the pull request merges,
+// and says of a security finding only that an issue opens in the Brewery (#840). The command log is
+// the real one on a store in memory and a fake code host takes the brief.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -12,6 +12,7 @@ import type { MissingCapability } from '../../src/engine/handover.ts';
 import { type MergeBriefHost, mergeBriefEffects } from '../../src/engine/merge-brief-post.ts';
 import { pullRequestKey, pushKey } from '../../src/engine/pull-request.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import type { MutantRecord } from '../../src/schemas/events.ts';
 import type { TastingFinding } from '../../src/schemas/out-doc.ts';
 import type { PushResult } from '../../src/schemas/store.ts';
 import { eventBuilders } from '../helpers/events.ts';
@@ -25,6 +26,8 @@ import {
   inPart,
   leftAsPreExisting,
 } from '../helpers/follow-on-endings.ts';
+import { lived } from '../helpers/mutants-cap-endings.ts';
+import { mutantRecord } from '../helpers/readings.ts';
 
 const url = 'https://github.com/acme/web/pull/12';
 const now = new Date('2026-12-19T09:00:00.000Z');
@@ -38,23 +41,31 @@ const recipes = fakeRecipes({
     maxRounds: 1,
     pullRequests: [],
   }),
+  mutated: fakeRecipe({
+    steps: ['implement', 'brett', 'acceptance', OPEN],
+    actions: { [OPEN]: 'openPullRequest' },
+    blockingBrett: ['brett'],
+    routes: { brett: { findings: 'implement' }, [OPEN]: { pull_request: 'implement' } },
+    maxRounds: 1,
+    pullRequests: [],
+  }),
 });
 
 describe('the merge brief on what is filed once it merges (#840)', () => {
   let store: EventStore;
   let log: CommandLog;
+  /** The batch the helpers run. */
+  let batchId: string;
 
+  const ordered = (id: string, recipe: string): void => {
+    batchId = id;
+    accept({ kind: 'order', batchId, order: { issue: Number(id.split('-')[1]) } });
+    accept({ kind: 'route', batchId, recipe, reason: 'label', source: 'label' });
+  };
   beforeEach(() => {
     store = openSqliteEventStore(':memory:');
     log = createCommandLog({ store, recipes });
-    accept({ kind: 'order', batchId: 'web-7', order: { issue: 7 } });
-    accept({
-      kind: 'route',
-      batchId: 'web-7',
-      recipe: 'lined',
-      reason: 'label',
-      source: 'label',
-    });
+    ordered('web-7', 'lined');
   });
   afterEach(() => store.close());
 
@@ -68,8 +79,8 @@ describe('the merge brief on what is filed once it merges (#840)', () => {
       event: eventBuilders['effect.applied']({ key: effectKey.encode(key), result }),
     });
   const start = (stepId: string, repo = 'acme/web') => {
-    const attempts = log.state().batches.get('web-7')?.steps.get(stepId)?.attempts;
-    const ref = { batchId: 'web-7', stepId, attempt: Math.max(...(attempts?.keys() ?? [])) };
+    const attempts = log.state().batches.get(batchId)?.steps.get(stepId)?.attempts;
+    const ref = { batchId, stepId, attempt: Math.max(...(attempts?.keys() ?? [])) };
     const worktree = { repo, path: `/w/${stepId}`, branch: stepId, commit: head };
     accept({
       kind: 'record',
@@ -82,9 +93,16 @@ describe('the merge brief on what is filed once it merges (#840)', () => {
     ending: Ending,
     missing?: MissingCapability[],
     repo?: string,
+    mutants?: readonly MutantRecord[],
   ): void => {
     const ref = start(stepId, repo);
-    accept({ kind: 'finish', ...ref, ending, ...(missing === undefined ? {} : { missing }) });
+    accept({
+      kind: 'finish',
+      ...ref,
+      ending,
+      ...(missing === undefined ? {} : { missing }),
+      ...(mutants === undefined ? {} : { mutants }),
+    });
   };
   /** The brief posted once the pull request is open and every check on its head finished. */
   const brief = async (): Promise<string> => {
@@ -94,13 +112,13 @@ describe('the merge brief on what is filed once it merges (#840)', () => {
       commit: head,
       from: 'start',
     };
-    ledger(pushKey('web-7', 1), pushed);
-    ledger(pullRequestKey('web-7'), url);
+    ledger(pushKey(batchId, 1), pushed);
+    ledger(pullRequestKey(batchId), url);
     accept({ kind: 'finish', ...ref, ending: done() });
     accept({
       kind: 'record',
       event: eventBuilders['pull_request.checks_finished']({
-        batchId: 'web-7',
+        batchId,
         pullRequest: url,
         head,
         checks: [],
@@ -118,7 +136,7 @@ describe('the merge brief on what is filed once it merges (#840)', () => {
       hide: async () => 'hidden',
     };
     const effects = mergeBriefEffects({ host, recipes });
-    for (const key of effects.due(log.state(), 'web-7')) {
+    for (const key of effects.due(log.state(), batchId)) {
       await effects.target.apply(effectKey.encode(key));
     }
     assert.match(posted, /\*\*Ready to merge\.\*\*/);
@@ -142,11 +160,12 @@ describe('the merge brief on what is filed once it merges (#840)', () => {
     const filed = filedOf(await brief());
     assert.match(filed, /^- .*src\/status\.ts:40/m);
     assert.match(filed, /^- (?=.*A repository of its own)(?=.*src\/order\.ts:12)/m);
+    assert.match(filed, /leftovers issue/);
     assert.match(filed, /once this merges/);
     assert.doesNotMatch(filed, /src\/extra\.ts/);
   });
 
-  it('the merge brief names the repository a follow-on is filed on', async () => {
+  it('the merge brief names the leftovers issue of the repository each item goes to', async () => {
     run('implement', done(), [{ capability: 'A store of orders', file: 'src/a.ts', line: 1 }]);
     run(
       'acceptance',
@@ -155,8 +174,65 @@ describe('the merge brief on what is filed once it merges (#840)', () => {
       'acme/lib',
     );
     const filed = filedOf(await brief());
-    assert.match(filed, /^- .*A store of orders, filed on acme\/web once this merges$/m);
-    assert.match(filed, /^- .*A queue of briefs, filed on acme\/lib once this merges$/m);
+    const lines = filed.split('\n');
+    for (const [capability, repo] of [
+      ['A store of orders', /acme\/web/],
+      ['A queue of briefs', /acme\/lib/],
+    ] as const) {
+      const line = lines.find((each) => each.includes(capability)) ?? '';
+      assert.match(line, /leftovers issue/, filed);
+      assert.match(line, repo);
+      assert.match(line, /once this merges$/);
+    }
+  });
+
+  it('lists pre-existing findings and survivors under Filed for the leftovers issue', async () => {
+    const old: TastingFinding = {
+      file: 'src/old.ts',
+      line: 9,
+      severity: 'minor',
+      lens: 'diff/correctness',
+      why: 'The retry loop sleeps without a jitter',
+      introduced: false,
+      confidence: 0.5,
+    };
+    const survivors = [
+      mutantRecord({
+        file: 'src/clamp.ts',
+        line: 7,
+        original: 'if (n > 10) return 10;',
+        replacement: 'if (n >= 10) return 10;',
+        description: 'clamp at ten',
+      }),
+    ];
+    ordered('web-8', 'mutated');
+    run('implement', done());
+    run('brett', lived(survivors), undefined, undefined, survivors);
+    run('implement', done());
+    run('brett', lived(survivors), undefined, undefined, survivors);
+    run('acceptance', approved([old]));
+    const lines = filedOf(await brief()).split('\n');
+    const about = (words: RegExp): string => lines.find((line) => words.test(line)) ?? '';
+    assert.match(about(/src\/old\.ts:9/), /leftovers issue/, lines.join('\n'));
+    assert.match(about(/mutant|clamp\.ts/i), /leftovers issue/, lines.join('\n'));
+  });
+
+  it('says of a security finding only that an issue opens in the Brewery', async () => {
+    const leak: TastingFinding = {
+      file: 'src/session.ts',
+      line: 11,
+      severity: 'minor',
+      lens: 'diff/security',
+      why: 'The admin check compares loosely',
+      introduced: false,
+      confidence: 0.9,
+    };
+    run('implement', done());
+    run('acceptance', approved([leak]));
+    const body = await brief();
+    assert.match(filedOf(body), /Brewery/);
+    assert.doesNotMatch(filedOf(body), /security|leftovers/i);
+    assert.doesNotMatch(body, /compares loosely|session\.ts/);
   });
 
   it('leaves an item a fix round closed out of Filed, and lists the one still unmet', async () => {
