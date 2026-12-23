@@ -116,6 +116,14 @@ describe('recipeChoiceOutDocOf: the outside questions of an order', () => {
       'takes an outside question that holds an alias only inside a longer word',
       ['Which image formats does a terminal keep when it pages?'],
     ],
+    [
+      'takes an outside question where an alias only starts a longer word',
+      ['Which agent draws the status line of tmux?'],
+    ],
+    [
+      'takes an outside question where an alias follows a digit inside a word',
+      ['What does tmux do with the key name 4age?'],
+    ],
   ];
   for (const [name, outside] of taken) it(name, () => assertTaken(outside));
 
@@ -131,6 +139,10 @@ describe('recipeChoiceOutDocOf: the outside questions of an order', () => {
       ['How does tmux scroll?\u2028What does it keep?'],
     ],
     [
+      'refuses an outside question split by a paragraph separator',
+      ['How does tmux scroll?\u2029What does it keep?'],
+    ],
+    [
       "refuses an outside question that holds a repository's name in another case",
       ['Does LEDGER run under tmux?'],
     ],
@@ -144,6 +156,21 @@ describe('recipeChoiceOutDocOf: the outside questions of an order', () => {
       assertTaken([clean]);
     });
   }
+
+  it('reads the dot of a repository name as a dot, not as any character', () => {
+    const dotted = recipeChoiceOutDocOf(['nip', 'mash'], [], { most: 2, names: ['ledger.js'] });
+    const readOf = (name: string) =>
+      dotted.safeParse({
+        ...needs([asked(['nip', 'mash'])]),
+        outside: [`Does ${name} run under tmux?`],
+      });
+    const other = readOf('ledger-js');
+    assert.ok(other.success, JSON.stringify(other.error?.issues));
+    assert.deepEqual(
+      readOf('ledger.js').error?.issues.map(({ path }) => path),
+      [['outside', 0]],
+    );
+  });
 
   it('refuses an outside question that holds a full commit hash, since no commit is known to it', () => {
     // Built at run time: a literal of that length reads as a key.
