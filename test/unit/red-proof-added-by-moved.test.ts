@@ -74,6 +74,27 @@ describe('testsAddedBy: which opening lines a round moved to another file', () =
     assert.deepEqual(addedIn(names, diff, moved, dropped), ['returns nothing']);
   });
 
+  it('counts a new test of the old name of a test of several lines its file renamed', () => {
+    const lines = (name: string) => [`it('${name}', () => {`, '  assert.equal(count(), 1);', '});'];
+    const diff = [
+      fileChange('test/a.test.ts', lines('returns a list'), lines('returns one')),
+      fileChange('test/b.test.ts', lines('returns one'), []),
+    ];
+    const names = ['returns a list', 'returns one'];
+    const atStart = lines('returns one').join('\n');
+    assert.deepEqual(addedIn(names, diff, atStart), ['returns one']);
+  });
+
+  it('leaves the second of two tests of one name to another file than the edited one that took the first', () => {
+    const diff = [
+      fileChange('test/a.test.ts', [], [moved, moved]),
+      fileChange('test/b.test.ts', [moved], [dropped]),
+      fileChange('test/c.test.ts', [moved], []),
+    ];
+    const names = ['returns nothing', 'returns nothing'];
+    assert.deepEqual(addedIn(names, diff, `${moved}\n${moved}`, dropped), []);
+  });
+
   it('gives away nothing for a line a file only reorders within itself', () => {
     const diff = [
       fileChange('test/a.test.ts', [moved], [moved, other]),
