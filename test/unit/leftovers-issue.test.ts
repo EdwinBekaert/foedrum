@@ -15,10 +15,7 @@ import type { EventStore } from '../../src/engine/event-store.ts';
 import type { State } from '../../src/engine/fold.ts';
 import type { MissingCapability } from '../../src/engine/handover.ts';
 import { filedLeftovers, mutantsCapEffects } from '../../src/engine/mutants-cap.ts';
-import {
-  type PreExistingHost,
-  preExistingIssueEffects,
-} from '../../src/engine/pre-existing-issues.ts';
+import { preExistingIssueEffects } from '../../src/engine/pre-existing-issues.ts';
 import { pullRequestKey } from '../../src/engine/pull-request.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { type StatusComments, statusEffects } from '../../src/engine/status-comment.ts';
@@ -38,7 +35,7 @@ import {
   inPart,
   leftAsPreExisting,
 } from '../helpers/follow-on-endings.ts';
-import { filedOf, itemsOf } from '../helpers/leftovers.ts';
+import { breweryInMemory, filedOf, itemsOf } from '../helpers/leftovers.ts';
 import { asksForChange, lived } from '../helpers/mutants-cap-endings.ts';
 import { LEFTOVERS_ISSUE, type Lost, MUTANTS_ISSUE, mutantsHost } from '../helpers/mutants-host.ts';
 import { mutantRecord } from '../helpers/readings.ts';
@@ -119,23 +116,6 @@ interface Left {
   survivors?: MutantRecord[];
   repo?: string;
 }
-
-/** The Brewery's issues and labels in memory, numbered from 70. */
-const breweryInMemory = () => {
-  const issues: { title: string; body: string; labels: readonly string[] }[] = [];
-  const host: PreExistingHost = {
-    findIssue: async (marker) => {
-      const at = issues.findIndex(({ body }) => body.includes(marker));
-      return at < 0 ? undefined : { number: 70 + at, id: 7000 + at };
-    },
-    openIssue: async (title, body, labels) => {
-      issues.push({ title, body, labels });
-      return { number: 69 + issues.length, id: 6999 + issues.length };
-    },
-    createLabel: async () => {},
-  };
-  return { host, issues };
-};
 
 /** Status comments kept in memory, and their latest body. */
 const commentsInMemory = () => {

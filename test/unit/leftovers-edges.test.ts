@@ -13,7 +13,7 @@ import type { MissingCapability } from '../../src/engine/handover.ts';
 import { type Remark, sectionFor } from '../../src/engine/leftovers.ts';
 import { type MergeBriefHost, mergeBriefEffects } from '../../src/engine/merge-brief-post.ts';
 import { mutantsCapEffects } from '../../src/engine/mutants-cap.ts';
-import { issueWriter } from '../../src/engine/pre-existing-issues.ts';
+import { issueWriter, preExistingIssueEffects } from '../../src/engine/pre-existing-issues.ts';
 import {
   pullRequestKey,
   pullRequestText,
@@ -35,7 +35,7 @@ import {
   inPart,
   leftAsPreExisting,
 } from '../helpers/follow-on-endings.ts';
-import { itemsOf } from '../helpers/leftovers.ts';
+import { breweryInMemory, itemsOf } from '../helpers/leftovers.ts';
 import { lived } from '../helpers/mutants-cap-endings.ts';
 import { mutantsHost } from '../helpers/mutants-host.ts';
 import { mutantRecord } from '../helpers/readings.ts';
@@ -513,7 +513,7 @@ describe('the edges of the leftovers of a merged batch', () => {
     for (const text of [posted, body]) assert.doesNotMatch(text, /compares loosely|session\.ts/);
   });
 
-  it('names an introduced security finding nowhere once it was left as pre-existing', async () => {
+  it('tells only the Brewery of an introduced security finding left as pre-existing', async () => {
     ordered('1-1', 'secured');
     run('1-1', 'implement', done());
     run('1-1', 'review', blocked([{ ...exposed, severity: 'major' }]));
@@ -525,6 +525,27 @@ describe('the edges of the leftovers of a merged batch', () => {
       assert.match(text, /without a jitter/);
       assert.doesNotMatch(text, /logged in full|token\.ts/);
     }
+
+    accept({
+      kind: 'record',
+      event: eventBuilders['pull_request.ended']({
+        batchId: '1-1',
+        pullRequest: url,
+        state: 'merged',
+      }),
+    });
+    const inBrewery = breweryInMemory();
+    const effects = preExistingIssueEffects({
+      host: inBrewery.host,
+      brewery: 'alice/brewery',
+      recipes,
+    });
+    for (const key of effects.due(log.state(), '1-1')) {
+      await effects.target.apply(effectKey.encode(key));
+    }
+    assert.equal(inBrewery.issues.length, 1);
+    assert.match(inBrewery.issues[0]?.body ?? '', /src\/token\.ts:4/);
+    assert.match(inBrewery.issues[0]?.body ?? '', /logged in full/);
   });
 
   it('shows a security finding the change introduced that is open again after a fix', async () => {
