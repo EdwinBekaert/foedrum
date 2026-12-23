@@ -121,6 +121,15 @@ describe('ruleBlobs: what git ls-tree -z listed', () => {
     ]);
   });
 
+  it('takes a rule file whose name holds a line break (#2211)', () => {
+    const names = ['line\nfeed', 'carriage\rreturn', 'line\u2028separator', 'paragraph\u2029end'];
+    const listed = names.map((name) => `100644 blob aaaa\t.foedrum/house-yeast/${name}.md\0`);
+    assert.deepEqual(
+      ruleBlobs(listed.join('')),
+      names.map((name) => ({ path: `.foedrum/house-yeast/${name}.md`, blob: 'aaaa' })),
+    );
+  });
+
   it('lists none for a folder git does not have', () => {
     assert.deepEqual(ruleBlobs(''), []);
   });
@@ -156,6 +165,19 @@ describe('breweryRules: the layers of the Brewery’s house-yeast/', () => {
     const { brewery, repository } = breweryRules(unlisted, 'acme/web', 'brewery');
     assert.deepEqual(brewery, [{ path: 'house-yeast', unreadable: 'EACCES' }]);
     assert.deepEqual(repository, [{ path: 'house-yeast/Acme/Web', unreadable: 'EPERM' }]);
+  });
+
+  it("names an owner folder it could not list in the repository layer of that owner's repositories (#2211)", () => {
+    const unlisted = [
+      { path: 'house-yeast/Acme', unreadable: 'EPERM' },
+      // Owners whose names start like the repository's, or it like theirs.
+      { path: 'house-yeast/acm', unreadable: 'EIO' },
+      { path: 'house-yeast/acme-old', unreadable: 'EACCES' },
+    ];
+    assert.deepEqual(breweryRules(unlisted, 'acme/web', 'brewery'), {
+      brewery: [],
+      repository: [{ path: 'house-yeast/Acme', unreadable: 'EPERM' }],
+    });
   });
 
   it("takes a repository's folder, in any case, when the Brewery keeps its rules", () => {

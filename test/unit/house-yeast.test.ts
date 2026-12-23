@@ -6,6 +6,8 @@ import { formatRule, proposeRule, readRules } from '../../src/brewers/house-yeas
 import { HouseYeastCandidate, HouseYeastRule } from '../../src/schemas/house-yeast.ts';
 import { Lesson } from '../../src/schemas/lesson.ts';
 import { readDoc } from '../../src/schemas/read.ts';
+import { cpuTimeMs } from '../helpers/load.ts';
+import { scopedRuleText } from '../helpers/rule-file.ts';
 import { WHY } from '../helpers/rule-why.ts';
 
 const root = join(import.meta.dirname, '..', '..');
@@ -165,6 +167,31 @@ describe('HouseYeastRule: why a rule exists and when it does not apply (#1725)',
       assert.deepEqual(refusedAt({ ...rule, doNotApplyWhen }), [path]);
     });
   }
+});
+
+describe('readRules: the line of a refusal reason (#2211)', () => {
+  const path = '.foedrum/house-yeast/odd-key.md';
+  /** Why a rule file whose scope has the unknown field `key` is refused: the reason quotes it. */
+  const reasonFor = (key: string): string =>
+    readRules([{ path, text: scopedRuleText('odd-key', { [key]: 1 }, 'x') }]).invalid[0]?.reason ??
+    '';
+
+  it('joins the lines of a reason with "; ", each trimmed, and a blank line adds none', () => {
+    assert.equal(reasonFor('a  \r\n\r\n \t b'), '✖ Unrecognized key: "a; b"; → at scope');
+  });
+
+  // Linear work takes tens of ms, quadratic work several seconds; the timeout only ends a hang.
+  it('joins the lines of a reason that quotes a long run of blanks in time linear in its length', {
+    timeout: 60_000,
+  }, () => {
+    const key = `a${' '.repeat(150_000)}b`;
+    const before = cpuTimeMs();
+    const reason = reasonFor(key);
+    const used = cpuTimeMs() - before;
+    // Not assert.equal: a failure would print the whole run.
+    assert.ok(reason === `✖ Unrecognized key: "${key}"; → at scope`, reason.slice(0, 40));
+    assert.ok(used < 2_000, `used ${Math.round(used)} ms of CPU time`);
+  });
 });
 
 describe("the repository's own house-yeast rules (#1725)", () => {
