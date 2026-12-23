@@ -1,6 +1,6 @@
 # 0841e. A Hop scout is given no person's note on the order and no route's findings
 
-Date: 2026-12-23 · Status: Accepted · Amends [0841b](0841b-only-the-hop-scout-reaches-the-web-and-it-is-given-the-outside-questions-alone.md) (a person's rewind note no longer reaches a Hop scout), [0128](0128-an-attempt-a-route-schedules-gets-what-sent-it-back.md) (a Hop scout a route schedules gets no `route` input), [0470](0470-foedrum-rewind-note-gives-the-rewound-step-s-brewer-what-a-person-wants-from-it.md) and [1638](1638-a-rewind-note-reaches-every-later-round-of-its-step-until-a-later-rewind.md) (a rewound Hop scout gets no `rewind` input) and [1679](1679-foedrum-answer-takes-a-note-on-every-answer-and-each-stop-names-its-exact-line.md) (a Hop scout gets no `answer-note` input, and no note of a fix answer)
+Date: 2026-12-23 · Status: Accepted · Amends [0128](0128-an-attempt-a-route-schedules-gets-what-sent-it-back.md) (a Hop scout a route schedules gets no `route` input), [0470](0470-foedrum-rewind-note-gives-the-rewound-step-s-brewer-what-a-person-wants-from-it.md) and [1638](1638-a-rewind-note-reaches-every-later-round-of-its-step-until-a-later-rewind.md) (a rewound Hop scout gets no `rewind` input) and [1679](1679-foedrum-answer-takes-a-note-on-every-answer-and-each-stop-names-its-exact-line.md) (a Hop scout gets no `answer-note` input, and no note of a fix answer)
 
 ## Context
 
