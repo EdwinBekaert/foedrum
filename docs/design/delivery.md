@@ -7,7 +7,7 @@ Foedrum ships as an npm command-line program with a companion Claude Code plugin
 | `foedrum` CLI | The engine (`foedrum serve`), `init`, `doctor`, `status`, `stuck`, `replay`, and the default brewers, recipes and lenses | `npm install --global foedrum` or `npx foedrum`, published with provenance from the second version on |
 | Claude Code plugin | One skill, `/foedrum:<command>`, per command of the registry that is not terminal-only ([the plugin](humans/plugin.md)), in `plugin/`; Markdown only, each runs the CLI with `--via plugin` ([ADR 0125](../adr/0125-the-foedrum-plugin-is-markdown-skills-that-run-the-terminal-with-via-plugin.md)) | `claude plugin marketplace add EdwinBekaert/foedrum`, then `claude plugin install foedrum@foedrum --scope project`, in the Brewery's clone |
 | Brewery | The user's control repository | `foedrum init` |
-| Brewhouse (M7) | Dashboard served by the engine | `foedrum serve` prints its local address |
+| Brewhouse (M8) | Dashboard served by the engine | `foedrum serve` prints its local address |
 
 Run from a checkout, `foedrum init` offers a `foedrum` command in a user folder on the PATH that runs the checkout's `src/cli/main.ts` ([ADR 0210](../adr/0210-foedrum-init-writes-the-foedrum-command-into-a-user-folder-on-the-path.md)).
 Run from the installed package, it writes none and, when no `foedrum` but npx's own is on the PATH, says to run `npm install --global foedrum` or `npx foedrum <command>` ([ADR 0390](../adr/0390-foedrum-init-offers-the-shim-only-from-a-checkout.md)).

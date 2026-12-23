@@ -97,7 +97,7 @@ Nip, for a change of the same reach that needs no separate writers and reviewers
 
 ## Contributing
 
-Foedrum is not open to outside pull requests yet: they will be closed until the public launch (milestone M8). Issues with questions, ideas or feedback are welcome now. How to contribute is in [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Foedrum is not open to outside pull requests yet: they will be closed until the public launch (milestone M9). Issues with questions, ideas or feedback are welcome now. How to contribute is in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Licence
 
