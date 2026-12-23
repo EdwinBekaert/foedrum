@@ -212,6 +212,16 @@ export function inTestAreas(
   return module !== undefined && 'inline' in module.tests;
 }
 
+/**
+ * Whether `path` is a helper in no area of its module, which counts as test support: a helper in a
+ * code area is code.
+ */
+export const isLooseHelper = (
+  modules: readonly EffectiveModule[],
+  path: string,
+  foldCase: boolean,
+): boolean => inSupportFolder(path) && areaOf(modules, path, foldCase) === undefined;
+
 /** Finds the file of `added`, with its lines, that a test is placed in, from either of `roots`. */
 const addedFileFinder = (
   added: ReadonlyMap<string, ReadonlySet<number>>,
@@ -307,11 +317,8 @@ export function judgeMapped(
   const addsOnCode = run.round?.addsTest === true && run.round.onCode;
   // A moved test is no added one, yet the code passes it in a new file as it passes an added one.
   const movesOnCode = run.round?.onCode === true && movedOpenings(run.round.diff).size > 0;
-  // A helper in a code area is code, so only one in no area counts as test support.
   const supports = (path: string): boolean =>
-    run.round?.corrects === true &&
-    inSupportFolder(path) &&
-    areaOf(modules, path, foldCase) === undefined;
+    run.round?.corrects === true && isLooseHelper(modules, path, foldCase);
   const updatesOlderTests =
     run.round !== undefined &&
     (!run.round.addsTest || addsOnCode) &&

@@ -98,9 +98,10 @@
       "onConflict": { "goto": "blend", "maxRounds": 3 }
     },
     {
-      // A survivor round starts at the task tree, the latest code: it adds the tests that catch the
-      // survivors, and Cellarman writes the code again from the red proof's tip. One round back in
-      // the batch's life: the survivors left after it go to a follow-up issue and the batch goes on.
+      // A survivor round starts at the task tree, the latest code: it adds or strengthens the tests
+      // that catch the survivors, and Cellarman takes the code on from the red proof's tip. One
+      // round back in the batch's life: the survivors left after it go to a follow-up issue and the
+      // batch goes on.
       "id": "mutants",
       "brewer": "brett",
       "houseYeast": "everywhere",

@@ -1198,7 +1198,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ending.kind === 'blocked' &&
     ending.blockerKind === 'findings' &&
     survivorsSentBack(waiting, proof.proven, proof.red).length > 0;
-  // A survivor round whose new tests kill no survivor goes on, and its end says so.
+  // A survivor round whose tests kill no survivor goes on, and its end says so.
   const wentOn = refusedForNoKill(outcome);
   if (read !== undefined) {
     draft.push({ type: 'attempt.read', batchId, stepId, attempt, at: draft.after(0), ...read });

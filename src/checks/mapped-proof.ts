@@ -52,6 +52,7 @@ import {
   declaresMoreTests,
   failuresOf,
   inTestAreas,
+  isLooseHelper,
   judgeMapped,
   type MappedReport,
   type PlacedTest,
@@ -388,7 +389,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       }
       for (const { tests, module } of run.reports) {
         for (const test of tests) {
-          if (test.result !== 'failed' || !counts({ ...test, module }, roots)) continue;
+          // A group fails with any of its tests, so it is no test that caught the mutant.
+          const failedTest = test.leaf && test.result === 'failed';
+          if (!failedTest || !counts({ ...test, module }, roots)) continue;
           killing.add(test.name);
           killed.add(survivor);
         }
@@ -608,25 +611,30 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     let survivorsLeft: MutantRecord[] = [];
     // A round that dismissed every survivor owes no kill.
     if (sentBack !== undefined && survivors.length > 0 && sentBack.dismissed !== true) {
-      const testsOnly = sentBack.diff.every(({ oldPath, newPath }) => {
-        const path = newPath ?? oldPath;
-        return path !== undefined && inTestAreas(modules, path, foldCase);
-      });
+      const paths = sentBack.diff.map(({ oldPath, newPath }) => newPath ?? oldPath);
+      const inTests = (path: string | undefined): boolean =>
+        path !== undefined && inTestAreas(modules, path, foldCase);
+      const testsOnly = paths.every(
+        (path) => inTests(path) || (path !== undefined && isLooseHelper(modules, path, foldCase)),
+      );
       // A round that added no test may have made one stronger, which only a kill shows.
-      if (added.length > 0 || (testsOnly && sentBack.diff.length > 0)) {
+      if (added.length > 0 || (testsOnly && paths.some(inTests))) {
         const failing = failuresOf(judged).filter(({ leaf }) => leaf);
         const roots = [worktree.path, realRoot];
         const own = testsOnly
           ? await redTests(failing, sentBack, added, worktree, modules, roots, signal)
           : { red: [], all: failing.length === 0 };
         if ('error' in own) return stuck(own.error);
-        // A test of the round must pass on its code and fail on a survivor to have killed it.
+        // A test of the round must pass on its code and fail on a survivor to have killed it. An
+        // added test alone proves a round by its kill; what a red round leaves alive is judged by
+        // every test in a file it changed too.
         const failed = new Set(failing.map(({ name }) => name));
+        const anyChanged = added.length === 0 || failing.length > 0;
         const counts = (test: PlacedTest, treeRoots: readonly string[]): boolean =>
           !failed.has(test.name) &&
-          (added.length > 0
-            ? added.includes(test.name)
-            : changeAt(test, sentBack.diff, modules, treeRoots, foldCase) !== undefined);
+          (added.includes(test.name) ||
+            (anyChanged &&
+              changeAt(test, sentBack.diff, modules, treeRoots, foldCase) !== undefined));
         // Any other failing test refuses the round, so no survivor is run for it.
         const found = own.all
           ? await killedSurvivors(survivors, added, counts, worktree, modules, {

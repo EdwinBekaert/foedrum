@@ -1,5 +1,5 @@
 // The survivors a blocking Brett step left when its send-backs ran out, or that a sent-back round
-// which killed none left: a note of them on the batch's pull request once that is open, and, once the
+// did not kill: a note of them on the batch's pull request once that is open, and, once the
 // batch's pull requests merged, a section of the batch in the open mutants issue of the repository the
 // step tested, each through the ledger and found by its key before it is applied. The batch went on
 // to the next step, never Stuck (docs/design/recipes/tasting.md).
@@ -127,7 +127,8 @@ const unlistedIn = (
 /**
  * The attempts of `batch` that the batch went on past with survivors: blocked by them after the
  * route's rounds were used up, or, a later run that succeeded too, after a send-back whose round
- * killed none. A survivor a later run killed, or dropped as its line is gone, is left out, and so
+ * killed none or, proven by its own red test, left some alive. A survivor a later run killed, or
+ * dropped as its line is gone, is left out, and so
  * is one an issue in the ledger already lists. An attempt whose own stop a person skipped or
  * answered gives none, and neither does one the batch is Stuck at: `.claude/` findings no brewer
  * may change stay there for a person.
