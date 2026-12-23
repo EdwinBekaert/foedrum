@@ -81,9 +81,9 @@ export function createHouseYeastReads(
    * `since` to `head`: the Brewery's, and the repository's, from the Brewery or with git in the
    * clone at `since`, so the batch's own commits never add or remove one. The files the change
    * touched are read in the clone too; with no `since`, it touched none, and the rules are read at
-   * `head`. A `cap` takes only the rules of every file, so it reads no changed files. While the
-   * change holds no file and `expected` is given, the rules are chosen for the files it is expected
-   * to hold.
+   * `head`. A `cap` takes only the rules of every file, so it reads no changed files. While git
+   * lists no change and `expected` is given, the rules are chosen for the files the change is
+   * expected to hold.
    */
   const houseYeastFor = async (
     repo: string,
@@ -110,11 +110,11 @@ export function createHouseYeastReads(
       keptIn === 'brewery'
         ? fromBrewery.repository
         : await remembered(repo, [at], 'rules', () => rulesAt(read, why, at));
-    const inChange = changedFilesZ(changed.stdout);
+    // git's listing, not the files left of it: a change that only deletes files has begun too.
     const files =
-      inChange.length === 0 && expected !== undefined
+      changed.stdout === '' && expected !== undefined
         ? await expectedFiles(repo, at, expected(), read)
-        : inChange;
+        : changedFilesZ(changed.stdout);
     const change = changeOf(files, stepLenses, cap);
     return pickRules({ brewery: fromBrewery.brewery, repository }, change);
   };
