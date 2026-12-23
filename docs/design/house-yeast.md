@@ -52,7 +52,7 @@ While git lists no change for the batch, such a step's rules are chosen for the 
 Those hold the paths the Maltster's map names, for a step that reads the map, even when it names none, else the paths of the batch's plan entry, as for the [list of older tests](checks/red-proof.md).
 They also hold the test files the base has in the test areas of its [test map](checks/test-map.md), in the modules those paths fall in, or in every module when they fall in none, as when there is no path.
 With no readable test map, or no test file at the base, the paths alone choose, and the attempt runs.
-Once git lists a change, the changed files choose, also when the change only deletes files, which match no rule.
+Once git lists a change, the changed files choose, also when the change only deletes files: a deleted file matches no rule, so the step then gets only the rules of every file.
 A step that sets `"everywhere"` takes only the rules of every file, before a change as after it.
 The default brewers that build an order (Gauger, Nipper, Cellarman and the Microbiologist's reproduce brewer) are told that the rules are lessons to respect while they work, never the task: the order says what to do, also where no rule speaks.
 A rule was learned from earlier reviews and can be wrong or out of date: a Taster that finds following it would make the change worse, or that the change deliberately alters what it describes, reports the rule itself as a finding with its id, and a person narrows or retires the rule ([ADR 0437](../adr/0437-a-taster-can-report-a-house-yeast-rule-as-wrong-and-a-writer-s-rules-are-not-cut-for-a-budget.md)).

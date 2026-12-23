@@ -15,7 +15,7 @@ The files the order touches are known before anything changes: the Maltster's ma
 - Those hold the paths the Maltster's map names, for a step that reads the map, even when it names none; else the paths of the batch's plan entry. They are the paths the list of older tests is made from.
 - They also hold the test files the base has in the test areas of its test map, in the modules those paths fall in by their code or test area, or in every module when they fall in none, as when there is no path.
 - With no readable test map, or no test file at the base, the paths alone choose, and the attempt runs.
-- Once git lists a change, the changed files choose, also when the change only deletes files, which match no rule.
+- Once git lists a change, the changed files choose, also when the change only deletes files: a deleted file matches no rule, so the step then gets only the rules of every file.
 - A step set to `"everywhere"`, a Taster, a plan step, a step in a folder of checkouts and every other brewer get what they got.
 - The rules are read at the commit the change starts at, have no token budget on a writing step and are recorded on `step.finished`, as before.
 - A prove attempt chooses its source's rules the same way, from the map or plan entry its source read.
