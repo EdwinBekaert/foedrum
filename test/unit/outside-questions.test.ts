@@ -194,4 +194,36 @@ describe("the inputs of a Hop scout's attempt", () => {
       toldAs('[left out: a text of step scout that looks like a secret]'),
     );
   });
+
+  it('give a reader of the answers what the scout came across, none that looks like a secret', () => {
+    const answer = 'Setting scroll-on-clear off stops it.';
+    const surprise = 'A program on the alternate screen is not copied into history.';
+    // Built at run time: a literal of that length reads as a key.
+    const hash = '1a2b'.repeat(10);
+    const answered = eventBuilders['step.finished']({
+      ...ref('scout'),
+      at,
+      outcome: {
+        kind: 'succeeded',
+        output: {
+          status: 'done',
+          summary: 'Looked up',
+          assumptions: [],
+          answers: [{ answer, sources: [], read: 'memory' }],
+          surprises: [surprise, `Commit ${hash} changed it.`],
+        },
+      },
+    });
+    const batch = fold([...events, answered]).batches.get('12-1') ?? assert.fail('no batch');
+    assert.equal(
+      outsideTexts(batch, 'scout')['outside-answers'],
+      [
+        toldAs(answer),
+        '',
+        'Also came across, which could surprise whoever builds this:',
+        `- ${surprise}`,
+        '- [left out: a text of step scout that looks like a secret]',
+      ].join('\n'),
+    );
+  });
 });
