@@ -1839,7 +1839,7 @@ export const renderStatus = (
     ...filed.map(({ number }) => `- #${number}: an issue opened in the Brewery`),
     ...leftovers.map(
       ({ repo, issue, items }) =>
-        `- ${repo}#${issue}: ${items} item${items === 1 ? '' : 's'} in the leftovers issue`,
+        `- ${repo}#${issue}: ${counted(items, 'item')} in the leftovers issue`,
     ),
   ];
   if (filedLines.length > 0) sections.push(['**Filed**', ...filedLines]);

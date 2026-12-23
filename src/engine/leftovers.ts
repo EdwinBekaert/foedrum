@@ -9,7 +9,6 @@ import type { Batch } from './fold.ts';
 import { type FollowOn, followOnsOf } from './follow-on-issues.ts';
 import {
   type issueWriter,
-  kindOf,
   type Left,
   leftText,
   longestWhy,
@@ -68,7 +67,7 @@ const alreadyWrong = (found: PreExisting, repo: string, secret: ReadonlySet<stri
   const { stepId, finding } = found;
   const { file, line, why: words } = finding;
   const remark = { list: 'wrong', kind: 'Finding', repo, stepId, file, line, words } as const;
-  if (found.by === 'finer') return { ...remark, what: kindOf(found) };
+  if (found.by === 'finer') return { ...remark, what: 'a test finding' };
   const { left } = found;
   const held = left !== 'marked' && secret.has(dispositionKey({ file, line, why: left.why }));
   return { ...remark, what: found.finding.severity, ...(held ? {} : { left }) };

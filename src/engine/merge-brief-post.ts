@@ -68,6 +68,7 @@ import {
 } from './pull-request.ts';
 import { pairsOf } from './pull-request-pairs.ts';
 import { readFirstLine } from './read-first.ts';
+import { counted } from './receipt.ts';
 import type { Recipe, Recipes } from './recipes.ts';
 import {
   dispositionKey,
@@ -668,9 +669,7 @@ const filedLines = (state: State, batch: Batch, recipes: Recipes, told: Told): s
         const { stepId, what, words } = remark;
         return `- ${code(stepId)}: ${told(`${what} at ${placeOf(remark)}: ${words}`, stepId)}, ${where}`;
       }),
-      ...(mutants === 0
-        ? []
-        : [`- ${mutants} mutant${mutants === 1 ? '' : 's'} no test catches, ${where}`]),
+      ...(mutants === 0 ? [] : [`- ${counted(mutants, 'mutant')} no test catches, ${where}`]),
     ];
   });
   return cappedInAll(lines);

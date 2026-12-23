@@ -7,7 +7,7 @@
 import { IssueNumber, type MutantRecord, type OrderRef, pullRequestOf } from '../schemas/events.ts';
 import type { AttemptEffectKey, BatchEffectKey, EffectKey } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
-import { commentId, effectMarker, markedComment } from './claim-effects.ts';
+import { commentId, effectMarker, type IssueMarks, markedComment } from './claim-effects.ts';
 import { code } from './comment-text.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
@@ -19,7 +19,7 @@ import {
   placeOnPath,
   type State,
 } from './fold.ts';
-import { type FollowOnHost, milestoneFor } from './follow-on-issues.ts';
+import type { LaneLabelHost } from './lane-labels.ts';
 import {
   countOf,
   fenced,
@@ -39,6 +39,7 @@ import { ranIn } from './ran-in.ts';
 import { type Recipes, recipeOf } from './recipes.ts';
 import { stepLensesOf } from './security-findings.ts';
 import { editOf, survivorsOf } from './survivors.ts';
+import { sameRepo } from './task-tree.ts';
 
 /** The marker of the leftovers issue: the open one that carries it takes the next batch's section. */
 const LEFTOVERS_ISSUE = effectMarker('leftovers-issue');
@@ -81,13 +82,31 @@ export interface MutantsIssueHost {
   issueBody(repo: string, issue: number, signal?: AbortSignal): Promise<string>;
   /** Replaces the body of the issue. */
   setIssueBody(repo: string, issue: number, body: string, signal?: AbortSignal): Promise<void>;
+  /** The number of the milestone of the issue; none when it has none, or a person deleted it. */
+  milestone(repo: string, issue: number, signal?: AbortSignal): Promise<number | undefined>;
 }
 
 /** Where the issues and the note land: the target repository's issues and labels, and the pull request's comments. */
 export interface MutantsCapHost
-  extends FollowOnHost,
+  extends Pick<IssueMarks, 'findIssue' | 'openIssue'>,
+    Pick<LaneLabelHost, 'createLabel'>,
     MutantsIssueHost,
     Pick<MergeBriefHost, 'find' | 'create'> {}
+
+/**
+ * The milestone an issue opening in `repo` for a batch of `order` takes: that of the target issue
+ * the order came from. A milestone's number belongs to its repository, so an issue elsewhere takes
+ * none.
+ */
+const milestoneFor = async (
+  host: Pick<MutantsIssueHost, 'milestone'>,
+  order: OrderRef,
+  repo: string,
+  signal: AbortSignal | undefined,
+): Promise<number | undefined> =>
+  order.repo !== undefined && sameRepo(order.repo, repo)
+    ? host.milestone(order.repo, order.issue, signal)
+    : undefined;
 
 export interface MutantsCapEffectsOptions {
   host: MutantsCapHost;

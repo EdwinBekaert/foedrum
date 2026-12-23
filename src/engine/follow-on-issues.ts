@@ -3,42 +3,15 @@
 // that repository's leftovers issue (docs/design/recipes/follow-on-issues.md).
 
 import { flatLine } from '../brewers/input-text.ts';
-import type { OrderRef } from '../schemas/events.ts';
 import { type KeptFinding, lensFirst, placeOf } from '../schemas/out-doc.ts';
-import type { IssueMarks } from './claim-effects.ts';
 import { longest } from './comment-text.ts';
 import type { Batch, Step } from './fold.ts';
-import type { LaneLabelHost } from './lane-labels.ts';
 import { lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
 import { ranIn } from './ran-in.ts';
-import { sameRepo } from './task-tree.ts';
 
 /** The most follow-ons for the unmet items of one step, and for the capabilities of one batch. */
 const MOST_ITEMS_PER_STEP = 10;
 const MOST_CAPABILITIES = 10;
-
-/** Where the issues open: the issues and labels of a repository. */
-export interface FollowOnHost
-  extends Pick<IssueMarks, 'findIssue' | 'openIssue'>,
-    Pick<LaneLabelHost, 'createLabel'> {
-  /** The number of the milestone of the issue; none when it has none, or a person deleted it. */
-  milestone(repo: string, issue: number, signal?: AbortSignal): Promise<number | undefined>;
-}
-
-/**
- * The milestone an issue opening in `repo` for a batch of `order` takes: that of the target issue
- * the order came from. A milestone's number belongs to its repository, so an issue elsewhere takes
- * none.
- */
-export const milestoneFor = async (
-  host: Pick<FollowOnHost, 'milestone'>,
-  order: OrderRef,
-  repo: string,
-  signal: AbortSignal | undefined,
-): Promise<number | undefined> =>
-  order.repo !== undefined && sameRepo(order.repo, repo)
-    ? host.milestone(order.repo, order.issue, signal)
-    : undefined;
 
 /** What a batch left to do, and the step that said so. */
 export interface FollowOn {

@@ -64,7 +64,7 @@ export interface FiledIssue {
  */
 export type Left = { why: string; by: string } | 'marked';
 
-/** What an issue is filed for: a Taster's finding and why it was left, or a Finer's test finding. */
+/** What is filed: a Taster's finding and why it was left, or a Finer's test finding. */
 type Found =
   | { by: 'taster'; finding: KeptFinding; left: Left }
   | { by: 'finer'; finding: FiningChange };
@@ -77,10 +77,6 @@ export type PreExisting = Found & {
   /** Whether it is a security finding, which only the Brewery gets. */
   security: boolean;
 };
-
-/** What a finding is, before its place. */
-export const kindOf = (found: Found): string =>
-  found.by === 'finer' ? 'a test finding' : `${lensFirst(found.finding)}${found.finding.severity}`;
 
 /** The ledger's key of the finding at `at` among those of attempt `attempt` of `stepId`. */
 const keyOf = (batch: Batch, stepId: string, attempt: number, at: number): BatchEffectKey => ({
@@ -235,21 +231,18 @@ export const leftText = (left: Left, told: ReturnType<typeof issueWriter>['told'
 /** `title` cut to what an issue's title holds: between characters, never inside one. */
 const cutTitle = (title: string): string => [...title].slice(0, longest).join('');
 
+/** A Taster's finding: the only kind a Brewery issue is for, as a test finding is no security one. */
+type Tasted = Extract<PreExisting, { by: 'taster' }>;
+
 /** The issue of `found`: its title and its body. */
-const issueOf = (state: State, batch: Batch, found: PreExisting) => {
+const issueOf = (state: State, batch: Batch, found: Tasted) => {
   const { oneLine, told } = issueWriter(state, batch.id);
-  const { stepId, attempt, finding } = found;
+  const { stepId, attempt, finding, left } = found;
   const place = oneLine(placeOf(finding), stepId);
-  const title = cutTitle(`Pre-existing: ${kindOf(found)} in ${place}`);
+  const kind = `${lensFirst(finding)}${finding.severity}`;
+  const title = cutTitle(`Pre-existing: ${kind} in ${place}`);
   const where = told(placeOf(finding), stepId, longest);
   const why = told(finding.why, stepId, longestWhy);
-  // A test finding may be about a test the batch added, so it claims nothing of before the change.
-  const about =
-    found.by === 'finer' ? 'A finding about a test' : 'A finding there before the change';
-  const said =
-    found.by === 'finer'
-      ? [`- The Finer: ${why}`]
-      : [`- The Taster: ${why}`, `- ${leftText(found.left, told)}`];
   const order = breweryIssueOf(state, batch);
   const names = batch.lane.kind === 'on_tap' ? batch.lane.pullRequests : [];
   const pullRequests = names.map((url) => {
@@ -257,10 +250,11 @@ const issueOf = (state: State, batch: Batch, found: PreExisting) => {
     return `${repo}#${number}`;
   });
   const body = [
-    `${about}, from batch ${code(batch.id)}${order === undefined ? '' : ` of #${order}`}, which merged as ${pullRequests.join(', ')}.`,
+    `A finding there before the change, from batch ${code(batch.id)}${order === undefined ? '' : ` of #${order}`}, which merged as ${pullRequests.join(', ')}.`,
     '',
-    `- Found by ${code(stepId)} in its attempt ${attempt}: ${told(kindOf(found), stepId, longest)} in ${where}`,
-    ...said,
+    `- Found by ${code(stepId)} in its attempt ${attempt}: ${told(kind, stepId, longest)} in ${where}`,
+    `- The Taster: ${why}`,
+    `- ${leftText(left, told)}`,
     '',
     NOT_ORDERED,
   ].join('\n');
@@ -287,7 +281,7 @@ export const preExistingIssueEffects = (options: PreExistingIssueEffectsOptions)
       const batch = state.batches.get(batchId);
       if (batch === undefined || !merged(batch) || endShownIn(state, batchId)) return [];
       return preExistingOf(batch, stepLensesOf(batch, recipes))
-        .filter(({ security }) => security)
+        .filter((found): found is Tasted => found.by === 'taster' && found.security)
         .map((found) => {
           const { orderedAt } = batch;
           issues.set(effectKey.encode(found.key), { orderedAt, ...issueOf(state, batch, found) });
