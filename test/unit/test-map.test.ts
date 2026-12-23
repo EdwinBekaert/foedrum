@@ -1066,6 +1066,22 @@ describe('worktreeManifests: the manifests of an attempt’s worktree, through i
     ]);
   });
 
+  it('stops the listing with the caller’s signal', async () => {
+    const tree = recordedTree(nextFolder());
+    const { signal } = new AbortController();
+    const signals: (AbortSignal | undefined)[] = [];
+    const git: Git = async (_cwd, args, options) => {
+      if (args.includes('--git-common-dir')) {
+        return { code: 0, stdout: `${tree.common}\n`, stderr: '' };
+      }
+      signals.push(options?.signal);
+      return { code: 0, stdout: 'web/package.json\0', stderr: '' };
+    };
+    const at = { repo: 'acme/web', path: tree.path };
+    await worktreeManifests(git, () => tree.clone)(at, recorded, signal);
+    assert.deepEqual(signals, [signal]);
+  });
+
   it('says the clone has no record of the worktree, and runs no git in it', async () => {
     const tree = recordedTree(nextFolder());
     const { found, calls } = await read(tree, `${tree.path}-2`);
