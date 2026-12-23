@@ -4,7 +4,7 @@
 
 import { dispositionsOf, type KeptFinding, placeOf } from '../schemas/out-doc.ts';
 import type { Batch } from './fold.ts';
-import { lensRounds, reviewed, roundFindings, withDispositions } from './lens-rounds.ts';
+import { lensRounds, roundFindings, spotOf, withDispositions } from './lens-rounds.ts';
 import type { Recipes } from './recipes.ts';
 
 /** The lenses of the step an attempt ran; `undefined` when its recipe is not to be had. */
@@ -90,12 +90,18 @@ export const securityDispositions = (batch: Batch, lensesOf: StepLenses): Set<st
 };
 
 /**
- * Whether a `pre-existing` answer of `batch` can be about a finding of `stepId`. One at a file is
- * answered where the step had raised at its place before an answer there that names the step or
- * none. No place tells one about the change as a whole from another, so it is answered only when a
- * round paired an answer with a finding of its words.
+ * Whether a `pre-existing` answer of `batch` can be about a finding the round of `attempt` of
+ * `stepId` raised. One at a file is answered by any answer at its place, written after that round,
+ * that names the step or none. An answer written before the round counts only when it left a finding
+ * of an earlier round with the same lens and place: its round paired the two, or paired nothing with
+ * the finding, which an answer that names no step may then be about. No place tells one about the
+ * change as a whole from another, so it is answered only when a round paired an answer with a
+ * finding of its words.
  */
-const leftAnswered = (batch: Batch): ((stepId: string, finding: KeptFinding) => boolean) => {
+const leftAnswered = (
+  batch: Batch,
+): ((stepId: string, attempt: number, finding: KeptFinding) => boolean) => {
+  const path = batch.path ?? [];
   const wordsOf = (stepId: string, { why }: KeptFinding) => JSON.stringify([stepId, why]);
   const paired = new Set(
     [...batch.steps.keys()].flatMap((stepId) =>
@@ -108,30 +114,37 @@ const leftAnswered = (batch: Batch): ((stepId: string, finding: KeptFinding) => 
       ),
     ),
   );
-  const raised = new Map<string, Set<string>>();
-  const placed = new Set<string>();
-  for (const { stepId, attempt } of batch.path ?? []) {
+  const answers = path.flatMap(({ stepId, attempt }, at) => {
     const ran = batch.steps.get(stepId)?.attempts.get(attempt);
-    if (ran?.phase !== 'finished') continue;
-    if (reviewed(ran.outcome)) {
-      for (const finding of roundFindings(ran)) {
-        if (finding.file === undefined) continue;
-        const place = placeOf(finding);
-        raised.set(place, (raised.get(place) ?? new Set()).add(stepId));
-      }
-    }
-    if (ran.outcome.kind !== 'succeeded') continue;
-    for (const answer of dispositionsOf(ran.outcome.output)) {
-      if (answer.disposition !== 'pre-existing') continue;
-      for (const on of raised.get(placeOf(answer)) ?? []) {
-        if ((answer.step ?? on) === on) placed.add(JSON.stringify([on, placeOf(answer)]));
-      }
-    }
-  }
-  return (stepId, finding) =>
-    finding.file === undefined
-      ? paired.has(wordsOf(stepId, finding))
-      : placed.has(JSON.stringify([stepId, placeOf(finding)]));
+    return ran?.phase === 'finished' && ran.outcome.kind === 'succeeded'
+      ? dispositionsOf(ran.outcome.output)
+          .filter(({ disposition }) => disposition === 'pre-existing')
+          .map((answer) => ({ at, step: answer.step, place: placeOf(answer) }))
+      : [];
+  });
+  return (stepId, attempt, finding) => {
+    if (finding.file === undefined) return paired.has(wordsOf(stepId, finding));
+    const place = placeOf(finding);
+    const answeredAfter = (round: number): boolean => {
+      const start = path.findIndex((ref) => ref.stepId === stepId && ref.attempt === round);
+      return answers.some(
+        (answer) =>
+          answer.at > start && answer.place === place && (answer.step ?? stepId) === stepId,
+      );
+    };
+    return (
+      answeredAfter(attempt) ||
+      lensRounds(batch, stepId, attempt).some((round) =>
+        withDispositions(roundFindings(round.ran), round.dispositions).some(
+          ({ finding: earlier, disposition }) =>
+            spotOf(earlier) === spotOf(finding) &&
+            (disposition === undefined
+              ? answeredAfter(round.attempt)
+              : disposition.disposition === 'pre-existing'),
+        ),
+      )
+    );
+  };
 };
 
 /**
@@ -145,21 +158,30 @@ export const withheldFinding = (
   const answered = leftAnswered(batch);
   return (stepId, attempt, finding) =>
     securityFinding(finding, lensesOf(stepId, attempt)) &&
-    (!finding.introduced || answered(stepId, finding));
+    (!finding.introduced || answered(stepId, attempt, finding));
 };
 
 /**
- * `withheldFinding` of a finding a person skipped past or ignored, which names no attempt: by any
- * attempt of its step, since a wrong guess the other way publishes it.
+ * `withheldFinding` of a finding a person skipped past or ignored, which names no attempt. It is a
+ * security one by any attempt of its step, since a wrong guess the other way publishes it, and an
+ * answer is matched with it from the latest round that raised it in its words.
  */
 export const withheldOfStep = (
   batch: Batch,
   lensesOf: StepLenses,
 ): ((stepId: string, finding: KeptFinding) => boolean) => {
-  const withheld = withheldFinding(batch, lensesOf);
-  const ran = [...batch.steps.values()].flatMap(({ id, attempts }) =>
-    [...attempts.keys()].map((attempt) => ({ stepId: id, attempt })),
-  );
-  return (stepId, finding) =>
-    ran.some((each) => each.stepId === stepId && withheld(stepId, each.attempt, finding));
+  const answered = leftAnswered(batch);
+  return (stepId, finding) => {
+    const attempts = [...(batch.steps.get(stepId)?.attempts.keys() ?? [])];
+    if (!attempts.some((attempt) => securityFinding(finding, lensesOf(stepId, attempt)))) {
+      return false;
+    }
+    const raised = lensRounds(batch, stepId).findLast(({ ran }) =>
+      roundFindings(ran).some(
+        (each) => spotOf(each) === spotOf(finding) && each.why === finding.why,
+      ),
+    );
+    // With no round that raised it, every answer at its place counts.
+    return !finding.introduced || answered(stepId, raised?.attempt ?? -1, finding);
+  };
 };

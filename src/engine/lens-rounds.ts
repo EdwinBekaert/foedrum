@@ -278,7 +278,7 @@ export const leftByMark = (round: LensRound): boolean[] => {
 };
 
 /** What a later round of a step raises a finding again by: its lens and its place. */
-const spotOf = (finding: KeptFinding): string =>
+export const spotOf = (finding: KeptFinding): string =>
   JSON.stringify([lensFirst(finding), placeOf(finding)]);
 
 /**

@@ -57,7 +57,8 @@ The leftovers issue does not mention it.
 A `pre-existing` answer that names no step counts for one step, yet leaves a security finding of another at its place as pre-existing too, when that finding has a file and no answer of its own and the answer came after its round.
 The Brewery issue of that finding does not repeat the answer's words, which may be about the other one.
 Neither the pull request's body nor the merge brief names as open, left as pre-existing, left open by a skip or ignored a security finding that the Taster says was there before the change, or that a `pre-existing` answer can be about.
-An answer can be about a finding with a file when it names that finding's step or none, and came after that step had raised at its place.
+An answer can be about a finding with a file when it is at its place, names that finding's step or none, and came after the finding's round.
+One that came before that round counts only when it left an earlier finding of that step with the same lens and place as pre-existing, so a new finding of another lens, or one raised again after a fix, is named as open.
 No place tells a finding about the change as a whole from another, so an answer is about one only when a round paired the two, and a later finding of the step in the same words counts with it.
 One a person's skip went past is still counted in the `and <n> more` of the findings left open by a skip, and an ignored one is left out.
 A step files ten marked findings at most, security ones too, and the merge brief counts the rest as not filed.
