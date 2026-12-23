@@ -1,0 +1,32 @@
+From: Sample <sample@example.test>
+Date: Wed, 23 Dec 2026 10:01:00 +0100
+Subject: [PATCH 2/2] Take a voucher off a price
+
+A voucher takes 0.50 off the price of an item.
+
+---
+diff --git a/src/voucher.mjs b/src/voucher.mjs
+new file mode 100644
+--- /dev/null
++++ b/src/voucher.mjs
+@@ -0,0 +1,6 @@
++const VOUCHER = 0.5;
++
++// The total to pay, in euros, for an item of `price` with a voucher.
++export function totalWithVoucher(price) {
++  return price - VOUCHER;
++}
+diff --git a/test/voucher.test.mjs b/test/voucher.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/test/voucher.test.mjs
+@@ -0,0 +1,9 @@
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { totalWithVoucher } from '../src/voucher.mjs';
++
++test('takes 0.50 off a price of 10', () => assert.equal(totalWithVoucher(10), 9.5));
++
++test('takes 0.50 off a price of 50', () => assert.equal(totalWithVoucher(50), 49.5));
++
++test('takes 0.50 off a price of 100', () => assert.equal(totalWithVoucher(100), 99.5));
