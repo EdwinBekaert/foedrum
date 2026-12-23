@@ -40,11 +40,10 @@ export const readDoctorHouseYeast = async (sources: Sources): Promise<DoctorHous
     config: readFile(join(cwd, 'foedrum.jsonc')),
     local: readFile(join(cwd, '.foedrum', 'local.jsonc')),
   };
-  const found: DoctorHouseYeast = { invalid: readLayer(sources.files).invalid, unread: [] };
   const config = files.config === undefined ? undefined : readJsonc(files.config, BreweryConfig);
-  if (!config?.valid) return found;
+  const repositories = config?.valid ? Object.entries(config.value.repositories) : [];
   const read = await Promise.all(
-    Object.entries(config.value.repositories)
+    repositories
       .filter(([, { houseYeast }]) => houseYeast === 'repo')
       .map(async ([repo, { base = 'main' }]) => {
         const clone = attemptClone(files, home, repo);
@@ -57,7 +56,7 @@ export const readDoctorHouseYeast = async (sources: Sources): Promise<DoctorHous
       }),
   );
   return {
-    invalid: [...found.invalid, ...read.flatMap(({ invalid }) => invalid)],
+    invalid: [...readLayer(sources.files).invalid, ...read.flatMap(({ invalid }) => invalid)],
     unread: read.flatMap(({ unread }) => unread),
   };
 };

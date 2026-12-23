@@ -73,7 +73,7 @@ export const doctorFromCheckout = (
   cwd: string,
   options?: Partial<Pick<DoctorShell, 'exec' | 'resolve' | 'denylist' | 'restrictsUserns' | 'env'>>,
 ): Promise<DoctorFacts> => {
-  // Both read the repositories' clones with git alone, at each repository's base.
+  // The system map and the house-yeast rules read each clone with git alone, at its base.
   const clones: DoctorMapSources = {
     git: runGitWith(options?.exec),
     home: homedir(),
