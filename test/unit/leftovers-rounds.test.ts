@@ -10,7 +10,11 @@ import { followOnsOf } from '../../src/engine/follow-on-issues.ts';
 import { sectionFor } from '../../src/engine/leftovers.ts';
 import { issueWriter, preExistingOf } from '../../src/engine/pre-existing-issues.ts';
 import { pullRequestText, stepReports } from '../../src/engine/pull-request.ts';
-import { stepLensesOf } from '../../src/engine/security-findings.ts';
+import {
+  dispositionKey,
+  securityDispositions,
+  stepLensesOf,
+} from '../../src/engine/security-findings.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import {
   foundFindingsAttempt,
@@ -147,6 +151,36 @@ describe('the leftovers of findings two attempts had a say in', () => {
         ['pre-existing.taste.1.2', false],
       ],
     );
+  });
+
+  it('holds back a review remark’s pre-existing answer at a security finding’s place alone', () => {
+    const leak = { ...onCode, lens: 'diff/security' };
+    const plain = { ...onCode, line: 7, lens: 'diff/correctness' };
+    const both = [leak, plain];
+    const answer = (dispositions: ReturnType<typeof fixed>[]) => ({
+      status: 'done',
+      dispositions: dispositions.map((each) => ({ ...each })),
+    });
+    const batch = batchOf([
+      ...routed,
+      scheduledAttempt('taste', 1),
+      startedAttempt('taste', 1, tip),
+      foundFindingsAttempt('taste', 1, both.map(stored)),
+      scheduledAttempt('implement', 1, { from: 'taste', why: 'findings' }),
+      startedAttempt('implement', 1, tip),
+      succeededWithOutput('implement', 1, tip, answer(both.map(fixed))),
+      // A review's remarks come back by the pull request's route, which answers no round.
+      scheduledAttempt('implement', 2, {
+        from: 'open',
+        why: 'pull_request',
+        pullRequest: 'https://github.com/acme/api/pull/31',
+        head: tip,
+      }),
+      startedAttempt('implement', 2, tip),
+      succeededWithOutput('implement', 2, tip, answer(both.map(leftAsPreExisting))),
+    ]);
+    const held = securityDispositions(batch, () => ['diff/correctness']);
+    assert.deepStrictEqual([...held], [dispositionKey(leftAsPreExisting(leak))]);
   });
 
   it('lists a finding a later round raised again as an unmet item only as that item', () => {
