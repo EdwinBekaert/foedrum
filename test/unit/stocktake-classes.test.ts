@@ -201,9 +201,10 @@ describe('the input source group:<step id> (#1987)', () => {
       undefined,
       () => ['security', 'necessity'],
     );
+    // The entry carries the input's name, not the child's.
     assert.deepEqual(
-      read.map(({ source }) => source),
-      [{ kind: 'out-doc', step: 'security' }],
+      read.map(({ name, source }) => ({ name, source })),
+      [{ name: 'docs', source: { kind: 'out-doc', step: 'security' } }],
     );
   });
 });
