@@ -606,14 +606,28 @@ describe('the edges of the leftovers of a merged batch', () => {
     why: 'The flag is read twice',
     introduced: true,
   };
-  /** Batch 1-1 Stuck at the security step with `findings` open, answered by `answer`, then tasted. */
-  const answered = (findings: TastingFinding[], answer: 'skip' | 'ignore'): void => {
-    ordered('1-1', 'secured');
-    run('1-1', 'implement', done());
-    run('1-1', 'review', blocked(findings));
-    run('1-1', 'implement', done());
-    run('1-1', 'review', blocked(findings));
+  /**
+   * Batch 1-1 Stuck at the security step with `findings` open, answered by `answer`, then tasted.
+   * With `chosen`, a person first chose that recipe at the Stuck, and it got stuck there again.
+   */
+  const answered = (
+    findings: TastingFinding[],
+    answer: 'skip' | 'ignore',
+    chosen?: string,
+  ): void => {
+    const stick = (): void => {
+      run('1-1', 'implement', done());
+      run('1-1', 'review', blocked(findings));
+      run('1-1', 'implement', done());
+      run('1-1', 'review', blocked(findings));
+    };
     const by = { batchId: '1-1', by: 'ann', via: 'terminal' } as const;
+    ordered('1-1', 'secured');
+    stick();
+    if (chosen !== undefined) {
+      accept({ kind: 'recipe', recipe: chosen, reason: 'Taste it without that lens', ...by });
+      stick();
+    }
     accept(
       answer === 'skip'
         ? { kind: 'skip', ...by }
@@ -631,7 +645,27 @@ describe('the edges of the leftovers of a merged batch', () => {
         assert.doesNotMatch(text, /compares loosely|session\.ts/);
       }
     });
+
+    // The lens is not on the finding, and the latest attempt's recipe runs none: only the earlier
+    // attempts of the step tell what it is.
+    it(`names no finding of no lens whose step ran security earlier, after a person's ${answer}`, async () => {
+      const { lens: _, ...unlensed } = old;
+      const silent = { ...unlensed, file: 'src/other.ts', why: 'Nobody says what this is' };
+      answered([silent, twice], answer, 'lined');
+      const { posted, body } = await shownOutside('1-1');
+      for (const text of [posted, body]) {
+        assert.match(text, /read twice/);
+        assert.doesNotMatch(text, /Nobody says what this is|other\.ts/);
+      }
+    });
   }
+
+  it('counts a security finding a person skipped past in the brief and the pull request', async () => {
+    answered([leak, twice], 'skip');
+    const { posted, body } = await shownOutside('1-1');
+    assert.match(posted, /^- `review`: left open by a skip: and 1 more$/m);
+    assert.match(body, /^review: left open by a skip: and 1 more$/m);
+  });
 
   it('claims no empty review once a person ignored its one security finding', async () => {
     answered([leak], 'ignore');
