@@ -42,6 +42,7 @@ The issues opened before this page's rules stay as they are, and an open mutants
 ## A security finding
 
 A security finding is one of the security lens, named by the finding or by its step.
+A step that runs the security lens among others makes each of its findings one, whatever lens the finding names, as `deep-brew`'s last Taster does ([defaults](defaults.md)).
 One whose attempt's recipe the Brewery no longer has, and that names no lens, counts as one.
 When it was there before the change it opens an issue of its own in the Brewery, labelled `foedrum:pre-existing` ([ADR 0356](../../adr/0356-a-pre-existing-finding-becomes-a-brewery-issue-once-the-pull-request-merges.md)), and never goes to a target repository, which may be public: the finding would be readable there before it is fixed.
 The leftovers issue does not mention it, and the pull request's body and the merge brief leave it out of their lists.
