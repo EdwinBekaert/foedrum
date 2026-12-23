@@ -3,7 +3,7 @@
 What `git diff` prints under the fixed line colours that `scripts/adr-list.ts` sets, in `diff.json`.
 `test/helpers/adr-list.ts` reads it (`recordedDiff`), and `test/unit/adr-list-core.test.ts` feeds it to `listAdrs`, so the core is tested on git's own escapes and not only on lines written by hand.
 
-Recorded with git 2.47.3, following the recipe in the last section. Record it again by hand when git's output changes; a difference is a fixture to fix, never a test to bend.
+Recorded with git 2.56.0.windows.2, following the recipe in the last section. Record it again by hand when git's output changes; a difference is a fixture to fix, never a test to bend.
 
 ## The repository
 
@@ -29,7 +29,7 @@ Both are the whole stdout of the command below, as a JSON string, between the se
 In both, the comment line is moved (bold cyan, `color.diff.newMoved`) at its new place and removed (bold magenta, git's own colour for the old side of a moved line) at its old one, and `ADR 0008` is written (green, `color.diff.new`).
 
 ```
-git -c color.diff.new=green -c "color.diff.newMoved=bold cyan" -c "color.diff.newMovedAlternative=bold yellow" diff --color=always --color-moved=zebra --no-ext-diff --no-textconv HEAD~1...HEAD
+git -c core.quotePath=false -c color.diff.meta=bold -c color.diff.frag=cyan -c color.diff.context=normal -c color.diff.new=green -c "color.diff.newMoved=bold cyan" -c "color.diff.newMovedAlternative=bold yellow" diff --color=always --color-moved=blocks --color-moved-ws=allow-indentation-change --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ --no-relative HEAD~1...HEAD
 ```
 
 ## Recording again
@@ -37,6 +37,6 @@ git -c color.diff.new=green -c "color.diff.newMoved=bold cyan" -c "color.diff.ne
 Build the repository in a folder under `.foedrum/tmp/`, with `GIT_CONFIG_GLOBAL` pointing at an empty file and `GIT_CONFIG_NOSYSTEM=1`.
 Run the command twice, the second time with `--ws-error-highlight=none`, turn each stdout into a JSON string (`JSON.stringify`), and write both here with `git` set to `git --version`; format the file with `npm run lint -- --write`.
 
-The command above is the one recorded. The shell's command also passes `-c color.diff.meta=bold` (git's own default for a header line) and `--color-moved-ws=allow-indentation-change`; the answer here was not recorded with them (the moved line keeps its indentation and a header is bold by default). Record again with the shell's command (`diffArgs` in `src/checks/adr-list.ts`) when git's output changes.
+The command above is the one recorded, written so that Bash and PowerShell both run it. It is the shell's own command, with every option `diffArgs` in `src/checks/adr-list.ts` builds for the range `HEAD~1...HEAD`. Record again when git's output changes or when `diffArgs` does, and show the new command here.
 
 A change under `test/fixtures/` runs the test files whose text names its path or a folder above it, and `test/helpers/adr-list.ts` names this folder in join parts.
