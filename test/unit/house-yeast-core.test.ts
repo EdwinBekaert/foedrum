@@ -12,6 +12,7 @@ import {
   selectRules,
 } from '../../scripts/house-yeast/core.ts';
 import { formatRule, proposeRule } from '../../src/brewers/house-yeast.ts';
+import { cpuTimeMs } from '../helpers/load.ts';
 import { WHY } from '../helpers/rule-why.ts';
 
 const fixtures = join(import.meta.dirname, '..', 'fixtures', 'house-yeast');
@@ -248,6 +249,31 @@ describe('readCandidates', () => {
     const read = readCandidates(`${JSON.stringify(without)}\n`);
     assert.deepEqual(read.candidates, []);
     assert.match(read.invalid[0] ?? '', /^line 1: .*because/);
+  });
+
+  /** Why a candidate line with the unknown field `key` is invalid: the reason quotes it. */
+  const reasonFor = (key: string): string => {
+    const [line = ''] = candidates.split('\n');
+    const text = JSON.stringify({ ...JSON.parse(line), [key]: 1 });
+    return readCandidates(`${text}\n`).invalid[0] ?? '';
+  };
+
+  it('joins the lines of a reason with "; ", each trimmed, and a blank line adds none', () => {
+    assert.equal(reasonFor('a  \r\n\r\n \t b'), 'line 1: ✖ Unrecognized key: "a; b"');
+  });
+
+  // The timeout only ends a hang.
+  it('joins the lines of a reason that quotes a long run of blanks in time linear in its length', {
+    timeout: 60_000,
+  }, () => {
+    const key = `a${' '.repeat(75_000)}b`;
+    const expected = `line 1: ✖ Unrecognized key: "${key}"`;
+    const before = cpuTimeMs();
+    const reason = reasonFor(key);
+    const used = cpuTimeMs() - before;
+    // Not assert.equal: a failure would print the whole run.
+    assert.ok(reason === expected, reason.slice(0, 80));
+    assert.ok(used < 2_000, `used ${Math.round(used)} ms of CPU time`);
   });
 });
 

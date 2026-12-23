@@ -28,6 +28,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { TestMap, TestMapModule } from '../../src/schemas/test-map.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { cpuTimeMs } from '../helpers/load.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
 // An example map: a Node module, a .NET solution of two test projects, a Rust crate.
@@ -381,6 +382,34 @@ describe('readTestMap: module names (review of #715)', () => {
     for (const name of ['.web', '-web', 'web app', 'web\napp', '']) {
       assert.equal(named(name), 'unreadable', JSON.stringify(name));
     }
+  });
+});
+
+describe('readTestMap: the line of a refusal reason', () => {
+  /** Why a map with the unknown field `key` is refused: the reason quotes it. */
+  const reasonFor = (key: string): string => {
+    const read = readTestMap(
+      example.replace('"derivedFrom"', () => `${JSON.stringify(key)}: 1, "derivedFrom"`),
+    );
+    return read.kind === 'unreadable' ? read.reason : read.kind;
+  };
+
+  it('joins the lines of a reason with "; ", each trimmed, and a blank line adds none', () => {
+    assert.equal(reasonFor('a  \r\n\r\n \t b'), '✖ Unrecognized key: "a; b"');
+  });
+
+  // The timeout only ends a hang.
+  it('joins the lines of a reason that quotes a long run of blanks in time linear in its length', {
+    timeout: 60_000,
+  }, () => {
+    const key = `a${' '.repeat(75_000)}b`;
+    const expected = `✖ Unrecognized key: "${key}"`;
+    const before = cpuTimeMs();
+    const reason = reasonFor(key);
+    const used = cpuTimeMs() - before;
+    // Not assert.equal: a failure would print the whole run.
+    assert.ok(reason === expected, reason.slice(0, 80));
+    assert.ok(used < 2_000, `used ${Math.round(used)} ms of CPU time`);
   });
 });
 

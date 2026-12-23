@@ -7,6 +7,7 @@ import { olderTestsReader } from '../../src/brewers/older-tests-at.ts';
 import type { MapRead } from '../../src/checks/test-map.ts';
 import type { TestMapModule } from '../../src/schemas/test-map.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
+import { cpuTimeMs } from '../helpers/load.ts';
 
 const web: TestMapModule = {
   name: 'web',
@@ -87,6 +88,35 @@ describe('olderTestsReader: a test file too big to print under the cap (#1749)',
 });
 
 describe('olderTestsReader: a reason of several lines (#1749)', () => {
+  /** The answer when the map cannot be read for `reason`. */
+  const answerTo = async (reason: string): Promise<string> =>
+    (
+      await readerOf([small], { kind: 'unreadable', reason })('acme/api', base, ['web/src/api.ts'])
+    ).join('\n');
+
+  it('trims each line, and a blank line adds none', async () => {
+    assert.equal(
+      await answerTo('a  \r\n\r\n \t b'),
+      'the list of older test files could not be built: a; b',
+    );
+  });
+
+  // The timeout only ends a hang.
+  it('joins a reason with a long run of blanks in time linear in its length', {
+    timeout: 60_000,
+  }, async () => {
+    const reason = `a${' '.repeat(75_000)}b`;
+    const before = cpuTimeMs();
+    const answer = await answerTo(reason);
+    const used = cpuTimeMs() - before;
+    // Not assert.equal: a failure would print the whole run.
+    assert.ok(
+      answer === `the list of older test files could not be built: ${reason}`,
+      answer.slice(0, 80),
+    );
+    assert.ok(used < 2_000, `used ${Math.round(used)} ms of CPU time`);
+  });
+
   it('is one line in the answer', async () => {
     const lines = await readerOf([small], {
       kind: 'unreadable',
