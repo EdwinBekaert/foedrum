@@ -75,7 +75,7 @@ export const doctorFromCheckout = (
 ): Promise<DoctorFacts> => {
   // Both read the repositories' clones with git alone, at each repository's base.
   const clones: DoctorMapSources = {
-    git: runGitWith(options?.exec ?? execProcess),
+    git: runGitWith(options?.exec),
     home: homedir(),
     cwd,
     readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),

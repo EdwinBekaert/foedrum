@@ -69,6 +69,28 @@ describe("doctor's read of the house-yeast rule files", () => {
     assert.deepEqual(paths(found), [refused.path]);
   });
 
+  it('says the rules were not read, and why, when git did not print a listed blob', async () => {
+    const blob = 'a'.repeat(40);
+    const local = JSON.stringify({ clones: { 'acme/lib': '/made-up/clones/lib' } });
+    const found = await readDoctorHouseYeast({
+      git: async (_cwd, args) => ({
+        code: 0,
+        stdout: args.includes('ls-tree')
+          ? `100644 blob ${blob}\t.foedrum/house-yeast/waits.md\0`
+          : '',
+        stderr: '',
+      }),
+      home: '/made-up/home',
+      cwd,
+      readFile: (path) => (path === join(cwd, 'foedrum.jsonc') ? configOf() : local),
+      exists: () => true,
+      files: [],
+    });
+    assert.deepEqual(found.unread, [
+      `the house-yeast rules of acme/lib were not read: git cat-file did not print the blob ${blob} of .foedrum/house-yeast/waits.md`,
+    ]);
+  });
+
   it('lists an unread repository as a notice, also where no Brewery file was read', () => {
     const { notices } = diagnose({ ...linux(), houseYeast: { invalid: [], unread: [noClone] } });
     assert.deepEqual(notices, [noClone]);
