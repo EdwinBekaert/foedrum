@@ -416,6 +416,19 @@ describe('the leftovers issue', () => {
     assert.match(bodyOf(github.issues()[1]), /without a jitter/);
   });
 
+  it('lists again a finding that only an issue labelled to brew holds', async () => {
+    const { github, effects } = hosts();
+    shipped('12-1', { findings: [old] });
+    await pass(effects(), '12-1');
+    const [brewing] = github.issues();
+    assert.ok(brewing);
+    brewing.labels = ['foedrum:leftovers', 'foedrum:brew'];
+    shipped('13-1', { findings: [old] });
+    await pass(effects(), '13-1');
+    assert.equal(github.issues().length, 2);
+    assert.match(itemsOf(bodyOf(github.issues()[1])).join('\n'), /without a jitter/);
+  });
+
   it('adds nothing to an open mutants issue, and opens a leftovers issue', async () => {
     shipped('12-1', { survivors: [clamp] });
     const mutantsIssue = openIssue({
@@ -864,6 +877,33 @@ describe('the leftovers issue', () => {
     const filed = filedOf(latest());
     assert.equal(filed.length, 1, latest());
     assert.match(filed[0] ?? '', /\b1 items?\b/);
+  });
+
+  it('counts each mutant a batch added among the items in the status comment', async () => {
+    const other = mutantRecord({ ...clamp, file: 'src/limit.ts' });
+    shipped('12-1', { findings: [old], survivors: [clamp, other] });
+    const { driver, latest } = await driven();
+    await driver.tick();
+    await driver.tick();
+    const filed = filedOf(latest());
+    assert.equal(filed.length, 1, latest());
+    assert.match(filed[0] ?? '', /\b3 items\b/);
+  });
+
+  it('counts after a restart the items of its own section alone in the status comment', async () => {
+    const { effects } = hosts({ lost: { update: true } });
+    shipped('12-1', { findings: [old] });
+    await pass(effects(), '12-1');
+    shipped('13-1', { unmet: [absent] });
+    await assert.rejects(pass(effects(), '13-1'), /killed before the answer came/);
+    await pass(effects(), '13-1');
+    const { driver, latest } = await driven();
+    await driver.tick();
+    await driver.tick();
+    assert.ok(latest().includes('13-1'), latest());
+    const filed = filedOf(latest());
+    assert.equal(filed.length, 1, latest());
+    assert.match(filed[0] ?? '', /\b1 item\b/);
   });
 
   it('says under Filed in the status comment only that an issue opened in the Brewery for a security finding', async () => {

@@ -14,7 +14,12 @@ import { type Remark, sectionFor } from '../../src/engine/leftovers.ts';
 import { type MergeBriefHost, mergeBriefEffects } from '../../src/engine/merge-brief-post.ts';
 import { mutantsCapEffects } from '../../src/engine/mutants-cap.ts';
 import { issueWriter } from '../../src/engine/pre-existing-issues.ts';
-import { pullRequestKey, pushKey } from '../../src/engine/pull-request.ts';
+import {
+  pullRequestKey,
+  pullRequestText,
+  pushKey,
+  stepReports,
+} from '../../src/engine/pull-request.ts';
 import { stepLensesOf } from '../../src/engine/security-findings.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { MutantRecord } from '../../src/schemas/events.ts';
@@ -247,6 +252,34 @@ describe('the edges of the leftovers of a merged batch', () => {
     assert.match(items[0] ?? '', /no jitter at all/);
   });
 
+  /** The items filed after `left` was left as pre-existing and the next round approved `next`. */
+  const overTwoRounds = async (left: TastingFinding, next: TastingFinding): Promise<string> => {
+    ordered('1-1');
+    run('1-1', 'implement', done());
+    run('1-1', 'review', blocked([left]));
+    run('1-1', 'implement', done([leftAsPreExisting(left)]));
+    run('1-1', 'review', approved([next]));
+    run('1-1', 'audit', approved());
+    merge('1-1');
+    const github = mutantsHost();
+    await file('1-1', github);
+    return bodies(github).flatMap(itemsOf).join('\n');
+  };
+
+  it('lists both of two findings with no file that two rounds of a step raised', async () => {
+    const { file: _, line: _line, ...placeless } = old;
+    const items = await overTwoRounds(placeless, { ...placeless, why: 'Nothing is logged' });
+    assert.match(items, /without a jitter/);
+    assert.match(items, /Nothing is logged/);
+  });
+
+  it('lists both findings of two lenses that two rounds raised at one place', async () => {
+    const other = { ...old, lens: 'diff/design', why: 'The retry loop has no limit' };
+    const items = await overTwoRounds(old, other);
+    assert.match(items, /without a jitter/);
+    assert.match(items, /has no limit/);
+  });
+
   it('lists nothing of a finding whose attempt ran in no worktree', async () => {
     ordered('1-1');
     run('1-1', 'implement', done());
@@ -288,9 +321,13 @@ describe('the edges of the leftovers of a merged batch', () => {
     await file('1-1', github);
     survived('2-1', [bare, { ...bare, line: 9 }]);
     await file('2-1', github);
+    // Another bug on the line the issue already lists.
+    survived('3-1', [{ ...bare, description: 'clamp past ten' }]);
+    await file('3-1', github);
     const [body = ''] = bodies(github);
-    assert.equal(body.match(/^src\/clamp\.ts:7: /gm)?.length, 1, body);
-    assert.equal(body.match(/^src\/clamp\.ts:9: /gm)?.length, 1, body);
+    assert.equal(body.match(/^src\/clamp\.ts:7: clamp at ten$/gm)?.length, 1, body);
+    assert.equal(body.match(/^src\/clamp\.ts:9: clamp at ten$/gm)?.length, 1, body);
+    assert.equal(body.match(/^src\/clamp\.ts:7: clamp past ten$/gm)?.length, 1, body);
   });
 
   it('adds no section when the open issue already holds all a batch left', async () => {
@@ -399,6 +436,48 @@ describe('the edges of the leftovers of a merged batch', () => {
     run('1-1', 'review', approved());
     run('1-1', 'audit', approved());
     assert.doesNotMatch(await brief('1-1'), /token-store/);
+  });
+
+  /** A security finding in code the change itself wrote. */
+  const exposed: TastingFinding = {
+    ...leak,
+    file: 'src/token.ts',
+    line: 4,
+    why: 'The new token is logged in full',
+    introduced: true,
+  };
+  /** The merge brief of `batchId` and the body of its pull request. */
+  const shownOutside = async (batchId: string): Promise<{ posted: string; body: string }> => {
+    const posted = await brief(batchId);
+    const batch = log.state().batches.get(batchId);
+    assert.ok(batch !== undefined);
+    const reports = stepReports(batch, stepLensesOf(batch, recipes));
+    return { posted, body: pullRequestText({ title: 'Add a flag', reports }).body };
+  };
+
+  it('shows an open security finding the change introduced in the brief and the pull request', async () => {
+    ordered('1-1', 'secured');
+    run('1-1', 'implement', done());
+    run('1-1', 'review', approved([leak, exposed]));
+    run('1-1', 'audit', approved());
+    const { posted, body } = await shownOutside('1-1');
+    assert.match(posted, /open: [^\n]*logged in full/);
+    assert.match(body, /^review: open: [^\n]*logged in full/m);
+    for (const text of [posted, body]) assert.doesNotMatch(text, /compares loosely|session\.ts/);
+  });
+
+  it('names an introduced security finding nowhere once it was left as pre-existing', async () => {
+    ordered('1-1', 'secured');
+    run('1-1', 'implement', done());
+    run('1-1', 'review', blocked([{ ...exposed, severity: 'major' }]));
+    run('1-1', 'implement', done([leftAsPreExisting(exposed)]));
+    run('1-1', 'review', approved([exposed]));
+    run('1-1', 'audit', approved([old]));
+    const { posted, body } = await shownOutside('1-1');
+    for (const text of [posted, body]) {
+      assert.match(text, /without a jitter/);
+      assert.doesNotMatch(text, /logged in full|token\.ts/);
+    }
   });
 
   it('reads the body of an issue that has none as empty', async () => {
