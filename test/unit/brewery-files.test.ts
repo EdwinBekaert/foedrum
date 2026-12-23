@@ -2,9 +2,10 @@
 // .foedrum/tmp/tests. What the files mean is in recipe-files.test.ts.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import fs, { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it, type TestContext } from 'node:test';
 import {
   breweryRecipes,
   readBreweryFiles,
@@ -65,6 +66,52 @@ describe('readBreweryFiles', () => {
       { path: 'house-yeast/cents.md', text: 'cents' },
       { path: 'house-yeast/acme/web/web-rule.md', text: 'web' },
     ]);
+  });
+
+  /** Makes listing `folder` of the Brewery fail with `code`, as the file system would. */
+  const failListing = (t: TestContext, folder: string, code: string): void => {
+    const failing = join(brewery.path, ...folder.split('/'));
+    const list = fs.readdirSync;
+    const mocked = t.mock.method(fs, 'readdirSync', ((...args: Parameters<typeof list>) => {
+      if (args[0] === failing) throw Object.assign(new Error(`${code}: cannot list`), { code });
+      return list(...args);
+    }) as typeof list);
+    // The module under test imports the function by name.
+    syncBuiltinESMExports();
+    t.after(() => {
+      mocked.mock.restore();
+      syncBuiltinESMExports();
+    });
+  };
+
+  it('names an owner folder of house-yeast/ it cannot list by its own path, and reads the other owners (#2211)', (t) => {
+    write('house-yeast/acme/web/web-rule.md', 'web');
+    write('house-yeast/beta/api/api-rule.md', 'api');
+    failListing(t, 'house-yeast/acme', 'EACCES');
+    assert.deepEqual(
+      readHouseYeast(brewery.path).toSorted((a, b) => a.path.localeCompare(b.path)),
+      [
+        { path: 'house-yeast/acme', unreadable: 'EACCES: cannot list' },
+        { path: 'house-yeast/beta/api/api-rule.md', text: 'api' },
+      ],
+    );
+  });
+
+  it('skips an owner folder of house-yeast/ that is missing when it is listed', (t) => {
+    write('house-yeast/cents.md', 'cents');
+    write('house-yeast/acme/web/web-rule.md', 'web');
+    failListing(t, 'house-yeast/acme', 'ENOENT');
+    assert.deepEqual(readHouseYeast(brewery.path), [
+      { path: 'house-yeast/cents.md', text: 'cents' },
+    ]);
+  });
+
+  it('names a house-yeast/ it cannot list once', () => {
+    write('house-yeast', 'a file where the folder should be');
+    assert.deepEqual(
+      readHouseYeast(brewery.path).map(({ path }) => path),
+      ['house-yeast'],
+    );
   });
 
   it("reads the Brewery's test maps by path, one per repository (ADR 0274)", () => {

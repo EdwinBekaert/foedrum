@@ -129,8 +129,8 @@ export function createRebuilds(
   const { state } = options;
 
   /**
-   * The inputs a finished attempt read, made again where something still holds them, with the batch,
-   * the brewer and the worktree they were made for. A resumed attempt is made again from the first
+   * The inputs a finished attempt read, made again where something still holds them, with the batch
+   * as it stood when it started, the brewer and the worktree they were made for. A resumed attempt is made again from the first
    * attempt of its session, which made its worktree, with the answers and the comments its session
    * was given up to it. `proofTree` is the worktree of a prove attempt, which reads the
    * files the original read at its commit and makes the house-yeast rules a step reads; with none,
@@ -174,8 +174,9 @@ export function createRebuilds(
         `the brewer "${found.brewer.name}" gets inputs the engine adds to its list (the Brewery's rules), which a rebuild cannot make as they were`,
       );
     }
+    const atStart = asOfStart(batch, original);
     const { inputs, expected } = await inputsFor(
-      asOfStart(batch, original),
+      atStart,
       first,
       change === undefined ? found : { ...found, choices: withGuidance(found.choices, change) },
       proofTree === undefined ? worktree : { ...worktree, path: proofTree },
@@ -193,7 +194,7 @@ export function createRebuilds(
     const answers = answersOf(batch, ref.stepId, 'every', ref.attempt);
     return {
       inputs: answers === undefined ? inputs : [...inputs, answers],
-      batch,
+      atStart,
       found,
       own,
       expected,
@@ -201,10 +202,10 @@ export function createRebuilds(
   };
 
   /**
-   * The inputs of a prove attempt: those the attempt it proves read, made again; the
-   * rules that attempt was given, read at the start of its batch's change; and the proposal, as its
-   * list's lesson says it, which no person accepted yet and no file holds: a rule as an input of its
-   * own, a guidance change as the one line it changes in the recipes input.
+   * The inputs of a prove attempt: those the attempt it proves read, made again; the rules that
+   * attempt was given, read at the start its batch's change had when it started; and the proposal,
+   * as its list's lesson says it, which no person accepted yet and no file holds: a rule as an input
+   * of its own, a guidance change as the one line it changes in the recipes input.
    */
   const proofInputs = async (
     batch: Batch,
@@ -239,7 +240,7 @@ export function createRebuilds(
     const rules = (await stepRulesFor(
       ran.found,
       ran.own,
-      ({ repo }) => changeStart(ran.batch, repo),
+      ({ repo }) => changeStart(ran.atStart, repo),
       [],
       options.houseYeast,
       ran.expected,
