@@ -1,0 +1,32 @@
+# 2213. A later Gauger round on code may strengthen, tidy or show a mistake
+
+Date: 2026-12-23 · Status: Accepted · Amends [0474](0474-a-gauger-round-the-cellarman-sent-back-that-only-updates-older-tests-is-proven-by-passing.md) (the Taster of the tests sends a round that may edit what a Cellarman's may, and such a round may add a helper), [1798f](1798f-a-findings-routed-gauger-round-on-code-may-correct-a-line-the-first-round-added.md) (a round that Taster sent may correct a line and add tests), [1897](1897-a-gauger-round-a-mutant-step-sent-back-that-adds-a-test-is-proven-by-a-test-killing-a-survivor.md) (a survivor round may strengthen a test instead of adding one, and its own red test proves it), [1968](1968-a-findings-round-on-code-that-updates-older-tests-may-edit-a-kind-s-test-and-a-helper.md) (a new helper counts as an edited one, and the Taster of the tests sends such a round too), [2127](2127-a-batch-gets-one-mutants-send-back-and-nothing-in-its-round-sends-it-back-again.md) (a survivor round whose own test fails on the code goes on, and one that adds no test can be refused for killing nothing) and [2144b](2144b-a-test-a-round-moves-to-another-file-is-no-added-test.md) (a survivor round that only moved tests owes a kill)
+
+## Context
+
+The Gauger's rounds after the code is written were refused for doing what they were sent to do.
+A round for surviving mutants that made a test stronger added no test, so the proof had nothing to kill with and no test failed.
+A round for those survivors that found a real mistake in the code was refused because its new test failed.
+The Taster of the tests asked for a line of the first round to change and a test beside it, which read as weakening a red test.
+A round that put shared setup in a new helper file changed a file the base did not hold, so it was not proven by passing.
+
+## Decision
+
+These hold only for a round that starts on code.
+- **A survivor round may strengthen.** A round a mutant step sent back that added no test and changed only files in test areas is proven by a kill: a test in a file it changed passes on the code and fails on a survivor.
+- **Its own red test proves it.** When such a round changed only test files, and every test that fails on its code is one it added or changed, failing by its own assertion, the round is proven red and goes on in recipe order. The survivors no test killed are recorded on the red step's `step.finished` (`survivorsLeft`) and go to the follow-up.
+- **A changed test** is one in a file the round changed with a line added between its declaration and the next line indented no deeper that closes nothing.
+- **The Taster of the tests may correct.** A round its findings sent back may remove a first-round line, edit a test of a kind and a held helper, and add tests, as long as every test passes. It reads the round next. Another Taster's round keeps its rule.
+- **A new helper counts as an edited one** in a round the Cellarman's findings, the guard's hand-over or that Taster sent: a file in a `helpers`, `fixtures`, `__fixtures__` or `__mocks__` folder that lies in no area of its module.
+
+The other protections stay: a skip the change adds, a load error, a changed program file and, in any other round, a removed first-round line.
+
+## Consequences
+
+- A batch under way needs no change, and a Brewery changes nothing by hand.
+- A survivor round that only removes, renames or moves tests now owes a kill. When it kills none, the batch goes on and the survivors go to the follow-up, as 2127 says.
+- A run that reaches its time limit kills every new test, so in a round that added none it kills none.
+- A report that places a test at no line shows no change to it, so only an added test can prove such a round red. A test the round only removed lines from is not its own either.
+- The change to a test is read by indentation, so a test written against the file's indentation may be read short or long.
+- A round proven by a kill alone still records no survivor it left, as before.
+- Code: `addsToTest`, `changeAt` and `judgeMapped` in `src/checks/red-proof.ts`, `redTests` and `killedSurvivors` in `src/checks/mapped-proof.ts`.
