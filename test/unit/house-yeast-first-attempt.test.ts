@@ -747,6 +747,107 @@ describe("a prove attempt of a first test-writing attempt chooses the original's
     assert.doesNotMatch(planned.prompt, /web\/src\/button\.ts/);
     assert.deepEqual(planned.houseYeast?.selected.toSorted(), ['api-code', 'api-tests', proposal]);
   });
+
+  it('gives a prove attempt the rules at the start its batch had when the original began (#2211)', async () => {
+    // With no map step, the batch starts where its first test-writing attempt did, until one
+    // succeeds: here `base`, and then the third attempt's commit.
+    const second = 'c'.repeat(40);
+    const third = 'd'.repeat(40);
+    const ruleAt: Record<string, string> = {
+      [base]: 'at-the-start',
+      [second]: 'at-the-original',
+      [third]: 'at-the-success',
+    };
+    const ids = Object.values(ruleAt);
+    const blobOf = (id: string) => String(ids.indexOf(id) + 1).padStart(40, '0');
+    const git: Git = async (_cwd, args, options) => {
+      const ok = (stdout: string) => ({ code: 0, stdout, stderr: '' });
+      if (args.includes('ls-tree') && args.includes('.foedrum/house-yeast/')) {
+        const id = ruleAt[args.find((arg) => arg in ruleAt) ?? ''];
+        return ok(
+          id === undefined ? '' : `100644 blob ${blobOf(id)}\t.foedrum/house-yeast/${id}.md\0`,
+        );
+      }
+      if (args.includes('cat-file')) {
+        const asked = (options?.stdin ?? '').split('\n').filter((line) => line !== '');
+        return ok(
+          asked
+            .map((blob) => {
+              const id = ids.find((each) => blobOf(each) === blob) ?? '';
+              const text = scopedRuleText(id, {}, 'Name things plainly.');
+              return `${blob} blob ${Buffer.byteLength(text)}\n${text}\n`;
+            })
+            .join(''),
+        );
+      }
+      return ok('');
+    };
+    const mapless = loadRecipes({
+      recipes: [
+        {
+          path: 'recipes/amber.jsonc',
+          text: recipeText(
+            'amber',
+            [brewerStep('gauge', 'prober'), { action: 'openPullRequest' }],
+            { testFirst: false },
+          ),
+        },
+        {
+          path: 'recipes/learn.jsonc',
+          text: recipeText('learn', [
+            brewerStep('crop', 'cropper', { chooses: 'proposals' }),
+            { id: 'prove', prove: 'crop' },
+          ]),
+        },
+      ],
+      brewers: [
+        writerFile('prober', {
+          houseYeast: true,
+          inputs: [{ name: 'order', from: 'order' }],
+          output: { doc: 'gauge.md', schema: 'gauge' },
+        }),
+        {
+          path: 'brewers/cropper.md',
+          text: brewerText('cropper', { output: { doc: 'crop.md', schema: 'learningList' } }),
+        },
+      ],
+    });
+    assert.ok(mapless.valid, mapless.valid ? '' : mapless.problems.join('\n'));
+    const hour = (h: number) => `2026-10-15T${h}:00:00.000Z`;
+    const events = [
+      ...ordered,
+      ...ran('gauge', { end: 'failed', when: hour(10) }),
+      ...ran('gauge', { attempt: 2, commit: second, end: 'failed', when: hour(11) }),
+      ...ran('gauge', { attempt: 3, commit: third, end: 'done', when: hour(13) }),
+      ...proving.map((event) =>
+        event.type === 'proof.chosen'
+          ? proofChosenEvent({
+              ...proveRef,
+              proposal,
+              source: { batch: '12-1', step: 'gauge', attempt: 2 },
+            })
+          : event,
+      ),
+    ];
+    const plans = createAttemptPlans({
+      state: () => fold(events),
+      brewers: mapless.brewers,
+      models: claudeModels({ standard: 'claude-sonnet-5-5' }),
+      repoTools: () => [],
+      clone: (repo) => join('/clones', repo),
+      sandbox: false,
+      workRoot,
+      env: { base: {}, forced: {} },
+      platform: 'linux',
+      orderText: async () => 'Add a --json flag.',
+      orderComments: async () => [],
+      git,
+      houseYeast: { files: [], keptIn: () => 'repo' },
+      files: { read: () => ({ kind: 'text', text: 'out' }), makeFolder: () => {} },
+    });
+    const planned = await plans.plan({ ref: proveRef, limits: plans.limits(proveRef) });
+    assert.deepEqual(planned.houseYeast?.selected, ['at-the-start', proposal]);
+  });
 });
 
 describe('which modules and which out docs a first attempt counts (#830)', () => {
@@ -758,6 +859,51 @@ describe('which modules and which out docs a first attempt counts (#830)', () =>
       git: repository({ rules: only('api-tests', 'web-tests') }),
     });
     assert.deepEqual(await rulesOf(plan), chosen('api-tests', 'web-tests'));
+  });
+
+  it('a first gauge attempt whose map touches two of three modules gets no test rule of the third', async () => {
+    const plan = planOf('gauge', {
+      events: firstGauge,
+      map: {
+        kind: 'map',
+        map: TestMap.parse({
+          derivedFrom: { globs: ['package.json'], paths: ['package.json'] },
+          modules: [moduleOf('api'), moduleOf('web'), moduleOf('cli')],
+        }),
+      },
+      paths: ['web/src/button.ts', 'api/src/limit.ts'],
+      git: repository({
+        rules: {
+          ...only('api-tests', 'web-tests'),
+          'cli-tests': scopedRuleText('cli-tests', { globs: ['cli/test/**'] }, 'Pin each flag.'),
+        },
+        tree: [...TREE, 'cli/test/flags.test.ts'],
+      }),
+    });
+    assert.deepEqual(await rulesOf(plan), chosen('api-tests', 'web-tests'));
+  });
+
+  it('a first gauge attempt gets the test rules of a base whose file listing is 16 MiB', async () => {
+    const limit = 16 * 1024 * 1024;
+    const test = 'api/test/limit.test.ts';
+    // Each path takes 4,096 bytes of the listing with its NUL; the last one and the test file
+    // take 4,096 together.
+    const padded = (i: number, length: number) => `docs/${i}/`.padEnd(length, 'x');
+    const tree = [
+      ...Array.from({ length: limit / 4096 - 1 }, (_, i) => padded(i, 4095)),
+      padded(limit, 4096 - (test.length + 1) - 1),
+      test,
+    ];
+    assert.equal(
+      tree.reduce((bytes, path) => bytes + path.length + 1, 0),
+      limit,
+    );
+    const plan = planOf('gauge', {
+      events: firstGauge,
+      map: testMap,
+      git: repository({ rules: only('api-tests'), tree }),
+    });
+    assert.deepEqual(await rulesOf(plan), chosen('api-tests'));
   });
 
   it("a first gauge attempt with no map gets the test rules of only its plan entry's modules", async () => {

@@ -104,27 +104,41 @@ export function breweryRecipes(root: string): Recipes {
 }
 
 /**
+ * What `read` gives for each folder directly in `folder` of `root`, by name. A missing folder has
+ * none; one that cannot be listed is named by its own path.
+ */
+function inFolders(
+  root: string,
+  folder: string,
+  read: (inner: string) => BreweryFile[],
+): BreweryFile[] {
+  let names: string[];
+  try {
+    names = readdirSync(join(root, folder), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return [];
+    return [{ path: folder, unreadable: messageOf(error) }];
+  }
+  return names.flatMap((name) => read(`${folder}/${name}`));
+}
+
+/**
  * The Brewery's house-yeast rule files: the `.md` files directly in `house-yeast/`, and those in
  * `house-yeast/<owner>/<name>/` for the repositories whose rules the Brewery keeps, by their path
  * from the Brewery's root.
  */
 export function readHouseYeast(root: string): BreweryFile[] {
-  /** The folders directly in `folder` of `root`, by name; none when it cannot be listed. */
-  const folders = (folder: string): string[] => {
-    try {
-      return readdirSync(join(root, folder), { withFileTypes: true })
-        .filter((entry) => entry.isDirectory())
-        .map((entry) => `${folder}/${entry.name}`)
-        .sort();
-    } catch {
-      // readFolder names a house-yeast/ it cannot list; a missing folder has no rules.
-      return [];
-    }
-  };
-  const repositories = folders('house-yeast').flatMap(folders);
+  const direct = readFolder(root, 'house-yeast', '.md');
+  // A house-yeast/ that cannot be listed is named once.
+  if (direct.some(({ path }) => path === 'house-yeast')) return direct;
   return [
-    ...readFolder(root, 'house-yeast', '.md'),
-    ...repositories.flatMap((folder) => readFolder(root, folder, '.md')),
+    ...direct,
+    ...inFolders(root, 'house-yeast', (owner) =>
+      inFolders(root, owner, (folder) => readFolder(root, folder, '.md')),
+    ),
   ];
 }
 
@@ -133,16 +147,5 @@ export function readHouseYeast(root: string): BreweryFile[] {
  * keeps, by their path from the Brewery's root.
  */
 export function readTestMaps(root: string): BreweryFile[] {
-  let owners: string[];
-  try {
-    owners = readdirSync(join(root, 'test-maps'), { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => `test-maps/${entry.name}`)
-      .sort();
-  } catch (error) {
-    // A missing folder has no maps; one that cannot be listed is named by its own path.
-    if (errorCode(error) === 'ENOENT') return [];
-    return [{ path: 'test-maps', unreadable: messageOf(error) }];
-  }
-  return owners.flatMap((folder) => readFolder(root, folder, '.jsonc'));
+  return inFolders(root, 'test-maps', (owner) => readFolder(root, owner, '.jsonc'));
 }

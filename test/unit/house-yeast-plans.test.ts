@@ -504,7 +504,7 @@ describe('createAttemptPlans: house yeast of the brewers that write the change (
     assert.deepEqual((await plan).houseYeast, { selected: ['a-first'], cut: ['b-second'] });
   });
 
-  it("gives the Gauger's first attempt, which changed nothing, the rules that name no file, of every lens (regression test, review of #682)", async () => {
+  it("gives the Gauger's first attempt, which changed nothing, with no map, plan entry or test map, the rules that name no file, of every lens (regression test, review of #682)", async () => {
     const events = [
       ...ordered,
       eventBuilders['step.scheduled'](due('gauge')),

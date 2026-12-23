@@ -938,6 +938,22 @@ describe('planEntryText (ADR 0290)', () => {
     }
   });
 
+  it('ends the line of a fact with no address at the fact, with no parentheses', () => {
+    const text = toldOf(
+      withFacts(
+        { fact: 'The option scroll-on-clear turns that off', sources: [] },
+        { fact: 'tmux copies a cleared screen into its history', sources: [address] },
+      ),
+    );
+    assert.deepEqual(
+      text.split('\n').filter((line) => line.startsWith('- Fact:')),
+      [
+        '- Fact: The option scroll-on-clear turns that off',
+        `- Fact: tmux copies a cleared screen into its history (${address})`,
+      ],
+    );
+  });
+
   it('leaves out a fact of the plan entry that looks like a secret', () => {
     const text = toldOf(withFacts({ fact: `The service reads ${token}`, sources: [address] }));
     assert.ok(!text.includes(token), text);
