@@ -7,109 +7,38 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { TestRunEnd } from '../../src/checks/check-runner.ts';
-import { createMappedProof } from '../../src/checks/mapped-proof.ts';
-import { readingOn } from '../../src/checks/setup.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import type { Ending } from '../../src/engine/decide.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
-import { fold } from '../../src/engine/fold.ts';
 import { mutantsCapEffects } from '../../src/engine/mutants-cap.ts';
 import { pullRequestKey, pushKey } from '../../src/engine/pull-request.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { survivorText } from '../../src/engine/survivors.ts';
-import type { ReportedTest } from '../../src/formats/test-report.ts';
-import type { Event, MutantRecord } from '../../src/schemas/events.ts';
-import type { TestMap } from '../../src/schemas/test-map.ts';
-import { fakeGit, ok } from '../helpers/attempt-worktrees.ts';
-import { gitOnHistory, lineOf } from '../helpers/commit-history.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import type { MutantRecord } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { done } from '../helpers/follow-on-endings.ts';
-import { attemptStartedAt, tipOf } from '../helpers/gauge-attempts.ts';
+import {
+  addSurvivor,
+  passing,
+  proveSurvivorRound,
+  ran,
+  strengthened,
+  testFile,
+} from '../helpers/later-round-proof.ts';
 import { mutantsHost } from '../helpers/mutants-host.ts';
 import { blockedOn, clampSurvivor } from '../helpers/survivor-rounds.ts';
 
-const root = join('/work', 'acme.api', 'attempts', '12-1', 'red', '1');
-const deadlineAt = '2026-10-18T12:30:00.000Z';
-/** The batch's base, where the first round started. */
-const start = 'a'.repeat(40);
-/** Where the code step ended and the round for the survivor started. */
-const coded = 'c'.repeat(40);
-const redStart = 'b'.repeat(40);
-
-const testFile = 'test/add.test.mjs';
 const olderFile = 'test/old.test.mjs';
-const survivor: MutantRecord = {
-  file: 'src/add.mjs',
-  line: 1,
-  description: 'add subtracts',
-  original: 'export const add = (a, b) => a + b;',
-  replacement: 'export const add = (a, b) => a - b;',
-  verdict: { kind: 'survived' },
-  durationMs: 0,
-};
-const map: TestMap = {
-  derivedFrom: { globs: ['**/package.json'], paths: ['package.json'] },
-  modules: [
-    {
-      name: 'web',
-      code: ['src/**'],
-      tests: { paths: ['test/**'] },
-      testReport: { format: 'tap', path: 'web.tap' },
-      coverage: 'none',
-    },
-  ],
-};
-
-const patch = (path: string, from: string, to: string, ...hunk: string[]): string =>
-  [`diff --git a/${path} b/${path}`, `--- ${from}`, `+++ ${to}`, ...hunk, ''].join('\n');
-const firstRound = patch(
-  testFile,
-  '/dev/null',
-  `b/${testFile}`,
-  '@@ -0,0 +1,3 @@',
-  "+test('adds two numbers', () => {",
-  '+  assert.equal(add(1, 2), 3);',
-  '+});',
-);
-const strengthened = patch(
-  testFile,
-  `a/${testFile}`,
-  `b/${testFile}`,
-  '@@ -2 +2 @@',
-  '-  assert.equal(add(1, 2), 3);',
-  '+  assert.equal(add(-1, -2), -3);',
-);
-const deletedFile = patch(
-  olderFile,
-  `a/${olderFile}`,
-  '/dev/null',
+const deletedFile = [
+  `diff --git a/${olderFile} b/${olderFile}`,
+  `--- a/${olderFile}`,
+  '+++ /dev/null',
   '@@ -1 +0,0 @@',
   "-test('adds two numbers again', () => {});",
-);
-
-/** A batch whose mutant step found the survivor, sent the Gauger back for it, and now proves red. */
-const events: Event[] = (() => {
-  const [scheduled, started] = attemptStartedAt('mutants', 1, coded);
-  assert.ok(scheduled && started);
-  return [
-    eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
-    recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' }),
-    ...attemptStartedAt('gauge', 1, start),
-    scheduled,
-    started,
-    eventBuilders['step.finished']({
-      batchId: '12-1',
-      stepId: 'mutants',
-      attempt: 1,
-      outcome: { kind: 'failed', retryable: false, reason: 'blocked (findings): a mutant lived' },
-      mutants: [survivor],
-    }),
-    ...attemptStartedAt('gauge', 2, coded, { route: { from: 'mutants', why: 'findings' } }),
-    ...attemptStartedAt('red', 1, redStart).slice(0, 2),
-  ];
-})();
+  '',
+].join('\n');
 
 /**
  * The red proof of a survivor round that changed `round`, where every test passes on its code and a
@@ -119,99 +48,18 @@ const prove = async (
   round: string,
   mutated: (tree: string) => TestRunEnd = () => assert.fail('no survivor is run'),
 ) => {
-  const { git: reading } = fakeGit((_cwd, args) => {
-    // The test file as the first round left it, where the lines the round removed are looked for.
-    if (args.includes(`${coded}:${testFile}`)) {
-      return ok("test('adds two numbers', () => {\n  assert.equal(add(1, 2), 3);\n});\n");
-    }
-    if (args[0] === 'cat-file') return ok(`${survivor.original}\n`);
-    if (args.includes('--diff-filter=D')) return ok('');
-    if (args[0] === 'ls-tree') return ok(`src/add.mjs\0${testFile}\0${olderFile}\0`);
-    const range = args
-      .flatMap((arg) => arg.split(/\.{2,3}/))
-      .filter((arg) => /^[0-9a-f]{40}$/.test(arg))
-      .join('..');
-    return ok(range === `${coded}..${tipOf(2)}` ? round : firstRound);
+  const end = await proveSurvivorRound({
+    round,
+    listed: ['src/add.mjs', testFile, olderFile],
+    mutated: ({ path }) => mutated(path),
   });
-  const { git } = gitOnHistory(lineOf(start, tipOf(1), coded, tipOf(2)), reading);
-  let trees = 0;
-  const { proveRed } = createMappedProof({
-    git,
-    clone: () => join('/work', 'acme.api', 'clone.git'),
-    repositoryChecks: () => ({
-      build: null,
-      typecheck: null,
-      lint: null,
-      format: null,
-      test: 'npm test',
-    }),
-    platform: 'linux',
-    clock: () => new Date('2026-10-18T12:00:00.000Z'),
-    reports: { clear: () => {}, read: () => ({ kind: 'missing' }) },
-    testReportsOf: () => ({
-      reports: [{ tests: [passing('adds two numbers', testFile)], other: '' }],
-    }),
-    readingIn: (check, result) => readingOn(check, result, false),
-    runCheck: async () => ({ exitCode: 0, stdout: '', stderr: '', output: '', durationMs: 0 }),
-    prepare: () => undefined,
-    testMap: {
-      at: async () => ({ kind: 'map', map }),
-      reports: () => ({ paths: [] }),
-      // A link leads to the scratch trees, as to macOS's /tmp.
-      realPath: (path) => path.replace('/scratch', '/private/scratch'),
-      isFolder: () => false,
-    },
-    cellarman: (_recipe, stepId) => stepId === 'implement',
-    scratch: {
-      tree:
-        () =>
-        async (_commit, use, options = {}) => {
-          trees += 1;
-          return use(`/scratch/${options.edit === undefined ? 'plain' : 'edited'}/${trees}`);
-        },
-      testRun: async ({ path }) =>
-        path.startsWith('/scratch/edited')
-          ? mutated(path)
-          : ran([passing('adds two numbers', testFile)]),
-    },
-  });
-  const batch = fold(events).batches.get('12-1');
-  assert.ok(batch);
-  const end = await proveRed(
-    batch,
-    { batchId: '12-1', stepId: 'red', attempt: 1 },
-    { repo: 'acme/api', path: root, branch: 'foedrum/12-1/red/1', commit: redStart },
-    deadlineAt,
-    'gauge',
-    new AbortController().signal,
-    async () => start,
-  );
   return end.ending;
 };
 
-const passing = (name: string, file: string): ReportedTest => ({
-  name,
-  result: 'passed',
-  leaf: true,
-  detail: '',
-  location: { file, line: 1 },
-});
-const ran = (tests: ReportedTest[]): TestRunEnd => ({
-  kind: 'ran',
-  reading: {
-    result: 'exited',
-    check: 'test',
-    command: 'npm test',
-    durationMs: 0,
-    exitCode: tests.some(({ result }) => result === 'failed') ? 1 : 0,
-    tail: '',
-  },
-  reports: [{ tests, other: '' }],
-});
 const noKill = {
   kind: 'failed',
   retryable: false,
-  reason: `the red proof of step gauge failed: no new test fails on a surviving mutant: ${survivorText(survivor)}`,
+  reason: `the red proof of step gauge failed: no new test fails on a surviving mutant: ${survivorText(addSurvivor)}`,
 };
 
 describe('the kills of a survivor round that added no test', () => {
