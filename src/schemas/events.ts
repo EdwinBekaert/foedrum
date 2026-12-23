@@ -1180,6 +1180,9 @@ export const Event = z.discriminatedUnion('type', [
     // The mutants of the round before whose verdict a Brett attempt dropped, their line rewritten
     // or deleted, at the place that round had them: no code of theirs is left to test.
     droppedMutants: z.array(MutantPlace).min(1).max(MOST_RECORDED_MUTANTS).optional(),
+    // A red proof's: the survivors no test killed in a round its own red test proved, which are
+    // filed as those of a round that killed none are.
+    survivorsLeft: z.array(MutantRecord).min(1).max(MOST_RECORDED_MUTANTS).optional(),
     // The claims of a brewer's out doc that a test file catches a survivor, with what the engine found.
     survivorAnswers: z.array(SurvivorAnswer).min(1).max(MOST_DISPOSITIONS).optional(),
     // Its unmutated runs, one per set of test files a round ran, in the order they ran.

@@ -760,6 +760,7 @@ export const wireDriver = async (
     // The Cellarman's step is the one whose brewer keeps the red proof's tests.
     cellarman: (recipe, stepId) =>
       setup.brewers.find(recipe, stepId)?.brewer.guards.includes('testsUnchanged') === true,
+    testsTaster: (recipe, stepId) => setup.recipes.find(recipe)?.proofBefore(stepId) !== undefined,
     // A red proof applies a survivor's edit in a scratch tree to prove a round Brett sent back.
     ...(scratchTree === undefined ? {} : { tree: scratchTree }),
     exec: shell.exec,

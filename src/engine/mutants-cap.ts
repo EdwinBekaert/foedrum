@@ -90,8 +90,10 @@ interface Capped {
   stepId: string;
   attempt: number;
   repo: string;
-  /** Whether its route has no send-back left; with one left, a refused round left the survivors. */
+  /** Whether its route has no send-back left; with one left, a round of an earlier attempt left them. */
   usedUp: boolean;
+  /** Whether a red proof recorded survivors its round left, which may have killed others. */
+  leftSome: boolean;
   survivors: readonly MutantRecord[];
 }
 
@@ -136,6 +138,11 @@ const cappedOf = (state: State, batch: Batch, recipes: Recipes): Capped[] => {
   const { id: batchId, lane } = batch;
   // What the issues filed at the cap, one per attempt, list.
   const filed = new Set<string>();
+  const leftSome = [...batch.steps.values()].some((step) =>
+    [...step.attempts.values()].some(
+      (attempt) => attempt.phase === 'finished' && attempt.survivorsLeft !== undefined,
+    ),
+  );
   const capped = [...batch.steps.values()].flatMap((step) => {
     const stepId = step.id;
     const newest = latestAttempt(step)?.attempt;
@@ -167,7 +174,7 @@ const cappedOf = (state: State, batch: Batch, recipes: Recipes): Capped[] => {
       if (!wentOn) return [];
       const gone = new Set(goneSince(step, attempt.attempt));
       const alive = survivors.filter((survivor) => !gone.has(editOf(survivor)));
-      return [{ ...ref, repo: ran.worktree.repo, usedUp, survivors: alive }];
+      return [{ ...ref, repo: ran.worktree.repo, usedUp, leftSome, survivors: alive }];
     });
   });
   return capped.map((each) => ({
@@ -201,12 +208,12 @@ const notesOf = (
   oneLine: (text: string, stepId: string) => string,
 ): { key: AttemptEffectKey; text: string }[] => {
   const noted = new Set<string>();
-  return capped.flatMap(({ stepId, attempt, repo, usedUp, survivors }) => {
+  return capped.flatMap(({ stepId, attempt, repo, usedUp, leftSome, survivors }) => {
     const news = unlistedIn(noted, survivors);
     if (news.length === 0) return [];
     const why = usedUp
       ? `The send-backs of ${code(stepId)} are used up`
-      : `A round for the survivors of ${code(stepId)} killed none`;
+      : `A round for the survivors of ${code(stepId)} ${leftSome ? 'left some alive' : 'killed none'}`;
     const text = `${why}, so Foedrum went on to the next step. It files the survivors still alive in a mutants issue of ${repo} once the batch's pull requests merged. These remain now:\n\n${fenced(news, stepId, oneLine)}`;
     return [{ key: { batchId, stepId, attempt, effect: 'follow-up.note' }, text }];
   });

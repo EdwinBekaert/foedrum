@@ -81,12 +81,15 @@ export interface SentBackRound {
   /** The red tests the batch's first round named, which still show the behaviour missing. */
   redTests: readonly string[];
   /**
-   * Whether the Cellarman's code ran the round's start and its findings sent it back: it updates
-   * older tests to that code's behaviour, so a helper or fixture it holds outside every area is
-   * test support, not code.
+   * Whether the round started on the Cellarman's code and its findings, or those of the Taster of
+   * the tests, sent it back: it updates tests to that code's behaviour, so a helper or fixture
+   * outside every area, a new one too, is test support, not code.
    */
   corrects?: boolean;
-  /** Set for a round a mutant step's findings route sent back that added tests: how they fared. */
+  /**
+   * Set for a round a mutant step's findings route sent back that added tests, or changed test
+   * files only: how they fared.
+   */
   kills?: RoundKills;
   /**
    * Set for a round a mutant step's findings route sent back that dismissed every survivor, which
@@ -96,14 +99,20 @@ export interface SentBackRound {
 }
 
 /**
- * The tests such a round added, and which of them failed on a survivor the round was sent for: each
- * passes on the round's code, so a failing one is what shows it killed a mutant.
+ * The tests such a round added, and which tests failed on a survivor the round was sent for: added
+ * ones, or, when it added none, tests in a file it changed. Each passes on the round's code, so a
+ * failing one is what shows it killed a mutant.
  */
 export interface RoundKills {
   added: readonly string[];
   killing: readonly string[];
   /** The survivors as a reason names them. */
   survivors: readonly string[];
+  /**
+   * The names of the tests that fail on the round's code as its own red tests: added or changed by
+   * it, by their own assertion.
+   */
+  red?: readonly string[];
 }
 
 /** What a red proof in a repository with a test map judges. */
@@ -179,10 +188,64 @@ const inModuleOf =
     module === undefined || moduleOf === undefined || moduleOf(key) === module;
 
 /**
+ * Whether `path` is a file of a test area: a module's tests, a test of a kind its test check does
+ * not run, or a module whose tests are inline.
+ */
+export function inTestAreas(
+  modules: readonly EffectiveModule[],
+  path: string,
+  foldCase: boolean,
+): boolean {
+  const area = areaOf(modules, path, foldCase);
+  if (area?.area === 'tests') return true;
+  if (kindFiles(modules, [path], foldCase).some(({ files }) => files.length > 0)) return true;
+  const module = modules.find(({ module }) => module.name === area?.module)?.module;
+  return module !== undefined && 'inline' in module.tests;
+}
+
+/**
+ * The lines `diff` adds to the file `test` is placed in, from either of `roots`; undefined when it
+ * is placed in no file of `diff`.
+ */
+export function changeAt(
+  test: ReportedTest & { module?: string | undefined },
+  diff: readonly DiffFile[],
+  modules: readonly EffectiveModule[],
+  roots: readonly string[],
+  foldCase: boolean,
+): { path: string; at: ReadonlySet<number> } | undefined {
+  const files = new Map(
+    [...addedLinesOf(diff)].map(([path, at]) => [keyOf(path, foldCase), { path, at }]),
+  );
+  const moduleOf = (path: string): string | undefined => areaOf(modules, path, foldCase)?.module;
+  const ofModule = inModuleOf(moduleOf, test.module);
+  return files.get(placedIn(test, new Set(files.keys()), roots, foldCase, ofModule) ?? '');
+}
+
+const indentOf = (line: string): number => line.length - line.trimStart().length;
+
+/** A line that starts something of its own rather than closing what is above it. */
+const STARTS = /^\s*[^\s})\]]/;
+
+/**
+ * Whether a line of `added` lies in the test `text` declares at `line`: the test ends before the
+ * next line indented no deeper that closes nothing.
+ */
+export function addsToTest(text: string, line: number, added: ReadonlySet<number>): boolean {
+  const lines = text.split('\n');
+  const indent = indentOf(String(lines[line - 1]));
+  const next = lines.findIndex(
+    (each, at) => at >= line && STARTS.test(each) && indentOf(each) <= indent,
+  );
+  const last = next < 0 ? lines.length : next;
+  return [...added].some((at) => at >= line && at <= last);
+}
+
+/**
  * Whether `run` proves the step red, reading no test's name; the first check that fails names why.
  * The base is green, so a failing test is the step's doing. A sent-back round that only updated
- * older tests, and added none, needs no failing test; one a mutant step sent back that added tests
- * needs a new test to kill a survivor instead of failing on the code.
+ * older tests, and added none, needs no failing test; one a mutant step sent back needs a test to
+ * kill a survivor, unless the tests failing on the code are its own red tests.
  */
 export function judgeMapped(
   run: MappedRun,
@@ -208,15 +271,7 @@ export function judgeMapped(
   if (error !== undefined) {
     return refused(`the run has a load, compile, import or collection error: ${error}`);
   }
-  // A file the step changed in a test area: a module's tests, a test of a kind its test check does
-  // not run, or a module whose tests are inline.
-  const inTests = (path: string): boolean => {
-    const area = areaOf(modules, path, foldCase);
-    if (area?.area === 'tests') return true;
-    if (kindFiles(modules, [path], foldCase).some(({ files }) => files.length > 0)) return true;
-    const module = modules.find(({ module }) => module.name === area?.module)?.module;
-    return module !== undefined && 'inline' in module.tests;
-  };
+  const inTests = (path: string): boolean => inTestAreas(modules, path, foldCase);
   const testFiles = new Set(
     diff.flatMap(({ newPath }) =>
       newPath !== undefined && inTests(newPath) ? [keyOf(newPath, foldCase)] : [],
@@ -236,11 +291,9 @@ export function judgeMapped(
   const addsOnCode = run.round?.addsTest === true && run.round.onCode;
   // A moved test is no added one, yet the code passes it in a new file as it passes an added one.
   const movesOnCode = run.round?.onCode === true && movedOpenings(run.round.diff).size > 0;
-  // A helper in a code area is code, so only one in no area counts as test support, and only one
-  // the batch holds: a new one is code the round wrote.
+  // A helper in a code area is code, so only one in no area counts as test support.
   const supports = (path: string): boolean =>
     run.round?.corrects === true &&
-    heldKeys.has(keyOf(path, foldCase)) &&
     inSupportFolder(path) &&
     areaOf(modules, path, foldCase) === undefined;
   const updatesOlderTests =
@@ -251,14 +304,15 @@ export function judgeMapped(
       const path = newPath ?? oldPath;
       return (
         path !== undefined &&
-        (addsOnCode || movesOnCode || heldKeys.has(keyOf(path, foldCase))) &&
+        (addsOnCode || movesOnCode || heldKeys.has(keyOf(path, foldCase)) || supports(path)) &&
         (inTests(path) || supports(path))
       );
     });
   const kills = run.round?.kills;
   if (kills !== undefined) {
-    const newer = failing.find(({ name }) => kills.added.includes(name));
-    const [first] = failing;
+    const unexpected = failing.filter(({ name }) => kills.red?.includes(name) !== true);
+    const newer = unexpected.find(({ name }) => kills.added.includes(name));
+    const [first] = unexpected;
     const broken = newer ?? first;
     if (broken !== undefined) {
       return refused(
@@ -301,11 +355,12 @@ export function judgeMapped(
     moduleOf,
   );
   if (skipped !== undefined) return refused(skipped);
-  if (failing.length === 0 && run.round !== undefined) {
+  // A survivor round's red test does not waive the skips its change adds, which no report places.
+  if ((failing.length === 0 || kills !== undefined) && run.round !== undefined) {
     const switchedOff = switchedOffIn(run.round.diff);
     if (switchedOff !== undefined) return refused(switchedOff);
   }
-  if (kills !== undefined) {
+  if (kills !== undefined && failing.length === 0) {
     // After every other check, so this reason says the round is refused for nothing else.
     if (kills.killing.length === 0) return refused(`${NO_KILL}${kills.survivors.join('; ')}`);
     const killsNoMutant = kills.added.filter((name) => !kills.killing.includes(name));
