@@ -41,8 +41,9 @@ const answersText = (
 ): string => {
   // No commit is known here, so a full commit hash counts as a secret too.
   const told = (text: string): string => withoutSecrets(flatLine(text), step, () => false);
+  // A scout that was done answered each question, in their order.
   const each = answers.flatMap(({ answer, sources, read, open }, at) => [
-    `Question: ${flatLine(questions[at] ?? '')}`,
+    `Question: ${flatLine(String(questions[at]))}`,
     `Answer (${READ[read]}): ${told(answer)}`,
     ...sources.map((address) => `Address: ${told(address)}`),
     ...(open === undefined ? [] : [`Still open: ${told(open)}`]),
