@@ -106,7 +106,7 @@ export interface MappedProof {
 /** What a red proof uses of the check runner: its options and how it runs a check and the setup. */
 export interface MappedProofOptions
   extends Pick<CheckRunnerOptions, 'repositoryChecks' | 'git' | 'clone' | 'testMap' | 'cellarman'>,
-    Partial<Pick<CheckRunnerOptions, 'state'>> {
+    Partial<Pick<CheckRunnerOptions, 'state' | 'testsTaster'>> {
   /** Default the system clock. */
   clock?: () => Date;
   platform: NodeJS.Platform;

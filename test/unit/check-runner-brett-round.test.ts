@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import type { OutDocRead } from '../../src/brewers/claude-runner.ts';
 import { createCheckRunner } from '../../src/checks/check-runner.ts';
+import { refusedForNoKill } from '../../src/checks/red-proof.ts';
 import type { MapRead } from '../../src/checks/test-map.ts';
 import type { AttemptEnd } from '../../src/engine/brewer-runner.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
@@ -155,9 +156,10 @@ const eventsOf = (
   rewound = false,
   refused = false,
   output: RoundOutput = null,
+  first: readonly Event[] = firstRound,
 ): Event[] => [
   ...ordered,
-  ...firstRound,
+  ...first,
   ...(rewound ? rewoundToGreen : []),
   ...brettFound(mutants),
   ...attemptStartedAt('gauge', 2, roundStart, { route, output }),
@@ -310,12 +312,26 @@ const setup = ({
   refused = false,
   /** The out doc the proven round wrote: a round that answered its findings has dispositions. */
   output = null as RoundOutput,
+  /** The tests the first round named. */
+  firstTests = ['adds two numbers'],
+  /** The first round's own change. */
+  firstDiff = wholeDiff,
+  /** Test files as git reads them where the round started, in place of the ones above. */
+  startTexts = {} as Record<string, string>,
+  /** Test files as git reads them at the round's tip. */
+  tipTexts = {} as Record<string, string>,
+  /** The report of a run of a tree whose mutated file reads `content`, in place of `tapOf`. */
+  reportOf = undefined as ((content: string) => string) | undefined,
 } = {}): Promise<AttemptEnd> => {
   // The round the red step proves starts where the round before it ended, and red's tree is its own.
   const start = refused ? roundTip : roundStart;
   const proving = refused ? 2 : 1;
   const redTree = redTreeOf(proving);
+  const textAt = (args: readonly string[], commit: string, texts: Record<string, string>) =>
+    Object.entries(texts).find(([path]) => args.includes(`${commit}:${path}`))?.[1];
   const reading: Git = (_cwd, args) => {
+    const given = textAt(args, start, startTexts) ?? textAt(args, tipOf(proving + 1), tipTexts);
+    if (given !== undefined) return Promise.resolve(answer(given));
     if (declaresFirstTest && args.includes(`${roundStart}:test/add.test.mjs`)) {
       return Promise.resolve(answer("test('adds two numbers', () => {});\n"));
     }
@@ -336,8 +352,8 @@ const setup = ({
     if (args.includes('--diff-filter=D')) return Promise.resolve(answer(''));
     if (args[0] === 'ls-tree') return Promise.resolve(answer('README.md\0test/old.test.mjs\0'));
     if (args.at(-3) === start) return Promise.resolve(answer(roundDiff));
-    if (args.at(-2) === tipOf(1)) return Promise.resolve(answer(wholeDiff));
-    return Promise.resolve(answer(wholeDiff + roundDiff));
+    if (args.at(-2) === tipOf(1)) return Promise.resolve(answer(firstDiff));
+    return Promise.resolve(answer(firstDiff + roundDiff));
   };
   const { git } = gitOnHistory(lineOf(baseCommit, tipOf(1), roundTip, tipOf(3)), reading);
   const checks: StepChecks = {
@@ -367,12 +383,16 @@ const setup = ({
     return use(path);
   };
   const tapIn = (folder: string): string => {
-    if (folder.startsWith(redTree)) return tapOf(added, failsOnCode);
     const [, content = code] = [...trees].find(([path]) => folder.startsWith(path)) ?? [];
+    if (reportOf !== undefined) return reportOf(content);
+    if (folder.startsWith(redTree)) return tapOf(added, failsOnCode);
     return tapOf(added, failsOn(content));
   };
+  const first = attemptStartedAt('gauge', 1, baseCommit, {
+    output: { tests: firstTests, regressionTests: [] },
+  });
   const runner = createCheckRunner({
-    state: () => fold(eventsOf(mutants, route, rewound, refused, output)),
+    state: () => fold(eventsOf(mutants, route, rewound, refused, output, first)),
     checks,
     repositoryChecks: () => ({
       build: null,
@@ -429,6 +449,128 @@ const plainIn = (opened: readonly Opened[]): Opened[] =>
 const failedWith = (reason: string) => ({ kind: 'failed', retryable: false, reason });
 const refusal =
   'the red proof of step gauge failed: no test fails, so none shows the behaviour missing';
+
+/** A test file of one test for each of `tests`, a name and its assertion, three lines each. */
+const testFile = (...tests: [name: string, assertion: string][]): string =>
+  tests.map(([name, assertion]) => `test('${name}', () => {\n${assertion}\n});\n`).join('');
+
+/** A run of the tests `places` names, as node writes it: only a failing one has its place. */
+const reportAt = (places: Record<string, string>, failing: readonly string[]): string =>
+  [
+    'TAP version 13',
+    ...Object.entries(places).flatMap(([name, place], at) =>
+      failing.includes(name)
+        ? [
+            `not ok ${at + 1} - ${name}`,
+            '  ---',
+            `  location: '${place}:1'`,
+            "  code: 'ERR_ASSERTION'",
+            "  error: 'expected the sum'",
+            '  ...',
+          ]
+        : [`ok ${at + 1} - ${name}`],
+    ),
+    `1..${Object.keys(places).length}`,
+    '',
+  ].join('\n');
+
+/** The tests that fail in each run: `always` on the round's code, `onAdd` once add subtracts. */
+const failingIn =
+  (onAdd: readonly string[], always: readonly string[] = []) =>
+  (content: string): string[] => [...always, ...(content.includes('a - b') ? onAdd : [])];
+
+const summed = '  assert.equal(add(1, 2), 3);';
+const strongerSum = '  assert.equal(add(-1, -2), -3);';
+const zero = '  assert.equal(add(0, 0), 0);';
+
+/** The first round of a survivor round that strengthens one of its two tests. */
+const firstTwoDiff = [
+  'diff --git a/test/add.test.mjs b/test/add.test.mjs',
+  '--- /dev/null',
+  '+++ b/test/add.test.mjs',
+  '@@ -0,0 +1,6 @@',
+  "+test('adds two numbers', () => {",
+  `+${summed}`,
+  '+});',
+  "+test('adds zero', () => {",
+  `+${zero}`,
+  '+});',
+  '',
+].join('\n');
+
+/** A round that replaced the assertion of the first round's first test. */
+const strengthenedFirst = [
+  'diff --git a/test/add.test.mjs b/test/add.test.mjs',
+  '--- a/test/add.test.mjs',
+  '+++ b/test/add.test.mjs',
+  '@@ -2 +2 @@',
+  `-${summed}`,
+  `+${strongerSum}`,
+  '',
+].join('\n');
+
+const firstTestsAt = {
+  'adds two numbers': 'test/add.test.mjs:1',
+  'adds zero': 'test/add.test.mjs:4',
+};
+
+/**
+ * A survivor round that strengthens `adds two numbers` of the first round and adds no test, with the
+ * tests that fail in each run.
+ */
+const strengthensFirst = (fails: (content: string) => string[]) => ({
+  added: [] as string[],
+  firstTests: ['adds two numbers', 'adds zero'],
+  firstDiff: firstTwoDiff,
+  roundDiff: strengthenedFirst,
+  startTexts: {
+    'test/add.test.mjs': testFile(['adds two numbers', summed], ['adds zero', zero]),
+  },
+  tipTexts: {
+    'test/add.test.mjs': testFile(['adds two numbers', strongerSum], ['adds zero', zero]),
+  },
+  reportOf: (content: string) => reportAt(firstTestsAt, fails(content)),
+});
+
+/**
+ * A survivor round that strengthens `merges` of an older file and adds no test (`rewordedOlder`),
+ * with the tests that fail in each run.
+ */
+const strengthensOlder = (fails: (content: string) => string[]) => ({
+  added: [] as string[],
+  roundDiff: rewordedOlder,
+  startTexts: {
+    'test/add.test.mjs': testFile(['adds two numbers', summed]),
+    'test/old.test.mjs': testFile(['merges', '  assert.equal(merge(1), 1);']),
+  },
+  tipTexts: {
+    'test/add.test.mjs': testFile(['adds two numbers', summed]),
+    'test/old.test.mjs': testFile(['merges', "  assert.equal(merge(1), 1, 'merges');"]),
+  },
+  reportOf: (content: string) =>
+    reportAt(
+      { 'adds two numbers': 'test/add.test.mjs:1', merges: 'test/old.test.mjs:1' },
+      fails(content),
+    ),
+});
+
+/** A line of the program changed by a round. */
+const codeDiff = [
+  'diff --git a/src/add.mjs b/src/add.mjs',
+  '--- a/src/add.mjs',
+  '+++ b/src/add.mjs',
+  '@@ -3 +3 @@',
+  '-',
+  '+export const one = 1;',
+  '',
+].join('\n');
+
+/** A round whose one new test shows a real mistake: it fails on the code, and on every mutant. */
+const mistaken = {
+  added: ['shows a mistake'],
+  failsOnCode: ['shows a mistake'],
+  failsOn: () => ['shows a mistake'],
+};
 
 /** What a proven round carries: the tests that killed a mutant, and those that killed none. */
 const verdictOf = (end: AttemptEnd): { shownBy?: string[]; killsNoMutant?: string[] } => {
@@ -592,11 +734,9 @@ describe('the red proof of a Gauger round a mutant step sent back (ADR 1897)', (
     assert.equal(editedIn(opened).length, 1, JSON.stringify(opened));
   });
 
-  it("refuses a round whose new test fails on the round's own code, not only on a mutant", async () => {
+  it("proves a round red whose new test fails on the round's own code, not only on a mutant", async () => {
     const end = await setup({ failsOnCode: ['adds negatives'] });
-    assert.equal(end.ending.kind, 'failed');
-    if (end.ending.kind !== 'failed') return;
-    assert.match(end.ending.reason, /new test "adds negatives" fails on the round's own code/);
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
   });
 
   it("names an older test that fails on the round's own code, with no survivor run", async () => {
@@ -614,7 +754,7 @@ describe('the red proof of a Gauger round a mutant step sent back (ADR 1897)', (
     assert.deepEqual(verdictOf(end).shownBy, ['adds negatives']);
   });
 
-  it("refuses a round that tightens a line of the first round's tests and adds no test, as a round no survivor sent", async () => {
+  it("runs the survivor for a round that tightens a line of the first round's tests and adds no test, and refuses it for no kill", async () => {
     const opened: Opened[] = [];
     const end = await setup({
       roundDiff: rewordedFirstRound,
@@ -622,15 +762,102 @@ describe('the red proof of a Gauger round a mutant step sent back (ADR 1897)', (
       declaresFirstTest: true,
       opened,
     });
-    assert.deepEqual(end.ending, failedWith(refusal));
-    assert.equal(opened.length, 0);
+    assert.ok(end.ending.kind === 'failed', JSON.stringify(end.ending));
+    assert.ok(refusedForNoKill(end.ending), end.ending.reason);
+    assert.equal(editedIn(opened).length, 1, JSON.stringify(opened));
   });
 
-  it('proves a round that only updated an older test as before, and opens no scratch tree: regression test', async () => {
-    const opened: Opened[] = [];
-    const end = await setup({ roundDiff: rewordedOlder, added: [], opened });
+  it('proves a round that only strengthened an older test by the kill of a survivor, naming that test', async () => {
+    const end = await setup(strengthensOlder(failingIn(['merges'])));
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: { shownBy: ['merges'] } });
+  });
+
+  it('a survivor round that strengthens a first-round test is proven by its kill', async () => {
+    const end = await setup(strengthensFirst(failingIn(['adds two numbers'])));
     assert.deepEqual(end.ending, { kind: 'succeeded', output: { shownBy: ['adds two numbers'] } });
-    assert.equal(opened.length, 0);
+  });
+
+  it('counts no kill by a test in a file the strengthening round did not change', async () => {
+    const end = await setup(strengthensOlder(failingIn(['adds two numbers'])));
+    assert.ok(end.ending.kind === 'failed', JSON.stringify(end.ending));
+    assert.ok(refusedForNoKill(end.ending), end.ending.reason);
+  });
+
+  it('stops, naming the survivor, when a round that strengthens a test has no run that could judge it', async () => {
+    const end = await setup({
+      ...strengthensFirst(failingIn(['adds two numbers'])),
+      unmakable: 'a - b',
+    });
+    assert.ok(end.ending.kind === 'blocked', JSON.stringify(end.ending));
+    assert.match(end.ending.summary, /add subtracts/);
+    assert.match(end.ending.summary, /the scratch tree could not be made/);
+  });
+
+  it('refuses a round that strengthens a test and switches another off, though the stronger one kills', async () => {
+    const skipping = [
+      '@@ -4 +4 @@',
+      "-test('adds zero', () => {",
+      "+test.skip('adds zero', () => {",
+      '',
+    ].join('\n');
+    const end = await setup({
+      ...strengthensFirst(failingIn(['adds two numbers'])),
+      roundDiff: strengthenedFirst + skipping,
+    });
+    assert.ok(end.ending.kind === 'failed', JSON.stringify(end.ending));
+    assert.match(end.ending.reason, /skipped at test\/add\.test\.mjs:4, a line the step added/);
+  });
+
+  it('refuses a round that strengthens a test and also changes code, though the stronger one kills: regression test', async () => {
+    const end = await setup({
+      ...strengthensOlder(failingIn(['merges'])),
+      roundDiff: rewordedOlder + codeDiff,
+    });
+    assert.ok(end.ending.kind === 'failed', JSON.stringify(end.ending));
+    assert.doesNotMatch(end.ending.reason, /surviving mutant/);
+  });
+
+  it('proves a round red whose strengthened test fails on the code: regression test', async () => {
+    const end = await setup(strengthensFirst(failingIn([], ['adds two numbers'])));
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+  });
+
+  it('refuses a survivor round whose failing test lies beside the one it strengthened, unchanged', async () => {
+    const end = await setup(strengthensFirst(failingIn([], ['adds zero'])));
+    assert.ok(end.ending.kind === 'failed', JSON.stringify(end.ending));
+    assert.match(end.ending.reason, /adds zero/);
+  });
+
+  it('a survivor round that breaks a test it did not touch is refused', async () => {
+    const end = await setup({
+      ...mistaken,
+      reportOf: () =>
+        reportAt(
+          { 'adds two numbers': 'test/add.test.mjs:1', 'shows a mistake': 'test/old.test.mjs:4' },
+          ['adds two numbers', 'shows a mistake'],
+        ),
+    });
+    assert.ok(end.ending.kind === 'failed', JSON.stringify(end.ending));
+    assert.match(end.ending.reason, /test "adds two numbers" fails/);
+  });
+
+  it('proves a round red by its new failing test though no survivor run could be made', async () => {
+    const end = await setup({ ...mistaken, mutants: [survivedMultiply], unmakable: 'a * b' });
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+  });
+
+  it('refuses a round whose new test fails on the code and that also switches a suite off: regression test', async () => {
+    const roundDiff = `${addedTests('shows a mistake')}@@ -9,0 +13 @@\n+describe.skip('old suite', () => {});\n`;
+    const end = await setup({ ...mistaken, roundDiff });
+    assert.equal(end.ending.kind, 'failed', JSON.stringify(end.ending));
+  });
+
+  it('refuses a round whose new test fails on the code and that also changes code: regression test', async () => {
+    const end = await setup({
+      ...mistaken,
+      roundDiff: addedTests('shows a mistake') + codeDiff,
+    });
+    assert.equal(end.ending.kind, 'failed', JSON.stringify(end.ending));
   });
 
   it('refuses a round that added a test when a Taster sent it, and opens no scratch tree: regression test', async () => {
@@ -795,11 +1022,9 @@ describe('the red proof of a Gauger round the mutant step sent back after a rewi
     assert.match(end.ending.reason, /src\/add\.mjs:1/);
   });
 
-  it("refuses a round whose new test fails on the round's own code after a rewind to green", async () => {
+  it("proves a round red whose new test fails on the round's own code after a rewind to green", async () => {
     const end = await setup({ rewound: true, failsOnCode: ['adds negatives'] });
-    assert.equal(end.ending.kind, 'failed');
-    if (end.ending.kind !== 'failed') return;
-    assert.match(end.ending.reason, /new test "adds negatives" fails on the round's own code/);
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
   });
 
   it("proves a round that also tightens a line of the first round's tests when its new test kills a survivor after a rewind to green", async () => {
@@ -855,11 +1080,9 @@ describe('the red proof of a Gauger round red sent back after a round the mutant
     assert.match(end.ending.reason, /src\/add\.mjs:1/);
   });
 
-  it('refuses a round red sent back whose new test fails on the round’s own code', async () => {
+  it('proves a round red sent back whose new test fails on the round’s own code', async () => {
     const end = await setup({ refused: true, failsOnCode: ['adds negatives'] });
-    assert.equal(end.ending.kind, 'failed');
-    if (end.ending.kind !== 'failed') return;
-    assert.match(end.ending.reason, /new test "adds negatives" fails on the round's own code/);
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
   });
 
   it('refuses a round red sent back that added a test after a Taster-sent round, and opens no scratch tree: regression test', async () => {
@@ -1045,14 +1268,45 @@ describe('what the batch does after the red proof of a survivor round (ADR 2127)
     assert.deepEqual(scheduledIn(events), ['taste-tests#1']);
   });
 
-  it("sends a survivor round back when its new test fails on the round's own code", async () => {
-    const end = await setup({ failsOnCode: ['adds negatives'] });
-    const events = ended(roundOf([survivedAdd]), { stepId: 'red', attempt: 1 }, end);
-    assert.deepEqual(scheduledIn(events), ['gauge#3']);
-    assert.deepEqual(fold(events).batches.get('12-1')?.steps.get('gauge')?.attempts.get(3)?.route, {
-      from: 'red',
-      why: 'failed',
+  it('a survivor round whose new test fails on the code is proven red and goes on to implement', async () => {
+    const end = await setup(mistaken);
+    const red = ended(roundOf([survivedAdd]), { stepId: 'red', attempt: 1 }, end);
+    assert.deepEqual(scheduledIn(red), ['taste-tests#1']);
+    assert.deepEqual(scheduledIn(ran(red, 'taste-tests', succeeded)), ['implement#1']);
+  });
+
+  it('a survivor round that strengthens a test and kills nothing goes on', async () => {
+    const end = await setup(strengthensOlder(failingIn([])));
+    const bodies = await toTheReview(roundOf([survivedAdd]), end, {
+      ...succeeded,
+      mutants: [killedMultiply],
     });
+    assert.equal(listed(bodies, 'add subtracts'), 1, bodies.join('\n'));
+  });
+
+  it('files the survivors no test killed after a survivor round proven by its failing test', async () => {
+    const mutants = [survivedAdd, survivedClamp];
+    const end = await setup({
+      mutants,
+      added: ['adds negatives', 'shows a mistake'],
+      failsOnCode: ['shows a mistake'],
+      failsOn: failingIn(['adds negatives'], ['shows a mistake']),
+    });
+    const bodies = await toTheReview(roundOf(mutants), end, {
+      ...succeeded,
+      mutants: [killedMultiply],
+    });
+    assert.equal(listed(bodies, 'clamp keeps the larger'), 1, bodies.join('\n'));
+    assert.equal(listed(bodies, 'add subtracts'), 0, bodies.join('\n'));
+  });
+
+  it('files the survivor left after a survivor round proven by a strengthened test that fails', async () => {
+    const end = await setup(strengthensFirst(failingIn([], ['adds two numbers'])));
+    const bodies = await toTheReview(roundOf([survivedAdd]), end, {
+      ...succeeded,
+      mutants: [killedMultiply],
+    });
+    assert.equal(listed(bodies, 'add subtracts'), 1, bodies.join('\n'));
   });
 
   it('sends a survivor round back when it kills no survivor and also switches a suite off: regression test', async () => {
