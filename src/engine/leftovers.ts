@@ -9,6 +9,9 @@ import type { Batch } from './fold.ts';
 import { type FollowOn, followOnsOf } from './follow-on-issues.ts';
 import {
   type issueWriter,
+  kindOf,
+  type Left,
+  leftText,
   longestWhy,
   type PreExisting,
   preExistingOf,
@@ -46,8 +49,8 @@ export interface Remark {
   words: string;
   /** What it is, as the engine knows it: its severity or how it was judged. */
   what: string;
-  /** Why a finding was left: a brewer's words, or that only the Taster's mark left it. */
-  left?: { why: string; by: string } | 'marked';
+  /** A Taster's finding only. */
+  left?: Left;
 }
 
 const judged = { part: 'built in part', missing: 'not built' } as const;
@@ -64,9 +67,8 @@ const alreadyWrong = (found: PreExisting, repo: string): Remark => {
   const { stepId, finding } = found;
   const { file, line, why: words } = finding;
   const remark = { list: 'wrong', kind: 'Finding', repo, stepId, file, line, words } as const;
-  if (found.by === 'finer') return { ...remark, what: 'a test finding' };
-  const left = found.left === undefined ? 'marked' : { why: found.left.why, by: found.leftBy };
-  return { ...remark, what: found.finding.severity, left };
+  if (found.by === 'finer') return { ...remark, what: kindOf(found) };
+  return { ...remark, what: found.finding.severity, left: found.left };
 };
 
 /** The remarks of `batch` for its leftovers issues: no security finding is among them. */
@@ -92,14 +94,7 @@ const identityOf = (remark: Remark, { told }: Writer): string => {
 
 const itemText = (remark: Remark, identity: string, { told }: Writer): string => {
   const { stepId, what, left } = remark;
-  const why =
-    left === undefined
-      ? []
-      : [
-          left === 'marked'
-            ? '  Marked by the Taster as there before the change, so it sent no round.'
-            : `  Left as pre-existing: ${told(left.why, left.by, longestWhy)}`,
-        ];
+  const why = left === undefined ? [] : [`  ${leftText(left, told)}`];
   return [`- [ ] ${identity}`, `  ${what}, found by ${code(stepId)}`, ...why].join('\n');
 };
 

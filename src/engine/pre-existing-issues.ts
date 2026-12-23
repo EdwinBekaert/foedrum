@@ -5,7 +5,6 @@
 
 import { pullRequestOf } from '../schemas/events.ts';
 import {
-  type Disposition,
   type FiningChange,
   type KeptFinding,
   lensFirst,
@@ -58,16 +57,15 @@ export interface FiledIssue {
   number: number;
 }
 
-/** What an issue is filed for: a Taster's finding and what was said of it, or a Finer's test finding. */
+/**
+ * Why a Taster's finding was left as pre-existing: the words of the disposition and the step that
+ * wrote it, or that only the Taster's mark left it.
+ */
+export type Left = { why: string; by: string } | 'marked';
+
+/** What an issue is filed for: a Taster's finding and why it was left, or a Finer's test finding. */
 type Found =
-  | {
-      by: 'taster';
-      finding: KeptFinding;
-      /** The disposition that left it as pre-existing; none when only the Taster's mark did. */
-      left: Extract<Disposition, { disposition: 'pre-existing' }> | undefined;
-      /** The step that left it as pre-existing. */
-      leftBy: string;
-    }
+  | { by: 'taster'; finding: KeptFinding; left: Left }
   | { by: 'finer'; finding: FiningChange };
 
 /** A finding to file, with the step and attempt that raised it. */
@@ -80,7 +78,7 @@ export type PreExisting = Found & {
 };
 
 /** What a finding is, before its place. */
-const kindOf = (found: Found): string =>
+export const kindOf = (found: Found): string =>
   found.by === 'finer' ? 'a test finding' : `${lensFirst(found.finding)}${found.finding.severity}`;
 
 /** The ledger's key of the finding at `at` among those of attempt `attempt` of `stepId`. */
@@ -151,11 +149,12 @@ export const preExistingOf = (batch: Batch, lensesOf: StepLenses): PreExisting[]
         ({ finding, disposition }, at): PreExisting[] => {
           // An unmet item is listed as still missing, however it was left.
           if (finding.unmet !== undefined || raisedAgain(rounds, nth, finding)) return [];
-          const left = disposition?.disposition === 'pre-existing' ? disposition : undefined;
-          if (left === undefined && filed[nth]?.[at] !== true) return [];
+          const disposed = disposition?.disposition === 'pre-existing' ? disposition : undefined;
+          if (disposed === undefined && filed[nth]?.[at] !== true) return [];
+          const left: Left = disposed === undefined ? 'marked' : { why: disposed.why, by: leftBy };
           const key = keyOf(batch, stepId, attempt, at);
           const security = securityFinding(finding, lensesOf(stepId, attempt));
-          return [{ by: 'taster', key, stepId, attempt, finding, left, leftBy, security }];
+          return [{ by: 'taster', key, stepId, attempt, finding, left, security }];
         },
       );
     });
@@ -188,6 +187,12 @@ export const issueWriter = (state: State, batchId: string) => {
   };
 };
 
+/** The line that says why a Taster's finding was left, in a Brewery issue and a leftovers issue. */
+export const leftText = (left: Left, told: ReturnType<typeof issueWriter>['told']): string =>
+  left === 'marked'
+    ? 'Marked by the Taster as there before the change, so it sent no round.'
+    : `Left as pre-existing: ${told(left.why, left.by, longestWhy)}`;
+
 /** `title` cut to what an issue's title holds: between characters, never inside one. */
 const cutTitle = (title: string): string => [...title].slice(0, longest).join('');
 
@@ -205,12 +210,7 @@ const issueOf = (state: State, batch: Batch, found: PreExisting) => {
   const said =
     found.by === 'finer'
       ? [`- The Finer: ${why}`]
-      : [
-          `- The Taster: ${why}`,
-          found.left === undefined
-            ? '- Marked by the Taster as there before the change, so it sent no round.'
-            : `- Left as pre-existing: ${told(found.left.why, found.leftBy, longestWhy)}`,
-        ];
+      : [`- The Taster: ${why}`, `- ${leftText(found.left, told)}`];
   const order = breweryIssueOf(state, batch);
   const names = batch.lane.kind === 'on_tap' ? batch.lane.pullRequests : [];
   const pullRequests = names.map((url) => {
