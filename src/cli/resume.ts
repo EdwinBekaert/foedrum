@@ -3,12 +3,14 @@
 // environment, while the attempt's lease claims it. resume-main.ts gives it the real machine; unit
 // tests give fakes.
 
+import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
   attemptPermissions,
   attemptSystemPrompt,
   effortOf,
   modelOf,
+  scoutFolderOf,
   settingsFileOf,
   toolsOf,
 } from '../brewers/attempt-session.ts';
@@ -37,6 +39,7 @@ import { messageOf } from '../platform/errors.ts';
 import type { AttemptSettings } from '../schemas/attempt-settings.ts';
 import type { ResumeInput } from '../schemas/commands.ts';
 import type { CheckoutRef, SessionRef, WorktreeRef } from '../schemas/events.ts';
+import { SCOUTING } from '../schemas/scouting.ts';
 import { checkoutName } from '../workspace/attempt-worktrees.ts';
 import type { AttemptWorktrees } from '../workspace/attempt-worktrees-git.ts';
 import type { CliResult } from './run.ts';
@@ -471,9 +474,14 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
     };
     const stop = shell.heartbeat(defaultLeaseMs / 3, renew);
     try {
-      const folder = await placeOf(ref, places, 'worktree' in target, (repository) =>
-        shell.worktrees(repository, setup.workRoot),
-      );
+      const scratch = found.brewer.output.schema === SCOUTING ? scoutFolderOf(session) : undefined;
+      // The system may have cleared its temporary folder since the attempt ran.
+      if (scratch !== undefined) mkdirSync(scratch, { recursive: true });
+      const folder =
+        scratch ??
+        (await placeOf(ref, places, 'worktree' in target, (repository) =>
+          shell.worktrees(repository, setup.workRoot),
+        ));
       // A Brewery order's folder is no repository's, so it gets no repository's tools.
       const [own] = places;
       const permissions = attemptPermissions(

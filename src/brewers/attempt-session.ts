@@ -2,6 +2,7 @@
 // the out doc contract, its files beside the settings file, its system prompt, and what a resumed
 // session is told. The rules are docs/design/recipes/how-a-brewer-runs.md's.
 
+import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import { type Env, isAgentVariable } from '../engine/brewer-env.ts';
@@ -293,6 +294,15 @@ export function settingsFileOf(workRoot: string, ref: AttemptRef): string {
   // The checked folder of the attempt's worktree, so its ids are path segments.
   const [batchId = '', stepId = '', attempt = ''] = attemptFolder(ref).split('/');
   return join(workRoot, 'attempt-settings', batchId, stepId, `${attempt}.json`);
+}
+
+/**
+ * The folder a Hop scout's session runs in, never its worktree: claude tells a session its working
+ * folder and what git says there, and a web page could have a scout send that on. It is outside
+ * every repository and named from the session alone, so a resumed session runs there again.
+ */
+export function scoutFolderOf(sessionId: string): string {
+  return join(tmpdir(), `foedrum-scout-${sessionId}`);
 }
 
 /** The attempt's system prompt file, beside its settings file: `<attempt>.system.md`. */
