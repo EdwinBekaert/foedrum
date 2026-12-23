@@ -40,26 +40,29 @@ export const dispositionKey = (found: {
 }): string => JSON.stringify([found.file, found.line, found.why]);
 
 /**
- * The dispositions of `batch` that left a security finding as pre-existing, by their keys. One at a
- * place no finding has counts when its step is a security one, as its words may still say what.
+ * The dispositions of `batch` that left a security finding as pre-existing. One at a place no
+ * finding has counts when its step is a security one, as its words may still say what.
  */
-export const securityDispositions = (batch: Batch, lensesOf: StepLenses): Set<string> =>
-  new Set(
-    [...batch.steps.keys()].flatMap((stepId) =>
-      lensRounds(batch, stepId).flatMap(({ attempt, ran, dispositions }) => {
-        const paired = withDispositions(roundFindings(ran), dispositions);
-        const answering = new Map(
-          paired.flatMap(({ finding, disposition }) =>
-            disposition === undefined ? [] : [[dispositionKey(disposition), finding] as const],
-          ),
-        );
-        return dispositions
-          .filter((found) => found.disposition === 'pre-existing')
-          .map(dispositionKey)
-          .filter((key) => securityFinding(answering.get(key) ?? {}, lensesOf(stepId, attempt)));
-      }),
-    ),
+const leftSecurity = (batch: Batch, lensesOf: StepLenses) =>
+  [...batch.steps.keys()].flatMap((stepId) =>
+    lensRounds(batch, stepId).flatMap(({ attempt, ran, dispositions }) => {
+      const paired = withDispositions(roundFindings(ran), dispositions);
+      const answering = new Map(
+        paired.flatMap(({ finding, disposition }) =>
+          disposition === undefined ? [] : [[dispositionKey(disposition), finding] as const],
+        ),
+      );
+      return dispositions.filter(
+        (found) =>
+          found.disposition === 'pre-existing' &&
+          securityFinding(answering.get(dispositionKey(found)) ?? {}, lensesOf(stepId, attempt)),
+      );
+    }),
   );
+
+/** `leftSecurity` of `batch`, by their keys. */
+export const securityDispositions = (batch: Batch, lensesOf: StepLenses): Set<string> =>
+  new Set(leftSecurity(batch, lensesOf).map(dispositionKey));
 
 /**
  * Whether a finding of the round of `attempt` of `stepId` may not be named outside the Brewery: a
@@ -69,16 +72,7 @@ export const withheldFinding = (
   batch: Batch,
   lensesOf: StepLenses,
 ): ((stepId: string, attempt: number, finding: KeptFinding) => boolean) => {
-  const left = securityDispositions(batch, lensesOf);
-  const places = new Set(
-    [...batch.steps.keys()].flatMap((stepId) =>
-      lensRounds(batch, stepId).flatMap(({ dispositions }) =>
-        dispositions
-          .filter((found) => left.has(dispositionKey(found)))
-          .map((found) => placeOf(found)),
-      ),
-    ),
-  );
+  const places = new Set(leftSecurity(batch, lensesOf).map(placeOf));
   return (stepId, attempt, finding) =>
     securityFinding(finding, lensesOf(stepId, attempt)) &&
     (!finding.introduced || places.has(placeOf(finding)));

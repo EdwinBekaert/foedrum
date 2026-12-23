@@ -26,6 +26,11 @@ const LINES_PER_ITEM = 100;
 /** The most survivors the note, and a step's list in the issue, name, and a count of the rest. */
 export const MOST_SURVIVORS = 50;
 
+const MUTANTS_TITLE = '**Mutants no test catches**';
+
+/** The heading of a batch's section, which also finds where the section starts. */
+export const sectionHeading = (batchId: string): string => `### Batch ${code(batchId)}`;
+
 const CHECKBOX = /^- \[[ xX]\] /;
 const PLACE = /:\d+: /;
 
@@ -196,7 +201,7 @@ const partsOf = (left: RepoLeft, held: string, writer: Writer): Part[] => {
     const news = survivors.filter((survivor) => !listed(lines, survivor, stepId, writer));
     if (news.length === 0) return [];
     const text = `Step ${code(stepId)}:\n\n${fenced(news, stepId, writer.oneLine)}`;
-    return [{ title: '**Mutants no test catches**', text, counts: news.length }];
+    return [{ title: MUTANTS_TITLE, text, counts: news.length }];
   });
   return [...items, ...mutants];
 };
@@ -224,14 +229,14 @@ export const sectionFor = (
   const shown = past < 0 ? parts : parts.slice(0, past);
   const more = parts.slice(shown.length).reduce((sum, { counts }) => sum + counts, 0);
   const lists = [...Map.groupBy(shown, ({ title }) => title)].map(([title, each]) => {
-    const apart = title === '**Mutants no test catches**' ? '\n\n' : '\n';
+    const apart = title === MUTANTS_TITLE ? '\n\n' : '\n';
     return `${title}\n\n${each.map(({ text }) => text).join(apart)}`;
   });
   const here = pullRequests
     .filter((each) => sameRepo(each.repo, left.repo))
     .map((each) => `${each.repo}#${each.number}`);
   return [
-    `### Batch ${code(batch.id)}`,
+    sectionHeading(batch.id),
     here.length === 0 ? 'Its pull requests merged.' : `Merged as ${here.join(', ')}.`,
     ...lists,
     ...(more > 0 ? [`and ${more} more, which did not fit in an issue.`] : []),

@@ -37,7 +37,7 @@ export const PRE_EXISTING = 'foedrum:pre-existing';
 export const longestWhy = 2_000;
 
 /** The last line of an issue's body that opens with no recipe label. */
-export const NOT_ORDERED = 'It has no recipe label, so the intake does not order it.';
+const NOT_ORDERED = 'It has no recipe label, so the intake does not order it.';
 
 /** Where the issues open: the Brewery's issues, and its labels. */
 export interface PreExistingHost extends Pick<SubIssues, 'findIssue' | 'openIssue'> {
@@ -149,7 +149,7 @@ export const preExistingOf = (batch: Batch, lensesOf: StepLenses): PreExisting[]
       const { attempt, ran, dispositions, by: leftBy = stepId } = round;
       return withDispositions(roundFindings(ran), dispositions).flatMap(
         ({ finding, disposition }, at): PreExisting[] => {
-          // An unmet item is a follow-on on the target repository, however it was left.
+          // An unmet item is listed as still missing, however it was left.
           if (finding.unmet !== undefined) return [];
           const left = disposition?.disposition === 'pre-existing' ? disposition : undefined;
           if (left === undefined && filed[nth]?.[at] !== true) return [];
@@ -188,7 +188,7 @@ export const issueWriter = (state: State, batchId: string) => {
 };
 
 /** `title` cut to what an issue's title holds: between characters, never inside one. */
-export const cutTitle = (title: string): string => [...title].slice(0, longest).join('');
+const cutTitle = (title: string): string => [...title].slice(0, longest).join('');
 
 /** The issue of `found`: its title and its body. */
 const issueOf = (state: State, batch: Batch, found: PreExisting) => {

@@ -28,6 +28,7 @@ import {
   type RepoLeft,
   remarksOf,
   sectionFor,
+  sectionHeading,
   sizeOf,
 } from './leftovers.ts';
 import type { MergeBriefHost } from './merge-brief-post.ts';
@@ -250,8 +251,6 @@ const leftoversKey = (batchId: string, repo: string): BatchEffectKey => ({
   effect: `leftovers.${repo}`,
 });
 
-const heading = (batchId: string): string => `### Batch ${code(batchId)}`;
-
 /** What the ledger keeps of a section: its issue and how many items it added, or that it had none. */
 const Filed = z.strictObject({ issue: IssueNumber, items: z.int().nonnegative() }).nullable();
 
@@ -328,7 +327,7 @@ export const mutantsCapEffects = (options: MutantsCapEffectsOptions): DriverEffe
         const key = leftoversKey(batchId, left.repo);
         sections.set(effectKey.encode(key), {
           repo: left.repo,
-          heading: heading(batchId),
+          heading: sectionHeading(batchId),
           section: (held, room) => sectionFor(batch, left, pullRequests, writer, held, room),
           order,
           orderedAt: batch.orderedAt,
