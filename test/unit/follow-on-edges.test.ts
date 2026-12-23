@@ -302,7 +302,13 @@ describe('the edges of unmet items and missing capabilities in the leftovers iss
     run('implement', done(), { batchId: 'web-5', missing: [capability('A store')] });
     run('acceptance', approved(), { batchId: 'web-5' });
     merge('web-5');
-    const body = await filedBody('web-5');
+    // The issue the order was claimed from, whose milestone a new leftovers issue reads.
+    const claimed = { number: 5, labels: [], author: 'bob', body: 'The order.' };
+    const issues = await opened('web-5', mutantsHost({ issues: [claimed] }));
+    const [source, issue, ...more] = issues.map(({ body }) => body);
+    assert.equal(source, claimed.body);
+    assert.equal(more.length, 0, 'one leftovers issue');
+    const body = issue ?? '';
     assert.match(body, /`web-5`/);
     assert.match(body, /acme\/web#31\b/);
     assert.doesNotMatch(body, /alice\/brewery/);
