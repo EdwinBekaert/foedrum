@@ -96,8 +96,9 @@ export interface SentBackRound {
    */
   corrects?: boolean;
   /**
-   * Set for a round a mutant step's findings route sent back that added tests, or changed test
-   * files only: how they fared.
+   * Set for a round a mutant step's findings route sent back that added a test, or added none and
+   * changed a test file and otherwise only helpers in no area, unless it dismissed every survivor:
+   * how its tests fared.
    */
   kills?: RoundKills;
   /**
@@ -108,9 +109,9 @@ export interface SentBackRound {
 }
 
 /**
- * The tests such a round added, and which tests failed on a survivor the round was sent for: added
- * ones, or, when it added none, tests in a file it changed. Each passes on the round's code, so a
- * failing one is what shows it killed a mutant.
+ * How such a round's tests fared against the survivors it was sent for. A test in `killing` passes
+ * on the round's code and fails on a survivor: an added one, or, when the round added none or its
+ * own red test fails on its code, also one in a file it changed.
  */
 export interface RoundKills {
   added: readonly string[];
@@ -122,6 +123,11 @@ export interface RoundKills {
    * it, by their own assertion.
    */
   red?: readonly string[];
+  /**
+   * A line the first round added that the round removed outside every test of `red` and `killing`,
+   * as `path:line` where it stood before.
+   */
+  weakened?: string;
 }
 
 /** What a red proof in a repository with a test map judges. */
@@ -269,11 +275,38 @@ export function addsToTest(text: string, line: number, added: ReadonlySet<number
   return [...added].some((at) => at >= line && at <= last);
 }
 
+/** Whether `line` declares the test `name`: a test call that quotes it, or Python's `def`. */
+const declaresTest = (line: string, name: string): boolean =>
+  (TEST_OPENING.test(line) && declares(line, name)) || line.includes(`def ${name}(`);
+
+/**
+ * The first of the lines `at` of `text` that lies in none of the tests `names`: neither it nor a line
+ * it lies under, by indentation, declares one of them.
+ */
+export function lineOutsideTests(
+  text: string,
+  at: readonly number[],
+  names: readonly string[],
+): number | undefined {
+  const lines = text.split('\n');
+  return at.find((line) => {
+    let indent = Number.POSITIVE_INFINITY;
+    for (let index = line - 1; index >= 0; index--) {
+      const each = String(lines[index]);
+      if (!STARTS.test(each) || indentOf(each) >= indent) continue;
+      if (names.some((name) => declaresTest(each, name))) return false;
+      indent = indentOf(each);
+    }
+    return true;
+  });
+}
+
 /**
  * Whether `run` proves the step red, reading no test's name; the first check that fails names why.
  * The base is green, so a failing test is the step's doing. A sent-back round that only updated
  * older tests, and added none, needs no failing test; one a mutant step sent back needs a test to
- * kill a survivor, unless the tests failing on the code are its own red tests.
+ * kill a survivor, unless the tests failing on the code are its own red tests, and may be refused
+ * for a line of the first round it removed outside those tests.
  */
 export function judgeMapped(
   run: MappedRun,
@@ -382,6 +415,11 @@ export function judgeMapped(
   if ((failing.length === 0 || kills !== undefined) && run.round !== undefined) {
     const switchedOff = switchedOffIn(run.round.diff);
     if (switchedOff !== undefined) return refused(switchedOff);
+  }
+  if (kills?.weakened !== undefined) {
+    return refused(
+      `a line the first round added is removed at ${cut(kills.weakened)}, outside every test that fails on the round's code or on a survivor, so a red test may be weakened`,
+    );
   }
   if (kills !== undefined && failing.length === 0) {
     // After every other check, so this reason says the round is refused for nothing else.

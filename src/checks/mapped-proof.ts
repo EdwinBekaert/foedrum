@@ -54,6 +54,7 @@ import {
   inTestAreas,
   isLooseHelper,
   judgeMapped,
+  lineOutsideTests,
   type MappedReport,
   type PlacedTest,
   type RoundKills,
@@ -67,6 +68,7 @@ import {
   dismissedSurvivorsSentBack,
   keptPaths,
   type Rounds,
+  readDiff,
   readFileAt,
   readFilesAt,
   sentBackRound,
@@ -149,11 +151,8 @@ const kindReport = (
 /** A line that says something: one with a letter or a digit, never only `});`. */
 const telling = (line: string): boolean => /[\p{L}\p{N}]/u.test(line);
 
-/**
- * Whether a round sent back removed a line the first round added to the same file: it may weaken
- * the first round's red tests, so no waiver applies.
- */
-const rewritesFirstRound = (round: readonly DiffFile[], first: readonly DiffFile[]): boolean => {
+/** The lines the first round added that say something, trimmed, by the file it added them to. */
+const linesAddedBy = (first: readonly DiffFile[]): Map<string, Set<string>> => {
   const addedIn = new Map<string, Set<string>>();
   for (const { newPath, added } of first) {
     if (newPath === undefined) continue;
@@ -161,10 +160,19 @@ const rewritesFirstRound = (round: readonly DiffFile[], first: readonly DiffFile
     for (const line of added) if (telling(line)) lines.add(line.trim());
     addedIn.set(newPath, lines);
   }
-  return round.some(({ oldPath, removed }) => {
-    const lines = oldPath === undefined ? undefined : addedIn.get(oldPath);
-    return lines !== undefined && removed.some((line) => lines.has(line.trim()));
-  });
+  return addedIn;
+};
+
+/**
+ * Which of the lines `file`'s change removed are lines of `addedIn`, by their index in `removed`. A
+ * round that removes one may weaken the first round's red tests.
+ */
+const removedOf = (
+  { oldPath, removed }: DiffFile,
+  addedIn: ReadonlyMap<string, ReadonlySet<string>>,
+): number[] => {
+  const lines = oldPath === undefined ? undefined : addedIn.get(oldPath);
+  return removed.flatMap((line, at) => (lines?.has(line.trim()) === true ? [at] : []));
 };
 
 /** The paths of the files `diff` adds: an edit names an older path, so it is not an addition. */
@@ -179,6 +187,10 @@ const addedPaths = (diff: readonly DiffFile[]): string[] =>
  */
 type StartedRound = {
   from: string;
+  /** The commits `diff` reads. */
+  ranges: readonly CommitRange[];
+  /** The lines the first round added (`linesAddedBy`), and whether the round removed one. */
+  firstLines: ReadonlyMap<string, ReadonlySet<string>>;
   rewrites: boolean;
   corrects: boolean;
   /** Whether the Taster of the tests, which reads the round next, sent it back on code. */
@@ -444,6 +456,36 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   };
 
   /**
+   * The first line the round removed of those the first round added that lies in none of the tests
+   * `names`, as `path:line` in the file before the commits that removed it.
+   */
+  const removedOutside = async (
+    { ranges, firstLines }: StartedRound,
+    names: readonly string[],
+    { repo }: WorktreeRef,
+    signal: AbortSignal,
+  ): Promise<{ at?: string } | { error: string }> => {
+    for (const range of ranges) {
+      const read = await readDiff(git, clone(repo), range, { signal, removedAt: true });
+      if ('error' in read) {
+        return { error: `the change since ${range.from} cannot be read: ${read.error}` };
+      }
+      for (const file of read.files) {
+        const { oldPath } = file;
+        const lines = removedOf(file, firstLines).map((at) => Number(file.removedAt?.[at]));
+        if (oldPath === undefined || lines.length === 0) continue;
+        const before = await readFileAt(git, clone(repo), range.from, oldPath, signal);
+        if ('error' in before) {
+          return { error: `${oldPath} at ${range.from} cannot be read: ${before.error}` };
+        }
+        const line = lineOutsideTests(before.text, lines, names);
+        if (line !== undefined) return { at: `${oldPath}:${line}` };
+      }
+    }
+    return {};
+  };
+
+  /**
    * The run of a red proof and its verdict. `only` names the modules a files-only run named test
    * files of, the only ones whose reports it reads; with no `check`, only a kind's tests changed.
    */
@@ -650,10 +692,19 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
           );
         }
         if (failing.length > 0) survivorsLeft = found.left;
+        // A first round's line may go only from a test that shows what the round is for. A round
+        // that added a test and is proven by its kill alone may tighten any line.
+        const guarded = own.length > 0 || (added.length === 0 && found.killing.length > 0);
+        const outside =
+          guarded && sentBack.rewrites
+            ? await removedOutside(sentBack, [...own, ...found.killing], worktree, signal)
+            : {};
+        if ('error' in outside) return stuck(outside.error);
         kills = {
           added,
           killing: found.killing,
           red: own,
+          ...(outside.at === undefined ? {} : { weakened: outside.at }),
           survivors: survivors.slice(0, MOST_NAMED_SURVIVORS).map((each) => survivorText(each)),
         };
       }
@@ -670,8 +721,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
             addsTest: changesKind || added.length > 0,
             ...(kills === undefined ? {} : { kills }),
           };
-    // A round that rewrote a first-round line may have weakened a red test. A kill or the Taster
-    // that reads it next shows otherwise; the Cellarman's correction does while it adds no test.
+    // A round that rewrote a first-round line may have weakened a red test. A round judged by its
+    // kills is held to them, the Taster that reads it next sees it, and the Cellarman's correction
+    // may while it adds no test.
     const round =
       sentBack?.rewrites === true &&
       kills === undefined &&
@@ -764,6 +816,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const firstRound =
       round.first ?? (round.noted === false && rounds.length > 1 ? opening : undefined);
     const survivors = survivorsSentBack(batch, of, red);
+    let firstLines = new Map<string, Set<string>>();
     let rewrites = false;
     let corrects = false;
     let tasted = false;
@@ -775,7 +828,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
           `the commits of step ${of} cannot be read: ${firstChange.error}`,
         );
       }
-      rewrites = rewritesFirstRound(changed.files, firstChange.files);
+      firstLines = linesAddedBy(firstChange.files);
+      rewrites = changed.files.some((file) => removedOf(file, firstLines).length > 0);
       // Only a round on code that the Cellarman, whose code ran it, or the Taster of the tests,
       // which reads it next, sent back may correct a line.
       const sentBy = (step: (recipe: string, stepId: string) => boolean): boolean =>
@@ -816,6 +870,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       held,
       redTests: round.redTests,
       onCode,
+      ranges: changed.ranges,
+      firstLines,
       rewrites,
       corrects,
       tasted,

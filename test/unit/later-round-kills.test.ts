@@ -120,6 +120,10 @@ const prove = async (
   mutated: (tree: string) => TestRunEnd = () => assert.fail('no survivor is run'),
 ) => {
   const { git: reading } = fakeGit((_cwd, args) => {
+    // The test file as the first round left it, where the lines the round removed are looked for.
+    if (args.includes(`${coded}:${testFile}`)) {
+      return ok("test('adds two numbers', () => {\n  assert.equal(add(1, 2), 3);\n});\n");
+    }
     if (args[0] === 'cat-file') return ok(`${survivor.original}\n`);
     if (args.includes('--diff-filter=D')) return ok('');
     if (args[0] === 'ls-tree') return ok(`src/add.mjs\0${testFile}\0${olderFile}\0`);
