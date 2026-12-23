@@ -9,6 +9,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   "$schema": "./.foedrum/schemas/foedrum.json",                  // for editors; `foedrum init` writes none yet
   "permissionCeiling": ["Bash(npm *)", "Bash(dotnet *)"],       // the most a repository may add
   "schedules": [{ "recipe": "repitch", "every": "28d" }],        // the Brewery issues serve opens when due (ADR 1893)
+  "webAccess": true,                                             // false: no Hop scout looks anything up on the web (ADR 0841)
   "repositories": {
     "acme/billing": {
       "checks": {                                                // all five, a command or null
@@ -22,7 +23,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
       "setup": { "command": "dotnet restore", "timeout": "15m" },  // before a brewer attempt and a check step's checks (ADR 0163)
       "afterRules": { "command": "dotnet run --project tools/index", "timeout": "5m" }, // after the repository's rules are written (ADR 1190b)
       "systemRun": { "start": "dotnet run", "settle": "20s" },   // the system run of a proven Dependabot bump (ADR 2008)
-      "tools": ["Bash(dotnet test*)", "Bash(dotnet build*)"],    // added to every brewer's allowlist but a pilot's (ADR 1981d)
+      "tools": ["Bash(dotnet test*)", "Bash(dotnet build*)"],    // added to every brewer's allowlist but a pilot's and a Hop scout's (ADR 1981d, ADR 0841b)
       "houseYeast": "repo",                                      // or "brewery" (ADR 0018)
       "testMap": "repo",                                         // or "brewery" (ADR 0274)
       "alias": "billing",                                        // batches billing-<issue>
@@ -124,6 +125,10 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
 - At the top level, `concurrency` (1 to 20, default 1) is how many batches may be Ordered or Brewing at once ([ADR 0068](../../adr/0068-the-intake-in-foedrum-serve-brewery-orders-and-routing-by-label.md)), `openOrders` (1 to 20, default 3) how many orders may be in progress at once ([limits](../intake/limits.md)), and `checkConcurrency` (1 to 20, no cap by default) how many check steps, checks of an open pull request's merged tree, and a brewer's own runs of Foedrum's `scripts/test-changed.ts`, may run at once across every batch ([the cap on check steps](../intake/limits.md#the-cap-on-check-steps)).
 - `agent` (optional, default `claude_sub`) names the agent of `models.jsonc` that every brewer step runs on.
   Serve reads it once at its start, so changing it and restarting serve is the whole switch; `foedrum serve`, `foedrum brew`, `foedrum resume` and `foedrum doctor` refuse one that the merged `models.jsonc` does not define, in one line that names it and the agents it does define, and check each step's level and effort against that agent's maps ([ADR 1597](../../adr/1597-an-agent-is-named-in-models-jsonc-the-brewery-names-the-one-its-brewers-run-on-and-a-usage-limit-waits-for-the-engineer.md)).
+- `webAccess`, at the top level, is a boolean, true when left out: whether a Hop scout looks an order's outside questions up on the web ([ADR 0841](../../adr/0841-a-hop-scout-looks-up-an-order-s-outside-questions-before-deep-mash-s-plan.md)).
+  When it is false, a Hop scout's step is skipped with no session, its reason recorded, and the Brewmaster is given the questions as not looked up.
+  `serve` and `brew` read it when they start.
+  It switches nothing else off: a brewer of the Brewery's own that allows a web tool keeps it ([ADR 0841b](../../adr/0841b-only-the-hop-scout-reaches-the-web-and-it-is-given-the-outside-questions-alone.md)).
 - `defaultRecipe` (optional, default `mash-in`) names the recipe `foedrum brew` runs for an issue with no recipe label, and the recipe `foedrum serve` routes a claimed order's Brewery issue with none to; it must be a recipe of the Brewery of type `mash`, or `foedrum serve`, `foedrum brew` and `foedrum doctor` refuse it in one line ([ADR 0370](../../adr/0370-foedrum-brew-runs-the-brewery-s-default-recipe-on-an-issue-with-no-recipe-label.md), [ADR 0449](../../adr/0449-foedrum-serve-routes-a-claimed-order-with-no-recipe-label-to-the-default-recipe.md)).
 - Durations (`timeout`, `deadline`) are a whole number with `s`, `m`, `h` or `d`: `"90s"`, `"30m"`, `"3d"`.
 
