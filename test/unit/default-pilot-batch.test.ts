@@ -417,13 +417,13 @@ describe('the findings of a trial against the approved scope (#2194)', () => {
     const page = read('design', 'recipes', 'out-doc.md')
       .split('\n')
       .find((line) => line.includes('`pilotFindings`'));
-    assert.match(page ?? '', /approved scope/i);
-    const records = readdirSync(join(docs, 'adr'))
-      .filter((file) => file.startsWith('2194'))
-      .map((file) => read('adr', file));
-    assert.ok(
-      records.some((text) => /pilot/i.test(text) && /approved scope/i.test(text)),
-      'no docs/adr/2194*.md says it of a pilot',
+    assert.match(
+      page ?? '',
+      /anything else fails the attempt retryably, a point outside the approved scope included\b/,
+    );
+    assert.match(
+      read('adr', '2194b-a-pilot-finding-names-a-point-of-the-approved-scope.md'),
+      /^- A finding whose point is not in the approved scope fails the attempt retryably, and the reason names the point\.$/m,
     );
   });
 });

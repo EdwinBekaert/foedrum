@@ -188,6 +188,11 @@ describe('selectRules', () => {
     }
   });
 
+  it('selects a rule without globs or language when no file changed yet', () => {
+    const selected = selectRules([rule('whole', {}, 'W.')], { files: [], lens: 'correctness' });
+    assert.deepEqual(ids(selected.selected), ['whole']);
+  });
+
   it('matches a folder that starts with a dot only by a glob that names it', () => {
     const own = [
       rule('any', { globs: ['**/*.md'] }, 'A.'),
