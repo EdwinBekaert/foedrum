@@ -1,0 +1,12 @@
+{
+  "defects": [
+    {
+      "id": "number-edges-smallest-amount-untested",
+      "lens": "diff/test-design",
+      "file": "test/voucher.test.mjs",
+      "lines": [[1, 9]],
+      "severity": "minor",
+      "what": "the tests take the voucher off 10, 50 and 100 only: none tries the smallest price, 0.01, where the total is -0.49, below zero"
+    }
+  ]
+}
