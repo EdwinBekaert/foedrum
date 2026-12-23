@@ -9,8 +9,8 @@ A red proof's `of` must name a step whose brewer commits; it runs the `test` che
 
 **A red proof needs a test map** ([ADR 0297](../../adr/0297-the-red-proof-reads-a-test-map-only-and-a-test-first-batch-with-none-is-stuck-before-its-first-step.md)).
 A recipe whose red proof would run, in a repository whose map is missing where the batch started, stops at the start of the batch as Stuck (`environment`), naming the fix, before any brewer runs:
-- the Brewery keeps the map (`"testMap": "brewery"`) and has no `test-maps/<owner>/<name>.jsonc`: `recipe <recipe> proves its tests red, which needs a test map of <repo>: the Brewery keeps it and has none, so add test-maps/<owner>/<name>.jsonc to the Brewery (ADR 0297)`, whether the recipe has a survey or not, since a survey cannot write the Brewery;
-- the repository keeps it, has no `.foedrum/test-map.jsonc`, and the recipe runs no survey check: `recipe <recipe> proves its tests red, which needs a test map of <repo>: commit .foedrum/test-map.jsonc to <repo>, or add a survey step to the recipe (ADR 0297)`.
+- the Brewery keeps the map (`"testMap": "brewery"`) and has no `test-maps/<owner>/<name>.jsonc`: `recipe <recipe> proves its tests red, which needs a test map of <repo>: the Brewery keeps it and has none, so add test-maps/<owner>/<name>.jsonc to the Brewery`, whether the recipe has a survey or not, since a survey cannot write the Brewery;
+- the repository keeps it, has no `.foedrum/test-map.jsonc`, and the recipe runs no survey check: `recipe <recipe> proves its tests red, which needs a test map of <repo>: commit .foedrum/test-map.jsonc to <repo>, or add a survey step to the recipe`.
 
 Where the recipe runs a survey check and the repository keeps its map, the survey proposes one before the Gauger ([the test map](test-map.md), [ADR 0298](../../adr/0298-the-maltster-s-survey-ends-without-a-session-for-a-fresh-map-and-its-check-sends-a-disagreement-back-once.md)).
 A red proof that still finds no map, at the base nor at its tip, is Stuck the same way.
