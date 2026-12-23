@@ -10,6 +10,7 @@ import { nodeFiles, textMeasureOf } from '../checks/text-comparison.ts';
 import { lockDriver } from '../engine/driver-lock.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { openStateBranch } from '../engine/state-branch-git.ts';
+import { sameRepo } from '../engine/task-tree.ts';
 import {
   insideFolders,
   type SandboxedChecksOptions,
@@ -37,6 +38,7 @@ import { asked } from '../workspace/clone-git.ts';
 import type { Git } from '../workspace/git.ts';
 import { openLearningWorktrees } from '../workspace/learning-worktrees-git.ts';
 import { openCommitTree, openMergedTree, openMergeTree } from '../workspace/merge-tree-git.ts';
+import { inWorktree } from '../workspace/worktree-git.ts';
 import type { ServeShell } from './serve.ts';
 import type { ServeRepository, ServeSetup } from './serve-config.ts';
 
@@ -160,6 +162,11 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
       push: openBranchPush({ git, clone, own }),
     };
   };
+  const cloneOf = (repo: string): string => {
+    const repository = setup.repositories.find((each) => sameRepo(each.repo, repo));
+    if (repository === undefined) throw new Error(`${repo} is no repository of this Brewery`);
+    return worktreeClonePath(workRoot, repository);
+  };
   return {
     out,
     // Ctrl+C, a kill, a closed terminal, Ctrl+Break: each stops the runs through the driver, whose
@@ -263,7 +270,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
       : {
           textMeasure: textMeasureOf({
             exec: comparison,
-            git,
+            gitOf: (repo) => inWorktree({ git, clone: cloneOf(repo) }),
             checkout: code,
             files: nodeFiles,
           }),

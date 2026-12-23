@@ -13,6 +13,7 @@ import { pathInside } from '../platform/paths.ts';
 import { removeTree } from '../platform/remove.ts';
 import { PathSafeId } from '../schemas/ids.ts';
 import { insideProofFolder, type LabTechReport, labTechOf } from '../schemas/out-doc.ts';
+import { inClone } from '../workspace/clone-git.ts';
 import { type Git, gitFailure } from '../workspace/git.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from './brewer-runner.ts';
@@ -286,13 +287,14 @@ export const LAB_BASE = 'base';
 
 /**
  * Removes the Lab tech's folder from `worktree`, after git has dropped the base's worktree record.
- * Git runs in `worktree`: the record belongs to the repository that worktree was added from.
+ * Git runs in `clone`, which holds the records of `worktree` and of the base's worktree, never by
+ * discovery in `worktree`, whose .git file a brewer can write.
  */
-export const clearLabFolder = async (git: Git, worktree: string): Promise<void> => {
+export const clearLabFolder = async (git: Git, clone: string, worktree: string): Promise<void> => {
   const lab = join(worktree, LAB_FOLDER);
   const base = join(lab, LAB_BASE);
   if (existsSync(base)) {
-    const removed = await git(worktree, ['worktree', 'remove', '--force', base]);
+    const removed = await inClone(git)(clone, ['worktree', 'remove', '--force', base]);
     if (removed.code !== 0) throw new Error(`git worktree remove failed: ${gitFailure(removed)}`);
   }
   await removeTree(lab);

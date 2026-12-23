@@ -14,6 +14,7 @@ import { readJsonc } from '../schemas/read.ts';
 import { isCommitSha } from '../schemas/store.ts';
 import { type TestKind, TestMap, type TestMapModule } from '../schemas/test-map.ts';
 import { type Git, type GitResult, rereadingGit } from '../workspace/git.ts';
+import { inWorktree } from '../workspace/worktree-git.ts';
 
 /** Where a target repository keeps its test map. */
 export const TEST_MAP_PATH = '.foedrum/test-map.jsonc';
@@ -491,6 +492,24 @@ export const manifestFreshness =
     return added.length === 0 && removed.length === 0
       ? { kind: 'fresh' }
       : { kind: 'stale', added, removed };
+  };
+
+/**
+ * `manifestFreshness` of an attempt's worktree, read through its record under the clone of its
+ * repository; unread when the clone has no record of it.
+ */
+export const worktreeManifests =
+  (git: Git, clone: (repo: string) => string) =>
+  async (
+    { repo, path }: { repo: string; path: string },
+    map: TestMap,
+    signal?: AbortSignal,
+  ): Promise<ManifestFreshness> => {
+    try {
+      return await manifestFreshness(inWorktree({ git, clone: clone(repo) }))(path, map, signal);
+    } catch (error) {
+      return { kind: 'unread', reason: messageOf(error) };
+    }
   };
 
 /** The paths matching `globs` that the commits from `from` to `to` changed, or why git could not. */

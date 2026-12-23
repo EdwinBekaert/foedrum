@@ -798,6 +798,7 @@ export const wireDriver = async (
   const proof = proofWiring({
     workRoot: setup.workRoot,
     clone: dirname(dirname(setup.store)),
+    cloneOf: ({ batchId }) => clone(repositoryOfBatch(batchId)),
     stateWorktree: setup.stateWorktree,
     git: shell.git,
     state,

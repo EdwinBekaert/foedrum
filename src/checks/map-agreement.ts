@@ -21,12 +21,12 @@ import {
   areaOf,
   type EffectiveModule,
   type MapRead,
-  manifestFreshness,
   moduleFolders,
   reportPaths,
   reportUnder,
   TEST_MAP_PATH,
   touchedPaths,
+  worktreeManifests,
 } from './test-map.ts';
 
 /**
@@ -156,8 +156,8 @@ export function createStaleMap(options: StaleMapOptions): StaleMapReads {
     // At the attempt's branch, which holds the base merge, as the manifests on disk do.
     const tip = await testMap.at(repo, checkedTip(worktree), signal);
     if (tip.kind !== 'map') return { tip };
-    const read = testMap.manifests ?? manifestFreshness(git);
-    const found = await read(worktree.path, tip.map, signal);
+    const found = await (testMap.manifests?.(worktree.path, tip.map, signal) ??
+      worktreeManifests(git, clone)(worktree, tip.map, signal));
     if (found.kind === 'fresh') return { tip };
     if (found.kind === 'unread') {
       const why = `the manifests of the test map of ${repo} cannot be listed: ${found.reason}`;
