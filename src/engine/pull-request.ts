@@ -39,6 +39,13 @@ import { withoutSecrets } from './out-doc-text.ts';
 import { KEYWORD } from './plain-within.ts';
 import { type Brewed, brewedText } from './receipt.ts';
 import {
+  dispositionKey,
+  type StepLenses,
+  securityDispositions,
+  withheldFinding,
+  withheldOfStep,
+} from './security-findings.ts';
+import {
   blockedByFindings,
   endedText,
   type PastBySkip,
@@ -331,6 +338,8 @@ export interface StepReport {
   tasting?: TastingReport;
   /** The places among `tasting.findings` that a brewer's disposition answered. */
   answered?: readonly number[];
+  /** The places among `tasting.findings` of those the body may not name (`withheldFinding`). */
+  withheld?: readonly number[];
   /** The round of a Taster's approval its group did not run again after a round back. */
   round?: number;
   /** The pull request's sections a `pullRequest` brewer wrote in its latest attempt that wrote any. */
@@ -455,12 +464,19 @@ export const unlinked = (text: string): string => {
   return out;
 };
 
-/** What a report says of `one`, a step a person's skip went past. */
-const pastOf = (one: PastBySkip): NonNullable<StepReport['past']> => {
+/**
+ * What a report says of `one`, a step a person's skip went past; a finding `withheld` takes is
+ * only counted.
+ */
+const pastOf = (
+  one: PastBySkip,
+  withheld: (stepId: string, finding: KeptFinding) => boolean,
+): NonNullable<StepReport['past']> => {
   const open = blockedByFindings(one.attempt);
   const { kept = [], more = 0 } =
     (open && one.attempt?.phase === 'finished' && one.attempt.findings) || {};
-  return { line: pastLine(one), findings: kept, more, open };
+  const findings = kept.filter((finding) => !withheld(one.stepId, finding));
+  return { line: pastLine(one), findings, more: more + kept.length - findings.length, open };
 };
 
 /** Why `attempt`, the latest of a step a skip went past, did not pass: its reason may quote a model. */
@@ -475,15 +491,19 @@ const notPassed = (attempt: Attempt | undefined): string => {
  * The reports of `batch`'s steps, in the order they were first scheduled, then the steps a skip went
  * past that never ran. A step left open by its findings keeps what an earlier round wrote, a
  * Cellarman's How it works too, but not its summary, verdict or mutants: they were not current. One
- * the rounds stopped keeps the report it had, beside what happened since.
+ * the rounds stopped keeps the report it had, beside what happened since. `lensesOf` says which
+ * steps are security ones.
  */
-export const stepReports = (batch: Batch): StepReport[] => {
+export const stepReports = (batch: Batch, lensesOf: StepLenses = () => []): StepReport[] => {
+  const secret = securityDispositions(batch, lensesOf);
+  const isWithheld = withheldFinding(batch, lensesOf);
+  const isUnnamed = withheldOfStep(batch, lensesOf);
   const skipped = new Map(pastBySkip(batch).map((one) => [one.stepId, one]));
   const instead = (one: PastBySkip): StepReport => ({
     stepId: one.stepId,
     summary: notPassed(one.attempt),
     assumptions: [],
-    past: pastOf(one),
+    past: pastOf(one, isUnnamed),
   });
   const reports = [...batch.steps.values()].flatMap((step) => {
     const one = skipped.get(step.id);
@@ -511,7 +531,12 @@ export const stepReports = (batch: Batch): StepReport[] => {
     const removed = removedChecksOf(output);
     const unfixed = unfixedOf(output);
     const gauge = gaugeOf(output);
-    const toFile = keptDispositions(step, 'pre-existing');
+    const toFile = keptDispositions(step, 'pre-existing').filter(
+      (found) => !secret.has(dispositionKey(found)),
+    );
+    const withheld = (tasting?.findings ?? []).flatMap((found, at) =>
+      isWithheld(step.id, latest.attempt, found) ? [at] : [],
+    );
     const dismissed = keptDispositions(step, 'dismissed');
     const measurement = measurementOf(output);
     return [
@@ -521,6 +546,7 @@ export const stepReports = (batch: Batch): StepReport[] => {
         assumptions,
         ...(tasting === undefined ? {} : { tasting }),
         ...(answered.length === 0 ? {} : { answered }),
+        ...(withheld.length === 0 ? {} : { withheld }),
         ...(round === undefined ? {} : { round }),
         ...(sections === undefined ? {} : { sections }),
         ...(fining === undefined ? {} : { fining }),
@@ -531,7 +557,7 @@ export const stepReports = (batch: Batch): StepReport[] => {
         ...(dismissed.length === 0 ? {} : { dismissed }),
         ...(mutants.length === 0 || leftOpen ? {} : { mutants }),
         ...(measurement === undefined ? {} : { measurement }),
-        ...(one === undefined ? {} : { past: pastOf(one) }),
+        ...(one === undefined ? {} : { past: pastOf(one, isUnnamed) }),
       },
     ];
   });
@@ -539,7 +565,8 @@ export const stepReports = (batch: Batch): StepReport[] => {
   // What a person ignored of a step's findings goes in the step's own report when it has one, as a
   // fix round that then passed leaves; a step that passed no attempt gets the blocked one's.
   const answered = batch.ignored ?? [];
-  const ignoredAt = (stepId: string) => answered.filter((each) => each.stepId === stepId);
+  const ignoredAt = (stepId: string) =>
+    answered.filter((each) => each.stepId === stepId && !isUnnamed(stepId, each.finding));
   const reported = new Set(reports.map(({ stepId }) => stepId));
   const ignoring = [...new Set(answered.map(({ stepId }) => stepId))]
     .filter((stepId) => !reported.has(stepId))
@@ -593,7 +620,7 @@ const keptDispositions = <Kind extends Disposition['disposition']>(
     if (attempt.phase !== 'finished' || attempt.outcome.kind !== 'succeeded') return [];
     return dispositionsOf(attempt.outcome.output).filter(
       (found): found is Extract<Disposition, { disposition: Kind }> => {
-        const key = JSON.stringify([found.file, found.line, found.why]);
+        const key = dispositionKey(found);
         if (found.disposition !== kind || seen.has(key)) return false;
         seen.add(key);
         return true;
@@ -622,18 +649,19 @@ export const answerer = (login: string | undefined): string => login ?? 'a perso
 /**
  * The findings the round of `attempt`, of a step a person's skip went past, recorded, at
  * most `most`, and how many more: for the merge brief and the status comment alike, each text through
- * `told`, their filter; none unless they blocked it.
+ * `told`, their filter; none unless they blocked it. One `withheld` takes is only counted.
  */
 export const leftOpenLines = (
   stepId: string,
   attempt: Attempt | undefined,
   told: (text: string, stepId: string) => string,
   most: number,
+  withheld: (stepId: string, finding: KeptFinding) => boolean = () => false,
 ): string[] => {
   const left = `- \`${stepId}\`: left open by a skip`;
   const { kept = [], more = 0 } =
     (blockedByFindings(attempt) && attempt?.phase === 'finished' && attempt.findings) || {};
-  const shown = kept.slice(0, most);
+  const shown = kept.filter((finding) => !withheld(stepId, finding)).slice(0, most);
   const rest = kept.length + more - shown.length;
   return [
     ...shown.map(
@@ -1309,21 +1337,25 @@ export const pullRequestText = ({
     ),
   );
   const left = reports.flatMap(
-    ({ stepId, dismissed = [], toFile = [], tasting, answered = [], past }) => [
+    ({ stepId, dismissed = [], toFile = [], tasting, answered = [], withheld = [], past }) => [
       // What its brewer dismissed as no defect, or left as there before the change.
       ...dismissed.map((found) => placed(stepId, 'dismissed', found)),
       ...toFile.map((found) => placed(stepId, 'pre-existing', found)),
       // A Taster's findings are listed, never acted on, unless its step is blocking. One an
       // approving Taster marked as there before the change, which no disposition answered, sent no
       // round and is filed once the pull request merges.
-      ...(tasting?.findings ?? []).map((found, at) =>
-        finding(
-          stepId,
-          tasting?.verdict === 'approve' && !found.introduced && !answered.includes(at)
-            ? 'pre-existing'
-            : 'open',
-          found,
-        ),
+      ...(tasting?.findings ?? []).flatMap((found, at) =>
+        withheld.includes(at)
+          ? []
+          : [
+              finding(
+                stepId,
+                tasting?.verdict === 'approve' && !found.introduced && !answered.includes(at)
+                  ? 'pre-existing'
+                  : 'open',
+                found,
+              ),
+            ],
       ),
       // What a skip left open, by the words the merge brief lists it in.
       ...(past?.findings ?? []).map((found) => finding(stepId, 'left open by a skip', found)),

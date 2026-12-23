@@ -56,7 +56,9 @@ import {
 import type { PushRefusal } from './push-refused.ts';
 import { type ChangedFile, sizeOf } from './read-first.ts';
 import { type Brewed, brewedOf } from './receipt.ts';
+import type { Recipes } from './recipes.ts';
 import { repositoryOf } from './repository-of.ts';
+import { stepLensesOf } from './security-findings.ts';
 import { siblingSection, type VisibilityOf } from './sibling-pull-requests.ts';
 import { taskTreeStart } from './task-tree.ts';
 import { textNeedingCode } from './text-needs-code.ts';
@@ -184,6 +186,11 @@ export interface PullRequestActionsOptions {
   visibility: VisibilityOf;
   /** The GitHub login gh uses, which the body names for who answered; none says "a person". */
   login?: string;
+  /**
+   * The Brewery's recipes, which say what lenses a finding's step runs: the body names no security
+   * finding that was there before the change.
+   */
+  recipes?: Recipes;
   /**
    * The brewer a recipe has write How it works, as the body names it after "the"; none when the
    * recipe cannot tell.
@@ -846,7 +853,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         unmeasuredText,
         order,
         ...(partOf === undefined ? {} : { partOf }),
-        reports: stepReports(batch),
+        reports: stepReports(batch, stepLensesOf(batch, options.recipes)),
         isCommit: knownCommits(state, batchId),
         ...(batch.recipe === undefined ? {} : { recipe: batch.recipe.name }),
         ...(brewed === undefined ? {} : { brewed }),

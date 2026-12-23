@@ -1,6 +1,6 @@
 // The records in docs/adr/ as they are in the repository (#2082): the ADR index reads every one, and
-// the status lines of 1981a and 0840 name what they amend. The index refuses the whole folder for one
-// record it cannot read, which would only show when a milestone closes.
+// the status lines of 1981a, 0840 and 2214 name what they amend. The index refuses the whole folder
+// for one record it cannot read, which would only show when a milestone closes.
 // Pure: it reads the repository's Markdown, no process starts.
 
 import assert from 'node:assert/strict';
@@ -57,6 +57,13 @@ describe('the records in docs/adr/', () => {
       '1434-a-taster-s-approval-with-a-finding-from-before-the-change-sends-no-round-and-its-mark-opens-the-brewery-issue.md',
       '1757-an-approving-round-s-mark-files-its-finding-a-cancel-asks-to-unassign-and-a-claim-holds-back-only-an-issue-it-can-have-made.md',
     ]);
+  });
+
+  it('name 0356, 0840 and 2132 among what 2214 amends', () => {
+    const amended = linkedFiles(amendsOf(statusLineOf('2214'))).map((file) => file.split('-')[0]);
+    for (const id of ['0356', '0840', '2132']) {
+      assert.ok(amended.includes(id), `2214 amends ${id}: ${amended.join(', ')}`);
+    }
   });
 
   for (const id of ['1434', '1757']) {

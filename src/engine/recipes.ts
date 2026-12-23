@@ -4,7 +4,8 @@
 
 import type { ScheduleRoute } from '../schemas/events.ts';
 import type { ChosenBy, RecipeType } from '../schemas/recipe.ts';
-import type { Batch } from './fold.ts';
+import type { AttemptRef } from './attempt-key.ts';
+import type { Batch, State } from './fold.ts';
 import type { StockStep } from './stocktake-record.ts';
 
 /** Why a route sends a batch back; `conflict` is the `onConflict` route's. */
@@ -89,6 +90,11 @@ export interface Recipe {
   children(stepId: string): readonly string[] | undefined;
   /** The parallel group `stepId` is a child of, or `undefined` when it is none's. */
   group(stepId: string): string | undefined;
+  /**
+   * The lenses the Taster at `stepId` reviews through, in the step's order; none for any other
+   * step.
+   */
+  lenses(stepId: string): readonly string[];
   /**
    * Whether the child `stepId` of a parallel group runs again after every round back along the
    * group's findings route, whatever it found (`everyRound`).
@@ -177,6 +183,14 @@ export interface Recipes {
   /** The recipe called `name`, or `undefined` when the Brewery has none. */
   find(name: string): Recipe | undefined;
 }
+
+/** The recipe the attempt `ref` was scheduled under, which defines its step. */
+export const recipeOf = (state: State, recipes: Recipes, ref: AttemptRef): Recipe | undefined => {
+  const batch = state.batches.get(ref.batchId);
+  const name =
+    batch?.steps.get(ref.stepId)?.attempts.get(ref.attempt)?.recipe ?? batch?.recipe?.name;
+  return name === undefined ? undefined : recipes.find(name);
+};
 
 /** Whether `batch` skipped `stepId` by its `when`, so a route back to it has nothing to run. */
 export const skippedByWhen = (recipe: Recipe, batch: Batch, stepId: string): boolean =>

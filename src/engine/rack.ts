@@ -17,7 +17,7 @@ import type { EventStore } from './event-store.ts';
 import { type Batch, batchEnded, type State } from './fold.ts';
 import { PILOT_EFFECT } from './pilot-actions.ts';
 import type { ProofShelf } from './proof.ts';
-import type { Recipe, RecipeAction, Recipes } from './recipes.ts';
+import { type RecipeAction, type Recipes, recipeOf } from './recipes.ts';
 import { STOCKTAKE_EFFECT } from './stocktake-actions.ts';
 import { TASTING_DAYS } from './tasting-suggestions.ts';
 
@@ -74,14 +74,6 @@ const EFFECTS: Partial<Record<RecipeAction, string>> = {
   archive: 'rack.archive',
   deleteArchives: 'rack.delete-archives',
   deleteTemporary: 'rack.delete-temporary',
-};
-
-/** The recipe the attempt `ref` was scheduled under, which defines its step. */
-export const recipeOf = (state: State, recipes: Recipes, ref: AttemptRef): Recipe | undefined => {
-  const batch = state.batches.get(ref.batchId);
-  const name =
-    batch?.steps.get(ref.stepId)?.attempts.get(ref.attempt)?.recipe ?? batch?.recipe?.name;
-  return name === undefined ? undefined : recipes.find(name);
 };
 
 /**

@@ -9,7 +9,10 @@ import { createGitHubReads } from '../../src/github/reads.ts';
 import { ghOver } from './fake-gh.ts';
 import { type FakeApiIssue, fakeGitHubApi } from './fake-github-api.ts';
 
-/** The marker of the one open mutants issue of a repository. */
+/** The marker of the one open leftovers issue of a repository. */
+export const LEFTOVERS_ISSUE = '<!-- foedrum:leftovers-issue -->';
+
+/** The marker a mutants issue carries, which the leftovers issue took over from. */
 export const MUTANTS_ISSUE = '<!-- foedrum:mutants-issue -->';
 
 /** The answers that are lost once, each after GitHub did what was asked. */

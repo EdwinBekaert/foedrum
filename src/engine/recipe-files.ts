@@ -455,6 +455,8 @@ interface LineStep {
   conflict?: LineRoute;
   /** A brewer step that runs only when a route sends the batch to it. */
   sentOnly?: true;
+  /** A Taster's step's lenses, in its order. */
+  lenses?: readonly string[];
   /** A Taster's step on its own, no child of a group. */
   loneTaster?: true;
   /** A brewer step whose brewer has the docsOnly guard: the recipe's docs step. */
@@ -1077,6 +1079,7 @@ function lineRecipe(
     has: (id) => byId.has(id) || groups.has(id),
     children: (id) => children.get(id),
     group: (id) => byId.get(id)?.group,
+    lenses: (id) => byId.get(id)?.lenses ?? [],
     everyRound: (id) => byId.get(id)?.everyRound === true,
     interactive: (id) => byId.get(id)?.interactive === true,
     choosesRecipe: (id) => byId.get(id)?.chooses === 'recipe',
@@ -1524,6 +1527,7 @@ function brewerLine(
               ...findings,
             },
     ...(step.onlyWhenSent === true ? { sentOnly: true as const } : {}),
+    ...(isTaster(brewer) ? { lenses: named } : {}),
     ...(isTaster(brewer) && group === undefined ? { loneTaster: true as const } : {}),
     ...(brewer.guards.includes('docsOnly') ? { docs: true as const } : {}),
     ...(group === undefined ? {} : { group }),

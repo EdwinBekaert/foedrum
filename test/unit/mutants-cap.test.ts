@@ -31,7 +31,7 @@ import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { done } from '../helpers/follow-on-endings.ts';
 import { asksForChange, lived } from '../helpers/mutants-cap-endings.ts';
-import { MUTANTS_ISSUE, mutantsHost } from '../helpers/mutants-host.ts';
+import { LEFTOVERS_ISSUE, mutantsHost } from '../helpers/mutants-host.ts';
 import { mutantRecord } from '../helpers/readings.ts';
 
 const target = 'acme/web';
@@ -116,17 +116,17 @@ const killed = (mutant: MutantRecord): MutantRecord => ({
   verdict: { kind: 'killed', by: 'clamps at ten' },
 });
 
-/** The open mutants issue of the target, as an earlier batch and a person left it. */
+/** The open leftovers issue of the target, as an earlier batch and a person left it. */
 const written = [
   'Mutants that no test catches yet.',
   '',
-  MUTANTS_ISSUE,
+  LEFTOVERS_ISSUE,
   '',
   'Edited by hand: start with the clamp.',
 ].join('\r\n');
 const mutantsIssue = (more: Partial<FakeApiIssue> = {}): FakeApiIssue => ({
   number: 7,
-  labels: ['enhancement'],
+  labels: ['foedrum:leftovers'],
   author: 'ann',
   title: 'Mutants to kill',
   body: written,
@@ -287,13 +287,13 @@ describe('mutantsCapEffects (#2068, #2132)', () => {
       api.requests.filter((request) => request.startsWith('POST ')),
       [`POST /repos/${target}/labels`, `POST /repos/${target}/issues`],
     );
-    assert.deepStrictEqual([...(api.labels.get(target) ?? [])], ['enhancement']);
+    assert.deepStrictEqual([...(api.labels.get(target) ?? [])], ['foedrum:leftovers']);
     assert.equal(issues().length, 2);
     assert.equal(issues()[0]?.body, 'Something else to do.');
     const issue = issues()[1];
-    assert.deepStrictEqual(issue?.labels, ['enhancement']);
+    assert.deepStrictEqual(issue?.labels, ['foedrum:leftovers']);
     const body = bodyOf(issue);
-    assert.ok(body.includes(MUTANTS_ISSUE), body);
+    assert.ok(body.includes(LEFTOVERS_ISSUE), body);
     assert.ok(
       keys.some((key) => body.includes(effectMarker(key))),
       body,
@@ -329,7 +329,7 @@ describe('mutantsCapEffects (#2068, #2132)', () => {
       section,
     );
     assert.equal(issue?.title, 'Mutants to kill');
-    assert.deepStrictEqual(issue?.labels, ['enhancement']);
+    assert.deepStrictEqual(issue?.labels, ['foedrum:leftovers']);
   });
 
   it('adds the survivors to an open mutants issue last changed before the batch was ordered', async () => {
@@ -351,13 +351,13 @@ describe('mutantsCapEffects (#2068, #2132)', () => {
     assert.equal(issues().length, 2);
     assert.equal(issues()[0]?.body, written, 'the issue there before is as it was');
     const made = issues()[1];
-    assert.deepStrictEqual(made?.labels, ['enhancement']);
-    assert.ok(bodyOf(made).includes(MUTANTS_ISSUE), bodyOf(made));
+    assert.deepStrictEqual(made?.labels, ['foedrum:leftovers']);
+    assert.ok(bodyOf(made).includes(LEFTOVERS_ISSUE), bodyOf(made));
     assert.match(bodyOf(made), clampLine);
   };
 
   it('opens a new mutants issue when the open one is labelled to brew', async () => {
-    await filedBeside(mutantsIssue({ labels: ['enhancement', 'foedrum:brew'] }));
+    await filedBeside(mutantsIssue({ labels: ['foedrum:leftovers', 'foedrum:brew'] }));
   });
 
   it('opens a new mutants issue when the only one there is closed', async () => {
@@ -387,8 +387,8 @@ describe('mutantsCapEffects (#2068, #2132)', () => {
     assert.equal(issues().length, 2);
     assert.doesNotMatch(bodyOf(issues()[0]), /src\/second\.ts/);
     assert.match(bodyOf(issues()[1]), /^src\/second\.ts:2: /m);
-    assert.deepStrictEqual(issues()[1]?.labels, ['enhancement']);
-    assert.ok(bodyOf(issues()[1]).includes(MUTANTS_ISSUE));
+    assert.deepStrictEqual(issues()[1]?.labels, ['foedrum:leftovers']);
+    assert.ok(bodyOf(issues()[1]).includes(LEFTOVERS_ISSUE));
   });
 
   it("counts the survivors on line 10 and later toward one batch's size", async () => {
@@ -486,6 +486,7 @@ describe('mutantsCapEffects (#2068, #2132)', () => {
     assert.match(body, /^The send-backs of `brett` are used up, so Foedrum went on/);
     assert.match(body, clampLine);
     assert.match(body, /\bfile[sd]?\b/i);
+    assert.match(body, /leftovers issue of acme\/web\b/);
     assert.match(body, /\b(after|once|when)\b[^.\n]*\bmerge/i);
     assert.doesNotMatch(body, /#\d/);
     await pass(effects);
@@ -785,7 +786,7 @@ describe('mutantsCapEffects (#2068, #2132)', () => {
     const [key, ...more] = effects
       .due(log.state(), '12-1')
       .map((each) => effectKey.encode(each))
-      .filter((each) => !log.state().effects.has(each) && each.includes('mutants.'));
+      .filter((each) => !log.state().effects.has(each) && !each.includes('follow-up.note'));
     assert.ok(key !== undefined && more.length === 0, 'one section is due');
     return { target: effects.target, key };
   };
@@ -1304,7 +1305,7 @@ describe('mutantsCapEffects (#2068, #2132)', () => {
       },
     });
     const keys = effects.due(log.state(), '12-1').map((key) => effectKey.encode(key));
-    const section = keys.find((key) => key.includes('mutants.'));
+    const section = keys.find((key) => !key.includes('follow-up.note'));
     assert.ok(section !== undefined, 'no section is due');
     const { signal } = new AbortController();
     await effects.target.apply(section, signal);

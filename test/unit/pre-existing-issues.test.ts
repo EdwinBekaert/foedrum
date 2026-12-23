@@ -1,16 +1,23 @@
-// A pre-existing finding becomes a Brewery issue once its batch's pull request merged:
-// one issue per finding the step its findings route went back to left as there before the change,
-// through the ledger, with the label that marks it and no recipe, and the status comment links it.
+// A pre-existing finding of the security lens becomes a Brewery issue once its batch's pull request
+// merged: one issue per finding the step its findings route went back to left as there before the
+// change, through the ledger, with the label that marks it and no recipe, and the status comment
+// links it. A Finer's test findings go to the target's leftovers issue instead.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { effectMarker } from '../../src/engine/claim-effects.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import type { Ending } from '../../src/engine/decide.ts';
-import { type Driver, type DriverNotice, openDriver } from '../../src/engine/driver.ts';
+import {
+  type Driver,
+  type DriverEffects,
+  type DriverNotice,
+  openDriver,
+} from '../../src/engine/driver.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { combineEffects } from '../../src/engine/effects.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
+import { mutantsCapEffects } from '../../src/engine/mutants-cap.ts';
 import {
   PRE_EXISTING,
   type PreExistingHost,
@@ -24,6 +31,8 @@ import { defaultLimits } from '../helpers/brewing.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { filedOf, itemsOf } from '../helpers/leftovers.ts';
+import { type Lost, mutantsHost } from '../helpers/mutants-host.ts';
 import { statusCommentOf } from '../helpers/status-comment.ts';
 
 const brewery = 'alice/brewery';
@@ -39,6 +48,14 @@ const recipes = fakeRecipes({
     routes: { taste: { findings: 'implement' } },
     maxRounds: 1,
     pullRequests: [web],
+  }),
+  // The same Taster, its step reading through the security lens.
+  secured: fakeRecipe({
+    steps: ['implement', 'taste'],
+    routes: { taste: { findings: 'implement' } },
+    maxRounds: 1,
+    pullRequests: [web],
+    lenses: { taste: ['diff/security'] },
   }),
   // The same Taster with two rounds back.
   twice: fakeRecipe({
@@ -91,7 +108,7 @@ const old: TastingFinding = {
   file: 'src/old.ts',
   line: 9,
   severity: 'minor',
-  lens: 'diff/correctness',
+  lens: 'diff/security',
   why: 'The retry loop sleeps without a jitter',
   introduced: false,
   confidence: 0.5,
@@ -211,8 +228,7 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
     store.close();
   });
 
-  const open = async (host: PreExistingHost, comments?: StatusComments): Promise<Driver> => {
-    const issues = preExistingIssueEffects({ host, brewery });
+  const drive = async (effects: DriverEffects, comments?: StatusComments): Promise<Driver> => {
     const driver = await openDriver({
       store,
       runner: { start: () => assert.fail('no attempt starts'), progress: () => undefined },
@@ -224,13 +240,18 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
       limits: () => defaultLimits,
       effects:
         comments === undefined
-          ? issues
-          : combineEffects(issues, statusEffects({ brewery, comments, recipes, clock: () => now })),
+          ? effects
+          : combineEffects(
+              effects,
+              statusEffects({ brewery, comments, recipes, clock: () => now }),
+            ),
       report: (notice) => notices.push(notice),
     });
     drivers.push(driver);
     return driver;
   };
+  const open = (host: PreExistingHost, comments?: StatusComments): Promise<Driver> =>
+    drive(preExistingIssueEffects({ host, brewery, recipes }), comments);
   const accept = (command: Parameters<CommandLog['issue']>[0]): void => {
     const decision = log.issue(
       command,
@@ -244,9 +265,15 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
     const attempt = Math.max(...(attempts?.keys() ?? []));
     assert.equal(attempts?.get(attempt)?.phase, 'scheduled', `${stepId} is scheduled`);
     const ref = { batchId, stepId, attempt };
+    const worktree = {
+      repo: 'acme/web',
+      path: `/w/${stepId}`,
+      branch: stepId,
+      commit: 'c'.repeat(40),
+    };
     accept({
       kind: 'record',
-      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref, worktree }),
     });
     accept({ kind: 'finish', ...ref, ending });
   };
@@ -282,7 +309,7 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
     await driver.tick();
     assert.equal(brewery.issues.length, 1);
     const [issue] = brewery.issues;
-    assert.equal(issue?.title, 'Pre-existing: diff/correctness, minor in src/old.ts:9');
+    assert.equal(issue?.title, 'Pre-existing: diff/security, minor in src/old.ts:9');
     assert.deepStrictEqual(issue?.labels, [PRE_EXISTING]);
     assert.ok(brewery.labels.includes(PRE_EXISTING), 'the label is made before the issue');
     const body = issue?.body ?? '';
@@ -430,7 +457,7 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
 
   it('cuts a long title at 200 characters, never inside one', async () => {
     // The place puts a character of two UTF-16 units across the 200th unit of the title.
-    const prefix = 'Pre-existing: diff/correctness, minor in ';
+    const prefix = 'Pre-existing: diff/security, minor in ';
     // Short words, since one long run of letters looks like a secret and is left out whole.
     const words = 'one-two '.repeat(40).slice(0, 199 - prefix.length - 'src/'.length);
     const file = `src/${words}${String.fromCodePoint(0x1f600)}${' three'.repeat(8)}.ts`;
@@ -451,7 +478,7 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
     await driver.tick();
     assert.equal(
       brewery.issues[0]?.title,
-      'Pre-existing: diff/correctness, minor in src/__init__.py:9',
+      'Pre-existing: diff/security, minor in src/__init__.py:9',
     );
   });
 
@@ -465,7 +492,7 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
     const [issue] = await opened();
     assert.equal(
       issue?.title,
-      'Pre-existing: diff/correctness, minor in src/two spaces tabs blank.ts:9',
+      'Pre-existing: diff/security, minor in src/two spaces tabs blank.ts:9',
     );
   });
 
@@ -564,13 +591,20 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
     const [issue] = await opened();
     assert.equal(
       issue?.title,
-      'Pre-existing: diff/correctness, minor in [left out: a text of step taste that looks like a secret]',
+      'Pre-existing: diff/security, minor in [left out: a text of step taste that looks like a secret]',
     );
   });
 
-  /** The body's line that says who found the finding of the lens `lens`, in the issue opened. */
+  /**
+   * The body's line that says who found the finding of the lens `lens`, in the issue opened: the
+   * step reads through the security lens, so the finding is a security one whatever lens it names.
+   */
   const foundByLine = async (lens: string): Promise<string | undefined> => {
-    onTap([{ ...old, lens }], [leftAsIt]);
+    ordered('secured');
+    run('implement', done());
+    run('taste', blocked([{ ...old, lens }]));
+    run('implement', done([leftAsIt]));
+    run('taste', approved);
     const [issue] = await opened();
     return issue?.body.split('\n').find((line) => line.startsWith('- Found by '));
   };
@@ -606,6 +640,14 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
     assert.equal(shown(), true);
   });
 
+  /** Asserts that the one line under Filed of `comment` links #40 and says nothing of it. */
+  const assertOnlyOpened = (comment: string): void => {
+    const filed = filedOf(comment);
+    assert.equal(filed.length, 1, comment);
+    assert.match(filed[0] ?? '', /^- #40\b.*Brewery/);
+    assert.doesNotMatch(filed[0] ?? '', /src\/old\.ts|diff\/|minor|jitter|security/);
+  };
+
   it('links each opened issue in the status comment', async () => {
     onTap([old], [leftAsIt]);
     ended('merged');
@@ -614,10 +656,7 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
     const driver = await open(brewery.host, comments);
     await driver.tick();
     assert.equal(brewery.issues.length, 1);
-    assert.match(
-      latest(),
-      /\*\*Filed\*\*\n- #40: diff\/correctness, minor in src\/old\.ts:9, there before the change/,
-    );
+    assertOnlyOpened(latest());
     assert.equal(shown(), true);
   });
 
@@ -640,7 +679,7 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
       await driver.tick();
       assert.equal(brewery.issues.length, 1);
       const [issue] = brewery.issues;
-      assert.equal(issue?.title, 'Pre-existing: diff/correctness, minor in src/old.ts:9');
+      assert.equal(issue?.title, 'Pre-existing: diff/security, minor in src/old.ts:9');
       assert.deepStrictEqual(issue?.labels, [PRE_EXISTING]);
       assert.ok(brewery.labels.includes(PRE_EXISTING), 'the label is made before the issue');
       const body = issue?.body ?? '';
@@ -760,10 +799,7 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
       const driver = await open(brewery.host, comments);
       await driver.tick();
       assert.equal(brewery.issues.length, 1);
-      assert.match(
-        latest(),
-        /\*\*Filed\*\*\n- #40: diff\/correctness, minor in src\/old\.ts:9, there before the change/,
-      );
+      assertOnlyOpened(latest());
     });
 
     it("leaves a secret in the Taster's words out of the issue", async () => {
@@ -878,75 +914,100 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
       assert.equal(log.state().batches.get('12-1')?.lane.kind, 'on_tap');
     };
 
-    it('opens a Brewery issue for each once the pull request merged, and none before', async () => {
-      finedOnce([weak, stale]);
-      const brewery = breweryInMemory();
-      const driver = await open(brewery.host);
+    /**
+     * Both filing effects, over a target and a Brewery of their own, on a driver, with the status
+     * comment when `comments` is given.
+     */
+    const filing = async ({ comments, lost }: { comments?: StatusComments; lost?: Lost } = {}) => {
+      const github = mutantsHost(lost === undefined ? {} : { lost });
+      const inBrewery = breweryInMemory();
+      const effects = combineEffects(
+        preExistingIssueEffects({ host: inBrewery.host, brewery, recipes }),
+        mutantsCapEffects({ host: github.host, recipes, subOrderLines: 1500 }),
+      );
+      const driver = await drive(effects, comments);
+      /** The bodies of the target's issues. */
+      const bodies = (): string[] => github.issues().map(({ body }) => body ?? '');
+      return { driver, github, inBrewery, bodies };
+    };
+    /** The items and body of the one leftovers issue once the pull request merged. */
+    const filed = async () => {
+      ended('merged');
+      const { driver, bodies, inBrewery } = await filing();
       await driver.tick();
-      assert.equal(brewery.issues.length, 0, 'none while the pull request is open');
+      assert.equal(bodies().length, 1);
+      const [body = ''] = bodies();
+      return { body, items: itemsOf(body), inBrewery };
+    };
+
+    it('lists each in the leftovers issue once the pull request merged, and nothing before', async () => {
+      finedOnce([weak, stale]);
+      const { driver, bodies, inBrewery } = await filing();
+      await driver.tick();
+      assert.deepStrictEqual(bodies(), [], 'none while the pull request is open');
       ended('merged');
       await driver.tick();
       await driver.tick();
-      assert.equal(brewery.issues.length, 2);
-      const [first, second] = brewery.issues;
-      assert.match(first?.title ?? '', /^Pre-existing: .*test\/old\.test\.ts:4$/);
-      assert.match(second?.title ?? '', /^Pre-existing: .*test\/other\.test\.ts$/);
-      assert.deepStrictEqual(first?.labels, [PRE_EXISTING]);
-      assert.ok(brewery.labels.includes(PRE_EXISTING), 'the label is made before the issue');
-      const body = first?.body ?? '';
-      assert.match(body, /The assertion passes whatever the loop returns/);
-      assert.match(body, /test\/old\.test\.ts:4/);
-      assert.match(body, /`fine` in its attempt 1\b/);
+      assert.equal(bodies().length, 1);
+      const [body = ''] = bodies();
+      const [first = '', second = '', ...more] = itemsOf(body);
+      assert.deepStrictEqual(more, []);
+      for (const part of [/test\/old\.test\.ts:4/, /fine/, /passes whatever the loop returns/]) {
+        assert.match(first, part);
+      }
+      assert.match(second, /test\/other\.test\.ts/);
+      assert.match(second, /The name promises a case it never runs/);
+      assert.match(body, /Already wrong/);
       assert.match(body, /acme\/web#31/);
-      assert.match(body, /#12\b/);
-      assert.doesNotMatch(body, /Taster/, 'no Taster found it');
-      assert.match(second?.body ?? '', /The name promises a case it never runs/);
+      assert.doesNotMatch(`${first}${second}`, /Taster/, 'no Taster found it');
+      assert.deepStrictEqual(inBrewery.issues, []);
       assert.deepStrictEqual(notices, []);
     });
 
     it('finds the issue of a test finding whose answer was lost, and opens no second', async () => {
       finedOnce([weak]);
       ended('merged');
-      const brewery = breweryInMemory(1);
-      const driver = await open(brewery.host);
+      const { driver, bodies } = await filing({ lost: { issue: true } });
       await driver.tick();
       await driver.tick();
       await driver.tick();
-      assert.equal(brewery.issues.length, 1);
+      assert.equal(bodies().length, 1);
+      assert.equal(itemsOf(bodies()[0] ?? '').length, 1);
     });
 
     it('opens none for a test finding when the pull request closed without merging: regression test', async () => {
       finedOnce([weak]);
       ended('closed');
-      const brewery = breweryInMemory();
-      const driver = await open(brewery.host);
+      const { driver, bodies, inBrewery } = await filing();
       await driver.tick();
-      assert.equal(brewery.issues.length, 0);
+      assert.deepStrictEqual(bodies(), []);
+      assert.deepStrictEqual(inBrewery.issues, []);
     });
 
     it("files those of the Finer's latest done attempt, not those of an earlier one", async () => {
       const kept = { ...stale, why: 'The fake answers what no tool does' };
       finedTwice([weak, stale], [kept]);
-      const issues = await opened();
-      assert.equal(issues.length, 1);
-      assert.match(issues[0]?.body ?? '', /The fake answers what no tool does/);
-      assert.match(issues[0]?.body ?? '', /`fine` in its attempt 2\b/);
+      const { items } = await filed();
+      assert.equal(items.length, 1);
+      assert.match(items[0] ?? '', /The fake answers what no tool does/);
     });
 
     it("opens none of an earlier attempt's when the latest done one reports none: regression test", async () => {
       finedTwice([weak], []);
-      assert.equal((await opened()).length, 0);
+      ended('merged');
+      const { driver, bodies, inBrewery } = await filing();
+      await driver.tick();
+      assert.deepStrictEqual(bodies(), []);
+      assert.deepStrictEqual(inBrewery.issues, []);
     });
 
-    it('keys the issue of each by its step, the attempt that reported it and its place', async () => {
+    it('puts the test findings of an attempt in one section, under one key', async () => {
       finedTwice([], [weak, stale]);
-      const issues = await opened();
-      assert.equal(issues.length, 2);
-      for (const [at, effect] of ['pre-existing.fine.2.1', 'pre-existing.fine.2.2'].entries()) {
-        const key = effectKey.encode({ batchId: '12-1', effect });
-        assert.ok(issues[at]?.body.includes(effectMarker(key)), `the body carries ${effect}`);
-        assert.ok(store.findEffect({ batchId: '12-1', effect }), effect);
-      }
+      const { body, items } = await filed();
+      assert.equal(items.length, 2);
+      assert.equal(body.split('### Batch `12-1`').length - 1, 1, body);
+      // The issue's own marker and the section's.
+      assert.equal(body.match(/<!-- foedrum:/g)?.length, 2, body);
     });
 
     it('files each of twelve, past the ten the merge brief lists of a Taster', async () => {
@@ -955,49 +1016,45 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
         file: `test/case${at + 1}.test.ts`,
       }));
       finedOnce(twelve);
-      const issues = await opened();
+      const { items } = await filed();
       assert.deepStrictEqual(
-        issues.map(({ title }) => /test\/case\d+\.test\.ts/.exec(title)?.[0]),
+        items.map((item) => /test\/case\d+\.test\.ts/.exec(item)?.[0]),
         twelve.map(({ file }) => file),
       );
     });
 
-    it('opens one beside the issue of a finding the Taster marked', async () => {
+    it('lists one beside the Brewery issue of a security finding the Taster marked', async () => {
       ordered('refined');
       run('implement', done());
       run('fine', reported([weak]));
       run('taste', approvedWith([old]));
-      const issues = await opened();
-      const titles = issues.map(({ title }) => title).join('\n');
-      assert.equal(issues.length, 2);
-      assert.match(titles, /src\/old\.ts:9/);
-      assert.match(titles, /test\/old\.test\.ts:4/);
+      const { items, inBrewery } = await filed();
+      assert.equal(items.length, 1);
+      assert.match(items[0] ?? '', /test\/old\.test\.ts:4/);
+      assert.equal(inBrewery.issues.length, 1);
+      assert.match(inBrewery.issues[0]?.title ?? '', /src\/old\.ts:9/);
     });
 
-    it('leaves a secret in its why out of the issue', async () => {
+    it('leaves a secret in its why out of the item', async () => {
       const leaked = ['ghp', 'a1B2'.repeat(9)].join('_');
       finedOnce([{ ...weak, why: `The key ${leaked} is in the fixture` }]);
-      const [issue] = await opened();
-      assert.doesNotMatch(issue?.body ?? '', /ghp_/);
-      assert.match(issue?.body ?? '', /left out: a text of step fine that looks like a secret/);
+      const { body } = await filed();
+      assert.doesNotMatch(body, /ghp_/);
+      assert.match(body, /left out: a text of step fine that looks like a secret/);
     });
 
-    it('leaves a secret in its file out of the title and the body', async () => {
+    it('leaves a secret in its file out of the item', async () => {
       const file = `test/${['ghp', 'a1B2'.repeat(9)].join('_')}.ts`;
       finedOnce([{ ...weak, file }]);
-      const [issue] = await opened();
-      assert.match(
-        issue?.title ?? '',
-        /in \[left out: a text of step fine that looks like a secret\]$/,
-      );
-      assert.doesNotMatch(issue?.body ?? '', /ghp_/);
+      const { body } = await filed();
+      assert.match(body, /left out: a text of step fine that looks like a secret/);
+      assert.doesNotMatch(body, /ghp_/);
     });
 
     it('shows Markdown and mentions in its why and its file as text', async () => {
       const file = 'test/<i>.test.ts';
       finedOnce([{ file, why: 'Ping @alice about <b>this</b> test' }]);
-      const [issue] = await opened();
-      const body = issue?.body ?? '';
+      const { body } = await filed();
       assert.match(body, /Ping &#64;alice about &lt;b&gt;this&lt;\/b&gt; test/);
       assert.match(body, /test\/&lt;i&gt;/);
       assert.doesNotMatch(body, /@alice|<b>|<i>/);
@@ -1005,8 +1062,7 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
 
     it("cuts a why longer than GitHub's longest body", async () => {
       finedOnce([{ ...weak, why: 'long words '.repeat(10_000) }]);
-      const [issue] = await opened();
-      const body = issue?.body ?? '';
+      const { body } = await filed();
       assert.match(body, /long words long words/);
       assert.ok(body.length < 65_536, String(body.length));
     });
@@ -1016,76 +1072,76 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
       const why = `${'word '.repeat(400)}x`;
       assert.equal(why.length, 2_001);
       finedOnce([{ ...weak, why }]);
-      const [issue] = await opened();
-      const line = (issue?.body ?? '').split('\n').find((each) => each.startsWith('- The Finer: '));
-      assert.equal(line, `- The Finer: ${why.slice(0, 1_999)}…`);
+      const { items } = await filed();
+      assert.ok(items[0]?.includes(`${why.slice(0, 1_999)}…`), items[0]);
+      assert.ok(!items[0]?.includes(why), items[0]);
     });
 
-    it('cuts the title of a long file at 200 characters', async () => {
+    it('cuts a long file at 200 characters in its item', async () => {
       finedOnce([{ ...weak, file: `test/${'one-two '.repeat(60)}.ts` }]);
-      const [issue] = await opened();
-      const title = issue?.title ?? '';
-      assert.match(title, /^Pre-existing: /);
-      assert.equal([...title].length, 200);
+      const { items } = await filed();
+      assert.match(items[0] ?? '', /test\/one-two one-two/);
+      // 26 of them are 208 characters.
+      assert.ok(!items[0]?.includes('one-two '.repeat(26)), items[0]);
     });
 
     it('is linked in the status comment as filed, which then shows the end', async () => {
       finedOnce([weak]);
       ended('merged');
-      const brewery = breweryInMemory();
       const { comments, latest } = commentsInMemory();
-      const driver = await open(brewery.host, comments);
+      const { driver, github } = await filing({ comments });
       await driver.tick();
-      assert.equal(brewery.issues.length, 1);
-      assert.match(latest(), /\*\*Filed\*\*\n- #40: [^\n]*test\/old\.test\.ts:4/);
+      await driver.tick();
+      const [issue] = github.issues();
+      assert.ok(issue);
+      const lines = filedOf(latest());
+      assert.equal(lines.length, 1, latest());
+      assert.match(lines[0] ?? '', new RegExp(`acme/web#${issue.number}\\b.*\\b1 item\\b`));
       assert.equal(shown(), true);
     });
 
-    it('says in the body of its issue that it is about a test, and nothing of before the change', async () => {
+    it('says in its item that it is a test finding, and nothing of before the change', async () => {
       finedOnce([weak]);
-      const [issue] = await opened();
-      const body = issue?.body ?? '';
-      assert.match(body, /^A finding about a test, from batch /);
-      assert.doesNotMatch(body, /before the change/);
+      const { items } = await filed();
+      assert.match(items[0] ?? '', /test finding/);
+      assert.doesNotMatch(items[0] ?? '', /before the change/);
     });
 
-    it('is named a test finding on its Filed line of the status comment', async () => {
-      finedOnce([weak]);
+    it("is counted with a Taster's finding on the one Filed line of the status comment", async () => {
+      ordered('refined');
+      run('implement', done());
+      run('fine', reported([weak]));
+      run('taste', approvedWith([{ ...old, lens: 'diff/correctness' }]));
       ended('merged');
-      const brewery = breweryInMemory();
       const { comments, latest } = commentsInMemory();
-      const driver = await open(brewery.host, comments);
+      const { driver } = await filing({ comments });
       await driver.tick();
-      assert.match(latest(), /\*\*Filed\*\*\n- #40: a test finding in test\/old\.test\.ts:4(\n|$)/);
+      await driver.tick();
+      const lines = filedOf(latest());
+      assert.equal(lines.length, 1, latest());
+      assert.match(lines[0] ?? '', /\b2 items\b/);
+      assert.doesNotMatch(lines[0] ?? '', /old\.test\.ts|src\/old\.ts/);
     });
 
     it("files a step's Taster finding before its test finding", async () => {
       ordered('sentBack');
       run('implement', done());
-      run('fine', blocked([old]));
+      run('fine', blocked([{ ...old, lens: 'diff/correctness' }]));
       run('implement', done([leftAsIt]));
       run('fine', reported([weak]));
-      const issues = await opened();
+      const { items } = await filed();
       assert.deepStrictEqual(
-        issues.map(({ title }) => /src\/old\.ts:9|test\/old\.test\.ts:4/.exec(title)?.[0]),
+        items.map((item) => /src\/old\.ts:9|test\/old\.test\.ts:4/.exec(item)?.[0]),
         ['src/old.ts:9', 'test/old.test.ts:4'],
       );
     });
 
-    it('shows what a Filed line names as text, and leaves a secret in it out', () => {
+    it('says on a Filed line that an issue opened in the Brewery, never what it is', () => {
       finedOnce([weak]);
       const batch = log.state().batches.get('12-1');
       assert.ok(batch);
-      const leaked = ['ghp', 'a1B2'.repeat(9)].join('_');
-      const comment = statusCommentOf(batch, {
-        filed: [
-          { number: 40, stepId: 'fine', what: 'a test finding in test/<i>.test.ts' },
-          { number: 41, stepId: 'fine', what: `a test finding in test/${leaked}.ts` },
-        ],
-      });
-      assert.match(comment, /\*\*Filed\*\*\n- #40: a test finding in test\/&lt;i&gt;\.test\.ts\n/);
-      assert.match(comment, /- #41: [^\n]*left out: a text of step fine that looks like a secret/);
-      assert.doesNotMatch(comment, /<i>|ghp_/);
+      const opened = [{ number: 40, stepId: 'fine', what: 'minor in src/old.ts:9, a jitter' }];
+      assertOnlyOpened(statusCommentOf(batch, { filed: opened }));
     });
   });
 

@@ -156,6 +156,10 @@ const recipes = fakeRecipes({
 });
 const redProof = (recipe: string) => (recipe === 'nip' || recipe === 'skippy' ? 'red' : undefined);
 
+/** The lines under Findings of a brief, not those of any other list. */
+const findingsOf = (body: string): string[] =>
+  body.split('**Findings**\n')[1]?.split('\n\n')[0]?.split('\n') ?? [];
+
 const done: Ending = {
   kind: 'succeeded',
   output: { status: 'done', summary: 'Done', assumptions: [] },
@@ -1462,7 +1466,7 @@ describe('the merge brief (ADR 0225)', () => {
       );
     });
 
-    it('says a pre-existing finding is filed in the Brewery once the pull request merges', async () => {
+    it('says a pre-existing finding is filed in the leftovers issue once the pull request merges', async () => {
       order('lined');
       run('implement');
       run('taste', {
@@ -1496,7 +1500,7 @@ describe('the merge brief (ADR 0225)', () => {
       finished([passed('ci/build')]);
       assert.match(
         await brief(),
-        /- `taste`: pre-existing at src\/old\.ts:9: On main as it was, filed in the Brewery once this merges\n/,
+        /- `taste`: pre-existing at src\/old\.ts:9: On main as it was, filed in the leftovers issue once this merges\n/,
       );
     });
 
@@ -1522,7 +1526,7 @@ describe('the merge brief (ADR 0225)', () => {
       const body = await brief();
       assert.match(
         body,
-        /- `taste`: pre-existing: minor in src\/old\.ts:9, there before the change: No jitter, filed in the Brewery once this merges\n/,
+        /- `taste`: pre-existing: minor in src\/old\.ts:9, there before the change: No jitter, filed in the leftovers issue once this merges\n/,
       );
       assert.doesNotMatch(body, /- `taste`: open: /);
     });
@@ -1559,11 +1563,11 @@ describe('the merge brief (ADR 0225)', () => {
       finished([passed('ci/test')], fixed);
       assert.match(
         await brief(),
-        /- `taste`: pre-existing: [^\n]*src\/old\.ts:9[^\n]*No jitter[^\n]*filed in the Brewery once this merges\n/,
+        /- `taste`: pre-existing: [^\n]*src\/old\.ts:9[^\n]*No jitter[^\n]*filed in the leftovers issue once this merges\n/,
       );
     });
 
-    it('lists a finding two approving rounds both marked as there before the change once: regression test', async () => {
+    it('lists a finding two approving rounds both marked as there before the change once', async () => {
       const marked = {
         severity: 'minor' as const,
         why: 'No jitter',
@@ -1588,13 +1592,13 @@ describe('the merge brief (ADR 0225)', () => {
       run('taste', tasting([marked]), { commit: fixed });
       open(2, fixed);
       finished([passed('ci/test')], fixed);
-      const lines = (await brief())
-        .split('\n')
-        .filter((line) => line.startsWith('- `taste`: ') && line.includes('src/old.ts:9'));
+      const lines = findingsOf(await brief()).filter(
+        (line) => line.startsWith('- `taste`: ') && line.includes('src/old.ts:9'),
+      );
       assert.equal(lines.length, 1);
       assert.match(
         lines[0] ?? '',
-        /pre-existing: [^\n]*No jitter[^\n]*filed in the Brewery once this merges$/,
+        /pre-existing: [^\n]*No jitter[^\n]*filed in the leftovers issue once this merges$/,
       );
     });
 
@@ -1618,7 +1622,10 @@ describe('the merge brief (ADR 0225)', () => {
       open();
       finished([passed('ci/build')]);
       const body = await brief();
-      assert.equal(body.match(/filed in the Brewery once this merges/g)?.length, 10);
+      const filed = findingsOf(body).filter((line) =>
+        line.endsWith('filed in the leftovers issue once this merges'),
+      );
+      assert.equal(filed.length, 10);
       assert.match(body, /- `taste`: and 2 more[^\n]*not filed/);
     });
 
@@ -1681,7 +1688,7 @@ describe('the merge brief (ADR 0225)', () => {
       assert.match(body, /- `taste`: open: minor in src\/new\.ts:3: Odd name\n/);
       assert.match(
         body,
-        /- `taste`: pre-existing: minor in src\/old\.ts:9, there before the change: No jitter, filed in the Brewery once this merges\n/,
+        /- `taste`: pre-existing: minor in src\/old\.ts:9, there before the change: No jitter, filed in the leftovers issue once this merges\n/,
       );
       assert.doesNotMatch(body, /- `taste`: open: [^\n]*No jitter/);
     });
