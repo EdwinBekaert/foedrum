@@ -544,6 +544,15 @@ describe('the rules of a first test-writing attempt, by the files the order will
     assert.deepEqual(await rulesOf(plan), chosen('everywhere', 'api-code'));
   });
 
+  it("a first attempt of a brewer of any name whose out doc is a nip gets the map's rules", async () => {
+    const plan = planOf('nip', {
+      events: [...mapped, ...ran('nip')],
+      brewers: brewersOf([mapStep, brewerStep('nip', 'prober')], [asking('prober', 'nip')]),
+      git: repository({ rules: only('everywhere', 'api-code') }),
+    });
+    assert.deepEqual(await rulesOf(plan), chosen('everywhere', 'api-code'));
+  });
+
   it('a first attempt of a brewer named gauger that writes no tests gets only the rules of every file', async () => {
     const plan = planOf('gauge', {
       events: firstGauge,
@@ -777,5 +786,27 @@ describe("a prove attempt of a first test-writing attempt chooses the original's
     assert.match(planned.prompt, /api\/src\/limit\.ts:1-9/);
     assert.doesNotMatch(planned.prompt, /web\/src\/button\.ts/);
     assert.deepEqual(planned.houseYeast?.selected.toSorted(), ['api-code', 'api-tests', proposal]);
+  });
+});
+
+describe('which modules and which out docs a first attempt counts (#830)', () => {
+  it('a first gauge attempt whose map touches two modules gets the test rules of both', async () => {
+    const plan = planOf('gauge', {
+      events: firstGauge,
+      map: testMap,
+      paths: ['web/src/button.ts', 'api/src/limit.ts'],
+      git: repository({ rules: only('api-tests', 'web-tests') }),
+    });
+    assert.deepEqual(await rulesOf(plan), chosen('api-tests', 'web-tests'));
+  });
+
+  it("a first gauge attempt with no map gets the test rules of only its plan entry's modules", async () => {
+    const plan = planOf('gauge', {
+      events: [...subOrder(['web/src/button.ts']), ...ran('gauge')],
+      brewers: brewersOf([brewerStep('gauge', 'gauger')]),
+      map: testMap,
+      git: repository({ rules: only('api-tests', 'web-tests') }),
+    });
+    assert.deepEqual(await rulesOf(plan), chosen('web-tests'));
   });
 });
