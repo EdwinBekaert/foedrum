@@ -76,4 +76,4 @@ Every pull request but one of plain documentation goes through a review skill th
 
 Browser testing *in target repositories* is a recipe concern, not a Foedrum test:
 - a gravity reading can run the repository's own end-to-end suite (`"check": ["test", "npx playwright test"]`);
-- a verification brewer, the [Lab tech](../recipes/defaults.md), can use a browser tool to exercise a UI change; its screenshots and video go to the Brewery's `foedrum/proof` branch, which the merge brief links ([ADR 1879](../../adr/1879-the-lab-tech-proves-a-change-with-screenshots-and-video-on-a-proof-branch.md)).
+- a verification brewer, the [Lab tech](../recipes/defaults.md), can use a browser tool to exercise a UI change; its screenshots and video go to the Brewery's `foedrum/proof` branch, which the merge brief links (M5), [ADR 1879](../../adr/1879-the-lab-tech-proves-a-change-with-screenshots-and-video-on-a-proof-branch.md).
