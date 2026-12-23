@@ -2094,15 +2094,19 @@ describe('createMappedProof: a Gauger round on code that updated older tests, a 
 
     it('asks which step is the Taster of the tests by the recipe the round was scheduled under', async () => {
       const sentRound = sent(unitEdit + helperEdit, 'taste-tests');
+      const [scheduled, ...started] = attemptStartedAt('gauge', 2, roundStart, {
+        route: { from: 'taste-tests', why: 'findings' },
+      });
+      assert.ok(scheduled);
       const { end } = await prove({
         ...sentRound,
         events: [
           ...ordered,
           ...firstRound,
-          ...attemptStartedAt('gauge', 2, roundStart, {
-            route: { from: 'taste-tests', why: 'findings' },
-          }),
+          scheduled,
+          // A choice after the round finished would start a new run, which holds no round.
           recipeChosenBy.human({ batchId: '12-1', recipe: 'pint' }),
+          ...started,
           ...redStarted,
         ],
         testsTaster: (recipe: string, stepId: string) =>
