@@ -163,10 +163,11 @@ export const preExistingOf = (batch: Batch, lensesOf: StepLenses): PreExisting[]
   });
 
 /** The issues the ledger has for the security findings of `batchId`, in the order they are due. */
-export const filedIssues = (state: State, batchId: string, recipes?: Recipes): FiledIssue[] => {
+export const filedIssues = (state: State, batchId: string): FiledIssue[] => {
   const batch = state.batches.get(batchId);
   if (batch === undefined) return [];
-  return preExistingOf(batch, stepLensesOf(batch, recipes)).flatMap((found) => {
+  // Only the keys are read, so no step's lenses are asked: the ledger holds an issue or none.
+  return preExistingOf(batch, () => []).flatMap((found) => {
     const opened = openedIssue(state, found.key);
     return opened === undefined ? [] : [{ number: opened.number }];
   });

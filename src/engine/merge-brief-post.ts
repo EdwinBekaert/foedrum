@@ -116,6 +116,11 @@ const scanned = 1_000;
 /** How many findings of one step, and dispositions in all, the brief lists. */
 const mostFindings = MOST_FINDINGS_LISTED;
 const mostDispositions = 30;
+/** The first `mostDispositions` of `lines`, and a count of the rest. */
+const cappedInAll = (lines: string[]): string[] => {
+  const more = lines.length - mostDispositions;
+  return more > 0 ? [...lines.slice(0, mostDispositions), `- and ${more} more`] : lines;
+};
 
 /** A text a brewer wrote at `stepId` as one inert line. */
 export type Told = (text: string, stepId: string) => string;
@@ -421,8 +426,7 @@ const dispositionLines = (steps: Steps, told: Told, secret: ReadonlySet<string>)
       });
     }),
   );
-  const more = lines.length - mostDispositions;
-  return more > 0 ? [...lines.slice(0, mostDispositions), `- and ${more} more`] : lines;
+  return cappedInAll(lines);
 };
 
 /**
@@ -652,8 +656,7 @@ const filedLines = (state: State, batch: Batch, recipes: Recipes, told: Told): s
         : [`- ${mutants} mutant${mutants === 1 ? '' : 's'} no test catches, ${where}`]),
     ];
   });
-  const more = lines.length - mostDispositions;
-  return more > 0 ? [...lines.slice(0, mostDispositions), `- and ${more} more`] : lines;
+  return cappedInAll(lines);
 };
 
 /** The brief after its title line, for `ready`, the record that makes `batch` ready. */

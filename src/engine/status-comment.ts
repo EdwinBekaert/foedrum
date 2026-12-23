@@ -1957,7 +1957,7 @@ const statusDue = (
     batchRows(state, batch),
     issue,
     calledAs(state, batch),
-    filedIssues(state, batchId, recipes),
+    filedIssues(state, batchId),
     login,
     remediesFor(state, batch),
     proofUrl,

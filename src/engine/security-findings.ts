@@ -32,7 +32,7 @@ export const securityFinding = (
   (lens !== undefined && securityLens(lens)) ||
   (lenses === undefined ? lens === undefined : lenses.some(securityLens));
 
-/** A disposition by what tells it from another, as the lists of dispositions do. */
+/** What tells a disposition from another. */
 export const dispositionKey = (found: {
   file?: string | undefined;
   line?: number | undefined;

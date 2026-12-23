@@ -610,7 +610,7 @@ const keptDispositions = <Kind extends Disposition['disposition']>(
     if (attempt.phase !== 'finished' || attempt.outcome.kind !== 'succeeded') return [];
     return dispositionsOf(attempt.outcome.output).filter(
       (found): found is Extract<Disposition, { disposition: Kind }> => {
-        const key = JSON.stringify([found.file, found.line, found.why]);
+        const key = dispositionKey(found);
         if (found.disposition !== kind || seen.has(key)) return false;
         seen.add(key);
         return true;
