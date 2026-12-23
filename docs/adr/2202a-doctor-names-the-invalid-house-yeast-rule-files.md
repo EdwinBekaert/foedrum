@@ -1,6 +1,6 @@
 # 2202a. Doctor names the invalid house-yeast rule files
 
-Date: 2026-12-23 · Status: Accepted · Amends [2194f](2194f-why-a-rule-exists-is-one-line-of-at-most-300-characters.md) (`foedrum doctor` names a rule file whose `because` is invalid)
+Date: 2026-12-23 · Status: Accepted · Amends [2194f](2194f-why-a-rule-exists-is-one-line-of-at-most-300-characters.md) (`foedrum doctor` names a rule file whose `because` is invalid) and [0169](0169-house-yeast-rules-reach-a-batch-s-brewers-by-scope-and-lens.md) (`foedrum doctor` lists an invalid rule file)
 
 ## Context
 
@@ -9,9 +9,9 @@ After 2194f narrowed what a `because` may be, a Brewery had to search its rule f
 
 ## Decision
 
-- `foedrum doctor` names each rule file an attempt leaves out as invalid, with the reason: those of the Brewery's `house-yeast/`, and those of `.foedrum/house-yeast/` of each repository that keeps its own rules, read with git in its clone at `origin/<base>`.
+- `foedrum doctor` names each invalid house-yeast rule file, with the reason an attempt would leave it out: those directly in the Brewery's `house-yeast/` and in each of its `<owner>/<name>/` folders, and those of `.foedrum/house-yeast/` of each repository that keeps its own rules, read with git in its clone at `origin/<base>`.
 - Each is an optional problem, so the exit code does not change.
-- A repository whose rules git cannot read is said to be unread, under the notices.
+- A repository whose rules are not read (no clone yet, a git call that fails, or rules larger than one input) is said to be unread, with why, under the notices.
 - A path, a reason and git's answer are printed with their control characters and line breaks escaped.
 
 ## Consequences

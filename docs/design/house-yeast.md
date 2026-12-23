@@ -49,6 +49,7 @@ A step with no lens, which writes the change, gets the rules of every lens, what
 A rule was learned from earlier reviews and can be wrong or out of date: a Taster that finds following it would make the change worse, or that the change deliberately alters what it describes, reports the rule itself as a finding with its id, and a person narrows or retires the rule ([ADR 0437](../adr/0437-a-taster-can-report-a-house-yeast-rule-as-wrong-and-a-writer-s-rules-are-not-cut-for-a-budget.md)).
 Before a Taster holds a change to a rule, it reads the rule's `Do not apply when`: a change that is that case is not held to the rule, and the review names the exception ([ADR 1725](../adr/1725-a-house-yeast-rule-says-why-it-exists-and-when-it-does-not-apply.md)).
 Each one is an untrusted input named `houseYeast`, and the ids selected and cut, with the files left out as invalid, are recorded on the attempt's `step.finished`, and the `learnings` input writes them as one `house-yeast` line for each finished attempt, over the batches the input holds.
+`foedrum doctor` names each invalid rule file with its reason, so a person can fix it ([isolation levels](platform/isolation.md), [ADR 2202a](../adr/2202a-doctor-names-the-invalid-house-yeast-rule-files.md)).
 
 **From lesson to rule:** a review finding that needed a fix, or a human review comment on a bottle, is recorded as a **candidate** on the state branch.
 When the lesson recurs, or a human asks with `/foedrum remember`, it is proposed as a rule: one Markdown file with JSON frontmatter.
