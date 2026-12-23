@@ -161,7 +161,8 @@ describe('a blend that ends unchanged, by what its worktree holds (#316)', () =>
     // The real shell reads the worktree from disk: the end lands some turns after the drive.
     const finished = () =>
       driver.state().batches.get('b1')?.steps.get('blend')?.attempts.get(1)?.phase === 'finished';
-    for (let turn = 0; turn < 500 && !finished(); turn++) {
+    const until = performance.now() + 10_000;
+    while (performance.now() < until && !finished()) {
       await driver.drive();
       await new Promise((resolve) => setImmediate(resolve));
     }
