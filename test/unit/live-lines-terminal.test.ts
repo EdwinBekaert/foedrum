@@ -368,6 +368,16 @@ describe('liveLinesTerminal: tmux gets narrower and pushes the first rows of the
     assert.deepEqual(held(screen), []);
   });
 
+  it('leaves no copy of the lines left at the top when tmux gets wider again before they are cleared', () => {
+    const { screen, terminal } = started();
+    screen.resize(100);
+    // Drawn still wrapped, so the rows they were drawn with say they end lower once it is wider.
+    terminal.redraw(wide('/'));
+    screen.resize(185);
+    terminal.clear();
+    assert.deepEqual(held(screen), []);
+  });
+
   it('leaves no copy of the live lines when a lasting line is printed after tmux got narrower', () => {
     const { screen, terminal, timers } = started();
     const lasting = 'foedrum serve: #14 opened pull request #3';

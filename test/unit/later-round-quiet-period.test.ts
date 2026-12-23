@@ -40,6 +40,28 @@ describe('the quiet period of a later round of a guest tasting', () => {
     assert.equal(quietPeriodMs(recipeOf({ ...files, recipes: [own] })), 45 * 60_000);
   });
 
+  it('is refused on a recipe that says guest: false, as on one that says nothing of it', () => {
+    const files = shipped();
+    const found = files.defaults?.recipes?.find(({ path }) => path.endsWith('/pint.jsonc'));
+    const text = found !== undefined && 'text' in found ? found.text : undefined;
+    if (text === undefined || !text.includes('"name": "pint",')) {
+      return assert.fail('the shipped recipe is not readable');
+    }
+    const own = {
+      path: 'recipes/pint.jsonc',
+      text: text.replace(
+        '"name": "pint",',
+        '"name": "pint",\n  "guest": false,\n  "laterRoundAfter": "45m",',
+      ),
+    };
+    const result = loadRecipes({ ...files, recipes: [own] });
+    assert.ok(!result.valid, 'the recipe loaded');
+    assert.match(
+      result.problems.join('\n'),
+      /recipes\/pint\.jsonc: [^\n]*laterRoundAfter[^\n]*guest|recipes\/pint\.jsonc: [^\n]*guest[^\n]*laterRoundAfter/,
+    );
+  });
+
   it('is refused on a recipe without guest: true, whose laterRoundAfter nothing reads', () => {
     const files = shipped();
     const found = files.defaults?.recipes?.find(({ path }) => path.endsWith('/pint.jsonc'));

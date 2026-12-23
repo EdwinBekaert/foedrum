@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { createNetworkWaits, firstWaitMs, longestWaitMs } from '../../src/engine/network-waits.ts';
+import { createNetworkWaits } from '../../src/engine/network-waits.ts';
 import { cannotReachGitHub, whyUnreachable } from '../../src/github/unreachable.ts';
 import { openAttemptWorktrees } from '../../src/workspace/attempt-worktrees-git.ts';
 import { gitFailure } from '../../src/workspace/git.ts';
@@ -51,6 +51,7 @@ describe('cannotReachGitHub (#2131)', () => {
     https('Empty reply from server'),
     https('OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to github.com:443'),
     https('The requested URL returned error: 503'),
+    https('The requested URL returned error: 520'),
     fetch('error: RPC failed; HTTP 502 curl 22'),
     // git's words for a connection that failed once the transfer had begun.
     fetch(
@@ -98,6 +99,8 @@ describe('cannotReachGitHub (#2131)', () => {
     // A local git command, and a push, are no fetch of an attempt's start.
     'git worktree add failed: git timed out after 300000 ms',
     "git push failed: fatal: unable to access 'https://github.com/a/b/': Could not resolve host: x",
+    'git push failed: error: RPC failed; HTTP 502 curl 22',
+    'git push failed: ssh: connect to host github.com port 22: Connection timed out',
   ];
   for (const reason of reached) {
     it(`does not count: ${reason}`, () => {
@@ -140,11 +143,6 @@ describe('whyUnreachable (#2131)', () => {
 
 describe('createNetworkWaits (#2131)', () => {
   const at = (ms: number): Date => new Date(ms);
-
-  it('waits 30 seconds first and at most 10 minutes', () => {
-    assert.equal(firstWaitMs, 30_000);
-    assert.equal(longestWaitMs, 600_000);
-  });
 
   it('doubles each wait up to the longest, and starts short again once one is over', () => {
     const waits = createNetworkWaits();

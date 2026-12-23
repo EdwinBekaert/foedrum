@@ -3,7 +3,6 @@
 // docs/design/checks/red-proof.md's.
 
 import type { AttemptRef } from '../engine/attempt-key.ts';
-import { mergeResults } from '../engine/base-merge.ts';
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
 import type { Batch } from '../engine/fold.ts';
 import { survivorText } from '../engine/survivors.ts';
@@ -64,7 +63,6 @@ import {
   type Rounds,
   readFileAt,
   readFilesAt,
-  readRounds,
   sentBackRound,
   sentFromCellarman,
   spanOf,
@@ -85,7 +83,7 @@ import {
   reportPaths,
   unclearable,
 } from './test-map.ts';
-import { stretches } from './tests-guard.ts';
+import { readStepOwn } from './tests-guard.ts';
 
 /** The test maps of a red proof's repository: none, or the base's and the batch's. */
 type Maps =
@@ -612,37 +610,14 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     };
   };
 
-  /**
-   * The files that `ranges`, commits of step `of`, changed, and the stretches read. After a merge
-   * of the base before an attempt of the step, only the stretches between merges are read, so what
-   * a merge brought in is not the step's.
-   */
-  const readOwn = async (
+  /** What step `of` itself changed in `ranges` (`readStepOwn`). */
+  const readOwn = (
     batch: Batch,
     of: string,
     cwd: string,
     ranges: readonly CommitRange[],
     signal: AbortSignal,
-  ): Promise<{ files: DiffFile[]; ranges: CommitRange[] } | { error: string }> => {
-    const ledger = state?.();
-    const merged =
-      ledger !== undefined &&
-      mergeResults(ledger, batch.id).some(
-        ({ stepId, merge }) =>
-          stepId === of && (merge.merged !== undefined || merge.kept !== undefined),
-      );
-    const own: CommitRange[] = [];
-    for (const range of ranges) {
-      const split = merged
-        ? await stretches(git, cwd, range.from, range.to, signal)
-        : { ranges: [range] };
-      if ('error' in split) return split;
-      own.push(...split.ranges);
-    }
-    const read = await readRounds(git, cwd, own, { signal });
-    if ('error' in read) return read;
-    return { files: read.files, ranges: own };
-  };
+  ) => readStepOwn(git, cwd, state?.(), { batchId: batch.id, of }, ranges, signal);
 
   /**
    * The round of step `of` its latest success ends, when a findings route, the Cellarman's

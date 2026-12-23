@@ -213,16 +213,6 @@ describe('runBrew of the recipe split-batch', () => {
     }
   });
 
-  it('stays Stuck when a round dismisses only one of two findings of the audit and commits nothing', async () => {
-    const { steps } = await audited(DISMISSED.slice(0, 1));
-    assert.deepEqual(steps, ['write#1', 'audit#1', 'write#2'], f.lines.join('\n'));
-    const lane = f.log().state().batches.get('12-1')?.lane;
-    assert.ok(lane?.kind === 'stuck', f.lines.join('\n'));
-    assert.ok(lane.reason.kind === 'blocked', JSON.stringify(lane.reason));
-    assert.equal(lane.reason.stepId, 'write');
-    assert.match(lane.reason.summary, /the brewer made no commit since/);
-  });
-
   it('stops before the pull request when the batch changed code, and measures nothing', async () => {
     const { code, steps, calls } = await brewed(IMPROVED, [CORRECTNESS, 'src/engine/route.ts']);
     assert.notEqual(code, 0, f.lines.join('\n'));

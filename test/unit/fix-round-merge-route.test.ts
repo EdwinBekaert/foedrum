@@ -2,6 +2,8 @@
 // match a dismissal. Pure: the route input from a folded batch, and settleAttempt.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { routeOf } from '../../src/brewers/attempt-routes.ts';
 import { attemptLimits } from '../../src/brewers/attempt-session.ts';
@@ -49,6 +51,20 @@ describe('routeOf a findings round that asks for main (#2124)', () => {
   });
 });
 
+describe('the rounds that start with a merge of the base, as the design lists them (#2148)', () => {
+  it('names the findings round that asked for the base', () => {
+    const doc = readFileSync(
+      join(import.meta.dirname, '..', '..', 'docs', 'design', 'engine', 'worktrees.md'),
+      'utf8',
+    );
+    const line = doc
+      .split('\n')
+      .find((each) => each.includes('merges the base after its worktree is made'));
+    assert.ok(line !== undefined, 'no line lists the rounds that start with a merge');
+    assert.match(line, /\bneedsBase\b/);
+  });
+});
+
 describe('the plan of a findings round that asks for main (#2124)', () => {
   /** The limits of the Gauger's round the Cellarman's findings sent back, asking for main or not. */
   const limits = (asked: { needsBase?: true }) =>
@@ -81,7 +97,8 @@ describe('the plan of a findings round that asks for main (#2124)', () => {
 });
 
 describe('the findings of a blocked end (#2124)', () => {
-  it('records none for an out doc that lists an empty list of them', () => {
+  /** How the runner settles the out doc of an audit that holds `frontmatter`. */
+  const audited = (frontmatter: Record<string, unknown>) => {
     const read = readDoc(
       `---\n${JSON.stringify({
         name: 'auditor',
@@ -99,25 +116,41 @@ describe('the findings of a blocked end (#2124)', () => {
       BrewerFrontmatter,
     );
     assert.ok(read.valid, read.valid ? '' : read.reason);
-    const ending = settleAttempt(
+    return settleAttempt(
       {
         exit: { kind: 'exited', code: 0 },
-        outDoc: outDoc({
-          status: 'blocked',
-          summary: 'The audit asks for changes',
-          blockerKind: 'findings',
-          findings: [],
-        }),
+        outDoc: outDoc(frontmatter),
         denials: 0,
         deniedTools: [],
         turns: 1,
       },
       attemptLimits(read.frontmatter),
     );
-    assert.deepStrictEqual(ending, {
+  };
+  const asks = { status: 'blocked', summary: 'The audit asks for changes' };
+
+  for (const [what, listed] of [
+    ['lists an empty list of them', { findings: [] }],
+    ['has no list of them', {}],
+  ] as const) {
+    it(`refuses a blocked audit that ${what}, so the audit runs again`, () => {
+      const ending = audited({ ...asks, blockerKind: 'findings', ...listed });
+      assert.ok(ending.kind === 'failed', JSON.stringify(ending));
+      assert.equal(ending.retryable, true);
+      assert.match(ending.reason, /^the out doc audit\.md is invalid: .*findings/);
+    });
+  }
+
+  it('takes an audit blocked on its environment that lists no findings', () => {
+    assert.deepStrictEqual(audited({ ...asks, blockerKind: 'environment' }), {
       kind: 'blocked',
-      blockerKind: 'findings',
+      blockerKind: 'environment',
       summary: 'The audit asks for changes',
     });
+  });
+
+  it('takes an audit that is done and lists no findings', () => {
+    const ending = audited({ status: 'done', summary: 'Nothing to change' });
+    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
   });
 });

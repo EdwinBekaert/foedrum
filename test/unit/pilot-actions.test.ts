@@ -507,8 +507,9 @@ describe('the writeFindings action (#1981)', () => {
       for (const finding of findings) {
         assert.ok(file.text.includes(finding.text), `point ${finding.point} is cut or left out`);
       }
+      // With a clone the comment links the file; its length without one is tested below.
       const [comment = ''] = comments;
-      assert.ok(comment.length <= COMMENT_LIMIT, `${comment.length} characters`);
+      assert.match(comment, /findings\.md/);
     });
 
     it('leaves what looks like a secret out of the file and the comment, and still pushes', async () => {

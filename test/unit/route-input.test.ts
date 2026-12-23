@@ -3,6 +3,7 @@
 // are folded, the out doc's read is given.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import {
@@ -32,9 +33,9 @@ const worktreeOf = (name: string) => ({
 const outDocs: Record<string, string> = { implement: 'implement.md', gauge: 'gauge.md' };
 const outDocOf = (stepId: string): string | undefined => outDocs[stepId];
 
-/** What a kept merge's route input says of a test file, which the tests guard does not read in a merge. */
+/** What a kept merge's route input says of a test file: what the tests guard excuses in a merge. */
 const testException =
-  "Every conflicting file is resolved in the merge commit, a test file included, since the tests guard does not read what a merge resolves; only a test the batch's own change breaks goes to the Gauger.";
+  "Every conflicting file is resolved in the merge commit, a test file included: the tests guard excuses what the resolution changed only in a file the merge left unmerged, and refuses a line dropped in any other file; only a test the batch's own change breaks goes to the Gauger.";
 
 const ordered: Event[] = [
   eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
@@ -1030,6 +1031,19 @@ describe('routeOf: a pull request that conflicts with the moved base (ADR 0244)'
       assert.deepEqual(plannedWith(merge), { source, text: text.join('\n\n') });
     });
   }
+
+  it('is described in the design of open pull requests as the tests guard behaves', () => {
+    const doc = readFileSync(
+      join(import.meta.dirname, '..', '..', 'docs', 'design', 'intake', 'open-pull-requests.md'),
+      'utf8',
+    );
+    const line = doc
+      .split('\n')
+      .find((each) => each.includes("The attempt's `route` input names each file"));
+    assert.ok(line !== undefined, 'no line describes the route input of a kept merge');
+    assert.doesNotMatch(line, /does not read what a merge resolves/);
+    assert.match(line, /left unmerged/);
+  });
 
   it('says a conflicting test file is resolved in the merge commit, and only a test the batch breaks goes to the Gauger (#1267)', () => {
     const merge: MergeResult = {

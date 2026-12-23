@@ -18,12 +18,16 @@ import { WALK_BATCH, walkEvents } from '../helpers/stocktake-walk.ts';
 const AT_STEP = { model: 'standard', effort: 'larger' } as const;
 
 describe('which lines of a lens are its attack classes (#1987)', () => {
-  /** The problems of a recipe whose one hunter names `name`, read against the lens `lines`. */
-  const problemsOf = (name: string, lines: readonly string[]): readonly string[] => {
+  /** The problems of a recipe whose one hunter names `classes`, read against the lens `lines`. */
+  const problemsOf = (
+    name: string,
+    lines: readonly string[],
+    ...more: string[]
+  ): readonly string[] => {
     const step = brewerStep('security', 'stocktaker', {
       ...AT_STEP,
       lens: 'diff/security',
-      classes: [name],
+      classes: [name, ...more],
     });
     const files = filesWith([group(step), sceptic, report]);
     const lens = { path: 'lenses/diff/security.md', text: `${lines.join('\n')}\n` };
@@ -53,9 +57,9 @@ describe('which lines of a lens are its attack classes (#1987)', () => {
   }
 
   it('names every class its lens lacks on the one line of the step', () => {
-    const problems = problemsOf('Tele\npathy', ['## Look for', '**Tokens.**']);
+    const problems = problemsOf('Tele\npathy', ['## Look for', '**Tokens.**'], 'Clairvoyance');
     assert.deepEqual(problems, [
-      'recipes/security-stocktake.jsonc: step "security" names in "classes" "Tele\\npathy": a class is a bold heading under "## Look for" of the lens "diff/security", which has no such one',
+      'recipes/security-stocktake.jsonc: step "security" names in "classes" "Tele\\npathy", "Clairvoyance": a class is a bold heading under "## Look for" of the lens "diff/security", which has no such one',
     ]);
   });
 

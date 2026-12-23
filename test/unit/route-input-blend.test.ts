@@ -135,10 +135,11 @@ for (const [name, planned] of [
       assert.match(text, /never abort/);
     });
 
-    it(`tells the Blender a test file is resolved in the merge commit too, which the tests guard does not read (ADR 0485), after ${name}: regression test`, () => {
+    it(`tells the Blender a test file is resolved in the merge commit too, and that the tests guard excuses that only in a file the merge left unmerged, after ${name}`, () => {
       const text = planned(kept)?.text ?? '';
       assert.match(text, /a test file included/);
-      assert.match(text, /the tests guard does not read what a merge resolves/);
+      assert.match(text, /only in a file the merge left unmerged/);
+      assert.match(text, /refuses a line dropped in any other file/);
     });
 
     it(`does not send the Blender to a Gauger after ${name}: it has none to hand a test to`, () => {

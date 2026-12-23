@@ -406,6 +406,20 @@ describe('a later audit gets the earlier findings with their dispositions (#2157
     assert.doesNotMatch(first, rule);
   });
 
+  it('tells a later audit its earlier findings are in the order the audits ran', async () => {
+    const { first, added } = await introduction();
+    const order = /the findings of the earlier audits of this step, in the order they ran/;
+    assert.match(added, order);
+    assert.doesNotMatch(first, order);
+  });
+
+  it('tells a later audit to judge an open finding again', async () => {
+    const { first, added } = await introduction();
+    const rule = /Judge an open finding again, as you judge the rest of the text/;
+    assert.match(added, rule);
+    assert.doesNotMatch(first, rule);
+  });
+
   it("holds a later audit's earlier findings to the limit of a Taster's", async () => {
     const many = Array.from({ length: MOST_RECORDED_FINDINGS }, (_, at) =>
       finding(at + 1, 'x'.repeat(1000)),

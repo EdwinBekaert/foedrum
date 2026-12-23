@@ -354,6 +354,16 @@ describe('githubIssueMarks', () => {
       assert.equal(new URL(requests[0]?.url ?? '').searchParams.has('since'), false);
     });
 
+    it("fails a refused write of an issue's body, naming the issue", async () => {
+      const fake = fakeFetch([{ status: 410, body: { message: 'Issues are disabled' } }]);
+      const client = createGitHubClient({ exec: ghOver(fake.fetch).exec });
+      const marks = githubIssueMarks({ client, reads: createGitHubReads(client), login: 'alice' });
+      await assert.rejects(
+        marks.setIssueBody(brewery, 200, 'Body'),
+        /410 .*acme\/brewery#200.*Issues are disabled/,
+      );
+    });
+
     it('fails on an answer it did not expect, naming the repository', async () => {
       for (const call of [
         (marks: IssueMarks) => marks.findIssue(brewery, order),

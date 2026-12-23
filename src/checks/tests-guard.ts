@@ -23,7 +23,14 @@ import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import { isAncestorIn } from '../workspace/clone-git.ts';
 import { type Git, type GitResult, rereadingGit } from '../workspace/git.ts';
 import { cut } from './red-proof.ts';
-import { type Rounds, readDiff, readRounds, spanOf, stepCommits } from './step-commits.ts';
+import {
+  type CommitRange,
+  type Rounds,
+  readDiff,
+  readRounds,
+  spanOf,
+  stepCommits,
+} from './step-commits.ts';
 import { areaOf, type EffectiveModule, effectiveMap, type ReadTestMapAt } from './test-map.ts';
 import {
   type BaseMerge,
@@ -110,7 +117,7 @@ async function firstParentLine(
  * The stretches between merges of an attempt's own commits, so what a merge brought in, such as a
  * fix round's moved base, is not the attempt's.
  */
-export async function stretches(
+async function stretches(
   git: Git,
   cwd: string,
   from: string,
@@ -130,6 +137,38 @@ export async function stretches(
   }
   ranges.push({ from: start, to: tip });
   return { ranges };
+}
+
+/**
+ * The files that `ranges`, commits of step `of`, changed, and the stretches read. After a merge
+ * of the base before an attempt of the step, only the stretches between merges are read, so what
+ * a merge brought in is not the step's.
+ */
+export async function readStepOwn(
+  git: Git,
+  cwd: string,
+  ledger: State | undefined,
+  { batchId, of }: { batchId: string; of: string },
+  ranges: readonly CommitRange[],
+  signal: AbortSignal,
+): Promise<{ files: DiffFile[]; ranges: CommitRange[] } | { error: string }> {
+  const merged =
+    ledger !== undefined &&
+    mergeResults(ledger, batchId).some(
+      ({ stepId, merge }) =>
+        stepId === of && (merge.merged !== undefined || merge.kept !== undefined),
+    );
+  const own: CommitRange[] = [];
+  for (const range of ranges) {
+    const split = merged
+      ? await stretches(git, cwd, range.from, range.to, signal)
+      : { ranges: [range] };
+    if ('error' in split) return split;
+    own.push(...split.ranges);
+  }
+  const read = await readRounds(git, cwd, own, { signal });
+  if ('error' in read) return read;
+  return { files: read.files, ranges: own };
 }
 
 /**

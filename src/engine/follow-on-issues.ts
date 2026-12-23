@@ -13,7 +13,7 @@ import { breweryIssueOf } from './claim-order-of.ts';
 import { code, longest } from './comment-text.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
-import { type Batch, orderOfBatch, type State } from './fold.ts';
+import { type Batch, orderOfBatch, type State, type Step } from './fold.ts';
 import type { LaneLabelHost } from './lane-labels.ts';
 import { lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
 import {
@@ -24,6 +24,7 @@ import {
   merged,
   NOT_ORDERED,
 } from './pre-existing-issues.ts';
+import { ranIn } from './ran-in.ts';
 import { sameRepo } from './task-tree.ts';
 
 /** The label of every follow-on issue: it names no recipe, so the intake does not order it. */
@@ -103,16 +104,17 @@ const itemOf = (finding: KeptFinding): string =>
   ]);
 
 /**
- * The unmet items of `stepId`. The latest round says what still stands, less what a disposition
+ * The unmet items of `step`. The latest round says what still stands, less what a disposition
  * fixed or dismissed. An item of an earlier round that no later one raised stands only when it was
  * left as pre-existing: otherwise the later review found it done.
  */
-const unmetItems = (batch: Batch, stepId: string): FollowOn[] => {
+const unmetItems = (batch: Batch, step: Step): FollowOn[] => {
+  const stepId = step.id;
   const rounds = lensRounds(batch, stepId);
   const raised = rounds.map(({ ran }) => roundFindings(ran).map(itemOf));
   return rounds
     .flatMap(({ attempt, ran, dispositions }, nth) => {
-      const repo = ran.worktree?.repo;
+      const repo = ranIn(step, ran)?.worktree.repo;
       if (repo === undefined) return [];
       const latest = nth === rounds.length - 1;
       return withDispositions(roundFindings(ran), dispositions).flatMap(
@@ -136,11 +138,12 @@ const unmetItems = (batch: Batch, stepId: string): FollowOn[] => {
 /** Each capability the batch's attempts reported missing, once per repository, as first reported. */
 const capabilities = (batch: Batch): FollowOn[] => {
   const found = new Map<string, FollowOn>();
-  for (const { id: stepId, attempts } of batch.steps.values()) {
-    for (const ran of attempts.values()) {
-      if (ran.phase !== 'finished' || ran.worktree === undefined) continue;
-      const { attempt, worktree, missing = [] } = ran;
-      const { repo } = worktree;
+  for (const step of batch.steps.values()) {
+    const stepId = step.id;
+    for (const ran of step.attempts.values()) {
+      const repo = ranIn(step, ran)?.worktree.repo;
+      if (ran.phase !== 'finished' || repo === undefined) continue;
+      const { attempt, missing = [] } = ran;
       for (const [at, { capability, file, line }] of missing.entries()) {
         const same = JSON.stringify([repo.toLowerCase(), capability]);
         if (found.has(same)) continue;
@@ -155,7 +158,7 @@ const capabilities = (batch: Batch): FollowOn[] => {
 
 /** What `batch` leaves to file, merged or not. */
 export const followOnsOf = (batch: Batch): FollowOn[] => [
-  ...[...batch.steps.keys()].flatMap((stepId) => unmetItems(batch, stepId)),
+  ...[...batch.steps.values()].flatMap((step) => unmetItems(batch, step)),
   ...capabilities(batch),
 ];
 
@@ -173,15 +176,15 @@ const Built = OutDocSummary.extend({ findings: z.never().optional() });
 
 /** Each step's latest summary of work in `repo`. */
 const builtIn = (batch: Batch, repo: string): { stepId: string; summary: string }[] =>
-  [...batch.steps.values()].flatMap(({ id: stepId, attempts }) => {
-    const summaries = [...attempts.values()].flatMap((ran) => {
+  [...batch.steps.values()].flatMap((step) => {
+    const summaries = [...step.attempts.values()].flatMap((ran) => {
       if (ran.phase !== 'finished' || ran.outcome.kind !== 'succeeded') return [];
-      if (!sameRepo(ran.worktree?.repo ?? '', repo)) return [];
+      if (!sameRepo(ranIn(step, ran)?.worktree.repo ?? '', repo)) return [];
       const read = Built.safeParse(ran.outcome.output);
       return read.success ? [read.data.summary] : [];
     });
     const summary = summaries.at(-1);
-    return summary === undefined ? [] : [{ stepId, summary }];
+    return summary === undefined ? [] : [{ stepId: step.id, summary }];
   });
 
 /**

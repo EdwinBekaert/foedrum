@@ -422,6 +422,18 @@ describe('mutantsCapEffects (#2068, #2132)', () => {
     assert.ok(bodyOf(issues()[1]).includes(MUTANTS_ISSUE));
   });
 
+  it("counts the survivors on line 10 and later toward one batch's size", async () => {
+    const { host, issues } = mutantsHost();
+    // 150 changed lines: three survivors, which lines 10, 11 and 12 fill.
+    const effects = effectsOf(host, 150);
+    const later = numbered(3, 'src/first.ts').map((each) => ({ ...each, line: each.line + 9 }));
+    await shipped(effects, '12-1', 12, later);
+    await shipped(effects, '13-1', 13, numbered(1, 'src/second.ts'));
+    assert.equal(issues().length, 2);
+    assert.match(bodyOf(issues()[0]), /^src\/first\.ts:12: /m);
+    assert.match(bodyOf(issues()[1]), /^src\/second\.ts:1: /m);
+  });
+
   it('counts a survivor line once, though its description names another place', async () => {
     const { host, issues } = mutantsHost({ issues: [mutantsIssue()] });
     const naming = mutantRecord({
@@ -836,6 +848,36 @@ describe('mutantsCapEffects (#2068, #2132)', () => {
     });
     await assert.rejects(where.apply(key, effect.signal), pastDeadline);
     assert.equal(issues()[0]?.body, written);
+  });
+
+  it('stops the opening of a new mutants issue when the effect is aborted', async () => {
+    const { host, issues } = mutantsHost();
+    const effect = new AbortController();
+    const { target: where, key } = dueSection({
+      ...host,
+      openIssue: (repo, title, body, labels, signal) => {
+        effect.abort(pastDeadline);
+        return host.openIssue(repo, title, body, labels, signal);
+      },
+    });
+    await assert.rejects(where.apply(key, effect.signal), pastDeadline);
+    assert.deepStrictEqual(issues(), []);
+  });
+
+  it('files nothing for a blocked run that sent no round while its route still had the send-back', async () => {
+    ordered();
+    run('implement', done());
+    // Stuck on a finding no brewer may change, so no round is sent; a person retries the step.
+    run('brett', lived([clamp], '.claude/rules/clamp.md'), { mutants: [clamp] });
+    assert.equal(log.state().batches.get('12-1')?.lane.kind, 'stuck');
+    accept({ kind: 'retry', batchId: '12-1', by: 'ann', via: 'terminal' });
+    run('brett', done(), { mutants: [] });
+    ship();
+    const { host, issues, comments } = mutantsHost();
+    await pass(effectsOf(host));
+    assert.equal(log.state().batches.get('12-1')?.steps.get('brett')?.attempts.size, 2);
+    assert.deepStrictEqual(issues(), []);
+    assert.deepStrictEqual(comments, []);
   });
 
   it('keeps the survivor of an earlier capped run that the next run did not judge again', async () => {

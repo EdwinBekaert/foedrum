@@ -204,6 +204,13 @@ describe('openDriver: a fix round that needs what main has gained (#2124)', () =
     assert.deepStrictEqual(merges(), [mergeCall('gauge', 2), mergeCall('gauge', 3)]);
   });
 
+  it('merges nothing at the start of the step that follows that fix round: regression test', async () => {
+    const { hand, end, merges } = await sentBack(blocked({ needsBase: true }));
+    await end(ref('gauge', 2));
+    assert.deepStrictEqual(hand.started.at(-1), ref('red', 2));
+    assert.deepStrictEqual(merges(), [mergeCall('gauge', 2)]);
+  });
+
   it('merges nothing at the start of a fix round that does not ask for main: regression test', async () => {
     const { hand, startOf, merges } = await sentBack(blocked());
     assert.deepStrictEqual(hand.started.at(-1), ref('gauge', 2));
