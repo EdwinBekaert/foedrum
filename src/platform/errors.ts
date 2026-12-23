@@ -20,7 +20,7 @@ export const lastLine = (text: string): string | undefined =>
     .at(-1);
 
 /** The lines of `text` that are not blank, each trimmed, in one line with "; " between them. */
-export const joinedLines = (text: string): string =>
+export const joinedWithSemicolons = (text: string): string =>
   // Not one regex over the blanks around a line feed: it is not linear on a run without one.
   text
     .split('\n')
