@@ -91,3 +91,34 @@ describe('the house yeast of the shipped recipes (#845)', () => {
     }
   });
 });
+
+describe('the house rules of the brewers that build an order (#830)', () => {
+  const NEVER_NARROW = [
+    /lessons to respect while you work, not the task and not a list of what to do/,
+    /[Tt]he order says what to do: do all of your part of it, also where no rule speaks/,
+  ];
+  const BEFORE_A_CHANGE = [
+    /[Bb]efore any file has changed/,
+    /chosen for the files the order is expected to touch/,
+  ];
+  /** Each brewer, the version its file had before these rules, and what its line says. */
+  const BUILDERS = [
+    { name: 'gauger', before: 35, says: [...NEVER_NARROW, ...BEFORE_A_CHANGE] },
+    { name: 'nipper', before: 5, says: [...NEVER_NARROW, ...BEFORE_A_CHANGE] },
+    { name: 'cellarman', before: 43, says: NEVER_NARROW },
+    { name: 'microbiologist-reproduce', before: 4, says: [...NEVER_NARROW, ...BEFORE_A_CHANGE] },
+  ];
+
+  it('the brewers that build an order say the house rules never narrow it', () => {
+    const lacking = BUILDERS.flatMap(({ name, before, says }) => {
+      const { brewer, instructions } = shippedBrewer(name);
+      const line =
+        instructions.split('\n').find((each) => each.includes('**Follow the house rules.**')) ?? '';
+      return [
+        ...says.filter((pattern) => !pattern.test(line)).map((pattern) => `${name}: ${pattern}`),
+        ...(brewer.version > before ? [] : [`${name}: version not above ${before}`]),
+      ];
+    });
+    assert.deepEqual(lacking, []);
+  });
+});
