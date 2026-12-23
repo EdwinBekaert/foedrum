@@ -155,6 +155,18 @@ describe('which introduced security finding a pre-existing answer holds back', (
     assert.equal(held(group({ ...leftAsPreExisting(plain), step: 'security' })), true);
   });
 
+  it('one raised again by its lens that an answer at its place naming no step may be about', () => {
+    const again = [
+      ...group(leftAsPreExisting(plain)),
+      scheduledAttempt('security', 2),
+      startedAttempt('security', 2, tip),
+      foundFindingsAttempt('security', 2, [stored(leak)]),
+    ];
+    const withheld = withheldFinding(batchOf(again), lensesOf);
+    assert.equal(withheld('security', 2, stored(leak)), true);
+    assert.equal(withheld('security', 2, stored({ ...leak, lens: 'diff/design' })), false);
+  });
+
   it('none in a batch that scheduled no step', () => {
     assert.equal(held(routed), false);
   });

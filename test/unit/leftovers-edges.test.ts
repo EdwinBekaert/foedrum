@@ -61,6 +61,10 @@ const recipes = fakeRecipes({
   lined: fakeRecipe(lined),
   twice: fakeRecipe({ ...lined, maxRounds: 2 }),
   secured: fakeRecipe({ ...lined, lenses: { review: ['diff/security'] } }),
+  deep: fakeRecipe({
+    ...lined,
+    lenses: { review: ['diff/correctness', 'diff/design', 'diff/security'] },
+  }),
   mutated: fakeRecipe({
     steps: ['implement', 'brett', OPEN],
     actions: { [OPEN]: 'openPullRequest' },
@@ -706,6 +710,68 @@ describe('the edges of the leftovers of a merged batch', () => {
     assert.match(posted, /\*\*Findings\*\*\nNone is named here\./);
     for (const text of [posted, body]) assert.doesNotMatch(text, /compares loosely|session\.ts/);
   });
+
+  /** Two findings of one step that runs the security lens among others, at one place. */
+  const shape: TastingFinding = {
+    ...exposed,
+    severity: 'major',
+    lens: 'diff/design',
+    why: 'The token has two owners',
+  };
+  const wrong: TastingFinding = {
+    ...shape,
+    lens: 'diff/correctness',
+    why: 'The token is read before it is set',
+  };
+
+  it('shows a new finding of another lens where an earlier one was left as pre-existing', async () => {
+    ordered('1-1', 'deep');
+    run('1-1', 'implement', done());
+    run('1-1', 'review', blocked([shape]));
+    run('1-1', 'implement', done([leftAsPreExisting(shape)]));
+    run('1-1', 'review', approved([{ ...wrong, severity: 'minor' }]));
+    run('1-1', 'audit', approved());
+    const { posted, body } = await shownOutside('1-1');
+    assert.match(posted, /open: [^\n]*read before it is set/);
+    assert.match(body, /^review: open: [^\n]*read before it is set/m);
+    for (const text of [posted, body]) assert.doesNotMatch(text, /two owners|It was never there/);
+  });
+
+  it('shows a finding open again after a fix beside one left as pre-existing', async () => {
+    ordered('1-1', 'deep');
+    run('1-1', 'implement', done());
+    run('1-1', 'review', blocked([shape, wrong]));
+    run('1-1', 'implement', done([leftAsPreExisting(shape), fixed(wrong)]));
+    const again = [shape, wrong].map((found) => ({ ...found, severity: 'minor' as const }));
+    run('1-1', 'review', approved(again));
+    run('1-1', 'audit', approved());
+    const { posted, body } = await shownOutside('1-1');
+    assert.match(posted, /open: [^\n]*read before it is set/);
+    assert.match(body, /^review: open: [^\n]*read before it is set/m);
+    for (const text of [posted, body]) assert.doesNotMatch(text, /two owners|It was never there/);
+  });
+
+  for (const answer of ['skip', 'ignore'] as const) {
+    it(`shows that finding open again after a person's ${answer}`, async () => {
+      ordered('1-1', 'deep');
+      run('1-1', 'implement', done());
+      run('1-1', 'review', blocked([shape, wrong]));
+      run('1-1', 'implement', done([leftAsPreExisting(shape), fixed(wrong)]));
+      run('1-1', 'review', blocked([shape, wrong]));
+      const by = { batchId: '1-1', by: 'ann', via: 'terminal' } as const;
+      accept(
+        answer === 'skip'
+          ? { kind: 'skip', ...by }
+          : { kind: 'answer', ...by, answers: [], findings: { fix: [], ignore: 'all' } },
+      );
+      run('1-1', 'audit', approved());
+      const { posted, body } = await shownOutside('1-1');
+      for (const text of [posted, body]) {
+        assert.match(text, /read before it is set/);
+        assert.doesNotMatch(text, /two owners|It was never there/);
+      }
+    });
+  }
 
   /** A security finding the change introduced, about the change as a whole. */
   const whole: TastingFinding = {
