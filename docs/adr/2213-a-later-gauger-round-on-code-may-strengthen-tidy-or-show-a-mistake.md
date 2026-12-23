@@ -34,5 +34,6 @@ The other protections stay: a skip the change adds, a load error, a changed prog
 - The change to a test is read by indentation, so a test written against the file's indentation may be read short or long.
 - A round proven by a kill alone still records no survivor it left, as before.
 - A removed line's test is found by the line that opens it (`test(`, `it(` or Python's `def`) and by indentation, so where the rule above holds, a changed import or shared helper of the first round is refused, and so is a line of a test declared another way.
+- That line is read as the file stood before the round, so where the rule above holds, a first-round test the round renamed is refused too: it cannot be told from a test put in the place of another. The Gauger's prompt asks it to keep the name of a test it strengthens.
 - A round that kills nothing and fails no test goes on with what it removed, and its survivors go to the follow-up.
 - Code: `addsToTest`, `changeAt`, `lineOutsideTests` and `judgeMapped` in `src/checks/red-proof.ts`, `redTests`, `killedSurvivors` and `removedOutside` in `src/checks/mapped-proof.ts`.

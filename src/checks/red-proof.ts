@@ -275,9 +275,18 @@ export function addsToTest(text: string, line: number, added: ReadonlySet<number
   return [...added].some((at) => at >= line && at <= last);
 }
 
-/** Whether `line` declares the test `name`: a test call that quotes it, or Python's `def`. */
-const declaresTest = (line: string, name: string): boolean =>
-  (TEST_OPENING.test(line) && declares(line, name)) || line.includes(`def ${name}(`);
+/**
+ * Whether `line` declares the test `name`: a test call that quotes it, or Python's `def`. A runner
+ * may report the groups before a name (`group > test`) and pytest a parameter after it
+ * (`test[1-2]`), neither of which the line holds.
+ */
+const declaresTest = (line: string, name: string): boolean => {
+  const ownName = String(name.split(' > ').at(-1));
+  return (
+    (TEST_OPENING.test(line) && (declares(line, name) || declares(line, ownName))) ||
+    line.includes(`def ${name.split('[', 1).join('')}(`)
+  );
+};
 
 /**
  * The first of the lines `at` of `text` that lies in none of the tests `names`: neither it nor a line

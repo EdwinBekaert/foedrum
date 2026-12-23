@@ -123,6 +123,8 @@ Each place's dismissals come from the latest round of that chain that dismisses 
 A round that leaves a survivor with no such disposition is refused as above.
 The rewrite rule above does not apply to such a round; it may change or remove a line the first round added (compared as above) only inside a test that fails on its code as its own red test or fails on a survivor, else it is refused, naming the line by its path and its number in the file before, since a red test may be weakened.
 A line lies in a test when it, or a line it lies under by indentation, opens a `test(` or `it(` call that quotes the test's name, or declares it with Python's `def`; so an import or a shared helper of the first round lies in none.
+A runner's `group > test` also matches the call that quotes the last part, and pytest's `test[1-2]` the `def` of `test`.
+The name is looked for in the file as it stood before the round, so a first-round test the round renamed is not found by its new name, and its removed lines lie in none: a renamed test cannot be told from one put in its place.
 A round that added a test and fails none on its code is the exception: its kill proves it whatever line it changed.
 A round that kills no survivor and fails no test is refused for no kill, as above, whatever it removed.
 A round judged by its kills is also refused for a skip its change adds, as a round proven by passing is (check 5), whether a kill or its own red test proves it.
