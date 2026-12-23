@@ -11,6 +11,7 @@ import type { MapRead } from '../../src/checks/test-map.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
+import { DEFAULT_MAX_OUTPUT_BYTES } from '../../src/platform/processes.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Lesson } from '../../src/schemas/lesson.ts';
 import { TestMap } from '../../src/schemas/test-map.ts';
@@ -81,7 +82,8 @@ const TREE = [
 
 /**
  * git in the clone: the rule files at `base`, the base's files as `ls-tree -r` lists them in the form
- * asked for, and the files the batch changed. As the runner does, it stops an output past its limit.
+ * asked for, and the files the batch changed. As the runner does, it stops an output past the call's
+ * limit, or past the default one when the call names none.
  */
 const repository = ({
   rules = RULES,
@@ -95,8 +97,8 @@ const repository = ({
   const blobs = Object.keys(rules).map((id, i) => ({ id, blob: String(i + 1).padStart(40, '0') }));
   return async (_cwd, args, options) => {
     const ok = (stdout: string) => {
-      const limit = options?.maxOutputBytes;
-      if (limit === undefined || Buffer.byteLength(stdout) <= limit) {
+      const limit = options?.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
+      if (Buffer.byteLength(stdout) <= limit) {
         return { code: 0, stdout, stderr: '' };
       }
       const start = Buffer.from(stdout).subarray(0, limit).toString();
@@ -415,10 +417,11 @@ describe('the rules of a first test-writing attempt, by the files the order will
     assert.deepEqual(await rulesOf(plan), chosen('api-code'));
   });
 
-  it('a first gauge attempt gets the test rules of a base whose file listing passes 1 MiB', async () => {
+  it("a first gauge attempt gets the test rules of a base whose file listing passes git's default limit", async () => {
+    // Each path is over 1,000 bytes, so the listing is past the limit of a call that names none.
     const many = Array.from(
-      { length: 12_000 },
-      (_, i) => `docs/generated/${'x'.repeat(80)}/${i}.md`,
+      { length: Math.ceil(DEFAULT_MAX_OUTPUT_BYTES / 1000) },
+      (_, i) => `docs/generated/${'x'.repeat(1000)}/${i}.md`,
     );
     const plan = planOf('gauge', {
       events: firstGauge,
