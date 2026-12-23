@@ -645,7 +645,7 @@ export const proofSections = (
 const filedLines = (state: State, batch: Batch, recipes: Recipes, told: Told): string[] => {
   const lines = leftByRepo(state, batch, recipes).flatMap(({ repo, remarks, survivors }) => {
     const where = `filed in the leftovers issue of ${repo} once this merges`;
-    const mutants = [...survivors.values()].reduce((sum, { length }) => sum + length, 0);
+    const mutants = [...survivors.values()].flat().length;
     return [
       ...remarks.map((remark) => {
         const { stepId, what, words } = remark;

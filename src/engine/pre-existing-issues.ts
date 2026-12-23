@@ -20,7 +20,7 @@ import { code, longest } from './comment-text.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
-import { markedFindings, roundFindings, withDispositions } from './lens-rounds.ts';
+import { markedFindings, roundFindings, spotOf, withDispositions } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWithin } from './plain-within.ts';
 import { OpenedIssue, openedIssue } from './plan-applied.ts';
@@ -137,11 +137,7 @@ export const endShownIn = (state: State, batchId: string): boolean =>
 const raisedAgain = (found: PreExisting, all: readonly PreExisting[]): boolean => {
   if (found.by === 'finer' || found.finding.file === undefined) return false;
   const spot = (each: PreExisting) =>
-    JSON.stringify([
-      each.stepId,
-      each.by === 'taster' && lensFirst(each.finding),
-      placeOf(each.finding),
-    ]);
+    JSON.stringify([each.stepId, each.by === 'taster' && spotOf(each.finding)]);
   return all.some((later) => later.attempt > found.attempt && spot(later) === spot(found));
 };
 

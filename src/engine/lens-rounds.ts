@@ -253,6 +253,10 @@ export const leftByMark = (round: LensRound): boolean[] => {
   );
 };
 
+/** What a later round of a step raises a finding again by: its lens and its place. */
+export const spotOf = (finding: KeptFinding): string =>
+  JSON.stringify([lensFirst(finding), placeOf(finding)]);
+
 /**
  * `leftByMark` of each of `rounds`, the rounds of one step in the order they ran, with a finding
  * a later round raised again, at the same place by the same lens, left to that round: its mark, its
@@ -264,9 +268,7 @@ export const markedOnce = (rounds: readonly LensRound[]): boolean[][] => {
     .toReversed()
     .map((round) => {
       const marks = leftByMark(round);
-      const raised = roundFindings(round.ran).map((finding) =>
-        JSON.stringify([lensFirst(finding), placeOf(finding)]),
-      );
+      const raised = roundFindings(round.ran).map(spotOf);
       const once = raised.map((same, at) => marks[at] === true && !later.has(same));
       for (const same of raised) later.add(same);
       return once;
