@@ -39,7 +39,7 @@ A new one, labelled `foedrum:leftovers` alone, the label made first, opens when 
 It takes the milestone of the target issue the batch's order came from, a sub-order's from the issue its order was split from, and none when that issue has none, was deleted or is in another repository, or the order came from no target issue ([ADR 2133](../../adr/2133-an-issue-opened-on-a-target-takes-the-milestone-of-the-issue-its-order-came-from.md)).
 While that issue cannot be read, the new one does not open, and an open one keeps its own milestone.
 An issue is full at `planning.subOrderLines`, counting 50 lines for a mutant and 100 for any other item, or at what GitHub takes as a body.
-A section is never split: a batch with more than fits one issue opens one of its own, and what GitHub cannot take is counted at its end.
+A section is never split: a batch with more than fits one issue opens one of its own, and what GitHub cannot take is counted, in a mutant list cut short or at the section's end.
 An item is left out when an open leftovers issue not labelled `foedrum:brew` already holds one of the same kind at the same place with the same words, ticked or not, and one with no place when it holds one of the same kind with the same words.
 A mutant is left out by its file and edit, and one with no edit by its file, line and bug.
 A section is one effect through the ledger per batch and repository, `[batchId, "leftovers.<repo>"]`, found by its hidden marker before it is applied, so a restart adds none twice.
