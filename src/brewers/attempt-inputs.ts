@@ -292,9 +292,9 @@ export const classesInput = (classes: readonly string[]): PlannedInput => ({
 });
 
 /**
- * Where each of `inputs` is read from, leaving out those of a step the batch skipped or that
- * `recipeHas` says its recipe does not have; throws when a step it names is no brewer's, or has no
- * out doc yet. `stepBrewer` finds a step's brewer in the recipe the attempt `attempt` of it was
+ * Where each of `inputs` is read from, leaving out those of a step the batch skipped, that
+ * `recipeHas` says its recipe does not have, or with no succeeded attempt yet; throws when a step
+ * it names is no brewer's. `stepBrewer` finds a step's brewer in the recipe the attempt `attempt` of it was
  * scheduled under, the attempt whose out doc an input reads; without one, in the planned
  * attempt's. A lens input's text is in `lenses`, a repositories input's in `brewery`, the recipes
  * input's in `choices`, and each other input the engine fills in the parameter of its name, left
@@ -332,8 +332,8 @@ export function inputsOf(
   // A step the batch skipped, or one its recipe does not have, gives the input nothing.
   const stepLeftOut = (step: string): boolean =>
     (batch.skipped?.has(step) ?? false) || !recipeHas(step);
-  /** The input `name` of the out doc `step` wrote when it last succeeded. */
-  const outDocInput = (name: string, step: string): PlannedInput => {
+  /** The input `name` of the out doc `step` wrote when it last succeeded: none before it has. */
+  const outDocInput = (name: string, step: string): PlannedInput | PlannedInput[] => {
     const done = succeededIn(batch, step);
     const doc = stepBrewer(step, done?.attempt)?.brewer.output.doc;
     if (doc === undefined) {
@@ -343,9 +343,7 @@ export function inputsOf(
       );
     }
     const root = worktreeOf(done);
-    if (root === undefined) {
-      throw new Error(`the input "${name}" needs the out doc of step ${step}, which has none yet`);
-    }
+    if (root === undefined) return [];
     return {
       name,
       source: { kind: 'out-doc', step },
@@ -492,7 +490,7 @@ export function inputsOf(
         }
         return children
           .filter((child) => !stepLeftOut(child))
-          .map((child) => outDocInput(name, child));
+          .flatMap((child) => outDocInput(name, child));
       }
       if (from.startsWith('lens:')) {
         // A step's lenses together are one input that names each.
