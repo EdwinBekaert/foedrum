@@ -4,10 +4,10 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 import type { ServeShell } from '../../src/cli/serve.ts';
 import type { AttemptWorktrees } from '../../src/workspace/attempt-worktrees-git.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { readRecords } from '../../src/workspace/worktree-records.ts';
 
 /** `git` and the worktree managers over it, with a record under `common` of each worktree made. */
 export const worktreeRecords = (inner: Git, common: string) => {
@@ -24,7 +24,13 @@ export const worktreeRecords = (inner: Git, common: string) => {
   const git: Git = async (cwd, args, options) => {
     if (args.includes('--git-common-dir')) return { code: 0, stdout: `${common}\n`, stderr: '' };
     const [gitDir = '', workTree = '', ...rest] = args;
-    if (!gitDir.startsWith('--git-dir=')) return inner(cwd, args, options);
+    if (!gitDir.startsWith('--git-dir=')) {
+      // There git would find its repository through the folder's .git file, which a brewer can write.
+      if ([...records.values()].includes(cwd)) {
+        throw new Error(`git ran by discovery in the attempt worktree ${cwd}: ${args.join(' ')}`);
+      }
+      return inner(cwd, args, options);
+    }
     const folder = records.get(gitDir.slice('--git-dir='.length));
     if (folder === undefined || folder !== cwd || workTree !== `--work-tree=${folder}`) {
       return { code: 128, stdout: '', stderr: `fatal: not a git repository: ${gitDir}\n` };
@@ -50,10 +56,11 @@ export const withWorktreeRecords = (shell: ServeShell, common: string): ServeShe
   return {
     ...shell,
     git,
-    // Reading a record is real file work, which a loop that only counts its turns would outrun.
+    // Reading the records is real file work, which a loop that only counts its turns would outrun:
+    // each turn does the same read, so a slow disk slows both.
     wait: async (...asked) => {
       await shell.wait(...asked);
-      await sleep(1);
+      await readRecords(common);
     },
     worktrees: async (repository) => recorded(await shell.worktrees(repository)),
   };
