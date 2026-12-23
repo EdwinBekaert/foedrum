@@ -302,7 +302,7 @@ export function settingsFileOf(workRoot: string, ref: AttemptRef): string {
  * every repository and named from the session alone, so a resumed session runs there again.
  * Undefined for a brewer of another out doc `schema`.
  */
-export function scoutFolderOf(schema: string, sessionId: string): string | undefined {
+export function scoutFolderOf(schema: string | undefined, sessionId: string): string | undefined {
   return schema === SCOUTING ? join(tmpdir(), `foedrum-scout-${sessionId}`) : undefined;
 }
 

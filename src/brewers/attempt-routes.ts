@@ -112,7 +112,8 @@ const ofStep = (step: string, lines: readonly string[]): string[] => [
  * names the out doc file of an attempt of a step, in the recipe it was scheduled under, and
  * `mergeOf` reads what the merge at an attempt's start recorded. The route inputs are
  * docs/design/recipes/recipes.md's. Where the docs step takes the findings that name a doc
- * (`takes`), its attempts (`docsStep`) read them, and no other step answers them.
+ * (`takes`), its attempts (`docsStep`) read them, and no other step answers them. `folderOf` names
+ * the folder of a routing attempt that wrote its out doc outside its worktree.
  */
 export function routeOf(
   batch: Batch,
@@ -123,6 +124,10 @@ export function routeOf(
   guarded = false,
   docsStep = false,
   takes: DocsTake = () => true,
+  folderOf: (
+    stepId: string,
+    routing: Extract<Attempt, { phase: 'finished' }>,
+  ) => string | undefined = () => undefined,
 ): PlannedRoute | undefined {
   const step = batch.steps.get(ref.stepId);
   if (step === undefined) return undefined;
@@ -256,16 +261,21 @@ export function routeOf(
   // the refused attempt wanted changed.
   const refused = outcome.kind === 'failed' && outcome.reason.startsWith(TESTS_GUARD_REFUSAL);
   const doc = why === 'failed' && !refused ? undefined : outDocOf(from, routing.attempt);
-  return { source, text, ...outDocIn(routing, doc), ...(group === undefined ? {} : { group }) };
+  const out = outDocIn(routing, doc, folderOf(from, routing));
+  return { source, text, ...out, ...(group === undefined ? {} : { group }) };
 }
 
-/** The out doc `doc` of attempt `routing`, in the worktree it ran in; nothing without either. */
+/**
+ * The out doc `doc` of attempt `routing`, in `folder` or else the worktree it ran in; nothing
+ * without either.
+ */
 const outDocIn = (
   routing: Extract<Attempt, { phase: 'finished' }>,
   doc: string | undefined,
+  folder?: string,
 ): Pick<PlannedRoute, 'outDoc'> => {
   // A resumed attempt ran in the worktree of the session it continues.
-  const root = routing.worktree?.path ?? routing.session?.worktree;
+  const root = folder ?? routing.worktree?.path ?? routing.session?.worktree;
   return root === undefined || doc === undefined ? {} : { outDoc: { path: join(root, doc), root } };
 };
 

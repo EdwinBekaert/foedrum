@@ -175,6 +175,137 @@ describe("the folder of a Hop scout's attempt", () => {
   });
 });
 
+/** The plan of attempt `attempt` of `stepId` after `events`: its prompt and the files it read. */
+const plannedAfter = async (events: readonly Event[], stepId: string, attempt: number) => {
+  const read: string[] = [];
+  const plans = createAttemptPlans({
+    state: () => fold([...events]),
+    brewers,
+    models,
+    repoTools: () => [],
+    clone: (repo) => join('/clones', repo),
+    git: async () => ({ code: 0, stdout: '', stderr: '' }),
+    sandbox: false,
+    workRoot,
+    env: { base: {}, forced: {} },
+    platform: 'linux',
+    orderText: async () => 'Keep the live lines in place.',
+    orderComments: async () => [],
+    files: {
+      read: (path) => {
+        read.push(path);
+        return { kind: 'missing' };
+      },
+      makeFolder: () => {},
+    },
+    repositories: [{ repo: 'zephyrco/ledger', base: 'origin/main' }],
+  });
+  const limits = { outDoc: { file: 'out.md', schema: OutDocFrontmatter } };
+  const { prompt } = await plans.plan({ ref: { ...ref(stepId), attempt }, limits });
+  return { prompt, read };
+};
+
+const finished = (stepId: string, reason?: string): Event =>
+  eventBuilders['step.finished']({
+    ...ref(stepId),
+    at,
+    outcome:
+      reason === undefined
+        ? { kind: 'succeeded', output: { status: 'done' } }
+        : { kind: 'failed', retryable: false, reason },
+  });
+
+/** `running` as attempt `attempt`, which the route from step `from` scheduled when it names one. */
+const runningAs = (stepId: string, attempt: number, from?: string): Event[] => [
+  eventBuilders['step.scheduled']({
+    ...ref(stepId),
+    attempt,
+    deadlineAt,
+    ...(from === undefined ? {} : { route: { from, why: 'findings' as const } }),
+  }),
+  eventBuilders['step.started']({
+    ...ref(stepId),
+    attempt,
+    at,
+    session: { id: randomUUID(), agent: 'claude_sub', worktree: worktreeOf(stepId) },
+    worktree: {
+      repo: 'zephyrco/ledger',
+      path: worktreeOf(stepId),
+      branch: `foedrum/12-1/${stepId}/${attempt}`,
+      commit: 'c'.repeat(40),
+    },
+  }),
+];
+
+describe('what reaches a Hop scout besides its questions', () => {
+  const note = 'Ask what zephyrco keeps in its ledger';
+  const session = randomUUID;
+
+  /** Each thing a step is told of the order, with the attempt of a step that it goes to. */
+  const told: [string, string, number, (stepId: string) => Event[]][] = [
+    [
+      "a person's rewind note",
+      'rewind',
+      2,
+      (stepId) => [
+        ...running(stepId, session()),
+        finished(stepId),
+        eventBuilders['batch.rewound']({
+          batchId: '12-1',
+          toStepId: stepId,
+          by: 'octocat',
+          via: 'terminal',
+          shas: { 'zephyrco/ledger': 'a'.repeat(40) },
+          note,
+        }),
+        ...runningAs(stepId, 2),
+      ],
+    ],
+    [
+      "a person's note with a choice of proposals",
+      'answer-note',
+      1,
+      (stepId) => [
+        eventBuilders['batch.resumed']({ batchId: '12-1', action: 'answer', note }),
+        ...running(stepId, session()),
+      ],
+    ],
+    [
+      "a route's findings",
+      'route',
+      2,
+      (stepId) => [
+        ...running(stepId, session()),
+        finished(stepId),
+        ...running('taste', session()),
+        finished('taste', `blocked (findings): ${note}`),
+        ...runningAs(stepId, 2, 'taste'),
+      ],
+    ],
+  ];
+  for (const [what, name, attempt, events] of told) {
+    it(`leaves out ${what}, which another brewer is given`, async () => {
+      const other = await plannedAfter([...ordered, ...events('brew')], 'brew', attempt);
+      assert.ok(other.prompt.includes(`name="${name}"`), other.prompt);
+      const scout = await plannedAfter([...ordered, ...events('scout')], 'scout', attempt);
+      assert.ok(!scout.prompt.includes(`name="${name}"`), scout.prompt);
+      assert.ok(!scout.prompt.includes(note), scout.prompt);
+    });
+  }
+
+  it("is where a findings route from the scout reads the scout's out doc", async () => {
+    const scouted = randomUUID();
+    const events = [
+      ...ordered,
+      ...running('scout', scouted),
+      finished('scout', 'blocked (findings): a page moved'),
+      ...runningAs('brew', 1, 'scout'),
+    ];
+    const { read } = await plannedAfter(events, 'brew', 1);
+    assert.deepEqual(read, [join(folderOf(scouted), 'hop-scout.md')]);
+  });
+});
+
 describe('foedrum resume of a finished Hop scout', () => {
   const session = randomUUID();
   afterEach(() => rmSync(folderOf(session), { recursive: true, force: true }));
