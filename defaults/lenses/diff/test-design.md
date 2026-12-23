@@ -25,6 +25,7 @@ A fake or test helper that stands in for code the change alters must still answe
 - Assertions inside a callback, loop or branch that never runs; a missing `await` on an assertion or on the code under test; a condition that is always true; a pattern so loose any output matches it.
 - Asserting only that a fake was called, not what the code produced or did as a result.
 - A test whose only assertions are negative (`doesNotMatch`, `notEqual`, `notDeepEqual`, `assert.ok(!…)`): it passes when the output is empty. Ask for one positive assertion on the same output, such as the text that stays.
+- A test that several inputs or operations each took effect, where one alone gives the result it asserts (two operations that both remove the same entry): it passes when the code ignores the other. Ask for an effect that only each one has, and an assertion on it, also on what an operation must leave unchanged.
 - A test that checks only a whole snapshot where its name promises specific lines: an update rewrites the snapshot without anyone reading for those lines, so it passes when they are gone. Ask for an assertion on each line the name promises, beside the snapshot.
 - A test the change skips (`skip`, `todo`, `[Ignore]`, `t.Skip()`, `#[ignore]`) where the test report gives no location for it: the red proof cannot tell whose skip it is.
 - A red test that a later step weakened by lines it added, not by changing the test's own: an early `return;`, a `try { … } catch {}` around its assertions, or a condition that skips them. Compare the test with how the red step committed it.
@@ -45,10 +46,11 @@ A new test that fails at HEAD before the code exists is the red step working: th
 
 **Slow or heavy tests.** Real repositories or directory trees where plain data would do, sleeps and real timers instead of an injected clock, wide timeouts, retries. If the repository sets a time budget for its checks, a test that threatens it is a finding.
 
-**Fixtures.** Tool output written by hand instead of captured from the tool; captured output with no integration test that proves it still matches what the tool prints today.
+**Fixtures.** Tool output written by hand instead of captured from the tool; captured output with no integration test that proves it still matches what the tool prints today. Read the test helpers the change adds or alters too: a builder that takes any field or casts its result (`as unknown as`, `any`) lets a test use a shape the code never makes, with no type error, and a helper copied from another drifts from it. Report it on the helper's lines.
 
 **Behaviour coverage.** For each behaviour the change adds or alters:
 - Is there a test that would fail if the behaviour broke? Name the behaviour that no test pins down.
+- Does a test run each side of every condition the change adds or rewrites, in a tidy-up too: a ternary, an early return, a `?.` or `??`, and the side that answers `undefined` or nothing? For a side no test reaches, report the condition's line in the code and the input that reaches it.
 - Do the assertions check outcomes through a public interface, or details that a refactoring would change?
 - Are the error paths and edge cases tested (empty input, the deadline expiring, a retry limit reached, a duplicate event, invalid input)? For a number, an amount or a date that the change calculates with or compares, the edge cases are zero, the smallest value it can have, and the values just below and just above each limit. Work out what the code gives for each, and name as missing only those that could give a different outcome from the values already tested: a second value of the same kind is a duplicate.
 - Name the missing test for each kind the review found after the Tasters: a replay of old stored data, two reads with an edit between them or a lock held during a parse, a list at its cap and past it, a text that must pass the repository's filter on its way out, a checkbox or doneWhen that no test pins, a run of several steps where one waits for a person, ends the run early or runs beside others.
