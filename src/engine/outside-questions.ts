@@ -49,11 +49,13 @@ const answersText = (
     ...(open === undefined ? [] : [`Still open: ${told(open)}`]),
     '',
   ]);
-  const came = surprises.map((surprise) => `- ${told(surprise)}`);
   const also =
-    came.length === 0
+    surprises.length === 0
       ? []
-      : ['Also came across, which could surprise whoever builds this:', ...came];
+      : [
+          'Also came across, which could surprise whoever builds this:',
+          ...surprises.map((surprise) => `- ${told(surprise)}`),
+        ];
   return [...each, ...also].join('\n').trimEnd();
 };
 
