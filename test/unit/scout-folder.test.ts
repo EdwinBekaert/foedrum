@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
@@ -310,7 +310,8 @@ describe('foedrum resume of a finished Hop scout', () => {
   const session = randomUUID();
   afterEach(() => rmSync(folderOf(session), { recursive: true, force: true }));
 
-  it('opens its session in that folder, made again, and recreates no worktree', async () => {
+  /** Resumes the finished scout, and checks that claude opens in its folder and in no worktree. */
+  const assertOpensInFolder = async (): Promise<void> => {
     const store = openSqliteEventStore(':memory:');
     const log = createCommandLog({
       store,
@@ -364,5 +365,14 @@ describe('foedrum resume of a finished Hop scout', () => {
     store.close();
     assert.deepEqual(result, { exitCode: 0, stdout: '', stderr: '' });
     assert.deepEqual(folders, [folderOf(session)]);
+  };
+
+  it('opens its session in that folder, made again, and recreates no worktree', async () => {
+    await assertOpensInFolder();
+  });
+
+  it('opens its session in that folder when it still exists', async () => {
+    mkdirSync(folderOf(session));
+    await assertOpensInFolder();
   });
 });
