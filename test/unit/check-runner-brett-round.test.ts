@@ -641,6 +641,12 @@ describe('the red proof of a Gauger round a mutant step sent back (ADR 1897)', (
     );
   });
 
+  it('records no survivor left for a round proven by its kill alone, though one survived', async () => {
+    const end = await setup({ mutants: [survivedAdd, survivedClamp] });
+    assert.deepEqual(verdictOf(end).shownBy, ['adds negatives']);
+    assert.equal(end.survivorsLeft, undefined);
+  });
+
   it('stops with the survivors named when no new test kills any', async () => {
     const end = await setup({ failsOn: () => [] });
     assert.equal(end.ending.kind, 'failed');
@@ -839,6 +845,33 @@ describe('the red proof of a Gauger round a mutant step sent back (ADR 1897)', (
     });
     assert.ok(end.ending.kind === 'failed', JSON.stringify(end.ending));
     assert.match(end.ending.reason, /test "adds two numbers" fails/);
+  });
+
+  it('refuses a survivor round whose new test crashes on the code instead of failing by an assertion', async () => {
+    const crashed = tapOf(mistaken.added, mistaken.failsOnCode)
+      .replace("code: 'ERR_ASSERTION'", "code: 'ERR_TEST_FAILURE'")
+      .replace("error: 'expected the sum'", "error: 'add is not a function'");
+    const end = await setup({ ...mistaken, reportOf: () => crashed });
+    assert.ok(end.ending.kind === 'failed', JSON.stringify(end.ending));
+    assert.match(end.ending.reason, /new test "shows a mistake" fails on the round's own code/);
+  });
+
+  it('refuses a round whose failing new test shares its name with a failing test it did not touch', async () => {
+    const untouched = [
+      'not ok 1 - shows a mistake',
+      '  ---',
+      "  location: 'test/add.test.mjs:1:1'",
+      "  code: 'ERR_ASSERTION'",
+      "  error: 'expected the sum'",
+      '  ...',
+    ].join('\n');
+    const report = tapOf(mistaken.added, mistaken.failsOnCode).replace(
+      'ok 1 - adds two numbers',
+      untouched,
+    );
+    const end = await setup({ ...mistaken, reportOf: () => report });
+    assert.ok(end.ending.kind === 'failed', JSON.stringify(end.ending));
+    assert.match(end.ending.reason, /new test "shows a mistake" fails on the round's own code/);
   });
 
   it('proves a round red by its new failing test though no survivor run could be made', async () => {

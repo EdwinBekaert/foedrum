@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import {
+  addsToTest,
   judgeMapped,
   type MappedRun,
   type SentBackRound,
@@ -705,6 +706,34 @@ describe('judgeMapped: a Gauger round a mutant step sent back (ADR 1897)', () =>
       why([green()], whole, { round }),
       'no test fails, so none shows the behaviour missing',
     );
+  });
+});
+
+describe('addsToTest, whether a round added a line to the test declared at a line', () => {
+  it("counts a line added up to the test's closing line, and none of the test after it", () => {
+    const text = [
+      "test('adds two numbers', () => {",
+      '  assert.equal(add(1, 2), 3);',
+      '});',
+      "test('adds zero', () => {",
+      '  assert.equal(add(0, 0), 0);',
+      '});',
+      '',
+    ].join('\n');
+    assert.equal(addsToTest(text, 1, new Set([3])), true);
+    assert.equal(addsToTest(text, 1, new Set([4, 5])), false);
+  });
+
+  it('counts a line added in the body of a test whose options close on their own line', () => {
+    const text = [
+      "test('adds two numbers', {",
+      '  timeout: 1000,',
+      '}, () => {',
+      '  assert.equal(add(1, 2), 3);',
+      '});',
+      '',
+    ].join('\n');
+    assert.equal(addsToTest(text, 1, new Set([4])), true);
   });
 });
 
