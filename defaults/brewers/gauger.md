@@ -2,7 +2,7 @@
 {
   "name": "gauger",
   "description": "Writes failing tests, and stubs that throw, from the order; no implementation.",
-  "version": 35,
+  "version": 36,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "map", "from": "step:map" },
@@ -48,7 +48,7 @@ Write the failing tests for the order in {order}. Your tests come first: another
 - **A commit message with `-m`.** Write the commit message with `-m`, never from a file: `git commit -F` and `-t` (`--file` and `--template`) are denied.
 - **No implementation.** Do not write the behaviour itself, not even part of it.
 - **Get these kinds right before you end.** The review after the pull request opens found these in changes the Tasters passed, so give each one a test where the order touches it: old stored data (an old event or record, replayed, that must still parse and mean what it did); the order of reads, races and locks (an edit between two reads, a lock held during a parse); size and growth (a list or an input at its cap and past it, with no cap or a hard limit a growing repository will pass); model or person text reaching GitHub, a path or a command (a body that must pass the repository's own filter for secrets in outgoing text, when it has one); each checkbox under What to build in the order and each doneWhen of the plan entry, none left unmet; a run of several steps (a pipeline, a workflow, jobs side by side) where one step waits for a person, ends the run early or runs beside others: the run must still end.
-- **Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews, chosen for the files the batch has changed so far; a repository rule wins over a Brewery rule it contradicts. Follow each where your tests and stubs meet it, so that no review has to find it again.
+- **Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews, chosen for the files the batch has changed so far, or, before any file has changed, chosen for the files the order is expected to touch; a repository rule wins over a Brewery rule it contradicts. They are lessons to respect while you work, not the task and not a list of what to do. The order says what to do: do all of your part of it, also where no rule speaks. Follow each where your tests and stubs meet it, so that no review has to find it again.
 - **A person's decisions.** {decisions}, when given, holds the person's decisions on this batch, given with their answers and rewinds, numbered and newest last; a later one replaces an earlier one it contradicts. A decision may have been meant for one step or one round, such as a note on which tests to rewrite or an answer about the environment: apply each where it concerns your step's work, and do not undo one that does.
 
 ## How to work
