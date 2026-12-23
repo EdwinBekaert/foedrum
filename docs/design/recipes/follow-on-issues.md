@@ -47,10 +47,10 @@ A step that runs the security lens among others makes each of its findings one, 
 One whose attempt's recipe the Brewery no longer has, and that names no lens, counts as one.
 An unmet item is listed as still missing, whatever its lens or step.
 When a security finding was there before the change it opens an issue of its own in the Brewery once every pull request of the batch merged, labelled `foedrum:pre-existing` ([ADR 0356](../../adr/0356-a-pre-existing-finding-becomes-a-brewery-issue-once-the-pull-request-merges.md)), and never goes to a target repository, which may be public: the finding would be readable there before it is fixed.
-The leftovers issue does not mention it, and the pull request's body and the merge brief leave it out of their lists.
+The leftovers issue does not mention it, and neither the pull request's body nor the merge brief lists it as open or left as pre-existing.
 The status comment's **Filed** line gives that issue's number and says only that an issue opened in the Brewery.
 The status comment is on the Brewery issue, so its **Findings** section names a security finding as any other.
-A finding a person's skip went past or a person ignored is filed nowhere, and is listed as any other.
+A security finding that is no unmet item, and that a brewer dismissed or marked fixed, or a person's skip went past or a person ignored, opens no issue and is not held back: the merge brief lists it as any other, and so does the pull request's body, but for a fixed one, which it never lists.
 
 ## The merge brief and the status comment
 
