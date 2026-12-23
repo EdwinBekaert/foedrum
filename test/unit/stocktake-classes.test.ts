@@ -169,4 +169,46 @@ describe('the input source group:<step id> (#1987)', () => {
   it('stops the plan where the step of that id is no parallel group', () => {
     assert.throws(() => planned(() => true), /names step stocktaking, which is no parallel group/);
   });
+
+  it('leaves out a child that has not run yet and reads the one that has', () => {
+    const [, frontmatter = ''] = brewerText('stocktaker').split('---\n');
+    const hunter = {
+      brewer: { ...BrewerFrontmatter.parse(JSON.parse(frontmatter)), ...AT_STEP },
+      instructions: 'Take stock.',
+    };
+    // The batch ran `security` alone: it holds no attempt of `necessity`.
+    const read = inputsOf(
+      inputs,
+      batch(),
+      () => hunter,
+      '/work',
+      new Map(),
+      undefined,
+      [],
+      false,
+      undefined,
+      undefined,
+      () => true,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => ['security', 'necessity'],
+    );
+    // The entry carries the input's name, not the child's.
+    assert.deepEqual(
+      read.map(({ name, source }) => ({ name, source })),
+      [{ name: 'docs', source: { kind: 'out-doc', step: 'security' } }],
+    );
+  });
 });

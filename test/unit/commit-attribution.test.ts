@@ -1,7 +1,9 @@
-// Which lines of a commit message count as a tool's attribution, and which near ones do not.
-// Pure: the log is text; no git runs.
+// Which lines of a commit message count as a tool's attribution, which near ones do not, and that
+// the security page describes the scan. Pure: the log and the page are text; no git runs.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { scanAttribution } from '../../src/formats/commit-scan.ts';
 
@@ -49,5 +51,22 @@ describe('scanAttribution: the lines that attribute a commit to a tool', () => {
   it('names a commit once, though two of its lines attribute it', () => {
     const log = logOf('Assisted-by: Claude\nGenerated with Claude Code');
     assert.equal(scanAttribution(log).length, 1);
+  });
+});
+
+describe('the docs of the attribution scan (ADR 2089, ADR 2089c)', () => {
+  it('describes scanAttribution in a row of the threat table of the security page', () => {
+    const page = readFileSync(
+      join(import.meta.dirname, '..', '..', 'docs', 'design', 'security.md'),
+      'utf8',
+    );
+    const row =
+      page.split('\n').find((line) => line.startsWith('|') && line.includes('scanAttribution')) ??
+      assert.fail('no row of the security page names scanAttribution');
+    assert.match(row, /commit messages?/i);
+    assert.match(row, /`done`/);
+    assert.match(row, /fail/i);
+    assert.match(row, /ADR 2089\b/);
+    assert.match(row, /ADR 2089c\b/);
   });
 });

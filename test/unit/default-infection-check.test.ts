@@ -283,25 +283,22 @@ describe("the Cellarman reads the Microbiologist's out doc", () => {
     assert.deepEqual(planned, []);
   });
 
-  it('keeps the input in infection-check, whose triage must have an out doc by then', () => {
+  it('leaves the input out in infection-check while its triage has not run yet', () => {
     const recipe = recipeOf();
-    assert.throws(
-      () =>
-        inputsOf(
-          [triageInput()],
-          batch(),
-          (id) => stepOf(id),
-          'worktree',
-          new Map(),
-          undefined,
-          [],
-          false,
-          undefined,
-          undefined,
-          (id) => recipe.has(id),
-        ),
-      /needs the out doc of step triage, which has none yet/,
+    const planned = inputsOf(
+      [triageInput()],
+      batch(),
+      (id) => stepOf(id),
+      'worktree',
+      new Map(),
+      undefined,
+      [],
+      false,
+      undefined,
+      undefined,
+      (id) => recipe.has(id),
     );
+    assert.deepEqual(planned, []);
   });
 });
 
