@@ -1,5 +1,5 @@
 // A round that started on the Cellarman's code and added a test may change a helper the batch
-// holds, never one it does not.
+// holds, or add one in a support folder; it may change no other file the batch does not hold.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -103,18 +103,24 @@ describe('declaresMoreTests: a suite or an option that switches tests off', () =
 describe('judgeMapped: a helper in a round that added a test on the Cellarman code', () => {
   const addedTest = 'test/unit/clamp.test.ts';
   const helper = 'test/helpers/clock.ts';
-  const verdict = (held: string[]) => {
+  const newFile = (path: string): DiffFile => ({
+    newPath: path,
+    added: ['added'],
+    addedAt: [1],
+    removed: [],
+  });
+  const verdict = (held: string[], helperChange = changed(helper)) => {
     const report = parseTap('ok 1 - clamps\n1..1');
     assert.ok(report.readable);
     return judgeMapped({
       reports: [report.report],
       unreported: [],
-      diff: [changed(addedTest), changed(helper)],
+      diff: [changed(addedTest), helperChange],
       modules,
       root: '/work',
       foldCase: false,
       round: {
-        diff: [changed(addedTest), changed(helper)],
+        diff: [changed(addedTest), helperChange],
         held,
         addsTest: true,
         onCode: true,
@@ -128,7 +134,11 @@ describe('judgeMapped: a helper in a round that added a test on the Cellarman co
     assert.equal(verdict([helper]).proven, true);
   });
 
-  it('refuses a round that added a helper the batch does not hold', () => {
-    assert.equal(verdict([]).proven, false);
+  it('proves a round that added a new helper file, which the batch does not hold', () => {
+    assert.equal(verdict([], newFile(helper)).proven, true);
+  });
+
+  it('refuses a round that added a file in no area and in no support folder: regression test', () => {
+    assert.equal(verdict([], newFile('test/builders/clock.ts')).proven, false);
   });
 });

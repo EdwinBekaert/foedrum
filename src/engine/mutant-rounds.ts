@@ -135,10 +135,11 @@ export const goneSince = (step: Step, after: number, last = Number.POSITIVE_INFI
   );
 
 /**
- * The survivors of the attempts of `step` before its attempt `last` whose round the batch went on
- * past though the red proof refused it for killing none, that no attempt since, up to `last`,
- * caught or found its line gone, and that no round settled by dismissing it or answering it with a
- * test seen to kill it.
+ * The survivors of the attempts of `step` before its attempt `last` that their round left alive as
+ * the batch went on: all of them when the red proof refused the round for killing none, those no
+ * test killed when the round's own red test proved it. Left out are those an attempt since, up to
+ * `last`, caught or found the line gone of, and those a round settled by dismissing it or answering
+ * it with a test seen to kill it.
  */
 export function survivorsOfRefusedRounds(batch: Batch, step: Step, last: number): MutantRecord[] {
   const here = placeOnPath(batch, step.id, last);
@@ -150,9 +151,11 @@ export function survivorsOfRefusedRounds(batch: Batch, step: Step, last: number)
   );
   return roundsAfterEarlierAttempts(batch, step.id, here).flatMap(
     ({ attempt, survivors, rounds }) => {
-      if (!rounds.some((round) => round.attempt.wentOn)) return [];
+      const left = rounds.some((round) => round.attempt.wentOn)
+        ? survivors
+        : rounds.flatMap((round) => round.attempt.survivorsLeft ?? []);
       const since = goneSince(step, attempt, last);
-      return survivors.filter(
+      return left.filter(
         (survivor) => !since.includes(editOf(survivor)) && !settled.has(editOf(survivor)),
       );
     },

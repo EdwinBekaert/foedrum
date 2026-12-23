@@ -104,6 +104,11 @@ export interface CheckRunnerOptions {
    */
   cellarman?: (recipe: string, stepId: string) => boolean;
   /**
+   * Whether a step is the lone Taster that reads the tests right after the red proof: it reads the
+   * round its own findings send back, so such a round on code may rewrite the first round's tests.
+   */
+  testsTaster?: (recipe: string, stepId: string) => boolean;
+  /**
    * A scratch worktree of a commit of a repository, where a red proof applies a surviving mutant's
    * edit to prove a Gauger round a mutant step's findings route sent back. Without it no such round
    * that adds a test is proven.

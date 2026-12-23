@@ -138,6 +138,8 @@ export interface AttemptEnd {
   mutants?: readonly MutantRecord[];
   /** The mutants of the round before whose verdict it dropped, their line gone. */
   droppedMutants?: readonly MutantPlace[];
+  /** A red proof's: the survivors no test killed in a round it proved by the round's own red test. */
+  survivorsLeft?: readonly MutantRecord[];
   /** The claims of a brewer's out doc that a test file catches a survivor, with what the engine found. */
   survivorAnswers?: readonly SurvivorAnswer[];
   /** A Brett attempt's unmutated runs, in the order they ran. */

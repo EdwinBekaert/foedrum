@@ -142,6 +142,7 @@ const proveSentBackBy = (from: string, tap = tapAt(1)) => {
       touched: async () => ({ paths: [] }),
     },
     cellarman: (_recipe: string, stepId: string) => stepId === 'implement',
+    testsTaster: (_recipe: string, stepId: string) => stepId === 'taste-tests',
   });
   return runner.start({ ref, limits: { outDoc: { file: 'out.md', schema: undefined as never } } })
     .ended;
@@ -156,12 +157,22 @@ describe('the red proof of a round on code that replaced a line the first round 
     assert.deepEqual(end.ending, { kind: 'succeeded', output: { shownBy: ['adds two numbers'] } });
   });
 
-  for (const from of ['taste-tests', 'mutants']) {
+  for (const from of ['mutants']) {
     it(`refuses the same round when the findings of step ${from}, which is not the Cellarman's, sent it back`, async () => {
       const end = await proveSentBackBy(from);
       assert.deepEqual(end.ending, { kind: 'failed', retryable: false, reason: refusal });
     });
   }
+
+  it('proves the same round when the Taster of the tests, which reads it next, sent it back', async () => {
+    const end = await proveSentBackBy('taste-tests');
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: { shownBy: ['adds two numbers'] } });
+  });
+
+  it('a round another taster sent that removes a first-round line is refused', async () => {
+    const end = await proveSentBackBy('taste');
+    assert.deepEqual(end.ending, { kind: 'failed', retryable: false, reason: refusal });
+  });
 
   it("refuses a round the Cellarman's findings sent back that replaced the line and added a test", async () => {
     const end = await proveSentBackBy('implement', tapAt(5));

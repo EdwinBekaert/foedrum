@@ -1,8 +1,8 @@
 // What a merged batch leaves in a target repository, in one section of that repository's open
 // leftovers issue, and a note on the batch's pull request of the survivors a blocking Brett step
-// left when its send-backs ran out or a sent-back round killed none. Each goes through the ledger and
-// is found by its key before it is applied. The batch went on to the next step, never Stuck
-// (docs/design/recipes/follow-on-issues.md, docs/design/recipes/tasting.md).
+// left when its send-backs ran out, or that a sent-back round did not kill. Each goes through the
+// ledger and is found by its key before it is applied. The batch went on to the next step, never
+// Stuck (docs/design/recipes/follow-on-issues.md, docs/design/recipes/tasting.md).
 
 import { IssueNumber, type MutantRecord, type OrderRef, pullRequestOf } from '../schemas/events.ts';
 import type { AttemptEffectKey, BatchEffectKey, EffectKey } from '../schemas/store.ts';
@@ -102,7 +102,7 @@ interface Capped {
   stepId: string;
   attempt: number;
   repo: string;
-  /** Whether its route has no send-back left; with one left, a refused round left the survivors. */
+  /** Whether its route has no send-back left; with one left, a round of an earlier attempt left them. */
   usedUp: boolean;
   survivors: readonly MutantRecord[];
 }
@@ -139,7 +139,8 @@ const unlistedIn = (
 /**
  * The attempts of `batch` that the batch went on past with survivors: blocked by them after the
  * route's rounds were used up, or, a later run that succeeded too, after a send-back whose round
- * killed none. A survivor a later run killed, or dropped as its line is gone, is left out, and so
+ * killed none or, proven by its own red test, left some alive. A survivor a later run killed, or
+ * dropped as its line is gone, is left out, and so
  * is one an issue in the ledger already lists. An attempt whose own stop a person skipped or
  * answered gives none, and neither does one the batch is Stuck at: `.claude/` findings no brewer
  * may change stay there for a person.
@@ -191,16 +192,23 @@ const cappedOf = (state: State, batch: Batch, recipes: Recipes): Capped[] => {
 /** The notes of `capped`, one per attempt that has a survivor no earlier one's note lists. */
 const notesOf = (
   capped: readonly Capped[],
-  batchId: string,
+  batch: Batch,
   oneLine: (text: string, stepId: string) => string,
 ): { key: AttemptEffectKey; text: string }[] => {
+  const { id: batchId } = batch;
   const noted = new Set<string>();
+  // Whether a red proof recorded survivors its round left, which may have killed others.
+  const leftSome = [...batch.steps.values()].some((step) =>
+    [...step.attempts.values()].some(
+      (attempt) => attempt.phase === 'finished' && attempt.survivorsLeft !== undefined,
+    ),
+  );
   return capped.flatMap(({ stepId, attempt, repo, usedUp, survivors }) => {
     const news = unlistedIn(noted, survivors);
     if (news.length === 0) return [];
     const why = usedUp
       ? `The send-backs of ${code(stepId)} are used up`
-      : `A round for the survivors of ${code(stepId)} killed none`;
+      : `A round for the survivors of ${code(stepId)} ${leftSome ? 'left some alive' : 'killed none'}`;
     const text = `${why}, so Foedrum went on to the next step. It files the survivors still alive in the leftovers issue of ${repo} once the batch's pull requests merged. These remain now:\n\n${fenced(news, stepId, oneLine)}`;
     return [{ key: { batchId, stepId, attempt, effect: 'follow-up.note' }, text }];
   });
@@ -315,7 +323,7 @@ export const mutantsCapEffects = (options: MutantsCapEffectsOptions): DriverEffe
       const due: EffectKey[] = [];
       if (url !== undefined) {
         const { repo, number } = pullRequestOf(url);
-        for (const { key, text } of notesOf(capped, batchId, writer.oneLine)) {
+        for (const { key, text } of notesOf(capped, batch, writer.oneLine)) {
           notes.set(effectKey.encode(key), { repo, number, text });
           due.push(key);
         }
