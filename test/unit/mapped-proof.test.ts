@@ -204,6 +204,7 @@ const prove = async ({
   platform = 'linux' as NodeJS.Platform,
   realPathOf = (path: string) => path,
   cellarman = undefined as MappedProofOptions['cellarman'],
+  testsTaster = undefined as MappedProofOptions['testsTaster'],
   /** The history git answers `merge-base --is-ancestor` from: a commit it lacks fails git. */
   history = {} as Parents,
   /** The attempt's abort signal. */
@@ -315,6 +316,7 @@ const prove = async ({
         }
       : {}),
     ...(cellarman === undefined ? {} : { cellarman }),
+    ...(testsTaster === undefined ? {} : { testsTaster }),
   });
   const end = await proveRed(
     batchOf(events),
@@ -2010,6 +2012,133 @@ describe('createMappedProof: a Gauger round on code that updated older tests, a 
     });
   });
 
+  describe('a new helper file, and a round the Taster of the tests sent', () => {
+    /** A new file as git diffs it, holding the builder an older test held. */
+    const newFile = (path: string): string =>
+      [
+        `diff --git a/${path} b/${path}`,
+        '--- /dev/null',
+        `+++ b/${path}`,
+        '@@ -0,0 +1,3 @@',
+        '+export const order = () => ({',
+        '+  issue: 12,',
+        '+});',
+        '',
+      ].join('\n');
+    /** The builder leaves the older test, which imports it from then on. */
+    const movedOut = [
+      'diff --git a/test/unit/old.test.mjs b/test/unit/old.test.mjs',
+      '--- a/test/unit/old.test.mjs',
+      '+++ b/test/unit/old.test.mjs',
+      '@@ -2,3 +2 @@',
+      '-const order = () => ({',
+      '-  issue: 12,',
+      '-});',
+      "+import { order } from '../helpers/builders.mjs';",
+      '',
+    ].join('\n');
+    const testsTaster = (_recipe: string, stepId: string): boolean => stepId === 'taste-tests';
+    const sent = (roundChange: string, from = 'implement') => ({
+      ...around(roundChange, from),
+      testsTaster,
+    });
+
+    it('a round the cellarman sent on code may move a builder into a new helper file', async () => {
+      const { end } = await prove(sent(movedOut + newFile('test/helpers/builders.mjs')));
+      assert.deepEqual(end.ending, shownBy);
+    });
+
+    it("proves such a round with a new fixture file when the tests guard's hand-over sent it", async () => {
+      const { end } = await prove({
+        ...sent(movedOut + newFile('test/fixtures/order.mjs')),
+        events: [
+          ...ordered,
+          ...firstRound,
+          ...attemptStartedAt('gauge', 2, roundStart, {
+            route: { from: 'implement', why: 'failed' },
+          }),
+          ...redStarted,
+        ],
+      });
+      assert.deepEqual(end.ending, shownBy);
+    });
+
+    it('proves such a round with a new mock file when the Taster of the tests sent it', async () => {
+      const { end } = await prove(
+        sent(movedOut + newFile('test/__mocks__/order.mjs'), 'taste-tests'),
+      );
+      assert.deepEqual(end.ending, shownBy);
+    });
+
+    it('proves a round the Taster of the tests sent that edited a held helper', async () => {
+      const { end } = await prove(sent(unitEdit + helperEdit, 'taste-tests'));
+      assert.deepEqual(end.ending, shownBy);
+    });
+
+    it("proves a round the Taster of the tests sent that rewrote a line the first round added to a kind's test", async () => {
+      const sentRound = sent(kindEdit, 'taste-tests');
+      const firstKindLine = [
+        `diff --git a/${kindTest} b/${kindTest}`,
+        `--- a/${kindTest}`,
+        `+++ b/${kindTest}`,
+        '@@ -1,0 +2 @@',
+        '+  assert.equal(ladder(1), 1);',
+        '',
+      ].join('\n');
+      const { end } = await prove({
+        ...sentRound,
+        diffs: { ...sentRound.diffs, [`${start}..${tipOf(1)}`]: firstKindLine },
+      });
+      assert.deepEqual(end.ending, shownBy);
+    });
+
+    it('asks which step is the Taster of the tests by the recipe the round was scheduled under', async () => {
+      const sentRound = sent(unitEdit + helperEdit, 'taste-tests');
+      const [scheduled, ...started] = attemptStartedAt('gauge', 2, roundStart, {
+        route: { from: 'taste-tests', why: 'findings' },
+      });
+      assert.ok(scheduled);
+      const { end } = await prove({
+        ...sentRound,
+        events: [
+          ...ordered,
+          ...firstRound,
+          scheduled,
+          // A choice after the round finished would start a new run, which holds no round.
+          recipeChosenBy.human({ batchId: '12-1', recipe: 'pint' }),
+          ...started,
+          ...redStarted,
+        ],
+        testsTaster: (recipe: string, stepId: string) =>
+          recipe === 'nip' && stepId === 'taste-tests',
+      });
+      assert.deepEqual(end.ending, shownBy);
+    });
+
+    it('refuses a round another Taster sent that added a helper file: regression test', async () => {
+      const { end } = await prove(sent(movedOut + newFile('test/helpers/builders.mjs'), 'taste'));
+      assert.deepEqual(end.ending, green);
+    });
+
+    it('a round on code that adds a helper in a code area is refused', async () => {
+      const { end } = await prove(sent(movedOut + newFile('src/helpers/builders.mjs')));
+      assert.deepEqual(end.ending, green);
+    });
+
+    it('refuses a round that added a helper file where no code lay before it: regression test', async () => {
+      const change = movedOut + newFile('test/helpers/builders.mjs');
+      const { end } = await prove({
+        ...sent(change),
+        events: sentBackBy('implement', tipOf(1)),
+        diffs: {
+          [`${start}..${tipOf(1)}`]: changing('test/unit/add.test.mjs'),
+          [`${tipOf(1)}..${tipOf(2)}`]: change,
+        },
+      });
+      assert.deepEqual(end.ending, green);
+    });
+  });
+
   describe('where no code lay between it and the round before it', () => {
     const where = (roundChange: string) => {
       return {
@@ -2251,6 +2380,8 @@ describe('createMappedProof: a sent-back Gauger round on a test file a step of t
     atBase: nul(...atStartOfBatch),
   };
   const shownBy = { kind: 'succeeded', output: { shownBy: ['adds two numbers'] } };
+  /** A round for survivors that changed test files and killed none: here no tree runs one. */
+  const noKill = refusal(`no new test fails on a surviving mutant: ${survivorText(survivor)}`);
 
   /**
    * The implement step adds the test file, a mutants round adds tests to it and is proven by a
@@ -2348,9 +2479,9 @@ describe('createMappedProof: a sent-back Gauger round on a test file a step of t
     assert.deepEqual(end.ending, shownBy);
   });
 
-  it('proves a mutants findings round that only removed a test from a test file the Cellarman added, by passing', async () => {
+  it('asks a kill of a mutants findings round that only removed a test from a test file the Cellarman added', async () => {
     const { end } = await prove(sentToCode(removal));
-    assert.deepEqual(end.ending, shownBy);
+    assert.deepEqual(end.ending, noKill);
   });
 
   it('proves a Taster findings round that only removed a test from a test file a Blender added, by passing', async () => {
@@ -2409,7 +2540,7 @@ describe('createMappedProof: a sent-back Gauger round on a test file a step of t
     assert.deepEqual(end.ending, shownBy);
   });
 
-  it("proves a mutants findings round that renamed a test of the Cellarman's file by passing, as it owes no kill for a rename", async () => {
+  it("asks a kill of a mutants findings round that renamed a test of the Cellarman's file", async () => {
     const { end } = await prove({
       ...sentToCode(renamed),
       ...wrote({
@@ -2419,7 +2550,7 @@ describe('createMappedProof: a sent-back Gauger round on a test file a step of t
         ),
       }),
     });
-    assert.deepEqual(end.ending, shownBy);
+    assert.deepEqual(end.ending, noKill);
   });
 
   it('refuses such a round that also wrote a file in a test area that the batch never held: regression test', async () => {
@@ -2463,7 +2594,7 @@ describe('createMappedProof: a sent-back Gauger round on a test file a step of t
   });
 
   it('proves a round that wrote again a test file the base holds, removed before it started, by passing', async () => {
-    const rewritten = sentToCode(changing(file));
+    const rewritten = sentToCode(changing(file), { from: 'taste-tests' });
     const { end } = await prove({
       ...rewritten,
       ...wrote({ 'web.tap': passingAt(['adds two numbers', 'test/add.test.mjs', 1]) }),

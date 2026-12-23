@@ -236,6 +236,7 @@ const setup = ({
     ...redStarted,
   ],
   cellarman = (_recipe: string, stepId: string) => stepId === 'implement',
+  testsTaster = (_recipe: string, stepId: string) => stepId === 'taste-tests',
   tap = green,
   roundAnswer = answer(roundDiff),
   firstAnswer = answer(wholeDiff),
@@ -332,6 +333,7 @@ const setup = ({
       touched: async () => ({ paths: [] }),
     },
     cellarman,
+    testsTaster,
   });
   return runner.start({
     ref: { ...ref, attempt: proving },
@@ -1388,19 +1390,96 @@ describe('the red proof of a Gauger round the red proof sent back after a Cellar
     assert.deepEqual(end.ending, failedWith(refusal));
   });
 
-  it('refuses a round red sent back that corrected a line the first round added, after a Taster-sent round that started on code: regression test', async () => {
+  it('proves a round red sent back that corrected a line the first round added, after a round on code the Taster of the tests sent', async () => {
     const end = await setup({
       ...onCodeChain('taste-tests'),
       firstAnswer: answer(firstInOldDiff),
       roundAnswer: answer(rewriteDiff),
     });
-    assert.deepEqual(end.ending, failedWith(refusal));
+    assert.deepEqual(end.ending, provenByPassing);
   });
 
   it('refuses a round red sent back that changed code, after a Cellarman-sent round that started on code: regression test', async () => {
     const end = await setup({
       ...onCodeChain(),
       roundAnswer: answer(roundDiff + codeDiff),
+      atBase: answer('README.md\0test/old.test.mjs\0src/add.mjs\0'),
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+});
+
+// The Taster of the tests reads the round its findings send back, so on code that round may rewrite
+// the first round's tests and add to them: a weakened test does not pass unseen.
+describe('the red proof of a round the Taster of the tests sent that rewrote a first-round test', () => {
+  /** The first round's assertion tightened, and a new test added after it. */
+  const rewriteAndAdd = [
+    'diff --git a/test/old.test.mjs b/test/old.test.mjs',
+    '--- a/test/old.test.mjs',
+    '+++ b/test/old.test.mjs',
+    '@@ -5 +5 @@',
+    '-  assert.equal(add(1, 2), 3);',
+    "+  assert.equal(add(1, 2), 3, 'sums');",
+    '@@ -6,0 +7,3 @@',
+    "+test('adds again', () => {",
+    '+  assert.equal(add(2, 2), 4);',
+    '+});',
+    '',
+  ].join('\n');
+  const passing = [
+    'TAP version 13',
+    'ok 1 - adds two numbers',
+    '  ---',
+    "  location: 'test/old.test.mjs:4:1'",
+    '  ...',
+    'ok 2 - adds again',
+    '  ---',
+    "  location: 'test/old.test.mjs:7:1'",
+    '  ...',
+    '1..2',
+    '',
+  ].join('\n');
+  const sentAt = (at: string) => ({
+    roundAt: at,
+    events: [
+      ...ordered,
+      ...firstRound,
+      ...sentBackBy('taste-tests', 'findings', at),
+      ...redStarted,
+    ],
+    firstAnswer: answer(firstInOldDiff),
+    roundAnswer: answer(rewriteAndAdd),
+    tap: passing,
+  });
+
+  it('a round the taster of the tests sent on code may rewrite a first-round test and add one', async () => {
+    const end = await setup(sentAt(codeAt));
+    assert.deepEqual(end.ending, provenByPassing);
+  });
+
+  it('a round before any code that fails no test is refused', async () => {
+    const end = await setup(sentAt(roundStart));
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses such a round that switches the rewritten test off, naming the line', async () => {
+    const skipping = rewriteDiff
+      .replace('-  assert.equal(add(1, 2), 3);', "-test('adds two numbers', () => {")
+      .replace('+  assert.ok(true);', "+test.skip('adds two numbers', () => {")
+      .replace('@@ -5 +5 @@', '@@ -4 +4 @@');
+    const end = await setup({
+      ...sentAt(codeAt),
+      roundAnswer: answer(skipping),
+      tap: unplacedOf('adds two numbers # SKIP'),
+    });
+    assert.ok(end.ending.kind === 'failed', JSON.stringify(end.ending));
+    assert.match(end.ending.reason, /skipped at test\/old\.test\.mjs:4, a line the step added/);
+  });
+
+  it('refuses such a round that also changed code: regression test', async () => {
+    const end = await setup({
+      ...sentAt(codeAt),
+      roundAnswer: answer(rewriteAndAdd + codeDiff),
       atBase: answer('README.md\0test/old.test.mjs\0src/add.mjs\0'),
     });
     assert.deepEqual(end.ending, failedWith(refusal));

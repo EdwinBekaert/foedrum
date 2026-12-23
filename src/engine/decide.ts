@@ -307,6 +307,8 @@ export type EngineCommand =
       mutants?: readonly MutantRecord[];
       /** The mutants of the round before whose verdict it dropped, their line gone. */
       droppedMutants?: readonly MutantPlace[];
+      /** A red proof's: the survivors no test killed in a round its own red test proved. */
+      survivorsLeft?: readonly MutantRecord[];
       /** The claims of a brewer's out doc that a test file catches a survivor, with what the engine found. */
       survivorAnswers?: readonly SurvivorAnswer[];
       /** A Brett attempt's unmutated runs, in the order they ran. */
@@ -1133,6 +1135,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     unreported,
     mutants,
     droppedMutants,
+    survivorsLeft,
     survivorAnswers,
     baselines,
     claude,
@@ -1195,7 +1198,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ending.kind === 'blocked' &&
     ending.blockerKind === 'findings' &&
     survivorsSentBack(waiting, proof.proven, proof.red).length > 0;
-  // A survivor round whose new tests kill no survivor goes on, and its end says so.
+  // A survivor round whose tests kill no survivor goes on, and its end says so.
   const wentOn = refusedForNoKill(outcome);
   if (read !== undefined) {
     draft.push({ type: 'attempt.read', batchId, stepId, attempt, at: draft.after(0), ...read });
@@ -1215,6 +1218,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(coverage === undefined ? {} : { coverage }),
     ...(mutants === undefined || mutants.length === 0 ? {} : { mutants: [...mutants] }),
     ...(droppedMutants === undefined ? {} : { droppedMutants: [...droppedMutants] }),
+    ...(survivorsLeft === undefined ? {} : { survivorsLeft: [...survivorsLeft] }),
     ...(survivorAnswers === undefined ? {} : { survivorAnswers: [...survivorAnswers] }),
     ...(baselines === undefined ? {} : { baselines: [...baselines] }),
     ...(claude === undefined ? {} : { claude }),

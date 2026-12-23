@@ -127,7 +127,10 @@ const proven = async ({
   redRunMs = 0,
   timeouts = [],
   blobUnreadable = false,
+  failsOnCode = false,
 }: {
+  /** Whether the round's new test fails on its code by its own assertion, in every tree. */
+  failsOnCode?: boolean;
   /** Whether git cannot read the survivor's file at the round's tip. */
   blobUnreadable?: boolean;
   /** Whether the runner is given a scratch tree. */
@@ -196,7 +199,10 @@ const proven = async ({
     return own?.[1].includes(endsOn) === true ? endsAs : undefined;
   };
   const tapIn = (folder: string): string =>
-    tapOf(!folder.startsWith(redTree) && [...mutatedTrees].some((own) => folder.startsWith(own)));
+    tapOf(
+      failsOnCode ||
+        (!folder.startsWith(redTree) && [...mutatedTrees].some((own) => folder.startsWith(own))),
+    );
   const runner = createCheckRunner({
     state: () => fold(eventsOf(survivors)),
     checks,
@@ -295,6 +301,21 @@ describe('the red proof of a Gauger round a mutant step sent back, around its sc
       assert.match(line, /^npm test -- (\S+ )*test\/old\.test\.mjs( \S+)*$/);
     }
   });
+
+  it('leaves every survivor to the follow-up when a round its failing test proves has no scratch tree', async () => {
+    const multiplies: MutantRecord = {
+      ...survivor,
+      description: 'add multiplies',
+      replacement: 'export const add = (a, b) => a * b;',
+    };
+    const end = await proven({
+      withTree: false,
+      failsOnCode: true,
+      survivors: [survivor, multiplies],
+    });
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+    assert.deepEqual(end.survivorsLeft, [survivor, multiplies]);
+  });
 });
 
 describe('the red proof of a Gauger round a mutant step sent back, around its time limits and edits that no longer apply (ADR 1897)', () => {
@@ -307,6 +328,14 @@ describe('the red proof of a Gauger round a mutant step sent back, around its ti
     if (end.ending.kind !== 'succeeded') return;
     // No report says which test hung, so every new test is taken for the one that did.
     assert.deepEqual(end.ending.output, { shownBy: ['adds two numbers', 'adds negatives'] });
+  });
+
+  it('leaves no survivor to the follow-up that hung the run of a round its failing test proves', async () => {
+    const ran: Ran[] = [];
+    const end = await proven({ withTree: true, hangs: true, failsOnCode: true, ran });
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+    assert.equal(editedRunsOf(ran).length, 1, JSON.stringify(ran));
+    assert.equal(end.survivorsLeft, undefined);
   });
 
   it('limits each survivor run to at least a minute, and to three times an unmutated scratch run when that is longer', async () => {

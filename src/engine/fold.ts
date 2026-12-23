@@ -264,6 +264,8 @@ export type Attempt =
       mutants?: readonly MutantRecord[];
       /** The mutants of the round before whose verdict it dropped, their line gone. */
       droppedMutants?: readonly MutantPlace[];
+      /** A red proof's: the survivors no test killed in a round its own red test proved. */
+      survivorsLeft?: readonly MutantRecord[];
       /** The claims of its out doc that a test file catches a survivor, with what the engine found. */
       survivorAnswers?: readonly SurvivorAnswer[];
       /** A Brett attempt's unmutated runs, in the order they ran. */
@@ -1626,6 +1628,7 @@ function apply(state: State, event: Event): State {
           ...(event.unreported === undefined ? {} : { unreported: event.unreported }),
           ...(event.mutants === undefined ? {} : { mutants: event.mutants }),
           ...(event.droppedMutants === undefined ? {} : { droppedMutants: event.droppedMutants }),
+          ...(event.survivorsLeft === undefined ? {} : { survivorsLeft: event.survivorsLeft }),
           ...(event.survivorAnswers === undefined
             ? {}
             : { survivorAnswers: event.survivorAnswers }),

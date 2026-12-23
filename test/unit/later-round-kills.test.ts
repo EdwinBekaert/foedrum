@@ -1,0 +1,176 @@
+// What the red proof and the follow-up of a later round do where a real run differs from a tidy
+// one: a test placed by its path in a scratch tree, a run its time limit ends, a deleted test file,
+// and survivors left by a round its own red test proved. Through createMappedProof and the command
+// log on fakes; no process starts.
+
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import type { TestRunEnd } from '../../src/checks/check-runner.ts';
+import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
+import type { Ending } from '../../src/engine/decide.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
+import type { EventStore } from '../../src/engine/event-store.ts';
+import { mutantsCapEffects } from '../../src/engine/mutants-cap.ts';
+import { pullRequestKey, pushKey } from '../../src/engine/pull-request.ts';
+import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { survivorText } from '../../src/engine/survivors.ts';
+import type { MutantRecord } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
+import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { done } from '../helpers/follow-on-endings.ts';
+import {
+  addSurvivor,
+  passing,
+  proveSurvivorRound,
+  ran,
+  strengthened,
+  testFile,
+} from '../helpers/later-round-proof.ts';
+import { mutantsHost } from '../helpers/mutants-host.ts';
+import { blockedOn, clampSurvivor } from '../helpers/survivor-rounds.ts';
+
+const olderFile = 'test/old.test.mjs';
+const deletedFile = [
+  `diff --git a/${olderFile} b/${olderFile}`,
+  `--- a/${olderFile}`,
+  '+++ /dev/null',
+  '@@ -1 +0,0 @@',
+  "-test('adds two numbers again', () => {});",
+  '',
+].join('\n');
+
+/**
+ * The red proof of a survivor round that changed `round`, where every test passes on its code and a
+ * run of a tree holding a survivor's edit ends as `mutated` says for that tree's folder.
+ */
+const prove = async (
+  round: string,
+  mutated: (tree: string) => TestRunEnd = () => assert.fail('no survivor is run'),
+) => {
+  const end = await proveSurvivorRound({
+    round,
+    listed: ['src/add.mjs', testFile, olderFile],
+    mutated: ({ path }) => mutated(path),
+  });
+  return end.ending;
+};
+
+const noKill = {
+  kind: 'failed',
+  retryable: false,
+  reason: `the red proof of step gauge failed: no new test fails on a surviving mutant: ${survivorText(addSurvivor)}`,
+};
+
+describe('the kills of a survivor round that added no test', () => {
+  it('counts a strengthened test the run places under the real path of its scratch tree', async () => {
+    const ending = await prove(strengthened, (tree) => {
+      const file = join(tree.replace('/scratch', '/private/scratch'), testFile);
+      return ran([{ ...passing('adds two numbers', file), result: 'failed' }]);
+    });
+    assert.deepEqual(ending, { kind: 'succeeded', output: { shownBy: ['adds two numbers'] } });
+  });
+
+  it("counts no kill for a run its own time limit ends, which names no test of the round's", async () => {
+    const ending = await prove(strengthened, () => ({
+      kind: 'ran',
+      reading: {
+        result: 'killed',
+        killed: 'timed-out',
+        check: 'test',
+        command: 'npm test',
+        durationMs: 0,
+        tail: '',
+      },
+      reports: [],
+    }));
+    assert.deepEqual(ending, noKill);
+  });
+
+  it('asks a kill of a round that only deleted a test file', async () => {
+    const ending = await prove(deletedFile, () =>
+      ran([{ ...passing('adds two numbers', testFile), result: 'failed' }]),
+    );
+    assert.deepEqual(ending, noKill);
+  });
+});
+
+describe('the note of the follow-up after a survivor round its own red test proved', () => {
+  const batchId = '12-1';
+  const now = new Date('2026-12-22T09:00:00.000Z');
+  const at = '2026-12-22T08:00:00.000Z';
+  const head = 'a'.repeat(40);
+  const recipes = fakeRecipes({
+    twice: fakeRecipe({
+      steps: ['implement', 'red', 'brett', 'open'],
+      checks: ['red'],
+      actions: { open: 'openPullRequest' },
+      blockingBrett: ['brett'],
+      routes: { brett: { findings: 'implement' }, red: { failed: 'implement' } },
+      maxRounds: 2,
+      pullRequests: [],
+    }),
+  });
+  let store: EventStore;
+  let log: CommandLog;
+  beforeEach(() => {
+    store = openSqliteEventStore(':memory:');
+    log = createCommandLog({ store, recipes });
+  });
+  afterEach(() => store.close());
+
+  const accept = (command: Parameters<CommandLog['issue']>[0]): void => {
+    const decision = log.issue(command, now);
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+  };
+  /** Starts the scheduled attempt of `stepId`. */
+  const begin = (stepId: string) => {
+    const attempts = log.state().batches.get(batchId)?.steps.get(stepId)?.attempts;
+    const next = [...(attempts?.values() ?? [])].find(({ phase }) => phase === 'scheduled');
+    assert.ok(next, `${stepId} is not scheduled`);
+    const ref = { batchId, stepId, attempt: next.attempt };
+    const worktree = { repo: 'acme/web', path: `/w/${stepId}`, branch: stepId, commit: head };
+    accept({ kind: 'record', event: eventBuilders['step.started']({ at, ...ref, worktree }) });
+    return ref;
+  };
+  const run = (
+    stepId: string,
+    ending: Ending = done(),
+    found: { mutants?: MutantRecord[]; survivorsLeft?: MutantRecord[] } = {},
+  ): void => {
+    const ref = begin(stepId);
+    accept({ kind: 'finish', ...ref, ending, ...found });
+  };
+
+  it('says the round left some alive, not that it killed none, while a send-back is left', async () => {
+    accept({ kind: 'order', batchId, order: { issue: 12 } });
+    accept({ kind: 'route', batchId, recipe: 'twice', reason: 'label', source: 'label' });
+    run('implement');
+    run('red');
+    const lived = blockedOn(clampSurvivor.file, clampSurvivor.line, 'a mutant survived');
+    run('brett', lived, { mutants: [clampSurvivor] });
+    run('implement');
+    run('red', done(), { survivorsLeft: [clampSurvivor] });
+    run('brett', done(), { mutants: [] });
+    const open = begin('open');
+    for (const [key, result] of [
+      [pushKey(batchId, 1), { branch: 'foedrum/12-1', commit: head, from: 'start' }],
+      [pullRequestKey(batchId), 'https://github.com/acme/web/pull/31'],
+    ] as const) {
+      const event = eventBuilders['effect.applied']({ key: effectKey.encode(key), result });
+      accept({ kind: 'record', event });
+    }
+    accept({ kind: 'finish', ...open, ending: done() });
+
+    const { host, comments } = mutantsHost();
+    const effects = mutantsCapEffects({ host, recipes, subOrderLines: 1500 });
+    for (const key of effects.due(log.state(), batchId)) {
+      const encoded = effectKey.encode(key);
+      await effects.target.find(encoded);
+      await effects.target.apply(encoded);
+    }
+    assert.equal(comments.length, 1);
+    assert.match(comments[0]?.body ?? '', /^A round for the survivors of `brett` left some alive/);
+    assert.doesNotMatch(comments[0]?.body ?? '', /killed none|used up/);
+  });
+});
