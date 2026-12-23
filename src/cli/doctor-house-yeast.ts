@@ -3,7 +3,7 @@
 // `origin/<base>`. The rules are docs/design/house-yeast.md's.
 
 import { join } from 'node:path';
-import { rulesAt } from '../brewers/attempt-house-yeast.ts';
+import { commitOf, rulesAt, rulesNotRead } from '../brewers/attempt-house-yeast.ts';
 import { createCloneReads } from '../brewers/clone-reads.ts';
 import { type RuleSource, readLayer } from '../brewers/house-yeast.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -27,11 +27,10 @@ type Sources = DoctorMapSources & {
 
 /** The refused rule files of `repo` at `origin/<base>` in `clone`; throws why they were not read. */
 const refusedIn = async (git: Git, clone: string | undefined, repo: string, base: string) => {
-  const why = `the house-yeast rules of ${repo} were not read`;
+  const why = rulesNotRead(repo);
   if (clone === undefined) throw new Error(`${why}: it has no clone here yet`);
   const read = createCloneReads({ git, clone: () => clone }).gitIn(repo, why);
-  const commit = await read(['rev-parse', '--verify', '--end-of-options', `${base}^{commit}`]);
-  const rules = readLayer(await rulesAt(read, why, commit.trim()));
+  const rules = readLayer(await rulesAt(read, why, await commitOf(read, base)));
   return rules.invalid.map((file) => ({ repo, ...file }));
 };
 

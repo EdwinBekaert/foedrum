@@ -32,12 +32,18 @@ const changeOf = (files: readonly string[], stepLenses: readonly string[], cap?:
   return stepLenses.length === 0 ? { files, everyLens: true } : { files, lenses: stepLenses };
 };
 
+type CloneRead = ReturnType<ReturnType<typeof createCloneReads>['gitIn']>;
+
+/** How the line that says the rules of `repo` were not read starts, before why. */
+export const rulesNotRead = (repo: string): string =>
+  `the house-yeast rules of ${repo} were not read`;
+
+/** The commit `ref` names, read with `read`. */
+export const commitOf = async (read: CloneRead, ref: string): Promise<string> =>
+  (await read(['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`])).trim();
+
 /** The rule files of `.foedrum/house-yeast/` at commit `at`, read with `read`. */
-export const rulesAt = async (
-  read: ReturnType<ReturnType<typeof createCloneReads>['gitIn']>,
-  why: string,
-  at: string,
-): Promise<RuleSource[]> => {
+export const rulesAt = async (read: CloneRead, why: string, at: string): Promise<RuleSource[]> => {
   const blobs = ruleBlobs(await read(['ls-tree', '-z', at, '--', '.foedrum/house-yeast/']));
   if (blobs.length === 0) return [];
   const batch = await read(['cat-file', '--batch'], {
@@ -79,7 +85,7 @@ export function createHouseYeastReads({
   ): Promise<PickedRules> => {
     const keptIn = houseYeast.keptIn(repo);
     const fromBrewery = breweryRules(houseYeast.files, repo, keptIn);
-    const why = `the house-yeast rules of ${repo} were not read`;
+    const why = rulesNotRead(repo);
     const read = gitIn(repo, why);
     const at = since ?? head;
     // A Taster of a plan reads no change, at the commit its worktree holds.
@@ -126,13 +132,11 @@ export function createHouseYeastReads({
     const rules: BaseRule[] = [];
     const unread: UnreadLayer[] = [];
     for (const { repo, at } of repositories) {
-      const why = `the house-yeast rules of ${repo} were not read`;
+      const why = rulesNotRead(repo);
       try {
         if (at === undefined) throw new Error(`${why}: no base commit was recorded`);
         const read = gitIn(repo, why);
-        const commit = (
-          await read(['rev-parse', '--verify', '--end-of-options', `${at}^{commit}`])
-        ).trim();
+        const commit = await commitOf(read, at);
         const files = await remembered(repo, [commit], 'rules', () => rulesAt(read, why, commit));
         rules.push(...activeRules(repo, files));
       } catch (error) {

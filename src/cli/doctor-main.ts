@@ -90,7 +90,7 @@ export const doctorFromCheckout = (
     node: process.versions.node,
     execPath: process.execPath,
     cwd,
-    readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
+    readFile: clones.readFile,
     readBrewery: () => readBreweryFiles(cwd),
     systemMap: () => readDoctorMap(clones),
     houseYeast: () => readDoctorHouseYeast({ ...clones, files: readHouseYeast(cwd) }),
