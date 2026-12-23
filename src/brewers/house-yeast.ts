@@ -324,7 +324,7 @@ export interface PickedRules {
 }
 
 /** The rules of `files`, with those that could not be read among the invalid. */
-const readLayer = (files: readonly RuleSource[]): Rules => {
+export const readLayer = (files: readonly RuleSource[]): Rules => {
   // A byte that is not UTF-8 was read as U+FFFD, from the file system as from git.
   const garbled = (file: RuleSource): RuleSource =>
     'text' in file && file.text.includes('�')
