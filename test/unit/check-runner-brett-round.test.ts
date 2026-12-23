@@ -554,6 +554,71 @@ const strengthensOlder = (fails: (content: string) => string[]) => ({
     ),
 });
 
+/** `file`'s tests inside the group `arithmetic`. */
+const grouped = (file: string): string =>
+  `describe('arithmetic', () => {\n${file.replace(/^(?=.)/gm, '  ')}});\n`;
+
+/** `reportAt`'s run with its tests inside the group `arithmetic`, which fails when one of them does. */
+const groupedReportAt = (places: Record<string, string>, failing: readonly string[]): string => {
+  const inner = reportAt(places, failing).split('\n').slice(1, -1);
+  const group = Object.keys(places).some((name) => failing.includes(name))
+    ? [
+        'not ok 1 - arithmetic',
+        '  ---',
+        "  type: 'suite'",
+        "  location: 'test/add.test.mjs:1:1'",
+        "  failureType: 'subtestsFailed'",
+        "  error: '1 subtest failed'",
+        "  code: 'ERR_TEST_FAILURE'",
+        '  ...',
+      ]
+    : ['ok 1 - arithmetic'];
+  return [
+    'TAP version 13',
+    '# Subtest: arithmetic',
+    ...inner.map((line) => `    ${line}`),
+    ...group,
+    '1..1',
+    '',
+  ].join('\n');
+};
+
+/** `strengthensFirst`, with the first round's two tests inside one group. */
+const strengthensInGroup = (fails: (content: string) => string[]) => {
+  const before = grouped(testFile(['adds two numbers', summed], ['adds zero', zero]));
+  const after = grouped(testFile(['adds two numbers', strongerSum], ['adds zero', zero]));
+  return {
+    ...strengthensFirst(fails),
+    firstDiff: [
+      'diff --git a/test/add.test.mjs b/test/add.test.mjs',
+      '--- /dev/null',
+      '+++ b/test/add.test.mjs',
+      '@@ -0,0 +1,8 @@',
+      ...before
+        .split('\n')
+        .slice(0, -1)
+        .map((line) => `+${line}`),
+      '',
+    ].join('\n'),
+    roundDiff: [
+      'diff --git a/test/add.test.mjs b/test/add.test.mjs',
+      '--- a/test/add.test.mjs',
+      '+++ b/test/add.test.mjs',
+      '@@ -3 +3 @@',
+      `-  ${summed}`,
+      `+  ${strongerSum}`,
+      '',
+    ].join('\n'),
+    startTexts: { 'test/add.test.mjs': before },
+    tipTexts: { 'test/add.test.mjs': after },
+    reportOf: (content: string) =>
+      groupedReportAt(
+        { 'adds two numbers': 'test/add.test.mjs:2', 'adds zero': 'test/add.test.mjs:5' },
+        fails(content),
+      ),
+  };
+};
+
 /** A line of the program changed by a round. */
 const codeDiff = [
   'diff --git a/src/add.mjs b/src/add.mjs',
@@ -781,6 +846,11 @@ describe('the red proof of a Gauger round a mutant step sent back (ADR 1897)', (
   it('a survivor round that strengthens a first-round test is proven by its kill', async () => {
     const end = await setup(strengthensFirst(failingIn(['adds two numbers'])));
     assert.deepEqual(end.ending, { kind: 'succeeded', output: { shownBy: ['adds two numbers'] } });
+  });
+
+  it('names only the strengthened test, not the failing group around it, as killing a survivor', async () => {
+    const end = await setup(strengthensInGroup(failingIn(['adds two numbers'])));
+    assert.deepEqual(verdictOf(end).shownBy, ['adds two numbers']);
   });
 
   it('counts no kill by a test in a file the strengthening round did not change', async () => {
@@ -1335,6 +1405,15 @@ describe('what the batch does after the red proof of a survivor round (ADR 2127)
 
   it('files the survivor left after a survivor round proven by a strengthened test that fails', async () => {
     const end = await setup(strengthensFirst(failingIn([], ['adds two numbers'])));
+    const bodies = await toTheReview(roundOf([survivedAdd]), end, {
+      ...succeeded,
+      mutants: [killedMultiply],
+    });
+    assert.equal(listed(bodies, 'add subtracts'), 1, bodies.join('\n'));
+  });
+
+  it('files a survivor that only the failing group around a strengthened failing test would count as killed', async () => {
+    const end = await setup(strengthensInGroup(failingIn([], ['adds two numbers'])));
     const bodies = await toTheReview(roundOf([survivedAdd]), end, {
       ...succeeded,
       mutants: [killedMultiply],
