@@ -160,8 +160,8 @@ describe("the inputs of a Hop scout's attempt", () => {
     assert.ok(prompt.includes(rule), prompt);
   });
 
-  it('give a reader of the answers no empty list of what the scout came across', () => {
-    const answer = 'Setting scroll-on-clear off stops it.';
+  /** What a reader is given of a scout that answered the one question with `answer`, from memory. */
+  const answersTold = (answer: string): string | undefined => {
     const answered = eventBuilders['step.finished']({
       ...ref('scout'),
       at,
@@ -176,9 +176,22 @@ describe("the inputs of a Hop scout's attempt", () => {
       },
     });
     const batch = fold([...events, answered]).batches.get('12-1') ?? assert.fail('no batch');
+    return outsideTexts(batch, 'scout')['outside-answers'];
+  };
+  const toldAs = (answer: string): string =>
+    `Question: ${outside}\nAnswer (from memory, not read at a source): ${answer}`;
+
+  it('give a reader of the answers no empty list of what the scout came across', () => {
+    const answer = 'Setting scroll-on-clear off stops it.';
+    assert.equal(answersTold(answer), toldAs(answer));
+  });
+
+  it('give a reader of the answers no full commit hash, since no commit is known to them', () => {
+    // Built at run time: a literal of that length reads as a key.
+    const hash = '1a2b'.repeat(10);
     assert.equal(
-      outsideTexts(batch, 'scout')['outside-answers'],
-      `Question: ${outside}\nAnswer (from memory, not read at a source): ${answer}`,
+      answersTold(`Commit ${hash} changed it.`),
+      toldAs('[left out: a text of step scout that looks like a secret]'),
     );
   });
 });

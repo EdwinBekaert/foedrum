@@ -144,6 +144,18 @@ describe('recipeChoiceOutDocOf: the outside questions of an order', () => {
       assertTaken([clean]);
     });
   }
+
+  it('refuses an outside question that holds a full commit hash, since no commit is known to it', () => {
+    // Built at run time: a literal of that length reads as a key.
+    const hash = '1a2b'.repeat(10);
+    const about = (commit: string): string => `What did tmux change in ${commit}?`;
+    const result = read([about(hash)]);
+    assert.deepStrictEqual(
+      result.error?.issues.map(({ path, message }) => ({ path, message })),
+      [{ path: ['outside', 0], message: 'Must not hold what looks like a secret' }],
+    );
+    assertTaken([about(hash.slice(0, 7))]);
+  });
 });
 
 describe('recipeChoiceOutDocOf: a verdict recipe is always offered (ADR 1996a)', () => {
