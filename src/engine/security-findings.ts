@@ -3,7 +3,7 @@
 // would be readable there before it is fixed (docs/design/recipes/follow-on-issues.md).
 
 import { dispositionsOf, type KeptFinding, placeOf } from '../schemas/out-doc.ts';
-import { type Batch, latestAttempt } from './fold.ts';
+import type { Batch } from './fold.ts';
 import { lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
 import type { Recipes } from './recipes.ts';
 
@@ -108,15 +108,18 @@ export const withheldFinding = (
     (!finding.introduced || places.has(placeOf(finding)));
 };
 
-/** `withheldFinding` of a finding a person skipped past or ignored, by its step's latest attempt. */
+/**
+ * `withheldFinding` of a finding a person skipped past or ignored, which names no attempt: by any
+ * attempt of its step, since a wrong guess the other way publishes it.
+ */
 export const withheldOfStep = (
   batch: Batch,
   lensesOf: StepLenses,
 ): ((stepId: string, finding: KeptFinding) => boolean) => {
   const withheld = withheldFinding(batch, lensesOf);
-  return (stepId, finding) => {
-    const step = batch.steps.get(stepId);
-    const latest = step && latestAttempt(step);
-    return withheld(stepId, latest?.attempt ?? 0, finding);
-  };
+  const ran = [...batch.steps.values()].flatMap(({ id, attempts }) =>
+    [...attempts.keys()].map((attempt) => ({ stepId: id, attempt })),
+  );
+  return (stepId, finding) =>
+    ran.some((each) => each.stepId === stepId && withheld(stepId, each.attempt, finding));
 };
