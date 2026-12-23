@@ -16,4 +16,4 @@
   "status": "active"
 }
 ---
-A change that adds a file to a folder other code or a skill reads by glob (defaults/lenses/diff/) updates every prose count and list of that folder's files (the five default lenses), in skills, agent descriptions and test comments too, since the glob already reads the new file.
+A change that adds a file to a folder other code or a skill reads by glob (defaults/lenses/diff/) updates every prose count and list of that folder's files (such as how many default lenses there are), in skills, agent descriptions and test comments too, since the glob already reads the new file.
