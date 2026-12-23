@@ -10,6 +10,7 @@ A batch has one section for each repository where it left something not listed y
 
 - **Already wrong:** a Taster's finding that a brewer left as pre-existing, or that an approving Taster marked as there before the change ([tasting](tasting.md)), and a Finer's test findings ([fining](fining.md)).
   One a brewer left as pre-existing goes to a later round of its step only when that round raised it again, at the same place by the same lens, and settled it: a disposition answered it there, the Taster's mark files it as there before the change, or it is an unmet item now.
+  An answer other than `pre-existing` settles it only when no round after that one raised it again.
   Raised again and no more, it leaves the earlier answer standing, and so does one with no file, since no place tells it from another.
   An approving Taster's mark goes to any later round that raised the finding again, at the same place by the same lens, settled or not ([ADR 1757](../../adr/1757-an-approving-round-s-mark-files-its-finding-a-cancel-asks-to-unassign-and-a-claim-holds-back-only-an-issue-it-can-have-made.md)).
   Of the findings an approving Taster marked, a step files ten at most, counted across its rounds (ADR 1757).

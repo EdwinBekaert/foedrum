@@ -284,26 +284,32 @@ export const spotOf = (finding: KeptFinding): string =>
 /**
  * Whether a round after the `nth` of `rounds` raised `finding` again, by its lens and place, and
  * settled it: a disposition answered it, the Taster's mark files it (`filed`, of `markedFindings`),
- * or it is an unmet item now. Raised again and no more, it leaves the earlier answer standing. One
- * with no file is never the same: no place tells it from another.
+ * or it is an unmet item now. A disposition other than `pre-existing` settles it only when no round
+ * after that one raised it again: it files nothing, so the finding would be listed nowhere. Raised
+ * again and no more, it leaves the earlier answer standing. One with no file is never the same: no
+ * place tells it from another.
  */
 export const settledLater = (
   rounds: readonly LensRound[],
   nth: number,
   finding: KeptFinding,
   filed: readonly (readonly boolean[])[],
-): boolean =>
-  finding.file !== undefined &&
-  rounds.slice(nth + 1).some((round, after) => {
-    const answered = answeredAt(round);
-    return roundFindings(round.ran).some(
-      (each, at) =>
-        spotOf(each) === spotOf(finding) &&
-        (answered.includes(at) ||
-          filed[nth + 1 + after]?.[at] === true ||
+): boolean => {
+  if (finding.file === undefined) return false;
+  const same = (each: KeptFinding): boolean => spotOf(each) === spotOf(finding);
+  const last = rounds.findLastIndex(({ ran }) => roundFindings(ran).some(same));
+  return rounds.slice(nth + 1).some(({ ran, dispositions }, after) => {
+    const round = nth + 1 + after;
+    return withDispositions(roundFindings(ran), dispositions).some(
+      ({ finding: each, disposition }, at) =>
+        same(each) &&
+        (disposition?.disposition === 'pre-existing' ||
+          (disposition !== undefined && round === last) ||
+          filed[round]?.[at] === true ||
           each.unmet !== undefined),
     );
   });
+};
 
 /**
  * `leftByMark` of each of `rounds`, the rounds of one step in the order they ran, with a finding
