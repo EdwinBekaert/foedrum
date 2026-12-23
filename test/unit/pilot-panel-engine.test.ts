@@ -264,6 +264,21 @@ describe('the orders of a panel still to file (#1982)', () => {
     assert.equal(due([ordered, ...scaled], 'b2'), 0);
   });
 
+  it('are due though another batch filed from the same step and attempt', () => {
+    const another = [
+      eventBuilders['batch.ordered']({ batchId: 'b2', order: { issue: 20 } }),
+      { ...filed(1, [31, 1]), batchId: 'b2' },
+    ];
+    assert.equal(due([ordered, ...scaled, ...another]), 1);
+  });
+
+  it('are none, with no breakdown to record, for a panel that scales nothing up', () => {
+    const state = fold([ordered, ...ran('panel', 1, panelDoc({ moreTrials: [2] }))]);
+    const effects = planIssueEffects({ subIssues });
+    assert.deepEqual(effects.due(state, 'b1'), []);
+    assert.deepEqual(effects.recorded?.(state, 'b1'), []);
+  });
+
   /** An earlier breakdown of order 13 into the sub-orders `issues`, each touching its own file. */
   const brokenInto = (...issues: number[]) =>
     eventBuilders['order.decomposed']({
@@ -312,6 +327,16 @@ describe('the orders of a panel still to file (#1982)', () => {
     const state = await stateOnceFiled([ordered, brokenInto(15), ...scaled]);
     assert.deepEqual(state.orders.get(13)?.subOrders, [15, 21]);
     assert.deepEqual(state.subOrders.get(15)?.touches, ['src/15.ts']);
+  });
+
+  it("are filed under their order without another order's sub-orders", async () => {
+    const another = [
+      eventBuilders['batch.ordered']({ batchId: 'b2', order: { issue: 20 } }),
+      { ...brokenInto(31), batchId: 'b2' },
+    ];
+    const state = await stateOnceFiled([ordered, ...another, ...scaled]);
+    assert.deepEqual(state.orders.get(13)?.subOrders, [21]);
+    assert.deepEqual(state.orders.get(20)?.subOrders, [31]);
   });
 });
 

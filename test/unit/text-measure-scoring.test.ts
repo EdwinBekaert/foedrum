@@ -335,6 +335,26 @@ describe('the measuring step: a changed lens that ran in no run', () => {
     assert.deepEqual(end.measuring.new.perRun, [1, 1, 1]);
   });
 
+  it('reports a lens that only samples name, read in no run, once for the whole run', async () => {
+    const naming = keyOf(defectOf('diff/naming', { file: 'test/other.test.mjs' }));
+    const result = await measureText(
+      {
+        changed: [TEST_DESIGN],
+        keys: { dup: DUPLICATE },
+        samples: { 'planted-naming': naming, 'planted-name': naming },
+        runs: 3,
+      },
+      tastedBy(['diff/test-design'], () => [at('major')]),
+    );
+    assert.ok(result.kind === 'measured', JSON.stringify(result));
+    assert.deepEqual(
+      result.report.split('\n').filter((line) => line.includes('diff/naming')),
+      [
+        'Not measured: diff/naming was read in no run of the new text, so nothing is said of its text.',
+      ],
+    );
+  });
+
   it('reports cases missed, not a lens not measured, when a comparison left no record', async () => {
     const end = await step([TEST_DESIGN], { dup: DUPLICATE }, async () => []);
     assert.ok(end.ending.kind === 'failed', JSON.stringify(end.ending));
