@@ -476,6 +476,27 @@ describe('the rules of a first test-writing attempt, by the files the order will
     assert.deepEqual(await rulesOf(plan), chosen('api-code', 'api-tests'));
   });
 
+  it('a gauge attempt after commits that only deleted a file gets no rule of the map or the tests', async () => {
+    const plan = planOf(
+      'gauge',
+      {
+        events: [
+          ...mapped,
+          ...ran('gauge', { end: 'done' }),
+          ...ran('gauge', { attempt: 2, commit: head }),
+        ],
+        map: testMap,
+        git: repository({
+          rules: only('everywhere', 'api-code', 'api-tests', 'web-code'),
+          changed: 'D\tweb/src/button.ts\n',
+        }),
+      },
+      2,
+    );
+    // The batch changed a file, so the changed files choose, and a deleted file matches no rule.
+    assert.deepEqual(await rulesOf(plan), chosen('everywhere'));
+  });
+
   it('a first nip attempt gets the rules that match the paths of the map', async () => {
     const plan = planOf('nip', {
       events: [...mapped, ...ran('nip')],
