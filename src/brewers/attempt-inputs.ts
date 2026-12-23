@@ -24,7 +24,6 @@ import { cappedMap, type MappedRepository, mapLines, mapName } from '../engine/s
 import { sameRepo } from '../engine/task-tree.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import type { Command } from '../schemas/primitives.ts';
-import { SCOUTING } from '../schemas/scouting.ts';
 import { MAX_CHANGE_INPUT_BYTES } from './attempt-rounds.ts';
 import { scoutFolderOf } from './attempt-session.ts';
 import { bounded, flatLine } from './input-text.ts';
@@ -350,8 +349,8 @@ export function inputsOf(
     }
     const { doc } = output;
     // A Hop scout wrote its out doc in its session's own folder, not in its worktree.
-    const session = output.schema === SCOUTING ? done?.session : undefined;
-    const root = session === undefined ? worktreeOf(done) : scoutFolderOf(session.id);
+    const scratch = done?.session && scoutFolderOf(output.schema, done.session.id);
+    const root = scratch ?? worktreeOf(done);
     if (root === undefined) return [];
     return {
       name,

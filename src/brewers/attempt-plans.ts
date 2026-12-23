@@ -45,7 +45,6 @@ import { GAUGE, OutDocFrontmatter, PULL_REQUEST, TASTING } from '../schemas/out-
 import { ORDER_SCHEMAS, PILOT_PANEL } from '../schemas/pilot-panel.ts';
 import { STOCKTAKE_PLAN } from '../schemas/plan.ts';
 import { parseRule } from '../schemas/primitives.ts';
-import { SCOUTING } from '../schemas/scouting.ts';
 import { attemptBranch, ownRemote, stateWorktreePath } from '../workspace/attempt-worktrees.ts';
 import { createChangeReads } from './attempt-changes.ts';
 import { createHouseYeastReads } from './attempt-house-yeast.ts';
@@ -367,8 +366,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
             : await testChangedFor(batch, ranIn.madeBy, found, ranIn.worktree);
       const settingsFile = settingsFileOf(workRoot, ref);
       files.makeFolder(dirname(settingsFile));
-      const scratch =
-        found.brewer.output.schema === SCOUTING ? scoutFolderOf(session.id) : undefined;
+      const scratch = scoutFolderOf(found.brewer.output.schema, session.id);
       if (scratch !== undefined) files.makeFolder(scratch);
       const planned = planAttempt({
         brewer: found.brewer,

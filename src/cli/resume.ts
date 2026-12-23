@@ -39,7 +39,6 @@ import { messageOf } from '../platform/errors.ts';
 import type { AttemptSettings } from '../schemas/attempt-settings.ts';
 import type { ResumeInput } from '../schemas/commands.ts';
 import type { CheckoutRef, SessionRef, WorktreeRef } from '../schemas/events.ts';
-import { SCOUTING } from '../schemas/scouting.ts';
 import { checkoutName } from '../workspace/attempt-worktrees.ts';
 import type { AttemptWorktrees } from '../workspace/attempt-worktrees-git.ts';
 import type { CliResult } from './run.ts';
@@ -474,7 +473,7 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
     };
     const stop = shell.heartbeat(defaultLeaseMs / 3, renew);
     try {
-      const scratch = found.brewer.output.schema === SCOUTING ? scoutFolderOf(session) : undefined;
+      const scratch = scoutFolderOf(found.brewer.output.schema, session);
       // The system may have cleared its temporary folder since the attempt ran.
       if (scratch !== undefined) mkdirSync(scratch, { recursive: true });
       const folder =

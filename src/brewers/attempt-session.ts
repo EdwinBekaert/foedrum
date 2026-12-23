@@ -300,9 +300,10 @@ export function settingsFileOf(workRoot: string, ref: AttemptRef): string {
  * The folder a Hop scout's session runs in, never its worktree: claude tells a session its working
  * folder and what git says there, and a web page could have a scout send that on. It is outside
  * every repository and named from the session alone, so a resumed session runs there again.
+ * Undefined for a brewer of another out doc `schema`.
  */
-export function scoutFolderOf(sessionId: string): string {
-  return join(tmpdir(), `foedrum-scout-${sessionId}`);
+export function scoutFolderOf(schema: string, sessionId: string): string | undefined {
+  return schema === SCOUTING ? join(tmpdir(), `foedrum-scout-${sessionId}`) : undefined;
 }
 
 /** The attempt's system prompt file, beside its settings file: `<attempt>.system.md`. */
