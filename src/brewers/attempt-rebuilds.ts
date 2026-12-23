@@ -174,7 +174,7 @@ export function createRebuilds(
         `the brewer "${found.brewer.name}" gets inputs the engine adds to its list (the Brewery's rules), which a rebuild cannot make as they were`,
       );
     }
-    const { inputs } = await inputsFor(
+    const { inputs, expected } = await inputsFor(
       asOfStart(batch, original),
       first,
       change === undefined ? found : { ...found, choices: withGuidance(found.choices, change) },
@@ -191,7 +191,13 @@ export function createRebuilds(
     // The answers a person gave before the source are the one engine-added input a rebuild makes
     // again: the notes of a retry or a route are not.
     const answers = answersOf(batch, ref.stepId, 'every', ref.attempt);
-    return { inputs: answers === undefined ? inputs : [...inputs, answers], batch, found, own };
+    return {
+      inputs: answers === undefined ? inputs : [...inputs, answers],
+      batch,
+      found,
+      own,
+      expected,
+    };
   };
 
   /**
@@ -236,6 +242,7 @@ export function createRebuilds(
       ({ repo }) => changeStart(ran.batch, repo),
       [],
       options.houseYeast,
+      ran.expected,
     )) ?? { inputs: [], record: { selected: [], cut: [] } };
     const rule =
       lesson.kind === 'rule'

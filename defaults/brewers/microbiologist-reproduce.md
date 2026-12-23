@@ -2,7 +2,7 @@
 {
   "name": "microbiologist-reproduce",
   "description": "The Microbiologist's proof of a bug report: writes the failing test that shows the bug on the latest main and names its root cause; no fix.",
-  "version": 4,
+  "version": 5,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "map", "from": "step:map" },
@@ -40,7 +40,7 @@ Prove the bug report in {order}. Write the test that fails on the latest main, i
 - **Older tests are yours to update only when the report is right about them.** An existing test that pins the behaviour the report calls a bug fails once it is fixed, and nobody after you may change a test file that existed before the batch: update its expected values in your commit, so it fails now, and name it in `tests`.
 - **Never write a key as a literal.** Never write a value that looks like a key or token as a literal, in tests too: build it at run time, for example `["ghp", "…"].join("_")`. The commit secret scan fails the attempt on a literal, and also on a name `password`, `passwd`, `token` or `secret` followed by `=` or `:` and a value (a quoted run without spaces, or a bare run that holds a digit; prose after a colon is no value), a run-time one too: give such a variable or key another name.
 - **A commit message with `-m`.** Write the commit message with `-m`, never from a file: `git commit -F` and `-t` (`--file` and `--template`) are denied.
-- **Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews, chosen for the files the batch has changed so far; a repository rule wins over a Brewery rule it contradicts. Follow each where your tests meet it.
+- **Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews, chosen for the files the batch has changed so far, or, before any file has changed, chosen for the files the order is expected to touch; a repository rule wins over a Brewery rule it contradicts. They are lessons to respect while you work, not the task and not a list of what to do. The order says what to do: do all of your part of it, also where no rule speaks. Follow each where your tests meet it.
 
 ## How to work
 

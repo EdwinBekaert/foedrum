@@ -230,7 +230,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
   const cloneReads = createCloneReads(options);
   const { planRepositories, refreshMap } = createRepositoryReads(options, cloneReads);
   const changeReads = createChangeReads(cloneReads);
-  const houseYeastReads = createHouseYeastReads(cloneReads);
+  const houseYeastReads = createHouseYeastReads(cloneReads, options);
   const inputTexts = createInputTexts(options, { files, stateRoot });
   const { orderCommentsFor } = inputTexts;
   const { inputsFor, testChangedFor, curatableFor } = createInputsFor(options, {
