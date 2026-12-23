@@ -1,6 +1,7 @@
-// The edges of follow-on issues (#840): which repository each opens in and may name, which of
-// several rounds' items stand, the caps, and what a later prompt reads. The command log is the real
-// one on a store in memory, and no process starts.
+// The edges of unmet items and missing capabilities in the leftovers issue (#840): which repository
+// each is listed in, which of several rounds' items stand, the caps, and what a later prompt reads.
+// The command log is the real one on a store in memory, the code host is the Brewery's marks on a
+// fake GitHub API, and no process starts.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -9,8 +10,8 @@ import { type CommandLog, createCommandLog } from '../../src/engine/command-log.
 import type { Ending } from '../../src/engine/decide.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
-import { filedFollowOns, followOnIssueEffects } from '../../src/engine/follow-on-issues.ts';
 import { type MissingCapability, withoutHandover } from '../../src/engine/handover.ts';
+import { type MutantsCapHost, mutantsCapEffects } from '../../src/engine/mutants-cap.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Disposition, TastingFinding } from '../../src/schemas/out-doc.ts';
 import { eventBuilders } from '../helpers/events.ts';
@@ -24,6 +25,8 @@ import {
   inPart,
   leftAsPreExisting,
 } from '../helpers/follow-on-endings.ts';
+import { itemsOf } from '../helpers/leftovers.ts';
+import { mutantsHost } from '../helpers/mutants-host.ts';
 
 const web = 'https://github.com/acme/web/pull/31';
 const secondWeb = 'https://github.com/acme/web/pull/32';
@@ -51,7 +54,7 @@ const dismissed = ({ file, line }: TastingFinding): Disposition => ({
   why: 'A record says so',
 });
 
-describe('the edges of follow-on issues (#840)', () => {
+describe('the edges of unmet items and missing capabilities in the leftovers issue (#840)', () => {
   let store: EventStore;
   let log: CommandLog;
 
@@ -102,28 +105,31 @@ describe('the edges of follow-on issues (#840)', () => {
       kind: 'record',
       event: eventBuilders['pull_request.ended']({ batchId, pullRequest, state: 'merged' }),
     });
-  /** The issues the effects open for `batchId`, applied one by one. */
+  const leftoversOn = (host: MutantsCapHost) =>
+    mutantsCapEffects({ host, recipes, subOrderLines: 1500 });
+  /** The issues open after the effects of `batchId` are applied one by one. */
   const opened = async (
     batchId = '12-1',
-    createLabel = async (): Promise<void> => {},
-    issues: { repo: string; body: string }[] = [],
+    github = mutantsHost(),
+    host: MutantsCapHost = github.host,
   ): Promise<{ repo: string; body: string }[]> => {
-    const effects = followOnIssueEffects({
-      brewery: 'alice/brewery',
-      host: {
-        findIssue: async () => undefined,
-        createLabel,
-        milestone: async () => undefined,
-        openIssue: async (repo, _title, body) => issues.push({ repo, body }),
-      },
-    });
+    const effects = leftoversOn(host);
     for (const key of effects.due(log.state(), batchId)) {
       await effects.target.apply(effectKey.encode(key));
     }
-    return issues;
+    return Object.entries(github.api.issues).flatMap(([repo, issues]) =>
+      issues.map(({ body = '' }) => ({ repo, body })),
+    );
   };
+  /** The body of the one issue open after the effects of `batchId`. */
+  const filedBody = async (batchId = '12-1'): Promise<string> => {
+    const [issue, ...more] = await opened(batchId);
+    assert.ok(issue !== undefined && more.length === 0, 'one leftovers issue');
+    return issue.body;
+  };
+  const filedItems = async (): Promise<string[]> => itemsOf(await filedBody());
 
-  it('opens one capability per repository it is missing in, naming only that repository', async () => {
+  it('lists a capability in the issue of each repository it is missing in, naming only that repository', async () => {
     const same = [capability('A store of orders')];
     run('implement', done([], 'Built the web half'), { missing: same });
     run(
@@ -139,14 +145,13 @@ describe('the edges of follow-on issues (#840)', () => {
       ['acme/web', 'acme/lib'],
     );
     const [inWeb = '', inLib = ''] = issues.map(({ body }) => body);
-    assert.match(inWeb, /which merged as acme\/web#31\./);
-    assert.match(inWeb, /Built the web half/);
-    assert.match(inLib, /whose pull requests merged\./);
-    assert.match(inLib, /No step said what it built\./);
-    assert.doesNotMatch(inLib, /acme\/web|Built the web half/);
+    assert.match(inWeb, /acme\/web#31\b/);
+    assert.match(inWeb, /A store of orders/);
+    assert.match(inLib, /A store of orders/);
+    assert.doesNotMatch(inLib, /acme\/web/);
   });
 
-  it('opens nothing for what an attempt without a worktree said', async () => {
+  it('lists nothing of what an attempt without a worktree said', async () => {
     run('implement', done());
     run('acceptance', approved([absent]), { repo: '', missing: [capability('A store')] });
     merge();
@@ -174,8 +179,9 @@ describe('the edges of follow-on issues (#840)', () => {
       ]),
     );
     merge();
-    const text = (await opened()).map(({ body }) => body.split('## What to build')[1]).join('\n');
-    assert.equal(text.match(/- \[ \]/g)?.length, 4);
+    const items = await filedItems();
+    const text = items.join('\n');
+    assert.equal(items.length, 4, text);
     assert.match(text, /in other words/);
     assert.doesNotMatch(text, /share the ordering code/);
     assert.match(text, /a design page/);
@@ -183,7 +189,7 @@ describe('the edges of follow-on issues (#840)', () => {
     assert.equal(text.match(/a long one/g)?.length, 1);
   });
 
-  it("keeps two lenses' unmet items at the same file and line as two follow-ons", async () => {
+  it("keeps two lenses' unmet items at the same file and line as two items", async () => {
     const byAcceptance = { ...inPart, lens: 'diff/acceptance' };
     const byScope = {
       ...inPart,
@@ -196,43 +202,34 @@ describe('the edges of follow-on issues (#840)', () => {
     run('implement', done(raised.map(leftAsPreExisting)));
     run('acceptance', approved([byScope]));
     merge();
-    const text = (await opened()).map(({ body }) => body.split('## What to build')[1]).join('\n');
-    assert.equal(text.match(/- \[ \]/g)?.length, 2);
-    assert.match(text, /share the ordering code/);
-    assert.match(text, /keep to the order/);
+    const items = await filedItems();
+    assert.equal(items.length, 2);
+    assert.match(items.join('\n'), /share the ordering code/);
+    assert.match(items.join('\n'), /keep to the order/);
   });
 
-  it("keeps a step's summary of what it built whole up to 500 characters", async () => {
-    const summary = `${'Added one more part of the report and '.repeat(12)}then the last part of it`;
-    run('implement', done([], summary));
-    run('acceptance', approved([absent]));
-    merge();
-    const [issue] = await opened();
-    assert.ok(issue?.body.includes(summary), issue?.body);
-  });
-
-  it('opens none for an item the last review raised and the fix round dismissed', async () => {
+  it('lists none for an item the last review raised and the fix round dismissed', async () => {
     run('implement', done());
     run('acceptance', blocked([absent, inPart]));
     run('implement', done([dismissed(absent)]));
     run('acceptance', { kind: 'failed', retryable: false, reason: 'the run broke' });
     accept({ kind: 'skip', batchId: '12-1', by: 'ann', via: 'terminal' });
     merge();
-    const issues = await opened();
-    assert.equal(issues.length, 1);
-    assert.match(issues[0]?.body ?? '', /share the ordering code/);
+    const items = await filedItems();
+    assert.equal(items.length, 1);
+    assert.match(items[0] ?? '', /share the ordering code/);
   });
 
-  it('opens none for an item the last review raised and the fix round marked fixed', async () => {
+  it('lists none for an item the last review raised and the fix round marked fixed', async () => {
     run('implement', done());
     run('acceptance', blocked([absent, inPart]));
     run('implement', done([fixed(absent)]));
     run('acceptance', { kind: 'failed', retryable: false, reason: 'the run broke' });
     accept({ kind: 'skip', batchId: '12-1', by: 'ann', via: 'terminal' });
     merge();
-    const issues = await opened();
-    assert.equal(issues.length, 1);
-    assert.match(issues[0]?.body ?? '', /share the ordering code/);
+    const items = await filedItems();
+    assert.equal(items.length, 1);
+    assert.match(items[0] ?? '', /share the ordering code/);
   });
 
   it('matches a placeless item whose reason has several lines between a blocked round and an approval', async () => {
@@ -243,80 +240,50 @@ describe('the edges of follow-on issues (#840)', () => {
     run('implement', done([leftAsPreExisting(carried)]));
     run('acceptance', approved([carried]));
     merge();
-    const issues = await opened();
-    assert.equal(issues.length, 1);
-    assert.match(issues[0]?.body ?? '', /a design page/);
+    const items = await filedItems();
+    assert.equal(items.length, 1);
+    assert.match(items[0] ?? '', /a design page/);
   });
 
-  it('opens one follow-on for a capability reported under two spellings of its repository', async () => {
+  it('lists a capability reported under two spellings of its repository once', async () => {
     const same = [capability('A store of orders')];
     run('implement', done(), { missing: same });
     run('acceptance', approved(), { repo: 'Acme/Web', missing: same });
     merge();
-    assert.deepEqual(
-      (await opened()).map(({ repo }) => repo),
-      ['acme/web'],
-    );
+    assert.equal((await filedItems()).length, 1);
   });
 
-  it('opens at most ten follow-ons for the capabilities of one batch', async () => {
+  it('lists at most ten of the capabilities of one batch', async () => {
     const three = (from: number) => [0, 1, 2].map((at) => capability(`Capability ${from + at}`));
     run('implement', done(), { missing: three(1) });
     run('acceptance', blocked([]), { missing: three(4) });
     run('implement', done(), { missing: three(7) });
     run('acceptance', approved(), { missing: three(10) });
     merge();
-    assert.equal((await opened()).length, 10);
+    assert.equal((await filedItems()).length, 10);
   });
 
-  it('a follow-on names the Brewery issue its batch came from', async () => {
+  it('the leftovers issue opens only after its label is made, and opens none when making it fails', async () => {
     run('implement', done());
     run('acceptance', approved([absent]));
     merge();
-    const [issue] = await opened();
-    assert.match(
-      issue?.body ?? '',
-      /^Batch `12-1` of alice\/brewery#12, which merged as acme\/web#31\.$/m,
-    );
-  });
-
-  it('a follow-on names the attempt that judged its item, not attempt 1', async () => {
-    run('implement', done());
-    run('acceptance', blocked([inPart]));
-    run('implement', done([fixed(inPart)]));
-    run('acceptance', approved([absent]));
-    merge();
-    const [issue] = await opened();
-    assert.match(issue?.body ?? '', /as `acceptance` judged it in its attempt 2\.$/m);
-  });
-
-  it('a follow-on issue opens only after its label is made, and opens none when making it fails', async () => {
-    run('implement', done());
-    run('acceptance', approved([absent]));
-    merge();
-    const issues: { repo: string; body: string }[] = [];
+    const github = mutantsHost();
+    const withLabel = (createLabel: () => Promise<void>) =>
+      opened('12-1', github, { ...github.host, createLabel });
     await assert.rejects(
-      opened(
-        '12-1',
-        async () => {
-          throw new Error('may not make a label');
-        },
-        issues,
-      ),
+      withLabel(async () => {
+        throw new Error('may not make a label');
+      }),
       /may not make a label/,
     );
-    assert.deepEqual(issues, []);
+    assert.deepEqual(github.issues(), []);
     let openWhenLabelMade: number | undefined;
-    await opened(
-      '12-1',
-      async () => {
-        await setImmediate();
-        openWhenLabelMade = issues.length;
-      },
-      issues,
-    );
+    await withLabel(async () => {
+      await setImmediate();
+      openWhenLabelMade = github.issues().length;
+    });
     assert.equal(openWhenLabelMade, 0);
-    assert.equal(issues.length, 1);
+    assert.equal(github.issues().length, 1);
   });
 
   it('names every merged pull request of the repository', async () => {
@@ -325,33 +292,38 @@ describe('the edges of follow-on issues (#840)', () => {
     run('acceptance', approved([absent]), { batchId: '13-1' });
     merge('13-1');
     merge('13-1', secondWeb);
-    const [issue] = await opened('13-1');
-    assert.match(issue?.body ?? '', /which merged as acme\/web#31, acme\/web#32\.$/m);
+    const body = await filedBody('13-1');
+    assert.match(body, /acme\/web#31\b/);
+    assert.match(body, /acme\/web#32\b/);
   });
 
-  it('names no Brewery issue for a claimed batch that has none', async () => {
+  it('names the batch and its pull request for a claimed batch, and no Brewery issue', async () => {
     order({ issue: 5, repo: 'acme/web' }, 'web-5');
     run('implement', done(), { batchId: 'web-5', missing: [capability('A store')] });
     run('acceptance', approved(), { batchId: 'web-5' });
     merge('web-5');
-    const [issue] = await opened('web-5');
-    assert.match(issue?.body ?? '', /^Batch `web-5`, which merged as acme\/web#31\.$/m);
-    assert.doesNotMatch(issue?.body ?? '', /alice\/brewery/);
+    // The issue the order was claimed from, whose milestone a new leftovers issue reads.
+    const claimed = { number: 5, labels: [], author: 'bob', body: 'The order.' };
+    const issues = await opened('web-5', mutantsHost({ issues: [claimed] }));
+    const [source, issue, ...more] = issues.map(({ body }) => body);
+    assert.equal(source, claimed.body);
+    assert.equal(more.length, 0, 'one leftovers issue');
+    const body = issue ?? '';
+    assert.match(body, /`web-5`/);
+    assert.match(body, /acme\/web#31\b/);
+    assert.doesNotMatch(body, /alice\/brewery/);
   });
 
-  it('has nothing due or filed for a batch the log does not hold, and refuses a key not due', async () => {
-    const effects = followOnIssueEffects({
-      brewery: 'alice/brewery',
-      host: {
-        findIssue: async () => assert.fail('nothing is due'),
-        openIssue: async () => assert.fail('nothing is due'),
-        createLabel: async () => assert.fail('nothing is due'),
-        milestone: async () => assert.fail('nothing is due'),
-      },
+  it('has nothing due for a batch the log does not hold, and refuses a key not due', async () => {
+    const effects = leftoversOn({
+      ...mutantsHost().host,
+      findIssue: async () => assert.fail('nothing is due'),
+      openIssue: async () => assert.fail('nothing is due'),
+      createLabel: async () => assert.fail('nothing is due'),
+      milestone: async () => assert.fail('nothing is due'),
     });
     assert.deepEqual(effects.due(log.state(), '99-1'), []);
-    assert.deepEqual(filedFollowOns(log.state(), '99-1'), []);
-    await assert.rejects(effects.target.find('["12-1","follow-on.x.1.1"]'), /is due/);
+    await assert.rejects(effects.target.find('["12-1","mutants.acme/web"]'), /is due/);
   });
 });
 

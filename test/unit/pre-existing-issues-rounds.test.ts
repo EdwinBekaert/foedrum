@@ -41,6 +41,7 @@ const old: TastingFinding = {
   file: 'src/old.ts',
   line: 9,
   severity: 'minor',
+  lens: 'diff/security',
   why: 'The retry loop sleeps without a jitter',
   introduced: false,
   confidence: 0.5,
@@ -127,7 +128,7 @@ const issuesOf = async (
       },
       createLabel: async () => undefined,
     };
-    const effects = preExistingIssueEffects({ host, brewery });
+    const effects = preExistingIssueEffects({ host, brewery, recipes });
     for (const key of effects.due(log.state(), '12-1')) {
       const encoded = effectKey.encode(key);
       await effects.target.apply(encoded);
@@ -180,6 +181,47 @@ const issuesAfterRaisedAgain = (
     end('taste', approvedWith([]));
     end('audit', approvedWith([]));
   });
+
+/**
+ * Batch 12-1 whose `taste` raised `old` in two rounds, which implement answered with `leftAsIt` and
+ * then with `answer`, and approved in a third with `last`; its pull request merged. The keys of the
+ * issues the effects open for it.
+ */
+const keysAfterAnswers = async (answer: Disposition, last: TastingFinding[]): Promise<string[]> => {
+  const opened = await issuesOf('twice', (end) => {
+    end('implement', done());
+    end('taste', blocked([old]));
+    end('implement', done([leftAsIt]));
+    end('taste', blocked([{ ...old, introduced: true }]));
+    end('implement', done([answer]));
+    end('taste', approvedWith(last));
+    end('audit', approvedWith([]));
+  });
+  return opened.map(({ key }) => key);
+};
+
+describe('a finding left as pre-existing that later rounds raised again (#2214)', () => {
+  const place = { step: 'taste', file: 'src/old.ts', line: 9 };
+  const again: TastingFinding = { ...old, introduced: true };
+  const answers: Disposition[] = [
+    { ...place, disposition: 'fixed' },
+    { ...place, disposition: 'dismissed', why: 'The caller waits' },
+    { ...place, disposition: 'not-this-changes', why: 'Another order holds it' },
+  ];
+  for (const answer of answers) {
+    it(`is filed when a round after the one answered ${answer.disposition} raised it again`, async () => {
+      assert.deepEqual(await keysAfterAnswers(answer, [again]), ['pre-existing.taste.1.1']);
+    });
+
+    it(`is not filed when it was answered ${answer.disposition} and only another finding was raised after`, async () => {
+      assert.deepEqual(await keysAfterAnswers(answer, [{ ...again, line: 10 }]), []);
+    });
+  }
+
+  it('is filed once, from the latest round that left it as pre-existing, when raised again after', async () => {
+    assert.deepEqual(await keysAfterAnswers(leftAsIt, [again]), ['pre-existing.taste.2.1']);
+  });
+});
 
 describe('the rounds a Taster approval marks as there before the change files (#1434)', () => {
   it('files the finding an earlier approving round marked, though the Taster approved again with none', async () => {

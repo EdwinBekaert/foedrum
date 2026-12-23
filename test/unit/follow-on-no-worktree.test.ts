@@ -1,62 +1,24 @@
-// What a follow-on reads of an attempt that made no worktree of its own. One that resumed a session
-// ran in that session's worktree, so its repository is that one (#2148); any other names none.
-// Folded events and a fake host; no process starts.
+// What the leftovers issue reads of an attempt that made no worktree of its own. One that resumed a
+// session ran in that session's worktree, so its repository is that one (#2148); any other names
+// none. Folded events and the Brewery's marks on a fake GitHub API; no process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
-import { followOnIssueEffects } from '../../src/engine/follow-on-issues.ts';
+import { mutantsCapEffects } from '../../src/engine/mutants-cap.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders } from '../helpers/events.ts';
-import { finishedAttempt } from '../helpers/finished-attempt.ts';
+import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { ordered } from '../helpers/lens-events.ts';
+import { mutantsHost } from '../helpers/mutants-host.ts';
 
 const batchId = '12-1';
 const at = '2026-12-22T12:00:00.000Z';
 const pullRequest = 'https://github.com/acme/web/pull/31';
 const output = { status: 'done', summary: 'Resumed work', assumptions: [] };
-
-describe('a follow-on of a batch with an attempt that had no worktree', () => {
-  it('lists nothing that attempt said it built', async () => {
-    const ref = { batchId, stepId: 'audit', attempt: 1 };
-    const worktree = {
-      repo: 'acme/web',
-      path: '/w/audit',
-      branch: 'audit',
-      commit: 'c'.repeat(40),
-    };
-    const state = fold([
-      ...ordered(batchId, 12, 'pint'),
-      ...finishedAttempt(batchId, 'implement', 1, { outcome: { kind: 'succeeded', output } }),
-      eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
-      eventBuilders['step.started']({ ...ref, at, worktree }),
-      eventBuilders['step.finished']({
-        ...ref,
-        at,
-        outcome: { kind: 'succeeded', output: {} },
-        missing: [{ capability: 'A store of orders', file: 'src/order.ts', line: 1 }],
-      }),
-      eventBuilders['batch.on_tap']({ batchId, pullRequests: [pullRequest] }),
-      eventBuilders['pull_request.ended']({ batchId, pullRequest, state: 'merged' }),
-    ]);
-    const bodies: string[] = [];
-    const effects = followOnIssueEffects({
-      brewery: 'acme/brewery',
-      host: {
-        findIssue: async () => undefined,
-        openIssue: async (_repo, _title, body) => bodies.push(body),
-        createLabel: async () => {},
-        milestone: async () => undefined,
-      },
-    });
-    const [key] = effects.due(state, batchId);
-    assert.ok(key !== undefined, 'no follow-on is due');
-    await effects.target.apply(effectKey.encode(key), new AbortController().signal);
-    const [body = ''] = bodies;
-    assert.match(body, /No step said what it built/);
-    assert.doesNotMatch(body, /Resumed work/);
-  });
+const recipes = fakeRecipes({
+  pint: fakeRecipe({ steps: ['implement', 'acceptance', 'audit'], pullRequests: [pullRequest] }),
 });
 
 /**
@@ -106,25 +68,19 @@ const filed = async (events: Event[]): Promise<{ repo: string; body: string }[]>
     eventBuilders['batch.on_tap']({ batchId, pullRequests: [pullRequest] }),
     eventBuilders['pull_request.ended']({ batchId, pullRequest, state: 'merged' }),
   ]);
-  const issues: { repo: string; body: string }[] = [];
-  const effects = followOnIssueEffects({
-    brewery: 'acme/brewery',
-    host: {
-      findIssue: async () => undefined,
-      openIssue: async (repo, _title, body) => issues.push({ repo, body }),
-      createLabel: async () => {},
-      milestone: async () => undefined,
-    },
-  });
+  const github = mutantsHost();
+  const effects = mutantsCapEffects({ host: github.host, recipes, subOrderLines: 1500 });
   for (const key of effects.due(state, batchId)) {
     await effects.target.apply(effectKey.encode(key), new AbortController().signal);
   }
-  return issues;
+  return Object.entries(github.api.issues).flatMap(([repo, issues]) =>
+    issues.map(({ body = '' }) => ({ repo, body })),
+  );
 };
 
 const missing = [{ capability: 'A store of orders', file: 'src/order.ts', line: 1 }];
 
-describe('a follow-on of a batch with a resumed attempt (#2148)', () => {
+describe('the leftovers issue of a batch with a resumed attempt (#2148)', () => {
   it('files the capability a resumed attempt reported, in the repository it ran in', async () => {
     const issues = await filed(
       resumedAttempt('implement', { outcome: { kind: 'succeeded', output }, missing }),
@@ -164,27 +120,5 @@ describe('a follow-on of a batch with a resumed attempt (#2148)', () => {
       ['acme/web'],
     );
     assert.match(issues[0]?.body ?? '', /--yaml flag/);
-  });
-
-  it('lists what a resumed attempt said it built', async () => {
-    const audit = { batchId, stepId: 'audit', attempt: 1 };
-    const worktree = {
-      repo: 'acme/web',
-      path: '/w/audit',
-      branch: 'audit',
-      commit: 'c'.repeat(40),
-    };
-    const [issue] = await filed([
-      ...resumedAttempt('implement', { outcome: { kind: 'succeeded', output } }),
-      eventBuilders['step.scheduled']({ ...audit, deadlineAt: at }),
-      eventBuilders['step.started']({ ...audit, at, worktree }),
-      eventBuilders['step.finished']({
-        ...audit,
-        at,
-        outcome: { kind: 'succeeded', output: {} },
-        missing,
-      }),
-    ]);
-    assert.match(issue?.body ?? '', /Resumed work/);
   });
 });

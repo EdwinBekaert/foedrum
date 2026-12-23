@@ -1,5 +1,5 @@
-// The driver wiring opens a follow-on issue on the target repository of a merged batch (#840), as
-// the Brewery's own identity. A fake GitHub and fake worktrees; no process starts.
+// The driver wiring files what a merged batch left in the leftovers issue of the target
+// repository, as the Brewery's own identity. A fake GitHub and fake worktrees; no process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -77,19 +77,20 @@ describe('wireDriver with a merged batch whose brewer reported a capability miss
     return { api, comments };
   };
 
-  it('opens the follow-on issue on the target repository, not in the Brewery', async () => {
+  it('opens the leftovers issue on the target repository, not in the Brewery', async () => {
     const { api } = await applied();
     const opened = api.issues['acme/web'] ?? [];
     assert.equal(opened.length, 1);
+    assert.deepStrictEqual(opened[0]?.labels, ['foedrum:leftovers']);
     assert.match(opened[0]?.body ?? '', /A store of orders/);
     assert.equal(api.issues['acme/brewery']?.length, 1, 'nothing new in the Brewery');
   });
 
-  it('files the follow-on before the status comment, whose first write already lists it', async () => {
+  it('files the leftovers before the status comment, whose first write already links them', async () => {
     const { api, comments } = await applied();
     const [filed] = api.issues['acme/web'] ?? [];
     const status = comments.filter((body) => body.includes('batch `1-1`'));
     assert.ok(filed !== undefined && status.length > 0, `${status.length} status comments`);
-    assert.ok(status[0]?.includes(`acme/web#${filed.number}`), status[0]);
+    assert.match(status[0] ?? '', new RegExp(`acme/web#${filed.number}\\b.*\\b1 item\\b`));
   });
 });

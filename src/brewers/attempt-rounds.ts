@@ -17,7 +17,6 @@ import { inCurrentRun } from '../engine/task-tree.ts';
 import type { OpenFinding } from '../schemas/events.ts';
 import {
   type Disposition,
-  dispositionsOf,
   type KeptFinding,
   lensFirst,
   missingNote,
@@ -329,34 +328,11 @@ export function roundsBeforeRewind(
   const first =
     before.slice(0, last.at).findLastIndex(({ stepId }) => !stepIds.includes(stepId)) + 1;
   const ignored = batch.ignored ?? [];
-  // A brewer a rewind scheduled has no findings route, so no round credits what it answered: what
-  // a brewer with no route wrote after the round answers it, as a findings route's brewer does.
-  const answered = before.slice(last.at + 1).flatMap(({ stepId, attempt }) => {
-    const ran = batch.steps.get(stepId)?.attempts.get(attempt);
-    return !stepIds.includes(stepId) &&
-      ran?.phase === 'finished' &&
-      ran.route === undefined &&
-      ran.outcome.kind === 'succeeded'
-      ? dispositionsOf(ran.outcome.output)
-      : [];
-  });
   return {
     from: last.stepId,
     rounds: found
       .filter(({ at }) => at >= first)
-      .map(({ stepId, round }) =>
-        earlierRoundOf(
-          stepId,
-          {
-            ...round,
-            dispositions: [
-              ...round.dispositions,
-              ...answered.filter((each) => (each.step ?? last.stepId) === stepId),
-            ],
-          },
-          ignored,
-        ),
-      ),
+      .map(({ stepId, round }) => earlierRoundOf(stepId, round, ignored)),
   };
 }
 

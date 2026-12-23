@@ -29,6 +29,7 @@ const old: TastingFinding = {
   file: 'src/old.ts',
   line: 9,
   severity: 'minor',
+  lens: 'diff/security',
   why: 'The retry loop sleeps without a jitter',
   introduced: false,
   confidence: 0.5,
@@ -105,6 +106,7 @@ describe('the first line of a pre-existing finding issue', () => {
     const bodies: string[] = [];
     const effects = preExistingIssueEffects({
       brewery: 'alice/brewery',
+      recipes,
       host: {
         findIssue: async () => undefined,
         createLabel: async () => undefined,

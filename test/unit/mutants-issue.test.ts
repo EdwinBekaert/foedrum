@@ -17,7 +17,7 @@ import type { MutantRecord } from '../../src/schemas/events.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { done } from '../helpers/follow-on-endings.ts';
-import { MUTANTS_ISSUE, mutantsHost } from '../helpers/mutants-host.ts';
+import { LEFTOVERS_ISSUE, mutantsHost } from '../helpers/mutants-host.ts';
 import { mutantRecord } from '../helpers/readings.ts';
 import { blockedOn, clampSurvivor as clamp } from '../helpers/survivor-rounds.ts';
 
@@ -158,7 +158,7 @@ describe('mutantsCapEffects beyond the plain cap', () => {
   it('opens a new mutants issue when the open one has no room left in its body', async () => {
     atCaps();
     ship();
-    const body = `${MUTANTS_ISSUE}\n\n${'a person wrote much. '.repeat(3_120)}`;
+    const body = `${LEFTOVERS_ISSUE}\n\n${'a person wrote much. '.repeat(3_120)}`;
     const full = { number: 7, labels: [], author: 'ann', title: 'Mutants', body };
     const { host, issues } = mutantsHost({ issues: [full] });
     await post(host);
@@ -173,11 +173,11 @@ describe('mutantsCapEffects beyond the plain cap', () => {
     const open = (body: string) =>
       mutantsHost({ issues: [{ number: 7, labels: [], author: 'ann', title: 'Mutants', body }] });
     // What the batch adds to a body, measured on a short one.
-    const short = open(MUTANTS_ISSUE);
+    const short = open(LEFTOVERS_ISSUE);
     await post(short.host);
-    const added = (short.issues()[0]?.body ?? '').length - MUTANTS_ISSUE.length;
+    const added = (short.issues()[0]?.body ?? '').length - LEFTOVERS_ISSUE.length;
     const longest = 65_536;
-    const { host, issues } = open(MUTANTS_ISSUE.padEnd(longest - added, 'x'));
+    const { host, issues } = open(LEFTOVERS_ISSUE.padEnd(longest - added, 'x'));
     await post(host);
     assert.equal(issues().length, 1);
     assert.equal(issues()[0]?.body?.length, longest);

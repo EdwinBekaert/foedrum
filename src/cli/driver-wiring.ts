@@ -43,7 +43,6 @@ import { combineEffects } from '../engine/effects.ts';
 import { evaluationHost } from '../engine/evaluation-host.ts';
 import type { EventStore, LoopPart } from '../engine/event-store.ts';
 import { attemptRecipeOf, batchOf, type State, type Taught } from '../engine/fold.ts';
-import { followOnIssueEffects } from '../engine/follow-on-issues.ts';
 import { gaugerInRecipe } from '../engine/guard-refusal.ts';
 import { guestBriefEffects } from '../engine/guest-brief.ts';
 import { createBumpCheck } from '../engine/guest-tasting.ts';
@@ -486,18 +485,16 @@ export const wireDriver = async (
   // a pass opens them all before the comments that name them are written.
   const subIssues = githubSubIssues({ client, brewery: setup.brewery, login });
   const planIssues = planIssueEffects({ subIssues });
-  // A merged batch's pre-existing findings, as Brewery issues before the status comment that links
-  // them is written.
+  // A merged batch's pre-existing security findings, as Brewery issues before the status comment
+  // that links them is written.
   const preExisting = preExistingIssueEffects({
     host: { ...subIssues, createLabel: marks.createLabel },
     brewery: setup.brewery,
+    recipes: setup.recipes,
   });
-  // A merged batch's unmet items and missing capabilities, as issues on the repository they are
-  // in, also before the status comment.
-  const followOns = followOnIssueEffects({ host: marks, brewery: setup.brewery });
-  // The survivors a blocking Brett step left when its send-backs ran out, as a note on the pull
-  // request and, once it merged, in the open mutants issue of the repository it tested, before the
-  // status comment shows the batch's end.
+  // What a merged batch leaves in each repository, in that repository's leftovers issue, and the
+  // note on the pull request of the survivors a blocking Brett step left, before the status comment
+  // shows the batch's end.
   const mutantsCaps = mutantsCapEffects({
     host: { ...marks, find: comments.find, create: comments.create },
     recipes: setup.recipes,
@@ -534,7 +531,6 @@ export const wireDriver = async (
   const effects = combineEffects(
     planIssues,
     preExisting,
-    followOns,
     mutantsCaps,
     status,
     planComments,
@@ -569,6 +565,7 @@ export const wireDriver = async (
     orderTitle: githubOrderTitle(reads, setup.brewery),
     visibility: visibilities.of,
     login,
+    recipes: setup.recipes,
     writerOf: (recipe) => writingBrewerOf(setup.recipes, setup.brewers, recipe),
     // The lens text of a mixed change, which a person may have evaluated in an issue of its own.
     evaluation: evaluationHost({

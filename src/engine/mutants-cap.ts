@@ -1,12 +1,13 @@
-// The survivors a blocking Brett step left when its send-backs ran out, or that a sent-back round
-// did not kill: a note of them on the batch's pull request once that is open, and, once the
-// batch's pull requests merged, a section of the batch in the open mutants issue of the repository the
-// step tested, each through the ledger and found by its key before it is applied. The batch went on
-// to the next step, never Stuck (docs/design/recipes/tasting.md).
+// What a merged batch leaves in a target repository, in one section of that repository's open
+// leftovers issue, and a note on the batch's pull request of the survivors a blocking Brett step
+// left when its send-backs ran out, or that a sent-back round did not kill. Each goes through the
+// ledger and is found by its key before it is applied. The batch went on to the next step, never
+// Stuck (docs/design/recipes/follow-on-issues.md, docs/design/recipes/tasting.md).
 
 import { IssueNumber, type MutantRecord, type OrderRef, pullRequestOf } from '../schemas/events.ts';
 import type { AttemptEffectKey, BatchEffectKey, EffectKey } from '../schemas/store.ts';
-import { commentId, effectMarker, markedComment } from './claim-effects.ts';
+import { z } from '../schemas/zod.ts';
+import { commentId, effectMarker, type IssueMarks, markedComment } from './claim-effects.ts';
 import { code } from './comment-text.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
@@ -18,70 +19,99 @@ import {
   placeOnPath,
   type State,
 } from './fold.ts';
-import { type FollowOnHost, milestoneFor } from './follow-on-issues.ts';
+import type { LaneLabelHost } from './lane-labels.ts';
+import {
+  countOf,
+  fenced,
+  MOST_SURVIVORS,
+  type Remark,
+  type RepoLeft,
+  remarksOf,
+  sectionFor,
+  sectionHeading,
+  sizeOf,
+} from './leftovers.ts';
 import type { MergeBriefHost } from './merge-brief-post.ts';
 import { goneSince, survivorsOfRefusedRounds } from './mutant-rounds.ts';
 import { endShownIn, issueWriter, merged } from './pre-existing-issues.ts';
-import { fenceAround, MAX_BODY, openedPullRequest, shortRuns } from './pull-request.ts';
-import { recipeOf } from './rack.ts';
+import { MAX_BODY, openedPullRequest } from './pull-request.ts';
 import { ranIn } from './ran-in.ts';
-import type { Recipes } from './recipes.ts';
-import { editOf, survivorsOf, survivorText } from './survivors.ts';
+import { type Recipes, recipeOf } from './recipes.ts';
+import { stepLensesOf } from './security-findings.ts';
+import { editOf, survivorsOf } from './survivors.ts';
+import { sameRepo } from './task-tree.ts';
 
-/** The marker of the mutants issue: the open one that carries it takes the next batch's section. */
-const MUTANTS_ISSUE = effectMarker('mutants-issue');
+/** The marker of the leftovers issue: the open one that carries it takes the next batch's section. */
+const LEFTOVERS_ISSUE = effectMarker('leftovers-issue');
 
-/** The label of a new mutants issue: an improvement a person labels to brew when it is worth a batch. */
-const LABEL = 'enhancement';
+/** The label of a new leftovers issue: it names no recipe, so the intake does not order it. */
+const LABEL = 'foedrum:leftovers';
 
-/** An open issue with this label is ordered as it stands, so it takes no more survivors. */
+/** An open issue with this label is ordered as it stands, so it takes no more sections. */
 const BREW_LABEL = 'foedrum:brew';
 
-/** How many changed lines of a batch's size one survivor line of the mutants issue counts for. */
-const LINES_PER_SURVIVOR = 50;
+/** Room for the headings and the marker around a section's items. */
+const FRAME = 500;
 
-/** The most survivors the note, and a step's list in the issue, name, and a count of the rest. */
-const MOST_SURVIVORS = 50;
-
-const TITLE = 'Kill the mutants that survived merged batches';
+const TITLE = 'Leftovers of merged batches';
 
 const INTRO = [
   '## Today',
   '',
-  'No test catches these mutants of merged code. Each batch that left some has a section of its own below.',
+  'What merged batches left in this repository. Each batch that left something has a section of its own below.',
   '',
   '## What to build',
   '',
-  'A test for each survivor below that fails while its mutant is in the code and shows the bug it plants. Each line is a survivor: its place, the mutant as a one-line diff, and that bug.',
+  'Each item below that still holds. For a mutant, a test that fails while it is in the code and shows the bug it plants: each of its lines is its place, the mutant as a one-line diff, and that bug.',
   '',
-  MUTANTS_ISSUE,
+  LEFTOVERS_ISSUE,
 ].join('\n');
 
-/** An open issue the search for the mutants issue reads. */
+/** An open issue the search for the leftovers issue reads. */
 interface MarkedIssue {
   number: number;
   labels: readonly string[];
   body: string;
 }
 
-/** The calls on the code host's issues that only the mutants issue needs. */
+/** The calls on the code host's issues that only the leftovers issue needs. */
 export interface MutantsIssueHost {
   /** The open issues of `repo` that the Brewery's own identity opened and that carry `marker`. */
   openIssuesWith(repo: string, marker: string, signal?: AbortSignal): Promise<MarkedIssue[]>;
+  /** The body of the issue, open or closed. */
+  issueBody(repo: string, issue: number, signal?: AbortSignal): Promise<string>;
   /** Replaces the body of the issue. */
   setIssueBody(repo: string, issue: number, body: string, signal?: AbortSignal): Promise<void>;
+  /** The number of the milestone of the issue; none when it has none, or a person deleted it. */
+  milestone(repo: string, issue: number, signal?: AbortSignal): Promise<number | undefined>;
 }
 
 /** Where the issues and the note land: the target repository's issues and labels, and the pull request's comments. */
 export interface MutantsCapHost
-  extends FollowOnHost,
+  extends Pick<IssueMarks, 'findIssue' | 'openIssue'>,
+    Pick<LaneLabelHost, 'createLabel'>,
     MutantsIssueHost,
     Pick<MergeBriefHost, 'find' | 'create'> {}
+
+/**
+ * The milestone an issue opening in `repo` for a batch of `order` takes: that of the target issue
+ * the order came from. A milestone's number belongs to its repository, so an issue elsewhere takes
+ * none.
+ */
+const milestoneFor = async (
+  host: Pick<MutantsIssueHost, 'milestone'>,
+  order: OrderRef,
+  repo: string,
+  signal: AbortSignal | undefined,
+): Promise<number | undefined> =>
+  order.repo !== undefined && sameRepo(order.repo, repo)
+    ? host.milestone(order.repo, order.issue, signal)
+    : undefined;
 
 export interface MutantsCapEffectsOptions {
   host: MutantsCapHost;
   recipes: Recipes;
-  /** The Brewery's `planning.subOrderLines`, which sizes the open mutants issue. */
+  /** The Brewery's `planning.subOrderLines`, which sizes the open leftovers issue. */
   subOrderLines: number;
 }
 
@@ -177,24 +207,6 @@ const cappedOf = (state: State, batch: Batch, recipes: Recipes): Capped[] => {
   }));
 };
 
-/** Each survivor's place, mutant and the bug it plants, a line each in a fence. */
-const fenced = (
-  survivors: readonly MutantRecord[],
-  stepId: string,
-  oneLine: (text: string, stepId: string) => string,
-): string => {
-  const lines = survivors
-    .slice(0, MOST_SURVIVORS)
-    .map((survivor) => survivorText(survivor, (text) => oneLine(text, stepId)));
-  const more = survivors.length - lines.length;
-  // A survivor's text must not read as one of the markers the engine finds its own texts by.
-  const quoted = shortRuns(
-    [...lines, ...(more > 0 ? [`and ${more} more`] : [])].join('\n'),
-  ).replaceAll('<!--', '<!- -');
-  const fence = fenceAround(quoted);
-  return `${fence}text\n${quoted}\n${fence}`;
-};
-
 /** The notes of `capped`, one per attempt that has a survivor no earlier one's note lists. */
 const notesOf = (
   capped: readonly Capped[],
@@ -215,53 +227,101 @@ const notesOf = (
     const why = usedUp
       ? `The send-backs of ${code(stepId)} are used up`
       : `A round for the survivors of ${code(stepId)} ${leftSome ? 'left some alive' : 'killed none'}`;
-    const text = `${why}, so Foedrum went on to the next step. It files the survivors still alive in a mutants issue of ${repo} once the batch's pull requests merged. These remain now:\n\n${fenced(news, stepId, oneLine)}`;
+    const text = `${why}, so Foedrum went on to the next step. It files the survivors still alive in the leftovers issue of ${repo} once the batch's pull requests merged. These remain now:\n\n${fenced(news, stepId, oneLine)}`;
     return [{ key: { batchId, stepId, attempt, effect: 'follow-up.note' }, text }];
   });
 };
 
 /**
- * The batch's section for each repository it left survivors in: per step, each survivor once, as the
- * latest run that left it recorded it.
+ * What `batch` left in each repository, whatever the spelling its attempts named it in: its remarks,
+ * and per step each survivor once, as the latest run that left it recorded it.
  */
-const sectionsOf = (
-  capped: readonly Capped[],
-  batchId: string,
-  oneLine: (text: string, stepId: string) => string,
-): { key: BatchEffectKey; repo: string; section: string }[] => {
-  const repos = new Map<string, Map<string, { stepId: string; survivor: MutantRecord }>>();
-  for (const { repo, stepId, survivors } of capped) {
-    const found = repos.get(repo) ?? new Map();
-    for (const survivor of survivors) found.set(editOf(survivor), { stepId, survivor });
-    if (found.size > 0) repos.set(repo, found);
+export const leftByRepo = (
+  state: State,
+  batch: Batch,
+  recipes: Recipes,
+  capped: readonly Capped[] = cappedOf(state, batch, recipes),
+): RepoLeft[] => {
+  interface Gathered {
+    repo: string;
+    remarks: Remark[];
+    survivors: Map<string, { stepId: string; survivor: MutantRecord }>;
   }
-  return [...repos].map(([repo, found]) => {
-    const steps = Map.groupBy(found.values(), ({ stepId }) => stepId);
-    const lists = [...steps].map(([stepId, each]) => {
-      const survivors = each.map(({ survivor }) => survivor);
-      return `Step ${code(stepId)}:\n\n${fenced(survivors, stepId, oneLine)}`;
-    });
-    const section = [`### Batch ${code(batchId)}`, ...lists].join('\n\n');
-    return { key: { batchId, effect: `mutants.${repo}` }, repo, section };
+  const repos = new Map<string, Gathered>();
+  const at = (repo: string): Gathered => {
+    const name = repo.toLowerCase();
+    const found: Gathered = repos.get(name) ?? { repo, remarks: [], survivors: new Map() };
+    repos.set(name, found);
+    return found;
+  };
+  for (const remark of remarksOf(batch, stepLensesOf(batch, recipes))) {
+    at(remark.repo).remarks.push(remark);
+  }
+  for (const { repo, stepId, survivors } of capped) {
+    for (const survivor of survivors) {
+      at(repo).survivors.set(editOf(survivor), { stepId, survivor });
+    }
+  }
+  return [...repos.values()].map(({ repo, remarks, survivors }) => {
+    const steps = [...Map.groupBy(survivors.values(), ({ stepId }) => stepId)];
+    const listed = steps.map(
+      ([stepId, each]) => [stepId, each.map(({ survivor }) => survivor)] as const,
+    );
+    return { repo, remarks, survivors: new Map(listed) };
   });
 };
 
-/** Whether the mutants issue may take `body`: one batch's size in survivor lines, and GitHub's. */
+/** The effect that adds the section of `batchId` to the leftovers issue of `repo`. */
+const leftoversKey = (batchId: string, repo: string): BatchEffectKey => ({
+  batchId,
+  effect: `leftovers.${repo}`,
+});
+
+/** What the ledger keeps of a section: its issue and how many items it added, or that it had none. */
+const Filed = z.strictObject({ issue: IssueNumber, items: z.int().nonnegative() }).nullable();
+
+const filedAs = (issue: number, section: string) => {
+  const { items, mutants } = countOf(section);
+  return Filed.parse({ issue, items: items + mutants });
+};
+
+/** A section the ledger has for a batch. */
+export interface FiledLeftovers {
+  repo: string;
+  issue: number;
+  items: number;
+}
+
+/** The sections the ledger has for `batch` that added something to a leftovers issue. */
+export const filedLeftovers = (state: State, batch: Batch, recipes: Recipes): FiledLeftovers[] =>
+  leftByRepo(state, batch, recipes).flatMap(({ repo }) => {
+    const key = effectKey.encode(leftoversKey(batch.id, repo));
+    const filed = Filed.optional().parse(state.effects.get(key));
+    return filed ? [{ repo, ...filed }] : [];
+  });
+
+/** Whether the leftovers issue may take `body`: one batch's size in what it lists, and GitHub's. */
 const fits = (body: string, subOrderLines: number): boolean =>
-  [...body.matchAll(/^.*?:\d+: /gm)].length <= subOrderLines / LINES_PER_SURVIVOR &&
-  body.length <= MAX_BODY;
+  sizeOf(body) <= subOrderLines && body.length <= MAX_BODY;
+
+/** A section that is due, and what writes it. */
+interface Filing {
+  repo: string;
+  heading: string;
+  /** The section, less what `held` already lists; none when that is all of it. */
+  section: (held: string, room: number) => string | undefined;
+  order: OrderRef;
+  orderedAt: string | undefined;
+}
 
 /**
- * The notes and sections of a batch's survivors, for the driver. A section no open mutants issue has
- * room for opens a new one, its label made first.
+ * The notes and sections of a batch, for the driver. A section no open leftovers issue has room for
+ * opens a new one, its label made first.
  */
 export const mutantsCapEffects = (options: MutantsCapEffectsOptions): DriverEffects => {
   const { host, recipes, subOrderLines } = options;
   // What each key `due` gave does; the driver asks `due` before it applies a key.
-  const sections = new Map<
-    string,
-    { repo: string; section: string; order: OrderRef; orderedAt: string | undefined }
-  >();
+  const sections = new Map<string, Filing>();
   const notes = new Map<string, { repo: string; number: number; text: string }>();
   const noteFor = (key: string) => {
     const note = notes.get(key);
@@ -275,21 +335,29 @@ export const mutantsCapEffects = (options: MutantsCapEffectsOptions): DriverEffe
       if (batch === undefined || batch.lane.kind === 'cancelled' || endShownIn(state, batchId)) {
         return [];
       }
-      const { oneLine } = issueWriter(state, batchId);
+      const writer = issueWriter(state, batchId);
       const capped = cappedOf(state, batch, recipes);
       const url = openedPullRequest(state, batchId);
       const due: EffectKey[] = [];
       if (url !== undefined) {
         const { repo, number } = pullRequestOf(url);
-        for (const { key, text } of notesOf(capped, batch, oneLine)) {
+        for (const { key, text } of notesOf(capped, batch, writer.oneLine)) {
           notes.set(effectKey.encode(key), { repo, number, text });
           due.push(key);
         }
       }
-      if (!merged(batch)) return due;
+      if (batch.lane.kind !== 'on_tap' || !merged(batch)) return due;
       const order = orderOfBatch(state, batch);
-      for (const { key, repo, section } of sectionsOf(capped, batchId, oneLine)) {
-        sections.set(effectKey.encode(key), { repo, section, order, orderedAt: batch.orderedAt });
+      const pullRequests = batch.lane.pullRequests.map(pullRequestOf);
+      for (const left of leftByRepo(state, batch, recipes, capped)) {
+        const key = leftoversKey(batchId, left.repo);
+        sections.set(effectKey.encode(key), {
+          repo: left.repo,
+          heading: sectionHeading(batchId),
+          section: (held, room) => sectionFor(batch, left, pullRequests, writer, held, room),
+          order,
+          orderedAt: batch.orderedAt,
+        });
         due.push(key);
       }
       return due;
@@ -301,8 +369,13 @@ export const mutantsCapEffects = (options: MutantsCapEffectsOptions): DriverEffe
           // Closed issues too. Bounded, as reading every issue can outlast the effect's deadline;
           // writing a section updates its issue, so one older than the batch is still found.
           const { repo, orderedAt } = filing;
-          const found = await host.findIssue(repo, effectMarker(key), signal, orderedAt);
-          return found === undefined ? undefined : { result: IssueNumber.parse(found) };
+          const marker = effectMarker(key);
+          const found = await host.findIssue(repo, marker, signal, orderedAt);
+          if (found === undefined) return undefined;
+          const body = await host.issueBody(repo, found, signal);
+          const end = body.indexOf(marker);
+          const section = body.slice(body.lastIndexOf(filing.heading, end), end);
+          return { result: filedAs(found, section) };
         }
         const { repo, number } = noteFor(key);
         const found = await host.find(repo, number, effectMarker(key), signal);
@@ -315,21 +388,27 @@ export const mutantsCapEffects = (options: MutantsCapEffectsOptions): DriverEffe
           return commentId(await host.create(repo, number, markedComment(text, key), signal));
         }
         const { repo } = filing;
-        const section = `${filing.section}\n\n${effectMarker(key)}`;
+        const marker = effectMarker(key);
         // Read here, so the text a person wrote up to now is what the section goes after.
-        for (const issue of await host.openIssuesWith(repo, MUTANTS_ISSUE, signal)) {
-          const body = `${issue.body}\n\n${section}`;
-          if (issue.labels.includes(BREW_LABEL) || !fits(body, subOrderLines)) continue;
+        const open = (await host.openIssuesWith(repo, LEFTOVERS_ISSUE, signal)).filter(
+          ({ labels }) => !labels.includes(BREW_LABEL),
+        );
+        const held = open.map(({ body }) => body).join('\n');
+        const section = filing.section(held, MAX_BODY - INTRO.length - marker.length - FRAME);
+        if (section === undefined) return null;
+        const marked = `${section}\n\n${marker}`;
+        for (const issue of open) {
+          const body = `${issue.body}\n\n${marked}`;
+          if (!fits(body, subOrderLines)) continue;
           await host.setIssueBody(repo, issue.number, body, signal);
-          return IssueNumber.parse(issue.number);
+          return filedAs(issue.number, section);
         }
         // Only a new issue takes the milestone: an open one keeps its own.
         const milestone = await milestoneFor(host, filing.order, repo, signal);
         await host.createLabel(repo, LABEL, signal);
-        const body = `${INTRO}\n\n${section}`;
-        return IssueNumber.parse(
-          await host.openIssue(repo, TITLE, body, [LABEL], signal, milestone),
-        );
+        const body = `${INTRO}\n\n${marked}`;
+        const opened = await host.openIssue(repo, TITLE, body, [LABEL], signal, milestone);
+        return filedAs(opened, section);
       },
     },
   };

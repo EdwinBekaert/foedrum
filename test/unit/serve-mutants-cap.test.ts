@@ -94,10 +94,10 @@ describe('runServe: the mutants send-backs are used up (#2068)', () => {
     const filed = issuesOfTarget(api);
     assert.equal(filed.length, 1, JSON.stringify(api.issues));
     const [followUp] = filed;
-    assert.deepStrictEqual(followUp?.labels, ['enhancement']);
+    assert.deepStrictEqual(followUp?.labels, ['foedrum:leftovers']);
     // Each survivor by place, by the mutant and by the bug it plants.
     const text = followUp?.body ?? '';
-    assert.ok(text.includes('<!-- foedrum:mutants-issue -->'), text);
+    assert.ok(text.includes('<!-- foedrum:leftovers-issue -->'), text);
     assert.match(text, /src\/add\.mjs:2/);
     assert.ok(text.includes('n >= 10'), text);
     assert.ok(text.includes('clamp at ten'), text);
@@ -116,15 +116,16 @@ describe('runServe: the mutants send-backs are used up (#2068)', () => {
     assert.doesNotMatch(note, /#\d/);
   });
 
-  it('opens a new mutants issue once the open one passes the size planning.subOrderLines gives', async () => {
+  it('opens a new leftovers issue once the open one passes the size planning.subOrderLines gives', async () => {
     const body = [
-      '<!-- foedrum:mutants-issue -->',
+      '<!-- foedrum:leftovers-issue -->',
       '',
       '```text',
       'src/old.mjs:3: - return a; / + return b;: return the other one',
       '```',
     ].join('\n');
-    const open = { number: 7, labels: ['enhancement'], author: 'ann', title: 'Mutants', body };
+    const labels = ['foedrum:leftovers'];
+    const open = { number: 7, labels, author: 'ann', title: 'Mutants', body };
     // 50 changed lines: one survivor, which the open issue already lists.
     const { api } = await brewServed({ dir, store }, recipe, alwaysSurvives, {
       merge: true,
@@ -134,7 +135,7 @@ describe('runServe: the mutants send-backs are used up (#2068)', () => {
     const [before, made] = issuesOfTarget(api);
     assert.equal(issuesOfTarget(api).length, 2, JSON.stringify(api.issues));
     assert.equal(before?.body, body);
-    assert.deepStrictEqual(made?.labels, ['enhancement']);
+    assert.deepStrictEqual(made?.labels, ['foedrum:leftovers']);
     assert.ok(made?.body?.includes('clamp at ten'), made?.body);
   });
 

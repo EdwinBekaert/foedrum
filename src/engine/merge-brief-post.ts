@@ -4,7 +4,14 @@
 
 import type { IsCommit } from '../formats/secrets.ts';
 import { type MutantRecord, pullRequestOf } from '../schemas/events.ts';
-import { labTechOf, lensFirst, placeOf, surveyOf, tastingOf } from '../schemas/out-doc.ts';
+import {
+  type KeptFinding,
+  labTechOf,
+  lensFirst,
+  placeOf,
+  surveyOf,
+  tastingOf,
+} from '../schemas/out-doc.ts';
 import { MergeBrief, type MergeBriefHidden } from '../schemas/status-comment.ts';
 import { PushResult } from '../schemas/store.ts';
 import { checkReadings } from './check-readings.ts';
@@ -27,8 +34,12 @@ import {
   type State,
   type Step,
 } from './fold.ts';
-import { followOnsOf, followOnText } from './follow-on-issues.ts';
-import { lensRounds, MOST_FINDINGS_LISTED, markedFindings, roundFindings } from './lens-rounds.ts';
+import {
+  MOST_FINDINGS_LISTED,
+  markedFindings,
+  roundFindings,
+  settledLater,
+} from './lens-rounds.ts';
 import { lookLine } from './look-before-merging.ts';
 import {
   briefKey,
@@ -40,8 +51,10 @@ import {
   readyOf,
 } from './merge-brief.ts';
 import { dismissedSurvivorsOf } from './mutant-rounds.ts';
+import { leftByRepo } from './mutants-cap.ts';
 import { unreportedLine, unreportedOf } from './named-tests.ts';
 import { withoutSecrets } from './out-doc-text.ts';
+import { preExistingOf } from './pre-existing-issues.ts';
 import { proofLines } from './proof.ts';
 import {
   answerer,
@@ -55,7 +68,15 @@ import {
 } from './pull-request.ts';
 import { pairsOf } from './pull-request-pairs.ts';
 import { readFirstLine } from './read-first.ts';
+import { counted } from './receipt.ts';
 import type { Recipe, Recipes } from './recipes.ts';
+import {
+  dispositionKey,
+  securityDispositions,
+  stepLensesOf,
+  withheldFinding,
+  withheldOfStep,
+} from './security-findings.ts';
 import { endedText, pastBySkip } from './skip-past.ts';
 import { capped, checkOf, link, plain, readingText, shortSha } from './status-comment.ts';
 import {
@@ -102,6 +123,11 @@ const scanned = 1_000;
 /** How many findings of one step, and dispositions in all, the brief lists. */
 const mostFindings = MOST_FINDINGS_LISTED;
 const mostDispositions = 30;
+/** The first `mostDispositions` of `lines`, and a count of the rest. */
+const cappedInAll = (lines: string[]): string[] => {
+  const more = lines.length - mostDispositions;
+  return more > 0 ? [...lines.slice(0, mostDispositions), `- and ${more} more`] : lines;
+};
 
 /** A text a brewer wrote at `stepId` as one inert line. */
 export type Told = (text: string, stepId: string) => string;
@@ -377,79 +403,101 @@ const tastedLine = (steps: Steps, ready: ReadyRecord): string => {
   return `- Tasted at ${code(shortSha(commit))}; ${since} fix round${since === 1 ? '' : 's'} since.`;
 };
 
+/** What ends the line of a finding the merge sends to the leftovers issue. */
+const FILED_LATER = ', filed in the leftovers issue once this merges';
+
 /**
  * What the step each findings route went back to did with each finding, round by round in the
  * order they ran, each after the lens of the finding at its place, the first not already taken, as
  * a later round's input pairs them.
  */
-const dispositionLines = (steps: Steps, told: Told): string[] => {
-  const lines = tastingSteps(steps).flatMap((stepId) =>
-    lensRounds(steps.batch, stepId).flatMap(({ ran, dispositions }) => {
+const dispositionLines = (steps: Steps, told: Told, secret: ReadonlySet<string>): string[] => {
+  const lines = tastingSteps(steps).flatMap((stepId) => {
+    const { rounds, filed: marked } = markedFindings(steps.batch, stepId);
+    return rounds.flatMap(({ ran, dispositions }, nth) => {
       const left = [...roundFindings(ran)];
-      return dispositions.map((found) => {
+      return dispositions.flatMap((found) => {
         const at = left.findIndex(({ file, line }) => file === found.file && line === found.line);
         const [finding] = at < 0 ? [] : left.splice(at, 1);
+        // A security finding left as pre-existing is named nowhere outside the Brewery.
+        if (found.disposition === 'pre-existing' && secret.has(dispositionKey(found))) return [];
         const lens = finding === undefined ? '' : lensFirst(finding);
         const why = found.why === undefined ? '' : `: ${told(found.why, stepId)}`;
-        // A pre-existing finding opens a Brewery issue once the pull request merges, one with no
-        // finding at its place none, and an unmet item's issue is listed under Filed.
+        // A pre-existing finding goes to the leftovers issue once the pull request merges, one
+        // with no finding at its place nowhere, one a later round settled by that round, and an
+        // unmet item is listed under Filed.
         const filed =
           found.disposition === 'pre-existing' &&
           finding !== undefined &&
-          finding.unmet === undefined
-            ? ', filed in the Brewery once this merges'
+          finding.unmet === undefined &&
+          !settledLater(rounds, nth, finding, marked)
+            ? FILED_LATER
             : '';
-        return `- ${code(stepId)}: ${lens}${found.disposition} at ${told(placeOf(found), stepId)}${why}${filed}`;
+        return [
+          `- ${code(stepId)}: ${lens}${found.disposition} at ${told(placeOf(found), stepId)}${why}${filed}`,
+        ];
       });
-    }),
-  );
-  const more = lines.length - mostDispositions;
-  return more > 0 ? [...lines.slice(0, mostDispositions), `- and ${more} more`] : lines;
+    });
+  });
+  return cappedInAll(lines);
 };
 
 /**
  * The findings of each Taster's step whose latest attempt succeeded: advisory, left open, except
- * one an approving Taster marked as there before the change, which is filed in the Brewery once the
- * pull request merges, as are those an earlier approving round marked that no later round raised
- * again.
+ * one an approving Taster marked as there before the change, which is filed in the leftovers issue
+ * once the pull request merges, as are those an earlier approving round marked that no later round
+ * raised again. None that `withheld` takes is named.
  */
-export const openLines = (steps: Steps, told: Told): string[] =>
+export const openLines = (
+  steps: Steps,
+  told: Told,
+  withheld: (stepId: string, attempt: number, finding: KeptFinding) => boolean = () => false,
+): string[] =>
   steps.ids.flatMap((stepId) => {
     const succeeded = succeededOutput(steps.batch, stepId);
     const { rounds, latest, marks, filed } = markedFindings(steps.batch, stepId);
-    const findings = (tastingOf(succeeded?.output)?.findings ?? []).map((finding, at) => ({
-      finding,
-      filed: marks[latest]?.[at] === true,
-    }));
+    // A marked finding past the step's cap: nothing files it, so it is only counted.
+    const unfiled = (nth: number, at: number) =>
+      marks[nth]?.[at] === true && filed[nth]?.[at] !== true;
+    const findings =
+      succeeded === undefined
+        ? []
+        : (tastingOf(succeeded.output)?.findings ?? []).flatMap((finding, at) =>
+            unfiled(latest, at) || withheld(stepId, succeeded.attempt, finding)
+              ? []
+              : [{ finding, filed: marks[latest]?.[at] === true }],
+          );
     const earlier = rounds.flatMap((round, nth) =>
       nth === latest
         ? []
         : roundFindings(round.ran).flatMap((finding, at) =>
-            marks[nth]?.[at] === true ? [{ finding, filed: true }] : [],
+            filed[nth]?.[at] === true && !withheld(stepId, round.attempt, finding)
+              ? [{ finding, filed: true }]
+              : [],
           ),
     );
-    const unfiled = marks.some((round, nth) =>
-      round.some((marked, at) => marked && filed[nth]?.[at] !== true),
-    );
-    return capped(
-      stepId,
-      [...findings, ...earlier],
-      mostFindings,
-      ({ finding, filed }) => {
+    const listed = [...findings, ...earlier];
+    const lost = marks.flatMap((round, nth) => round.filter((_, at) => unfiled(nth, at))).length;
+    const more = Math.max(0, listed.length - mostFindings) + lost;
+    const note = lost > 0 ? ', those marked as there before the change are not filed' : '';
+    return [
+      ...capped(stepId, listed.slice(0, mostFindings), mostFindings, ({ finding, filed }) => {
         const text = `${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`;
-        return filed
-          ? `pre-existing: ${text}, filed in the Brewery once this merges`
-          : `open: ${text}`;
-      },
-      unfiled ? ', those marked as there before the change are not filed' : '',
-    );
+        return filed ? `pre-existing: ${text}${FILED_LATER}` : `open: ${text}`;
+      }),
+      ...(more > 0 ? [`- ${code(stepId)}: and ${more} more${note}`] : []),
+    ];
   });
 
 /**
  * Each blocking step, a Taster's or Brett's, blocked by its findings that a person's skip went past, and each
  * finding its round recorded, which the skip accepted.
  */
-const skippedOpenLines = (steps: Steps, told: Told): string[] => {
+const skippedOpenLines = (
+  steps: Steps,
+  told: Told,
+  withheld: (stepId: string, finding: KeptFinding) => boolean,
+): string[] => {
   // A step blocked by its findings that a person answered with ignore was not skipped.
   const skipped = new Set(pastBySkip(steps.batch).map(({ stepId }) => stepId));
   return steps.ids.flatMap((stepId) => {
@@ -460,7 +508,7 @@ const skippedOpenLines = (steps: Steps, told: Told): string[] => {
     }
     return [
       `- ${code(stepId)}: left open by a skip: its attempt ${latest.attempt} was blocked by its findings`,
-      ...leftOpenLines(stepId, latest, told, mostFindings),
+      ...leftOpenLines(stepId, latest, told, mostFindings, withheld),
     ];
   });
 };
@@ -469,8 +517,11 @@ const skippedOpenLines = (steps: Steps, told: Told): string[] => {
  * The findings a person ignored in their answers to findings stops, with who ignored each, as the
  * login names them: the first of each step, and a count of the rest.
  */
-const ignoredLines = ({ batch }: Steps, told: Told, login: string | undefined): string[] => {
-  const ignored = batch.ignored ?? [];
+const ignoredLines = (
+  ignored: NonNullable<Steps['batch']['ignored']>,
+  told: Told,
+  login: string | undefined,
+): string[] => {
   return [...new Set(ignored.map(({ stepId }) => stepId))].flatMap((stepId) =>
     capped(
       stepId,
@@ -609,6 +660,22 @@ export const proofSections = (
           : [proofLines(report, where, (text) => toldClaim(text, stepId))];
       });
 
+/** What of `batch` goes to each repository's leftovers issue once its pull requests merge. */
+const filedLines = (state: State, batch: Batch, recipes: Recipes, told: Told): string[] => {
+  const lines = leftByRepo(state, batch, recipes).flatMap(({ repo, remarks, survivors }) => {
+    const where = `filed in the leftovers issue of ${repo} once this merges`;
+    const mutants = [...survivors.values()].flat().length;
+    return [
+      ...remarks.map((remark) => {
+        const { stepId, what, words } = remark;
+        return `- ${code(stepId)}: ${told(`${what} at ${placeOf(remark)}: ${words}`, stepId)}, ${where}`;
+      }),
+      ...(mutants === 0 ? [] : [`- ${counted(mutants, 'mutant')} no test catches, ${where}`]),
+    ];
+  });
+  return cappedInAll(lines);
+};
+
 /** The brief after its title line, for `ready`, the record that makes `batch` ready. */
 const briefRest = (
   state: State,
@@ -628,11 +695,17 @@ const briefRest = (
   const look = pushed === undefined ? undefined : lookLine(pushed);
   const read =
     pushed?.size === undefined ? undefined : readFirstLine(pushed.size, findingFiles(onHead));
+  const lensesOf = stepLensesOf(batch, recipes);
+  // Of a security finding that was there before the change, only that an issue opens for it.
+  const security = preExistingOf(batch, lensesOf).some((found) => found.security);
+  const unnamed = withheldOfStep(batch, lensesOf);
+  const ignored = steps.batch.ignored ?? [];
+  const named = ignored.filter(({ stepId, finding }) => !unnamed(stepId, finding));
   const findings = [
-    ...dispositionLines(onHead, told),
-    ...openLines(steps, told),
-    ...skippedOpenLines(steps, told),
-    ...ignoredLines(steps, told, login),
+    ...dispositionLines(onHead, told, securityDispositions(batch, lensesOf)),
+    ...openLines(steps, told, withheldFinding(batch, lensesOf)),
+    ...skippedOpenLines(steps, told, unnamed),
+    ...ignoredLines(named, told, login),
   ];
   const risks = [
     ...riskLines(steps, told),
@@ -640,10 +713,10 @@ const briefRest = (
     ...unreportedLines(steps, told),
   ];
   const proofs = proofSections(steps, batch.id, proofUrl, toldClaim);
-  const followOns = followOnsOf(batch).map(
-    (found) =>
-      `- ${code(found.stepId)}: ${told(followOnText(found), found.stepId)}, filed on ${found.repo} once this merges`,
-  );
+  const filed = [
+    ...filedLines(state, batch, recipes, told),
+    ...(security ? ['- An issue opens in the Brewery once this merges'] : []),
+  ];
   const sections = [
     [`Foedrum · batch ${code(batch.id)} · ${link(ready.pullRequest)}`],
     [
@@ -664,8 +737,17 @@ const briefRest = (
       ...surveyLines(onHead, told),
     ],
     ...proofs,
-    ['**Findings**', ...(findings.length === 0 ? ['No finding was recorded.'] : findings)],
-    ...(followOns.length === 0 ? [] : [['**Filed**', ...followOns]]),
+    [
+      '**Findings**',
+      ...(findings.length > 0
+        ? findings
+        : [
+            security || named.length < ignored.length
+              ? 'None is named here.'
+              : 'No finding was recorded.',
+          ]),
+    ],
+    ...(filed.length === 0 ? [] : [['**Filed**', ...filed]]),
     ['**Risk left**', ...(risks.length === 0 ? ['None recorded.'] : risks)],
   ];
   // Below the length a comment may be with room for the title (`plain` keeps it to 200
