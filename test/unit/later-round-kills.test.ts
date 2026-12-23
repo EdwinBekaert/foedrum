@@ -1,7 +1,7 @@
-// What the red proof and the follow-up of a survivor round do where a real run differs from a tidy
-// report: a test placed by its path in a scratch tree, a run its time limit ends, a deleted test
-// file, and survivors left by a round its own red test proved. Through createMappedProof and the
-// command log on fakes; no process starts.
+// What the red proof and the follow-up of a later round do where a real run differs from a tidy
+// one: a test placed by its path in a scratch tree, a run its time limit ends, a deleted test file,
+// a recipe chosen again while a round waits, and survivors left by a round its own red test proved.
+// Through createMappedProof and the command log on fakes; no process starts.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -112,10 +112,37 @@ const events: Event[] = (() => {
 })();
 
 /**
- * The red proof of a survivor round that changed `round`, where every test passes on its code and
- * a run of a tree holding the survivor's edit ends as `mutated` says for that tree's folder.
+ * A batch whose Taster of the tests sent the Gauger back on code, a person choosing another recipe
+ * between that round's scheduling and its start.
  */
-const prove = async (round: string, mutated: (tree: string) => TestRunEnd) => {
+const tasterSent: Event[] = (() => {
+  const [scheduled, ...rest] = attemptStartedAt('gauge', 2, coded, {
+    route: { from: 'taste-tests', why: 'findings' },
+  });
+  assert.ok(scheduled);
+  return [
+    eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+    recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' }),
+    ...attemptStartedAt('gauge', 1, start, {
+      output: { tests: ['adds two numbers'], regressionTests: [] },
+    }),
+    scheduled,
+    recipeChosenBy.human({ batchId: '12-1', recipe: 'pint' }),
+    ...rest,
+    ...attemptStartedAt('red', 1, redStart).slice(0, 2),
+  ];
+})();
+
+/**
+ * The red proof of a round that changed `round`, a survivor round unless `history` says otherwise,
+ * where every test passes on its code and a run of a tree holding a survivor's edit ends as
+ * `mutated` says for that tree's folder.
+ */
+const prove = async (
+  round: string,
+  mutated: (tree: string) => TestRunEnd = () => assert.fail('no survivor is run'),
+  history: readonly Event[] = events,
+) => {
   const { git: reading } = fakeGit((_cwd, args) => {
     if (args[0] === 'cat-file') return ok(`${survivor.original}\n`);
     if (args.includes('--diff-filter=D')) return ok('');
@@ -155,6 +182,7 @@ const prove = async (round: string, mutated: (tree: string) => TestRunEnd) => {
       isFolder: () => false,
     },
     cellarman: (_recipe, stepId) => stepId === 'implement',
+    testsTaster: (recipe, stepId) => recipe === 'nip' && stepId === 'taste-tests',
     scratch: {
       tree:
         () =>
@@ -168,7 +196,7 @@ const prove = async (round: string, mutated: (tree: string) => TestRunEnd) => {
           : ran([passing('adds two numbers', testFile)]),
     },
   });
-  const batch = fold(events).batches.get('12-1');
+  const batch = fold(history).batches.get('12-1');
   assert.ok(batch);
   const end = await proveRed(
     batch,
@@ -237,6 +265,15 @@ describe('the kills of a survivor round that added no test', () => {
       ran([{ ...passing('adds two numbers', testFile), result: 'failed' }]),
     );
     assert.deepEqual(ending, noKill);
+  });
+});
+
+describe("a round the Taster of the tests sent, the batch's recipe chosen again meanwhile", () => {
+  it('is told by the recipe it was scheduled under, and may rewrite a first-round line', async () => {
+    assert.deepEqual(await prove(strengthened, undefined, tasterSent), {
+      kind: 'succeeded',
+      output: { shownBy: ['adds two numbers'] },
+    });
   });
 });
 
