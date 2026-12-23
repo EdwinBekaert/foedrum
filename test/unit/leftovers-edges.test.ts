@@ -8,12 +8,14 @@ import { type CommandLog, createCommandLog } from '../../src/engine/command-log.
 import type { Ending } from '../../src/engine/decide.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
+import { fold } from '../../src/engine/fold.ts';
 import type { MissingCapability } from '../../src/engine/handover.ts';
 import { type Remark, sectionFor } from '../../src/engine/leftovers.ts';
 import { type MergeBriefHost, mergeBriefEffects } from '../../src/engine/merge-brief-post.ts';
 import { mutantsCapEffects } from '../../src/engine/mutants-cap.ts';
 import { issueWriter } from '../../src/engine/pre-existing-issues.ts';
 import { pullRequestKey, pushKey } from '../../src/engine/pull-request.ts';
+import { stepLensesOf } from '../../src/engine/security-findings.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { MutantRecord } from '../../src/schemas/events.ts';
 import type { TastingFinding } from '../../src/schemas/out-doc.ts';
@@ -289,6 +291,34 @@ describe('the edges of the leftovers of a merged batch', () => {
     const [body = ''] = bodies(github);
     assert.equal(body.match(/^src\/clamp\.ts:7: /gm)?.length, 1, body);
     assert.equal(body.match(/^src\/clamp\.ts:9: /gm)?.length, 1, body);
+  });
+
+  it('adds no section when the open issue already holds all a batch left', async () => {
+    survived('1-1', [bare]);
+    const github = mutantsHost();
+    await file('1-1', github);
+    const held = bodies(github);
+    survived('2-1', [bare]);
+    await file('2-1', github);
+    assert.deepStrictEqual(bodies(github), held);
+  });
+
+  it("reads the batch recipe's lenses for an attempt that records no recipe", () => {
+    const batchId = '1-1';
+    const unrouted = fold([
+      eventBuilders['batch.ordered']({ batchId }),
+      eventBuilders['step.scheduled']({ batchId, stepId: 'review' }),
+    ]).batches.get(batchId);
+    const routed = fold([
+      eventBuilders['batch.ordered']({ batchId }),
+      eventBuilders['batch.recipe_chosen']({ batchId, recipe: 'secured' }),
+      eventBuilders['step.scheduled']({ batchId, stepId: 'review' }),
+    ]).batches.get(batchId);
+    assert.ok(unrouted !== undefined && routed !== undefined);
+    assert.deepStrictEqual(stepLensesOf(routed, recipes)('review', 1), ['diff/security']);
+    // A step the batch never scheduled is read by its recipe too.
+    assert.deepStrictEqual(stepLensesOf(routed, recipes)('audit', 1), []);
+    assert.strictEqual(stepLensesOf(unrouted, recipes)('review', 1), undefined);
   });
 
   it('counts at the end of a section what it has no room for, mutants too', () => {
