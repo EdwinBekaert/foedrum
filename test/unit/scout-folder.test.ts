@@ -111,6 +111,68 @@ describe("the folder of a Hop scout's attempt", () => {
     const { cwd } = await planOf('brew', randomUUID());
     assert.equal(cwd, worktreeOf('brew'));
   });
+
+  it("is where another brewer's input of the scout step reads its out doc", async () => {
+    const session = randomUUID();
+    const reading = loadRecipes({
+      recipes: [
+        {
+          path: 'recipes/pale.jsonc',
+          text: recipeText('pale', [
+            brewerStep('scout', 'hop-scout'),
+            brewerStep('brew', 'brewmaster'),
+          ]),
+        },
+      ],
+      brewers: [
+        {
+          path: 'brewers/brewmaster.md',
+          text: brewerText('brewmaster', { inputs: [{ name: 'scouted', from: 'step:scout' }] }),
+        },
+        {
+          path: 'brewers/hop-scout.md',
+          text: brewerText('hop-scout', { output: { doc: 'hop-scout.md', schema: 'scouting' } }),
+        },
+      ],
+    });
+    assert.ok(reading.valid, reading.valid ? '' : reading.problems.join('\n'));
+    const events = [
+      ...ordered,
+      ...running('scout', session),
+      eventBuilders['step.finished']({
+        ...ref('scout'),
+        at,
+        outcome: { kind: 'succeeded', output: { status: 'done' } },
+      }),
+      ...running('brew', randomUUID()),
+    ];
+    const read: string[] = [];
+    const plans = createAttemptPlans({
+      state: () => fold(events),
+      brewers: reading.brewers,
+      models,
+      repoTools: () => [],
+      clone: (repo) => join('/clones', repo),
+      git: async () => ({ code: 0, stdout: '', stderr: '' }),
+      sandbox: false,
+      workRoot,
+      env: { base: {}, forced: {} },
+      platform: 'linux',
+      orderText: async () => 'Keep the live lines in place.',
+      orderComments: async () => [],
+      files: {
+        read: (path) => {
+          read.push(path);
+          return { kind: 'text', text: '---\n{ "status": "done" }\n---\nLooked up.\n' };
+        },
+        makeFolder: () => {},
+      },
+      repositories: [{ repo: 'zephyrco/ledger', base: 'origin/main' }],
+    });
+    const limits = { outDoc: { file: 'out.md', schema: OutDocFrontmatter } };
+    await plans.plan({ ref: ref('brew'), limits });
+    assert.deepEqual(read, [join(folderOf(session), 'hop-scout.md')]);
+  });
 });
 
 describe('foedrum resume of a finished Hop scout', () => {

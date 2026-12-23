@@ -24,7 +24,9 @@ import { cappedMap, type MappedRepository, mapLines, mapName } from '../engine/s
 import { sameRepo } from '../engine/task-tree.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import type { Command } from '../schemas/primitives.ts';
+import { SCOUTING } from '../schemas/scouting.ts';
 import { MAX_CHANGE_INPUT_BYTES } from './attempt-rounds.ts';
+import { scoutFolderOf } from './attempt-session.ts';
 import { bounded, flatLine } from './input-text.ts';
 import type { InputSource } from './prompt.ts';
 
@@ -339,14 +341,17 @@ export function inputsOf(
   /** The input `name` of the out doc `step` wrote when it last succeeded: none before it has. */
   const outDocInput = (name: string, step: string): PlannedInput | PlannedInput[] => {
     const done = succeededIn(batch, step);
-    const doc = stepBrewer(step, done?.attempt)?.brewer.output.doc;
-    if (doc === undefined) {
+    const output = stepBrewer(step, done?.attempt)?.brewer.output;
+    if (output === undefined) {
       // A check, an action or a group: a mistake in the brewer's file, never left out.
       throw new Error(
         `the input "${name}" names step ${step}, which is no brewer's step and has no out doc`,
       );
     }
-    const root = worktreeOf(done);
+    const { doc } = output;
+    // A Hop scout wrote its out doc in its session's own folder, not in its worktree.
+    const session = output.schema === SCOUTING ? done?.session : undefined;
+    const root = session === undefined ? worktreeOf(done) : scoutFolderOf(session.id);
     if (root === undefined) return [];
     return {
       name,
