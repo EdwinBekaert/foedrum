@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Ending } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
+import { followOnsOf } from '../../src/engine/follow-on-issues.ts';
 import { sectionFor } from '../../src/engine/leftovers.ts';
 import { issueWriter, preExistingOf } from '../../src/engine/pre-existing-issues.ts';
 import { pullRequestText, stepReports } from '../../src/engine/pull-request.ts';
@@ -121,6 +122,60 @@ describe('the leftovers of findings two attempts had a say in', () => {
       filed.map(({ key }) => key.effect),
       ['pre-existing.taste.2.1'],
     );
+  });
+
+  it('files what a brewer no findings route brought back left as pre-existing', () => {
+    const leak = { ...onCode, lens: 'diff/security' };
+    const plain = { ...onCode, line: 7, lens: 'diff/correctness' };
+    const batch = batchOf([
+      ...routed,
+      scheduledAttempt('taste', 1),
+      startedAttempt('taste', 1, tip),
+      foundFindingsAttempt('taste', 1, [stored(leak), stored(plain)]),
+      // Scheduled with no route, as a rewind does.
+      scheduledAttempt('implement', 1),
+      startedAttempt('implement', 1, tip),
+      succeededWithOutput('implement', 1, tip, {
+        status: 'done',
+        dispositions: [leak, plain].map((each) => ({ ...leftAsPreExisting(each) })),
+      }),
+    ]);
+    assert.deepStrictEqual(
+      preExistingOf(batch, () => []).map(({ key, security }) => [key.effect, security]),
+      [
+        ['pre-existing.taste.1.1', true],
+        ['pre-existing.taste.1.2', false],
+      ],
+    );
+  });
+
+  it('lists a finding a later round raised again as an unmet item only as that item', () => {
+    const found = { ...onCode, lens: 'diff/correctness' };
+    const tasted = { status: 'done', summary: 'Tasted', assumptions: [] };
+    const batch = batchOf([
+      ...routed,
+      scheduledAttempt('taste', 1),
+      startedAttempt('taste', 1, tip),
+      foundFindingsAttempt('taste', 1, [stored(found)]),
+      scheduledAttempt('implement', 1, { from: 'taste', why: 'findings' }),
+      startedAttempt('implement', 1, tip),
+      succeededWithOutput('implement', 1, tip, {
+        ...tasted,
+        dispositions: [{ ...leftAsPreExisting(found) }],
+      }),
+      scheduledAttempt('taste', 2),
+      startedAttempt('taste', 2, tip),
+      succeededWithOutput('taste', 2, tip, {
+        ...tasted,
+        verdict: 'approve',
+        findings: [{ ...found, severity: 'minor', unmet: 'part' }],
+      }),
+    ]);
+    assert.deepStrictEqual(
+      preExistingOf(batch, () => []),
+      [],
+    );
+    assert.equal(followOnsOf(batch).length, 1);
   });
 
   it('reads no lenses for a step without the recipes, so a finding that names none is one', () => {

@@ -41,8 +41,8 @@ export const dispositionKey = (found: {
 /**
  * The dispositions of every succeeded attempt of `batch` that left a security finding as
  * pre-existing. One at a place no finding has counts when its step is a security one, as its words
- * may still say what. No round holds what a brewer with no findings route answered, as the one a
- * rewind scheduled: that counts by every finding at its place, and where none is, by any step.
+ * may still say what. An answer no round holds, as one to a review's remark, counts by every
+ * finding at its place, and where none is, by any step.
  */
 const leftSecurity = (batch: Batch, lensesOf: StepLenses) => {
   const rounds = [...batch.steps.keys()].flatMap((stepId) =>

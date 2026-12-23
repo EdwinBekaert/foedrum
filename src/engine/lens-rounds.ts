@@ -62,7 +62,8 @@ export interface LensRound {
  * own: those that name `stepId`, and those that name no step when the route was `stepId`'s. A
  * route of another step of its group carries its findings too. When two steps answer one round,
  * as the Gauger and the step it hands on to do, the round holds both. An attempt no route brought back,
- * as the docs step's after a code round, adds its answers at the round's findings about docs.
+ * as the docs step's after a code round or one a rewind scheduled, adds its answers at the round's
+ * findings that none answered.
  */
 export function lensRounds(batch: Batch, stepId: string, before?: number): LensRound[] {
   const rounds: LensRound[] = [];
@@ -110,8 +111,10 @@ export function lensRounds(batch: Batch, stepId: string, before?: number): LensR
         round.by = on;
       }
     } else if (route === undefined && latest !== undefined) {
-      // Its answers add to what the code step answered of the same round.
-      const left = docsFindingsOf(latest.ran);
+      // Its answers add to what the round holds: the docs step's about its findings about docs,
+      // and those of a brewer a person rewound to about any finding no attempt answered.
+      const taken = answeredAt(latest);
+      const left = roundFindings(latest.ran).filter((_, at) => !taken.includes(at));
       const own = dispositionsOf(ran.outcome.output).filter(
         ({ step = stepId, file, line }) =>
           step === stepId && left.some((each) => each.file === file && each.line === line),
@@ -258,18 +261,26 @@ const spotOf = (finding: KeptFinding): string =>
   JSON.stringify([lensFirst(finding), placeOf(finding)]);
 
 /**
- * Whether a round after the `nth` of `rounds` raised `finding` again, by its lens and place. One
- * with no file is never the same: no place tells it from another.
+ * Whether a round after the `nth` of `rounds` raised `finding` again, by its lens and place, and
+ * settled it: a disposition answered it, the Taster marked it as there before the change, or it is
+ * an unmet item now. Raised again and no more, it leaves the earlier answer standing. One with no
+ * file is never the same: no place tells it from another.
  */
-export const raisedAgain = (
+export const settledLater = (
   rounds: readonly LensRound[],
   nth: number,
   finding: KeptFinding,
 ): boolean =>
   finding.file !== undefined &&
-  rounds
-    .slice(nth + 1)
-    .some(({ ran }) => roundFindings(ran).some((each) => spotOf(each) === spotOf(finding)));
+  rounds.slice(nth + 1).some((round) => {
+    const answered = answeredAt(round);
+    const marks = leftByMark(round);
+    return roundFindings(round.ran).some(
+      (each, at) =>
+        spotOf(each) === spotOf(finding) &&
+        (answered.includes(at) || marks[at] === true || each.unmet !== undefined),
+    );
+  });
 
 /**
  * `leftByMark` of each of `rounds`, the rounds of one step in the order they ran, with a finding

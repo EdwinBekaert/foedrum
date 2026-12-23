@@ -9,7 +9,9 @@ No issue Foedrum opens for a leftover gets a recipe label, so nothing is brewed 
 A batch has one section for each repository where it left something not listed yet: its id, its pull requests in that repository, and up to three lists.
 
 - **Already wrong:** a finding left as pre-existing, or one an approving Taster marked as there before the change ([tasting](tasting.md)), and a Finer's test findings ([fining](fining.md)).
-  A finding with a file that a later round of its step raised again, at the same place by the same lens, is left to that round, however that round settled it.
+  A finding with a file that a later round of its step raised again, at the same place by the same lens, and settled, is left to that round: a disposition answered it there, the Taster marked it as there before the change, or it is an unmet item now.
+  Raised again and no more, it leaves the earlier answer standing.
+  An attempt that no findings route brought back, as one a rewind scheduled, answers the findings of a step's latest round that no attempt answered.
   Of the findings an approving Taster marked, a step files ten at most, counted across its rounds ([ADR 1757](../../adr/1757-an-approving-round-s-mark-files-its-finding-a-cancel-asks-to-unassign-and-a-claim-holds-back-only-an-issue-it-can-have-made.md)).
 - **Still missing:** unmet items of the order and missing capabilities.
   An unmet item is a Taster's finding with `unmet`, `part` or `missing`, which the [acceptance lens](../../../defaults/lenses/diff/acceptance.md) asks for.

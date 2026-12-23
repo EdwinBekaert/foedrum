@@ -19,7 +19,7 @@ import { code, longest } from './comment-text.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
-import { markedFindings, raisedAgain, roundFindings, withDispositions } from './lens-rounds.ts';
+import { markedFindings, roundFindings, settledLater, withDispositions } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWithin } from './plain-within.ts';
 import { OpenedIssue, openedIssue } from './plan-applied.ts';
@@ -137,8 +137,8 @@ export const endShownIn = (state: State, batchId: string): boolean =>
  * before the change, which sent no round and which no disposition answered, but no unmet item,
  * keyed by its step, its round and its place among the round's findings. Every approving round's
  * mark counts, only as many as the merge brief lists (`markedFindings`), and a finding a later
- * round raised again is left to that round, however it was settled there. A Finer's test findings
- * follow its step's, each of them, keyed the same way.
+ * round settled (`settledLater`) is left to that round. A Finer's test findings follow its step's,
+ * each of them, keyed the same way.
  */
 export const preExistingOf = (batch: Batch, lensesOf: StepLenses): PreExisting[] =>
   [...batch.steps.keys()].flatMap((stepId) => {
@@ -148,7 +148,7 @@ export const preExistingOf = (batch: Batch, lensesOf: StepLenses): PreExisting[]
       return withDispositions(roundFindings(ran), dispositions).flatMap(
         ({ finding, disposition }, at): PreExisting[] => {
           // An unmet item is listed as still missing, however it was left.
-          if (finding.unmet !== undefined || raisedAgain(rounds, nth, finding)) return [];
+          if (finding.unmet !== undefined || settledLater(rounds, nth, finding)) return [];
           const disposed = disposition?.disposition === 'pre-existing' ? disposition : undefined;
           if (disposed === undefined && filed[nth]?.[at] !== true) return [];
           const left: Left = disposed === undefined ? 'marked' : { why: disposed.why, by: leftBy };
