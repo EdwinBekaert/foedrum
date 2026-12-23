@@ -1,6 +1,6 @@
 # 2025a. The Finer reports test findings, and the tests guard hands over only along a findings route to the Gauger
 
-Date: 2026-12-19 · Status: Accepted · Amends [0528](0528-a-gauger-round-that-only-updates-tests-is-proven-by-passing-whoever-sent-it-and-the-tests-guard-hands-over-to-the-gauger.md) (the guard hands over only from a step whose findings route goes to the proven step) and [0166](0166-the-finer-simplifies-a-batch-s-change-before-green.md) (the Finer's out doc also takes test findings)
+Date: 2026-12-19 · Status: Accepted · Amends [0528](0528-a-gauger-round-that-only-updates-tests-is-proven-by-passing-whoever-sent-it-and-the-tests-guard-hands-over-to-the-gauger.md) (the guard hands over only from a step whose findings route goes to the proven step) and [0166](0166-the-finer-simplifies-a-batch-s-change-before-green.md) (the Finer's out doc also takes test findings) · Amended by [2214](2214-a-merged-batch-s-leftovers-go-into-one-issue-per-target-repository.md)
 
 ## Context
 The Finer may not change a test the red step wrote or an older test, and its out doc had no place for a defect it found in one. An edit of such a test was refused by the `testsUnchanged` guard, and [ADR 0528](0528-a-gauger-round-that-only-updates-tests-is-proven-by-passing-whoever-sent-it-and-the-tests-guard-hands-over-to-the-gauger.md) then sent the batch to the Gauger, whose round, proof and code round are a heavy price for a step that only simplifies and has nothing to ask of the Gauger.

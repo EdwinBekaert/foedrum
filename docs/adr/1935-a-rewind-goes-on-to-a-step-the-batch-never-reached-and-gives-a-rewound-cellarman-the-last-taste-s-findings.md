@@ -1,6 +1,6 @@
 # 1935. A rewind goes on to a step the batch never reached and gives a rewound Cellarman the last taste's findings
 
-Date: 2026-12-19 · Status: Accepted · Amends [0025](0025-batch-lifecycle-stuck-reminders-and-rewind.md) (the step a rewind may go to) · Amends [0349](0349-a-group-s-round-back-carries-every-finding-of-the-round.md) (only a findings route brings a Taster's findings to a Cellarman)
+Date: 2026-12-19 · Status: Accepted · Amends [0025](0025-batch-lifecycle-stuck-reminders-and-rewind.md) (the step a rewind may go to) · Amends [0349](0349-a-group-s-round-back-carries-every-finding-of-the-round.md) (only a findings route brings a Taster's findings to a Cellarman) · Amended by [2214](2214-a-merged-batch-s-leftovers-go-into-one-issue-per-target-repository.md)
 
 ## Context
 A rewind went only to a step the batch had scheduled before: the fold refused any other.
