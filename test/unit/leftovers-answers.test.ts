@@ -15,6 +15,7 @@ import {
   type StepLenses,
   securityDispositions,
   withheldFinding,
+  withheldOfStep,
 } from '../../src/engine/security-findings.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Disposition, TastingFinding } from '../../src/schemas/out-doc.ts';
@@ -165,6 +166,13 @@ describe('which introduced security finding a pre-existing answer holds back', (
     const withheld = withheldFinding(batchOf(again), lensesOf);
     assert.equal(withheld('security', 2, stored(leak)), true);
     assert.equal(withheld('security', 2, stored({ ...leak, lens: 'diff/design' })), false);
+  });
+
+  it('one no round raised in its words, by any answer at its place', () => {
+    const withheld = withheldOfStep(batchOf(group(leftAsPreExisting(plain))), lensesOf);
+    const unknown = stored({ ...leak, why: 'no round has these words' });
+    assert.equal(withheld('security', unknown), true);
+    assert.equal(withheld('security', { ...unknown, line: 99 }), false);
   });
 
   it('none in a batch that scheduled no step', () => {
