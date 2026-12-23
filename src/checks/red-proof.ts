@@ -327,8 +327,8 @@ export function judgeMapped(
       const path = newPath ?? oldPath;
       return (
         path !== undefined &&
-        (addsOnCode || movesOnCode || heldKeys.has(keyOf(path, foldCase)) || supports(path)) &&
-        (inTests(path) || supports(path))
+        (supports(path) ||
+          ((addsOnCode || movesOnCode || heldKeys.has(keyOf(path, foldCase))) && inTests(path)))
       );
     });
   const kills = run.round?.kills;

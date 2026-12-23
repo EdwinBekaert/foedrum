@@ -387,14 +387,11 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         );
         continue;
       }
-      for (const { tests, module } of run.reports) {
-        for (const test of tests) {
-          // A group fails with any of its tests, so it is no test that caught the mutant.
-          const failedTest = test.leaf && test.result === 'failed';
-          if (!failedTest || !counts({ ...test, module }, roots)) continue;
-          killing.add(test.name);
-          killed.add(survivor);
-        }
+      for (const test of failuresOf(run.reports)) {
+        // A group fails with any of its tests, so it is no test that caught the mutant.
+        if (!test.leaf || !counts(test, roots)) continue;
+        killing.add(test.name);
+        killed.add(survivor);
       }
     }
     return {
@@ -417,7 +414,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     modules: readonly EffectiveModule[],
     roots: readonly string[],
     signal: AbortSignal,
-  ): Promise<{ red: string[]; all: boolean } | { error: string }> => {
+  ): Promise<string[] | { error: string }> => {
     const red = new Set<string>();
     const other = new Set<string>();
     const foldCase = foldsCase(platform);
@@ -443,7 +440,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       }
       (own ? red : other).add(test.name);
     }
-    return { red: [...red].filter((name) => !other.has(name)), all: other.size === 0 };
+    return [...red].filter((name) => !other.has(name));
   };
 
   /**
@@ -623,7 +620,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         const roots = [worktree.path, realRoot];
         const own = testsOnly
           ? await redTests(failing, sentBack, added, worktree, modules, roots, signal)
-          : { red: [], all: failing.length === 0 };
+          : [];
         if ('error' in own) return stuck(own.error);
         // A test of the round must pass on its code and fail on a survivor to have killed it. An
         // added test alone proves a round by its kill; what a red round leaves alive is judged by
@@ -636,7 +633,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
             (anyChanged &&
               changeAt(test, sentBack.diff, modules, treeRoots, foldCase) !== undefined));
         // Any other failing test refuses the round, so no survivor is run for it.
-        const found = own.all
+        const found = failing.every(({ name }) => own.includes(name))
           ? await killedSurvivors(survivors, added, counts, worktree, modules, {
               deadlineAt,
               testFiles,
@@ -656,7 +653,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         kills = {
           added,
           killing: found.killing,
-          red: own.red,
+          red: own,
           survivors: survivors.slice(0, MOST_NAMED_SURVIVORS).map((each) => survivorText(each)),
         };
       }
