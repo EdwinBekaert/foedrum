@@ -124,6 +124,10 @@ describe('recipeChoiceOutDocOf: the outside questions of an order', () => {
       'takes an outside question where an alias follows a digit inside a word',
       ['What does tmux do with the key name 4age?'],
     ],
+    [
+      'takes an outside question where a digit follows an alias inside a word',
+      ['What does tmux do with the key name age4?'],
+    ],
   ];
   for (const [name, outside] of taken) it(name, () => assertTaken(outside));
 
