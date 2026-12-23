@@ -1412,7 +1412,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
             const rounds = recipe.rounds(batch, stepId, 'findings');
             if (rounds !== undefined && survivorsOf(mutants).length > 0) {
               // A blocking Brett step whose rounds are used up: its remaining survivors go to the
-              // mutants issue (mutants-cap.ts) and the batch goes on, not Stuck.
+              // leftovers issue (mutants-cap.ts) and the batch goes on, not Stuck.
               continueAfter(draft, batchId, stepId);
             } else {
               stick(

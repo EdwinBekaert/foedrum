@@ -155,6 +155,7 @@ export const githubIssueMarks = (
         body,
       }));
     },
+    issueBody: async (repo, issue, signal) => (await read(repo, issue, signal)).body ?? '',
     setIssueBody: async (repo, issue, body, signal) => {
       const what = `adding to ${repo}#${issue}`;
       expect(await client.rest('PATCH', issuePath(repo, issue), { body }, signal), 200, what);

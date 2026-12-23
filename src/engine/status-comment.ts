@@ -45,10 +45,10 @@ import {
   type State,
   stuckOnFailing,
 } from './fold.ts';
-import { type FiledFollowOn, filedFollowOns, followOnText } from './follow-on-issues.ts';
 import { handoversOf } from './handover.ts';
 import { keptRound } from './lens-rounds.ts';
 import { briefLine } from './merge-brief.ts';
+import { type FiledLeftovers, filedLeftovers } from './mutants-cap.ts';
 import { unreportedLine, unreportedOf } from './named-tests.ts';
 import { changesText, issueUrl } from './order-changes.ts';
 import { batchRows, type SubOrderRow } from './order-end.ts';
@@ -1759,7 +1759,7 @@ export const renderStatus = (
   order: number = batch.issue,
   /** How its `Next:` and handover lines name its work, which a batch that is not the latest does by id. */
   called: string = String(order),
-  /** The Brewery issues its pre-existing findings opened once its pull requests merged. */
+  /** The Brewery issues its security findings opened once its pull requests merged. */
   filed: readonly FiledIssue[] = [],
   /** The GitHub login gh uses, which the lines of who answered, approved, paused, stopped, cancelled or allowed a push name; none says "a person". */
   login?: string,
@@ -1767,8 +1767,8 @@ export const renderStatus = (
   remedies: readonly Remedy[] = [],
   /** The proof branch on the code host, whose folder a Lab tech's step links. */
   proofUrl?: string,
-  /** The issues opened on target repositories once its pull requests merged. */
-  followOns: readonly FiledFollowOn[] = [],
+  /** The leftovers issues of target repositories that took a section of it. */
+  leftovers: readonly FiledLeftovers[] = [],
 ): string => {
   // Only what can be shown is read, on one line: an out doc of 1 MiB would cost a second a pass.
   const told: Told = (text, stepId, most = longest, cut = (kept) => kept) => {
@@ -1834,10 +1834,12 @@ export const renderStatus = (
   if (tests.length > 0) sections.push(['**Tests**', ...tests]);
   const findings = [...findingLines(batch, stepIds, told), ...survivorLines(batch, stepIds, told)];
   if (findings.length > 0) sections.push(['**Findings**', ...findings]);
+  // A security finding's issue is never said what it is, as a comment can be quoted onward.
   const filedLines = [
-    ...filed.map(({ number, stepId, what }) => `- #${number}: ${told(what, stepId)}`),
-    ...followOns.map(
-      (found) => `- ${found.repo}#${found.number}: ${told(followOnText(found), found.stepId)}`,
+    ...filed.map(({ number }) => `- #${number}: an issue opened in the Brewery`),
+    ...leftovers.map(
+      ({ repo, issue, items }) =>
+        `- ${repo}#${issue}: ${items} item${items === 1 ? '' : 's'} in the leftovers issue`,
     ),
   ];
   if (filedLines.length > 0) sections.push(['**Filed**', ...filedLines]);
@@ -1923,12 +1925,12 @@ const leftBody = (state: State, batch: Batch): LeftBody | undefined => {
 const statusDue = (
   state: State,
   batchId: string,
+  recipes: Recipes,
   steps?: readonly string[],
   stateBranchUrl?: string,
   planComment?: string,
   login?: string,
   proofUrl?: string,
-  recipes?: Recipes,
 ): DueRevision | undefined => {
   const batch = state.batches.get(batchId);
   // A batch that ended is done: its comment showed that, and nothing reads a text it no longer has.
@@ -1955,11 +1957,11 @@ const statusDue = (
     batchRows(state, batch),
     issue,
     calledAs(state, batch),
-    filedIssues(state, batchId),
+    filedIssues(state, batchId, recipes),
     login,
     remediesFor(state, batch),
     proofUrl,
-    filedFollowOns(state, batchId),
+    filedLeftovers(state, batch, recipes),
   );
   const digest = digestOf(text);
   if (previous?.digest === digest) return undefined;
@@ -2026,12 +2028,12 @@ export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
         : statusDue(
             state,
             batchId,
+            recipes,
             name === undefined ? undefined : listedSteps(recipes.find(name)),
             stateBranchUrl,
             planComment?.(state, batchId),
             login,
             proofUrl,
-            recipes,
           );
     byBatch.set(batchId, due);
     return due;

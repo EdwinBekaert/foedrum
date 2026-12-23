@@ -39,6 +39,12 @@ import { withoutSecrets } from './out-doc-text.ts';
 import { KEYWORD } from './plain-within.ts';
 import { type Brewed, brewedText } from './receipt.ts';
 import {
+  dispositionKey,
+  type StepLenses,
+  securityDispositions,
+  withheldFinding,
+} from './security-findings.ts';
+import {
   blockedByFindings,
   endedText,
   type PastBySkip,
@@ -331,6 +337,8 @@ export interface StepReport {
   tasting?: TastingReport;
   /** The places among `tasting.findings` that a brewer's disposition answered. */
   answered?: readonly number[];
+  /** The places among `tasting.findings` of those the body may not name (`withheldFinding`). */
+  withheld?: readonly number[];
   /** The round of a Taster's approval its group did not run again after a round back. */
   round?: number;
   /** The pull request's sections a `pullRequest` brewer wrote in its latest attempt that wrote any. */
@@ -475,9 +483,12 @@ const notPassed = (attempt: Attempt | undefined): string => {
  * The reports of `batch`'s steps, in the order they were first scheduled, then the steps a skip went
  * past that never ran. A step left open by its findings keeps what an earlier round wrote, a
  * Cellarman's How it works too, but not its summary, verdict or mutants: they were not current. One
- * the rounds stopped keeps the report it had, beside what happened since.
+ * the rounds stopped keeps the report it had, beside what happened since. `lensesOf` says which
+ * steps are security ones.
  */
-export const stepReports = (batch: Batch): StepReport[] => {
+export const stepReports = (batch: Batch, lensesOf: StepLenses = () => []): StepReport[] => {
+  const secret = securityDispositions(batch, lensesOf);
+  const isWithheld = withheldFinding(batch, lensesOf);
   const skipped = new Map(pastBySkip(batch).map((one) => [one.stepId, one]));
   const instead = (one: PastBySkip): StepReport => ({
     stepId: one.stepId,
@@ -511,7 +522,12 @@ export const stepReports = (batch: Batch): StepReport[] => {
     const removed = removedChecksOf(output);
     const unfixed = unfixedOf(output);
     const gauge = gaugeOf(output);
-    const toFile = keptDispositions(step, 'pre-existing');
+    const toFile = keptDispositions(step, 'pre-existing').filter(
+      (found) => !secret.has(dispositionKey(found)),
+    );
+    const withheld = (tasting?.findings ?? []).flatMap((found, at) =>
+      isWithheld(step.id, latest.attempt, found) ? [at] : [],
+    );
     const dismissed = keptDispositions(step, 'dismissed');
     const measurement = measurementOf(output);
     return [
@@ -521,6 +537,7 @@ export const stepReports = (batch: Batch): StepReport[] => {
         assumptions,
         ...(tasting === undefined ? {} : { tasting }),
         ...(answered.length === 0 ? {} : { answered }),
+        ...(withheld.length === 0 ? {} : { withheld }),
         ...(round === undefined ? {} : { round }),
         ...(sections === undefined ? {} : { sections }),
         ...(fining === undefined ? {} : { fining }),
@@ -1309,21 +1326,25 @@ export const pullRequestText = ({
     ),
   );
   const left = reports.flatMap(
-    ({ stepId, dismissed = [], toFile = [], tasting, answered = [], past }) => [
+    ({ stepId, dismissed = [], toFile = [], tasting, answered = [], withheld = [], past }) => [
       // What its brewer dismissed as no defect, or left as there before the change.
       ...dismissed.map((found) => placed(stepId, 'dismissed', found)),
       ...toFile.map((found) => placed(stepId, 'pre-existing', found)),
       // A Taster's findings are listed, never acted on, unless its step is blocking. One an
       // approving Taster marked as there before the change, which no disposition answered, sent no
       // round and is filed once the pull request merges.
-      ...(tasting?.findings ?? []).map((found, at) =>
-        finding(
-          stepId,
-          tasting?.verdict === 'approve' && !found.introduced && !answered.includes(at)
-            ? 'pre-existing'
-            : 'open',
-          found,
-        ),
+      ...(tasting?.findings ?? []).flatMap((found, at) =>
+        withheld.includes(at)
+          ? []
+          : [
+              finding(
+                stepId,
+                tasting?.verdict === 'approve' && !found.introduced && !answered.includes(at)
+                  ? 'pre-existing'
+                  : 'open',
+                found,
+              ),
+            ],
       ),
       // What a skip left open, by the words the merge brief lists it in.
       ...(past?.findings ?? []).map((found) => finding(stepId, 'left open by a skip', found)),
