@@ -68,8 +68,9 @@ const lined: FakeRecipe = {
 };
 const recipes = fakeRecipes({
   lined: fakeRecipe(lined),
-  // `review` reads through the security lens, and through another lens.
-  secured: fakeRecipe({ ...lined, lenses: { review: ['diff/security'] } }),
+  // `review` of `secured` reads through the security lens after another one; that of `styled`
+  // through another lens only.
+  secured: fakeRecipe({ ...lined, lenses: { review: ['diff/correctness', 'diff/security'] } }),
   styled: fakeRecipe({ ...lined, lenses: { review: ['diff/correctness'] } }),
   both: fakeRecipe({ ...lined, pullRequests: [web, lib] }),
   fined: fakeRecipe({ steps: ['implement', 'fine'], pullRequests: [web] }),
@@ -493,6 +494,10 @@ describe('the leftovers issue', () => {
     const body = bodyOf(github.issues()[0]);
     assert.ok(body.length <= 65_536, String(body.length));
     assert.match(body, /test\/case1\.test\.ts/);
+    // Every finding is either listed or counted among those left out.
+    const listed = many.filter(({ file }) => body.includes(file)).length;
+    const leftOut = Number(/\b(\d+) more\b/.exec(body)?.[1] ?? 0);
+    assert.equal(listed + leftOut, many.length, `${listed} listed, ${leftOut} left out`);
     assert.ok(body.includes(LEFTOVERS_ISSUE));
     assert.ok(keys.some((key) => body.includes(effectMarker(key))));
   });
@@ -520,6 +525,17 @@ describe('the leftovers issue', () => {
     assert.equal(github.issues().length, 1);
     return itemsOf(bodyOf(github.issues()[0]));
   };
+
+  it('leaves out a held finding whose words the issue shows escaped or cut', async () => {
+    const marked = { ...old, why: 'Ping @alice about <b>this</b> loop\nand the one after it' };
+    const long = { ...found('long'), why: 'a very long remark '.repeat(150) };
+    const items = await afterTwo(
+      { findings: [marked, long] },
+      { findings: [marked, long, found('other')] },
+    );
+    assert.equal(items.length, 3, items.join('\n'));
+    assert.match(items[2] ?? '', /The other loop never ends/);
+  });
 
   it('adds a finding with the words of a held one at another place', async () => {
     const items = await afterTwo({ findings: [old] }, { findings: [{ ...old, line: 90 }] });
@@ -636,7 +652,8 @@ describe('the leftovers issue', () => {
     assert.equal(occurrences(body, 'add a --yaml flag'), 1, body);
   });
 
-  it('a batch of two repositories adds to each only what it left there', async () => {
+  /** Batch `12-1` leaves two items in the target and one in the library, and both merged. */
+  const shippedInTwo = (): void => {
     ordered('12-1', 'both');
     run('12-1', 'implement', done(), { missing: [capability] });
     run('12-1', 'brett', done(), { mutants: [] });
@@ -644,6 +661,10 @@ describe('the leftovers issue', () => {
     run('12-1', 'review', approved([old]));
     run('12-1', 'audit', approved());
     merge('12-1', [web, lib]);
+  };
+
+  it('a batch of two repositories adds to each only what it left there', async () => {
+    shippedInTwo();
     const { github, effects } = hosts();
     await pass(effects(), '12-1');
     const bodiesIn = (repo: string): string =>
@@ -811,6 +832,40 @@ describe('the leftovers issue', () => {
     assert.equal(shown('12-1'), true);
   });
 
+  it("links each repository's leftovers issue in the status comment, with its own number of items", async () => {
+    shippedInTwo();
+    const { driver, github, latest } = await driven();
+    await driver.tick();
+    await driver.tick();
+    const filed = filedOf(latest());
+    assert.equal(filed.length, 2, latest());
+    for (const [repo, count] of [
+      [target, /\b2 items\b/],
+      [library, /\b1 items?\b/],
+    ] as const) {
+      const [issue] = github.api.issues[repo] ?? [];
+      assert.ok(issue, `an issue in ${repo}`);
+      const link = new RegExp(`${repo}#${issue.number}\\b`);
+      const lines = filed.filter((line) => link.test(line));
+      assert.equal(lines.length, 1, latest());
+      assert.match(lines[0] ?? '', count);
+    }
+  });
+
+  it('counts in the status comment only the items a batch added, not one the issue held', async () => {
+    shipped('12-1', { findings: [old] });
+    const { driver, latest } = await driven();
+    await driver.tick();
+    await driver.tick();
+    shipped('13-1', { findings: [old, found('other')] });
+    await driver.tick();
+    await driver.tick();
+    assert.ok(latest().includes('13-1'), latest());
+    const filed = filedOf(latest());
+    assert.equal(filed.length, 1, latest());
+    assert.match(filed[0] ?? '', /\b1 items?\b/);
+  });
+
   it('says under Filed in the status comment only that an issue opened in the Brewery for a security finding', async () => {
     shipped('12-1', { findings: [leak] });
     const { driver, latest, shown } = await driven();
@@ -826,7 +881,7 @@ describe('the leftovers issue', () => {
 
   it('ends a batch whose every item the open issue already holds, and opens no other', async () => {
     shipped('12-1', { findings: [old] });
-    const { driver, github, shown } = await driven();
+    const { driver, github, latest, shown } = await driven();
     await driver.tick();
     await driver.tick();
     shipped('13-1', { findings: [old] });
@@ -835,5 +890,8 @@ describe('the leftovers issue', () => {
     assert.equal(github.issues().length, 1);
     assert.equal(occurrences(bodyOf(github.issues()[0]), 'without a jitter'), 1);
     assert.equal(shown('13-1'), true);
+    // Its status comment claims no item as filed.
+    assert.ok(latest().includes('13-1'), latest());
+    assert.doesNotMatch(filedOf(latest()).join('\n'), /\b[1-9]\d* items?\b/);
   });
 });
