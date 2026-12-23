@@ -492,6 +492,21 @@ describe('the edges of the leftovers of a merged batch', () => {
     assert.doesNotMatch(body, /compares loosely/);
   });
 
+  it('names no security finding an earlier approving round marked and no later one raised', async () => {
+    const elsewhere = { ...old, file: 'src/new.ts', severity: 'major' as const, introduced: true };
+    ordered('1-1');
+    run('1-1', 'implement', done());
+    run('1-1', 'review', approved([leak, old]));
+    run('1-1', 'audit', blocked([elsewhere]));
+    run('1-1', 'implement', done([fixed(elsewhere)]));
+    run('1-1', 'review', approved());
+    run('1-1', 'audit', approved());
+    const posted = await brief('1-1');
+    // The other finding that round marked shows that the brief still reads what it marked.
+    assert.match(posted, /^- `review`: pre-existing: [^\n]*without a jitter/m);
+    assert.doesNotMatch(posted, /compares loosely|session\.ts/);
+  });
+
   it('names no pre-existing answer of a security step at a place no finding has', async () => {
     ordered('1-1', 'secured');
     run('1-1', 'implement', done());
