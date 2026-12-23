@@ -402,6 +402,9 @@ const tastedLine = (steps: Steps, ready: ReadyRecord): string => {
   return `- Tasted at ${code(shortSha(commit))}; ${since} fix round${since === 1 ? '' : 's'} since.`;
 };
 
+/** What ends the line of a finding the merge sends to the leftovers issue. */
+const FILED_LATER = ', filed in the leftovers issue once this merges';
+
 /**
  * What the step each findings route went back to did with each finding, round by round in the
  * order they ran, each after the lens of the finding at its place, the first not already taken, as
@@ -426,7 +429,7 @@ const dispositionLines = (steps: Steps, told: Told, secret: ReadonlySet<string>)
           finding !== undefined &&
           finding.unmet === undefined &&
           !settledLater(rounds, nth, finding)
-            ? ', filed in the leftovers issue once this merges'
+            ? FILED_LATER
             : '';
         return [
           `- ${code(stepId)}: ${lens}${found.disposition} at ${told(placeOf(found), stepId)}${why}${filed}`,
@@ -477,9 +480,7 @@ export const openLines = (
       mostFindings,
       ({ finding, filed }) => {
         const text = `${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`;
-        return filed
-          ? `pre-existing: ${text}, filed in the leftovers issue once this merges`
-          : `open: ${text}`;
+        return filed ? `pre-existing: ${text}${FILED_LATER}` : `open: ${text}`;
       },
       unfiled ? ', those marked as there before the change are not filed' : '',
     );
