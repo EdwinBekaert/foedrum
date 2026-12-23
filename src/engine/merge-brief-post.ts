@@ -456,11 +456,14 @@ export const openLines = (
   steps.ids.flatMap((stepId) => {
     const succeeded = succeededOutput(steps.batch, stepId);
     const { rounds, latest, marks, filed } = markedFindings(steps.batch, stepId);
+    // A marked finding past the step's cap: nothing files it, so it is only counted.
+    const unfiled = (nth: number, at: number) =>
+      marks[nth]?.[at] === true && filed[nth]?.[at] !== true;
     const findings =
       succeeded === undefined
         ? []
         : (tastingOf(succeeded.output)?.findings ?? []).flatMap((finding, at) =>
-            withheld(stepId, succeeded.attempt, finding)
+            unfiled(latest, at) || withheld(stepId, succeeded.attempt, finding)
               ? []
               : [{ finding, filed: marks[latest]?.[at] === true }],
           );
@@ -468,24 +471,22 @@ export const openLines = (
       nth === latest
         ? []
         : roundFindings(round.ran).flatMap((finding, at) =>
-            marks[nth]?.[at] === true && !withheld(stepId, round.attempt, finding)
+            filed[nth]?.[at] === true && !withheld(stepId, round.attempt, finding)
               ? [{ finding, filed: true }]
               : [],
           ),
     );
-    const unfiled = marks.some((round, nth) =>
-      round.some((marked, at) => marked && filed[nth]?.[at] !== true),
-    );
-    return capped(
-      stepId,
-      [...findings, ...earlier],
-      mostFindings,
-      ({ finding, filed }) => {
+    const listed = [...findings, ...earlier];
+    const lost = marks.flatMap((round, nth) => round.filter((_, at) => unfiled(nth, at))).length;
+    const more = Math.max(0, listed.length - mostFindings) + lost;
+    const note = lost > 0 ? ', those marked as there before the change are not filed' : '';
+    return [
+      ...capped(stepId, listed.slice(0, mostFindings), mostFindings, ({ finding, filed }) => {
         const text = `${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`;
         return filed ? `pre-existing: ${text}${FILED_LATER}` : `open: ${text}`;
-      },
-      unfiled ? ', those marked as there before the change are not filed' : '',
-    );
+      }),
+      ...(more > 0 ? [`- ${code(stepId)}: and ${more} more${note}`] : []),
+    ];
   });
 
 /**

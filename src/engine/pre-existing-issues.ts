@@ -60,9 +60,10 @@ export interface FiledIssue {
 
 /**
  * Why a Taster's finding was left as pre-existing: the words of the disposition and the step that
- * wrote it, or that only the Taster's mark left it.
+ * wrote it, that only the Taster's mark left it, or that only an answer at its place that names no
+ * step did, whose words may be about another finding and so are not kept.
  */
-export type Left = { why: string; by: string } | 'marked';
+export type Left = { why: string; by: string } | 'marked' | 'unnamed';
 
 /** What is filed: a Taster's finding and why it was left, or a Finer's test finding. */
 type Found =
@@ -129,9 +130,9 @@ export const endShownIn = (state: State, batchId: string): boolean =>
   ).some((revision) => revision.open !== true);
 
 /**
- * A `pre-existing` answer at the place of `finding` that names no step, written after the round of
- * attempt `attempt` of `stepId`. Among a group it is credited to one reviewer, yet may be about a
- * security finding of another.
+ * Whether a `pre-existing` answer at the file of `finding` that names no step was written after the
+ * round of attempt `attempt` of `stepId`. Among a group it is credited to one reviewer, yet may be
+ * about a security finding of another. No place tells one about the change as a whole from another.
  */
 const unnamedAnswer = (
   batch: Batch,
@@ -139,20 +140,21 @@ const unnamedAnswer = (
   stepId: string,
   attempt: number,
   finding: KeptFinding,
-): Left | undefined => {
+): boolean => {
   const at = path.findIndex((ref) => ref.stepId === stepId && ref.attempt === attempt);
-  const [answer] = path.slice(at + 1).flatMap((ref) => {
-    const ran = batch.steps.get(ref.stepId)?.attempts.get(ref.attempt);
-    if (ran?.phase !== 'finished' || ran.outcome.kind !== 'succeeded') return [];
-    return dispositionsOf(ran.outcome.output).flatMap((found) =>
-      found.disposition === 'pre-existing' &&
-      found.step === undefined &&
-      placeOf(found) === placeOf(finding)
-        ? [{ why: found.why, by: ref.stepId }]
-        : [],
-    );
-  });
-  return answer;
+  return (
+    finding.file !== undefined &&
+    path.slice(at + 1).some((ref) => {
+      const ran = batch.steps.get(ref.stepId)?.attempts.get(ref.attempt);
+      if (ran?.phase !== 'finished' || ran.outcome.kind !== 'succeeded') return false;
+      return dispositionsOf(ran.outcome.output).some(
+        (found) =>
+          found.disposition === 'pre-existing' &&
+          found.step === undefined &&
+          placeOf(found) === placeOf(finding),
+      );
+    })
+  );
 };
 
 /**
@@ -182,8 +184,10 @@ export const preExistingOf = (batch: Batch, lensesOf: StepLenses): PreExisting[]
             disposed !== undefined
               ? { why: disposed.why, by: leftBy }
               : (marked ??
-                (security && disposition === undefined
-                  ? unnamedAnswer(batch, path, stepId, attempt, finding)
+                (security &&
+                disposition === undefined &&
+                unnamedAnswer(batch, path, stepId, attempt, finding)
+                  ? 'unnamed'
                   : undefined));
           if (left === undefined) return [];
           const key = keyOf(batch, stepId, attempt, at);
@@ -223,10 +227,14 @@ export const issueWriter = (state: State, batchId: string) => {
 };
 
 /** The line that says why a Taster's finding was left, in a Brewery issue and a leftovers issue. */
-export const leftText = (left: Left, told: ReturnType<typeof issueWriter>['told']): string =>
-  left === 'marked'
-    ? 'Marked by the Taster as there before the change, so it sent no round.'
+export const leftText = (left: Left, told: ReturnType<typeof issueWriter>['told']): string => {
+  if (left === 'marked') {
+    return 'Marked by the Taster as there before the change, so it sent no round.';
+  }
+  return left === 'unnamed'
+    ? 'Left as pre-existing by an answer that names no step. Its words may be about another finding, so they are not repeated.'
     : `Left as pre-existing: ${told(left.why, left.by, longestWhy)}`;
+};
 
 /** `title` cut to what an issue's title holds: between characters, never inside one. */
 const cutTitle = (title: string): string => [...title].slice(0, longest).join('');

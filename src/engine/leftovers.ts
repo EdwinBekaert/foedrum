@@ -69,7 +69,8 @@ const alreadyWrong = (found: PreExisting, repo: string, secret: ReadonlySet<stri
   const remark = { list: 'wrong', kind: 'Finding', repo, stepId, file, line, words } as const;
   if (found.by === 'finer') return { ...remark, what: 'a test finding' };
   const { left } = found;
-  const held = left !== 'marked' && secret.has(dispositionKey({ file, line, why: left.why }));
+  const held =
+    typeof left === 'object' && secret.has(dispositionKey({ file, line, why: left.why }));
   return { ...remark, what: found.finding.severity, ...(held ? {} : { left }) };
 };
 

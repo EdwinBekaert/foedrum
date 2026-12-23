@@ -692,6 +692,91 @@ describe('the edges of the leftovers of a merged batch', () => {
     for (const text of [posted, body]) assert.doesNotMatch(text, /compares loosely|session\.ts/);
   });
 
+  /** A security finding the change introduced, about the change as a whole. */
+  const whole: TastingFinding = {
+    severity: 'major',
+    lens: 'diff/security',
+    why: 'Nothing limits how often a sign-in is tried',
+    introduced: true,
+    confidence: 0.9,
+  };
+  /** `whole` left as pre-existing, then an approving round that raises `next`. */
+  const afterWhole = async (next: TastingFinding): Promise<{ posted: string; body: string }> => {
+    ordered('1-1', 'secured');
+    run('1-1', 'implement', done());
+    run('1-1', 'review', blocked([whole]));
+    run('1-1', 'implement', done([leftAsPreExisting(whole)]));
+    run('1-1', 'review', approved([next]));
+    run('1-1', 'audit', approved());
+    return shownOutside('1-1');
+  };
+
+  it('shows another introduced security finding about the change as a whole', async () => {
+    const next = { ...whole, severity: 'minor' as const, why: 'The session never expires' };
+    const { posted, body } = await afterWhole(next);
+    assert.match(posted, /open: [^\n]*session never expires/);
+    assert.match(body, /^review: open: [^\n]*session never expires/m);
+  });
+
+  it('holds back that finding raised again in the same words', async () => {
+    const { posted, body } = await afterWhole({ ...whole, severity: 'minor' });
+    for (const text of [posted, body]) assert.doesNotMatch(text, /sign-in is tried/);
+  });
+
+  it('counts in the brief the security findings past the ten it files', async () => {
+    const leaks = Array.from({ length: 12 }, (_, at) => ({ ...leak, line: at + 1 }));
+    ordered('1-1');
+    run('1-1', 'implement', done());
+    run('1-1', 'review', approved(leaks));
+    run('1-1', 'audit', approved());
+    const posted = await brief('1-1');
+    assert.match(
+      posted,
+      /^- `review`: and 2 more, those marked as there before the change are not filed$/m,
+    );
+    assert.doesNotMatch(posted, /compares loosely/);
+  });
+
+  it('calls no finding filed that a hidden one pushed past the ten', async () => {
+    const lined = Array.from({ length: 10 }, (_, at) => ({ ...old, line: at + 1 }));
+    const eleventh = { ...old, line: 11, why: 'Nothing is logged' };
+    ordered('1-1');
+    run('1-1', 'implement', done());
+    run('1-1', 'review', approved([leak, ...lined.slice(1), eleventh]));
+    run('1-1', 'audit', approved());
+    const posted = await brief('1-1');
+    assert.doesNotMatch(posted.split('**Findings**\n')[1]?.split('\n\n')[0] ?? '', /is logged/);
+    assert.match(
+      posted,
+      /^- `review`: and 1 more, those marked as there before the change are not filed$/m,
+    );
+  });
+
+  it('repeats in no Brewery issue the words of an answer that names no step', async () => {
+    const beside = { ...exposed, file: 'src/old.ts', line: 9 };
+    ordered('1-1');
+    run('1-1', 'implement', done());
+    run('1-1', 'review', approved([beside]));
+    run('1-1', 'audit', blocked([old]));
+    run('1-1', 'implement', done([leftAsPreExisting(old)]));
+    run('1-1', 'review', approved());
+    run('1-1', 'audit', approved());
+    merge('1-1');
+    const inBrewery = breweryInMemory();
+    const effects = preExistingIssueEffects({
+      host: inBrewery.host,
+      brewery: 'alice/brewery',
+      recipes,
+    });
+    for (const key of effects.due(log.state(), '1-1')) {
+      await effects.target.apply(effectKey.encode(key));
+    }
+    const [issue] = inBrewery.issues;
+    assert.match(issue?.body ?? '', /logged in full/);
+    assert.match(issue?.body ?? '', /^- Left as pre-existing by an answer that names no step/m);
+    assert.doesNotMatch(issue?.body ?? '', /It was never there/);
+  });
+
   it('reads the body of an issue that has none as empty', async () => {
     const { host } = mutantsHost({ issues: [{ number: 3, labels: [], author: 'ann' }] });
     assert.equal(await host.issueBody('acme/web', 3), '');

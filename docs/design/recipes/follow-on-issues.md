@@ -54,14 +54,19 @@ One whose attempt's recipe the Brewery no longer has, and that names no lens, co
 An unmet item is listed as still missing, whatever its lens or step.
 A security finding that would be listed as already wrong, by the rules [above](#what-is-listed), opens an issue of its own in the Brewery instead once every pull request of the batch merged, labelled `foedrum:pre-existing` ([ADR 0356](../../adr/0356-a-pre-existing-finding-becomes-a-brewery-issue-once-the-pull-request-merges.md)), and never goes to a target repository, which may be public: the finding would be readable there before it is fixed.
 The leftovers issue does not mention it.
-A `pre-existing` answer that names no step counts for one step, yet leaves a security finding of another at its place as pre-existing too, when that finding has no answer of its own and the answer came after its round.
-Neither the pull request's body nor the merge brief names as open, left as pre-existing, left open by a skip or ignored a security finding that the Taster says was there before the change, or that was left as pre-existing.
+A `pre-existing` answer that names no step counts for one step, yet leaves a security finding of another at its place as pre-existing too, when that finding has a file and no answer of its own and the answer came after its round.
+The Brewery issue of that finding does not repeat the answer's words, which may be about the other one.
+Neither the pull request's body nor the merge brief names as open, left as pre-existing, left open by a skip or ignored a security finding that the Taster says was there before the change, or that a `pre-existing` answer can be about.
+An answer can be about a finding with a file when it names that finding's step or none, and came after that step had raised at its place.
+No place tells a finding about the change as a whole from another, so an answer is about one only when a round paired the two, and a later finding of the step in the same words counts with it.
 One a person's skip went past is still counted in the `and <n> more` of the findings left open by a skip, and an ignored one is left out.
+A step files ten marked findings at most, security ones too, and the merge brief counts the rest as not filed.
 A skipped or ignored finding names no attempt, so it counts as a security one when any attempt of its step, by the recipe that attempt was scheduled under, would make it one.
 They hold back a `pre-existing` answer too when it may be about a security finding.
 Any answer at the place of a security finding is one, whichever finding it answers, and a leftovers issue then lists the other finding it answers without saying why it was left.
-One that answers no finding of its round also counts by that round's step, and one no round holds, at a place no finding has, by whether any step that tasted is a security one.
-An answer with no finding of its own opens no issue.
+One that answers no finding of its round also counts by that round's step.
+One at a place no finding has that names no step, whose line may then be wrong, or that no round holds, also counts by whether any step that tasted is a security one.
+An answer at a place no finding has opens no issue.
 The status comment's **Filed** line gives that issue's number and says only that an issue opened in the Brewery.
 The status comment is on the Brewery issue, so its **Findings** section names a security finding as any other.
 A security finding that is no unmet item, and that a brewer dismissed or marked fixed, opens no issue, and the line of that answer is not held back: the merge brief lists it as any other, and so does the pull request's body, but for a fixed one, which it never lists.

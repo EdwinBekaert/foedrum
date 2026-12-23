@@ -10,7 +10,12 @@ import { remarksOf } from '../../src/engine/leftovers.ts';
 import { lensRounds } from '../../src/engine/lens-rounds.ts';
 import { filedIssues, preExistingOf } from '../../src/engine/pre-existing-issues.ts';
 import { pullRequestText, stepReports } from '../../src/engine/pull-request.ts';
-import type { StepLenses } from '../../src/engine/security-findings.ts';
+import {
+  dispositionKey,
+  type StepLenses,
+  securityDispositions,
+  withheldFinding,
+} from '../../src/engine/security-findings.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Disposition, TastingFinding } from '../../src/schemas/out-doc.ts';
 import {
@@ -137,6 +142,67 @@ describe('a pre-existing answer that names no step, at a security finding’s pl
       }),
     ]);
     assert.deepStrictEqual(filedIssues(state, 'b1'), [{ number: 7 }]);
+  });
+});
+
+describe('which introduced security finding a pre-existing answer holds back', () => {
+  /** Whether the finding `found` of the security step's round may not be named, after `events`. */
+  const held = (events: readonly Event[], found: TastingFinding = leak): boolean =>
+    withheldFinding(batchOf(events), lensesOf)('security', 1, stored(found));
+
+  it('one at its place that names no step, or its step', () => {
+    assert.equal(held(group(leftAsPreExisting(plain))), true);
+    assert.equal(held(group({ ...leftAsPreExisting(plain), step: 'security' })), true);
+  });
+
+  it('none at its place that names another step', () => {
+    assert.equal(held(group({ ...leftAsPreExisting(plain), step: 'correctness' })), false);
+  });
+
+  it('none at another line', () => {
+    assert.equal(held(group(leftAsPreExisting({ ...plain, line: 99 }))), false);
+  });
+
+  it('none written before its step raised there', () => {
+    const before = [
+      ...routed,
+      ...raised('correctness', [plain]),
+      ...answered([leftAsPreExisting(plain)], 'correctness'),
+      ...raised('security', [leak]),
+    ];
+    assert.equal(held(before), false);
+  });
+
+  it('none about the change as a whole that answers another finding about it', () => {
+    const { file: _, line: _line, ...wholePlain } = plain;
+    const { file: __, line: __line, ...wholeLeak } = leak;
+    const events = [
+      ...routed,
+      ...raised('correctness', [wholePlain]),
+      ...raised('security', [wholeLeak]),
+      ...answered([leftAsPreExisting(wholePlain)], 'correctness'),
+    ];
+    assert.equal(held(events, wholeLeak), false);
+    assert.deepStrictEqual(filedKeys(events), [['pre-existing.correctness.1.1', false]]);
+  });
+});
+
+describe('a pre-existing answer that names no step, at a place no finding has', () => {
+  const offByOne = leftAsPreExisting({ ...plain, line: 99 });
+
+  it('is held back once a security step tasted', () => {
+    const batch = batchOf(group(offByOne));
+    const reports = stepReports(batch, lensesOf);
+    assert.doesNotMatch(
+      pullRequestText({ title: 'Add a flag', reports }).body,
+      /It was never there/,
+    );
+    assert.deepStrictEqual([...securityDispositions(batch, lensesOf)], [dispositionKey(offByOne)]);
+  });
+
+  it('is not held back when no step that tasted is a security one', () => {
+    const batch = batchOf(group(offByOne));
+    assert.deepStrictEqual([...securityDispositions(batch, () => ['diff/correctness'])], []);
   });
 });
 
