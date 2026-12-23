@@ -377,11 +377,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       }
       if (run.reading.result === 'killed' && run.reading.killed === 'timed-out') {
         if (until >= lastEnd) left("the step's deadline came before its run ended");
-        else {
-          for (const name of added) {
-            killing.add(name);
-            killed.add(survivor);
-          }
+        else if (added.length > 0) {
+          for (const name of added) killing.add(name);
+          killed.add(survivor);
         }
         continue;
       }
