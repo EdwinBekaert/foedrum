@@ -99,7 +99,7 @@ describe('stocktakeReport: the comment ranks the kept findings worst first (#188
     );
   });
 
-  it('shows each kept finding with its place, its lens and its example', () => {
+  it('shows each kept finding with its place, its step and its example', () => {
     const { comment } = reportOf([
       finding({
         step: 'security',
@@ -112,10 +112,9 @@ describe('stocktakeReport: the comment ranks the kept findings worst first (#188
     ]);
     assert.match(comment, /src\/net\.ts/);
     assert.match(comment, /42/);
-    // The header names the lenses too, so the lens is asked of the finding's line, which names it by
-    // its step.
+    // The finding's line names the step that found it: the step's name, not the lens `diff/security`.
     const line = comment.split('\n').find((each) => each.includes('WHAT-open')) ?? '';
-    assert.match(line, /security/);
+    assert.match(line, /\(security, /);
     assert.match(comment, /WHAT-open/);
     assert.match(comment, /EXAMPLE-open/);
   });

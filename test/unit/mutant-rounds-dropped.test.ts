@@ -50,4 +50,21 @@ describe('survivorsOfRefusedRounds, a survivor a later run of the step dropped',
     assert.ok(batch !== undefined && step !== undefined);
     assert.deepStrictEqual(survivorsOfRefusedRounds(batch, step, 2), [stays]);
   });
+
+  it('keeps a survivor that only a run after the attempt asked about killed or dropped', () => {
+    const { description: _, verdict: _verdict, durationMs: _ms, ...place } = clampSurvivor;
+    const batch = fold([
+      ...ordered(batchId, 12, 'pint'),
+      ...ran('brett', 1, { mutants: [clampSurvivor, stays] }),
+      ...ran('red', 1, { wentOn: true }),
+      ...ran('brett', 2, {}),
+      ...ran('brett', 3, {
+        mutants: [{ ...stays, verdict: { kind: 'killed', by: 'halves an odd number' } }],
+        droppedMutants: [place],
+      }),
+    ]).batches.get(batchId);
+    const step = batch?.steps.get('brett');
+    assert.ok(batch !== undefined && step !== undefined);
+    assert.deepStrictEqual(survivorsOfRefusedRounds(batch, step, 2), [clampSurvivor, stays]);
+  });
 });

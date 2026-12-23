@@ -419,6 +419,62 @@ describe('mutated, the verdicts a later round keeps (ADR 0441)', () => {
     assert.doesNotMatch(output.summary, /changed no line of code/);
   });
 
+  it('names each dropped verdict after the last in the summary of a round that only deleted code', async () => {
+    const before = [
+      'export const p = 1;',
+      'export const q = 1;',
+      'export const r = 1;',
+      'export const s = 1;',
+    ];
+    const removal = [
+      'diff --git a/src/add.mjs b/src/add.mjs',
+      '--- a/src/add.mjs',
+      '+++ b/src/add.mjs',
+      '@@ -3,2 +2,0 @@',
+      `-${before[2]}`,
+      `-${before[3]}`,
+      '',
+    ].join('\n');
+    const git = gitOf(removal, {
+      [`${first}:src/add.mjs`]: `${before.join('\n')}\n`,
+      [`${second}:src/add.mjs`]: `${before.slice(0, 2).join('\n')}\n`,
+    });
+    const earlier = [record(3, { kind: 'timedOut' }), record(4, { kind: 'timedOut' })];
+    const ended = await run({ earlier, git });
+    const { ending } = ended;
+    assert.ok(ending.kind === 'succeeded');
+    assert.equal(
+      (ending.output as { summary: string }).summary,
+      'the round deleted lines of code and added none: nothing was tested, and the kept verdicts stand, but the verdict of src/add.mjs:3 is dropped, but the verdict of src/add.mjs:4 is dropped',
+    );
+  });
+
+  it('records a rewritten survivor line as gone though the round moved another line of its file', async () => {
+    const edit = { original: 'export const two = 2;', replacement: 'export const two = 3;' };
+    const moved = 'export const m = 1;';
+    const change = [
+      'diff --git a/src/add.mjs b/src/add.mjs',
+      '--- a/src/add.mjs',
+      '+++ b/src/add.mjs',
+      '@@ -2 +1,0 @@',
+      `-${moved}`,
+      '@@ -3 +2 @@',
+      `-${edit.original}`,
+      '+export const two = 1 + 1;',
+      '@@ -4,0 +4 @@',
+      `+${moved}`,
+      '',
+    ].join('\n');
+    const [a, r] = ['export const a = 1;', 'export const r = 1;'];
+    const git = gitOf(change, {
+      [`${first}:src/add.mjs`]: `${[a, moved, edit.original, r].join('\n')}\n`,
+      [`${second}:src/add.mjs`]: `${[a, 'export const two = 1 + 1;', r, moved].join('\n')}\n`,
+    });
+    const earlier = [{ ...record(3, { kind: 'survived' }), ...edit }];
+    const ended = await run({ earlier, git });
+    assert.deepStrictEqual(ended.droppedMutants, [{ file: 'src/add.mjs', line: 3, ...edit }]);
+  });
+
   // The lines the base brought in are main's, not the batch's.
   it('keeps no verdict of the round before, and treats the attempt as a first one, when the base was merged since the round', async () => {
     const earlier = [record(1, { kind: 'timedOut' })];

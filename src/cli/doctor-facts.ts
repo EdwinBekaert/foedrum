@@ -21,6 +21,7 @@ import {
   type ToolName,
   type ToolRun,
 } from './doctor.ts';
+import type { DoctorHouseYeast } from './doctor-house-yeast.ts';
 import type { DoctorMapRepository } from './doctor-map.ts';
 
 // How each tool reports its version; socat has no --version.
@@ -65,6 +66,8 @@ export interface DoctorShell {
   restrictsUserns?: () => boolean | undefined;
   /** Each repository of the Brewery read at its base for the system map (`readDoctorMap`). */
   systemMap?: () => Promise<DoctorMapRepository[]>;
+  /** The house-yeast rule files an attempt would leave out (`readDoctorHouseYeast`). */
+  houseYeast?: () => Promise<DoctorHouseYeast>;
   /** The models the Brewery's brewer attempts reported, from its event log. */
   tasting?: () => TastingFact;
 }
@@ -178,6 +181,7 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
       ? namesDnsHost(await exec(pasta.path, ['--help'], { cwd, timeoutMs: VERSION_TIMEOUT_MS }))
       : undefined;
   const systemMap = await shell.systemMap?.();
+  const houseYeast = await shell.houseYeast?.();
   const restrictsUserns = shell.restrictsUserns?.();
   // What every brewer of this terminal is given; doctor.ts cleans it.
   const modelBaseUrl = environmentVariable(
@@ -219,6 +223,7 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
     ...(shell.readBrewery === undefined ? {} : { brewery: shell.readBrewery() }),
     ...(shell.denylist === undefined ? {} : { denylist: denylistFact(shell.denylist()) }),
     ...(systemMap === undefined ? {} : { systemMap }),
+    ...(houseYeast === undefined ? {} : { houseYeast }),
     ...(modelBaseUrl === undefined ? {} : { modelBaseUrl }),
     ...(models === undefined ? {} : { models }),
     ...(modelsUnreadable === undefined ? {} : { modelsUnreadable }),

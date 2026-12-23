@@ -17,10 +17,12 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { MutantRecord } from '../../src/schemas/events.ts';
 import { MutantsOutDoc } from '../../src/schemas/out-doc.ts';
 import type { Git } from '../../src/workspace/git.ts';
-import { brettMap } from '../helpers/brett-mutated.ts';
+import { brettMap, passingRun } from '../helpers/brett-mutated.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { done } from '../helpers/follow-on-endings.ts';
+import { type Mutant, mutantEdit } from '../helpers/mutant-edit.ts';
+import { asksForChange, lived } from '../helpers/mutants-cap-endings.ts';
 import { mutantsHost } from '../helpers/mutants-host.ts';
 import { mutantRecord } from '../helpers/readings.ts';
 
@@ -60,36 +62,6 @@ const survivorIn = (file: string, line: number): MutantRecord =>
   });
 
 const ONE = 'export const one = 1;\n';
-
-const lived = (survivors: readonly MutantRecord[]): Ending => ({
-  kind: 'blocked',
-  blockerKind: 'findings',
-  summary: `the tests let ${survivors.length} mutants survive`,
-  findings: survivors.map(({ file, line, description }) => ({
-    file,
-    line,
-    severity: 'major',
-    why: `the tests let a mutant survive: ${description}`,
-    introduced: true,
-    confidence: 1,
-  })),
-});
-
-const asksForChange: Ending = {
-  kind: 'blocked',
-  blockerKind: 'findings',
-  summary: 'one change is asked for',
-  findings: [
-    {
-      file: 'src/name.mjs',
-      line: 1,
-      severity: 'major',
-      why: 'rename the helper',
-      introduced: true,
-      confidence: 1,
-    },
-  ],
-};
 
 describe('mutantsCapEffects, a survivor a later run of the step dropped (#2148)', () => {
   let store: EventStore;
@@ -140,12 +112,14 @@ describe('mutantsCapEffects, a survivor a later run of the step dropped (#2148)'
 
   /**
    * The batch whose `dropped` survivor Brett left at the cap, and whose run after the Taster's round
-   * reads `diff` of what changed since, then merged; the issues and comments filed for it.
+   * reads `diff` of what changed since and runs the `proposed` mutants, which no test catches, then
+   * merged; the issues and comments filed for it.
    */
   const filedAfter = async (
     dropped: MutantRecord,
     diff: readonly string[],
     contents: Record<string, string>,
+    proposed: readonly Mutant[] = [],
   ): Promise<string> => {
     const survivors = [stays, dropped];
     run('implement', done());
@@ -177,7 +151,11 @@ describe('mutantsCapEffects, a survivor a later run of the step dropped (#2148)'
           ended: Promise.resolve<AttemptEnd>({
             ending: {
               kind: 'succeeded',
-              output: { status: 'done', summary: 'Mutants', mutants: [] },
+              output: {
+                status: 'done',
+                summary: 'Mutants',
+                mutants: proposed.map((each) => ({ ...each })),
+              },
             },
           }),
           stop: () => {},
@@ -189,11 +167,11 @@ describe('mutantsCapEffects, a survivor a later run of the step dropped (#2148)'
       git,
       clone: () => '/clone',
       testMap: async () => brettMap,
-      tree: () => async () => {
-        throw new Error('no mutant runs here');
-      },
+      // Every run passes, so a proposed mutant survives; with none proposed, nothing runs.
+      tree: () => async (_commit, use) => use('/scratch'),
       testRun: async () => {
-        throw new Error('no test runs here');
+        assert.ok(proposed.length > 0, 'no test runs for a run that proposes no mutant');
+        return passingRun;
       },
       platform: 'linux',
       clock: () => now,
@@ -202,9 +180,12 @@ describe('mutantsCapEffects, a survivor a later run of the step dropped (#2148)'
       limits: { outDoc: { file: 'mutants.md', schema: MutantsOutDoc }, blocking: true },
     }).ended;
     assert.deepStrictEqual(
-      end.mutants?.map(({ description }) => description),
-      ['one is zero'],
-      'the later run keeps the one survivor whose line it left',
+      end.mutants?.map(({ description, verdict }) => [description, verdict.kind]),
+      ['one is zero', ...proposed.map(({ description }) => description)].map((description) => [
+        description,
+        'survived',
+      ]),
+      'the later run keeps the one survivor whose line it left, beside those it found',
     );
     accept({ kind: 'finish', ...ref, ...end });
     run('taste', done(), { commit: later });
@@ -253,6 +234,37 @@ describe('mutantsCapEffects, a survivor a later run of the step dropped (#2148)'
       },
     );
     assert.match(filed, /one is zero/);
+    assert.doesNotMatch(filed, /two is three/);
+  });
+
+  it('files a new survivor of a line a later run found rewritten, and not the old one on it', async () => {
+    const filed = await filedAfter(
+      survivorIn('src/add.mjs', 2),
+      [
+        'diff --git a/src/add.mjs b/src/add.mjs',
+        '--- a/src/add.mjs',
+        '+++ b/src/add.mjs',
+        '@@ -2 +2 @@',
+        '-export const two = 2;',
+        '+export const two = 1 + 1;',
+      ],
+      {
+        [`${tested}:src/add.mjs`]: `${ONE}export const two = 2;\n`,
+        [`${later}:src/add.mjs`]: `${ONE}export const two = 1 + 1;\n`,
+        // What `git cat-file -t` says of the test file the new mutant names.
+        [`${later}:test/add.test.mjs`]: 'blob\n',
+      },
+      [
+        mutantEdit({
+          line: 2,
+          original: 'export const two = 1 + 1;',
+          replacement: 'export const two = 1 - 1;',
+          description: 'two is zero',
+          tests: ['test/add.test.mjs'],
+        }),
+      ],
+    );
+    assert.match(filed, /src\/add\.mjs:2: .*two is zero/);
     assert.doesNotMatch(filed, /two is three/);
   });
 

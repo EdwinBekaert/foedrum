@@ -30,6 +30,7 @@ import { BreweryConfig } from '../schemas/brewery-config.ts';
 import { agentOf, DEFAULT_AGENT } from '../schemas/models.ts';
 import { readJsonc } from '../schemas/read.ts';
 import { columns } from './columns.ts';
+import type { DoctorHouseYeast } from './doctor-house-yeast.ts';
 import type { DoctorMapRepository } from './doctor-map.ts';
 import { oneLine, printable } from './printable.ts';
 import { breweryFileProblems, githubHostname, mergedModels } from './serve-config.ts';
@@ -99,6 +100,8 @@ export interface DoctorFacts {
   keepAwake?: AwakeMechanism | undefined;
   /** Each repository of the Brewery read at its base for the system map. */
   systemMap?: readonly DoctorMapRepository[] | undefined;
+  /** The house-yeast rule files an attempt would leave out, and the repositories not read. */
+  houseYeast?: DoctorHouseYeast | undefined;
   /**
    * ANTHROPIC_BASE_URL as doctor's environment has it, which every brewer is given; absent when it
    * is not set. Never printed as it is: it may hold a key.
@@ -284,7 +287,7 @@ export const systemMapLines = (repositories: readonly DoctorMapRepository[]): st
   return repositories.flatMap(({ repo, base, read, undocumented }, at) => [
     'commit' in read
       ? `- ${repo}, base ${base} at ${read.commit.slice(0, 12)}`
-      : `- ${repo}, base ${base}: not read, ${read.unread}`,
+      : `- ${repo}, base ${base}: not read, ${oneLine(printable(read.unread))}`,
     ...mapLines(mapped[at] ?? { repo }, mapped).map((line) => `  ${line}`),
     ...(undocumented === undefined
       ? []
@@ -793,6 +796,20 @@ const recipesOf = ({
   };
 };
 
+// A rule file's path, its refusal and git's answer hold text someone else wrote: each is kept on
+// its line.
+const houseYeastOf = ({ houseYeast }: DoctorFacts) => {
+  const shown = (text: string): string => oneLine(printable(text));
+  return {
+    problems: (houseYeast?.invalid ?? []).map(({ repo, path, reason }) => ({
+      required: false,
+      what: `invalid house-yeast rule file ${shown(path)}${repo === undefined ? '' : ` of ${repo}`}`,
+      fix: `no brewer is given it until it is fixed (${shown(reason)})`,
+    })),
+    notices: (houseYeast?.unread ?? []).map(shown),
+  };
+};
+
 /** The effective isolation level and what to do about it. */
 const isolationOf = ({ platform, kernelRelease, tools }: DoctorFacts) => {
   const level = (
@@ -865,6 +882,11 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
       ? [...levelAdvice, USERNS_ADVICE]
       : levelAdvice;
   const recipes = recipesOf(facts);
+  const houseYeast = houseYeastOf(facts);
+  const notices =
+    houseYeast.notices.length === 0
+      ? recipes.notices
+      : [...(recipes.notices ?? []), ...houseYeast.notices];
   const problems: Problem[] = [
     ...(isTooOld(facts.node)
       ? [
@@ -913,6 +935,7 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
           },
         ]),
     ...recipes.problems,
+    ...houseYeast.problems,
     ...sandboxProblems,
     ...stackProblems(facts),
   ];
@@ -952,7 +975,7 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     problems,
     ...(recipes.defaults === undefined ? {} : { defaults: recipes.defaults }),
     ...(recipes.prompts === undefined ? {} : { prompts: recipes.prompts }),
-    ...(recipes.notices === undefined ? {} : { notices: recipes.notices }),
+    ...(notices === undefined ? {} : { notices }),
     ...(facts.denylist === undefined ? {} : { denylist: facts.denylist }),
     ...(facts.keepAwake === undefined ? {} : { keepAwake: facts.keepAwake }),
     ...(tasting === undefined ? {} : { tasting }),

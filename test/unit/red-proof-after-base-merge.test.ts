@@ -57,7 +57,20 @@ const withMainDiff = [
 /** The round's change of the test file only main has. */
 const mainTestDiff = ownDiff.replaceAll('test/old.test.mjs', mainTest);
 
-const tap = ['TAP version 13', 'ok 1 - adds two numbers', '1..1', ''].join('\n');
+/**
+ * The test check's report, with the skipped test of main's file at its line: counted as the step's
+ * own change, that skip on a line the diff adds refuses the round.
+ */
+const tap = [
+  'TAP version 13',
+  'ok 1 - adds two numbers',
+  'ok 2 - waits for main # SKIP',
+  '  ---',
+  `  location: '${mainTest}:1:1'`,
+  '  ...',
+  '1..2',
+  '',
+].join('\n');
 
 const refusal =
   'the red proof of step gauge failed: no test fails, so none shows the behaviour missing';

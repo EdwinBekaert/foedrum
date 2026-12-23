@@ -283,6 +283,56 @@ describe("the Cellarman reads the Microbiologist's out doc", () => {
     assert.deepEqual(planned, []);
   });
 
+  it("plans triage's out doc as the input once triage succeeded, read where it ran", () => {
+    const ref = { batchId: '12-1', stepId: 'triage' };
+    const at = '2026-11-11T12:00:00.000Z';
+    const triaged =
+      fold([
+        eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: at }),
+        eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
+        eventBuilders['step.started']({
+          ...ref,
+          at,
+          worktree: {
+            repo: 'acme/api',
+            path: '/work/triage',
+            branch: 'foedrum/triage',
+            commit: 'a'.repeat(40),
+          },
+        }),
+        eventBuilders['step.finished']({
+          ...ref,
+          at,
+          outcome: { kind: 'succeeded', output: null },
+        }),
+      ]).batches.get('12-1') ?? assert.fail('no batch');
+    const recipe = recipeOf();
+    const planned = inputsOf(
+      [triageInput()],
+      triaged,
+      (id) => stepOf(id),
+      'worktree',
+      new Map(),
+      undefined,
+      [],
+      false,
+      undefined,
+      undefined,
+      (id) => recipe.has(id),
+    );
+    assert.deepEqual(planned, [
+      {
+        name: 'triageTests',
+        source: { kind: 'out-doc', step: 'triage' },
+        read: {
+          kind: 'file',
+          path: join('/work/triage', stepOf('triage').brewer.output.doc),
+          root: '/work/triage',
+        },
+      },
+    ]);
+  });
+
   it('leaves the input out in infection-check while its triage has not run yet', () => {
     const recipe = recipeOf();
     const planned = inputsOf(
