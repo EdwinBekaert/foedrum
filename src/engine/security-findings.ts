@@ -39,11 +39,11 @@ export const dispositionKey = (found: {
 }): string => JSON.stringify([found.file, found.line, found.why]);
 
 /**
- * The dispositions of every succeeded attempt of `batch` that left a security finding as
- * pre-existing. One at a place no finding has counts when its step is a security one, as its words
- * may still say what. An answer that pairs with no finding of its round, as one to a review's
- * remark or one that left out another step's name, counts by every finding at its place, and where
- * none is and no round holds it, by any step.
+ * The `pre-existing` dispositions of `batch` that may be about a security finding, as their words
+ * may then say what. Any answer at the place of a security finding counts, whichever finding it was
+ * paired with: among a group one that names no step is credited to one reviewer only. One at a place
+ * no finding of its round has counts when the round's step is a security one, and one no round
+ * holds, at a place no finding has, when any step that tasted is.
  */
 const leftSecurity = (batch: Batch, lensesOf: StepLenses) => {
   const rounds = [...batch.steps.keys()].flatMap((stepId) =>
@@ -53,14 +53,12 @@ const leftSecurity = (batch: Batch, lensesOf: StepLenses) => {
       lenses: lensesOf(stepId, attempt),
     })),
   );
-  const paired = new Set<string>();
   const held = rounds.flatMap(({ findings, dispositions, lenses }) => {
     const answering = new Map(
       withDispositions(findings, dispositions).flatMap(({ finding, disposition }) =>
         disposition === undefined ? [] : [[dispositionKey(disposition), finding] as const],
       ),
     );
-    for (const key of answering.keys()) paired.add(key);
     return dispositions.filter(
       (found) =>
         found.disposition === 'pre-existing' &&
@@ -76,7 +74,7 @@ const leftSecurity = (batch: Batch, lensesOf: StepLenses) => {
         : [],
     )
     .filter((found) => {
-      if (found.disposition !== 'pre-existing' || paired.has(dispositionKey(found))) return false;
+      if (found.disposition !== 'pre-existing') return false;
       const there = rounds.flatMap(({ findings, lenses }) =>
         findings
           .filter(({ file, line }) => file === found.file && line === found.line)

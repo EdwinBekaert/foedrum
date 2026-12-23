@@ -9,12 +9,13 @@ No issue Foedrum opens for a leftover gets a recipe label, so nothing is brewed 
 A batch has one section for each repository where it left something not listed yet: its id, its pull requests in that repository, and up to three lists.
 
 - **Already wrong:** a Taster's finding that a brewer left as pre-existing, or that an approving Taster marked as there before the change ([tasting](tasting.md)), and a Finer's test findings ([fining](fining.md)).
-  One a brewer left as pre-existing goes to a later round of its step only when that round raised it again, at the same place by the same lens, and settled it: a disposition answered it there, the Taster marked it as there before the change, or it is an unmet item now.
+  One a brewer left as pre-existing goes to a later round of its step only when that round raised it again, at the same place by the same lens, and settled it: a disposition answered it there, the Taster's mark files it as there before the change, or it is an unmet item now.
   Raised again and no more, it leaves the earlier answer standing, and so does one with no file, since no place tells it from another.
   An approving Taster's mark goes to any later round that raised the finding again, at the same place by the same lens, settled or not ([ADR 1757](../../adr/1757-an-approving-round-s-mark-files-its-finding-a-cancel-asks-to-unassign-and-a-claim-holds-back-only-an-issue-it-can-have-made.md)).
   Of the findings an approving Taster marked, a step files ten at most, counted across its rounds (ADR 1757).
   A round two attempts answered, as the Gauger and the step it hands on to, holds what each of them answered.
-  An attempt that no findings route brought back, as one a rewind scheduled, answers the findings of a step's latest round that no attempt answered.
+  An attempt that no findings route brought back, as one a rewind scheduled, answers the findings of a step's latest round that no attempt answered; an answer of it that names no step counts for one step only, the one that raised a finding at its place latest.
+  A person's skip or ignore takes back no earlier `pre-existing` answer: the finding that answer left is still filed.
 - **Still missing:** unmet items of the order and missing capabilities.
   An unmet item is a Taster's finding with `unmet`, `part` or `missing`, which the [acceptance lens](../../../defaults/lenses/diff/acceptance.md) asks for.
   The latest review of its step says what still stands, less what a disposition marked `fixed` or `dismissed`.
@@ -53,10 +54,13 @@ One whose attempt's recipe the Brewery no longer has, and that names no lens, co
 An unmet item is listed as still missing, whatever its lens or step.
 A security finding that would be listed as already wrong, by the rules [above](#what-is-listed), opens an issue of its own in the Brewery instead once every pull request of the batch merged, labelled `foedrum:pre-existing` ([ADR 0356](../../adr/0356-a-pre-existing-finding-becomes-a-brewery-issue-once-the-pull-request-merges.md)), and never goes to a target repository, which may be public: the finding would be readable there before it is fixed.
 The leftovers issue does not mention it.
+A `pre-existing` answer that names no step counts for one step, yet leaves a security finding of another at its place as pre-existing too, when that finding has no answer of its own and the answer came after its round.
 Neither the pull request's body nor the merge brief names as open, left as pre-existing, left open by a skip or ignored a security finding that the Taster says was there before the change, or that was left as pre-existing.
 One a person's skip went past is still counted in the `and <n> more` of the findings left open by a skip, and an ignored one is left out.
 A skipped or ignored finding names no attempt, so it counts as a security one when any attempt of its step, by the recipe that attempt was scheduled under, would make it one.
-They hold back a `pre-existing` answer too when it may be about a security finding: one that answers no finding of its round counts by that round's step, and one no round holds, as an answer to a review's remark, by the findings at its place or, where there is none, by whether any step that tasted is a security one.
+They hold back a `pre-existing` answer too when it may be about a security finding.
+Any answer at the place of a security finding is one, whichever finding it answers, and a leftovers issue then lists the other finding it answers without saying why it was left.
+One that answers no finding of its round also counts by that round's step, and one no round holds, at a place no finding has, by whether any step that tasted is a security one.
 An answer with no finding of its own opens no issue.
 The status comment's **Filed** line gives that issue's number and says only that an issue opened in the Brewery.
 The status comment is on the Brewery issue, so its **Findings** section names a security finding as any other.

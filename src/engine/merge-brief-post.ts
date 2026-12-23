@@ -35,7 +35,6 @@ import {
   type Step,
 } from './fold.ts';
 import {
-  lensRounds,
   MOST_FINDINGS_LISTED,
   markedFindings,
   roundFindings,
@@ -412,8 +411,9 @@ const FILED_LATER = ', filed in the leftovers issue once this merges';
  * a later round's input pairs them.
  */
 const dispositionLines = (steps: Steps, told: Told, secret: ReadonlySet<string>): string[] => {
-  const lines = tastingSteps(steps).flatMap((stepId) =>
-    lensRounds(steps.batch, stepId).flatMap(({ ran, dispositions }, nth, rounds) => {
+  const lines = tastingSteps(steps).flatMap((stepId) => {
+    const { rounds, filed: marked } = markedFindings(steps.batch, stepId);
+    return rounds.flatMap(({ ran, dispositions }, nth) => {
       const left = [...roundFindings(ran)];
       return dispositions.flatMap((found) => {
         const at = left.findIndex(({ file, line }) => file === found.file && line === found.line);
@@ -429,15 +429,15 @@ const dispositionLines = (steps: Steps, told: Told, secret: ReadonlySet<string>)
           found.disposition === 'pre-existing' &&
           finding !== undefined &&
           finding.unmet === undefined &&
-          !settledLater(rounds, nth, finding)
+          !settledLater(rounds, nth, finding, marked)
             ? FILED_LATER
             : '';
         return [
           `- ${code(stepId)}: ${lens}${found.disposition} at ${told(placeOf(found), stepId)}${why}${filed}`,
         ];
       });
-    }),
-  );
+    });
+  });
   return cappedInAll(lines);
 };
 

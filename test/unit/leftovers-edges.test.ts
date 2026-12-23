@@ -451,6 +451,24 @@ describe('the edges of the leftovers of a merged batch', () => {
     assert.equal(lines.at(-1), '- and 10 more');
   });
 
+  it('says filed of an answer whose finding a later approval marks past the ten it files', async () => {
+    const others = Array.from({ length: 10 }, (_, at) => ({
+      ...old,
+      file: 'src/many.ts',
+      line: at + 1,
+    }));
+    ordered('1-1');
+    run('1-1', 'implement', done());
+    run('1-1', 'review', blocked([old]));
+    run('1-1', 'implement', done([leftAsPreExisting(old)]));
+    run('1-1', 'review', approved([...others, old]));
+    run('1-1', 'audit', approved());
+    assert.match(
+      await brief('1-1'),
+      /pre-existing at src\/old\.ts:9: It was never there, filed in the leftovers issue/,
+    );
+  });
+
   it('counts the mutants of a repository on one line of the brief', async () => {
     ordered('1-1', 'mutated');
     const mutants = [bare, { ...bare, line: 9 }];

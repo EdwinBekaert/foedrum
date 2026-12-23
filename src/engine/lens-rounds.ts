@@ -46,6 +46,20 @@ export const reviewed = (outcome: StepOutcome): boolean => {
   }
 };
 
+/**
+ * The step of the latest review before place `end` on the path with a finding at the place of
+ * `found`: the one reviewer an answer that no route brought back and that names no step is for.
+ */
+const raisedBy = (batch: Batch, end: number, { file, line }: Disposition): string | undefined =>
+  (batch.path ?? []).slice(0, end).findLast(({ stepId, attempt }) => {
+    const ran = batch.steps.get(stepId)?.attempts.get(attempt);
+    return (
+      ran?.phase === 'finished' &&
+      reviewed(ran.outcome) &&
+      roundFindings(ran).some((each) => each.file === file && each.line === line)
+    );
+  })?.stepId;
+
 /** One round of a lens step: its attempt, and the dispositions of what its findings brought back. */
 export interface LensRound {
   attempt: number;
@@ -63,7 +77,8 @@ export interface LensRound {
  * route of another step of its group carries its findings too. When two steps answer one round,
  * as the Gauger and the step it hands on to do, the round holds both. An attempt no route brought back,
  * as the docs step's after a code round or one a rewind scheduled, adds its answers at the round's
- * findings that none answered.
+ * findings that none answered: one that names no step only for the reviewer that raised at its
+ * place latest (`raisedBy`).
  */
 export function lensRounds(batch: Batch, stepId: string, before?: number): LensRound[] {
   const rounds: LensRound[] = [];
@@ -116,8 +131,9 @@ export function lensRounds(batch: Batch, stepId: string, before?: number): LensR
       const taken = answeredAt(latest);
       const left = roundFindings(latest.ran).filter((_, at) => !taken.includes(at));
       const own = dispositionsOf(ran.outcome.output).filter(
-        ({ step = stepId, file, line }) =>
-          step === stepId && left.some((each) => each.file === file && each.line === line),
+        (found) =>
+          (found.step ?? raisedBy(batch, at, found)) === stepId &&
+          left.some((each) => each.file === found.file && each.line === found.line),
       );
       if (own.length > 0) {
         latest.dispositions = [...latest.dispositions, ...own];
@@ -262,23 +278,25 @@ const spotOf = (finding: KeptFinding): string =>
 
 /**
  * Whether a round after the `nth` of `rounds` raised `finding` again, by its lens and place, and
- * settled it: a disposition answered it, the Taster marked it as there before the change, or it is
- * an unmet item now. Raised again and no more, it leaves the earlier answer standing. One with no
- * file is never the same: no place tells it from another.
+ * settled it: a disposition answered it, the Taster's mark files it (`filed`, of `markedFindings`),
+ * or it is an unmet item now. Raised again and no more, it leaves the earlier answer standing. One
+ * with no file is never the same: no place tells it from another.
  */
 export const settledLater = (
   rounds: readonly LensRound[],
   nth: number,
   finding: KeptFinding,
+  filed: readonly (readonly boolean[])[],
 ): boolean =>
   finding.file !== undefined &&
-  rounds.slice(nth + 1).some((round) => {
+  rounds.slice(nth + 1).some((round, after) => {
     const answered = answeredAt(round);
-    const marks = leftByMark(round);
     return roundFindings(round.ran).some(
       (each, at) =>
         spotOf(each) === spotOf(finding) &&
-        (answered.includes(at) || marks[at] === true || each.unmet !== undefined),
+        (answered.includes(at) ||
+          filed[nth + 1 + after]?.[at] === true ||
+          each.unmet !== undefined),
     );
   });
 

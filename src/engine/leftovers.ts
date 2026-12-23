@@ -18,7 +18,7 @@ import {
 } from './pre-existing-issues.ts';
 import { fenceAround, shortRuns } from './pull-request.ts';
 import { ranIn } from './ran-in.ts';
-import type { StepLenses } from './security-findings.ts';
+import { dispositionKey, type StepLenses, securityDispositions } from './security-findings.ts';
 import { survivorText } from './survivors.ts';
 import { sameRepo } from './task-tree.ts';
 
@@ -63,26 +63,30 @@ const unmetOrMissing = ({ unmet, severity, asked, ...found }: FollowOn): Remark 
   what: unmet === undefined ? 'missing capability' : `${severity}, ${judged[unmet]}`,
 });
 
-const alreadyWrong = (found: PreExisting, repo: string): Remark => {
+/** `secret` holds the answers that may be about a security finding, whose words are left out. */
+const alreadyWrong = (found: PreExisting, repo: string, secret: ReadonlySet<string>): Remark => {
   const { stepId, finding } = found;
   const { file, line, why: words } = finding;
   const remark = { list: 'wrong', kind: 'Finding', repo, stepId, file, line, words } as const;
   if (found.by === 'finer') return { ...remark, what: kindOf(found) };
-  return { ...remark, what: found.finding.severity, left: found.left };
+  const { left } = found;
+  const held = left !== 'marked' && secret.has(dispositionKey({ file, line, why: left.why }));
+  return { ...remark, what: found.finding.severity, ...(held ? {} : { left }) };
 };
 
 /** The remarks of `batch` for its leftovers issues: no security finding is among them. */
-export const remarksOf = (batch: Batch, lensesOf: StepLenses): Remark[] => [
-  ...preExistingOf(batch, lensesOf)
+export const remarksOf = (batch: Batch, lensesOf: StepLenses): Remark[] => {
+  const secret = securityDispositions(batch, lensesOf);
+  const wrong = preExistingOf(batch, lensesOf)
     .filter(({ security }) => !security)
     .flatMap((found) => {
       const step = batch.steps.get(found.stepId);
       const attempt = step?.attempts.get(found.attempt);
       const repo = step && attempt && ranIn(step, attempt)?.worktree.repo;
-      return repo === undefined ? [] : [alreadyWrong(found, repo)];
-    }),
-  ...followOnsOf(batch).map(unmetOrMissing),
-];
+      return repo === undefined ? [] : [alreadyWrong(found, repo, secret)];
+    });
+  return [...wrong, ...followOnsOf(batch).map(unmetOrMissing)];
+};
 
 type Writer = ReturnType<typeof issueWriter>;
 

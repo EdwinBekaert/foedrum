@@ -5,6 +5,7 @@
 
 import { pullRequestOf } from '../schemas/events.ts';
 import {
+  dispositionsOf,
   type FiningChange,
   type KeptFinding,
   lensFirst,
@@ -132,13 +133,41 @@ export const endShownIn = (state: State, batchId: string): boolean =>
   ).some((revision) => revision.open !== true);
 
 /**
+ * A `pre-existing` answer at the place of `finding` that names no step, written after the round of
+ * attempt `attempt` of `stepId`. Among a group it is credited to one reviewer, yet may be about a
+ * security finding of another.
+ */
+const unnamedAnswer = (
+  batch: Batch,
+  stepId: string,
+  attempt: number,
+  finding: KeptFinding,
+): Left | undefined => {
+  const path = batch.path ?? [];
+  const at = path.findIndex((ref) => ref.stepId === stepId && ref.attempt === attempt);
+  const [answer] = path.slice(at + 1).flatMap((ref) => {
+    const ran = batch.steps.get(ref.stepId)?.attempts.get(ref.attempt);
+    if (ran?.phase !== 'finished' || ran.outcome.kind !== 'succeeded') return [];
+    return dispositionsOf(ran.outcome.output).flatMap((found) =>
+      found.disposition === 'pre-existing' &&
+      found.step === undefined &&
+      placeOf(found) === placeOf(finding)
+        ? [{ why: found.why, by: ref.stepId }]
+        : [],
+    );
+  });
+  return answer;
+};
+
+/**
  * The findings of `batch` left as there before the change, but no unmet item: by a disposition its
  * round holds (`lensRounds`), paired as the merge brief pairs them, or by a Taster's approval mark,
- * which sent no round and which no disposition answered. Each is keyed by its step, its round and
- * its place among the round's findings. Every approving round's mark counts, only as many as the
- * merge brief lists (`markedFindings`), and a finding a later round settled (`settledLater`) is left
- * to that round. Each test finding of a Finer's step comes too, keyed by its step, its attempt and
- * its place among them.
+ * which sent no round and which no disposition answered. A security finding with neither is left by
+ * an answer at its place that names no step too (`unnamedAnswer`), since only the Brewery reads it.
+ * Each is keyed by its step, its round and its place among the round's findings. Every approving
+ * round's mark counts, only as many as the merge brief lists (`markedFindings`), and a finding a
+ * later round settled (`settledLater`) is left to that round. Each test finding of a Finer's step
+ * comes too, keyed by its step, its attempt and its place among them.
  */
 export const preExistingOf = (batch: Batch, lensesOf: StepLenses): PreExisting[] =>
   [...batch.steps.keys()].flatMap((stepId) => {
@@ -148,12 +177,19 @@ export const preExistingOf = (batch: Batch, lensesOf: StepLenses): PreExisting[]
       return withDispositions(roundFindings(ran), dispositions).flatMap(
         ({ finding, disposition }, at): PreExisting[] => {
           // An unmet item is listed as still missing, however it was left.
-          if (finding.unmet !== undefined || settledLater(rounds, nth, finding)) return [];
+          if (finding.unmet !== undefined || settledLater(rounds, nth, finding, filed)) return [];
           const disposed = disposition?.disposition === 'pre-existing' ? disposition : undefined;
-          if (disposed === undefined && filed[nth]?.[at] !== true) return [];
-          const left: Left = disposed === undefined ? 'marked' : { why: disposed.why, by: leftBy };
-          const key = keyOf(batch, stepId, attempt, at);
           const security = securityFinding(finding, lensesOf(stepId, attempt));
+          const marked = filed[nth]?.[at] === true ? 'marked' : undefined;
+          const left: Left | undefined =
+            disposed !== undefined
+              ? { why: disposed.why, by: leftBy }
+              : (marked ??
+                (security && disposition === undefined
+                  ? unnamedAnswer(batch, stepId, attempt, finding)
+                  : undefined));
+          if (left === undefined) return [];
+          const key = keyOf(batch, stepId, attempt, at);
           return [{ by: 'taster', key, stepId, attempt, finding, left, security }];
         },
       );
@@ -165,8 +201,9 @@ export const preExistingOf = (batch: Batch, lensesOf: StepLenses): PreExisting[]
 export const filedIssues = (state: State, batchId: string): FiledIssue[] => {
   const batch = state.batches.get(batchId);
   if (batch === undefined) return [];
-  // Only the keys are read, so no step's lenses are asked: the ledger holds an issue or none.
-  return preExistingOf(batch, () => []).flatMap((found) => {
+  // Only the keys are read, so every step counts as a security one, which leaves no key out: the
+  // ledger holds an issue or none.
+  return preExistingOf(batch, () => ['any/security']).flatMap((found) => {
     const opened = openedIssue(state, found.key);
     return opened === undefined ? [] : [{ number: opened.number }];
   });
