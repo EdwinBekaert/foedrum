@@ -1,6 +1,6 @@
 # 0971. A documentation step at the end of the build writes the docs the change made stale
 
-Date: 2026-12-19 · Status: Accepted · Extends [0274](0274-the-red-proof-reads-line-coverage-of-the-change-and-a-test-map-not-test-names.md) (what the test map says) and [0298](0298-the-maltster-s-survey-ends-without-a-session-for-a-fresh-map-and-its-check-sends-a-disagreement-back-once.md) (when the survey runs and when its check runs nothing)
+Date: 2026-12-19 · Status: Accepted · Extends [0274](0274-the-red-proof-reads-line-coverage-of-the-change-and-a-test-map-not-test-names.md) (what the test map says) and [0298](0298-the-maltster-s-survey-ends-without-a-session-for-a-fresh-map-and-its-check-sends-a-disagreement-back-once.md) (when the survey runs and when its check runs nothing) · Amended by [2089](2089-a-commit-that-credits-claude-fails-the-attempt-and-the-readings-its-reviews-found-loose-are-tightened.md), [2107](2107-a-person-s-answers-are-the-batch-s-decisions-and-a-round-of-docs-findings-goes-to-the-docs-step.md) and [2107b](2107b-the-decisions-section-names-who-typed-each-entry-as-the-event-recorded-it.md)
 
 ## Context
 The build recipes wrote code and tests and left the README, the design pages and the decision records to the Cellarman's own judgment.

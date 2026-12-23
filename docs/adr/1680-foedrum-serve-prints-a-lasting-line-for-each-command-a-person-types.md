@@ -1,6 +1,6 @@
 # 1680. `foedrum serve` prints a lasting line for each command a person types
 
-Date: 2026-12-09 · Status: Accepted · Amends [0434](0434-foedrum-serve-prints-a-lasting-line-for-what-a-person-must-know.md) (what its lasting lines are found from)
+Date: 2026-12-09 · Status: Accepted · Amends [0434](0434-foedrum-serve-prints-a-lasting-line-for-what-a-person-must-know.md) (what its lasting lines are found from) · Amended by [1873](1873-as-names-who-typed-a-command-for-the-user-and-by-records-it.md) and [1939](1939-serve-prints-a-command-line-within-a-few-seconds-from-a-timer-beside-its-loop.md)
 
 ## Context
 A person's command is an event in the store, and serve folds it on its next tick, but serve printed no line for it.

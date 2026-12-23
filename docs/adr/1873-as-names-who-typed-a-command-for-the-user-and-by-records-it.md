@@ -1,6 +1,6 @@
 # 1873. `--as <name>` names who typed a command for the user, and `by` records it
 
-Date: 2026-12-15 · Status: Accepted · Amends [1680](1680-foedrum-serve-prints-a-lasting-line-for-each-command-a-person-types.md) (what `by` says on serve's lines)
+Date: 2026-12-15 · Status: Accepted · Amends [1680](1680-foedrum-serve-prints-a-lasting-line-for-each-command-a-person-types.md) (what `by` says on serve's lines) · Amended by [1908](1908-serve-s-live-lines-are-columns-and-its-command-lines-name-only-an-as.md) and [1947](1947-command-replies-and-status-name-only-the-agent-and-the-text-foedrum-outputs-names-no-adr.md)
 
 ## Context
 A command records `by` as the operating system's user and `via` as the surface.

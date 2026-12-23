@@ -1,6 +1,6 @@
 # 1798a. Each round of the Gauger is read from its own start to its own tip
 
-Date: 2026-12-12 · Status: Accepted · Amends [0478](0478-a-step-s-commits-end-at-the-tip-its-attempt-recorded-when-it-finished.md) (`stepCommits` is one range per round), [0495](0495-a-step-s-commits-before-a-rewind-end-where-the-rewind-put-the-batch.md) (which rounds a rewind leaves, and where) and [0358](0358-an-older-test-changes-only-in-the-gauger-s-red-commit.md) (the red proof and `testsUnchanged` no longer read the rounds as one change)
+Date: 2026-12-12 · Status: Accepted · Amends [0478](0478-a-step-s-commits-end-at-the-tip-its-attempt-recorded-when-it-finished.md) (`stepCommits` is one range per round), [0495](0495-a-step-s-commits-before-a-rewind-end-where-the-rewind-put-the-batch.md) (which rounds a rewind leaves, and where) and [0358](0358-an-older-test-changes-only-in-the-gauger-s-red-commit.md) (the red proof and `testsUnchanged` no longer read the rounds as one change) · Amended by [1930](1930-a-rewind-keeps-the-commits-of-a-gauge-round-that-recorded-no-tip.md), [2102](2102-the-tests-guard-reads-the-base-merges-between-the-gauger-s-rounds.md) and [2124b](2124b-a-gauger-round-is-read-without-what-a-merge-of-the-base-brought-in.md)
 
 ## Context
 `stepCommits` gave one range, from where the Gauger's first attempt started to the tip of its latest success.

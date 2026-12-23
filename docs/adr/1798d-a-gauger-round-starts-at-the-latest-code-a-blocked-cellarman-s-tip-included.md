@@ -1,6 +1,6 @@
 # 1798d. A Gauger round starts at the latest code, a blocked Cellarman's tip included
 
-Date: 2026-12-12 · Status: Accepted · Amends [0358](0358-an-older-test-changes-only-in-the-gauger-s-red-commit.md) (where the step a red proof proves starts) and [0066](0066-the-task-tree-continues-from-the-latest-succeeded-attempt.md) (a blocked tip is the start of one step)
+Date: 2026-12-12 · Status: Accepted · Amends [0358](0358-an-older-test-changes-only-in-the-gauger-s-red-commit.md) (where the step a red proof proves starts) and [0066](0066-the-task-tree-continues-from-the-latest-succeeded-attempt.md) (a blocked tip is the start of one step) · Amended by [2124](2124-a-fix-round-holds-the-blocked-round-s-commits-and-may-ask-for-the-base.md)
 
 ## Context
 ADR 0358 starts the Gauger at its own latest success, without the code, so its new commits come before the code and the Cellarman writes the code again from the red proof's tip.

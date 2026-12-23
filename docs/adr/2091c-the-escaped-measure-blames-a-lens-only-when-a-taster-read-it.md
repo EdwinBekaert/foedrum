@@ -1,6 +1,6 @@
 # 2091c. The escaped measure blames a lens only when a Taster read it
 
-Date: 2026-12-22 · Status: Accepted · Amends [2046](2046-the-escaped-measure-tastes-through-the-changed-lens-and-also-measures-planted-samples.md) (which lenses get a Taster of their own, which are not measured, and which names a run refuses)
+Date: 2026-12-22 · Status: Accepted · Amends [2046](2046-the-escaped-measure-tastes-through-the-changed-lens-and-also-measures-planted-samples.md) (which lenses get a Taster of their own, which are not measured, and which names a run refuses) · Amended by [2144](2144-the-escaped-measure-asks-per-case-whether-a-lens-was-read.md)
 
 ## Context
 2046 gives a changed text's run a Taster of its own for every other diff lens its cases name, and leaves out a changed lens that ran in no run of the new text.

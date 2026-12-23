@@ -1,6 +1,6 @@
 # 2124b. A Gauger round is read without what a merge of the base brought in
 
-Date: 2026-12-22 · Status: Accepted · Amends [1798a](1798a-each-round-of-the-gauger-is-read-from-its-own-start-to-its-own-tip.md) (the red proof reads a round's range as the stretches between merges), [0474](0474-a-gauger-round-the-cellarman-sent-back-that-only-updates-older-tests-is-proven-by-passing.md) (a round's own change starts past a merge at its start) and [2009](2009-a-sent-back-gauger-round-may-update-a-test-file-any-step-of-the-batch-added-before-it-started.md) (the files held at the round's start are read past that merge)
+Date: 2026-12-22 · Status: Accepted · Amends [1798a](1798a-each-round-of-the-gauger-is-read-from-its-own-start-to-its-own-tip.md) (the red proof reads a round's range as the stretches between merges), [0474](0474-a-gauger-round-the-cellarman-sent-back-that-only-updates-older-tests-is-proven-by-passing.md) (a round's own change starts past a merge at its start) and [2009](2009-a-sent-back-gauger-round-may-update-a-test-file-any-step-of-the-batch-added-before-it-started.md) (the files held at the round's start are read past that merge) · Amended by [2148c](2148c-the-red-step-s-test-files-leave-out-what-a-merge-of-the-base-brought-in.md)
 
 ## Context
 A Gauger round can start with a merge of the base, which lies between the commit its worktree started at and its tip.

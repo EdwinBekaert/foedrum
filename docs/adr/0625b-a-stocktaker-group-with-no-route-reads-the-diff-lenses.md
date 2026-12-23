@@ -1,6 +1,6 @@
 # 0625b. A Stocktaker group whose findings go nowhere but to a sceptic, reading the diff/ lenses
 
-Date: 2026-12-15 · Status: Accepted · Amends [0143](0143-lenses-in-two-folders-diff-and-plan.md) (a step with a lens reviews a diff or a plan), [0161](0161-lens-steps-run-a-taster-whose-findings-are-advisory-unless-the-step-blocks.md) (a lens step loads on a Taster only), [0168](0168-a-parallel-group-runs-its-lens-steps-side-by-side.md) (what a parallel group's children are) and [0354](0354-every-finding-of-a-taster-goes-back-along-one-on-findings-route.md) (which groups need `onFindings`)
+Date: 2026-12-15 · Status: Accepted · Amends [0143](0143-lenses-in-two-folders-diff-and-plan.md) (a step with a lens reviews a diff or a plan), [0161](0161-lens-steps-run-a-taster-whose-findings-are-advisory-unless-the-step-blocks.md) (a lens step loads on a Taster only), [0168](0168-a-parallel-group-runs-its-lens-steps-side-by-side.md) (what a parallel group's children are) and [0354](0354-every-finding-of-a-taster-goes-back-along-one-on-findings-route.md) (which groups need `onFindings`) · Amended by [1888](1888-a-stocktake-reads-one-repository-at-one-commit-and-reports-what-a-sceptic-leaves-standing.md) and [1987](1987-a-security-stocktake-s-hunters-name-their-attack-classes-and-a-stocktake-keeps-findings-by-step.md)
 
 ## Context
 Every lens so far reviews a change: `lenses/diff/` a diff, `lenses/plan/` a plan, and the Taster that reads one gives a verdict that holds a step up.

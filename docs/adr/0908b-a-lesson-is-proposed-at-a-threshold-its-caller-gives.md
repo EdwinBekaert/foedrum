@@ -1,6 +1,6 @@
 # 0908b. A lesson is proposed at a threshold its caller gives
 
-Date: 2026-12-08 · Status: Accepted
+Date: 2026-12-08 · Status: Accepted · Amended by [2089b](2089b-a-learning-list-counts-the-batches-that-cite-a-proposal-with-its-own-counter.md)
 
 ## Context
 `proposeRule` lived in `scripts/house-yeast/core.ts` with the count of 2 reviews written into it, and a flag `asked` that skipped the count.

@@ -1,6 +1,6 @@
 # 1881a. A stocktake rechecks the last stocktake of its repository
 
-Date: 2026-12-17 · Status: Accepted · Amends [1888](1888-a-stocktake-reads-one-repository-at-one-commit-and-reports-what-a-sceptic-leaves-standing.md) (the findings file's folder, which no longer names the commit; the findings file's content, which gains `fixed`; the first attempt's record, which gains the earlier stocktake; the report, which leaves a fixed finding out of the comment)
+Date: 2026-12-17 · Status: Accepted · Amends [1888](1888-a-stocktake-reads-one-repository-at-one-commit-and-reports-what-a-sceptic-leaves-standing.md) (the findings file's folder, which no longer names the commit; the findings file's content, which gains `fixed`; the first attempt's record, which gains the earlier stocktake; the report, which leaves a fixed finding out of the comment) · Amended by [1986](1986-a-watchman-drafts-the-threat-model-that-gates-a-stocktake-s-hunters-and-stocktakes-share-one-findings-file.md) and [1987](1987-a-security-stocktake-s-hunters-name-their-attack-classes-and-a-stocktake-keeps-findings-by-step.md)
 
 ## Context
 A stocktake takes stock of a whole repository each time, and each one writes a findings file in a folder of its own commit, so nothing reads what the last one found: the same findings are made again, a finding that was fixed is never marked, and the Stocktakers read every file again although few changed.

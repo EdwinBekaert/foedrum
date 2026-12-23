@@ -1,6 +1,6 @@
 # 2202a. Doctor names the invalid house-yeast rule files
 
-Date: 2026-12-23 · Status: Accepted · Amends [2194f](2194f-why-a-rule-exists-is-one-line-of-at-most-300-characters.md) (`foedrum doctor` names a rule file whose `because` is invalid) and [0169](0169-house-yeast-rules-reach-a-batch-s-brewers-by-scope-and-lens.md) (`foedrum doctor` lists an invalid rule file)
+Date: 2026-12-23 · Status: Accepted · Amends [2194f](2194f-why-a-rule-exists-is-one-line-of-at-most-300-characters.md) (`foedrum doctor` names a rule file whose `because` is invalid) and [0169](0169-house-yeast-rules-reach-a-batch-s-brewers-by-scope-and-lens.md) (`foedrum doctor` lists an invalid rule file) · Amended by [2211](2211-an-owner-folder-of-house-yeast-that-cannot-be-listed-is-named-in-the-repository-layer.md)
 
 ## Context
 

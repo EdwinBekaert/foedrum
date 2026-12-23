@@ -1,6 +1,6 @@
 # 2091d. An unplaced test's name counts the declarations as the files hold them after the round
 
-Date: 2026-12-22 · Status: Accepted · Amends [1702](1702-a-test-the-report-places-at-no-line-is-an-older-one-when-a-changed-test-file-quoted-its-name-at-the-round-s-start.md) (how many declarations of a name answer the unplaced tests of that name)
+Date: 2026-12-22 · Status: Accepted · Amends [1702](1702-a-test-the-report-places-at-no-line-is-an-older-one-when-a-changed-test-file-quoted-its-name-at-the-round-s-start.md) (how many declarations of a name answer the unplaced tests of that name) · Amended by [2144b](2144b-a-test-a-round-moves-to-another-file-is-no-added-test.md)
 
 ## Context
 1702 takes an unplaced test as an older one once for each declaration of its name in the files as they were at the round's start.

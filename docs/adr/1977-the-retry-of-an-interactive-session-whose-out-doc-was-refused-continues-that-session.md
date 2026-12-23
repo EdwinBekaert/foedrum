@@ -1,6 +1,6 @@
 # 1977. The retry of an interactive session whose out doc was refused continues that session
 
-Date: 2026-12-18 · Status: Accepted · Amends [0222](0222-a-recipe-s-brewer-step-may-be-interactive.md) (a retry of an interactive step opens a fresh session, unless its session's out doc was refused) and [0486](0486-an-answer-resumes-the-session-that-asked-for-every-brewer.md) (its "interactive step is unchanged" holds for an answer only)
+Date: 2026-12-18 · Status: Accepted · Amends [0222](0222-a-recipe-s-brewer-step-may-be-interactive.md) (a retry of an interactive step opens a fresh session, unless its session's out doc was refused) and [0486](0486-an-answer-resumes-the-session-that-asked-for-every-brewer.md) (its "interactive step is unchanged" holds for an answer only) · Amended by [2131](2131-an-attempt-that-cannot-reach-github-at-its-start-waits-and-tries-again-and-spends-no-attempt.md)
 
 ## Context
 An interactive step's out doc is read only once the person has closed claude, as every attempt's is, and a refused one fails the attempt.

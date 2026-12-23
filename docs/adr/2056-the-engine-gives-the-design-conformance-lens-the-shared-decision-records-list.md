@@ -1,6 +1,6 @@
 # 2056. The engine gives the design-conformance lens the shared decision records list
 
-Date: 2026-12-20 · Status: Accepted
+Date: 2026-12-20 · Status: Accepted · Amended by [2120b](2120b-a-later-guest-round-s-decision-records-list-starts-at-the-head-reviewed-before.md)
 
 ## Context
 

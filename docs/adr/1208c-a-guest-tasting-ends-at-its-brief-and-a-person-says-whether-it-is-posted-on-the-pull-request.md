@@ -1,6 +1,6 @@
 # 1208c. A guest tasting ends at its brief, and a person says whether it is posted on the pull request
 
-Date: 2026-12-18 · Status: Accepted · Amends [1208b](1208b-the-guest-tasting-recipe-tastes-a-claimed-pull-request-at-its-approved-head-and-skips-a-proven-dependabot-bump.md) (the guest recipe has no writing step, yet its batch no longer goes on tap at its end: it stops at its brief, and one comment on the pull request may follow)
+Date: 2026-12-18 · Status: Accepted · Amends [1208b](1208b-the-guest-tasting-recipe-tastes-a-claimed-pull-request-at-its-approved-head-and-skips-a-proven-dependabot-bump.md) (the guest recipe has no writing step, yet its batch no longer goes on tap at its end: it stops at its brief, and one comment on the pull request may follow) · Amended by [1209](1209-a-later-round-of-a-guest-tasting-judges-the-earlier-findings-and-reads-the-new-commits.md) and [2008](2008-a-proven-dependabot-bump-runs-the-system-once-before-its-brief-says-ready.md)
 
 ## Context
 [1208b](1208b-the-guest-tasting-recipe-tastes-a-claimed-pull-request-at-its-approved-head-and-skips-a-proven-dependabot-bump.md) tastes a claimed pull request and writes nothing from it, so what the tasting found stays in the Brewery's ledger. The person who ordered it wants to read it where the pull request is, and may want to post it there for its author. The pull request can be public, and what it holds is a stranger's: its title, the files it changes and the tails of checks that ran its head. The Lab tech's summary and the Tasters' findings are a model's words.

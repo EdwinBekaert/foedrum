@@ -1,6 +1,6 @@
 # 1881b. A stocktake ends in a walk-through whose plan files held orders
 
-Date: 2026-12-18 · Status: Accepted · Amends [1888](1888-a-stocktake-reads-one-repository-at-one-commit-and-reports-what-a-sceptic-leaves-standing.md) (the stocktake's last step, which is no longer the report), [0285](0285-an-approved-plan-becomes-brewery-sub-issues-through-the-ledger.md) (the labels of the sub-issues of a stocktake's plan) and [0222](0222-a-recipe-s-brewer-step-may-be-interactive.md) (an interactive step may end a recipe whose plan waits for review)
+Date: 2026-12-18 · Status: Accepted · Amends [1888](1888-a-stocktake-reads-one-repository-at-one-commit-and-reports-what-a-sceptic-leaves-standing.md) (the stocktake's last step, which is no longer the report), [0285](0285-an-approved-plan-becomes-brewery-sub-issues-through-the-ledger.md) (the labels of the sub-issues of a stocktake's plan) and [0222](0222-a-recipe-s-brewer-step-may-be-interactive.md) (an interactive step may end a recipe whose plan waits for review) · Amended by [1987](1987-a-security-stocktake-s-hunters-name-their-attack-classes-and-a-stocktake-keeps-findings-by-step.md)
 
 ## Context
 A stocktake reports what it found and ends. Turning its findings into work is a person's, one finding at a time, with no help in reading them: a finding is a model's two sentences and an example, and a person must find the code, judge it and decide what to do before an order can be written.

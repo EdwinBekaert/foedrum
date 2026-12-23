@@ -1,6 +1,6 @@
 # 1666. `foedrum serve` appends its lasting lines to a daily log file
 
-Date: 2026-12-08 · Status: Accepted · Amends [0434](0434-foedrum-serve-prints-a-lasting-line-for-what-a-person-must-know.md) (where its lasting lines go)
+Date: 2026-12-08 · Status: Accepted · Amends [0434](0434-foedrum-serve-prints-a-lasting-line-for-what-a-person-must-know.md) (where its lasting lines go) · Amended by [1954](1954-the-serve-log-keeps-the-reason-of-a-failed-intake-read-where-a-live-line-is-drawn.md), [2005](2005-serve-s-command-lines-lead-as-step-lines-do-and-the-screen-groups-a-batch-s-lines.md) and [2018](2018-serve-s-terminal-screen-drops-its-prefix-and-a-stream-that-is-no-terminal-gets-the-log-s-lines.md)
 
 ## Context
 `foedrum serve` printed its lasting lines only to the terminal it ran in.

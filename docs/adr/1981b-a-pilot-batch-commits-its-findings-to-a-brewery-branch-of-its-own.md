@@ -1,6 +1,6 @@
 # 1981b. A pilot batch commits its findings to a Brewery branch of its own
 
-Date: 2026-12-19 · Status: Accepted
+Date: 2026-12-19 · Status: Accepted · Amended by [1982](1982-a-pilot-s-panel-decides-with-a-person-what-follows-each-finding.md)
 
 ## Context
 

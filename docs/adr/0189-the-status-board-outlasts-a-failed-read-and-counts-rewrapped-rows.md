@@ -1,6 +1,6 @@
 # 0189. The status board outlasts a failed read and counts rewrapped rows
 
-Date: 2026-10-25 · Status: Accepted · Amends [0188](0188-foedrum-status-watch-redraws-a-board-of-the-live-batches.md) (what the board does when a read fails, on a terminal of two rows, and how far a redraw goes back up)
+Date: 2026-10-25 · Status: Accepted · Amends [0188](0188-foedrum-status-watch-redraws-a-board-of-the-live-batches.md) (what the board does when a read fails, on a terminal of two rows, and how far a redraw goes back up) · Amended by [1993](1993-serve-clears-the-scrollback-when-a-narrower-window-pushes-its-live-lines-into-it.md)
 
 ## Context
 ADR 0188 has `foedrum status --watch` read the store about once a second until Ctrl+C or a stop. Its first implementation (#499) let a read that throws end the watch, and a read that throws from the resize handler went uncaught: a store busy while a driver writes, or an event this binary does not know, ended a view that is meant to run until the user stops it.

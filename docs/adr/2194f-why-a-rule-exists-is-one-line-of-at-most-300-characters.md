@@ -1,6 +1,6 @@
 # 2194f. Why a rule exists is one line of at most 300 characters
 
-Date: 2026-12-22 · Status: Accepted · Amends [1725](1725-a-house-yeast-rule-says-why-it-exists-and-when-it-does-not-apply.md) (a rule's `because` has one limit wherever it is kept: one line of at most 300 characters, not blank)
+Date: 2026-12-22 · Status: Accepted · Amends [1725](1725-a-house-yeast-rule-says-why-it-exists-and-when-it-does-not-apply.md) (a rule's `because` has one limit wherever it is kept: one line of at most 300 characters, not blank) · Amended by [2202a](2202a-doctor-names-the-invalid-house-yeast-rule-files.md)
 
 ## Context
 

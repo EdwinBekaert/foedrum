@@ -1,6 +1,6 @@
 # 0492. An out doc's keys are the ones its prompt gives, never those of the repository it works on
 
-Date: 2026-11-30 · Status: Accepted · Amends [0005](0005-typed-step-outcomes-and-out-docs.md) and [0308](0308-a-taster-reads-the-checks-that-ran-on-its-head-and-an-out-doc-claims-only-what-its-session-did.md) (the out doc contract gains one rule on keys, and its budget goes from about 350 to about 400 tokens: its test bounds go from 1,400 to 1,600 characters, and from 1,600 to 1,800 with the commit lines)
+Date: 2026-11-30 · Status: Accepted · Amends [0005](0005-typed-step-outcomes-and-out-docs.md) and [0308](0308-a-taster-reads-the-checks-that-ran-on-its-head-and-an-out-doc-claims-only-what-its-session-did.md) (the out doc contract gains one rule on keys, and its budget goes from about 350 to about 400 tokens: its test bounds go from 1,400 to 1,600 characters, and from 1,600 to 1,800 with the commit lines) · Amended by [2107b](2107b-the-decisions-section-names-who-typed-each-entry-as-the-event-recorded-it.md)
 
 ## Context
 Every brewer's prompt ends with the out doc contract, which says to copy the example for how the run ended "with only its keys and any your instructions add". It does not say where the keys come from when the repository the brewer works on defines out docs of its own, as Foedrum's does in `src/schemas/out-doc.ts`.

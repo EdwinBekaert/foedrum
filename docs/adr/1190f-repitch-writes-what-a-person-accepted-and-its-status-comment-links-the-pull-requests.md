@@ -1,6 +1,6 @@
 # 1190f. Repitch writes what a person accepted and its status comment links the pull requests
 
-Date: 2026-12-11 · Status: Accepted; amends [ADR 1190e](1190e-an-engine-action-pushes-the-accepted-changes-and-opens-their-pull-requests.md), whose action it wires
+Date: 2026-12-11 · Status: Accepted; amends [ADR 1190e](1190e-an-engine-action-pushes-the-accepted-changes-and-opens-their-pull-requests.md), whose action it wires · Amended by [1906](1906-serve-gives-the-brewery-a-managed-clone-and-each-learning-branch-a-worktree-of-its-own.md)
 
 ## Context
 The `writeLearnings` action (ADR 1190e) and the planner (ADR 1190d) exist but no recipe has the step, the driver routes no attempt to the action, and nothing hands it a clone to write to.

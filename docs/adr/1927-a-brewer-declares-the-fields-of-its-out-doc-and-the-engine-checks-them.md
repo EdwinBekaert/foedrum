@@ -1,6 +1,6 @@
 # 1927. A brewer declares the fields of its out doc, and the engine checks them
 
-Date: 2026-12-18 · Status: Accepted · Extends [0005](0005-typed-step-outcomes-and-out-docs.md) (a brewer's own values need no code schema)
+Date: 2026-12-18 · Status: Accepted · Extends [0005](0005-typed-step-outcomes-and-out-docs.md) (a brewer's own values need no code schema) · Amended by [1986](1986-a-watchman-drafts-the-threat-model-that-gates-a-stocktake-s-hunters-and-stocktakes-share-one-findings-file.md)
 
 ## Context
 A Brewery can add brewers and recipes as files, and a brewer may name any `output.schema`, but a name Foedrum does not know is read against the plain out-doc contract, which is strict: a brewer that wants a value of its own, such as how deep its survey went, needs a new code schema in Foedrum. The places that read an out doc for its common part (the pull request's step reports and sections) each listed every known schema, so each new schema grew them.

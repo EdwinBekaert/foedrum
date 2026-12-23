@@ -1,6 +1,6 @@
 # 1727. A claimed issue's text is scanned for secrets before any brewer reads it
 
-Date: 2026-12-10 · Status: Accepted · Amends [0368](0368-an-issue-changed-after-its-approval-asks-the-engineer-whether-to-continue.md) (a second check stands beside the order check, before the same attempts) and [0373](0373-a-label-approved-order-s-brewers-read-every-comment-made-before-its-approval.md) (what reaches a brewer is the text the scan passed)
+Date: 2026-12-10 · Status: Accepted · Amends [0368](0368-an-issue-changed-after-its-approval-asks-the-engineer-whether-to-continue.md) (a second check stands beside the order check, before the same attempts) and [0373](0373-a-label-approved-order-s-brewers-read-every-comment-made-before-its-approval.md) (what reaches a brewer is the text the scan passed) · Amended by [1729](1729-the-sanitizer-cleans-a-claimed-issue-s-text-of-what-is-aimed-at-an-ai-agent-and-foedrum-edits-it.md) and [2131](2131-an-attempt-that-cannot-reach-github-at-its-start-waits-and-tries-again-and-spends-no-attempt.md)
 
 ## Context
 A claimed issue's body, its title and every comment made before its approval reach its brewers, whoever wrote them ([ADR 0359](0359-the-intake-takes-an-issue-only-when-someone-in-users-added-its-labels.md), [ADR 0373](0373-a-label-approved-order-s-brewers-read-every-comment-made-before-its-approval.md)). A person who opens an issue, or comments on one, may paste a key or a token into it by mistake. It then reaches a brewer's prompt, and a brewer may write it into a commit or an out doc.

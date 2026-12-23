@@ -1,6 +1,6 @@
 # 1308d. `foedrum stuck` ends with the counts of stops by fingerprint
 
-Date: 2026-12-09 · Status: Accepted · Amends [1308b](1308b-the-fold-attaches-to-each-stop-the-command-that-resolved-it-and-stop-history-counts-stops-by-fingerprint.md) (its note that nothing calls `stopHistory` yet: the block below does)
+Date: 2026-12-09 · Status: Accepted · Amends [1308b](1308b-the-fold-attaches-to-each-stop-the-command-that-resolved-it-and-stop-history-counts-stops-by-fingerprint.md) (its note that nothing calls `stopHistory` yet: the block below does) · Amended by [2197](2197-foedrum-stuck-counts-the-kinds-of-past-stops-and-history-lists-them.md)
 
 ## Context
 [ADR 1308b](1308b-the-fold-attaches-to-each-stop-the-command-that-resolved-it-and-stop-history-counts-stops-by-fingerprint.md) made `stopHistory` count the stops the store holds by fingerprint, and [ADR 1308c](1308c-a-stuck-batch-recommends-the-command-that-resolved-its-stop-most-often-before.md) read it for one stop.

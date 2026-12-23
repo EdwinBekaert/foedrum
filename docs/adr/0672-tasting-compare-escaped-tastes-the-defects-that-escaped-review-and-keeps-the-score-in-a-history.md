@@ -1,6 +1,6 @@
 # 0672. `tasting-compare --escaped` tastes the defects that escaped review and keeps the score in a history
 
-Date: 2026-12-08 · Status: Accepted
+Date: 2026-12-08 · Status: Accepted · Amended by [1770](1770-an-order-of-text-a-model-reads-is-brewed-by-split-batch-which-measures-the-old-and-the-new-text.md) and [2046](2046-the-escaped-measure-tastes-through-the-changed-lens-and-also-measures-planted-samples.md)
 
 ## Context
 A change to a lens or to the Taster's prompt was tried by hand against made-up material (the seeded change, the planted samples) and the three heads of #879. Nothing held the defects Foedrum shipped past its own review, and no score was kept over time.

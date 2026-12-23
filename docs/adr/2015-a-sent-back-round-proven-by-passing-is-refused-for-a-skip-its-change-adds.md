@@ -1,6 +1,6 @@
 # 2015. A sent-back round proven by passing is refused for a skip its change adds
 
-Date: 2026-12-19 · Status: Accepted · Amends [0474](0474-a-gauger-round-the-cellarman-sent-back-that-only-updates-older-tests-is-proven-by-passing.md) (a sent-back round that only updates older tests is proven by passing, with checks 1, 2, 3 and 5) and [1798e](1798e-a-gauger-round-that-starts-on-code-and-adds-a-test-is-proven-by-passing.md) (a round on code that adds a test is proven by passing, with the same checks)
+Date: 2026-12-19 · Status: Accepted · Amends [0474](0474-a-gauger-round-the-cellarman-sent-back-that-only-updates-older-tests-is-proven-by-passing.md) (a sent-back round that only updates older tests is proven by passing, with checks 1, 2, 3 and 5) and [1798e](1798e-a-gauger-round-that-starts-on-code-and-adds-a-test-is-proven-by-passing.md) (a round on code that adds a test is proven by passing, with the same checks) · Amended by [2213](2213-a-later-gauger-round-on-code-may-strengthen-tidy-or-show-a-mistake.md)
 
 ## Context
 A skip in a line the step added is refused by check 5, which reads the place the test report gives the skipped test.

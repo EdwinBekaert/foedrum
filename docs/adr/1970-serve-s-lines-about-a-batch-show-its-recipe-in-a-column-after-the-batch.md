@@ -1,6 +1,6 @@
 # 1970. Serve's lines about a batch show its recipe in a column after the batch
 
-Date: 2026-12-18 · Status: Accepted · Amends [0434](0434-foedrum-serve-prints-a-lasting-line-for-what-a-person-must-know.md) (the lasting lines about a batch lead with its recipe) and [1908](1908-serve-s-live-lines-are-columns-and-its-command-lines-name-only-an-as.md) (the live line has a recipe cell)
+Date: 2026-12-18 · Status: Accepted · Amends [0434](0434-foedrum-serve-prints-a-lasting-line-for-what-a-person-must-know.md) (the lasting lines about a batch lead with its recipe) and [1908](1908-serve-s-live-lines-are-columns-and-its-command-lines-name-only-an-as.md) (the live line has a recipe cell) · Amended by [2005](2005-serve-s-command-lines-lead-as-step-lines-do-and-the-screen-groups-a-batch-s-lines.md)
 
 ## Context
 A line such as `#396 (foedrum#1955) implement #1 failed (…)` does not say which recipe batch #396 brews. Only the routing line, printed once, named a recipe, so a person reading serve's screen or its log had to look the batch up (#1970).

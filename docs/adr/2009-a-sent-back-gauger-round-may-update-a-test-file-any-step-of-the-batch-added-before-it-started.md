@@ -1,6 +1,6 @@
 # 2009. A sent-back Gauger round may update a test file any step of the batch added before it started
 
-Date: 2026-12-19 · Status: Accepted · Amends [0474](0474-a-gauger-round-the-cellarman-sent-back-that-only-updates-older-tests-is-proven-by-passing.md) and [0528](0528-a-gauger-round-that-only-updates-tests-is-proven-by-passing-whoever-sent-it-and-the-tests-guard-hands-over-to-the-gauger.md) (which files a round may update) and [1968](1968-a-findings-round-on-code-that-updates-older-tests-may-edit-a-kind-s-test-and-a-helper.md) (which kind's test or helper is held)
+Date: 2026-12-19 · Status: Accepted · Amends [0474](0474-a-gauger-round-the-cellarman-sent-back-that-only-updates-older-tests-is-proven-by-passing.md) and [0528](0528-a-gauger-round-that-only-updates-tests-is-proven-by-passing-whoever-sent-it-and-the-tests-guard-hands-over-to-the-gauger.md) (which files a round may update) and [1968](1968-a-findings-round-on-code-that-updates-older-tests-may-edit-a-kind-s-test-and-a-helper.md) (which kind's test or helper is held) · Amended by [2124b](2124b-a-gauger-round-is-read-without-what-a-merge-of-the-base-brought-in.md) and [2213](2213-a-later-gauger-round-on-code-may-strengthen-tidy-or-show-a-mistake.md)
 
 ## Context
 A sent-back round that only updates tests is proven by passing, and the files it could update were those the batch's base holds or an earlier Gauger round added.
