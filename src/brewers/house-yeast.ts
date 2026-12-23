@@ -4,6 +4,7 @@
 
 import { posix } from 'node:path';
 import type { BaseRule } from '../engine/learnings.ts';
+import { joinedWithSemicolons } from '../platform/errors.ts';
 import {
   type HouseYeastCandidate,
   HouseYeastRule,
@@ -44,14 +45,6 @@ export const defaultBudget = 2000;
 /** The cap of the rules of every file, for a recipe that names none. */
 export const defaultEverywhereTokens = 600;
 
-// Not one regex over the blanks around a line feed: it is quadratic on a long run without one.
-const oneLine = (text: string): string =>
-  text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '')
-    .join('; ');
-
 /** Reads rule files given with `/` paths, as the skill writes them; a rule's id is its file name without `.md`. */
 export const readRules = (files: readonly RuleFile[]): Rules => {
   const read: Rules = { rules: [], invalid: [] };
@@ -59,7 +52,7 @@ export const readRules = (files: readonly RuleFile[]): Rules => {
     const doc = readDoc(text, HouseYeastRule);
     const name = posix.basename(path, '.md');
     if (!doc.valid) {
-      read.invalid.push({ path, reason: oneLine(doc.reason) });
+      read.invalid.push({ path, reason: joinedWithSemicolons(doc.reason) });
     } else if (doc.frontmatter.id !== name) {
       read.invalid.push({
         path,

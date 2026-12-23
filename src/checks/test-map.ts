@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import type { Batch } from '../engine/fold.ts';
 import { matchesWithDots } from '../engine/path-globs.ts';
-import { lastLine, messageOf } from '../platform/errors.ts';
+import { joinedWithSemicolons, lastLine, messageOf } from '../platform/errors.ts';
 import { pathInside } from '../platform/paths.ts';
 import { realPath } from '../platform/real-path.ts';
 import { readJsonc } from '../schemas/read.ts';
@@ -24,14 +24,12 @@ export type MapRead =
   | { kind: 'map'; map: TestMap }
   | { kind: 'unreadable'; reason: string };
 
-const oneLine = (text: string): string => text.replace(/\s*\r?\n\s*/g, '; ');
-
 /** Reads the text of a test map: a syntax or schema error is a reason, never no map. */
 export const readTestMap = (text: string): MapRead => {
   const read = readJsonc(text, TestMap);
   return read.valid
     ? { kind: 'map', map: read.value }
-    : { kind: 'unreadable', reason: oneLine(read.reason) };
+    : { kind: 'unreadable', reason: joinedWithSemicolons(read.reason) };
 };
 
 /** Where the Brewery keeps the map of `repo`, from its root, for `testMap: "brewery"`. */
