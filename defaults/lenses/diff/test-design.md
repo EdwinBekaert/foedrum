@@ -50,7 +50,7 @@ A new test that fails at HEAD before the code exists is the red step working: th
 **Behaviour coverage.** For each behaviour the change adds or alters:
 - Is there a test that would fail if the behaviour broke? Name the behaviour that no test pins down.
 - Do the assertions check outcomes through a public interface, or details that a refactoring would change?
-- Are the error paths and edge cases tested (empty input, the deadline expiring, a retry limit reached, a duplicate event, invalid input)?
+- Are the error paths and edge cases tested (empty input, the deadline expiring, a retry limit reached, a duplicate event, invalid input)? For a number, an amount or a date that the change calculates with or compares, the edge cases are zero, the smallest value it can have, and the values just below and just above each limit. Work out what the code gives for each, and name as missing only those that could give a different outcome from the values already tested: a second value of the same kind is a duplicate.
 - Name the missing test for each kind the review found after the Tasters: a replay of old stored data, two reads with an edit between them or a lock held during a parse, a list at its cap and past it, a text that must pass the repository's filter on its way out, a checkbox or doneWhen that no test pins, a run of several steps where one waits for a person, ends the run early or runs beside others.
 
 ## Leave to other lenses
