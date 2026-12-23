@@ -2,7 +2,7 @@
 {
   "name": "nipper",
   "description": "Builds a change whose effect stays inside its code in one step: a failing test first, the change, one review in a subagent through every diff lens, and the fixes it agrees with.",
-  "version": 5,
+  "version": 6,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "map", "from": "step:map" },
@@ -58,7 +58,7 @@ Implement the order in {order} alone, from the first test to the last fix, as on
 - **A comment says why, once.** Write a comment only for a why the code cannot say itself (a constraint, a quirk, an invariant), in its own words and never naming an ADR: when a reader needs more, point to the design page that owns the rule. When a decision changes a comment, rewrite it to the current one, never extend it.
 - **Only what the order needs.** Do not refactor or reformat code you do not have to change, however much it needs it: name it in your out doc instead.
 - **Get these kinds right before you end.** Check each against your change: old stored data (do old events still parse and replay as they did); the order of reads, races and locks; size and growth (a list or an input with no cap, or a hard limit that a growing repository will pass); model or person text reaching GitHub without the repository's own filter for secrets in outgoing text, or reaching a path or a command unchecked; each checkbox under What to build in the order and each doneWhen of the plan entry left unmet; a run of several steps where one step waits for a person or ends the run early.
-- **Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews, chosen for the files the batch has changed so far; a repository rule wins over a Brewery rule it contradicts. Follow each where your change meets it.
+- **Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews, chosen for the files the batch has changed so far, or, before any file has changed, chosen for the files the order is expected to touch; a repository rule wins over a Brewery rule it contradicts. They are lessons to respect while you work, not the task and not a list of what to do. The order says what to do: do all of your part of it, also where no rule speaks. Follow each where your change meets it.
 - **Leave the docs.** Do not write decision records, design pages or the README: the docs step after you writes them from the code as it ends up. A line in the README, a design page or a decision record that the order itself asks for is yours; every other doc stays with the docs step. A doc that {route} names, in a remark of a review or a failed check, is yours to answer, as any other finding: no other step is shown it.
 - **A person's decisions.** {decisions}, when given, holds the person's decisions on this batch, numbered and newest last; a later one replaces an earlier one it contradicts. Apply each where it concerns your work.
 - **Nothing to change.** When the input does not say what to do, or the order needs a person to look at it again, end blocked with `"blockerKind": "unchanged"` in the frontmatter and the reason in the out doc's `summary`, on one line.

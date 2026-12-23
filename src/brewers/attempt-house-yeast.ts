@@ -1,12 +1,15 @@
 // The house-yeast rules of an attempt: the Brewery's, and the repository's read with git in the
 // clone at the start of its change; and for a cropper, those of every repository at its base.
 
+import { areaOf, effectiveMap } from '../checks/test-map.ts';
 import type { BaseRule, UnreadLayer } from '../engine/learnings.ts';
 import { MAX_INPUT_BYTES, type StepBrewer } from '../engine/recipe-files.ts';
 import { messageOf } from '../platform/errors.ts';
+import { foldsCase } from '../platform/paths.ts';
+import { GAUGE, NIP } from '../schemas/out-doc.ts';
 import { blobTexts } from '../workspace/git-blobs.ts';
 import type { AttemptPlansOptions } from './attempt-plans-options.ts';
-import type { createCloneReads } from './clone-reads.ts';
+import { type createCloneReads, endedFields } from './clone-reads.ts';
 import {
   activeRules,
   breweryRules,
@@ -20,6 +23,12 @@ import {
 
 type HouseYeast = NonNullable<AttemptPlansOptions['houseYeast']>;
 
+/** As much as git may print listing the base's files. */
+const MAX_LISTING_BYTES = 16 * 1024 * 1024;
+
+/** The paths the order is expected to touch. */
+export type ExpectedPaths = () => readonly string[];
+
 /** A worktree of a repository, at the commit it holds. */
 type Tree = { repo: string; commit: string };
 
@@ -32,17 +41,49 @@ const changeOf = (files: readonly string[], stepLenses: readonly string[], cap?:
   return stepLenses.length === 0 ? { files, everyLens: true } : { files, lenses: stepLenses };
 };
 
-export function createHouseYeastReads({
-  gitIn,
-  remembered,
-  fileStatuses,
-}: Pick<ReturnType<typeof createCloneReads>, 'gitIn' | 'remembered' | 'fileStatuses'>) {
+export function createHouseYeastReads(
+  {
+    gitIn,
+    remembered,
+    fileStatuses,
+  }: Pick<ReturnType<typeof createCloneReads>, 'gitIn' | 'remembered' | 'fileStatuses'>,
+  { testMapAt, platform }: Pick<AttemptPlansOptions, 'testMapAt' | 'platform'> = {},
+) {
+  /**
+   * The files a change to `touched` is expected to hold: those paths, and the test files commit `at`
+   * has in the test areas of the modules they fall in, or of every module when they fall in none.
+   * Without a test map that can be read, the paths alone.
+   */
+  const expectedFiles = async (
+    repo: string,
+    at: string,
+    touched: readonly string[],
+    read: ReturnType<typeof gitIn>,
+  ): Promise<readonly string[]> => {
+    const map = await testMapAt?.(repo, at);
+    if (map?.kind !== 'map') return touched;
+    const foldCase = foldsCase(platform);
+    const modules = effectiveMap(map.map, undefined, { atBase: [], deleted: [] }, foldCase);
+    const placeOf = (path: string) => areaOf(modules, path, foldCase);
+    const named = new Set(touched.flatMap((path) => placeOf(path)?.module ?? []));
+    const listed = await read(['ls-tree', '-r', '-z', '--name-only', '--full-tree', at], {
+      maxOutputBytes: MAX_LISTING_BYTES,
+    });
+    const tests = endedFields(listed).filter((path) => {
+      const place = placeOf(path);
+      return place?.area === 'tests' && (named.size === 0 || named.has(place.module));
+    });
+    return [...touched, ...tests];
+  };
+
   /**
    * The house-yeast rules for an attempt with `stepLenses` in `repo`, whose change runs from
    * `since` to `head`: the Brewery's, and the repository's, from the Brewery or with git in the
    * clone at `since`, so the batch's own commits never add or remove one. The files the change
    * touched are read in the clone too; with no `since`, it touched none, and the rules are read at
-   * `head`. A `cap` takes only the rules of every file, so it reads no changed files.
+   * `head`. A `cap` takes only the rules of every file, so it reads no changed files. While the
+   * change holds no file and `expected` is given, the rules are chosen for the files it is expected
+   * to hold.
    */
   const houseYeastFor = async (
     repo: string,
@@ -51,6 +92,7 @@ export function createHouseYeastReads({
     stepLenses: readonly string[],
     houseYeast: HouseYeast,
     cap?: number,
+    expected?: ExpectedPaths,
   ): Promise<PickedRules> => {
     const keptIn = houseYeast.keptIn(repo);
     const fromBrewery = breweryRules(houseYeast.files, repo, keptIn);
@@ -68,7 +110,12 @@ export function createHouseYeastReads({
       keptIn === 'brewery'
         ? fromBrewery.repository
         : await remembered(repo, [at], 'rules', () => rulesAt(read, why, at));
-    const change = changeOf(changedFilesZ(changed.stdout), stepLenses, cap);
+    const inChange = changedFilesZ(changed.stdout);
+    const files =
+      inChange.length === 0 && expected !== undefined
+        ? await expectedFiles(repo, at, expected(), read)
+        : inChange;
+    const change = changeOf(files, stepLenses, cap);
     return pickRules({ brewery: fromBrewery.brewery, repository }, change);
   };
 
@@ -100,7 +147,8 @@ export function createHouseYeastReads({
   /**
    * The rules the step of `found` gets: with a worktree `own`, those `houseYeastFor` reads for its
    * change since `sinceOf(own)`; with none, the Brewery layer's rules of every file. Undefined when
-   * the step reads none, or the driver gives none.
+   * the step reads none, or the driver gives none. Only a step that writes tests is given rules by
+   * the paths `expected` names: docs/design/house-yeast.md.
    */
   const stepRulesFor = async (
     { brewer, houseYeastTokens = defaultEverywhereTokens }: StepBrewer,
@@ -108,12 +156,23 @@ export function createHouseYeastReads({
     sinceOf: (own: Tree) => string | undefined,
     stepLenses: readonly string[],
     houseYeast: HouseYeast | undefined,
+    expected?: ExpectedPaths,
   ): Promise<PickedRules | undefined> => {
     if (!brewer.houseYeast || houseYeast === undefined) return undefined;
     const cap = brewer.houseYeast === 'everywhere' ? houseYeastTokens : undefined;
+    const { schema } = brewer.output;
+    const writesTests = cap === undefined && (schema === GAUGE || schema === NIP);
     return own === undefined
       ? pickRules(breweryRules(houseYeast.files, '', 'repo'), changeOf([], stepLenses, cap))
-      : houseYeastFor(own.repo, sinceOf(own), own.commit, stepLenses, houseYeast, cap);
+      : houseYeastFor(
+          own.repo,
+          sinceOf(own),
+          own.commit,
+          stepLenses,
+          houseYeast,
+          cap,
+          writesTests ? expected : undefined,
+        );
   };
 
   /**

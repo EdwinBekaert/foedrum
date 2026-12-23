@@ -49,7 +49,7 @@ import {
 } from '../schemas/out-doc.ts';
 import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import type { createChangeReads } from './attempt-changes.ts';
-import type { createHouseYeastReads } from './attempt-house-yeast.ts';
+import type { createHouseYeastReads, ExpectedPaths } from './attempt-house-yeast.ts';
 import type { createInputTexts } from './attempt-input-texts.ts';
 import {
   classesInput,
@@ -321,6 +321,8 @@ export function createInputsFor(
     earlierFindings?: Reviewed | 'audit';
     writesAgain?: true;
     maps?: { repo: string; commit: string }[];
+    /** With `rebuilding`: the paths the rules of a test-writing attempt are chosen for. */
+    expected?: ExpectedPaths;
   }> => {
     // The recipe this attempt brews; an earlier attempt's out doc is named by its own.
     const recipe = attemptRecipeOf(state(), ref) ?? '';
@@ -498,8 +500,16 @@ export function createInputsFor(
         inputs.push(...(await orderCommentsFor(input.name, batch, comments)));
       }
     }
-    // The base's test files the map's paths, or a sub-order's plan entry's, reach, read at the base
-    // `{testChanged}` starts from; left out when none does.
+    // The paths the order is expected to touch: the map's, else a sub-order's plan entry's.
+    const touchedPaths = (): string[] | undefined =>
+      mapDoc !== undefined
+        ? mapPaths(mapDoc)
+        : batch.plan === undefined
+          ? undefined
+          : planEntryPaths(state(), batch.plan);
+    const expected = (): string[] => touchedPaths() ?? [];
+    // The base's test files those paths reach, read at the base `{testChanged}` starts from; left
+    // out when none does.
     const olderTests = found.brewer.inputs.find(({ from }) => from === 'older-tests');
     if (
       olderTests !== undefined &&
@@ -507,12 +517,7 @@ export function createInputsFor(
       own !== undefined &&
       start !== undefined
     ) {
-      const touched =
-        mapDoc !== undefined
-          ? mapPaths(mapDoc)
-          : batch.plan === undefined
-            ? undefined
-            : planEntryPaths(state(), batch.plan);
+      const touched = touchedPaths();
       const files =
         touched === undefined ? [] : await options.olderTestsAt(own.repo, start, touched);
       if (files.length > 0) {
@@ -602,7 +607,7 @@ export function createInputsFor(
     if (earlier !== undefined) inputs.push(earlier);
     // The rules, the retry's notes and the route are the engine's own from here, which a rebuild
     // does not make.
-    if (rebuilding !== undefined) return { inputs };
+    if (rebuilding !== undefined) return { inputs, expected };
     const isTaster = (of: string) => stepBrewer(of)?.brewer.output.schema === TASTING;
     const reviewsPlan = (of: string) => {
       const reviewer = stepBrewer(of);
@@ -628,6 +633,7 @@ export function createInputsFor(
       ({ commit }) => (planLens ? commit : start),
       stepLenses,
       options.houseYeast,
+      expected,
     );
     if (rules !== undefined) inputs.push(...rules.inputs);
     const again = startsAgainOf(batch, ref);

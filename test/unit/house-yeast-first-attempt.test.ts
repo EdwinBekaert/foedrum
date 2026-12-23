@@ -594,6 +594,34 @@ describe('the rules of a first test-writing attempt, by the files the order will
   });
 });
 
+describe("the modules of the map's paths, where the file system folds case (#830)", () => {
+  it('a first gauge attempt on macOS finds the module of a path written in another case', async () => {
+    const plans = createAttemptPlans({
+      state: () => fold(firstGauge),
+      brewers: gauging(),
+      models: claudeModels({ standard: 'claude-sonnet-5-5', strong: 'opus' }),
+      repoTools: () => [],
+      clone: (repo) => join('/clones', repo),
+      sandbox: false,
+      workRoot,
+      env: { base: {}, forced: {} },
+      platform: 'darwin',
+      orderText: async () => 'Wait for a bottle to be merged.',
+      orderComments: async () => [],
+      git: repository({ rules: only('api-tests', 'web-tests') }),
+      houseYeast: { files: [], keptIn: () => 'repo' },
+      testMapAt: async () => testMap,
+      files: {
+        read: () => ({ kind: 'text', text: mapDoc('Web/Src/button.ts') }),
+        makeFolder: () => {},
+      },
+    });
+    const ref = { batchId: '12-1', stepId: 'gauge', attempt: 1 };
+    const plan = plans.plan({ ref, limits: plans.limits(ref) });
+    assert.deepEqual(await rulesOf(plan), chosen('web-tests'));
+  });
+});
+
 describe("a prove attempt of a first test-writing attempt chooses the original's rules (#830)", () => {
   const proposal = 'poll-needs-a-deadline';
   const loaded = loadRecipes({
