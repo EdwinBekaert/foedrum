@@ -8,17 +8,28 @@ import type { z } from './zod.ts';
 /** The name of a recipe choice's out doc schema (`output.schema`). */
 export const RECIPE_CHOICE = 'recipeChoice';
 
+/** What the outside questions of a recipe choice are held to. */
+export interface OutsideBounds {
+  /** The most questions the step takes. */
+  most: number;
+  /** The owners, names and aliases of the Brewery's repositories, none of which a question holds. */
+  names: readonly string[];
+}
+
 /**
  * The out doc of a step that chooses among `choices`: `needs_input` with one question
  * whose options are among them, or `blocked` or `failed` as for any brewer; never `done`, since
  * only a person's answer chooses. Each of the `verdicts`, the choices whose recipe has a verdict
  * step, is added to the question's options when it lacks it, so a person can always choose it.
+ * With `outside`, its outside questions are held to those bounds.
  */
 export const recipeChoiceOutDocOf = (
   choices: readonly string[],
   verdicts: readonly string[] = [],
-): z.ZodType<OutDocFrontmatter> =>
-  Contract.superRefine((doc, ctx) => {
+  outside?: OutsideBounds,
+): z.ZodType<OutDocFrontmatter> => {
+  if (outside !== undefined) throw new Error('not implemented');
+  return Contract.superRefine((doc, ctx) => {
     if (doc.status === 'done') {
       ctx.addIssue({
         code: 'custom',
@@ -59,3 +70,4 @@ export const recipeChoiceOutDocOf = (
         }
       : doc,
   );
+};

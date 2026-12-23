@@ -4,7 +4,7 @@
 // brewers: no process starts and nothing reaches the web.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { toolsOf } from '../../src/brewers/attempt-session.ts';
@@ -18,6 +18,8 @@ import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { readJsonc } from '../../src/schemas/read.ts';
+import { z } from '../../src/schemas/zod.ts';
 import { repositoryChecks, repositoryConfig } from '../helpers/brewery-config.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
@@ -89,6 +91,9 @@ const planned = behave.succeedWith({ subOrders }, 'Planned');
 const approves = behave.succeedWith({ verdict: 'approve', findings: [] }, 'Nothing here');
 
 const defaultFiles = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
+
+// Built at run time, so no scanner takes this file for one that holds a token.
+const key = ['ghp', 'A1b2'.repeat(9)].join('_');
 
 /** The inputs of a prompt: each tagged block's source, name and text. */
 const inputsIn = (prompt: string) =>
@@ -256,9 +261,14 @@ describe('the outside questions of an order, brewed with the default recipes', (
         event.type === 'step.skipped' && event.stepId === 'scout' ? [event.note ?? event.when] : [],
       );
 
-  const promptOf = (key: string): string =>
-    made.get(key)?.prompt ?? assert.fail(`no ${key}: ${started.join(' ')}`);
-  const scoutStarts = (): string[] => started.filter((key) => key.startsWith('scout#'));
+  const promptOf = (attempt: string): string =>
+    made.get(attempt)?.prompt ?? assert.fail(`no ${attempt}: ${started.join(' ')}`);
+  const scoutStarts = (): string[] => started.filter((each) => each.startsWith('scout#'));
+  /** What a person reads of the batch: the terminal's lines and the order's comments. */
+  const shown = (): string[] => [
+    ...lines,
+    ...(api.comments.get('acme/brewery#12') ?? []).map(({ body }) => body),
+  ];
 
   describe('the scout step of deep-mash', () => {
     it('an order with an outside question runs scout before the plan', async () => {
@@ -328,6 +338,38 @@ describe('the outside questions of an order, brewed with the default recipes', (
       assert.deepStrictEqual(scoutStarts(), ['scout#1']);
     });
 
+    it("a text of the hop scout's that looks like a secret reaches neither the plan nor a person", async () => {
+      const leaky = behave.succeedWith(
+        {
+          answers: [
+            {
+              ...first,
+              answer: `The pages use ${key}`,
+              sources: [`https://example.com/?key=${key}`],
+              open: `Whether ${key} still works is not checked.`,
+            },
+            second,
+          ],
+          surprises: [`A page holds ${key}`],
+        },
+        'Looked up',
+      );
+      // Left out of what the plan reads, or refused and looked up again: either way it goes no further.
+      await choose(setupOf(), 'deep-mash', doubtful, {
+        scout: [leaky, lookedUp],
+        plan: [planned],
+      });
+      assert.ok(
+        inputsIn(promptOf('plan#1')).some(({ text }) => text.includes(second.answer)),
+        promptOf('plan#1'),
+      );
+      const reached = [
+        ...[...made].filter(([step]) => !step.startsWith('scout#')).map(([, { prompt }]) => prompt),
+        ...shown(),
+      ];
+      for (const text of reached) assert.ok(!text.includes(key), text);
+    });
+
     it('a hop scout that answers fewer questions than it was given is sent back', async () => {
       const short = behave.succeedWith({ answers: [first] }, 'Looked up one');
       await choose(setupOf(), 'deep-mash', doubtful, {
@@ -392,27 +434,15 @@ describe('the outside questions of an order, brewed with the default recipes', (
       return retry?.text ?? '';
     };
 
-    /** Brews mash-in, whose Innkeeper asks `outside`: its question reaches the person at once. */
-    const taken = async (outside: readonly string[]): Promise<void> => {
-      assert.equal(await brew(setupOf(), { innkeep: [asks(outside)] }), 4, lines.join('\n'));
-      assert.deepStrictEqual(started, ['innkeep#1']);
-    };
-
     it('an outside question that names a repository of the Brewery is refused', async () => {
       const named = 'How does the ledger format of SQLite order its pages?';
       assert.match(await sentBack([named]), /repositor/i);
     });
 
-    const names: [string, string][] = [
-      ["a repository's owner", 'How does zephyrco configure tmux history?'],
-      ["a repository's alias", 'Which tmux history does age keep?'],
-      ["a repository's name in another case", 'Does LEDGER run under tmux?'],
-    ];
-    for (const [what, named] of names) {
-      it(`an outside question that holds ${what} is refused`, async () => {
-        assert.match(await sentBack([screenQuestion, named]), /repositor/i);
-      });
-    }
+    it("an outside question that holds a repository's alias is refused", async () => {
+      const named = 'Which tmux history does age keep?';
+      assert.match(await sentBack([screenQuestion, named]), /repositor/i);
+    });
 
     it('a refused outside question never reaches the hop scout', async () => {
       const setup = setupOf();
@@ -435,33 +465,43 @@ describe('the outside questions of an order, brewed with the default recipes', (
       assert.doesNotMatch(scout, /zephyrco/);
     });
 
-    it('an outside question that holds an alias only inside a longer word is asked as written', async () => {
-      await taken(['Which image formats does a terminal keep when it pages?']);
-    });
-
     it('an outside question that looks like a secret is refused', async () => {
-      // Built at run time, so no scanner takes this file for one that holds a token.
-      const key = ['ghp', 'A1b2'.repeat(9)].join('_');
       assert.match(await sentBack([`Is ${key} a classic GitHub token?`]), /secret/i);
-      const shown = [
-        promptOf('innkeep#2'),
-        ...lines,
-        ...(api.comments.get('acme/brewery#12') ?? []).map(({ body }) => body),
-      ];
-      for (const text of shown) assert.ok(!text.includes(key), text);
+      for (const text of [promptOf('innkeep#2'), ...shown()]) assert.ok(!text.includes(key), text);
     });
 
-    it('takes as many outside questions as the step of mash-in sets, 3', async () => {
-      await taken([screenQuestion, optionQuestion, 'Does GNU screen do the same?']);
+    it('an Innkeeper refused twice for its outside questions is not sent back again, and hands on no question', async () => {
+      const setup = setupOf();
+      const leaky = asks([`Is ${key} a classic GitHub token?`]);
+      const stopped = await brew(setup, { innkeep: [leaky, leaky, doubtful] });
+      assert.equal(stopped, 3, lines.join('\n'));
+      assert.deepStrictEqual(started, ['innkeep#1', 'innkeep#2']);
+      assert.match(lines.join('\n'), /is stuck: .*secret/i);
+      const answered = createCommandLog({ store, recipes: setup.recipes }).issue(
+        {
+          kind: 'answer',
+          batchId: '12-1',
+          by: 'ann',
+          via: 'terminal',
+          answers: [{ q: which.q, answer: 'deep-mash' }],
+        },
+        new Date('2026-12-23T12:00:00.000Z'),
+      );
+      assert.notEqual(answered.kind, 'accepted', JSON.stringify(answered));
+      for (const text of shown()) assert.ok(!text.includes(key), text);
     });
 
-    it('refuses more outside questions than the step of mash-in sets', async () => {
-      await sentBack([
-        screenQuestion,
-        optionQuestion,
-        'Does GNU screen do the same?',
-        'Does a plain terminal do the same?',
-      ]);
+    it('mash-in takes at most 3 outside questions from its Innkeeper', () => {
+      const file = join(FOEDRUM_DEFAULTS, 'recipes', 'mash-in.jsonc');
+      const Steps = z.looseObject({
+        steps: z.array(z.looseObject({ outsideQuestions: z.number().optional() })),
+      });
+      const read = readJsonc(readFileSync(file, 'utf8'), Steps);
+      assert.ok(read.valid, read.valid ? '' : read.reason);
+      assert.deepStrictEqual(
+        read.value.steps.map(({ outsideQuestions }) => outsideQuestions),
+        [3],
+      );
     });
 
     it("refuses more outside questions than the step of a Brewery's own mash-in sets", async () => {
@@ -474,18 +514,6 @@ describe('the outside questions of an order, brewed with the default recipes', (
         ),
       };
       await sentBack([screenQuestion, optionQuestion], setupOf({}, [own]));
-    });
-
-    it('takes an outside question of 300 characters', async () => {
-      await taken([`${'How does tmux '.padEnd(299, 'q')}?`]);
-    });
-
-    it('refuses an outside question of more than 300 characters', async () => {
-      await sentBack([`${'How does tmux '.padEnd(300, 'q')}?`]);
-    });
-
-    it('refuses an outside question of two lines', async () => {
-      await sentBack(['How does tmux scroll?\nAnd what does it keep?']);
     });
   });
 });

@@ -963,6 +963,16 @@ describe('planEntryText (ADR 0290)', () => {
     assert.ok(!comment.includes('example.com/<!--'), comment);
   });
 
+  it('leaves a fact and an address that look like a secret out of the plan comment', () => {
+    const plan = withFacts({
+      fact: `The service reads ${token}`,
+      sources: [`https://example.com/?key=${token}`],
+    });
+    const comment = renderPlan('7-1', 'plan', plan);
+    assert.ok(!comment.includes(token), comment);
+    assert.match(comment, /left out: a text of step plan that looks like a secret/);
+  });
+
   it('leaves out a text of the entry that looks like a secret', () => {
     const leaky = { subOrders: [subOrder('ui', { doneWhen: [`use ${token}`] })] };
     const text = planEntryText(fold(events(leaky)), origin);
