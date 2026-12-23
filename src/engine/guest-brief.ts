@@ -46,7 +46,7 @@ import {
   toldFrame,
 } from './merge-brief-post.ts';
 import { withoutClosingKeywords } from './plain-within.ts';
-import { findingText } from './pull-request.ts';
+import { answerer, findingText } from './pull-request.ts';
 import { claimedPullRequestOf } from './pull-request-claims.ts';
 import { type ChangedFile, readFirstLine, sizeOf } from './read-first.ts';
 import { pastBySkip } from './skip-past.ts';
@@ -63,7 +63,10 @@ export interface GuestBriefHost
   changedFiles(repo: string, number: number, signal?: AbortSignal): Promise<readonly ChangedFile[]>;
 }
 
-export type GuestBriefEffectsOptions = Pick<MergeBriefEffectsOptions, 'recipes' | 'proofUrl'> & {
+export type GuestBriefEffectsOptions = Pick<
+  MergeBriefEffectsOptions,
+  'recipes' | 'login' | 'proofUrl'
+> & {
   host: GuestBriefHost;
   /**
    * A repository's system run (`foedrum.jsonc`'s `systemRun`), whose `briefLines` is how many lines
@@ -130,20 +133,22 @@ const ranSystem = ({ batch }: Steps, systemStep: string | undefined): string | u
 
 /**
  * Why a bump is not ready to merge: the first check, or the system run, that failed, did not run or
- * was skipped by a person; undefined when every one passed.
+ * was skipped by a person, whom the GitHub login names; undefined when every one passed.
  */
-const notReady = (steps: Steps, told: Told, systemStep: string | undefined): string | undefined => {
+const notReady = (
+  steps: Steps,
+  told: Told,
+  systemStep: string | undefined,
+  login: string | undefined,
+): string | undefined => {
   for (const stepId of steps.ids) {
     if (steps.recipe?.check(stepId) !== true) continue;
     const readings = checkReadings(steps.batch, stepId);
     if (readings === undefined) {
       const step = stepId === systemStep ? 'the system run' : `the check step ${code(stepId)}`;
-      const skipper = pastBySkip(steps.batch).some((past) => past.stepId === stepId)
-        ? steps.batch.stops?.findLast((stop) => stop.resolution?.command === 'skip')?.resolution?.by
-        : undefined;
-      return skipper === undefined
-        ? `${step} did not run`
-        : `${step} was skipped by ${told(skipper, stepId)}`;
+      return pastBySkip(steps.batch).some((past) => past.stepId === stepId)
+        ? `${step} was skipped by ${told(answerer(login), stepId)}`
+        : `${step} did not run`;
     }
     const failed = readings.find((reading) => !passed(reading));
     if (failed !== undefined) return told(readingText(failed), stepId);
@@ -265,7 +270,7 @@ const renderOf =
     const risks = riskLines(steps, told);
     const ran = ranSystem(steps, systemStep);
     const most = (options.systemRun?.(repo) ?? DEFAULT_SYSTEM_RUN).briefLines;
-    const why = ran === undefined ? undefined : notReady(steps, told, ran);
+    const why = ran === undefined ? undefined : notReady(steps, told, ran, options.login);
     const sections = [
       [`### Guest tasting: ${plain(title)} @ ${code(shortSha(head))}`],
       ...(ran === undefined ? [] : [[why === undefined ? READY : `**Not ready.** ${why}.`]]),

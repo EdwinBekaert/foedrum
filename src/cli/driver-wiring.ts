@@ -471,6 +471,7 @@ export const wireDriver = async (
       hide: comments.hide,
     },
     recipes: setup.recipes,
+    login,
     proofUrl,
     systemRun: (repo) => repositoryNamed(repo)?.systemRun,
     runsSystem: (recipe, stepId) => setup.checks.runsSystem?.(recipe, stepId) === true,
