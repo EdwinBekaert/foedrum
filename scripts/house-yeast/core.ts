@@ -3,6 +3,7 @@
 // as a rule are src/brewers/house-yeast.ts, where src/ can use them too.
 
 import { byCodeUnits, type Selection, section } from '../../src/brewers/house-yeast.ts';
+import { joinedLines } from '../../src/platform/errors.ts';
 import { HouseYeastCandidate, type HouseYeastRule } from '../../src/schemas/house-yeast.ts';
 import { z } from '../../src/schemas/zod.ts';
 
@@ -18,8 +19,6 @@ export {
   selectRules,
   unscoped,
 } from '../../src/brewers/house-yeast.ts';
-
-const oneLine = (text: string): string => text.replace(/\s*\r?\n\s*/g, '; ');
 
 /** The rules as the lens reads them, from `<bundle>/house-yeast/<lens>.md`. */
 export const renderRules = (lens: string, { selected }: Selection): string => {
@@ -52,7 +51,7 @@ export const readCandidates = (
       }
       const result = HouseYeastCandidate.safeParse(value);
       if (result.success) read.candidates.push(result.data);
-      else read.invalid.push(`line ${i + 1}: ${oneLine(z.prettifyError(result.error))}`);
+      else read.invalid.push(`line ${i + 1}: ${joinedLines(z.prettifyError(result.error))}`);
     });
   return read;
 };

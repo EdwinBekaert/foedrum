@@ -5,7 +5,7 @@
 
 import { capOlderTests, MAX_LISTED, olderTestsReaching } from '../checks/older-tests.ts';
 import { areaOf, effectiveMap, type ReadTestMapAt } from '../checks/test-map.ts';
-import { messageOf } from '../platform/errors.ts';
+import { joinedLines, messageOf } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
 import { type Git, gitFailure } from '../workspace/git.ts';
 import { type BlobText, blobTexts } from '../workspace/git-blobs.ts';
@@ -107,7 +107,7 @@ export const olderTestsReader = ({ git, clone, testMap, platform, say }: OlderTe
       }
       return capOlderTests(olderTestsReaching(touched, texts, modules, { foldCase }), MAX_LISTED);
     } catch (error) {
-      const why = messageOf(error).replace(/\s*\r?\n\s*/g, '; ');
+      const why = joinedLines(messageOf(error));
       const key = `${repo.toLowerCase()}\0${why}`;
       if (!said.has(key)) {
         said.add(key);
