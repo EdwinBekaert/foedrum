@@ -109,22 +109,28 @@ export function breweryRecipes(root: string): Recipes {
  * from the Brewery's root.
  */
 export function readHouseYeast(root: string): BreweryFile[] {
-  /** The folders directly in `folder` of `root`, by name; none when it cannot be listed. */
-  const folders = (folder: string): string[] => {
+  /** What `read` gives for each folder directly in `folder` of `root`, by name. */
+  const inFolders = (folder: string, read: (inner: string) => BreweryFile[]): BreweryFile[] => {
+    let names: string[];
     try {
-      return readdirSync(join(root, folder), { withFileTypes: true })
+      names = readdirSync(join(root, folder), { withFileTypes: true })
         .filter((entry) => entry.isDirectory())
-        .map((entry) => `${folder}/${entry.name}`)
+        .map((entry) => entry.name)
         .sort();
-    } catch {
-      // readFolder names a house-yeast/ it cannot list; a missing folder has no rules.
-      return [];
+    } catch (error) {
+      if (errorCode(error) === 'ENOENT') return [];
+      return [{ path: folder, unreadable: messageOf(error) }];
     }
+    return names.flatMap((name) => read(`${folder}/${name}`));
   };
-  const repositories = folders('house-yeast').flatMap(folders);
+  const direct = readFolder(root, 'house-yeast', '.md');
+  // A house-yeast/ that cannot be listed is named once.
+  if (direct.some(({ path }) => path === 'house-yeast')) return direct;
   return [
-    ...readFolder(root, 'house-yeast', '.md'),
-    ...repositories.flatMap((folder) => readFolder(root, folder, '.md')),
+    ...direct,
+    ...inFolders('house-yeast', (owner) =>
+      inFolders(owner, (folder) => readFolder(root, folder, '.md')),
+    ),
   ];
 }
 
