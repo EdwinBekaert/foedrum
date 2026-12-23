@@ -269,7 +269,7 @@ const RepositoryConfig = z
       .array(CeilingTool)
       .default([])
       .describe(
-        "Toolchain rules added to every brewer's allowlist but a pilot's, within the permission ceiling",
+        "Toolchain rules added to every brewer's allowlist but a pilot's and a Hop scout's, within the permission ceiling",
       ),
     houseYeast: z
       .enum(['repo', 'brewery'])

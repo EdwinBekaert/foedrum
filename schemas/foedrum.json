@@ -1294,7 +1294,7 @@
           },
           "tools": {
             "default": [],
-            "description": "Toolchain rules added to every brewer's allowlist but a pilot's, within the permission ceiling",
+            "description": "Toolchain rules added to every brewer's allowlist but a pilot's and a Hop scout's, within the permission ceiling",
             "type": "array",
             "items": {
               "type": "string",
