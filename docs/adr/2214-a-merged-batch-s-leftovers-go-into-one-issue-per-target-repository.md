@@ -22,7 +22,7 @@ A person had many small issues to read, sort and close, most of them too small t
 - A person reads one issue per repository and labels it to brew, or cuts an order from it.
 - An issue opened before this stays open, and an open mutants issue takes no new section.
 - A section that fits no open issue opens a new one, so a batch with much left over still opens an issue of its own.
-- Deep-brew's last Taster runs the security lens among others, so each of its findings from before the change still opens a Brewery issue.
+- Deep-brew's last Taster runs the security lens among others, so a finding of it from before the change, unless it is an unmet item, opens a Brewery issue as before and never reaches the leftovers issue.
 - A Brewery changes nothing by hand: the size comes from `planning.subOrderLines`, which has a default, and Foedrum makes the label.
 
 ## Alternatives considered
