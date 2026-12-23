@@ -64,7 +64,7 @@ npm run test:integration
 - **Cross-platform:** the unit, property, chaos and integration tests run on Windows, macOS and Linux on every push to `main`.
   A pull request leaves out macOS, which the push to `main` runs ([ADR 0407](../../adr/0407-a-pull-request-asks-for-one-macos-job.md), [ADR 0510](../../adr/0510-a-pull-request-asks-for-no-macos-job.md), [cross-platform rules](../platform/cross-platform.md)).
 - **Coverage:** `npm test` fails below 90% of lines, 85% of branches and 90% of functions (its script in `package.json`).
-  CI runs it on every leg through `npm run check -- --all`.
+  CI holds the merged coverage of `npm run check -- --all` to the same thresholds on every leg ([ADR 1715](../../adr/1715-the-check-runs-the-unit-tests-in-shards-and-the-nightly-run-holds-the-per-file-budget.md)).
 - **Compile cache:** a test process that collects no coverage runs with Node's compile cache in the checkout's `.foedrum/compile-cache`, turned on by the preloads of `npm test` and `npm run test:integration` (`scripts/compile-cache.ts`, [ADR 0521](../../adr/0521-a-test-process-that-collects-no-coverage-runs-with-node-s-compile-cache.md)).
   A process that collects coverage keeps it off, since code read back from the cache gives V8 coverage with fewer branches.
 - **Evaluations** ([evaluation](../evaluation.md)) measure agent quality, separately from correctness tests.
@@ -76,4 +76,4 @@ Every pull request but one of plain documentation goes through a review skill th
 
 Browser testing *in target repositories* is a recipe concern, not a Foedrum test:
 - a gravity reading can run the repository's own end-to-end suite (`"check": ["test", "npx playwright test"]`);
-- a verification brewer (Lab tech) can use a browser tool to exercise a UI change and attach screenshots to the pull request (M5).
+- a verification brewer, the [Lab tech](../recipes/defaults.md), can use a browser tool to exercise a UI change; its screenshots and video go to the Brewery's `foedrum/proof` branch, which the merge brief links ([ADR 1879](../../adr/1879-the-lab-tech-proves-a-change-with-screenshots-and-video-on-a-proof-branch.md)).
