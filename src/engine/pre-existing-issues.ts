@@ -132,13 +132,13 @@ export const endShownIn = (state: State, batchId: string): boolean =>
   ).some((revision) => revision.open !== true);
 
 /**
- * The findings of `batch` the step a findings route went back to left as pre-existing, each paired
- * with its disposition as the merge brief pairs them, and those a Taster's approval marked as there
- * before the change, which sent no round and which no disposition answered, but no unmet item,
- * keyed by its step, its round and its place among the round's findings. Every approving round's
- * mark counts, only as many as the merge brief lists (`markedFindings`), and a finding a later
- * round settled (`settledLater`) is left to that round. A Finer's test findings follow its step's,
- * each of them, keyed the same way.
+ * The findings of `batch` left as there before the change, but no unmet item: by a disposition its
+ * round holds (`lensRounds`), paired as the merge brief pairs them, or by a Taster's approval mark,
+ * which sent no round and which no disposition answered. Each is keyed by its step, its round and
+ * its place among the round's findings. Every approving round's mark counts, only as many as the
+ * merge brief lists (`markedFindings`), and a finding a later round settled (`settledLater`) is left
+ * to that round. Each test finding of a Finer's step comes too, keyed by its step, its attempt and
+ * its place among them.
  */
 export const preExistingOf = (batch: Batch, lensesOf: StepLenses): PreExisting[] =>
   [...batch.steps.keys()].flatMap((stepId) => {

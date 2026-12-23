@@ -3,7 +3,7 @@
 // would be readable there before it is fixed (docs/design/recipes/follow-on-issues.md).
 
 import { dispositionsOf, type KeptFinding, placeOf } from '../schemas/out-doc.ts';
-import type { Batch } from './fold.ts';
+import { type Batch, latestAttempt } from './fold.ts';
 import { lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
 import type { Recipes } from './recipes.ts';
 
@@ -41,8 +41,9 @@ export const dispositionKey = (found: {
 /**
  * The dispositions of every succeeded attempt of `batch` that left a security finding as
  * pre-existing. One at a place no finding has counts when its step is a security one, as its words
- * may still say what. An answer no round holds, as one to a review's remark, counts by every
- * finding at its place, and where none is, by any step.
+ * may still say what. An answer that pairs with no finding of its round, as one to a review's
+ * remark or one that left out another step's name, counts by every finding at its place, and where
+ * none is and no round holds it, by any step.
  */
 const leftSecurity = (batch: Batch, lensesOf: StepLenses) => {
   const rounds = [...batch.steps.keys()].flatMap((stepId) =>
@@ -52,12 +53,14 @@ const leftSecurity = (batch: Batch, lensesOf: StepLenses) => {
       lenses: lensesOf(stepId, attempt),
     })),
   );
+  const paired = new Set<string>();
   const held = rounds.flatMap(({ findings, dispositions, lenses }) => {
     const answering = new Map(
       withDispositions(findings, dispositions).flatMap(({ finding, disposition }) =>
         disposition === undefined ? [] : [[dispositionKey(disposition), finding] as const],
       ),
     );
+    for (const key of answering.keys()) paired.add(key);
     return dispositions.filter(
       (found) =>
         found.disposition === 'pre-existing' &&
@@ -73,7 +76,7 @@ const leftSecurity = (batch: Batch, lensesOf: StepLenses) => {
         : [],
     )
     .filter((found) => {
-      if (found.disposition !== 'pre-existing' || credited.has(dispositionKey(found))) return false;
+      if (found.disposition !== 'pre-existing' || paired.has(dispositionKey(found))) return false;
       const there = rounds.flatMap(({ findings, lenses }) =>
         findings
           .filter(({ file, line }) => file === found.file && line === found.line)
@@ -81,7 +84,8 @@ const leftSecurity = (batch: Batch, lensesOf: StepLenses) => {
       );
       return there.length > 0
         ? there.includes(true)
-        : rounds.some(({ lenses }) => securityFinding({}, lenses));
+        : !credited.has(dispositionKey(found)) &&
+            rounds.some(({ lenses }) => securityFinding({}, lenses));
     });
   return [...held, ...unheld];
 };
@@ -102,4 +106,17 @@ export const withheldFinding = (
   return (stepId, attempt, finding) =>
     securityFinding(finding, lensesOf(stepId, attempt)) &&
     (!finding.introduced || places.has(placeOf(finding)));
+};
+
+/** `withheldFinding` of a finding a person skipped past or ignored, by its step's latest attempt. */
+export const withheldOfStep = (
+  batch: Batch,
+  lensesOf: StepLenses,
+): ((stepId: string, finding: KeptFinding) => boolean) => {
+  const withheld = withheldFinding(batch, lensesOf);
+  return (stepId, finding) => {
+    const step = batch.steps.get(stepId);
+    const latest = step && latestAttempt(step);
+    return withheld(stepId, latest?.attempt ?? 0, finding);
+  };
 };

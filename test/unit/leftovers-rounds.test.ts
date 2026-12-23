@@ -183,6 +183,28 @@ describe('the leftovers of findings two attempts had a say in', () => {
     assert.deepStrictEqual([...held], [dispositionKey(leftAsPreExisting(leak))]);
   });
 
+  it('holds back an answer that names no step at another step’s security finding', () => {
+    const leak = { ...onCode, lens: 'diff/security' };
+    const plain = { ...onCode, line: 7, lens: 'diff/correctness' };
+    const batch = batchOf([
+      ...routed,
+      scheduledAttempt('correctness', 1),
+      startedAttempt('correctness', 1, tip),
+      foundFindingsAttempt('correctness', 1, [stored(plain)]),
+      scheduledAttempt('security', 1),
+      startedAttempt('security', 1, tip),
+      foundFindingsAttempt('security', 1, [stored(leak)]),
+      scheduledAttempt('implement', 1, { from: 'correctness', why: 'findings' }),
+      startedAttempt('implement', 1, tip),
+      succeededWithOutput('implement', 1, tip, {
+        status: 'done',
+        dispositions: [{ ...leftAsPreExisting(leak) }],
+      }),
+    ]);
+    const held = securityDispositions(batch, () => ['diff/correctness']);
+    assert.deepStrictEqual([...held], [dispositionKey(leftAsPreExisting(leak))]);
+  });
+
   it('lists a finding a later round raised again as an unmet item only as that item', () => {
     const found = { ...onCode, lens: 'diff/correctness' };
     const tasted = { status: 'done', summary: 'Tasted', assumptions: [] };

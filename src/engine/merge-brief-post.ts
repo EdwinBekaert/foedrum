@@ -75,6 +75,7 @@ import {
   securityDispositions,
   stepLensesOf,
   withheldFinding,
+  withheldOfStep,
 } from './security-findings.ts';
 import { endedText, pastBySkip } from './skip-past.ts';
 import { capped, checkOf, link, plain, readingText, shortSha } from './status-comment.ts';
@@ -490,7 +491,11 @@ export const openLines = (
  * Each blocking step, a Taster's or Brett's, blocked by its findings that a person's skip went past, and each
  * finding its round recorded, which the skip accepted.
  */
-const skippedOpenLines = (steps: Steps, told: Told): string[] => {
+const skippedOpenLines = (
+  steps: Steps,
+  told: Told,
+  withheld: (stepId: string, finding: KeptFinding) => boolean,
+): string[] => {
   // A step blocked by its findings that a person answered with ignore was not skipped.
   const skipped = new Set(pastBySkip(steps.batch).map(({ stepId }) => stepId));
   return steps.ids.flatMap((stepId) => {
@@ -501,7 +506,7 @@ const skippedOpenLines = (steps: Steps, told: Told): string[] => {
     }
     return [
       `- ${code(stepId)}: left open by a skip: its attempt ${latest.attempt} was blocked by its findings`,
-      ...leftOpenLines(stepId, latest, told, mostFindings),
+      ...leftOpenLines(stepId, latest, told, mostFindings, withheld),
     ];
   });
 };
@@ -510,8 +515,11 @@ const skippedOpenLines = (steps: Steps, told: Told): string[] => {
  * The findings a person ignored in their answers to findings stops, with who ignored each, as the
  * login names them: the first of each step, and a count of the rest.
  */
-const ignoredLines = ({ batch }: Steps, told: Told, login: string | undefined): string[] => {
-  const ignored = batch.ignored ?? [];
+const ignoredLines = (
+  ignored: NonNullable<Steps['batch']['ignored']>,
+  told: Told,
+  login: string | undefined,
+): string[] => {
   return [...new Set(ignored.map(({ stepId }) => stepId))].flatMap((stepId) =>
     capped(
       stepId,
@@ -690,11 +698,14 @@ const briefRest = (
   const lensesOf = stepLensesOf(batch, recipes);
   // Of a security finding that was there before the change, only that an issue opens for it.
   const security = preExistingOf(batch, lensesOf).some((found) => found.security);
+  const unnamed = withheldOfStep(batch, lensesOf);
+  const ignored = steps.batch.ignored ?? [];
+  const named = ignored.filter(({ stepId, finding }) => !unnamed(stepId, finding));
   const findings = [
     ...dispositionLines(onHead, told, securityDispositions(batch, lensesOf)),
     ...openLines(steps, told, withheldFinding(batch, lensesOf)),
-    ...skippedOpenLines(steps, told),
-    ...ignoredLines(steps, told, login),
+    ...skippedOpenLines(steps, told, unnamed),
+    ...ignoredLines(named, told, login),
   ];
   const risks = [
     ...riskLines(steps, told),
@@ -730,7 +741,11 @@ const briefRest = (
       '**Findings**',
       ...(findings.length > 0
         ? findings
-        : [security ? 'None is named here.' : 'No finding was recorded.']),
+        : [
+            security || named.length < ignored.length
+              ? 'None is named here.'
+              : 'No finding was recorded.',
+          ]),
     ],
     ...(filed.length === 0 ? [] : [['**Filed**', ...filed]]),
     ['**Risk left**', ...(risks.length === 0 ? ['None recorded.'] : risks)],

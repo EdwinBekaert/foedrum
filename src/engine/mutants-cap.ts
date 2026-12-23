@@ -35,9 +35,8 @@ import type { MergeBriefHost } from './merge-brief-post.ts';
 import { goneSince, survivorsOfRefusedRounds } from './mutant-rounds.ts';
 import { endShownIn, issueWriter, merged } from './pre-existing-issues.ts';
 import { MAX_BODY, openedPullRequest } from './pull-request.ts';
-import { recipeOf } from './rack.ts';
 import { ranIn } from './ran-in.ts';
-import type { Recipes } from './recipes.ts';
+import { type Recipes, recipeOf } from './recipes.ts';
 import { stepLensesOf } from './security-findings.ts';
 import { editOf, survivorsOf } from './survivors.ts';
 

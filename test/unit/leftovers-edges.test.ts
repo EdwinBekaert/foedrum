@@ -599,6 +599,47 @@ describe('the edges of the leftovers of a merged batch', () => {
     assert.doesNotMatch(body, /pre-existing at/);
   });
 
+  /** A finding the change introduced that a person may skip past or ignore beside a security one. */
+  const twice: TastingFinding = {
+    ...old,
+    file: 'src/flag.ts',
+    why: 'The flag is read twice',
+    introduced: true,
+  };
+  /** Batch 1-1 Stuck at the security step with `findings` open, answered by `answer`, then tasted. */
+  const answered = (findings: TastingFinding[], answer: 'skip' | 'ignore'): void => {
+    ordered('1-1', 'secured');
+    run('1-1', 'implement', done());
+    run('1-1', 'review', blocked(findings));
+    run('1-1', 'implement', done());
+    run('1-1', 'review', blocked(findings));
+    const by = { batchId: '1-1', by: 'ann', via: 'terminal' } as const;
+    accept(
+      answer === 'skip'
+        ? { kind: 'skip', ...by }
+        : { kind: 'answer', ...by, answers: [], findings: { fix: [], ignore: 'all' } },
+    );
+    run('1-1', 'audit', approved());
+  };
+
+  for (const answer of ['skip', 'ignore'] as const) {
+    it(`names no security finding there before the change after a person's ${answer}`, async () => {
+      answered([leak, twice], answer);
+      const { posted, body } = await shownOutside('1-1');
+      for (const text of [posted, body]) {
+        assert.match(text, /read twice/);
+        assert.doesNotMatch(text, /compares loosely|session\.ts/);
+      }
+    });
+  }
+
+  it('claims no empty review once a person ignored its one security finding', async () => {
+    answered([leak], 'ignore');
+    const { posted, body } = await shownOutside('1-1');
+    assert.match(posted, /\*\*Findings\*\*\nNone is named here\./);
+    for (const text of [posted, body]) assert.doesNotMatch(text, /compares loosely|session\.ts/);
+  });
+
   it('reads the body of an issue that has none as empty', async () => {
     const { host } = mutantsHost({ issues: [{ number: 3, labels: [], author: 'ann' }] });
     assert.equal(await host.issueBody('acme/web', 3), '');

@@ -43,6 +43,7 @@ import {
   type StepLenses,
   securityDispositions,
   withheldFinding,
+  withheldOfStep,
 } from './security-findings.ts';
 import {
   blockedByFindings,
@@ -463,12 +464,19 @@ export const unlinked = (text: string): string => {
   return out;
 };
 
-/** What a report says of `one`, a step a person's skip went past. */
-const pastOf = (one: PastBySkip): NonNullable<StepReport['past']> => {
+/**
+ * What a report says of `one`, a step a person's skip went past; a finding `withheld` takes is
+ * only counted.
+ */
+const pastOf = (
+  one: PastBySkip,
+  withheld: (stepId: string, finding: KeptFinding) => boolean,
+): NonNullable<StepReport['past']> => {
   const open = blockedByFindings(one.attempt);
   const { kept = [], more = 0 } =
     (open && one.attempt?.phase === 'finished' && one.attempt.findings) || {};
-  return { line: pastLine(one), findings: kept, more, open };
+  const findings = kept.filter((finding) => !withheld(one.stepId, finding));
+  return { line: pastLine(one), findings, more: more + kept.length - findings.length, open };
 };
 
 /** Why `attempt`, the latest of a step a skip went past, did not pass: its reason may quote a model. */
@@ -489,12 +497,13 @@ const notPassed = (attempt: Attempt | undefined): string => {
 export const stepReports = (batch: Batch, lensesOf: StepLenses = () => []): StepReport[] => {
   const secret = securityDispositions(batch, lensesOf);
   const isWithheld = withheldFinding(batch, lensesOf);
+  const isUnnamed = withheldOfStep(batch, lensesOf);
   const skipped = new Map(pastBySkip(batch).map((one) => [one.stepId, one]));
   const instead = (one: PastBySkip): StepReport => ({
     stepId: one.stepId,
     summary: notPassed(one.attempt),
     assumptions: [],
-    past: pastOf(one),
+    past: pastOf(one, isUnnamed),
   });
   const reports = [...batch.steps.values()].flatMap((step) => {
     const one = skipped.get(step.id);
@@ -548,7 +557,7 @@ export const stepReports = (batch: Batch, lensesOf: StepLenses = () => []): Step
         ...(dismissed.length === 0 ? {} : { dismissed }),
         ...(mutants.length === 0 || leftOpen ? {} : { mutants }),
         ...(measurement === undefined ? {} : { measurement }),
-        ...(one === undefined ? {} : { past: pastOf(one) }),
+        ...(one === undefined ? {} : { past: pastOf(one, isUnnamed) }),
       },
     ];
   });
@@ -556,7 +565,8 @@ export const stepReports = (batch: Batch, lensesOf: StepLenses = () => []): Step
   // What a person ignored of a step's findings goes in the step's own report when it has one, as a
   // fix round that then passed leaves; a step that passed no attempt gets the blocked one's.
   const answered = batch.ignored ?? [];
-  const ignoredAt = (stepId: string) => answered.filter((each) => each.stepId === stepId);
+  const ignoredAt = (stepId: string) =>
+    answered.filter((each) => each.stepId === stepId && !isUnnamed(stepId, each.finding));
   const reported = new Set(reports.map(({ stepId }) => stepId));
   const ignoring = [...new Set(answered.map(({ stepId }) => stepId))]
     .filter((stepId) => !reported.has(stepId))
@@ -639,18 +649,19 @@ export const answerer = (login: string | undefined): string => login ?? 'a perso
 /**
  * The findings the round of `attempt`, of a step a person's skip went past, recorded, at
  * most `most`, and how many more: for the merge brief and the status comment alike, each text through
- * `told`, their filter; none unless they blocked it.
+ * `told`, their filter; none unless they blocked it. One `withheld` takes is only counted.
  */
 export const leftOpenLines = (
   stepId: string,
   attempt: Attempt | undefined,
   told: (text: string, stepId: string) => string,
   most: number,
+  withheld: (stepId: string, finding: KeptFinding) => boolean = () => false,
 ): string[] => {
   const left = `- \`${stepId}\`: left open by a skip`;
   const { kept = [], more = 0 } =
     (blockedByFindings(attempt) && attempt?.phase === 'finished' && attempt.findings) || {};
-  const shown = kept.slice(0, most);
+  const shown = kept.filter((finding) => !withheld(stepId, finding)).slice(0, most);
   const rest = kept.length + more - shown.length;
   return [
     ...shown.map(
