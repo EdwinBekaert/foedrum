@@ -8,11 +8,13 @@ No issue Foedrum opens for a leftover gets a recipe label, so nothing is brewed 
 
 A batch has one section for each repository where it left something not listed yet: its id, its pull requests in that repository, and up to three lists.
 
-- **Already wrong:** a finding left as pre-existing, or one an approving Taster marked as there before the change ([tasting](tasting.md)), and a Finer's test findings ([fining](fining.md)).
-  A finding with a file that a later round of its step raised again, at the same place by the same lens, and settled, is left to that round: a disposition answered it there, the Taster marked it as there before the change, or it is an unmet item now.
-  Raised again and no more, it leaves the earlier answer standing.
+- **Already wrong:** a Taster's finding that a brewer left as pre-existing, or that an approving Taster marked as there before the change ([tasting](tasting.md)), and a Finer's test findings ([fining](fining.md)).
+  One a brewer left as pre-existing goes to a later round of its step only when that round raised it again, at the same place by the same lens, and settled it: a disposition answered it there, the Taster marked it as there before the change, or it is an unmet item now.
+  Raised again and no more, it leaves the earlier answer standing, and so does one with no file, since no place tells it from another.
+  An approving Taster's mark goes to any later round that raised the finding again, at the same place by the same lens, settled or not ([ADR 1757](../../adr/1757-an-approving-round-s-mark-files-its-finding-a-cancel-asks-to-unassign-and-a-claim-holds-back-only-an-issue-it-can-have-made.md)).
+  Of the findings an approving Taster marked, a step files ten at most, counted across its rounds (ADR 1757).
+  A round two attempts answered, as the Gauger and the step it hands on to, holds what each of them answered.
   An attempt that no findings route brought back, as one a rewind scheduled, answers the findings of a step's latest round that no attempt answered.
-  Of the findings an approving Taster marked, a step files ten at most, counted across its rounds ([ADR 1757](../../adr/1757-an-approving-round-s-mark-files-its-finding-a-cancel-asks-to-unassign-and-a-claim-holds-back-only-an-issue-it-can-have-made.md)).
 - **Still missing:** unmet items of the order and missing capabilities.
   An unmet item is a Taster's finding with `unmet`, `part` or `missing`, which the [acceptance lens](../../../defaults/lenses/diff/acceptance.md) asks for.
   The latest review of its step says what still stands, less what a disposition marked `fixed` or `dismissed`.
@@ -23,7 +25,8 @@ A batch has one section for each repository where it left something not listed y
 - **Mutants no test catches:** the survivors a blocking Brett step left, which [tasting](tasting.md) says.
   Each step's list names fifty at most and counts the rest.
 
-An item of the first two lists is a checkbox with its place and words, then its severity or how it was judged, the step that found it, and for a Taster's finding why it was left.
+An item of the first two lists is a checkbox with its kind (`Finding`, `Unmet` or `Capability`), place and words.
+Under it come what it is (a Taster's severity, with whether an unmet item was built in part or not built, `a test finding` or `missing capability`), the step that found it and, for a Taster's finding listed as already wrong, why it was left.
 Every model text is on one line and read for secrets; an item's is escaped as in the [status comment](../humans/github.md), and a mutant's stands in a fence.
 The repository is that of the worktree the attempt that said it ran in.
 A resumed attempt makes no worktree of its own and ran in that of the session it continues (`ranIn`, `src/engine/ran-in.ts`).
@@ -48,8 +51,11 @@ A security finding is one of the security lens, named by the finding or by its s
 A step that runs the security lens among others makes each of its findings one, whatever lens the finding names, as `deep-brew`'s last Taster does ([defaults](defaults.md)).
 One whose attempt's recipe the Brewery no longer has, and that names no lens, counts as one.
 An unmet item is listed as still missing, whatever its lens or step.
-When a security finding was there before the change it opens an issue of its own in the Brewery once every pull request of the batch merged, labelled `foedrum:pre-existing` ([ADR 0356](../../adr/0356-a-pre-existing-finding-becomes-a-brewery-issue-once-the-pull-request-merges.md)), and never goes to a target repository, which may be public: the finding would be readable there before it is fixed.
-The leftovers issue does not mention it, and neither the pull request's body nor the merge brief lists it as open or left as pre-existing.
+A security finding that would be listed as already wrong, by the rules [above](#what-is-listed), opens an issue of its own in the Brewery instead once every pull request of the batch merged, labelled `foedrum:pre-existing` ([ADR 0356](../../adr/0356-a-pre-existing-finding-becomes-a-brewery-issue-once-the-pull-request-merges.md)), and never goes to a target repository, which may be public: the finding would be readable there before it is fixed.
+The leftovers issue does not mention it.
+Neither the pull request's body nor the merge brief lists as open or left as pre-existing a security finding that the Taster says was there before the change, or that was left as pre-existing.
+They hold back a `pre-existing` answer too when it may be about a security finding: one that answers no finding of its round counts by that round's step, and one no round holds, as an answer to a review's remark, by the findings at its place or, where there is none, by whether any step that tasted is a security one.
+An answer with no finding of its own opens no issue.
 The status comment's **Filed** line gives that issue's number and says only that an issue opened in the Brewery.
 The status comment is on the Brewery issue, so its **Findings** section names a security finding as any other.
 A security finding that is no unmet item, and that a brewer dismissed or marked fixed, or a person's skip went past or a person ignored, opens no issue and is not held back: the merge brief lists it as any other, and so does the pull request's body, but for a fixed one, which it never lists.
