@@ -735,6 +735,20 @@ describe('addsToTest, whether a round added a line to the test declared at a lin
     ].join('\n');
     assert.equal(addsToTest(text, 1, new Set([4])), true);
   });
+
+  it("counts a line changed on the test's declaration line", () => {
+    const text = "test('adds two numbers', () => assert.equal(add(1, 2), 3));\n";
+    assert.equal(addsToTest(text, 1, new Set([1])), true);
+  });
+
+  it('counts no line of the test that follows a one-line test', () => {
+    const text = [
+      "test('adds two numbers', () => assert.equal(add(1, 2), 3));",
+      "test('adds zero', () => assert.equal(add(0, 0), 0));",
+      '',
+    ].join('\n');
+    assert.equal(addsToTest(text, 1, new Set([2])), false);
+  });
 });
 
 describe('skipsInAddedLines (ADR 0274)', () => {
