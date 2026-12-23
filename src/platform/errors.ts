@@ -19,6 +19,15 @@ export const lastLine = (text: string): string | undefined =>
     .filter((line) => line !== '')
     .at(-1);
 
+/** The lines of `text` that are not blank, each trimmed, in one line with "; " between them. */
+export const joinedWithSemicolons = (text: string): string =>
+  // Not one regex over the blanks around a line feed: it is not linear on a run without one.
+  text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+    .join('; ');
+
 /** The `code` a thrown value carries as a string (`ENOENT`, `EPERM`), or undefined. */
 export const errorCode = (error: unknown): string | undefined =>
   error instanceof Error && 'code' in error && typeof error.code === 'string'

@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { errorCode, messageOf, sqliteErrorCode } from '../../src/platform/errors.ts';
+import {
+  errorCode,
+  joinedWithSemicolons,
+  messageOf,
+  sqliteErrorCode,
+} from '../../src/platform/errors.ts';
 
 const thrown = (value: unknown): unknown => {
   try {
@@ -21,6 +26,16 @@ describe('messageOf', () => {
 
   it('reads an Error whose message is not a string as the text of that message', () => {
     assert.equal(messageOf(thrown(Object.assign(new Error(), { message: 42 }))), '42');
+  });
+});
+
+describe('joinedWithSemicolons', () => {
+  it('drops the blanks at the start and the end of the text', () => {
+    assert.equal(joinedWithSemicolons(' \t first\nsecond \t '), 'first; second');
+  });
+
+  it('drops the blank lines at the start and the end of the text', () => {
+    assert.equal(joinedWithSemicolons('\r\n \nfirst\nsecond\r\n \n'), 'first; second');
   });
 });
 

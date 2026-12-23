@@ -4,6 +4,7 @@
 
 import { posix } from 'node:path';
 import type { BaseRule } from '../engine/learnings.ts';
+import { joinedWithSemicolons } from '../platform/errors.ts';
 import {
   type HouseYeastCandidate,
   HouseYeastRule,
@@ -44,8 +45,6 @@ export const defaultBudget = 2000;
 /** The cap of the rules of every file, for a recipe that names none. */
 export const defaultEverywhereTokens = 600;
 
-const oneLine = (text: string): string => text.replace(/\s*\r?\n\s*/g, '; ');
-
 /** Reads rule files given with `/` paths, as the skill writes them; a rule's id is its file name without `.md`. */
 export const readRules = (files: readonly RuleFile[]): Rules => {
   const read: Rules = { rules: [], invalid: [] };
@@ -53,7 +52,7 @@ export const readRules = (files: readonly RuleFile[]): Rules => {
     const doc = readDoc(text, HouseYeastRule);
     const name = posix.basename(path, '.md');
     if (!doc.valid) {
-      read.invalid.push({ path, reason: oneLine(doc.reason) });
+      read.invalid.push({ path, reason: joinedWithSemicolons(doc.reason) });
     } else if (doc.frontmatter.id !== name) {
       read.invalid.push({
         path,
@@ -232,7 +231,7 @@ export type RuleSource = BlobText;
  */
 export const ruleBlobs = (lsTree: string): { path: string; blob: string }[] =>
   lsTree.split('\0').flatMap((entry) => {
-    const [, blob, path] = /^100(?:644|755) blob ([0-9a-f]+)\t(.+\.md)$/.exec(entry) ?? [];
+    const [, blob, path] = /^100(?:644|755) blob ([0-9a-f]+)\t(.+\.md)$/s.exec(entry) ?? [];
     return blob === undefined || path === undefined ? [] : [{ path, blob }];
   });
 
@@ -253,11 +252,13 @@ export const breweryRules = (
     'unreadable' in file && file.path.toLowerCase() === name;
   const inFolder = (file: RuleSource): boolean =>
     unlisted(file, folder) ||
+    unlisted(file, posix.dirname(folder)) ||
     (file.path.toLowerCase().startsWith(`${folder}/`) &&
       !file.path.slice(folder.length + 1).includes('/'));
   return {
+    // `.md` alone: an owner folder that could not be listed is directly in house-yeast/ too.
     brewery: files.filter(
-      (file) => unlisted(file, 'house-yeast') || /^house-yeast\/[^/]+$/.test(file.path),
+      (file) => unlisted(file, 'house-yeast') || /^house-yeast\/[^/]+\.md$/.test(file.path),
     ),
     repository: keptIn === 'brewery' ? files.filter(inFolder) : [],
   };
