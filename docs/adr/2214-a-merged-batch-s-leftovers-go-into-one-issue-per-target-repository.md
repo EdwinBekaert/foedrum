@@ -1,6 +1,6 @@
 # 2214. A merged batch's leftovers go into one issue per target repository
 
-Date: 2026-12-23 · Status: Accepted · Amends [0356](0356-a-pre-existing-finding-becomes-a-brewery-issue-once-the-pull-request-merges.md) (only a security finding opens a Brewery issue), [1434](1434-a-taster-s-approval-with-a-finding-from-before-the-change-sends-no-round-and-its-mark-opens-the-brewery-issue.md) (an approving Taster's mark files into the leftovers issue), [0840](0840-an-unmet-item-and-a-missing-capability-become-follow-on-issues-on-the-target-repository.md) (an unmet item and a missing capability open no issue of their own) and [2132](2132-mutant-survivors-are-filed-at-the-merge-into-one-open-mutants-issue.md) (the mutants issue became the leftovers issue)
+Date: 2026-12-23 · Status: Accepted · Amends [0191](0191-the-step-a-findings-route-goes-back-to-records-a-disposition-for-each-finding.md) (the pull request names no security finding left as pre-existing), [0356](0356-a-pre-existing-finding-becomes-a-brewery-issue-once-the-pull-request-merges.md) (only a security finding opens a Brewery issue), [0547](0547-a-taster-that-approves-with-only-minor-findings-the-change-introduced-goes-on-with-no-round.md) (a finding the change did not introduce is followed by a Brewery issue only when it is a security one), [1434](1434-a-taster-s-approval-with-a-finding-from-before-the-change-sends-no-round-and-its-mark-opens-the-brewery-issue.md) (an approving Taster's mark files into the leftovers issue), [1757](1757-an-approving-round-s-mark-files-its-finding-a-cancel-asks-to-unassign-and-a-claim-holds-back-only-an-issue-it-can-have-made.md) (every approving round's mark files into the leftovers issue, a security finding's apart), [2025a](2025a-the-finer-reports-test-findings-and-the-tests-guard-hands-over-only-along-a-findings-route-to-the-gauger.md) (a Finer's test findings go into the leftovers issue), [0840](0840-an-unmet-item-and-a-missing-capability-become-follow-on-issues-on-the-target-repository.md) (an unmet item and a missing capability open no issue of their own), [2132](2132-mutant-survivors-are-filed-at-the-merge-into-one-open-mutants-issue.md) (the mutants issue became the leftovers issue) and [2133](2133-an-issue-opened-on-a-target-takes-the-milestone-of-the-issue-its-order-came-from.md) (a new leftovers issue takes the milestone, as the follow-on and mutants issues did)
 
 ## Context
 
@@ -10,9 +10,10 @@ A person had many small issues to read, sort and close, most of them too small t
 ## Decision
 
 - Each target repository has one open leftovers issue, which takes a section per merged batch and works as the mutants issue did. Its label is `foedrum:leftovers`, and it has no brew label.
-- A section lists what was already wrong, what is still missing and the mutants no test catches. An item the open issues already list is not listed again.
+- A section lists what was already wrong, what is still missing and the mutants no test catches. An item that an open leftovers issue not labelled `foedrum:brew` already lists is not listed again.
 - An issue is full at `planning.subOrderLines`, counting 50 lines for a mutant and 100 for any other item, or at what GitHub takes as a body. A section is never split.
-- A security finding that was there before the change stays out of it and opens an issue of its own in the Brewery, as before. A target repository may be public. The leftovers issue does not mention it, the pull request's body and the merge brief do not name it, and the merge brief and the status comment say only that an issue opens or opened in the Brewery.
+- A security finding that was there before the change stays out of it and opens an issue of its own in the Brewery, as before. A target repository may be public. The leftovers issue does not mention it, the pull request's body and the merge brief do not name it, and the merge brief and the status comment's **Filed** list say only that an issue opens or opened in the Brewery.
+- A security finding is one of the security lens, named by the finding or by its step. A step that runs the security lens among others makes each of its findings one, whatever lens the finding names. A finding that names no lens, and whose recipe the Brewery no longer has, counts as one.
 - The rules are on [the page of all leftovers](../design/recipes/follow-on-issues.md).
 
 ## Consequences
@@ -20,6 +21,8 @@ A person had many small issues to read, sort and close, most of them too small t
 - A person reads one issue per repository and labels it to brew, or cuts an order from it.
 - An issue opened before this stays open, and an open mutants issue takes no new section.
 - A section that fits no open issue opens a new one, so a batch with much left over still opens an issue of its own.
+- Deep-brew's last Taster runs the security lens among others, so each of its findings from before the change still opens a Brewery issue.
+- A Brewery changes nothing by hand: the size comes from `planning.subOrderLines`, which has a default, and Foedrum makes the label.
 
 ## Alternatives considered
 
