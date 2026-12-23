@@ -25,11 +25,11 @@ describe('serveShell: the measuring step of a text a model reads', () => {
     more: { checkout: () => string | undefined; comparison?: ExecProcess },
     clone = 'clone',
   ) => {
-    const repositories = setup.repositories.map((each) => ({
-      ...each,
-      source: 'local' as const,
-      clone,
-    }));
+    // Another repository comes first, so the clone is the one of the repository asked for.
+    const repositories = setup.repositories.flatMap((each) => [
+      { ...each, repo: 'acme/other', source: 'local' as const, clone: `${clone}-of-other` },
+      { ...each, source: 'local' as const, clone },
+    ]);
     const gitCalls: { cwd: string; args: readonly string[] }[] = [];
     const git: Git = async (cwd, args) => {
       if (args.includes('--git-common-dir')) {
