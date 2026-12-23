@@ -20,6 +20,6 @@ A web page is written by anyone, and its words reach a model.
 - The refusal reads names and secret shapes, not meaning: a company, a person, a name in our code or a description of private work passes it. The Innkeeper is told to write none, and nothing checks that.
 - The Brewery repository's own owner and name are refused only when `repositories` lists it.
 - An alias that is also a common word refuses every question that uses the word.
-- The Hop scout may search and fetch any address, so a page could get it to request another; what it holds to send is its prompt and the questions.
+- The Hop scout may search and fetch any address, so a page could get it to request another; what it holds to send is its prompt, the questions and what claude tells every session, the signed-in account's email among it. Its session runs outside every repository, so claude has no branch or commit to tell it ([ADR 0841d](0841d-a-hop-scout-s-session-runs-in-a-folder-of-its-own-outside-every-repository.md)).
 - The engine does not hold a Brewery's own Hop scout to the default's tools and inputs: one that declares more gets them.
 - `webAccess` switches the Hop scout off and nothing else: it takes no web tool from a Brewery's own brewer and no network from a shell.
