@@ -64,6 +64,15 @@ function loadError(text: string): string | undefined {
 /** A module's test report, with the name of the module that wrote it. */
 export type MappedReport = TestReport & { module?: string };
 
+/** A test as a module's report has it. */
+export type PlacedTest = ReportedTest & { module?: string | undefined };
+
+/** The tests that failed in `reports`, suites among them. */
+export const failuresOf = (reports: readonly MappedReport[]): PlacedTest[] =>
+  reports.flatMap(({ tests, module }) =>
+    tests.filter(({ result }) => result === 'failed').map((test) => ({ ...test, module })),
+  );
+
 /**
  * A Gauger round a findings route, the Cellarman's hand-over or a rewind sent back, which the red
  * proof may prove by a run that shows no failing test when it only updated older tests, or, started
@@ -203,23 +212,32 @@ export function inTestAreas(
   return module !== undefined && 'inline' in module.tests;
 }
 
+/** Finds the file of `added`, with its lines, that a test is placed in, from either of `roots`. */
+const addedFileFinder = (
+  added: ReadonlyMap<string, ReadonlySet<number>>,
+  roots: readonly string[],
+  foldCase: boolean,
+  moduleOf?: (path: string) => string | undefined,
+) => {
+  const files = new Map([...added].map(([path, at]) => [keyOf(path, foldCase), { path, at }]));
+  const keys = new Set(files.keys());
+  return (test: PlacedTest) =>
+    files.get(placedIn(test, keys, roots, foldCase, inModuleOf(moduleOf, test.module)) ?? '');
+};
+
 /**
  * The lines `diff` adds to the file `test` is placed in, from either of `roots`; undefined when it
  * is placed in no file of `diff`.
  */
 export function changeAt(
-  test: ReportedTest & { module?: string | undefined },
+  test: PlacedTest,
   diff: readonly DiffFile[],
   modules: readonly EffectiveModule[],
   roots: readonly string[],
   foldCase: boolean,
 ): { path: string; at: ReadonlySet<number> } | undefined {
-  const files = new Map(
-    [...addedLinesOf(diff)].map(([path, at]) => [keyOf(path, foldCase), { path, at }]),
-  );
   const moduleOf = (path: string): string | undefined => areaOf(modules, path, foldCase)?.module;
-  const ofModule = inModuleOf(moduleOf, test.module);
-  return files.get(placedIn(test, new Set(files.keys()), roots, foldCase, ofModule) ?? '');
+  return addedFileFinder(addedLinesOf(diff), roots, foldCase, moduleOf)(test);
 }
 
 const indentOf = (line: string): number => line.length - line.trimStart().length;
@@ -258,9 +276,7 @@ export function judgeMapped(
   const hinted = (why: string) => (namedHint === undefined ? why : `${why}: ${namedHint}`);
   const bailedOut = reports.find((report) => report.bailedOut !== undefined)?.bailedOut;
   if (bailedOut !== undefined) return refused(`the run bailed out: ${bailedOut}`);
-  const failures = reports.flatMap(({ tests, module }) =>
-    tests.filter(({ result }) => result === 'failed').map((test) => ({ ...test, module })),
-  );
+  const failures = failuresOf(reports);
   // A failed assertion's text is no load error, whatever it quotes: only the report's own mark
   // leaves it out, so a test that threw a load error itself still counts.
   const text = [
@@ -332,7 +348,7 @@ export function judgeMapped(
   // it was. A failing test the report does not place may be the step's.
   // A relative place names a file of the module whose report it is in, never another's.
   const moduleOf = (path: string): string | undefined => areaOf(modules, path, foldCase)?.module;
-  const inChanged = (test: ReportedTest & { module: string | undefined }): boolean =>
+  const inChanged = (test: PlacedTest): boolean =>
     placedIn(test, testFiles, roots, foldCase, inModuleOf(moduleOf, test.module)) !== undefined;
   const [placed] = failing;
   if (
@@ -423,14 +439,12 @@ function testsInAddedLines(
   moduleOf?: (path: string) => string | undefined,
 ): (AddedSkip & { result: ReportedTest['result'] })[] {
   const roots = realRoot === undefined ? [root] : [root, realRoot];
-  const files = new Map([...added].map(([path, at]) => [keyOf(path, foldCase), { path, at }]));
-  const keys = new Set(files.keys());
+  const fileOf = addedFileFinder(added, roots, foldCase, moduleOf);
   return reports.flatMap(({ tests, module }) =>
     tests.flatMap((test) => {
       const line = test.location?.line;
       if (!test.leaf || line === undefined) return [];
-      const ofModule = inModuleOf(moduleOf, module);
-      const file = files.get(placedIn(test, keys, roots, foldCase, ofModule) ?? '');
+      const file = fileOf({ ...test, module });
       return file?.at.has(line) === true
         ? [{ name: test.name, path: file.path, line, result: test.result }]
         : [];

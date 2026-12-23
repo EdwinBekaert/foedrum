@@ -6,7 +6,7 @@ import type { AttemptRef } from '../engine/attempt-key.ts';
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
 import type { Batch } from '../engine/fold.ts';
 import { survivorText } from '../engine/survivors.ts';
-import { MAX_REPORT_BYTES, type ReportedTest } from '../formats/test-report.ts';
+import { MAX_REPORT_BYTES } from '../formats/test-report.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
 import { lastLine, messageOf } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
@@ -50,9 +50,11 @@ import {
   addsToTest,
   changeAt,
   declaresMoreTests,
+  failuresOf,
   inTestAreas,
   judgeMapped,
   type MappedReport,
+  type PlacedTest,
   type RoundKills,
   type SentBackRound,
   testsAddedBy,
@@ -183,9 +185,6 @@ type StartedRound = {
   survivors: readonly MutantRecord[];
 } & Omit<SentBackRound, 'addsTest' | 'kills'>;
 
-/** A test as a module's report has it. */
-type PlacedTest = ReportedTest & { module?: string | undefined };
-
 /** The most survivors a refusal names. */
 const MOST_NAMED_SURVIVORS = 5;
 
@@ -203,6 +202,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     prepare,
     scratch,
   } = options;
+  const realPathOf = options.testMap?.realPath ?? realPath;
 
   /**
    * The test maps at the batch's base and at the proven tip, or how the step ends: an unreadable
@@ -328,7 +328,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       inTree(
         at,
         (path) => {
-          roots = [path, (options.testMap?.realPath ?? realPath)(path)];
+          roots = [path, realPathOf(path)];
           return use(path);
         },
         treeOptions,
@@ -548,7 +548,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     }
     // The check's sandbox starts the run in the worktree's real path, where its runner writes
     // absolute paths when a link leads to the worktree (macOS's /tmp, a junction).
-    const realRoot = (options.testMap?.realPath ?? realPath)(worktree.path);
+    const realRoot = realPathOf(worktree.path);
     // Only a count in the reason, which a route input and the status comment quote.
     const missing = named === undefined || silent ? undefined : unreportedNames(named, read);
     const total = named === undefined ? 0 : named.tests.length + named.regressionTests.length;
@@ -614,11 +614,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       });
       // A round that added no test may have made one stronger, which only a kill shows.
       if (added.length > 0 || (testsOnly && sentBack.diff.length > 0)) {
-        const failing = judged.flatMap(({ tests, module }) =>
-          tests.flatMap((test) =>
-            test.leaf && test.result === 'failed' ? [{ ...test, module }] : [],
-          ),
-        );
+        const failing = failuresOf(judged).filter(({ leaf }) => leaf);
         const roots = [worktree.path, realRoot];
         const own = testsOnly
           ? await redTests(failing, sentBack, added, worktree, modules, roots, signal)

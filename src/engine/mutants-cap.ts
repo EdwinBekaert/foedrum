@@ -92,8 +92,6 @@ interface Capped {
   repo: string;
   /** Whether its route has no send-back left; with one left, a round of an earlier attempt left them. */
   usedUp: boolean;
-  /** Whether a red proof recorded survivors its round left, which may have killed others. */
-  leftSome: boolean;
   survivors: readonly MutantRecord[];
 }
 
@@ -138,11 +136,6 @@ const cappedOf = (state: State, batch: Batch, recipes: Recipes): Capped[] => {
   const { id: batchId, lane } = batch;
   // What the issues filed at the cap, one per attempt, list.
   const filed = new Set<string>();
-  const leftSome = [...batch.steps.values()].some((step) =>
-    [...step.attempts.values()].some(
-      (attempt) => attempt.phase === 'finished' && attempt.survivorsLeft !== undefined,
-    ),
-  );
   const capped = [...batch.steps.values()].flatMap((step) => {
     const stepId = step.id;
     const newest = latestAttempt(step)?.attempt;
@@ -174,7 +167,7 @@ const cappedOf = (state: State, batch: Batch, recipes: Recipes): Capped[] => {
       if (!wentOn) return [];
       const gone = new Set(goneSince(step, attempt.attempt));
       const alive = survivors.filter((survivor) => !gone.has(editOf(survivor)));
-      return [{ ...ref, repo: ran.worktree.repo, usedUp, leftSome, survivors: alive }];
+      return [{ ...ref, repo: ran.worktree.repo, usedUp, survivors: alive }];
     });
   });
   return capped.map((each) => ({
@@ -204,11 +197,18 @@ const fenced = (
 /** The notes of `capped`, one per attempt that has a survivor no earlier one's note lists. */
 const notesOf = (
   capped: readonly Capped[],
-  batchId: string,
+  batch: Batch,
   oneLine: (text: string, stepId: string) => string,
 ): { key: AttemptEffectKey; text: string }[] => {
+  const { id: batchId } = batch;
   const noted = new Set<string>();
-  return capped.flatMap(({ stepId, attempt, repo, usedUp, leftSome, survivors }) => {
+  // Whether a red proof recorded survivors its round left, which may have killed others.
+  const leftSome = [...batch.steps.values()].some((step) =>
+    [...step.attempts.values()].some(
+      (attempt) => attempt.phase === 'finished' && attempt.survivorsLeft !== undefined,
+    ),
+  );
+  return capped.flatMap(({ stepId, attempt, repo, usedUp, survivors }) => {
     const news = unlistedIn(noted, survivors);
     if (news.length === 0) return [];
     const why = usedUp
@@ -280,7 +280,7 @@ export const mutantsCapEffects = (options: MutantsCapEffectsOptions): DriverEffe
       const due: EffectKey[] = [];
       if (url !== undefined) {
         const { repo, number } = pullRequestOf(url);
-        for (const { key, text } of notesOf(capped, batchId, oneLine)) {
+        for (const { key, text } of notesOf(capped, batch, oneLine)) {
           notes.set(effectKey.encode(key), { repo, number, text });
           due.push(key);
         }
