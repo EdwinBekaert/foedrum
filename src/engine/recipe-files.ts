@@ -165,6 +165,8 @@ export interface StepBrewer {
   verdicts?: readonly string[];
   /** On a step whose brewer writes a plan: the most checks a sub-order's `doneWhen` lists, when it sets it. */
   doneWhenChecks?: number;
+  /** On a step that chooses the recipe: the most outside questions it takes, when it sets it. */
+  outsideQuestions?: number;
   /** Its recipe's cap on the house-yeast rules of every file, in tokens, when it sets one. */
   houseYeastTokens?: number;
 }
@@ -1467,6 +1469,11 @@ function brewerLine(
           `step "${id}" has "doneWhenChecks" ${step.doneWhenChecks}, past the ceiling of ${MOST_DONE_WHEN_CHECKS}: no sub-order lists more checks, so its sub-issue fits on GitHub`,
         ]
       : []),
+    ...(step.outsideQuestions === undefined || choosing === 'recipe'
+      ? []
+      : [
+          `step "${id}" has "outsideQuestions", but its brewer "${brewer.name}" chooses no recipe: only a step whose brewer answers with the out doc schema "${RECIPE_CHOICE}" lists outside questions`,
+        ]),
     // A guest recipe's findings go nowhere: nothing in it writes.
     ...(isTaster(brewer) && !guest ? unrouted(step, group) : []),
   ];
@@ -1530,8 +1537,12 @@ function brewerLine(
     const { prompt, chosenBy } = step;
     // A Brett step that blocks: its survivors block it by findings.
     const blocked = step.blocking === undefined ? found : { ...found, blocking: step.blocking };
-    const { doneWhenChecks } = step;
-    const stepBrewer = doneWhenChecks === undefined ? blocked : { ...blocked, doneWhenChecks };
+    const { doneWhenChecks, outsideQuestions } = step;
+    const stepBrewer = {
+      ...blocked,
+      ...(doneWhenChecks === undefined ? {} : { doneWhenChecks }),
+      ...(outsideQuestions === undefined ? {} : { outsideQuestions }),
+    };
     if (prompt === undefined) return { line, brewer: stepBrewer };
     const chosen = chosenBy === undefined ? {} : { chosenBy };
     return { line, brewer: { ...stepBrewer, interactive: { prompt }, ...chosen } };

@@ -449,6 +449,12 @@ export const BreweryConfig = z
     defaultRecipe: PathSafeId.optional().describe(
       'The recipe foedrum brew runs for an issue with no recipe:<name> label, of type mash; default mash-in',
     ),
+    webAccess: z
+      .boolean()
+      .optional()
+      .describe(
+        "Whether a Hop scout looks an order's outside questions up on the web; when off, its step is skipped and the plan is told they were not looked up; default true",
+      ),
     schedules: z
       .array(Schedule)
       .optional()

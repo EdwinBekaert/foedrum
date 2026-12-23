@@ -59,6 +59,7 @@ import { mergeBriefEffects } from '../engine/merge-brief-post.ts';
 import { mutantsCapEffects } from '../engine/mutants-cap.ts';
 import { createOrderCheck } from '../engine/order-changes.ts';
 import { createOrderSecretGate, type OrderSanitizer } from '../engine/order-secrets.ts';
+import { scoutSkipOf } from '../engine/outside-questions.ts';
 import { pilotActions, pilotTrialOf } from '../engine/pilot-actions.ts';
 import { planCommentOf, planEffects } from '../engine/plan-comment.ts';
 import { planIssueEffects } from '../engine/plan-issues.ts';
@@ -1015,6 +1016,13 @@ export const wireDriver = async (
       git: shell.git,
       clone,
     }),
+    // A Hop scout runs only with an outside question to look up and the Brewery's web access on.
+    scoutSkip: (ref) => {
+      const batch = state().batches.get(ref.batchId);
+      return batch !== undefined && attempts.scouts(ref)
+        ? scoutSkipOf(batch, setup.webAccess)
+        : undefined;
+    },
     // And whether it is a Dependabot bump whose Tasters need not run, and whose system run does.
     bumpCheck: createBumpCheck(githubBumpReads(reads)),
     runsSystem: (ref) => {

@@ -49,6 +49,13 @@ const DoneWhen = z
 // plan line.
 const StoredDoneWhen = z.union([z.array(line).min(1), line.transform((check) => [check])]);
 
+/** The most facts a sub-order lists, and the most addresses of one. */
+export const MOST_FACTS = 10;
+export const MOST_FACT_SOURCES = 5;
+
+/** What a sub-order's brewers need of what was looked up outside, with the addresses it rests on. */
+const Fact = z.strictObject({ fact: line, sources: z.array(line).max(MOST_FACT_SOURCES) });
+
 /** A path a sub-order expects to change, `new` when it does not exist yet. */
 export const Touch = z.strictObject({
   path: RelativePath.max(MAX_TOUCH_PATH),
@@ -79,6 +86,7 @@ const subOrderOf = (doneWhen: z.ZodType<string[], unknown>) =>
       testFirstOff: line.exactOptional(),
       // What outside input it lets in and what that reaches, as the Brewmaster read it.
       securityMark: line.exactOptional(),
+      facts: z.array(Fact).max(MOST_FACTS).exactOptional(),
       ready: z.boolean(),
       refinement: line.exactOptional(),
     })

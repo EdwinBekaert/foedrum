@@ -74,10 +74,17 @@ const row = (subOrder: PlannedSubOrder, told: Told): string => {
   return `| ${cells.join(' | ')} |`;
 };
 
+/** A line for each fact of a sub-order, with the addresses it rests on. */
+const factLines = ({ facts = [] }: PlannedSubOrder, told: Told, shown: Shown): string[] =>
+  facts.map(({ fact, sources }) => {
+    const from = sources.map((address) => shown(told(address))).join(', ');
+    return `- Fact: ${shown(told(fact))}${from === '' ? '' : ` (${from})`}`;
+  });
+
 /**
  * A sub-order's section: what it builds, when it is done, why its recipe, its security mark, why it
- * is not ready, the `more` lines its caller adds, and its touched paths folded away, since a list
- * of twenty paths is read only on demand.
+ * is not ready, its facts, the `more` lines its caller adds, and its touched paths folded away,
+ * since a list of twenty paths is read only on demand.
  */
 const section = (
   subOrder: PlannedSubOrder,
@@ -103,6 +110,7 @@ const section = (
       ? []
       : [`- Security: ${shown(told(subOrder.securityMark))}`]),
     ...(subOrder.ready ? [] : [`- Not ready: ${shown(told(subOrder.refinement ?? ''))}`]),
+    ...factLines(subOrder, told, shown),
     ...more,
     '',
     `<details><summary>Touches ${touches.length} ${touches.length === 1 ? 'path' : 'paths'}</summary>`,

@@ -7,6 +7,7 @@ import type { StepBrewers } from '../engine/recipe-files.ts';
 import { afterRefusedOutDoc } from '../engine/session-resume.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import { LAB_TECH, MUTANTS, SURVEY } from '../schemas/out-doc.ts';
+import { SCOUTING } from '../schemas/scouting.ts';
 
 export interface AttemptBrewersOptions {
   state: () => State;
@@ -21,6 +22,8 @@ export interface AttemptBrewers {
   resumes(ref: AttemptRef): boolean;
   /** Whether the attempt's brewer writes a survey. */
   surveys(ref: AttemptRef): boolean;
+  /** Whether the attempt's brewer is a Hop scout, whose step is skipped with nothing to look up. */
+  scouts(ref: AttemptRef): boolean;
   /** Whether the attempt's brewer is a Lab tech, whose walk-through needs agent-browser. */
   labTechs(ref: AttemptRef): boolean;
   /** Whether the attempt's brewer proposes mutants, which the engine runs. */
@@ -59,6 +62,7 @@ export const attemptBrewers = ({ state, brewers }: AttemptBrewersOptions): Attem
         : afterRefusedOutDoc(state().batches.get(ref.batchId), ref);
     },
     surveys: (ref) => brewerOf(ref)?.brewer.output.schema === SURVEY,
+    scouts: (ref) => brewerOf(ref)?.brewer.output.schema === SCOUTING,
     labTechs: (ref) => brewerOf(ref)?.brewer.output.schema === LAB_TECH,
     mutates: mutatesIn(state, brewers),
     guarded: (ref, guard) => brewerOf(ref)?.brewer.guards.includes(guard) ?? false,

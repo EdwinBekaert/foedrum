@@ -9,6 +9,7 @@ import type { Attempt, Batch, State } from '../engine/fold.ts';
 import type { LearningsInput } from '../engine/learnings.ts';
 import type { OpenPullRequestsInput } from '../engine/open-pull-requests-input.ts';
 import type { OrdersInput } from '../engine/orders-input.ts';
+import type { OutsideTexts } from '../engine/outside-questions.ts';
 import { latestPlan } from '../engine/plan-comment.ts';
 import {
   CLASSES_INPUT,
@@ -328,7 +329,10 @@ export function inputsOf(
   hunters?: StepBrewer['hunters'],
   subOrderMostLines?: number,
   childrenOf: NonNullable<StepBrewer['childrenOf']> = () => undefined,
+  outside: OutsideTexts = {},
 ): PlannedInput[] {
+  const isOutside = (from: string): from is keyof OutsideTexts =>
+    from === 'outside-questions' || from === 'outside-answers';
   // A step the batch skipped, or one its recipe does not have, gives the input nothing.
   const stepLeftOut = (step: string): boolean =>
     (batch.skipped?.has(step) ?? false) || !recipeHas(step);
@@ -371,6 +375,7 @@ export function inputsOf(
     (from === 'stocktake-findings' && walkThrough === undefined) ||
     (from === 'docs-part' && docsPart === undefined) ||
     (from === 'hunters' && hunters === undefined) ||
+    (isOutside(from) && outside[from] === undefined) ||
     // Read after the out doc of the map it lists the tests of, so the caller adds it.
     from === 'older-tests' ||
     (from.startsWith('step:') && stepLeftOut(from.slice('step:'.length))) ||
@@ -389,6 +394,9 @@ export function inputsOf(
         return repositoriesInput(name, brewery);
       }
       if (from === 'recipes') return recipesInput(name, choices);
+      if (isOutside(from) && outside[from] !== undefined) {
+        return { name, source: { kind: from }, read: { kind: 'text', text: outside[from] } };
+      }
       if (from === 'sub-order-lines' && subOrderLines !== undefined) {
         return subOrderSizeInput(name, from, subOrderLines);
       }

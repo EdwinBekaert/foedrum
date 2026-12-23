@@ -127,6 +127,13 @@ const BrewerStep = z
       .describe(
         "A step whose brewer writes a plan only: the most checks a sub-order's doneWhen lists, which the recipe loader refuses past 50, the ceiling that holds when it is not set; more mean the sub-order is too big",
       ),
+    outsideQuestions: z
+      .int()
+      .positive()
+      .optional()
+      .describe(
+        'A step that chooses the recipe (out doc schema recipeChoice) only: the most outside questions its out doc lists for the Hop scout; none when it is not set',
+      ),
     // Required on every brewer step: the recipe loader refuses a step without one, naming the step
     // and the field, which a union of step kinds cannot.
     model: ModelLevel.optional().describe(

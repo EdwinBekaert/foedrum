@@ -46,8 +46,13 @@ import { type PanelBounds, PILOT_PANEL, pilotPanelOutDocOf } from '../schemas/pi
 import { PILOT_SCOPE, PilotScopeOutDoc } from '../schemas/pilot-scope.ts';
 import { PLAN, planOutDocOf, STOCKTAKE_PLAN, stocktakePlanOutDocOf } from '../schemas/plan.ts';
 import { parseRule } from '../schemas/primitives.ts';
-import { RECIPE_CHOICE, recipeChoiceOutDocOf } from '../schemas/recipe-choice.ts';
+import {
+  type OutsideBounds,
+  RECIPE_CHOICE,
+  recipeChoiceOutDocOf,
+} from '../schemas/recipe-choice.ts';
 import { SANITIZED, SanitizedOutDoc } from '../schemas/sanitized.ts';
+import { SCOUTING, scoutingOutDocOf } from '../schemas/scouting.ts';
 import { attemptFolder } from '../workspace/attempt-worktrees.ts';
 import { type AttemptPermissions, toolchainOf } from './attempt-settings.ts';
 
@@ -60,7 +65,8 @@ import { type AttemptPermissions, toolchainOf } from './attempt-settings.ts';
  * added when the question lacks it, a plan's sub-orders run
  * only with them, and so does each proposal of a learning list, which `check` also holds to the store,
  * and each rule of it to the Brewery or one of the `repositories`. A walk-through's plan decides each
- * of the `open` findings it was given, and a panel's answer keeps to its `panel` bounds.
+ * of the `open` findings it was given, and a panel's answer keeps to its `panel` bounds. A recipe
+ * choice's outside questions keep to `outside`, and a Hop scout answers each of `questions`.
  */
 export function attemptLimits(
   brewer: BrewerFrontmatter,
@@ -74,6 +80,8 @@ export function attemptLimits(
   verdicts: readonly string[] = [],
   doneWhenChecks?: number,
   panel: PanelBounds = { points: [], room: 0 },
+  outside?: OutsideBounds,
+  questions: readonly string[] = [],
 ): AttemptLimits {
   const { maxTurns, maxDenials } = brewer;
   // Each out doc schema a brewer names is read with what it holds beyond the contract
@@ -100,7 +108,7 @@ export function attemptLimits(
                   : name === STOCKTAKE_PLAN
                     ? stocktakePlanOutDocOf(choices, open, doneWhenChecks)
                     : name === RECIPE_CHOICE
-                      ? recipeChoiceOutDocOf(choices, verdicts)
+                      ? recipeChoiceOutDocOf(choices, verdicts, outside)
                       : name === LEARNING_LIST
                         ? learningListOutDocOf(choices, check, repositories)
                         : name === INFECTION_VERDICT
@@ -125,9 +133,11 @@ export function attemptLimits(
                                             ? pilotPanelOutDocOf(choices, panel.points, panel.room)
                                             : name === AUDIT
                                               ? AuditOutDoc
-                                              : brewer.output.fields === undefined
-                                                ? OutDocFrontmatter
-                                                : declaredOutDoc(brewer.output.fields);
+                                              : name === SCOUTING
+                                                ? scoutingOutDocOf(questions)
+                                                : brewer.output.fields === undefined
+                                                  ? OutDocFrontmatter
+                                                  : declaredOutDoc(brewer.output.fields);
   return {
     outDoc: { file: brewer.output.doc, schema },
     ...(blocking ? { blocking } : {}),
@@ -374,14 +384,17 @@ export function attemptPermissions(
   agent: Pick<Agent, 'settings'>,
   testChanged?: string,
 ): AttemptPermissions {
-  // The order's text reaches a pilot's brewer and its subagents, so a repository's commands, which
-  // would let that text run its code, are not added: its own file says all it may do.
-  const pilot = [PILOT_SCOPE, PILOT_FINDINGS, PILOT_PANEL].includes(brewer.output.schema);
+  // The order's text reaches a pilot's brewer and its subagents, and web pages reach a Hop scout,
+  // so a repository's commands, which would let that text run its code, are not added: its own
+  // file says all it may do.
+  const ownOnly = [PILOT_SCOPE, PILOT_FINDINGS, PILOT_PANEL, SCOUTING].includes(
+    brewer.output.schema,
+  );
   const allow = [
     ...new Set([
       ...brewer.tools.allow,
       ...gitRulesOf(brewer),
-      ...(pilot ? [] : repoTools),
+      ...(ownOnly ? [] : repoTools),
       ...(testChanged === undefined ? [] : [`Bash(${testChanged})`]),
     ]),
   ];

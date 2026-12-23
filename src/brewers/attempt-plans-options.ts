@@ -53,6 +53,8 @@ export interface AttemptPlansOptions {
     base: string;
     description?: string;
     sensitivePaths?: readonly string[];
+    /** Its alias: with its owner and name, what no outside question may hold. */
+    alias?: string;
   }[];
   /**
    * Records a repository's system map entry at its base commit, read when an attempt that reads the

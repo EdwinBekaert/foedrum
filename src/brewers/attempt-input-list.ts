@@ -27,6 +27,7 @@ import {
 } from '../engine/open-pull-requests-input.ts';
 import type { OrderPartText } from '../engine/order-secrets.ts';
 import { type OrdersInput, ordersInput, ordersListed } from '../engine/orders-input.ts';
+import { outsideTexts } from '../engine/outside-questions.ts';
 import { planEntryPaths, planEntryText } from '../engine/plan-comment.ts';
 import { changedFilesText, earlierFindingsText } from '../engine/recheck-input.ts';
 import { inputLensesOf, MAX_INPUT_BYTES, type StepBrewer } from '../engine/recipe-files.ts';
@@ -47,6 +48,7 @@ import {
   STOCKTAKING,
   TASTING,
 } from '../schemas/out-doc.ts';
+import { SCOUTING } from '../schemas/scouting.ts';
 import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import type { createChangeReads } from './attempt-changes.ts';
 import type { createHouseYeastReads } from './attempt-house-yeast.ts';
@@ -461,7 +463,14 @@ export function createInputsFor(
       found.hunters,
       options.subOrderMostLines,
       found.childrenOf,
+      outsideTexts(
+        batch,
+        [...batch.steps.keys()].find((id) => stepBrewer(id)?.brewer.output.schema === SCOUTING),
+      ),
     );
+    // A Hop scout's input is the outside questions alone: neither the Brewery's rules nor what a
+    // person decided about the order leaves with it.
+    const scouting = found.brewer.output.schema === SCOUTING;
     // A step's lenses together share one folder. A Stocktaker reads the code as it stands through
     // its diff/ lens, so it gets no change.
     const diffLens =
@@ -622,13 +631,15 @@ export function createInputsFor(
         : [];
     inputs.push(...rewrite);
     // Only where the driver gives the Brewery's rules: serve always does.
-    const rules = await stepRulesFor(
-      found,
-      own,
-      ({ commit }) => (planLens ? commit : start),
-      stepLenses,
-      options.houseYeast,
-    );
+    const rules = scouting
+      ? undefined
+      : await stepRulesFor(
+          found,
+          own,
+          ({ commit }) => (planLens ? commit : start),
+          stepLenses,
+          options.houseYeast,
+        );
     if (rules !== undefined) inputs.push(...rules.inputs);
     const again = startsAgainOf(batch, ref);
     if (again !== undefined) inputs.push(again);
@@ -679,7 +690,7 @@ export function createInputsFor(
     if (rewound !== undefined) inputs.push(rewound);
     const chosenWith = answerNoteOf(batch, ref);
     if (chosenWith !== undefined) inputs.push(chosenWith);
-    const decisions = decisionsOf(batch);
+    const decisions = scouting ? undefined : decisionsOf(batch);
     if (decisions !== undefined) inputs.push(decisions);
     // Its commits are gone: it writes what the scan named another way.
     const scanned = scanRetryOf(batch, ref);

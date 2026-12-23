@@ -16,6 +16,7 @@ import type { AttemptLimits, AttemptStart } from '../engine/brewer-runner.ts';
 import { attemptRecipeOf, type Batch, brewerRefOf, proofOf, roundRouteOf } from '../engine/fold.ts';
 import { checkLayers, checkProposals, type ProposalCheck } from '../engine/learning-list.ts';
 import { type BaseRule, lessonFactsOf, recordedSources } from '../engine/learnings.ts';
+import { outsideQuestionsOf } from '../engine/outside-questions.ts';
 import { panelBoundsOf } from '../engine/pilot-actions.ts';
 import { ranIn } from '../engine/ran-in.ts';
 import type { StepBrewer } from '../engine/recipe-files.ts';
@@ -547,6 +548,14 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           found.verdicts,
           found.doneWhenChecks,
           panel,
+          {
+            most: found.outsideQuestions ?? 0,
+            names: (options.repositories ?? []).flatMap(({ repo, alias }) => [
+              ...repo.split('/'),
+              ...(alias === undefined ? [] : [alias]),
+            ]),
+          },
+          batch && outsideQuestionsOf(batch),
         ),
         ...(batch === undefined || findingsRoute === undefined
           ? {}

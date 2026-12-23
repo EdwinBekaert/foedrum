@@ -342,6 +342,11 @@ export interface DriverOptions {
    */
   docsSkip?: (attempt: AttemptRef) => Promise<DocsSkip | undefined>;
   /**
+   * Why a scheduled attempt of a Hop scout is skipped before its session, or undefined when it
+   * starts. Without it, no attempt is skipped for that.
+   */
+  scoutSkip?: (attempt: AttemptRef) => string | undefined;
+  /**
    * The secret scan and the sanitizer of a claimed order's issue, run before each attempt that reads
    * it starts, after `orderCheck`: a secret, text Foedrum cleaned and an edit GitHub refused stop
    * the batch on `sanitize`, and what passes is recorded; without it, nothing is checked.
@@ -576,6 +581,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     bumpCheck,
     runsSystem,
     docsSkip,
+    scoutSkip,
     orderSecrets,
     actions,
     free = (run) => run(),
@@ -1666,6 +1672,19 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     return true;
   };
 
+  /** Whether attempt `ref` of a Hop scout ended before it started, so no session looks anything up. */
+  const scoutSkips = (ref: AttemptRef, key: string): boolean => {
+    const why = scoutSkip?.(ref);
+    if (why === undefined) return false;
+    const { batchId, stepId } = ref;
+    const event = { type: 'step.skipped', batchId, stepId, when: why, note: why } as const;
+    issue({ kind: 'record', event });
+    const bare = { type: 'step.started', ...ref, at: clock().toISOString() } as const;
+    const output = { status: 'done', summary: `nothing was looked up: ${why}`, assumptions: [] };
+    endUnrun(ref, key, bare, { kind: 'succeeded', output });
+    return true;
+  };
+
   /**
    * The live one of `leases` that another attempt of `ref`'s step holds, if any: one Stuck abandoned,
    * whose stopped run has not ended. `ref` starts once that lease is released or expired, which
@@ -1960,8 +1979,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
         continue;
       }
-      // A documentation step with nothing to document never runs.
-      if (await docsSkips(ref, key)) {
+      // A documentation step with nothing to document never runs, nor a Hop scout with nothing to
+      // look up or no web to look it up on.
+      if ((await docsSkips(ref, key)) || scoutSkips(ref, key)) {
         if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
         continue;
       }

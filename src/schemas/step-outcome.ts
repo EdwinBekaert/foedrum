@@ -43,6 +43,8 @@ export const Question = z
     // Only a learning list's question holds it: each rule among its proposals, with the recipe it is
     // for, which the prove step of its step reads.
     rules: z.array(z.strictObject({ id: PathSafeId, recipe: NonEmpty })).exactOptional(),
+    // Only a recipe choice's question holds them: what the Hop scout looks up for the batch.
+    outside: z.array(NonEmpty).exactOptional(),
   })
   .refine(recommendedIsAnOption, recommendedIsAnOptionIssue);
 export type Question = z.infer<typeof Question>;
