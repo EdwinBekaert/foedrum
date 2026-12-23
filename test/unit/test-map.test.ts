@@ -22,11 +22,13 @@ import {
   startRefusal,
   testMaps,
   touchedPaths,
+  worktreeManifests,
 } from '../../src/checks/test-map.ts';
 import { type Batch, fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { TestMap, TestMapModule } from '../../src/schemas/test-map.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { recordedTree, suiteFolders } from '../helpers/attempt-worktrees.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { cpuTimeMs } from '../helpers/load.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
@@ -1030,6 +1032,46 @@ describe("manifestFreshness: the map against its manifests at a step's tip (ADR 
     });
     const read = await manifestFreshness(git)(worktree, recorded);
     assert.deepEqual(read, { kind: 'unread', reason: 'fatal: not a git repository' });
+  });
+});
+
+describe('worktreeManifests: the manifests of an attempt’s worktree, through its record', () => {
+  const nextFolder = suiteFolders('worktree-manifests');
+  const recorded: TestMap = {
+    derivedFrom: { globs: ['**/package.json'], paths: ['web/package.json'] },
+    modules: [web],
+  };
+  /** The read over a clone at `clone` whose git directory is `common`, and the calls it made. */
+  const read = async (tree: { clone: string; common: string }, path: string) => {
+    const calls: { cwd: string; args: readonly string[] }[] = [];
+    const git: Git = async (cwd, args) => {
+      if (args.includes('--git-common-dir')) {
+        assert.equal(cwd, tree.clone);
+        return { code: 0, stdout: `${tree.common}\n`, stderr: '' };
+      }
+      calls.push({ cwd, args });
+      return { code: 0, stdout: 'web/package.json\0', stderr: '' };
+    };
+    const clone = (repo: string) => (repo === 'acme/web' ? tree.clone : assert.fail(repo));
+    const found = await worktreeManifests(git, clone)({ repo: 'acme/web', path }, recorded);
+    return { found, calls };
+  };
+
+  it('lists them with git pointed at the worktree’s record under the clone', async () => {
+    const tree = recordedTree(nextFolder());
+    const { found, calls } = await read(tree, tree.path);
+    assert.deepEqual(found, { kind: 'fresh' });
+    assert.deepEqual(calls, [
+      { cwd: tree.path, args: [...tree.pinned, 'ls-files', '-z', '--', ':(glob)**/package.json'] },
+    ]);
+  });
+
+  it('says the clone has no record of the worktree, and runs no git in it', async () => {
+    const tree = recordedTree(nextFolder());
+    const { found, calls } = await read(tree, `${tree.path}-2`);
+    assert.ok(found.kind === 'unread', JSON.stringify(found));
+    assert.match(found.reason, /has no record of the worktree/);
+    assert.deepEqual(calls, []);
   });
 });
 

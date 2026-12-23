@@ -136,7 +136,7 @@ const measure = async ({
     return ok(texts[spec.slice(spec.indexOf(':') + 1)] ?? 'text');
   };
 
-  const end = await textMeasureOf({ exec, git, checkout: CHECKOUT, files })(
+  const end = await textMeasureOf({ exec, gitOf: () => git, checkout: CHECKOUT, files })(
     { repo: 'acme/app', path: WORKTREE },
     undefined,
     new AbortController().signal,

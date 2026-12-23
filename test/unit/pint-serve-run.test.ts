@@ -36,6 +36,7 @@ import { recordedTap, tapRanIn } from '../helpers/node-test-tap.ts';
 import { serveInputs } from '../helpers/serve-brewery.ts';
 import { snapshotGit } from '../helpers/snapshot-git.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
+import { withWorktreeRecords } from '../helpers/worktree-records.ts';
 
 const BREWERY = 'acme/brewery';
 const TARGET = 'acme/web';
@@ -238,7 +239,8 @@ const brewPint = async (workRoot: string): Promise<Run> => {
     git: repo.git,
   };
   try {
-    assert.equal(await runServe(setup, shell), 0, lines.join('\n'));
+    const recorded = withWorktreeRecords(shell, join(workRoot, 'clone-git'));
+    assert.equal(await runServe(setup, recorded), 0, lines.join('\n'));
     return {
       output: lines.join('\n'),
       events: store.eventsAfter(0).map(({ event }) => event),
