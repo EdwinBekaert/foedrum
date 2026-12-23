@@ -130,6 +130,16 @@ describe('ruleBlobs: what git ls-tree -z listed', () => {
     );
   });
 
+  it('takes no file whose name ends in the letters md without the .md extension (#2211)', () => {
+    const listed = [
+      '100644 blob aaaa\t.foedrum/house-yeast/readmd\0',
+      '100644 blob bbbb\t.foedrum/house-yeast/cents.md\0',
+    ];
+    assert.deepEqual(ruleBlobs(listed.join('')), [
+      { path: '.foedrum/house-yeast/cents.md', blob: 'bbbb' },
+    ]);
+  });
+
   it('lists none for a folder git does not have', () => {
     assert.deepEqual(ruleBlobs(''), []);
   });
@@ -177,6 +187,14 @@ describe('breweryRules: the layers of the Brewery’s house-yeast/', () => {
     assert.deepEqual(breweryRules(unlisted, 'acme/web', 'brewery'), {
       brewery: [],
       repository: [{ path: 'house-yeast/Acme', unreadable: 'EPERM' }],
+    });
+  });
+
+  it('keeps an owner folder it could not list, named ending in md, out of the Brewery layer (#2211)', () => {
+    const unlisted = [{ path: 'house-yeast/Acmd', unreadable: 'EPERM' }];
+    assert.deepEqual(breweryRules(unlisted, 'acmd/web', 'brewery'), {
+      brewery: [],
+      repository: [{ path: 'house-yeast/Acmd', unreadable: 'EPERM' }],
     });
   });
 
