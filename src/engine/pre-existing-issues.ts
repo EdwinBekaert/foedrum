@@ -139,11 +139,11 @@ export const endShownIn = (state: State, batchId: string): boolean =>
  */
 const unnamedAnswer = (
   batch: Batch,
+  path: NonNullable<Batch['path']>,
   stepId: string,
   attempt: number,
   finding: KeptFinding,
 ): Left | undefined => {
-  const path = batch.path ?? [];
   const at = path.findIndex((ref) => ref.stepId === stepId && ref.attempt === attempt);
   const [answer] = path.slice(at + 1).flatMap((ref) => {
     const ran = batch.steps.get(ref.stepId)?.attempts.get(ref.attempt);
@@ -169,8 +169,9 @@ const unnamedAnswer = (
  * later round settled (`settledLater`) is left to that round. Each test finding of a Finer's step
  * comes too, keyed by its step, its attempt and its place among them.
  */
-export const preExistingOf = (batch: Batch, lensesOf: StepLenses): PreExisting[] =>
-  [...batch.steps.keys()].flatMap((stepId) => {
+export const preExistingOf = (batch: Batch, lensesOf: StepLenses): PreExisting[] => {
+  const path = batch.path ?? [];
+  return [...batch.steps.keys()].flatMap((stepId) => {
     const { rounds, filed } = markedFindings(batch, stepId);
     const tasted = rounds.flatMap((round, nth) => {
       const { attempt, ran, dispositions, by: leftBy = stepId } = round;
@@ -186,7 +187,7 @@ export const preExistingOf = (batch: Batch, lensesOf: StepLenses): PreExisting[]
               ? { why: disposed.why, by: leftBy }
               : (marked ??
                 (security && disposition === undefined
-                  ? unnamedAnswer(batch, stepId, attempt, finding)
+                  ? unnamedAnswer(batch, path, stepId, attempt, finding)
                   : undefined));
           if (left === undefined) return [];
           const key = keyOf(batch, stepId, attempt, at);
@@ -196,6 +197,7 @@ export const preExistingOf = (batch: Batch, lensesOf: StepLenses): PreExisting[]
     });
     return [...tasted, ...testFindingsIn(batch, stepId)];
   });
+};
 
 /** The issues the ledger has for the security findings of `batchId`, in the order they are due. */
 export const filedIssues = (state: State, batchId: string): FiledIssue[] => {

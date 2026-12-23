@@ -47,11 +47,15 @@ export const reviewed = (outcome: StepOutcome): boolean => {
 };
 
 /**
- * The step of the latest review before place `end` on the path with a finding at the place of
- * `found`: the one reviewer an answer that no route brought back and that names no step is for.
+ * The step of the latest review among `before` with a finding at the place of `found`: the one
+ * reviewer an answer that no route brought back and that names no step is for.
  */
-const raisedBy = (batch: Batch, end: number, { file, line }: Disposition): string | undefined =>
-  (batch.path ?? []).slice(0, end).findLast(({ stepId, attempt }) => {
+const raisedBy = (
+  batch: Batch,
+  before: NonNullable<Batch['path']>,
+  { file, line }: Disposition,
+): string | undefined =>
+  before.findLast(({ stepId, attempt }) => {
     const ran = batch.steps.get(stepId)?.attempts.get(attempt);
     return (
       ran?.phase === 'finished' &&
@@ -89,7 +93,8 @@ export function lensRounds(batch: Batch, stepId: string, before?: number): LensR
   // whether that round tasted since the step's attempt before, while a retry or an answer
   // continues it.
   const answering = new Map<string, { round: LensRound; from: string; since: boolean }>();
-  for (const [at, { stepId: on, attempt }] of (batch.path ?? []).entries()) {
+  const path = batch.path ?? [];
+  for (const [at, { stepId: on, attempt }] of path.entries()) {
     if (on === stepId && attempt === before) break;
     const ran = batch.steps.get(on)?.attempts.get(attempt);
     if (ran === undefined) continue;
@@ -132,7 +137,7 @@ export function lensRounds(batch: Batch, stepId: string, before?: number): LensR
       const left = roundFindings(latest.ran).filter((_, at) => !taken.includes(at));
       const own = dispositionsOf(ran.outcome.output).filter(
         (found) =>
-          (found.step ?? raisedBy(batch, at, found)) === stepId &&
+          (found.step ?? raisedBy(batch, path.slice(0, at), found)) === stepId &&
           left.some((each) => each.file === found.file && each.line === found.line),
       );
       if (own.length > 0) {
