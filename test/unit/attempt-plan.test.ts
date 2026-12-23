@@ -1070,21 +1070,27 @@ describe('inputsOf', () => {
     assert.deepEqual(order?.read, { kind: 'order', issue: 12, repo: 'acme/api' });
   });
 
-  it('throws when the step an input names has no out doc yet', () => {
-    // A brewer's step that has not run yet.
+  it('leaves out the input of a step that has not run yet', () => {
+    // A brewer's step of which the batch holds no attempt.
     const tasting: StepBrewer = {
       brewer: brewer({ name: 'taster', output: { doc: 'tasting.md', schema: 'tasting' } }),
       instructions: 'Taste.',
     };
-    assert.throws(
-      () =>
-        inputsOf(
-          [{ name: 'tasting', from: 'step:taste', trusted: false }],
-          batch(),
-          (id) => (id === 'taste' ? tasting : stepBrewer(id)),
-          brewWorktree,
-        ),
-      /the input "tasting" needs the out doc of step taste, which has none yet/,
+    const inputs = brewer({
+      inputs: [
+        { name: 'tasting', from: 'step:taste' },
+        { name: 'malt', from: 'step:malt' },
+      ],
+    }).inputs;
+    const planned = inputsOf(
+      inputs,
+      batch(),
+      (id) => (id === 'taste' ? tasting : stepBrewer(id)),
+      brewWorktree,
+    );
+    assert.deepEqual(
+      planned.map(({ name }) => name),
+      ['malt'],
     );
   });
 
@@ -1162,12 +1168,18 @@ describe('inputsOf: the out doc of an earlier step (review of #165)', () => {
     return found;
   };
 
-  it('throws when the step has a brewer but no attempt of it succeeded yet', () => {
+  it('leaves out the input while no attempt of the step has succeeded yet', () => {
     // Only malt#1, which failed.
     const failedOnly = batchOf(events.slice(0, 5));
-    assert.throws(
-      () => inputsOf(malt, failedOnly, stepBrewer, join('/work', 'brew-1')),
-      /the input "malt" needs the out doc of step malt, which has none yet/,
+    const inputs = brewer({
+      inputs: [
+        { name: 'malt', from: 'step:malt' },
+        { name: 'order', from: 'order' },
+      ],
+    }).inputs;
+    assert.deepEqual(
+      inputsOf(inputs, failedOnly, stepBrewer, join('/work', 'brew-1')).map(({ name }) => name),
+      ['order'],
     );
   });
 

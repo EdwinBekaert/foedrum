@@ -317,10 +317,14 @@ describe('createAttemptPlans: rebuildInputs, the steps of the recipe', () => {
     );
   });
 
-  it('fails an input of a step of the recipe that had no attempt succeeded when it started', async () => {
+  it('leaves out an input of a step of the recipe that had no attempt succeeded when it started', async () => {
     const loaded = loadedWith(inputs, ['implement', 'polish']);
     const { plans, reads } = plansOf(events('pale', true, { session, worktree }), loaded);
-    await assert.rejects(plans.rebuildInputs(ref), /needs the out doc of step polish/);
+    const rebuilt = await plans.rebuildInputs(ref);
+    assert.deepEqual(
+      rebuilt.map(({ name }) => name),
+      ['order'],
+    );
     assert.deepEqual(reads, []);
   });
 });
