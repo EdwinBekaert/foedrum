@@ -14,7 +14,7 @@ import { combineEffects } from '../../src/engine/effects.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import type { State } from '../../src/engine/fold.ts';
 import type { MissingCapability } from '../../src/engine/handover.ts';
-import { mutantsCapEffects } from '../../src/engine/mutants-cap.ts';
+import { filedLeftovers, mutantsCapEffects } from '../../src/engine/mutants-cap.ts';
 import {
   type PreExistingHost,
   preExistingIssueEffects,
@@ -619,6 +619,22 @@ describe('the leftovers issue', () => {
     assert.match(body, /clamp past ten/);
   });
 
+  it('leaves out a mutant the open issue lists that the next batch kept from an earlier round', async () => {
+    const other = mutantRecord({
+      ...clamp,
+      replacement: 'if (n > 10) return 11;',
+      description: 'clamp past ten',
+    });
+    const { github, effects } = hosts();
+    shipped('12-1', { survivors: [clamp] });
+    await pass(effects(), '12-1');
+    shipped('13-1', { survivors: [{ ...clamp, keptFrom: 1 }, other] });
+    await pass(effects(), '13-1');
+    const body = bodyOf(github.issues()[0]);
+    assert.match(body, /clamp past ten/);
+    assert.equal(occurrences(body, 'clamp at ten'), 1, body);
+  });
+
   it('counts a finding a later round raised again once', async () => {
     ordered('12-1');
     run('12-1', 'implement', done());
@@ -904,6 +920,46 @@ describe('the leftovers issue', () => {
     const filed = filedOf(latest());
     assert.equal(filed.length, 1, latest());
     assert.match(filed[0] ?? '', /\b1 item\b/);
+  });
+
+  it('counts no mutant in the status comment for a place a finding was left with', async () => {
+    const reason = 'It was there since src/old.ts:4: the first commit';
+    ordered('12-1');
+    run('12-1', 'implement', done());
+    run('12-1', 'brett', done(), { mutants: [] });
+    run('12-1', 'acceptance', approved());
+    run('12-1', 'review', blocked([{ ...old, severity: 'major', introduced: true }]));
+    run('12-1', 'implement', done([{ ...leftAsPreExisting(old), why: reason }]));
+    run('12-1', 'brett', done(), { mutants: [] });
+    run('12-1', 'acceptance', approved());
+    run('12-1', 'review', approved());
+    run('12-1', 'audit', approved());
+    merge('12-1');
+    const { driver, github, latest } = await driven();
+    await driver.tick();
+    await driver.tick();
+    assert.match(bodyOf(github.issues()[0]), /^ {2}Left as pre-existing: .*old\.ts:4: /m);
+    const filed = filedOf(latest());
+    assert.equal(filed.length, 1, latest());
+    assert.match(filed[0] ?? '', /\b1 item\b/);
+  });
+
+  it('counts after a restart none of the items a later batch added below its section', async () => {
+    const { effects } = hosts({ lost: { update: true } });
+    shipped('12-1', { findings: [old] });
+    await pass(effects(), '12-1');
+    shipped('13-1', { findings: [found('second')] });
+    await assert.rejects(pass(effects(), '13-1'), /killed before the answer came/);
+    shipped('14-1', { findings: [found('third'), found('fourth')] });
+    await pass(effects(), '14-1');
+    await pass(effects(), '13-1');
+    const state = log.state();
+    const batch = state.batches.get('13-1');
+    assert.ok(batch);
+    assert.deepStrictEqual(
+      filedLeftovers(state, batch, recipes).map(({ items }) => items),
+      [1],
+    );
   });
 
   it('says under Filed in the status comment only that an issue opened in the Brewery for a security finding', async () => {

@@ -31,6 +31,7 @@ import {
   approved,
   blocked,
   done,
+  fixed,
   inPart,
   leftAsPreExisting,
 } from '../helpers/follow-on-endings.ts';
@@ -280,6 +281,23 @@ describe('the edges of the leftovers of a merged batch', () => {
     assert.match(items, /has no limit/);
   });
 
+  it('lists both findings of two steps at one place, the later one from a later attempt', async () => {
+    const elsewhere = { ...old, file: 'src/new.ts', severity: 'major' as const, introduced: true };
+    ordered('1-1');
+    run('1-1', 'implement', done());
+    run('1-1', 'review', approved([old]));
+    run('1-1', 'audit', blocked([elsewhere]));
+    run('1-1', 'implement', done([fixed(elsewhere)]));
+    run('1-1', 'review', approved());
+    run('1-1', 'audit', approved([{ ...old, why: 'The loop gives up too soon' }]));
+    merge('1-1');
+    const github = mutantsHost();
+    await file('1-1', github);
+    const items = bodies(github).flatMap(itemsOf).join('\n');
+    assert.match(items, /without a jitter/);
+    assert.match(items, /gives up too soon/);
+  });
+
   it('lists nothing of a finding whose attempt ran in no worktree', async () => {
     ordered('1-1');
     run('1-1', 'implement', done());
@@ -478,6 +496,18 @@ describe('the edges of the leftovers of a merged batch', () => {
       assert.match(text, /without a jitter/);
       assert.doesNotMatch(text, /logged in full|token\.ts/);
     }
+  });
+
+  it('shows a security finding the change introduced that is open again after a fix', async () => {
+    ordered('1-1', 'secured');
+    run('1-1', 'implement', done());
+    run('1-1', 'review', blocked([{ ...exposed, severity: 'major' }]));
+    run('1-1', 'implement', done([fixed(exposed)]));
+    run('1-1', 'review', approved([exposed]));
+    run('1-1', 'audit', approved());
+    const { posted, body } = await shownOutside('1-1');
+    assert.match(posted, /open: [^\n]*logged in full/);
+    assert.match(body, /^review: open: [^\n]*logged in full/m);
   });
 
   it('reads the body of an issue that has none as empty', async () => {
