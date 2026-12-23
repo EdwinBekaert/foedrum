@@ -1,6 +1,7 @@
 // House-yeast rule frontmatter: one learned rule per file (docs/design/house-yeast.md).
 
 import { LensName, PathSafeId } from './ids.ts';
+import { Because } from './lesson.ts';
 import { NonEmpty } from './step-outcome.ts';
 import { z } from './zod.ts';
 
@@ -24,7 +25,7 @@ export const HouseYeastRule = z.strictObject({
   }),
   kind: z.enum(['structural', 'semantic']),
   source: NonEmpty.describe('The review or comment that produced the rule'),
-  because: NonEmpty.describe('Why the rule exists, in one sentence'),
+  because: Because.describe('Why the rule exists, in one sentence'),
   // The case is what taught the exception, so a person can judge whether it still holds.
   doNotApplyWhen: z.strictObject({ when: NonEmpty, case: NonEmpty }).optional(),
   created: z.iso.date(),

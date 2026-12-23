@@ -41,9 +41,13 @@ import {
   TastingOutDoc,
   tastingOutDocOf,
 } from '../schemas/out-doc.ts';
-import { PILOT_FINDINGS, PilotFindingsOutDoc } from '../schemas/pilot-findings.ts';
+import {
+  PILOT_FINDINGS,
+  PilotFindingsOutDoc,
+  pilotFindingsOutDocOf,
+} from '../schemas/pilot-findings.ts';
 import { type PanelBounds, PILOT_PANEL, pilotPanelOutDocOf } from '../schemas/pilot-panel.ts';
-import { PILOT_SCOPE, PilotScopeOutDoc } from '../schemas/pilot-scope.ts';
+import { PILOT_SCOPE, PilotScopeOutDoc, type ScopePoint } from '../schemas/pilot-scope.ts';
 import { PLAN, planOutDocOf, STOCKTAKE_PLAN, stocktakePlanOutDocOf } from '../schemas/plan.ts';
 import { parseRule } from '../schemas/primitives.ts';
 import {
@@ -65,8 +69,9 @@ import { type AttemptPermissions, toolchainOf } from './attempt-settings.ts';
  * added when the question lacks it, a plan's sub-orders run
  * only with them, and so does each proposal of a learning list, which `check` also holds to the store,
  * and each rule of it to the Brewery or one of the `repositories`. A walk-through's plan decides each
- * of the `open` findings it was given, and a panel's answer keeps to its `panel` bounds. A recipe
- * choice's outside questions keep to `outside`, and a Hop scout answers each of `questions`.
+ * of the `open` findings it was given, and a panel's answer keeps to its `panel` bounds. A pilot's
+ * findings are each for a point of `approved`, the scope a person signed off, when there is one.
+ * A recipe choice's outside questions keep to `outside`, and a Hop scout answers each of `questions`.
  */
 export function attemptLimits(
   brewer: BrewerFrontmatter,
@@ -79,6 +84,7 @@ export function attemptLimits(
   open = 0,
   verdicts: readonly string[] = [],
   doneWhenChecks?: number,
+  approved?: readonly ScopePoint[],
   panel: PanelBounds = { points: [], room: 0 },
   outside?: OutsideBounds,
   questions: readonly string[] = [],
@@ -128,7 +134,11 @@ export function attemptLimits(
                                       : name === PILOT_SCOPE
                                         ? PilotScopeOutDoc
                                         : name === PILOT_FINDINGS
-                                          ? PilotFindingsOutDoc
+                                          ? approved === undefined
+                                            ? PilotFindingsOutDoc
+                                            : pilotFindingsOutDocOf(
+                                                approved.map(({ number }) => number),
+                                              )
                                           : name === PILOT_PANEL
                                             ? pilotPanelOutDocOf(choices, panel.points, panel.room)
                                             : name === AUDIT

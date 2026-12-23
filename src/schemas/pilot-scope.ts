@@ -24,7 +24,7 @@ const Point = z.strictObject({
   text: seenLine(MAX_POINT),
   tokenHint: seenLine(MAX_TOKEN_HINT),
 });
-type ScopePoint = z.infer<typeof Point>;
+export type ScopePoint = z.infer<typeof Point>;
 
 export const PilotScopeOutDoc = outDocFrontmatter({
   points: z.array(Point).max(MOST_POINTS).exactOptional(),

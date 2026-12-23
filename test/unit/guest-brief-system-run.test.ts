@@ -148,6 +148,8 @@ const files: ChangedFile[] = [{ path: 'package.json', lines: 4 }];
 const fakeHost = () => {
   const comments: { body: string }[] = [];
   const host: GuestBriefHost = {
+    hidden: async () => 'shown',
+    hide: async () => 'hidden',
     find: async () => undefined,
     create: async (_repo, _number, body) => {
       comments.push({ body });

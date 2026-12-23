@@ -246,9 +246,13 @@ export const listAdrs = ({ records: files, changed, diff }: AdrListInput): strin
     .filter((path) => path.startsWith(FOLDER))
     .map((path) => path.slice(FOLDER.length))
     .filter((name) => RECORD_FILE.test(name));
-  const toRead = [...new Set([...changedRecords, ...namedByWrittenLines(diff, names)])].sort(
-    byNumber,
-  );
+  // The edited records first, so the cut at MAX_MUST_READ takes a named one before them.
+  const toRead = [
+    ...new Set([
+      ...changedRecords.sort(byNumber),
+      ...[...namedByWrittenLines(diff, names)].sort(byNumber),
+    ]),
+  ];
   for (const name of toRead.filter((name) => !SAFE_NAME.test(name))) {
     problems.push(`${FOLDER}${oneLine(name)}: its name holds more than a file name may`);
   }
