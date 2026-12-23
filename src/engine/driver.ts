@@ -342,6 +342,11 @@ export interface DriverOptions {
    */
   docsSkip?: (attempt: AttemptRef) => Promise<DocsSkip | undefined>;
   /**
+   * Why a scheduled attempt of a Hop scout is skipped before its session, or undefined when it
+   * starts. Without it, no attempt is skipped for that.
+   */
+  scoutSkip?: (attempt: AttemptRef) => string | undefined;
+  /**
    * The secret scan and the sanitizer of a claimed order's issue, run before each attempt that reads
    * it starts, after `orderCheck`: a secret, text Foedrum cleaned and an edit GitHub refused stop
    * the batch on `sanitize`, and what passes is recorded; without it, nothing is checked.
@@ -576,6 +581,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     bumpCheck,
     runsSystem,
     docsSkip,
+    scoutSkip,
     orderSecrets,
     actions,
     free = (run) => run(),
@@ -1648,22 +1654,40 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
 
   /**
+   * Ends attempt `ref` before it starts: its step is recorded as skipped, and it succeeds with a
+   * done out doc that says `summary`. Returns true, for the check that skips it.
+   */
+  const endSkipped = (
+    ref: AttemptRef,
+    key: string,
+    skipped: { when: string; note: string },
+    summary: string,
+  ): true => {
+    const { batchId, stepId } = ref;
+    issue({ kind: 'record', event: { type: 'step.skipped', batchId, stepId, ...skipped } });
+    const bare = { type: 'step.started', ...ref, at: clock().toISOString() } as const;
+    const output = { status: 'done', summary, assumptions: [] };
+    endUnrun(ref, key, bare, { kind: 'succeeded', output });
+    return true;
+  };
+
+  /**
    * Whether attempt `ref` of the documentation step ended before it started: nothing it documents
    * changed, or the repository has no docs part. A read that fails throws, as `bumpSkips`' does.
    */
   const docsSkips = async (ref: AttemptRef, key: string): Promise<boolean> => {
     const skip = await docsSkip?.(ref);
     if (skip === undefined) return false;
-    const { batchId, stepId } = ref;
     const { when } = skip;
     const note = skip.note === undefined ? when : `${when}, ${skip.note}`;
-    const event = { type: 'step.skipped', batchId, stepId, when, note } as const;
-    issue({ kind: 'record', event });
-    const bare = { type: 'step.started', ...ref, at: clock().toISOString() } as const;
-    const summary = `the documentation step was skipped: ${when}`;
-    const output = { status: 'done', summary, assumptions: [] };
-    endUnrun(ref, key, bare, { kind: 'succeeded', output });
-    return true;
+    return endSkipped(ref, key, { when, note }, `the documentation step was skipped: ${when}`);
+  };
+
+  /** Whether attempt `ref` of a Hop scout ended before it started, so no session looks anything up. */
+  const scoutSkips = (ref: AttemptRef, key: string): boolean => {
+    const why = scoutSkip?.(ref);
+    if (why === undefined) return false;
+    return endSkipped(ref, key, { when: why, note: why }, `nothing was looked up: ${why}`);
   };
 
   /**
@@ -1960,8 +1984,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
         continue;
       }
-      // A documentation step with nothing to document never runs.
-      if (await docsSkips(ref, key)) {
+      // A documentation step with nothing to document never runs, nor a Hop scout with nothing to
+      // look up or no web to look it up on.
+      if ((await docsSkips(ref, key)) || scoutSkips(ref, key)) {
         if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
         continue;
       }

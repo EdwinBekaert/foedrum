@@ -13,7 +13,8 @@
       "houseYeast": "everywhere",
       "model": "standard",
       "effort": "small",
-      "chooses": "recipe"
+      "chooses": "recipe",
+      "outsideQuestions": 3
     }
   ]
 }

@@ -1,5 +1,6 @@
 // Deep-mash: a careful plan of an order whose cut carries a risk, Mash's steps with all seven plan
-// lenses in its group. docs/design/recipes/defaults.md owns its steps.
+// lenses in its group, after a Hop scout that looks the order's outside questions up.
+// docs/design/recipes/defaults.md owns its steps.
 {
   "$schema": "../../schemas/recipe.json",
   "name": "deep-mash",
@@ -13,6 +14,13 @@
   // It commits nothing, so there is no test to write first.
   "testFirst": false,
   "steps": [
+    {
+      // Skipped, with no session, when the order has no outside question or web access is off.
+      "id": "scout",
+      "brewer": "hop-scout",
+      "model": "standard",
+      "effort": "moderate"
+    },
     {
       "id": "plan",
       "brewer": "brewmaster",

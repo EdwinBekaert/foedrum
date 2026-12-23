@@ -100,6 +100,7 @@ import {
   SANITIZED,
   SanitizedOutDoc,
 } from '../../src/schemas/sanitized.ts';
+import { scoutingOutDocOf } from '../../src/schemas/scouting.ts';
 import { z } from '../../src/schemas/zod.ts';
 
 /** A limit of a field: its most, and what it counts. */
@@ -139,6 +140,15 @@ const noDispositions = {
 // repository, so it cannot shorten it.
 const testFileCopied =
   "it names the repository's own test file and cannot shorten it; no prompt states its cap";
+
+// A sub-order's facts are the Brewmaster's to write: it alone is given the Hop scout's answers,
+// though every out doc that holds a sub-order may hold them.
+const noAnswers = "it is not given the Hop scout's answers, so it writes no facts";
+const noFacts = (order: string): Record<string, string> => ({
+  [`${order}.facts`]: noAnswers,
+  [`${order}.facts.fact`]: noAnswers,
+  [`${order}.facts.sources`]: noAnswers,
+});
 
 // Every default brewer may end its out doc with a handover, and report capabilities missing.
 const handover: readonly Limit[] = [
@@ -190,12 +200,32 @@ const brewers: Record<string, Expected> = {
       ['touches', MOST_TOUCHES, 'paths'],
       ['path', MAX_TOUCH_PATH, 'characters'],
       ['considered', MOST_ALTERNATIVES, 'cuts'],
+      ['facts', 10, 'facts'],
+      ['fact', 300, 'characters'],
+      ['sources', 5, 'addresses'],
+      ['sources', 300, 'characters'],
     ],
     unstated: {
       ...noDispositions,
       subOrders:
         'the cap of 100 sits far above any plan a person reviews; the prompt keeps each sub-order to one mechanism',
     },
+  },
+  // The Hop scout's answers, one for each question it was given.
+  'hop-scout': {
+    name: 'scouting',
+    // Lazy: the schema is made from the questions, when its limits are read.
+    schema: z.lazy(() => scoutingOutDocOf(['Which option turns it off?'])),
+    stated: [
+      ...handover,
+      ['answer', 1000, 'characters'],
+      ['sources', 5, 'addresses'],
+      ['sources', 300, 'characters'],
+      ['open', 300, 'characters'],
+      ['surprises', 3, 'entries'],
+      ['surprises', 300, 'characters'],
+    ],
+    unstated: noDispositions,
   },
   cellarman: {
     name: PULL_REQUEST,
@@ -329,7 +359,8 @@ const brewers: Record<string, Expected> = {
   innkeeper: {
     name: RECIPE_CHOICE,
     schema: recipeChoiceOutDocOf(['nip', 'mash']),
-    stated: handover,
+    // How many outside questions it lists is its recipe step's to set; each one's length is not.
+    stated: [...handover, ['outside', 300, 'characters']],
     unstated: noDispositions,
   },
   // The Lab tech's claims, each with the files that show it; a video's length is a number, which
@@ -451,7 +482,7 @@ const brewers: Record<string, Expected> = {
       ['touches', MOST_TOUCHES, 'paths'],
       ['path', MAX_TOUCH_PATH, 'characters'],
     ],
-    unstated: noDispositions,
+    unstated: { ...noDispositions, ...noFacts('scaleUp.order') },
   },
   // One answer per part of a claimed issue; the cleaned text of a part has no cap of its own.
   sanitizer: {
@@ -507,6 +538,7 @@ const brewers: Record<string, Expected> = {
     ],
     unstated: {
       ...noDispositions,
+      ...noFacts('subOrders'),
       subOrders:
         'the cap of 100 sits far above any plan a person reviews; the prompt keeps each sub-order to one mechanism',
     },

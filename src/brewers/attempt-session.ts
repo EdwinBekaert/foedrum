@@ -2,6 +2,7 @@
 // the out doc contract, its files beside the settings file, its system prompt, and what a resumed
 // session is told. The rules are docs/design/recipes/how-a-brewer-runs.md's.
 
+import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import { type Env, isAgentVariable } from '../engine/brewer-env.ts';
@@ -50,8 +51,13 @@ import { type PanelBounds, PILOT_PANEL, pilotPanelOutDocOf } from '../schemas/pi
 import { PILOT_SCOPE, PilotScopeOutDoc, type ScopePoint } from '../schemas/pilot-scope.ts';
 import { PLAN, planOutDocOf, STOCKTAKE_PLAN, stocktakePlanOutDocOf } from '../schemas/plan.ts';
 import { parseRule } from '../schemas/primitives.ts';
-import { RECIPE_CHOICE, recipeChoiceOutDocOf } from '../schemas/recipe-choice.ts';
+import {
+  type OutsideBounds,
+  RECIPE_CHOICE,
+  recipeChoiceOutDocOf,
+} from '../schemas/recipe-choice.ts';
 import { SANITIZED, SanitizedOutDoc } from '../schemas/sanitized.ts';
+import { SCOUTING, scoutingOutDocOf } from '../schemas/scouting.ts';
 import { attemptFolder } from '../workspace/attempt-worktrees.ts';
 import { type AttemptPermissions, toolchainOf } from './attempt-settings.ts';
 
@@ -66,6 +72,7 @@ import { type AttemptPermissions, toolchainOf } from './attempt-settings.ts';
  * and each rule of it to the Brewery or one of the `repositories`. A walk-through's plan decides each
  * of the `open` findings it was given, and a panel's answer keeps to its `panel` bounds. A pilot's
  * findings are each for a point of `approved`, the scope a person signed off, when there is one.
+ * A recipe choice's outside questions keep to `outside`, and a Hop scout answers each of `questions`.
  */
 export function attemptLimits(
   brewer: BrewerFrontmatter,
@@ -80,6 +87,8 @@ export function attemptLimits(
   doneWhenChecks?: number,
   approved?: readonly ScopePoint[],
   panel: PanelBounds = { points: [], room: 0 },
+  outside?: OutsideBounds,
+  questions: readonly string[] = [],
 ): AttemptLimits {
   const { maxTurns, maxDenials } = brewer;
   // Each out doc schema a brewer names is read with what it holds beyond the contract
@@ -106,7 +115,7 @@ export function attemptLimits(
                   : name === STOCKTAKE_PLAN
                     ? stocktakePlanOutDocOf(choices, open, doneWhenChecks)
                     : name === RECIPE_CHOICE
-                      ? recipeChoiceOutDocOf(choices, verdicts)
+                      ? recipeChoiceOutDocOf(choices, verdicts, outside)
                       : name === LEARNING_LIST
                         ? learningListOutDocOf(choices, check, repositories)
                         : name === INFECTION_VERDICT
@@ -135,9 +144,11 @@ export function attemptLimits(
                                             ? pilotPanelOutDocOf(choices, panel.points, panel.room)
                                             : name === AUDIT
                                               ? AuditOutDoc
-                                              : brewer.output.fields === undefined
-                                                ? OutDocFrontmatter
-                                                : declaredOutDoc(brewer.output.fields);
+                                              : name === SCOUTING
+                                                ? scoutingOutDocOf(questions)
+                                                : brewer.output.fields === undefined
+                                                  ? OutDocFrontmatter
+                                                  : declaredOutDoc(brewer.output.fields);
   return {
     outDoc: { file: brewer.output.doc, schema },
     ...(blocking ? { blocking } : {}),
@@ -285,6 +296,16 @@ export function settingsFileOf(workRoot: string, ref: AttemptRef): string {
   return join(workRoot, 'attempt-settings', batchId, stepId, `${attempt}.json`);
 }
 
+/**
+ * The folder a Hop scout's session runs in, never its worktree: claude tells a session its working
+ * folder and what git says there, and a web page could have a scout send that on. It is outside
+ * every repository and named from the session alone, so a resumed session runs there again.
+ * Undefined for a brewer of another out doc `schema`.
+ */
+export function scoutFolderOf(schema: string | undefined, sessionId: string): string | undefined {
+  return schema === SCOUTING ? join(tmpdir(), `foedrum-scout-${sessionId}`) : undefined;
+}
+
 /** The attempt's system prompt file, beside its settings file: `<attempt>.system.md`. */
 export function systemPromptFileOf(settingsFile: string): string {
   return join(dirname(settingsFile), `${basename(settingsFile, '.json')}.system.md`);
@@ -384,14 +405,17 @@ export function attemptPermissions(
   agent: Pick<Agent, 'settings'>,
   testChanged?: string,
 ): AttemptPermissions {
-  // The order's text reaches a pilot's brewer and its subagents, so a repository's commands, which
-  // would let that text run its code, are not added: its own file says all it may do.
-  const pilot = [PILOT_SCOPE, PILOT_FINDINGS, PILOT_PANEL].includes(brewer.output.schema);
+  // The order's text reaches a pilot's brewer and its subagents, and web pages reach a Hop scout,
+  // so a repository's commands, which would let that text run its code, are not added: its own
+  // file says all it may do.
+  const ownOnly = [PILOT_SCOPE, PILOT_FINDINGS, PILOT_PANEL, SCOUTING].includes(
+    brewer.output.schema,
+  );
   const allow = [
     ...new Set([
       ...brewer.tools.allow,
       ...gitRulesOf(brewer),
-      ...(pilot ? [] : repoTools),
+      ...(ownOnly ? [] : repoTools),
       ...(testChanged === undefined ? [] : [`Bash(${testChanged})`]),
     ]),
   ];

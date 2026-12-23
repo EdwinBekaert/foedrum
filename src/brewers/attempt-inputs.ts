@@ -9,6 +9,7 @@ import type { Attempt, Batch, State } from '../engine/fold.ts';
 import type { LearningsInput } from '../engine/learnings.ts';
 import type { OpenPullRequestsInput } from '../engine/open-pull-requests-input.ts';
 import type { OrdersInput } from '../engine/orders-input.ts';
+import type { OutsideTexts } from '../engine/outside-questions.ts';
 import { latestPlan } from '../engine/plan-comment.ts';
 import {
   CLASSES_INPUT,
@@ -24,6 +25,7 @@ import { sameRepo } from '../engine/task-tree.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import type { Command } from '../schemas/primitives.ts';
 import { MAX_CHANGE_INPUT_BYTES } from './attempt-rounds.ts';
+import { scoutFolderOf } from './attempt-session.ts';
 import { bounded, flatLine } from './input-text.ts';
 import type { InputSource } from './prompt.ts';
 
@@ -328,21 +330,27 @@ export function inputsOf(
   hunters?: StepBrewer['hunters'],
   subOrderMostLines?: number,
   childrenOf: NonNullable<StepBrewer['childrenOf']> = () => undefined,
+  outside: OutsideTexts = {},
 ): PlannedInput[] {
+  const isOutside = (from: string): from is keyof OutsideTexts =>
+    from === 'outside-questions' || from === 'outside-answers';
   // A step the batch skipped, or one its recipe does not have, gives the input nothing.
   const stepLeftOut = (step: string): boolean =>
     (batch.skipped?.has(step) ?? false) || !recipeHas(step);
   /** The input `name` of the out doc `step` wrote when it last succeeded: none before it has. */
   const outDocInput = (name: string, step: string): PlannedInput | PlannedInput[] => {
     const done = succeededIn(batch, step);
-    const doc = stepBrewer(step, done?.attempt)?.brewer.output.doc;
-    if (doc === undefined) {
+    const output = stepBrewer(step, done?.attempt)?.brewer.output;
+    if (output === undefined) {
       // A check, an action or a group: a mistake in the brewer's file, never left out.
       throw new Error(
         `the input "${name}" names step ${step}, which is no brewer's step and has no out doc`,
       );
     }
-    const root = worktreeOf(done);
+    const { doc } = output;
+    // A Hop scout wrote its out doc in its session's own folder, not in its worktree.
+    const scratch = done?.session && scoutFolderOf(output.schema, done.session.id);
+    const root = scratch ?? worktreeOf(done);
     if (root === undefined) return [];
     return {
       name,
@@ -371,6 +379,7 @@ export function inputsOf(
     (from === 'stocktake-findings' && walkThrough === undefined) ||
     (from === 'docs-part' && docsPart === undefined) ||
     (from === 'hunters' && hunters === undefined) ||
+    (isOutside(from) && outside[from] === undefined) ||
     // Read after the out doc of the map it lists the tests of, so the caller adds it.
     from === 'older-tests' ||
     (from.startsWith('step:') && stepLeftOut(from.slice('step:'.length))) ||
@@ -389,6 +398,9 @@ export function inputsOf(
         return repositoriesInput(name, brewery);
       }
       if (from === 'recipes') return recipesInput(name, choices);
+      if (isOutside(from) && outside[from] !== undefined) {
+        return { name, source: { kind: from }, read: { kind: 'text', text: outside[from] } };
+      }
       if (from === 'sub-order-lines' && subOrderLines !== undefined) {
         return subOrderSizeInput(name, from, subOrderLines);
       }

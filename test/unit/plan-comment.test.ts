@@ -21,7 +21,7 @@ import {
   reviewNotes,
 } from '../../src/engine/plan-comment.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import { planNextStep, type StatusComments } from '../../src/engine/status-comment.ts';
+import { plain, planNextStep, type StatusComments } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { PlannedSubOrder, PlanReport } from '../../src/schemas/plan.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
@@ -909,6 +909,68 @@ describe('planEntryText (ADR 0290)', () => {
     const text = planEntryText(fold(events(three)), { ...origin, entry: 'api' });
     assert.match(text, /\n- Depends on: none\n/);
     assert.doesNotMatch(text, /Alternatives/);
+  });
+
+  /** A sub-order with these facts, each a thing about the outside world and its addresses. */
+  const withFacts = (...facts: { fact: string; sources: string[] }[]): PlanReport => {
+    const more: Record<string, unknown> = { facts };
+    return { subOrders: [subOrder('ui', more as Partial<PlannedSubOrder>)] };
+  };
+  const address = 'https://example.com/tmux/options';
+  /** The entry's text for its brewers, which a recorded plan with facts must still give. */
+  const toldOf = (plan: PlanReport): string => {
+    const state = fold(events(plan));
+    let text = '';
+    assert.doesNotThrow(() => {
+      text = planEntryText(state, origin);
+    });
+    return text;
+  };
+
+  it("a sub-order's brewers read the facts of their plan entry", () => {
+    const facts = [
+      { fact: 'tmux copies a cleared screen into its history', sources: [address] },
+      { fact: 'The option scroll-on-clear turns that off', sources: [] },
+    ];
+    const text = toldOf(withFacts(...facts));
+    for (const part of [...facts.map(({ fact }) => fact), address]) {
+      assert.ok(text.includes(part), text);
+    }
+  });
+
+  it('leaves out a fact of the plan entry that looks like a secret', () => {
+    const text = toldOf(withFacts({ fact: `The service reads ${token}`, sources: [address] }));
+    assert.ok(!text.includes(token), text);
+    assert.match(text, /left out: a text of step plan that looks like a secret/);
+    assert.ok(text.includes(address), text);
+  });
+
+  it('leaves out an address of a fact that looks like a secret', () => {
+    const fact = 'tmux copies a cleared screen into its history';
+    const text = toldOf(withFacts({ fact, sources: [`https://example.com/?key=${token}`] }));
+    assert.ok(!text.includes(token), text);
+    assert.match(text, /left out: a text of step plan that looks like a secret/);
+    assert.ok(text.includes(fact), text);
+  });
+
+  it("the plan comment shows each sub-order's facts and their addresses to the person who approves it", () => {
+    const fact = 'the @team <b>option</b> scroll-on-clear is on';
+    const plan = withFacts({ fact, sources: [address, 'https://example.com/<!--'] });
+    const comment = renderPlan('7-1', 'plan', plan);
+    assert.ok(comment.includes(plain(fact)), comment);
+    assert.ok(comment.includes(address), comment);
+    assert.ok(!comment.includes('@team'), comment);
+    assert.ok(!comment.includes('example.com/<!--'), comment);
+  });
+
+  it('leaves a fact and an address that look like a secret out of the plan comment', () => {
+    const plan = withFacts({
+      fact: `The service reads ${token}`,
+      sources: [`https://example.com/?key=${token}`],
+    });
+    const comment = renderPlan('7-1', 'plan', plan);
+    assert.ok(!comment.includes(token), comment);
+    assert.match(comment, /left out: a text of step plan that looks like a secret/);
   });
 
   it('leaves out a text of the entry that looks like a secret', () => {

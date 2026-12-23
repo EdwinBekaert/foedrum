@@ -48,6 +48,10 @@ export type InputSource =
   | { kind: 'order-part'; part: OrderPart; by?: string }
   /** The Brewery's recipes a step that chooses the recipe may offer. */
   | { kind: 'recipes' }
+  /** The questions about the world outside that a Hop scout looks up. */
+  | { kind: 'outside-questions' }
+  /** What a Hop scout answered to those questions, or that they were not looked up. */
+  | { kind: 'outside-answers' }
   /** The changed lines a plan aims a sub-order at, from the Brewery's `planning.subOrderLines`. */
   | { kind: 'sub-order-lines' }
   /** The most changed lines a sub-order holds, from the Brewery's `planning.subOrderMostLines`. */
@@ -203,6 +207,10 @@ function describeSource(source: InputSource): string {
     }
     case 'recipes':
       return "the Brewery's recipes to offer";
+    case 'outside-questions':
+      return 'the outside questions to look up';
+    case 'outside-answers':
+      return 'what was looked up outside on the questions of this order';
     case 'sub-order-lines':
       return "the Brewery's aim in changed lines for a sub-order";
     case 'sub-order-most-lines':

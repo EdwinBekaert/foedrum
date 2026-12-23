@@ -84,7 +84,7 @@ describe('the default recipes that plan (ADR 0321)', () => {
       blocks('security', 'strong'),
     ]);
     const deepMash = defaults().recipes.find('deep-mash');
-    assert.equal(deepMash?.firstStep, 'plan');
+    assert.equal(deepMash?.firstStep, 'scout');
     assert.equal(deepMash?.chosen('lauter'), 'lauter');
   });
 

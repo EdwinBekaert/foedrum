@@ -16,6 +16,7 @@ import type { AttemptLimits, AttemptStart } from '../engine/brewer-runner.ts';
 import { attemptRecipeOf, type Batch, brewerRefOf, proofOf, roundRouteOf } from '../engine/fold.ts';
 import { checkLayers, checkProposals, type ProposalCheck } from '../engine/learning-list.ts';
 import { type BaseRule, lessonFactsOf, recordedSources } from '../engine/learnings.ts';
+import { outsideQuestionsOf } from '../engine/outside-questions.ts';
 import { panelBoundsOf } from '../engine/pilot-actions.ts';
 import { ranIn } from '../engine/ran-in.ts';
 import type { StepBrewer } from '../engine/recipe-files.ts';
@@ -68,7 +69,13 @@ import {
   routeInput,
   startsAfterCommittedRound,
 } from './attempt-routes.ts';
-import { attemptLimits, outDocCopyOf, type Resumed, settingsFileOf } from './attempt-session.ts';
+import {
+  attemptLimits,
+  outDocCopyOf,
+  type Resumed,
+  scoutFolderOf,
+  settingsFileOf,
+} from './attempt-session.ts';
 import type { ClaudeAttemptPlan } from './claude-runner.ts';
 import { createCloneReads } from './clone-reads.ts';
 import { breweryLayers } from './house-yeast.ts';
@@ -359,10 +366,12 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
             : await testChangedFor(batch, ranIn.madeBy, found, ranIn.worktree);
       const settingsFile = settingsFileOf(workRoot, ref);
       files.makeFolder(dirname(settingsFile));
+      const scratch = scoutFolderOf(found.brewer.output.schema, session.id);
+      if (scratch !== undefined) files.makeFolder(scratch);
       const planned = planAttempt({
         brewer: found.brewer,
         instructions: found.instructions,
-        worktree: worktree.path,
+        worktree: scratch ?? worktree.path,
         inputs,
         models: options.models,
         repoTools: own === undefined ? [] : options.repoTools(own.repo),
@@ -550,6 +559,14 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           // The only scope a batch approves is its pilot's; an approved plan gives none.
           batch?.approval && scopeAt(batch, batch.approval),
           panel,
+          {
+            most: found.outsideQuestions ?? 0,
+            names: (options.repositories ?? []).flatMap(({ repo, alias }) => [
+              ...repo.split('/'),
+              ...(alias === undefined ? [] : [alias]),
+            ]),
+          },
+          batch && outsideQuestionsOf(batch),
         ),
         ...(batch === undefined || findingsRoute === undefined
           ? {}

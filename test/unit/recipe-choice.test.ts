@@ -96,6 +96,68 @@ describe('recipeChoiceOutDocOf (ADR 0232)', () => {
   });
 });
 
+describe('recipeChoiceOutDocOf: the outside questions of an order', () => {
+  const schema = () =>
+    recipeChoiceOutDocOf(['nip', 'mash'], [], { most: 2, names: ['zephyrco', 'ledger', 'age'] });
+  const read = (outside: readonly string[]) =>
+    schema().safeParse({ ...needs([asked(['nip', 'mash'])]), outside });
+  const assertTaken = (outside: readonly string[]): void => {
+    const result = read(outside);
+    assert.ok(result.success, JSON.stringify(result.error?.issues));
+  };
+  const clean = 'Does GNU screen run under tmux?';
+  /** A question of `length` characters. */
+  const long = (length: number): string => `${'How does tmux '.padEnd(length - 1, 'q')}?`;
+
+  const taken: [string, string[]][] = [
+    ['takes as many outside questions as its step sets', [clean, 'What does tmux keep?']],
+    ['takes an outside question of 300 characters', [long(300)]],
+    [
+      'takes an outside question that holds an alias only inside a longer word',
+      ['Which image formats does a terminal keep when it pages?'],
+    ],
+  ];
+  for (const [name, outside] of taken) it(name, () => assertTaken(outside));
+
+  const refusedOutside: [string, string[]][] = [
+    [
+      'refuses more outside questions than its step sets',
+      [clean, 'What does tmux keep?', 'What does a plain terminal keep?'],
+    ],
+    ['refuses an outside question of more than 300 characters', [long(301)]],
+    ['refuses an outside question of two lines', ['How does tmux scroll?\nWhat does it keep?']],
+    [
+      'refuses an outside question split by a line separator',
+      ['How does tmux scroll?\u2028What does it keep?'],
+    ],
+    [
+      "refuses an outside question that holds a repository's name in another case",
+      ['Does LEDGER run under tmux?'],
+    ],
+  ];
+  for (const [name, outside] of refusedOutside) {
+    it(name, () => {
+      const result = read(outside);
+      assert.equal(result.success, false);
+      const paths = result.error?.issues.map(({ path }) => path[0]);
+      assert.ok(paths?.includes('outside'), JSON.stringify(result.error?.issues));
+      assertTaken([clean]);
+    });
+  }
+
+  it('refuses an outside question that holds a full commit hash, since no commit is known to it', () => {
+    // Built at run time: a literal of that length reads as a key.
+    const hash = '1a2b'.repeat(10);
+    const about = (commit: string): string => `What did tmux change in ${commit}?`;
+    const result = read([about(hash)]);
+    assert.deepStrictEqual(
+      result.error?.issues.map(({ path, message }) => ({ path, message })),
+      [{ path: ['outside', 0], message: 'Must not hold what looks like a secret' }],
+    );
+    assertTaken([about(hash.slice(0, 7))]);
+  });
+});
+
 describe('recipeChoiceOutDocOf: a verdict recipe is always offered (ADR 1996a)', () => {
   const names = [...choices.map(({ name }) => name), 'pint', 'deep-brew', 'infection-check'];
   const schema = (verdicts: readonly string[] = ['infection-check']) =>

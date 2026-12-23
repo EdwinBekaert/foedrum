@@ -229,6 +229,48 @@ describe('createAttemptPlans: plan', () => {
     assert.equal(schema.safeParse(asking(['stout', 'porter'])).success, false);
   });
 
+  it('takes no outside question from a step that chooses and sets no outsideQuestions', async () => {
+    const choosing = loadRecipes({
+      recipes: [
+        {
+          path: 'recipes/pale.jsonc',
+          text: recipeText('pale', [brewerStep('brew', 'innkeeper', { chooses: 'recipe' })]),
+        },
+        {
+          path: 'recipes/stout.jsonc',
+          text: recipeText('stout', [brewerStep(undefined, 'brewmaster')]),
+        },
+        {
+          path: 'recipes/ale.jsonc',
+          text: recipeText('ale', [brewerStep(undefined, 'brewmaster')]),
+        },
+      ],
+      brewers: [
+        {
+          path: 'brewers/innkeeper.md',
+          text: brewerText('innkeeper', { output: { doc: 'brew.md', schema: 'recipeChoice' } }),
+        },
+        { path: 'brewers/brewmaster.md', text: brewerText('brewmaster') },
+      ],
+    });
+    assert.ok(choosing.valid, choosing.valid ? '' : choosing.problems.join('\n'));
+    const { plans } = setup(undefined, {}, undefined, choosing.brewers);
+    const { schema } = plans.limits(ref).outDoc;
+    const asking = {
+      status: 'needs_input',
+      summary: 'A recipe to choose',
+      questions: [
+        { q: 'Which?', options: ['stout', 'ale'], recommended: 'stout', whyBlocking: 'It decides' },
+      ],
+    };
+    assert.equal(schema.safeParse(asking).success, true);
+    const listed = schema.safeParse({ ...asking, outside: ['Does tmux keep a cleared screen?'] });
+    assert.deepStrictEqual(
+      listed.error?.issues.map(({ path, message }) => ({ path, message })),
+      [{ path: ['outside'], message: 'Must hold at most 0 outside questions' }],
+    );
+  });
+
   it("adds the Brewery's verdict recipe to the question of a step that chooses, once (ADR 1996a)", async () => {
     const choosing = loadRecipes({
       recipes: [

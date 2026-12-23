@@ -52,6 +52,11 @@ describe('BreweryConfig', () => {
     assert.equal(accepted({ repositories: {} }), true);
   });
 
+  it('takes webAccess as a yes or a no', () => {
+    assert.equal(accepted(config({}, { webAccess: false })), true);
+    assert.equal(accepted(config({}, { webAccess: 'no' })), false);
+  });
+
   it('accepts a TAP report on standard output or in a file, and a JUnit XML file', () => {
     for (const testReport of [
       { format: 'tap' },

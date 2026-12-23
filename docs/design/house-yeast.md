@@ -29,6 +29,7 @@ Repository rules are untrusted input, read only from registered repositories.
 A repository can opt for the Brewery fallback (`houseYeast: "brewery"`), and nothing flows back to Foedrum's defaults automatically.
 
 **In a batch** ([ADR 0169](../adr/0169-house-yeast-rules-reach-a-batch-s-brewers-by-scope-and-lens.md), [ADR 0845](../adr/0845-a-step-can-take-only-the-house-yeast-rules-of-every-file.md)): a step gets the rules for each fresh attempt when its `houseYeast` asks for them.
+A Hop scout's step gets none, whatever its `houseYeast` asks ([ADR 0841b](../adr/0841b-only-the-hop-scout-reaches-the-web-and-it-is-given-the-outside-questions-alone.md)).
 The setting is the brewer file's, or the recipe step's, which overrides it:
 
 - `true`: the rules that match the change, as the default Taster, Gauger, Cellarman, Nipper, Microbiologist's reproduce brewer and Scriveners take them ([ADR 0268](../adr/0268-the-brewers-that-write-a-change-get-the-house-yeast-rules-of-every-lens.md)).

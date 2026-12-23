@@ -171,6 +171,8 @@ export interface ServeSetup {
   recipes: Recipes;
   /** What `foedrum brew` runs for an issue with no recipe label: foedrum.jsonc's, else mash-in. */
   defaultRecipe: string;
+  /** Whether a Hop scout may look outside questions up on the web: foedrum.jsonc's, else yes. */
+  webAccess: boolean;
   brewers: StepBrewers;
   /**
    * The sanitizer brewer that cleans the text of a claimed issue: the Brewery's own file
@@ -603,6 +605,7 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       models: resolved.agent,
       recipes: loaded.recipes,
       defaultRecipe: config.defaultRecipe ?? MASH_IN,
+      webAccess: config.webAccess ?? true,
       brewers: loaded.brewers,
       ...(sanitizer === undefined ? {} : { sanitizer }),
       ...(files.houseYeast === undefined ? {} : { houseYeast: files.houseYeast }),

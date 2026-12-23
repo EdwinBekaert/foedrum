@@ -1132,6 +1132,13 @@
                           ],
                           "additionalProperties": false
                         }
+                      },
+                      "outside": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "\\S"
+                        }
                       }
                     },
                     "required": [
@@ -2908,6 +2915,13 @@
                             "recipe"
                           ],
                           "additionalProperties": false
+                        }
+                      },
+                      "outside": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "\\S"
                         }
                       }
                     },

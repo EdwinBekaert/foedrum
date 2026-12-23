@@ -27,6 +27,7 @@ import {
 } from '../engine/open-pull-requests-input.ts';
 import type { OrderPartText } from '../engine/order-secrets.ts';
 import { type OrdersInput, ordersInput, ordersListed } from '../engine/orders-input.ts';
+import { outsideTexts } from '../engine/outside-questions.ts';
 import { planEntryPaths, planEntryText } from '../engine/plan-comment.ts';
 import { changedFilesText, earlierFindingsText } from '../engine/recheck-input.ts';
 import { inputLensesOf, MAX_INPUT_BYTES, type StepBrewer } from '../engine/recipe-files.ts';
@@ -47,6 +48,7 @@ import {
   STOCKTAKING,
   TASTING,
 } from '../schemas/out-doc.ts';
+import { SCOUTING } from '../schemas/scouting.ts';
 import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import type { createChangeReads } from './attempt-changes.ts';
 import type { createHouseYeastReads, ExpectedPaths } from './attempt-house-yeast.ts';
@@ -79,6 +81,7 @@ import {
   roundsBeforeRewind,
 } from './attempt-rounds.ts';
 import { docsTakeOf, groupOfStep, joinedRouteOf, routeInput, routeOf } from './attempt-routes.ts';
+import { scoutFolderOf } from './attempt-session.ts';
 import type { createCloneReads } from './clone-reads.ts';
 import { breweryLayers } from './house-yeast.ts';
 import type { PromptInput } from './prompt.ts';
@@ -463,7 +466,15 @@ export function createInputsFor(
       found.hunters,
       options.subOrderMostLines,
       found.childrenOf,
+      outsideTexts(
+        batch,
+        [...batch.steps.keys()].find((id) => stepBrewer(id)?.brewer.output.schema === SCOUTING),
+      ),
     );
+    // A Hop scout is given the outside questions and what its own attempts need, never the
+    // Brewery's rules, a person's notes or decisions on the order, or a route's findings: a web
+    // page could get it to send them on.
+    const scouting = found.brewer.output.schema === SCOUTING;
     // A step's lenses together share one folder. A Stocktaker reads the code as it stands through
     // its diff/ lens, so it gets no change.
     const diffLens =
@@ -627,32 +638,38 @@ export function createInputsFor(
         : [];
     inputs.push(...rewrite);
     // Only where the driver gives the Brewery's rules: serve always does.
-    const rules = await stepRulesFor(
-      found,
-      own,
-      ({ commit }) => (planLens ? commit : start),
-      stepLenses,
-      options.houseYeast,
-      expected,
-    );
+    const rules = scouting
+      ? undefined
+      : await stepRulesFor(
+          found,
+          own,
+          ({ commit }) => (planLens ? commit : start),
+          stepLenses,
+          options.houseYeast,
+          expected,
+        );
     if (rules !== undefined) inputs.push(...rules.inputs);
     const again = startsAgainOf(batch, ref);
     if (again !== undefined) inputs.push(again);
     const answers = answersOf(batch, ref.stepId);
     if (answers !== undefined) inputs.push(answers);
-    const route = routeOf(
-      batch,
-      ref,
-      (id, attempt) => stepBrewer(id, attempt)?.brewer.output.doc,
-      (of) => startMergeOf(state(), of),
-      // The other children of a group's round back.
-      (id, attempt) => groupOfStep(stepBrewer(id, attempt)),
-      // A brewer the tests guard binds reads the findings on the Gauger's tests as answered.
-      found.brewer.guards.includes('testsUnchanged'),
-      // The findings that name a doc are the docs step's, where one runs before the Taster.
-      found.brewer.guards.includes('docsOnly'),
-      docsTakeOf(found),
-    );
+    const route = scouting
+      ? undefined
+      : routeOf(
+          batch,
+          ref,
+          (id, attempt) => stepBrewer(id, attempt)?.brewer.output.doc,
+          (of) => startMergeOf(state(), of),
+          // The other children of a group's round back.
+          (id, attempt) => groupOfStep(stepBrewer(id, attempt)),
+          // A brewer the tests guard binds reads the findings on the Gauger's tests as answered.
+          found.brewer.guards.includes('testsUnchanged'),
+          // The findings that name a doc are the docs step's, where one runs before the Taster.
+          found.brewer.guards.includes('docsOnly'),
+          docsTakeOf(found),
+          (id, { attempt, session }) =>
+            session && scoutFolderOf(stepBrewer(id, attempt)?.brewer.output.schema, session.id),
+        );
     if (route !== undefined) {
       const { outDoc } = route;
       const read =
@@ -681,11 +698,11 @@ export function createInputsFor(
     // Taster's findings its route input holds; a review round's own route input names them.
     const joined = route?.source.why === 'findings' ? joinedRouteOf(batch, ref, true) : undefined;
     if (joined !== undefined) inputs.push(routeInput(joined));
-    const rewound = rewindNoteOf(batch, ref);
+    const rewound = scouting ? undefined : rewindNoteOf(batch, ref);
     if (rewound !== undefined) inputs.push(rewound);
-    const chosenWith = answerNoteOf(batch, ref);
+    const chosenWith = scouting ? undefined : answerNoteOf(batch, ref);
     if (chosenWith !== undefined) inputs.push(chosenWith);
-    const decisions = decisionsOf(batch);
+    const decisions = scouting ? undefined : decisionsOf(batch);
     if (decisions !== undefined) inputs.push(decisions);
     // Its commits are gone: it writes what the scan named another way.
     const scanned = scanRetryOf(batch, ref);

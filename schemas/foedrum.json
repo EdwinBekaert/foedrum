@@ -113,6 +113,10 @@
       "type": "string",
       "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
     },
+    "webAccess": {
+      "description": "Whether a Hop scout looks an order's outside questions up on the web; when off, its step is skipped and the plan is told they were not looked up; default true",
+      "type": "boolean"
+    },
     "schedules": {
       "description": "The Brewery issues serve opens when they are due, each for one recipe; foedrum init writes the repitch entry every 28d",
       "type": "array",
@@ -1290,7 +1294,7 @@
           },
           "tools": {
             "default": [],
-            "description": "Toolchain rules added to every brewer's allowlist but a pilot's, within the permission ceiling",
+            "description": "Toolchain rules added to every brewer's allowlist but a pilot's and a Hop scout's, within the permission ceiling",
             "type": "array",
             "items": {
               "type": "string",
