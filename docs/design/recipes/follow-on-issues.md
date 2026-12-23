@@ -53,12 +53,15 @@ One whose attempt's recipe the Brewery no longer has, and that names no lens, co
 An unmet item is listed as still missing, whatever its lens or step.
 A security finding that would be listed as already wrong, by the rules [above](#what-is-listed), opens an issue of its own in the Brewery instead once every pull request of the batch merged, labelled `foedrum:pre-existing` ([ADR 0356](../../adr/0356-a-pre-existing-finding-becomes-a-brewery-issue-once-the-pull-request-merges.md)), and never goes to a target repository, which may be public: the finding would be readable there before it is fixed.
 The leftovers issue does not mention it.
-Neither the pull request's body nor the merge brief lists as open or left as pre-existing a security finding that the Taster says was there before the change, or that was left as pre-existing.
+Neither the pull request's body nor the merge brief names as open, left as pre-existing, left open by a skip or ignored a security finding that the Taster says was there before the change, or that was left as pre-existing.
+One a person's skip went past is still counted in the `and <n> more` of the findings left open by a skip, and an ignored one is left out.
+A skipped or ignored finding names no attempt, so it counts as a security one when any attempt of its step, by the recipe that attempt was scheduled under, would make it one.
 They hold back a `pre-existing` answer too when it may be about a security finding: one that answers no finding of its round counts by that round's step, and one no round holds, as an answer to a review's remark, by the findings at its place or, where there is none, by whether any step that tasted is a security one.
 An answer with no finding of its own opens no issue.
 The status comment's **Filed** line gives that issue's number and says only that an issue opened in the Brewery.
 The status comment is on the Brewery issue, so its **Findings** section names a security finding as any other.
-A security finding that is no unmet item, and that a brewer dismissed or marked fixed, or a person's skip went past or a person ignored, opens no issue and is not held back: the merge brief lists it as any other, and so does the pull request's body, but for a fixed one, which it never lists.
+A security finding that is no unmet item, and that a brewer dismissed or marked fixed, opens no issue, and the line of that answer is not held back: the merge brief lists it as any other, and so does the pull request's body, but for a fixed one, which it never lists.
+A skip or an ignore opens no issue of its own: a security finding the change introduced, which nothing left as pre-existing, is listed as any other finding a person skipped past or ignored.
 
 ## The merge brief and the status comment
 
