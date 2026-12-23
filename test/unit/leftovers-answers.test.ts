@@ -155,6 +155,10 @@ describe('which introduced security finding a pre-existing answer holds back', (
     assert.equal(held(group({ ...leftAsPreExisting(plain), step: 'security' })), true);
   });
 
+  it('none in a batch that scheduled no step', () => {
+    assert.equal(held(routed), false);
+  });
+
   it('none at its place that names another step', () => {
     assert.equal(held(group({ ...leftAsPreExisting(plain), step: 'correctness' })), false);
   });
