@@ -425,6 +425,41 @@ describe("a sub-order's doneWhen is a list of checks (#2031)", () => {
   });
 });
 
+describe("a sub-order's facts about the outside world", () => {
+  const address = 'https://example.com/tmux/options';
+  const fact = { fact: 'scroll-on-clear is on by default', sources: [address] };
+  const reasonOf = (facts: unknown): string | undefined =>
+    refused(done([subOrder('api', { facts })]));
+
+  it('a sub-order may list facts, each with its addresses, and the plan keeps them', () => {
+    const plan = done([subOrder('api', { facts: [fact] })]);
+    assert.equal(refused(plan), undefined);
+    assert.deepEqual(planOf(plan)?.subOrders, plan.subOrders);
+  });
+
+  it('a sub-order lists at most 10 facts', () => {
+    assert.equal(reasonOf(Array(10).fill(fact)), undefined);
+    assert.match(reasonOf(Array(11).fill(fact)) ?? '', /subOrders\[0\]\.facts/);
+  });
+
+  it('a fact is one line of at most 300 characters, and not empty', () => {
+    assert.equal(reasonOf([{ ...fact, fact: 'f'.repeat(300) }]), undefined);
+    for (const said of ['q'.repeat(301), 'one\ntwo', '']) {
+      const reason = reasonOf([{ ...fact, fact: said }]) ?? '';
+      assert.match(reason, /facts\[0\]\.fact/, JSON.stringify(said));
+    }
+  });
+
+  it('a fact rests on at most 5 addresses, each one line of at most 300 characters', () => {
+    const long = `https://example.com/${'q'.repeat(280)}`;
+    assert.equal(reasonOf([{ ...fact, sources: Array(5).fill(long) }]), undefined);
+    for (const sources of [Array(6).fill(address), [`${long}q`], [`${address}\nmore`]]) {
+      const reason = reasonOf([{ ...fact, sources }]) ?? '';
+      assert.match(reason, /facts\[0\]\.sources/, JSON.stringify(sources));
+    }
+  });
+});
+
 describe('a change under .claude/ in a plan (#1266)', () => {
   const claude = { path: '.claude/rules/demo.md' };
 

@@ -66,6 +66,9 @@ const pilots = ['pilot-formulate', 'pilot-trial'];
 // The Panelist is a person's session over a pilot's findings, built like the walk-through.
 const panel = 'panelist';
 
+// The Hop scout looks an order's outside questions up on the web.
+const scout = 'hop-scout';
+
 const brewer = (name: string) => {
   const found = defaults.get(name);
   assert.ok(found !== undefined, `defaults/brewers/${name}.md is missing`);
@@ -76,7 +79,7 @@ describe('the default brewers (ADR 0457)', () => {
   it('holds the brewers this test judges, and no other', () => {
     assert.deepEqual(
       [...defaults.keys()].sort(),
-      [...writers, ...Object.keys(others), ...stocktaking, ...pilots, panel].sort(),
+      [...writers, ...Object.keys(others), ...stocktaking, ...pilots, panel, scout].sort(),
     );
   });
 
@@ -120,7 +123,8 @@ describe('the default brewers (ADR 0457)', () => {
   }
 
   it("stalls every default brewer for a hung process only: no line for 30 minutes, 60 for the Pilot's, no turns", () => {
-    for (const name of [...writers, ...Object.keys(others), ...stocktaking, ...pilots, panel]) {
+    const all = [...writers, ...Object.keys(others), ...stocktaking, ...pilots, panel, scout];
+    for (const name of all) {
       assert.deepEqual(brewer(name).stall, { minutes: pilots.includes(name) ? 60 : 30 }, name);
     }
   });
