@@ -2,7 +2,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir, release } from 'node:os';
-import { readBreweryFiles } from '../engine/brewery-files.ts';
+import { readBreweryFiles, readHouseYeast } from '../engine/brewery-files.ts';
 import {
   EVENT_STORE_VERSION,
   eventStoreVersion,
@@ -16,7 +16,8 @@ import { execProcess } from '../platform/processes.ts';
 import { runGitWith } from '../workspace/git.ts';
 import type { DoctorFacts, TastingFact } from './doctor.ts';
 import { type DoctorShell, gatherDoctorFacts } from './doctor-facts.ts';
-import { readDoctorMap } from './doctor-map.ts';
+import { readDoctorHouseYeast } from './doctor-house-yeast.ts';
+import { type DoctorMapSources, readDoctorMap } from './doctor-map.ts';
 import { storePath } from './serve-config.ts';
 
 /**
@@ -71,8 +72,16 @@ const restrictsUserns = (platform: NodeJS.Platform): boolean | undefined => {
 export const doctorFromCheckout = (
   cwd: string,
   options?: Partial<Pick<DoctorShell, 'exec' | 'resolve' | 'denylist' | 'restrictsUserns' | 'env'>>,
-): Promise<DoctorFacts> =>
-  gatherDoctorFacts({
+): Promise<DoctorFacts> => {
+  // The system map and the house-yeast rules read each clone with git alone, at its base.
+  const clones: DoctorMapSources = {
+    git: runGitWith(options?.exec),
+    home: homedir(),
+    cwd,
+    readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
+    exists: existsSync,
+  };
+  return gatherDoctorFacts({
     ...(options?.env === undefined ? {} : { env: options.env }),
     exec: options?.exec ?? execProcess,
     resolve: options?.resolve ?? resolveExecutable,
@@ -81,20 +90,14 @@ export const doctorFromCheckout = (
     node: process.versions.node,
     execPath: process.execPath,
     cwd,
-    readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
+    readFile: clones.readFile,
     readBrewery: () => readBreweryFiles(cwd),
-    // The map's clones are read with git alone, at each repository's base.
-    systemMap: () =>
-      readDoctorMap({
-        git: runGitWith(options?.exec ?? execProcess),
-        home: homedir(),
-        cwd,
-        readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
-        exists: existsSync,
-      }),
+    systemMap: () => readDoctorMap(clones),
+    houseYeast: () => readDoctorHouseYeast({ ...clones, files: readHouseYeast(cwd) }),
     tasting: () => readTasting(cwd),
     restrictsUserns: options?.restrictsUserns ?? (() => restrictsUserns(process.platform)),
     denylist:
       options?.denylist ??
       (() => readDenylist(process.env, homedir(), (path) => readFileSync(path, 'utf8'))),
   });
+};

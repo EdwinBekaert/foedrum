@@ -30,6 +30,7 @@ import type { FakeApiIssue } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { done } from '../helpers/follow-on-endings.ts';
+import { asksForChange, lived } from '../helpers/mutants-cap-endings.ts';
 import { MUTANTS_ISSUE, mutantsHost } from '../helpers/mutants-host.ts';
 import { mutantRecord } from '../helpers/readings.ts';
 
@@ -70,23 +71,6 @@ const recipes = fakeRecipes({
   }),
 });
 type RecipeName = 'capped' | 'both' | 'tasted' | 'twice';
-
-/** A taste that asks for a change: blocked by one finding in a file no brewer is barred from. */
-const asksForChange: Ending = {
-  kind: 'blocked',
-  blockerKind: 'findings',
-  summary: 'one change is asked for',
-  findings: [
-    {
-      file: 'src/name.ts',
-      line: 1,
-      severity: 'major',
-      why: 'rename the helper',
-      introduced: true,
-      confidence: 1,
-    },
-  ],
-};
 
 const clamp = mutantRecord({
   file: 'src/clamp.ts',
@@ -130,21 +114,6 @@ const numbered = (count: number, file = 'src/many.ts'): MutantRecord[] =>
 const killed = (mutant: MutantRecord): MutantRecord => ({
   ...mutant,
   verdict: { kind: 'killed', by: 'clamps at ten' },
-});
-
-/** Brett's end when `survivors` lived: blocked by findings, one for each. */
-const lived = (survivors: readonly MutantRecord[], file?: string): Ending => ({
-  kind: 'blocked',
-  blockerKind: 'findings',
-  summary: `the tests let ${survivors.length} mutants survive`,
-  findings: survivors.map((survivor) => ({
-    file: file ?? survivor.file,
-    line: survivor.line,
-    severity: 'major',
-    why: `the tests let a mutant survive: ${survivor.description}`,
-    introduced: true,
-    confidence: 1,
-  })),
 });
 
 /** The open mutants issue of the target, as an earlier batch and a person left it. */
@@ -1131,6 +1100,22 @@ describe('mutantsCapEffects (#2068, #2132)', () => {
     stuckAt('taste');
     accept({ kind: 'skip', batchId: '12-1', by: 'ann', via: 'terminal' });
     assert.deepStrictEqual(await noteAndIssue(), { notes: '', issue: '' });
+  });
+
+  it("files the survivor of an earlier capped run though a person decided the step's later stop", async () => {
+    sentBack('tasted');
+    run('implement', done());
+    run('brett', lived([clamp]), { mutants: [clamp] });
+    // After the Taster's round the step stops on its own findings, which a person skips past.
+    afterTaster('taste', [swapped], lived([swapped], '.claude/rules/add.md'));
+    stuckAt('brett');
+    accept({ kind: 'skip', batchId: '12-1', by: 'ann', via: 'terminal' });
+    run('taste', done());
+    const { notes, issue } = await noteAndIssue();
+    assert.match(notes, clampLine);
+    assert.match(issue, clampLine);
+    // What the person decided on is left out.
+    assert.doesNotMatch(issue, swapLine);
   });
 
   it('files nothing for a capped step that a route still sends back', async () => {

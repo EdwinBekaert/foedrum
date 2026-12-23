@@ -101,6 +101,16 @@ describe('HouseYeastRule: why a rule exists and when it does not apply (#1725)',
     assert.deepEqual(refusedAt({ ...rule, because }), [['because']]);
   });
 
+  it('refuses a because that starts with a line feed, at its because', () => {
+    const because = '\nA swallowed error hides its fault.';
+    assert.deepEqual(refusedAt({ ...rule, because }), [['because']]);
+  });
+
+  it('refuses a because that starts with a carriage return, at its because', () => {
+    const because = '\rA swallowed error hides its fault.';
+    assert.deepEqual(refusedAt({ ...rule, because }), [['because']]);
+  });
+
   it('a rule whose because is over 300 characters is refused', () => {
     assert.deepEqual(refusedAt({ ...rule, because: 'x'.repeat(301) }), [['because']]);
   });
@@ -204,7 +214,7 @@ describe('the globs of every file, on the house-yeast page (#2194)', () => {
     const line = page.split('\n').find((each) => each.startsWith('- `"everywhere"`')) ?? '';
     assert.match(line, /`\*\*\/\*`/);
     assert.match(line, /`\*\*`/);
-    assert.match(line, /`\*`/);
+    assert.match(line, /; `\*` matches the top folder only, so it is not every file,/);
   });
 });
 

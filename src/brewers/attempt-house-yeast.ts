@@ -32,6 +32,37 @@ const changeOf = (files: readonly string[], stepLenses: readonly string[], cap?:
   return stepLenses.length === 0 ? { files, everyLens: true } : { files, lenses: stepLenses };
 };
 
+type CloneRead = ReturnType<ReturnType<typeof createCloneReads>['gitIn']>;
+
+/** How the line that says the rules of `repo` were not read starts, before why. */
+export const rulesNotRead = (repo: string): string =>
+  `the house-yeast rules of ${repo} were not read`;
+
+/** The commit `ref` names, read with `read`. */
+export const commitOf = async (read: CloneRead, ref: string): Promise<string> =>
+  (await read(['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`])).trim();
+
+/** The rule files of `.foedrum/house-yeast/` at commit `at`, read with `read`. */
+export const rulesAt = async (read: CloneRead, why: string, at: string): Promise<RuleSource[]> => {
+  const blobs = ruleBlobs(await read(['ls-tree', '-z', at, '--', '.foedrum/house-yeast/']));
+  if (blobs.length === 0) return [];
+  const batch = await read(['cat-file', '--batch'], {
+    stdin: `${blobs.map(({ blob }) => blob).join('\n')}\n`,
+    // One byte past the limit, and kept when git is stopped there, so the check below says so.
+    maxOutputBytes: MAX_INPUT_BYTES + 1,
+    keepCut: true,
+  });
+  // The rules are one input's worth of text, as a file input is.
+  if (Buffer.byteLength(batch, 'utf8') > MAX_INPUT_BYTES) {
+    throw new Error(`${why}: they are larger than ${MAX_INPUT_BYTES} bytes`);
+  }
+  try {
+    return blobTexts(blobs, batch);
+  } catch (error) {
+    throw new Error(`${why}: ${messageOf(error)}`);
+  }
+};
+
 export function createHouseYeastReads({
   gitIn,
   remembered,
@@ -54,7 +85,7 @@ export function createHouseYeastReads({
   ): Promise<PickedRules> => {
     const keptIn = houseYeast.keptIn(repo);
     const fromBrewery = breweryRules(houseYeast.files, repo, keptIn);
-    const why = `the house-yeast rules of ${repo} were not read`;
+    const why = rulesNotRead(repo);
     const read = gitIn(repo, why);
     const at = since ?? head;
     // A Taster of a plan reads no change, at the commit its worktree holds.
@@ -70,31 +101,6 @@ export function createHouseYeastReads({
         : await remembered(repo, [at], 'rules', () => rulesAt(read, why, at));
     const change = changeOf(changedFilesZ(changed.stdout), stepLenses, cap);
     return pickRules({ brewery: fromBrewery.brewery, repository }, change);
-  };
-
-  /** The rule files of `.foedrum/house-yeast/` at commit `at`, read with `read`. */
-  const rulesAt = async (
-    read: ReturnType<typeof gitIn>,
-    why: string,
-    at: string,
-  ): Promise<RuleSource[]> => {
-    const blobs = ruleBlobs(await read(['ls-tree', '-z', at, '--', '.foedrum/house-yeast/']));
-    if (blobs.length === 0) return [];
-    const batch = await read(['cat-file', '--batch'], {
-      stdin: `${blobs.map(({ blob }) => blob).join('\n')}\n`,
-      // One byte past the limit, and kept when git is stopped there, so the check below says so.
-      maxOutputBytes: MAX_INPUT_BYTES + 1,
-      keepCut: true,
-    });
-    // The rules are one input's worth of text, as a file input is.
-    if (Buffer.byteLength(batch, 'utf8') > MAX_INPUT_BYTES) {
-      throw new Error(`${why}: they are larger than ${MAX_INPUT_BYTES} bytes`);
-    }
-    try {
-      return blobTexts(blobs, batch);
-    } catch (error) {
-      throw new Error(`${why}: ${messageOf(error)}`);
-    }
   };
 
   /**
@@ -126,13 +132,11 @@ export function createHouseYeastReads({
     const rules: BaseRule[] = [];
     const unread: UnreadLayer[] = [];
     for (const { repo, at } of repositories) {
-      const why = `the house-yeast rules of ${repo} were not read`;
+      const why = rulesNotRead(repo);
       try {
         if (at === undefined) throw new Error(`${why}: no base commit was recorded`);
         const read = gitIn(repo, why);
-        const commit = (
-          await read(['rev-parse', '--verify', '--end-of-options', `${at}^{commit}`])
-        ).trim();
+        const commit = await commitOf(read, at);
         const files = await remembered(repo, [commit], 'rules', () => rulesAt(read, why, commit));
         rules.push(...activeRules(repo, files));
       } catch (error) {

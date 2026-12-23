@@ -196,7 +196,10 @@ describe("the Gauger's round that asked for main (#2148)", () => {
       text.indexOf('## Done when'),
     );
     assert.match(rule, /\bneedsBase\b/);
-    assert.match(rule, /\bconclu(de|sion)/);
+    assert.match(
+      rule,
+      /when your tests are right as they stand, end done with no commit of your own once the merge is concluded/,
+    );
   });
 
   it('raises the version of the Gauger for the new rule', () => {
