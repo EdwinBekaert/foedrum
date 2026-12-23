@@ -14,7 +14,7 @@ Review criteria changed by this pull request: <paths from criteria.txt that the 
 
 | Commit | Kind | Result |
 |---|---|---|
-| `<hash>` <subject> | test / implementation / mixed / exempt | red (n assertions) · green at `<hash>` / not red: … / no red step |
+| `<hash>` <subject> | test / implementation / mixed / refactor / remove / move / exempt / other | red (n assertions) · green at `<hash>` / not red: … / no red step / no red step needed (refactor, remove, move, exempt) |
 
 ### Simplify
 
