@@ -2,7 +2,7 @@
 // foedrum.jsonc, a repository with no clone, one whose rules the Brewery keeps.
 
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { diagnose } from '../../src/cli/doctor.ts';
 import { readDoctorHouseYeast } from '../../src/cli/doctor-house-yeast.ts';
@@ -11,6 +11,8 @@ import { linux } from '../helpers/doctor-facts.ts';
 
 const cwd = '/made-up/brewery';
 const refused = { path: 'house-yeast/no-rule.md', text: 'no rule' };
+// Resolved for its drive, without which local.jsonc is refused on Windows.
+const local = JSON.stringify({ clones: { 'acme/lib': resolve('/made-up/clones/lib') } });
 
 const configOf = (fields: Record<string, unknown> = {}): string =>
   JSON.stringify(
@@ -58,7 +60,6 @@ describe("doctor's read of the house-yeast rule files", () => {
   });
 
   it('says the rules of a repository whose clone is not there were not read', async () => {
-    const local = JSON.stringify({ clones: { 'acme/lib': '/made-up/clones/lib' } });
     const found = await read({ config: configOf(), local });
     assert.deepEqual(found.unread, [noClone]);
   });
@@ -71,7 +72,6 @@ describe("doctor's read of the house-yeast rule files", () => {
 
   it('says the rules were not read, and why, when git did not print a listed blob', async () => {
     const blob = 'a'.repeat(40);
-    const local = JSON.stringify({ clones: { 'acme/lib': '/made-up/clones/lib' } });
     const found = await readDoctorHouseYeast({
       git: async (_cwd, args) => ({
         code: 0,
