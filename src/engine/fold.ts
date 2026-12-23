@@ -17,6 +17,7 @@ import type {
   GravityReading,
   HeadCheck,
   HeardComments,
+  MutantPlace,
   MutantRecord,
   OpenFinding,
   OrderRef,
@@ -261,6 +262,8 @@ export type Attempt =
       unreported?: UnreportedTests;
       /** A Brett attempt's mutants, with what the engine's runs found. */
       mutants?: readonly MutantRecord[];
+      /** The mutants of the round before whose verdict it dropped, their line gone. */
+      droppedMutants?: readonly MutantPlace[];
       /** The claims of its out doc that a test file catches a survivor, with what the engine found. */
       survivorAnswers?: readonly SurvivorAnswer[];
       /** A Brett attempt's unmutated runs, in the order they ran. */
@@ -1622,6 +1625,7 @@ function apply(state: State, event: Event): State {
           ...(event.staleMap === undefined ? {} : { staleMap: event.staleMap }),
           ...(event.unreported === undefined ? {} : { unreported: event.unreported }),
           ...(event.mutants === undefined ? {} : { mutants: event.mutants }),
+          ...(event.droppedMutants === undefined ? {} : { droppedMutants: event.droppedMutants }),
           ...(event.survivorAnswers === undefined
             ? {}
             : { survivorAnswers: event.survivorAnswers }),

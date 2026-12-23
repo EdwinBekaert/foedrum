@@ -1049,14 +1049,29 @@ describe('followOnIssueEffects (#840)', () => {
 });
 
 describe('the milestone of an issue opened on a target in the design pages (#2133)', () => {
-  it('says on the follow-on issues and tasting pages which milestone the issue takes', () => {
-    for (const page of ['follow-on-issues.md', 'tasting.md']) {
-      const text = readFileSync(
-        new URL(`../../docs/design/recipes/${page}`, import.meta.url),
-        'utf8',
-      );
-      assert.match(text, /^(?=.*\bmilestone\b)(?=.*\bissue\b).*$/im, page);
-    }
+  const page = (name: string): string =>
+    readFileSync(new URL(`../../docs/design/recipes/${name}`, import.meta.url), 'utf8');
+
+  it("says a follow-on takes the milestone of its order's target issue, and when it takes none", () => {
+    const rule = page('follow-on-issues.md')
+      .split('\n')
+      .find((line) => line.startsWith('It takes the milestone of '));
+    assert.match(
+      rule ?? '',
+      /^It takes the milestone of the target issue the batch's order came from,/,
+    );
+    assert.match(rule ?? '', /, a sub-order's from the issue its order was split from,/);
+    assert.match(
+      rule ?? '',
+      /, and none when that issue has none, was deleted or is in another repository, or the order came from no target issue\b/,
+    );
+  });
+
+  it('says a new mutants issue takes a milestone as a follow-on does, and an open one keeps its own', () => {
+    assert.match(
+      page('tasting.md'),
+      /^A new one takes a milestone as a \[follow-on issue\]\(follow-on-issues\.md#the-issue\) does, and an open one keeps its own\b/m,
+    );
   });
 });
 

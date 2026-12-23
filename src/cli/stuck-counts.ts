@@ -1,6 +1,6 @@
-// The counts block that ends `foedrum stuck`: for each fingerprint the store holds stops of, how
-// many stops, in how many batches, how many a person resolved and how many of those worked, and
-// under it each batch with its stops there.
+// What ends `foedrum stuck`: one line with how many fingerprints the store holds stops of, or with
+// `--history` the counts block: for each fingerprint, how many stops, in how many batches, how many
+// a person resolved and how many of those worked, and under it each batch with its stops there.
 
 import { orderName } from '../engine/claim-orders.ts';
 import { foldedBatch, type State } from '../engine/fold.ts';
@@ -22,4 +22,12 @@ export const stuckCounts = (state: State): string[] => {
     ),
   ]);
   return lines.length === 0 ? [] : ['', ...lines];
+};
+
+/** The one line in the block's place, a blank line first; none when the store holds no stop. */
+export const stuckKinds = (state: State): string[] => {
+  const kinds = stopHistory(state).size;
+  return kinds === 0
+    ? []
+    : ['', `${kinds} ${kinds === 1 ? 'kind' : 'kinds'} of past stops: foedrum stuck --history`];
 };

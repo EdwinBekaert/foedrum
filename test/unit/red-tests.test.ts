@@ -214,13 +214,17 @@ describe('redTestFiles: a red step of several rounds with the Cellarman between 
       tip: second,
     }),
   ];
-  const answered = (range: Record<string, string>) => {
+  const answered = (
+    range: Record<string, string>,
+    { events = rounds, lines = {} }: { events?: Event[]; lines?: Record<string, string> } = {},
+  ) => {
     const { git, calls } = fakeGit((_cwd, args) => {
+      if (args.includes('rev-list')) return ok(lines[args.at(-2) ?? ''] ?? '');
       if (!args.includes('diff')) return undefined;
       const asked = `${args.at(-3)}..${args.at(-2)}`;
       return range[asked] === undefined ? failed('fatal: bad revision\n') : ok(range[asked]);
     });
-    const state = fold(rounds);
+    const state = fold(events);
     const read: string[] = [];
     const files = () =>
       redTestFiles({
@@ -278,6 +282,36 @@ describe('redTestFiles: a red step of several rounds with the Cellarman between 
     });
     assert.deepEqual(await files(), []);
   });
+
+  // Round 2 started with a merge of main, `merge`, whose second parent is main's tip.
+  const mainTip = 'b'.repeat(40);
+  const lines = {
+    [`${start}..${tip}`]: `${tip} ${start}\n`,
+    [`${codeAt}..${second}`]: `${second} ${merge}\n${merge} ${codeAt} ${mainTip}\n`,
+  };
+  for (const [how, result] of [
+    ['a clean merge of main', { base: mainTip, merged: merge }],
+    ['a merge of main the Gauger concluded', { base: mainTip, kept: { files: [], more: 0 } }],
+  ] as const) {
+    it(`names no test file that ${how} brought into a round`, async () => {
+      const events: Event[] = [
+        ...rounds,
+        eventBuilders['effect.applied']({
+          key: effectKey.encode(baseMergeKey({ ...ref, attempt: 2 })),
+          result,
+        }),
+      ];
+      const { files } = answered(
+        {
+          [`${start}..${tip}`]: diffOf('web/test/a.test.mjs'),
+          [`${codeAt}..${second}`]: diffOf('web/test/b.test.mjs', 'web/test/main.test.mjs'),
+          [`${merge}..${second}`]: diffOf('web/test/b.test.mjs'),
+        },
+        { events, lines },
+      );
+      assert.deepEqual(await files(), ['web/test/a.test.mjs', 'web/test/b.test.mjs']);
+    });
+  }
 });
 
 describe('redTestFiles: the effective map the files are judged by (ADR 0274)', () => {

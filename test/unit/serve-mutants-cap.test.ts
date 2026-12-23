@@ -138,7 +138,8 @@ describe('runServe: the mutants send-backs are used up (#2068)', () => {
     assert.ok(made?.body?.includes('clamp at ten'), made?.body);
   });
 
-  it('goes on to taste after filing the follow-up, not Stuck', async () => {
+  // The pull request stays open here, so no issue is filed yet; the first case above merges it.
+  it('goes on to taste once the send-backs are used up, not Stuck', async () => {
     const { batch } = await brewServed({ dir, store }, recipe, alwaysSurvives);
     // One send-back, then the cap: brew and Brett ran twice each, and no round past the cap.
     assert.equal(batch.steps.get('brett')?.attempts.size, 2);

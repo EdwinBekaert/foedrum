@@ -1261,9 +1261,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
    * Merges the base into the worktree of `ref` before it runs, when its step is the recipe's last
    * check before the pull request, or a pull request's failing check on its merged tree or its
    * conflict sent it back, or a conflict at a check's base merge did, or a failed check of a step
-   * that merges the base itself (docs/design/recipes/open-pull-request.md): through the
-   * ledger, under an effect's deadline, so a kill on either side of it
-   * never merges twice. True when the attempt runs; otherwise it is finished, blocked on the files
+   * that merges the base itself, or a brewer's findings that need the base did
+   * (docs/design/recipes/open-pull-request.md): through the ledger, under an effect's deadline, so
+   * a kill on either side of it never merges twice. True when the attempt runs; otherwise it is finished, blocked on the files
    * a merge conflicts in (the batch goes back along the step's `onFail` route while its pass has a
    * round left, and is Stuck otherwise) or failed retryably, and lets its lease go.
    */
@@ -1279,7 +1279,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     const name = batch?.recipe?.name;
     if (batch === undefined || name === undefined) return true;
     // Also at the start of a fix its pull request sent back, or a check's conflict did, or green's
-    // failed check, its conflict kept for the brewer: the failure, or the conflict, is only there.
+    // failed check, or findings with `needsBase`, its conflict kept for the brewer: what the round
+    // answers is only there.
     const keep = routedStart(batch, ref);
     const merges = recipes.find(name)?.mergesBase(ref.stepId) === true || keep;
     if (!merges) return true;

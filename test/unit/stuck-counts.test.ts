@@ -1,7 +1,7 @@
-// The counts block that ends `foedrum stuck` (sub-order `counts` of #245): for each fingerprint the
-// store holds stops of, how many stops, in how many batches, how many a person resolved and how
-// many of those worked, and under it each batch's number with its stops there. It is shown with no
-// Stuck batch too, and a store with no stop adds nothing.
+// The counts block that ends `foedrum stuck --history`: for each fingerprint the store holds stops
+// of, how many stops, in how many batches, how many a person resolved and how many of those worked,
+// and under it each batch's number with its stops there. It is shown with no Stuck batch too, and a
+// store with no stop adds nothing. Without --history one line counts the fingerprints instead.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -91,8 +91,9 @@ const seventyRewound = (): Event[] => [
   rewoundTo('plan', '70-1'),
 ];
 
-const linesOf = (events: readonly Event[]): string[] =>
-  formatStuck(fold([...events]))
+/** The lines of `foedrum stuck --history`, or of `foedrum stuck` when `history` is false. */
+const linesOf = (events: readonly Event[], history = true): string[] =>
+  formatStuck(fold([...events]), history)
     .trimEnd()
     .split('\n');
 
@@ -113,7 +114,32 @@ const underneath = (lines: readonly string[], key: string, keys: readonly string
   return next === -1 ? rest : rest.slice(0, next);
 };
 
-describe('foedrum stuck ends with the counts of stops by fingerprint', () => {
+describe('foedrum stuck ends with one line that counts the kinds of past stops', () => {
+  it('puts the line after the marked batches, with a blank line between', () => {
+    const lines = linesOf(
+      [
+        ...fiftySeven(),
+        ...sixtyOneOpen(),
+        ...seventyRewound(),
+        eventBuilders['batch.failing']({ batchId: '57-1' }),
+      ],
+      false,
+    );
+    assert.equal(lines[0], '1 Stuck batch');
+    assert.match(lines.at(-3) ?? '', /^57-1\b.*failing in drive/);
+    assert.deepEqual(lines.slice(-2), ['', '2 kinds of past stops: foedrum stuck --history']);
+  });
+
+  it('counts one kind as one, with no Stuck batch too', () => {
+    assert.deepEqual(linesOf([...fiftySeven(), ...sixtyOneWorked()], false), [
+      'No Stuck batches.',
+      '',
+      '1 kind of past stops: foedrum stuck --history',
+    ]);
+  });
+});
+
+describe('foedrum stuck --history ends with the counts of stops by fingerprint', () => {
   it('says, for one fingerprint, its stops, batches, those a person resolved and those that worked', () => {
     const lines = linesOf([...fiftySeven(), ...sixtyOneOpen()]);
     assert.match(

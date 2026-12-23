@@ -253,8 +253,9 @@ const StoredFinding = TastingFinding.extend({
 export type StoredFinding = z.infer<typeof StoredFinding>;
 
 /**
- * The name of the prompt audit's out doc schema (`output.schema`): the default Tallyman's. A
- * blocked one lists its findings in the frontmatter, where a later round's dismissal matches them.
+ * The name of the prompt audit's out doc schema (`output.schema`): the default Tallyman's. One
+ * blocked on findings lists them in the frontmatter, where a later round's dismissal matches them:
+ * without them, a round that dismisses them all has nothing to match and would need a commit.
  */
 export const AUDIT = 'audit';
 
@@ -264,6 +265,10 @@ export const AuditOutDoc = outDocFrontmatter({
       TastingFinding.pick({ file: true, line: true, severity: true, why: true, introduced: true }),
     )
     .exactOptional(),
+}).superRefine((doc, ctx) => {
+  if (doc.status !== 'blocked' || doc.blockerKind !== 'findings' || doc.findings?.length) return;
+  const message = 'An audit blocked on findings lists them';
+  ctx.addIssue({ code: 'custom', message, path: ['findings'] });
 });
 
 /** The findings an audit's out doc lists; undefined for one with none, and any other brewer's. */

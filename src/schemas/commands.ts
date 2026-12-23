@@ -75,7 +75,11 @@ export const StatusCommand = z.strictObject({
 });
 export type StatusCommand = z.infer<typeof StatusCommand>;
 
-export const StuckCommand = z.strictObject({ command: z.literal('stuck') });
+export const StuckCommand = z.strictObject({
+  command: z.literal('stuck'),
+  /** `--history`: every past stop by kind, where only the number of kinds shows without it. */
+  history: z.literal(true).optional(),
+});
 export type StuckCommand = z.infer<typeof StuckCommand>;
 
 /** `foedrum brewers`: each brewer's attempts, outcomes, Stuck batches and tokens. */

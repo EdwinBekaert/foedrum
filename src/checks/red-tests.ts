@@ -1,6 +1,6 @@
-// The red step's test files, as the testsUnchanged guard reads them, for the checks before a
-// brewer's end. None when git or a map cannot say: green is still the gate. The rules are
-// docs/design/checks/check-steps.md's.
+// The red step's test files, read as the red proof reads them, without what a merge of the base
+// brought in, for the checks before a brewer's end. None when git or a map cannot say: green is
+// still the gate. The rules are docs/design/checks/check-steps.md's.
 
 import { mergedBaseOnLine } from '../engine/base-merge.ts';
 import type { Batch, State } from '../engine/fold.ts';
@@ -8,8 +8,9 @@ import { foldsCase } from '../platform/paths.ts';
 import type { TestMap } from '../schemas/test-map.ts';
 import { inClone, isAncestorIn } from '../workspace/clone-git.ts';
 import type { Git } from '../workspace/git.ts';
-import { readRounds, spanOf, stepCommits } from './step-commits.ts';
+import { spanOf, stepCommits } from './step-commits.ts';
 import { effectiveMap, type ReadTestMapAt } from './test-map.ts';
+import { readStepOwn } from './tests-guard.ts';
 import { guardedFiles } from './tests-unchanged.ts';
 
 export interface RedTestsRead {
@@ -30,12 +31,20 @@ export interface RedTestsRead {
 /** The red step's test files in `repo`, as the repository names them. */
 export async function redTestFiles(read: RedTestsRead): Promise<string[]> {
   const { batch, of, repo } = read;
-  const rounds =
-    of === undefined
-      ? undefined
-      : await stepCommits(batch, of, isAncestorIn(read.git, read.clone)).catch(() => undefined);
+  if (of === undefined) return [];
+  const rounds = await stepCommits(batch, of, isAncestorIn(read.git, read.clone)).catch(
+    () => undefined,
+  );
   if (rounds === undefined) return [];
-  const diff = await readRounds(inClone(read.git), read.clone, rounds);
+  // Nothing aborts this read, so the signal never fires.
+  const diff = await readStepOwn(
+    inClone(read.git),
+    read.clone,
+    read.state,
+    { batchId: batch.id, of },
+    rounds,
+    new AbortController().signal,
+  );
   if ('error' in diff) return [];
   // The base's map and the red step's, as the guard keeps them.
   const base =

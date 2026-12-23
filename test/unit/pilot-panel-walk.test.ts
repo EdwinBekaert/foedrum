@@ -336,6 +336,7 @@ describe('the panel of a pilot batch through wireDriver (#1982)', () => {
     const route = sentBack(run);
     assert.ok(route.includes(better), route);
     assert.match(route, /point\W{0,12}3\b/i);
+    assert.doesNotMatch(route, /Go on with points/);
   });
 
   it('files two held orders under its order for a panel that scales up 1,3, and goes on to log', async () => {
