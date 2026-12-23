@@ -22,6 +22,7 @@ import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { scopedRuleText } from '../helpers/rule-file.ts';
 import { WHY } from '../helpers/rule-why.ts';
+import { asSubOrder, planTouching } from '../helpers/sub-order-plan.ts';
 
 const base = 'a'.repeat(40);
 const head = 'b'.repeat(40);
@@ -208,51 +209,6 @@ const ordered: Event[] = [
 ];
 const mapped = [...ordered, ...ran('map', { end: 'done' })];
 
-/** A plan of one sub-order that touches `paths`. */
-const planTouching = (paths: readonly string[]) => ({
-  status: 'done',
-  summary: 'Planned',
-  assumptions: [],
-  subOrders: [
-    {
-      id: 'api',
-      title: 'Build the API',
-      repo: 'acme/api',
-      size: { lines: 200, mechanism: 'one handler' },
-      doneWhen: ['GET /api answers 200'],
-      touches: paths.map((path) => ({ path })),
-      recipe: 'amber',
-      why: 'a test can pin it',
-      ready: true,
-    },
-  ],
-});
-
-/** The events of batch 12-1 as the sub-order whose plan entry touches `paths`. */
-const subOrder = (paths: readonly string[]): Event[] => {
-  const plan = { batchId: '7-1', stepId: 'plan', attempt: 1 };
-  const output = planTouching(paths);
-  return [
-    eventBuilders['batch.ordered']({ batchId: '7-1', order: { issue: 7 }, routeBy: deadlineAt }),
-    eventBuilders['step.scheduled']({ ...plan, deadlineAt }),
-    eventBuilders['step.started']({
-      ...plan,
-      worktree: {
-        repo: 'acme/brewery',
-        path: join('/work', 'plan-1'),
-        branch: 'foedrum/7-1/plan/1',
-        commit: 'd'.repeat(40),
-      },
-    }),
-    eventBuilders['step.finished']({ ...plan, outcome: { kind: 'succeeded', output } }),
-    ...ordered.map((event) =>
-      event.type === 'batch.ordered'
-        ? { ...event, parentBatchId: '7-1', plan: { ...plan, entry: 'api' } }
-        : event,
-    ),
-  ];
-};
-
 /** A map's out doc whose lines name `paths`. */
 const mapDoc = (...paths: string[]): string =>
   [
@@ -330,7 +286,7 @@ describe('the rules of a first test-writing attempt, by the files the order will
 
   it("a first gauge attempt with no map gets the rules that match its plan entry's paths", async () => {
     const plan = planOf('gauge', {
-      events: [...subOrder(['api/src/limit.ts']), ...ran('gauge')],
+      events: [...asSubOrder(ordered, ['api/src/limit.ts']), ...ran('gauge')],
       brewers: brewersOf([brewerStep('gauge', 'gauger')]),
       git: repository({ rules: only('everywhere', 'api-code', 'web-code') }),
     });
@@ -339,7 +295,11 @@ describe('the rules of a first test-writing attempt, by the files the order will
 
   it("a first gauge attempt with a map and a plan entry gets the rules of the map's paths", async () => {
     const plan = planOf('gauge', {
-      events: [...subOrder(['api/src/limit.ts']), ...ran('map', { end: 'done' }), ...ran('gauge')],
+      events: [
+        ...asSubOrder(ordered, ['api/src/limit.ts']),
+        ...ran('map', { end: 'done' }),
+        ...ran('gauge'),
+      ],
       paths: ['web/src/button.ts'],
       git: repository({ rules: only('api-code', 'web-code') }),
     });
@@ -802,7 +762,7 @@ describe('which modules and which out docs a first attempt counts (#830)', () =>
 
   it("a first gauge attempt with no map gets the test rules of only its plan entry's modules", async () => {
     const plan = planOf('gauge', {
-      events: [...subOrder(['web/src/button.ts']), ...ran('gauge')],
+      events: [...asSubOrder(ordered, ['web/src/button.ts']), ...ran('gauge')],
       brewers: brewersOf([brewerStep('gauge', 'gauger')]),
       map: testMap,
       git: repository({ rules: only('api-tests', 'web-tests') }),
