@@ -10,7 +10,7 @@ import { z } from './zod.ts';
 export const RECIPE_CHOICE = 'recipeChoice';
 
 /** The longest outside question. */
-export const MAX_OUTSIDE_QUESTION = 300;
+const MAX_OUTSIDE_QUESTION = 300;
 
 const OutsideQuestion = lineOf(MAX_OUTSIDE_QUESTION).regex(
   /^[^\u2028\u2029]*$/,

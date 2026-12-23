@@ -1654,35 +1654,40 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
 
   /**
+   * Ends attempt `ref` before it starts: its step is recorded as skipped, and it succeeds with a
+   * done out doc that says `summary`. Returns true, for the check that skips it.
+   */
+  const endSkipped = (
+    ref: AttemptRef,
+    key: string,
+    skipped: { when: string; note: string },
+    summary: string,
+  ): true => {
+    const { batchId, stepId } = ref;
+    issue({ kind: 'record', event: { type: 'step.skipped', batchId, stepId, ...skipped } });
+    const bare = { type: 'step.started', ...ref, at: clock().toISOString() } as const;
+    const output = { status: 'done', summary, assumptions: [] };
+    endUnrun(ref, key, bare, { kind: 'succeeded', output });
+    return true;
+  };
+
+  /**
    * Whether attempt `ref` of the documentation step ended before it started: nothing it documents
    * changed, or the repository has no docs part. A read that fails throws, as `bumpSkips`' does.
    */
   const docsSkips = async (ref: AttemptRef, key: string): Promise<boolean> => {
     const skip = await docsSkip?.(ref);
     if (skip === undefined) return false;
-    const { batchId, stepId } = ref;
     const { when } = skip;
     const note = skip.note === undefined ? when : `${when}, ${skip.note}`;
-    const event = { type: 'step.skipped', batchId, stepId, when, note } as const;
-    issue({ kind: 'record', event });
-    const bare = { type: 'step.started', ...ref, at: clock().toISOString() } as const;
-    const summary = `the documentation step was skipped: ${when}`;
-    const output = { status: 'done', summary, assumptions: [] };
-    endUnrun(ref, key, bare, { kind: 'succeeded', output });
-    return true;
+    return endSkipped(ref, key, { when, note }, `the documentation step was skipped: ${when}`);
   };
 
   /** Whether attempt `ref` of a Hop scout ended before it started, so no session looks anything up. */
   const scoutSkips = (ref: AttemptRef, key: string): boolean => {
     const why = scoutSkip?.(ref);
     if (why === undefined) return false;
-    const { batchId, stepId } = ref;
-    const event = { type: 'step.skipped', batchId, stepId, when: why, note: why } as const;
-    issue({ kind: 'record', event });
-    const bare = { type: 'step.started', ...ref, at: clock().toISOString() } as const;
-    const output = { status: 'done', summary: `nothing was looked up: ${why}`, assumptions: [] };
-    endUnrun(ref, key, bare, { kind: 'succeeded', output });
-    return true;
+    return endSkipped(ref, key, { when: why, note: why }, `nothing was looked up: ${why}`);
   };
 
   /**

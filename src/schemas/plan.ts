@@ -15,6 +15,7 @@ import { PathSafeId } from './ids.ts';
 import { lineOf, outDocFrontmatter } from './out-doc.ts';
 import { RelativePath } from './primitives.ts';
 import { MOST_DONE_WHEN_CHECKS } from './recipe.ts';
+import { SourceAddresses } from './scouting.ts';
 import { z } from './zod.ts';
 
 /** The name of a plan's out doc schema (`output.schema`). */
@@ -49,12 +50,11 @@ const DoneWhen = z
 // plan line.
 const StoredDoneWhen = z.union([z.array(line).min(1), line.transform((check) => [check])]);
 
-/** The most facts a sub-order lists, and the most addresses of one. */
-export const MOST_FACTS = 10;
-export const MOST_FACT_SOURCES = 5;
+/** The most facts a sub-order lists. */
+const MOST_FACTS = 10;
 
 /** What a sub-order's brewers need of what was looked up outside, with the addresses it rests on. */
-const Fact = z.strictObject({ fact: line, sources: z.array(line).max(MOST_FACT_SOURCES) });
+const Fact = z.strictObject({ fact: line, sources: SourceAddresses });
 
 /** A path a sub-order expects to change, `new` when it does not exist yet. */
 export const Touch = z.strictObject({

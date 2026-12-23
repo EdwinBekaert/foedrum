@@ -8,18 +8,21 @@ import { z } from './zod.ts';
 export const SCOUTING = 'scouting';
 
 /** The longest answer, the most addresses of one, and the longest address and line of what is open. */
-export const MAX_SCOUT_ANSWER = 1_000;
-export const MOST_SOURCES = 5;
-export const MAX_SOURCE = 300;
-export const MAX_OPEN = 300;
+const MAX_SCOUT_ANSWER = 1_000;
+const MOST_SOURCES = 5;
+const MAX_SOURCE = 300;
+const MAX_OPEN = 300;
 
 /** The most surprises a scout adds, and the longest one. */
-export const MOST_SURPRISES = 3;
-export const MAX_SURPRISE = 300;
+const MOST_SURPRISES = 3;
+const MAX_SURPRISE = 300;
+
+/** The addresses an answer rests on, and so those of a fact a plan takes from it. */
+export const SourceAddresses = z.array(lineOf(MAX_SOURCE)).max(MOST_SOURCES);
 
 const ScoutAnswer = z.strictObject({
   answer: lineOf(MAX_SCOUT_ANSWER),
-  sources: z.array(lineOf(MAX_SOURCE)).max(MOST_SOURCES),
+  sources: SourceAddresses,
   read: z.enum(['source', 'memory']),
   open: lineOf(MAX_OPEN).exactOptional(),
 });
