@@ -39,14 +39,14 @@ export const dispositionKey = (found: {
 }): string => JSON.stringify([found.file, found.line, found.why]);
 
 /**
- * The `pre-existing` dispositions of `batch` that may be about a security finding, as their words
- * may then say what. Any answer at the place of a security finding counts, whichever finding it was
- * paired with: among a group one that names no step is credited to one reviewer only. One at a place
- * no finding of its round has counts when the round's step is a security one. One at a place no
- * finding has at all counts when any step that tasted is, if it names no step, whose line may then
- * be wrong, or no round holds it.
+ * The keys of the `pre-existing` dispositions of `batch` that may be about a security finding, as
+ * their words may then say what. Any answer at the place of a security finding counts, whichever
+ * finding it was paired with: among a group one that names no step is credited to one reviewer only.
+ * One at a place no finding of its round has counts when the round's step is a security one. One at
+ * a place no finding has at all counts when any step that tasted is, if it names no step, whose line
+ * may then be wrong, or no round holds it.
  */
-const leftSecurity = (batch: Batch, lensesOf: StepLenses) => {
+export const securityDispositions = (batch: Batch, lensesOf: StepLenses): Set<string> => {
   const rounds = [...batch.steps.keys()].flatMap((stepId) =>
     lensRounds(batch, stepId).map(({ attempt, ran, dispositions }) => ({
       findings: roundFindings(ran),
@@ -86,12 +86,8 @@ const leftSecurity = (batch: Batch, lensesOf: StepLenses) => {
         : (found.step === undefined || !credited.has(dispositionKey(found))) &&
             rounds.some(({ lenses }) => securityFinding({}, lenses));
     });
-  return [...held, ...unheld];
+  return new Set([...held, ...unheld].map(dispositionKey));
 };
-
-/** `leftSecurity` of `batch`, by their keys. */
-export const securityDispositions = (batch: Batch, lensesOf: StepLenses): Set<string> =>
-  new Set(leftSecurity(batch, lensesOf).map(dispositionKey));
 
 /**
  * Whether a `pre-existing` answer of `batch` can be about a finding of `stepId`. One at a file is
