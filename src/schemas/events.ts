@@ -1155,7 +1155,7 @@ export const Event = z.discriminatedUnion('type', [
     commentsHeard: z.array(HeardComments).min(1).optional(),
     // What the brewer's out doc handed over: proposals a person reads, in no later prompt.
     handover: z.array(NonEmpty).max(MOST_HANDOVER_LINES).optional(),
-    // The capabilities its out doc reported missing, each a follow-on issue once the batch merged.
+    // The capabilities its out doc reported missing, which the leftovers issue lists after the merge.
     missing: z.array(MissingCapability).max(MOST_MISSING).optional(),
     // Its runner read an out doc, which the state branch keeps: a failed attempt's line links it.
     outDoc: z.literal(true).optional(),

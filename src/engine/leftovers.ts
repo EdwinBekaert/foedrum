@@ -3,7 +3,7 @@
 // (docs/design/recipes/follow-on-issues.md).
 
 import type { MutantRecord, pullRequestOf } from '../schemas/events.ts';
-import { lensFirst, placeOf } from '../schemas/out-doc.ts';
+import { placeOf } from '../schemas/out-doc.ts';
 import { code, longest } from './comment-text.ts';
 import type { Batch } from './fold.ts';
 import { type FollowOn, followOnsOf } from './follow-on-issues.ts';
@@ -69,33 +69,18 @@ const alreadyWrong = (found: PreExisting, repo: string): Remark => {
   return { ...remark, what: found.finding.severity, left };
 };
 
-/** Whether a later round of the step of `found` raised its finding again, by its lens and place. */
-const raisedAgain = (found: PreExisting, all: readonly PreExisting[]): boolean => {
-  if (found.by === 'finer' || found.finding.file === undefined) return false;
-  const spot = (each: PreExisting) =>
-    JSON.stringify([
-      each.stepId,
-      each.by === 'taster' && lensFirst(each.finding),
-      placeOf(each.finding),
-    ]);
-  return all.some((later) => later.attempt > found.attempt && spot(later) === spot(found));
-};
-
 /** The remarks of `batch` for its leftovers issues: no security finding is among them. */
-export const remarksOf = (batch: Batch, lensesOf: StepLenses): Remark[] => {
-  const wrong = preExistingOf(batch, lensesOf).filter(({ security }) => !security);
-  return [
-    ...wrong
-      .filter((found) => !raisedAgain(found, wrong))
-      .flatMap((found) => {
-        const step = batch.steps.get(found.stepId);
-        const attempt = step?.attempts.get(found.attempt);
-        const repo = step && attempt && ranIn(step, attempt)?.worktree.repo;
-        return repo === undefined ? [] : [alreadyWrong(found, repo)];
-      }),
-    ...followOnsOf(batch).map(unmetOrMissing),
-  ];
-};
+export const remarksOf = (batch: Batch, lensesOf: StepLenses): Remark[] => [
+  ...preExistingOf(batch, lensesOf)
+    .filter(({ security }) => !security)
+    .flatMap((found) => {
+      const step = batch.steps.get(found.stepId);
+      const attempt = step?.attempts.get(found.attempt);
+      const repo = step && attempt && ranIn(step, attempt)?.worktree.repo;
+      return repo === undefined ? [] : [alreadyWrong(found, repo)];
+    }),
+  ...followOnsOf(batch).map(unmetOrMissing),
+];
 
 type Writer = ReturnType<typeof issueWriter>;
 
@@ -118,14 +103,15 @@ const itemText = (remark: Remark, identity: string, { told }: Writer): string =>
   return [`- [ ] ${identity}`, `  ${what}, found by ${code(stepId)}`, ...why].join('\n');
 };
 
-/** Each survivor's place, mutant and the bug it plants, a line each in a fence. */
+/** Each survivor's place, mutant and the bug it plants, a line each in a fence, `most` at most. */
 export const fenced = (
   survivors: readonly MutantRecord[],
   stepId: string,
   oneLine: Writer['oneLine'],
+  most = MOST_SURVIVORS,
 ): string => {
   const lines = survivors
-    .slice(0, MOST_SURVIVORS)
+    .slice(0, most)
     .map((survivor) => survivorText(survivor, (text) => oneLine(text, stepId)));
   const more = survivors.length - lines.length;
   const quoted = quotedLines([...lines, ...(more > 0 ? [`and ${more} more`] : [])].join('\n'));
@@ -178,12 +164,27 @@ export const sizeOf = (text: string): number => {
   return items * LINES_PER_ITEM + mutants * LINES_PER_SURVIVOR;
 };
 
-/** A part of a section that stands or is left out whole, under the title of its list. */
+/** A part of a section, under the title of its list, and how many items it counts for. */
 interface Part {
   title: string;
-  text: string;
   counts: number;
+  /** Its text in `room` characters at most; none when it cannot be that short. */
+  within: (room: number) => string | undefined;
 }
+
+/** A step's mutants, as many of them in its list as `room` takes: the list counts the rest. */
+const mutantsWithin = (
+  survivors: readonly MutantRecord[],
+  stepId: string,
+  { oneLine }: Writer,
+  room: number,
+): string | undefined => {
+  for (let most = Math.min(survivors.length, MOST_SURVIVORS); most > 0; most -= 1) {
+    const text = `Step ${code(stepId)}:\n\n${fenced(survivors, stepId, oneLine, most)}`;
+    if (text.length <= room) return text;
+  }
+  return undefined;
+};
 
 const partsOf = (left: RepoLeft, held: string, writer: Writer): Part[] => {
   const lines = held.split(/\r?\n/);
@@ -195,13 +196,15 @@ const partsOf = (left: RepoLeft, held: string, writer: Writer): Part[] => {
     if (seen.has(identity)) return [];
     seen.add(identity);
     const title = remark.list === 'wrong' ? '**Already wrong**' : '**Still missing**';
-    return [{ title, text: itemText(remark, identity, writer), counts: 1 }];
+    const text = itemText(remark, identity, writer);
+    const within = (room: number) => (text.length <= room ? text : undefined);
+    return [{ title, counts: 1, within }];
   });
   const mutants = [...left.survivors].flatMap(([stepId, survivors]): Part[] => {
     const news = survivors.filter((survivor) => !listed(lines, survivor, stepId, writer));
     if (news.length === 0) return [];
-    const text = `Step ${code(stepId)}:\n\n${fenced(news, stepId, writer.oneLine)}`;
-    return [{ title: MUTANTS_TITLE, text, counts: news.length }];
+    const within = (room: number) => mutantsWithin(news, stepId, writer, room);
+    return [{ title: MUTANTS_TITLE, counts: news.length, within }];
   });
   return [...items, ...mutants];
 };
@@ -209,7 +212,7 @@ const partsOf = (left: RepoLeft, held: string, writer: Writer): Part[] => {
 /**
  * The section of `batch` for what it left in one repository, less what `held`, the open issues'
  * text, already lists; none when that is all of it. It is never split: what `room` characters do not
- * take is counted at its end.
+ * take is counted, in a mutant list cut short or at the section's end.
  */
 export const sectionFor = (
   batch: Batch,
@@ -222,11 +225,13 @@ export const sectionFor = (
   const parts = partsOf(left, held, writer);
   if (parts.length === 0) return undefined;
   let used = 0;
-  const past = parts.findIndex(({ text }) => {
+  const shown: { title: string; text: string }[] = [];
+  for (const { title, within } of parts) {
+    const text = within(room - used - 1);
+    if (text === undefined) break;
     used += text.length + 1;
-    return used > room;
-  });
-  const shown = past < 0 ? parts : parts.slice(0, past);
+    shown.push({ title, text });
+  }
   const more = parts.slice(shown.length).reduce((sum, { counts }) => sum + counts, 0);
   const lists = [...Map.groupBy(shown, ({ title }) => title)].map(([title, each]) => {
     const apart = title === MUTANTS_TITLE ? '\n\n' : '\n';

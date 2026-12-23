@@ -7,16 +7,15 @@ import type { Batch } from './fold.ts';
 import { lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
 import type { Recipes } from './recipes.ts';
 
-/** The lenses of the step an attempt ran; `undefined` when the Brewery no longer has its recipe. */
+/** The lenses of the step an attempt ran; `undefined` when its recipe is not to be had. */
 export type StepLenses = (stepId: string, attempt: number) => readonly string[] | undefined;
 
-/** `StepLenses` of `batch`, by the recipe each attempt was scheduled under; none without recipes. */
+/** `StepLenses` of `batch`, by the recipe each attempt was scheduled under. */
 export const stepLensesOf =
   (batch: Batch, recipes: Recipes | undefined): StepLenses =>
   (stepId, attempt) => {
-    if (recipes === undefined) return [];
     const name = batch.steps.get(stepId)?.attempts.get(attempt)?.recipe ?? batch.recipe?.name;
-    return recipes.find(name ?? '')?.lenses(stepId);
+    return recipes?.find(name ?? '')?.lenses(stepId);
   };
 
 const securityLens = (lens: string): boolean => lens.endsWith('/security');

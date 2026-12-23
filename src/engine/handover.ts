@@ -1,5 +1,5 @@
 // A brewer's handover: what it learned, a proposal a person reads, and the capabilities it reports
-// missing, which become follow-on issues. No later prompt holds either: the out doc's fields stay
+// missing, which the leftovers issue lists. No later prompt holds either: the out doc's fields stay
 // out of `output`, so no reader of `output` can pass them on, and out of the out doc as a later
 // prompt reads it. Pure.
 

@@ -60,7 +60,8 @@ export interface LensRound {
  * each attempt of it that reviewed (`reviewed`), with the dispositions of the attempt a findings
  * route brought back, or of a retry or an answered attempt that continued that one, that are its
  * own: those that name `stepId`, and those that name no step when the route was `stepId`'s. A
- * route of another step of its group carries its findings too. An attempt no route brought back,
+ * route of another step of its group carries its findings too. When two steps answer one round,
+ * as the Gauger and the step it hands on to do, the round holds both. An attempt no route brought back,
  * as the docs step's after a code round, adds its answers at the round's findings about docs.
  */
 export function lensRounds(batch: Batch, stepId: string, before?: number): LensRound[] {
@@ -102,8 +103,10 @@ export function lensRounds(batch: Batch, stepId: string, before?: number): LensR
       );
       // Another step's route answers only a round of this step that tasted since the brewer it
       // brought back last ran, one of its group's in that round, and only where it names it.
+      // Added, never replaced: the Gauger and the code step each answer their own findings of
+      // one round, and a lost answer would name a security finding the engine holds back.
       if (from === stepId || (since && own.length > 0)) {
-        round.dispositions = own;
+        round.dispositions = [...round.dispositions, ...own];
         round.by = on;
       }
     } else if (route === undefined && latest !== undefined) {
@@ -238,7 +241,7 @@ export const MOST_FINDINGS_LISTED = 10;
  * For each finding of `round`, whether only the Taster's own mark leaves it as there before the
  * change: the round is an approval, so it sent no round, the finding has `introduced: false`, and
  * no disposition answered it, since a disposition wins over the mark. An unmet item of the order
- * is never one: it becomes a follow-on issue instead.
+ * is never one: the leftovers issue lists it as still missing.
  */
 export const leftByMark = (round: LensRound): boolean[] => {
   const { outcome } = round.ran;
