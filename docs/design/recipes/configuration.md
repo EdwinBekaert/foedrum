@@ -102,9 +102,10 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
 - `systemRun` says what the system run of a proven Dependabot bump is, and is optional: exactly one of `command` and `start`, each a command line as a check's is, with a per-platform form too.
   A `command` runs the system and ends, and passes when it exits 0 within the step's deadline: `"systemRun": { "command": "npm run demo" }` needs no network and no tool outside the repository.
   A `start` starts the app and passes by the start rule of [check steps](../checks/check-steps.md): it exits 0 before `settle` ends or is still running once `settle` has passed, and prints no error line before then; `settle` goes only with `start`, is `"10s"` by default and at most `"5m"`.
-  A repository that names no `systemRun` runs `{ "start": "npm start", "settle": "10s" }`, which fits every npm repository, the only ones that have a proven bump: it runs the `start` script, or `node server.js` when there is none.
+  A repository that names no `systemRun` runs `{ "start": "npm start", "settle": "10s" }`, since only npm repositories have a proven bump: it runs the `start` script, or `node server.js` when there is none, and fails when there is neither.
   `briefLines`, 30 by default, is how many of the last lines of the run's log and of the build's output the bump's brief shows, each within 2,000 characters.
   A Brewery sets it by hand: give a repository whose `start` script does not start its app a `systemRun` of its own ([ADR 2008](../../adr/2008-a-proven-dependabot-bump-runs-the-system-once-before-its-brief-says-ready.md)).
+  `foedrum doctor` names a repository that has no `systemRun` and nothing for `npm start` to start, such as a library ([ADR 2252](../../adr/2252-doctor-names-the-missing-system-run-of-a-repository-with-nothing-to-start.md)).
 - Repository keys are `owner/name`, unique regardless of case.
 - `intake` (`labels`, at least one, and an optional `milestone`) makes the intake claim and brew the repository's open issues that pass it (ADR 0043).
   It needs an `alias`: a lower-case letter, then letters and digits, at most 20, unique in the Brewery; the batch of a claimed issue is `<alias>-<issue>` ([ADR 0050](../../adr/0050-the-intake-of-target-repository-issues.md)).

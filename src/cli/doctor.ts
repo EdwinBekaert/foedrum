@@ -810,6 +810,16 @@ const houseYeastOf = ({ houseYeast }: DoctorFacts) => {
   };
 };
 
+/** Each repository whose tasted npm bumps read Not ready because the default run starts nothing. */
+const systemRunProblems = ({ systemMap = [] }: DoctorFacts): Problem[] =>
+  systemMap
+    .filter(({ nothingToStart }) => nothingToStart === true)
+    .map(({ repo, base }) => ({
+      required: false,
+      what: `${repo} names no systemRun, and npm start finds nothing to start at the root of ${base}, so each npm Dependabot bump of it that Foedrum tastes reads Not ready`,
+      fix: 'add "systemRun" to its entry in foedrum.jsonc, such as { "command": "npm run demo" }: a command that uses the system and ends, or a "start" line that starts it; a start script in its package.json does too',
+    }));
+
 /** The effective isolation level and what to do about it. */
 const isolationOf = ({ platform, kernelRelease, tools }: DoctorFacts) => {
   const level = (
@@ -936,6 +946,7 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
         ]),
     ...recipes.problems,
     ...houseYeast.problems,
+    ...systemRunProblems(facts),
     ...sandboxProblems,
     ...stackProblems(facts),
   ];
