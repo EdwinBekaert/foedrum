@@ -32,7 +32,8 @@ describe('the notify messages (#1062)', () => {
     t.passAfter(30);
     assert.deepStrictEqual(t.sent, []);
     t.notifier.add(waiting(2));
-    t.passAfter(31);
+    // A minute to the second after the first one.
+    t.passAfter(30);
     assert.equal(t.sent.length, 1);
     assert.match(t.sent[0] ?? '', /web#1 waits for you/);
     assert.match(t.sent[0] ?? '', /web#2 waits for you/);
@@ -81,7 +82,7 @@ describe('the notify messages (#1062)', () => {
   });
 
   it('what comes in quiet hours is told afterwards', () => {
-    // Tokyo is nine hours ahead of UTC: 14:00Z is 23:00 there, and 22:01Z is 07:01.
+    // Tokyo is nine hours ahead of UTC: 14:00Z is 23:00 there, and 22:00Z is 07:00.
     const t = notifying({ zone: 'Asia/Tokyo', quietHours: { from: '22:00', to: '07:00' } });
     t.at('2026-10-17T14:00:00.000Z');
     t.notifier.add(waiting(1));
@@ -90,7 +91,7 @@ describe('the notify messages (#1062)', () => {
     t.notifier.add(waiting(2));
     t.passAfter(61);
     assert.deepStrictEqual(t.sent, []);
-    t.passAt('2026-10-17T22:01:00.000Z');
+    t.passAt('2026-10-17T22:00:00.000Z');
     assert.equal(t.sent.length, 1);
     assert.match(t.sent[0] ?? '', /web#1 waits for you/);
     assert.match(t.sent[0] ?? '', /web#2 waits for you/);
@@ -108,6 +109,13 @@ describe('the notify messages (#1062)', () => {
     t.passAt('2026-10-17T14:01:00.000Z');
     assert.equal(t.sent.length, 2);
     assert.match(t.sent[1] ?? '', /web#2 waits for you/);
+  });
+
+  it('holds nothing back when quiet hours end at the time they start', () => {
+    const t = notifying({ quietHours: { from: '12:00', to: '12:00' } });
+    t.notifier.add(waiting(1));
+    t.passAfter(61);
+    assert.equal(t.sent.length, 1);
   });
 
   it("names a command that fails in serve's output, and sends the next message all the same", async () => {

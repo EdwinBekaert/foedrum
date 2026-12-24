@@ -92,14 +92,18 @@ describe('what waits in a state', () => {
   });
 
   it('keys a pull request anew once its batch brewed again', () => {
-    const ordered = [eventBuilders['batch.ordered'](), eventBuilders['batch.recipe_chosen']()];
     const onTap = eventBuilders['batch.on_tap']({ pullRequests: [pull(1)] });
+    const first = [
+      eventBuilders['batch.ordered'](),
+      eventBuilders['batch.recipe_chosen'](),
+      eventBuilders['step.scheduled'](),
+      onTap,
+    ];
+    // The same step once more, so only its attempts tell the two stays on tap apart.
+    const again = [...first, eventBuilders['step.scheduled']({ attempt: 2 }), onTap];
     const keyOf = (events: Parameters<typeof fold>[0]) =>
       waitingIn(fold(events), where)[0]?.key ?? assert.fail('nothing waits');
-    assert.notEqual(
-      keyOf([...ordered, eventBuilders['step.scheduled'](), onTap]),
-      keyOf([...ordered, onTap]),
-    );
+    assert.notEqual(keyOf(again), keyOf(first));
   });
 });
 

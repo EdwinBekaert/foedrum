@@ -159,7 +159,7 @@ describe('runServe with a notify command (#1062)', () => {
     assert.equal(options.cwd, root);
     const { timeoutMs = Number.POSITIVE_INFINITY } = options;
     assert.ok(timeoutMs > 0 && timeoutMs <= MINUTE, `timeoutMs ${timeoutMs}`);
-    assert.match(options.stdin ?? '', /brewery#12 waits for you: \S/i);
+    assert.match(options.stdin ?? '', /^brewery#12 waits for you: \S/i);
     assert.match(options.stdin ?? '', ISSUE_URL);
     assert.doesNotMatch(options.stdin ?? '', /SUMMARY-MARK/);
   });
