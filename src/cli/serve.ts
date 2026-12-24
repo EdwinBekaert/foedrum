@@ -3,6 +3,7 @@
 // the ticks. The machine comes in through `ServeShell`; serve-main.ts gives it the real one. The
 // rules are docs/design/engine/drivers.md's.
 
+import { dirname } from 'node:path';
 import type { ClaudeAttemptPlan } from '../brewers/claude-runner.ts';
 import type { TextMeasure } from '../checks/check-runner.ts';
 import type { BaseCheckRepository } from '../engine/base-check.ts';
@@ -54,6 +55,7 @@ import {
   runningAttempts,
 } from './live-line.ts';
 import { mergedCheckRun } from './merged-check-run.ts';
+import { createNotifier, waitingIn } from './notify.ts';
 import { printable } from './printable.ts';
 import { defaultRefusal, type ServeRepository, type ServeSetup } from './serve-config.ts';
 import {
@@ -797,6 +799,33 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     // Its own fold and cursor, from the same events: the state of `driver` may hold more.
     let stopped = fold(past);
     let stoppedThrough = history.at(-1)?.id ?? 0;
+    // Tells the engineer what waits on them, when this machine names a command for it.
+    const notifier =
+      setup.notify === undefined || shell.notify === undefined
+        ? undefined
+        : createNotifier({
+            ...setup.notify,
+            // The Brewery's root, two folders above its store.
+            cwd: dirname(dirname(setup.store)),
+            exec: shell.notify,
+            clock,
+            zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            say,
+          });
+    const tellWaiting = async (state: State): Promise<void> => {
+      if (notifier === undefined) return;
+      const waits = waitingIn(state, {
+        brewery: setup.brewery,
+        hostname: setup.github.hostname,
+      }).filter(({ key }) => !state.effects.has(key));
+      for (const each of waits) notifier.add(each);
+      const keys = new Set(waits.map(({ key }) => key));
+      // Recorded once its message goes, so what is still held when serve stops is told by the next.
+      for (const { key } of notifier.pass((each) => keys.has(each.key))) {
+        const event = { type: 'effect.applied', key, result: null } as const;
+        await whenFree(() => void log.issue({ kind: 'record', event }, clock()));
+      }
+    };
     // Whether serve stopped because the wind-down it was asked for is over.
     let windDownOver = false;
     // The polls return before their work ends: what they take is the time they hold the loop.
@@ -883,6 +912,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       for (const line of lines) say(line);
       await sayLongCleanups();
       seen = now;
+      await tellWaiting(now);
       // The pause below is no part of the loop.
       parts.push(...spent.values());
       const slow = slowLoopOf({ at: clock(), ms: clock().getTime() - loopFrom, parts });

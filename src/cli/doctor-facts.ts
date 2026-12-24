@@ -12,6 +12,8 @@ import { messageOf } from '../platform/errors.ts';
 import { environmentVariable } from '../platform/executables.ts';
 import { awakeMechanism } from '../platform/keep-awake.ts';
 import { type ExecProcess, whyKilled } from '../platform/processes.ts';
+import { LocalConfig } from '../schemas/local-config.ts';
+import { readJsonc } from '../schemas/read.ts';
 import {
   type CommandRun,
   type DenylistFact,
@@ -131,6 +133,17 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
   } catch (error) {
     modelsUnreadable = messageOf(error);
   }
+  // Whether this machine names a notify command; its line is never part of the report.
+  let notify: DoctorFacts['notify'];
+  try {
+    if (shell.readFile !== undefined) {
+      const text = shell.readFile(join(cwd, '.foedrum', 'local.jsonc'));
+      const read = readJsonc(text ?? '{}', LocalConfig);
+      notify = !read.valid ? 'unreadable' : read.value.notify === undefined ? 'not set' : 'set';
+    }
+  } catch {
+    notify = 'unreadable';
+  }
   const host = shell.githubHost ?? githubHostOfConfig(config);
   // A command doctor runs besides a version command: its exit code and what it printed, why the
   // runner killed it first. `undefined` when its program is not on PATH.
@@ -213,6 +226,7 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
       env: shell.env ?? process.env,
       exists: shell.exists ?? existsSync,
     }),
+    ...(notify === undefined ? {} : { notify }),
     ...(jobObject === undefined ? {} : { jobObject }),
     ...(restrictsUserns === undefined ? {} : { restrictsUserns }),
     ...(resolvConf === undefined ? {} : { resolvConf }),

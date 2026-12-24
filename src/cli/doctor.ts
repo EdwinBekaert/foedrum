@@ -115,6 +115,8 @@ export interface DoctorFacts {
   tasting?: TastingFact | undefined;
   /** The last serve loop that took longer than 60 s, from the Brewery's store; absent when none did. */
   slowLoop?: SlowLoop | undefined;
+  /** Whether .foedrum/local.jsonc names a notify command, when doctor read it. */
+  notify?: 'set' | 'not set' | 'unreadable' | undefined;
 }
 
 /** The models brewer attempts reported, as the event log holds them, read `at`. */
@@ -194,6 +196,8 @@ export interface Diagnosis {
   keepAwake?: AwakeMechanism;
   /** What could be tasted next, in one line, when doctor read the event log. */
   tasting?: string;
+  /** Whether this machine names a notify command; never a problem. */
+  notify?: DoctorFacts['notify'];
   /** The last serve loop that took long, in one line, when the store holds one; never a problem. */
   serve?: string;
   isolation: { level: IsolationLevel; why: string };
@@ -978,6 +982,7 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     ...(notices === undefined ? {} : { notices }),
     ...(facts.denylist === undefined ? {} : { denylist: facts.denylist }),
     ...(facts.keepAwake === undefined ? {} : { keepAwake: facts.keepAwake }),
+    ...(facts.notify === undefined ? {} : { notify: facts.notify }),
     ...(tasting === undefined ? {} : { tasting }),
     ...(facts.slowLoop === undefined
       ? {}
@@ -1106,6 +1111,12 @@ const keepAwakeLine = (mechanism: AwakeMechanism): string => {
   }
 };
 
+const notifyLines: Record<NonNullable<DoctorFacts['notify']>, string> = {
+  set: 'Notify: set (foedrum notify --test sends an example)',
+  'not set': 'Notify: not set (name a command as "notify" in .foedrum/local.jsonc)',
+  unreadable: 'Notify: unknown, since .foedrum/local.jsonc cannot be read',
+};
+
 /** The report `foedrum doctor` prints. */
 export const formatDiagnosis = ({
   tools,
@@ -1120,6 +1131,7 @@ export const formatDiagnosis = ({
   notices = [],
   denylist,
   keepAwake,
+  notify,
   tasting,
   serve,
   systemMap = [],
@@ -1156,6 +1168,7 @@ export const formatDiagnosis = ({
         ]),
     ...(denylist === undefined ? [] : [denylistLine(denylist)]),
     ...(keepAwake === undefined ? [] : [keepAwakeLine(keepAwake)]),
+    ...(notify === undefined ? [] : [notifyLines[notify]]),
     ...(checkConcurrency === undefined ? [] : [checkConcurrency]),
     ...(tasting === undefined ? [] : [tasting]),
     ...(serve === undefined ? [] : [serve]),

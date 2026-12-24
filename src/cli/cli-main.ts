@@ -23,7 +23,7 @@ import { githubScheduleIssues } from '../github/schedule-issues.ts';
 import { githubTargetTracker } from '../github/tracker.ts';
 import { userName } from '../platform/env.ts';
 import { messageOf } from '../platform/errors.ts';
-import { stopOnSignals } from '../platform/processes.ts';
+import { execProcess, stopOnSignals } from '../platform/processes.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
 import { codeCheckout, readBehind } from '../workspace/checkout-behind.ts';
@@ -37,6 +37,7 @@ import { gaugerFixes } from './gauger-findings.ts';
 import { readKeptBranches } from './kept-branches-git.ts';
 import { lensSource } from './lens-report.ts';
 import { boardTerminal, liveTerminal, type TerminalStream } from './live-terminal.ts';
+import { sendExample } from './notify.ts';
 import { resolveRewindCommits } from './rewind-commits.ts';
 import { type CliResult, runCli } from './run.ts';
 import {
@@ -122,6 +123,12 @@ export const cliFromCheckout = async (
       cwd,
       mark,
       gatherDoctorFacts: () => doctorFromCheckout(cwd, options),
+      notifyTest: () =>
+        sendExample(readText('.foedrum', 'local.jsonc'), {
+          cwd,
+          platform: process.platform,
+          exec: options?.exec ?? execProcess,
+        }),
       openStore,
       // A command that changes state never creates a store either; it opens the Brewery's.
       openWritableStore: (path) => (existsSync(path) ? openSqliteEventStore(path) : undefined),

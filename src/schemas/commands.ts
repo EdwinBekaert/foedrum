@@ -12,6 +12,12 @@ import { z } from './zod.ts';
 export const DoctorCommand = z.strictObject({ command: z.literal('doctor') });
 export type DoctorCommand = z.infer<typeof DoctorCommand>;
 
+export const NotifyCommand = z.strictObject({
+  command: z.literal('notify'),
+  test: z.boolean().optional(),
+});
+export type NotifyCommand = z.infer<typeof NotifyCommand>;
+
 /**
  * `foedrum init`: a Brewery's files, and outside a clone its repository, from a few questions.
  * Each option is the answer to one question as it would be typed, the repeated ones keyed

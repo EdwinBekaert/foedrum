@@ -5,7 +5,7 @@
 
 import { join } from 'node:path';
 import type { RepositorySetup } from '../checks/check-runner.ts';
-import type { RepositoryChecks } from '../checks/gravity.ts';
+import { commandLine, type RepositoryChecks } from '../checks/gravity.ts';
 import { breweryMapPath } from '../checks/test-map.ts';
 import { brewerBaseEnv, brewerForcedEnv, type Env } from '../engine/brewer-env.ts';
 import { type IntakeRepository, intakeRepositories } from '../engine/intake.ts';
@@ -633,6 +633,14 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       },
       // This machine's word before the Brewery's.
       keepAwake: local?.keepAwake ?? config.keepAwake ?? true,
+      ...(local?.notify === undefined
+        ? {}
+        : {
+            notify: {
+              command: commandLine(local.notify, platform),
+              ...(local.quietHours === undefined ? {} : { quietHours: local.quietHours }),
+            },
+          }),
       lessonRepeats: config.lessonRepeats ?? DEFAULT_LESSON_REPEATS,
       subOrderLines: config.planning?.subOrderLines ?? DEFAULT_SUB_ORDER_LINES,
       subOrderMostLines: config.planning?.subOrderMostLines ?? DEFAULT_SUB_ORDER_MOST_LINES,

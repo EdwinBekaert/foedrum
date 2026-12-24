@@ -117,6 +117,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     command = 'serve',
     checkout = () => codeCheckout(),
     comparison = execProcess,
+    notify = execProcess,
   } = options;
   const { workRoot } = setup;
   const code = checkout();
@@ -268,6 +269,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     setup: setupExec,
     gh: execProcess,
     git,
+    notify,
     // The script of the checkout runs on the machine's own claude login, so its process is no
     // sandboxed check.
     ...(code === undefined
