@@ -139,13 +139,17 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
 
 - The operating system reports a change, and a check once a minute catches one it did not report.
   At its first tick after the files are quiet for a second, they are read and checked together, with the checks of a start.
-- With a mistake in any of them serve takes over none until the files pass: it says each problem on a line of its own, ending in `keeping the last good settings`, and says them again only when they change.
+- With a mistake in any of them that a start would refuse, serve takes over none until the files pass: it says each problem on a line of its own, ending in `keeping the last good settings`, and says them again only when they change.
+  What a start only leaves out, such as a [house-yeast](../house-yeast.md) rule that does not parse, is left out here too.
 - A running step finishes with the settings it began with.
   An order under way gets the new ones at its next step, and one whose step is gone from its recipe goes Stuck for the engineer.
+  What the engine itself decides by, such as where a step's end leads by its recipe, `openOrders` and `lessonRepeats`, is what is in force at that moment.
+- The intake starts afresh with new settings, so a line it says once, such as why an order waits, can be said again, and the quiet wait before a [later round](../intake/open-pull-requests.md) of a reviewed pull request starts again.
+- What `foedrum doctor` found of the machine at the start, and Foedrum's own [defaults](defaults.md), stay as serve started with them.
 - Each change is one line: `agent claude_sub -> claude_api`, `recipe stout changed`, `models.jsonc: claude_sub env changed`.
   Of an agent's `settings` no value is said, and a line that looks like it holds a secret says none either.
 - `brewery`, `githubApi`, the work root, `keepAwake`, and the repositories (which ones, and each one's `source`, `base`, `alias` and clone) need a restart.
-  Serve says so, and takes over the rest of the same save.
+  Serve says so, and takes over the rest of the same save, but for a schedule of a repository it does not serve yet, which waits for that restart.
 
 `foedrum brew` and `foedrum resume` read the files at their start.
 
