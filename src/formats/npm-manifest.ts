@@ -44,6 +44,13 @@ const viaOf = (path: string, spec: string): DependencyVia => {
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/** Whether the `package.json` in `text` has a `start` script; undefined when it does not read. */
+export const hasStartScript = (text: string): boolean | undefined => {
+  const manifest = parseJson(withoutBom(text));
+  if (!isObject(manifest)) return undefined;
+  return isObject(manifest.scripts) && typeof manifest.scripts.start === 'string';
+};
+
 export const npmManifest: ManifestReader = {
   ecosystem: 'npm',
   matches: (path) => fileName(path) === 'package.json' && !inBuiltFolder(path),

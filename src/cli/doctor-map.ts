@@ -4,7 +4,14 @@
 
 import { join } from 'node:path';
 import { breweryMapPath, readTestMap, testMaps } from '../checks/test-map.ts';
-import { entryOf, gitWhy, manifestsAt, modulesOf } from '../engine/system-map.ts';
+import {
+  entryOf,
+  gitWhy,
+  type ManifestFile,
+  manifestsAt,
+  modulesOf,
+} from '../engine/system-map.ts';
+import { hasStartScript, npmManifest } from '../formats/npm-manifest.ts';
 import { messageOf } from '../platform/errors.ts';
 import { BreweryConfig } from '../schemas/brewery-config.ts';
 import { readJsonc } from '../schemas/read.ts';
@@ -19,6 +26,8 @@ export interface DoctorMapRepository {
   description?: string;
   /** The Brewery's test map of the repository, when it names no docs part. */
   undocumented?: string;
+  /** It names no `systemRun`, and the default one, `npm start`, finds nothing to start. */
+  nothingToStart?: true;
   read: { commit: string; entry: SystemMapEntry } | { unread: string };
 }
 
@@ -31,6 +40,23 @@ export interface DoctorMapSources {
   /** Whether a clone is there to read. */
   exists: (path: string) => boolean;
 }
+
+/**
+ * Whether `npm start` at the root of an npm repository finds nothing to run: no `start` script and
+ * no `server.js` there. False when its root `package.json` was listed and not read, since it may
+ * have one.
+ */
+const startsNothing = (files: readonly ManifestFile[], listed: readonly string[]): boolean => {
+  if (!files.some(({ path }) => npmManifest.matches(path))) return false;
+  if (!listed.includes('package.json')) return true;
+  const root = files.find(({ path }) => path === 'package.json');
+  return (
+    root !== undefined &&
+    'text' in root &&
+    hasStartScript(root.text) === false &&
+    !listed.includes('server.js')
+  );
+};
 
 /** Each repository of the Brewery's foedrum.jsonc, read at its base; none without a readable one. */
 export const readDoctorMap = async (sources: DoctorMapSources): Promise<DoctorMapRepository[]> => {
@@ -84,7 +110,9 @@ export const readDoctorMap = async (sources: DoctorMapSources): Promise<DoctorMa
         const mapAt = testMaps({ git, clone: () => clone, keptIn, brewery });
         const modules = modulesOf(await mapAt(repo, commit));
         const entry = entryOf(manifests.files, modules, manifests.left);
-        return { ...named, read: { commit, entry } };
+        const idle =
+          repository.systemRun === undefined && startsNothing(manifests.files, manifests.listed);
+        return { ...named, ...(idle ? { nothingToStart: true } : {}), read: { commit, entry } };
       } catch (error) {
         return { ...named, read: { unread: messageOf(error) } };
       }
