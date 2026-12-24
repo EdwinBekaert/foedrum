@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
+import { QUIET_MS } from '../../src/cli/live-settings.ts';
 import { runServe } from '../../src/cli/serve.ts';
 import { type ServeInputs, serveSetup } from '../../src/cli/serve-config.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
@@ -390,11 +391,13 @@ describe('runServe: the settings taken over while serve runs', () => {
       const only = modelsFile({}, {});
       const serve = await serving(files({}, { models: only }));
       const first = await serve.attempt(0);
-      // foedrum.jsonc names an agent models.jsonc does not define yet, and the files keep changing.
+      // foedrum.jsonc names an agent models.jsonc does not define yet, and the files keep changing
+      // for twice the quiet time: counted from the first change, it would end before models.jsonc
+      // defines the agent.
       let text = saved({ agent: 'claude_api' });
       serve.watched.write({ config: text });
       await serve.tick(100);
-      for (let i = 0; i < 5; i++) {
+      for (let waited = 100; waited < 2 * QUIET_MS; waited += 100) {
         text = `${text}\n`;
         serve.watched.write({ config: text });
         await serve.tick(100);
@@ -559,46 +562,5 @@ describe('runServe: the settings taken over while serve runs', () => {
       await serve.line('concurrency 1 -> 3');
       await serve.matching(/workRoot.*restart|restart.*workRoot/);
     });
-  });
-
-  describe('each change said by name', () => {
-    const lens = (words: string) => ({
-      path: 'lenses/diff/own-lens.md',
-      text: `# Own\n\n${words}`,
-    });
-    const map = (area: string) => ({
-      path: 'test-maps/acme/web.jsonc',
-      text: JSON.stringify({ modules: [area] }),
-    });
-    const brewery = (words: string, lenses = [lens('One.')]) => ({
-      recipes: [stout()],
-      brewers: [cellarman(words)],
-      lenses,
-    });
-    for (const [what, pattern, start, change] of [
-      ['brewer', /cellarman/, () => ({}), () => ({ brewery: brewery('Brew with care') })],
-      [
-        'lens',
-        /own-lens/,
-        () => ({}),
-        () => ({ brewery: brewery('Brew the order in', [lens('Two.')]) }),
-      ],
-      [
-        'test map',
-        /test.?maps?.*acme\/web|acme\/web.*test.?map/i,
-        () => ({ config: saved({}, { testMap: 'brewery' }), testMaps: [map('one')] }),
-        () => ({ testMaps: [map('two')] }),
-      ],
-    ] as const) {
-      it(`names a changed ${what}`, async () => {
-        const serve = await serving(
-          files({}, { brewery: brewery('Brew the order in'), ...start() }),
-        );
-        await serve.attempt(0);
-        assert.deepStrictEqual(lines(pattern), []);
-        serve.watched.write(change());
-        await serve.matching(pattern);
-      });
-    }
   });
 });

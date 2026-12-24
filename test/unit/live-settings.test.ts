@@ -16,7 +16,14 @@ import { removeTree } from '../../src/platform/remove.ts';
 import { repositoryChecks, repositoryConfig } from '../helpers/brewery-config.ts';
 import { fakeSettings } from '../helpers/fake-settings.ts';
 import { agentsFile } from '../helpers/models.ts';
-import { clone, config, local, serveInputs, workRootSetup } from '../helpers/serve-brewery.ts';
+import {
+  brewer,
+  clone,
+  config,
+  local,
+  serveInputs,
+  workRootSetup,
+} from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 type Files = ServeInputs['files'];
@@ -168,7 +175,12 @@ describe('liveSettings: at a later takeover', () => {
     const live = liveSettings(result.setup, watched.settings, () => new Date(now));
     assert.deepStrictEqual(live.look(), []);
     watched.change({ config: saved({ users: ['ann', 'bo'] }) });
-    now += 60_000;
+    // Two ticks within the minute: were the files read at every tick, the second would take it over.
+    now += 5000;
+    assert.deepStrictEqual(live.look(), []);
+    now += 5000;
+    assert.deepStrictEqual(live.look(), []);
+    now = 60_000;
     assert.deepStrictEqual(live.look(), []);
     now += 5000;
     assert.deepStrictEqual(live.look(), ['users ann -> ann, bo']);
@@ -240,6 +252,37 @@ describe('liveSettings: each change in a line', () => {
     assert.deepStrictEqual(serve.take({ houseYeast: [{ path, unreadable: 'EACCES' }] }), [
       'house rule one-rule cannot be read: EACCES',
     ]);
+  });
+
+  /** The Brewery's recipes and brewers, the brewer's instructions starting with `words`. */
+  const breweryFiles = (words = 'Brew the order in', lens = 'One.') => ({
+    ...serveInputs().files.brewery,
+    brewers: [
+      { path: 'brewers/cellarman.md', text: brewer.replace('Brew the order in', () => words) },
+    ],
+    lenses: [{ path: 'lenses/diff/own-lens.md', text: `# Own\n\n${lens}` }],
+  });
+
+  it('names a changed brewer', () => {
+    const serve = following(files({ brewery: breweryFiles() }));
+    assert.deepStrictEqual(serve.take({ brewery: breweryFiles('Brew with care') }), [
+      'brewer cellarman changed',
+    ]);
+  });
+
+  it('names a changed lens', () => {
+    const serve = following(files({ brewery: breweryFiles() }));
+    const brewery = breweryFiles('Brew the order in', 'Two.');
+    assert.deepStrictEqual(serve.take({ brewery }), ['lens diff/own-lens changed']);
+  });
+
+  it('names a changed test map', () => {
+    const map = (area: string) => [
+      { path: 'test-maps/acme/web.jsonc', text: JSON.stringify({ modules: [area] }) },
+    ];
+    const repositories = { 'acme/web': web({ testMap: 'brewery' }), 'acme/api': api() };
+    const serve = following(files({ config: saved({ repositories }), testMaps: map('one') }));
+    assert.deepStrictEqual(serve.take({ testMaps: map('two') }), ['test map of acme/web changed']);
   });
 });
 
