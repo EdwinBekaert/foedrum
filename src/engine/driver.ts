@@ -454,17 +454,18 @@ const rejectionText = (error: unknown): string => {
 const summaryOf = (error: unknown, empty: string, isCommit: IsCommit): string => {
   const line = firstLineOf(rejectionText(error)).trim();
   if (line === '') return empty;
-  // Only an id standing alone is replaced: one joined to other characters is read with them.
-  const named = line.replace(/(?<![\w+/=-])[0-9a-f]{40}(?![\w+/=-])/gi, (id) =>
-    isCommit(id) ? id : '[a 40-character id]',
-  );
+  // Only an id standing alone is set apart: one joined to other characters is read with them.
+  const alone = /(?<![\w+/=-])[0-9a-f]{40}(?![\w+/=-])/gi;
+  const without = line.replace(alone, '[a 40-character id]');
   if (
     withoutSecrets(line, '', () => true) !== line ||
-    withoutSecrets(named, '', isCommit) !== named
+    withoutSecrets(without, '', () => false) !== without
   ) {
     return 'the failure reads like a secret, so its text is left out';
   }
-  return named.slice(0, summaryLength);
+  return line
+    .replace(alone, (id) => (isCommit(id) ? id : '[a 40-character id]'))
+    .slice(0, summaryLength);
 };
 
 /** The summary of a run whose end rejected with `error`. */

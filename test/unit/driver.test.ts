@@ -5348,6 +5348,14 @@ describe('openDriver', () => {
       assert.match(outcome.reason, /its text is left out$/);
     });
 
+    it('reads an id joined to other characters with them, though the batch knows it', async () => {
+      const made = `${'aB3dE5gH7jK9mN1pQ3sT5vW7yZ'}/${FAKE_COMMIT}`;
+      const { driver } = await rejectWith(new Error(`git said ${made}`));
+      const outcome = outcomeOf(driver, plan('b1'));
+      assert.ok(outcome?.kind === 'failed');
+      assert.match(outcome.reason, /its text is left out$/);
+    });
+
     it('names a rejection with no message by a fixed text, so its finish is recorded', async () => {
       const { driver } = await rejectWith(new Error(' '));
       assert.deepStrictEqual(outcomeOf(driver, plan('b1')), {
