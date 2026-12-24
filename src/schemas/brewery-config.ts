@@ -415,7 +415,7 @@ export const BreweryConfig = z
       .optional()
       .describe('How plans are cut into sub-orders'),
     agent: PathSafeId.optional().describe(
-      'The agent of models.jsonc every brewer step runs on; default claude_sub. Changing it and restarting serve is the switch',
+      'The agent of models.jsonc every brewer step runs on; default claude_sub. Changing it is the switch: a running serve takes it over',
     ),
     openOrders: z
       .int()
