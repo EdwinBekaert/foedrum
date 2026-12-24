@@ -133,7 +133,7 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
   } catch (error) {
     modelsUnreadable = messageOf(error);
   }
-  // Whether this machine names a notify command; its line is never part of the report.
+  // Whether this machine names a notify command: never a problem, and the command is not shown.
   let notify: DoctorFacts['notify'];
   try {
     if (shell.readFile !== undefined) {
