@@ -210,6 +210,8 @@ export interface ServeShell {
   intervalMs?: number;
   /** Holds the machine awake while an attempt runs; absent, nothing does. */
   awake?: AwakeHold;
+  /** The process runner the setup's notify command runs through; no sandbox holds it. */
+  notify?: ExecProcess;
   /** Present only where `brew` keeps a live line. */
   terminal?: LiveTerminal;
   /** Present only where `serve` keeps its live lines, one for each batch. */

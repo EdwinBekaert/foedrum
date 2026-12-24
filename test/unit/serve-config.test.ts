@@ -985,6 +985,38 @@ describe('serveSetup: the agent the Brewery names (ADR 1597)', () => {
   });
 });
 
+describe('serveSetup: the notify command (#1062)', () => {
+  const given = (machine: Record<string, unknown>, more: Partial<ServeInputs> = {}) =>
+    inputs({ ...more, files: { ...inputs().files, local: local(machine) } });
+
+  it('takes the command and the quiet hours from .foedrum/local.jsonc', () => {
+    const quietHours = { from: '22:00', to: '07:00' };
+    assert.deepStrictEqual(ready(given({ notify: 'send', quietHours })).notify, {
+      command: 'send',
+      quietHours,
+    });
+  });
+
+  it('takes the command line of its platform, and `run` where it has none', () => {
+    const notify = { run: 'send', windows: 'send.cmd' };
+    const onWindows = { platform: 'win32', diagnosis: diagnose(windows) } as const;
+    assert.equal(ready(given({ notify }, onWindows)).notify?.command, 'send.cmd');
+    assert.equal(ready(given({ notify })).notify?.command, 'send');
+  });
+
+  it('the Barkeeper cannot change the command: only local.jsonc names it, never the committed foedrum.jsonc', () => {
+    assert.equal(ready(given({ notify: 'mine' })).notify?.command, 'mine');
+    const committed = inputs({
+      files: {
+        ...inputs().files,
+        config: config({ notify: 'theirs' }),
+        local: local({ notify: 'mine' }),
+      },
+    });
+    assert.match(refused(committed).join('\n'), /notify/);
+  });
+});
+
 describe('serveSetup: keeping the machine awake (ADR 0195)', () => {
   const keepAwake = (brewery: Record<string, unknown>, machine: Record<string, unknown>) =>
     ready(inputs({ files: { ...inputs().files, config: config(brewery), local: local(machine) } }))

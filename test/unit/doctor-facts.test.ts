@@ -170,6 +170,27 @@ describe('gatherDoctorFacts', () => {
     assert.ok(!calls.some(({ file }) => file.includes('agent-browser')));
   });
 
+  /** Doctor's report where `.foedrum/local.jsonc` reads as `machine` does. */
+  const reportWith = async (machine: () => string): Promise<string> => {
+    const { shell } = fakeShell();
+    const path = join('/work/brewery', '.foedrum', 'local.jsonc');
+    const readFile = (read: string) => (read === path ? machine() : undefined);
+    return formatDiagnosis(diagnose(await gatherDoctorFacts({ ...shell, readFile })));
+  };
+
+  it('says whether .foedrum/local.jsonc has a notify command (#1062)', async () => {
+    const set = await reportWith(() => '// This machine.\n{ "notify": "send" }');
+    assert.match(set, /^Notify: set\b/m);
+    assert.match(await reportWith(() => '{}'), /^Notify: not set\b/m);
+  });
+
+  it('says it cannot tell of the notify command when local.jsonc cannot be read (#1062)', async () => {
+    const report = await reportWith(() => {
+      throw new Error('EACCES: permission denied');
+    });
+    assert.match(report, /^Notify: .*cannot be read/m);
+  });
+
   // Whether pasta can forward a setup's resolver.
   it("reads the host's /etc/resolv.conf on Linux, and nothing for it elsewhere", async () => {
     const { shell } = fakeShell();

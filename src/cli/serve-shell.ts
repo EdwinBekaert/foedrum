@@ -71,6 +71,11 @@ export interface ServeShellOptions {
    * claude login and so is no sandbox; default `execProcess`.
    */
   comparison?: ExecProcess;
+  /**
+   * The process runner the notify command of .foedrum/local.jsonc runs through: the engineer's own
+   * command, so no sandbox; default `execProcess`.
+   */
+  notify?: ExecProcess;
 }
 
 /** Where a process listens for signals: `process` itself. */

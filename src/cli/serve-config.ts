@@ -48,6 +48,7 @@ import { readJsonc } from '../schemas/read.ts';
 import type { z } from '../schemas/zod.ts';
 import { managedClonePath, repoFolder, stateWorktreePath } from '../workspace/attempt-worktrees.ts';
 import type { Diagnosis } from './doctor.ts';
+import type { QuietHours } from './notify.ts';
 
 /** What serve reads before it touches anything. */
 export interface ServeInputs {
@@ -195,6 +196,11 @@ export interface ServeSetup {
   brewerEnv: { base: Env; forced: Env };
   /** Whether the machine is kept awake while an attempt runs. */
   keepAwake: boolean;
+  /**
+   * What tells the engineer that something waits: this machine's command line for its platform,
+   * and its quiet hours; absent when .foedrum/local.jsonc names no command.
+   */
+  notify?: { command: string; quietHours?: QuietHours };
   /** How many check steps may run at once across the Brewery; no cap without it. */
   checkConcurrency?: number;
   /** How many distinct batches must cite a proposal of a learning list before a person sees it. */

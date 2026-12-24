@@ -643,6 +643,24 @@ describe('serveShell', () => {
     assert.equal(cloned?.includes('--reference'), false);
   });
 
+  it('runs the notify command through the runner it is given, in no sandbox (#1062)', async () => {
+    const started: string[] = [];
+    const exec: ExecProcess = async (file, args) => {
+      started.push([file, ...args].join(' '));
+      return { exitCode: 0, stdout: '', stderr: '', output: '' };
+    };
+    const shell = serveShell(setup, {
+      root: 'brewery',
+      git: fakeGit().git,
+      out: () => {},
+      listen: () => {},
+      notify: exec,
+    });
+    const run = shell.notify ?? assert.fail('the shell has no runner for the notify command');
+    await run('send it', [], { cwd: 'brewery', shell: true });
+    assert.deepStrictEqual(started, ['send it']);
+  });
+
   describe('keeping the machine awake while an attempt runs (ADR 0195)', () => {
     const caffeinate = { kind: 'caffeinate', program: '/usr/bin/caffeinate' } as const;
     const recording = () => {
