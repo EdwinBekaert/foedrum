@@ -6,6 +6,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { dirname } from 'node:path';
+import type { IsCommit } from '../formats/secrets.ts';
 import { cannotReachGitHub, whyUnreachable } from '../github/unreachable.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
@@ -83,6 +84,7 @@ import { heardUpTo, type OrderCheck } from './order-changes.ts';
 import { checkedPartsOf, cleanedShown, type OrderSecretGate } from './order-secrets.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { stopsNow } from './pauses.ts';
+import { knownCommits } from './pull-request.ts';
 import { PULL_REQUEST_RECIPE, type PullRequestHeadCheck } from './pull-request-claims.ts';
 import { fixRoundEnded } from './pull-request-fix.ts';
 import { ranIn } from './ran-in.ts';
@@ -444,24 +446,29 @@ const rejectionText = (error: unknown): string => {
 
 /**
  * The summary of `error`: the first line of its message, read for a secret before it is cut, so a
- * secret the cut would break in two is not recorded in part. It is `empty` when the message has
- * nothing to show or cannot be read, since the event store refuses an empty summary.
+ * secret the cut would break in two is not recorded in part. git's errors name full commit ids: one
+ * `isCommit` knows stays, and any other word of that shape, which may be a key, is left out of the
+ * line. It is `empty` when the message has nothing to show or cannot be read, since the event store
+ * refuses an empty summary.
  */
-const summaryOf = (error: unknown, empty: string): string => {
+const summaryOf = (error: unknown, empty: string, isCommit: IsCommit): string => {
   const line = firstLineOf(rejectionText(error)).trim();
   if (line === '') return empty;
-  return withoutSecrets(line, '', () => false) === line
-    ? line.slice(0, summaryLength)
-    : 'the failure reads like a secret, so its text is left out';
+  if (withoutSecrets(line, '', () => true) !== line) {
+    return 'the failure reads like a secret, so its text is left out';
+  }
+  return line
+    .replace(/\b[0-9a-f]{40}\b/gi, (id) => (isCommit(id) ? id : '[a 40-character id]'))
+    .slice(0, summaryLength);
 };
 
 /** The summary of a run whose end rejected with `error`. */
-const rejectionSummary = (error: unknown): string =>
-  summaryOf(error, 'the brewer runner failed without a message');
+const rejectionSummary = (error: unknown, isCommit: IsCommit): string =>
+  summaryOf(error, 'the brewer runner failed without a message', isCommit);
 
 /** The summary of a batch's failure, which its status comment shows. */
-const failingSummary = (error: unknown): string =>
-  summaryOf(error, 'the batch failed without a message');
+const failingSummary = (error: unknown, isCommit: IsCommit): string =>
+  summaryOf(error, 'the batch failed without a message', isCommit);
 
 /**
  * The command that records how `ref` ended. The session id stays on its step.started; what claude
@@ -663,7 +670,14 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     pass: FailingPass,
     error: unknown,
     reading: boolean,
-  ): void => failing.failed(batchId, pass, failingSummary(error), reading, clock());
+  ): void =>
+    failing.failed(
+      batchId,
+      pass,
+      failingSummary(error, knownCommits(log.state(), batchId)),
+      reading,
+      clock(),
+    );
   /** Says a batch's failure, unless it said that one last in that pass. */
   const sayFailure = (
     notice: Extract<DriverNotice, { kind: 'batch_failed' | 'batch_effects_failed' }>,
@@ -1713,7 +1727,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
 
   /** The end of an attempt whose runner broke, not the attempt: blocked on its environment. */
   const brokenEnd = (ref: AttemptRef, error: unknown) => {
-    const summary = rejectionSummary(error);
+    const summary = rejectionSummary(error, knownCommits(log.state(), ref.batchId));
     const ending = { kind: 'blocked', blockerKind: 'environment', summary } as const;
     return { ref, end: { ending }, rejected: { error } };
   };
