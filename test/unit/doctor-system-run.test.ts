@@ -98,6 +98,11 @@ describe('foedrum doctor: a repository with nothing to start and no systemRun (#
       { systemRun: { command: 'npm run demo' } },
     ],
     ['a repository with no package.json', { 'Cargo.toml': '[package]\nname = "greet"\n' }, {}],
+    [
+      'a Go repository whose only package.json is in node_modules',
+      { 'go.mod': 'module acme.test/greet\n', 'node_modules/greet/package.json': library },
+      {},
+    ],
     ['a repository whose package.json does not parse', { 'package.json': '{' }, {}],
     ['a repository whose package.json is too large to read', { 'package.json': null }, {}],
     [
