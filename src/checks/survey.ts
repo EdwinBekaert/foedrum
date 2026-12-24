@@ -11,10 +11,10 @@ import { type SurveyMap, surveyOf } from '../schemas/out-doc.ts';
 import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import { type Git, rereadingGit } from '../workspace/git.ts';
 import {
-  manifestFreshness,
   type ReadManifestFreshness,
   type ReadTestMapAt,
   TEST_MAP_PATH,
+  worktreeManifests,
 } from './test-map.ts';
 
 export interface SurveyOptions {
@@ -87,7 +87,6 @@ const gitFailed = (stderr: string, code: number | null): string =>
 export function surveyed(options: SurveyOptions): BrewerRunner {
   const { runner, state, surveys, mapOnly, testMap, keptIn, git, clone } = options;
   const { clock = () => new Date() } = options;
-  const manifests = options.manifests ?? manifestFreshness(git);
   // The attempts whose map or commits it is reading.
   const reads = attemptReads(clock);
 
@@ -118,7 +117,8 @@ export function surveyed(options: SurveyOptions): BrewerRunner {
     const read = await testMap(repo, worktree.commit, signal);
     // No map, one that cannot be read, or one with no docs part: the Maltster proposes it.
     if (read.kind !== 'map' || read.map.docs === undefined) return undefined;
-    const found = await manifests(worktree.path, read.map, signal);
+    const found = await (options.manifests?.(worktree.path, read.map, signal) ??
+      worktreeManifests(git, clone)(worktree, read.map, signal));
     switch (found.kind) {
       case 'fresh':
         return noSession(

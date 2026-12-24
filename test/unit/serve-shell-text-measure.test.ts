@@ -10,6 +10,7 @@ import { serveSetup } from '../../src/cli/serve-config.ts';
 import { serveShell } from '../../src/cli/serve-shell.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { recordedTree } from '../helpers/attempt-worktrees.ts';
 import { serveInputs } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 import { BRIEF, CORRECTNESS, KEYS, ROUTE, run } from '../helpers/text-comparison.ts';
@@ -20,10 +21,21 @@ describe('serveShell: the measuring step of a text a model reads', () => {
   let dir: TempDir | undefined;
   afterEach(() => dir?.remove());
 
-  const shellOver = (more: { checkout: () => string | undefined; comparison?: ExecProcess }) => {
-    const gitCalls: (readonly string[])[] = [];
-    const git: Git = async (_cwd, args) => {
-      gitCalls.push(args);
+  const shellOver = (
+    more: { checkout: () => string | undefined; comparison?: ExecProcess },
+    clone = 'clone',
+  ) => {
+    // Another repository comes first, so the clone is the one of the repository asked for.
+    const repositories = setup.repositories.flatMap((each) => [
+      { ...each, repo: 'acme/other', source: 'local' as const, clone: `${clone}-of-other` },
+      { ...each, source: 'local' as const, clone },
+    ]);
+    const gitCalls: { cwd: string; args: readonly string[] }[] = [];
+    const git: Git = async (cwd, args) => {
+      if (args.includes('--git-common-dir')) {
+        return { code: 0, stdout: `${join(cwd, '.git')}\n`, stderr: '' };
+      }
+      gitCalls.push({ cwd, args });
       // The batch changed one lens file, its start has that lens file, and its worktree is at e.
       const answers: Record<string, string> = {
         diff: `${CORRECTNESS}\0`,
@@ -31,9 +43,19 @@ describe('serveShell: the measuring step of a text a model reads', () => {
         show: 'the old lens',
         'rev-parse': `${'e'.repeat(40)}\n`,
       };
-      return { code: 0, stdout: answers[args[0] ?? ''] ?? '', stderr: '' };
+      return {
+        code: 0,
+        stdout: answers[args.find((arg) => !arg.startsWith('--')) ?? ''] ?? '',
+        stderr: '',
+      };
     };
-    return { shell: serveShell(setup, { root: 'brewery', git, out: () => {}, ...more }), gitCalls };
+    return {
+      shell: serveShell(
+        { ...setup, repositories },
+        { root: 'brewery', git, out: () => {}, ...more },
+      ),
+      gitCalls,
+    };
   };
 
   it('is absent for a Foedrum that runs from no checkout, so the step is blocked on its environment', () => {
@@ -43,7 +65,7 @@ describe('serveShell: the measuring step of a text a model reads', () => {
   it("measures the cases of the batch's worktree with the checkout's script, run by the process runner it was given", async () => {
     dir = makeTempDir('serve-text');
     const checkout = join(dir.path, 'checkout');
-    const worktree = join(dir.path, 'worktree');
+    const { clone, path: worktree, pinned } = recordedTree(dir.path);
     for (const [name, key] of Object.entries(KEYS)) {
       const file = join(worktree, 'tasting-room', 'escaped', name, 'key.json');
       mkdirSync(dirname(file), { recursive: true });
@@ -67,17 +89,24 @@ describe('serveShell: the measuring step of a text a model reads', () => {
       writeFileSync(join(records, 'results.jsonl'), lines.join('\n'));
       return { exitCode: 0, stdout: '', stderr: '', output: '' };
     };
-    const { shell, gitCalls } = shellOver({ checkout: () => checkout, comparison });
+    const { shell, gitCalls } = shellOver({ checkout: () => checkout, comparison }, clone);
     const measure = shell.textMeasure;
     assert.ok(measure !== undefined);
     const end = await measure(
-      { repo: 'acme/app', path: worktree },
+      { repo: 'acme/web', path: worktree },
       undefined,
       new AbortController().signal,
       'd'.repeat(40),
       'batch-12',
     );
-    assert.deepEqual(gitCalls[0], [
+    // Every git in the worktree names its record under the repository's clone.
+    assert.ok(
+      gitCalls.every(
+        ({ cwd, args }) => cwd === worktree && args.slice(0, 2).join() === pinned.join(),
+      ),
+      JSON.stringify(gitCalls),
+    );
+    assert.deepEqual(gitCalls[0]?.args.slice(2), [
       'diff',
       '--name-only',
       '-z',

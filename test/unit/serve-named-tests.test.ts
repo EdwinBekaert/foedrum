@@ -24,6 +24,7 @@ import { fakeWorktreeMerge, fakeWorktrees } from '../helpers/fake-worktrees.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { brewer, config, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
+import { withWorktreeRecords } from '../helpers/worktree-records.ts';
 
 const t0 = new Date('2026-11-06T12:00:00.000Z');
 
@@ -192,7 +193,8 @@ describe('runServe: the tests a Gauger named (ADR 0342)', () => {
       gh: ghOver(api.fetch).exec,
       git,
     };
-    assert.equal(await runServe(setup, shell), 0);
+    const recorded = withWorktreeRecords(shell, join(dir.path, 'clone-git'));
+    assert.equal(await runServe(setup, recorded), 0);
     const finished = (stepId: string) =>
       store
         .eventsAfter(0)

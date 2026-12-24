@@ -25,6 +25,8 @@ export interface ProofWiringOptions {
   workRoot: string;
   /** The Brewery's checkout, where the proof worktree is added from. */
   clone: string;
+  /** The clone the worktree of an attempt was added to. */
+  cloneOf: (ref: AttemptRef) => string;
   /** The state branch's worktree, whose archive folders name the batches whose proof goes. */
   stateWorktree: string;
   git: Git;
@@ -47,7 +49,7 @@ export interface ProofWiring {
 }
 
 export const proofWiring = (options: ProofWiringOptions): ProofWiring => {
-  const { workRoot, clone, stateWorktree, git, state, labTech, resolve } = options;
+  const { workRoot, clone, cloneOf, stateWorktree, git, state, labTech, resolve } = options;
   const branch = { git, clone, worktree: join(workRoot, 'proof') };
   // The attempt's own worktree, where its brewer wrote the files its out doc names.
   const folder = (ref: AttemptRef): string => {
@@ -72,7 +74,7 @@ export const proofWiring = (options: ProofWiringOptions): ProofWiring => {
             write: (ref, files) =>
               writeProof({ ...branch, batchId: ref.batchId, stepId: ref.stepId, files }),
           }),
-          { needs, clear: async (ref) => clearLabFolder(git, folder(ref)) },
+          { needs, clear: async (ref) => clearLabFolder(git, cloneOf(ref), folder(ref)) },
         ),
         { needs, resolve },
       );

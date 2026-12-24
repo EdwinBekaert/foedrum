@@ -33,6 +33,7 @@ import { recordedTap, tapRanIn } from '../helpers/node-test-tap.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { snapshotGit } from '../helpers/snapshot-git.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
+import { worktreeRecords } from '../helpers/worktree-records.ts';
 
 // What the brewers commit.
 const test = [
@@ -138,6 +139,7 @@ describe('a test-first recipe through openDriver, on fake worktrees and an in-me
         return { ...made, commit };
       },
     };
+    const { git, recorded: withRecords } = worktreeRecords(repo.git, join(dir.path, 'clone-git'));
     const commit = (
       ref: { batchId: string; stepId: string; attempt: number },
       files: Record<string, string>,
@@ -216,7 +218,7 @@ describe('a test-first recipe through openDriver, on fake worktrees and an in-me
     });
     assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
     const mapAt = testMaps({
-      git: repo.git,
+      git,
       clone: () => clone,
       keptIn: () => 'repo',
       brewery: () => undefined,
@@ -234,7 +236,7 @@ describe('a test-first recipe through openDriver, on fake worktrees and an in-me
       testReport: () => undefined,
       testMap: { at: mapAt },
       exec,
-      git: repo.git,
+      git,
       clone: () => clone,
       env: { base: brewerBaseEnv(process.env, process.platform), forced: {} },
       clock,
@@ -247,7 +249,7 @@ describe('a test-first recipe through openDriver, on fake worktrees and an in-me
         const guards = loaded.brewers.find(recipe, stepId)?.brewer.guards ?? [];
         return guards.includes('testsUnchanged') ? loaded.checks.redProof(recipe)?.of : undefined;
       },
-      git: repo.git,
+      git,
       clone: () => clone,
       testMap: mapAt,
     });
@@ -264,7 +266,7 @@ describe('a test-first recipe through openDriver, on fake worktrees and an in-me
       takes: () => true,
       stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
       limits: () => defaultLimits,
-      worktrees: [{ repo: 'acme/app', base: 'origin/main', manager }],
+      worktrees: [{ repo: 'acme/app', base: 'origin/main', manager: withRecords(manager) }],
     });
     try {
       const intake = createCommandLog({ store, recipes: loaded.recipes });

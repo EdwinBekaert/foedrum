@@ -561,7 +561,7 @@ describe('textMeasureOf', () => {
   const measureOver = (more: { git?: Git; exec?: ExecProcess; files?: TextFiles } = {}) =>
     textMeasureOf({
       exec: more.exec ?? scriptOf().exec,
-      git: more.git ?? gitOf().git,
+      gitOf: () => more.git ?? gitOf().git,
       checkout: CHECKOUT,
       files: more.files ?? filesOf().files,
     });

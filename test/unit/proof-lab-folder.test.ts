@@ -130,12 +130,16 @@ describe('the driver’s proof wiring clears a Lab tech’s folder on every endi
     return base;
   };
 
+  /** The clone the attempt's worktree was added to, another than the Brewery's. */
+  const CLONE = '/work/acme.web';
+
   const ended = async (behaviour: Behaviour, path: string, started = true) => {
     const state = fold(started ? eventsOf(path) : []);
     const fake = fakeGit();
     const wiring = proofWiring({
       workRoot: folderOf(),
       clone: folderOf(),
+      cloneOf: ({ batchId }) => (batchId === ref.batchId ? CLONE : assert.fail(batchId)),
       stateWorktree: folderOf(),
       git: fake.git,
       state: () => state,
@@ -148,7 +152,7 @@ describe('the driver’s proof wiring clears a Lab tech’s folder on every endi
     }).ended;
     const removed = fake.calls
       .filter(([, name, sub]) => name === 'worktree' && sub === 'remove')
-      .map(([, ...args]) => args.join(' '));
+      .map(([cwd, ...args]) => `${args.join(' ')} in ${cwd}`);
     return { ending, removed };
   };
 
@@ -157,28 +161,29 @@ describe('the driver’s proof wiring clears a Lab tech’s folder on every endi
     const base = labFolderIn(path);
     const { ending, removed } = await ended(behave.blocked('environment'), path);
     assert.equal(ending.kind, 'blocked');
-    assert.deepEqual(removed, [`worktree remove --force ${base}`]);
+    assert.deepEqual(removed, [`worktree remove --force ${base} in ${CLONE}`]);
     assert.equal(existsSync(join(path, LAB_FOLDER)), false);
     assert.equal(existsSync(join(path, 'lab-tech.md')), true);
   });
 
-  it('removes the base worktree from the attempt’s worktree, where git holds its record', async () => {
+  it('removes the base worktree from the clone, where git holds its record, with no hook or fsmonitor', async () => {
     const path = folderOf();
     labFolderIn(path);
     const fake = fakeGit();
-    await clearLabFolder(fake.git, path);
+    await clearLabFolder(fake.git, CLONE, path);
     const removes = fake.calls.filter(([, name, sub]) => name === 'worktree' && sub === 'remove');
     assert.deepEqual(
       removes.map(([cwd]) => cwd),
-      [path],
+      [CLONE],
     );
+    assert.equal(fake.options[0]?.config?.['core.fsmonitor'], 'false');
   });
 
   it('keeps the folder and reports it when git cannot remove the base worktree', async () => {
     const path = folderOf();
     labFolderIn(path);
     await assert.rejects(
-      clearLabFolder(fakeGit(() => failed('fatal: is not a working tree\n')).git, path),
+      clearLabFolder(fakeGit(() => failed('fatal: is not a working tree\n')).git, CLONE, path),
       /is not a working tree/,
     );
     assert.equal(existsSync(join(path, LAB_FOLDER)), true);
@@ -189,7 +194,7 @@ describe('the driver’s proof wiring clears a Lab tech’s folder on every endi
     mkdirSync(join(path, LAB_FOLDER), { recursive: true });
     writeFileSync(join(path, LAB_FOLDER, 'walkthrough.webm'), 'video');
     const fake = fakeGit();
-    await clearLabFolder(fake.git, path);
+    await clearLabFolder(fake.git, CLONE, path);
     assert.deepEqual(fake.calls, []);
     assert.equal(existsSync(join(path, LAB_FOLDER)), false);
   });

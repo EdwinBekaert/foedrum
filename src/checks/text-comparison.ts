@@ -58,6 +58,7 @@ export const nodeFiles: TextFiles = {
 interface TextComparisonOptions {
   /** Starts the comparison's script, on the machine's claude login: no sandbox. */
   exec: ExecProcess;
+  /** git in the batch's worktree, through its record under the clone (`inWorktree`). */
   git: Git;
   /** The checkout Foedrum's code runs from: the script, and the commits of the escaped cases. */
   checkout: string;
@@ -279,14 +280,17 @@ const samplesOf = (
 /** How many runs of each case a version gets. */
 const TEXT_RUNS = 3;
 
-type TextMeasureWiring = Pick<TextComparisonOptions, 'exec' | 'git' | 'checkout' | 'files'>;
+type TextMeasureWiring = Pick<TextComparisonOptions, 'exec' | 'checkout' | 'files'> & {
+  /** git in the attempt worktrees of a repository, through their records under its clone. */
+  gitOf: (repo: string) => Git;
+};
 
 /**
  * One attempt of a measuring step in `worktree`, for the check runner: the changed files from git,
  * the cases and samples of the worktree, and the comparison over the script.
  */
 export const textMeasureOf =
-  ({ exec, git, checkout, files }: TextMeasureWiring) =>
+  ({ exec, gitOf, checkout, files }: TextMeasureWiring) =>
   (
     worktree: TreeIn,
     before: MeasuredText | undefined,
@@ -294,6 +298,7 @@ export const textMeasureOf =
     base: string | undefined,
     batch: string,
   ): Promise<TextMeasureEnd> => {
+    const git = gitOf(worktree.repo);
     const own = { exec, git, checkout, batch, files, worktree: worktree.path, base, signal };
     return runTextMeasure(
       {

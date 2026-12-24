@@ -23,6 +23,7 @@ import { fakeWorktreeMerge, fakeWorktrees } from './fake-worktrees.ts';
 import { unchangedSanitizer } from './order-secrets.ts';
 import { workRootSetup } from './serve-brewery.ts';
 import { makeTempDir, type TempDir } from './temp-dir.ts';
+import { withWorktreeRecords } from './worktree-records.ts';
 
 export const t0 = new Date('2026-10-17T12:00:00.000Z');
 
@@ -133,70 +134,73 @@ export const serveFixture = (): ServeFixture => {
   f.shell = ({
     fetch = f.api.fetch,
     ...overrides
-  }: Partial<ServeShell> & { fetch?: typeof globalThis.fetch } = {}): ServeShell => ({
-    out: (line, logged = line) => {
-      f.lines.push(line);
-      f.logged.push(logged);
-    },
-    signal: f.controller.signal,
-    clock: () => t0,
-    // Stops serve one tick after the batch went on tap, or after 20 ticks: the openPullRequest
-    // action ends it after the drive, and the next tick's drive cleans it.
-    wait: async (ms) => {
-      f.calls.push(`wait ${ms}`);
-      const lane = createCommandLog({ store: f.store, recipes: f.setup.recipes })
-        .state()
-        .batches.get('12-1')?.lane.kind;
-      if (lane === 'on_tap') f.onTapWaits++;
-      if (f.onTapWaits > 1 || f.calls.length > 40) f.controller.abort();
-    },
-    lock: (workRoot, options) => {
-      f.calls.push(`lock ${options.owner} ${options.brewery} ${workRoot === f.dir.path}`);
-      return f.lock;
-    },
-    openStore: (path) => {
-      f.calls.push(`store ${path === f.setup.store}`);
-      return f.store;
-    },
-    stateBranch: () => ({
-      start: async () => {
-        f.calls.push('state branch');
-        return { decision: 'ready' };
+  }: Partial<ServeShell> & { fetch?: typeof globalThis.fetch } = {}): ServeShell => {
+    const shell: ServeShell = {
+      out: (line, logged = line) => {
+        f.lines.push(line);
+        f.logged.push(logged);
       },
-      flush: async () => ({ kind: 'unchanged' }),
-    }),
-    worktrees: async (repository) => {
-      f.calls.push(`worktrees ${repository.repo} ${repository.base}`);
-      return fakeWorktrees({ root: join(f.dir.path, 'acme.web', 'attempts') });
-    },
-    merge: () => fakeWorktreeMerge(),
-    push: (repository) =>
-      fakeBranchPush({
-        push: async (commit, branch) => {
-          f.pushes.push(`${repository.repo} ${commit} ${branch}`);
+      signal: f.controller.signal,
+      clock: () => t0,
+      // Stops serve one tick after the batch went on tap, or after 20 ticks: the openPullRequest
+      // action ends it after the drive, and the next tick's drive cleans it.
+      wait: async (ms) => {
+        f.calls.push(`wait ${ms}`);
+        const lane = createCommandLog({ store: f.store, recipes: f.setup.recipes })
+          .state()
+          .batches.get('12-1')?.lane.kind;
+        if (lane === 'on_tap') f.onTapWaits++;
+        if (f.onTapWaits > 1 || f.calls.length > 40) f.controller.abort();
+      },
+      lock: (workRoot, options) => {
+        f.calls.push(`lock ${options.owner} ${options.brewery} ${workRoot === f.dir.path}`);
+        return f.lock;
+      },
+      openStore: (path) => {
+        f.calls.push(`store ${path === f.setup.store}`);
+        return f.store;
+      },
+      stateBranch: () => ({
+        start: async () => {
+          f.calls.push('state branch');
+          return { decision: 'ready' };
         },
+        flush: async () => ({ kind: 'unchanged' }),
       }),
-    runner: (claude, plan) => {
-      f.calls.push(`runner ${claude}`);
-      return f.planningRunner(plan);
-    },
-    // No brewer runs to sanitize a claimed issue: the sanitizer finds nothing in any part.
-    sanitize: unchangedSanitizer,
-    // The stout recipe has no check step.
-    exec: () => Promise.reject(new Error('no check step runs here')),
-    setup: () => Promise.reject(new Error('no repository setup runs here')),
-    gh: ghOver(fetch).exec,
-    // A check step looks for the test map: the clone has none. It asks whether a recorded merge
-    // is on the line to its tip: it is. A claimed pull request's change starts at the commit its head
-    // branched from its base, which is a commit of its own here.
-    git: (_cwd, args) =>
-      args[0] === 'merge-base' && args[1] !== '--is-ancestor'
-        ? Promise.resolve({ code: 0, stdout: `${'b'.repeat(40)}\n`, stderr: '' })
-        : args[0] === 'ls-tree' || args[0] === 'merge-base'
-          ? Promise.resolve({ code: 0, stdout: '', stderr: '' })
-          : Promise.reject(new Error('no red proof or guarded step runs here')),
-    ...overrides,
-  });
+      worktrees: async (repository) => {
+        f.calls.push(`worktrees ${repository.repo} ${repository.base}`);
+        return fakeWorktrees({ root: join(f.dir.path, 'acme.web', 'attempts') });
+      },
+      merge: () => fakeWorktreeMerge(),
+      push: (repository) =>
+        fakeBranchPush({
+          push: async (commit, branch) => {
+            f.pushes.push(`${repository.repo} ${commit} ${branch}`);
+          },
+        }),
+      runner: (claude, plan) => {
+        f.calls.push(`runner ${claude}`);
+        return f.planningRunner(plan);
+      },
+      // No brewer runs to sanitize a claimed issue: the sanitizer finds nothing in any part.
+      sanitize: unchangedSanitizer,
+      // The stout recipe has no check step.
+      exec: () => Promise.reject(new Error('no check step runs here')),
+      setup: () => Promise.reject(new Error('no repository setup runs here')),
+      gh: ghOver(fetch).exec,
+      // A check step looks for the test map: the clone has none. It asks whether a recorded merge
+      // is on the line to its tip: it is. A claimed pull request's change starts at the commit its head
+      // branched from its base, which is a commit of its own here.
+      git: (_cwd, args) =>
+        args[0] === 'merge-base' && args[1] !== '--is-ancestor'
+          ? Promise.resolve({ code: 0, stdout: `${'b'.repeat(40)}\n`, stderr: '' })
+          : args[0] === 'ls-tree' || args[0] === 'merge-base'
+            ? Promise.resolve({ code: 0, stdout: '', stderr: '' })
+            : Promise.reject(new Error('no red proof or guarded step runs here')),
+      ...overrides,
+    };
+    return withWorktreeRecords(shell, join(f.dir.path, 'clone-git'));
+  };
 
   f.types = () =>
     f.store

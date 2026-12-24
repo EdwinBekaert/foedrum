@@ -1,7 +1,7 @@
 // Puts files of an attempt's branch back as the base has them, in a commit of their own, the
 // shell: git in the repository's clone, on an index file of its own, so no hook runs, and the
-// worktree that has the branch checked out is read only to bring it along to the new commit. Git
-// runs only through the injected `Git`, so unit tests pass a fake one.
+// worktree that has the branch checked out is read only to bring it along to the new commit, through
+// its record under the clone. Git runs only through the injected `Git`, so unit tests pass a fake one.
 
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { isAttemptBranch } from './attempt-commits-git.ts';
 import { aborts, commonDirOf, fullSha, gitOutput, inClone } from './clone-git.ts';
 import type { Git } from './git.ts';
+import { inWorktree } from './worktree-git.ts';
 import { parseWorktreeList } from './worktree-list.ts';
 
 export interface BranchRestoreOptions {
@@ -47,6 +48,7 @@ export const assertAttemptBranch = (revision: string): void => {
  */
 export const openBranchRestore = ({ git, clone, id = randomUUID }: BranchRestoreOptions) => {
   const local = inClone(git);
+  const worktree = inWorktree({ git, clone });
   const commonDir = commonDirOf(git, clone);
   return async (
     revision: string,
@@ -90,10 +92,10 @@ export const openBranchRestore = ({ git, clone, id = randomUUID }: BranchRestore
       // it reads as dirty, and its cleanup keeps it and the branch for good.
       const branch = revision.slice(HEADS.length);
       const holder = parseWorktreeList(await read(['worktree', 'list', '--porcelain', '-z'])).find(
-        (worktree) => worktree.branch === branch,
+        (listed) => listed.branch === branch,
       );
       if (holder !== undefined) {
-        await gitOutput(local, holder.path, ['read-tree', '-u', '-m', tip, commit], opened);
+        await gitOutput(worktree, holder.path, ['read-tree', '-u', '-m', tip, commit], opened);
       }
     } finally {
       await rm(indexFile, { force: true });
