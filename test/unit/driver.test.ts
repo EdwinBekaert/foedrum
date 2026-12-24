@@ -5311,6 +5311,35 @@ describe('openDriver', () => {
       });
     });
 
+    it('keeps a first line that names the commits git was asked about', async () => {
+      const hand = handRunner();
+      order('b1');
+      const driver = await open({
+        runner: hand.runner,
+        worktrees: [{ repo: 'acme/app', base: 'origin/main', manager: fakeWorktrees() }],
+      });
+      await driver.drive();
+      // The batch started at the first; no event names the second.
+      hand.reject(
+        plan('b1'),
+        new Error(`no change: git diff ${FAKE_COMMIT} ${'b1'.repeat(20)} exited with code 128`),
+      );
+      await assert.doesNotReject(driver.drive());
+      const outcome = outcomeOf(driver, plan('b1'));
+      assert.ok(outcome?.kind === 'failed');
+      assert.equal(
+        outcome.reason,
+        `blocked (environment): no change: git diff ${FAKE_COMMIT} [a 40-character id] exited with code 128`,
+      );
+    });
+
+    it('takes a value given as a credential for no commit', async () => {
+      const { driver } = await rejectWith(new Error(`token=${'b1'.repeat(20)}`));
+      const outcome = outcomeOf(driver, plan('b1'));
+      assert.ok(outcome?.kind === 'failed');
+      assert.match(outcome.reason, /its text is left out$/);
+    });
+
     it('names a rejection with no message by a fixed text, so its finish is recorded', async () => {
       const { driver } = await rejectWith(new Error(' '));
       assert.deepStrictEqual(outcomeOf(driver, plan('b1')), {

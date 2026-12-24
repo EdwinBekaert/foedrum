@@ -386,6 +386,13 @@ describe('a batch that keeps failing (ADR 0335)', () => {
       assert.equal(await summaryOf(`the host said ${token}`), leftOut);
     });
 
+    it('keeps a text that names a commit no event names, less its id', async () => {
+      assert.equal(
+        await summaryOf(`git show ${'b1'.repeat(20)} exited with code 128`),
+        'git show [a 40-character id] exited with code 128',
+      );
+    });
+
     it('leaves out a text whose secret the 120 characters would cut in two', async () => {
       assert.equal(await summaryOf(`${'x'.repeat(105)} ${token}`), leftOut);
     });
