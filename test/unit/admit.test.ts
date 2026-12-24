@@ -4,7 +4,13 @@ import { admit } from '../../src/engine/admit.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { emptyState, fold, type Lane } from '../../src/engine/fold.ts';
 import type { Event, StuckReason } from '../../src/schemas/events.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import {
+  commandRefusedEvent,
+  eventBuilders,
+  recipeChosenBy,
+  rightGrantedEvent,
+  rightRevokedEvent,
+} from '../helpers/events.ts';
 import { answeredStop, posted, stopped, tasting } from '../helpers/guest-rounds.ts';
 import {
   checksFinished,
@@ -810,5 +816,46 @@ describe('admit sends a batch on tap back only along its pull request route (ADR
       remindAt,
     });
     assert.equal(accepted([...onTap, sentBack, stuckInFix], ended), true);
+  });
+});
+
+describe('admit the Barkeeper’s rights and refusals', () => {
+  const grant = rightGrantedEvent({ kind: 'plan' });
+  const revoke = rightRevokedEvent({ kind: 'plan' });
+  const admitted = (events: Event[]): void => {
+    const decision = admit(emptyState, events);
+    assert.equal(decision.kind, 'accepted', decision.kind === 'refused' ? decision.reason : '');
+  };
+
+  it('admits a grant of a right and then its revoke', () => {
+    admitted([grant, revoke]);
+  });
+
+  it('admits a grant again once the right is revoked', () => {
+    admitted([grant, revoke, grant]);
+  });
+
+  it('refuses a grant of a right already held', () => {
+    admitted([grant, rightGrantedEvent({ kind: 'gate' })]);
+    refused([grant], rightGrantedEvent({ kind: 'plan', by: 'grace' }), /\bplan\b/);
+  });
+
+  it('refuses a revoke of a right not held', () => {
+    admitted([grant, revoke]);
+    refused([grant], rightRevokedEvent({ kind: 'gate' }), /\bgate\b/);
+  });
+
+  it('admits a refusal of a command of a batch', () => {
+    admitted([ordered, commandRefusedEvent({ batchId: 'b1' })]);
+  });
+
+  it('admits a refusal of a command of no batch', () => {
+    // Left out, not set to undefined, which the schema's optional fields refuse.
+    const { batchId, ...ofNoBatch } = commandRefusedEvent({
+      kind: 'pause',
+      command: 'continue',
+    }) as Event & { batchId?: string };
+    assert.equal(batchId, 'b1');
+    admitted([eventBuilders['order.paused']({ by: 'ada', via: 'terminal' }), ofNoBatch as Event]);
   });
 });

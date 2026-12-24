@@ -9,7 +9,14 @@ import { commandLines, lastingLines } from '../../src/cli/serve-lines.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { Event, Surface } from '../../src/schemas/events.ts';
-import { eventBuilders, proofApprovedEvent, recipeChosenBy } from '../helpers/events.ts';
+import {
+  commandRefusedEvent,
+  eventBuilders,
+  proofApprovedEvent,
+  recipeChosenBy,
+  rightGrantedEvent,
+  rightRevokedEvent,
+} from '../helpers/events.ts';
 import { checkedAt, issuePart, keptEvent } from '../helpers/order-secrets.ts';
 
 const at = '2026-10-17T12:00:00.000Z';
@@ -266,11 +273,29 @@ const rows: Row[] = [
     events: [eventBuilders['wind_down.started']()],
     line: /^(?=.*\bwind)(?=.*\bdown\b)/i,
   },
+  {
+    covers: 'right.granted' as string as Event['type'],
+    name: 'a right handed to the Barkeeper',
+    events: [rightGrantedEvent({ kind: 'rewind' })],
+    line: /\bgrant|\bhand/i,
+    includes: ['rewind'],
+  },
+  {
+    covers: 'right.revoked' as string as Event['type'],
+    name: 'a right taken back from the Barkeeper',
+    events: [rightRevokedEvent({ kind: 'rewind' })],
+    line: /\brevok|\b(taken|took) back\b/i,
+    includes: ['rewind'],
+  },
 ];
 
-/** The event types a person can cause: those whose events take `by` and `via`. */
+/**
+ * The event types a person can cause: those whose events take `by` and `via`, but the record of a
+ * refused command, which did nothing and gets no line.
+ */
 const commandTypes = (Object.keys(eventBuilders) as (keyof typeof eventBuilders)[]).filter(
   (type) => {
+    if (String(type) === 'command.refused') return false;
     const built: object =
       type === 'batch.recipe_chosen' ? recipeChosenBy.human() : eventBuilders[type]();
     return Event.safeParse({ ...built, by: 'ada', via: 'terminal' }).success;
@@ -598,6 +623,29 @@ describe('commandLines', () => {
         '#12  stout  cancelled',
         'continued all',
       ]);
+    });
+  });
+
+  describe('the Barkeeper', () => {
+    it('prints no line for a refusal, of a batch or of none, and still the command beside it', () => {
+      const { batchId, ...ofNoBatch } = commandRefusedEvent({
+        kind: 'pause',
+        command: 'pause',
+      }) as Event & { batchId?: string };
+      assert.equal(batchId, 'b1');
+      const lines = said([
+        commandRefusedEvent({ batchId: '12-1' }),
+        ofNoBatch as Event,
+        eventBuilders['batch.cancelled']({ batchId: '12-1' }),
+      ]);
+      assert.deepStrictEqual(lines, ['#12  stout  cancelled']);
+    });
+
+    it('ends the line of a grant and of a revoke with who typed it', () => {
+      for (const event of [rightGrantedEvent, rightRevokedEvent]) {
+        const line = oneLine([event({ by: 'bea as foedrum-consultant' })]);
+        assert.match(line, / by foedrum-consultant$/);
+      }
     });
   });
 

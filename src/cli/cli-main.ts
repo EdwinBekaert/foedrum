@@ -67,6 +67,8 @@ export const cliFromCheckout = async (
     user?: () => string;
     /** The checkout whose lag behind origin's main status says; default the one Foedrum's code runs from. */
     checkout?: () => string | undefined;
+    /** The environment the command runs in; default the process's. */
+    env?: Readonly<Record<string, string | undefined>>;
   },
 ): Promise<CliResult> => {
   const readText = (...path: string[]): string | undefined => {

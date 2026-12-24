@@ -104,11 +104,65 @@ export const proofApprovedEvent = (overrides: Record<string, unknown> = {}): Pro
 
 const proofApprovedBuilder = { 'proof.approved': proofApprovedEvent };
 
+/** An event of a type by its name; any Event while the union does not hold it yet. */
+type EventNamed<Type extends string> = [Extract<Event, { type: Type }>] extends [never]
+  ? Event
+  : Extract<Event, { type: Type }>;
+
+/** A right.granted event: a person handed the Barkeeper the right of `kind`. */
+export const rightGrantedEvent = (
+  overrides: Record<string, unknown> = {},
+): EventNamed<'right.granted'> =>
+  ({
+    type: 'right.granted',
+    kind: 'retry',
+    ...who,
+    at,
+    ...overrides,
+  }) as unknown as EventNamed<'right.granted'>;
+
+/** A right.revoked event: a person took the right of `kind` back from the Barkeeper. */
+export const rightRevokedEvent = (
+  overrides: Record<string, unknown> = {},
+): EventNamed<'right.revoked'> =>
+  ({
+    type: 'right.revoked',
+    kind: 'retry',
+    ...who,
+    at,
+    ...overrides,
+  }) as unknown as EventNamed<'right.revoked'>;
+
+/**
+ * A command.refused event: a command of the Barkeeper of a kind it has no right of, with the
+ * command's name and its batch.
+ */
+export const commandRefusedEvent = (
+  overrides: Record<string, unknown> = {},
+): EventNamed<'command.refused'> =>
+  ({
+    type: 'command.refused',
+    kind: 'retry',
+    command: 'retry',
+    batchId: 'b1',
+    by: 'ada',
+    via: 'barkeeper',
+    at,
+    ...overrides,
+  }) as unknown as EventNamed<'command.refused'>;
+
+const rightBuilders = {
+  'right.granted': rightGrantedEvent,
+  'right.revoked': rightRevokedEvent,
+  'command.refused': commandRefusedEvent,
+};
+
 // Each builder makes its objects and arrays anew, so a test that changes one leaves the next.
 export const eventBuilders: EventBuilders = {
   ...attemptReadBuilder,
   ...proofChosenBuilder,
   ...proofApprovedBuilder,
+  ...rightBuilders,
   'batch.ordered': (overrides) => ({
     type: 'batch.ordered',
     batchId: 'b1',

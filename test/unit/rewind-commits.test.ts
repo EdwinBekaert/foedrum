@@ -4,7 +4,11 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { type ResolvedCommits, resolveRewindCommits } from '../../src/cli/rewind-commits.ts';
+import {
+  firstParentLine,
+  type ResolvedCommits,
+  resolveRewindCommits,
+} from '../../src/cli/rewind-commits.ts';
 import { RepoCommit, RewindCommand } from '../../src/schemas/commands.ts';
 import type { GitResult } from '../../src/workspace/git.ts';
 import { fakeGit } from '../helpers/attempt-worktrees.ts';
@@ -263,5 +267,67 @@ describe('resolveRewindCommits (ADR 0459)', () => {
     const result = await resolveRewindCommits([['acme/app', SHORT]], sources(git));
     assert.match(refusal(result), /acme\/app/);
     assert.equal('commits' in result, false);
+  });
+});
+
+describe('the first-parent line a rewind of the Barkeeper is checked against', () => {
+  const appClone = '/work/acme.app/clone';
+  const sourcesOf = (result: GitResult, present = [appClone]) => {
+    const { git, calls } = fakeGit(() => result);
+    const sources = {
+      git,
+      cloneOf: (repo: string) => (repo === 'acme/app' ? appClone : undefined),
+      exists: (path: string) => present.includes(path),
+    };
+    return { calls, sources };
+  };
+  const listed: GitResult = { code: 0, stdout: `${APP_SHA}\n${LIB_SHA}\n`, stderr: '' };
+  const from = full('c0ffee1', '6');
+
+  /** The reason `read` gives instead of a line. */
+  const reasonOf = (read: Awaited<ReturnType<typeof firstParentLine>>): string => {
+    assert.ok('refused' in read, `not refused: ${JSON.stringify(read)}`);
+    return read.refused;
+  };
+
+  it('reads the commits after one up to another along first parents, in the repository’s clone', async () => {
+    const { sources, calls } = sourcesOf(listed);
+    const line = await firstParentLine('acme/app', from, APP_SHA, sources);
+    assert.deepStrictEqual(line, [APP_SHA, LIB_SHA]);
+    assert.deepStrictEqual(calls, [
+      [appClone, 'rev-list', '--first-parent', '--end-of-options', `${from}..${APP_SHA}`],
+    ]);
+  });
+
+  it('refuses with git’s reason when git fails', async () => {
+    const { sources } = sourcesOf({ code: 128, stdout: '', stderr: 'fatal: bad object\n' });
+    const reason = reasonOf(await firstParentLine('acme/app', from, APP_SHA, sources));
+    assert.match(reason, /acme\/app/);
+    assert.match(reason, /fatal: bad object/);
+  });
+
+  it('refuses when git did not finish', async () => {
+    const { sources } = sourcesOf({
+      code: null,
+      stdout: `${APP_SHA}\n`,
+      stderr: 'git timed out after 10000 ms',
+      killed: 'timed-out',
+    });
+    const reason = reasonOf(await firstParentLine('acme/app', from, APP_SHA, sources));
+    assert.match(reason, /git timed out after 10000 ms/);
+  });
+
+  it('refuses a repository with no clone, without running git', async () => {
+    const { sources, calls } = sourcesOf(listed);
+    const reason = reasonOf(await firstParentLine('acme/docs', from, APP_SHA, sources));
+    assert.match(reason, /acme\/docs/);
+    assert.deepStrictEqual(calls, []);
+  });
+
+  it('refuses a repository whose clone is not there yet, without running git', async () => {
+    const { sources, calls } = sourcesOf(listed, []);
+    const reason = reasonOf(await firstParentLine('acme/app', from, APP_SHA, sources));
+    assert.match(reason, /acme\/app/);
+    assert.deepStrictEqual(calls, []);
   });
 });

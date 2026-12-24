@@ -87,6 +87,15 @@ export interface CliContext {
    */
   resolveRewindCommits: (commits: readonly RewindCommit[]) => Promise<ResolvedCommits>;
   /**
+   * The commits after `from` up to and including `to` on the first-parent line of `repo`, read with
+   * git in its clone; the reason when git cannot tell. Only a `rewind` of the Barkeeper calls it.
+   */
+  firstParentLine?: (
+    repo: string,
+    from: string,
+    to: string,
+  ) => Promise<readonly string[] | { refused: string }>;
+  /**
    * The numbers among `fix` of the `open` findings of batch `batchId`'s findings stop that are
    * about a test file its Gauger committed, read with git in the clone and the repository's test
    * map. Only an `answer` of a findings stop calls it; a context without it marks none.

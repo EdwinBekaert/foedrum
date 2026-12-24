@@ -17,6 +17,19 @@ interface RewindCommitSources {
   exists: (path: string) => boolean;
 }
 
+/**
+ * The commits after `from` up to and including `to` on the first-parent line of `repo`, read in its
+ * clone; the reason when git cannot tell.
+ */
+export const firstParentLine = async (
+  _repo: string,
+  _from: string,
+  _to: string,
+  _sources: RewindCommitSources,
+): Promise<readonly string[] | { refused: string }> => {
+  throw new Error('not implemented');
+};
+
 /** Resolves each commit in its repository's clone; the first one git cannot resolve refuses all. */
 export const resolveRewindCommits = async (
   commits: readonly RewindCommit[],
