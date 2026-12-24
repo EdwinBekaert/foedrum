@@ -89,7 +89,9 @@ const textOf = (error: unknown): string => {
  * that gave it. A source that throws stops none of the others. The shortest
  * deadline of theirs holds for all, the driver's when none sets one.
  */
-export const combineEffects = (...sources: readonly DriverEffects[]): DriverEffects => {
+export const combineEffects = (
+  ...sources: readonly DriverEffects[]
+): DriverEffects & Required<Pick<DriverEffects, 'recorded'>> => {
   // The source behind each key `due` gave; the driver asks `due` before it applies a key.
   const owners = new Map<string, DriverEffects>();
   const ownerOf = (key: string): DriverEffects => {

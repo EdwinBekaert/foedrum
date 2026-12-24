@@ -175,7 +175,8 @@ const cappedOf = (state: State, batch: Batch, recipes: Recipes): Capped[] => {
     return [...step.attempts.values()].flatMap((attempt): Capped[] => {
       const ref = { batchId, stepId, attempt: attempt.attempt };
       const recipe = recipeOf(state, recipes, ref);
-      if (recipe?.maxRounds(stepId, 'findings') === undefined) return [];
+      // A step its recipe's file no longer has says nothing of rounds.
+      if (!recipe?.has(stepId) || recipe.maxRounds(stepId, 'findings') === undefined) return [];
       if (attempt.phase !== 'finished') return [];
       const blocked = onFindings(attempt.outcome);
       if (!blocked && attempt.outcome.kind !== 'succeeded') return [];

@@ -570,14 +570,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     takes,
     stateBranch,
     limits,
-    openOrders = Number.POSITIVE_INFINITY,
     outDoc,
     worktrees = [],
     brews = () => true,
     resumes = () => false,
     reads = () => false,
     sessionId = randomUUID,
-    agent = DEFAULT_AGENT,
     drivesOn = () => true,
     holds = () => true,
     checkConcurrency,
@@ -600,12 +598,14 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     leaseMs = defaultLeaseMs,
     reminderMs = defaultReminderMs,
     routingMs = defaultRoutingMs,
-    lessonRepeats,
     report: reportTo = () => {},
     doing: doingTo = () => {},
     drove = () => {},
     timed = () => {},
   } = options;
+  // Read at each use: they follow foedrum.jsonc.
+  const openOrders = (): number => options.openOrders ?? Number.POSITIVE_INFINITY;
+  const agent = (): string => options.agent ?? DEFAULT_AGENT;
   // A report that throws must not stop the driver.
   const report = (notice: DriverNotice): void => {
     try {
@@ -631,7 +631,15 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   const deadlineMs = effects?.deadlineMs ?? Math.floor(leaseMs / 2);
   const lock = options.lock();
   const { owner } = lock;
-  const log = createCommandLog({ store, recipes, reminderMs, routingMs, lessonRepeats });
+  const log = createCommandLog({
+    store,
+    recipes,
+    reminderMs,
+    routingMs,
+    get lessonRepeats() {
+      return options.lessonRepeats;
+    },
+  });
   // What the worktree cleanup goes over: each repository's worktrees, and what goes with them.
   const cleaners = [...worktrees.map(({ manager }) => manager), ...alsoCleans];
   const cleanup = createWorktreeCleanup({
@@ -733,11 +741,14 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   // mutant runs and the brewers' test runs under it; the record of a merged tree's check lapses at
   // its deadline.
   const slotsOf = (cap: number | undefined): CheckSlots | undefined => {
-    const made = checkSlots(recipes, cap, openOrders, takesCheckSlot, clock);
+    const made = checkSlots(recipes, cap, openOrders(), takesCheckSlot, clock);
     return made === undefined
       ? undefined
       : {
           ...made,
+          get openOrders() {
+            return openOrders();
+          },
           get testRuns() {
             return testRunsNow();
           },
@@ -787,7 +798,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       else report(notice);
     },
     acts: (batchId) => !others.has(batchId) && !untaken.has(batchId),
-    openOrders,
+    get openOrders() {
+      return openOrders();
+    },
     // A run this process started under a new lease of that key is not one its start expired.
     expiredAtStart: (lease) =>
       lease.owner === owner &&
@@ -1184,7 +1197,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       ? {
           session: {
             id: sessionId(),
-            agent,
+            agent: agent(),
             worktree: made.path,
             ...(fallback === undefined ? {} : { fallback }),
           },
@@ -1277,7 +1290,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     }
     const session = {
       id: sessionId(),
-      agent,
+      agent: agent(),
       worktree: made.folder,
       ...(fallback === undefined ? {} : { fallback }),
     };
@@ -1503,7 +1516,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     }
     try {
       const { path, start } = await giveBack();
-      const resumedIn = { id: session, agent, resumes: session, worktree: path };
+      const resumedIn = { id: session, agent: agent(), resumes: session, worktree: path };
       return { kind: 'resumed', session: resumedIn, ...(start === undefined ? {} : { start }) };
     } catch (error) {
       const why = `the worktree of ${name} could not be recreated: ${messageOf(error)}`;
@@ -1930,7 +1943,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     if (batch.lane.kind !== 'brewing' || pauseOf(log.state(), batch) !== undefined) return moved;
     // A continued order that finds the open orders at the limit starts nothing until a slot frees;
     // the tick that finds its slot free takes it again first, for a new deadline.
-    if (waitsForOpenSlot(log.state(), batch, openOrders)) {
+    if (waitsForOpenSlot(log.state(), batch, openOrders())) {
       slotWaited.add(batch.id);
       return moved;
     }
@@ -2470,7 +2483,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       if (batch.lane.kind !== 'brewing') continue;
       // A batch whose order waited for a slot is taken again once the slot comes, before the
       // supervisor, which holds its deadline only while it waits.
-      const freed = slotWaited.has(batch.id) && !waitsForOpenSlot(log.state(), batch, openOrders);
+      const freed = slotWaited.has(batch.id) && !waitsForOpenSlot(log.state(), batch, openOrders());
       if (freed) slotWaited.delete(batch.id);
       else if (taken.has(batch.id)) continue;
       try {
