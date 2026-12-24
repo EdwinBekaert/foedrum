@@ -182,8 +182,8 @@ A phone, through a push service such as [ntfy](https://ntfy.sh) (anyone who know
 ```jsonc
 {
   "notify": {
-    "run": "curl -s --data-binary @- https://ntfy.sh/<your-topic>",
-    "windows": "curl.exe -s --data-binary @- https://ntfy.sh/<your-topic>"
+    "run": "curl -fsS --data-binary @- https://ntfy.sh/<your-topic>",       // -f: a refused message fails
+    "windows": "curl.exe -fsS --data-binary @- https://ntfy.sh/<your-topic>"
   },
   "quietHours": { "from": "22:00", "to": "07:00" }       // optional: local times, sent together afterwards
 }
