@@ -2,44 +2,7 @@
 // began with, so a running step finishes with its settings while the next gets the new ones.
 
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
-import { effectKey } from '../engine/effect-key.ts';
-import { type EffectTarget, UnreadSources } from '../engine/effects.ts';
-import type { EffectKey } from '../engine/event-store.ts';
 import type { ServeSetup } from './serve-config.ts';
-
-/**
- * Applies each key on the target that gave it: what a target reads to apply a key, it noted while
- * its own `due` named it, which a newer setup's never did.
- */
-export const keyOwners = () => {
-  const owners = new Map<string, EffectTarget>();
-  const ownerOf = (key: string): EffectTarget => {
-    const owner = owners.get(key);
-    if (owner === undefined) throw new Error(`No effect ${key} is due`);
-    return owner;
-  };
-  const target: EffectTarget = {
-    find: async (key, signal) => ownerOf(key).find(key, signal),
-    apply: async (key, signal) => ownerOf(key).apply(key, signal),
-  };
-  const given = (by: EffectTarget, keys: readonly EffectKey[]): void => {
-    for (const key of keys) owners.set(effectKey.encode(key), by);
-  };
-  return {
-    /** `due`'s keys, noted as `by`'s: those it read before it threw of the rest too. */
-    noting: (by: EffectTarget, due: () => EffectKey[]): EffectKey[] => {
-      try {
-        const keys = due();
-        given(by, keys);
-        return keys;
-      } catch (error) {
-        if (error instanceof UnreadSources) given(by, error.readable);
-        throw error;
-      }
-    },
-    target,
-  };
-};
 
 export const generations = <T>(
   setup: () => ServeSetup,

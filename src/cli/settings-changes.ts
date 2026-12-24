@@ -4,6 +4,7 @@
 
 import { dirname } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { isObject } from '../checks/citations.ts';
 import { findSecrets } from '../formats/secrets.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import type { Agent } from '../schemas/models.ts';
@@ -15,13 +16,10 @@ interface Difference {
   to: unknown;
 }
 
-const isMap = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 /** The settings that differ, each by its path: maps are walked, anything else is compared whole. */
 const differences = (from: unknown, to: unknown, path = ''): Difference[] => {
   if (isDeepStrictEqual(from, to)) return [];
-  if (!isMap(from) || !isMap(to)) return [{ path, from, to }];
+  if (!isObject(from) || !isObject(to)) return [{ path, from, to }];
   return [...new Set([...Object.keys(from), ...Object.keys(to)])].flatMap((key) =>
     differences(from[key], to[key], path === '' ? key : `${path}.${key}`),
   );

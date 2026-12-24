@@ -39,7 +39,7 @@ import {
   type RepositoryWorktrees,
 } from '../engine/driver.ts';
 import { type DriverLock, driverRuns } from '../engine/driver-lock.ts';
-import { combineEffects } from '../engine/effects.ts';
+import { combineEffects, keyOwners } from '../engine/effects.ts';
 import { evaluationHost } from '../engine/evaluation-host.ts';
 import type { EventStore, LoopPart } from '../engine/event-store.ts';
 import { attemptRecipeOf, batchOf, type State, type Taught } from '../engine/fold.ts';
@@ -117,7 +117,7 @@ import { worktreeClonePath } from '../workspace/attempt-worktrees-git.ts';
 import { openBranchRestore } from '../workspace/branch-restore-git.ts';
 import { cloneCommits } from '../workspace/clone-commits.ts';
 import { attemptBrewers } from './attempt-brewers.ts';
-import { generations, keyOwners } from './generations.ts';
+import { generations } from './generations.ts';
 import { proofBranchUrl, proofWiring } from './proof-wiring.ts';
 import type { BaseFilesRead, ServeShell } from './serve.ts';
 import type { ServeSetup } from './serve-config.ts';

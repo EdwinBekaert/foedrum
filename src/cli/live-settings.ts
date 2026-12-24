@@ -76,8 +76,7 @@ export const liveSettings = (
   let current = started;
   // As the files have it, before what only a restart changes is put back.
   let filed = started;
-  let configText = '';
-  const counts = liveCounts(countsOf(started), () => configText);
+  const counts = liveCounts(countsOf(started), () => String(current.files.config));
   let stop: (() => void) | undefined;
   let reportedAt: number | undefined;
   let readAt = Number.NEGATIVE_INFINITY;
@@ -109,7 +108,6 @@ export const liveSettings = (
     const changes = settingsChanges(started, filed, result.setup).map(oneLine);
     filed = result.setup;
     current = keptFromStart(started, result.setup);
-    configText = String(files.config);
     return [...counts.refresh(), ...changes];
   };
 
