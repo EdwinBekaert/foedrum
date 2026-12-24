@@ -122,6 +122,8 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
     // A stop reaches the setup before a resumed session, which is the attempt's, not the
     // engineer's.
     const settingUp = new AbortController();
+    // What a session's plan gave it, which its end records however it ends.
+    let given: Pick<ClaudeAttemptPlan, 'houseYeast' | 'commentsHeard'> = {};
     const unstartable = (error: unknown): AttemptEnd => {
       const exit = { kind: 'unstartable', reason: messageOf(error) } as const;
       return { ending: settleAttempt(factsOf(exit, undefined), limits) };
@@ -149,6 +151,11 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
           if (stopped) running.stop();
           return await running.ended;
         }
+        const { houseYeast, commentsHeard } = plan;
+        given = {
+          ...(houseYeast === undefined ? {} : { houseYeast }),
+          ...(commentsHeard === undefined ? {} : { commentsHeard }),
+        };
         if (stopped) return cancelled();
         deps.files.writeSettings(plan.settingsFile, attemptSettings(plan.permissions));
         const { systemPrompt } = plan;
@@ -255,7 +262,9 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
       return { ending, ...outDoc, ...readings };
     };
 
-    const ended = run().finally(() => headless.delete(key));
+    const ended = run()
+      .then((end) => ({ ...end, ...given }))
+      .finally(() => headless.delete(key));
     return {
       ended,
       // The engineer's session is theirs to end: a stop reaches only a headless run, the setup
