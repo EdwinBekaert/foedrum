@@ -30,7 +30,8 @@ export const checksGreen = (checks: readonly ReadCheck[]): boolean =>
 
 /**
  * When serve first read each pull request's newest head: GitHub gives no push time, so a newer head
- * starts the wait again. A restart of serve starts it again too.
+ * starts the wait again. A restart of serve starts it again too, as do new settings, which make a
+ * new intake.
  */
 export const pushTimes = (): ((key: string, head: string, now: number) => number) => {
   const seen = new Map<string, { head: string; at: number }>();

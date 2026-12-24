@@ -9,7 +9,7 @@ import { createAttemptPlans } from '../brewers/attempt-plans.ts';
 import { attemptSettingsCleaner } from '../brewers/attempt-settings-cleanup.ts';
 import { olderTestsReader } from '../brewers/older-tests-at.ts';
 import { brewerSanitizer } from '../brewers/sanitizer-run.ts';
-import { type CheckTree, createCheckRunner } from '../checks/check-runner.ts';
+import { type CheckTree, createCheckRunner, type SentBack } from '../checks/check-runner.ts';
 import { docsPartReader, markDocsFindings } from '../checks/docs-findings.ts';
 import { docsGuarded } from '../checks/docs-guard.ts';
 import { markGaugerFindings } from '../checks/kept-findings.ts';
@@ -423,6 +423,8 @@ export const wireDriver = async (
   // The stocktake's read of the last findings file and its report's commit share the audits
   // branch's worktree, which every open builds again: one for every setup.
   let audits: LearningDestination | undefined;
+  // A measuring step's next attempt may run under another setup than the one that sent it back.
+  const sentBack: SentBack = new Map();
   let driver: Driver | undefined;
   const state = () => {
     if (driver === undefined) throw new Error('the driver is not open yet');
@@ -794,6 +796,7 @@ export const wireDriver = async (
       // A claimed pull request's head runs only where the checks are sandboxed.
       sandbox: setup.sandbox,
       ...(shell.textMeasure === undefined ? {} : { textMeasure: shell.textMeasure }),
+      sentBack,
     });
     // A brewer's test run finds the Brewery's slots from its folder, beside the store, and holds one
     // under its attempt's owner.

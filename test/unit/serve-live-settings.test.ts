@@ -4,6 +4,7 @@
 // clock, and ends each attempt itself.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
@@ -383,6 +384,35 @@ describe('runServe: the settings taken over while serve runs', () => {
         serve.attempts.some(({ start }) => start.ref.stepId === 'pale-brew'),
       );
       assert.equal(state().batches.get('13-1')?.recipe?.name, 'pale');
+    });
+  });
+
+  describe('the issues serve opens', () => {
+    it('opens the issue of a schedule added while serve runs', async () => {
+      const serve = await serving(files());
+      assert.deepStrictEqual(lines(/opened the stout issue/), []);
+      serve.watched.write({ config: saved({ schedules: [{ recipe: 'stout', every: '7d' }] }) });
+      // The schedules are read once an hour.
+      await serve.until('the issue', () => lines(/opened the stout issue/).length > 0, 20 * 60_000);
+    });
+
+    it('opens the rack issue once a rack recipe is added while serve runs', async () => {
+      const rack = {
+        path: 'recipes/rack.jsonc',
+        text: readFileSync(
+          join(import.meta.dirname, '..', '..', 'defaults', 'recipes', 'rack.jsonc'),
+          'utf8',
+        ),
+      };
+      // A learning issue closed: the rack issue is due as soon as there is a rack recipe.
+      const learning = order(20, { labels: ['recipe:repitch'], state: 'closed' });
+      const serve = await serving(files(), [order(12), learning]);
+      await serve.ticks(3);
+      assert.deepStrictEqual(lines(/opened the rack issue/), []);
+      serve.watched.write({
+        brewery: { recipes: [stout(), rack], brewers: [cellarman('Brew the order in')] },
+      });
+      await serve.matching(/opened the rack issue/);
     });
   });
 
