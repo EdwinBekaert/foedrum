@@ -7,7 +7,7 @@
 import { attemptKey } from '../engine/attempt-key.ts';
 import { cutFindingText } from '../engine/finding-text.ts';
 import type { Attempt, Batch, State } from '../engine/fold.ts';
-import { lensRounds } from '../engine/lens-rounds.ts';
+import { approved, lensRounds } from '../engine/lens-rounds.ts';
 import type { Usage } from '../schemas/events.ts';
 import {
   type Disposition,
@@ -126,10 +126,6 @@ const findingsOf = (
     ? undefined
     : { findings: ran.findings.kept, more: ran.findings.more };
 };
-
-/** A round whose Taster approved: the step passed. */
-const approved = (ran: Extract<Attempt, { phase: 'finished' }>): boolean =>
-  ran.outcome.kind === 'succeeded' && tastingOf(ran.outcome.output)?.verdict === 'approve';
 
 /**
  * Where an attempt of a lens step counts: the tallies of the lenses it reviewed through, which each
