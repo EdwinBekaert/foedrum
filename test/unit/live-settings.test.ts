@@ -122,6 +122,59 @@ describe('liveSettings: what only a restart changes', () => {
   });
 });
 
+describe('liveSettings: at a later takeover', () => {
+  it('takes over the schedules, but one of a repository serve does not serve yet', () => {
+    const serve = following(files());
+    const repositories = { 'acme/web': web(), 'acme/api': api(), 'acme/docs': api() };
+    const schedule = { recipe: 'stout', every: '7d' };
+    const schedules = [
+      { ...schedule, repository: 'acme/docs' },
+      schedule,
+      { ...schedule, repository: 'acme/web' },
+    ];
+    serve.take({ config: saved({ repositories, schedules }) });
+    assert.deepStrictEqual(
+      serve.live.setup().schedules.map(({ repository }) => repository),
+      [undefined, 'acme/web'],
+    );
+  });
+
+  it('asks a restart for a setting once, not again when another one changes', () => {
+    const serve = following(files());
+    const first = serve.take({ config: saved({ brewery: 'Acme/Cellar' }) });
+    assert.ok(
+      first.includes('brewery Acme/Brewery -> Acme/Cellar needs a restart'),
+      first.join('\n'),
+    );
+    const config = saved({ brewery: 'Acme/Cellar', users: ['ann', 'bo'] });
+    assert.deepStrictEqual(serve.take({ config }), ['users ann -> ann, bo']);
+  });
+
+  it('names a mistake again when it comes back after it was mended', () => {
+    const serve = following(files());
+    const broken = { config: saved({ agent: 'nobody' }) };
+    const named = /the agent "nobody" is not defined/;
+    assert.match(serve.take(broken).join('\n'), named);
+    assert.deepStrictEqual(serve.take({ config: saved() }), []);
+    assert.match(serve.take(broken).join('\n'), named);
+  });
+
+  it('counts an unreported change at the next tick after the slow check first read it', () => {
+    const start = files();
+    const result = serveSetup(serveInputs({ files: start }));
+    assert.ok(result.kind === 'ready');
+    let now = 0;
+    const watched = fakeSettings(start);
+    const live = liveSettings(result.setup, watched.settings, () => new Date(now));
+    assert.deepStrictEqual(live.look(), []);
+    watched.change({ config: saved({ users: ['ann', 'bo'] }) });
+    now += 60_000;
+    assert.deepStrictEqual(live.look(), []);
+    now += 5000;
+    assert.deepStrictEqual(live.look(), ['users ann -> ann, bo']);
+  });
+});
+
 describe('liveSettings: each change in a line', () => {
   it('words a list, a switch and a value there was none of', () => {
     const serve = following(files());

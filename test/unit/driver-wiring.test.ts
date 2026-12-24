@@ -24,6 +24,7 @@ import type { RepositorySetup } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
+import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
@@ -158,6 +159,20 @@ describe('wireDriver', () => {
         .eventsAfter(0)
         .flatMap(({ event }) => (event.type === 'step.started' ? [event] : []));
       assert.equal(step?.session?.agent, 'claude_api');
+    });
+
+    it('live: a running attempt stays with the runner that started it, which still reports it', async () => {
+      let setup = f.setup;
+      const progress = { lastProgressAt: t0, turnsWithoutProgress: 0 };
+      // A runner for each setup, which reports only the attempts it started, as claude's does.
+      const runner = () => fakeBrewerRunner(() => behave.hang(progress));
+      const { wired } = await wire({ live: () => setup }, { runner });
+      await wired.driver.tick();
+      const ref = { batchId: '12-1', stepId: 'brew', attempt: 1 };
+      assert.deepStrictEqual(wired.driver.progress(ref), progress);
+      setup = { ...f.setup };
+      await wired.driver.tick();
+      assert.deepStrictEqual(wired.driver.progress(ref), progress);
     });
 
     it('report: a notice of the driver goes to it', async () => {
