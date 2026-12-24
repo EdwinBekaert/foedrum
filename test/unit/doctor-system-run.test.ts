@@ -76,7 +76,10 @@ describe('foedrum doctor: a repository with nothing to start and no systemRun (#
       const named = diagnosis.problems.filter(({ fix }) => fix.includes('"systemRun"'));
       assert.equal(named.length, 1, formatDiagnosis(diagnosis));
       assert.match(named[0]?.what ?? '', /acme\/lib/);
-      assert.match(named[0]?.what ?? '', /npm start/);
+      assert.match(
+        named[0]?.what ?? '',
+        /npm start finds nothing to start at the root of origin\/main/,
+      );
       assert.equal(named[0]?.required, false);
       assert.equal(diagnosis.ok, true);
     });
