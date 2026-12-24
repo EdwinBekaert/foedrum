@@ -175,18 +175,29 @@ describe('createIntake: the order of a Dependabot bump', () => {
   });
 
   it('orders nothing late when its deadline passed while it claimed', async () => {
+    // The claim is held until the poll gave its pass up at the deadline, and lands after it.
+    const deadlinePassed = Promise.withResolvers<void>();
+    const landed = Promise.withResolvers<void>();
+    let claiming = false;
     const claims = {
       ...github.host,
       create: async (repo: string, number: number, message: string) => {
-        await new Promise((resolve) => setTimeout(resolve, 40));
-        return github.host.create(repo, number, message);
+        claiming = true;
+        await deadlinePassed.promise;
+        const made = await github.host.create(repo, number, message);
+        landed.resolve();
+        return made;
       },
     };
     const lists = { [web]: [listed(7), listed(8)] };
     const polling = intake(reads(lists, { 7: read(7), 8: read(8) }), { claims, deadlineMs: 1 });
     await polling.poll();
-    // The claim lands after the deadline: what the dead pass would order, it never does.
-    await new Promise((resolve) => setTimeout(resolve, 120));
+    assert.ok(claiming, 'the deadline passed while the claim was made');
+    deadlinePassed.resolve();
+    await landed.promise;
+    // The fakes answer in microtasks, so in one turn the dead pass does all it still does.
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepStrictEqual([...github.refs.keys()], ['acme/web#7']);
     assert.deepStrictEqual(ids(), []);
     assert.equal(asked.includes('read 8'), false);
   });

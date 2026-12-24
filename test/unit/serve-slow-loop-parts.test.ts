@@ -13,6 +13,7 @@ import { runServe } from '../../src/cli/serve.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import { fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import { hangGuardMs, waitUntil } from '../helpers/load.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 
 const SECOND = 1000;
@@ -44,9 +45,6 @@ interface SlowCleanup {
   endsIn: 'loop' | 'pause';
 }
 
-/** How many macrotasks a held cleanup waits for its release before it gives up, so a tick that waits for it ends the test. */
-const HOLD_POLLS = 1000;
-
 describe('runServe: the parts of a slow tick (#1661)', () => {
   const f = serveFixture();
 
@@ -66,27 +64,23 @@ describe('runServe: the parts of a slow tick (#1661)', () => {
     // A cleanup runs beside the tick (#345). It begins in a tick and is held; the pause after that
     // tick carries its time on the clock (no loop is running then, so no loop is slow); and it is
     // let go either in that pause (`endsIn: 'pause'`) or in the flush of the next, quick loop
-    // (`endsIn: 'loop'`), which waits until it is done so it ends where the test says. A cleanup the
-    // drive itself waits for never reaches either: it gives up after `HOLD_POLLS` macrotasks and
-    // `endedIn` says so.
+    // (`endsIn: 'loop'`), which waits until it is done so it ends where the test says. Only that
+    // release ends the hold, however many turns the loop takes to come to it. A cleanup the drive
+    // itself waits for is never let go: the hang guard ends its hold and `endedIn` says so.
     const settingsFolder = join(f.dir.path, 'attempt-settings', '12-1');
     let cleanBegun = false;
     let carried = false;
-    let letGo: 'loop' | 'pause' | undefined;
-    let endedIn: 'loop' | 'pause' | 'fallback' | undefined;
-    let cleanSettled: () => void = () => {};
-    const cleanDone = new Promise<void>((resolve) => {
-      cleanSettled = resolve;
-    });
+    let released = false;
+    let endedIn: 'loop' | 'pause' | 'hang guard' | undefined;
+    const letGo = Promise.withResolvers<'loop' | 'pause' | 'hang guard'>();
+    const cleanDone = Promise.withResolvers<void>();
     // The batch's cleanup goes on to the settings cleaner after the manager's clean, which removes
-    // its folder on the thread pool: the folder going is the end of the pass, and the turns given to
-    // it only guard against a hang.
-    const cleanEnded = async (): Promise<void> => {
-      await cleanDone;
-      for (let polls = 0; polls < 100_000; polls++) {
-        if (!existsSync(settingsFolder)) break;
-        await new Promise((resolve) => setImmediate(resolve));
-      }
+    // its folder on the thread pool: the folder going is the end of the pass.
+    const endCleanup = async (where: 'loop' | 'pause'): Promise<void> => {
+      released = true;
+      letGo.resolve(where);
+      await cleanDone.promise;
+      await waitUntil('the settings folder to go', () => !existsSync(settingsFolder));
     };
     const base = f.shell();
     const gh = ghOver(f.api.fetch).exec;
@@ -96,10 +90,7 @@ describe('runServe: the parts of a slow tick (#1661)', () => {
         if (cleanup !== undefined && cleanBegun && !carried) {
           carried = true;
           now += cleanup.ms;
-          if (cleanup.endsIn === 'pause') {
-            letGo = 'pause';
-            await cleanEnded();
-          }
+          if (cleanup.endsIn === 'pause') await endCleanup('pause');
           return;
         }
         // Once the cleanup's time is on the clock, no wait adds to it: the cleanup's end reaches the
@@ -120,10 +111,7 @@ describe('runServe: the parts of a slow tick (#1661)', () => {
         start: async () => ({ decision: 'ready' }),
         flush: async () => {
           lag('flush', true);
-          if (cleanup?.endsIn === 'loop' && carried && letGo === undefined) {
-            letGo = 'loop';
-            await cleanEnded();
-          }
+          if (cleanup?.endsIn === 'loop' && carried && !released) await endCleanup('loop');
           return { kind: 'unchanged' };
         },
       }),
@@ -148,14 +136,13 @@ describe('runServe: the parts of a slow tick (#1661)', () => {
               return inner.clean(claims, scope);
             }
             cleanBegun = true;
-            for (let polls = 0; letGo === undefined && polls < HOLD_POLLS; polls++) {
-              await new Promise((resolve) => setImmediate(resolve));
-            }
-            endedIn = letGo ?? 'fallback';
+            const guard = setTimeout(() => letGo.resolve('hang guard'), hangGuardMs);
+            endedIn = await letGo.promise;
+            clearTimeout(guard);
             try {
               return await inner.clean(claims, scope);
             } finally {
-              cleanSettled();
+              cleanDone.resolve();
             }
           },
         };

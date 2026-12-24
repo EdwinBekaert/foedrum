@@ -143,6 +143,12 @@ describe('the merge brief on what is filed once it merges (#840)', () => {
     return posted;
   };
   const filedOf = (body: string): string => body.split('**Filed**\n')[1]?.split('\n\n')[0] ?? '';
+  /** No line of `body` outside its Filed section says that something is filed. */
+  const assertFiledNowhereElse = (body: string): void => {
+    const filed = filedOf(body);
+    assert.match(filed, /filed in the leftovers issue/);
+    assert.doesNotMatch(body.replace(filed, ''), /filed in/);
+  };
 
   it('lists each unmet item and each missing capability under Filed, to be filed once it merges', async () => {
     run('implement', done(), [
@@ -250,17 +256,17 @@ describe('the merge brief on what is filed once it merges (#840)', () => {
     run('acceptance', approved([{ ...absent, introduced: false }]));
     const body = await brief();
     assert.equal(filedOf(body).match(/src\/flags\.ts:7/g)?.length, 1);
-    assert.doesNotMatch(body, /filed in the Brewery/);
+    assertFiledNowhereElse(body);
   });
 
-  it('says of no unmet item a fix round leaves as pre-existing that the Brewery gets it', async () => {
+  it('says only under Filed that an unmet item a fix round leaves as pre-existing is filed', async () => {
     run('implement', done());
     run('acceptance', blocked([absent]));
     run('implement', done([leftAsPreExisting(absent)]));
     run('acceptance', approved([absent]));
     const body = await brief();
     assert.equal(filedOf(body).match(/src\/flags\.ts:7/g)?.length, 1);
-    assert.doesNotMatch(body, /filed in the Brewery/);
+    assertFiledNowhereElse(body);
   });
 
   it('lists under Filed an item left as pre-existing that the next review does not repeat', async () => {
@@ -270,7 +276,7 @@ describe('the merge brief on what is filed once it merges (#840)', () => {
     run('acceptance', approved());
     const body = await brief();
     assert.equal(filedOf(body).match(/src\/flags\.ts:7/g)?.length, 1);
-    assert.doesNotMatch(body, /filed in the Brewery/);
+    assertFiledNowhereElse(body);
   });
 
   it('leaves a secret out of Filed and shows a mention as text', async () => {
