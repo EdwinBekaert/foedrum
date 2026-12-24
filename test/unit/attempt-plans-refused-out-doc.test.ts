@@ -7,12 +7,15 @@ import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { goOn } from '../../src/brewers/attempt-session.ts';
+import { interactiveBrewerRunnerWith } from '../../src/brewers/interactive-runner.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
+import type { OrderComment } from '../../src/github/order-text.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { outDoc } from '../helpers/fake-brewer-runner.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
@@ -89,7 +92,12 @@ const resumedAfter = (reason: string, claude?: { version: string; model: string 
   }),
 ];
 
-const plansOf = (events: readonly Event[], interactive: boolean, retryMode: 'fresh' | 'resume') =>
+const plansOf = (
+  events: readonly Event[],
+  interactive: boolean,
+  retryMode: 'fresh' | 'resume',
+  comments: readonly OrderComment[] = [],
+) =>
   createAttemptPlans({
     state: () => fold([...events]),
     brewers: loadedWith(interactive, retryMode),
@@ -101,7 +109,7 @@ const plansOf = (events: readonly Event[], interactive: boolean, retryMode: 'fre
     env: { base: {}, forced: {} },
     platform: 'linux',
     orderText: async () => 'Add a --json flag.',
-    orderComments: async () => [],
+    orderComments: async () => comments,
     files: { read: () => ({ kind: 'missing' }), makeFolder: () => {} },
     random: () => Buffer.from(nonce, 'hex'),
   });
@@ -165,6 +173,63 @@ describe('the plan of the retry of an interactive attempt whose out doc was refu
     assert.deepEqual(
       inputsIn(prompt).map(({ name }) => name),
       ['retry'],
+    );
+  });
+
+  it('tells the continued session only the comments made since the session its refused attempt ran', async () => {
+    const comment = (id: number, text: string): OrderComment => ({
+      repo: 'acme/brewery',
+      issue: 12,
+      id,
+      by: 'ada',
+      association: 'OWNER',
+      at: '2026-10-15T11:00:00.000Z',
+      text,
+    });
+    const before = comment(501, 'Only the CLI.');
+    const since = comment(502, 'And status.');
+    const planned = resumedAfter(refusal);
+    const first = plansOf(
+      planned.filter((event) => !('attempt' in event) || event.attempt === 1).slice(0, -1),
+      true,
+      'fresh',
+      [before],
+    );
+    const session = interactiveBrewerRunnerWith({
+      claude: '/bin/claude',
+      plan: (attempt) => first.plan(attempt),
+      headless: () => assert.fail('an interactive step runs no headless attempt'),
+      foreground: async () => 0,
+      terminalEnv: {},
+      platform: 'linux',
+      files: {
+        writeSettings: () => {},
+        writeSystemPrompt: () => {},
+        writePrompt: () => {},
+        readOutDoc: () => ({ kind: 'text', text: outDoc({ status: 'finished', summary: 'Done' }) }),
+        clearOutDoc: () => {},
+        restoreOutDoc: () => {},
+      },
+      commits: () => assert.fail('the step needs no commit'),
+      scan: () => assert.fail('a refused out doc is not scanned'),
+      touches: () => assert.fail('a refused out doc names no paths'),
+      now: () => new Date('2026-10-15T12:10:00.000Z'),
+      say: () => {},
+    });
+    const end = await session.start(startOf(1)).ended;
+    assert.match(end.ending.kind === 'failed' ? end.ending.reason : '', /^the out doc brew\.md is/);
+    // The attempt's step.finished as the engine records it: with the marks its end carries.
+    const events = planned.map((event) =>
+      event.type === 'step.finished' && end.commentsHeard !== undefined
+        ? { ...event, commentsHeard: [...end.commentsHeard] }
+        : event,
+    );
+    const { prompt } = await plansOf(events, true, 'fresh', [before, since]).plan(startOf(2));
+    assert.deepEqual(
+      inputsIn(prompt)
+        .filter(({ name }) => name === 'order')
+        .map(({ text }) => text),
+      ['And status.'],
     );
   });
 

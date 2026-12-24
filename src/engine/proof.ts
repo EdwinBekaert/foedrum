@@ -17,6 +17,7 @@ import { inClone } from '../workspace/clone-git.ts';
 import { type Git, gitFailure } from '../workspace/git.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from './brewer-runner.ts';
+import { remoteCommitOf } from './state-branch.ts';
 
 /** The branch the proof is committed to, beside `main` and the state branch. */
 export const PROOF_BRANCH = 'foedrum/proof';
@@ -184,8 +185,10 @@ const must = async (git: Git, cwd: string, args: string[]): Promise<void> => {
 /**
  * Runs `change` in the proof worktree, then commits all of it and pushes the proof branch alone. A
  * push the remote refuses (its branch moved on) is tried once more from the remote's branch, with
- * `change` run again. A `change` that answers false changed nothing: nothing is committed or pushed.
- * With `create` unset, a Brewery that has no proof branch is left as it is.
+ * `change` run again. A `change` that answers false changed nothing: nothing is committed, and the
+ * branch is pushed only when the remote's stands elsewhere, since an earlier run's push may have
+ * failed. A branch the remote does not list gets no such push: it holds nothing, and a person may
+ * have removed it. With `create` unset, a Brewery that has no proof branch is left as it is.
  */
 const changeBranch = (
   branch: ProofBranch,
@@ -202,13 +205,20 @@ const changeBranch = (
     await must(git, worktree, ['commit', '--no-verify', '--allow-empty', '-q', '-m', message]);
     return true;
   };
+  const apart = async (): Promise<boolean> => {
+    const head = await git(worktree, ['rev-parse', '--verify', '-q', 'HEAD']);
+    const listed = await git(worktree, ['ls-remote', REMOTE, REF]);
+    if (listed.code !== 0) throw new Error(`git ls-remote failed: ${gitFailure(listed)}`);
+    const at = remoteCommitOf(listed.stdout, REF);
+    return at !== undefined && at !== head.stdout.trim();
+  };
   const push = () =>
     git(worktree, ['push', '--porcelain', '--no-verify', REMOTE, `HEAD:${REF}`], {
       timeoutMs: PUSH_TIMEOUT_MS,
     });
   const next = queue.then(async () => {
     if (!(await open(git, branch, create))) return;
-    if (!(await save())) return;
+    if (!(await save()) && !(await apart())) return;
     let pushed = await push();
     if (pushed.code !== 0) {
       const fetched = await git(worktree, ['fetch', '--no-tags', REMOTE, REF]);
@@ -316,13 +326,27 @@ export const proofShelf = (options: ProofShelfOptions): ProofShelf => ({
   drop: async (dates) => {
     const folders = options.batchesOf(dates).map(proofFolder);
     if (folders.length === 0) return;
+    const git = quietly(options.git);
+    // A delete that stopped before its commit took the folder off the disk only.
+    const committed = async (folder: string): Promise<boolean> => {
+      const found = await git(options.worktree, ['rev-parse', '--verify', '-q', `HEAD:${folder}`]);
+      if (found.code !== 0 && found.code !== 1) {
+        throw new Error(`git rev-parse failed: ${gitFailure(found)}`);
+      }
+      return found.stdout !== '';
+    };
     await changeBranch(
       options,
       `Delete the proof of ${folders.length} batches`,
       async () => {
-        const held = folders.filter((folder) => existsSync(join(options.worktree, folder)));
-        for (const folder of held) await removeTree(join(options.worktree, folder));
-        return held.length > 0;
+        let held = false;
+        for (const folder of folders) {
+          const path = join(options.worktree, folder);
+          if (!existsSync(path) && !(await committed(folder))) continue;
+          await removeTree(path);
+          held = true;
+        }
+        return held;
       },
       false,
     );

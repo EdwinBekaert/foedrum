@@ -70,6 +70,7 @@ No default lens reports simplifications: a Taster after the Finer would review w
 The Lab tech's proof, its screenshots, its video of at most 60 seconds and, for a change with nothing to see in a browser, its recorded commands and their output, is committed to the Brewery repository's `foedrum/proof` branch, one folder per batch, never on `main`, and the merge brief and the status comment link it ([ADR 1879](../../adr/1879-the-lab-tech-proves-a-change-with-screenshots-and-video-on-a-proof-branch.md)).
 The Lab tech uses agent-browser's own headless browser with no profile and no logins, and `foedrum doctor` names agent-browser as an optional tool, which a Lab tech's step stops without.
 Rack deletes a batch's proof folder together with its archive folder.
+The archive folder stays until the delete has reached the remote: a later rack run pushes a delete whose push failed ([ADR 2242](../../adr/2242-a-proof-delete-whose-push-failed-is-pushed-by-the-next-rack-run.md)).
 The others follow as the engine learns what they need.
 
 Default lenses: [tasting](tasting.md).
