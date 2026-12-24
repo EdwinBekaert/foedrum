@@ -28,7 +28,7 @@ The sandbox hides such a variable by name, and native Windows has no sandbox.
   An agent's `env` may not set it, as it may set no `CLAUDE_*` name.
 - **The sandbox hides exactly the names the agent's `env` sets.**
   `agentKeys` and `isAgentVariable` are gone.
-- **`foedrum doctor` says what brewers do not get**: a line names each `ANTHROPIC_*` variable of its environment that is set to something, never its value, says a brewer's login or gateway goes in its agent's `settings` in `models.jsonc`, and `ANTHROPIC_MODEL`'s model in its `models`.
+- **`foedrum doctor` says what brewers do not get**: a line names each `ANTHROPIC_*` variable of its environment that is set to something, never its value, and says what a brewer needs of them goes in its agent's `settings` in `models.jsonc`, and, when `ANTHROPIC_MODEL` is one of them, its model in the agent's `models`.
   Its `Model traffic:` line reads `ANTHROPIC_BASE_URL` from the merged settings of the agent in use and names that agent.
   Neither line is a problem or changes the exit code.
 
@@ -55,7 +55,7 @@ Documented (https://code.claude.com/docs/en/env-vars, https://code.claude.com/do
 Reported by users and not documented (https://github.com/anthropics/claude-code/issues/79813, https://github.com/anthropics/claude-code/issues/51258, https://github.com/Kucze3205/Perpetua/issues/249):
 
 - With the scrub on, sessions start in the default permission mode over `auto` and `bypassPermissions`, in `-p` and interactive runs, while `permissions.allow` still approves tools.
-  Nothing was found on `dontAsk`, which Foedrum uses; the runner's init check ends an attempt whose mode is another as blocked on the environment.
+  Nothing was found on `dontAsk`, which a background attempt runs in; the runner's init check ends such an attempt whose mode is another as blocked on the environment.
 - On Linux, claude with the scrub on refuses to start without bubblewrap.
 
 ## Consequences

@@ -22,7 +22,7 @@ Foedrum is a GitHub-native orchestrator for Claude agents. You file an issue in 
 - **Node 24.15** or later (`package.json`'s `engines`).
 - **git 2.38** or later: the check of an open pull request against a moved base runs `git merge-tree --write-tree`, and a brewer's git is configured through `GIT_CONFIG_COUNT`.
 - **GitHub CLI (gh) 2.97** or later, logged in with `gh auth login`: Foedrum reaches GitHub through gh's own login, and reads a failed CI job's log without terminal escape sequences.
-- **Claude Code** (`claude`), logged in.
+- **Claude Code** (`claude`), logged in, or given a login by the agent's `settings` in `models.jsonc`: an `ANTHROPIC_API_KEY` or any other `ANTHROPIC_*` variable you export does not reach a brewer ([configuration](docs/design/recipes/configuration.md)).
 
 `foedrum doctor` checks each of them, and `foedrum serve` does not start on a required problem doctor finds.
 
