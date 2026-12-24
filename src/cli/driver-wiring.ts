@@ -31,10 +31,12 @@ import { breweryIssueOf } from '../engine/claim-order-of.ts';
 import { createCommandLog } from '../engine/command-log.ts';
 import { createDocsSkip } from '../engine/docs-step.ts';
 import {
+  attemptOf,
   type Doing,
   type Driver,
   type DriverActions,
   type DriverNotice,
+  isOver,
   openDriver,
   type RepositoryWorktrees,
 } from '../engine/driver.ts';
@@ -239,9 +241,7 @@ export const learningPlan = (
       brewery: files.get(brewery)?.(),
       repositories: repositories.map((destination) => ({
         repo: destination.repo,
-        houseYeast:
-          setup.repositories.find(({ repo }) => sameRepo(repo, destination.repo))?.houseYeast ??
-          'repo',
+        houseYeast: repositoryIn(setup, destination.repo)?.houseYeast ?? 'repo',
         files: files.get(destination)?.(),
       })),
     });
@@ -996,13 +996,7 @@ export const wireDriver = async (
       }),
     };
   };
-  const built = generations(live, build, (ref) => {
-    const attempt = state()
-      .batches.get(ref.batchId)
-      ?.steps.get(ref.stepId)
-      ?.attempts.get(ref.attempt);
-    return attempt?.phase === 'finished' || attempt?.abandoned === true;
-  });
+  const built = generations(live, build, (ref) => isOver(attemptOf(state(), ref)));
   const first = built.current();
   const dispatch: BrewerRunner = {
     start: (attempt) => built.begin(attempt.ref).runner.start(attempt),

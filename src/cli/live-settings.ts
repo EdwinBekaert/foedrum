@@ -12,7 +12,7 @@ import { settingsChanges } from './settings-changes.ts';
 /** How long after the last reported change the files are read: a save writes them in steps. */
 export const QUIET_MS = 1000;
 /** How often the files are read with no change reported: the operating system may miss one. */
-export const SLOW_CHECK_MS = 60_000;
+const SLOW_CHECK_MS = 60_000;
 
 const countsOf = ({ intake, checkConcurrency }: ServeSetup): Counts => ({
   concurrency: intake.capacity,

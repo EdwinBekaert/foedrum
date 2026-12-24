@@ -520,11 +520,11 @@ interface PendingRead {
 }
 
 /** The attempt `ref` in `state`, if it was scheduled. */
-const attemptOf = (state: State, ref: AttemptRef) =>
+export const attemptOf = (state: State, ref: AttemptRef) =>
   state.batches.get(ref.batchId)?.steps.get(ref.stepId)?.attempts.get(ref.attempt);
 
 /** Whether the log shows `attempt` over: finished, or abandoned by Stuck. */
-const isOver = (attempt: ReturnType<typeof attemptOf>): boolean =>
+export const isOver = (attempt: ReturnType<typeof attemptOf>): boolean =>
   attempt?.phase === 'finished' || attempt?.abandoned === true;
 
 /** The recipe of `ref`'s batch, when it has `ref`'s step. */
