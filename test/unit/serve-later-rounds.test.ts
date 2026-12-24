@@ -37,7 +37,7 @@ describe('serve starts the later round of a pull request a guest tasting reviewe
     assert.deepStrictEqual(d.batchOf('web-7-2')?.claimedPullRequest, {
       head: NEW_HEAD,
       base: 'main',
-      author: 'bob',
+      author: 'ann',
     });
     assert.equal(d.batchOf('web-7-2')?.recipe?.name, PULL_REQUEST_RECIPE);
     // The earlier round is left as it ended.

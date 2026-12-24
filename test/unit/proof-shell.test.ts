@@ -476,6 +476,7 @@ describe('the proof wiring of a driver (ADR 1879)', () => {
     const wiring = proofWiring({
       workRoot: folderOf(),
       clone: folderOf(),
+      cloneOf: () => '/work/acme.web',
       stateWorktree: folderOf(),
       git: fake.git,
       state: () => state,
@@ -597,6 +598,7 @@ describe('the proof wiring of a driver (ADR 1879)', () => {
     const wiring = proofWiring({
       workRoot,
       clone: folderOf(),
+      cloneOf: () => assert.fail('the shelf reads no attempt'),
       stateWorktree,
       git: fake.git,
       state: () => fold([]),

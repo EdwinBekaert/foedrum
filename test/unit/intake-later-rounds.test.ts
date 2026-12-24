@@ -26,12 +26,12 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { pullRequestOf } from '../../src/schemas/events.ts';
 import { CommitSha } from '../../src/schemas/store.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
-import { bumpFacts } from '../helpers/bump-facts.ts';
+import { bumpFacts, DEPENDABOT } from '../helpers/bump-facts.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { NEW_HEAD, posted, REVIEWED_HEAD, THIRD_HEAD } from '../helpers/guest-rounds.ts';
 import { addedByAuthor } from '../helpers/labels-added.ts';
-import { pullRequestFacts } from '../helpers/pull-request-claim.ts';
+import { claimOrigin, pullRequestFacts } from '../helpers/pull-request-claim.ts';
 
 const web = 'acme/web';
 const MINUTE = 60_000;
@@ -74,7 +74,7 @@ describe('createIntake: the later round of a pull request a guest tasting review
     notices = [];
     asked = [];
     now = start;
-    listed = { number: 7, author: 'bob', head: NEW_HEAD, draft: false };
+    listed = { number: 7, author: 'Carol', head: NEW_HEAD, draft: false };
     readHead = NEW_HEAD;
     found = () => [passed];
     // The earlier round, whose brief a person had posted, and whose claim serve released.
@@ -128,7 +128,7 @@ describe('createIntake: the later round of a pull request a guest tasting review
       tracker,
       claims: github.host,
       claimant: alice,
-      authors: ['alice'],
+      authors: ['alice', 'carol'],
       repositories,
       capacity: 5,
       clock: () => now,
@@ -161,8 +161,61 @@ describe('createIntake: the later round of a pull request a guest tasting review
     assert.equal(log.state().batches.get('web-7-2')?.claimedPullRequest?.head, NEW_HEAD);
   });
 
+  it('starts the round of a pull request Dependabot opened', async () => {
+    listed = { ...listed, author: DEPENDABOT };
+    const polling = intake();
+    await polling.poll();
+    later(15);
+    await polling.poll();
+    assert.deepStrictEqual(ids(), ['web-7', 'web-7-2']);
+  });
+
+  it('starts no round of a pull request nobody in users opened, or whose account is gone, and reads nothing for one', async () => {
+    for (const author of ['bob', undefined]) {
+      listed = { ...listed, author };
+      asked = [];
+      const polling = intake();
+      await polling.poll();
+      later(20);
+      await polling.poll();
+      assert.deepStrictEqual(ids(), ['web-7'], String(author));
+      // The check pass alone asked.
+      assert.deepStrictEqual(asked, [...passRead, ...passRead], String(author));
+    }
+  });
+
+  it('leaves a round it ordered that stopped at a moved head to a person when nobody in users opened the pull request, and ends it otherwise', async () => {
+    const batchId = 'web-7-2';
+    store.withTransaction((tx) => {
+      tx.append(
+        eventBuilders['batch.ordered']({
+          batchId,
+          order: { issue: 7, repo: web },
+          routeBy: '2026-12-31T00:00:00.000Z',
+          claimedPullRequest: claimOrigin(NEW_HEAD),
+        }),
+      );
+      tx.append(
+        eventBuilders['batch.stuck']({
+          batchId,
+          reason: { kind: 'head_moved', stepId: 'checks', approved: NEW_HEAD, now: THIRD_HEAD },
+          options: ['cancel'],
+          remindAt: '2026-12-31T00:00:00.000Z',
+          at: start.toISOString(),
+        }),
+      );
+    });
+    const lane = () => log.state().batches.get(batchId)?.lane.kind;
+    listed = { ...listed, head: THIRD_HEAD, author: 'bob' };
+    await intake().poll();
+    assert.equal(lane(), 'stuck');
+    listed = { ...listed, author: 'carol' };
+    await intake().poll();
+    assert.equal(lane(), 'cancelled');
+  });
+
   it('counts a listing that does not say whether the pull request is a draft as a draft', async () => {
-    listed = { number: 7, author: 'bob', head: NEW_HEAD };
+    listed = { number: 7, author: 'carol', head: NEW_HEAD };
     const polling = intake();
     await polling.poll();
     later(20);

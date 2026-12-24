@@ -1,7 +1,7 @@
 // Fakes and folders for the attempt worktree manager's shell tests: a fake git that
 // records every call, captured-shape git output, and temp folders made once per suite.
 
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before } from 'node:test';
 import type { AttemptRef } from '../../src/workspace/attempt-worktrees.ts';
@@ -23,6 +23,23 @@ export const suiteFolders = (prefix: string): (() => string) => {
     mkdirSync(path);
     return path;
   };
+};
+
+/**
+ * A clone under `folder` and the worktree `tree` beside it, whose record under the clone names it;
+ * `common` is the clone's git directory, as `git rev-parse --git-common-dir` prints it.
+ */
+export const recordedTree = (folder: string) => {
+  const clone = join(folder, 'clone');
+  const common = join(clone, '.git');
+  const record = join(common, 'worktrees', 'tree');
+  const path = join(folder, 'tree');
+  mkdirSync(record, { recursive: true });
+  mkdirSync(path, { recursive: true });
+  writeFileSync(join(record, 'gitdir'), `${join(path, '.git')}\n`);
+  /** The options that point git at the record, which lead every call in the worktree. */
+  const pinned = [`--git-dir=${record}`, `--work-tree=${path}`];
+  return { clone, common, path, pinned };
 };
 
 export type Call = [cwd: string, ...args: string[]];

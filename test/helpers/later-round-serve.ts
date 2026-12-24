@@ -23,7 +23,7 @@ export const laterRoundServe = (f: ServeFixture) => {
     posted({ batchId: `web-${number}`, head: REVIEWED_HEAD, issue: number });
 
   /**
-   * A person's pull request its author pushed to after the review: now at NEW_HEAD, ready for
+   * A pull request of ann, who is in `users`, pushed to after the review: now at NEW_HEAD, ready for
    * review, with every check on that head passed, unless `more` says otherwise.
    */
   const pushed = (
@@ -32,7 +32,7 @@ export const laterRoundServe = (f: ServeFixture) => {
     more: Partial<FakeApiPull> = {},
   ) =>
     d.open(github, number, {
-      author: 'bob',
+      author: 'ann',
       head: 'feature/greet',
       sha: NEW_HEAD,
       checks: { [NEW_HEAD]: green },

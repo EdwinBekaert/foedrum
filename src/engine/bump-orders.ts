@@ -37,6 +37,19 @@ export interface BumpOrderReads {
 /** Whether serve reads the facts of a pull request: only one Dependabot opened. */
 export const openedByDependabot = ({ author }: ListedBump): boolean => author === DEPENDABOT;
 
+/**
+ * Whether serve may start a later round of a reviewed pull request by itself: one Dependabot or a
+ * login of the Brewery's `users` opened. Any other gets one only from a person's `foedrum pr`,
+ * which approves the new head.
+ */
+export const startsByItself = (listed: ListedBump, users: readonly string[]): boolean => {
+  const { author } = listed;
+  return (
+    openedByDependabot(listed) ||
+    (author !== undefined && users.some((login) => same(login, author)))
+  );
+};
+
 /** The batches of the pull request `number` of `repo`, in the order they were ordered. */
 export const batchesOf = (state: State, repo: string, number: number): Batch[] =>
   [...state.batches.values()].filter(

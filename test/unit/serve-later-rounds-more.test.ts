@@ -126,6 +126,20 @@ describe('serve starts the later round of a pull request a guest tasting reviewe
     assert.equal(github.refs.has(CLAIM_REF(7)), false);
   });
 
+  it('leaves the new head of a reviewed pull request nobody in users opened to a person: the round of another reviewed pull request starts', async () => {
+    const github = d.fresh();
+    pushed(github, 7, { author: 'bob' });
+    pushed(github, 9);
+    await d.serve(github, {
+      tickMs: STEP,
+      before: (store) => d.seed(store, [...reviewed(7), ...reviewed(9)]),
+      until: d.settledAfter(github, () => d.batchOf('web-9-2') !== undefined),
+    });
+    assert.deepStrictEqual(d.idsOf(9), ['web-9', 'web-9-2']);
+    assert.deepStrictEqual(d.idsOf(7), ['web-7']);
+    assert.equal(github.refs.has(CLAIM_REF(7)), false);
+  });
+
   it('starts no round in a repository whose entry says orderDependabot: false, though the pull request is ready, green and quiet', async () => {
     const github = d.fresh();
     pushed(github);

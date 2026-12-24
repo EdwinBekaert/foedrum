@@ -122,7 +122,7 @@ describe('the measuring step over a worktree it cannot wholly read', () => {
       stderr: '',
     });
     const exec: ExecProcess = async () => ({ exitCode: 0, stdout: '', stderr: '', output: '' });
-    return textMeasureOf({ exec, git, checkout: join('/foedrum'), files })(
+    return textMeasureOf({ exec, gitOf: () => git, checkout: join('/foedrum'), files })(
       { repo: 'acme/app', path: WORKTREE },
       undefined,
       new AbortController().signal,

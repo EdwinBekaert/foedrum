@@ -16,8 +16,8 @@
 //   blocks on GitHub, whose links it reads only when its listing counts some;
 // - then, within what is left of that capacity and the limits, orders each Dependabot bump of a
 //   repository in `bumps` that GitHub proves, as `<alias>-<pull request>` at the head it read, and
-//   starts the later round of a pull request a guest tasting reviewed once its new head is ready,
-//   green and quiet; a batch it ordered that stopped at a moved head is cancelled, for the next
+//   starts the later round of a pull request a guest tasting reviewed, which Dependabot or someone
+//   in `users` opened, once its new head is ready, green and quiet; a batch it ordered that stopped at a moved head is cancelled, for the next
 //   order to take the new head;
 // - routes every Ordered batch whose Brewery issue it read by that issue's one `recipe:<name>`
 //   label, whoever ordered it: this pass, a pass killed before it routed, or a retry. A claimed
@@ -38,6 +38,7 @@ import {
   movedBatchOf,
   openedByDependabot,
   orderedAt,
+  startsByItself,
 } from './bump-orders.ts';
 import { breweryIssueOf, claimOfOrder, orderRefOf } from './claim-order-of.ts';
 import {
@@ -219,7 +220,8 @@ export interface IntakeOptions {
   /**
    * The repositories whose Dependabot bumps each pass orders by itself once GitHub proves them
    * (`skipsTasters`), and what reads their pull requests; none by default. It starts the later round
-   * of a pull request a guest tasting reviewed there too, once the head `checks` reads is green and
+   * of a pull request a guest tasting reviewed there too, which Dependabot or someone in `authors`
+   * opened, once the head `checks` reads is green and
    * has been quiet for `guest`'s `laterRoundAfter`. Each is one of `repositories`.
    */
   bumps?: {
@@ -807,7 +809,8 @@ export const createIntake = (options: IntakeOptions): Intake => {
 
   /**
    * Orders by itself, up to `free` of them, the Dependabot bumps GitHub proves and the later round of
-   * each pull request a guest tasting reviewed (docs/design/intake/open-pull-requests.md): one
+   * each pull request a guest tasting reviewed that Dependabot or someone in `authors` opened
+   * (docs/design/intake/open-pull-requests.md): one
    * listing of each repository whose bumps it orders, and a read of each such pull request at a
    * head no batch recorded, of its facts for a bump. A batch it ordered that stopped at a moved head is
    * cancelled, once a reviewed pull request's or when a bump's new head is proven, which frees the
@@ -839,10 +842,11 @@ export const createIntake = (options: IntakeOptions): Intake => {
         const order = { issue: number, repo };
         const name = `${repo}#${number}`;
         const before = log.state();
-        // Of a reviewed pull request, whoever opened it, serve starts the next round; of any other,
-        // only a bump Dependabot opened.
+        // Serve starts the next round of a reviewed pull request Dependabot or someone in `users`
+        // opened, and the first of a bump Dependabot opened. Each head of any other pull request is a
+        // person's to approve, and a round of it that stopped at a moved head is theirs to end.
         const later = reviewed(before, repo, number);
-        if (!later && !openedByDependabot(found)) continue;
+        if (!(later ? startsByItself(found, authors) : openedByDependabot(found))) continue;
         if (orderedAt(before, repo, number, head) || archivedFor(archived(), alias, number)) {
           continue;
         }
