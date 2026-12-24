@@ -5,20 +5,16 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
-import type { OutDocRead } from '../../src/brewers/claude-runner.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
-import { fold } from '../../src/engine/fold.ts';
-import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { TastingFinding } from '../../src/schemas/out-doc.ts';
 import { askedReview, reviewRoute } from '../helpers/answered-round.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { commitGraphGit, type GraphCommit } from '../helpers/commit-graph-git.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
-import { claudeModels } from '../helpers/models.ts';
 import { fixPullRequest } from '../helpers/open-pull-request.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
+import { hasInput, inputText, roundPrompt } from '../helpers/round-prompts.ts';
 
 // Commits are told apart by a letter, built at run time, never written as a literal.
 const sha = (letter: string): string => letter.repeat(40);
@@ -198,47 +194,8 @@ const CODED: Event[] = [
   eventBuilders['step.finished'](doneAt('implement', 1, I1)),
 ];
 
-const GAUGE_DOCS = new Set([1, 2].map((attempt) => join(pathOf('gauge', attempt), 'gauge.md')));
-const GAUGE_DOC = `---\n${JSON.stringify({ status: 'done', summary: 'Tests', assumptions: [], tests: ['waits'], regressionTests: [] })}\n---\n`;
-
-const planPrompt = async (events: readonly Event[], stepId: string, attempt: number) => {
-  const plans = createAttemptPlans({
-    state: () => fold(events),
-    brewers: (() => {
-      const loaded = loadRecipes(files);
-      assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
-      return loaded.brewers;
-    })(),
-    models: claudeModels({ standard: 'claude-sonnet-5-5' }),
-    repoTools: () => [],
-    clone: (repo) => join('/clones', repo),
-    sandbox: false,
-    workRoot: join('/root'),
-    env: { base: { PATH: '/usr/bin' }, forced: {} },
-    platform: 'linux',
-    orderText: async () => 'Wait for a bottle to be merged.',
-    orderComments: async () => [],
-    git: commitGraphGit(graph),
-    files: {
-      read: (file): OutDocRead =>
-        GAUGE_DOCS.has(file) ? { kind: 'text', text: GAUGE_DOC } : { kind: 'missing' },
-      makeFolder: () => {},
-    },
-    random: () => Buffer.from('0123456789abcdef'.repeat(2), 'hex'),
-  });
-  const ref = at(stepId, attempt);
-  const { prompt } = await plans.plan({ ref, limits: plans.limits(ref) });
-  return prompt;
-};
-
-const hasInput = (prompt: string, name: string): boolean => prompt.includes(`name="${name}">\n`);
-
-const inputText = (prompt: string, name: string): string => {
-  const open = prompt.indexOf(`name="${name}">\n`);
-  assert.ok(open >= 0, `the prompt has no input named ${name}`);
-  const start = open + `name="${name}">\n`.length;
-  return prompt.slice(start, prompt.indexOf('\n</untrusted-input', start));
-};
+const planPrompt = (events: readonly Event[], stepId: string, attempt: number): Promise<string> =>
+  roundPrompt(files, events, at(stepId, attempt), commitGraphGit(graph));
 
 const MUST_HOLD = /each finding marked fixed[^.]*must hold again/i;
 

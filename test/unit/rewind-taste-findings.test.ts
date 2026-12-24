@@ -5,20 +5,16 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
-import type { OutDocRead } from '../../src/brewers/claude-runner.ts';
 import { MAX_ROUTE_INPUT_BYTES } from '../../src/brewers/input-text.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
-import { fold } from '../../src/engine/fold.ts';
-import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Disposition, TastingFinding } from '../../src/schemas/out-doc.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { commitGraphGit, type GraphCommit } from '../helpers/commit-graph-git.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
-import { claudeModels } from '../helpers/models.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { rewoundTo } from '../helpers/rewind-events.ts';
+import { hasInput, inputText, roundPrompt } from '../helpers/round-prompts.ts';
 
 const deadline: TastingFinding = {
   file: 'src/wait.ts',
@@ -222,56 +218,13 @@ const running = (stepId: string, attempt: number, letter: string): Event[] => [
   eventBuilders['step.started'](inTree(stepId, attempt, letter)),
 ];
 
-const GAUGE_DOCS: Record<string, string> = Object.fromEntries(
-  [1, 2].map((attempt) => [
-    join(pathOf('gauge', attempt), 'gauge.md'),
-    `---\n${JSON.stringify({ status: 'done', summary: 'Tests', assumptions: [], tests: ['waits'], regressionTests: [] })}\n---\n`,
-  ]),
-);
-
-/** The prompt of attempt `attempt` of `stepId` after `events`. */
-const planRound = async (events: readonly Event[], stepId: string, attempt: number) => {
-  const plans = createAttemptPlans({
-    state: () => fold(events),
-    brewers: (() => {
-      const loaded = loadRecipes(files);
-      assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
-      return loaded.brewers;
-    })(),
-    models: claudeModels({ standard: 'claude-sonnet-5-5' }),
-    repoTools: () => [],
-    clone: (repo) => join('/clones', repo),
-    sandbox: false,
-    workRoot: join('/root'),
-    env: { base: { PATH: '/usr/bin' }, forced: {} },
-    platform: 'linux',
-    orderText: async () => 'Wait for a bottle to be merged.',
-    orderComments: async () => [],
-    git: commitGraphGit(graph),
-    files: {
-      read: (file): OutDocRead => {
-        const text = GAUGE_DOCS[file];
-        return text === undefined ? { kind: 'missing' } : { kind: 'text', text };
-      },
-      makeFolder: () => {},
-    },
-    random: () => Buffer.from('0123456789abcdef'.repeat(2), 'hex'),
-  });
-  const ref = at(stepId, attempt);
-  const { prompt } = await plans.plan({ ref, limits: plans.limits(ref) });
-  return prompt;
-};
-
-/** Whether `prompt` has an input named `name`. */
-const hasInput = (prompt: string, name: string): boolean => prompt.includes(`name="${name}">\n`);
-
-/** The text of the input `name` in `prompt`. */
-const inputText = (prompt: string, name: string): string => {
-  const open = prompt.indexOf(`name="${name}">\n`);
-  assert.ok(open >= 0, `the prompt has no input named ${name}`);
-  const start = open + `name="${name}">\n`.length;
-  return prompt.slice(start, prompt.indexOf('\n</untrusted-input', start));
-};
+/** The prompt of attempt `attempt` of `stepId` after `events`, in the recipe of `recipeFiles`. */
+const planRound = (
+  events: readonly Event[],
+  stepId: string,
+  attempt: number,
+  recipeFiles: typeof files = files,
+): Promise<string> => roundPrompt(recipeFiles, events, at(stepId, attempt), commitGraphGit(graph));
 
 /**
  * What the input says of the finding whose text is `why`: its line and the lines under it, up to the
@@ -477,7 +430,7 @@ describe('a Cellarman gets the findings of a taste round only in the round a rew
       eventBuilders['step.finished'](doneAt('gauge', 3, G1, { tests: ['waits'] })),
       ...running('implement', 3, G1),
     ];
-    assert.ok(!hasInput(await planRoundIn(files, events, 'implement', 3), 'route'));
+    assert.ok(!hasInput(await planRound(events, 'implement', 3), 'route'));
   });
 });
 
@@ -508,44 +461,6 @@ const withPlanTaster = {
   ],
 };
 
-/** The prompt of attempt `attempt` of `stepId` after `events`, in the recipe of `recipeFiles`. */
-const planRoundIn = async (
-  recipeFiles: typeof files,
-  events: readonly Event[],
-  stepId: string,
-  attempt: number,
-) => {
-  const loaded = loadRecipes(recipeFiles);
-  assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
-  const plans = createAttemptPlans({
-    state: () => fold(events),
-    brewers: loaded.brewers,
-    models: claudeModels({ standard: 'claude-sonnet-5-5' }),
-    repoTools: () => [],
-    clone: (repo) => join('/clones', repo),
-    sandbox: false,
-    workRoot: join('/root'),
-    env: { base: { PATH: '/usr/bin' }, forced: {} },
-    platform: 'linux',
-    orderText: async () => 'Wait for a bottle to be merged.',
-    orderComments: async () => [],
-    git: commitGraphGit(graph),
-    files: {
-      // Every Gauger's attempt wrote the same out doc.
-      read: (file): OutDocRead => {
-        const text = GAUGE_DOCS[join(pathOf('gauge', 1), 'gauge.md')];
-        return file.endsWith('gauge.md') && text !== undefined
-          ? { kind: 'text', text }
-          : { kind: 'missing' };
-      },
-      makeFolder: () => {},
-    },
-    random: () => Buffer.from('0123456789abcdef'.repeat(2), 'hex'),
-  });
-  const ref = at(stepId, attempt);
-  return (await plans.plan({ ref, limits: plans.limits(ref) })).prompt;
-};
-
 describe('a rewound Cellarman is given the findings of the change, never those of a plan (#1935)', () => {
   const planFinding: TastingFinding = {
     severity: 'minor',
@@ -570,7 +485,7 @@ describe('a rewound Cellarman is given the findings of the change, never those o
       rewoundTo('implement', undefined, sha(I1)),
       ...running('implement', 2, I1),
     ];
-    const text = inputText(await planRoundIn(withPlanTaster, events, 'implement', 2), 'route');
+    const text = inputText(await planRound(events, 'implement', 2, withPlanTaster), 'route');
     assert.ok(text.includes('The audit trail drops the actor'), text);
     assert.ok(!text.includes('The plan names no owner'), text);
   });
@@ -588,6 +503,6 @@ describe('a rewound Cellarman is given the findings of the change, never those o
       rewoundTo('implement', undefined, sha(I1)),
       ...running('implement', 2, I1),
     ];
-    assert.ok(!hasInput(await planRoundIn(withPlanTaster, events, 'implement', 2), 'route'));
+    assert.ok(!hasInput(await planRound(events, 'implement', 2, withPlanTaster), 'route'));
   });
 });

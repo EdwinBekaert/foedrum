@@ -6,18 +6,16 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { earlierFindingsInput } from '../../src/brewers/attempt-rounds.ts';
 import type { OutDocRead } from '../../src/brewers/claude-runner.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
-import { fold } from '../../src/engine/fold.ts';
-import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Disposition, TastingFinding } from '../../src/schemas/out-doc.ts';
+import type { Git } from '../../src/workspace/git.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
-import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { inputText, roundPrompt } from '../helpers/round-prompts.ts';
 
 const deadline: TastingFinding = {
   file: 'src/wait.ts',
@@ -316,49 +314,19 @@ const planRound = async (
   stepId = 'tasting',
 ) => {
   const reads: string[] = [];
-  const plans = createAttemptPlans({
-    state: () => fold(events),
-    brewers: (() => {
-      const loaded = loadRecipes(files);
-      assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
-      return loaded.brewers;
-    })(),
-    models: claudeModels({ standard: 'claude-sonnet-5-5' }),
-    repoTools: () => [],
-    clone: (repo) => join('/clones', repo),
-    sandbox: false,
-    workRoot: join('/root'),
-    env: { base: { PATH: '/usr/bin' }, forced: {} },
-    platform: 'linux',
-    orderText: async () => 'Wait for a bottle to be merged.',
-    orderComments: async () => [],
-    git: async (_cwd, args) => ({
-      code: 0,
-      stdout: args[0] === 'log' ? 'f00dfee Wait\n' : 'diff --git a/x b/x\n',
-      stderr: '',
-    }),
-    files: {
-      read: (file): OutDocRead => {
-        reads.push(file);
-        const doc = docs[file];
-        if (doc === undefined) return { kind: 'missing' };
-        return typeof doc === 'string' ? { kind: 'text', text: doc } : doc;
-      },
-      makeFolder: () => {},
-    },
-    random: () => Buffer.from('0123456789abcdef0123456789abcdef', 'hex'),
+  const git: Git = async (_cwd, args) => ({
+    code: 0,
+    stdout: args[0] === 'log' ? 'f00dfee Wait\n' : 'diff --git a/x b/x\n',
+    stderr: '',
   });
-  const ref = at(stepId, attempt);
-  const { prompt } = await plans.plan({ ref, limits: plans.limits(ref) });
+  const read = (file: string): OutDocRead => {
+    reads.push(file);
+    const doc = docs[file];
+    if (doc === undefined) return { kind: 'missing' };
+    return typeof doc === 'string' ? { kind: 'text', text: doc } : doc;
+  };
+  const prompt = await roundPrompt(files, events, at(stepId, attempt), git, read);
   return { prompt, reads };
-};
-
-/** The text of the input `name` in `prompt`. */
-const inputText = (prompt: string, name: string): string => {
-  const open = prompt.indexOf(`name="${name}">\n`);
-  assert.ok(open >= 0, `the prompt has no input named ${name}`);
-  const start = open + `name="${name}">\n`.length;
-  return prompt.slice(start, prompt.indexOf('\n</untrusted-input', start));
 };
 
 const NEVER_AGAIN = /never raise a fixed, dismissed or pre-existing finding again as it was/i;

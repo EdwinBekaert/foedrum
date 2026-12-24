@@ -7,16 +7,13 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
-import { fold } from '../../src/engine/fold.ts';
-import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
-import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { inputText, roundPrompt } from '../helpers/round-prompts.ts';
 
 const noFiles = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
 const files = {
@@ -156,40 +153,8 @@ const cloneOn =
 const clone = cloneOn([BASE, ROUND1, HEAD]);
 
 /** The prompt of Brett's attempt `attempt` after `events`, with git as `git` answers it. */
-const promptOf = async (
-  events: readonly Event[],
-  attempt: number,
-  git: Git = clone,
-): Promise<string> => {
-  const loaded = loadRecipes(files);
-  assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
-  const plans = createAttemptPlans({
-    state: () => fold(events),
-    brewers: loaded.brewers,
-    models: claudeModels({ standard: 'claude-sonnet-5-5' }),
-    repoTools: () => [],
-    clone: (repo) => join('/clones', repo),
-    sandbox: false,
-    workRoot: join('/root'),
-    env: { base: { PATH: '/usr/bin' }, forced: {} },
-    platform: 'linux',
-    orderText: async () => 'Wait for a bottle to be merged.',
-    orderComments: async () => [],
-    git,
-    files: { read: () => ({ kind: 'missing' }), makeFolder: () => {} },
-    random: () => Buffer.alloc(16, 1),
-  });
-  const ref = at('mutate', attempt);
-  return (await plans.plan({ ref, limits: plans.limits(ref) })).prompt;
-};
-
-/** The text of the input `name` in `prompt`. */
-const inputText = (prompt: string, name: string): string => {
-  const open = prompt.indexOf(`name="${name}">\n`);
-  assert.ok(open >= 0, `the prompt has no input named ${name}`);
-  const start = open + `name="${name}">\n`.length;
-  return prompt.slice(start, prompt.indexOf('\n</untrusted-input', start));
-};
+const promptOf = (events: readonly Event[], attempt: number, git: Git = clone): Promise<string> =>
+  roundPrompt(files, events, at('mutate', attempt), git);
 
 describe('the change a Brett attempt is given (ADR 0441)', () => {
   it('gives its first attempt the whole change since the batch started (regression test)', async () => {

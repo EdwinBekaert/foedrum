@@ -7,17 +7,14 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
-import { fold } from '../../src/engine/fold.ts';
-import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
-import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { inputText, roundPrompt } from '../helpers/round-prompts.ts';
 
 const noFiles = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
 const files = {
@@ -143,41 +140,13 @@ const planRound = async (
 ) => {
   const calls: (readonly string[])[] = [];
   const dirs: string[] = [];
-  const plans = createAttemptPlans({
-    state: () => fold(events),
-    brewers: (() => {
-      const loaded = loadRecipes(files);
-      assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
-      return loaded.brewers;
-    })(),
-    models: claudeModels({ standard: 'claude-sonnet-5-5' }),
-    repoTools: () => [],
-    clone: (repo) => join('/clones', repo),
-    sandbox: false,
-    workRoot: join('/root'),
-    env: { base: { PATH: '/usr/bin' }, forced: {} },
-    platform: 'linux',
-    orderText: async () => 'Wait for a bottle to be merged.',
-    orderComments: async () => [],
-    git: (cwd, args, options) => {
-      calls.push(args);
-      dirs.push(cwd);
-      return git(cwd, args, options);
-    },
-    files: { read: () => ({ kind: 'missing' }), makeFolder: () => {} },
-    random: () => Buffer.from('0123456789abcdef0123456789abcdef', 'hex'),
-  });
-  const ref = at('tasting', attempt);
-  const { prompt } = await plans.plan({ ref, limits: plans.limits(ref) });
+  const recorded: Git = (cwd, args, options) => {
+    calls.push(args);
+    dirs.push(cwd);
+    return git(cwd, args, options);
+  };
+  const prompt = await roundPrompt(files, events, at('tasting', attempt), recorded);
   return { prompt, calls, dirs };
-};
-
-/** The text of the input `name` in `prompt`. */
-const inputText = (prompt: string, name: string): string => {
-  const open = prompt.indexOf(`name="${name}">\n`);
-  assert.ok(open >= 0, `the prompt has no input named ${name}`);
-  const start = open + `name="${name}">\n`.length;
-  return prompt.slice(start, prompt.indexOf('\n</untrusted-input', start));
 };
 
 const LATER_ROUND = /review only the change since the round before/i;
