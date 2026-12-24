@@ -1,6 +1,6 @@
 # 0157. Nip's green step runs the typecheck
 
-Date: 2026-10-23 · Status: Accepted · Amends [0100](0100-nip-ships-with-a-default-cellarman-and-the-default-brewers-name-the-builder-alias.md) (Nip's green checks) · Amended by [0479](0479-green-gets-two-rounds-back-to-cellarman-and-the-taster-three-in-deep-brew-and-nip.md)
+Date: 2026-10-23 · Status: Accepted · Amends [0100](0100-nip-ships-with-a-default-cellarman-and-the-default-brewers-name-the-builder-alias.md) (Nip's green checks) · Amended by [0479](0479-green-gets-two-rounds-back-to-cellarman-and-the-taster-three-in-deep-brew-and-nip.md) and [1876](1876-the-shipped-recipe-nip-is-renamed-pint-and-a-brewer-s-test-finds-its-brewer-by-its-file.md)
 
 ## Context
 ADR 0100 gave Nip's `green` step four checks, `build`, `lint`, `format` and `test`, and no reason for leaving out `typecheck`, the fifth check name a repository can set in `foedrum.jsonc` (ADR 0023).

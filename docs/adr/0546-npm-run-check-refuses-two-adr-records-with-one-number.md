@@ -1,6 +1,6 @@
 # 0546. `npm run check` refuses two records in `docs/adr/` with one number
 
-Date: 2026-12-04 · Status: Accepted · Amends [0241](0241-each-test-runs-at-the-stage-where-it-pays-the-check-runs-the-test-files-a-change-reaches.md) (the steps of `npm run check`) and [0249](0249-the-push-gate-runs-no-tests.md) (the steps the push gate runs) · Amended by [1455](1455-a-new-adr-takes-the-number-of-the-issue-it-closes.md)
+Date: 2026-12-04 · Status: Accepted · Amends [0241](0241-each-test-runs-at-the-stage-where-it-pays-the-check-runs-the-test-files-a-change-reaches.md) (the steps of `npm run check`) and [0249](0249-the-push-gate-runs-no-tests.md) (the steps the push gate runs) · Amended by [1455](1455-a-new-adr-takes-the-number-of-the-issue-it-closes.md) and [2082](2082-a-unit-test-reads-every-decision-record-through-the-adr-index.md)
 
 ## Context
 Batches that brew side by side each take the next free ADR number on their own base. On 2026-12-04 three of them took 0541: #1405 merged first, and the consultant renamed #1406's record to 0542 and #1408's to 0543 by hand.

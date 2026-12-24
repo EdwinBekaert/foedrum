@@ -1,6 +1,6 @@
 # 1771. A burst of serve's lasting lines redraws its live lines once, in one write
 
-Date: 2026-12-11 · Status: Accepted · Amends [1667](1667-foedrum-serve-keeps-one-live-line-for-each-batch-on-a-terminal.md) (how a lasting line goes over the live lines, and how a frame of them is written)
+Date: 2026-12-11 · Status: Accepted · Amends [1667](1667-foedrum-serve-keeps-one-live-line-for-each-batch-on-a-terminal.md) (how a lasting line goes over the live lines, and how a frame of them is written) · Amended by [1993](1993-serve-clears-the-scrollback-when-a-narrower-window-pushes-its-live-lines-into-it.md)
 
 ## Context
 ADR 1667 has a lasting line clear serve's live lines, write the line, and draw the lines again.

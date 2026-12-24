@@ -61,7 +61,7 @@ sequenceDiagram
 
 - **The archive** is the folder `archive/<date>/<batch>/` of the branch: rack moves a finished batch's `batches/<batch>/` there as it is, once the newest attempt of its group's batches had its deadline 30 days ago ([ADR 0419](../../adr/0419-doctor-lists-the-untasted-models-in-use-and-the-cheaper-levels-a-tasting-could-try.md)), after deleting the batch's rows from the store, and the flush of the rack step commits the move with its events.
   The move retries a rename Windows refuses while a file in the folder is held (`replaceFile`, `src/platform/replace-file.ts`).
-  A batch goes with every batch of its issue, a split order with its sub-orders', once each has ended (its status comment showing it, or on tap with no pull request), no close or release is still due, and its issues are closed on GitHub.
+  A batch goes with every batch of its issue, a split order with its sub-orders', and a batch that handed its text to an evaluation issue with that issue's batches ([ADR 1964](../../adr/1964-a-recipe-file-or-a-file-the-change-adds-needs-the-code-of-its-own-change.md)), once each has ended (its status comment showing it, or on tap with no pull request), no close or release is still due, and its issues are closed on GitHub.
   Foedrum never reads a file of the archive: a rebuild reads only `batches/`, and a new batch's id skips the archive's folder names.
   Rack deletes an `archive/<date>/` older than its `olderThan` in an ordinary commit; nothing is deleted from history ([ADR 0383](../../adr/0383-rack-archives-finished-batches-and-deletes-old-archive-folders-and-temporary-files.md)).
 

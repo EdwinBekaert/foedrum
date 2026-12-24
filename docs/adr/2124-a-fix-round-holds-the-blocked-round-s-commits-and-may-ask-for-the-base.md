@@ -1,6 +1,6 @@
 # 2124. A fix round holds the blocked round's commits, and may ask for the base
 
-Date: 2026-12-22 · Status: Accepted · Amends [1798d](1798d-a-gauger-round-starts-at-the-latest-code-a-blocked-cellarman-s-tip-included.md) (an open pull request no longer makes the Gauger start without a blocked round's commits), [1798b](1798b-a-gauger-round-that-starts-on-code-and-changes-only-tests-or-nothing-is-proven-by-passing.md) (which rounds start on code) and [1798g](1798g-a-gauger-or-cellarman-round-that-commits-nothing-ends-done.md) (a round that asked for the base may commit nothing)
+Date: 2026-12-22 · Status: Accepted · Amends [1798d](1798d-a-gauger-round-starts-at-the-latest-code-a-blocked-cellarman-s-tip-included.md) (an open pull request no longer makes the Gauger start without a blocked round's commits), [1798b](1798b-a-gauger-round-that-starts-on-code-and-changes-only-tests-or-nothing-is-proven-by-passing.md) (which rounds start on code) and [1798g](1798g-a-gauger-or-cellarman-round-that-commits-nothing-ends-done.md) (a round that asked for the base may commit nothing) · Amended by [2124c](2124c-only-the-step-the-red-proof-proves-starts-at-a-blocked-round-s-commits.md), [2148b](2148b-an-audit-blocked-on-findings-that-lists-none-is-an-invalid-out-doc.md) and [2157](2157-an-audit-s-later-round-reads-its-earlier-rounds-findings-as-a-taster-s-does.md)
 
 ## Context
 In a batch an open pull request had sent back, the Gauger started before the commits of the Cellarman round that found a test wrong, so it judged code the order's fix no longer had.

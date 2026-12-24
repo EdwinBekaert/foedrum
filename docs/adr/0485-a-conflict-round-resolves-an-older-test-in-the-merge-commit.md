@@ -1,6 +1,6 @@
 # 0485. A conflict round resolves an older test in the merge commit
 
-Date: 2026-11-30 · Status: Accepted · Amends [0244](0244-a-conflict-with-the-moved-base-sends-its-batch-back-to-the-fix-step.md) (the route input says a conflicting test file is resolved in the merge commit) and [0358](0358-an-older-test-changes-only-in-the-gauger-s-red-commit.md) (a merge's resolution of an older test is allowed, and the Cellarman is told so) · Amended by [1402](1402-a-conflict-goes-to-the-blender-a-step-that-runs-only-when-a-route-sends-the-batch-to-it.md)
+Date: 2026-11-30 · Status: Accepted · Amends [0244](0244-a-conflict-with-the-moved-base-sends-its-batch-back-to-the-fix-step.md) (the route input says a conflicting test file is resolved in the merge commit) and [0358](0358-an-older-test-changes-only-in-the-gauger-s-red-commit.md) (a merge's resolution of an older test is allowed, and the Cellarman is told so) · Amended by [1402](1402-a-conflict-goes-to-the-blender-a-step-that-runs-only-when-a-route-sends-the-batch-to-it.md) and [2148d](2148d-a-kept-merge-s-route-input-says-what-the-tests-guard-excuses.md)
 
 ## Context
 A conflict round leaves the base merge in progress in the Cellarman's worktree, and its route input says to resolve each file, `git add` it, `git commit` the merge, and never abort it. The Cellarman's persona says the opposite for test files: it never changes an older test, and a test the order breaks is a finding for the Gauger.

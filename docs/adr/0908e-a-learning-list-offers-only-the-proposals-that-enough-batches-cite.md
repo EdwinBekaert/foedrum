@@ -1,6 +1,6 @@
 # 0908e. A learning list offers only the proposals that enough batches cite
 
-Date: 2026-12-08 · Status: Accepted · Amends [0908a](0908a-a-learning-batch-lists-proposed-rules-and-guidance-changes-a-person-accepts-by-number.md) (its out doc is read as `needs_input` with a question of every proposal: it is now a question of the proposals the check keeps, or `done` when it keeps none) · Amended by [1189](1189-the-learning-list-proposes-curating-the-house-yeast-merging-combining-and-retiring-rules.md), [1190a](1190a-a-learning-list-proposal-names-the-repository-scope-and-field-it-is-written-to.md) and [1192e](1192e-a-prove-step-proves-each-kept-rule-before-the-list-is-asked.md)
+Date: 2026-12-08 · Status: Accepted · Amends [0908a](0908a-a-learning-batch-lists-proposed-rules-and-guidance-changes-a-person-accepts-by-number.md) (its out doc is read as `needs_input` with a question of every proposal: it is now a question of the proposals the check keeps, or `done` when it keeps none) · Amended by [1189](1189-the-learning-list-proposes-curating-the-house-yeast-merging-combining-and-retiring-rules.md), [1190a](1190a-a-learning-list-proposal-names-the-repository-scope-and-field-it-is-written-to.md), [1192e](1192e-a-prove-step-proves-each-kept-rule-before-the-list-is-asked.md) and [2089b](2089b-a-learning-list-counts-the-batches-that-cite-a-proposal-with-its-own-counter.md)
 
 ## Context
 A learning list's proposals are written by a model, with the batches it says taught each one.

@@ -1,6 +1,6 @@
 # 0844b. The adr-list command names the decision records a change asks its reader for
 
-Date: 2026-12-20 · Status: Accepted
+Date: 2026-12-20 · Status: Accepted · Amended by [2062b](2062b-a-line-the-change-only-moved-is-no-mutant-candidate-and-the-adr-list-reads-moved-lines-as-the-mutants-step-does.md) and [2194d](2194d-must-read-lists-the-records-a-change-changes-before-the-ones-it-names.md)
 
 ## Context
 A reviewer of a change reads the decision records it touches, and the review skill finds them by hand: the changed files of `docs/adr/`, the numbers the diff holds, the records that amend or supersede them. Which records a change reaches without naming them, and which it only mentions in a line it moved, was left to each reviewer. The records that no reader could parse went unseen.

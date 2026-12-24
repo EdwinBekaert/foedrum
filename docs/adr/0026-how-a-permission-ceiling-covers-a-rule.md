@@ -1,6 +1,6 @@
 # 0026. How a permission ceiling covers a rule
 
-Date: 2026-10-15 · Status: Accepted
+Date: 2026-10-15 · Status: Accepted · Amended by [1957](1957-a-brewer-that-takes-the-testchanged-input-has-its-shell-allowed-exactly-that-line.md)
 
 ## Context
 A Brewery sets a **permission ceiling**: the most that the rules it does not write itself may grant. Today that is the toolchain rules each repository adds to its brewers' allowlists in `foedrum.jsonc` ([ADR 0023](0023-language-independent-recipes.md)); later it is also what an installed pack may ask for (architecture §12). Foedrum has to decide, without running anything, whether a rule such as `Bash(dotnet test*)` stays within a ceiling rule such as `Bash(dotnet *)`.

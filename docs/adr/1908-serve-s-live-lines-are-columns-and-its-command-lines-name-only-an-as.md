@@ -1,6 +1,6 @@
 # 1908. Serve's live lines are columns, and its command lines name only an `--as`
 
-Date: 2026-12-18 · Status: Accepted · Amends [1667](1667-foedrum-serve-keeps-one-live-line-for-each-batch-on-a-terminal.md) (what each live line of serve shows) and [1873](1873-as-names-who-typed-a-command-for-the-user-and-by-records-it.md) (what `by` says on serve's lines)
+Date: 2026-12-18 · Status: Accepted · Amends [1667](1667-foedrum-serve-keeps-one-live-line-for-each-batch-on-a-terminal.md) (what each live line of serve shows) and [1873](1873-as-names-who-typed-a-command-for-the-user-and-by-records-it.md) (what `by` says on serve's lines) · Amended by [1947](1947-command-replies-and-status-name-only-the-agent-and-the-text-foedrum-outputs-names-no-adr.md) and [1970](1970-serve-s-lines-about-a-batch-show-its-recipe-in-a-column-after-the-batch.md)
 
 ## Context
 `foedrum serve` drew each batch's live line as `brew` draws its one line: `#362 brewed 4h 12m / fine #9 / 3m 10s / turn 12 / Edit …`.

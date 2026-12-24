@@ -1,6 +1,6 @@
 # 1932. Text that needs the code of its own change is not recommended for evaluation
 
-Date: 2026-12-18 · Status: Accepted · Amends [1896](1896-a-change-of-text-and-code-stops-before-its-pull-request-and-may-hand-its-text-to-split-batch.md) (the recommendations of the stop's two questions)
+Date: 2026-12-18 · Status: Accepted · Amends [1896](1896-a-change-of-text-and-code-stops-before-its-pull-request-and-may-hand-its-text-to-split-batch.md) (the recommendations of the stop's two questions) · Amended by [1964](1964-a-recipe-file-or-a-file-the-change-adds-needs-the-code-of-its-own-change.md) and [2004](2004-the-stop-before-a-pull-request-asks-about-lens-files-only-and-names-other-text-as-not-measured.md)
 
 ## Context
 ADR 1896 stops a change of text a model reads and code, and recommends `evaluate` and then `yes` (the order waits for the evaluation issue). It never asks whether the text can merge without the code of the same change. A brewer file that declares an input only this change's brewer schema accepts cannot: the base's schema refuses the file, and the loading of every shipped brewer fails. Following both recommendations makes the order wait for an issue that can merge only after the order: a deadlock (Brewery batch #384 stopped this way).

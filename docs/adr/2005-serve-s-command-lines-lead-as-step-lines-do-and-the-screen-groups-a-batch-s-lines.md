@@ -1,6 +1,6 @@
 # 2005. Serve's command lines lead as step lines do, and the screen groups a batch's lines
 
-Date: 2026-12-19 · Status: Accepted · Amends [1970](1970-serve-s-lines-about-a-batch-show-its-recipe-in-a-column-after-the-batch.md) (command lines keep their text) and [1666](1666-foedrum-serve-appends-its-lasting-lines-to-a-daily-log-file.md) (the log keeps the line as printed)
+Date: 2026-12-19 · Status: Accepted · Amends [1970](1970-serve-s-lines-about-a-batch-show-its-recipe-in-a-column-after-the-batch.md) (command lines keep their text) and [1666](1666-foedrum-serve-appends-its-lasting-lines-to-a-daily-log-file.md) (the log keeps the line as printed) · Amended by [2018](2018-serve-s-terminal-screen-drops-its-prefix-and-a-stream-that-is-no-terminal-gets-the-log-s-lines.md)
 
 ## Context
 A step's line starts with the batch and its recipe in two padded columns, a command's line with the bare batch name, so the two do not line up and the eye cannot scan one column.

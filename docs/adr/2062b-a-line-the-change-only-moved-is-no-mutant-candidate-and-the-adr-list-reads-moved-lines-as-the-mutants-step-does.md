@@ -1,6 +1,6 @@
 # 2062b. A line the change only moved is no mutant candidate, and the ADR list reads moved lines as the mutants step does
 
-Date: 2026-12-20 · Status: Accepted · Amends [0311](0311-brett-s-mutants-of-a-target-land-on-lines-the-change-added-in-a-code-area-of-the-test-map.md) (which added lines are candidates: not a line git sees as moved) and [0844b](0844b-the-adr-list-command-names-the-decision-records-a-change-asks-its-reader-for.md) (git finds moved blocks in `blocks` mode, and `writtenLines` reads through the shared `addedLines`)
+Date: 2026-12-20 · Status: Accepted · Amends [0311](0311-brett-s-mutants-of-a-target-land-on-lines-the-change-added-in-a-code-area-of-the-test-map.md) (which added lines are candidates: not a line git sees as moved) and [0844b](0844b-the-adr-list-command-names-the-decision-records-a-change-asks-its-reader-for.md) (git finds moved blocks in `blocks` mode, and `writtenLines` reads through the shared `addedLines`) · Amended by [2062c](2062c-a-kept-verdict-is-mapped-through-the-lines-a-round-moved-though-they-are-no-mutant-candidate.md), [2089](2089-a-commit-that-credits-claude-fails-the-attempt-and-the-readings-its-reviews-found-loose-are-tightened.md) and [2091](2091-a-round-that-only-moves-lines-tests-nothing-only-when-the-whole-change-shows-them-moved.md)
 
 ## Context
 The mutants step took every line a change added as a candidate, and a line the change only moved is an added line in the diff.

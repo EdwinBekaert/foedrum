@@ -27,6 +27,7 @@ The default lenses in [`defaults/lenses/diff/`](../../../defaults/lenses/diff/) 
 
 A lens holds no severity, no verdict and no `introduced` mark.
 Those come from the Taster's prompt, [`defaults/brewers/taster.md`](../../../defaults/brewers/taster.md), and its out doc ([out doc](out-doc.md)); read them there.
+A step of a lens that tells the Taster how to check something uses only `Read`, `Grep` and `Glob`, since a Taster runs no command and has no git; what those cannot show, such as a count of commits, goes under `riskLeft` as not verified ([ADR 1843](../../adr/1843-the-diff-lenses-proof-steps-use-only-the-taster-s-reading-tools.md)).
 
 ## Where a lens is named
 

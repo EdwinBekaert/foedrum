@@ -1,6 +1,6 @@
 # 0136. The test budget fails only in CI
 
-Date: 2026-10-22 · Status: Accepted · Amends [0036](0036-test-budget-in-cpu-time.md) and [0089](0089-a-file-over-the-test-budget-is-measured-again-alone.md) (outside CI a file over the budget or the ceiling is reported, not failed, and not run alone)
+Date: 2026-10-22 · Status: Accepted · Amends [0036](0036-test-budget-in-cpu-time.md) and [0089](0089-a-file-over-the-test-budget-is-measured-again-alone.md) (outside CI a file over the budget or the ceiling is reported, not failed, and not run alone) · Amended by [1715](1715-the-check-runs-the-unit-tests-in-shards-and-the-nightly-run-holds-the-per-file-budget.md)
 
 ## Context
 `npm test` fails when one test file uses more CPU time than its budget (5 s in `test/unit/`) or its ceiling (15 s in `test/property/` and `test/chaos/`), even when every test passed (ADR 0036). CPU time grows with the machine's load, so a file over the limit in the run is run again alone up to three times and the lowest reading counts (ADR 0089).

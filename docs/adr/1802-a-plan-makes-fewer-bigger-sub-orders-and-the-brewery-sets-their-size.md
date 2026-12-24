@@ -1,6 +1,6 @@
 # 1802. A plan makes fewer, bigger sub-orders, and the Brewery sets their size
 
-Date: 2026-12-12 · Status: Accepted · Amends [0234](0234-the-brewmaster-writes-a-plan-on-the-planner-alias-and-mash-runs-it.md) (the Brewmaster's size for a sub-order) and [0321](0321-mash-and-decoction-review-a-plan-through-the-plan-lenses-apart.md) (what the `plan/sizing` lens judges)
+Date: 2026-12-12 · Status: Accepted · Amends [0234](0234-the-brewmaster-writes-a-plan-on-the-planner-alias-and-mash-runs-it.md) (the Brewmaster's size for a sub-order) and [0321](0321-mash-and-decoction-review-a-plan-through-the-plan-lenses-apart.md) (what the `plan/sizing` lens judges) · Amended by [2116](2116-a-plan-aims-at-the-brewery-s-sub-order-size-and-keeps-an-order-whole-up-to-its-most.md)
 
 ## Context
 The Brewmaster cut a plan into sub-orders of "about 1,000 changed lines or one mechanism at most", and the sizing lens reported an entry past that or one that held two mechanisms.

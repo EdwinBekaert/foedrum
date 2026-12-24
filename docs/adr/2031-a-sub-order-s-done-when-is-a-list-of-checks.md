@@ -1,6 +1,6 @@
 # 2031. A sub-order's done-when is a list of checks
 
-Date: 2026-12-19 · Status: Accepted · Amends [0233](0233-a-plan-is-an-out-doc-whose-paths-the-engine-checks-shown-as-one-comment-per-order.md) (`doneWhen` is a list, not one line)
+Date: 2026-12-19 · Status: Accepted · Amends [0233](0233-a-plan-is-an-out-doc-whose-paths-the-engine-checks-shown-as-one-comment-per-order.md) (`doneWhen` is a list, not one line) · Amended by [2116](2116-a-plan-aims-at-the-brewery-s-sub-order-size-and-keeps-an-order-whole-up-to-its-most.md)
 
 ## Context
 A sub-order's `doneWhen` was one line of at most 300 characters.

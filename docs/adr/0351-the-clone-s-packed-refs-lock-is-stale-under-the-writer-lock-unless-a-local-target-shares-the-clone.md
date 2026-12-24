@@ -1,6 +1,6 @@
 # 0351. The clone's packed-refs.lock is stale under the writer lock, unless a local target shares the clone
 
-Date: 2026-11-08 · Status: Accepted · Amends [0111](0111-the-state-branch-s-ref-lock-and-head-lock-are-stale-under-the-writer-lock.md) and [0115](0115-no-git-of-the-state-branch-outlives-the-writer-lock-and-its-ref-locks-go-before-the-worktree.md) (which lock files a start and a flush remove: `packed-refs.lock` too, unless a local target shares the clone)
+Date: 2026-11-08 · Status: Accepted · Amends [0111](0111-the-state-branch-s-ref-lock-and-head-lock-are-stale-under-the-writer-lock.md) and [0115](0115-no-git-of-the-state-branch-outlives-the-writer-lock-and-its-ref-locks-go-before-the-worktree.md) (which lock files a start and a flush remove: `packed-refs.lock` too, unless a local target shares the clone) · Amended by [2034](2034-the-branch-cleanup-removes-a-repository-clone-s-packed-refs-lock-once-it-is-60-s-old.md)
 
 ## Context
 ADR 0111 has a start and a flush of the state branch remove the lock files a killed git leaves where only the state branch's gits write, under the state worktree's writer lock (ADR 0107), and ADR 0115 added the signing check's ref lock. Every other lock file, `packed-refs.lock` among them, stayed "so a new case is seen before it is handled".

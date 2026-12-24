@@ -1,6 +1,6 @@
 # 2025b. The Gauger keeps one test a behaviour, and the Taster of its tests flags a duplicate
 
-Date: 2026-12-19 · Status: Accepted · Amends [0463](0463-a-taster-reads-the-gauger-s-tests-before-the-code-is-written.md) (what the `taste-tests` Taster looks for)
+Date: 2026-12-19 · Status: Accepted · Amends [0463](0463-a-taster-reads-the-gauger-s-tests-before-the-code-is-written.md) (what the `taste-tests` Taster looks for) · Amended by [2116b](2116b-the-gauger-removes-an-older-test-the-order-names-for-removal.md)
 
 ## Context
 Two tests that pin one behaviour cost twice to run and to keep, and catch nothing the other does not.

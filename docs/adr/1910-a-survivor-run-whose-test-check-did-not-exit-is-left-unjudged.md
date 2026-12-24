@@ -1,6 +1,6 @@
 # 1910. A survivor run whose test check did not exit is left unjudged
 
-Date: 2026-12-16 · Status: Accepted · Amends [1897](1897-a-gauger-round-a-mutant-step-sent-back-that-adds-a-test-is-proven-by-a-test-killing-a-survivor.md) (the survivors it lists as unjudged)
+Date: 2026-12-16 · Status: Accepted · Amends [1897](1897-a-gauger-round-a-mutant-step-sent-back-that-adds-a-test-is-proven-by-a-test-killing-a-survivor.md) (the survivors it lists as unjudged) · Amended by [2213](2213-a-later-gauger-round-on-code-may-strengthen-tidy-or-show-a-mistake.md)
 
 ## Context
 A Gauger round a mutant step sent back is proven by its new tests killing the survivors ([1897](1897-a-gauger-round-a-mutant-step-sent-back-that-adds-a-test-is-proven-by-a-test-killing-a-survivor.md)). A survivor's test run that ended any way but exiting or its own time limit (it never started, a signal such as the out-of-memory killer ended it, or it wrote more output than the process runner allows) usually writes no report, and a missing report is skipped. The survivor then counted as neither killed nor unjudged, so with one survivor the round was refused with "no new test fails on a surviving mutant": an environment problem refused the Gauger's round. The mutant step's own verdict of a run leaves such a run unjudged.

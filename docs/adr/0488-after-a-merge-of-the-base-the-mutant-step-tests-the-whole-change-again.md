@@ -1,6 +1,6 @@
 # 0488. After a merge of the base the mutant step tests the whole change again
 
-Date: 2026-11-30 · Status: Accepted · Amends [0441](0441-after-a-taster-s-round-the-mutant-step-tests-only-the-lines-the-round-changed.md) (a base merged in since the round before makes the attempt a first one; a kept verdict is mapped through the round's hunks by line number; a round that only deleted code says so)
+Date: 2026-11-30 · Status: Accepted · Amends [0441](0441-after-a-taster-s-round-the-mutant-step-tests-only-the-lines-the-round-changed.md) (a base merged in since the round before makes the attempt a first one; a kept verdict is mapped through the round's hunks by line number; a round that only deleted code says so) · Amended by [2062c](2062c-a-kept-verdict-is-mapped-through-the-lines-a-round-moved-though-they-are-no-mutant-candidate.md)
 
 ## Context
 [ADR 0441](0441-after-a-taster-s-round-the-mutant-step-tests-only-the-lines-the-round-changed.md) gives a Brett attempt after a Taster's round the change since the commit the Brett attempt before it tested.

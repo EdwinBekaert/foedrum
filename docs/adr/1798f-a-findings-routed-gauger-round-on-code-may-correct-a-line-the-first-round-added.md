@@ -1,6 +1,6 @@
 # 1798f. A findings-routed Gauger round on code may correct a line the first round added
 
-Date: 2026-12-13 · Status: Accepted · Amends [0474](0474-a-gauger-round-the-cellarman-sent-back-that-only-updates-older-tests-is-proven-by-passing.md) (a round that removed a line the first round added is proven red) and [1798e](1798e-a-gauger-round-that-starts-on-code-and-adds-a-test-is-proven-by-passing.md) (a round that rewrote such a line is proven red)
+Date: 2026-12-13 · Status: Accepted · Amends [0474](0474-a-gauger-round-the-cellarman-sent-back-that-only-updates-older-tests-is-proven-by-passing.md) (a round that removed a line the first round added is proven red) and [1798e](1798e-a-gauger-round-that-starts-on-code-and-adds-a-test-is-proven-by-passing.md) (a round that rewrote such a line is proven red) · Amended by [1937](1937-a-gauger-round-red-sent-back-is-the-round-red-refused-and-a-round-a-route-sent-back-after-a-rewind-to-a-later-step-is-a-sent-back-round.md), [2016](2016-a-round-that-renames-or-rewrites-the-first-round-s-tests-adds-no-test.md) and [2213](2213-a-later-gauger-round-on-code-may-strengthen-tidy-or-show-a-mistake.md)
 
 ## Context
 A Cellarman that ends blocked on findings names a test it holds wrong, and the Gauger's next round starts at its tip (ADR 1798d).

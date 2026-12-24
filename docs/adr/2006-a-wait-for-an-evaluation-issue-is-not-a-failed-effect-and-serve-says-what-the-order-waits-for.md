@@ -1,6 +1,6 @@
 # 2006. A wait for an evaluation issue is not a failed effect, and serve says what the order waits for
 
-Date: 2026-12-19 · Status: Accepted · Amends [1896](1896-a-change-of-text-and-code-stops-before-its-pull-request-and-may-hand-its-text-to-split-batch.md) (the driver no longer reports the wait as a failing effect, and a batch that waits is not marked as failing) and [0335](0335-a-batch-that-keeps-failing-is-marked-after-an-hour-and-stuck-when-a-reading-hides-its-deadline.md) (the throw of this wait does not count toward the mark)
+Date: 2026-12-19 · Status: Accepted · Amends [1896](1896-a-change-of-text-and-code-stops-before-its-pull-request-and-may-hand-its-text-to-split-batch.md) (the driver no longer reports the wait as a failing effect, and a batch that waits is not marked as failing) and [0335](0335-a-batch-that-keeps-failing-is-marked-after-an-hour-and-stuck-when-a-reading-hides-its-deadline.md) (the throw of this wait does not count toward the mark) · Amended by [2049](2049-a-wait-for-an-evaluation-ends-without-a-merge-and-does-not-count-against-the-step-s-deadline.md)
 
 ## Context
 Under ADR 1896 the wait is an effect that throws while the evaluation issue is open.

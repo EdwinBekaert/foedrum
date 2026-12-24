@@ -1,6 +1,6 @@
 # 1993. Serve clears the scrollback when a narrower window pushes its live lines into it
 
-Date: 2026-12-19 · Status: Accepted · Amends [0189](0189-the-status-board-outlasts-a-failed-read-and-counts-rewrapped-rows.md) (that a terminal that gets narrower keeps every rewrapped row on screen, for serve's live lines) and [1771](1771-a-burst-of-serve-s-lasting-lines-redraws-its-live-lines-once-in-one-write.md) (what a frame of the live lines is)
+Date: 2026-12-19 · Status: Accepted · Amends [0189](0189-the-status-board-outlasts-a-failed-read-and-counts-rewrapped-rows.md) (that a terminal that gets narrower keeps every rewrapped row on screen, for serve's live lines) and [1771](1771-a-burst-of-serve-s-lasting-lines-redraws-its-live-lines-once-in-one-write.md) (what a frame of the live lines is) · Amended by [2091e](2091e-serve-clears-its-live-lines-from-the-second-column-whenever-they-may-start-at-row-0.md)
 
 ## Context
 ADR 0189 has a redraw go back up by the screen rows the old lines take at the width now, because terminals rewrap the lines when the window gets narrower and were taken to keep every row on screen.

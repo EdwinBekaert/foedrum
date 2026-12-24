@@ -1,6 +1,6 @@
 # 1964. A recipe file, or a text file the change adds, needs the code of its own change
 
-Date: 2026-12-18 · Status: Accepted · Amends [1932](1932-text-that-needs-the-code-of-its-own-change-is-not-recommended-for-evaluation.md) (what needs the code, and the rule that other text is not checked)
+Date: 2026-12-18 · Status: Accepted · Amends [1932](1932-text-that-needs-the-code-of-its-own-change-is-not-recommended-for-evaluation.md) (what needs the code, and the rule that other text is not checked) · Amended by [2004](2004-the-stop-before-a-pull-request-asks-about-lens-files-only-and-names-other-text-as-not-measured.md)
 
 ## Context
 ADR 1932 marks only a brewer file whose input the base's schema refuses. Brewery batch #375 added `defaults/recipes/guest-tasting.jsonc` with the `guest` field of `schemas/recipe.json` it uses and the code that runs it. The stop recommended `evaluate` and `yes`; its `evaluate` answer took the recipe out of the branch, the pull request first opened without the recipe it exists to add, and the evaluation issue for it could never brew from main, where neither the file nor the field exists.

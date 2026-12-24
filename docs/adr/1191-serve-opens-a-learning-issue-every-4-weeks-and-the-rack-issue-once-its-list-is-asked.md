@@ -1,6 +1,6 @@
 # 1191. Serve opens a learning issue every 4 weeks, and the rack issue once its list is asked
 
-Date: 2026-12-09 · Status: Accepted · Amends [0387](0387-serve-opens-a-rack-issue-every-4-weeks.md) (at the 4-weekly time serve opens a learning issue, and the rack issue only once that learning batch has asked its list), [0908g](0908g-repitch-waits-for-a-person-then-a-read-only-cropper-proposes-what-the-brewery-keeps.md) (repitch is started by a person or by the issue serve opens) and [0033](0033-chaos-tests-effects-found-by-key-and-leases-at-start.md) (the learning issue is a second external side effect opened outside the ledger, found again by its label)
+Date: 2026-12-09 · Status: Accepted · Amends [0387](0387-serve-opens-a-rack-issue-every-4-weeks.md) (at the 4-weekly time serve opens a learning issue, and the rack issue only once that learning batch has asked its list), [0908g](0908g-repitch-waits-for-a-person-then-a-read-only-cropper-proposes-what-the-brewery-keeps.md) (repitch is started by a person or by the issue serve opens) and [0033](0033-chaos-tests-effects-found-by-key-and-leases-at-start.md) (the learning issue is a second external side effect opened outside the ledger, found again by its label) · Amended by [1893](1893-foedrum-jsonc-schedules-are-run-by-serve.md)
 
 ## Context
 Rack archives finished batches about 30 days after their newest attempt and removes them from the store (ADR 0383).

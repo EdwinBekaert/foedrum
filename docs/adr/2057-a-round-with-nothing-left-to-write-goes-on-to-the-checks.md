@@ -1,6 +1,6 @@
 # 2057. A round with nothing left to write goes on to the checks
 
-Date: 2026-12-20 · Status: Accepted · Amends [1798g](1798g-a-gauger-or-cellarman-round-that-commits-nothing-ends-done.md) (a failing quick check after a round with no commit no longer stops it), [1415](1415-a-cellarman-round-with-no-commit-goes-on-after-a-gauger-round-that-committed-and-after-a-failure-he-judged-not-in-the-code.md) (a failing merged-tree check is answered as a failing check is) and [0514](0514-a-round-that-commits-nothing-skips-the-steps-that-already-checked-its-tree.md) (one Gauger round passes its red proof over)
+Date: 2026-12-20 · Status: Accepted · Amends [1798g](1798g-a-gauger-or-cellarman-round-that-commits-nothing-ends-done.md) (a failing quick check after a round with no commit no longer stops it), [1415](1415-a-cellarman-round-with-no-commit-goes-on-after-a-gauger-round-that-committed-and-after-a-failure-he-judged-not-in-the-code.md) (a failing merged-tree check is answered as a failing check is) and [0514](0514-a-round-that-commits-nothing-skips-the-steps-that-already-checked-its-tree.md) (one Gauger round passes its red proof over) · Amended by [2090c](2090c-a-repeated-merged-tree-failure-is-named-in-the-route-input.md)
 
 ## Context
 

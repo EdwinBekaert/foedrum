@@ -1,6 +1,6 @@
 # 1702. A test the report places at no line is an older one when a changed test file quoted its name at the round's start
 
-Date: 2026-12-09 · Status: Accepted · Amends [0474](0474-a-gauger-round-the-cellarman-sent-back-that-only-updates-older-tests-is-proven-by-passing.md) (a report that places a test nowhere no longer always means the round added one) and [1639](1639-a-gauger-round-a-rewind-with-a-note-scheduled-is-proven-by-passing-when-it-only-updates-tests.md) (its "no test added" condition reads an unplaced test by its name)
+Date: 2026-12-09 · Status: Accepted · Amends [0474](0474-a-gauger-round-the-cellarman-sent-back-that-only-updates-older-tests-is-proven-by-passing.md) (a report that places a test nowhere no longer always means the round added one) and [1639](1639-a-gauger-round-a-rewind-with-a-note-scheduled-is-proven-by-passing-when-it-only-updates-tests.md) (its "no test added" condition reads an unplaced test by its name) · Amended by [2016](2016-a-round-that-renames-or-rewrites-the-first-round-s-tests-adds-no-test.md) and [2091d](2091d-an-unplaced-test-s-name-counts-the-declarations-as-the-files-hold-them-after-the-round.md)
 
 ## Context
 ADR 0474 proves a Gauger round that only updates older tests by passing when it added no test, and reads whether it did by the line the report gives each test. A test the report places at no line made the round count as one that added a test, since the report could not tell.

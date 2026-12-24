@@ -1,6 +1,6 @@
 # 1832. A person's answer and rewind notes travel with the batch as decisions
 
-Date: 2026-12-13 · Status: Accepted · Amends [1638](1638-a-rewind-note-reaches-every-later-round-of-its-step-until-a-later-rewind.md) (a note also reaches every later attempt of the batch, of any step, as a decision) and [1679](1679-foedrum-answer-takes-a-note-on-every-answer-and-each-stop-names-its-exact-line.md) (a choice of proposals' note, which reached no later round or step, now reaches them among the decisions)
+Date: 2026-12-13 · Status: Accepted · Amends [1638](1638-a-rewind-note-reaches-every-later-round-of-its-step-until-a-later-rewind.md) (a note also reaches every later attempt of the batch, of any step, as a decision) and [1679](1679-foedrum-answer-takes-a-note-on-every-answer-and-each-stop-names-its-exact-line.md) (a choice of proposals' note, which reached no later round or step, now reaches them among the decisions) · Amended by [0841b](0841b-only-the-hop-scout-reaches-the-web-and-it-is-given-the-outside-questions-alone.md) and [2107b](2107b-the-decisions-section-names-who-typed-each-entry-as-the-event-recorded-it.md)
 
 ## Context
 An answer's `--note` reaches only the round it schedules ([ADR 1679](1679-foedrum-answer-takes-a-note-on-every-answer-and-each-stop-names-its-exact-line.md), [ADR 0491](0491-a-findings-answer-is-kept-past-a-recipe-choice-and-a-resume-and-a-stop-that-offers-none-says-why.md)), and a rewind's note only the rounds of the rewound step ([ADR 1638](1638-a-rewind-note-reaches-every-later-round-of-its-step-until-a-later-rewind.md)).

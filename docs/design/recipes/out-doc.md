@@ -22,7 +22,8 @@ You need a human's answer to go on:
 ---
 
 Something stops the work. "blockerKind" is "findings" (problems to fix),
-"environment" (a wall you cannot fix) or "divergence" (the plan does not match reality):
+"environment" (a wall you cannot fix), "divergence" (the plan does not match reality)
+or another kind your prompt names:
 ---
 { "status": "blocked", "summary": "<one line>", "assumptions": ["<decided without asking>"],
   "blockerKind": "findings" }
@@ -119,7 +120,7 @@ A Taster's finding about an item of the order built in part or missing may say s
 
 | Out doc | Next |
 |---|---|
-| `done` | Guards pass → next step, or, for a round that dismissed or marked `pre-existing` every finding and committed nothing, the step whose findings sent it ([ADR 0514](../../adr/0514-a-round-that-commits-nothing-skips-the-steps-that-already-checked-its-tree.md)); a Taster's `done` with any finding, or a `changes` verdict, is routed as `blocked` + `findings` along its step's or group's `onFindings` ([ADR 0161](../../adr/0161-lens-steps-run-a-taster-whose-findings-are-advisory-unless-the-step-blocks.md), [ADR 0354](../../adr/0354-every-finding-of-a-taster-goes-back-along-one-on-findings-route.md)) |
+| `done` | Guards pass → next step, or, for a round that dismissed or marked `pre-existing` every finding and committed nothing, the step whose findings sent it ([ADR 0514](../../adr/0514-a-round-that-commits-nothing-skips-the-steps-that-already-checked-its-tree.md)); a Taster's `done` with a `changes` verdict is routed as `blocked` + `findings` along its step's or group's `onFindings`, and one that approves goes on with its findings kept ([ADR 0354](../../adr/0354-every-finding-of-a-taster-goes-back-along-one-on-findings-route.md), [ADR 0547](../../adr/0547-a-taster-that-approves-with-only-minor-findings-the-change-introduced-goes-on-with-no-round.md), [ADR 1434](../../adr/1434-a-taster-s-approval-with-a-finding-from-before-the-change-sends-no-round-and-its-mark-opens-the-brewery-issue.md)) |
 | `needs_input` | Stuck 🔔 with the questions; the answer, from any surface, resumes the brewer's session as the next attempt, whatever its `retryMode` ([ADR 0486](../../adr/0486-an-answer-resumes-the-session-that-asked-for-every-brewer.md)); when the session cannot be resumed, a fresh attempt gets every round's answers as its `answers` input, after a line that says it starts again from the task tree ([ADR 0118](../../adr/0118-retrymode-resume-loads-and-an-answer-resumes-the-session-that-asked.md)) |
 | `blocked` + `findings` | Next loop round, until `maxRounds`; outside a loop, the step's `onBlocked` route, or a Taster's step's or group's `onFindings` once every child of its group ended ([ADR 0354](../../adr/0354-every-finding-of-a-taster-goes-back-along-one-on-findings-route.md)), else Stuck; a stop that lists its open findings offers `answer`, to fix or ignore each by its number ([ADR 0469](../../adr/0469-a-person-answers-the-open-findings-of-a-findings-stop-with-fix-and-ignore-by-their-numbers.md)) |
 | `blocked` + `environment` | Stuck immediately: another round would hit the same wall |

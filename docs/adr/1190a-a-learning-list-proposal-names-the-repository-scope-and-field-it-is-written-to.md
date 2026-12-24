@@ -1,6 +1,6 @@
 # 1190a. A learning-list proposal names the repository, scope and field it is written to
 
-Date: 2026-12-10 · Status: Accepted · Amends [0908a](0908a-a-learning-batch-lists-proposed-rules-and-guidance-changes-a-person-accepts-by-number.md) (a rule's `scope` is an object, and a rule and a guidance change each have fields of their own) and [0908e](0908e-a-learning-list-offers-only-the-proposals-that-enough-batches-cite.md) (the question's `lessons` keep those fields beside the id and sources)
+Date: 2026-12-10 · Status: Accepted · Amends [0908a](0908a-a-learning-batch-lists-proposed-rules-and-guidance-changes-a-person-accepts-by-number.md) (a rule's `scope` is an object, and a rule and a guidance change each have fields of their own) and [0908e](0908e-a-learning-list-offers-only-the-proposals-that-enough-batches-cite.md) (the question's `lessons` keep those fields beside the id and sources) · Amended by [1725](1725-a-house-yeast-rule-says-why-it-exists-and-when-it-does-not-apply.md) and [2060](2060-a-curation-names-the-layer-of-its-rules-and-the-cropper-reads-every-layer.md)
 
 ## Context
 A proposal of the learning list has one free-text `scope` and no repository, and the store keeps only its id and sources.

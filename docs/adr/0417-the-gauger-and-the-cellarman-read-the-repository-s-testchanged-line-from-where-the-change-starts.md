@@ -1,6 +1,6 @@
 # 0417. The Gauger and the Cellarman read the repository's testChanged line from where the change starts
 
-Date: 2026-11-17 · Status: Accepted · Amends [0242](0242-a-repository-can-name-a-fast-local-test-and-its-pull-request-checks-are-the-full-gate.md) (the two brewers that run tests while they work are told its `testChanged` line)
+Date: 2026-11-17 · Status: Accepted · Amends [0242](0242-a-repository-can-name-a-fast-local-test-and-its-pull-request-checks-are-the-full-gate.md) (the two brewers that run tests while they work are told its `testChanged` line) · Amended by [1957](1957-a-brewer-that-takes-the-testchanged-input-has-its-shell-allowed-exactly-that-line.md)
 
 ## Context
 [ADR 0242](0242-a-repository-can-name-a-fast-local-test-and-its-pull-request-checks-are-the-full-gate.md) lets a repository set `testChanged` in `foedrum.jsonc`: a check step runs it in place of `test`, `{base}` replaced, and the pull request's checks run the full test.

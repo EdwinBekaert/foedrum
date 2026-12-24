@@ -50,7 +50,7 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
   node scripts/tasting-compare.ts --dry-run
   ```
 
-  It tastes `seeded/`'s change in three setups: the seven default diff lenses apart, the seven together, and Nip's three as measured together ([ADR 0224](../adr/0224-the-default-recipes-taste-apart-or-together-as-a-seeded-comparison-measured.md)).
+  It tastes `seeded/`'s change in three setups: the seven default diff lenses apart, the seven together, and the three of Pint, then named `nip`, as measured together ([ADR 0224](../adr/0224-the-default-recipes-taste-apart-or-together-as-a-seeded-comparison-measured.md)).
   It prints a table of the planted defects each setup found, the other findings, tokens and time, and under it a line per planted defect: in how many of a setup's scored runs the defect was found by its own lens, found by other lenses only, or not found.
   It writes `results.jsonl` and `table.md` under `.foedrum/tmp/tasting-compare/`.
   The line per defect is one of the two measures of [lens cost](lens-cost.md), and nothing new runs for it.
@@ -144,9 +144,9 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
   When no changed lens ran, or no defect is left, nothing is measured and the batch does not go back to the brewer.
   A Taster attempt that ended with no review (it crashed, was cancelled or asked a question) read no lens.
   A name that is both an escaped case and a sample with a key is refused, in a run by hand too ([ADR 2091c](../adr/2091c-the-escaped-measure-blames-a-lens-only-when-a-taster-read-it.md)).
-  A case the new text found no defect of in any run goes back to the brewer once, and only those cases are measured again, with any the first measuring did not measure.
+  A case with a defect that no run of the new text found goes back to the brewer once, and only those cases are measured again, with any the first measuring did not measure.
   The pull request shows each version's defects found per run, the lowest and the highest, the tokens, the lines of a key's `noFinding` a version put a finding on, and plainly when the new text is not better.
-  Text with no case (a brewer file, a skill, a rule) is not measured, which the report says; the prompt audit of the last call and the diff tasting still read it.
+  Text with no case (a brewer file, a skill, a rule) is not measured, which the report says; the recipe's `audit` step, the Tallyman's, and the diff tasting still read it ([ADR 1921](../adr/1921-the-tallyman-audits-from-a-checklist-in-its-own-prompt-with-no-skill.md)).
   The comparison is `node scripts/tasting-compare.ts --escaped --cases <names> --runs 3 --texts <folder> --folder <name> --room <the worktree's tasting-room>`, started in the checkout Foedrum's own code runs from, once with the lens files of the batch's worktree (new) and once with those of the commit the batch started from (old).
   Each scratch Brewery holds the lens files of `<folder>` in place of the lenses Foedrum ships, and the records stay under `.foedrum/tmp/tasting-compare/escaped-text/<name>/`; such a run adds no line to the history.
   `<name>` is made from the batch, the version and the commit of the text, so a retry finds the runs already recorded; the scratch Breweries and the old text's folder are removed once the records are read, and the step has eight hours, since the largest lens takes 84 brews.

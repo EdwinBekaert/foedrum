@@ -1,6 +1,6 @@
 # 0151. Brewers write no attribution
 
-Date: 2026-10-23 · Status: Accepted · Amends [0046](0046-only-the-runners-settings-the-init-check-and-a-line-by-line-stream.md) (the runner's settings file also hides Claude Code's attribution)
+Date: 2026-10-23 · Status: Accepted · Amends [0046](0046-only-the-runners-settings-the-init-check-and-a-line-by-line-stream.md) (the runner's settings file also hides Claude Code's attribution) · Amended by [2089](2089-a-commit-that-credits-claude-fails-the-attempt-and-the-readings-its-reviews-found-loose-are-tightened.md)
 
 ## Context
 A brewer runs `claude` with `--setting-sources ""` and the runner's own `--settings` file ([ADR 0046](0046-only-the-runners-settings-the-init-check-and-a-line-by-line-stream.md)), so no user or project setting reaches it. Claude Code's default attribution then applies: a commit it makes gets a `Co-Authored-By: Claude <model> <noreply@anthropic.com>` trailer, and a pull request description a generated-with line ([settings reference, `attribution`](https://code.claude.com/docs/en/settings-reference)). A brewer's commits land in a target repository, whose history belongs to the team that owns it, and Foedrum stays neutral about the tools behind it (#401). Foedrum's own repository turned the same attribution off for its sessions in #400.

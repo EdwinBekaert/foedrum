@@ -1,6 +1,6 @@
 # 2133. An issue opened on a target takes the milestone of the issue its order came from
 
-Date: 2026-12-22 · Status: Accepted · Amends [0840](0840-an-unmet-item-and-a-missing-capability-become-follow-on-issues-on-the-target-repository.md) (a follow-on issue takes a milestone) and [2132](2132-mutant-survivors-are-filed-at-the-merge-into-one-open-mutants-issue.md) (a new mutants issue takes a milestone)
+Date: 2026-12-22 · Status: Accepted · Amends [0840](0840-an-unmet-item-and-a-missing-capability-become-follow-on-issues-on-the-target-repository.md) (a follow-on issue takes a milestone) and [2132](2132-mutant-survivors-are-filed-at-the-merge-into-one-open-mutants-issue.md) (a new mutants issue takes a milestone) · Amended by [2214](2214-a-merged-batch-s-leftovers-go-into-one-issue-per-target-repository.md)
 
 ## Context
 

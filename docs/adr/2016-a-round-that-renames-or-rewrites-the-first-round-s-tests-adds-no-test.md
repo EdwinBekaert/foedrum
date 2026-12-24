@@ -1,6 +1,6 @@
 # 2016. A round that renames or rewrites the first round's tests adds no test
 
-Date: 2026-12-19 · Status: Accepted · Amends [1798f](1798f-a-findings-routed-gauger-round-on-code-may-correct-a-line-the-first-round-added.md) (a round that corrects a first round's line adds no test) and [1702](1702-a-test-the-report-places-at-no-line-is-an-older-one-when-a-changed-test-file-quoted-its-name-at-the-round-s-start.md) (an unplaced test is older when a file declared its name at the start)
+Date: 2026-12-19 · Status: Accepted · Amends [1798f](1798f-a-findings-routed-gauger-round-on-code-may-correct-a-line-the-first-round-added.md) (a round that corrects a first round's line adds no test) and [1702](1702-a-test-the-report-places-at-no-line-is-an-older-one-when-a-changed-test-file-quoted-its-name-at-the-round-s-start.md) (an unplaced test is older when a file declared its name at the start) · Amended by [2144b](2144b-a-test-a-round-moves-to-another-file-is-no-added-test.md) and [2213](2213-a-later-gauger-round-on-code-may-strengthen-tidy-or-show-a-mistake.md)
 
 ## Context
 Node's TAP report gives a passing test no line, so the red proof read a test by its name: a name no file declared at the round's start counted as an added test.

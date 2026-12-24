@@ -1,6 +1,6 @@
 # 1455. A new ADR takes the number of the issue it closes
 
-Date: 2026-12-05 · Status: Accepted · Amends [0546](0546-npm-run-check-refuses-two-adr-records-with-one-number.md) (how a new record is numbered, and what a clash asks for) and [0285](0285-an-approved-plan-becomes-brewery-sub-issues-through-the-ledger.md) (what a sub-issue's body says) · Amended by [0847](0847-a-lens-is-a-candidate-to-step-down-when-real-and-seeded-work-agree.md)
+Date: 2026-12-05 · Status: Accepted · Amends [0546](0546-npm-run-check-refuses-two-adr-records-with-one-number.md) (how a new record is numbered, and what a clash asks for) and [0285](0285-an-approved-plan-becomes-brewery-sub-issues-through-the-ledger.md) (what a sub-issue's body says) · Amended by [0847](0847-a-lens-is-a-candidate-to-step-down-when-real-and-seeded-work-agree.md) and [1982](1982-a-pilot-s-panel-decides-with-a-person-what-follows-each-finding.md)
 
 ## Context
 Every new record took "the next free number" from `main`.

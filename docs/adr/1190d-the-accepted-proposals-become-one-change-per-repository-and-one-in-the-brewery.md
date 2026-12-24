@@ -1,6 +1,6 @@
 # 1190d. The accepted proposals become one change per repository and one in the Brewery
 
-Date: 2026-12-10 · Status: Accepted
+Date: 2026-12-10 · Status: Accepted · Amended by [2060](2060-a-curation-names-the-layer-of-its-rules-and-the-cropper-reads-every-layer.md)
 
 ## Context
 A person accepts the proposals of a learning list by number (ADR 0908g), and the store keeps what each is written with (ADR 1190a).
