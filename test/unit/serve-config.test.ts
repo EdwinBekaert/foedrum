@@ -508,6 +508,7 @@ describe('serveSetup', () => {
         'https://',
         'socks5://gateway.example',
         'ftp://gateway.example',
+        'socks5+http://gateway.example',
       ]) {
         assert.equal(scrubOf({ env: { ANTHROPIC_BASE_URL: address } }), '1', address);
       }

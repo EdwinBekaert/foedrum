@@ -789,6 +789,15 @@ describe("gatherDoctorFacts: the machine's ANTHROPIC_* variables, which brewers 
     assert.doesNotMatch(text, /key-of-the-machine/);
   });
 
+  it("says a lower-case anthropic_model on Windows belongs in the agent's models", async () => {
+    const node: ExecResult = { exitCode: 0, stdout: '', stderr: '', output: '' };
+    const { shell } = fakeShell({ onPath: {}, answers: { '/usr/bin/node': node } });
+    const env = { Path: 'C:\\Windows', anthropic_model: 'a-model-of-the-machine' };
+    const text = formatDiagnosis(await diagnosisOf({ ...shell, platform: 'win32', env }));
+    assert.match(lineNaming(text, 'ANTHROPIC_MODEL'), /\bmodels\b(?!\.jsonc)/);
+    assert.doesNotMatch(text, /a-model-of-the-machine/);
+  });
+
   it("names an ignored variable of this process's environment when given none, as foedrum doctor runs", async () => {
     const name = 'ANTHROPIC_MADE_UP_FOR_DOCTOR';
     process.env[name] = 'a value of this process';
