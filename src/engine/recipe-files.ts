@@ -46,6 +46,7 @@ import {
 } from '../schemas/recipe.ts';
 import { RECIPE_CHOICE } from '../schemas/recipe-choice.ts';
 import { SANITIZED } from '../schemas/sanitized.ts';
+import { SCOUTING } from '../schemas/scouting.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import {
   type Attempt,
@@ -1886,6 +1887,7 @@ const BUILT_IN_OUT_DOCS: ReadonlySet<string> = new Set([
   STOCKTAKING,
   REFUTATION,
   SANITIZED,
+  SCOUTING,
   THREAT_MODEL,
   PILOT_SCOPE,
   PILOT_FINDINGS,
