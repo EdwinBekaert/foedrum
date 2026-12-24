@@ -10,6 +10,7 @@ import {
   earlierRoundsOf,
   earlierRoundsOfSteps,
 } from '../../src/brewers/attempt-rounds.ts';
+import { lastingLines } from '../../src/cli/serve-lines.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import type { Ending } from '../../src/engine/decide.ts';
@@ -20,6 +21,7 @@ import { pullRequestKey } from '../../src/engine/pull-request.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Recipes } from '../../src/engine/recipes.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { renderStatus } from '../../src/engine/status-comment.ts';
 import { editOf } from '../../src/engine/survivors.ts';
 import type { MutantRecord } from '../../src/schemas/events.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
@@ -175,6 +177,95 @@ describe('the follow-up for the survivors of a round that killed none', () => {
     run('brett', done(), [{ ...clamp, verdict: { kind: 'killed', by: 'clamps at ten' } }]);
     ship();
     assert.deepStrictEqual(await posted(), { issues: [], notes: [] });
+  });
+});
+
+describe('how a Brett run reads once its send-back is used up (#2241)', () => {
+  const recipes = fakeRecipes({
+    mutated: fakeRecipe({
+      steps: ['implement', 'brett', 'taste'],
+      blockingBrett: ['brett'],
+      routes: { brett: { findings: 'implement' } },
+      maxRounds: 1,
+    }),
+  });
+  const { accept, run, start, state } = batchOf(() => recipes, 'mutated');
+
+  // Two survivors and one killed mutant in the last run, one survivor in the run before it.
+  const lastRun = [
+    clamp,
+    mutantRecord({ file: 'src/clamp.ts', line: 9, description: 'drop the floor' }),
+    mutantRecord({
+      file: 'src/clamp.ts',
+      line: 11,
+      description: 'negate the sign',
+      verdict: { kind: 'killed', by: 'keeps the sign' },
+    }),
+  ];
+  const sentBack = (): void => {
+    run('implement', done());
+    run('brett', lived, [clamp]);
+  };
+
+  const batch = () => {
+    const found = state().batches.get(batchId);
+    assert.ok(found);
+    return found;
+  };
+  const statusLines = (): string[] =>
+    renderStatus(batch(), ['implement', 'brett', 'taste']).split('\n');
+  const stepLine = (): string => statusLines().find((line) => /^- \S+ `brett`: /.test(line)) ?? '';
+  /** What the list of steps run says of `name`, up to the next step. */
+  const onPath = (name: string): string =>
+    statusLines()
+      .flatMap((line) => line.split(' → '))
+      .find((part) => part.includes(`\`${name}\``)) ?? '';
+  /** The line `foedrum serve` says as the scheduled Brett attempt ends with `mutants`. */
+  const servedAs = (mutants: readonly MutantRecord[]): string => {
+    const ref = start('brett');
+    const before = state();
+    accept({ kind: 'finish', ...ref, ending: lived, mutants });
+    const name = `brett #${ref.attempt} `;
+    return lastingLines(before, state()).find((line) => line.includes(name)) ?? '';
+  };
+
+  it("says on the status comment's step line that the batch went on, and how many survivors it noted", () => {
+    sentBack();
+    run('implement', done());
+    run('brett', lived, lastRun);
+    const line = stepLine();
+    assert.match(line, /went on/i);
+    assert.match(line, /\b(noted 2 survivors|2 survivors noted)\b/i);
+    assert.doesNotMatch(line, /❌|failed|blocked/);
+  });
+
+  it("marks that run as gone on, not failed, in the status comment's steps run", () => {
+    sentBack();
+    run('implement', done());
+    run('brett', lived, lastRun);
+    assert.match(onPath('brett #2'), /went on|noted/i);
+    assert.doesNotMatch(onPath('brett #2'), /❌|failed|blocked/);
+    assert.match(onPath('brett #1'), /❌ blocked \(findings\)/);
+  });
+
+  it('says on serve’s line that the batch went on, and how many survivors it noted', () => {
+    sentBack();
+    run('implement', done());
+    const line = servedAs(lastRun);
+    assert.match(line, /went on/i);
+    assert.match(line, /\b(noted 2 survivors|2 survivors noted)\b/i);
+    assert.doesNotMatch(line, /failed|blocked/);
+  });
+
+  it('shows the run that sends the batch back as blocked by findings on the status comment', () => {
+    sentBack();
+    assert.match(stepLine(), /^- ❌ `brett`: attempt 1 failed: blocked \(findings\)/);
+    assert.match(onPath('brett #1'), /❌ blocked \(findings\)/);
+  });
+
+  it('says on serve’s line that the run that sends the batch back failed', () => {
+    run('implement', done());
+    assert.match(servedAs([clamp]), /brett #1 failed/);
   });
 });
 
