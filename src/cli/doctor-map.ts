@@ -47,7 +47,7 @@ export interface DoctorMapSources {
  * have one.
  */
 const startsNothing = (files: readonly ManifestFile[], listed: readonly string[]): boolean => {
-  if (!files.some(({ path }) => npmManifest.matches(path))) return false;
+  if (!listed.some((path) => npmManifest.matches(path))) return false;
   if (!listed.includes('package.json')) return true;
   const root = files.find(({ path }) => path === 'package.json');
   return (
