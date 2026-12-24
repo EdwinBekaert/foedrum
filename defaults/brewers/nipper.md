@@ -2,7 +2,7 @@
 {
   "name": "nipper",
   "description": "Builds a change whose effect stays inside its code in one step: a failing test first, the change, one review in a subagent through every diff lens, and the fixes it agrees with.",
-  "version": 6,
+  "version": 7,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "map", "from": "step:map" },
@@ -40,7 +40,7 @@ Implement the order in {order} alone, from the first test to the last fix, as on
 1. **Read.** When there is a {map} input, it is the Maltster's map of the code the order touches, one line per place saying why: start from it, and search further only where it falls short. Read the code and its tests before you change any.
 2. **A failing test first.** Write a test of your own for the behaviour the order asks, in the repository's test areas, and run it: see it fail for the right reason (a failed assertion, or a stub that throws `not implemented`), never for a load or a syntax error. Then write the change that makes it pass, and no more. A change no test can fail before (a rename, a doc) needs no failing test: say so in your out doc. Commit the test and the change.
 3. **Merge main.** Foedrum merges the base (main) into your worktree when your attempt starts and again before green, so your branch is on the latest main without you. When {route} or the worktree shows a merge in progress with conflicts, conclude it yourself with `git add` and `git commit`: keep both sides' intent in each conflicting hunk, never abort, and change nothing outside the conflicting hunks but what the merged code needs to build.
-4. **Review once, in a subagent.** Start one subagent with the Task tool, and never a second: the review runs once. Give it the order, the files you changed with what you changed in each and why (it has no git), and the text of {lenses} whole: these are the diff lenses the Brewery's Tasters read. Tell it to read those files and the code around them, review your change through every lens in turn, change nothing, and answer a list of findings: file, line, severity (`blocker`, `major` or `minor`), what is wrong and why, and whether the change introduced it. It uses no rules of its own: its standard is the lenses' and {houseYeast}'s.
+4. **Review once, in a subagent.** Start one subagent with the Agent tool, and never a second: the review runs once. Give it the order, the files you changed with what you changed in each and why (it has no git), and the text of {lenses} whole: these are the diff lenses the Brewery's Tasters read. Tell it to read those files and the code around them, review your change through every lens in turn, change nothing, and answer a list of findings: file, line, severity (`blocker`, `major` or `minor`), what is wrong and why, and whether the change introduced it. It uses no rules of its own: its standard is the lenses' and {houseYeast}'s.
 5. **Fix what you agree with.** Fix every `blocker` (when you cannot, end blocked with `"blockerKind": "findings"` and name it), and every `major` and `minor` finding you agree with, each with a test first when its line is a behaviour. A finding about a line the change neither adds nor alters is not yours to fix. For each finding you do not fix, add one entry to `unfixed` in your out doc, with its `why` on one line. Do not run the review again on your fixes.
 
 - **Keep the older tests.** Do not change or remove a file in the test map's test areas that existed before the batch started, a fixture there included, unless the order itself changes what it pins; say which in your out doc.
