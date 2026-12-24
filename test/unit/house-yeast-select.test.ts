@@ -140,6 +140,15 @@ describe('ruleBlobs: what git ls-tree -z listed', () => {
     ]);
   });
 
+  it('takes no file whose name goes on after .md: regression test', () => {
+    const listed = ['rule.md.bak', 'rule.mdx', 'cents.md'].map(
+      (name) => `100644 blob aaaa\t.foedrum/house-yeast/${name}\0`,
+    );
+    assert.deepEqual(ruleBlobs(listed.join('')), [
+      { path: '.foedrum/house-yeast/cents.md', blob: 'aaaa' },
+    ]);
+  });
+
   it('lists none for a folder git does not have', () => {
     assert.deepEqual(ruleBlobs(''), []);
   });
@@ -164,6 +173,14 @@ describe('breweryRules: the layers of the Brewery’s house-yeast/', () => {
       ['house-yeast/cents.md', 'house-yeast/broken.md'],
     );
     assert.deepEqual(repository, []);
+  });
+
+  it('keeps the rules of a repository named house-yeast out of the Brewery layer: regression test', () => {
+    const rule = { path: 'house-yeast/acme/house-yeast/rule.md', text: 'r' };
+    assert.deepEqual(breweryRules([rule], 'acme/house-yeast', 'brewery'), {
+      brewery: [],
+      repository: [rule],
+    });
   });
 
   it('names a folder of rules it could not list in the layer it holds', () => {

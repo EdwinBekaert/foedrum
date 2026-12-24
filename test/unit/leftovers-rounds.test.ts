@@ -7,7 +7,7 @@ import { describe, it } from 'node:test';
 import type { Ending } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { followOnsOf } from '../../src/engine/follow-on-issues.ts';
-import { sectionFor } from '../../src/engine/leftovers.ts';
+import { type Remark, type RepoLeft, sectionFor } from '../../src/engine/leftovers.ts';
 import { issueWriter, preExistingOf } from '../../src/engine/pre-existing-issues.ts';
 import { pullRequestText, stepReports } from '../../src/engine/pull-request.ts';
 import {
@@ -242,17 +242,58 @@ describe('the leftovers of findings two attempts had a say in', () => {
   });
 });
 
+/** The section of a batch that left `left`, its parts in `room` characters. */
+const sectionWith = (left: Partial<RepoLeft>, room: number): string => {
+  const all = { repo: 'acme/api', remarks: [], survivors: new Map(), ...left };
+  const writer = issueWriter(fold(routed), 'b1');
+  return sectionFor(batchOf(routed), all, [], writer, '', room) ?? 'no section';
+};
+
+describe('a part of a section that takes all the room left', () => {
+  const remark = (words: string): Remark => ({
+    list: 'wrong',
+    repo: 'acme/api',
+    stepId: 'review',
+    kind: 'Finding',
+    file: 'src/a.ts',
+    line: 1,
+    words,
+    what: 'minor',
+  });
+  const itemOf = (words: string): string =>
+    `- [ ] Finding at src/a.ts:1: ${words}\n  minor, found by \`review\``;
+  const [first, second] = [itemOf('The first'), itemOf('The second one')];
+  const remarks = [remark('The first'), remark('The second one')];
+  const mutant = mutantRecord({ file: 'src/clamp.ts', line: 7, description: 'clamp at ten' });
+  const mutants = 'Step `brett`:\n\n```text\nsrc/clamp.ts:7: clamp at ten\n```';
+  const survivors = new Map([['brett', [mutant]]]);
+
+  // Each part takes a character more than its text: the line break that ends it.
+  for (const [what, left, text, room] of [
+    ['an item', { remarks: remarks.slice(0, 1) }, first, first.length + 1],
+    ['an item after another', { remarks }, second, first.length + second.length + 2],
+    ['a list of mutants', { survivors }, mutants, mutants.length + 1],
+  ] as const) {
+    it(`lists ${what} that fits exactly: regression test`, () => {
+      const section = sectionWith(left, room);
+      assert.ok(section.includes(text), section);
+      assert.doesNotMatch(section, /did not fit/);
+    });
+
+    it(`counts ${what} that is a character too long: regression test`, () => {
+      const section = sectionWith(left, room - 1);
+      assert.ok(!section.includes(text), section);
+      assert.match(section, /^and 1 more, which did not fit in an issue\.$/m);
+    });
+  }
+});
+
 describe('a list of mutants longer than a section takes', () => {
   const survivors = [1, 2, 3].map((line) =>
     mutantRecord({ file: 'src/clamp.ts', line, description: 'x'.repeat(100) }),
   );
-  const sectionIn = (room: number): string => {
-    const state = fold(routed);
-    const left = { repo: 'acme/api', remarks: [], survivors: new Map([['brett', survivors]]) };
-    return (
-      sectionFor(batchOf(routed), left, [], issueWriter(state, 'b1'), '', room) ?? 'no section'
-    );
-  };
+  const sectionIn = (room: number): string =>
+    sectionWith({ survivors: new Map([['brett', survivors]]) }, room);
 
   it('lists the mutants that fit and counts the rest in the list', () => {
     const section = sectionIn(200);

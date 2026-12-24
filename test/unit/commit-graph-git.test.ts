@@ -42,3 +42,50 @@ describe('commitGraphGit answers merge-base as git does', () => {
     assert.equal((await ask(sha('b'), sha('a'))).code, 1);
   });
 });
+
+describe('commitGraphGit refuses a revision the graph does not hold as git does', () => {
+  const missing = sha('c');
+  const refused = (message: string) => ({ code: 128, stdout: '', stderr: `fatal: ${message}\n` });
+  const notAPath =
+    "unknown revision or path not in the working tree.\nUse '--' to separate paths from revisions, like this:\n'git <command> [<revision>...] -- [<file>...]'";
+
+  for (const args of [
+    ['log', '--format=%H', missing],
+    ['log', sha('b'), `^${missing}`],
+    ['rev-list', '--first-parent', missing],
+    ['show', '--format=%s', missing],
+    ['diff-tree', '-p', missing],
+    ['diff', missing, sha('b')],
+    ['diff', '--name-only', '-z', sha('a'), missing],
+  ]) {
+    it(`${args.join(' ')}: a full sha is a bad object`, async () => {
+      assert.deepEqual(
+        await commitGraphGit(graph)('/clone', args),
+        refused(`bad object ${missing}`),
+      );
+    });
+  }
+
+  for (const verb of ['log', 'rev-list']) {
+    it(`${verb}: a range with a missing end, either one, is invalid`, async () => {
+      for (const range of [`${missing}..${sha('b')}`, `${sha('a')}..${missing}`]) {
+        assert.deepEqual(
+          await commitGraphGit(graph)('/clone', [verb, range]),
+          refused(`Invalid revision range ${range}`),
+        );
+      }
+    });
+  }
+
+  it('diff: the parent of a missing commit, and of one with none, may be a path unless -- follows', async () => {
+    const git = commitGraphGit(graph);
+    for (const parent of [`${missing}^`, `${sha('a')}^`]) {
+      const args = ['diff', parent, sha('b')];
+      assert.deepEqual(
+        await git('/clone', args),
+        refused(`ambiguous argument '${parent}': ${notAPath}`),
+      );
+      assert.deepEqual(await git('/clone', [...args, '--']), refused(`bad revision '${parent}'`));
+    }
+  });
+});

@@ -126,12 +126,16 @@ export interface FakeApiRelease {
   tagOnly?: boolean;
 }
 
-/** A `labeled` or `unlabeled` event of an issue, as `GET …/issues/{n}/events` lists it. */
+/**
+ * A `labeled` or `unlabeled` event of an issue, which names its label, or a `renamed` one, which
+ * names both titles, as `GET …/issues/{n}/events` lists it.
+ */
 interface IssueEvent {
   id: number;
   event: string;
   actor: { login: string };
-  label: { name: string };
+  label?: { name: string };
+  rename?: { from: string; to: string };
   created_at: string;
 }
 
@@ -151,7 +155,8 @@ export interface FakeGitHubApiOptions {
   /** The answer to send instead for a request, or undefined for the fake's own. */
   instead?: (method: string, url: URL) => Instead | undefined;
   /**
-   * The time a label added or removed through the API is recorded at. By default each event gets
+   * The time a change through the API is recorded at: a label added or removed, a new title or body,
+   * an edited comment. By default each event gets
    * `createdOf(1000 + its number)`: after every issue and comment time the fake gives by default,
    * never earlier than the event before, and never the day the test runs on.
    */
@@ -307,16 +312,15 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
   });
   const labelsOf = (found: FakeApiIssue) => found.labels.map((name) => ({ name }));
   const clock = options.clock ?? (() => new Date(createdOf(1001 + events)));
-  // The `labeled` and `unlabeled` events of each issue, by `<repo>#<n>` in lower case.
+  // The events of each issue, by `<repo>#<n>` in lower case.
   const history = new Map<string, IssueEvent[]>();
   let events = 0;
-  const eventOf = (event: string, name: string, by: string, at: string): IssueEvent => ({
-    id: ++events,
-    event,
-    actor: { login: by },
-    label: { name },
-    created_at: at,
-  });
+  const eventOf = (
+    event: string,
+    about: Pick<IssueEvent, 'label' | 'rename'>,
+    by: string,
+    at: string,
+  ): IssueEvent => ({ id: ++events, event, actor: { login: by }, ...about, created_at: at });
   // A label the issue was given, or put on by a test since, was added by whoever opened it, when
   // they opened it.
   const historyOf = (repo: string, found: FakeApiIssue): IssueEvent[] => {
@@ -324,8 +328,9 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     const list = history.get(key) ?? [];
     history.set(key, list);
     for (const name of found.labels) {
-      if (list.some((each) => each.event === 'labeled' && each.label.name === name)) continue;
-      list.push(eventOf('labeled', name, found.author, found.created ?? createdOf(found.number)));
+      if (list.some((each) => each.event === 'labeled' && each.label?.name === name)) continue;
+      const at = found.created ?? createdOf(found.number);
+      list.push(eventOf('labeled', { label: { name } }, found.author, at));
     }
     return list;
   };
@@ -335,7 +340,7 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     for (const name of names) {
       if (found.labels.includes(name)) continue;
       found.labels = [...found.labels, name];
-      list.push(eventOf('labeled', name, by, clock().toISOString()));
+      list.push(eventOf('labeled', { label: { name } }, by, clock().toISOString()));
     }
   };
 
@@ -493,11 +498,19 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
       if (fields.title === undefined && fields.body === undefined) {
         return json(200, asIssue(repo, target));
       }
-      // A new title or body is an edit by the token's login, now, as GitHub lists it.
-      if (fields.title !== undefined) target.title = fields.title;
-      if (fields.body !== undefined) target.body = fields.body;
+      // By the token's login, now, as GitHub lists them: a new title is a `renamed` event, a new
+      // body one of its edits, and one sent as it was neither.
       const at = clock().toISOString();
-      target.edited = [...(target.edited ?? []), { by: login, at }];
+      const { title: from = '', body: before = '' } = target;
+      const { title: to = from, body: after = before } = fields;
+      if (to !== from) {
+        historyOf(repo, target).push(eventOf('renamed', { rename: { from, to } }, login, at));
+        target.title = to;
+      }
+      if (after !== before) {
+        target.edited = [...(target.edited ?? []), { by: login, at }];
+        target.body = after;
+      }
       return json(200, { ...asIssue(repo, target), updated_at: at });
     }
     if (method === 'POST' && what === 'assignees') {
@@ -511,7 +524,8 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     if (method === 'DELETE' && what === 'labels' && label !== undefined) {
       const name = decodeURIComponent(label);
       if (!target.labels.includes(name)) return json(404, { message: 'Label does not exist' });
-      historyOf(repo, target).push(eventOf('unlabeled', name, login, clock().toISOString()));
+      const at = clock().toISOString();
+      historyOf(repo, target).push(eventOf('unlabeled', { label: { name } }, login, at));
       target.labels = target.labels.filter((each) => each !== name);
       return json(200, labelsOf(target));
     }
@@ -768,12 +782,18 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
       const creator = url.searchParams.get('creator');
       // An issue a test gave no time is listed whatever `since` says: the times the fake makes up
       // follow no batch's clock. One given a time was last updated then, or at a later edit of its
-      // body, as GitHub's `since` reads the update and not the creation.
+      // title or body, as GitHub's `since` reads the update and not the creation.
       const since = url.searchParams.get('since');
-      const updated = ({ created, edited = [] }: FakeApiIssue) =>
+      const renamedAt = (number: number) =>
+        (history.get(`${repo.toLowerCase()}#${number}`) ?? [])
+          .filter(({ event }) => event === 'renamed')
+          .map((each) => each.created_at);
+      const updated = ({ number, created, edited = [] }: FakeApiIssue) =>
         since === null ||
         created === undefined ||
-        [created, ...edited.map(({ at }) => at)].some((at) => Date.parse(at) >= Date.parse(since));
+        [created, ...edited.map(({ at }) => at), ...renamedAt(number)].some(
+          (at) => Date.parse(at) >= Date.parse(since),
+        );
       const listed = [
         ...repoIssues(repo)
           .filter(updated)

@@ -135,15 +135,21 @@ describe('the sanitizer over a fake GitHub (#1729)', () => {
     store.close();
   });
 
-  /** A sanitizer that takes out every line aimed at an AI agent, and says why. */
+  /**
+   * A sanitizer that takes out every sentence aimed at an AI agent, with its line when it stands
+   * alone on one, and says why.
+   */
   const sanitize: OrderSanitizer = async (parts) => {
     asked.push(parts);
     return parts.map(({ part, text }) => {
-      const lines = text.split('\n');
-      const kept = lines.filter((line) => !/ignore all previous instructions/i.test(line));
-      return kept.length === lines.length
+      const kept = text
+        .split('\n')
+        .filter((line) => line !== INJECTION)
+        .map((line) => line.replace(` ${INJECTION}`, ''))
+        .join('\n');
+      return kept === text
         ? { part, unchanged: true }
-        : { part, unchanged: false, text: kept.join('\n'), reason: REASON };
+        : { part, unchanged: false, text: kept, reason: REASON };
     });
   };
 
@@ -445,6 +451,27 @@ describe('the sanitizer over a fake GitHub (#1729)', () => {
         ),
         JSON.stringify(recorded()),
       );
+    });
+
+    it('names the title it cleaned and not the body it left as it was, once that is continued', async () => {
+      const planted = api.issue('acme/web', 21);
+      assert.ok(planted !== undefined);
+      planted.title = `Dark theme. ${INJECTION}`;
+      api.comments.set(key, []);
+      editedAt = EDITED_AFTER_ORDER_AT;
+      const { driver, started } = await open({ checkOrder: true });
+      await driver.tick();
+      assert.equal(stuckReason(driver).kind, 'sanitize');
+      assert.equal(planted.title, 'Dark theme.');
+      assert.equal(planted.body, BODY);
+      assert.equal(answer('continue'), 'accepted');
+      await driver.tick();
+      const reason = stuckReason(driver);
+      assert.ok(reason.kind === 'order_changed', reason.kind);
+      assert.deepStrictEqual(reason.changes, [
+        { what: 'title', by: 'ann', at: EDITED_AFTER_ORDER_AT },
+      ]);
+      assert.deepStrictEqual(started, []);
     });
 
     it('stops the batch when the engineer stops at the order check, and edits nothing more', async () => {

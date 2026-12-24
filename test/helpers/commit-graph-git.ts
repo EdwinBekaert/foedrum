@@ -1,9 +1,9 @@
 // A git that reads a small commit graph held in memory, for tests of what a plan reads of a
 // repository's history without a process: `log`, `rev-list`, `show`/`diff-tree` and `diff` of
-// known commits, and `merge-base --is-ancestor`. `merge-base` refuses as git does: a revision the
-// graph does not hold is not a valid commit name (code 128), and fewer than two revisions its usage
-// (code 129). To the other commands such a revision, and any other command, answers as a plain stub
-// does: a log line and a one-file diff.
+// known commits, and `merge-base --is-ancestor`. A revision the graph does not hold is refused in
+// git's words with code 128, and a `merge-base` of fewer than two revisions with its usage and code
+// 129. Any other command, and one of these with no revision to read, answers as a plain stub does: a
+// log line or a one-file diff.
 //
 // What it understands of a command, after any `-c key=value` pairs:
 // - a revision range as `A..B`, or `B ^A`; `--first-parent`, `--no-merges` and `--reverse`;
@@ -24,6 +24,12 @@ export interface GraphCommit {
 }
 
 const done = (stdout: string): GitResult => ({ code: 0, stdout, stderr: '' });
+const fatal = (message: string): GitResult => ({
+  code: 128,
+  stdout: '',
+  stderr: `fatal: ${message}\n`,
+});
+const isFullSha = (rev: string): boolean => /^[0-9a-f]{40}$/.test(rev);
 
 /** The first line of git's usage for `merge-base`, which git prints for a call it cannot read. */
 const MERGE_BASE_USAGE = 'usage: git merge-base [-a | --all] <commit> <commit>...';
@@ -46,6 +52,31 @@ export const commitGraphGit = (graph: ReadonlyMap<string, GraphCommit>): Git => 
     }
     return seen;
   };
+  /** The commit `rev` names, `<commit>^` its first parent; none when the graph does not hold it. */
+  const commitOf = (rev: string): string | undefined => {
+    const name = rev.replace(/\^$/, '');
+    const id = name === rev ? rev : graph.get(name)?.parents[0];
+    return id !== undefined && graph.has(id) ? id : undefined;
+  };
+  /**
+   * git's refusal of the revision or range `arg`, when the graph does not hold what it names. git
+   * reads a full sha as a commit's name before it looks for the commit, and any other name it cannot
+   * resolve as a path, unless a `--` says where the paths start.
+   */
+  const refusalOf = (arg: string, pathsApart: boolean): GitResult | undefined => {
+    const rev = arg.replace(/^\^/, '');
+    const ends = rev.split('..');
+    const missing = ends.filter((end) => commitOf(end) === undefined);
+    if (missing.length === 0) return undefined;
+    if (missing.every(isFullSha)) {
+      return fatal(ends.length > 1 ? `Invalid revision range ${rev}` : `bad object ${rev}`);
+    }
+    return fatal(
+      pathsApart
+        ? `bad revision '${arg}'`
+        : `ambiguous argument '${arg}': unknown revision or path not in the working tree.\nUse '--' to separate paths from revisions, like this:\n'git <command> [<revision>...] -- [<file>...]'`,
+    );
+  };
 
   return async (_cwd, args) => {
     const at = args.findIndex((arg) => VERBS.includes(arg));
@@ -62,15 +93,14 @@ export const commitGraphGit = (graph: ReadonlyMap<string, GraphCommit>): Git => 
         return { code: 129, stdout: '', stderr: `${MERGE_BASE_USAGE}\n` };
       }
       const missing = [of, head].find((rev) => !graph.has(rev));
-      if (missing !== undefined) {
-        return { code: 128, stdout: '', stderr: `fatal: Not a valid commit name ${missing}\n` };
-      }
+      if (missing !== undefined) return fatal(`Not a valid commit name ${missing}`);
       return { code: reach(head).has(of) ? 0 : 1, stdout: '', stderr: '' };
     }
 
-    const known = (rev: string) => graph.has(rev.replace(/\^$/, ''));
-    if (!revs.every((rev) => known(rev.replace(/^\^/, '').split('..').at(-1) ?? rev))) {
-      return plain();
+    if (verb === undefined) return plain();
+    for (const rev of revs) {
+      const refused = refusalOf(rev, stop >= 0);
+      if (refused !== undefined) return refused;
     }
 
     const format =
@@ -93,10 +123,11 @@ export const commitGraphGit = (graph: ReadonlyMap<string, GraphCommit>): Git => 
 
     if (verb === 'diff') {
       const [from = '', to = ''] = revs;
-      if (!graph.has(to)) return plain();
+      const [base, tip] = [commitOf(from), commitOf(to)];
+      if (base === undefined || tip === undefined) return plain();
       // The commit's own change, or the change of every commit `to` reaches and `from` does not.
       const between =
-        from === `${to}^` ? [to] : [...reach(to)].filter((sha) => !reach(from).has(sha));
+        from === `${to}^` ? [tip] : [...reach(tip)].filter((sha) => !reach(base).has(sha));
       const diff = between.map((each) => graph.get(each)?.diff ?? '').join('');
       // With -z each field ends in a NUL, as git prints it.
       const z = flags.includes('-z');
@@ -118,7 +149,7 @@ export const commitGraphGit = (graph: ReadonlyMap<string, GraphCommit>): Git => 
     }
 
     if (verb === 'show' || verb === 'diff-tree') {
-      const [sha = ''] = revs;
+      const sha = commitOf(revs[0] ?? '') ?? '';
       const commit = graph.get(sha);
       return commit === undefined ? plain() : done(withChange(sha, commit));
     }

@@ -473,6 +473,41 @@ describe('the edges of the leftovers of a merged batch', () => {
     );
   });
 
+  it('says filed of the latest of two answers that left a finding as pre-existing: regression test', async () => {
+    ordered('1-1', 'twice');
+    run('1-1', 'implement', done());
+    run('1-1', 'review', blocked([old]));
+    run('1-1', 'implement', done([leftAsPreExisting(old)]));
+    run('1-1', 'review', blocked([old]));
+    run('1-1', 'implement', done([{ ...leftAsPreExisting(old), why: 'The loop is older still' }]));
+    run('1-1', 'review', approved());
+    run('1-1', 'audit', approved());
+    const posted = await brief('1-1');
+    assert.match(posted, /pre-existing at src\/old\.ts:9: It was never there$/m);
+    assert.match(
+      posted,
+      /pre-existing at src\/old\.ts:9: The loop is older still, filed in the leftovers issue/,
+    );
+  });
+
+  it('counts in the brief the findings each approving round marks past the ten it files: regression test', async () => {
+    const marked = (name: string, count: number): TastingFinding[] =>
+      Array.from({ length: count }, (_, at) => ({ ...old, file: `src/${name}.ts`, line: at + 1 }));
+    const introduced = { ...old, file: 'src/new.ts', severity: 'major' as const, introduced: true };
+    ordered('1-1');
+    run('1-1', 'implement', done());
+    run('1-1', 'review', approved(marked('first', 3)));
+    run('1-1', 'audit', blocked([introduced]));
+    run('1-1', 'implement', done([fixed(introduced)]));
+    run('1-1', 'review', approved(marked('second', 11)));
+    run('1-1', 'audit', approved());
+    // The latest round's ten are filed: its eleventh and the first round's three are not.
+    assert.match(
+      await brief('1-1'),
+      /^- `review`: and 4 more, those marked as there before the change are not filed$/m,
+    );
+  });
+
   it('counts the mutants of a repository on one line of the brief', async () => {
     ordered('1-1', 'mutated');
     const mutants = [bare, { ...bare, line: 9 }];
