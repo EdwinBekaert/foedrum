@@ -1,6 +1,7 @@
 // The start of an attempt, at the refusals and fallbacks no other driver test reaches: the real
 // driver over an in-memory store, a runner the test ends by hand, and fakes of the worktree manager
-// and the merge. Design: docs/design/engine/drivers.md.
+// and the merge; then, on its own dependencies, the guards no driver run reaches.
+// Design: docs/design/engine/drivers.md.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -15,6 +16,7 @@ import {
   type DriverOptions,
   openDriver,
 } from '../../src/engine/driver.ts';
+import { type AttemptStartsOptions, createAttemptStarts } from '../../src/engine/driver-starts.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
@@ -247,5 +249,101 @@ describe('openDriver: the start of an attempt', () => {
       notices.flatMap((notice) => (notice.kind === 'refused' ? [notice.command.kind] : [])),
       ['record'],
     );
+  });
+});
+
+describe('createAttemptStarts: a batch the state no longer holds as the driver saw it', () => {
+  let store: EventStore;
+  let intake: CommandLog;
+
+  beforeEach(() => {
+    store = openSqliteEventStore(':memory:');
+    intake = createCommandLog({ store, recipes });
+  });
+  afterEach(() => store.close());
+
+  /** The starts over `worktrees`, recording each ending of an attempt that did not start. */
+  const startsOf = (worktrees: AttemptStartsOptions['worktrees'], heartbeat = () => {}) => {
+    const unrun: Ending[] = [];
+    const attempts = createAttemptStarts({
+      state: intake.state,
+      store,
+      clock: () => now,
+      owner: 'cellar',
+      openedAt: now.getTime(),
+      expired: [],
+      recipes,
+      worktrees,
+      brews: () => false,
+      reads: () => true,
+      resumes: () => false,
+      limits: () => defaultLimits,
+      sessionId: () => SESSION,
+      agent: 'claude_sub',
+      actions: undefined,
+      attemptOf: () => undefined,
+      interactive: () => false,
+      runs: new Set<string>(),
+      startedHere: new Set<string>(),
+      recordStart: () => true,
+      endUnrun: (_ref, _key, _started, ending) => {
+        unrun.push(ending);
+        return false;
+      },
+      issue: () => true,
+      heartbeat,
+      leaseOwner: () => undefined,
+      leaseAttempt: () => {},
+      releaseAttempt: () => {},
+      ledger: { find: () => undefined, record: () => {} },
+      withinDeadline: (_key, work) => work(new AbortController().signal),
+    });
+    return { attempts, unrun };
+  };
+  const start = (worktrees: AttemptStartsOptions['worktrees']) => {
+    const { attempts, unrun } = startsOf(worktrees);
+    return attempts.startAttempt(plan, attemptKey.encode(plan)).then((ran) => ({ ran, unrun }));
+  };
+
+  it('fails the attempt of an unknown batch, making no worktree', async () => {
+    const only = app();
+    const { ran, unrun } = await start([only]);
+    assert.equal(ran, false);
+    assert.deepStrictEqual(unrun, [
+      {
+        kind: 'failed',
+        retryable: true,
+        reason: 'the attempt could not get its worktree: no batch b1',
+      },
+    ]);
+    assert.deepStrictEqual(only.manager.calls, []);
+  });
+
+  it('fails the attempt of an unknown batch in checkouts, making none', async () => {
+    const first = app();
+    const { ran, unrun } = await start([first, web()]);
+    assert.equal(ran, false);
+    assert.deepStrictEqual(unrun, [
+      {
+        kind: 'failed',
+        retryable: true,
+        reason: 'the attempt could not get its checkouts: no batch b1',
+      },
+    ]);
+    assert.deepStrictEqual(first.manager.calls, []);
+  });
+
+  it('merges no base for a batch that has no recipe', async () => {
+    const order = { kind: 'order', batchId: 'b1', order: { issue: 1 } } as const;
+    assert.equal(intake.issue(order, now).kind, 'accepted');
+    const merge: BaseMerge = {
+      base: 'main',
+      push: { baseTip: async () => BASE, isAncestor: async () => false },
+      worktree: fakeWorktreeMerge(),
+    };
+    let beats = 0;
+    const { attempts } = startsOf([{ ...app(), merge }], () => beats++);
+    assert.equal(await attempts.startAttempt(plan, attemptKey.encode(plan)), true);
+    assert.equal(beats, 0, 'no merge was begun');
   });
 });
