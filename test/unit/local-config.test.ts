@@ -57,6 +57,10 @@ describe('LocalConfig', () => {
   it('refuses a notify command of more than one line', () => {
     assert.deepStrictEqual(refusedAt({ notify: 'send' }), []);
     assert.deepStrictEqual(refusedAt({ notify: 'send\nrm -rf /' }), ['notify']);
+    assert.deepStrictEqual(refusedAt({ notify: { run: 'send', windows: 'send.cmd' } }), []);
+    assert.deepStrictEqual(refusedAt({ notify: { run: 'send', windows: 'a\nb' } }), [
+      'notify.windows',
+    ]);
   });
 
   it('reads quiet hours from one local time to another', () => {

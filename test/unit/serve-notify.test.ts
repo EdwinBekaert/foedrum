@@ -8,6 +8,7 @@ import { runServe, type ServeShell } from '../../src/cli/serve.ts';
 import type { AttemptEnd, AttemptStart } from '../../src/engine/brewer-runner.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { ExecOptions, ExecProcess, ExecResult } from '../../src/platform/processes.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
@@ -121,6 +122,37 @@ describe('runServe with a notify command (#1062)', () => {
     };
   };
 
+  /** Answers the question the batch is Stuck on, as its issue's author does in a terminal. */
+  const answer = (): void => {
+    const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
+    const decision = log.issue(
+      {
+        kind: 'answer',
+        batchId: '12-1',
+        by: 'ann',
+        via: 'terminal',
+        answers: [{ q: question.q, answer: 'a' }],
+      },
+      new Date(now),
+    );
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+  };
+  /** Ends the serve that ran: the next one has its own stop signal and its own driver lock. */
+  const restart = (): void => {
+    f.controller = new AbortController();
+    f.lock = fakeLock('cellar');
+  };
+  /** Quiet hours from an hour before `t0` to an hour after, as serve reads them in this zone. */
+  const quiet = (): void => {
+    const local = (instant: number): string => {
+      const date = new Date(instant);
+      const two = (n: number): string => String(n).padStart(2, '0');
+      return `${two(date.getHours())}:${two(date.getMinutes())}`;
+    };
+    const quietHours = { from: local(t0.getTime() - HOUR), to: local(t0.getTime() + HOUR) };
+    f.setup = { ...f.setup, notify: { command: COMMAND, quietHours } };
+  };
+
   it('a stop that waits on the engineer runs the command once', async () => {
     const { runs, exec } = recording();
     await serve(shell(exec, [blocked], 5 * MINUTE));
@@ -168,26 +200,67 @@ describe('runServe with a notify command (#1062)', () => {
     assert.match(runs[1]?.options.stdin ?? '', /brewery#12 waits for you/i);
   });
 
+  it('tells a second question of the same batch', async () => {
+    const { runs, exec } = recording();
+    let answered = false;
+    const each = (): void => {
+      if (answered || runs.length !== 1 || laneOf() !== 'stuck') return;
+      answered = true;
+      answer();
+    };
+    await serve(shell(exec, [asks], 10 * MINUTE, each));
+    assert.equal(runs.length, 2, f.lines.join('\n'));
+    assert.equal(stops(), 2, f.lines.join('\n'));
+    assert.match(runs[1]?.options.stdin ?? '', /brewery#12 waits for you: [^\n]*question/i);
+  });
+
   it('does not tell a stop again when serve is started again', async () => {
     const { runs, exec } = recording();
     await serve(shell(exec, [blocked], 5 * MINUTE));
-    // The next serve: its own stop signal and its own driver lock.
-    f.controller = new AbortController();
-    f.lock = fakeLock('cellar');
+    restart();
     await serve(shell(exec, [blocked], 10 * MINUTE));
     assert.equal(laneOf(), 'stuck', f.lines.join('\n'));
     assert.equal(runs.length, 1, f.lines.join('\n'));
   });
 
+  it('does not tell a ready pull request again when serve is started again', async () => {
+    const { runs, exec } = recording();
+    await serve(shell(exec, [succeeded], 5 * MINUTE));
+    restart();
+    await serve(shell(exec, [succeeded], 10 * MINUTE));
+    assert.equal(laneOf(), 'on_tap', f.lines.join('\n'));
+    assert.equal(runs.length, 1, f.lines.join('\n'));
+  });
+
+  it('sends after a restart what was still held when serve stopped', async () => {
+    quiet();
+    const { runs, exec } = recording();
+    await serve(shell(exec, [blocked], 5 * MINUTE));
+    assert.equal(laneOf(), 'stuck', f.lines.join('\n'));
+    assert.equal(runs.length, 0, f.lines.join('\n'));
+    restart();
+    await serve(shell(exec, [blocked], 2 * HOUR + 5 * MINUTE, jump(10 * MINUTE, 2 * HOUR)));
+    assert.equal(runs.length, 1, f.lines.join('\n'));
+    assert.match(runs[0]?.options.stdin ?? '', /brewery#12 waits for you/i);
+  });
+
+  it('tells of a stop recorded while no serve ran', async () => {
+    const stop = eventBuilders['batch.stuck']({
+      batchId: '12-1',
+      reason: { kind: 'blocked', stepId: 'brew', blockerKind: 'environment', summary: 'No disk' },
+      at: t0.toISOString(),
+      remindAt: new Date(t0.getTime() + 2 * DAY).toISOString(),
+    });
+    f.store.withTransaction((tx) => tx.append(stop));
+    const { runs, exec } = recording();
+    await serve(shell(exec, [blocked], 5 * MINUTE));
+    assert.equal(stops(), 1, f.lines.join('\n'));
+    assert.equal(runs.length, 1, f.lines.join('\n'));
+    assert.match(runs[0]?.options.stdin ?? '', /brewery#12 waits for you/i);
+  });
+
   it('holds a message back in the quiet hours of its setup, and sends it after them', async () => {
-    // Local times around t0, as serve reads them in this machine's zone.
-    const local = (instant: number): string => {
-      const date = new Date(instant);
-      const two = (n: number): string => String(n).padStart(2, '0');
-      return `${two(date.getHours())}:${two(date.getMinutes())}`;
-    };
-    const quietHours = { from: local(t0.getTime() - HOUR), to: local(t0.getTime() + HOUR) };
-    f.setup = { ...f.setup, notify: { command: COMMAND, quietHours } };
+    quiet();
     const { runs, exec } = recording();
     await serve(shell(exec, [blocked], 2 * HOUR + 5 * MINUTE, jump(5 * MINUTE, 2 * HOUR)));
     assert.equal(runs.length, 1, f.lines.join('\n'));
@@ -209,18 +282,7 @@ describe('runServe with a notify command (#1062)', () => {
     const each = (): void => {
       if (!answered && runs.length === 1 && laneOf() === 'stuck') {
         answered = true;
-        const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
-        const decision = log.issue(
-          {
-            kind: 'answer',
-            batchId: '12-1',
-            by: 'ann',
-            via: 'terminal',
-            answers: [{ q: question.q, answer: 'a' }],
-          },
-          new Date(now),
-        );
-        assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+        answer();
       }
       // The first run still hangs here: the batch went on without it.
       if (!released && laneOf() === 'on_tap') {

@@ -10,7 +10,7 @@ import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
 import { type ServeRepository, type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
 import { listenWhileServing, serveShell } from '../../src/cli/serve-shell.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import type { ExecProcess } from '../../src/platform/processes.ts';
+import { type ExecProcess, execProcess } from '../../src/platform/processes.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { worktreeClonePath } from '../../src/workspace/attempt-worktrees-git.ts';
 import { fakeGit, suiteFolders } from '../helpers/attempt-worktrees.ts';
@@ -659,6 +659,16 @@ describe('serveShell', () => {
     const run = shell.notify ?? assert.fail('the shell has no runner for the notify command');
     await run('send it', [], { cwd: 'brewery', shell: true });
     assert.deepStrictEqual(started, ['send it']);
+  });
+
+  it('runs the notify command through the real process runner when given none (#1062)', () => {
+    const shell = serveShell(setup, {
+      root: 'brewery',
+      git: fakeGit().git,
+      out: () => {},
+      listen: () => {},
+    });
+    assert.equal(shell.notify, execProcess);
   });
 
   describe('keeping the machine awake while an attempt runs (ADR 0195)', () => {
