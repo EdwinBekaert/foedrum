@@ -244,11 +244,6 @@ const NO_LIMITS: Limits = { openOrders: Number.POSITIVE_INFINITY, recipe: () => 
 export interface Intake {
   /** One pass; it reports what it could not do and never rejects for it. */
   poll(): Promise<void>;
-  /**
-   * Gives the next pass `capacity` as the number of batches that may be Ordered or Brewing at once:
-   * a batch that brews is never stopped for it, and nothing new starts while that many or more do.
-   */
-  setCapacity(capacity: number): void;
 }
 
 /** How many batches the Brewery can start now: `capacity` less its Ordered and Brewing batches. */
@@ -541,8 +536,8 @@ export const recordEndsOf = async (
 };
 
 export const createIntake = (options: IntakeOptions): Intake => {
-  const { log, brewery, tracker, claims, claimant, authors, repositories, clock } = options;
-  let capacity = options.capacity;
+  const { log, brewery, tracker, claims, claimant, authors, repositories, clock, capacity } =
+    options;
   const most = defaultLeaseMs / 2;
   const {
     deadlineMs = most,
@@ -1114,11 +1109,6 @@ export const createIntake = (options: IntakeOptions): Intake => {
       const next = passing.then(pass);
       passing = next.catch(() => {});
       return next;
-    },
-    setCapacity: (next) => {
-      // Checked here, so that no poll rejects for it.
-      freeCapacity(emptyState, next);
-      capacity = next;
     },
   };
 };

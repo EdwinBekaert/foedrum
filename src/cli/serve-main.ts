@@ -3,10 +3,8 @@
 // the real machine (serve-shell.ts) with the real git until a stop signal. main.ts runs it; the
 // tests call it with a fake or canned runner and PATH lookup.
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { homedir, release } from 'node:os';
-import { join } from 'node:path';
-import { readBreweryFiles, readHouseYeast, readTestMaps } from '../engine/brewery-files.ts';
 import { resolveExecutable } from '../platform/executables.ts';
 import { awakeMechanism } from '../platform/keep-awake.ts';
 import { type ExecProcess, execProcess } from '../platform/processes.ts';
@@ -18,7 +16,6 @@ import { liveLinesTerminal, separated, type TerminalStream, tmuxHintOf } from '.
 import type { CliResult } from './run.ts';
 import { runServe } from './serve.ts';
 import {
-  type ServeInputs,
   type ServeSetup,
   type ServeSetupResult,
   serveSetup,
@@ -31,22 +28,10 @@ import {
   type SignalSource,
   serveShell,
 } from './serve-shell.ts';
-
-const readIfThere = (path: string): string | undefined =>
-  existsSync(path) ? readFileSync(path, 'utf8') : undefined;
+import { setupFilesIn } from './setup-files.ts';
 
 /** How serve and brew find their starting facts: default the real runner and PATH. */
 export type StartOptions = Partial<Pick<DoctorShell, 'exec' | 'resolve'>>;
-
-/** The text of the Brewery's files in the checkout `cwd`, as serve's setup reads them. */
-const setupFilesIn = (cwd: string): ServeInputs['files'] => ({
-  config: readIfThere(join(cwd, 'foedrum.jsonc')),
-  local: readIfThere(join(cwd, '.foedrum', 'local.jsonc')),
-  models: readIfThere(join(cwd, 'models.jsonc')),
-  brewery: readBreweryFiles(cwd),
-  houseYeast: readHouseYeast(cwd),
-  testMaps: readTestMaps(cwd),
-});
 
 /**
  * The problems of the Brewery's own files in the checkout `cwd`, as serve's setup finds them, and

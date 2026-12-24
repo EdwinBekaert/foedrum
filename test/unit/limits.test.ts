@@ -834,16 +834,15 @@ describe('the limits of a pass (ADR 0217)', () => {
       const pass = intake(waiting, { capacity: 2 });
       await pass.poll();
       assert.deepStrictEqual(lanes(), ['1-1 brewing half', '2-1 brewing half']);
-      pass.setCapacity(3);
-      await pass.poll();
+      // A changed count reaches the intake as a new one over the same store.
+      await intake(waiting, { capacity: 3 }).poll();
       assert.deepStrictEqual(lanes(), ['1-1 brewing half', '2-1 brewing half', '3-1 brewing half']);
     });
 
     it('stops no batch when the capacity is lowered, and orders nothing until fewer brew than the new count', async () => {
       brewing(1, 'half');
       brewing(2, 'half');
-      const pass = intake(waiting, { capacity: 3 });
-      pass.setCapacity(2);
+      const pass = intake(waiting, { capacity: 2 });
       await pass.poll();
       assert.deepStrictEqual(lanes(), ['1-1 brewing half', '2-1 brewing half']);
       cancel('1-1');
@@ -859,8 +858,7 @@ describe('the limits of a pass (ADR 0217)', () => {
     it('holds the issue while as many brew as the lowered capacity, and orders it once one is left fewer', async () => {
       brewing(1, 'half');
       brewing(2, 'half');
-      const pass = intake(waiting, { capacity: 3 });
-      pass.setCapacity(1);
+      const pass = intake(waiting, { capacity: 1 });
       await pass.poll();
       assert.deepStrictEqual(lanes(), ['1-1 brewing half', '2-1 brewing half']);
       cancel('1-1');
@@ -879,8 +877,8 @@ describe('the limits of a pass (ADR 0217)', () => {
     it('refuses a capacity that is no whole number of batches when it is set, and keeps the one it had', async () => {
       brewing(1, 'half');
       const pass = intake(waiting, { capacity: 1 });
-      assert.throws(() => pass.setCapacity(2.5), RangeError);
-      assert.throws(() => pass.setCapacity(-1), RangeError);
+      assert.throws(() => intake(waiting, { capacity: 2.5 }), RangeError);
+      assert.throws(() => intake(waiting, { capacity: -1 }), RangeError);
       await pass.poll();
       assert.deepStrictEqual(lanes(), ['1-1 brewing half']);
     });
