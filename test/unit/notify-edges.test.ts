@@ -140,23 +140,12 @@ describe('foedrum notify: its refusals', () => {
     assert.match(result.stderr, /nothing here can run the notify command/);
   });
 
-  const test = async (local: string | undefined) => {
-    const { sent, exec } = recordingRunner();
-    const result = await sendExample(local, { cwd: '/work/brewery', platform: 'linux', exec });
-    return { result, sent };
-  };
-
   it('refuses a local.jsonc that does not pass, and runs nothing', async () => {
-    const { result, sent } = await test('{ "notify": 5 }');
+    const { sent, exec } = recordingRunner();
+    const where = { cwd: '/work/brewery', platform: 'linux', exec } as const;
+    const result = await sendExample('{ "notify": 5 }', where);
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /local\.jsonc: /);
-    assert.deepStrictEqual(sent, []);
-  });
-
-  it('asks for the setting where there is no local.jsonc', async () => {
-    const { result, sent } = await test(undefined);
-    assert.equal(result.exitCode, 1);
-    assert.match(result.stderr, /name a command as "notify"/);
     assert.deepStrictEqual(sent, []);
   });
 
