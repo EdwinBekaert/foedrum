@@ -323,16 +323,12 @@ describe('foedrum resume (ADR 0126)', () => {
 
   /**
    * The environment of the session resume opens from a terminal that exports `machine`, with
-   * serve's setup of that terminal for an agent with `agentSettings`.
+   * serve's setup of that terminal.
    */
   const resumedEnv = async (
     machine: Record<string, string>,
-    agentSettings?: Record<string, unknown>,
   ): Promise<Readonly<Record<string, string>>> => {
-    const served = agentSetup(agentSettings, machine);
-    const { settings: own } = served.models;
-    const models = { ...setup.models, ...(own === undefined ? {} : { settings: own }) };
-    const given = { ...setup, models, brewerEnv: served.brewerEnv };
+    const given = { ...setup, brewerEnv: agentSetup(undefined, machine).brewerEnv };
     await resume(undefined, { env: machine, setup: async () => ({ kind: 'ready', setup: given }) });
     assert.equal(started.length, 1);
     return started[0]?.env ?? {};
@@ -346,12 +342,6 @@ describe('foedrum resume (ADR 0126)', () => {
     });
     assert.deepStrictEqual(anthropicNames(env), []);
     assert.deepStrictEqual([env.PATH, env.TERM], ['/bin', 'xterm-256color']);
-  });
-
-  it('opens a resumed session of an agent with a login in its env with the scrub on', async () => {
-    const login = { env: { ANTHROPIC_API_KEY: 'a login of the agent' } };
-    const env = await resumedEnv({ PATH: '/bin' }, login);
-    assert.equal(env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, '1');
   });
 
   it('writes the settings again with the extra settings of the agent in use, as the batch runner does (ADR 1597)', async () => {

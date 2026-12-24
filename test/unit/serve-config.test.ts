@@ -443,112 +443,11 @@ describe('serveSetup', () => {
     });
   });
 
-  // Claude Code's scrub keeps credentials out of the environment of a brewer's commands.
-  describe('the scrub of an agent whose env holds a login', () => {
-    const helper = '/home/ann/bin/anthropic-key-helper';
-    /** The scrub as serve forces it, for claude_sub with `settings`. */
-    const scrubOf = (settings?: Record<string, unknown>): string | undefined => {
-      const { forced } = agentSetup(settings).brewerEnv;
-      // The forced layer is there, whether or not it holds the scrub.
-      assert.equal(forced.GIT_TERMINAL_PROMPT, '0');
-      return forced.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB;
-    };
-
-    it('an agent with a login in its env runs with the scrub on', () => {
-      for (const name of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN']) {
-        assert.equal(scrubOf({ env: { [name]: 'a login of the agent' } }), '1', name);
-      }
-    });
-
-    it('turns the scrub on for a login in env beside an apiKeyHelper', () => {
-      const env = { ANTHROPIC_API_KEY: 'a login of the agent' };
-      assert.equal(scrubOf({ apiKeyHelper: helper, env }), '1');
-    });
-
-    it('turns the scrub on for a variable Foedrum does not know, beside an origin-only address and a default model', () => {
-      const harmless = {
-        ANTHROPIC_BASE_URL: 'https://gateway.example',
-        ANTHROPIC_DEFAULT_OPUS_MODEL: 'opus',
-      };
-      for (const name of ['MY_GATEWAY_TOKEN', 'LOG']) {
-        assert.equal(scrubOf({ env: { ...harmless, [name]: 'a value of its own' } }), '1', name);
-      }
-    });
-
-    it('turns the scrub on for a name that only looks like a default model or the address', () => {
-      for (const name of [
-        'ANTHROPIC_DEFAULT_MODEL',
-        'ANTHROPIC_DEFAULT_OPUS_MODEL_NAME',
-        'MY_ANTHROPIC_DEFAULT_OPUS_MODEL',
-        'ANTHROPIC_SMALL_FAST_MODEL',
-        'ANTHROPIC_BEDROCK_BASE_URL',
-      ]) {
-        assert.equal(scrubOf({ env: { [name]: 'https://gateway.example' } }), '1', name);
-      }
-    });
-
-    it('turns the scrub on for an address with a user, a password, a path, a query or a fragment, each alone', () => {
-      const made = ['made', 'up'].join('-');
-      for (const address of [
-        `https://${made}@gateway.example`,
-        `https://:${made}@gateway.example`,
-        'https://gateway.example/v1',
-        'https://gateway.example//',
-        `https://gateway.example?key=${made}`,
-        `https://gateway.example#${made}`,
-      ]) {
-        assert.equal(scrubOf({ env: { ANTHROPIC_BASE_URL: address } }), '1', address);
-      }
-    });
-
-    it('turns the scrub on for an address that cannot be parsed or is not http or https', () => {
-      for (const address of [
-        '',
-        'gateway.example',
-        'https://',
-        'socks5://gateway.example',
-        'ftp://gateway.example',
-        'socks5+http://gateway.example',
-      ]) {
-        assert.equal(scrubOf({ env: { ANTHROPIC_BASE_URL: address } }), '1', address);
-      }
-    });
-
-    it('leaves the scrub off for an agent with no settings: regression test', () => {
-      assert.equal(scrubOf(), undefined);
-    });
-
-    it('leaves the scrub off for an apiKeyHelper alone: regression test', () => {
-      assert.equal(scrubOf({ apiKeyHelper: helper }), undefined);
-    });
-
-    it('leaves the scrub off for an address that is only an origin, beside an apiKeyHelper or alone: regression test', () => {
-      for (const address of [
-        'https://gateway.example',
-        'https://gateway.example/',
-        'http://127.0.0.1:8080',
-      ]) {
-        const env = { ANTHROPIC_BASE_URL: address };
-        assert.equal(scrubOf({ apiKeyHelper: helper, env }), undefined, address);
-        assert.equal(scrubOf({ env }), undefined, address);
-      }
-    });
-
-    it('leaves the scrub off for default models beside an apiKeyHelper: regression test', () => {
-      const env = {
-        ANTHROPIC_DEFAULT_OPUS_MODEL: 'opus',
-        ANTHROPIC_DEFAULT_SONNET_MODEL: 'sonnet',
-        ANTHROPIC_DEFAULT_HAIKU_MODEL: 'haiku',
-      };
-      assert.equal(scrubOf({ apiKeyHelper: helper, env }), undefined);
-    });
-
-    it("leaves the scrub off for a login in another agent's env: regression test", () => {
-      const other = { env: { ANTHROPIC_API_KEY: 'a login of another agent' } };
-      const { forced } = agentSetup(undefined, undefined, other).brewerEnv;
-      assert.equal(forced.GIT_TERMINAL_PROMPT, '0');
-      assert.equal(forced.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, undefined);
-    });
+  // With it set, claude runs in the permission mode "default", which a background attempt cannot use.
+  it('forces no CLAUDE_CODE_SUBPROCESS_ENV_SCRUB for an agent with a login in its env', () => {
+    const { forced } = agentSetup({ env: { ANTHROPIC_API_KEY: 'a login of the agent' } }).brewerEnv;
+    assert.equal(forced.GIT_TERMINAL_PROMPT, '0');
+    assert.equal('CLAUDE_CODE_SUBPROCESS_ENV_SCRUB' in forced, false);
   });
 
   it('runs the intake for the allow-listed users, one batch at a time, polling every minute (ADR 0068)', () => {

@@ -740,8 +740,9 @@ describe("gatherDoctorFacts: the machine's ANTHROPIC_* variables, which brewers 
     assert.doesNotMatch(text, /key-of-the-machine|bearer of the machine|MY_ANTHROPIC_KEY/);
   });
 
-  it("says the variables are ignored and belong in the agent's settings in models.jsonc", async () => {
+  it("says the variables are ignored and a login belongs in an apiKeyHelper in the agent's settings", async () => {
     const line = lineNaming(await report(set), 'ANTHROPIC_API_KEY');
+    assert.match(line, /\bapiKeyHelper\b/);
     assert.match(line, /\bignore[sd]?\b/i);
     assert.match(line, /\bsettings\b/);
     assert.match(line, /models\.jsonc/);

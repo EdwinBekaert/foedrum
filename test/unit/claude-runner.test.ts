@@ -308,10 +308,11 @@ describe('claudeBrewerRunner', () => {
     return run;
   };
 
-  it('starts a background session of an agent with a login in its env with the scrub on', async () => {
+  it('starts a background session of an agent with a login in its env without the scrub', async () => {
     const env = { ANTHROPIC_API_KEY: 'a login of the agent' };
     const { calls } = await startedFor(agentSetup({ env }));
-    assert.equal(calls[0]?.options.env?.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, '1');
+    assert.equal(calls[0]?.options.env?.GIT_TERMINAL_PROMPT, '0');
+    assert.equal(calls[0]?.options.env?.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, undefined);
   });
 
   it("the variables of the agent's own env still reach it", async () => {

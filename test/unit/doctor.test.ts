@@ -2115,7 +2115,8 @@ describe("formatDiagnosis: where brewers' model traffic goes (ADR 0063, ADR 0087
   });
 
   it('is no problem and leaves doctor ok, with the line shown', () => {
-    const address = 'https://gateway.example.com/v1';
+    // Only an origin: an address with a path may hold a key, which is an optional problem.
+    const address = 'https://gateway.example.com';
     const diagnosis = diagnose(factsOf({ claude_sub: sentTo(address) }));
     goesTo(formatDiagnosis(diagnosis), 'https://gateway.example.com');
     assert.equal(diagnosis.ok, true);

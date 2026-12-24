@@ -1316,12 +1316,12 @@ describe('attemptSettings: the extra settings of the agent in use (ADR 1597)', (
     assert.throws(() => attemptSettings({ ...base, agentSettings: { env } }), /at env\.TEMP\b/);
   });
 
-  // The runner forces the scrub for an agent with a login, so the agent cannot set it off.
+  // With it set, claude runs in the permission mode "default" and every background step ends blocked.
   it("refuses CLAUDE_CODE_SUBPROCESS_ENV_SCRUB in an agent's env, at the name: regression test", () => {
     const env = { ANTHROPIC_API_KEY: 'placeholder' };
     assert.equal(AgentSettings.safeParse({ env }).success, true);
     const result = AgentSettings.safeParse({
-      env: { ...env, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '0' },
+      env: { ...env, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1' },
     });
     assert.deepEqual(
       result.error?.issues.map(({ path }) => path),

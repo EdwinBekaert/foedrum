@@ -525,9 +525,8 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
      */
     const foregroundEnvOf = async (
       machine: Record<string, string>,
-      settings?: Record<string, unknown>,
     ): Promise<Record<string, string>> => {
-      const env = brewerEnvOf(agentSetup(settings, machine));
+      const env = brewerEnvOf(agentSetup(undefined, machine));
       await opened({
         plan: async () => ({ ...interactive(), env }),
         terminalEnv: terminalEnv(machine, 'linux'),
@@ -544,14 +543,6 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
       });
       assert.deepStrictEqual(anthropicNames(env), []);
       assert.deepStrictEqual([env.PATH, env.TERM], ['/usr/bin', 'xterm-256color']);
-    });
-
-    it("opens an interactive step's session of an agent with a login in its env with the scrub on", async () => {
-      const env = await foregroundEnvOf(
-        { PATH: '/usr/bin' },
-        { env: { ANTHROPIC_AUTH_TOKEN: 'a login of the agent' } },
-      );
-      assert.equal(env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, '1');
     });
 
     // The session reads its prompt from the folder its settings add: it is written there, to the
