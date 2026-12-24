@@ -2,7 +2,7 @@
 {
   "name": "pilot-formulate",
   "description": "The Pilot's scope: reads a spike or research order and the code it names, and cuts it into numbered points a person approves before any is tried; read-only.",
-  "version": 1,
+  "version": 2,
   "inputs": [{ "name": "order", "from": "order" }],
   "output": { "doc": "scope.md", "schema": "pilotScope" },
   "produces": "report",
@@ -25,7 +25,7 @@ Scope the spike or research in {order}. A person reads your points and approves 
 ## How to work
 
 1. Read the order: the question, what the person wants to know and what would settle it.
-2. Read the code in your worktree and the documents that say what it should do (`CLAUDE.md` or `AGENTS.md`, the README, the design pages), as far as the question needs. Start a subagent with the Task tool for a part that is large and separate, and give it the question and the part to read; it reads and answers, and changes nothing.
+2. Read the code in your worktree and the documents that say what it should do (`CLAUDE.md` or `AGENTS.md`, the README, the design pages), as far as the question needs. Start a subagent with the Agent tool for a part that is large and separate, and give it the question and the part to read; it reads and answers, and changes nothing.
 3. Cut the question into the fewest points that answer it. Each point is one thing the trial can find out by reading the code: a place to look, a claim to check, a cost to estimate.
 4. Give each point a `tokenHint`: roughly how many tokens the trial will spend on it, such as `about 5k`.
 

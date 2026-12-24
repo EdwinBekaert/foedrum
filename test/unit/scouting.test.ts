@@ -3,9 +3,12 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { readOutDoc } from '../../src/schemas/out-doc.ts';
-import { scoutingOutDocOf } from '../../src/schemas/scouting.ts';
+import { SCOUTING, scoutingOutDocOf } from '../../src/schemas/scouting.ts';
+import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const questions = [
   'Does tmux copy the screen into its history when a program clears it?',
@@ -119,4 +122,18 @@ describe("the Hop scout's out doc", () => {
       assert.match(refused(past) ?? '', named);
     });
   }
+
+  it('is a schema no brewer may declare output.fields under', () => {
+    const output = { doc: 'own.md', schema: SCOUTING, fields: { risky: { type: 'boolean' } } };
+    const loaded = loadRecipes({
+      recipes: [
+        { path: 'recipes/own.jsonc', text: recipeText('own', [brewerStep('look', 'looker')]) },
+      ],
+      brewers: [{ path: 'brewers/looker.md', text: brewerText('looker', { output }) }],
+    });
+    assert.match(
+      loaded.valid ? '' : loaded.problems.join('\n'),
+      /declares output\.fields under the out-doc schema "scouting"/,
+    );
+  });
 });

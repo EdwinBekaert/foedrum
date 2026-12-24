@@ -150,10 +150,14 @@ const noFacts = (order: string): Record<string, string> => ({
   [`${order}.facts.sources`]: noAnswers,
 });
 
-// Every default brewer may end its out doc with a handover, and report capabilities missing.
-const handover: readonly Limit[] = [
+// Every default brewer may end its out doc with a handover, and report capabilities missing, but one
+// that reads no repository: it knows no file and line where a capability is absent.
+const handoverAlone: readonly Limit[] = [
   ['handover', MOST_HANDOVER_LINES, 'lines'],
   ['handover', MAX_HANDOVER_LINE, 'characters'],
+];
+const handover: readonly Limit[] = [
+  ...handoverAlone,
   ['missing', 3, 'entries'],
   ['capability', 300, 'characters'],
 ];
@@ -162,6 +166,13 @@ const handover: readonly Limit[] = [
 const everyUnstated: Readonly<Record<string, string>> = {
   'missing.file':
     'it names a file of the repository and cannot shorten it; no prompt states its cap',
+};
+
+const readsNoRepository = 'it reads no repository, so it is not asked for missing capabilities';
+const noMissing = {
+  ...noDispositions,
+  missing: readsNoRepository,
+  'missing.capability': readsNoRepository,
 };
 
 /** Every default brewer, by its file's name. */
@@ -217,7 +228,7 @@ const brewers: Record<string, Expected> = {
     // Lazy: the schema is made from the questions, when its limits are read.
     schema: z.lazy(() => scoutingOutDocOf(['Which option turns it off?'])),
     stated: [
-      ...handover,
+      ...handoverAlone,
       ['answer', 1000, 'characters'],
       ['sources', 5, 'addresses'],
       ['sources', 300, 'characters'],
@@ -225,7 +236,7 @@ const brewers: Record<string, Expected> = {
       ['surprises', 3, 'entries'],
       ['surprises', 300, 'characters'],
     ],
-    unstated: noDispositions,
+    unstated: noMissing,
   },
   cellarman: {
     name: PULL_REQUEST,
@@ -489,11 +500,11 @@ const brewers: Record<string, Expected> = {
     name: SANITIZED,
     schema: SanitizedOutDoc,
     stated: [
-      ...handover,
+      ...handoverAlone,
       ['parts', MOST_SANITIZED_PARTS, 'entries'],
       ['reason', MAX_SANITIZED_REASON, 'characters'],
     ],
-    unstated: noDispositions,
+    unstated: noMissing,
   },
   // The Stocktaker's findings and the sceptic's refutation of them set no limit beyond the handover's.
   stocktaker: {
@@ -665,6 +676,14 @@ describe("the default brewers' prompts state their out doc limits (#655)", () =>
     const lines = '- `file` is a path;\n- `why` is at most 120 characters';
     assert.equal(states(lines, ['file', 120, 'characters']), false);
   });
+
+  for (const name of ['hop-scout', 'sanitizer']) {
+    it(`asks ${name}, which reads no repository, for a handover but for no file and line`, () => {
+      const { body } = promptOf(name);
+      assert.match(body, /^## Your handover$/m);
+      assert.doesNotMatch(body, /"missing"|`missing`|"line":/);
+    });
+  }
 
   // Every limit the schema sets has a row the prompt states, or is named as left out with why.
   for (const [name, { name: schemaName, schema, stated, unstated }] of Object.entries(brewers)) {

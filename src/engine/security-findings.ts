@@ -31,6 +31,17 @@ export const securityFinding = (
   (lens !== undefined && securityLens(lens)) ||
   (lenses === undefined ? lens === undefined : lenses.some(securityLens));
 
+/**
+ * Whether an item of a Taster's risk left is of the security lens. A step of several lenses starts
+ * each item with its lens; one that starts with none of them counts as one when any lens is.
+ */
+export const securityRisk = (risk: string, lenses: readonly string[] | undefined): boolean => {
+  if (!securityFinding({}, lenses)) return false;
+  const lead = /^`?([^`:]*)`?:/.exec(risk)?.[1];
+  const named = lenses?.find((lens) => lens === lead);
+  return named === undefined || securityLens(named);
+};
+
 /** What tells a disposition from another. */
 export const dispositionKey = (found: {
   file?: string | undefined;

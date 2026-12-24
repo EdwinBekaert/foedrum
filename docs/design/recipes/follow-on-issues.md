@@ -61,6 +61,7 @@ Neither the pull request's body nor the merge brief names as open, left as pre-e
 An answer can be about a finding with a file when it is at its place, names that finding's step or none, and came after the finding's round.
 One that came before that round counts only when it left an earlier finding of that step with the same lens and place as pre-existing, so a new finding of another lens, or one raised again after a fix, is named as open.
 No place tells a finding about the change as a whole from another, so an answer is about one only when a round paired the two, and a later finding of the step in the same words counts with it.
+A guest brief names no such finding either, and neither brief names an item of the risk left that is of the security lens: one that starts with it, or that starts with none of its step's lenses while the step runs it ([ADR 2249b](../../adr/2249b-a-guest-brief-and-the-risk-left-follow-the-merge-brief-s-rule-on-what-is-named.md)).
 One a person's skip went past is still counted in the `and <n> more` of the findings left open by a skip, and an ignored one is left out.
 A step files ten marked findings at most, security ones too, and the merge brief counts the rest as not filed.
 A skipped or ignored finding names no attempt, so it counts as a security one when any attempt of its step, by the recipe that attempt was scheduled under, would make it one.

@@ -6,6 +6,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { dirname } from 'node:path';
+import type { IsCommit } from '../formats/secrets.ts';
 import { cannotReachGitHub, whyUnreachable } from '../github/unreachable.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
@@ -83,6 +84,7 @@ import { heardUpTo, type OrderCheck } from './order-changes.ts';
 import { checkedPartsOf, cleanedShown, type OrderSecretGate } from './order-secrets.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { stopsNow } from './pauses.ts';
+import { knownCommits } from './pull-request.ts';
 import { PULL_REQUEST_RECIPE, type PullRequestHeadCheck } from './pull-request-claims.ts';
 import { fixRoundEnded } from './pull-request-fix.ts';
 import { ranIn } from './ran-in.ts';
@@ -443,26 +445,36 @@ const rejectionText = (error: unknown): string => {
 };
 
 /**
- * The summary of a run whose end rejected with `error`: the first line of its message,
- * at most `summaryLength` characters, or a fixed text when that has nothing to show or cannot be
- * read, since the event store refuses an empty summary.
+ * The summary of `error`: the first line of its message, read for a secret before it is cut, so a
+ * secret the cut would break in two is not recorded in part. git's errors name full commit ids: one
+ * `isCommit` knows stays, and any other word of that shape, which may be a key, is left out of the
+ * line. It is `empty` when the message has nothing to show or cannot be read, since the event store
+ * refuses an empty summary.
  */
-const rejectionSummary = (error: unknown): string => {
-  const line = firstLineOf(rejectionText(error)).trim().slice(0, summaryLength);
-  return line === '' ? 'the brewer runner failed without a message' : line;
+const summaryOf = (error: unknown, empty: string, isCommit: IsCommit): string => {
+  const line = firstLineOf(rejectionText(error)).trim();
+  if (line === '') return empty;
+  // Only an id standing alone is set apart: one joined to other characters is read with them.
+  const alone = /(?<![\w+/=-])[0-9a-f]{40}(?![\w+/=-])/gi;
+  const without = line.replace(alone, '[a 40-character id]');
+  if (
+    withoutSecrets(line, '', () => true) !== line ||
+    withoutSecrets(without, '', () => false) !== without
+  ) {
+    return 'the failure reads like a secret, so its text is left out';
+  }
+  return line
+    .replace(alone, (id) => (isCommit(id) ? id : '[a 40-character id]'))
+    .slice(0, summaryLength);
 };
 
-/**
- * The summary of a batch's failure, which its status comment shows: the first line, read
- * for a secret before it is cut, so a secret the cut would break in two is not recorded in part.
- */
-const failingSummary = (error: unknown): string => {
-  const line = firstLineOf(rejectionText(error)).trim();
-  if (line === '') return 'the batch failed without a message';
-  return withoutSecrets(line, '', () => false) === line
-    ? line.slice(0, summaryLength)
-    : 'the failure reads like a secret, so its text is left out';
-};
+/** The summary of a run whose end rejected with `error`. */
+const rejectionSummary = (error: unknown, isCommit: IsCommit): string =>
+  summaryOf(error, 'the brewer runner failed without a message', isCommit);
+
+/** The summary of a batch's failure, which its status comment shows. */
+const failingSummary = (error: unknown, isCommit: IsCommit): string =>
+  summaryOf(error, 'the batch failed without a message', isCommit);
 
 /**
  * The command that records how `ref` ended. The session id stays on its step.started; what claude
@@ -659,12 +671,23 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   // The waits for an evaluation issue it has said, each by its effect's key. Kept while that key is
   // due, so a pass that could not read the issue does not say the wait again.
   const evaluationWaits = new Map<string, { key: string; issue: number }>();
+  // Read only for a text that names an id, and a failure is still noted when the log cannot be read.
+  const commitsOf =
+    (batchId: string): IsCommit =>
+    (id) => {
+      try {
+        return knownCommits(log.state(), batchId)(id);
+      } catch {
+        return false;
+      }
+    };
   const noteFailing = (
     batchId: string,
     pass: FailingPass,
     error: unknown,
     reading: boolean,
-  ): void => failing.failed(batchId, pass, failingSummary(error), reading, clock());
+  ): void =>
+    failing.failed(batchId, pass, failingSummary(error, commitsOf(batchId)), reading, clock());
   /** Says a batch's failure, unless it said that one last in that pass. */
   const sayFailure = (
     notice: Extract<DriverNotice, { kind: 'batch_failed' | 'batch_effects_failed' }>,
@@ -1714,7 +1737,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
 
   /** The end of an attempt whose runner broke, not the attempt: blocked on its environment. */
   const brokenEnd = (ref: AttemptRef, error: unknown) => {
-    const summary = rejectionSummary(error);
+    const summary = rejectionSummary(error, commitsOf(ref.batchId));
     const ending = { kind: 'blocked', blockerKind: 'environment', summary } as const;
     return { ref, end: { ending }, rejected: { error } };
   };

@@ -45,7 +45,7 @@ A new test that fails at HEAD before the code exists is the red step working: th
 
 **Slow or heavy tests.** Real repositories or directory trees where plain data would do, sleeps and real timers instead of an injected clock, wide timeouts, retries. If the repository sets a time budget for its checks, a test that threatens it is a finding.
 
-**Fixtures.** Tool output written by hand instead of captured from the tool; captured output with no integration test that proves it still matches what the tool prints today.
+**Fixtures.** Tool output written by hand instead of captured from the tool; captured output with nothing that says how to record it again. Ask for no integration test that runs the tool to prove the capture, unless the repository's rules want one.
 
 **Behaviour coverage.** For each behaviour the change adds or alters:
 - Is there a test that would fail if the behaviour broke? Name the behaviour that no test pins down.

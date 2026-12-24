@@ -35,10 +35,11 @@ import {
   findingFiles,
   type MergeBriefEffectsOptions,
   type MergeBriefHost,
+  NONE_NAMED,
   notRunLines,
   openLines,
   proofSections,
-  riskLines,
+  risksOf,
   type Steps,
   stepsOf,
   succeededOutput,
@@ -49,6 +50,7 @@ import { withoutClosingKeywords } from './plain-within.ts';
 import { answerer, findingText } from './pull-request.ts';
 import { claimedPullRequestOf } from './pull-request-claims.ts';
 import { type ChangedFile, readFirstLine, sizeOf } from './read-first.ts';
+import { securityFinding, stepLensesOf, withheldFinding } from './security-findings.ts';
 import { pastBySkip } from './skip-past.ts';
 import { checkOf, plain, readingText, shortSha } from './status-comment.ts';
 
@@ -262,12 +264,24 @@ const renderOf =
       ...checkLines(steps, told, systemStep),
       ...notRunLines(steps, systemStep, told),
     ];
-    const findings = openLines(steps, told);
-    const outcomes = outcomesOf(carriedFindings(state, batch), batch);
+    const lensesOf = stepLensesOf(batch, options.recipes);
+    const withheld = withheldFinding(batch, lensesOf);
+    // What the brief does not name, the merge brief would not either.
+    let leftOut = false;
+    const findings = openLines(steps, told, (stepId, attempt, finding) => {
+      const held = withheld(stepId, attempt, finding);
+      leftOut ||= held;
+      return held;
+    });
+    // An earlier round brewed the same recipe, so its step has the lenses this round's has.
+    const outcomes = outcomesOf(carriedFindings(state, batch), batch).filter(
+      ({ finding, stepId }) =>
+        finding.introduced || !securityFinding(finding, steps.recipe?.lenses(stepId)),
+    );
     const stillOpen = outcomes.flatMap((each) =>
       each.state === 'open' ? [each.finding.file] : [],
     );
-    const risks = riskLines(steps, told);
+    const risks = risksOf(steps, told, lensesOf);
     const ran = ranSystem(steps, systemStep);
     const most = (options.systemRun?.(repo) ?? DEFAULT_SYSTEM_RUN).briefLines;
     const why = ran === undefined ? undefined : notReady(steps, told, ran, options.login);
@@ -283,8 +297,13 @@ const renderOf =
       ...(ran === undefined ? [] : systemSections(steps, told, most, ran)),
       ...proofSections(steps, batch.id, options.proofUrl, toldClaim),
       ...earlierSection(outcomes, told),
-      ['**Findings**', ...(findings.length === 0 ? ['No finding was recorded.'] : findings)],
-      ...(risks.length === 0 ? [] : [['**Risk left**', ...risks]]),
+      [
+        '**Findings**',
+        ...(findings.length > 0 ? findings : [leftOut ? NONE_NAMED : 'No finding was recorded.']),
+      ],
+      ...(risks.lines.length > 0 || risks.leftOut
+        ? [['**Risk left**', ...(risks.lines.length > 0 ? risks.lines : [NONE_NAMED])]]
+        : []),
     ];
     // Below the length GitHub keeps, with room for the marker a find reads the comment by.
     return cutForComment(sections.map((lines) => lines.join('\n')).join('\n\n'));

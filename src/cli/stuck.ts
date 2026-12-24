@@ -146,7 +146,7 @@ export const formatStuck = (state: State, history = false): string => {
           ...(reason.kind === 'needs_input'
             ? reason.questions.map(
                 ({ q, options, recommended }, n) =>
-                  `  ${n + 1}. ${q} (${options.join(', ')}; recommended: ${recommended})`,
+                  `  ${n + 1}. ${oneLine(q)} (${options.map(oneLine).join(', ')}; recommended: ${oneLine(recommended)})`,
               )
             : []),
           // What a check of a bug report found, and the lines that show it.

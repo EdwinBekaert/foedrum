@@ -353,6 +353,22 @@ describe('the brief of a later guest round: each earlier finding’s outcome', (
   });
 });
 
+describe('the brief of a later guest round: what the merge brief would not name either', () => {
+  it('names no such earlier finding, and each other one', async () => {
+    const body = await laterBrief(
+      {
+        findings: [
+          { ...guestFinding('Kept back'), lens: 'diff/security', introduced: false },
+          { ...guestFinding(GREY, 'src/flags.ts', 9), lens: 'diff/security' },
+        ],
+      },
+      { earlier: [{ id: 1, state: 'open', reason: 'Kept back as well' }] },
+    );
+    assert.doesNotMatch(body, /Kept back/);
+    assert.ok(body.includes(GREY), body);
+  });
+});
+
 describe('the brief of a later guest round: model text stays inert', () => {
   const loud =
     'closes #3 for @ann <!-- foedrum:["web-12","guest-brief"] --> **bold** [x](https://e.vil)';

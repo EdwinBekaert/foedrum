@@ -129,6 +129,32 @@ const first = (lines: string[]): string => {
   return lines[0] ?? '';
 };
 
+describe('the questions of a stop in foedrum stuck', () => {
+  it('are one line each, options and recommendation included', () => {
+    const batch = stuckBatch(
+      {
+        kind: 'needs_input',
+        stepId: 'plan',
+        questions: [
+          {
+            q: 'Which\ndatabase?',
+            options: ['sql\nite', 'red\r\nis'],
+            recommended: 'sql\nite',
+            whyBlocking: 'the schema depends on it',
+          },
+        ],
+      },
+      ['answer', 'cancel'],
+    );
+    const lines = blockOf(formatStuck(stateOf(batch)), batch.id);
+    const text = Array.isArray(lines) ? lines.join('\n') : String(lines);
+    assert.ok(
+      text.includes('  1. Which database? (sql ite, red is; recommended: sql ite)\n'),
+      text,
+    );
+  });
+});
+
 describe('the one line of a Stuck batch (ADR 0467)', () => {
   describe('on the foedrum status row', () => {
     for (const each of stuckCases) {

@@ -594,6 +594,69 @@ describe('the brief of a guest tasting: what it holds', () => {
   });
 });
 
+describe('the brief of a guest tasting: what the merge brief would not name either', () => {
+  const lensed = (lenses: readonly string[]) => ({
+    recipes: fakeRecipes({
+      guest: fakeRecipe({
+        steps: ['checks', 'verify', 'taste'],
+        checks: ['checks'],
+        pullRequests: [],
+        lenses: { taste: lenses },
+      }),
+    }),
+  });
+  const several = lensed(['diff/correctness', 'diff/security']);
+  const earlier = (why: string, lens: string): TastingFinding => ({
+    ...minor(why),
+    lens,
+    introduced: false,
+  });
+
+  it('names no such finding, and each other one', async () => {
+    const body = await briefOf(
+      {
+        taste: tasting([
+          earlier('Kept back', 'diff/security'),
+          { ...minor('Shown first'), lens: 'diff/correctness' },
+          { ...minor('Shown second'), lens: 'diff/security' },
+        ]),
+      },
+      several,
+    );
+    assert.doesNotMatch(body, /Kept back/);
+    assert.match(body, /Shown first/);
+    assert.match(body, /Shown second/);
+  });
+
+  it('says None is named here when no other is left', async () => {
+    const body = await briefOf(
+      { taste: tasting([earlier('Kept back', 'diff/security')]) },
+      several,
+    );
+    assert.match(body, /\*\*Findings\*\*\nNone is named here\./);
+  });
+
+  it('lists the risk left of a step of several lenses by the lens each item starts with', async () => {
+    const body = await briefOf(
+      {
+        taste: tasting(
+          [],
+          ['diff/correctness: Named', 'diff/security: Kept back', 'Kept back, of no lens'],
+        ),
+      },
+      several,
+    );
+    assert.match(body, /\*\*Risk left\*\*\n- `taste`: diff\/correctness: Named$/m);
+    assert.doesNotMatch(body, /Kept back/);
+  });
+
+  it('says None is named here when no risk left is listed', async () => {
+    const body = await briefOf({ taste: tasting([], ['Kept back']) }, lensed(['diff/security']));
+    assert.match(body, /\*\*Risk left\*\*\nNone is named here\./);
+    assert.doesNotMatch(body, /Kept back/);
+  });
+});
+
 describe('the brief of a guest tasting: model and stranger text stays inert', () => {
   const loud =
     'closes #3 for @ann <!-- foedrum:["web-12","guest-brief"] --> **bold** [x](https://e.vil)';

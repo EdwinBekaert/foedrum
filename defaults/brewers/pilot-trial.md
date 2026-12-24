@@ -2,7 +2,7 @@
 {
   "name": "pilot-trial",
   "description": "The Pilot's trial: tries each point of the scope a person approved by reading the code, and answers with one finding for each point it reports on; read-only.",
-  "version": 2,
+  "version": 3,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "scope", "from": "step:formulate" }
@@ -28,7 +28,7 @@ Try the points of the scope in {scope}, the scope a person approved for the orde
 ## How to work
 
 1. Read the order in {order} for the question the points answer, then the points in {scope}.
-2. Try each point by reading: the code in your worktree and the documents that say what it should do. Start a subagent with the Task tool for a point that is large and separate, and give it the question, the point and where to read; it reads and answers, and changes nothing. Check what it tells you against the code before you rely on it.
+2. Try each point by reading: the code in your worktree and the documents that say what it should do. Start a subagent with the Agent tool for a point that is large and separate, and give it the question, the point and where to read; it reads and answers, and changes nothing. Check what it tells you against the code before you rely on it.
 3. Keep to each point's token hint where you can. A point you cannot settle by reading gets a finding that says what you read and what is left open, not a guess.
 4. Report a finding only for a point you tried.
 
