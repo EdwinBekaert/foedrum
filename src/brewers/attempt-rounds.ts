@@ -2,7 +2,7 @@
 // rounds' findings, the commits a Gauger round left out, and the engine's fixed texts for them.
 
 import type { AttemptRef } from '../engine/attempt-key.ts';
-import { cutFindingText } from '../engine/decide.ts';
+import { sameFinding } from '../engine/finding-text.ts';
 import { attemptBefore, type Batch, placeOnPath } from '../engine/fold.ts';
 import {
   approved,
@@ -393,17 +393,6 @@ function roundsOf(
 
 /** The most of the earlier findings input a prompt holds, in UTF-8 bytes. */
 export const MAX_EARLIER_FINDINGS_BYTES = 64 * 1024;
-
-/**
- * Whether `round` holds the finding a stop recorded as `stopped`: the same place, lens, severity
- * and why, the file and the why read as the stop cut them.
- */
-export const sameFinding = (stopped: OpenFinding, round: KeptFinding): boolean =>
-  stopped.file === (round.file === undefined ? undefined : cutFindingText(round.file)) &&
-  stopped.line === round.line &&
-  stopped.lens === round.lens &&
-  stopped.severity === round.severity &&
-  stopped.why === cutFindingText(round.why);
 
 /** What a lens step reviews: a change, or a plan. */
 export type Reviewed = 'change' | 'plan';

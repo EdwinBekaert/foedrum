@@ -16,7 +16,6 @@ import {
   type FailingPass,
   type GravityReading,
   type HeardComments,
-  MAX_OPEN_FINDING_TEXT,
   MOST_FAILED_CHECKS,
   MOST_OPEN_FINDINGS,
   MOST_RECORDED_FINDINGS,
@@ -68,6 +67,7 @@ import {
   liveOrderOf,
   orderSaid,
 } from './claim-orders.ts';
+import { cutFindingText } from './finding-text.ts';
 import {
   type Attempt,
   type Batch,
@@ -3245,10 +3245,6 @@ function continueAfter(draft: Draft, batchId: string, stepId: string, unchanged?
     }
   }
 }
-
-/** A finding's text on one line, cut to what the status comment reads of it. */
-export const cutFindingText = (text: string): string =>
-  text.replace(/\s+/g, ' ').trim().slice(0, MAX_OPEN_FINDING_TEXT);
 
 /**
  * The first `most` of `findings`, on one line and cut to what the status comment reads of them, and

@@ -5,7 +5,7 @@
 // Taster (a verdict, or recorded findings).
 
 import { attemptKey } from '../engine/attempt-key.ts';
-import { cutFindingText } from '../engine/decide.ts';
+import { cutFindingText } from '../engine/finding-text.ts';
 import type { Attempt, Batch, State } from '../engine/fold.ts';
 import { lensRounds } from '../engine/lens-rounds.ts';
 import type { Usage } from '../schemas/events.ts';

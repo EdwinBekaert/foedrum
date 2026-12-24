@@ -161,6 +161,21 @@ describe("what a person's ignore covers", () => {
     assert.deepStrictEqual(covered('acceptance', again), [true, true, false]);
   });
 
+  it('covers no other finding of its lens at its place in the round that raised it as read', () => {
+    const read = { ...named, why: 'The name\nis odd' };
+    const other = { ...named, why: 'The name shadows another' };
+    const both = batchOf(attemptOf('acceptance', 1, {}, tasted('changes', [read, other])));
+    const finding = { file: 'src/new.ts', line: 3, severity: 'major' as const, introduced: true };
+    const ignored = [
+      { stepId: 'acceptance', by: 'ann', finding: { ...finding, why: 'The name is odd' } },
+    ];
+    const is = ignoredIn({ ...both, ignored }, 'acceptance', lensRounds(both, 'acceptance'));
+    assert.deepStrictEqual(
+      [read, other].map((each) => is(0, each)),
+      [true, false],
+    );
+  });
+
   it("covers nothing for another step's ignore, or for words no round raised", () => {
     assert.deepStrictEqual(covered('audit', again), [false, false, false]);
     assert.deepStrictEqual(covered('acceptance', { ...named, why: 'Unheard' }), [

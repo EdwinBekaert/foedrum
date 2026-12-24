@@ -2,10 +2,10 @@
 // missing, and each capability a brewer reported missing. Each is an item of the batch's section in
 // that repository's leftovers issue (docs/design/recipes/follow-on-issues.md).
 
-import { sameFinding } from '../brewers/attempt-rounds.ts';
 import { flatLine } from '../brewers/input-text.ts';
 import { type KeptFinding, lensFirst, placeOf } from '../schemas/out-doc.ts';
 import { longest } from './comment-text.ts';
+import { cutFindingText, sameFinding } from './finding-text.ts';
 import type { Batch, Step } from './fold.ts';
 import { type LensRound, lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
 import { ranIn } from './ran-in.ts';
@@ -42,19 +42,27 @@ const itemOf = (finding: KeptFinding): string =>
 /**
  * Whether a person ignored `finding` of the `nth` of `rounds`, the rounds of `stepId`, which makes
  * it no open work. An ignore covers the finding's lens and place, or with no file its words, up to
- * the latest round that raised it as the person read it: a later round there raises it anew.
+ * the latest round that raised it as the person read it: a later round there raises it anew. In
+ * that round the words must match too, since it can hold another finding at the same place; an
+ * earlier round may have worded it differently.
  */
 export const ignoredIn = (batch: Batch, stepId: string, rounds: readonly LensRound[]) => {
   const ignores = (batch.ignored ?? [])
     .filter((each) => each.stepId === stepId)
     .map(({ finding }) => ({
       item: itemOf(finding),
+      why: finding.why,
       until: rounds.findLastIndex(({ ran }) =>
         roundFindings(ran).some((each) => sameFinding(finding, each)),
       ),
     }));
   return (nth: number, finding: KeptFinding): boolean =>
-    ignores.some(({ item, until }) => nth <= until && item === itemOf(finding));
+    ignores.some(
+      ({ item, why, until }) =>
+        nth <= until &&
+        item === itemOf(finding) &&
+        (nth < until || why === cutFindingText(finding.why)),
+    );
 };
 
 /**
