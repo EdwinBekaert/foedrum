@@ -58,6 +58,10 @@ describe('foedrum doctor: a repository with nothing to start and no systemRun (#
   for (const [what, files] of [
     ['a library with no start script and no server.js', { 'package.json': library }],
     [
+      'a library whose package.json starts with a BOM',
+      { 'package.json': String.fromCodePoint(0xfeff) + library },
+    ],
+    [
       'a library whose only server.js is in a folder',
       { 'package.json': library, 'src/server.js': '' },
     ],
