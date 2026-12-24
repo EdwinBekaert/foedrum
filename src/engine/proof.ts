@@ -184,23 +184,23 @@ const must = async (git: Git, cwd: string, args: string[]): Promise<void> => {
 /**
  * Runs `change` in the proof worktree, then commits all of it and pushes the proof branch alone. A
  * push the remote refuses (its branch moved on) is tried once more from the remote's branch, with
- * `change` run again. A `change` that answers false changed nothing: nothing is committed or pushed.
- * With `create` unset, a Brewery that has no proof branch is left as it is.
+ * `change` run again. It commits and pushes even when `change` finds nothing left to do: an earlier
+ * run may have changed the worktree and failed before the remote had it. With `create` unset, a
+ * Brewery that has no proof branch is left as it is.
  */
 const changeBranch = (
   branch: ProofBranch,
   message: string,
-  change: () => Promise<boolean>,
+  change: () => Promise<void>,
   create: boolean,
 ): Promise<void> => {
   const git = quietly(branch.git);
   const { worktree } = branch;
-  const save = async (): Promise<boolean> => {
-    if (!(await change())) return false;
+  const save = async (): Promise<void> => {
+    await change();
     await must(git, worktree, ['add', '-A', '--', '.']);
-    // Empty when a step is written again with the same files; the push still tells where it stands.
+    // Empty when nothing differs; the push still tells where the branch stands.
     await must(git, worktree, ['commit', '--no-verify', '--allow-empty', '-q', '-m', message]);
-    return true;
   };
   const push = () =>
     git(worktree, ['push', '--porcelain', '--no-verify', REMOTE, `HEAD:${REF}`], {
@@ -208,13 +208,13 @@ const changeBranch = (
     });
   const next = queue.then(async () => {
     if (!(await open(git, branch, create))) return;
-    if (!(await save())) return;
+    await save();
     let pushed = await push();
     if (pushed.code !== 0) {
       const fetched = await git(worktree, ['fetch', '--no-tags', REMOTE, REF]);
       if (fetched.code === 0) {
         await must(git, worktree, ['reset', '--hard', 'FETCH_HEAD']);
-        if (!(await save())) return;
+        await save();
         pushed = await push();
       }
     }
@@ -267,7 +267,6 @@ export const writeProof = async (options: WriteProofOptions): Promise<ProofWritt
           await mkdir(dirname(path), { recursive: true });
           await writeFile(path, bytes);
         }
-        return true;
       },
       true,
     );
@@ -320,9 +319,7 @@ export const proofShelf = (options: ProofShelfOptions): ProofShelf => ({
       options,
       `Delete the proof of ${folders.length} batches`,
       async () => {
-        const held = folders.filter((folder) => existsSync(join(options.worktree, folder)));
-        for (const folder of held) await removeTree(join(options.worktree, folder));
-        return held.length > 0;
+        for (const folder of folders) await removeTree(join(options.worktree, folder));
       },
       false,
     );
