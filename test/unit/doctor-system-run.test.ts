@@ -87,7 +87,9 @@ describe('foedrum doctor: a repository with nothing to start and no systemRun (#
   ] as const) {
     it(`names no systemRun for ${what} (regression test)`, async () => {
       const diagnosis = await doctorOn(files, fields);
-      assert.doesNotMatch(formatDiagnosis(diagnosis), /systemRun/);
+      const report = formatDiagnosis(diagnosis);
+      assert.match(report, /- acme\/lib, base origin\/main at e{12}/);
+      assert.doesNotMatch(report, /systemRun/);
     });
   }
 });
