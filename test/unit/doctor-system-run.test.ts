@@ -52,6 +52,9 @@ const doctorOn = async (
 };
 
 describe('foedrum doctor: a repository with nothing to start and no systemRun (#2252)', () => {
+  const goModules = Object.fromEntries(
+    Array.from({ length: 64 }, (_, at) => [`src/${at}/go.mod`, 'module acme.test/greet\n']),
+  );
   for (const [what, files] of [
     ['a library with no start script and no server.js', { 'package.json': library }],
     [
@@ -59,6 +62,10 @@ describe('foedrum doctor: a repository with nothing to start and no systemRun (#
       { 'package.json': library, 'src/server.js': '' },
     ],
     ['a repository whose only package.json is in a folder', { 'web/package.json': library }],
+    [
+      'a repository whose only package.json is past the manifests doctor reads',
+      { ...goModules, 'web/package.json': library },
+    ],
   ] as const) {
     it(`names the missing systemRun of ${what}, as an optional problem`, async () => {
       const diagnosis = await doctorOn(files);
