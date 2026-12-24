@@ -19,7 +19,7 @@ import { done, failed } from './commands.ts';
 import type { CliResult } from './run.ts';
 
 /** What a thing that waits asks of the engineer, as a hand-over names it. */
-export type NotifyKind = 'question' | 'plan' | 'stop' | 'merge';
+type NotifyKind = ReturnType<typeof kindOfStop> | 'merge';
 
 /** One thing that waits on the engineer. */
 export interface Waiting {
@@ -52,7 +52,7 @@ export interface NotifierOptions {
   say: (line: string) => void;
 }
 
-export interface Notifier {
+interface Notifier {
   add: (waiting: Waiting) => void;
   /**
    * Sends what is due by the clock, and returns it without waiting for the command. What `still`

@@ -201,8 +201,7 @@ A message on the desktop (`msg` is not part of every Windows edition):
 }
 ```
 
-- What comes within a minute goes in one message, one thing is told once, and the reminder of a stop tells it again.
-- A command that fails, or still runs after 30 seconds and is stopped, is named in serve's output; the message is not sent again.
-- `foedrum notify --test` sends an example at once, and `foedrum doctor` says whether the setting is there.
+When serve sends a message, and what a command that fails or hangs leaves behind, are in [drivers](../engine/drivers.md).
+`foedrum notify --test` sends an example at once, and `foedrum doctor` says whether the setting is there.
 
 **Code, levels and efforts:** every brewer step names a model level and an effort, a brewer file neither; `ModelLevel`, `Effort` and `ClaudeEffort` in `src/schemas/models.ts`, `modelOf`/`effortOf` in `src/brewers/attempt-session.ts`, the merge in `mergedModels` (`src/cli/serve-config.ts`) ([ADR 0397](../../adr/0397-recipe-steps-name-a-model-level-and-an-effort-of-foedrum-s-own-which-models-jsonc-translates-for-the-agent.md))
