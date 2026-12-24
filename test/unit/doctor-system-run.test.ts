@@ -13,8 +13,14 @@ const cwd = join('/brewery');
 const clone = resolve('/clones', 'lib');
 const library = JSON.stringify({ name: '@demo/greet', scripts: { test: 'node --test' } });
 
-/** Doctor's diagnosis of a Brewery with acme/lib, whose base holds `files` in git's order. */
-const doctorOn = async (files: Record<string, string>, fields: Record<string, unknown> = {}) => {
+/**
+ * Doctor's diagnosis of a Brewery with acme/lib, whose base holds `files` in git's order; a null
+ * one is larger than git may print.
+ */
+const doctorOn = async (
+  files: Record<string, string | null>,
+  fields: Record<string, unknown> = {},
+) => {
   const breweryFiles: Record<string, string> = {
     [join(cwd, 'foedrum.jsonc')]: JSON.stringify(
       breweryConfig({
@@ -32,7 +38,10 @@ const doctorOn = async (files: Record<string, string>, fields: Record<string, un
         const listed = Object.keys(files).map((path) => `${path}\0`);
         return said(args.includes('--name-only') ? listed.join('') : '');
       }
-      return said(files[(args.at(-1) ?? '').split(':')[1] ?? ''] ?? '');
+      const text = files[(args.at(-1) ?? '').split(':')[1] ?? ''];
+      return text === null
+        ? { code: null, stdout: '', stderr: '', killed: 'too-much-output' }
+        : said(text ?? '');
     },
     home: join('/home', 'ann'),
     cwd,
@@ -79,6 +88,7 @@ describe('foedrum doctor: a repository with nothing to start and no systemRun (#
     ],
     ['a repository with no package.json', { 'Cargo.toml': '[package]\nname = "greet"\n' }, {}],
     ['a repository whose package.json does not parse', { 'package.json': '{' }, {}],
+    ['a repository whose package.json is too large to read', { 'package.json': null }, {}],
     [
       'a repository whose root package.json is past the manifests doctor reads',
       { ...many, 'package.json': library },
