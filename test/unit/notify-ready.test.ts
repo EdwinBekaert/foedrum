@@ -53,6 +53,11 @@ describe('a pull request that is told as ready to merge (#1062)', () => {
     assert.deepStrictEqual(told([...briefed(green), failed]), []);
   });
 
+  it('tells of one whose head no push of the batch made, which gets no brief', () => {
+    const theirs = checksPending('b1', 'a'.repeat(40));
+    assert.deepStrictEqual(told([...openedOnTap(), theirs]), [fixPullRequest]);
+  });
+
   it('tells at once of one it does not follow, which gets no brief', () => {
     const other = 'https://github.com/acme/web/pull/3';
     const both = eventBuilders['batch.on_tap']({
