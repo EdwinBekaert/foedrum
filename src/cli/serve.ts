@@ -55,7 +55,12 @@ import {
 } from './live-line.ts';
 import { mergedCheckRun } from './merged-check-run.ts';
 import { printable } from './printable.ts';
-import { defaultRefusal, type ServeRepository, type ServeSetup } from './serve-config.ts';
+import {
+  defaultRefusal,
+  type ServeInputs,
+  type ServeRepository,
+  type ServeSetup,
+} from './serve-config.ts';
 import {
   announcedIn,
   batchLine,
@@ -118,6 +123,16 @@ export interface ServeShell {
    * `concurrency` and `checkConcurrency`; absent, serve keeps the counts it started with.
    */
   configText?: () => string;
+  /**
+   * The Brewery's files serve follows while it runs: `read` gives their text as a start reads them,
+   * and `watch` calls `changed` at each change the operating system reports, until the returned
+   * function stops it. Serve looks at them at its ticks and measures time on `clock`. Absent, serve
+   * keeps what it started with.
+   */
+  settings?: {
+    read: () => ServeInputs['files'];
+    watch: (changed: () => void) => () => void;
+  };
   /** Opens the event store at `path`, making it when missing. */
   openStore: (path: string) => EventStore;
   /**

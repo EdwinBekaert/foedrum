@@ -14,6 +14,7 @@ import type { DriverLockOptions } from '../../src/engine/driver-lock.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
+import { fakeSettings } from '../helpers/fake-settings.ts';
 import { config, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 
@@ -53,15 +54,19 @@ describe('runServe: the counts read again at every tick (#1758)', () => {
   const said = (text: string): number =>
     f.lines.filter((line) => line === `foedrum serve: ${text}`).length;
 
+  /** The files the shell reads, whose foedrum.jsonc is `text` until a test saves another. */
+  const watched = (text: string) =>
+    fakeSettings({ ...serveInputs().files, config: text, local: local({ workRoot: f.dir.path }) });
+
   /**
    * Serve over the Brewery issues `numbers`, each labelled for the recipe stout, whose hanging runner
-   * never ends an attempt; `onWait` runs at every wait with the number of waits so far, and may change
-   * the file the shell reads. Serve stops once `stop` holds, or at 300 waits.
+   * never ends an attempt; `onWait` runs at every wait with the number of waits so far, and may save
+   * the foedrum.jsonc the shell reads. Serve stops once `stop` holds, or at 300 waits.
    */
   const serving = async (
     start: Record<string, unknown>,
     numbers: number[],
-    file: { text: string },
+    file: ReturnType<typeof watched>,
     onWait: (waits: number) => void,
     stop: () => boolean,
     more: Parameters<typeof shell>[0] = {},
@@ -85,7 +90,7 @@ describe('runServe: the counts read again at every tick (#1758)', () => {
       shell({
         fetch: github.fetch,
         runner: () => hanging,
-        configText: () => file.text,
+        settings: file.settings,
         clock: () => new Date(now),
         wait: async () => {
           f.calls.push('wait');
@@ -103,7 +108,7 @@ describe('runServe: the counts read again at every tick (#1758)', () => {
   };
 
   it('orders the issue the intake held at the next tick once foedrum.jsonc raises concurrency, and says so once', async () => {
-    const file = { text: config({ concurrency: 2 }) };
+    const file = watched(config({ concurrency: 2 }));
     let heldFor = 0;
     let raised = false;
     let orderedBefore: string | undefined = 'not read';
@@ -116,7 +121,7 @@ describe('runServe: the counts read again at every tick (#1758)', () => {
         if (!raised && heldFor >= 6) {
           orderedBefore = lane('14-1');
           raised = true;
-          file.text = config({ concurrency: 3 });
+          file.write({ config: config({ concurrency: 3 }) });
         }
       },
       () => lane('14-1') === 'brewing',
@@ -128,7 +133,7 @@ describe('runServe: the counts read again at every tick (#1758)', () => {
   });
 
   it('stops no batch when foedrum.jsonc lowers concurrency, and orders nothing until fewer brew than the new count', async () => {
-    const file = { text: config({ concurrency: 3 }) };
+    const file = watched(config({ concurrency: 3 }));
     let lowered = false;
     let loweredAt = 0;
     let cancelled = 0;
@@ -142,7 +147,7 @@ describe('runServe: the counts read again at every tick (#1758)', () => {
         if (!lowered && brewing.length === 3) {
           lowered = true;
           loweredAt = waits;
-          file.text = config({ concurrency: 1 });
+          file.write({ config: config({ concurrency: 1 }) });
         }
         if (!lowered) return;
         // Six ticks after: nothing stopped, nothing new. Then one by one the batches end.
@@ -174,7 +179,7 @@ describe('runServe: the counts read again at every tick (#1758)', () => {
   });
 
   it('keeps the last counts that passed while foedrum.jsonc does not, says so in one line, and follows it again once it does', async () => {
-    const file = { text: config({ concurrency: 2 }) };
+    const file = watched(config({ concurrency: 2 }));
     let step = 0;
     let at = 0;
     const { code } = await serving(
@@ -186,26 +191,27 @@ describe('runServe: the counts read again at every tick (#1758)', () => {
         if (step === 0 && both) {
           step = 1;
           at = waits;
-          file.text = '{ "concurrency": ';
+          file.write({ config: '{ "concurrency": ' });
         }
         if (step === 1 && waits === at + 8) {
           // Eight ticks with a broken file: the third issue is still held.
           assert.equal(lane('14-1'), undefined);
           step = 2;
-          file.text = config({ concurrency: 3 });
+          file.write({ config: config({ concurrency: 3 }) });
         }
       },
       () => lane('14-1') === 'brewing',
     );
     assert.equal(code, 0);
-    const problems = f.lines.filter((line) => line.includes('keeping concurrency 2'));
+    const problems = f.lines.filter((line) => line.includes('foedrum.jsonc'));
     assert.equal(problems.length, 1, f.lines.join('\n'));
-    assert.match(problems[0] ?? '', /^foedrum serve: foedrum\.jsonc /);
+    // Where and what, as a start's refusal of the same file says it.
+    assert.match(problems[0] ?? '', /foedrum\.jsonc: Unexpected end of input at line 1, column 18/);
     assert.equal(said('concurrency 2 -> 3'), 1, f.lines.join('\n'));
   });
 
   it('says nothing and orders as before while foedrum.jsonc keeps the counts serve started with: regression test', async () => {
-    const file = { text: config({ concurrency: 2 }) };
+    const file = watched(config({ concurrency: 2 }));
     let at = 0;
     const { code } = await serving(
       { concurrency: 2 },
@@ -284,7 +290,7 @@ describe('runServe: the counts read again at every tick (#1758)', () => {
     });
 
     it('records the counts again at each change of foedrum.jsonc, and only then', async () => {
-      const file = { text: config({ concurrency: 2 }) };
+      const file = watched(config({ concurrency: 2 }));
       let step = 0;
       let at = 0;
       const { code } = await serving(
@@ -295,11 +301,11 @@ describe('runServe: the counts read again at every tick (#1758)', () => {
           if (step === 0 && lane('12-1') === 'brewing') {
             step = 1;
             at = waits;
-            file.text = config({ concurrency: 3, checkConcurrency: 2 });
+            file.write({ config: config({ concurrency: 3, checkConcurrency: 2 }) });
           }
           if (step === 1 && waits === at + 4) {
             step = 2;
-            file.text = config({ concurrency: 3 });
+            file.write({ config: config({ concurrency: 3 }) });
           }
         },
         () => step === 2 && f.calls.length > at + 10,

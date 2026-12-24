@@ -14,6 +14,7 @@ import { lockTestRun } from '../../src/engine/test-run-slots.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import { testGuidance } from '../helpers/brewery-files.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
+import { fakeSettings } from '../helpers/fake-settings.ts';
 import { FAKE_COMMIT } from '../helpers/fake-worktrees.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { brewer, config, local, porter, serveInputs } from '../helpers/serve-brewery.ts';
@@ -249,26 +250,22 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
   describe('with a Brett step', () => {
     /** Batches 13-1 and 14-1 of the `porter` and `tasting` recipes, a Brett step that runs until serve stops. */
     const withBrett = (issues: Record<number, string>, cap: number | undefined) => {
-      const files = serveInputs().files;
-      const ready = serveSetup(
-        serveInputs({
-          files: {
-            ...files,
-            config: config(cap === undefined ? {} : { checkConcurrency: cap }, {
-              testMap: 'brewery',
-            }),
-            local: local({ workRoot: f.dir.path }),
-            brewery: {
-              ...readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')),
-              recipes: [
-                { path: 'recipes/porter.jsonc', text: porter },
-                { path: 'recipes/tasting.jsonc', text: tasting },
-              ],
-              brewers: [{ path: 'brewers/cellarman.md', text: brewer }],
-            },
-          },
+      const files = {
+        ...serveInputs().files,
+        config: config(cap === undefined ? {} : { checkConcurrency: cap }, {
+          testMap: 'brewery',
         }),
-      );
+        local: local({ workRoot: f.dir.path }),
+        brewery: {
+          ...readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')),
+          recipes: [
+            { path: 'recipes/porter.jsonc', text: porter },
+            { path: 'recipes/tasting.jsonc', text: tasting },
+          ],
+          brewers: [{ path: 'brewers/cellarman.md', text: brewer }],
+        },
+      };
+      const ready = serveSetup(serveInputs({ files }));
       assert.ok(ready.kind === 'ready', JSON.stringify(ready));
       const log = createCommandLog({ store: f.store, recipes: ready.setup.recipes });
       for (const [issue, recipe] of Object.entries(issues)) order(log, Number(issue), recipe);
@@ -294,6 +291,7 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
       };
       return {
         ...ready,
+        files,
         log,
         runner,
         brettStarts,
@@ -325,6 +323,7 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
     it('follows the cap foedrum.jsonc names at every tick: a raised cap starts the next Brett step, a lowered one stops none and holds the next (#1758)', async () => {
       const {
         setup,
+        files,
         runner: brett,
         brettStarts,
       } = withBrett({ 13: 'tasting', 14: 'tasting', 15: 'tasting' }, 1);
@@ -343,7 +342,10 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
         progress: () => undefined,
       };
       const file = (cap: number) => config({ checkConcurrency: cap }, { testMap: 'brewery' });
-      let text = file(1);
+      const watched = fakeSettings({ ...files, config: file(1) });
+      const save = (cap: number) => watched.write({ config: file(cap) });
+      // The clock moves with the ticks, so a saved file is quiet after one.
+      let now = t0.getTime();
       const seen: string[] = [];
       let step = 0;
       let at = 0;
@@ -353,10 +355,12 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
         shell({
           runner: () => runner,
           exec: async () => passing,
-          configText: () => text,
+          settings: watched.settings,
+          clock: () => new Date(now),
           wait: async () => {
             f.calls.push('wait');
             ticks += 1;
+            now += 5000;
             // Under a cap of one, the first Brett step runs and no other starts.
             if (step === 0 && brettStarts.length === 1) {
               step = 1;
@@ -365,12 +369,12 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
             if (step === 1 && ticks === at + 6) {
               seen.push(`cap 1: ${brettStarts.join(' ')}`);
               step = 2;
-              text = file(2);
+              save(2);
             }
             if (step === 2 && brettStarts.length === 2) {
               step = 3;
               at = ticks;
-              text = file(1);
+              save(1);
             }
             if (step === 3 && ticks === at + 6) {
               seen.push(`cap lowered to 1: ${brettStarts.join(' ')}; stopped ${stopped.length}`);
