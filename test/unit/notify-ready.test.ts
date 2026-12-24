@@ -85,8 +85,9 @@ describe('the notify command that cannot run (#1062)', () => {
     assert.match(await failureOf(ran(null, { signal: 'SIGSEGV' })), /ended by SIGSEGV$/m);
   });
 
-  it('says why it did not start, on one line', async () => {
-    const stderr = 'cannot run in a Job Object:\nno .NET\n';
+  it('says why it did not start, on one line, without the command: regression test', async () => {
+    // The runner's reason starts with the command line, whose address may be secret.
+    const stderr = 'send: cannot run in a Job Object:\nno .NET\n';
     assert.match(
       await failureOf(ran(null, { stderr })),
       /did not start: cannot run in a Job Object: no \.NET$/m,
