@@ -569,10 +569,14 @@ export function togetherText(lenses: readonly string[]): string {
 const WHAT_WAS_DONE =
   'each with what the step the batch went back to did with it: fixed, dismissed as not a defect, pre-existing (there before the change), noted (an approval only noted it, for the person who merges), or open; a finding a person ignored says so.';
 
+/** The rule on a noted finding, for a step that would `raise` or `keep` it again. */
+const notedRule = (verb: 'raise' | 'keep'): string =>
+  `- Never ${verb} a noted finding again unless a later change made it worse.`;
+
 /** The rules on a settled finding, for a step that would `raise` or `keep` it again. */
 const settledRules = (verb: 'raise' | 'keep'): string[] => [
   `- Never ${verb} a fixed, dismissed or pre-existing finding again as it was, nor one a person ignored.`,
-  `- Never ${verb} a noted finding again unless a later change made it worse.`,
+  notedRule(verb),
   `- When a fix did not fix a finding, or you hold a dismissal wrong, ${verb} it once as a new finding that names the old one and says why.`,
   `- Check the evidence a dismissed or pre-existing finding's why names: a file and line, a test, or a sentence of the order or of a decision record. Treat a dismissed or pre-existing finding whose why names no evidence, or whose evidence does not show what it claims, as held wrong, and ${verb} it once the same way.`,
 ];
@@ -665,7 +669,7 @@ const EARLIER_PLAN_FINDINGS_TEXT = [
   '{earlierFindings} holds the findings of the earlier rounds of this step, in the order they ran, each with what the step that wrote the plan did with it: fixed in the plan, dismissed as not a defect, or open; a finding an approval only noted is noted.',
   '',
   '- Never raise a fixed or dismissed finding again as it was.',
-  '- Never raise a noted finding again unless a later change made it worse.',
+  notedRule('raise'),
   '- When the plan did not fix a finding, or you hold a dismissal wrong, raise it once as a new finding that names the old one and says why.',
   "- Check the evidence a dismissed finding's why names: a line of the order, a file and line in a repository, or a field of the plan. Treat a dismissed finding whose why names no evidence, or whose evidence does not show what it claims, as held wrong, and raise it once the same way.",
   '- Judge an open finding again, as you judge the rest of the plan.',

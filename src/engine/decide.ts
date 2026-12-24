@@ -1421,22 +1421,17 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
               summary: everyUnderClaude(summary),
               roundsOut: roundsOut(rounds, found),
             });
-          } else if (held) {
+          } else if (held || survivorsNoted) {
+            // Held findings wait for a later Taster, and noted survivors go to the leftovers
+            // issue, so the batch goes on, not Stuck.
             continueAfter(draft, batchId, stepId);
           } else if (back === undefined) {
             const rounds = recipe.rounds(batch, stepId, 'findings');
-            if (survivorsNoted) {
-              // Its remaining survivors go to the leftovers issue, so the batch goes on, not Stuck.
-              continueAfter(draft, batchId, stepId);
-            } else {
-              stick(
-                draft,
-                batchId,
-                rounds === undefined
-                  ? blocked
-                  : { ...blocked, roundsOut: roundsOut(rounds, found) },
-              );
-            }
+            stick(
+              draft,
+              batchId,
+              rounds === undefined ? blocked : { ...blocked, roundsOut: roundsOut(rounds, found) },
+            );
           } else {
             // A lone step's findings that name tests the guard keeps go to the Gauger, whose round
             // the route counts, before the rest go to the step's own route; findings that all name

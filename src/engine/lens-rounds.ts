@@ -262,18 +262,23 @@ export const answeredAt = ({ ran, dispositions }: LensRound): number[] =>
 export const MOST_FINDINGS_LISTED = 10;
 
 /**
- * For each finding of `round`, whether only the Taster's own mark leaves it as there before the
- * change: the round is an approval, so it sent no round, the finding has `introduced: false`, and
- * no disposition answered it, since a disposition wins over the mark. An unmet item of the order
- * is never one: the leftovers issue lists it as still missing.
+ * Whether the finding of `round` at `at` is one its approval only noted: the round sent no round,
+ * no disposition answered the finding, since a disposition wins over the approval, and it is no
+ * unmet item of the order, which the leftovers issue lists as still missing.
  */
-export const leftByMark = (round: LensRound): boolean[] => {
+const onlyNoted = (round: LensRound): ((finding: KeptFinding, at: number) => boolean) => {
   const approval = approved(round.ran);
   const answered = answeredAt(round);
-  return roundFindings(round.ran).map(
-    (finding, at) =>
-      approval && !finding.introduced && finding.unmet === undefined && !answered.includes(at),
-  );
+  return (finding, at) => approval && finding.unmet === undefined && !answered.includes(at);
+};
+
+/**
+ * For each finding of `round`, whether only the Taster's own mark leaves it as there before the
+ * change: its approval only noted it (`onlyNoted`), and it has `introduced: false`.
+ */
+export const leftByMark = (round: LensRound): boolean[] => {
+  const noted = onlyNoted(round);
+  return roundFindings(round.ran).map((finding, at) => !finding.introduced && noted(finding, at));
 };
 
 /** Whether a round is an approval, which sends no round: what it raised, it only noted. */
@@ -282,14 +287,13 @@ export const approved = ({ outcome }: LensRound['ran']): boolean =>
 
 /**
  * For each finding of each of `rounds`, whether it is an approval's note about what the change
- * brought in that still stands: no disposition answered it, and no later round raised it again,
- * at the same place by the same lens. A later round is told not to raise a note again, so only
- * its own round still names it. One with no file is never the same as another.
+ * brought in that still stands: its approval only noted it (`onlyNoted`), and no later round
+ * raised it again, at the same place by the same lens. A later round is told not to raise a note
+ * again, so only its own round still names it. One with no file is never the same as another.
  */
 export const standingNotes = (rounds: readonly LensRound[]): boolean[][] =>
   rounds.map((round, nth) => {
-    const approval = approved(round.ran);
-    const answered = answeredAt(round);
+    const noted = onlyNoted(round);
     const later = new Set(
       rounds
         .slice(nth + 1)
@@ -298,12 +302,7 @@ export const standingNotes = (rounds: readonly LensRound[]): boolean[][] =>
         .map(spotOf),
     );
     return roundFindings(round.ran).map(
-      (finding, at) =>
-        approval &&
-        finding.introduced &&
-        finding.unmet === undefined &&
-        !answered.includes(at) &&
-        !later.has(spotOf(finding)),
+      (finding, at) => finding.introduced && noted(finding, at) && !later.has(spotOf(finding)),
     );
   });
 
