@@ -122,8 +122,12 @@ describe('runServe: the settings taken over while serve runs', () => {
    * Serve over `start` with the order of issue 12 routed to stout. It waits after each tick until
    * the test asks for the next one.
    */
-  const serving = async (start: Files, issues: FakeApiIssue[] = [order(12)]) => {
-    const result = serveSetup(serveInputs({ files: start }));
+  const serving = async (
+    start: Files,
+    issues: FakeApiIssue[] = [order(12)],
+    platform: NodeJS.Platform = 'linux',
+  ) => {
+    const result = serveSetup(serveInputs({ files: start, platform }));
     assert.equal(result.kind, 'ready', result.kind === 'refused' ? result.problems.join('\n') : '');
     f.setup = result.kind === 'ready' ? result.setup : assert.fail();
     // A store of its own: the fixture's holds an order routed to the fixture's recipe.
@@ -458,6 +462,42 @@ describe('runServe: the settings taken over while serve runs', () => {
       serve.watched.report();
       await serve.ticks(8, 60_000);
       assert.deepStrictEqual(lines(/ -> |restart|\.jsonc|recipes\/|brewers\//), []);
+    });
+  });
+
+  describe('what runs outside an OS sandbox on native Windows', () => {
+    const outside = () => lines(/outside an OS sandbox/).map((line) => line.split(' run')[0]);
+    const setup = { command: 'npm ci', timeout: '10m' };
+    const afterRules = { command: 'npm run rules:write', timeout: '5m' };
+    const withCheck: Partial<Files> = {
+      brewery: {
+        recipes: [stout(step('first'), checkStep('check', 'test'))],
+        brewers: [cellarman('Brew the order in')],
+      },
+    };
+
+    it('says it of a setup, afterRules and first check step added while it runs, each once', async () => {
+      const serve = await serving(files(), [order(12)], 'win32');
+      assert.deepStrictEqual(outside(), [], 'nothing runs outside one at the start');
+      serve.watched.write({ config: saved({}, { setup }) });
+      await serve.matching(/outside an OS sandbox/);
+      assert.deepStrictEqual(outside(), ["foedrum serve: acme/web's setup"]);
+      serve.watched.write({ config: saved({}, { setup, afterRules }), ...withCheck });
+      await serve.matching(/check steps run outside/);
+      await serve.ticks(3);
+      assert.deepStrictEqual(outside(), [
+        "foedrum serve: acme/web's setup",
+        'foedrum serve: check steps',
+        "foedrum serve: acme/web's afterRules",
+      ]);
+    });
+
+    it('says nothing of them where they run in the sandbox', async () => {
+      const serve = await serving(files());
+      serve.watched.write({ config: saved({}, { setup, afterRules }), ...withCheck });
+      await serve.matching(/recipe stout changed/);
+      await serve.ticks(2);
+      assert.deepStrictEqual(outside(), []);
     });
   });
 

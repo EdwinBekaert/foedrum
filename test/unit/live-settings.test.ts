@@ -90,6 +90,39 @@ describe('liveSettings: what only a restart changes', () => {
     );
   });
 
+  it('goes on with the last good settings of a repository taken out, not those of its start', () => {
+    const serve = following(files());
+    const changed = web({
+      checks: repositoryChecks({ test: 'npm run all' }),
+      intake: { labels: ['brew-me'] },
+    });
+    serve.take({ config: saved({ repositories: { 'acme/web': changed, 'acme/api': api() } }) });
+    const before = serve.live.setup();
+    assert.equal(before.repositories[0]?.checks.test, 'npm run all');
+    const lines = serve.take({ config: saved({ repositories: { 'acme/api': api() } }) });
+    assert.match(lines.join('\n'), /^repositories\.acme\/web .* needs a restart$/);
+    const now = serve.live.setup();
+    assert.deepStrictEqual(now.repositories, before.repositories);
+    assert.deepStrictEqual(now.intake.repositories, before.intake.repositories);
+    assert.notDeepStrictEqual(now.intake.repositories, serve.started.intake.repositories);
+  });
+
+  it('asks a restart for the other base of a repository taken out and added back', () => {
+    const serve = following(files());
+    serve.take({ config: saved({ repositories: { 'acme/api': api() } }) });
+    const back = saved({ repositories: { 'acme/web': web({ base: 'next' }), 'acme/api': api() } });
+    const line = 'repositories.acme/web.base origin/main -> origin/next needs a restart';
+    assert.deepStrictEqual(serve.take({ config: back }), [line]);
+    assert.equal(serve.live.setup().repositories[0]?.base, 'origin/main');
+  });
+
+  it('asks nothing for a repository taken out and added back as it was', () => {
+    const serve = following(files());
+    const lines = serve.take({ config: saved({ repositories: { 'acme/api': api() } }) });
+    assert.match(lines.join('\n'), /needs a restart$/);
+    assert.deepStrictEqual(serve.take({ config: saved() }), []);
+  });
+
   it('keeps the alias and the clone it started with, and takes the other fields over', () => {
     const serve = following(files());
     const repositories = {
