@@ -810,13 +810,13 @@ const houseYeastOf = ({ houseYeast }: DoctorFacts) => {
   };
 };
 
-/** Each repository whose Dependabot bumps read Not ready because the default run starts nothing. */
+/** Each repository whose tasted npm bumps read Not ready because the default run starts nothing. */
 const systemRunProblems = ({ systemMap = [] }: DoctorFacts): Problem[] =>
   systemMap
     .filter(({ nothingToStart }) => nothingToStart === true)
     .map(({ repo, base }) => ({
       required: false,
-      what: `${repo} names no systemRun, and npm start finds nothing to start at the root of ${base}, so each of its Dependabot bumps reads Not ready`,
+      what: `${repo} names no systemRun, and npm start finds nothing to start at the root of ${base}, so each npm Dependabot bump of it that Foedrum tastes reads Not ready`,
       fix: 'add "systemRun" to its entry in foedrum.jsonc, such as { "command": "npm run demo" }: a command that uses the system and ends, or a "start" line that starts it; a start script in its package.json does too',
     }));
 
