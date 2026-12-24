@@ -162,8 +162,8 @@ describe('createIntake: the order of a Dependabot bump', () => {
     await polling.poll();
     assert.deepStrictEqual(ids(), ['web-7']);
     assert.deepStrictEqual(asked, ['list acme/web', 'read 7', 'list acme/api']);
-    polling.setCapacity(2);
-    await polling.poll();
+    // A changed count reaches the intake as a new one over the same store.
+    await intake(reads(lists, { 7: read(7), 8: read(8) }), { capacity: 2 }).poll();
     assert.deepStrictEqual(ids(), ['web-7', 'web-8']);
   });
 

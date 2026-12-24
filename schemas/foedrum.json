@@ -62,7 +62,7 @@
       "additionalProperties": false
     },
     "agent": {
-      "description": "The agent of models.jsonc every brewer step runs on; default claude_sub. Changing it and restarting serve is the switch",
+      "description": "The agent of models.jsonc every brewer step runs on; default claude_sub. Changing it is the switch: a running serve takes it over",
       "type": "string",
       "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
     },

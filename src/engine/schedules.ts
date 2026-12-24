@@ -172,10 +172,12 @@ export interface Schedules {
 }
 
 export const createSchedules = (options: SchedulesOptions): Schedules => {
-  const { schedules, issues, clock, zone, signal } = options;
+  const { issues, clock, zone, signal } = options;
   let underway: Promise<void> | undefined;
   let next = Number.NEGATIVE_INFINITY;
   const check = async (): Promise<void> => {
+    // One list for the whole read, so each entry keeps its last issue's place.
+    const { schedules } = options;
     const lasts = await lastIssues(schedules, issues, signal);
     const now = clock();
     for (const [index, schedule] of schedules.entries()) {

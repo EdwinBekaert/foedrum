@@ -1,10 +1,10 @@
-// What the real machine gives the counts of foedrum.jsonc (#1758): the file serve's shell reads at
-// every tick, and the file `foedrum concurrency` writes through `cliFromCheckout`. Real files in a
+// What the real machine gives of the Brewery's files: those serve's shell reads while serve runs,
+// and the foedrum.jsonc `foedrum concurrency` writes through `cliFromCheckout`. Real files in a
 // folder of the test's own; no process starts.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { cliFromCheckout } from '../../src/cli/cli-main.ts';
 import { runCli } from '../../src/cli/run.ts';
@@ -27,7 +27,7 @@ describe('the file of the counts on the real machine (#1758)', () => {
   });
   afterEach(() => removeTree(brewery.path));
 
-  it("gives serve's shell the text of foedrum.jsonc in the Brewery's checkout, read again at each call", () => {
+  it("gives serve's shell the text of the Brewery's files in its checkout, read again at each call", () => {
     const result = serveSetup(serveInputs());
     const setup = result.kind === 'ready' ? result.setup : assert.fail(JSON.stringify(result));
     const shell = serveShell(setup, {
@@ -36,11 +36,33 @@ describe('the file of the counts on the real machine (#1758)', () => {
       out: () => {},
       listen: () => {},
     });
-    assert.ok(shell.configText !== undefined, 'the shell gives serve the text of the file');
-    writeFileSync(file(), config({ concurrency: 2 }));
-    assert.equal(shell.configText(), config({ concurrency: 2 }));
-    writeFileSync(file(), config({ concurrency: 3 }));
-    assert.equal(shell.configText(), config({ concurrency: 3 }));
+    const settings = shell.settings ?? assert.fail('the shell gives serve no files to read');
+    const save = (path: string, text: string): void => {
+      mkdirSync(dirname(join(brewery.path, path)), { recursive: true });
+      writeFileSync(join(brewery.path, path), text);
+    };
+    const paths = [
+      'foedrum.jsonc',
+      '.foedrum/local.jsonc',
+      'models.jsonc',
+      'recipes/stout.jsonc',
+      'brewers/cellarman.md',
+      'lenses/diff/own.md',
+      'house-yeast/rule.md',
+      'test-maps/acme/web.jsonc',
+    ];
+    for (const word of ['first', 'second']) {
+      for (const path of paths) save(path, `${word} ${path}`);
+      const files = settings.read();
+      assert.equal(files.config, `${word} foedrum.jsonc`);
+      assert.equal(files.local, `${word} .foedrum/local.jsonc`);
+      assert.equal(files.models, `${word} models.jsonc`);
+      const { recipes, brewers, lenses = [] } = files.brewery;
+      assert.deepStrictEqual(
+        [...recipes, ...brewers, ...lenses, ...(files.houseYeast ?? []), ...(files.testMaps ?? [])],
+        paths.slice(3).map((path) => ({ path, text: `${word} ${path}` })),
+      );
+    }
   });
 
   it("writes the count `foedrum concurrency` was given into the Brewery's foedrum.jsonc", async () => {

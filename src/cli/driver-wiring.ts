@@ -9,7 +9,7 @@ import { createAttemptPlans } from '../brewers/attempt-plans.ts';
 import { attemptSettingsCleaner } from '../brewers/attempt-settings-cleanup.ts';
 import { olderTestsReader } from '../brewers/older-tests-at.ts';
 import { brewerSanitizer } from '../brewers/sanitizer-run.ts';
-import { type CheckTree, createCheckRunner } from '../checks/check-runner.ts';
+import { type CheckTree, createCheckRunner, type SentBack } from '../checks/check-runner.ts';
 import { docsPartReader, markDocsFindings } from '../checks/docs-findings.ts';
 import { docsGuarded } from '../checks/docs-guard.ts';
 import { markGaugerFindings } from '../checks/kept-findings.ts';
@@ -31,15 +31,17 @@ import { breweryIssueOf } from '../engine/claim-order-of.ts';
 import { createCommandLog } from '../engine/command-log.ts';
 import { createDocsSkip } from '../engine/docs-step.ts';
 import {
+  attemptOf,
   type Doing,
   type Driver,
   type DriverActions,
   type DriverNotice,
+  isOver,
   openDriver,
   type RepositoryWorktrees,
 } from '../engine/driver.ts';
 import { type DriverLock, driverRuns } from '../engine/driver-lock.ts';
-import { combineEffects } from '../engine/effects.ts';
+import { combineEffects, keyOwners } from '../engine/effects.ts';
 import { evaluationHost } from '../engine/evaluation-host.ts';
 import type { EventStore, LoopPart } from '../engine/event-store.ts';
 import { attemptRecipeOf, batchOf, type State, type Taught } from '../engine/fold.ts';
@@ -69,6 +71,7 @@ import { rackActions, withLearning, withPilot, withRack, withStocktake } from '.
 import { readyForReviewEffects } from '../engine/ready-for-review.ts';
 import { recipeLabelEffects } from '../engine/recipe-label.ts';
 import { writingBrewerOf } from '../engine/recipe-writer.ts';
+import type { Recipes } from '../engine/recipes.ts';
 import { ownRepoOf, repositoryOf } from '../engine/repository-of.ts';
 import { reviewReplyEffects } from '../engine/review-reply.ts';
 import { siblingEffects } from '../engine/sibling-pull-requests.ts';
@@ -116,9 +119,10 @@ import { worktreeClonePath } from '../workspace/attempt-worktrees-git.ts';
 import { openBranchRestore } from '../workspace/branch-restore-git.ts';
 import { cloneCommits } from '../workspace/clone-commits.ts';
 import { attemptBrewers } from './attempt-brewers.ts';
+import { generations } from './generations.ts';
 import { proofBranchUrl, proofWiring } from './proof-wiring.ts';
 import type { BaseFilesRead, ServeShell } from './serve.ts';
-import type { ServeSetup } from './serve-config.ts';
+import { repositoryIn, type ServeSetup } from './serve-config.ts';
 
 /**
  * One tick of the driver, as every command that runs one ticks it: a tick that fails is reported
@@ -237,9 +241,7 @@ export const learningPlan = (
       brewery: files.get(brewery)?.(),
       repositories: repositories.map((destination) => ({
         repo: destination.repo,
-        houseYeast:
-          setup.repositories.find(({ repo }) => sameRepo(repo, destination.repo))?.houseYeast ??
-          'repo',
+        houseYeast: repositoryIn(setup, destination.repo)?.houseYeast ?? 'repo',
         files: files.get(destination)?.(),
       })),
     });
@@ -298,6 +300,8 @@ export interface Wired {
   pushes: readonly PullRequestRepository[];
   /** The checks of a tree as the check runner reads a check step's. */
   checkTree: CheckTree;
+  /** The recipes of the setup of the moment, which the state machine decides by. */
+  recipes: Recipes;
 }
 
 export interface WiringOptions {
@@ -333,6 +337,11 @@ export interface WiringOptions {
   drove?: (batchId: string, ms: number) => void;
   /** Told how long the other parts of a tick took, for serve's slow loop line. */
   timed?: (part: LoopPart) => void;
+  /**
+   * The setup each step works with from its start on; the one given to `wireDriver` by default.
+   * What only a restart changes is the same in every one.
+   */
+  live?: () => ServeSetup;
 }
 
 /**
@@ -357,6 +366,7 @@ export const wireDriver = async (
     doing,
     drove,
     timed,
+    live = () => setup,
   }: WiringOptions,
 ): Promise<Wired> => {
   const { signal, clock } = shell;
@@ -370,7 +380,7 @@ export const wireDriver = async (
   const worktrees: RepositoryWorktrees[] = [];
   // Each repository's fetch, by its worktree manager: a plan's base it has no ref of.
   const fetches = new Map<string, () => Promise<void>>();
-  const pushes: PullRequestRepository[] = [];
+  const branches: Pick<PullRequestRepository, 'repo' | 'base' | 'push'>[] = [];
   for (const repository of setup.repositories) {
     const { repo, base, alias } = repository;
     const manager = await shell.worktrees(repository);
@@ -381,15 +391,7 @@ export const wireDriver = async (
     // The last check before the pull request merges that branch as the push fetches it.
     const merge = { base: into, push, worktree: shell.merge(repository) };
     worktrees.push({ repo, base, ...(alias === undefined ? {} : { alias }), manager, merge });
-    const sensitivePaths = sensitivePathsFor(repository);
-    pushes.push({
-      repo,
-      base: into,
-      push,
-      ...(sensitivePaths.length === 0 ? {} : { sensitivePaths }),
-      unmeasured: async (since, commit, signal) =>
-        addedUnmeasured(await mapAt(repo, since, signal), await mapAt(repo, commit, signal)),
-    });
+    branches.push({ repo, base: into, push });
   }
   const client = createGitHubClient({
     exec: shell.gh,
@@ -408,105 +410,6 @@ export const wireDriver = async (
   const stateBranchUrl = `https://${setup.github.hostname}/${setup.brewery}/blob/${STATE_BRANCH}`;
   // Where both comments link a Lab tech's proof, on the Brewery's proof branch.
   const proofUrl = proofBranchUrl(setup.github.hostname, setup.brewery);
-  const status = statusEffects({
-    brewery: setup.brewery,
-    comments,
-    recipes: setup.recipes,
-    clock,
-    stateBranchUrl,
-    proofUrl,
-    login,
-    // The plan comment, on the batch's Brewery issue, which the status comment links.
-    planComment: (state, batchId) => {
-      const batch = state.batches.get(batchId);
-      const comment = planCommentOf(state, batchId);
-      const issue = batch === undefined ? undefined : breweryIssueOf(state, batch);
-      return comment === undefined || issue === undefined
-        ? undefined
-        : `https://${setup.github.hostname}/${setup.brewery}/issues/${issue}#issuecomment-${comment}`;
-    },
-  });
-  // Each order's plan, one comment on its issue edited in place.
-  const planComments = planEffects({
-    brewery: setup.brewery,
-    comments,
-    stateBranchUrl,
-    login,
-  });
-  const marks = githubIssueMarks({ client, reads, login });
-  // Each Brewery issue's lane label, through the ledger as its status comment.
-  const labels = laneLabelEffects({ brewery: setup.brewery, host: marks });
-  // The recipe an answer to the Innkeeper chose, as a label on the issue, once.
-  const recipeLabels = recipeLabelEffects({ brewery: setup.brewery, host: marks });
-  // A claimed batch the store has keeps its marks and release due, intake or not.
-  const claimed = [
-    ...createCommandLog({ store, recipes: setup.recipes }).state().batches.values(),
-  ].some((batch) => batch.repo !== undefined);
-  // A conflict with a base that moved, posted on its pull request, and a failing check on its
-  // merged tree, which says when the recipe sends the batch back to fix it.
-  const conflicts = baseConflictEffects({ marks, recipes: setup.recipes });
-  // A ready pull request's merge brief, on it, its title read as an issue's.
-  const briefs = mergeBriefEffects({
-    host: {
-      find: comments.find,
-      create: comments.create,
-      title: marks.title,
-      hidden: comments.hidden,
-      hide: comments.hide,
-    },
-    recipes: setup.recipes,
-    redProof: (recipe) => setup.checks.redProof(recipe)?.id,
-    login,
-    proofUrl,
-  });
-  // A claimed pull request's guest brief, posted on it once a person answers post.
-  const guestBriefs = guestBriefEffects({
-    host: {
-      find: comments.find,
-      create: comments.create,
-      title: marks.title,
-      changedFiles: githubPullRequestFiles(reads),
-      hidden: comments.hidden,
-      hide: comments.hide,
-    },
-    recipes: setup.recipes,
-    login,
-    proofUrl,
-    systemRun: (repo) => repositoryNamed(repo)?.systemRun,
-    runsSystem: (recipe, stepId) => setup.checks.runsSystem?.(recipe, stepId) === true,
-  });
-  // What a review round did with each remark, replied on the pull request.
-  const replies = reviewReplyEffects({
-    host: { find: comments.find, create: comments.create },
-    threads: githubReviewThreads({ client, login }),
-  });
-  // The failed checks a round's brewer judged not this change's, run again once.
-  const reruns = checksRerunEffects({ host: githubChecksRerun(client) });
-  // An approved plan's sub-orders, as Brewery sub-issues through the ledger, first, so
-  // a pass opens them all before the comments that name them are written.
-  const subIssues = githubSubIssues({ client, brewery: setup.brewery, login });
-  const planIssues = planIssueEffects({ subIssues });
-  // A merged batch's pre-existing security findings, as Brewery issues before the status comment
-  // that links them is written.
-  const preExisting = preExistingIssueEffects({
-    host: { ...subIssues, createLabel: marks.createLabel },
-    brewery: setup.brewery,
-    recipes: setup.recipes,
-  });
-  // What a merged batch leaves in each repository, in that repository's leftovers issue, and the
-  // note on the pull request of the survivors a blocking Brett step left, before the status comment
-  // shows the batch's end.
-  const mutantsCaps = mutantsCapEffects({
-    host: { ...marks, find: comments.find, create: comments.create },
-    recipes: setup.recipes,
-    subOrderLines: setup.subOrderLines,
-  });
-  const pullRequests = githubPullRequests({ client, reads, login: async () => login });
-  // A pull request is ready for review while its merge brief is current, else a draft.
-  const drafts = readyForReviewEffects({
-    host: githubPullRequestDrafts({ client, reads }),
-    recipes: setup.recipes,
-  });
   // Who can read each repository, read now and, while it could not be, after each tick: a pull
   // request names no sibling in a repository fewer people can read.
   const visibilities = repositoryVisibilities(
@@ -514,411 +417,599 @@ export const wireDriver = async (
     setup.repositories.map(({ repo }) => repo),
   );
   await visibilities.read(signal);
-  // Each sub-order pull request's section naming its order's others, as they open and end.
-  const siblings = siblingEffects({
-    host: pullRequests,
-    visibility: visibilities.of,
-    brewery: setup.brewery,
-  });
-  // A Brewery issue whose batch's pull requests merged, closed with a comment.
-  const closes = breweryCloseEffects({ marks, brewery: setup.brewery, login });
-  // Who approves a claimed order's issue, and by which labels.
-  const approvers = {
-    users: setup.intake.users,
-    filterOf: (repo: string) =>
-      setup.intake.repositories.find((each) => same(each.repo, repo))?.filter,
-  };
-  // A claim's effects only where a batch can be claimed: one list, so no source is left out of one.
-  const effects = combineEffects(
-    planIssues,
-    preExisting,
-    mutantsCaps,
-    status,
-    planComments,
-    labels,
-    recipeLabels,
-    conflicts,
-    briefs,
-    guestBriefs,
-    replies,
-    reruns,
-    drafts,
-    siblings,
-    closes,
-    ...(setup.intake.repositories.length > 0 || claimed
-      ? [
-          claimEffects({
-            claimant,
-            marks,
-            claims,
-            // A repository with no intake filter has no label: no issue carries it, so a cancel
-            // finds it removed already.
-            intakeLabel: (repo) => approvers.filterOf(repo)?.labels[0] ?? '',
-            visibility: visibilities.of,
-          }),
-        ]
-      : []),
-  );
-  const pullRequestAction = pullRequestActions({
-    brewery: setup.brewery,
-    repositories: pushes,
-    host: pullRequests,
-    orderTitle: githubOrderTitle(reads, setup.brewery),
-    visibility: visibilities.of,
-    login,
-    recipes: setup.recipes,
-    writerOf: (recipe) => writingBrewerOf(setup.recipes, setup.brewers, recipe),
-    // The lens text of a mixed change, which a person may have evaluated in an issue of its own.
-    evaluation: evaluationHost({
-      state: () => state(),
-      repositories: pushes,
-      brewery: setup.brewery,
-      issues: subIssues,
-      log: createCommandLog({ store, recipes: setup.recipes }),
-      blockers: (issue, signal) =>
-        githubTargetTracker(reads).blockers(setup.brewery, issue, signal),
-      restore: (repo, revision, base, paths, message, signal) =>
-        openBranchRestore({ git: shell.git, clone: clone(repo) })(
-          revision,
-          base,
-          paths,
-          message,
-          signal,
-        ),
-      now: clock,
-    }),
-  });
-  // The writeLearnings action, where the shell has the clones it writes to.
-  const learning = learningDestinations(setup, shell);
-  const learningAction =
-    learning === undefined
-      ? undefined
-      : learningPullRequestActions({
-          brewery: learning.brewery,
-          repositories: learning.repositories,
-          host: pullRequests,
-          exec: shell.setup,
-          platform: process.platform,
-          // As a setup runs: the brewers' environment, without a token variable.
-          env: checksEnv(setup.brewerEnv, process.platform),
-          now: clock,
-          plan: learningPlan(setup, learning, clock),
-        });
-  // The writeReport action: the comment always, and the findings file where the shell has the
-  // Brewery's clone to commit it in.
-  // The stocktake's read of the last findings file and its report's commit share the audits
-  // branch's worktree, which every open builds again.
-  const audits =
-    learning === undefined
-      ? undefined
-      : {
-          ...learning.brewery,
-          worktree: oneCallerAt(learning.brewery.worktree, AUDITS_BRANCH),
-        };
-  const stocktakeAction = stocktakeActions({
-    audits,
-    marks,
-    brewery: setup.brewery,
-    isCommit: () => false,
-    plan: stocktakePlan,
-  });
-  // The writeFindings action: a branch per Brewery issue in the Brewery's clone, where the shell
-  // has it, and the comment always.
-  const pilotAction = pilotActions({
-    clone: learning?.brewery,
-    marks,
-    brewery: setup.brewery,
-    isTrial: pilotTrialOf(setup.brewers),
-  });
+  // What the state machine decides by: the recipes of the setup of the moment.
+  const recipes: Recipes = { find: (name) => live().recipes.find(name) };
   const orderText = githubOrderText(reads, setup.brewery);
-  const tools = new Map(setup.repositories.map(({ repo, tools }) => [repo.toLowerCase(), tools]));
+  // The stocktake's read of the last findings file and its report's commit share the audits
+  // branch's worktree, which every open builds again: one for every setup.
+  let audits: LearningDestination | undefined;
+  // A measuring step's next attempt may run under another setup than the one that sent it back.
+  const sentBack: SentBack = new Map();
+  // A pull request is ready for review while its merge brief is current, else a draft. One for
+  // every setup: it remembers the draft marks it started, so a retry knows the draft it made.
+  const drafts = readyForReviewEffects({
+    host: githubPullRequestDrafts({ client, reads }),
+    recipes,
+  });
   let driver: Driver | undefined;
   const state = () => {
     if (driver === undefined) throw new Error('the driver is not open yet');
     return driver.state();
   };
-  const repositoryNamed = (repo: string) =>
-    setup.repositories.find((repository) => sameRepo(repository.repo, repo));
   // The clone a repository's worktrees are added to: where git reads an attempt's commits, never
   // its worktree.
   const repositoryCalled = (repo: string) => {
-    const repository = repositoryNamed(repo);
+    const repository = repositoryIn(setup, repo);
     if (repository === undefined) throw new Error(`${repo} is no repository of this Brewery`);
     return repository;
   };
   const clone = (repo: string) => worktreeClonePath(setup.workRoot, repositoryCalled(repo));
-  // A repository's test map at a commit of its clone, or the Brewery's for it.
-  const mapKeptIn = (repo: string) =>
-    repositoryNamed(repo)?.testMap === undefined ? 'repo' : 'brewery';
-  const mapAt = testMaps({
-    git: shell.git,
-    clone,
-    keptIn: mapKeptIn,
-    brewery: (repo) => repositoryNamed(repo)?.testMap?.text,
-  });
-  const mapLog = createCommandLog({ store, recipes: setup.recipes });
-  // Rack's actions beside the pull request's, where the state branch archives.
-  const { shelve, dates, drop } = stateBranch;
-  const rackOf = (actions: DriverActions): DriverActions =>
-    shelve === undefined || dates === undefined || drop === undefined
-      ? actions
-      : withRack(
-          setup.recipes,
-          actions,
-          rackActions({
-            brewery: setup.brewery,
-            recipes: setup.recipes,
-            state,
-            store,
-            shelf: { shelve, dates, drop },
-            proof: proof.shelf,
-            issueState: marks.issueState,
-            // The Brewery's .foedrum/tmp, beside its store.
-            temporary: join(dirname(setup.store), 'tmp'),
-            clock,
-          }),
-        );
-  const plans = createAttemptPlans({
-    state,
-    brewers: setup.brewers,
-    models: setup.models,
-    repoTools: (repo) => tools.get(repo.toLowerCase()) ?? [],
-    // Every attempt of a brewer with a shell gets its repository's dependencies first.
-    repoSetup: (repo) => repositoryNamed(repo)?.setup,
-    // The Maltster reads the test line it maps the reports of.
-    repoTestLine: (repo) => repositoryNamed(repo)?.checks.test,
-    // A brewer that writes code runs the quick checks before its end, the red step's tests among
-    // them.
-    repoChecks: (repo) => repositoryNamed(repo)?.checks,
-    provenStep: (recipe) => setup.checks.redProof(recipe)?.of,
-    // Where a commit-producing attempt's commits are counted.
-    clone,
-    // A plan's paths are checked in each repository once it is done; the brewers that read the
-    // repositories see each one's sensitive paths.
-    repositories: setup.repositories.map((repository) => ({
-      ...repository,
-      sensitivePaths: sensitivePathsFor(repository),
-    })),
-    // A base its clone has no ref of yet is fetched once, by its worktree manager.
-    fetchBase: async (repo) => {
-      const fetch = fetches.get(repo.toLowerCase());
-      if (fetch === undefined) throw new Error(`${repo} is no repository of this Brewery`);
-      await fetch();
-    },
-    sandbox: setup.sandbox,
-    // A learning list offers the proposals this many batches cite.
-    lessonRepeats: setup.lessonRepeats,
-    subOrderLines: setup.subOrderLines,
-    subOrderMostLines: setup.subOrderMostLines,
-    workRoot: setup.workRoot,
-    env: setup.brewerEnv,
-    orderText,
-    orderComments: githubOrderComments(reads, setup.brewery, login),
-    // A claimed order's comments are those its approval approved, read as the order check reads it.
-    approval: githubOrderApproval(reads, approvers),
-    // The Brewery's other orders and the open pull requests of a target repository, for the brewer
-    // that judges an order against them: the parts as the order check reads them, and only the
-    // pull requests of a login in users.
-    orderParts: githubOrderParts(reads, client, { login, ...approvers }),
-    openPullRequests: githubOpenPullRequests(reads, setup.intake.users),
-    users: setup.intake.users,
-    ...(opensResumed === undefined ? {} : { opensResumed }),
-    // A Taster's change is read by the engine, so the Taster runs no git.
-    git: shell.git,
-    // The system map is recorded where a base moved, its modules from the test map.
-    recordMap: (event) => {
-      const decision = mapLog.issue({ kind: 'record', event }, clock());
-      if (decision.kind !== 'accepted')
-        say(`the system map of ${event.repo} was not recorded: ${decision.reason}`);
-    },
-    testMapAt: mapAt,
-    // The Gauger is told which older test files its change reaches, or why the list is missing.
-    olderTestsAt: olderTestsReader({ git: shell.git, clone, testMap: mapAt, say }),
-    // The design-conformance lens is given the decision records the change asks its reader for.
-    adrListAt: adrListReader({ git: shell.git, clone }),
-    mapUnread: (repo, reason) => say(`the system map of ${repo} was not read: ${reason}`),
-    // A brewer that asks for house yeast gets the rules that match its change.
-    houseYeast: {
-      files: setup.houseYeast ?? [],
-      keptIn: (repo) => repositoryNamed(repo)?.houseYeast ?? 'repo',
-    },
-  });
-  const { commitTree } = shell;
-  const scratchTree =
-    commitTree === undefined ? undefined : (repo: string) => commitTree(repositoryCalled(repo));
-  // A check step's commands run in the brewers' environment, without a token variable; as the
-  // same OS user they can still start gh, which answers from its login.
-  const checks = createCheckRunner({
-    state,
-    checks: setup.checks,
-    repositoryChecks: (repo) => repositoryNamed(repo)?.checks,
-    testReport: (repo) => repositoryNamed(repo)?.testReport,
-    // A Brewery-kept map that is stale is named, never failed for: a batch cannot change it.
-    testMap: { at: mapAt, keptIn: mapKeptIn },
-    // The Cellarman's step is the one whose brewer keeps the red proof's tests.
-    cellarman: (recipe, stepId) =>
-      setup.brewers.find(recipe, stepId)?.brewer.guards.includes('testsUnchanged') === true,
-    testsTaster: (recipe, stepId) => setup.recipes.find(recipe)?.proofBefore(stepId) !== undefined,
-    // A red proof applies a survivor's edit in a scratch tree to prove a round Brett sent back.
-    ...(scratchTree === undefined ? {} : { tree: scratchTree }),
-    exec: shell.exec,
-    // A repository's setup installs before the checks, with the network.
-    setup: { of: (repo) => repositoryNamed(repo)?.setup, exec: shell.setup },
-    systemRun: (repo) => repositoryNamed(repo)?.systemRun,
-    git: shell.git,
-    clone,
-    env: setup.brewerEnv,
-    clock,
-    // A claimed pull request's head runs only where the checks are sandboxed.
-    sandbox: setup.sandbox,
-    ...(shell.textMeasure === undefined ? {} : { textMeasure: shell.textMeasure }),
-  });
-  // A brewer's test run finds the Brewery's slots from its folder, beside the store, and holds one
-  // under its attempt's owner.
-  const planWithSlots = async (start: Parameters<typeof plans.plan>[0]) => {
-    const plan = await plans.plan(start);
-    const env = {
-      ...plan.env,
-      [BREWERY_DIR_VAR]: dirname(dirname(setup.store)),
-      [TEST_RUN_OWNER_VAR]: testRunOwner(start.ref),
-    };
-    return { ...plan, env };
-  };
-  // What the batch's recipe schedules next, a check or a red proof, is the batch's.
-  const recipeOf = (batchId: string) => state().batches.get(batchId)?.recipe?.name;
-  // The repository a batch's attempts work in.
-  const repositoryOfBatch = (batchId: string) => repositoryOf(state(), batchId, worktrees).repo;
-  // An attempt's brewer is the one of the recipe it was scheduled under, as its plan's.
-  const attempts = attemptBrewers({ state, brewers: setup.brewers });
-  // The Lab tech's proof: rack's shelf, and the runner that stops a step without agent-browser and
-  // writes the files of one that ran.
-  const proof = proofWiring({
-    workRoot: setup.workRoot,
-    clone: dirname(dirname(setup.store)),
-    cloneOf: ({ batchId }) => clone(repositoryOfBatch(batchId)),
-    stateWorktree: setup.stateWorktree,
-    git: shell.git,
-    state,
-    labTech: attempts.labTechs,
-    resolve: resolveExecutable,
-  });
-  // A survey needs no session for a fresh map, or one the Brewery keeps; the Maltster's commits
-  // change the test map only.
-  const surveying = surveyed({
-    runner: shell.runner(setup.claude, planWithSlots),
-    state,
-    surveys: attempts.surveys,
-    mapOnly: (ref) => attempts.guarded(ref, 'testMapOnly'),
-    testMap: mapAt,
-    keptIn: mapKeptIn,
-    git: shell.git,
-    clone,
-    clock,
-  });
-  // The documentation step's commits change documentation only.
-  const documenting = docsGuarded({
-    runner: surveying,
-    state,
-    docsOnly: (ref) => attempts.guarded(ref, 'docsOnly'),
-    mapAt,
-    git: shell.git,
-    clone,
-    clock,
-  });
-  // The brewer of a step with the testsUnchanged guard keeps the red proof's tests.
-  const guarded = guardTests({
-    runner: documenting,
-    state,
-    // The attempt's brewer has the guard; the batch's recipe says which step's tests it proves red.
-    protects: (ref) =>
-      attempts.guarded(ref, 'testsUnchanged')
-        ? setup.checks.redProof(recipeOf(ref.batchId) ?? '')?.of
-        : undefined,
-    git: shell.git,
-    clone,
-    // Where a repository's map lists modules, every line the red step added to a test file stays.
-    testMap: mapAt,
-    clock,
-  });
-  // A Brett attempt's mutants run in scratch trees once its session ends.
-  const mutating =
-    scratchTree === undefined
-      ? guarded
-      : mutated({
-          runner: guarded,
-          state,
-          mutates: attempts.mutates,
-          git: shell.git,
-          clone,
-          testMap: mapAt,
-          tree: scratchTree,
-          testRun: checks.testRun,
-          clock,
-        });
-  // A brewer's claim that a test file catches a survivor runs the mutant in a scratch tree too.
-  const claiming =
-    scratchTree === undefined
-      ? mutating
-      : survivorClaims({
-          runner: mutating,
-          state,
-          git: shell.git,
-          clone,
-          testMap: mapAt,
-          tree: scratchTree,
-          testRun: checks.testRun,
-          clock,
-        });
-  // A Taster's findings that name a place the Gauger's tests guard keeps go back to the Gauger, in
-  // the recipe the attempt was scheduled under (docs/design/checks/red-proof.md).
-  const gaugerMarked = markGaugerFindings({
-    runner: claiming,
-    keptOf: keptTestsReader({
-      state,
-      provenOf: (ref) => gaugerInRecipe(setup.recipes, attemptRecipeOf(state(), ref), ref.stepId),
+  /** Everything a step works with that comes from the Brewery's files, built from one setup. */
+  const build = (setup: ServeSetup) => {
+    const repositoryNamed = (repo: string) => repositoryIn(setup, repo);
+    // A repository's test map at a commit of its clone, or the Brewery's for it.
+    const mapKeptIn = (repo: string) =>
+      repositoryNamed(repo)?.testMap === undefined ? 'repo' : 'brewery';
+    const mapAt = testMaps({
       git: shell.git,
       clone,
-      testMap: mapAt,
-    }),
-  });
-  // And those that name a file of the base's docs part go to the docs step when all of them do.
-  const brewer = markDocsFindings({
-    runner: gaugerMarked,
-    docsOf: docsPartReader({
-      state,
-      // A Brewery order with no repository of its own, in a Brewery of several, has no one map.
-      repository: (batchId) =>
-        worktrees.length > 1 && ownRepoOf(state(), batchId) === undefined
-          ? undefined
-          : repositoryOfBatch(batchId),
-      mapAt,
-    }),
-  });
-  const isCheck = ({ batchId, stepId }: AttemptRef) => {
-    const recipe = recipeOf(batchId);
-    return recipe !== undefined && setup.checks.find(recipe, stepId) !== undefined;
-  };
-  const runner = stepRunner({
-    brewer: proof.runner(brewer),
-    check: checks,
-    isCheck,
-    refuse: startRefusal({
-      batch: (batchId) => state().batches.get(batchId),
-      redProof: (recipe) => setup.checks.redProof(recipe)?.id,
-      survey: (recipe) => setup.checks.surveyCheck?.(recipe)?.id,
-      skip: (recipe, batch, stepId) => setup.recipes.find(recipe)?.skip(batch, stepId),
-      repository: repositoryOfBatch,
       keptIn: mapKeptIn,
-      breweryHasMap: (repo) => repositoryNamed(repo)?.testMap?.text !== undefined,
+      brewery: (repo) => repositoryNamed(repo)?.testMap?.text,
+    });
+    const pushes: PullRequestRepository[] = branches.map((branch) => {
+      const sensitivePaths = setup.repositories
+        .filter((repository) => sameRepo(repository.repo, branch.repo))
+        .flatMap(sensitivePathsFor);
+      return {
+        ...branch,
+        ...(sensitivePaths.length === 0 ? {} : { sensitivePaths }),
+        unmeasured: async (since, commit, signal) =>
+          addedUnmeasured(
+            await mapAt(branch.repo, since, signal),
+            await mapAt(branch.repo, commit, signal),
+          ),
+      };
+    });
+    const status = statusEffects({
+      brewery: setup.brewery,
+      comments,
+      recipes: setup.recipes,
+      clock,
+      stateBranchUrl,
+      proofUrl,
+      login,
+      // The plan comment, on the batch's Brewery issue, which the status comment links.
+      planComment: (state, batchId) => {
+        const batch = state.batches.get(batchId);
+        const comment = planCommentOf(state, batchId);
+        const issue = batch && breweryIssueOf(state, batch);
+        return comment === undefined || issue === undefined
+          ? undefined
+          : `https://${setup.github.hostname}/${setup.brewery}/issues/${issue}#issuecomment-${comment}`;
+      },
+    });
+    // Each order's plan, one comment on its issue edited in place.
+    const planComments = planEffects({
+      brewery: setup.brewery,
+      comments,
+      stateBranchUrl,
+      login,
+    });
+    const marks = githubIssueMarks({ client, reads, login });
+    // Each Brewery issue's lane label, through the ledger as its status comment.
+    const labels = laneLabelEffects({ brewery: setup.brewery, host: marks });
+    // The recipe an answer to the Innkeeper chose, as a label on the issue, once.
+    const recipeLabels = recipeLabelEffects({ brewery: setup.brewery, host: marks });
+    // A claimed batch the store has keeps its marks and release due, intake or not.
+    const claimed = [
+      ...createCommandLog({ store, recipes: setup.recipes }).state().batches.values(),
+    ].some((batch) => batch.repo !== undefined);
+    // A conflict with a base that moved, posted on its pull request, and a failing check on its
+    // merged tree, which says when the recipe sends the batch back to fix it.
+    const conflicts = baseConflictEffects({ marks, recipes: setup.recipes });
+    // A ready pull request's merge brief, on it, its title read as an issue's.
+    const briefs = mergeBriefEffects({
+      host: {
+        find: comments.find,
+        create: comments.create,
+        title: marks.title,
+        hidden: comments.hidden,
+        hide: comments.hide,
+      },
+      recipes: setup.recipes,
+      redProof: (recipe) => setup.checks.redProof(recipe)?.id,
+      login,
+      proofUrl,
+    });
+    // A claimed pull request's guest brief, posted on it once a person answers post.
+    const guestBriefs = guestBriefEffects({
+      host: {
+        find: comments.find,
+        create: comments.create,
+        title: marks.title,
+        changedFiles: githubPullRequestFiles(reads),
+        hidden: comments.hidden,
+        hide: comments.hide,
+      },
+      recipes: setup.recipes,
+      login,
+      proofUrl,
+      systemRun: (repo) => repositoryNamed(repo)?.systemRun,
+      runsSystem: (recipe, stepId) => setup.checks.runsSystem?.(recipe, stepId) === true,
+    });
+    // What a review round did with each remark, replied on the pull request.
+    const replies = reviewReplyEffects({
+      host: { find: comments.find, create: comments.create },
+      threads: githubReviewThreads({ client, login }),
+    });
+    // The failed checks a round's brewer judged not this change's, run again once.
+    const reruns = checksRerunEffects({ host: githubChecksRerun(client) });
+    // An approved plan's sub-orders, as Brewery sub-issues through the ledger, first, so
+    // a pass opens them all before the comments that name them are written.
+    const subIssues = githubSubIssues({ client, brewery: setup.brewery, login });
+    const planIssues = planIssueEffects({ subIssues });
+    // A merged batch's pre-existing security findings, as Brewery issues before the status comment
+    // that links them is written.
+    const preExisting = preExistingIssueEffects({
+      host: { ...subIssues, createLabel: marks.createLabel },
+      brewery: setup.brewery,
+      recipes: setup.recipes,
+    });
+    // What a merged batch leaves in each repository, in that repository's leftovers issue, and the
+    // note on the pull request of the survivors a blocking Brett step left, before the status comment
+    // shows the batch's end.
+    const mutantsCaps = mutantsCapEffects({
+      host: { ...marks, find: comments.find, create: comments.create },
+      recipes: setup.recipes,
+      subOrderLines: setup.subOrderLines,
+    });
+    const pullRequests = githubPullRequests({ client, reads, login: async () => login });
+    // Each sub-order pull request's section naming its order's others, as they open and end.
+    const siblings = siblingEffects({
+      host: pullRequests,
+      visibility: visibilities.of,
+      brewery: setup.brewery,
+    });
+    // A Brewery issue whose batch's pull requests merged, closed with a comment.
+    const closes = breweryCloseEffects({ marks, brewery: setup.brewery, login });
+    // Who approves a claimed order's issue, and by which labels.
+    const approvers = {
+      users: setup.intake.users,
+      filterOf: (repo: string) =>
+        setup.intake.repositories.find((each) => same(each.repo, repo))?.filter,
+    };
+    // A claim's effects only where a batch can be claimed: one list, so no source is left out of one.
+    const effects = combineEffects(
+      planIssues,
+      preExisting,
+      mutantsCaps,
+      status,
+      planComments,
+      labels,
+      recipeLabels,
+      conflicts,
+      briefs,
+      guestBriefs,
+      replies,
+      reruns,
+      drafts,
+      siblings,
+      closes,
+      ...(setup.intake.repositories.length > 0 || claimed
+        ? [
+            claimEffects({
+              claimant,
+              marks,
+              claims,
+              // A repository with no intake filter has no label: no issue carries it, so a cancel
+              // finds it removed already.
+              intakeLabel: (repo) => approvers.filterOf(repo)?.labels[0] ?? '',
+              visibility: visibilities.of,
+            }),
+          ]
+        : []),
+    );
+    const pullRequestAction = pullRequestActions({
+      brewery: setup.brewery,
+      repositories: pushes,
+      host: pullRequests,
+      orderTitle: githubOrderTitle(reads, setup.brewery),
+      visibility: visibilities.of,
+      login,
+      recipes: setup.recipes,
+      writerOf: (recipe) => writingBrewerOf(setup.recipes, setup.brewers, recipe),
+      // The lens text of a mixed change, which a person may have evaluated in an issue of its own.
+      evaluation: evaluationHost({
+        state: () => state(),
+        repositories: pushes,
+        brewery: setup.brewery,
+        issues: subIssues,
+        log: createCommandLog({ store, recipes }),
+        blockers: (issue, signal) =>
+          githubTargetTracker(reads).blockers(setup.brewery, issue, signal),
+        restore: (repo, revision, base, paths, message, signal) =>
+          openBranchRestore({ git: shell.git, clone: clone(repo) })(
+            revision,
+            base,
+            paths,
+            message,
+            signal,
+          ),
+        now: clock,
+      }),
+    });
+    // The writeLearnings action, where the shell has the clones it writes to.
+    const learning = learningDestinations(setup, shell);
+    const learningAction =
+      learning === undefined
+        ? undefined
+        : learningPullRequestActions({
+            brewery: learning.brewery,
+            repositories: learning.repositories,
+            host: pullRequests,
+            exec: shell.setup,
+            platform: process.platform,
+            // As a setup runs: the brewers' environment, without a token variable.
+            env: checksEnv(setup.brewerEnv, process.platform),
+            now: clock,
+            plan: learningPlan(setup, learning, clock),
+          });
+    // The writeReport action: the comment always, and the findings file where the shell has the
+    // Brewery's clone to commit it in.
+    audits ??=
+      learning === undefined
+        ? undefined
+        : {
+            ...learning.brewery,
+            worktree: oneCallerAt(learning.brewery.worktree, AUDITS_BRANCH),
+          };
+    const stocktakeAction = stocktakeActions({
+      audits,
+      marks,
+      brewery: setup.brewery,
+      isCommit: () => false,
+      plan: stocktakePlan,
+    });
+    // The writeFindings action: a branch per Brewery issue in the Brewery's clone, where the shell
+    // has it, and the comment always.
+    const pilotAction = pilotActions({
+      clone: learning?.brewery,
+      marks,
+      brewery: setup.brewery,
+      isTrial: pilotTrialOf(setup.brewers),
+    });
+    const mapLog = createCommandLog({ store, recipes });
+    // Rack's actions beside the pull request's, where the state branch archives.
+    const { shelve, dates, drop } = stateBranch;
+    const rackOf = (actions: DriverActions): DriverActions =>
+      shelve === undefined || dates === undefined || drop === undefined
+        ? actions
+        : withRack(
+            setup.recipes,
+            actions,
+            rackActions({
+              brewery: setup.brewery,
+              recipes: setup.recipes,
+              state,
+              store,
+              shelf: { shelve, dates, drop },
+              proof: proof.shelf,
+              issueState: marks.issueState,
+              // The Brewery's .foedrum/tmp, beside its store.
+              temporary: join(dirname(setup.store), 'tmp'),
+              clock,
+            }),
+          );
+    const plans = createAttemptPlans({
+      state,
+      brewers: setup.brewers,
+      models: setup.models,
+      repoTools: (repo) =>
+        setup.repositories
+          .filter((repository) => sameRepo(repository.repo, repo))
+          .flatMap(({ tools }) => tools),
+      // Every attempt of a brewer with a shell gets its repository's dependencies first.
+      repoSetup: (repo) => repositoryNamed(repo)?.setup,
+      // The Maltster reads the test line it maps the reports of.
+      repoTestLine: (repo) => repositoryNamed(repo)?.checks.test,
+      // A brewer that writes code runs the quick checks before its end, the red step's tests among
+      // them.
+      repoChecks: (repo) => repositoryNamed(repo)?.checks,
+      provenStep: (recipe) => setup.checks.redProof(recipe)?.of,
+      // Where a commit-producing attempt's commits are counted.
+      clone,
+      // A plan's paths are checked in each repository once it is done; the brewers that read the
+      // repositories see each one's sensitive paths.
+      repositories: setup.repositories.map((repository) => ({
+        ...repository,
+        sensitivePaths: sensitivePathsFor(repository),
+      })),
+      // A base its clone has no ref of yet is fetched once, by its worktree manager.
+      // Every repository of the Brewery has its fetch; `repositoryCalled` refuses any other.
+      fetchBase: async (repo) => {
+        await fetches.get(repositoryCalled(repo).repo.toLowerCase())?.();
+      },
+      sandbox: setup.sandbox,
+      // A learning list offers the proposals this many batches cite.
+      lessonRepeats: setup.lessonRepeats,
+      subOrderLines: setup.subOrderLines,
+      subOrderMostLines: setup.subOrderMostLines,
+      workRoot: setup.workRoot,
+      env: setup.brewerEnv,
+      orderText,
+      orderComments: githubOrderComments(reads, setup.brewery, login),
+      // A claimed order's comments are those its approval approved, read as the order check reads it.
+      approval: githubOrderApproval(reads, approvers),
+      // The Brewery's other orders and the open pull requests of a target repository, for the brewer
+      // that judges an order against them: the parts as the order check reads them, and only the
+      // pull requests of a login in users.
+      orderParts: githubOrderParts(reads, client, { login, ...approvers }),
+      openPullRequests: githubOpenPullRequests(reads, setup.intake.users),
+      users: setup.intake.users,
+      ...(opensResumed === undefined ? {} : { opensResumed }),
+      // A Taster's change is read by the engine, so the Taster runs no git.
+      git: shell.git,
+      // The system map is recorded where a base moved, its modules from the test map.
+      recordMap: (event) => {
+        const decision = mapLog.issue({ kind: 'record', event }, clock());
+        if (decision.kind !== 'accepted')
+          say(`the system map of ${event.repo} was not recorded: ${decision.reason}`);
+      },
+      testMapAt: mapAt,
+      // The Gauger is told which older test files its change reaches, or why the list is missing.
+      olderTestsAt: olderTestsReader({ git: shell.git, clone, testMap: mapAt, say }),
+      // The design-conformance lens is given the decision records the change asks its reader for.
+      adrListAt: adrListReader({ git: shell.git, clone }),
+      mapUnread: (repo, reason) => say(`the system map of ${repo} was not read: ${reason}`),
+      // A brewer that asks for house yeast gets the rules that match its change.
+      houseYeast: {
+        files: setup.houseYeast ?? [],
+        keptIn: (repo) => repositoryNamed(repo)?.houseYeast ?? 'repo',
+      },
+    });
+    const { commitTree } = shell;
+    const scratchTree =
+      commitTree === undefined ? undefined : (repo: string) => commitTree(repositoryCalled(repo));
+    // A check step's commands run in the brewers' environment, without a token variable; as the
+    // same OS user they can still start gh, which answers from its login.
+    const checks = createCheckRunner({
+      state,
+      checks: setup.checks,
+      repositoryChecks: (repo) => repositoryNamed(repo)?.checks,
+      testReport: (repo) => repositoryNamed(repo)?.testReport,
+      // A Brewery-kept map that is stale is named, never failed for: a batch cannot change it.
+      testMap: { at: mapAt, keptIn: mapKeptIn },
+      // The Cellarman's step is the one whose brewer keeps the red proof's tests.
+      cellarman: (recipe, stepId) =>
+        setup.brewers.find(recipe, stepId)?.brewer.guards.includes('testsUnchanged') === true,
+      testsTaster: (recipe, stepId) =>
+        setup.recipes.find(recipe)?.proofBefore(stepId) !== undefined,
+      // A red proof applies a survivor's edit in a scratch tree to prove a round Brett sent back.
+      ...(scratchTree === undefined ? {} : { tree: scratchTree }),
+      exec: shell.exec,
+      // A repository's setup installs before the checks, with the network.
+      setup: { of: (repo) => repositoryNamed(repo)?.setup, exec: shell.setup },
+      systemRun: (repo) => repositoryNamed(repo)?.systemRun,
+      git: shell.git,
+      clone,
+      env: setup.brewerEnv,
+      clock,
+      // A claimed pull request's head runs only where the checks are sandboxed.
+      sandbox: setup.sandbox,
+      ...(shell.textMeasure === undefined ? {} : { textMeasure: shell.textMeasure }),
+      sentBack,
+    });
+    // A brewer's test run finds the Brewery's slots from its folder, beside the store, and holds one
+    // under its attempt's owner.
+    const planWithSlots = async (start: Parameters<typeof plans.plan>[0]) => {
+      const plan = await plans.plan(start);
+      const env = {
+        ...plan.env,
+        [BREWERY_DIR_VAR]: dirname(dirname(setup.store)),
+        [TEST_RUN_OWNER_VAR]: testRunOwner(start.ref),
+      };
+      return { ...plan, env };
+    };
+    // What the batch's recipe schedules next, a check or a red proof, is the batch's.
+    const recipeOf = (batchId: string) => state().batches.get(batchId)?.recipe?.name;
+    // The repository a batch's attempts work in.
+    const repositoryOfBatch = (batchId: string) => repositoryOf(state(), batchId, worktrees).repo;
+    // An attempt's brewer is the one of the recipe it was scheduled under, as its plan's.
+    const attempts = attemptBrewers({ state, brewers: setup.brewers });
+    // The Lab tech's proof: rack's shelf, and the runner that stops a step without agent-browser and
+    // writes the files of one that ran.
+    const proof = proofWiring({
+      workRoot: setup.workRoot,
+      clone: dirname(dirname(setup.store)),
+      cloneOf: ({ batchId }) => clone(repositoryOfBatch(batchId)),
+      stateWorktree: setup.stateWorktree,
+      git: shell.git,
+      state,
+      labTech: attempts.labTechs,
+      resolve: resolveExecutable,
+    });
+    // A survey needs no session for a fresh map, or one the Brewery keeps; the Maltster's commits
+    // change the test map only.
+    const surveying = surveyed({
+      runner: shell.runner(setup.claude, planWithSlots),
+      state,
+      surveys: attempts.surveys,
+      mapOnly: (ref) => attempts.guarded(ref, 'testMapOnly'),
+      testMap: mapAt,
+      keptIn: mapKeptIn,
+      git: shell.git,
+      clone,
+      clock,
+    });
+    // The documentation step's commits change documentation only.
+    const documenting = docsGuarded({
+      runner: surveying,
+      state,
+      docsOnly: (ref) => attempts.guarded(ref, 'docsOnly'),
       mapAt,
-    }),
-  });
+      git: shell.git,
+      clone,
+      clock,
+    });
+    // The brewer of a step with the testsUnchanged guard keeps the red proof's tests.
+    const guarded = guardTests({
+      runner: documenting,
+      state,
+      // The attempt's brewer has the guard; the batch's recipe says which step's tests it proves red.
+      protects: (ref) =>
+        attempts.guarded(ref, 'testsUnchanged')
+          ? setup.checks.redProof(recipeOf(ref.batchId) ?? '')?.of
+          : undefined,
+      git: shell.git,
+      clone,
+      // Where a repository's map lists modules, every line the red step added to a test file stays.
+      testMap: mapAt,
+      clock,
+    });
+    // A Brett attempt's mutants run in scratch trees once its session ends.
+    const mutating =
+      scratchTree === undefined
+        ? guarded
+        : mutated({
+            runner: guarded,
+            state,
+            mutates: attempts.mutates,
+            git: shell.git,
+            clone,
+            testMap: mapAt,
+            tree: scratchTree,
+            testRun: checks.testRun,
+            clock,
+          });
+    // A brewer's claim that a test file catches a survivor runs the mutant in a scratch tree too.
+    const claiming =
+      scratchTree === undefined
+        ? mutating
+        : survivorClaims({
+            runner: mutating,
+            state,
+            git: shell.git,
+            clone,
+            testMap: mapAt,
+            tree: scratchTree,
+            testRun: checks.testRun,
+            clock,
+          });
+    // A Taster's findings that name a place the Gauger's tests guard keeps go back to the Gauger, in
+    // the recipe the attempt was scheduled under (docs/design/checks/red-proof.md).
+    const gaugerMarked = markGaugerFindings({
+      runner: claiming,
+      keptOf: keptTestsReader({
+        state,
+        provenOf: (ref) => gaugerInRecipe(setup.recipes, attemptRecipeOf(state(), ref), ref.stepId),
+        git: shell.git,
+        clone,
+        testMap: mapAt,
+      }),
+    });
+    // And those that name a file of the base's docs part go to the docs step when all of them do.
+    const brewer = markDocsFindings({
+      runner: gaugerMarked,
+      docsOf: docsPartReader({
+        state,
+        // A Brewery order with no repository of its own, in a Brewery of several, has no one map.
+        repository: (batchId) =>
+          worktrees.length > 1 && ownRepoOf(state(), batchId) === undefined
+            ? undefined
+            : repositoryOfBatch(batchId),
+        mapAt,
+      }),
+    });
+    const isCheck = ({ batchId, stepId }: AttemptRef) => {
+      const recipe = recipeOf(batchId);
+      return recipe !== undefined && setup.checks.find(recipe, stepId) !== undefined;
+    };
+    const runner = stepRunner({
+      brewer: proof.runner(brewer),
+      check: checks,
+      isCheck,
+      refuse: startRefusal({
+        batch: (batchId) => state().batches.get(batchId),
+        redProof: (recipe) => setup.checks.redProof(recipe)?.id,
+        survey: (recipe) => setup.checks.surveyCheck?.(recipe)?.id,
+        skip: (recipe, batch, stepId) => setup.recipes.find(recipe)?.skip(batch, stepId),
+        repository: repositoryOfBatch,
+        keptIn: mapKeptIn,
+        breweryHasMap: (repo) => repositoryNamed(repo)?.testMap?.text !== undefined,
+        mapAt,
+      }),
+    });
+    return {
+      pushes,
+      runner,
+      isCheck,
+      plans,
+      attempts,
+      checkTree: checks.checkTree,
+      effects,
+      actions: withPilot(
+        setup.recipes,
+        pilotAction,
+        withStocktake(
+          setup.recipes,
+          stocktakeAction,
+          learningAction === undefined
+            ? rackOf(pullRequestAction)
+            : withLearning(setup.recipes, learningAction, rackOf(pullRequestAction)),
+        ),
+      ),
+      // Before each attempt of a claimed order, what changed on its issue since someone in users
+      // approved it: anything asks the engineer.
+      orderCheck: createOrderCheck({
+        activity: githubOrderActivity(reads, client),
+        login,
+        ...approvers,
+      }),
+      // The documentation step, the one whose brewer keeps to the docs, runs only with a doc to judge.
+      docsSkip: createDocsSkip({
+        state,
+        docsStep: (ref) => attempts.guarded(ref, 'docsOnly'),
+        repository: repositoryOfBatch,
+        keptIn: mapKeptIn,
+        mapAt,
+        git: shell.git,
+        clone,
+      }),
+      // A Hop scout runs only with an outside question to look up and the Brewery's web access on.
+      scoutSkip: (ref: AttemptRef) => {
+        const batch = state().batches.get(ref.batchId);
+        return batch !== undefined && attempts.scouts(ref)
+          ? scoutSkipOf(batch, setup.webAccess)
+          : undefined;
+      },
+      runsSystem: (ref: AttemptRef) => {
+        const recipe = attemptRecipeOf(state(), ref);
+        return recipe !== undefined && setup.checks.runsSystem?.(recipe, ref.stepId) === true;
+      },
+      // Then the secret scan of the text its brewers read, a commit of the repository's clone being no key.
+      orderSecrets: createOrderSecretGate({
+        parts: githubOrderParts(reads, client, { login, ...approvers }),
+        commits: (repo, words, signal) => cloneCommits(shell.git, clone(repo))(words, signal),
+        // Then the sanitizer brewer over what the scan passed, and Foedrum's edit of what it changed.
+        sanitize: shell.sanitize ?? sanitizerOf(setup, shell),
+        edit: githubOrderEdit(client),
+      }),
+    };
+  };
+  const built = generations(live, build, (ref) => isOver(attemptOf(state(), ref)));
+  const first = built.current();
+  const dispatch: BrewerRunner = {
+    start: (attempt) => built.begin(attempt.ref).runner.start(attempt),
+    progress: (ref) => built.of(ref).runner.progress(ref),
+  };
+  const effectOwners = keyOwners();
+  const actionOwners = keyOwners();
   let unlooked = false;
   const inner = await openDriver({
     store,
     // Each out doc read is kept for the state branch before its step.finished.
     runner: keepOutDocs({
-      runner: markOutDocs(shell.awake === undefined ? runner : heldAwake(runner, shell.awake)),
+      runner: markOutDocs(shell.awake === undefined ? dispatch : heldAwake(dispatch, shell.awake)),
       store,
       closed: () => opened.closed === true,
       report: (error, { batchId, stepId, attempt }) =>
@@ -926,7 +1017,7 @@ export const wireDriver = async (
           `the out doc of ${batchId} ${stepId}#${attempt} was not kept for the state branch: ${messageOf(error)}`,
         ),
     }),
-    recipes: setup.recipes,
+    recipes,
     clock,
     lock: () => lock,
     takes,
@@ -934,7 +1025,7 @@ export const wireDriver = async (
     ...(holds === undefined ? {} : { holds }),
     ...(setup.checkConcurrency === undefined ? {} : { checkConcurrency: setup.checkConcurrency }),
     // A Brett step's mutants run the repository's tests, so its attempt takes a check slot too.
-    takesCheckSlot: attempts.mutates,
+    takesCheckSlot: (ref) => built.of(ref).attempts.mutates(ref),
     // So does a brewer's own test run, which holds a lock in the work root.
     testRuns: () => testRunsHeld(setup.workRoot),
     serveRuns: () => {
@@ -956,23 +1047,37 @@ export const wireDriver = async (
     ...(sessions === undefined ? {} : { sessions }),
     stateBranch,
     free,
-    limits: plans.limits,
-    openOrders: setup.intake.openOrders,
-    lessonRepeats: setup.lessonRepeats,
-    outDoc: plans.outDoc,
+    limits: (ref) => built.of(ref).plans.limits(ref),
+    get openOrders() {
+      return live().intake.openOrders;
+    },
+    get lessonRepeats() {
+      return live().lessonRepeats;
+    },
+    outDoc: (ref) => built.of(ref).plans.outDoc(ref),
     worktrees,
     // A check step runs no claude, so it has no session.
-    brews: (ref) => !isCheck(ref),
-    agent: setup.agent,
+    brews: (ref) => !built.of(ref).isCheck(ref),
+    get agent() {
+      return live().agent;
+    },
     // A brewer that only reads plans a Brewery order in a checkout of every repository, in the
     // recipe its attempt was scheduled under.
-    reads: attempts.reads,
+    reads: (ref) => built.of(ref).attempts.reads(ref),
     // A retry continues the session of a brewer that resumes, but an interactive step's: its
     // session opens anew, with the whole prompt, unless its out doc was refused. An answer
     // continues it for every brewer except an interactive step's, with no say of this.
-    resumes: resumes ?? attempts.resumes,
+    resumes: resumes ?? ((ref) => built.of(ref).attempts.resumes(ref)),
     alsoCleans: [attemptSettingsCleaner(setup.workRoot)],
-    effects,
+    effects: {
+      ...first.effects,
+      due: (state, batchId) => {
+        const { effects } = built.current();
+        return effectOwners.noting(effects.target, () => effects.due(state, batchId));
+      },
+      target: effectOwners.target,
+      recorded: (state, batchId) => built.current().effects.recorded(state, batchId),
+    },
     // What reads the order of a stocktake batch: the body of its Brewery issue.
     stocktake: {
       orderText: async (batchId) => orderText({ issue: batchOf(state(), batchId).issue }),
@@ -985,58 +1090,24 @@ export const wireDriver = async (
         return audits.worktree.read(path, file);
       },
     },
-    actions: withPilot(
-      setup.recipes,
-      pilotAction,
-      withStocktake(
-        setup.recipes,
-        stocktakeAction,
-        learningAction === undefined
-          ? rackOf(pullRequestAction)
-          : withLearning(setup.recipes, learningAction, rackOf(pullRequestAction)),
-      ),
-    ),
-    // Before each attempt of a claimed order, what changed on its issue since someone in users
-    // approved it: anything asks the engineer.
-    orderCheck: createOrderCheck({
-      activity: githubOrderActivity(reads, client),
-      login,
-      ...approvers,
-    }),
+    actions: {
+      due: (state, ref) => {
+        const { actions } = built.begin(ref);
+        return actionOwners.noting(actions.target, () => actions.due(state, ref));
+      },
+      ending: (state, ref) => built.of(ref).actions.ending(state, ref),
+      target: actionOwners.target,
+    },
+    orderCheck: (...args) => built.current().orderCheck(...args),
     // Before any attempt of a pull request a person claimed, whether it is still at the head they
     // approved.
     headCheck: createPullRequestHeadCheck({ reads: githubPullRequestReads(reads) }),
-    // The documentation step, the one whose brewer keeps to the docs, runs only with a doc to judge.
-    docsSkip: createDocsSkip({
-      state,
-      docsStep: (ref) => attempts.guarded(ref, 'docsOnly'),
-      repository: repositoryOfBatch,
-      keptIn: mapKeptIn,
-      mapAt,
-      git: shell.git,
-      clone,
-    }),
-    // A Hop scout runs only with an outside question to look up and the Brewery's web access on.
-    scoutSkip: (ref) => {
-      const batch = state().batches.get(ref.batchId);
-      return batch !== undefined && attempts.scouts(ref)
-        ? scoutSkipOf(batch, setup.webAccess)
-        : undefined;
-    },
+    docsSkip: (ref) => built.of(ref).docsSkip(ref),
+    scoutSkip: (ref) => built.of(ref).scoutSkip(ref),
     // And whether it is a Dependabot bump whose Tasters need not run, and whose system run does.
     bumpCheck: createBumpCheck(githubBumpReads(reads)),
-    runsSystem: (ref) => {
-      const recipe = attemptRecipeOf(state(), ref);
-      return recipe !== undefined && setup.checks.runsSystem?.(recipe, ref.stepId) === true;
-    },
-    // Then the secret scan of the text its brewers read, a commit of the repository's clone being no key.
-    orderSecrets: createOrderSecretGate({
-      parts: githubOrderParts(reads, client, { login, ...approvers }),
-      commits: (repo, words, signal) => cloneCommits(shell.git, clone(repo))(words, signal),
-      // Then the sanitizer brewer over what the scan passed, and Foedrum's edit of what it changed.
-      sanitize: shell.sanitize ?? sanitizerOf(setup, shell),
-      edit: githubOrderEdit(client),
-    }),
+    runsSystem: (ref) => built.of(ref).runsSystem(ref),
+    orderSecrets: (...args) => built.current().orderSecrets(...args),
     report,
     ...(doing === undefined ? {} : { doing }),
     ...(drove === undefined ? {} : { drove }),
@@ -1051,7 +1122,18 @@ export const wireDriver = async (
     },
   };
   opened.driver = driver;
-  return { store, driver, reads, client, claims, claimant, pushes, checkTree: checks.checkTree };
+  const checkTree: CheckTree = (...args) => built.current().checkTree(...args);
+  return {
+    store,
+    driver,
+    reads,
+    client,
+    claims,
+    claimant,
+    pushes: first.pushes,
+    checkTree,
+    recipes,
+  };
 };
 
 /** Closes what `opened` holds: the driver, which stops its runs and lets the lock go, or the lock. */
