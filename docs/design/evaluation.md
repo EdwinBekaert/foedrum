@@ -135,7 +135,7 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
   A person or a session that changes a lens or the Taster's prompt runs it, and its pull request shows the score before and after, with the reason when it drops; no CI job or package script starts it, and the one recipe step that measures on these cases is `split-batch`'s, below, which writes no line of the history ([ADR 0057](../adr/0057-real-claude-tests-are-opt-in-and-claude-proofs-leave-the-suite.md), [ADR 1770](../adr/1770-an-order-of-text-a-model-reads-is-brewed-by-split-batch-which-measures-the-old-and-the-new-text.md)).
 - **A change to text a model reads:** does the new text of a lens do better than the old on the cases it steers?
 
-  An order whose whole change is such text (a lens, a brewer file, recipe guidance, a house-yeast rule, a skill or rule under `.claude/`, a model level) is brewed with the recipe `split-batch`, whose `measure` check step runs the comparison on the escaped cases that have a defect of a lens the change edits: 3 runs of the old text and of the new, the findings scored without the version they come from.
+  An order whose whole change is such text (a lens, a brewer file, recipe guidance, a house-yeast rule, a model level) is brewed with the recipe `split-batch`, whose `measure` check step runs the comparison on the escaped cases that have a defect of a lens the change edits: 3 runs of the old text and of the new, the findings scored without the version they come from.
   With a changed lens it also measures each planted sample under `lenses/` that the change edits or a changed text names by its path, whatever lens the sample's key names; the change may add or edit such samples ([ADR 2046](../adr/2046-the-escaped-measure-tastes-through-the-changed-lens-and-also-measures-planted-samples.md)).
   A sample is measurable when it has, beside its `NNNN-*.patch` files, an `order.md` and a `key.json` in the form of `escaped/README.md`; the first patch is the base and the rest are the change, and one without them is only run by hand.
   Cases and samples are read from the batch's worktree (`--room`), so a sample the batch adds is measured in that batch.
@@ -175,7 +175,7 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
 - **The lens samples:** does the review skill or a lens still find what it should after its prompt changed?
   A change to the review skill or a lens is run by `/brew-review` against `lenses/planted-demo`.
   The acceptance lens is run against `lenses/planted-acceptance`.
-  The test-design lens is also run against `planted-drifted-fake`, `planted-empty-passes`, `planted-snapshot-only` and `planted-duplicate-test`.
+  The test-design lens is also run against `planted-drifted-fake`, `planted-empty-passes`, `planted-number-edges`, `planted-snapshot-only` and `planted-duplicate-test`.
   The run is compared by hand with the sample's table of expected findings (CLAUDE.md, Tests).
   There is no command of its own and no dry run.
 - **The Flight's fairness proof:** is an order fair?
