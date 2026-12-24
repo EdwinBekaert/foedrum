@@ -4,6 +4,7 @@
 
 import { parseArgs } from 'node:util';
 import type { AttemptRef } from '../engine/attempt-key.ts';
+import { barkeeperClass } from '../engine/barkeeper.ts';
 import type { EventStore } from '../engine/event-store.ts';
 import type { State } from '../engine/fold.ts';
 import type { TargetTracker } from '../engine/intake.ts';
@@ -88,7 +89,8 @@ export interface CliContext {
   resolveRewindCommits: (commits: readonly RewindCommit[]) => Promise<ResolvedCommits>;
   /**
    * The commits after `from` up to and including `to` on the first-parent line of `repo`, read with
-   * git in its clone; the reason when git cannot tell. Only a `rewind` of the Barkeeper calls it.
+   * git in its clone; the reason when git cannot tell. Only a `rewind` of the Barkeeper calls it;
+   * a context without it takes no commit that is not where an attempt started or ended.
    */
   firstParentLine?: (
     repo: string,
@@ -378,6 +380,19 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
   });
   const options = tokens.filter((token) => token.kind === 'option');
   if (options.some((option) => option.name === 'help')) return usage();
+  // Before any argument is read further, so a refused command reads and writes nothing.
+  if (context.surface === 'barkeeper') {
+    // Either would record the command as someone's else.
+    const posing = options.find((option) => option.name === 'via' || option.name === 'as');
+    if (posing !== undefined) {
+      return usageError(`${prefix}: the Barkeeper cannot pass --${posing.name}`);
+    }
+    const classed = barkeeperClass(name);
+    if (classed !== 'reading' && classed !== 'kind') {
+      const line = `${prefix}: the Barkeeper cannot run ${name}: no right hands it over\n`;
+      return { exitCode: 1, stdout: '', stderr: line };
+    }
+  }
   const optionValues: Record<string, string | string[] | true> = {};
   let surface = context.surface;
   let user = context.user;

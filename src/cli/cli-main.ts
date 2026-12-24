@@ -37,7 +37,7 @@ import { gaugerFixes } from './gauger-findings.ts';
 import { readKeptBranches } from './kept-branches-git.ts';
 import { lensSource } from './lens-report.ts';
 import { boardTerminal, liveTerminal, type TerminalStream } from './live-terminal.ts';
-import { resolveRewindCommits } from './rewind-commits.ts';
+import { firstParentLine, resolveRewindCommits } from './rewind-commits.ts';
 import { type CliResult, runCli } from './run.ts';
 import {
   attemptClone,
@@ -71,6 +71,14 @@ export const cliFromCheckout = async (
     env?: Readonly<Record<string, string | undefined>>;
   },
 ): Promise<CliResult> => {
+  const env = options?.env ?? process.env;
+  // Only the engineer's own surface may be left unsaid: any other word is refused, so a misspelt
+  // one never runs with every right.
+  const surface = env.FOEDRUM_SURFACE ?? '';
+  if (surface !== '' && surface !== 'barkeeper') {
+    const line = 'foedrum: FOEDRUM_SURFACE names no surface: set it to barkeeper, or unset it\n';
+    return { exitCode: 1, stdout: '', stderr: line };
+  }
   const readText = (...path: string[]): string | undefined => {
     const file = join(cwd, ...path);
     return existsSync(file) ? readFileSync(file, 'utf8') : undefined;
@@ -132,7 +140,7 @@ export const cliFromCheckout = async (
       brewers: () => brewerSource(loadBrewery(cwd)),
       lenses: () => lensSource(loadBrewery(cwd)),
       user: options?.user ?? (() => userName(() => userInfo().username, process.env)),
-      surface: 'terminal',
+      surface: surface === '' ? 'terminal' : surface,
       now,
       zone,
       version: foedrumVersion,
@@ -146,6 +154,12 @@ export const cliFromCheckout = async (
         resolveRewindCommits(commits, {
           git: runGitWith(options?.exec),
           cloneOf: (repo) => attemptClone(configFiles(), homedir(), repo),
+          exists: existsSync,
+        }),
+      firstParentLine: (repo, from, to) =>
+        firstParentLine(repo, from, to, {
+          git: runGitWith(options?.exec),
+          cloneOf: (each) => attemptClone(configFiles(), homedir(), each),
           exists: existsSync,
         }),
       // The Gauger's test files, read in the clone of the batch's repository as serve finds it, with
@@ -322,7 +336,7 @@ export const cliFromCheckout = async (
       setupProblems: async () => (await import('./serve-main.ts')).setupProblemsIn(cwd),
       // Loaded only for init: the terminal's questions and the Brewery's files.
       init: async (input) => (await import('./init-main.ts')).initFromCheckout(cwd, options, input),
-      env: process.env,
+      env,
     });
   } catch (error) {
     const message = messageOf(error);

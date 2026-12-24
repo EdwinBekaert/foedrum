@@ -1,6 +1,6 @@
 // The commands of the command layer: one schema each, the input its handler takes, whichever
-// surface it came from. doctor, status, stuck and replay are read-only; the others change state,
-// and parse untrusted input into the engine's human commands (docs/design/humans/commands.md).
+// surface it came from. The registry says which are read-only; the others change state, and parse
+// untrusted input into the engine's human commands (docs/design/humans/commands.md).
 
 import { PullRequestUrl, Repo } from './events.ts';
 import { PathSafeId, RepositoryAlias } from './ids.ts';
@@ -396,6 +396,20 @@ export const ContinueCommand = z
   })
   .refine(oneOrAll, { message: ONE_OR_ALL, path: ['order'] });
 export type ContinueCommand = z.infer<typeof ContinueCommand>;
+
+/**
+ * `foedrum grant [<kind>]`: hands the Barkeeper the right of a kind, or without one lists every
+ * kind. A name that is no kind is the handler's to refuse, with why.
+ */
+export const GrantCommand = z.strictObject({
+  command: z.literal('grant'),
+  kind: z.string().optional(),
+});
+export type GrantCommand = z.infer<typeof GrantCommand>;
+
+/** `foedrum revoke <kind>`: takes the right of a kind back from the Barkeeper. */
+export const RevokeCommand = z.strictObject({ command: z.literal('revoke'), kind: z.string() });
+export type RevokeCommand = z.infer<typeof RevokeCommand>;
 
 /**
  * `foedrum wind-down`: serve takes no new order and starts no Ordered batch, the batches that brew

@@ -1,6 +1,6 @@
 # One command layer
 
-Every action (`brew`, `mash`, `status`, `stuck`, `answer`, `approve`, `lauter`, `retry`, `skip`, `rewind`, `cancel`, `merged`, `drop`, `order`, `pr`, `rank`, `takeover`, `pause`, `continue`, `wind-down`, `stop`, `concurrency`, `recipe`, `resume`, `doctor`, `brewers`, `lenses`, `handover`, `replay`, `init`) is one typed command with one schema and one handler in the command registry (`src/cli/commands.ts`).
+Every action (`brew`, `mash`, `status`, `stuck`, `answer`, `approve`, `lauter`, `retry`, `skip`, `rewind`, `cancel`, `merged`, `drop`, `order`, `pr`, `rank`, `takeover`, `pause`, `continue`, `wind-down`, `stop`, `concurrency`, `recipe`, `resume`, `doctor`, `brewers`, `lenses`, `handover`, `replay`, `grant`, `revoke`, `init`) is one typed command with one schema and one handler in the command registry (`src/cli/commands.ts`).
 `bottle`, `refine` and `remember` are not built yet; ADR 0019's `session` step is gone, and triage and review discussions are to come as interactive steps ([ADR 0222](../../adr/0222-a-recipe-s-brewer-step-may-be-interactive.md)).
 Every command but `serve` takes `--via <plugin|terminal>`, the surface its events record, and `--as <name>` (one word of letters, digits, `-`, `_` and `.`, at most 40 characters, else refused with one line and exit code 2), the name of who typed it for the user, which records `by` as `<user> as <name>`, such as `ada as foedrum-consultant`; `brew`, `mash`, `lauter` and `takeover` keep their own `--as`, the driver's, and record `by` as the user alone ([ADR 1873](../../adr/1873-as-names-who-typed-a-command-for-the-user-and-by-records-it.md)).
 A command's reply, serve's lines and the lines of `foedrum status` for a stop, an approved plan, a cancelled batch and a closed report end with ` by <name>` for a command typed with `--as <name>`, and name nobody without it; a pause still names who paused, a stopped batch's `stopped by <who>` names the user when there was no `--as` ([pause](pause.md)), and the events keep `by` and `via` ([ADR 1947](../../adr/1947-command-replies-and-status-name-only-the-agent-and-the-text-foedrum-outputs-names-no-adr.md)).
@@ -99,8 +99,78 @@ With `--no-input` a question without its option ends init in 2 with one line, `n
 `/foedrum:init` runs `foedrum init --no-input --via plugin`, or the checkout's `src/cli/main.ts` the engineer names when `foedrum` is not on the PATH yet, asks the engineer each question that line names, and runs it again with the answer until init runs through (ADR 0212).
 `foedrum brewers` reports, per brewer in use, the attempts of its steps, how they ended, the batches Stuck at them now and the tokens they used, from the folded store; a step's brewer comes from the recipe its batch had chosen when the attempt was scheduled, as the files are now, and attempts of a step the files no longer have are listed apart; without a store it lists every brewer with no attempts ([ADR 0159](../../adr/0159-foedrum-brewers-reports-each-brewer-s-attempts-outcomes-stuck-batches-and-tokens.md)).
 `foedrum lenses` reports, per lens a recipe's lens step reviews through, its rounds, their findings by latest severity and by how each ended (fixed, dismissed, pre-existing or open, each finding counted once across a batch's rounds), how many of the findings a person marked fix in an answer were given each word (`context`, `call`, `engine`, or none, [ADR 0837](../../adr/0837-a-person-gives-each-finding-they-mark-fix-one-of-three-words-for-where-the-fix-goes.md)), the rounds each of its steps took to pass (the number of a batch's step's first round with an approve, #673), and the tokens of its steps' attempts, from the folded store; a step's lens comes from the recipe its batch had chosen, as the files are now, a lens step the files no longer have is listed apart, a blocked round recorded before its findings were is counted as not recorded, and a step of lenses together gives each finding to its lens and its tokens to a row of their own, never split ([ADR 0220](../../adr/0220-a-taster-s-step-can-run-several-lenses-together.md)); after that report it splits each lens's rounds, findings and tokens by the model its attempts recorded, an attempt with none under `model not recorded` ([ADR 0847](../../adr/0847-a-lens-is-a-candidate-to-step-down-when-real-and-seeded-work-agree.md)); without a store it lists every lens with no rounds ([ADR 0221](../../adr/0221-foedrum-lenses-reports-each-lens-s-findings-their-ends-and-its-tokens.md)).
-`foedrum handover <issue>` lists what a batch's brewers handed over, each line by its id, `<step>#<attempt>.<line>`, under a head that says a model wrote them; each is a proposal, and nothing reaches a later prompt ([ADR 0340](../../adr/0340-a-brewer-s-handover-is-kept-as-a-proposal-and-reaches-no-later-prompt.md)).
+`foedrum handover <issue>` lists what a batch's brewers handed over, each line by its id, `<step>#<attempt>.<line>`, under a head that says a model wrote them; each is a proposal, and nothing reaches a later prompt of the engine's ([ADR 0340](../../adr/0340-a-brewer-s-handover-is-kept-as-a-proposal-and-reaches-no-later-prompt.md)), though [the Barkeeper](#the-barkeeper) may read them.
 The plugin (`/foedrum:<command>`), the terminal (`foedrum <command>`), GitHub comments (`/foedrum <command>`) and later the dashboard are thin adapters; how the plugin's skills run the terminal, and the parity test that keeps the plugin and the registry in step: [the plugin](plugin.md).
 The dashboard shows each batch's live session output next to its pending questions, which are answered in place.
 
 **Code, init's place:** `placeOf`, `chooseFolder` and `nameNew` in `src/cli/init.ts`, which find where init runs, check the folder answer and name a new Brewery ([ADR 0393](../../adr/0393-foedrum-init-finds-where-it-is-and-asks-where-the-brewery-goes.md))
+
+## The Barkeeper
+
+The Barkeeper is an assistant that runs `foedrum` for the engineer, with the rights the engineer hands it and no more ([ADR 2226a](../../adr/2226a-the-engineer-hands-the-barkeeper-each-right-by-kind.md)).
+Its surface comes from the environment: with `FOEDRUM_SURFACE=barkeeper` every command of that shell is the Barkeeper's, and its events record `via: barkeeper`.
+Foedrum only reads the variable.
+Unset or empty, a command is the terminal's, or the plugin's with `--via plugin`; any other value is refused with one line and exit code 1, never read as the terminal.
+The Barkeeper passes neither `--as` nor `--via` (one line, exit code 2).
+
+One table (`src/engine/barkeeper.ts`) reads each command as one of three:
+
+- **Reading**, which needs no right: `doctor`, `status`, `stuck`, `brewers`, `lenses`, `handover` and `replay`.
+- **Of a kind**, which needs the right of that kind: `answer`, `approve`, `cancel`, `continue`, `pause`, `recipe`, `retry`, `rewind` and `skip`.
+- **Refused**, before it reads or writes anything, as is any command the table does not name: `init`, `resume`, `lauter`, `merged`, `drop`, `stop`, `wind-down`, `concurrency`, `order`, `pr`, `brew`, `mash`, `rank`, `takeover`, `serve`, `grant` and `revoke`.
+
+The engineer hands a kind over with `foedrum grant <kind>` and takes it back with `foedrum revoke <kind>`, both from a terminal only.
+A right holds for the whole Brewery, from the Barkeeper's next command until it is revoked.
+`foedrum grant` with no kind lists every kind, whether it is handed over, by whom and since when.
+
+| Kind | What its right lets the Barkeeper do |
+|---|---|
+| `recipe` | `recipe <issue> <recipe> <reason>` on a batch that has not ended, and `answer` to a recipe choice |
+| `findings` | `answer` to a findings stop |
+| `questions` | `answer` to a brewer's questions |
+| `verdict` | `answer` to the verdict of a check of a bug report |
+| `evaluation` | `answer` to what `openPullRequest` asks |
+| `brief` | `answer <issue> post` to a guest brief |
+| `cancel` | `cancel`, and `answer <issue> stop` at a changed issue, a secret, a refused push or a guest brief |
+| `skip` | `skip`, and `answer <issue> skip` at a held proof |
+| `plan` | `approve` of a plan or a pilot's scope |
+| `gate` | `approve` at a human gate |
+| `retry` | `retry` |
+| `rewind` | `rewind`, to the commits below |
+| `pause` | `pause` and `continue` |
+
+Whatever was handed over, these stay the engineer's, and `foedrum grant` refuses each name with why:
+
+| Name | What stays the engineer's |
+|---|---|
+| `push` | `answer <issue> allow` at a refused push |
+| `sanitize` | `continue` and `keep` at a sanitize stop |
+| `merge` | a merge, which no command of Foedrum does |
+| `rights` | `grant` and `revoke` |
+| `proposals` | `answer` and `skip` at a list of proposals |
+| `changed-issue` | `continue` at a changed issue or a held proof |
+| `outside-facts` | `approve` of a batch whose latest plan lists outside facts in any sub-order |
+
+`order` is no kind either: the Barkeeper's `recipe` on an issue with no batch, or an ended one, is refused before anything is claimed or ordered.
+
+The Barkeeper's rewind takes, in each repository, a commit an attempt of the batch started from, or one on the first-parent line from there to that attempt's tip, which `git rev-list --first-parent` reads in the repository's clone.
+A proof's attempt does not count.
+Any other commit, such as one of another batch or one newer on the base, is refused and records nothing, as is one git cannot tell about.
+A person's rewind takes any commit.
+
+A command of a kind that was not handed over is refused with one line, and the batch stays as it was.
+The log records `command.refused` with the kind, the command's name, the batch, `by`, `via` and `at`, and none of the typed words, once for each command, kind and batch until a right is granted or revoked.
+A command that would be refused to anyone is refused as to anyone, and records nothing, as is one of the names that stay the engineer's.
+`foedrum replay <issue>` shows the batch's refusals and every grant and revoke of the Brewery, each with who and when, and `foedrum serve` prints one line for a grant and for a revoke and none for a refusal.
+
+To prove it on a real batch that waits at a recipe choice, here issue 32, with `export FOEDRUM_SURFACE=barkeeper` in the Barkeeper's shell and the variable unset in the engineer's:
+
+```sh
+foedrum answer 32 pint     # Barkeeper: refused, no right recipe
+foedrum grant recipe       # engineer
+foedrum answer 32 pint     # Barkeeper: answered
+foedrum revoke recipe      # engineer
+foedrum mash 32 --override # engineer: the choice is asked again, once serve or brew has run it
+foedrum answer 32 pint     # Barkeeper: refused again
+foedrum replay 32          # either: the refusal, the grant, the answer, the revoke and the refusal
+```

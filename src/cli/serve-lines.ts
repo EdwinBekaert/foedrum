@@ -376,7 +376,13 @@ const commandLine = (
       return ofOrder('continued', event.order, who(event));
     case 'wind_down.started':
       return `wind-down started${who(event)}`;
-    // What the engine, serve or a brewer wrote, or what a command's other event already said.
+    case 'right.granted':
+      return `the Barkeeper was granted ${event.kind}${who(event)}`;
+    case 'right.revoked':
+      return `the Barkeeper's ${event.kind} was revoked${who(event)}`;
+    // What the engine, serve or a brewer wrote, a refused command, which did nothing, or what a
+    // command's other event already said.
+    case 'command.refused':
     case 'effect.applied':
     case 'bottle.opened':
     case 'release.observed':

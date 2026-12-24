@@ -5,7 +5,7 @@
 import type { Decision } from './admit.ts';
 import { type Command, decide } from './decide.ts';
 import type { EventStore, EventStoreTransaction } from './event-store.ts';
-import { emptyState, fold, type State } from './fold.ts';
+import { emptyState, fold, refusalKey, type State } from './fold.ts';
 import { foldStore } from './fold-slices.ts';
 import type { Recipes } from './recipes.ts';
 
@@ -39,7 +39,8 @@ export interface CommandLog {
   state(): State;
   /**
    * Decides `command` at `now` against every event committed so far and appends its events with
-   * `also`'s writes, in one transaction. A refused command appends nothing and `also` does not run.
+   * `also`'s writes, in one transaction. A refused command appends nothing and `also` does not
+   * run; only a refusal for want of a right is recorded, once until a right changes.
    */
   issue(command: Issuable, now: Date, also?: (tx: EventStoreTransaction) => void): Decision;
 }
@@ -102,6 +103,8 @@ export const createCommandLog = (options: CommandLogOptions): FoldingCommandLog 
       if (decided.kind === 'accepted') {
         for (const event of decided.events) tx.append(event);
         also(tx);
+      } else if (decided.record && !state().refusals?.has(refusalKey(decided.record))) {
+        tx.append(decided.record);
       }
       return decided;
     });
