@@ -454,12 +454,17 @@ const rejectionText = (error: unknown): string => {
 const summaryOf = (error: unknown, empty: string, isCommit: IsCommit): string => {
   const line = firstLineOf(rejectionText(error)).trim();
   if (line === '') return empty;
-  if (withoutSecrets(line, '', () => true) !== line) {
+  // Only an id standing alone is replaced: one joined to other characters is read with them.
+  const named = line.replace(/(?<![\w+/=-])[0-9a-f]{40}(?![\w+/=-])/gi, (id) =>
+    isCommit(id) ? id : '[a 40-character id]',
+  );
+  if (
+    withoutSecrets(line, '', () => true) !== line ||
+    withoutSecrets(named, '', isCommit) !== named
+  ) {
     return 'the failure reads like a secret, so its text is left out';
   }
-  return line
-    .replace(/\b[0-9a-f]{40}\b/gi, (id) => (isCommit(id) ? id : '[a 40-character id]'))
-    .slice(0, summaryLength);
+  return named.slice(0, summaryLength);
 };
 
 /** The summary of a run whose end rejected with `error`. */
@@ -665,19 +670,23 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   // The waits for an evaluation issue it has said, each by its effect's key. Kept while that key is
   // due, so a pass that could not read the issue does not say the wait again.
   const evaluationWaits = new Map<string, { key: string; issue: number }>();
+  // Read only for a text that names an id, and a failure is still noted when the log cannot be read.
+  const commitsOf =
+    (batchId: string): IsCommit =>
+    (id) => {
+      try {
+        return knownCommits(log.state(), batchId)(id);
+      } catch {
+        return false;
+      }
+    };
   const noteFailing = (
     batchId: string,
     pass: FailingPass,
     error: unknown,
     reading: boolean,
   ): void =>
-    failing.failed(
-      batchId,
-      pass,
-      failingSummary(error, knownCommits(log.state(), batchId)),
-      reading,
-      clock(),
-    );
+    failing.failed(batchId, pass, failingSummary(error, commitsOf(batchId)), reading, clock());
   /** Says a batch's failure, unless it said that one last in that pass. */
   const sayFailure = (
     notice: Extract<DriverNotice, { kind: 'batch_failed' | 'batch_effects_failed' }>,
@@ -1727,7 +1736,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
 
   /** The end of an attempt whose runner broke, not the attempt: blocked on its environment. */
   const brokenEnd = (ref: AttemptRef, error: unknown) => {
-    const summary = rejectionSummary(error, knownCommits(log.state(), ref.batchId));
+    const summary = rejectionSummary(error, commitsOf(ref.batchId));
     const ending = { kind: 'blocked', blockerKind: 'environment', summary } as const;
     return { ref, end: { ending }, rejected: { error } };
   };

@@ -5340,6 +5340,14 @@ describe('openDriver', () => {
       assert.match(outcome.reason, /its text is left out$/);
     });
 
+    it('reads the line again once its ids are replaced', async () => {
+      const made = `${'aB3dE5gH7jK9mN1pQ3sT5vW7yZ'}/${'b1'.repeat(20)}`;
+      const { driver } = await rejectWith(new Error(`git said ${made}`));
+      const outcome = outcomeOf(driver, plan('b1'));
+      assert.ok(outcome?.kind === 'failed');
+      assert.match(outcome.reason, /its text is left out$/);
+    });
+
     it('names a rejection with no message by a fixed text, so its finish is recorded', async () => {
       const { driver } = await rejectWith(new Error(' '));
       assert.deepStrictEqual(outcomeOf(driver, plan('b1')), {

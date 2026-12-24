@@ -5,6 +5,7 @@ Date: 2026-12-24 · Status: Accepted · Amends [0214](0214-a-taster-s-out-doc-sa
 ## Context
 
 What a merge brief names of a finding has one rule ([ADR 2214](2214-a-merged-batch-s-leftovers-go-into-one-issue-per-target-repository.md)).
+
 ## Decision
 
 - **A guest brief lists a finding only where a merge brief would**, by the same function, and an earlier round's finding by the same test.
