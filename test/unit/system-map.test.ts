@@ -370,7 +370,7 @@ describe('the system map', () => {
         ? { code: 0, stdout: 'README.md\0src/main.ts\0', stderr: '' }
         : { code: 1, stdout: '', stderr: 'read nothing' },
     )('/clone', commit);
-    assert.deepEqual(read, { files: [], left: 0 });
+    assert.deepEqual(read, { files: [], left: 0, listed: ['README.md', 'src/main.ts'] });
     const repository = {
       repo: 'acme/web',
       description: 'the web application',
