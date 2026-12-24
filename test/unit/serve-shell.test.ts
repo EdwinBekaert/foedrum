@@ -10,7 +10,7 @@ import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
 import { type ServeRepository, type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
 import { listenWhileServing, serveShell } from '../../src/cli/serve-shell.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import { type ExecProcess, execProcess } from '../../src/platform/processes.ts';
+import type { ExecProcess } from '../../src/platform/processes.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { worktreeClonePath } from '../../src/workspace/attempt-worktrees-git.ts';
 import { fakeGit, suiteFolders } from '../helpers/attempt-worktrees.ts';
@@ -668,7 +668,9 @@ describe('serveShell', () => {
       out: () => {},
       listen: () => {},
     });
-    assert.equal(shell.notify, execProcess);
+    // gh always runs through the real runner, which a unit test may not import.
+    assert.ok(shell.gh, 'the shell has a runner for gh');
+    assert.equal(shell.notify, shell.gh);
   });
 
   describe('keeping the machine awake while an attempt runs (ADR 0195)', () => {
