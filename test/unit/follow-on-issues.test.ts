@@ -440,6 +440,16 @@ describe('unmet items and missing capabilities in the leftovers issue (#840)', (
     assert.doesNotMatch(body, /src\/old\.ts/);
   });
 
+  it('files the other finding about the change as a whole when a person ignored one (#2241)', async () => {
+    const { file, line, ...whole } = jitter;
+    const silent = { ...whole, why: 'The change logs nothing' };
+    pastTheStop([whole, silent], [whole], 'ignore');
+    const body = await filedBody();
+    assert.equal(itemsOf(body).length, 1, body);
+    assert.match(body, /The change logs nothing/);
+    assert.doesNotMatch(body, /The retry has no jitter/);
+  });
+
   it('files no unmet item a person ignored, though an earlier round answered it pre-existing (#2241)', async () => {
     pastTheStop([inPart, absent], [inPart], 'ignore');
     const items = await filedItems();

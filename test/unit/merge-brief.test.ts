@@ -39,6 +39,12 @@ import type {
 } from '../../src/schemas/store.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import {
+  blocked,
+  done as doneWith,
+  fixed as fixedAnswer,
+  leftAsPreExisting,
+} from '../helpers/follow-on-endings.ts';
 import { filedOf } from '../helpers/leftovers.ts';
 import { notCovered } from '../helpers/not-covered.ts';
 import { pauseCommand } from '../helpers/pause-commands.ts';
@@ -1621,8 +1627,8 @@ describe('the merge brief (ADR 0225)', () => {
       line: 3,
     };
 
-    /** The Taster approves with `first`, a failed check sends a fix round, and it approves that with `second`. */
-    const approvedTwice = (first: TastingFinding[], second: TastingFinding[] = []): void => {
+    /** The Taster approves with `first`, and a failed check schedules a fix round. */
+    const approvedThenFailed = (first: TastingFinding[]): void => {
       order('lined');
       run('implement');
       run('taste', tasting(first), { commit: head });
@@ -1635,10 +1641,24 @@ describe('the merge brief (ADR 0225)', () => {
         head,
         cause: { kind: 'checks' },
       });
-      run('implement');
-      run('taste', tasting(second), { commit: fixed });
+    };
+
+    /** The Taster approves the fix round with `findings`, and its head passes. */
+    const approvedFix = (findings: TastingFinding[] = []): void => {
+      run('taste', tasting(findings), { commit: fixed });
       open(2, fixed);
       finished([passed('ci/test')], fixed);
+    };
+
+    /** The Taster approves with `first`, a failed check sends a fix round, and it approves that with `second`. */
+    const approvedTwice = (
+      first: TastingFinding[],
+      second: TastingFinding[] = [],
+      fixRound: Ending = done,
+    ): void => {
+      approvedThenFailed(first);
+      run('implement', fixRound);
+      approvedFix(second);
     };
 
     it('lists the note of an earlier approving round that no later round raised again (#2241)', async () => {
@@ -1646,6 +1666,33 @@ describe('the merge brief (ADR 0225)', () => {
       const lines = findingsOf(await brief()).filter((line) => line.includes('src/new.ts:3'));
       assert.equal(lines.length, 1, lines.join('\n'));
       assert.match(lines[0] ?? '', /^- `taste`: (open|noted): minor in src\/new\.ts:3: Odd name$/);
+    });
+
+    it("names an earlier round's note, but no security one a later answer left as pre-existing (#2241)", async () => {
+      const leak: TastingFinding = {
+        ...noted,
+        why: 'The key is logged',
+        file: 'src/auth.ts',
+        lens: 'diff/security',
+      };
+      approvedTwice([leak, noted], [], doneWith([leftAsPreExisting(leak)]));
+      const body = await brief();
+      const findings = findingsOf(body).join('\n');
+      assert.match(findings, /^- `taste`: (open|noted): minor in src\/new\.ts:3: Odd name$/m);
+      assert.doesNotMatch(body, /src\/auth\.ts|The key is logged/);
+    });
+
+    it('names no earlier note as standing once a later round saw it fixed (regression test)', async () => {
+      approvedThenFailed([noted]);
+      run('implement');
+      run('taste', blocked([{ ...noted, severity: 'major', why: 'The name misleads' }]), {
+        commit: fixed,
+      });
+      run('implement', doneWith([fixedAnswer(noted)]));
+      approvedFix();
+      const findings = findingsOf(await brief()).join('\n');
+      assert.match(findings, /^- `taste`: fixed at src\/new\.ts:3$/m);
+      assert.doesNotMatch(findings, /(open|noted): [^\n]*src\/new\.ts:3/);
     });
 
     it('lists a note a later approving round raised again once, in the later words', async () => {
@@ -1668,35 +1715,11 @@ describe('the merge brief (ADR 0225)', () => {
 
     it('promises no filing for a pre-existing answer to a finding a person ignored later (#2241)', async () => {
       const old = { ...noted, why: 'No jitter', file: 'src/old.ts', line: 9 };
-      const asked = (findings: TastingFinding[]): Ending => ({
-        kind: 'blocked',
-        blockerKind: 'findings',
-        summary: 'Changes asked',
-        findings,
-      });
-      const left = (file: string, line: number) => ({
-        file,
-        line,
-        disposition: 'pre-existing' as const,
-        why: 'On main as it was',
-      });
       order('lined');
       run('implement', done, { commit: head });
-      run('taste', asked([old, noted]), { commit: head });
-      run(
-        'implement',
-        {
-          kind: 'succeeded',
-          output: {
-            status: 'done',
-            summary: 'Left them',
-            assumptions: [],
-            dispositions: [left('src/old.ts', 9), left('src/new.ts', 3)],
-          },
-        },
-        { commit: head },
-      );
-      run('taste', asked([{ ...old, why: 'The retries still fire at once' }]), { commit: head });
+      run('taste', blocked([old, noted]), { commit: head });
+      run('implement', doneWith([old, noted].map(leftAsPreExisting)), { commit: head });
+      run('taste', blocked([{ ...old, why: 'The retries still fire at once' }]), { commit: head });
       accept({
         kind: 'answer',
         batchId: 'web-7',
@@ -1712,7 +1735,7 @@ describe('the merge brief (ADR 0225)', () => {
       assert.match(findings, /ignored by a person: minor in src\/old\.ts:9/);
       assert.match(
         findings,
-        /pre-existing at src\/new\.ts:3: On main as it was, filed in the leftovers issue once this merges/,
+        /pre-existing at src\/new\.ts:3: It was never there, filed in the leftovers issue once this merges/,
       );
       assert.doesNotMatch(findings, /src\/old\.ts:9[^\n]*filed in the leftovers issue/);
       const filed = filedOf(body).join('\n');
