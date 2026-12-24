@@ -510,7 +510,7 @@ describe('runServe: the settings taken over while serve runs', () => {
     const printed = (): string[] =>
       [...f.lines, ...f.logged].filter((line) => line.includes(value('')));
 
-    it('a changed env value is not printed, nor a changed apiKeyHelper', async () => {
+    it('a changed env value is not printed', async () => {
       const serve = await serving(files({}, { models: modelsFile(settings('old')) }));
       serve.watched.write({ models: modelsFile(settings('new')) });
       await serve.matching(/claude_sub.*env|env.*claude_sub/);
