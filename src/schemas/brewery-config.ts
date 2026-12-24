@@ -235,7 +235,7 @@ const SystemRun = z.union([
 ]);
 export type SystemRun = z.infer<typeof SystemRun>;
 
-/** The system run of a repository that names none: `npm start` fits every npm repository. */
+/** The system run of a repository that names none; it fails where `npm start` has nothing to start. */
 export const DEFAULT_SYSTEM_RUN: SystemRun = { start: 'npm start', settle: '10s', briefLines: 30 };
 
 /** The changed lines a plan aims each sub-order at when `planning.subOrderLines` is not set. */
