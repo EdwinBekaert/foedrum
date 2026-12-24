@@ -6,9 +6,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { cliFromCheckout } from '../../src/cli/cli-main.ts';
-import type { ExecOptions, ExecProcess } from '../../src/platform/processes.ts';
 import { removeTree } from '../../src/platform/remove.ts';
 import { noDenylist } from '../helpers/canned-gh.ts';
+import { ran, recordingRunner } from '../helpers/notify.ts';
 import { config } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
@@ -24,11 +24,7 @@ describe('foedrum notify --test (#1062)', () => {
   /** Runs the command in a Brewery whose local.jsonc holds `machine`; the runner ends with `exitCode`. */
   const notifyTest = async (machine: Record<string, unknown>, exitCode = 0) => {
     writeFileSync(join(brewery.path, '.foedrum', 'local.jsonc'), JSON.stringify(machine));
-    const runs: { file: string; args: readonly string[]; options: ExecOptions }[] = [];
-    const exec: ExecProcess = async (file, args, options) => {
-      runs.push({ file, args, options });
-      return { exitCode, stdout: '', stderr: '', output: '' };
-    };
+    const { runs, exec } = recordingRunner(async () => ran(exitCode));
     const result = await cliFromCheckout(['notify', '--test'], brewery.path, {
       exec,
       resolve: (name) => `/made-up/bin/${name}`,
@@ -45,6 +41,7 @@ describe('foedrum notify --test (#1062)', () => {
     assert.equal(file, 'send-it --topic ann');
     assert.deepStrictEqual(args, []);
     assert.equal(options.shell, true);
+    assert.equal(options.cwd, brewery.path);
     assert.match(options.stdin ?? '', /\S#[1-9][0-9]* waits for you: \S/);
     assert.match(options.stdin ?? '', /https:\/\/\S/);
     const { timeoutMs = Number.POSITIVE_INFINITY } = options;

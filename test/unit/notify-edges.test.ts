@@ -6,83 +6,39 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { cliFromCheckout } from '../../src/cli/cli-main.ts';
 import { gatherDoctorFacts } from '../../src/cli/doctor-facts.ts';
-import { createNotifier, sendExample, waitingIn } from '../../src/cli/notify.ts';
+import { sendExample, waitingIn } from '../../src/cli/notify.ts';
 import { runCli } from '../../src/cli/run.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import type { ExecProcess } from '../../src/platform/processes.ts';
 import { noDenylist } from '../helpers/canned-gh.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipes } from '../helpers/fake-recipes.ts';
+import { notifying, recordingRunner, waiting } from '../helpers/notify.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
-const recording = () => {
-  const sent: string[] = [];
-  const exec: ExecProcess = async (_file, _args, { stdin }) => {
-    sent.push(stdin ?? '');
-    return { exitCode: 0, stdout: '', stderr: '', output: '' };
-  };
-  return { sent, exec };
-};
-
-const thing = (key: string) => ({
-  key,
-  kind: 'stop' as const,
-  name: `web#${key}`,
-  url: `https://github.com/acme/web/issues/${key}`,
-});
-
 describe('the notify messages: what is held back', () => {
-  let now = Date.parse('2026-10-17T12:00:00.000Z');
-  const notifier = (more: { zone?: string; say?: (line: string) => void } = {}) => {
-    const { sent, exec } = recording();
-    const made = createNotifier({
-      command: 'send',
-      cwd: '/work/brewery',
-      exec,
-      clock: () => new Date(now),
-      zone: 'UTC',
-      say: () => {},
-      ...more,
-    });
-    return { made, sent };
-  };
-
   it('drops what no longer waits, and tells it when it waits again', () => {
-    const { made, sent } = notifier();
-    made.add(thing('1'));
-    made.add(thing('2'));
-    now += 61_000;
-    const told = made.pass(({ key }) => key === '2');
+    const t = notifying();
+    t.notifier.add(waiting(1));
+    t.notifier.add(waiting(2));
+    const told = t.passAfter(61, ({ key }) => key === 'key-2');
     assert.deepStrictEqual(
       told.map(({ key }) => key),
-      ['2'],
+      ['key-2'],
     );
-    assert.doesNotMatch(sent[0] ?? '', /web#1\b/);
-    made.add(thing('1'));
-    now += 61_000;
-    made.pass();
-    assert.match(sent[1] ?? '', /web#1 waits for you/);
+    assert.doesNotMatch(t.sent[0] ?? '', /web#1\b/);
+    t.notifier.add(waiting(1));
+    t.passAfter(61);
+    assert.match(t.sent[1] ?? '', /web#1 waits for you/);
   });
 
   it('turns quiet hours off, saying so, in a time zone it cannot read', () => {
-    const lines: string[] = [];
-    const { sent, exec } = recording();
-    const made = createNotifier({
-      command: 'send',
-      cwd: '/work/brewery',
-      exec,
-      clock: () => new Date(now),
-      zone: 'Etc/Unknown',
-      quietHours: { from: '00:00', to: '23:59' },
-      say: (line) => lines.push(line),
-    });
-    made.add(thing('1'));
-    now += 61_000;
-    made.pass();
-    assert.equal(sent.length, 1);
-    assert.match(lines.join('\n'), /quiet hours are off.*Etc\/Unknown/);
+    const t = notifying({ zone: 'Etc/Unknown', quietHours: { from: '00:00', to: '23:59' } });
+    t.notifier.add(waiting(1));
+    t.passAfter(61);
+    assert.equal(t.sent.length, 1);
+    assert.match(t.lines.join('\n'), /quiet hours are off.*Etc\/Unknown/);
   });
 });
 
@@ -118,6 +74,23 @@ describe('what waits in a state', () => {
     );
   });
 
+  it('tells of both open pull requests of one batch, one in each of two repositories', () => {
+    const pulls = [pull(1), 'https://github.com/acme/api/pull/1'];
+    const waits = waitingIn(
+      fold([
+        eventBuilders['batch.ordered'](),
+        eventBuilders['batch.on_tap']({ pullRequests: pulls }),
+      ]),
+      where,
+    );
+    assert.equal(new Set(waits.map(({ key }) => key)).size, 2);
+    const t = notifying();
+    for (const each of waits) t.notifier.add(each);
+    t.passAfter(61);
+    assert.equal(t.sent.length, 1);
+    for (const url of pulls) assert.ok(t.sent[0]?.includes(url), t.sent[0]);
+  });
+
   it('keys a pull request anew once its batch brewed again', () => {
     const ordered = [eventBuilders['batch.ordered'](), eventBuilders['batch.recipe_chosen']()];
     const onTap = eventBuilders['batch.on_tap']({ pullRequests: [pull(1)] });
@@ -144,7 +117,7 @@ describe('foedrum notify: its refusals', () => {
     assert.match(result.stderr, /--test/);
   });
 
-  it('is wired with the real runner when given none, which a missing setting never reaches', async () => {
+  it('refuses a missing setting through the checkout wiring, with no local.jsonc there', async () => {
     const brewery = makeTempDir('notify-edges');
     try {
       const result = await cliFromCheckout(['notify', '--test'], brewery.path, {
@@ -164,7 +137,7 @@ describe('foedrum notify: its refusals', () => {
   });
 
   const test = async (local: string | undefined) => {
-    const { sent, exec } = recording();
+    const { sent, exec } = recordingRunner();
     const result = await sendExample(local, { cwd: '/work/brewery', platform: 'linux', exec });
     return { result, sent };
   };

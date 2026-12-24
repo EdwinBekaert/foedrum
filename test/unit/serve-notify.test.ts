@@ -7,10 +7,12 @@ import { beforeEach, describe, it } from 'node:test';
 import { runServe, type ServeShell } from '../../src/cli/serve.ts';
 import type { AttemptEnd, AttemptStart } from '../../src/engine/brewer-runner.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
-import type { ExecOptions, ExecProcess, ExecResult } from '../../src/platform/processes.ts';
+import type { ExecProcess, ExecResult } from '../../src/platform/processes.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
+import { ran, recordingRunner } from '../helpers/notify.ts';
+import { root } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 
 const SECOND = 1000;
@@ -20,7 +22,6 @@ const DAY = 24 * HOUR;
 const COMMAND = 'curl -s -d @- https://push.example/topic';
 const ISSUE_URL = /https:\/\/github\.com\/acme\/brewery\/issues\/12\b/i;
 
-const OK: ExecResult = { exitCode: 0, stdout: '', stderr: '', output: '' };
 const question = {
   q: 'QUESTION-MARK $(touch pwned) which flag?',
   options: ['a', 'b'],
@@ -34,14 +35,6 @@ const blocked: AttemptEnd = {
 const succeeded: AttemptEnd = {
   ending: { kind: 'succeeded', output: { status: 'done', summary: 'Brewed', assumptions: [] } },
 };
-
-interface Run {
-  file: string;
-  args: readonly string[];
-  options: ExecOptions;
-  /** When the command ran, in milliseconds after `t0`. */
-  at: number;
-}
 
 describe('runServe with a notify command (#1062)', () => {
   const f = serveFixture();
@@ -68,13 +61,14 @@ describe('runServe with a notify command (#1062)', () => {
     });
   });
 
-  const recording = (answer: () => Promise<ExecResult> = async () => OK) => {
-    const runs: Run[] = [];
-    const exec: ExecProcess = (file, args, options) => {
-      runs.push({ file, args, options, at: sinceStart() });
+  /** The recording runner, with when each run started in `at`, in milliseconds after `t0`. */
+  const recording = (answer: () => Promise<ExecResult> = async () => ran()) => {
+    const at: number[] = [];
+    const recorded = recordingRunner(() => {
+      at.push(sinceStart());
       return answer();
-    };
-    return { runs, exec };
+    });
+    return { ...recorded, at };
   };
 
   /**
@@ -162,6 +156,7 @@ describe('runServe with a notify command (#1062)', () => {
     assert.equal(file, COMMAND);
     assert.deepStrictEqual(args, []);
     assert.equal(options.shell, true);
+    assert.equal(options.cwd, root);
     const { timeoutMs = Number.POSITIVE_INFINITY } = options;
     assert.ok(timeoutMs > 0 && timeoutMs <= MINUTE, `timeoutMs ${timeoutMs}`);
     assert.match(options.stdin ?? '', /brewery#12 waits for you: \S/i);
@@ -261,17 +256,38 @@ describe('runServe with a notify command (#1062)', () => {
 
   it('holds a message back in the quiet hours of its setup, and sends it after them', async () => {
     quiet();
-    const { runs, exec } = recording();
+    const { runs, at, exec } = recording();
     await serve(shell(exec, [blocked], 2 * HOUR + 5 * MINUTE, jump(5 * MINUTE, 2 * HOUR)));
     assert.equal(runs.length, 1, f.lines.join('\n'));
-    assert.ok((runs[0]?.at ?? 0) >= HOUR, `sent after ${runs[0]?.at} ms`);
+    assert.ok((at[0] ?? 0) >= HOUR, `sent after ${at[0]} ms`);
+  });
+
+  it('does not tell of a question answered while quiet hours held its message', async () => {
+    quiet();
+    const { runs, exec } = recording();
+    let answered = false;
+    const past = jump(10 * MINUTE, 2 * HOUR);
+    const each = (): void => {
+      // By now many ticks have passed since the stop, so its message is held.
+      if (!answered && sinceStart() >= 5 * MINUTE && laneOf() === 'stuck') {
+        answered = true;
+        answer();
+      }
+      past();
+    };
+    await serve(shell(exec, [asks, succeeded], 2 * HOUR + 5 * MINUTE, each));
+    assert.equal(answered, true, f.lines.join('\n'));
+    assert.equal(runs.length, 1, f.lines.join('\n'));
+    const message = runs[0]?.options.stdin ?? '';
+    assert.match(message, /brewery#12 waits for you: [^\n]*merge/i);
+    assert.doesNotMatch(message, /question/i);
   });
 
   it('a command that hangs is stopped and the batch goes on', async () => {
     let release = (_end: ExecResult): void => {};
     let hanging = false;
     const { runs, exec } = recording(() => {
-      if (hanging) return Promise.resolve(OK);
+      if (hanging) return Promise.resolve(ran());
       hanging = true;
       return new Promise((resolve) => {
         release = resolve;
@@ -287,7 +303,7 @@ describe('runServe with a notify command (#1062)', () => {
       // The first run still hangs here: the batch went on without it.
       if (!released && laneOf() === 'on_tap') {
         released = true;
-        release({ exitCode: null, stdout: '', stderr: '', output: '', killed: 'timed-out' });
+        release(ran(null, { killed: 'timed-out' }));
       }
     };
     await serve(shell(exec, [asks, succeeded], 10 * MINUTE, each));

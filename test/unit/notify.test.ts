@@ -3,63 +3,9 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import {
-  createNotifier,
-  kindOfStop,
-  type NotifierOptions,
-  type Waiting,
-} from '../../src/cli/notify.ts';
-import type { ExecProcess, ExecResult } from '../../src/platform/processes.ts';
+import { kindOfStop } from '../../src/cli/notify.ts';
 import type { StuckReason } from '../../src/schemas/events.ts';
-
-const ran = (exitCode: number): ExecResult => ({ exitCode, stdout: '', stderr: '', output: '' });
-
-/** A thing that waits, about issue `n` of the repository `web`. */
-const waiting = (n: number, fields: Partial<Waiting> = {}): Waiting => ({
-  key: `key-${n}`,
-  kind: 'stop',
-  name: `web#${n}`,
-  url: `https://github.com/acme/web/issues/${n}`,
-  ...fields,
-});
-
-/** A notifier over a runner that records each message and ends as `exitCode` says. */
-const notifying = (options: Partial<NotifierOptions> = {}, exitCode = 0) => {
-  let now = Date.parse('2026-10-17T12:00:00.000Z');
-  const sent: string[] = [];
-  const lines: string[] = [];
-  const exec: ExecProcess = async (_file, _args, { stdin }) => {
-    sent.push(stdin ?? '');
-    return ran(exitCode);
-  };
-  const notifier = createNotifier({
-    command: 'send',
-    cwd: '/work/brewery',
-    exec,
-    clock: () => new Date(now),
-    zone: 'UTC',
-    say: (line) => lines.push(line),
-    ...options,
-  });
-  return {
-    notifier,
-    sent,
-    lines,
-    /** Moves the clock to `instant` and passes. */
-    passAt: (instant: string): void => {
-      now = Date.parse(instant);
-      notifier.pass();
-    },
-    /** Moves the clock on by `seconds` and passes. */
-    passAfter: (seconds: number): void => {
-      now += seconds * 1000;
-      notifier.pass();
-    },
-    at: (instant: string): void => {
-      now = Date.parse(instant);
-    },
-  };
-};
+import { notifying, waiting } from '../helpers/notify.ts';
 
 describe('the notify messages (#1062)', () => {
   it('says for each thing what waits and where', () => {
