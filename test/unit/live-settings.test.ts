@@ -1,0 +1,226 @@
+// What serve takes over from changed files and what it keeps until a restart, and the line it says of
+// each change: the parts serve's own tests of the takeover do not reach. Files held in memory and a
+// clock the test moves; no watcher.
+
+import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { generations, keyOwners } from '../../src/cli/generations.ts';
+import { liveSettings, QUIET_MS } from '../../src/cli/live-settings.ts';
+import { type ServeInputs, serveSetup } from '../../src/cli/serve-config.ts';
+import { setupFilesIn } from '../../src/cli/setup-files.ts';
+import { removeTree } from '../../src/platform/remove.ts';
+import { repositoryChecks, repositoryConfig } from '../helpers/brewery-config.ts';
+import { fakeSettings } from '../helpers/fake-settings.ts';
+import { agentsFile } from '../helpers/models.ts';
+import { clone, config, local, serveInputs, workRootSetup } from '../helpers/serve-brewery.ts';
+import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
+
+type Files = ServeInputs['files'];
+
+const webChecks = repositoryChecks({ test: 'npm test' });
+/** The repository the Brewery starts with, polled for issues, and one in a managed clone. */
+const web = (fields: Record<string, unknown> = {}) =>
+  repositoryConfig({
+    checks: webChecks,
+    tools: ['Bash(npm test*)'],
+    alias: 'web',
+    intake: { labels: ['foedrum'] },
+    ...fields,
+  });
+const api = (fields: Record<string, unknown> = {}) =>
+  repositoryConfig({ source: 'managed', ...fields });
+
+const saved = (fields: Record<string, unknown> = {}): string =>
+  config({ repositories: { 'acme/web': web(), 'acme/api': api() }, ...fields });
+
+const files = (more: Partial<Files> = {}): Files => ({
+  ...serveInputs().files,
+  config: saved(),
+  ...more,
+});
+
+const SUB = { models: { light: 'sub-light' }, efforts: { small: 'low' } };
+const agents = (sub: Record<string, unknown> = {}, others: Record<string, unknown> = {}) =>
+  agentsFile({
+    claude_sub: { ...SUB, ...sub },
+    ...(others as Record<string, Record<string, unknown>>),
+  });
+
+/** Serve's settings over `start`: `take` writes files and gives what serve says once they are quiet. */
+const following = (start: Files) => {
+  const result = serveSetup(serveInputs({ files: start }));
+  assert.equal(result.kind, 'ready', result.kind === 'refused' ? result.problems.join('\n') : '');
+  const started = result.kind === 'ready' ? result.setup : assert.fail();
+  let now = 0;
+  const watched = fakeSettings(start);
+  const live = liveSettings(started, watched.settings, () => new Date(now));
+  live.watch();
+  const take = (next: Partial<Files>): string[] => {
+    watched.write(next);
+    now += QUIET_MS;
+    return live.look();
+  };
+  return { live, started, take };
+};
+
+describe('liveSettings: what only a restart changes', () => {
+  it('goes on with a repository taken out of foedrum.jsonc, its intake too, and asks a restart', () => {
+    const serve = following(files());
+    const lines = serve.take({ config: saved({ repositories: { 'acme/api': api() } }) });
+    assert.match(lines.join('\n'), /^repositories\.acme\/web .* needs a restart$/);
+    const now = serve.live.setup();
+    assert.deepStrictEqual(
+      now.repositories.map(({ repo }) => repo),
+      ['acme/web', 'acme/api'],
+    );
+    assert.deepStrictEqual(
+      now.intake.repositories.map(({ repo, alias }) => [repo, alias]),
+      [['acme/web', 'web']],
+    );
+  });
+
+  it('keeps the alias and the clone it started with, and takes the other fields over', () => {
+    const serve = following(files());
+    const repositories = {
+      'acme/web': web({ alias: 'www', checks: repositoryChecks({ test: 'npm run all' }) }),
+      'acme/api': api(),
+    };
+    const lines = serve.take({
+      config: saved({ repositories }),
+      local: local({ clones: { 'acme/web': `${clone}-moved` } }),
+    });
+    assert.ok(lines.includes('repositories.acme/web.alias web -> www needs a restart'));
+    assert.match(lines.join('\n'), /repositories\.acme\/web\.clone .*-moved needs a restart/);
+    assert.ok(lines.includes('repositories.acme/web.checks.test npm test -> npm run all'));
+    const now = serve.live.setup();
+    const kept = now.repositories[0];
+    assert.equal(kept?.alias, 'web');
+    assert.equal(kept?.clone, serve.started.repositories[0]?.clone);
+    assert.equal(kept?.checks.test, 'npm run all');
+    assert.deepStrictEqual(
+      now.intake.repositories.map(({ alias }) => alias),
+      ['web'],
+    );
+  });
+
+  it('polls no repository that had no alias at the start, though it gets an intake', () => {
+    const serve = following(files());
+    const repositories = {
+      'acme/web': web(),
+      'acme/api': api({ alias: 'api', intake: { labels: ['foedrum'] } }),
+    };
+    const lines = serve.take({ config: saved({ repositories }) });
+    assert.ok(lines.includes('repositories.acme/api.intake none -> {"labels":["foedrum"]}'));
+    assert.deepStrictEqual(
+      serve.live.setup().intake.repositories.map(({ repo }) => repo),
+      ['acme/web'],
+    );
+  });
+});
+
+describe('liveSettings: each change in a line', () => {
+  it('words a list, a switch and a value there was none of', () => {
+    const serve = following(files());
+    const repositories = {
+      'acme/web': web({ checks: repositoryChecks({ test: 'npm test', build: 'npm run build' }) }),
+      'acme/api': api(),
+    };
+    const lines = serve.take({
+      config: saved({ repositories, users: ['ann', 'bo'], webAccess: false }),
+    });
+    assert.ok(lines.includes('users ann -> ann, bo'), lines.join('\n'));
+    assert.ok(lines.includes('webAccess true -> false'), lines.join('\n'));
+    assert.ok(
+      lines.includes('repositories.acme/web.checks.build null -> npm run build'),
+      lines.join('\n'),
+    );
+  });
+
+  it('leaves the values out of a line that looks like it holds a secret', () => {
+    const keyLike = ['ghp', 'a1B2c3D4e5'.repeat(4)].join('_');
+    const serve = following(files());
+    const repositories = {
+      'acme/web': web({ checks: repositoryChecks({ test: `npm test -- ${keyLike}` }) }),
+      'acme/api': api(),
+    };
+    const lines = serve.take({ config: saved({ repositories }) });
+    assert.deepStrictEqual(lines, ['repositories.acme/web.checks.test changed']);
+  });
+
+  it('names an agent added, removed or tasted, and only the name of a changed setting', () => {
+    const serve = following(files({ models: agents() }));
+    assert.deepStrictEqual(serve.take({ models: agents({}, { claude_api: SUB }) }), [
+      'models.jsonc: claude_api added',
+    ]);
+    assert.deepStrictEqual(serve.take({ models: agents() }), ['models.jsonc: claude_api removed']);
+    const tasted = [
+      {
+        brewer: 'cellarman',
+        recipe: 'stout',
+        level: 'light',
+        effort: 'small',
+        model: 'sub-light',
+        passed: 9,
+        runs: 10,
+        baseline: { passed: 8, runs: 10, model: 'sub-older' },
+        tokensPerOrder: 4,
+        tokensPerOrderSplit: { output: 1, cacheRead: 1, cacheWrite: 1, input: 1 },
+        date: '2026-11-20',
+      },
+    ];
+    assert.deepStrictEqual(serve.take({ models: agents({ tasted }) }), [
+      'models.jsonc: claude_sub tasted changed',
+    ]);
+    const settings = { apiKeyHelper: '/usr/local/bin/helper' };
+    assert.deepStrictEqual(serve.take({ models: agents({ tasted, settings }) }), [
+      'models.jsonc: claude_sub apiKeyHelper changed',
+    ]);
+  });
+
+  it('says why a house rule it can no longer read cannot be read, not that it changed', () => {
+    const path = 'house-yeast/one-rule.md';
+    const serve = following(files({ houseYeast: [{ path, text: 'Not read at a start.' }] }));
+    assert.deepStrictEqual(serve.take({ houseYeast: [{ path, unreadable: 'EACCES' }] }), [
+      'house rule one-rule cannot be read: EACCES',
+    ]);
+  });
+});
+
+describe('the parts a driver keeps of its settings', () => {
+  it('lets go of what an attempt that is over began with, and keeps the rest', () => {
+    const first = workRootSetup(resolve('work'));
+    let setup = first;
+    const built = generations(
+      () => setup,
+      (made) => made,
+      ({ batchId }) => batchId === '1-1',
+    );
+    const over = { batchId: '1-1', stepId: 'brew', attempt: 1 };
+    const running = { batchId: '2-1', stepId: 'brew', attempt: 1 };
+    built.begin(over);
+    built.begin(running);
+    setup = { ...first };
+    assert.equal(built.current(), setup);
+    assert.equal(built.of(over), setup);
+    assert.equal(built.of(running), first);
+  });
+
+  it('applies no key that nothing gave', async () => {
+    await assert.rejects(keyOwners().target.apply('1-1/brew/1/push'), /No effect .* is due/);
+  });
+});
+
+describe('setupFilesIn', () => {
+  let brewery: TempDir;
+  beforeEach(() => {
+    brewery = makeTempDir('setup-files');
+  });
+  afterEach(() => removeTree(brewery.path));
+
+  it('throws for a file that is there and cannot be read, rather than leaving it out', () => {
+    mkdirSync(join(brewery.path, 'foedrum.jsonc'));
+    assert.throws(() => setupFilesIn(brewery.path), { code: 'EISDIR' });
+  });
+});

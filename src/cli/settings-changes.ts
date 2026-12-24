@@ -84,15 +84,17 @@ const takenOver = (setup: ServeSetup, repos: readonly string[]) => {
     lessonRepeats: setup.lessonRepeats,
     repositories: Object.fromEntries(
       repos.map((repo) => {
-        const { source, base, alias, ...fields } = repositories[repo] ?? {};
+        const { source, base, alias, ...fields } = { ...repositories[repo] };
         return [repo, fields];
       }),
     ),
   };
 };
 
-const agentsOf = ({ files }: ServeSetup): Readonly<Record<string, Agent>> =>
-  mergedModels(files.models, files.brewery.defaults?.models, []) ?? {};
+// A setup's files passed, so their agents merge.
+const agentsOf = ({ files }: ServeSetup): Readonly<Record<string, Agent>> => ({
+  ...mergedModels(files.models, files.brewery.defaults?.models, []),
+});
 
 const agentChanges = (from: ServeSetup, to: ServeSetup): string[] => {
   const [before, after] = [agentsOf(from), agentsOf(to)];
@@ -114,18 +116,19 @@ const agentChanges = (from: ServeSetup, to: ServeSetup): string[] => {
   });
 };
 
-const KINDS = [
-  ['recipes/', 'recipe'],
-  ['brewers/', 'brewer'],
-  ['lenses/', 'lens'],
-  ['house-yeast/', 'house rule'],
-  ['test-maps/', 'test map of'],
-] as const;
+/** What a file is, by the folder it is in. */
+const KINDS: Readonly<Record<string, string>> = {
+  recipes: 'recipe',
+  brewers: 'brewer',
+  lenses: 'lens',
+  'house-yeast': 'house rule',
+  'test-maps': 'test map of',
+};
 
 /** The file at `path` by what it is: `recipe stout`, `test map of acme/web`. */
 const named = (path: string): string => {
-  const [folder, kind] = KINDS.find(([folder]) => path.startsWith(folder)) ?? ['', 'file'];
-  return `${kind} ${path.slice(folder.length).replace(/\.(jsonc|md)$/, '')}`;
+  const [folder, ...rest] = path.split('/');
+  return `${KINDS[String(folder)]} ${rest.join('/').replace(/\.(jsonc|md)$/, '')}`;
 };
 
 /** The Brewery's own files a setup was made from, by their path. */

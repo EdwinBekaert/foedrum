@@ -426,18 +426,20 @@ export const wireDriver = async (
     if (driver === undefined) throw new Error('the driver is not open yet');
     return driver.state();
   };
+  const repositoryNamed = (repo: string) =>
+    setup.repositories.find((repository) => sameRepo(repository.repo, repo));
+  // The clone a repository's worktrees are added to: where git reads an attempt's commits, never
+  // its worktree.
+  const repositoryCalled = (repo: string) => {
+    const repository = repositoryNamed(repo);
+    if (repository === undefined) throw new Error(`${repo} is no repository of this Brewery`);
+    return repository;
+  };
+  const clone = (repo: string) => worktreeClonePath(setup.workRoot, repositoryCalled(repo));
   /** Everything a step works with that comes from the Brewery's files, built from one setup. */
   const build = (setup: ServeSetup) => {
     const repositoryNamed = (repo: string) =>
       setup.repositories.find((repository) => sameRepo(repository.repo, repo));
-    // The clone a repository's worktrees are added to: where git reads an attempt's commits, never
-    // its worktree.
-    const repositoryCalled = (repo: string) => {
-      const repository = repositoryNamed(repo);
-      if (repository === undefined) throw new Error(`${repo} is no repository of this Brewery`);
-      return repository;
-    };
-    const clone = (repo: string) => worktreeClonePath(setup.workRoot, repositoryCalled(repo));
     // A repository's test map at a commit of its clone, or the Brewery's for it.
     const mapKeptIn = (repo: string) =>
       repositoryNamed(repo)?.testMap === undefined ? 'repo' : 'brewery';
@@ -448,7 +450,9 @@ export const wireDriver = async (
       brewery: (repo) => repositoryNamed(repo)?.testMap?.text,
     });
     const pushes: PullRequestRepository[] = branches.map((branch) => {
-      const sensitivePaths = sensitivePathsFor(repositoryCalled(branch.repo));
+      const sensitivePaths = setup.repositories
+        .filter((repository) => sameRepo(repository.repo, branch.repo))
+        .flatMap(sensitivePathsFor);
       return {
         ...branch,
         ...(sensitivePaths.length === 0 ? {} : { sensitivePaths }),
@@ -471,7 +475,7 @@ export const wireDriver = async (
       planComment: (state, batchId) => {
         const batch = state.batches.get(batchId);
         const comment = planCommentOf(state, batchId);
-        const issue = batch === undefined ? undefined : breweryIssueOf(state, batch);
+        const issue = batch && breweryIssueOf(state, batch);
         return comment === undefined || issue === undefined
           ? undefined
           : `https://${setup.github.hostname}/${setup.brewery}/issues/${issue}#issuecomment-${comment}`;
@@ -672,7 +676,6 @@ export const wireDriver = async (
       brewery: setup.brewery,
       isTrial: pilotTrialOf(setup.brewers),
     });
-    const tools = new Map(setup.repositories.map(({ repo, tools }) => [repo.toLowerCase(), tools]));
     const mapLog = createCommandLog({ store, recipes });
     // Rack's actions beside the pull request's, where the state branch archives.
     const { shelve, dates, drop } = stateBranch;
@@ -699,7 +702,10 @@ export const wireDriver = async (
       state,
       brewers: setup.brewers,
       models: setup.models,
-      repoTools: (repo) => tools.get(repo.toLowerCase()) ?? [],
+      repoTools: (repo) =>
+        setup.repositories
+          .filter((repository) => sameRepo(repository.repo, repo))
+          .flatMap(({ tools }) => tools),
       // Every attempt of a brewer with a shell gets its repository's dependencies first.
       repoSetup: (repo) => repositoryNamed(repo)?.setup,
       // The Maltster reads the test line it maps the reports of.
@@ -717,10 +723,9 @@ export const wireDriver = async (
         sensitivePaths: sensitivePathsFor(repository),
       })),
       // A base its clone has no ref of yet is fetched once, by its worktree manager.
+      // Every repository of the Brewery has its fetch; `repositoryCalled` refuses any other.
       fetchBase: async (repo) => {
-        const fetch = fetches.get(repo.toLowerCase());
-        if (fetch === undefined) throw new Error(`${repo} is no repository of this Brewery`);
-        await fetch();
+        await fetches.get(repositoryCalled(repo).repo.toLowerCase())?.();
       },
       sandbox: setup.sandbox,
       // A learning list offers the proposals this many batches cite.
