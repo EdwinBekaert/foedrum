@@ -1,6 +1,6 @@
 # 2226a. The engineer hands the Barkeeper each right by kind
 
-Date: 2026-12-24 · Status: Accepted · Amends [0030](0030-only-commands-that-change-state-are-recorded.md) (a command of the Barkeeper refused for want of a right is recorded too)
+Date: 2026-12-24 · Status: Accepted · Amends [0019](0019-interactive-sessions-and-one-command-layer.md) (a command of the Barkeeper is not authorised by being run on the machine), [0030](0030-only-commands-that-change-state-are-recorded.md) (a command of the Barkeeper refused for want of a right is recorded too), [0125](0125-the-foedrum-plugin-is-markdown-skills-that-run-the-terminal-with-via-plugin.md) (the Barkeeper passes no `--via`), [0459](0459-a-rewind-takes-a-short-or-full-commit-and-resolves-it-in-the-clone.md) (which commits the Barkeeper's rewind takes) and [1873](1873-as-names-who-typed-a-command-for-the-user-and-by-records-it.md) (the Barkeeper passes no `--as`)
 
 ## Context
 
@@ -17,7 +17,7 @@ Claude Code's permission rules are not a security boundary, so Foedrum has to ho
 - `decide` asks for the right after the command would have been accepted from anyone, inside the transaction that would record it. An answer takes its kind from the stop it answers.
 - Some things are no kind and cannot be handed over: `push`, `sanitize`, `merge`, `rights`, `proposals`, `changed-issue` and `outside-facts`.
 - A refusal for want of a right records `command.refused` with no typed word, once for each command, kind and batch until a right changes.
-- The Barkeeper's rewind takes only a commit an attempt of the batch started from, or one on the first-parent line from there to its tip.
+- The Barkeeper's rewind takes only a commit an attempt of the batch started from, or one on the first-parent line from there to its tip; a proof's attempt does not count.
 
 [The commands page](../design/humans/commands.md#the-barkeeper) lists each command and kind.
 
@@ -27,6 +27,7 @@ Claude Code's permission rules are not a security boundary, so Foedrum has to ho
 - Within a right it was handed, steered text can still choose what the Barkeeper does.
 - A new command that changes state needs an entry in the table, or it is refused to the Barkeeper.
 - The log shows what the Barkeeper asked for and was not handed, so the engineer can decide whether to hand it over.
+- **Migration:** none. An existing Brewery changes nothing: with `FOEDRUM_SURFACE` unset, a command is decided as before, with no right needed.
 
 ## Alternatives considered
 

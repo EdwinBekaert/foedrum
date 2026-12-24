@@ -1,13 +1,14 @@
 # Events
 
 State is derived from an append-only event log ([ADR 0002](../../adr/0002-event-sourced-engine-on-node-sqlite.md)), but for rack's archive, which deletes a finished batch's events ([ADR 0383](../../adr/0383-rack-archives-finished-batches-and-deletes-old-archive-folders-and-temporary-files.md)).
-Every change takes one path: `decide` turns a command and the folded state into events or a refusal, the guard checks each event against the state the ones before it lead to, the command log appends them in the transaction it decided in, and the pure fold turns the log back into state (`createCommandLog`, `src/engine/command-log.ts`):
+Every change takes one path: `decide` turns a command and the folded state into events or a refusal, the guard checks each event against the state the ones before it lead to, the command log appends them in the transaction it decided in, and the pure fold turns the log back into state (`createCommandLog`, `src/engine/command-log.ts`).
+A refusal appends nothing, but for one: a command of [the Barkeeper](../humans/commands.md#the-barkeeper) refused for want of a right is recorded as `command.refused`, in the same transaction and without the guard, once until a right changes ([ADR 2226a](../../adr/2226a-the-engineer-hands-the-barkeeper-each-right-by-kind.md)):
 
 ```mermaid
 flowchart LR
   C["command<br/>human or engine"] --> D["decide<br/>src/engine/decide.ts"]
   S["state"] --> D
-  D -->|"refused"| X["refusal<br/>nothing appended"]
+  D -->|"refused"| X["refusal<br/>nothing appended,<br/>except command.refused"]
   D -->|"events"| A["guard per event<br/>src/engine/admit.ts"]
   A -->|"admitted"| T[("append<br/>one transaction")]
   T --> F["fold, pure<br/>src/engine/fold.ts"]
