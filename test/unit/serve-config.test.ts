@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { modelOf } from '../../src/brewers/attempt-session.ts';
+import { checksEnv } from '../../src/checks/setup.ts';
 import { diagnose } from '../../src/cli/doctor.ts';
 import {
   attemptClone,
@@ -21,11 +22,15 @@ import { linux, loggedIn, macos, ran, windows } from '../helpers/doctor-facts.ts
 import { agentsFile } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import {
+  agentSetup,
+  anthropicNames,
+  brewerEnvOf,
   brewer as cellarman,
   clone,
   config,
   home,
   local,
+  MACHINE_ANTHROPIC_ENV,
   models,
   recipe,
   root,
@@ -410,6 +415,39 @@ describe('serveSetup', () => {
       inputs({ env: { PATH: '/usr/bin', GH_TOKEN: 'ghp_x', GITHUB_TOKEN: 'ghp_y' } }),
     );
     assert.deepStrictEqual(setup.brewerEnv.base, { PATH: '/usr/bin' });
+  });
+
+  describe("the machine's own claude variables", () => {
+    const machine = { PATH: '/usr/bin', HOME: home };
+
+    it("a key in the machine's environment does not reach a brewer", () => {
+      const env = brewerEnvOf(
+        agentSetup(undefined, { ...machine, ANTHROPIC_API_KEY: 'a key of the machine' }),
+      );
+      assert.deepStrictEqual(anthropicNames(env), []);
+      assert.equal(env.PATH, '/usr/bin');
+    });
+
+    it("a token, a profile and an address in the machine's environment do not reach a brewer", () => {
+      const { ANTHROPIC_API_KEY: _, ...others } = MACHINE_ANTHROPIC_ENV;
+      const env = brewerEnvOf(agentSetup(undefined, { ...machine, ...others }));
+      assert.deepStrictEqual(anthropicNames(env), []);
+      assert.equal(env.PATH, '/usr/bin');
+    });
+
+    it("gives check steps and a repository's setup no ANTHROPIC_* variable of the machine: regression test", () => {
+      const setup = agentSetup(undefined, { ...machine, ...MACHINE_ANTHROPIC_ENV });
+      const env = checksEnv(setup.brewerEnv, 'linux');
+      assert.deepStrictEqual(anthropicNames(env), []);
+      assert.equal(env.PATH, '/usr/bin');
+    });
+  });
+
+  // With it set, claude runs in the permission mode "default", which a background attempt cannot use.
+  it('forces no CLAUDE_CODE_SUBPROCESS_ENV_SCRUB for an agent with a login in its env', () => {
+    const { forced } = agentSetup({ env: { ANTHROPIC_API_KEY: 'a login of the agent' } }).brewerEnv;
+    assert.equal(forced.GIT_TERMINAL_PROMPT, '0');
+    assert.equal('CLAUDE_CODE_SUBPROCESS_ENV_SCRUB' in forced, false);
   });
 
   it('runs the intake for the allow-listed users, one batch at a time, polling every minute (ADR 0068)', () => {

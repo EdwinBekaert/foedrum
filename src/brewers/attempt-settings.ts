@@ -21,8 +21,6 @@ export interface AttemptPermissions {
   sandbox: boolean;
   /** The driver's home and PATH, whose toolchain folders sandboxed commands may read. */
   toolchain?: Toolchain;
-  /** The agent's variables the driver passes to claude, which sandboxed commands lose. */
-  agentKeys?: readonly string[];
   /** The extra settings of the agent in use, which the file carries as the Brewery wrote them. */
   agentSettings?: Readonly<Record<string, unknown>>;
   /** An interactive step's: the one folder that holds its prompt, which its session may read. */
@@ -118,14 +116,13 @@ export function attemptSettings({
   deny,
   sandbox,
   toolchain = {},
-  agentKeys = [],
   agentSettings = {},
   additionalDirectories,
 }: AttemptPermissions): AttemptSettings {
   const allowRead = toolchainReads(toolchain);
   // Parsed apart, so an agent's key never takes the place of one the runner writes.
   const login = valid(AgentSettings, agentSettings);
-  const hidden = [...new Set([...agentKeys, ...Object.keys(login.env ?? {})])];
+  const hidden = Object.keys(login.env ?? {});
   return valid(AttemptSettings, {
     ...login,
     permissions: {
@@ -141,9 +138,8 @@ export function attemptSettings({
     attribution: { commit: '', pr: '', sessionUrl: false },
     // By default a sandbox that cannot start lets commands run unsandboxed, and it runs every
     // sandboxed command whatever the allow rules say. It names no login file, and hides by name the
-    // agent keys claude's environment holds and the variables the agent's settings set, which a
-    // sandboxed command inherits. The block also takes a toolchain under the home, whose folders
-    // `allowRead` re-opens.
+    // variables the agent's settings set, which a sandboxed command inherits. The block also takes
+    // a toolchain under the home, whose folders `allowRead` re-opens.
     ...(sandbox
       ? {
           sandbox: {

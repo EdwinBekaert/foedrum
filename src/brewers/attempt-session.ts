@@ -5,7 +5,7 @@
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import type { AttemptRef } from '../engine/attempt-key.ts';
-import { type Env, isAgentVariable } from '../engine/brewer-env.ts';
+import type { Env } from '../engine/brewer-env.ts';
 import type { AttemptLimits } from '../engine/brewer-runner.ts';
 import type { ProposalCheck } from '../engine/learning-list.ts';
 import type { BrewerOnStep } from '../engine/recipe-files.ts';
@@ -425,8 +425,6 @@ export function attemptPermissions(
     sandbox,
     // From the driver's base environment, never the brewer's own `env`.
     toolchain: toolchainOf(base),
-    // The agent keys the base passes to claude, which sandboxed commands lose.
-    agentKeys: Object.keys(base).filter(isAgentVariable),
     ...(agent.settings === undefined ? {} : { agentSettings: agent.settings }),
   };
 }
