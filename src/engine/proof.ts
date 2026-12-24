@@ -17,6 +17,7 @@ import { inClone } from '../workspace/clone-git.ts';
 import { type Git, gitFailure } from '../workspace/git.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from './brewer-runner.ts';
+import { remoteCommitOf } from './state-branch.ts';
 
 /** The branch the proof is committed to, beside `main` and the state branch. */
 export const PROOF_BRANCH = 'foedrum/proof';
@@ -208,8 +209,8 @@ const changeBranch = (
     const head = await git(worktree, ['rev-parse', '--verify', '-q', 'HEAD']);
     const listed = await git(worktree, ['ls-remote', REMOTE, REF]);
     if (listed.code !== 0) throw new Error(`git ls-remote failed: ${gitFailure(listed)}`);
-    const [at] = listed.stdout.split('\t');
-    return at !== '' && at !== head.stdout.trim();
+    const at = remoteCommitOf(listed.stdout, REF);
+    return at !== undefined && at !== head.stdout.trim();
   };
   const push = () =>
     git(worktree, ['push', '--porcelain', '--no-verify', REMOTE, `HEAD:${REF}`], {
