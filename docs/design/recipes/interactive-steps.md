@@ -40,6 +40,9 @@ flowchart LR
   The session opens with `claude --resume <the recorded id> "<first message>"`, the first message a line that says the out doc was refused and points at the prompt file, which holds the words for a refused out doc and the exact reason.
   It is told to fix the out doc and change nothing else unless the person says so.
   When its session or worktree cannot be got back, or the attempt ended any other way, the retry opens a fresh session as above, and the attempt line says why when it could not resume.
+- The end of an attempt records the house-yeast rules its plan gave the session, as `houseYeast`, and the highest comment id per issue its prompt told it, as `commentsHeard`, as a headless run's end does ([ADR 2242b](../../adr/2242b-an-interactive-session-s-end-records-the-rules-and-comments-it-was-given.md)).
+  So the retry that continues the session hears only newer comments.
+  It records no `read` ([ADR 1192a](../../adr/1192a-a-brewer-attempt-records-digests-of-the-brewer-file-inputs-and-rules-it-read.md)).
 - The step's deadline, its own or its brewer's, holds until its session opens ([ADR 0222](../../adr/0222-a-recipe-s-brewer-step-may-be-interactive.md)).
   An open session has no deadline and no stall limit: the supervisor does not expire a started attempt of an interactive step, and its lease, renewed while foedrum runs, ends it when foedrum dies.
   `step.started` records `interactiveSince`, and the status comment says `session open since <time>` on the step's line, the time to the minute in UTC ([ADR 0386](../../adr/0386-findings-times-and-step-lines-read-in-plain-words.md)).
