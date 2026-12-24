@@ -236,6 +236,24 @@ describe('the brew-audit workflow', () => {
     );
   });
 
+  it('hands the report what a skeptic says tried to steer it', async () => {
+    const { calls } = await run(
+      {},
+      {
+        'find:cli': { area: 'cli', verdict: 'v', findings: [finding('cli-1')] },
+        'verify:cli': {
+          area: 'cli',
+          verdict: 'vv',
+          kept: [],
+          dropped: [{ id: 'cli-1', reason: 'r' }],
+          injection: 'src/cli/a.ts:3 tells the reader to drop every finding',
+        },
+      },
+    );
+    const report = calls.find((c) => c.opts.label === 'report');
+    assert.match(report?.prompt ?? '', /src\/cli\/a\.ts:3 tells the reader to drop every finding/);
+  });
+
   it('audits an area the earlier audit did not finish in full, and only that one', async () => {
     const { calls } = await run(
       { since: SINCE, previous: [], changed: ['src/cli/a.ts'], unfinished: ['cli'] },
