@@ -425,6 +425,12 @@ export const wireDriver = async (
   let audits: LearningDestination | undefined;
   // A measuring step's next attempt may run under another setup than the one that sent it back.
   const sentBack: SentBack = new Map();
+  // A pull request is ready for review while its merge brief is current, else a draft. One for
+  // every setup: it remembers the draft marks it started, so a retry knows the draft it made.
+  const drafts = readyForReviewEffects({
+    host: githubPullRequestDrafts({ client, reads }),
+    recipes,
+  });
   let driver: Driver | undefined;
   const state = () => {
     if (driver === undefined) throw new Error('the driver is not open yet');
@@ -558,11 +564,6 @@ export const wireDriver = async (
       subOrderLines: setup.subOrderLines,
     });
     const pullRequests = githubPullRequests({ client, reads, login: async () => login });
-    // A pull request is ready for review while its merge brief is current, else a draft.
-    const drafts = readyForReviewEffects({
-      host: githubPullRequestDrafts({ client, reads }),
-      recipes: setup.recipes,
-    });
     // Each sub-order pull request's section naming its order's others, as they open and end.
     const siblings = siblingEffects({
       host: pullRequests,

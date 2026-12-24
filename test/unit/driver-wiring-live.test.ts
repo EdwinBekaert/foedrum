@@ -10,7 +10,10 @@ import { wireDriver } from '../../src/cli/driver-wiring.ts';
 import { type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
 import { readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
+import { pushKey } from '../../src/engine/pull-request.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import {
@@ -123,6 +126,71 @@ describe('wireDriver: settings taken over while the driver runs', () => {
     takeOver({ intake });
     await driver.tick();
     assert.deepStrictEqual(started(), ['12-1', '13-1']);
+  });
+
+  it('records the draft it made as its own when the call failed and settings were taken over before the retry', async () => {
+    const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
+    log.issue({ kind: 'order', batchId: '13-1', order: { issue: 13 } }, t0);
+    const applied = (effect: string, result: unknown): void => {
+      const key = effectKey.encode({ batchId: '13-1', effect });
+      const event = eventBuilders['effect.applied']({ key, result });
+      log.issue({ kind: 'record', event }, t0);
+    };
+    // A pull request Foedrum made ready for a brief that no longer holds: a draft is due.
+    const pullRequest = 'https://github.com/acme/web/pull/12';
+    const head = 'a'.repeat(40);
+    log.issue(
+      {
+        kind: 'record',
+        event: eventBuilders['effect.applied']({
+          key: effectKey.encode(pushKey('13-1', 1)),
+          result: { branch: 'brew/13-1', commit: head, from: 'start' },
+        }),
+      },
+      t0,
+    );
+    // Its checks as read on the head that push made, appended as no lane of this batch records them.
+    f.store.withTransaction((tx) =>
+      tx.append(
+        eventBuilders['pull_request.checks_finished']({
+          batchId: '13-1',
+          pullRequest,
+          head,
+          checks: [],
+        }),
+      ),
+    );
+    applied('brief.1', { comment: 1, pullRequest, head, digest: '1'.repeat(16) });
+    applied('brief.1.ready.1', { ready: true });
+    f.api.pulls.push({
+      repo: 'acme/web',
+      number: 12,
+      author: 'ada',
+      head: 'brew/13-1',
+      base: 'main',
+      title: 'Order 13',
+      body: '',
+      draft: false,
+    });
+    let dropped = false;
+    const { driver, takeOver } = await wired(f.setup, {
+      // GitHub turns it into a draft, and its answer is lost on the way back, once.
+      fetch: async (input, init) => {
+        const response = await f.api.fetch(input, init);
+        if (!dropped && String(init?.body).includes('convertPullRequestToDraft')) {
+          dropped = true;
+          throw new Error('the connection dropped');
+        }
+        return response;
+      },
+    });
+    const mark = () => f.store.findEffect({ batchId: '13-1', effect: 'brief.1.draft.1' });
+    await driver.tick();
+    assert.ok(dropped);
+    assert.equal(mark(), undefined);
+    takeOver();
+    await driver.tick();
+    assert.deepStrictEqual(mark()?.result, { draft: true });
   });
 
   it('marks a learning list by the lessonRepeats taken over', async () => {
