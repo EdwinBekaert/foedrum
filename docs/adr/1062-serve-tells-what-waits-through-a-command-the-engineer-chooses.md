@@ -13,7 +13,7 @@ The maintainer settled on 2026-12-23 that one setting names a command and Foedru
 `.foedrum/local.jsonc` takes `notify`, a command line with a per-platform form as a check's has, and `quietHours`, two local times. No committed file can name the command, since it runs on the machine. `foedrum serve` reads both when it starts. Without `notify` nothing changes.
 
 ### What waits
-After each tick serve reads from its state each Stuck batch (a question, a plan to approve or a stop, as its lane label sorts them) and each open pull request of a batch on tap. Serve switches no agent by itself (ADR 1597), and a weekly usage limit that ran out ends its attempt blocked on the environment, so its batch is Stuck: a stop.
+After each tick serve reads from its state each Stuck batch (a question, a plan to approve or a stop, as its lane label sorts them) and each pull request of a batch on tap that is ready to merge. The one Foedrum follows, a draft until its merge brief (ADR 0350), is ready once that brief is current. Any other with no recorded end, one someone else pushed to included, gets no brief and waits at once. Serve switches no agent by itself (ADR 1597), and a weekly usage limit that ran out ends its attempt blocked on the environment, so its batch is Stuck: a stop.
 
 ### The message
 It goes to the command's standard input, never its command line, and says for each thing the order's name, what it asks and the address. It holds no title and no text of an issue or a model, since it may go to an outside service.
@@ -29,9 +29,9 @@ A command still running after 30 seconds is stopped with its process tree. That 
 ## Consequences
 - The command runs as the user with serve's environment, in no sandbox.
 - An existing Brewery need change nothing. The first serve after a machine names a command tells everything that waits then.
-- A pull request is told once its batch is on tap: serve does not wait for the merge brief to mark it ready (ADR 0350).
+- A pull request Foedrum follows is not told when its batch comes on tap: while it has no current merge brief, it sends nothing.
 - The record is written when the command starts, not when it ends: a message the command lost is not repeated, except by a stop's reminder.
-- What is still held when serve stops goes with the next serve.
+- A serve that a wind-down ends does not wait out the minute: it sends what it holds, unless quiet hours hold it, and waits for the command before it stops. What quiet hours hold then, or a serve that ends another way still holds, goes with the next serve if it still waits.
 - `foedrum brew` sends nothing: the person who runs it reads its terminal.
 - The notifier takes the kinds handed over and what is left to the engineer, and serve passes neither yet: when the Barkeeper's hand-over comes (#2226), it will set them.
 - Nothing is sent when serve itself no longer runs: when #2227 comes, the Barkeeper's watcher will send that message.

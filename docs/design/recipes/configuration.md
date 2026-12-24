@@ -169,7 +169,7 @@ Model ids reach the `claude` command line, so they are limited to lower-case let
 A file without `because`, or whose `because` is blank, has a line break or is longer than that, is read as invalid ([ADR 1725](../../adr/1725-a-house-yeast-rule-says-why-it-exists-and-when-it-does-not-apply.md), [ADR 2194f](../../adr/2194f-why-a-rule-exists-is-one-line-of-at-most-300-characters.md), [house yeast](../house-yeast.md)).
 
 **`.foedrum/local.jsonc`** (`src/schemas/local-config.ts`) holds what one machine says about a Brewery and is never committed.
-Its `notify` names the command `foedrum serve` runs when something waits on you: a question, a plan to approve, a stop, or a pull request on tap ([ADR 1062](../../adr/1062-serve-tells-what-waits-through-a-command-the-engineer-chooses.md)).
+Its `notify` names the command `foedrum serve` runs when something waits on you: a question, a plan to approve, a stop, or a pull request ready to merge ([ADR 1062](../../adr/1062-serve-tells-what-waits-through-a-command-the-engineer-chooses.md)).
 It is written as a check's command is, one line or `{ "run", "windows", "macos", "linux" }`, runs through the platform shell in the Brewery's folder, and gets the message on its standard input:
 
 ```

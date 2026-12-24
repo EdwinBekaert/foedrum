@@ -51,8 +51,10 @@ A loop of more than 60 s says one line on serve's terminal with its three slowes
 The cleanup of an ended batch's worktrees runs beside the tick, one batch at a time, so it is no part of a loop: a cleanup of more than 60 s is a slow loop of its own, with the cleanup as its one part, said and recorded where it ended; serve's stop waits for the batch under way and leaves the others to the next start's repair ([ADR 1821](../../adr/1821-an-ended-batch-s-cleanup-runs-beside-the-tick-and-an-attempt-start-fetches-once.md)).
 
 Where `.foedrum/local.jsonc` names a `notify` command ([configuration](../recipes/configuration.md)), the Cellar also tells the engineer what waits on them, after each tick ([ADR 1062](../../adr/1062-serve-tells-what-waits-through-a-command-the-engineer-chooses.md)).
-What waits is each Stuck batch, and each pull request with no recorded end of a batch on tap, whether or not its merge brief marked it ready.
+What waits is each Stuck batch, and each pull request of a batch on tap that is ready to merge.
+The one Foedrum follows is ready once its merge brief is current ([GitHub](../humans/github.md)); any other with no recorded end, one someone else pushed to included, gets no brief and waits at once.
 What comes within a minute goes in one message, what comes in quiet hours goes together after them, and what no longer waits by then is dropped.
+A serve that a wind-down ends does not wait out the minute: it sends what it holds, unless quiet hours hold it, and waits for the command before it stops.
 Where the machine reports a time zone serve cannot read, quiet hours are off and serve says so.
 Each thing is recorded in the ledger once its message goes ([the event store](event-store.md)), so what is still held when serve stops is told by the next serve if it still waits, and what was sent is not told again.
 A stop's key holds the time of its reminder, so the reminder tells it again, and a pull request's key holds how many attempts its batch had, so it is told again once its batch brewed again and is back on tap.
