@@ -19,6 +19,7 @@ import {
   writeSystemPromptFile,
 } from '../../src/brewers/claude-runner.ts';
 import { assembleBrewerPrompt, type BrewerPrompt } from '../../src/brewers/prompt.ts';
+import type { ServeSetup } from '../../src/cli/serve-config.ts';
 import type {
   AttemptLimits,
   AttemptStart,
@@ -43,6 +44,7 @@ import { baseMerge } from '../helpers/base-merge.ts';
 import { assistantLine, initLine, resultLine } from '../helpers/claude-stream-lines.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
 import { descheduled } from '../helpers/load.ts';
+import { agentSetup, brewerEnvOf, MACHINE_ANTHROPIC_ENV } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 const fixtures = join(import.meta.dirname, '..', 'fixtures', 'claude-stream');
@@ -285,6 +287,43 @@ describe('claudeBrewerRunner', () => {
     assert.deepEqual(call?.options.env, { PATH: '/usr/bin' });
     assert.equal(call?.options.jobObject, true);
     assert.ok((call?.options.maxLineBytes ?? 0) >= 1024 * 1024);
+  });
+
+  /** A background session of serve's `setup`: its brewers' environment and agent's settings. */
+  const startedFor = async (served: ServeSetup) => {
+    const { settings: agentSettings } = served.models;
+    const planned: ClaudeAttemptPlan = {
+      ...plan(),
+      env: brewerEnvOf(served),
+      permissions: {
+        ...plan().permissions,
+        ...(agentSettings === undefined ? {} : { agentSettings }),
+      },
+    };
+    const run = setup(
+      { lines: fixture('success.jsonl'), result: exited(0) },
+      { plan: async () => planned },
+    );
+    await run.runner.start(attempt).ended;
+    return run;
+  };
+
+  it('starts a background session of an agent with a login in its env without the scrub', async () => {
+    const env = { ANTHROPIC_API_KEY: 'a login of the agent' };
+    const { calls } = await startedFor(agentSetup({ env }));
+    assert.equal(calls[0]?.options.env?.GIT_TERMINAL_PROMPT, '0');
+    assert.equal(calls[0]?.options.env?.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, undefined);
+  });
+
+  it("the variables of the agent's own env still reach it", async () => {
+    const env = {
+      ANTHROPIC_API_KEY: 'a login of the agent',
+      ANTHROPIC_BASE_URL: 'https://gateway.example',
+    };
+    const served = agentSetup({ env }, { PATH: '/usr/bin', ...MACHINE_ANTHROPIC_ENV });
+    const { written } = await startedFor(served);
+    const file = written[0]?.settings as { env?: unknown } | undefined;
+    assert.deepEqual(file?.env, env);
   });
 
   it("writes the extra settings of the plan's agent into the attempt's settings file, beside its own (ADR 1597)", async () => {

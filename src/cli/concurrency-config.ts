@@ -1,5 +1,5 @@
 // The counts `concurrency` and `checkConcurrency` of foedrum.jsonc as text: edited in place
-// with the file's comments and layout kept, read, and followed by serve at every tick.
+// with the file's comments and layout kept, read, and followed by serve while it runs.
 
 import type { HolderCounts } from '../engine/driver-lock.ts';
 import { stringEnd, toJson } from '../formats/jsonc.ts';

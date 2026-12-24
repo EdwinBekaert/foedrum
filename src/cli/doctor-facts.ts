@@ -7,9 +7,8 @@ import { join } from 'node:path';
 import type { BreweryFiles } from '../engine/recipe-files.ts';
 import { namesDnsHost, pastaUpstream } from '../platform/check-sandbox.ts';
 import type { DenylistState } from '../platform/denylist.ts';
-import { withoutGitHubTokens } from '../platform/env.ts';
+import { envNameKey, withoutGitHubTokens } from '../platform/env.ts';
 import { messageOf } from '../platform/errors.ts';
-import { environmentVariable } from '../platform/executables.ts';
 import { awakeMechanism } from '../platform/keep-awake.ts';
 import { type ExecProcess, whyKilled } from '../platform/processes.ts';
 import { LocalConfig } from '../schemas/local-config.ts';
@@ -196,12 +195,11 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
   const systemMap = await shell.systemMap?.();
   const houseYeast = await shell.houseYeast?.();
   const restrictsUserns = shell.restrictsUserns?.();
-  // What every brewer of this terminal is given; doctor.ts cleans it.
-  const modelBaseUrl = environmentVariable(
-    shell.env ?? process.env,
-    'ANTHROPIC_BASE_URL',
-    shell.platform,
-  );
+  // What brewerBaseEnv leaves out. Names only, so no value can reach the report.
+  const key = envNameKey(shell.platform);
+  const ignoredVariables = Object.entries(shell.env ?? process.env)
+    .flatMap(([name, value]) => (value && key(name).startsWith('ANTHROPIC_') ? [name] : []))
+    .sort();
   const tasting = shell.tasting?.();
   return {
     platform: shell.platform,
@@ -238,7 +236,7 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
     ...(shell.denylist === undefined ? {} : { denylist: denylistFact(shell.denylist()) }),
     ...(systemMap === undefined ? {} : { systemMap }),
     ...(houseYeast === undefined ? {} : { houseYeast }),
-    ...(modelBaseUrl === undefined ? {} : { modelBaseUrl }),
+    ...(ignoredVariables.length === 0 ? {} : { ignoredVariables }),
     ...(models === undefined ? {} : { models }),
     ...(modelsUnreadable === undefined ? {} : { modelsUnreadable }),
     ...(tasting === undefined ? {} : { tasting }),

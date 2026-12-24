@@ -17,6 +17,7 @@ import {
   interactiveBrewerRunnerWith,
 } from '../../src/brewers/interactive-runner.ts';
 import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
+import { terminalEnv } from '../../src/cli/resume.ts';
 import type { AttemptLimits, AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
@@ -24,6 +25,12 @@ import { PlanOutDoc } from '../../src/schemas/plan.ts';
 import type { BaseMerge } from '../../src/workspace/attempt-commits-git.ts';
 import { baseMerge } from '../helpers/base-merge.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
+import {
+  agentSetup,
+  anthropicNames,
+  brewerEnvOf,
+  MACHINE_ANTHROPIC_ENV,
+} from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 const t0 = new Date('2026-10-23T12:00:00.000Z');
@@ -510,6 +517,32 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
       );
       assert.deepEqual(headlessPlans, []);
       assert.equal(ending.kind, 'succeeded');
+    });
+
+    /**
+     * The environment the foreground claude gets, opened from a terminal that exports `machine`,
+     * as serve's setup and the terminal's own variables make it.
+     */
+    const foregroundEnvOf = async (
+      machine: Record<string, string>,
+    ): Promise<Record<string, string>> => {
+      const env = brewerEnvOf(agentSetup(undefined, machine));
+      await opened({
+        plan: async () => ({ ...interactive(), env }),
+        terminalEnv: terminalEnv(machine, 'linux'),
+      }).start(attempt).ended;
+      assert.equal(foreground.length, 1);
+      return foreground[0]?.env as Record<string, string>;
+    };
+
+    it('an interactive step gets no key of the machine either', async () => {
+      const env = await foregroundEnvOf({
+        PATH: '/usr/bin',
+        TERM: 'xterm-256color',
+        ...MACHINE_ANTHROPIC_ENV,
+      });
+      assert.deepStrictEqual(anthropicNames(env), []);
+      assert.deepStrictEqual([env.PATH, env.TERM], ['/usr/bin', 'xterm-256color']);
     });
 
     // The session reads its prompt from the folder its settings add: it is written there, to the

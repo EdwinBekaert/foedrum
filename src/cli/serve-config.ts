@@ -156,6 +156,13 @@ export interface ServeIntake {
 }
 
 export interface ServeSetup {
+  /** The files the setup was made from, as they were read. */
+  files: ServeInputs['files'];
+  /**
+   * `serveSetup` of `files` with the machine's facts of this setup: a function, so the environment
+   * stays no part of the setup.
+   */
+  again: (files: ServeInputs['files']) => ServeSetupResult;
   /** The Brewery's owner/name, as foedrum.jsonc spells it. */
   brewery: string;
   intake: ServeIntake;
@@ -167,7 +174,7 @@ export interface ServeSetup {
   repositories: readonly ServeRepository[];
   /** The name of the agent every brewer step runs on: `agent` of foedrum.jsonc. */
   agent: string;
-  /** That agent as models.jsonc defines it, read once here: a restart is the switch. */
+  /** That agent as models.jsonc defines it. */
   models: Agent;
   recipes: Recipes;
   /** What `foedrum brew` runs for an issue with no recipe label: foedrum.jsonc's, else mash-in. */
@@ -212,6 +219,12 @@ export interface ServeSetup {
   /** The Brewery issues serve opens when they are due: `schedules` of foedrum.jsonc. */
   schedules: readonly Schedule[];
 }
+
+/** The repository of `setup` called `repo`, however it is cased. */
+export const repositoryIn = (
+  { repositories }: Pick<ServeSetup, 'repositories'>,
+  repo: string,
+): ServeRepository | undefined => repositories.find((each) => sameRepo(each.repo, repo));
 
 /** The Brewery's event store: `.foedrum/index.db` in its root. */
 export const storePath = (root: string): string => join(root, '.foedrum', 'index.db');
@@ -602,6 +615,8 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
   return {
     kind: 'ready',
     setup: {
+      files,
+      again: (next) => serveSetup({ ...inputs, files: next }),
       brewery,
       workRoot,
       store: storePath(root),

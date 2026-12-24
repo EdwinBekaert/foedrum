@@ -1594,7 +1594,6 @@ describe('planAttempt', () => {
       deny: ['Read(.env)'],
       sandbox: true,
       toolchain: { PATH: '/usr/bin' },
-      agentKeys: [],
     });
     assert.equal(plan.settingsFile, join('/root', 'attempt-settings', '12-1', 'brew', '1.json'));
   });
@@ -1624,21 +1623,30 @@ describe('planAttempt', () => {
     });
   });
 
-  it('hands the attempt settings the names of the agent keys the driver passes to claude', () => {
+  it("hides from sandboxed commands exactly the names the agent's env sets, none of the driver's base", () => {
     const base = {
       PATH: '/usr/bin',
       ANTHROPIC_API_KEY: 'sk-test',
       HOME: '/home/brewer',
       ANTHROPIC_BASE_URL: 'http://127.0.0.1:9',
     };
-    const plan = planAttempt({ ...facts(), env: { base, forced: {}, platform: 'linux' as const } });
-    assert.deepEqual(plan.permissions.agentKeys, ['ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL']);
+    const settings = { env: { MY_GATEWAY_TOKEN: 'a login of the agent', LOG: 'on' } };
+    const plan = planAttempt({
+      ...facts(),
+      models: { ...models, settings },
+      env: { base, forced: {}, platform: 'linux' as const },
+    });
+    const { sandbox } = attemptSettings(plan.permissions);
+    assert.deepEqual(sandbox?.credentials?.envVars.map(({ name }) => name).toSorted(), [
+      'LOG',
+      'MY_GATEWAY_TOKEN',
+    ]);
   });
 
   it('hands the attempt settings no agent key when the driver passes none', () => {
     const base = { PATH: '/usr/bin', HOME: '/home/brewer' };
     const plan = planAttempt({ ...facts(), env: { base, forced: {}, platform: 'linux' as const } });
-    assert.deepEqual(plan.permissions.agentKeys, []);
+    assert.equal('agentKeys' in plan.permissions, false);
   });
 
   describe('the extra settings of the agent in use (ADR 1597)', () => {

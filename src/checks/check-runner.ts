@@ -148,6 +148,8 @@ export interface CheckRunnerOptions {
     /** The batch's id, which names the records of its measuring. */
     batchId: string,
   ) => Promise<TextMeasureEnd>;
+  /** The record of what was sent back, for runners that replace each other; its own by default. */
+  sentBack?: SentBack;
   /** The test maps of a repository by commit, and the readers of a worktree's reports. */
   testMap?: {
     at: ReadTestMapAt;
@@ -227,6 +229,15 @@ export type TestRunEnd =
       files?: readonly string[];
     }
   | { kind: 'unrun'; why: string };
+
+/**
+ * What a batch's measuring step starts its next attempt from (the `next` of its end), by batch, with
+ * the first attempt of the run it was made in. An attempt that read no result (the comparison failed,
+ * the step was cancelled) leaves it for the retry; an end that read a result and has no `next` forgets
+ * it, and so does the first attempt of a later run (a rewind or a recipe choice), so that run
+ * measures the text as it is then.
+ */
+export type SentBack = Map<string, { measuring: MeasuredText; runStart: number }>;
 
 /** One attempt of a measuring step: what `textMeasureOf` makes for the machine. */
 export type TextMeasure = NonNullable<CheckRunnerOptions['textMeasure']>;
@@ -467,12 +478,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     return { kind: 'ran', reading, reports: wrote, ...(files === undefined ? {} : { files }) };
   };
 
-  // What a batch's measuring step starts its next attempt from (the `next` of its end), with the first
-  // attempt of the run it was made in. An attempt that read no result (the comparison failed, the
-  // step was cancelled) leaves it for the retry; an end that read a result and has no `next` forgets
-  // it, and so does the first attempt of a later run (a rewind or a recipe choice), so that run
-  // measures the text as it is then.
-  const sentBack = new Map<string, { measuring: MeasuredText; runStart: number }>();
+  const sentBack: SentBack = options.sentBack ?? new Map();
 
   /** One attempt of a measuring step: no command of the repository's runs. */
   const measure = async (

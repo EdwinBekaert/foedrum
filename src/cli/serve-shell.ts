@@ -2,15 +2,14 @@
 // each repository's attempt worktrees (a local clone, or a managed clone made from GitHub), the
 // claude runner, and the signals that stop it. git comes in, so its use is tested with a fake.
 
-import { mkdirSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { claudeBrewerRunner } from '../brewers/claude-runner.ts';
 import { nodeFiles, textMeasureOf } from '../checks/text-comparison.ts';
 import { lockDriver } from '../engine/driver-lock.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { openStateBranch } from '../engine/state-branch-git.ts';
-import { sameRepo } from '../engine/task-tree.ts';
 import {
   insideFolders,
   type SandboxedChecksOptions,
@@ -40,7 +39,8 @@ import { openLearningWorktrees } from '../workspace/learning-worktrees-git.ts';
 import { openCommitTree, openMergedTree, openMergeTree } from '../workspace/merge-tree-git.ts';
 import { inWorktree } from '../workspace/worktree-git.ts';
 import type { ServeShell } from './serve.ts';
-import type { ServeRepository, ServeSetup } from './serve-config.ts';
+import { repositoryIn, type ServeRepository, type ServeSetup } from './serve-config.ts';
+import { setupFilesIn, watchSetupFiles } from './setup-files.ts';
 
 export interface ServeShellOptions {
   /** The Brewery's checkout: the state branch's clone. */
@@ -169,7 +169,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     };
   };
   const cloneOf = (repo: string): string => {
-    const repository = setup.repositories.find((each) => sameRepo(each.repo, repo));
+    const repository = repositoryIn(setup, repo);
     if (repository === undefined) throw new Error(`${repo} is no repository of this Brewery`);
     return worktreeClonePath(workRoot, repository);
   };
@@ -182,7 +182,10 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     wait: sleeps,
     timer: sleeps,
     lock: lockDriver,
-    configText: () => readFileSync(join(root, 'foedrum.jsonc'), 'utf8'),
+    settings: {
+      read: () => setupFilesIn(root),
+      watch: (changed) => watchSetupFiles(root, changed),
+    },
     // In the checkout Foedrum's code runs from, not the Brewery's folder, whose origin is the Brewery's
     // repository.
     behind: (stop) => fetchBehind(git, checkout(), stop),

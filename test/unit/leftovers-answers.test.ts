@@ -57,10 +57,14 @@ const raised = (stepId: string, findings: TastingFinding[]): Event[] => [
 ];
 
 /** A brewer's attempt that answers `dispositions`, brought back by the route of `from` when given. */
-const answered = (dispositions: Disposition[], from?: string): Event[] => [
-  scheduledAttempt('implement', 1, from === undefined ? undefined : { from, why: 'findings' }),
-  startedAttempt('implement', 1, tip),
-  succeededWithOutput('implement', 1, tip, {
+const answered = (dispositions: Disposition[], from?: string, attempt = 1): Event[] => [
+  scheduledAttempt(
+    'implement',
+    attempt,
+    from === undefined ? undefined : { from, why: 'findings' },
+  ),
+  startedAttempt('implement', attempt, tip),
+  succeededWithOutput('implement', attempt, tip, {
     status: 'done',
     summary: 'Answered',
     assumptions: [],
@@ -123,6 +127,16 @@ describe('a pre-existing answer that names no step, at a security finding’s pl
       );
     });
   }
+
+  it('opens no security issue once another answer says the security finding is fixed: regression test', () => {
+    const events = [
+      ...routed,
+      ...raised('correctness', [plain]),
+      ...raised('security', [leak]),
+      ...answered([leftAsPreExisting(plain), { ...fixed(leak), step: 'security' }], 'correctness'),
+    ];
+    assert.deepStrictEqual(filedKeys(events), [['pre-existing.correctness.1.1', false]]);
+  });
 
   it('opens no security issue for an answer written before the security round', () => {
     const before = [
@@ -209,6 +223,35 @@ describe('which introduced security finding a pre-existing answer holds back', (
     assert.equal(held(events, wholeLeak), false);
     assert.deepStrictEqual(filedKeys(events), [['pre-existing.correctness.1.1', false]]);
   });
+
+  it('none about the change as a whole that answers another step in the same words: regression test', () => {
+    const { file: _, line: _line, ...wholePlain } = plain;
+    const sameWords: TastingFinding = { ...wholePlain, lens: 'diff/security' };
+    const events = [
+      ...routed,
+      ...raised('correctness', [wholePlain]),
+      ...raised('security', [sameWords]),
+      ...answered([leftAsPreExisting(wholePlain)], 'correctness'),
+    ];
+    assert.equal(held(events, sameWords), false);
+  });
+});
+
+describe('a pre-existing answer of a rewound brewer, at the place of a finding of no security lens', () => {
+  for (const [what, security] of [
+    ['only its file', elsewhere],
+    ['only its line', { ...leak, file: 'src/other.ts' }],
+  ] as const) {
+    it(`is none of a security finding that shares ${what}: regression test`, () => {
+      const batch = batchOf([
+        ...routed,
+        ...raised('correctness', [plain]),
+        ...raised('security', [security]),
+        ...answered([leftAsPreExisting(plain)]),
+      ]);
+      assert.deepStrictEqual([...securityDispositions(batch, lensesOf)], []);
+    });
+  }
 });
 
 describe('a pre-existing answer that names no step, at a place no finding has', () => {
@@ -227,6 +270,25 @@ describe('a pre-existing answer that names no step, at a place no finding has', 
   it('is not held back when no step that tasted is a security one', () => {
     const batch = batchOf(group(offByOne));
     assert.deepStrictEqual([...securityDispositions(batch, () => ['diff/correctness'])], []);
+  });
+});
+
+describe('a pre-existing answer that names a step, at a place no finding has', () => {
+  const named = { ...leftAsPreExisting({ ...plain, line: 99 }), step: 'correctness' };
+
+  it('is not held back once the round of that step holds it: regression test', () => {
+    const batch = batchOf(group(named));
+    assert.deepStrictEqual([...securityDispositions(batch, lensesOf)], []);
+  });
+
+  it('is held back when no round holds it and a security step tasted: regression test', () => {
+    const batch = batchOf([
+      ...routed,
+      ...raised('correctness', [plain]),
+      ...raised('security', [leak]),
+      ...answered([named]),
+    ]);
+    assert.deepStrictEqual([...securityDispositions(batch, lensesOf)], [dispositionKey(named)]);
   });
 });
 
@@ -283,6 +345,34 @@ describe('the answers of a brewer no findings route brought back', () => {
 
   it('count it for an earlier reviewer when the later one raised nothing at its place', () => {
     assert.deepStrictEqual(held(elsewhere), [1, 0]);
+  });
+
+  it('add nothing at a finding its round already answered: regression test', () => {
+    const batch = batchOf([
+      ...routed,
+      ...raised('correctness', [plain]),
+      ...answered([fixed(plain)], 'correctness'),
+      ...answered([leftAsPreExisting(plain)], undefined, 2),
+    ]);
+    assert.deepStrictEqual(
+      lensRounds(batch, 'correctness').map(({ dispositions }) => dispositions),
+      [[fixed(plain)]],
+    );
+  });
+
+  it('count for the reviewer that raised before them, not one that ran after: regression test', () => {
+    const batch = batchOf([
+      ...routed,
+      ...raised('correctness', [plain]),
+      ...answered([fixed(plain)]),
+      ...raised('security', [leak]),
+    ]);
+    assert.deepStrictEqual(
+      ['correctness', 'security'].map(
+        (stepId) => lensRounds(batch, stepId)[0]?.dispositions.length,
+      ),
+      [1, 0],
+    );
   });
 
   it('reach a later rewind’s input once, so a second finding at the place stays open', () => {

@@ -26,6 +26,7 @@ import type { BranchPush, PullRequestRepository } from '../engine/pull-request-a
 import { PULL_REQUEST_RECIPE } from '../engine/pull-request-claims.ts';
 import { createRackSchedule, learningAsked, type RackSchedule } from '../engine/rack-schedule.ts';
 import type { PullRequestDrafts } from '../engine/ready-for-review.ts';
+import type { Recipe } from '../engine/recipes.ts';
 import { createSchedules, type Schedules } from '../engine/schedules.ts';
 import { archivedIds, type StateBranch } from '../engine/state-branch-git.ts';
 import { brewingCount, windDownLine } from '../engine/wind-down.ts';
@@ -44,7 +45,6 @@ import { CELLAR_OWNER } from '../schemas/commands.ts';
 import type { AttemptWorktrees } from '../workspace/attempt-worktrees-git.ts';
 import type { Git } from '../workspace/git.ts';
 import type { CommitTree, MergedTree } from '../workspace/merge-tree-git.ts';
-import { type Counts, liveCounts } from './concurrency-config.ts';
 import { closeOpened, type Opened, tick, wireDriver } from './driver-wiring.ts';
 import { liveLead } from './live-lead.ts';
 import {
@@ -54,10 +54,16 @@ import {
   type LiveBatch,
   runningAttempts,
 } from './live-line.ts';
+import { liveSettings } from './live-settings.ts';
 import { mergedCheckRun } from './merged-check-run.ts';
 import { createNotifier, waitingIn } from './notify.ts';
 import { printable } from './printable.ts';
-import { defaultRefusal, type ServeRepository, type ServeSetup } from './serve-config.ts';
+import {
+  defaultRefusal,
+  type ServeInputs,
+  type ServeRepository,
+  type ServeSetup,
+} from './serve-config.ts';
 import {
   announcedIn,
   batchLine,
@@ -67,6 +73,7 @@ import {
   heldIssues,
   lastingBatchLines,
   lineText,
+  outsideSandboxLines,
   readFailureLine,
   type ServeLine,
   stopsIn,
@@ -116,10 +123,15 @@ export interface ServeShell {
   timer?: (ms: number, signal: AbortSignal) => Promise<void>;
   lock: (workRoot: string, options: DriverLockOptions) => DriverLock;
   /**
-   * The text of the Brewery's foedrum.jsonc as it is now, read again at every tick for the counts
-   * `concurrency` and `checkConcurrency`; absent, serve keeps the counts it started with.
+   * The Brewery's files serve follows while it runs: `read` gives their text as a start reads them,
+   * and `watch` calls `changed` at each change the operating system reports, until the returned
+   * function stops it. Serve looks at them at its ticks and measures time on `clock`. Absent, serve
+   * keeps what it started with.
    */
-  configText?: () => string;
+  settings?: {
+    read: () => ServeInputs['files'];
+    watch: (changed: () => void) => () => void;
+  };
   /** Opens the event store at `path`, making it when missing. */
   openStore: (path: string) => EventStore;
   /**
@@ -350,7 +362,7 @@ export const formatIntakeNotice = (notice: Exclude<IntakeNotice, { kind: 'routed
  * when the shell can merge-tree, which every git Foedrum runs on can; else none.
  */
 const baseChecks = (
-  setup: ServeSetup,
+  setup: Pick<ServeSetup, 'recipes' | 'checks' | 'repositories'>,
   shell: ServeShell,
   pushes: readonly PullRequestRepository[],
   merged: MergedChecks | undefined,
@@ -475,11 +487,9 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   };
   // The lock first: a second Cellar is refused before it touches the store or the state branch.
   let lock: DriverLock;
-  // The counts it starts with, which foedrum.jsonc may change at any tick.
-  const started: Counts = {
-    concurrency: setup.intake.capacity,
-    ...(setup.checkConcurrency === undefined ? {} : { checkConcurrency: setup.checkConcurrency }),
-  };
+  // The settings it starts with, which the Brewery's files may change at any tick.
+  const live = liveSettings(setup, shell.settings, clock);
+  const started = live.counts();
   try {
     // The counts it runs with go in the holder file, for `foedrum status`.
     lock = shell.lock(setup.workRoot, { brewery: setup.brewery, owner: CELLAR_OWNER, ...started });
@@ -498,10 +508,11 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   const settle = (passes: readonly (() => void)[]): void => {
     for (const each of passes) each();
   };
-  // Once serve stops, no tick comes: a pass that reaches its wait after that goes on at once.
-  let stopping = false;
+  // What a pass does at its wait for a tick. Once serve stops, no tick comes: a pass that reaches
+  // its wait after that goes on at once.
+  let awaitTick = (go: () => void): void => void waitingForTick.push(go);
   const ticksStopped = (): void => {
-    stopping = true;
+    awaitTick = (go) => go();
     settle(waitingForTick.splice(0));
   };
   let stopRuns: AbortController | undefined;
@@ -528,41 +539,47 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   };
   try {
     drawing.start();
-    const { store, driver, reads, client, claims, claimant, pushes, checkTree } = await wireDriver(
-      setup,
-      // The state branch's own lines go through `say` too: each ends the group before it.
-      { ...shell, stateBranch: (store) => shell.stateBranch(store, say) },
-      opened,
-      {
-        // The Cellar takes every free batch.
-        takes: () => true,
-        free: startWhenFree,
-        // A wind-down a serve that ended another way left over, in the store or on the state branch,
-        // is ended once the store is caught up, before the setup that takes long: this serve takes
-        // orders as usual. One typed after the store opened is this serve's, since serve holds its
-        // lock by then: its event is after the store's last at open and, after a restore, after the
-        // events the restore brought in.
-        starting: (store) => {
-          const first = createCommandLog({ store, recipes: setup.recipes });
-          const opened = store.lastEventId();
-          return async ({ decision }) => {
-            const from =
-              decision === 'restore'
-                ? Math.max(opened, store.pushedThrough()?.eventId ?? 0)
-                : opened;
-            const typed = store.eventsAfter(from).some((e) => e.event.type === 'wind_down.started');
-            if (first.state().windDown !== undefined && !typed) {
-              await whenFree(() => void first.issue({ kind: 'end-wind-down' }, clock()));
-            }
-          };
+    // Before the setup that takes long, so no change made meanwhile goes unreported.
+    live.watch();
+    const { store, driver, reads, client, claims, claimant, pushes, checkTree, recipes } =
+      await wireDriver(
+        setup,
+        // The state branch's own lines go through `say` too: each ends the group before it.
+        { ...shell, stateBranch: (store) => shell.stateBranch(store, say) },
+        opened,
+        {
+          // The Cellar takes every free batch.
+          takes: () => true,
+          free: startWhenFree,
+          // A wind-down a serve that ended another way left over, in the store or on the state branch,
+          // is ended once the store is caught up, before the setup that takes long: this serve takes
+          // orders as usual. One typed after the store opened is this serve's, since serve holds its
+          // lock by then: its event is after the store's last at open and, after a restore, after the
+          // events the restore brought in.
+          starting: (store) => {
+            const first = createCommandLog({ store, recipes: setup.recipes });
+            const opened = store.lastEventId();
+            return async ({ decision }) => {
+              const from =
+                decision === 'restore'
+                  ? Math.max(opened, store.pushedThrough()?.eventId ?? 0)
+                  : opened;
+              const typed = store
+                .eventsAfter(from)
+                .some((e) => e.event.type === 'wind_down.started');
+              if (first.state().windDown !== undefined && !typed) {
+                await whenFree(() => void first.issue({ kind: 'end-wind-down' }, clock()));
+              }
+            };
+          },
+          say,
+          report,
+          doing: (what) => drawing.doing(doingWords(what), doingBatch(what)),
+          drove: (batchId, ms) => spend({ part: 'drive', batchId, ms }),
+          timed: spend,
+          live: live.setup,
         },
-        say,
-        report,
-        doing: (what) => drawing.doing(doingWords(what), doingBatch(what)),
-        drove: (batchId, ms) => spend({ part: 'drive', batchId, ms }),
-        timed: spend,
-      },
-    );
+      );
     // The commands a person types are the events after this one: no line for the history. Taken
     // before the fetch of origin's main, which can take long: a command typed meanwhile is said.
     let typedThrough = store.lastEventId();
@@ -606,8 +623,8 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         ];
       });
     // A second writer on the store, as a terminal command is.
-    const log = createCommandLog({ store, recipes: setup.recipes });
-    leading = () => windDownLine(driver.state(), setup.intake.openOrders);
+    const log = createCommandLog({ store, recipes });
+    leading = () => windDownLine(driver.state(), live.setup().intake.openOrders);
     // One run at a time in the Cellar, beside the ticks and the pass, stopped on every
     // way out of serve.
     stopRuns = new AbortController();
@@ -635,6 +652,18 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     // seconds, not at the end of the pass. A read that fails leaves the cursor where it was: the
     // next read, this one's or the pass's, says what it missed.
     typing = beside(COMMAND_LINES_MS, sayTyped);
+    // What a check of an open pull request reads, as the settings are now.
+    const checked: Pick<ServeSetup, 'recipes' | 'checks' | 'repositories'> = {
+      get recipes() {
+        return live.setup().recipes;
+      },
+      get checks() {
+        return live.setup().checks;
+      },
+      get repositories() {
+        return live.setup().repositories;
+      },
+    };
     merged =
       shell.mergedTree === undefined
         ? undefined
@@ -642,7 +671,13 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             log,
             clock,
             failed: (what, error) => say(formatIntakeNotice({ kind: 'failed', what, error })),
-            run: mergedCheckRun({ setup, log, tree: shell.mergedTree, checkTree, clock }),
+            run: mergedCheckRun({
+              setup: checked,
+              log,
+              tree: shell.mergedTree,
+              checkTree,
+              clock,
+            }),
             // Under the Brewery's cap on check steps, a run waits for a check slot.
             get slots() {
               return driver.checkSlots;
@@ -650,7 +685,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             starts: driver.starts,
           });
     const bases = baseChecks(
-      setup,
+      checked,
       shell,
       pushes,
       merged,
@@ -664,76 +699,87 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       }
     };
     const holding = heldIssues();
-    // Why the default recipe cannot brew a claimed order with no recipe label, which then waits.
-    const refusal = defaultRefusal(setup);
-    const intake = createIntake({
-      log,
-      archived: () => archivedIds(setup.stateWorktree),
-      brewery: setup.brewery,
-      tracker: githubTargetTracker(reads),
-      claims,
-      claimant,
-      authors: setup.intake.users,
-      repositories: setup.intake.repositories,
-      capacity: setup.intake.capacity,
-      limits: limitsOf(setup.intake.openOrders, setup.recipes),
-      defaultRecipe: { name: setup.defaultRecipe, ...(refusal === undefined ? {} : { refusal }) },
-      clock,
-      report: (notice) => {
-        if (notice.kind === 'failed') pausedBy(notice.error);
-        // The issues a pass holds are said together at its end, one line for each reason.
-        if (notice.kind === 'held') return holding.hold(notice);
-        if (notice.kind === 'ordered') holding.release(notice);
-        if (notice.kind === 'routed') {
-          const state = log.state();
-          return say(batchLine(state, foldedBatch(state, notice.batchId), 'routed'));
-        }
-        if (notice.kind === 'failed') {
-          say(readFailureLine(notice, liveLines !== undefined), readFailureLine(notice, false));
-        } else {
-          say(formatIntakeNotice(notice));
-        }
-      },
-      queued: holding.keep,
-      bumps: {
-        reads: githubBumpOrderReads(reads),
-        repositories: setup.intake.repositories.filter(
-          ({ repo }) =>
-            setup.repositories.find((each) => each.repo === repo)?.orderDependabot !== false,
-        ),
-        guest: setup.recipes.find(PULL_REQUEST_RECIPE),
-      },
-      ...(shell.intakeDeadlineMs === undefined ? {} : { deadlineMs: shell.intakeDeadlineMs }),
-      bases,
-      checks: githubCheckReader(reads, client),
-      checkTestStep: (repo) => setup.repositories.find((each) => each.repo === repo)?.ciTestStep,
-      reviews: githubReviewReader(reads),
-      releases: githubReleaseReader(reads, client),
-      // The next tick applies the effects of what the pass ordered, so an issue shows its Ordered
-      // lane before the pass routes its batch: never beside a drive.
-      ordered: () =>
-        stopping ? Promise.resolve() : new Promise((resolve) => waitingForTick.push(resolve)),
-    });
+    const intakeWith = (settings: ServeSetup) => {
+      // Why the default recipe cannot brew a claimed order with no recipe label, which then waits.
+      const refusal = defaultRefusal(settings);
+      const { defaultRecipe, intake, recipes, repositories } = settings;
+      return createIntake({
+        log,
+        archived: () => archivedIds(setup.stateWorktree),
+        brewery: setup.brewery,
+        tracker: githubTargetTracker(reads),
+        claims,
+        claimant,
+        authors: intake.users,
+        repositories: intake.repositories,
+        capacity: intake.capacity,
+        limits: limitsOf(intake.openOrders, recipes),
+        defaultRecipe: { name: defaultRecipe, ...(refusal === undefined ? {} : { refusal }) },
+        clock,
+        report: (notice) => {
+          if (notice.kind === 'failed') pausedBy(notice.error);
+          // The issues a pass holds are said together at its end, one line for each reason.
+          if (notice.kind === 'held') return holding.hold(notice);
+          if (notice.kind === 'ordered') holding.release(notice);
+          if (notice.kind === 'routed') {
+            const state = log.state();
+            return say(batchLine(state, foldedBatch(state, notice.batchId), 'routed'));
+          }
+          if (notice.kind === 'failed') {
+            say(readFailureLine(notice, liveLines !== undefined), readFailureLine(notice, false));
+          } else {
+            say(formatIntakeNotice(notice));
+          }
+        },
+        queued: holding.keep,
+        bumps: {
+          reads: githubBumpOrderReads(reads),
+          repositories: intake.repositories.filter(
+            ({ repo }) =>
+              repositories.find((each) => each.repo === repo)?.orderDependabot !== false,
+          ),
+          guest: recipes.find(PULL_REQUEST_RECIPE),
+        },
+        ...(shell.intakeDeadlineMs === undefined ? {} : { deadlineMs: shell.intakeDeadlineMs }),
+        bases,
+        checks: githubCheckReader(reads, client),
+        checkTestStep: (repo) => repositories.find((each) => each.repo === repo)?.ciTestStep,
+        reviews: githubReviewReader(reads),
+        releases: githubReleaseReader(reads, client),
+        // The next tick applies the effects of what the pass ordered, so an issue shows its Ordered
+        // lane before the pass routes its batch: never beside a drive.
+        ordered: () => new Promise<void>((resolve) => awaitTick(resolve)),
+      });
+    };
+    let intakeFor = setup;
+    let intake = intakeWith(intakeFor);
     // Beside the ticks as the pass is; a Brewery without a rack recipe gets no rack issue.
-    const rack = setup.recipes.find('rack');
-    racking =
-      rack === undefined
-        ? undefined
-        : createRackSchedule({
-            issues: githubRackIssues(reads, client, setup.brewery),
-            learning: githubLearningIssues(reads, client, setup.brewery),
-            asked: (issue) => learningAsked(log.state(), issue),
-            rack,
-            clock,
-            signal,
-            opened: (issue) => say(`opened the rack issue ${setup.brewery}#${issue}`),
-            failed: (error) => {
-              pausedBy(error);
-              say(`the rack check failed: ${messageOf(error)}`);
-            },
-          });
+    let rack: Recipe;
+    const pollRack = (): void => {
+      const found = live.setup().recipes.find('rack');
+      if (found === undefined) return;
+      rack = found;
+      racking ??= createRackSchedule({
+        issues: githubRackIssues(reads, client, setup.brewery),
+        learning: githubLearningIssues(reads, client, setup.brewery),
+        asked: (issue) => learningAsked(log.state(), issue),
+        get rack() {
+          return rack;
+        },
+        clock,
+        signal,
+        opened: (issue) => say(`opened the rack issue ${setup.brewery}#${issue}`),
+        failed: (error) => {
+          pausedBy(error);
+          say(`the rack check failed: ${messageOf(error)}`);
+        },
+      });
+      racking.poll();
+    };
     scheduling = createSchedules({
-      schedules: setup.schedules,
+      get schedules() {
+        return live.setup().schedules;
+      },
       issues: githubScheduleIssues(reads, client, setup.brewery),
       clock,
       zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -749,7 +795,12 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     const poll = (): void => {
       const at = clock().getTime();
       if (polling !== undefined || at < nextPoll || at < pausedUntil) return;
-      nextPoll = at + setup.intake.pollEveryMs;
+      // Made anew for new settings, between passes: a pass keeps the ones it began with.
+      if (intakeFor !== live.setup()) {
+        intakeFor = live.setup();
+        intake = intakeWith(intakeFor);
+      }
+      nextPoll = at + intakeFor.intake.pollEveryMs;
       polling = intake
         .poll()
         .catch((error: unknown) =>
@@ -767,28 +818,14 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     // The first tick loses these attempts, and schedules each again without a person.
     const cutOff = cutOffLine(driver.state(), driver.started.expired);
     if (cutOff !== undefined) say(cutOff);
-    // Elsewhere a check runs in an OS sandbox of its own.
-    if (setup.unsandboxedChecks && setup.checks.any()) {
-      say(
-        'check steps run outside an OS sandbox on native Windows: their commands can run code a brewer wrote, with network and home-folder access',
-      );
-    }
-    // A setup runs before brewer attempts too, so also where no recipe has a check step.
-    if (setup.unsandboxedChecks) {
-      for (const { repo } of setup.repositories.filter((repository) => repository.setup)) {
-        say(
-          `${repo}'s setup runs outside an OS sandbox on native Windows, before brewer attempts and check steps: it can run code a brewer wrote, with network and home-folder access`,
-        );
-      }
-    }
-    // The afterRules of a repository run where its setup does, with the same network.
-    if (setup.unsandboxedChecks) {
-      for (const { repo } of setup.repositories.filter((repository) => repository.afterRules)) {
-        say(
-          `${repo}'s afterRules runs outside an OS sandbox on native Windows, after the accepted learnings are written to its clone: it can run code of the repository's, with network and home-folder access`,
-        );
-      }
-    }
+    // At the start, then what new settings add: a line said already is not said again.
+    let outside: readonly string[] = [];
+    const sayOutside = (): void => {
+      const lines = outsideSandboxLines(live.setup());
+      for (const line of lines) if (!outside.includes(line)) say(line);
+      outside = lines;
+    };
+    sayOutside();
     // What a person must know is what changed between two ticks.
     let seen = driver.state();
     const history = store.eventsAfter(0);
@@ -844,21 +881,18 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         await whenFree(() => store.withTransaction((tx) => tx.putSlowLoop(slow)));
       }
     };
-    // The counts foedrum.jsonc names now, read at every tick; a change reaches the intake, the
-    // driver and the holder file at once.
+    // The counts in force, as the driver has them.
     let applied = started;
     // What the holder file records, apart from `applied`: a write that failed is made again.
     let recorded = started;
     let failure: string | undefined;
-    const counts =
-      shell.configText === undefined ? undefined : liveCounts(applied, shell.configText);
     while (!signal.aborted) {
       const loopFrom = clock().getTime();
       const parts: LoopPart[] = [];
       spent.clear();
-      for (const line of counts?.refresh() ?? []) say(line);
-      const wanted = counts?.counts() ?? applied;
-      if (wanted.concurrency !== applied.concurrency) intake.setCapacity(wanted.concurrency);
+      for (const line of live.look()) say(line);
+      sayOutside();
+      const wanted = live.counts();
       if (wanted.checkConcurrency !== applied.checkConcurrency) {
         driver.setCheckConcurrency(wanted.checkConcurrency);
       }
@@ -880,7 +914,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       // The rack read and the schedules' are one part of the loop: a pause holds both off.
       polled('rack poll', parts, () => {
         if (clock().getTime() < pausedUntil) return;
-        racking?.poll();
+        pollRack();
         scheduling?.poll();
       });
       polled('merged checks poll', parts, () => merged?.poll(runs));
@@ -923,7 +957,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       }
       if (signal.aborted) break;
       // A wind-down ends with serve's stop, once no batch brews.
-      if (now.windDown !== undefined && brewingCount(now, setup.intake.openOrders) === 0) {
+      if (now.windDown !== undefined && brewingCount(now, live.setup().intake.openOrders) === 0) {
         // No serve may follow for a long time: what is held goes now.
         await tellWaiting(now, true);
         await notifier?.settled();
@@ -966,6 +1000,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     // The run on a merged tree is stopped first; it and the pass underway write to the store until
     // they settle.
     stopRuns?.abort();
+    live.stop();
     ticksStopped();
     await polling;
     await racking?.settled();

@@ -9,6 +9,7 @@ import type { BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
+import { fakeSettings } from '../helpers/fake-settings.ts';
 import { config, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 
@@ -47,7 +48,12 @@ describe('runServe: a holder file that cannot be written (#1758)', () => {
     const lane = (batchId: string) =>
       createCommandLog({ store: f.store, recipes: f.setup.recipes }).state().batches.get(batchId)
         ?.lane.kind;
-    const file = { text: config({ concurrency: 1 }) };
+    const file = fakeSettings({
+      ...serveInputs().files,
+      config: config({ concurrency: 1 }),
+      local: local({ workRoot: f.dir.path }),
+    });
+    let raised = false;
     let tries = 0;
     const broken = {
       ...f.lock,
@@ -64,13 +70,16 @@ describe('runServe: a holder file that cannot be written (#1758)', () => {
         fetch: github.fetch,
         runner: () => hanging,
         lock: () => broken,
-        configText: () => file.text,
+        settings: file.settings,
         clock: () => new Date(now),
         wait: async () => {
           waits++;
           now += 5000;
           await new Promise((resolve) => setTimeout(resolve, 1));
-          if (lane('12-1') === 'brewing' && waits > 3) file.text = config({ concurrency: 2 });
+          if (!raised && lane('12-1') === 'brewing' && waits > 3) {
+            raised = true;
+            file.write({ config: config({ concurrency: 2 }) });
+          }
           if (lane('13-1') === 'brewing' || waits > 300) f.controller.abort();
         },
       }),
@@ -97,7 +106,11 @@ describe('runServe: a holder file that cannot be written (#1758)', () => {
     assert.equal(result.kind, 'ready');
     f.setup = result.kind === 'ready' ? result.setup : assert.fail();
     f.store = { ...openSqliteEventStore(':memory:'), close: () => void f.closed++ };
-    const file = { text: config({ concurrency: 1 }) };
+    const file = fakeSettings({
+      ...serveInputs().files,
+      config: config({ concurrency: 1 }),
+      local: local({ workRoot: f.dir.path }),
+    });
     const written: number[] = [];
     let failures = 1;
     const flaky = {
@@ -115,12 +128,12 @@ describe('runServe: a holder file that cannot be written (#1758)', () => {
         fetch: fakeGitHubApi({ login: 'ann', issues: {} }).fetch,
         runner: () => hanging,
         lock: () => flaky,
-        configText: () => file.text,
+        settings: file.settings,
         clock: () => new Date(now),
         wait: async () => {
           waits++;
           now += 5000;
-          if (waits === 2) file.text = config({ concurrency: 2 });
+          if (waits === 2) file.write({ config: config({ concurrency: 2 }) });
           if (written.length > 0 || waits > 50) f.controller.abort();
         },
       }),

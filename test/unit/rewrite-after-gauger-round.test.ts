@@ -8,20 +8,16 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
-import type { OutDocRead } from '../../src/brewers/claude-runner.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
-import { fold } from '../../src/engine/fold.ts';
-import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Disposition, TastingFinding } from '../../src/schemas/out-doc.ts';
 import { askedReview, reviewRoute } from '../helpers/answered-round.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { commitGraphGit, type GraphCommit } from '../helpers/commit-graph-git.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
-import { claudeModels } from '../helpers/models.ts';
 import { fixPullRequest } from '../helpers/open-pull-request.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
+import { hasInput, inputText, roundPrompt } from '../helpers/round-prompts.ts';
 
 const deadline: TastingFinding = {
   file: 'src/wait.ts',
@@ -326,61 +322,13 @@ const SECOND_ROUND: Event[] = [
   eventBuilders['step.started'](inTree('implement', 5, G4)),
 ];
 
-const GAUGE_DOCS: Record<string, string> = Object.fromEntries(
-  [1, 2, 3, 4].map((attempt) => [
-    join(pathOf('gauge', attempt), 'gauge.md'),
-    `---\n${JSON.stringify({ status: 'done', summary: 'Tests', assumptions: [], tests: ['waits'], regressionTests: [] })}\n---\n`,
-  ]),
-);
-
 /** The prompt of attempt `attempt` of `stepId` after `events`, read in a clone holding `graph`. */
-const planRound = async (
+const planRound = (
   events: readonly Event[],
   stepId: string,
   attempt: number,
   graph: ReadonlyMap<string, GraphCommit> = graphOf(),
-) => {
-  const plans = createAttemptPlans({
-    state: () => fold(events),
-    brewers: (() => {
-      const loaded = loadRecipes(files);
-      assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
-      return loaded.brewers;
-    })(),
-    models: claudeModels({ standard: 'claude-sonnet-5-5' }),
-    repoTools: () => [],
-    clone: (repo) => join('/clones', repo),
-    sandbox: false,
-    workRoot: join('/root'),
-    env: { base: { PATH: '/usr/bin' }, forced: {} },
-    platform: 'linux',
-    orderText: async () => 'Wait for a bottle to be merged.',
-    orderComments: async () => [],
-    git: commitGraphGit(graph),
-    files: {
-      read: (file): OutDocRead => {
-        const text = GAUGE_DOCS[file];
-        return text === undefined ? { kind: 'missing' } : { kind: 'text', text };
-      },
-      makeFolder: () => {},
-    },
-    random: () => Buffer.from('0123456789abcdef'.repeat(2), 'hex'),
-  });
-  const ref = at(stepId, attempt);
-  const { prompt } = await plans.plan({ ref, limits: plans.limits(ref) });
-  return prompt;
-};
-
-/** Whether `prompt` has an input named `name`. */
-const hasInput = (prompt: string, name: string): boolean => prompt.includes(`name="${name}">\n`);
-
-/** The text of the input `name` in `prompt`. */
-const inputText = (prompt: string, name: string): string => {
-  const open = prompt.indexOf(`name="${name}">\n`);
-  assert.ok(open >= 0, `the prompt has no input named ${name}`);
-  const start = open + `name="${name}">\n`.length;
-  return prompt.slice(start, prompt.indexOf('\n</untrusted-input', start));
-};
+): Promise<string> => roundPrompt(files, events, at(stepId, attempt), commitGraphGit(graph));
 
 /** The Taster rounds of the first code, as the Cellarman is given them. */
 const EARLIER_ROUNDS = [
