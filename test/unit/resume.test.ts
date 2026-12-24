@@ -30,6 +30,7 @@ import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { CLAUDE_EFFORTS, claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { agentSetup, anthropicNames, MACHINE_ANTHROPIC_ENV } from '../helpers/serve-brewery.ts';
 
 const cwd = join(sep, 'brewery');
 const workRoot = join(sep, 'work-root');
@@ -307,14 +308,40 @@ describe('foedrum resume (ADR 0126)', () => {
     assert.doesNotMatch(JSON.stringify(settings[0]?.settings), /npm test/);
   });
 
-  it('writes the settings again hiding the agent keys serve passes to claude', async () => {
-    const base = { PATH: '/bin', ANTHROPIC_AUTH_TOKEN: 'token-test' };
-    const withKey = { ...setup, brewerEnv: { ...setup.brewerEnv, base } };
-    await resume(undefined, { setup: async () => ({ kind: 'ready', setup: withKey }) });
+  it("writes the settings again hiding the variables of the agent's env, and none of serve's base", async () => {
+    const base = { PATH: '/bin', ANTHROPIC_AUTH_TOKEN: 'a bearer of the machine' };
+    const env = { MY_GATEWAY_TOKEN: 'a login of the agent' };
+    const given = {
+      ...setup,
+      models: { ...setup.models, settings: { env } },
+      brewerEnv: { ...setup.brewerEnv, base },
+    };
+    await resume(undefined, { setup: async () => ({ kind: 'ready', setup: given }) });
     const sandbox = settings[0]?.settings.sandbox as { credentials?: { envVars?: unknown } };
-    assert.deepEqual(sandbox.credentials?.envVars, [
-      { name: 'ANTHROPIC_AUTH_TOKEN', mode: 'deny' },
-    ]);
+    assert.deepEqual(sandbox.credentials?.envVars, [{ name: 'MY_GATEWAY_TOKEN', mode: 'deny' }]);
+  });
+
+  /**
+   * The environment of the session resume opens from a terminal that exports `machine`, with
+   * serve's setup of that terminal.
+   */
+  const resumedEnv = async (
+    machine: Record<string, string>,
+  ): Promise<Readonly<Record<string, string>>> => {
+    const given = { ...setup, brewerEnv: agentSetup(undefined, machine).brewerEnv };
+    await resume(undefined, { env: machine, setup: async () => ({ kind: 'ready', setup: given }) });
+    assert.equal(started.length, 1);
+    return started[0]?.env ?? {};
+  };
+
+  it('opens a session that gets no ANTHROPIC_* variable of the machine', async () => {
+    const env = await resumedEnv({
+      PATH: '/bin',
+      TERM: 'xterm-256color',
+      ...MACHINE_ANTHROPIC_ENV,
+    });
+    assert.deepStrictEqual(anthropicNames(env), []);
+    assert.deepStrictEqual([env.PATH, env.TERM], ['/bin', 'xterm-256color']);
   });
 
   it('writes the settings again with the extra settings of the agent in use, as the batch runner does (ADR 1597)', async () => {

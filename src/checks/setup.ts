@@ -24,8 +24,8 @@ const KILL_MARGIN_MS = 10_000;
 export const SAFE_PATH = /^[A-Za-z0-9_.][A-Za-z0-9_.@+ /-]*$/;
 
 /**
- * claude's login and settings, which the brewers' base keeps for claude: a check, which has the
- * network on native Windows, gets none of them.
+ * claude's login and settings: a check, which has the network on native Windows, gets none of
+ * them, whatever base it is handed.
  */
 const forClaude = (key: string): boolean =>
   key.startsWith('ANTHROPIC_') ||
