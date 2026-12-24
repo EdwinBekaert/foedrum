@@ -615,6 +615,73 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
       });
     });
 
+    describe('its end carries what its plan gave the session, as a headless one does', () => {
+      const houseYeast = { selected: ['cents'], cut: ['deadline'], invalid: ['house-yeast/x.md'] };
+      const commentsHeard = [{ repo: 'acme/brewery', issue: 12, id: 502 }];
+      const given = async (): Promise<ClaudeAttemptPlan> => ({
+        ...interactive(),
+        houseYeast,
+        commentsHeard,
+        setup: {
+          run: { command: 'npm ci', timeoutMs: 600_000, unsandboxed: false },
+          deadlineAt: '2026-10-23T13:00:00.000Z',
+          env: { PATH: '/usr/bin' },
+        },
+      });
+      const setupEnds =
+        (exitCode: number): ExecProcess =>
+        async () => ({ exitCode, stdout: '', stderr: '', output: '' });
+      const cases: { name: string; ends: string; deps: Partial<InteractiveRunnerDeps> }[] = [
+        { name: 'that succeeded', ends: 'succeeded', deps: {} },
+        {
+          name: 'whose claude cannot start',
+          ends: 'failed',
+          deps: { foreground: () => Promise.reject(new Error('spawn ENOENT')) },
+        },
+        { name: 'whose setup fails', ends: 'blocked', deps: { setup: setupEnds(1) } },
+      ];
+      for (const { name, ends, deps } of cases) {
+        it(`the rules and the comments, for a session ${name}`, async () => {
+          const end = await opened({ plan: given, setup: setupEnds(0), ...deps }).start(attempt)
+            .ended;
+          assert.equal(end.ending.kind, ends);
+          assert.deepEqual(
+            { houseYeast: end.houseYeast, commentsHeard: end.commentsHeard },
+            { houseYeast, commentsHeard },
+          );
+        });
+      }
+
+      it('the rules and the comments, for a session stopped during its setup', async () => {
+        let release = () => {};
+        const released = new Promise<void>((settle) => {
+          release = settle;
+        });
+        const setup: ExecProcess = async () => {
+          await released;
+          return { exitCode: 0, stdout: '', stderr: '', output: '' };
+        };
+        const running = opened({ plan: given, setup }).start(attempt);
+        await new Promise((settle) => setImmediate(settle));
+        running.stop();
+        release();
+        const end = await running.ended;
+        assert.equal(end.ending.kind, 'cancelled');
+        assert.deepEqual(
+          { houseYeast: end.houseYeast, commentsHeard: end.commentsHeard },
+          { houseYeast, commentsHeard },
+        );
+      });
+
+      it('regression test: but no digests of what it read', async () => {
+        const read = { brewer: 'b'.repeat(64), inputs: [], comments: [], rules: [] };
+        const digested = async () => ({ ...interactive(), read });
+        const end = await opened({ plan: digested }).start(attempt).ended;
+        assert.equal(end.ending.kind, 'succeeded');
+        assert.equal(end.read, undefined);
+      });
+    });
+
     it('fails retryably when the session closes without an out doc', async () => {
       written = { kind: 'missing' };
       const { ending } = await opened().start(attempt).ended;

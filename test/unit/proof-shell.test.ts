@@ -4,7 +4,7 @@
 // and folders in the checkout: no git starts.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { attemptBrewers } from '../../src/cli/attempt-brewers.ts';
@@ -26,7 +26,7 @@ import { archivedOn } from '../../src/engine/state-branch-git.ts';
 import { type StatusComments, statusEffects } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { LabTechOutDoc } from '../../src/schemas/out-doc.ts';
-import { type Answer, failed, fakeGit, suiteFolders } from '../helpers/attempt-worktrees.ts';
+import { type Answer, failed, fakeGit, ok, suiteFolders } from '../helpers/attempt-worktrees.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
@@ -225,6 +225,142 @@ describe('what rack deletes from the proof branch (ADR 1879)', () => {
     };
     const { ofShelf } = shelf(['web-7'], answer);
     await assert.rejects(ofShelf.drop(['2026-05-14']), /rejected/);
+  });
+});
+
+describe('a proof delete whose push failed', () => {
+  const BRANCH_REF = 'refs/heads/foedrum/proof';
+  const UNREACHABLE = 'fatal: unable to access the remote\n';
+  const REFUSED = '! [remote rejected] HEAD -> foedrum/proof (pre-receive hook declined)\n';
+
+  /**
+   * The proof worktree, open and level with a remote that holds the proof of web-7 and web-8. The
+   * fake git keeps the commits of both sides, so a test asks what the remote holds and not which
+   * commands ran; `faults` holds what the remote answers, by subcommand, while it is out of order.
+   */
+  const shelfWithRemote = (batches: readonly string[]) => {
+    const root = folderOf();
+    const worktree = join(root, 'proof');
+    mkdirSync(join(worktree, '.git'), { recursive: true });
+    const onDisk = () => readdirSync(worktree).filter((name) => name.startsWith('web-'));
+    const lay = (folders: readonly string[]) => {
+      for (const id of onDisk()) rmSync(join(worktree, id), { recursive: true });
+      for (const id of folders) {
+        mkdirSync(join(worktree, id, 'verify'), { recursive: true });
+        writeFileSync(join(worktree, id, 'verify', 'a.png'), png);
+      }
+    };
+    lay(['web-7', 'web-8']);
+
+    const first = '1'.repeat(40);
+    const commits = new Map<string, { parent?: string; folders: string[] }>([
+      [first, { folders: onDisk() }],
+    ]);
+    const local = new Map([[BRANCH_REF, first]]);
+    let remote = first;
+    const faults = new Map<string, string>();
+
+    const shaOf = (name: string): string | undefined => {
+      const [, base = '', back] = /^(.*?)(~1|\^)?$/.exec(name.replace('^{commit}', '')) ?? [];
+      const at = ['HEAD', 'foedrum/proof'].includes(base) ? BRANCH_REF : base;
+      const sha = commits.has(at) ? at : local.get(at);
+      return back === undefined || sha === undefined ? sha : commits.get(sha)?.parent;
+    };
+    const historyOf = (name: string): string[] => {
+      const history: string[] = [];
+      for (let at = shaOf(name); at !== undefined; at = commits.get(at)?.parent) history.push(at);
+      return history;
+    };
+    const answer: Answer = (_cwd, args) => {
+      const fault = faults.get(args[0] ?? '');
+      if (fault !== undefined) return failed(fault);
+      const last = args.at(-1) ?? '';
+      switch (args[0]) {
+        case 'add':
+          return ok();
+        case 'commit': {
+          const parent = shaOf('HEAD');
+          const sha = String(commits.size + 1).repeat(40);
+          commits.set(sha, { ...(parent === undefined ? {} : { parent }), folders: onDisk() });
+          local.set(BRANCH_REF, sha);
+          return ok();
+        }
+        case 'push': {
+          const pushed = shaOf(last.split(':')[0] ?? '');
+          if (pushed === undefined || !historyOf(pushed).includes(remote)) return failed(REFUSED);
+          remote = pushed;
+          return ok();
+        }
+        case 'fetch': {
+          const into = last.split(':')[1];
+          local.set('FETCH_HEAD', remote);
+          if (into !== undefined) local.set(into, remote);
+          return ok();
+        }
+        case 'reset': {
+          const sha = shaOf(last);
+          if (sha === undefined) return failed(`fatal: unknown revision ${last}\n`);
+          local.set(BRANCH_REF, sha);
+          lay(commits.get(sha)?.folders ?? []);
+          return ok();
+        }
+        case 'rev-parse': {
+          const sha = shaOf(last);
+          return sha === undefined ? failed('') : ok(`${sha}\n`);
+        }
+        case 'ls-remote':
+          return ok(`${remote}\t${BRANCH_REF}\n`);
+        case 'rev-list': {
+          const [from = '', to = ''] = last.split('..');
+          const known = new Set(historyOf(from));
+          const ahead = historyOf(to).filter((sha) => !known.has(sha));
+          return ok(args.includes('--count') ? `${ahead.length}\n` : ahead.join('\n'));
+        }
+        case 'merge-base': {
+          const ancestor = shaOf(args.at(-2) ?? '');
+          return ancestor !== undefined && historyOf(last).includes(ancestor) ? ok() : failed('');
+        }
+        default:
+          return failed(`fatal: this fake answers no git ${args[0]}\n`);
+      }
+    };
+    const shelf = proofShelf({
+      git: fakeGit(answer).git,
+      clone: join(root, 'clone'),
+      worktree,
+      batchesOf: () => batches,
+    });
+    return { shelf, faults, onRemote: () => commits.get(remote)?.folders.toSorted() };
+  };
+
+  for (const { name, faulty, reason } of [
+    { name: 'the remote cannot be reached', faulty: ['push', 'fetch'], reason: UNREACHABLE },
+    { name: 'the remote refuses the push alone', faulty: ['push'], reason: REFUSED },
+  ]) {
+    it(`is pushed by the next drop, when ${name} at the first`, async () => {
+      const { shelf, faults, onRemote } = shelfWithRemote(['web-7']);
+      for (const subcommand of faulty) faults.set(subcommand, reason);
+      await assert.rejects(shelf.drop(['2026-05-14']), /unable to access|remote rejected/);
+      assert.deepEqual(onRemote(), ['web-7', 'web-8']);
+      faults.clear();
+      await shelf.drop(['2026-05-14']);
+      assert.deepEqual(onRemote(), ['web-8']);
+    });
+  }
+
+  it('throws again at the next drop while the remote still cannot be reached, so rack keeps the archive', async () => {
+    const { shelf, faults, onRemote } = shelfWithRemote(['web-7']);
+    // Every command that reaches the remote, whichever of them the next drop asks first.
+    for (const subcommand of ['push', 'fetch', 'ls-remote']) faults.set(subcommand, UNREACHABLE);
+    await assert.rejects(shelf.drop(['2026-05-14']), /unable to access/);
+    await assert.rejects(shelf.drop(['2026-05-14']), /unable to access/);
+    assert.deepEqual(onRemote(), ['web-7', 'web-8']);
+  });
+
+  it('regression test: a batch with no proof on the branch drops without an error, and the remote keeps the others', async () => {
+    const { shelf, onRemote } = shelfWithRemote(['web-9']);
+    await shelf.drop(['2026-05-14']);
+    assert.deepEqual(onRemote(), ['web-7', 'web-8']);
   });
 });
 
