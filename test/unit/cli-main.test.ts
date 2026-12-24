@@ -35,11 +35,13 @@ const startsNothing: ExecProcess = async (file) => {
 // The PATH lookup, with every tool at a made-up path and gh at MADE_UP_GH.
 const madeUpPath = (name: string): string => (name === 'gh' ? MADE_UP_GH : `/made-up/bin/${name}`);
 
-// What every command here runs with: canned gh over a runner that starts nothing, made-up tools.
+// What every command here runs with: canned gh over a runner that starts nothing, made-up tools and
+// an environment of its own, so no variable of the machine's decides whose command it is.
 const startingNothing = {
   exec: cannedGhLogin(startsNothing),
   resolve: madeUpPath,
   denylist: noDenylist,
+  env: {},
 };
 
 const foedrumIn = (cwd: string, args: string[]) => cliFromCheckout(args, cwd, startingNothing);
@@ -406,7 +408,7 @@ describe('foedrum order through cliFromCheckout (ADR 0105)', () => {
   // Managed, so the Brewery's files name no clone that a check of them would miss.
   const intake = { alias: 'web', intake: { labels: ['foedrum'] }, source: 'managed' };
   const order = (exec: ExecProcess) =>
-    cliFromCheckout(['order', 'web#7'], brewery.path, { exec, resolve: madeUpPath });
+    cliFromCheckout(['order', 'web#7'], brewery.path, { exec, resolve: madeUpPath, env: {} });
 
   it('claims a target issue through gh, on the host foedrum.jsonc names, and orders it again', async () => {
     writeFileSync(
@@ -462,6 +464,7 @@ describe('foedrum order through cliFromCheckout (ADR 0105)', () => {
     const { exitCode, stderr } = await cliFromCheckout(['order', '12'], brewery.path, {
       exec: startsNothing,
       resolve: madeUpPath,
+      env: {},
     });
     assert.equal(stderr, '');
     assert.equal(exitCode, 0);

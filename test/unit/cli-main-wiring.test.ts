@@ -47,6 +47,7 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
       exec: cannedGhLogin(startsNothing),
       resolve: madeUpPath,
       denylist: noDenylist,
+      env: {},
     });
 
   // 12-1 brews pale and got Stuck at its roaster step, with the answers `options` offers. With
@@ -181,7 +182,7 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
       const { exitCode, stdout, stderr } = await cliFromCheckout(
         ['rewind', '12', 'roaster', `acme/web=${short}`],
         brewery.path,
-        { exec: cannedGhLogin(gitAnswers), resolve: madeUpPath, denylist: noDenylist },
+        { exec: cannedGhLogin(gitAnswers), resolve: madeUpPath, denylist: noDenylist, env: {} },
       );
       assert.equal(stderr, '');
       assert.equal(exitCode, 0);
@@ -296,6 +297,7 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
       resolve: madeUpPath,
       denylist: noDenylist,
       checkout: () => undefined,
+      env: {},
     });
 
     assert.equal(stderr, '');

@@ -55,6 +55,16 @@ const lineFrom = (from: string, to: string): string[] => {
   return [];
 };
 
+/** The repository whose clone holds `commit`. */
+const holding = (commit: string): string =>
+  [LIB_START, LIB_MIDDLE, LIB_TIP].includes(commit) ? 'acme/lib' : 'acme/api';
+
+/** The line as the clone of `repo` reads it, which refuses a commit it does not hold, as git does. */
+const lineInClone: NonNullable<CliContext['firstParentLine']> = async (repo, from, to) =>
+  holding(from) === repo && holding(to) === repo
+    ? lineFrom(from, to)
+    : { refused: `${repo}: git could not read the line to ${to}` };
+
 const worktree = (repo: string, commit: string) => ({
   repo,
   path: `/w/${commit.slice(0, 7)}`,
@@ -176,7 +186,7 @@ const barkeeper = (
   store: EventStore,
   step: string,
   commits: readonly string[],
-  firstParentLine: CliContext['firstParentLine'] = async (_repo, from, to) => lineFrom(from, to),
+  firstParentLine: CliContext['firstParentLine'] = lineInClone,
 ): Promise<CliResult> =>
   runCli(
     ['rewind', '100', step, ...commits],

@@ -6,9 +6,10 @@ import { describe, it } from 'node:test';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { Command } from '../../src/engine/decide.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
+import { fold } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import { append, BARKEEPER, eventsOf } from '../helpers/barkeeper.ts';
+import { append, BARKEEPER, eventsOf, schemaTakes } from '../helpers/barkeeper.ts';
 import {
   failedStop,
   pushStop,
@@ -129,6 +130,18 @@ describe('the record of a refusal of the Barkeeper', () => {
     ]);
     const added = refused(store, { kind: 'answer', ...of, ...replies.brief });
     assert.deepEqual(typesOf(added), ['command.refused']);
+  });
+
+  it("keeps the note a person's answer gave for the batch's next attempt", () => {
+    const note = 'keep the cache in one file';
+    const events = [
+      ...questionsStop(),
+      // The answer is in and its attempt not yet scheduled, so the note still waits.
+      eventBuilders['batch.resumed']({ batchId: 'b1', action: 'answer', note }),
+      commandRefusedEvent(),
+    ];
+    schemaTakes(events);
+    assert.deepEqual(fold(events).batches.get('b1')?.answerNote, { note });
   });
 
   it('names no batch in the refusal of a pause', () => {

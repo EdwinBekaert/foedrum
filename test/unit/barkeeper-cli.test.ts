@@ -104,20 +104,24 @@ const grantRefusal = async (name: string): Promise<string> => {
   return result.stderr;
 };
 
-/** A name that can not be handed over is refused with more than an unknown name is. */
-const refusedWithWhy = async (name: string): Promise<void> => {
-  const line = await grantRefusal(name);
-  const unknown = await grantRefusal('nonsense');
-  assert.notEqual(line, unknown.replaceAll('nonsense', name));
+/** `foedrum grant <name>` is refused with `why`, the reason of that name alone. */
+const refusedWithWhy = async (name: string, why: RegExp): Promise<void> => {
+  assert.match(await grantRefusal(name), why);
 };
 
 describe('what can not be handed over', () => {
   it('a refused push, a sanitize stop and a merge cannot be handed over', async () => {
-    for (const name of ['push', 'sanitize', 'merge']) await refusedWithWhy(name);
+    await refusedWithWhy('push', /\bsecret\b/);
+    await refusedWithWhy('sanitize', /\bbrewer read\b/);
+    await refusedWithWhy('merge', /\bcode host\b/);
   });
 
   it('grant refuses the name rights, with why', async () => {
-    await refusedWithWhy('rights');
+    await refusedWithWhy('rights', /\bevery right\b/);
+  });
+
+  it('grant refuses a name that is no kind of right, and records nothing', async () => {
+    await grantRefusal('nonsense');
   });
 
   it("grant also refuses proposals, changed-issue and outside-facts, and says that they stay the engineer's", async () => {
@@ -330,10 +334,11 @@ describe('recipe from the Barkeeper on an issue with no live batch', () => {
 });
 
 describe('what the Barkeeper reads', () => {
-  it('answers status, stuck and replay with no right: regression test', async () => {
+  it('answers status, stuck and replay with no right, while it refuses a retry', async () => {
     const store = storeOf(failedStop());
     for (const argv of [['status'], ['stuck'], ['replay', '100']]) {
       succeeded(await barkeeper(store, argv));
     }
+    refused(await barkeeper(store, ['retry', '100']), oneLine('retry'));
   });
 });

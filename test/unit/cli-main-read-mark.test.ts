@@ -29,6 +29,7 @@ const startingNothing = {
   resolve: (name: string): string => (name === 'gh' ? MADE_UP_GH : `/made-up/bin/${name}`),
   denylist: noDenylist,
   user: () => 'ada',
+  env: {},
 };
 
 /** A terminal stream that keeps every call made on it, in order, and what it shows after them. */

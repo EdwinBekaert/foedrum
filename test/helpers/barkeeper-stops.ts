@@ -129,14 +129,19 @@ const rule: LearningProposal = {
   sources: [{ batch: '908-1', step: 'taste', attempt: 1 }],
 };
 
-/** A list of two proposals the batch asks which to accept of. */
+/** A list of two proposals the batch asks which to accept of, with all a stop of questions offers. */
 export const PROPOSALS_QUESTION = 'Which proposals are accepted?';
 export const proposalsStop = (): Event[] =>
-  answering('ideas', {
-    kind: 'needs_input',
-    stepId: 'crop',
-    questions: [question(PROPOSALS_QUESTION, ['Poll with a deadline', 'Name the stub', 'none'])],
-  });
+  stuckAtEvents(
+    'ideas',
+    {
+      kind: 'needs_input',
+      stepId: 'crop',
+      questions: [question(PROPOSALS_QUESTION, ['Poll with a deadline', 'Name the stub', 'none'])],
+    },
+    ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
+    batchId,
+  );
 
 /** A batch whose proof of the source issue 908 is held, since that issue changed. */
 export const heldProofStop = (): Event[] => {
@@ -190,12 +195,10 @@ export const heldProofStop = (): Event[] => {
 
 const reviewOptions: StuckOption[] = ['approve', 'lauter', 'retry', 'recipe', 'cancel'];
 
-/** A batch of `recipe` whose step `stepId` wrote `output` and waits for a person's review of it. */
-const reviewing = (recipe: string, stepId: string, output: unknown): Event[] => {
+/** The attempt of the step `stepId` that succeeded with `output`. */
+const succeeded = (stepId: string, output: unknown): Event[] => {
   const attempt = { batchId, stepId, attempt: 1 };
   return [
-    eventBuilders['batch.ordered']({ batchId, order: { issue: 100 }, routeBy: at }),
-    recipeChosenBy.label({ batchId, recipe, reason: 'label' }),
     eventBuilders['step.scheduled']({ ...attempt, deadlineAt: at }),
     eventBuilders['step.started']({ ...attempt, at }),
     eventBuilders['step.finished']({
@@ -203,6 +206,24 @@ const reviewing = (recipe: string, stepId: string, output: unknown): Event[] => 
       at,
       outcome: { kind: 'succeeded', output: output as null },
     }),
+  ];
+};
+
+/**
+ * A batch of `recipe` whose step `stepId` wrote `output` and waits for a person's review of it,
+ * after the attempts of `before`.
+ */
+const reviewing = (
+  recipe: string,
+  stepId: string,
+  output: unknown,
+  before: readonly Event[] = [],
+): Event[] => {
+  return [
+    eventBuilders['batch.ordered']({ batchId, order: { issue: 100 }, routeBy: at }),
+    recipeChosenBy.label({ batchId, recipe, reason: 'label' }),
+    ...before,
+    ...succeeded(stepId, output),
     eventBuilders['batch.stuck']({
       batchId,
       reason: { kind: 'plan_review', stepId, attempt: 1 },
@@ -224,7 +245,9 @@ export const scopeStop = (): Event[] =>
     points: [{ number: 1, text: 'Cache the lookup of a route', tokenHint: 'about 40k' }],
   });
 
-export const gateStop = (): Event[] => reviewing('gated', 'gate', null);
+/** The human gate of a batch, after the step that wrote `plan` when one is given. */
+export const gateStop = (plan?: unknown): Event[] =>
+  reviewing('gated', 'gate', null, plan === undefined ? [] : succeeded('plan', plan));
 
 /** What a command that answers a stop gives: the answers to its one question. */
 export const reply = (q: string, answer: string): { answers: Answer[] } => ({

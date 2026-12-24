@@ -125,6 +125,9 @@ describe("the Barkeeper's rewind after a resumed attempt", () => {
 });
 
 describe("the Barkeeper's rewind with an attempt that never finished", () => {
+  // No other attempt started or ended at it.
+  const LEFT = sha('5');
+
   /** `ran`, whose Stuck left a second attempt started. */
   const left = (): Event[] => {
     const ref = { batchId: 'b1', stepId: 'plan', attempt: 2 };
@@ -135,7 +138,7 @@ describe("the Barkeeper's rewind with an attempt that never finished", () => {
       eventBuilders['step.started']({
         ...ref,
         at,
-        worktree: { repo: 'acme/api', path: '/w/api', branch: 'foedrum/b1', commit: TIP },
+        worktree: { repo: 'acme/api', path: '/w/api', branch: 'foedrum/b1', commit: LEFT },
       }),
       ...before.slice(-1),
     ];
@@ -143,7 +146,7 @@ describe("the Barkeeper's rewind with an attempt that never finished", () => {
 
   it('takes the commit it started from', async () => {
     const store = storeOf([...left(), ...grantsOf(['rewind'])]);
-    const result = await run(store, ['rewind', '100', 'plan', `acme/api=${TIP}`], {
+    const result = await run(store, ['rewind', '100', 'plan', `acme/api=${LEFT}`], {
       surface: BARKEEPER,
       resolveRewindCommits: async (commits) => ({
         commits: commits.map(([repo, typed]) => [repo, typed]),

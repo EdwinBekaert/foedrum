@@ -196,10 +196,8 @@ const neverHandedOver = (events: () => Event[], command: Command, other: Command
   const log = logOf(events(), grantsOf(KINDS));
   const { decision, added } = issue(log, command);
   assert.equal(decision.kind, 'refused');
-  assert.deepEqual(
-    added.filter(({ type }) => String(type) !== 'command.refused'),
-    [],
-  );
+  // What stays the engineer's is no missing right, so no record of one is added either.
+  assert.deepEqual(added, []);
   accepted(log, other);
 };
 
@@ -244,6 +242,14 @@ describe('what no right lets the Barkeeper do', () => {
     );
   });
 
+  it('refuses skip at a list of proposals with every kind handed over', () => {
+    neverHandedOver(
+      proposalsStop,
+      { kind: 'skip', ...of },
+      { kind: 'skip', batchId: 'b1', by: 'ada', via: 'terminal' },
+    );
+  });
+
   it('refuses continue at a changed issue with every kind handed over', () => {
     neverHandedOver(
       changedStop,
@@ -275,21 +281,33 @@ const planOfTwo = (facts?: unknown[]) => {
   return { ...plan, subOrders: [first, second] };
 };
 
+/** A plan of two sub-orders, the second with one fact from the web. */
+const planWithFact = () => {
+  const plan = planOfTwo([
+    { fact: 'the API takes 100 calls a minute', sources: ['https://example.com/limits'] },
+  ]);
+  assert.equal(planOf(plan)?.subOrders[1]?.facts?.length, 1, 'the fixture holds no fact');
+  return plan;
+};
+
 describe("the Barkeeper's approve of a plan with facts", () => {
   it('is refused and says why, with facts in any sub-order and plan handed over', () => {
-    const plan = planOfTwo([
-      { fact: 'the API takes 100 calls a minute', sources: ['https://example.com/limits'] },
-    ]);
-    assert.equal(planOf(plan)?.subOrders[1]?.facts?.length, 1, 'the fixture holds no fact');
-    const log = logOf(planStop(plan), grantsOf(['plan']));
+    const log = logOf(planStop(planWithFact()), grantsOf(['plan']));
     const { decision, added } = issue(log, { kind: 'approve', ...of });
     assert.equal(decision.kind, 'refused');
     assert.match(decision.kind === 'refused' ? decision.reason : '', /\bfacts?\b/i);
-    assert.deepEqual(
-      added.filter(({ type }) => String(type) !== 'command.refused'),
-      [],
-    );
+    assert.deepEqual(added, []);
     accepted(log, { kind: 'approve', batchId: 'b1', by: 'ada', via: 'terminal' });
+  });
+
+  it('is refused at a human gate after a plan with facts, with gate handed over', () => {
+    const log = logOf(gateStop(planWithFact()), grantsOf(['gate']));
+    const { decision, added } = issue(log, { kind: 'approve', ...of });
+    assert.equal(decision.kind, 'refused');
+    assert.match(decision.kind === 'refused' ? decision.reason : '', /\bfacts?\b/i);
+    assert.deepEqual(added, []);
+    // The same batch without facts is the Barkeeper's to sign off.
+    accepted(logOf(gateStop(planOfTwo()), grantsOf(['gate'])), { kind: 'approve', ...of });
   });
 
   it('is accepted for a plan without facts with plan handed over', () => {
@@ -297,6 +315,20 @@ describe("the Barkeeper's approve of a plan with facts", () => {
     assert.equal(planOf(plan)?.subOrders.length, 2, 'the fixture is no plan');
     const added = accepted(logOf(planStop(plan), grantsOf(['plan'])), { kind: 'approve', ...of });
     assert.ok(added.some(({ type }) => type === 'batch.approved'));
+  });
+});
+
+describe('a command of the Barkeeper that anyone would be refused', () => {
+  it('is refused as anyone’s is, with no record of the right it lacks', () => {
+    const log = logOf(failedStop());
+    const byPerson = { kind: 'retry', batchId: 'b1', by: 'ada', via: 'terminal' } as const;
+    accepted(log, byPerson);
+    // The batch brews now, so there is nothing left to retry.
+    const anyone = issue(log, byPerson).decision;
+    assert.equal(anyone.kind, 'refused');
+    const { decision, added } = issue(log, { kind: 'retry', ...of });
+    assert.deepEqual(decision, anyone);
+    assert.deepEqual(added, []);
   });
 });
 
