@@ -120,7 +120,7 @@ import { attemptBrewers } from './attempt-brewers.ts';
 import { generations } from './generations.ts';
 import { proofBranchUrl, proofWiring } from './proof-wiring.ts';
 import type { BaseFilesRead, ServeShell } from './serve.ts';
-import type { ServeSetup } from './serve-config.ts';
+import { repositoryIn, type ServeSetup } from './serve-config.ts';
 
 /**
  * One tick of the driver, as every command that runs one ticks it: a tick that fails is reported
@@ -300,6 +300,8 @@ export interface Wired {
   pushes: readonly PullRequestRepository[];
   /** The checks of a tree as the check runner reads a check step's. */
   checkTree: CheckTree;
+  /** The recipes of the setup of the moment, which the state machine decides by. */
+  recipes: Recipes;
 }
 
 export interface WiringOptions {
@@ -426,20 +428,17 @@ export const wireDriver = async (
     if (driver === undefined) throw new Error('the driver is not open yet');
     return driver.state();
   };
-  const repositoryNamed = (repo: string) =>
-    setup.repositories.find((repository) => sameRepo(repository.repo, repo));
   // The clone a repository's worktrees are added to: where git reads an attempt's commits, never
   // its worktree.
   const repositoryCalled = (repo: string) => {
-    const repository = repositoryNamed(repo);
+    const repository = repositoryIn(setup, repo);
     if (repository === undefined) throw new Error(`${repo} is no repository of this Brewery`);
     return repository;
   };
   const clone = (repo: string) => worktreeClonePath(setup.workRoot, repositoryCalled(repo));
   /** Everything a step works with that comes from the Brewery's files, built from one setup. */
   const build = (setup: ServeSetup) => {
-    const repositoryNamed = (repo: string) =>
-      setup.repositories.find((repository) => sameRepo(repository.repo, repo));
+    const repositoryNamed = (repo: string) => repositoryIn(setup, repo);
     // A repository's test map at a commit of its clone, or the Brewery's for it.
     const mapKeptIn = (repo: string) =>
       repositoryNamed(repo)?.testMap === undefined ? 'repo' : 'brewery';
@@ -1126,7 +1125,17 @@ export const wireDriver = async (
   };
   opened.driver = driver;
   const checkTree: CheckTree = (...args) => built.current().checkTree(...args);
-  return { store, driver, reads, client, claims, claimant, pushes: first.pushes, checkTree };
+  return {
+    store,
+    driver,
+    reads,
+    client,
+    claims,
+    claimant,
+    pushes: first.pushes,
+    checkTree,
+    recipes,
+  };
 };
 
 /** Closes what `opened` holds: the driver, which stops its runs and lets the lock go, or the lock. */

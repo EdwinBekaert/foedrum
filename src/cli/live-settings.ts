@@ -2,12 +2,11 @@
 // checked together as a start checks them, and taken over whole or not at all. The rules are
 // docs/design/recipes/configuration.md's.
 
-import { sameRepo } from '../engine/task-tree.ts';
 import { messageOf } from '../platform/errors.ts';
 import { type Counts, liveCounts } from './concurrency-config.ts';
 import { oneLine } from './printable.ts';
 import type { ServeShell } from './serve.ts';
-import { joinedLines, type ServeInputs, type ServeSetup } from './serve-config.ts';
+import { joinedLines, repositoryIn, type ServeInputs, type ServeSetup } from './serve-config.ts';
 import { settingsChanges } from './settings-changes.ts';
 
 /** How long after the last reported change the files are read: a save writes them in steps. */
@@ -25,10 +24,8 @@ const countsOf = ({ intake, checkConcurrency }: ServeSetup): Counts => ({
  * worktrees and the GitHub client are bound to it.
  */
 const keptFromStart = (started: ServeSetup, next: ServeSetup): ServeSetup => {
-  const listed = (repo: string) => next.repositories.find((each) => sameRepo(each.repo, repo));
-  const served = (repo: string) => started.repositories.find((each) => sameRepo(each.repo, repo));
   const repositories = started.repositories.map((was) => {
-    const found = listed(was.repo);
+    const found = repositoryIn(next, was.repo);
     if (found === undefined) return was;
     const { alias, clone, ...live } = found;
     return {
@@ -52,14 +49,15 @@ const keptFromStart = (started: ServeSetup, next: ServeSetup): ServeSetup => {
       ...next.intake,
       repositories: [
         ...next.intake.repositories.flatMap((entry) => {
-          const was = served(entry.repo);
+          const was = repositoryIn(started, entry.repo);
           return was?.alias === undefined ? [] : [{ ...entry, repo: was.repo, alias: was.alias }];
         }),
-        ...started.intake.repositories.filter(({ repo }) => listed(repo) === undefined),
+        ...started.intake.repositories.filter(({ repo }) => repositoryIn(next, repo) === undefined),
       ],
     },
     schedules: next.schedules.filter(
-      ({ repository }) => repository === undefined || served(repository) !== undefined,
+      ({ repository }) =>
+        repository === undefined || repositoryIn(started, repository) !== undefined,
     ),
   };
 };

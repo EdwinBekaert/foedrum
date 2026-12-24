@@ -9,6 +9,7 @@ import { findSecrets } from '../formats/secrets.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import type { Agent } from '../schemas/models.ts';
 import { mergedModels, readBreweryConfig, type ServeSetup } from './serve-config.ts';
+import { BREWERY_FOLDERS } from './setup-files.ts';
 
 interface Difference {
   path: string;
@@ -114,19 +115,10 @@ const agentChanges = (from: ServeSetup, to: ServeSetup): string[] => {
   });
 };
 
-/** What a file is, by the folder it is in. */
-const KINDS: Readonly<Record<string, string>> = {
-  recipes: 'recipe',
-  brewers: 'brewer',
-  lenses: 'lens',
-  'house-yeast': 'house rule',
-  'test-maps': 'test map of',
-};
-
 /** The file at `path` by what it is: `recipe stout`, `test map of acme/web`. */
 const named = (path: string): string => {
   const [folder, ...rest] = path.split('/');
-  return `${KINDS[String(folder)]} ${rest.join('/').replace(/\.(jsonc|md)$/, '')}`;
+  return `${BREWERY_FOLDERS[String(folder)]} ${rest.join('/').replace(/\.(jsonc|md)$/, '')}`;
 };
 
 /** The Brewery's own files a setup was made from, by their path. */

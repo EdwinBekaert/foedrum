@@ -536,42 +536,45 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     drawing.start();
     // Before the setup that takes long, so no change made meanwhile goes unreported.
     live.watch();
-    const { store, driver, reads, client, claims, claimant, pushes, checkTree } = await wireDriver(
-      setup,
-      // The state branch's own lines go through `say` too: each ends the group before it.
-      { ...shell, stateBranch: (store) => shell.stateBranch(store, say) },
-      opened,
-      {
-        // The Cellar takes every free batch.
-        takes: () => true,
-        free: startWhenFree,
-        // A wind-down a serve that ended another way left over, in the store or on the state branch,
-        // is ended once the store is caught up, before the setup that takes long: this serve takes
-        // orders as usual. One typed after the store opened is this serve's, since serve holds its
-        // lock by then: its event is after the store's last at open and, after a restore, after the
-        // events the restore brought in.
-        starting: (store) => {
-          const first = createCommandLog({ store, recipes: setup.recipes });
-          const opened = store.lastEventId();
-          return async ({ decision }) => {
-            const from =
-              decision === 'restore'
-                ? Math.max(opened, store.pushedThrough()?.eventId ?? 0)
-                : opened;
-            const typed = store.eventsAfter(from).some((e) => e.event.type === 'wind_down.started');
-            if (first.state().windDown !== undefined && !typed) {
-              await whenFree(() => void first.issue({ kind: 'end-wind-down' }, clock()));
-            }
-          };
+    const { store, driver, reads, client, claims, claimant, pushes, checkTree, recipes } =
+      await wireDriver(
+        setup,
+        // The state branch's own lines go through `say` too: each ends the group before it.
+        { ...shell, stateBranch: (store) => shell.stateBranch(store, say) },
+        opened,
+        {
+          // The Cellar takes every free batch.
+          takes: () => true,
+          free: startWhenFree,
+          // A wind-down a serve that ended another way left over, in the store or on the state branch,
+          // is ended once the store is caught up, before the setup that takes long: this serve takes
+          // orders as usual. One typed after the store opened is this serve's, since serve holds its
+          // lock by then: its event is after the store's last at open and, after a restore, after the
+          // events the restore brought in.
+          starting: (store) => {
+            const first = createCommandLog({ store, recipes: setup.recipes });
+            const opened = store.lastEventId();
+            return async ({ decision }) => {
+              const from =
+                decision === 'restore'
+                  ? Math.max(opened, store.pushedThrough()?.eventId ?? 0)
+                  : opened;
+              const typed = store
+                .eventsAfter(from)
+                .some((e) => e.event.type === 'wind_down.started');
+              if (first.state().windDown !== undefined && !typed) {
+                await whenFree(() => void first.issue({ kind: 'end-wind-down' }, clock()));
+              }
+            };
+          },
+          say,
+          report,
+          doing: (what) => drawing.doing(doingWords(what), doingBatch(what)),
+          drove: (batchId, ms) => spend({ part: 'drive', batchId, ms }),
+          timed: spend,
+          live: live.setup,
         },
-        say,
-        report,
-        doing: (what) => drawing.doing(doingWords(what), doingBatch(what)),
-        drove: (batchId, ms) => spend({ part: 'drive', batchId, ms }),
-        timed: spend,
-        live: live.setup,
-      },
-    );
+      );
     // The commands a person types are the events after this one: no line for the history. Taken
     // before the fetch of origin's main, which can take long: a command typed meanwhile is said.
     let typedThrough = store.lastEventId();
@@ -615,10 +618,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         ];
       });
     // A second writer on the store, as a terminal command is.
-    const log = createCommandLog({
-      store,
-      recipes: { find: (name) => live.setup().recipes.find(name) },
-    });
+    const log = createCommandLog({ store, recipes });
     leading = () => windDownLine(driver.state(), live.setup().intake.openOrders);
     // One run at a time in the Cellar, beside the ticks and the pass, stopped on every
     // way out of serve.

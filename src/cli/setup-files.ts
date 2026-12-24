@@ -26,6 +26,15 @@ export const setupFilesIn = (cwd: string): ServeInputs['files'] => ({
   testMaps: readTestMaps(cwd),
 });
 
+/** The Brewery's folders of those files, each with what a file in it is. */
+export const BREWERY_FOLDERS: Readonly<Record<string, string>> = {
+  recipes: 'recipe',
+  brewers: 'brewer',
+  lenses: 'lens',
+  'house-yeast': 'house rule',
+  'test-maps': 'test map of',
+};
+
 /** The folders that hold those files, each with the names that count in it: every name without. */
 const foldersIn = (root: string): { folder: string; names?: readonly string[] }[] => {
   const below = (folder: string): string[] => {
@@ -37,7 +46,7 @@ const foldersIn = (root: string): { folder: string; names?: readonly string[] }[
       return [];
     }
   };
-  const kinds = ['recipes', 'brewers', 'lenses', 'house-yeast', 'test-maps'];
+  const kinds = Object.keys(BREWERY_FOLDERS);
   const owners = below('house-yeast');
   return [
     { folder: '.', names: ['foedrum.jsonc', 'models.jsonc', '.foedrum', ...kinds] },

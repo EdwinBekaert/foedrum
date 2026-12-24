@@ -214,6 +214,12 @@ export interface ServeSetup {
   schedules: readonly Schedule[];
 }
 
+/** The repository of `setup` called `repo`, however it is cased. */
+export const repositoryIn = (
+  { repositories }: Pick<ServeSetup, 'repositories'>,
+  repo: string,
+): ServeRepository | undefined => repositories.find((each) => sameRepo(each.repo, repo));
+
 /** The Brewery's event store: `.foedrum/index.db` in its root. */
 export const storePath = (root: string): string => join(root, '.foedrum', 'index.db');
 
