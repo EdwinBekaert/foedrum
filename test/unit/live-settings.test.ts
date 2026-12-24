@@ -10,6 +10,8 @@ import { generations, keyOwners } from '../../src/cli/generations.ts';
 import { liveSettings, QUIET_MS } from '../../src/cli/live-settings.ts';
 import { type ServeInputs, serveSetup } from '../../src/cli/serve-config.ts';
 import { setupFilesIn } from '../../src/cli/setup-files.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
+import { UnreadSources } from '../../src/engine/effects.ts';
 import { removeTree } from '../../src/platform/remove.ts';
 import { repositoryChecks, repositoryConfig } from '../helpers/brewery-config.ts';
 import { fakeSettings } from '../helpers/fake-settings.ts';
@@ -209,6 +211,32 @@ describe('the parts a driver keeps of its settings', () => {
 
   it('applies no key that nothing gave', async () => {
     await assert.rejects(keyOwners().target.apply('1-1/brew/1/push'), /No effect .* is due/);
+  });
+
+  it('applies a key read before another source threw, on the target that gave it', async () => {
+    const key = { batchId: '1-1', stepId: 'brew', attempt: 1, effect: 'push' };
+    const target = { find: async () => undefined, apply: async () => 'applied' };
+    const owners = keyOwners();
+    const unread = new UnreadSources(new Error('one source is unread'), [key]);
+    assert.throws(
+      () =>
+        owners.noting(target, () => {
+          throw unread;
+        }),
+      unread,
+    );
+    assert.equal(await owners.target.apply(effectKey.encode(key)), 'applied');
+  });
+
+  it('notes no key of a source that threw outright', () => {
+    const failure = new Error('unread');
+    assert.throws(
+      () =>
+        keyOwners().noting({ find: async () => undefined, apply: async () => {} }, () => {
+          throw failure;
+        }),
+      failure,
+    );
   });
 });
 

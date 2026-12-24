@@ -503,10 +503,11 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   const settle = (passes: readonly (() => void)[]): void => {
     for (const each of passes) each();
   };
-  // Once serve stops, no tick comes: a pass that reaches its wait after that goes on at once.
-  let stopping = false;
+  // What a pass does at its wait for a tick. Once serve stops, no tick comes: a pass that reaches
+  // its wait after that goes on at once.
+  let awaitTick = (go: () => void): void => void waitingForTick.push(go);
   const ticksStopped = (): void => {
-    stopping = true;
+    awaitTick = (go) => go();
     settle(waitingForTick.splice(0));
   };
   let stopRuns: AbortController | undefined;
@@ -742,8 +743,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         releases: githubReleaseReader(reads, client),
         // The next tick applies the effects of what the pass ordered, so an issue shows its Ordered
         // lane before the pass routes its batch: never beside a drive.
-        ordered: () =>
-          stopping ? Promise.resolve() : new Promise((resolve) => waitingForTick.push(resolve)),
+        ordered: () => new Promise<void>((resolve) => awaitTick(resolve)),
       });
     };
     let intakeFor = setup;

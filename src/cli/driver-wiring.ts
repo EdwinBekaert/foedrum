@@ -39,7 +39,7 @@ import {
   type RepositoryWorktrees,
 } from '../engine/driver.ts';
 import { type DriverLock, driverRuns } from '../engine/driver-lock.ts';
-import { combineEffects, UnreadSources } from '../engine/effects.ts';
+import { combineEffects } from '../engine/effects.ts';
 import { evaluationHost } from '../engine/evaluation-host.ts';
 import type { EventStore, LoopPart } from '../engine/event-store.ts';
 import { attemptRecipeOf, batchOf, type State, type Taught } from '../engine/fold.ts';
@@ -1076,14 +1076,7 @@ export const wireDriver = async (
       ...first.effects,
       due: (state, batchId) => {
         const { effects } = built.current();
-        try {
-          const keys = effects.due(state, batchId);
-          effectOwners.given(effects.target, keys);
-          return keys;
-        } catch (error) {
-          if (error instanceof UnreadSources) effectOwners.given(effects.target, error.readable);
-          throw error;
-        }
+        return effectOwners.noting(effects.target, () => effects.due(state, batchId));
       },
       target: effectOwners.target,
       recorded: (state, batchId) => built.current().effects.recorded(state, batchId),
@@ -1103,9 +1096,7 @@ export const wireDriver = async (
     actions: {
       due: (state, ref) => {
         const { actions } = built.begin(ref);
-        const keys = actions.due(state, ref);
-        actionOwners.given(actions.target, keys);
-        return keys;
+        return actionOwners.noting(actions.target, () => actions.due(state, ref));
       },
       ending: (state, ref) => built.of(ref).actions.ending(state, ref),
       target: actionOwners.target,
