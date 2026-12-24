@@ -119,9 +119,5 @@ export const needOf = (state: State, recipes: Recipes, command: KindCommand): Ne
       const only = ONLY[reason.kind as keyof typeof ONLY];
       return word === only.word ? { kind: only.kind } : { kept: only.kept };
     }
-    default: {
-      const unhandled: never = command;
-      throw new Error(`Unhandled command ${JSON.stringify(unhandled)}`);
-    }
   }
 };

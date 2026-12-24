@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { firstParentLine } from '../../src/cli/rewind-commits.ts';
 import { type CliContext, type CliResult, runCli } from '../../src/cli/run.ts';
+import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
@@ -123,6 +124,35 @@ describe("the Barkeeper's rewind after a resumed attempt", () => {
   });
 });
 
+describe("the Barkeeper's rewind with an attempt that never finished", () => {
+  /** `ran`, whose Stuck left a second attempt started. */
+  const left = (): Event[] => {
+    const ref = { batchId: 'b1', stepId: 'plan', attempt: 2 };
+    const before = ran();
+    return [
+      ...before.slice(0, -1),
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
+      eventBuilders['step.started']({
+        ...ref,
+        at,
+        worktree: { repo: 'acme/api', path: '/w/api', branch: 'foedrum/b1', commit: TIP },
+      }),
+      ...before.slice(-1),
+    ];
+  };
+
+  it('takes the commit it started from', async () => {
+    const store = storeOf([...left(), ...grantsOf(['rewind'])]);
+    const result = await run(store, ['rewind', '100', 'plan', `acme/api=${TIP}`], {
+      surface: BARKEEPER,
+      resolveRewindCommits: async (commits) => ({
+        commits: commits.map(([repo, typed]) => [repo, typed]),
+      }),
+    });
+    assert.equal(result.exitCode, 0, result.stderr);
+  });
+});
+
 describe('firstParentLine', () => {
   const sources = (git: ReturnType<typeof fakeGit>['git'], cloned: boolean) => ({
     git,
@@ -163,6 +193,18 @@ describe('firstParentLine', () => {
       assert.match(line.refused, /has no clone/);
     }
     assert.deepEqual(calls, []);
+  });
+});
+
+describe('the engine and a command of the Barkeeper that is of no kind', () => {
+  // Past the surface, which refuses these first: whatever else issues one is refused too.
+  it('refuses a grant and records nothing', () => {
+    const store = storeOf([]);
+    const log = createCommandLog({ store, recipes: stopRecipes, lessonRepeats: 2 });
+    const grant = { kind: 'grant', right: 'retry', by: 'ada', via: BARKEEPER } as const;
+    const decision = log.issue(grant, new Date(at));
+    assert.equal(decision.kind, 'refused');
+    assert.deepEqual(eventsOf(store), []);
   });
 });
 
