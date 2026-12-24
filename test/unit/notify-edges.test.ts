@@ -4,15 +4,18 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { cliFromCheckout } from '../../src/cli/cli-main.ts';
 import { gatherDoctorFacts } from '../../src/cli/doctor-facts.ts';
 import { createNotifier, sendExample, waitingIn } from '../../src/cli/notify.ts';
 import { runCli } from '../../src/cli/run.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
+import { noDenylist } from '../helpers/canned-gh.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipes } from '../helpers/fake-recipes.ts';
+import { makeTempDir } from '../helpers/temp-dir.ts';
 
 const recording = () => {
   const sent: string[] = [];
@@ -98,6 +101,11 @@ describe('what waits in a state', () => {
     assert.equal(waits?.url, 'https://github.example/acme/web/issues/5');
   });
 
+  it('has nothing of a batch that is neither Stuck nor on tap', () => {
+    const state = fold([eventBuilders['batch.ordered']()]);
+    assert.deepStrictEqual(waitingIn(state, where), []);
+  });
+
   it('leaves out a pull request that ended', () => {
     const state = fold([
       eventBuilders['batch.ordered'](),
@@ -134,6 +142,19 @@ describe('foedrum notify: its refusals', () => {
     const result = await run(['notify']);
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /--test/);
+  });
+
+  it('is wired with the real runner when given none, which a missing setting never reaches', async () => {
+    const brewery = makeTempDir('notify-edges');
+    try {
+      const result = await cliFromCheckout(['notify', '--test'], brewery.path, {
+        denylist: noDenylist,
+      });
+      assert.equal(result.exitCode, 1);
+      assert.match(result.stderr, /name a command as "notify"/);
+    } finally {
+      brewery.remove();
+    }
   });
 
   it('refuses where nothing can run the command', async () => {

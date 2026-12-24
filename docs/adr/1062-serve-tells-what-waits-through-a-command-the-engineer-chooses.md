@@ -1,0 +1,40 @@
+# 1062. `serve` tells what waits through a command the engineer chooses
+
+Date: 2026-12-24 · Status: Accepted · Amends [0063](0063-foedrum-serve-its-configuration-and-wiring.md) (the `notify` and `quietHours` keys of .foedrum/local.jsonc)
+
+## Context
+When a batch goes Stuck, Foedrum edits its status comment and sets a label, and its reminder edits the same comment (ADR 0025, ADR 0330). Foedrum writes as the person's own `gh` login, and GitHub, as we know its behaviour and did not check with Foedrum, notifies nobody of an edited comment, a label or a person's own comment. What waits stays unseen until the engineer looks.
+
+The maintainer settled on 2026-12-23 that one setting names a command and Foedrum runs it with a short message. The engineer chooses the service behind it, so Foedrum knows none and keeps no login or key for one.
+
+## Decision
+
+### The setting
+`.foedrum/local.jsonc` takes `notify`, a command line with a per-platform form as a check's has, and `quietHours`, two local times. No committed file can name the command, since it runs on the machine. `foedrum serve` reads both when it starts. Without `notify` nothing changes.
+
+### What waits
+After each tick serve reads from its state each Stuck batch (a question, a plan to approve or a stop, as its lane label sorts them) and each open pull request of a batch on tap. A usage window that ran out ends its attempt blocked, so it is a stop.
+
+### The message
+It goes to the command's standard input, never its command line, and says for each thing the order's name, what it asks and the address. It holds no title and no text of an issue or a model, since it may go to an outside service.
+
+### When
+What comes within a minute goes in one message, and what comes in quiet hours goes together after them. What no longer waits by then is dropped. Each thing is recorded in the effect ledger (`notify.stop.<remindAt>`, `notify.merge.<attempts>.<url>`) once its message goes, so a serve started again tells only what was never sent: a reminder of a stop has a new time and is told again, and a pull request whose batch brewed again is ready once more.
+
+### Failure
+A command still running after 30 seconds is stopped with its process tree. That and an exit code other than 0 are one line of serve's output. No tick waits for the command, and a failed message is not sent again.
+
+`foedrum notify --test` sends an example, and `foedrum doctor` prints a `Notify:` line.
+
+## Consequences
+- The command runs as the user with serve's environment, in no sandbox.
+- The record is written when the command starts, not when it ends: a message the command lost is not repeated, except by a stop's reminder.
+- What is still held when serve stops goes with the next serve.
+- `foedrum brew` sends nothing: the person who runs it reads its terminal.
+- The notifier takes the kinds handed over and what is left to the engineer, and nothing sets them yet: that is the Barkeeper's part (#2226), as is the message when serve itself no longer runs (#2227) and the failure on the panel (#2230).
+
+## Alternatives considered
+- **A service built in:** rejected by the maintainer. Foedrum would keep its key.
+- **The message as an argument of the command:** rejected. A shell reads the line, and text in it could become a command.
+- **A table of the store instead of the ledger:** rejected. The ledger already records once, and a message is an effect outside Foedrum.
+- **Record a thing once its command succeeded:** rejected. It would need retries and their limit, which the order does not ask for.
