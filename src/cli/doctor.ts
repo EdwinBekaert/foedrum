@@ -25,7 +25,9 @@ import {
   tastingSuggestions,
 } from '../engine/tasting-suggestions.ts';
 import { pastaResolverGap, pastaUpstream, setupStack } from '../platform/check-sandbox.ts';
+import { environmentVariable } from '../platform/executables.ts';
 import type { AwakeMechanism } from '../platform/keep-awake.ts';
+import { agentEnv } from '../schemas/attempt-settings.ts';
 import { BreweryConfig } from '../schemas/brewery-config.ts';
 import { agentOf, DEFAULT_AGENT } from '../schemas/models.ts';
 import { readJsonc } from '../schemas/read.ts';
@@ -103,10 +105,10 @@ export interface DoctorFacts {
   /** The house-yeast rule files an attempt would leave out, and the repositories not read. */
   houseYeast?: DoctorHouseYeast | undefined;
   /**
-   * ANTHROPIC_BASE_URL as doctor's environment has it, which every brewer is given; absent when it
-   * is not set. Never printed as it is: it may hold a key.
+   * The names, never a value, of the `ANTHROPIC_*` variables doctor's environment sets, which no
+   * brewer is given; absent when it sets none.
    */
-  modelBaseUrl?: string | undefined;
+  ignoredVariables?: readonly string[] | undefined;
   /** The text of the Brewery's models.jsonc, for its tasted list; absent when there is none. */
   models?: string | undefined;
   /** Why models.jsonc could not be read, when it is there and could not be. */
@@ -186,7 +188,12 @@ export interface Diagnosis {
   tools: readonly ToolLine[];
   /** On Linux with a stack, which one a setup's network comes from and whether it is isolated. */
   setupNetwork?: string;
-  /** Where brewers' model traffic goes, when ANTHROPIC_BASE_URL is set; never a problem. */
+  /** The environment's variables no brewer is given, when it sets any; never a problem. */
+  ignoredVariables?: string;
+  /**
+   * Where brewers' model traffic goes, when the settings of the agent in use set
+   * ANTHROPIC_BASE_URL; never a problem.
+   */
   modelTraffic?: string;
   /** The agent every brewer step runs on, when foedrum.jsonc reads; never a problem. */
   agent?: string;
@@ -373,16 +380,27 @@ const setupNetworkLine = (facts: DoctorFacts): string | undefined => {
 };
 
 /**
- * Where brewers' model traffic goes: `brewerBaseEnv` gives every brewer ANTHROPIC_BASE_URL. Only
- * the origin is shown, since a user, password, path, query or fragment may hold
- * a key; an address that is not http or https is not quoted at all.
+ * Where the model traffic of the brewers on `agent` goes, by the ANTHROPIC_BASE_URL its settings
+ * set. Only the origin is shown, since a user, password, path, query or fragment may hold a key;
+ * an address that is not http or https is not quoted at all.
  */
-const modelTrafficLine = (address: string | undefined): string | undefined => {
-  if (address === undefined || address === '') return undefined;
+const modelTrafficLine = (agent: string, address: string | undefined): string | undefined => {
+  if (address === undefined) return undefined;
   const url = URL.parse(address);
+  const setting = `ANTHROPIC_BASE_URL in the settings of the agent ${agent}`;
   return url === null || (url.protocol !== 'http:' && url.protocol !== 'https:')
-    ? 'Model traffic: ANTHROPIC_BASE_URL is set, but not to an http or https address doctor can read; every brewer started from this terminal is given it'
-    : `Model traffic: ${url.origin} (ANTHROPIC_BASE_URL); every brewer started from this terminal sends its prompts and the code it reads there`;
+    ? `Model traffic: ${setting} is not an http or https address doctor can read; its brewers are given it`
+    : `Model traffic: ${url.origin} (${setting}); its brewers send their prompts and the code they read there`;
+};
+
+/** The environment's variables no brewer is given, and where what they hold belongs. */
+const ignoredVariablesLine = (names: readonly string[] | undefined): string | undefined => {
+  if (names === undefined) return undefined;
+  const model = names.some((name) => name.toUpperCase() === 'ANTHROPIC_MODEL')
+    ? ', and ANTHROPIC_MODEL\'s model in its "models"'
+    : '';
+  const named = names.map((name) => oneLine(printable(name))).join(', ');
+  return `Ignored: no brewer gets ${named} from this environment; what a brewer needs of them goes in its agent's "settings" in models.jsonc${model}`;
 };
 
 /** A setup does not start on Linux without a stack; a Brewery without one needs neither. */
@@ -944,7 +962,18 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
   // The setup's own rule: the agent foedrum.jsonc names, else Foedrum's default.
   const agent = read?.valid ? (read.value.agent ?? DEFAULT_AGENT) : DEFAULT_AGENT;
   const tasting = tastingLine(facts, recipes.steps, agent);
-  const modelTraffic = modelTrafficLine(facts.modelBaseUrl);
+  const ignoredVariables = ignoredVariablesLine(facts.ignoredVariables);
+  // Only an agent doctor read whole: a file it could not read may set another address.
+  const inUse =
+    read?.valid && facts.modelsUnreadable === undefined
+      ? agentOf(mergedModels(facts.models, facts.brewery?.defaults?.models, []) ?? {}, agent)
+      : undefined;
+  const address = environmentVariable(
+    agentEnv(inUse?.settings),
+    'ANTHROPIC_BASE_URL',
+    facts.platform,
+  );
+  const modelTraffic = modelTrafficLine(agent, address);
   const testGates = read?.valid
     ? Object.entries(read.value.repositories).map(
         ([repo, { checks }]) => `- ${testGateOf(repo, checks, facts.platform)}`,
@@ -968,6 +997,7 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
         : []),
     ],
     ...(setupNetwork === undefined ? {} : { setupNetwork }),
+    ...(ignoredVariables === undefined ? {} : { ignoredVariables }),
     ...(modelTraffic === undefined ? {} : { modelTraffic }),
     ...(read?.valid ? { agent: agentLine(agent, facts.tasting?.used.at(-1)?.agent) } : {}),
     isolation,
@@ -1110,6 +1140,7 @@ const keepAwakeLine = (mechanism: AwakeMechanism): string => {
 export const formatDiagnosis = ({
   tools,
   setupNetwork,
+  ignoredVariables,
   modelTraffic,
   agent,
   isolation,
@@ -1139,6 +1170,7 @@ export const formatDiagnosis = ({
     ),
     '',
     ...(setupNetwork === undefined ? [] : [setupNetwork]),
+    ...(ignoredVariables === undefined ? [] : [ignoredVariables]),
     ...(modelTraffic === undefined ? [] : [modelTraffic]),
     ...(agent === undefined ? [] : [agent]),
     `Isolation: ${isolation.level} (${isolation.why})`,

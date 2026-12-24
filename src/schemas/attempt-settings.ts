@@ -132,6 +132,27 @@ export const AgentSettings = z.strictObject({
 });
 export type AgentSettings = z.infer<typeof AgentSettings>;
 
+/** The `env` an agent's settings set; throws when they are not an agent's settings. */
+export const agentEnv = (
+  settings: Readonly<Record<string, unknown>> | undefined,
+): Record<string, string> => AgentSettings.parse(settings ?? {}).env ?? {};
+
+// An address with no user, password, path, query or fragment. Judged as written: a parser drops
+// or rewrites parts of an address, and claude's environment holds the text as it is.
+const ORIGIN_ONLY = /^https?:\/\/[^/\\?#@]+\/?$/i;
+
+/**
+ * Whether an agent's settings put a login in claude's environment, which its commands would
+ * inherit. A name Foedrum does not know may hold a key, so only a default model and an address
+ * that is only an origin count as none.
+ */
+export const holdsLogin = (settings: Readonly<Record<string, unknown>> | undefined): boolean =>
+  Object.entries(agentEnv(settings)).some(
+    ([name, value]) =>
+      !/^ANTHROPIC_DEFAULT_[A-Z0-9_]+_MODEL$/.test(name) &&
+      !(name === 'ANTHROPIC_BASE_URL' && ORIGIN_ONLY.test(value) && URL.canParse(value)),
+  );
+
 export const AttemptSettings = z
   .strictObject({
     ...AgentSettings.shape,
@@ -151,9 +172,8 @@ export const AttemptSettings = z
     }),
     // Only where the isolation level relies on Claude Code's sandbox: it must run, or nothing does,
     // and the allow rules decide for sandboxed commands too. It names no login place: the sandbox
-    // keeps the person's logins from a brewer's commands; it hides only the agent keys the driver
-    // passes to claude and the variables the agent's `env` sets, which a sandboxed command would
-    // inherit, by name.
+    // keeps the person's logins from a brewer's commands; it hides only the variables the agent's
+    // `env` sets, which a sandboxed command would inherit, by name.
     sandbox: z
       .strictObject({
         enabled: z.literal(true),
