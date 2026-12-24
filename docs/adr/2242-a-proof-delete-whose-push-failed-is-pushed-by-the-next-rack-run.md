@@ -11,8 +11,11 @@ Rack then deleted the archive that names the batch, and the screenshots and vide
 
 ## Decision
 
+- **A batch's folder is left to delete while the disk or the worktree's `HEAD` holds it**, so a delete that stopped before its commit is made again.
+  A git that cannot tell whether `HEAD` holds it fails the delete.
 - **A delete with no folder left to delete commits nothing and asks the remote where its proof branch stands** (`git ls-remote`).
-  When that is not the worktree's `HEAD`, it pushes the branch.
+  When the remote lists the branch at another commit than the worktree's `HEAD`, it pushes the branch.
+  A remote that does not list the branch gets no such push: it holds nothing to delete, and a person may have removed it.
   A push the remote refuses is handled as ADR 1879 says: the worktree is reset to the remote's branch and the delete is made again there.
 - **A remote that cannot be asked fails the delete**, so rack keeps the archive.
 - **A remote that is level with the worktree gets no push**, as before.
@@ -24,7 +27,6 @@ Rack then deleted the archive that names the batch, and the screenshots and vide
   With the remote unreachable, that run keeps those archive folders.
 - The push sends whatever the local branch holds that the remote lacks, the commit of a proof write whose push failed included.
   A proof is checked for secrets before it is committed.
-- A branch the remote does not have is pushed whole.
 - A Brewery with no proof branch is left as it is.
 - **An existing Brewery:** nothing by hand.
   A delete that an earlier version left unpushed goes with the next push of the branch.

@@ -18,7 +18,7 @@ The end carried no `houseYeast` either, so the learning list could not see which
 
 - The retry that continues a session hears only the comments made above the mark its attempts recorded.
 - A retry that opens a new session reads the whole thread, as before: a mark counts for its own session only.
-- The `learnings` input gets a `house-yeast` line for an interactive attempt that was given rules.
+- The `learnings` input gets a `house-yeast` line for a finished interactive attempt whose step takes house-yeast rules, also when none were selected.
 - A session `foedrum resume` opens is given no rules and told no comments, so its end records neither.
 - **An existing Brewery:** nothing by hand.
   An attempt that ended before this version recorded no mark, so the retry that continues its session hears the whole thread once.
