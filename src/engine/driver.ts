@@ -443,26 +443,25 @@ const rejectionText = (error: unknown): string => {
 };
 
 /**
- * The summary of a run whose end rejected with `error`: the first line of its message,
- * at most `summaryLength` characters, or a fixed text when that has nothing to show or cannot be
- * read, since the event store refuses an empty summary.
+ * The summary of `error`: the first line of its message, read for a secret before it is cut, so a
+ * secret the cut would break in two is not recorded in part. It is `empty` when the message has
+ * nothing to show or cannot be read, since the event store refuses an empty summary.
  */
-const rejectionSummary = (error: unknown): string => {
-  const line = firstLineOf(rejectionText(error)).trim().slice(0, summaryLength);
-  return line === '' ? 'the brewer runner failed without a message' : line;
-};
-
-/**
- * The summary of a batch's failure, which its status comment shows: the first line, read
- * for a secret before it is cut, so a secret the cut would break in two is not recorded in part.
- */
-const failingSummary = (error: unknown): string => {
+const summaryOf = (error: unknown, empty: string): string => {
   const line = firstLineOf(rejectionText(error)).trim();
-  if (line === '') return 'the batch failed without a message';
+  if (line === '') return empty;
   return withoutSecrets(line, '', () => false) === line
     ? line.slice(0, summaryLength)
     : 'the failure reads like a secret, so its text is left out';
 };
+
+/** The summary of a run whose end rejected with `error`. */
+const rejectionSummary = (error: unknown): string =>
+  summaryOf(error, 'the brewer runner failed without a message');
+
+/** The summary of a batch's failure, which its status comment shows. */
+const failingSummary = (error: unknown): string =>
+  summaryOf(error, 'the batch failed without a message');
 
 /**
  * The command that records how `ref` ended. The session id stays on its step.started; what claude

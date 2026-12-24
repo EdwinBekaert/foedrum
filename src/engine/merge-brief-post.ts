@@ -72,7 +72,9 @@ import { counted } from './receipt.ts';
 import type { Recipe, Recipes } from './recipes.ts';
 import {
   dispositionKey,
+  type StepLenses,
   securityDispositions,
+  securityRisk,
   stepLensesOf,
   withheldFinding,
   withheldOfStep,
@@ -231,6 +233,9 @@ const pairLines = (state: State, batch: Batch): string[] => {
       `- Conflicts with the open pull request ${link(other)} in ${files.map(plain).join(', ')}.`,
   );
 };
+
+/** What a section of a brief says when it leaves out all it has. */
+export const NONE_NAMED = 'None is named here.';
 
 /** The facts of one batch's steps the brief reads, in its recipe's order. */
 export interface Steps {
@@ -451,7 +456,7 @@ const dispositionLines = (steps: Steps, told: Told, secret: ReadonlySet<string>)
 export const openLines = (
   steps: Steps,
   told: Told,
-  withheld: (stepId: string, attempt: number, finding: KeptFinding) => boolean = () => false,
+  withheld: (stepId: string, attempt: number, finding: KeptFinding) => boolean,
 ): string[] =>
   steps.ids.flatMap((stepId) => {
     const succeeded = succeededOutput(steps.batch, stepId);
@@ -544,13 +549,27 @@ export const findingFiles = (steps: Steps): (string | undefined)[] =>
     ),
   );
 
-/** The last Taster's risk left, each item after its step. */
-export const riskLines = (steps: Steps, told: Told): string[] =>
-  lastTasters(steps).flatMap((stepId) =>
-    (tastingOf(succeededOutput(steps.batch, stepId)?.output)?.riskLeft ?? []).map(
-      (risk) => `- ${code(stepId)}: ${told(risk, stepId)}`,
-    ),
-  );
+/**
+ * The last Taster's risk left, each item after its step, and whether one is left out: those of the
+ * security lens are named in the Brewery only.
+ */
+export const risksOf = (
+  steps: Steps,
+  told: Told,
+  lensesOf: StepLenses,
+): { lines: string[]; leftOut: boolean } => {
+  const risks = lastTasters(steps).flatMap((stepId) => {
+    const succeeded = succeededOutput(steps.batch, stepId);
+    if (succeeded === undefined) return [];
+    const lenses = lensesOf(stepId, succeeded.attempt);
+    return (tastingOf(succeeded.output)?.riskLeft ?? []).map((risk) => ({ stepId, risk, lenses }));
+  });
+  const named = risks.filter(({ risk, lenses }) => !securityRisk(risk, lenses));
+  return {
+    lines: named.map(({ stepId, risk }) => `- ${code(stepId)}: ${told(risk, stepId)}`),
+    leftOut: named.length < risks.length,
+  };
+};
 
 /**
  * Each confirmed survivor of a Brett step whose latest attempt succeeded: a gap in the change's
@@ -707,11 +726,8 @@ const briefRest = (
     ...skippedOpenLines(steps, told, unnamed),
     ...ignoredLines(named, told, login),
   ];
-  const risks = [
-    ...riskLines(steps, told),
-    ...survivorLines(steps, told),
-    ...unreportedLines(steps, told),
-  ];
+  const left = risksOf(steps, told, lensesOf);
+  const risks = [...left.lines, ...survivorLines(steps, told), ...unreportedLines(steps, told)];
   const proofs = proofSections(steps, batch.id, proofUrl, toldClaim);
   const filed = [
     ...filedLines(state, batch, recipes, told),
@@ -741,14 +757,13 @@ const briefRest = (
       '**Findings**',
       ...(findings.length > 0
         ? findings
-        : [
-            security || named.length < ignored.length
-              ? 'None is named here.'
-              : 'No finding was recorded.',
-          ]),
+        : [security || named.length < ignored.length ? NONE_NAMED : 'No finding was recorded.']),
     ],
     ...(filed.length === 0 ? [] : [['**Filed**', ...filed]]),
-    ['**Risk left**', ...(risks.length === 0 ? ['None recorded.'] : risks)],
+    [
+      '**Risk left**',
+      ...(risks.length > 0 ? risks : [left.leftOut ? NONE_NAMED : 'None recorded.']),
+    ],
   ];
   // Below the length a comment may be with room for the title (`plain` keeps it to 200
   // characters, five times as long escaped), which is left out, so a brief found by its marker
