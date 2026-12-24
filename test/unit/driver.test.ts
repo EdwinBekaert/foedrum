@@ -5300,6 +5300,17 @@ describe('openDriver', () => {
       });
     });
 
+    it('reads the whole first line before it cuts it', async () => {
+      // Built at run time, so no scanner takes this file for one that holds a key.
+      const long = ['ghp', 'A1b2'.repeat(9)].join('_');
+      const { driver } = await rejectWith(new Error(`${'x '.repeat(50)}${long}`));
+      assert.deepStrictEqual(outcomeOf(driver, plan('b1')), {
+        kind: 'failed',
+        retryable: false,
+        reason: 'blocked (environment): the failure reads like a secret, so its text is left out',
+      });
+    });
+
     it('names a rejection with no message by a fixed text, so its finish is recorded', async () => {
       const { driver } = await rejectWith(new Error(' '));
       assert.deepStrictEqual(outcomeOf(driver, plan('b1')), {

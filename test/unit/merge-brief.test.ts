@@ -96,6 +96,14 @@ const recipes = fakeRecipes({
     maxRounds: 1,
     pullRequests: [],
   }),
+  // One Taster of the security lens.
+  lensed: fakeRecipe({
+    steps: ['implement', 'taste', OPEN],
+    actions: { [OPEN]: 'openPullRequest' },
+    routes: { taste: { findings: 'implement' }, [OPEN]: { pull_request: 'implement' } },
+    lenses: { taste: ['diff/security'] },
+    pullRequests: [],
+  }),
   // Two Tasters side by side whose findings go back to implement, none every round.
   parted: fakeRecipe({
     steps: ['implement', 'taste', OPEN],
@@ -1746,6 +1754,17 @@ describe('the merge brief (ADR 0225)', () => {
       nip();
       finished([passed('ci/build')]);
       assert.match(await brief(), /\*\*Risk left\*\*\nNone recorded\./);
+    });
+
+    it("lists the last Taster's risk left by its lens, and says None is named here when it lists none", async () => {
+      order('lensed');
+      run('implement');
+      run('taste', tasting([], ['Kept back']), { commit: head });
+      open();
+      finished([passed('ci/build')]);
+      const body = await brief();
+      assert.match(body, /\*\*Risk left\*\*\nNone is named here\./);
+      assert.doesNotMatch(body, /Kept back/);
     });
 
     it("the merge brief's risk left names each survivor", async () => {
