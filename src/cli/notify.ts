@@ -7,7 +7,10 @@ import { breweryIssueOf } from '../engine/claim-order-of.ts';
 import { claimedName } from '../engine/claim-orders.ts';
 import { effectKey } from '../engine/effect-key.ts';
 import { type State, unendedPullRequests } from '../engine/fold.ts';
-import { stopAsks } from '../engine/lane-labels.ts';
+import { kindOfStop } from '../engine/lane-labels.ts';
+import { briefNow } from '../engine/merge-brief.ts';
+import { headNotPushed, openOf } from '../engine/pull-request.ts';
+import type { Recipes } from '../engine/recipes.ts';
 import { wallClock } from '../engine/wall-clock.ts';
 import { type ExecProcess, whyKilled } from '../platform/processes.ts';
 import { LocalConfig } from '../schemas/local-config.ts';
@@ -52,9 +55,11 @@ export interface Notifier {
   add: (waiting: Waiting) => void;
   /**
    * Sends what is due by the clock, and returns it without waiting for the command. What `still`
-   * says no longer waits is dropped unsent.
+   * says no longer waits is dropped unsent. On the `last` pass nothing is gathered any longer.
    */
-  pass: (still?: (waiting: Waiting) => boolean) => readonly Waiting[];
+  pass: (still?: (waiting: Waiting) => boolean, last?: boolean) => readonly Waiting[];
+  /** Resolves once every command started has ended. */
+  settled: () => Promise<void>;
 }
 
 /** How long what waits is gathered into one message. */
@@ -79,11 +84,21 @@ const runNotify = async (
   cwd: string,
   message: string,
 ): Promise<string | undefined> => {
-  const options = { cwd, shell: true, stdin: message, timeoutMs: COMMAND_TIMEOUT_MS };
-  const { exitCode, killed } = await exec(command, [], options);
-  const why =
-    whyKilled(killed, COMMAND_TIMEOUT_MS) ??
-    (exitCode === 0 ? undefined : `failed with exit code ${exitCode}`);
+  const options = {
+    cwd,
+    shell: true,
+    jobObject: true,
+    stdin: message,
+    timeoutMs: COMMAND_TIMEOUT_MS,
+  };
+  const { exitCode, killed, signal, stderr } = await exec(command, [], options);
+  const unfinished = (): string | undefined => {
+    if (signal !== undefined) return `was ended by ${signal}`;
+    // With no exit code and no signal, stderr says why it did not start.
+    if (exitCode === null) return `did not start: ${stderr.trim().split(/\r?\n/).join(' ')}`;
+    return exitCode === 0 ? undefined : `failed with exit code ${exitCode}`;
+  };
+  const why = whyKilled(killed, COMMAND_TIMEOUT_MS) ?? unfinished();
   return why === undefined ? undefined : `the notify command ${why}`;
 };
 
@@ -100,6 +115,7 @@ export const createNotifier = ({
   const seen = new Set<string>();
   let held: Waiting[] = [];
   let heldSince = 0;
+  let running = Promise.resolve();
   let quiet = quietHours;
   if (quiet !== undefined) {
     try {
@@ -123,32 +139,34 @@ export const createNotifier = ({
       if (held.length === 0) heldSince = clock().getTime();
       held.push(waiting);
     },
-    pass: (still = () => true) => {
+    pass: (still = () => true, last = false) => {
       for (const gone of held.filter((each) => !still(each))) seen.delete(gone.key);
       held = held.filter(still);
       const now = clock().getTime();
-      if (held.length === 0 || now - heldSince < GATHER_MS || isQuiet(now)) return [];
+      const gathering = !last && now - heldSince < GATHER_MS;
+      if (held.length === 0 || gathering || isQuiet(now)) return [];
       const sent = held;
       held = [];
-      void runNotify(exec, command, cwd, messageFor(sent)).then((failure) => {
+      const run = runNotify(exec, command, cwd, messageFor(sent)).then((failure) => {
         if (failure !== undefined) say(failure);
       });
+      running = Promise.all([running, run]).then(() => {});
       return sent;
     },
+    settled: () => running,
   };
 };
 
-/** The kind of what a Stuck batch asks of the engineer. */
-export { stopAsks as kindOfStop };
+export { kindOfStop };
 
 /**
- * What waits on the engineer in `state`: each Stuck batch and each open pull request on tap. A key
- * is the effect the ledger records once it was told, so a serve started again does not tell it
- * again.
+ * What waits on the engineer in `state`: each Stuck batch, and each open pull request on tap once
+ * it is ready to merge. A key is the effect the ledger records once it was told, so a serve started
+ * again does not tell it again.
  */
 export const waitingIn = (
   state: State,
-  { brewery, hostname }: { brewery: string; hostname: string },
+  { brewery, hostname, recipes }: { brewery: string; hostname: string; recipes?: Recipes },
 ): Waiting[] =>
   [...state.batches.values()].flatMap((batch): Waiting[] => {
     const { id: batchId, lane } = batch;
@@ -162,16 +180,23 @@ export const waitingIn = (
       const repo = issue === undefined ? batch.repo : brewery;
       const url = `https://${hostname}/${repo}/issues/${issue ?? batch.issue}`;
       // A reminder moves `remindAt`, so it is told again.
-      return [{ key: key(`notify.stop.${lane.remindAt}`), kind: stopAsks(lane.reason), name, url }];
+      return [
+        { key: key(`notify.stop.${lane.remindAt}`), kind: kindOfStop(lane.reason), name, url },
+      ];
     }
     // A batch sent back to brew a fix is on tap again after more attempts: ready once more.
     const attempts = [...batch.steps.values()].reduce((sum, step) => sum + step.attempts.size, 0);
-    return unendedPullRequests(batch).map((url) => ({
-      key: key(`notify.merge.${attempts}.${url}`),
-      kind: 'merge',
-      name,
-      url,
-    }));
+    // A pull request Foedrum follows is a draft until its merge brief is current. Any other, one
+    // someone else pushed to included, gets no brief, so it waits without one.
+    const open = openOf(state, batch)?.url;
+    const theirs =
+      open !== undefined &&
+      batch.pullRequestChecks?.[open] !== undefined &&
+      headNotPushed(state, batch, open);
+    const draft = theirs || briefNow(state, batch, recipes) !== undefined ? undefined : open;
+    return unendedPullRequests(batch)
+      .filter((url) => url !== draft)
+      .map((url) => ({ key: key(`notify.merge.${attempts}.${url}`), kind: 'merge', name, url }));
   });
 
 const refused = (why: string): CliResult => ({

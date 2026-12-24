@@ -812,16 +812,17 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
             say,
           });
-    const tellWaiting = async (state: State): Promise<void> => {
+    const tellWaiting = async (state: State, last = false): Promise<void> => {
       if (notifier === undefined) return;
       const waits = waitingIn(state, {
         brewery: setup.brewery,
         hostname: setup.github.hostname,
+        recipes: setup.recipes,
       }).filter(({ key }) => !state.effects.has(key));
       for (const each of waits) notifier.add(each);
       const keys = new Set(waits.map(({ key }) => key));
       // Recorded once its message goes, so what is still held when serve stops is told by the next.
-      for (const { key } of notifier.pass((each) => keys.has(each.key))) {
+      for (const { key } of notifier.pass((each) => keys.has(each.key), last)) {
         const event = { type: 'effect.applied', key, result: null } as const;
         await whenFree(() => void log.issue({ kind: 'record', event }, clock()));
       }
@@ -923,6 +924,9 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       if (signal.aborted) break;
       // A wind-down ends with serve's stop, once no batch brews.
       if (now.windDown !== undefined && brewingCount(now, setup.intake.openOrders) === 0) {
+        // No serve may follow for a long time: what is held goes now.
+        await tellWaiting(now, true);
+        await notifier?.settled();
         windDownOver = true;
         break;
       }

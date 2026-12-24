@@ -30,7 +30,7 @@ export interface LaneLabelHost extends Pick<IssueMarks, 'labels' | 'addLabel' | 
 }
 
 /** What a batch Stuck for `reason` asks of the person: an answer, a sign-off, or a look. */
-export const stopAsks = (reason: StuckReason): 'question' | 'plan' | 'stop' => {
+export const kindOfStop = (reason: StuckReason): 'question' | 'plan' | 'stop' => {
   switch (reason.kind) {
     case 'plan_review':
       return 'plan';
@@ -76,7 +76,7 @@ export const laneLabel = (
     case 'conditioning':
       return 'foedrum:conditioning';
     case 'stuck':
-      return stuckLabels[stopAsks(lane.reason)];
+      return stuckLabels[kindOfStop(lane.reason)];
     case 'on_tap': {
       if (lane.pullRequests.some((url) => batch.pullRequestEnds?.[url] === undefined)) {
         return 'foedrum:awaiting-merge';
