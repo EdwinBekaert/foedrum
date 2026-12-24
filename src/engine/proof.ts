@@ -184,23 +184,30 @@ const must = async (git: Git, cwd: string, args: string[]): Promise<void> => {
 /**
  * Runs `change` in the proof worktree, then commits all of it and pushes the proof branch alone. A
  * push the remote refuses (its branch moved on) is tried once more from the remote's branch, with
- * `change` run again. It commits and pushes even when `change` finds nothing left to do: an earlier
- * run may have changed the worktree and failed before the remote had it. With `create` unset, a
- * Brewery that has no proof branch is left as it is.
+ * `change` run again. A `change` that answers false changed nothing: nothing is committed, and the
+ * branch is pushed only when the remote's stands elsewhere, since an earlier run's push may have
+ * failed. With `create` unset, a Brewery that has no proof branch is left as it is.
  */
 const changeBranch = (
   branch: ProofBranch,
   message: string,
-  change: () => Promise<void>,
+  change: () => Promise<boolean>,
   create: boolean,
 ): Promise<void> => {
   const git = quietly(branch.git);
   const { worktree } = branch;
-  const save = async (): Promise<void> => {
-    await change();
+  const save = async (): Promise<boolean> => {
+    if (!(await change())) return false;
     await must(git, worktree, ['add', '-A', '--', '.']);
-    // Empty when nothing differs; the push still tells where the branch stands.
+    // Empty when a step is written again with the same files; the push still tells where it stands.
     await must(git, worktree, ['commit', '--no-verify', '--allow-empty', '-q', '-m', message]);
+    return true;
+  };
+  const apart = async (): Promise<boolean> => {
+    const head = await git(worktree, ['rev-parse', '--verify', '-q', 'HEAD']);
+    const listed = await git(worktree, ['ls-remote', REMOTE, REF]);
+    if (listed.code !== 0) throw new Error(`git ls-remote failed: ${gitFailure(listed)}`);
+    return listed.stdout.split('\t')[0] !== head.stdout.trim();
   };
   const push = () =>
     git(worktree, ['push', '--porcelain', '--no-verify', REMOTE, `HEAD:${REF}`], {
@@ -208,13 +215,13 @@ const changeBranch = (
     });
   const next = queue.then(async () => {
     if (!(await open(git, branch, create))) return;
-    await save();
+    if (!(await save()) && !(await apart())) return;
     let pushed = await push();
     if (pushed.code !== 0) {
       const fetched = await git(worktree, ['fetch', '--no-tags', REMOTE, REF]);
       if (fetched.code === 0) {
         await must(git, worktree, ['reset', '--hard', 'FETCH_HEAD']);
-        await save();
+        if (!(await save())) return;
         pushed = await push();
       }
     }
@@ -267,6 +274,7 @@ export const writeProof = async (options: WriteProofOptions): Promise<ProofWritt
           await mkdir(dirname(path), { recursive: true });
           await writeFile(path, bytes);
         }
+        return true;
       },
       true,
     );
@@ -319,7 +327,9 @@ export const proofShelf = (options: ProofShelfOptions): ProofShelf => ({
       options,
       `Delete the proof of ${folders.length} batches`,
       async () => {
-        for (const folder of folders) await removeTree(join(options.worktree, folder));
+        const held = folders.filter((folder) => existsSync(join(options.worktree, folder)));
+        for (const folder of held) await removeTree(join(options.worktree, folder));
+        return held.length > 0;
       },
       false,
     );
