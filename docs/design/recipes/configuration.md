@@ -161,6 +161,12 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
 An agent names its `kind`, `claude` the only one for now, and holds its own full copy of the maps: its `models` give a model id or family for each level and its `efforts` give Claude Code's `--effort` word (`low`, `medium`, `high`, `xhigh` or `max`) for each effort, so `claude_api` repeats what `claude_sub` maps.
 An agent may also name `settings`, which the runner adds to every attempt's own settings as written: an `apiKeyHelper` (the command line of the engineer's script) and an `env`, of variables the brewer's runner neither forces nor sets (no `PATH`, no `TEMP`, no `DISABLE_AUTOUPDATER`, no GitHub token, no `ANTHROPIC_MODEL`, [how a brewer runs](how-a-brewer-runs.md)).
 Foedrum stores no key, reads none and checks nothing about billing.
+An agent with no `settings` runs on claude's own login, and `settings` are how a Brewery gives its brewers another login or a gateway: the `ANTHROPIC_*` variables of the machine are ignored, and `foedrum doctor` names them ([ADR 0688a](../../adr/0688a-only-the-named-agent-s-login-reaches-a-brewer.md)).
+An `apiKeyHelper` is the recommended login, since its key is no variable of claude's environment and stands in no file Foedrum writes.
+A login in an agent's `env` stays readable by its brewers' commands where no sandbox hides it, and is committed with models.jsonc, so `foedrum doctor` warns of it and points to an `apiKeyHelper`.
+It counts every variable the `env` of the agent in use sets as a login, with two exceptions: `ANTHROPIC_DEFAULT_*_MODEL`, and an `ANTHROPIC_BASE_URL` written as an http or https origin alone (a lone trailing slash is no path).
+An address with a user, a password, a path, a query or a fragment counts, as does one that does not parse or has another scheme.
+So does every name Foedrum does not know, a harmless one such as `LOG` included, since a name does not tell what its value holds; the warning is an optional problem and stops nothing.
 A Brewery that wants the same effort everywhere on Foedrum's `claude_sub`, and an API login on another agent, writes ([ADR 0397](../../adr/0397-recipe-steps-name-a-model-level-and-an-effort-of-foedrum-s-own-which-models-jsonc-translates-for-the-agent.md)):
 
 ```jsonc

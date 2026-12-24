@@ -2054,53 +2054,101 @@ describe("diagnose: the setup's network stack", () => {
 });
 
 describe("formatDiagnosis: where brewers' model traffic goes (ADR 0063, ADR 0087)", () => {
-  const report = (modelBaseUrl: string) => formatDiagnosis(diagnose({ ...linux(), modelBaseUrl }));
-  const goesTo = (address: string) =>
-    `\nModel traffic: ${address} (ANTHROPIC_BASE_URL); every brewer started from this terminal sends its prompts and the code it reads there\nIsolation: `;
-  const unreadable =
-    '\nModel traffic: ANTHROPIC_BASE_URL is set, but not to an http or https address doctor can read; every brewer started from this terminal is given it\nIsolation: ';
+  const light = { models: { light: 'claude-haiku-5-5' }, efforts: { small: 'low' } };
+  /** An agent's block whose settings send its model traffic to `address`. */
+  const sentTo = (address: string) => ({
+    ...light,
+    settings: { env: { ANTHROPIC_BASE_URL: address } },
+  });
+  /** The facts of a Brewery whose models.jsonc holds `agents`, and whose agent is `agent`. */
+  const factsOf = (agents: Parameters<typeof agentsFile>[0], agent?: string) => ({
+    ...linux(),
+    config: config(agent === undefined ? {} : { agent }),
+    models: agentsFile(agents),
+    brewery: serveInputs().files.brewery,
+  });
+  const report = (address: string) =>
+    formatDiagnosis(diagnose(factsOf({ claude_sub: sentTo(address) })));
+  const trafficOf = (text: string): string =>
+    text.split('\n').find((line) => line.startsWith('Model traffic: ')) ?? '';
+  const goesTo = (text: string, origin: string) => {
+    const line = trafficOf(text);
+    assert.ok(line.startsWith(`Model traffic: ${origin} `), line);
+  };
+  const unreadable = (text: string) => assert.match(trafficOf(text), /\bnot\b.*\bhttp\b/);
 
   it('names the address brewers send their model traffic to, under the tools', () => {
-    assert.ok(
-      report('https://gateway.example.com/v1').includes(goesTo('https://gateway.example.com')),
-    );
+    const shown = report('https://gateway.example.com/v1');
+    goesTo(shown, 'https://gateway.example.com');
+    assert.match(trafficOf(shown), /\bclaude_sub\b/);
+    assert.match(shown, /\nModel traffic: [^\n]*\n(?:Agent: [^\n]*\n)?Isolation: /);
   });
 
   it('leaves the user name and password out of the address', () => {
     const shown = report('https://gw-user:gw-pass@gateway.example.com/v1');
-    assert.ok(shown.includes(goesTo('https://gateway.example.com')));
+    goesTo(shown, 'https://gateway.example.com');
     assert.doesNotMatch(shown, /gw-user|gw-pass/);
   });
 
   it('leaves the query and the fragment out of the address', () => {
     const shown = report('https://gateway.example.com/v1?key=gw-key#gw-frag');
-    assert.ok(shown.includes(goesTo('https://gateway.example.com')));
+    goesTo(shown, 'https://gateway.example.com');
     assert.doesNotMatch(shown, /gw-key|gw-frag/);
   });
 
   it('leaves the path out of the address, where a gateway may keep a key', () => {
     const shown = report('https://gateway.example.com/k/gw-path-key/v1');
-    assert.ok(shown.includes(goesTo('https://gateway.example.com')));
+    goesTo(shown, 'https://gateway.example.com');
     assert.doesNotMatch(shown, /gw-path-key/);
   });
 
   it('says the variable is set without quoting an address that does not parse', () => {
     const shown = report('gw-pass at the gateway');
-    assert.ok(shown.includes(unreadable));
+    unreadable(shown);
     assert.doesNotMatch(shown, /gw-pass/);
   });
 
   it('says the variable is set without quoting an address of another scheme', () => {
     const shown = report('socks5://gw-user:gw-pass@proxy.example.com:1080');
-    assert.ok(shown.includes(unreadable));
+    unreadable(shown);
     assert.doesNotMatch(shown, /gw-user|gw-pass|proxy\.example/);
   });
 
   it('is no problem and leaves doctor ok, with the line shown', () => {
-    const diagnosis = diagnose({ ...linux(), modelBaseUrl: 'https://gateway.example.com/v1' });
-    assert.ok(formatDiagnosis(diagnosis).includes(goesTo('https://gateway.example.com')));
+    // Only an origin: an address with a path may hold a key, which is an optional problem.
+    const address = 'https://gateway.example.com';
+    const diagnosis = diagnose(factsOf({ claude_sub: sentTo(address) }));
+    goesTo(formatDiagnosis(diagnosis), 'https://gateway.example.com');
     assert.equal(diagnosis.ok, true);
-    assert.deepStrictEqual(diagnosis.problems, diagnose(linux()).problems);
+    assert.deepStrictEqual(diagnosis.problems, diagnose(factsOf({ claude_sub: light })).problems);
+  });
+
+  it("names the agent in use and its address, not another agent's", () => {
+    const agents = {
+      claude_sub: sentTo('https://sub.example.com'),
+      claude_api: sentTo('https://api.example.com'),
+    };
+    const shown = formatDiagnosis(diagnose(factsOf(agents, 'claude_api')));
+    goesTo(shown, 'https://api.example.com');
+    assert.match(trafficOf(shown), /\bclaude_api\b/);
+    assert.doesNotMatch(shown, /sub\.example/);
+  });
+
+  it("reads the address from the merged agent's settings, those of Foedrum's default among them", () => {
+    const defaults = agentsFile({ claude_api: sentTo('https://default.example.com') });
+    const facts = factsOf({ claude_api: { models: { light: 'claude-sonnet-5-5' } } }, 'claude_api');
+    const brewery = {
+      ...facts.brewery,
+      defaults: { brewers: [], models: { path: 'defaults/models.jsonc', text: defaults } },
+    };
+    goesTo(formatDiagnosis(diagnose({ ...facts, brewery })), 'https://default.example.com');
+  });
+
+  it("gives no line for another agent's address: regression test", () => {
+    const agents = { claude_sub: light, claude_api: sentTo('https://api.example.com') };
+    const shown = formatDiagnosis(diagnose(factsOf(agents)));
+    assert.match(shown, /^Agent: claude_sub\b/m);
+    assert.doesNotMatch(shown, /Model traffic|api\.example/);
   });
 });
 
