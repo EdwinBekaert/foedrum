@@ -145,10 +145,11 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
 - A running step finishes with the settings it began with.
   An order under way gets the new ones at its next step, and one whose step is gone from its recipe goes Stuck for the engineer.
   What the engine itself decides by, such as where a step's end leads by its recipe, `openOrders` and `lessonRepeats`, is what is in force at that moment.
+- A changed `notify` or `quietHours` of `.foedrum/local.jsonc` counts at once, also for what serve already holds ([ADR 1062](../../adr/1062-serve-tells-what-waits-through-a-command-the-engineer-chooses.md)).
 - The intake starts afresh with new settings, so a line it says once, such as why an order waits, can be said again, and the quiet wait before a [later round](../intake/open-pull-requests.md) of a reviewed pull request starts again.
 - What `foedrum doctor` found of the machine at the start, and Foedrum's own [defaults](defaults.md), stay as serve started with them.
 - Each change is one line: `agent claude_sub -> claude_api`, `recipe stout changed`, `models.jsonc: claude_sub env changed`.
-  Of an agent's `settings` no value is said, and a line that looks like it holds a secret says none either.
+  Of an agent's `settings` no value is said, nor the `notify` command (`notify changed`), and a line that looks like it holds a secret says none either.
 - `brewery`, `githubApi`, the work root, `keepAwake`, and the repositories (which ones, and each one's `source`, `base`, `alias` and clone) need a restart.
   Serve says so, and takes over the rest of the same save, but for a schedule of a repository it does not serve yet, which waits for that restart.
   A repository taken out goes on with the last good settings it had until that restart.
@@ -200,5 +201,41 @@ Model ids reach the `claude` command line, so they are limited to lower-case let
 
 **House-yeast rules** (`src/schemas/house-yeast.ts`, `schemas/house-yeast.json`) carry the frontmatter of [ADR 0018](../../adr/0018-house-yeast-layers.md): `id`, `scope` (`globs`, `language`, `lens` by its name or as `diff/<name>` or `plan/<name>`, all optional), `kind`, `source`, `because` (why the rule exists, one sentence on one line of at most 300 characters), `doNotApplyWhen` (optional: `when`, one sentence, and the `case` it came from), `created` (a date) and `status`.
 A file without `because`, or whose `because` is blank, has a line break or is longer than that, is read as invalid ([ADR 1725](../../adr/1725-a-house-yeast-rule-says-why-it-exists-and-when-it-does-not-apply.md), [ADR 2194f](../../adr/2194f-why-a-rule-exists-is-one-line-of-at-most-300-characters.md), [house yeast](../house-yeast.md)).
+
+**`.foedrum/local.jsonc`** (`src/schemas/local-config.ts`) holds what one machine says about a Brewery and is never committed.
+Its `notify` names the command `foedrum serve` runs when something waits on you: a question, a plan to approve, a stop, or a pull request ready to merge ([ADR 1062](../../adr/1062-serve-tells-what-waits-through-a-command-the-engineer-chooses.md)).
+It is written as a check's command is, one line or `{ "run", "windows", "macos", "linux" }`, runs through the platform shell in the Brewery's folder, and gets the message on its standard input:
+
+```
+billing#42 waits for you: answer a question
+https://github.com/acme/brewery/issues/42
+```
+
+A phone, through a push service such as [ntfy](https://ntfy.sh) (anyone who knows the topic's name can read it, so choose one nobody guesses):
+
+```jsonc
+{
+  "notify": {
+    "run": "curl -fsS --data-binary @- https://ntfy.sh/<your-topic>",       // -f: a refused message fails
+    "windows": "curl.exe -fsS --data-binary @- https://ntfy.sh/<your-topic>"
+  },
+  "quietHours": { "from": "22:00", "to": "07:00" }       // optional: local times, sent together afterwards
+}
+```
+
+A message on the desktop (`msg` is not part of every Windows edition):
+
+```jsonc
+{
+  "notify": {
+    "run": "notify-send Foedrum \"$(cat)\"",
+    "macos": "osascript -e 'on run argv' -e 'display notification (item 1 of argv) with title \"Foedrum\"' -e 'end run' \"$(cat)\"",
+    "windows": "msg %username%"
+  }
+}
+```
+
+When serve sends a message, and what a command that fails or hangs leaves behind, are in [drivers](../engine/drivers.md).
+`foedrum notify --test` sends an example at once, and `foedrum doctor` says whether the setting is there.
 
 **Code, levels and efforts:** every brewer step names a model level and an effort, a brewer file neither; `ModelLevel`, `Effort` and `ClaudeEffort` in `src/schemas/models.ts`, `modelOf`/`effortOf` in `src/brewers/attempt-session.ts`, the merge in `mergedModels` (`src/cli/serve-config.ts`) ([ADR 0397](../../adr/0397-recipe-steps-name-a-model-level-and-an-effort-of-foedrum-s-own-which-models-jsonc-translates-for-the-agent.md))
