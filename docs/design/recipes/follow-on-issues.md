@@ -37,6 +37,7 @@ A resumed attempt makes no worktree of its own and ran in that of the session it
 
 A finding a person ignored at a findings stop is listed neither as already wrong nor as still missing, and opens no issue in the Brewery, whatever an earlier round answered ([ADR 2241b](../../adr/2241b-a-finding-a-person-ignored-is-no-open-work.md)).
 The ignore covers that step's finding by its lens and place, or with no file by its words, in every round up to the latest one that raised it as the person read it: the same place, lens, severity and why.
+In that latest round it covers only a finding with the same why, since the round can hold another one at the same place; an earlier round may have worded it differently.
 A later round that raises a finding there raises it anew.
 
 ## The issue

@@ -13,6 +13,7 @@ A finding an earlier round had answered `pre-existing`, and an unmet item, were 
   The merge brief's line of a `pre-existing` answer to it does not say it is filed.
 - **An ignore covers one step's finding,** by its lens and place, or with no file by its words.
   It covers every round up to the latest one that raised the finding as the person read it, with the same place, lens, severity and why.
+  In that latest round it covers only a finding with the same why, since the round can hold another one at the same place; an earlier round may have worded it differently.
   A later round that raises a finding there raises it anew.
 - **A skip takes back no earlier answer,** as before.
 
