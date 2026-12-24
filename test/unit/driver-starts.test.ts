@@ -25,6 +25,7 @@ import { eventBuilders } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { fakeWorktreeMerge, fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import { succeeded } from '../helpers/hand-driven.ts';
 
 const now = new Date('2026-12-24T12:00:00.000Z');
 const BASE = 'b'.repeat(40);
@@ -40,10 +41,6 @@ const recipes = fakeRecipes({
     pullRequests: [],
   }),
 });
-const succeeded: Ending = {
-  kind: 'succeeded',
-  output: { status: 'done', summary: 'Done', assumptions: [] },
-};
 
 /** A runner whose attempts run until the test ends them. */
 const handRunner = () => {
@@ -197,6 +194,20 @@ describe('openDriver: the start of an attempt', () => {
     const session = sessionOf(driver, { ...plan, attempt: 2 });
     assert.equal(session?.resumes, undefined);
     assert.equal(session?.fallback, 'the worktree of plan#1 cannot be recreated here');
+  });
+
+  it('fails a turn overrun for good, saying why, when the attempt before it has no session to resume', async () => {
+    order('half');
+    const { driver, hand } = await open({ worktrees: [app()], brews: () => false });
+    await driver.drive();
+    hand.end(plan, { kind: 'failed', retryable: true, reason: 'too long', overran: 'turns' });
+    await driver.drive();
+    assert.deepStrictEqual(outcomeOf(driver, { ...plan, attempt: 2 }), {
+      kind: 'failed',
+      retryable: false,
+      reason:
+        'the turn budget ran out, and its session cannot be resumed: plan#1 has no session to resume',
+    });
   });
 
   it('lets the lease go when the attempt finished elsewhere while its base was merged', async () => {

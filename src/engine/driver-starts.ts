@@ -122,6 +122,16 @@ const unstarted = (reason: string, unreachable = cannotReachGitHub(reason)): End
   ...(unreachable ? { unreachable } : {}),
 });
 
+/**
+ * The end of a retry of a turn overrun whose session cannot be resumed, for `fallback`'s reason: a
+ * fresh start would run out of the same budget, so the retry ends here.
+ */
+const overrunUnresumed = (ref: AttemptRef, fallback: string | undefined): Ending => {
+  const why = fallback ?? `${ref.stepId}#${ref.attempt - 1} has no session to resume`;
+  const reason = `the turn budget ran out, and its session cannot be resumed: ${why}`;
+  return { kind: 'failed', retryable: false, reason };
+};
+
 export const createAttemptStarts = (options: AttemptStartsOptions) => {
   const {
     state: currentState,
@@ -166,6 +176,24 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
       (stepId) => name !== undefined && recipes.find(name)?.mergesBase(stepId) === true,
     );
   };
+
+  /** Records the start `event`; a refused one lets the lease of attempt `key` go. */
+  const recordOrRelease = (
+    key: string,
+    event: Extract<RecordedEvent, { type: 'step.started' }>,
+  ): boolean => {
+    if (recordStart(event)) return true;
+    releaseAttempt(key);
+    return false;
+  };
+
+  /** A new session in `worktree`, with why it starts fresh when its brewer would have resumed one. */
+  const newSession = (worktree: string, fallback: string | undefined) => ({
+    id: sessionId(),
+    agent,
+    worktree,
+    ...(fallback === undefined ? {} : { fallback }),
+  });
 
   /**
    * Records the start of an attempt under its lease, with the worktree it was given and, for a
@@ -219,22 +247,15 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
       );
       if (resumed.kind === 'resumed') {
         // In the worktree of the session it continues, with none of its own.
-        const event = { ...started, session: resumed.session };
-        if (!recordStart(event)) {
-          releaseAttempt(key);
-          return false;
-        }
+        if (!recordOrRelease(key, { ...started, session: resumed.session })) return false;
         // A routed fix's merge, kept in that worktree or made again in one recreated without it.
         if (!routedStart(batch, ref) || resumed.start === undefined) return true;
         const { worktree: path } = resumed.session;
         return mergeBase(ref, key, repository, { path, commit: resumed.start }, false);
       }
       fallback = resumed.fallback;
-      // A fresh start would run out of the same budget: the retry ends here.
       if (afterOverrun(batch, ref)) {
-        const why = fallback ?? `${ref.stepId}#${ref.attempt - 1} has no session to resume`;
-        const reason = `the turn budget ran out, and its session cannot be resumed: ${why}`;
-        return endUnrun(ref, key, started, { kind: 'failed', retryable: false, reason });
+        return endUnrun(ref, key, started, overrunUnresumed(ref, fallback));
       }
       // At the commits of the steps before it, or for the step a red proof proves, at the latest
       // code, a blocked round's tip included. The recipe the attempt was scheduled
@@ -266,20 +287,8 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
       return endUnrun(ref, key, started, unstarted(reason));
     }
     const worktree = { repo: repository.repo, ...made };
-    const session = brews(ref)
-      ? {
-          session: {
-            id: sessionId(),
-            agent,
-            worktree: made.path,
-            ...(fallback === undefined ? {} : { fallback }),
-          },
-        }
-      : {};
-    if (!recordStart({ ...started, ...session, worktree })) {
-      releaseAttempt(key);
-      return false;
-    }
+    const session = brews(ref) ? { session: newSession(made.path, fallback) } : {};
+    if (!recordOrRelease(key, { ...started, ...session, worktree })) return false;
     // Only `create` fetched: a prove attempt's `fromCommit` fetches by sha, not the base.
     return mergeBase(ref, key, repository, made, proof === undefined);
   };
@@ -345,31 +354,17 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
           : undefined,
       );
       if (resumed.kind === 'resumed') {
-        if (recordStart({ ...started, session: resumed.session })) return true;
-        releaseAttempt(key);
-        return false;
+        return recordOrRelease(key, { ...started, session: resumed.session });
       }
       fallback = resumed.fallback;
-      // A fresh start would run out of the same budget: the retry ends here.
-      if (afterOverrun(batch, ref)) {
-        const why = fallback ?? `${ref.stepId}#${ref.attempt - 1} has no session to resume`;
-        const reason = `the turn budget ran out, and its session cannot be resumed: ${why}`;
-        return fail({ kind: 'failed', retryable: false, reason });
-      }
+      if (afterOverrun(batch, ref)) return fail(overrunUnresumed(ref, fallback));
       made = await checkOut(ref, ({ base }) => ({ kind: 'new', base }));
     } catch (error) {
       const reason = `the attempt could not get its checkouts: ${messageOf(error)}`;
       return fail(unstarted(reason));
     }
-    const session = {
-      id: sessionId(),
-      agent,
-      worktree: made.folder,
-      ...(fallback === undefined ? {} : { fallback }),
-    };
-    if (recordStart({ ...started, session, checkouts: made.checkouts })) return true;
-    releaseAttempt(key);
-    return false;
+    const session = newSession(made.folder, fallback);
+    return recordOrRelease(key, { ...started, session, checkouts: made.checkouts });
   };
 
   /**
