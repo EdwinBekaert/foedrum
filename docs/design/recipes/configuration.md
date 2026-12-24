@@ -139,9 +139,10 @@ An agent may also name `settings`, which the runner adds to every attempt's own 
 Foedrum stores no key, reads none and checks nothing about billing.
 An agent with no `settings` runs on claude's own login, and `settings` are how a Brewery gives its brewers another login or a gateway: the `ANTHROPIC_*` variables of the machine are ignored, and `foedrum doctor` names them ([ADR 0688a](../../adr/0688a-only-the-named-agent-s-login-reaches-a-brewer.md)).
 An `apiKeyHelper` is the recommended login, since its key is no variable of claude's environment and stands in no file Foedrum writes.
-A variable an agent's `env` sets turns on Claude Code's scrub of the environment of its brewers' commands ([how a brewer runs](how-a-brewer-runs.md)), with two exceptions: `ANTHROPIC_DEFAULT_*_MODEL`, and an `ANTHROPIC_BASE_URL` written as an http or https origin alone (a lone trailing slash is no path).
-An address with a user, a password, a path, a query or a fragment turns it on, as does one that does not parse or has another scheme.
-So does every name Foedrum does not know, a harmless one such as `LOG` included, since a name does not tell what its value holds, and a key missed stays readable by a brewer's commands.
+A login in an agent's `env` stays readable by its brewers' commands where no sandbox hides it, and is committed with models.jsonc, so `foedrum doctor` warns of it and points to an `apiKeyHelper`.
+It counts every variable the `env` of the agent in use sets as a login, with two exceptions: `ANTHROPIC_DEFAULT_*_MODEL`, and an `ANTHROPIC_BASE_URL` written as an http or https origin alone (a lone trailing slash is no path).
+An address with a user, a password, a path, a query or a fragment counts, as does one that does not parse or has another scheme.
+So does every name Foedrum does not know, a harmless one such as `LOG` included, since a name does not tell what its value holds; the warning is an optional problem and stops nothing.
 A Brewery that wants the same effort everywhere on Foedrum's `claude_sub`, and an API login on another agent, writes ([ADR 0397](../../adr/0397-recipe-steps-name-a-model-level-and-an-effort-of-foedrum-s-own-which-models-jsonc-translates-for-the-agent.md)):
 
 ```jsonc
