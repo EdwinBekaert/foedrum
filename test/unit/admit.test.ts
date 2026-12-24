@@ -849,6 +849,10 @@ describe('admit the Barkeeper’s rights and refusals', () => {
     admitted([ordered, commandRefusedEvent({ batchId: 'b1' })]);
   });
 
+  it('refuses a refusal of a command of a batch the log does not hold', () => {
+    refused([ordered], commandRefusedEvent({ batchId: 'b2' }), /batch b2 was never ordered/);
+  });
+
   it('admits a refusal of a command of no batch', () => {
     // Left out, not set to undefined, which the schema's optional fields refuse.
     const { batchId, ...ofNoBatch } = commandRefusedEvent({

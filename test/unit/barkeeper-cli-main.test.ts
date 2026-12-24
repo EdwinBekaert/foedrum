@@ -204,6 +204,8 @@ describe('the Barkeeper through cliFromCheckout', () => {
     assert.equal(result.exitCode, 0, result.stderr);
     assert.ok(gitCalls.length > 0, 'git read no line');
     assert.deepEqual([...new Set(gitCalls.map(({ cwd }) => cwd))], [clone]);
+    // The fake answers any range alike, so the ends of the line are read from what git was asked.
+    assert.deepEqual([...new Set(gitCalls.map(({ args }) => args.at(-1)))], [`${from}..${tip}`]);
     assert.ok(stored().some(({ type }) => type === 'batch.rewound'));
   });
 
