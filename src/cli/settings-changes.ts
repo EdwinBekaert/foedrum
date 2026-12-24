@@ -163,16 +163,14 @@ export const settingsChanges = (
   const repos = started.repositories
     .map(({ repo }) => repo)
     .filter((repo) => repo in before && repo in after);
-  const moved = new Set(
-    differences(boundAtStart(last), boundAtStart(next)).map(({ path }) => path),
-  );
+  const said = differences(boundAtStart(started), boundAtStart(last));
   return [
     ...differences(takenOver(last, repos), takenOver(next, repos)).map(changed),
     ...agentChanges(last, next),
     ...fileChanges(last, next),
     // Against what serve goes on with, so a setting put back is not asked a restart for.
     ...differences(boundAtStart(started), boundAtStart(next))
-      .filter(({ path }) => moved.has(path))
+      .filter((each) => !said.some((before) => isDeepStrictEqual(before, each)))
       .map((each) => `${changed(each)} needs a restart`),
   ];
 };

@@ -20,11 +20,12 @@ const countsOf = ({ intake, checkConcurrency }: ServeSetup): Counts => ({
 });
 
 /**
- * `next`, with what only a restart changes as serve started with it: the store, the lock, the
- * worktrees and the GitHub client are bound to it.
+ * `next`, with what only a restart changes as in `current`, which has it as serve started with it:
+ * the store, the lock, the worktrees and the GitHub client are bound to it. A repository `next` no
+ * longer has goes on as `current` has it, with the last good settings.
  */
-const keptFromStart = (started: ServeSetup, next: ServeSetup): ServeSetup => {
-  const repositories = started.repositories.map((was) => {
+const keptFromStart = (current: ServeSetup, next: ServeSetup): ServeSetup => {
+  const repositories = current.repositories.map((was) => {
     const found = repositoryIn(next, was.repo);
     if (found === undefined) return was;
     const { alias, clone, ...live } = found;
@@ -39,25 +40,25 @@ const keptFromStart = (started: ServeSetup, next: ServeSetup): ServeSetup => {
   });
   return {
     ...next,
-    brewery: started.brewery,
-    workRoot: started.workRoot,
-    stateWorktree: started.stateWorktree,
-    github: started.github,
-    keepAwake: started.keepAwake,
+    brewery: current.brewery,
+    workRoot: current.workRoot,
+    stateWorktree: current.stateWorktree,
+    github: current.github,
+    keepAwake: current.keepAwake,
     repositories,
     intake: {
       ...next.intake,
       repositories: [
         ...next.intake.repositories.flatMap((entry) => {
-          const was = repositoryIn(started, entry.repo);
+          const was = repositoryIn(current, entry.repo);
           return was?.alias === undefined ? [] : [{ ...entry, repo: was.repo, alias: was.alias }];
         }),
-        ...started.intake.repositories.filter(({ repo }) => repositoryIn(next, repo) === undefined),
+        ...current.intake.repositories.filter(({ repo }) => repositoryIn(next, repo) === undefined),
       ],
     },
     schedules: next.schedules.filter(
       ({ repository }) =>
-        repository === undefined || repositoryIn(started, repository) !== undefined,
+        repository === undefined || repositoryIn(current, repository) !== undefined,
     ),
   };
 };
@@ -105,7 +106,7 @@ export const liveSettings = (
     mistake = '';
     const changes = settingsChanges(started, filed, result.setup).map(oneLine);
     filed = result.setup;
-    current = keptFromStart(started, result.setup);
+    current = keptFromStart(current, result.setup);
     return [...counts.refresh(), ...changes];
   };
 

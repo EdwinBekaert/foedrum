@@ -71,6 +71,7 @@ import {
   heldIssues,
   lastingBatchLines,
   lineText,
+  outsideSandboxLines,
   readFailureLine,
   type ServeLine,
   stopsIn,
@@ -813,28 +814,14 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     // The first tick loses these attempts, and schedules each again without a person.
     const cutOff = cutOffLine(driver.state(), driver.started.expired);
     if (cutOff !== undefined) say(cutOff);
-    // Elsewhere a check runs in an OS sandbox of its own.
-    if (setup.unsandboxedChecks && setup.checks.any()) {
-      say(
-        'check steps run outside an OS sandbox on native Windows: their commands can run code a brewer wrote, with network and home-folder access',
-      );
-    }
-    // A setup runs before brewer attempts too, so also where no recipe has a check step.
-    if (setup.unsandboxedChecks) {
-      for (const { repo } of setup.repositories.filter((repository) => repository.setup)) {
-        say(
-          `${repo}'s setup runs outside an OS sandbox on native Windows, before brewer attempts and check steps: it can run code a brewer wrote, with network and home-folder access`,
-        );
-      }
-    }
-    // The afterRules of a repository run where its setup does, with the same network.
-    if (setup.unsandboxedChecks) {
-      for (const { repo } of setup.repositories.filter((repository) => repository.afterRules)) {
-        say(
-          `${repo}'s afterRules runs outside an OS sandbox on native Windows, after the accepted learnings are written to its clone: it can run code of the repository's, with network and home-folder access`,
-        );
-      }
-    }
+    // At the start, then what new settings add: a line said already is not said again.
+    let outside: readonly string[] = [];
+    const sayOutside = (): void => {
+      const lines = outsideSandboxLines(live.setup());
+      for (const line of lines) if (!outside.includes(line)) say(line);
+      outside = lines;
+    };
+    sayOutside();
     // What a person must know is what changed between two ticks.
     let seen = driver.state();
     const history = store.eventsAfter(0);
@@ -872,6 +859,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       const parts: LoopPart[] = [];
       spent.clear();
       for (const line of live.look()) say(line);
+      sayOutside();
       const wanted = live.counts();
       if (wanted.checkConcurrency !== applied.checkConcurrency) {
         driver.setCheckConcurrency(wanted.checkConcurrency);
