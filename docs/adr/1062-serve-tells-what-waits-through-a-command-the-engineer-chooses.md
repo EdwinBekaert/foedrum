@@ -1,6 +1,6 @@
 # 1062. `serve` tells what waits through a command the engineer chooses
 
-Date: 2026-12-24 · Status: Accepted · Amends [0063](0063-foedrum-serve-its-configuration-and-wiring.md) (the `notify` and `quietHours` keys of .foedrum/local.jsonc)
+Date: 2026-12-24 · Status: Accepted · Amends [0063](0063-foedrum-serve-its-configuration-and-wiring.md) (the `notify` and `quietHours` keys of .foedrum/local.jsonc, which `doctor` reads too) and [0033](0033-chaos-tests-effects-found-by-key-and-leases-at-start.md) (an effect whose target cannot be asked for its key)
 
 ## Context
 When a batch goes Stuck, Foedrum edits its status comment and sets a label, and its reminder edits the same comment (ADR 0025, ADR 0330). Foedrum writes as the person's own `gh` login, and GitHub, as we know its behaviour and did not check with Foedrum, notifies nobody of an edited comment, a label or a person's own comment. What waits stays unseen until the engineer looks.
@@ -13,7 +13,7 @@ The maintainer settled on 2026-12-23 that one setting names a command and Foedru
 `.foedrum/local.jsonc` takes `notify`, a command line with a per-platform form as a check's has, and `quietHours`, two local times. No committed file can name the command, since it runs on the machine. `foedrum serve` reads both when it starts. Without `notify` nothing changes.
 
 ### What waits
-After each tick serve reads from its state each Stuck batch (a question, a plan to approve or a stop, as its lane label sorts them) and each open pull request of a batch on tap. A usage window that ran out ends its attempt blocked, so it is a stop.
+After each tick serve reads from its state each Stuck batch (a question, a plan to approve or a stop, as its lane label sorts them) and each open pull request of a batch on tap. Serve switches no agent by itself (ADR 1597), and a weekly usage limit that ran out ends its attempt blocked on the environment, so its batch is Stuck: a stop.
 
 ### The message
 It goes to the command's standard input, never its command line, and says for each thing the order's name, what it asks and the address. It holds no title and no text of an issue or a model, since it may go to an outside service.
@@ -28,10 +28,14 @@ A command still running after 30 seconds is stopped with its process tree. That 
 
 ## Consequences
 - The command runs as the user with serve's environment, in no sandbox.
+- An existing Brewery need change nothing. The first serve after a machine names a command tells everything that waits then.
+- A pull request is told once its batch is on tap: serve does not wait for the merge brief to mark it ready (ADR 0350).
 - The record is written when the command starts, not when it ends: a message the command lost is not repeated, except by a stop's reminder.
 - What is still held when serve stops goes with the next serve.
 - `foedrum brew` sends nothing: the person who runs it reads its terminal.
-- The notifier takes the kinds handed over and what is left to the engineer, and nothing sets them yet: that is the Barkeeper's part (#2226), as is the message when serve itself no longer runs (#2227) and the failure on the panel (#2230).
+- The notifier takes the kinds handed over and what is left to the engineer, and serve passes neither yet: when the Barkeeper's hand-over comes (#2226), it will set them.
+- Nothing is sent when serve itself no longer runs: when #2227 comes, the Barkeeper's watcher will send that message.
+- A failed command is named in serve's output only: when #2230 comes, the panel will name it too.
 
 ## Alternatives considered
 - **A service built in:** rejected by the maintainer. Foedrum would keep its key.
