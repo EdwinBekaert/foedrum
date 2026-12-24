@@ -1,6 +1,6 @@
 ---
 name: Explore
-description: Read-only code search for Foedrum's own sessions, on Haiku. Finds where code, tests, docs and ADRs are and answers with paths and line numbers; judges nothing. Replaces Claude Code's built-in Explore in this repository (#1054).
+description: Read-only code search for Foedrum's own sessions. Finds where code, tests, docs and ADRs are and answers with paths and line numbers; judges nothing.
 tools: Read, Grep, Glob
 model: haiku
 hooks:
