@@ -140,9 +140,9 @@ export const gitWhy = (result: GitResult): string =>
 
 /**
  * The manifests of the repository in `clone` at `commit`, read with git alone: `ls-tree` lists its
- * files, `cat-file` reads each one a reader matches, at most `MAX_MANIFESTS` of them. Throws when
- * git cannot list the commit; when git was stopped or timed out, which a later read may not be, it
- * gives why instead, and the map is not recorded.
+ * files, all of them in `listed`, and `cat-file` reads each one a reader matches, at most
+ * `MAX_MANIFESTS` of them. Throws when git cannot list the commit; when git was stopped or timed
+ * out, which a later read may not be, it gives why instead, and the map is not recorded.
  */
 export const manifestsAt =
   (git: Git) =>
@@ -150,7 +150,7 @@ export const manifestsAt =
     clone: string,
     commit: string,
     signal?: AbortSignal,
-  ): Promise<{ files: ManifestFile[]; left: number } | { again: string }> => {
+  ): Promise<{ files: ManifestFile[]; left: number; listed: string[] } | { again: string }> => {
     const options = { timeoutMs: READ_MS, ...(signal === undefined ? {} : { signal }) };
     const listing = await git(
       clone,
@@ -159,9 +159,8 @@ export const manifestsAt =
     );
     if (cutShort(listing)) return { again: `git did not list ${commit}: ${gitWhy(listing)}` };
     if (listing.code !== 0) throw new Error(`git could not list ${commit}: ${gitWhy(listing)}`);
-    const paths = listing.stdout
-      .split('\0')
-      .filter((path) => path !== '' && READERS.some((reader) => reader.matches(path)));
+    const listed = listing.stdout.split('\0').filter((path) => path !== '');
+    const paths = listed.filter((path) => READERS.some((reader) => reader.matches(path)));
     const files: ManifestFile[] = [];
     for (const path of paths.slice(0, MAX_MANIFESTS)) {
       const read = await git(clone, ['cat-file', 'blob', `${commit}:${path}`], {
@@ -177,7 +176,7 @@ export const manifestsAt =
             : { path, unread: `git could not read it: ${gitWhy(read)}` },
       );
     }
-    return { files, left: Math.max(0, paths.length - MAX_MANIFESTS) };
+    return { files, left: Math.max(0, paths.length - MAX_MANIFESTS), listed };
   };
 
 /** A repository of the Brewery as the map names it, with its entry when one is recorded. */

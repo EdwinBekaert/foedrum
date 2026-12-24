@@ -114,6 +114,7 @@ describe('doctorFromCheckout', () => {
         {
           repo: 'acme/lib',
           base: 'origin/main',
+          nothingToStart: true,
           read: {
             commit: tip,
             entry: {
