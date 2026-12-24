@@ -21,7 +21,8 @@ import {
   secretRefusal,
   unsafeEntries,
 } from '../../src/engine/state-branch.ts';
-import { Event } from '../../src/schemas/events.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import { schemaTakes } from '../helpers/barkeeper.ts';
 import {
   attemptReadEvent,
   commandRefusedEvent,
@@ -382,7 +383,10 @@ describe('logPathOf', () => {
     ],
   };
   for (const [type, [event, path]] of Object.entries(placed)) {
-    it(`puts ${type} in ${path}`, () => assert.equal(logPathOf(event), path));
+    it(`puts ${type} in ${path}`, () => {
+      schemaTakes([event]);
+      assert.equal(logPathOf(event), path);
+    });
   }
 
   it('puts an effect of a batch in its batch log (ADR 0043)', () => {
@@ -565,9 +569,7 @@ describe('the Barkeeper’s events on the state branch', () => {
       ofNoBatch as Event,
       rightRevokedEvent(),
     ];
-    for (const event of events) {
-      assert.ok(Event.safeParse(event).success, `the schema takes no ${event.type}`);
-    }
+    schemaTakes(events);
     const published = events.map((event, at) => stored(at + 1, event));
     const files = planFlush(new Map(), published, 0);
     assert.deepEqual(mergeLogs(files), published);

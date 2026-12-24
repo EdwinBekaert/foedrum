@@ -34,11 +34,16 @@ export const grantsOf = (kinds: readonly Kind[]): Event[] =>
 /** A grant of every kind but `kind`. */
 export const grantsBut = (kind: Kind): Event[] => grantsOf(KINDS.filter((each) => each !== kind));
 
-/** Appends `events`, each checked first, so a type the schema lacks fails as an assertion. */
-export const append = (store: EventStore, events: readonly Event[]): void => {
+/** Fails as an assertion on a type the schema lacks, before code that would throw on it. */
+export const schemaTakes = (events: readonly Event[]): void => {
   for (const event of events) {
     assert.ok(Event.safeParse(event).success, `the schema takes no ${event.type}`);
   }
+};
+
+/** Appends `events`, each checked first. */
+export const append = (store: EventStore, events: readonly Event[]): void => {
+  schemaTakes(events);
   store.withTransaction((tx) => {
     for (const event of events) tx.append(event);
   });

@@ -9,6 +9,7 @@ import { commandLines, lastingLines } from '../../src/cli/serve-lines.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { Event, Surface } from '../../src/schemas/events.ts';
+import { schemaTakes } from '../helpers/barkeeper.ts';
 import {
   commandRefusedEvent,
   eventBuilders,
@@ -306,6 +307,7 @@ describe('commandLines', () => {
   describe('a line for each command a person can cause (#1680)', () => {
     for (const row of rows) {
       it(`says ${row.name} as one line`, () => {
+        schemaTakes(row.events);
         const line = oneLine(row.events, row.setup);
         if (typeof row.line === 'string') assert.equal(line, row.line);
         else assert.match(line, row.line);
@@ -633,17 +635,20 @@ describe('commandLines', () => {
         command: 'pause',
       }) as Event & { batchId?: string };
       assert.equal(batchId, 'b1');
-      const lines = said([
+      const events = [
         commandRefusedEvent({ batchId: '12-1' }),
         ofNoBatch as Event,
         eventBuilders['batch.cancelled']({ batchId: '12-1' }),
-      ]);
-      assert.deepStrictEqual(lines, ['#12  stout  cancelled']);
+      ];
+      schemaTakes(events);
+      assert.deepStrictEqual(said(events), ['#12  stout  cancelled']);
     });
 
     it('ends the line of a grant and of a revoke with who typed it', () => {
-      for (const event of [rightGrantedEvent, rightRevokedEvent]) {
-        const line = oneLine([event({ by: 'bea as foedrum-consultant' })]);
+      for (const build of [rightGrantedEvent, rightRevokedEvent]) {
+        const event = build({ by: 'bea as foedrum-consultant' });
+        schemaTakes([event]);
+        const line = oneLine([event]);
         assert.match(line, / by foedrum-consultant$/);
       }
     });

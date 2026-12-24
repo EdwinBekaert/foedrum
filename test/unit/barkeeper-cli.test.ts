@@ -257,12 +257,16 @@ describe('the commands that are no kind', () => {
     const [name = ''] = argv;
     it(`refuses ${name} to the Barkeeper before it reads or writes anything`, async () => {
       const store = storeOf();
+      // `serve` is handed its collaborator's error rather than turning it into a result.
       const fromTerminal: string[] = [];
-      await runCli(argv, storeCliContext(store, stopRecipes, reaching(fromTerminal)));
+      await runCli(argv, storeCliContext(store, stopRecipes, reaching(fromTerminal))).catch(
+        () => undefined,
+      );
       assert.notDeepEqual(fromTerminal, [], `${argv.join(' ')} reaches nothing from the terminal`);
       const calls: string[] = [];
-      const result = await barkeeper(store, argv, reaching(calls));
+      const result = await barkeeper(store, argv, reaching(calls)).catch(() => undefined);
       assert.deepEqual(calls, []);
+      assert.ok(result, `${name} threw`);
       refused(result, oneLine(name));
     });
   }
