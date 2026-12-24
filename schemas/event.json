@@ -1809,6 +1809,10 @@
           "type": "boolean",
           "const": true
         },
+        "survivorsNoted": {
+          "type": "boolean",
+          "const": true
+        },
         "findings": {
           "type": "object",
           "properties": {

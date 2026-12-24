@@ -268,14 +268,44 @@ export const MOST_FINDINGS_LISTED = 10;
  * is never one: the leftovers issue lists it as still missing.
  */
 export const leftByMark = (round: LensRound): boolean[] => {
-  const { outcome } = round.ran;
-  const approved = outcome.kind === 'succeeded' && tastingOf(outcome.output)?.verdict === 'approve';
+  const approval = approved(round.ran);
   const answered = answeredAt(round);
   return roundFindings(round.ran).map(
     (finding, at) =>
-      approved && !finding.introduced && finding.unmet === undefined && !answered.includes(at),
+      approval && !finding.introduced && finding.unmet === undefined && !answered.includes(at),
   );
 };
+
+/** Whether a round is an approval, which sends no round: what it raised, it only noted. */
+export const approved = ({ outcome }: LensRound['ran']): boolean =>
+  outcome.kind === 'succeeded' && tastingOf(outcome.output)?.verdict === 'approve';
+
+/**
+ * For each finding of each of `rounds`, whether it is an approval's note about what the change
+ * brought in that still stands: no disposition answered it, and no later round raised it again,
+ * at the same place by the same lens. A later round is told not to raise a note again, so only
+ * its own round still names it. One with no file is never the same as another.
+ */
+export const standingNotes = (rounds: readonly LensRound[]): boolean[][] =>
+  rounds.map((round, nth) => {
+    const approval = approved(round.ran);
+    const answered = answeredAt(round);
+    const later = new Set(
+      rounds
+        .slice(nth + 1)
+        .flatMap(({ ran }) => roundFindings(ran))
+        .filter(({ file }) => file !== undefined)
+        .map(spotOf),
+    );
+    return roundFindings(round.ran).map(
+      (finding, at) =>
+        approval &&
+        finding.introduced &&
+        finding.unmet === undefined &&
+        !answered.includes(at) &&
+        !later.has(spotOf(finding)),
+    );
+  });
 
 /** What a later round of a step raises a finding again by: its lens and its place. */
 export const spotOf = (finding: KeptFinding): string =>

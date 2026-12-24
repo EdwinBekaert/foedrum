@@ -1200,6 +1200,16 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     survivorsSentBack(waiting, proof.proven, proof.red).length > 0;
   // A survivor round whose tests kill no survivor goes on, and its end says so.
   const wentOn = refusedForNoKill(outcome);
+  // So does the end of a blocking Brett step whose send-backs are used up: its survivors are only
+  // recorded, for the leftovers issue (mutants-cap.ts).
+  const survivorsNoted =
+    ending.kind === 'blocked' &&
+    ending.blockerKind === 'findings' &&
+    survivorsOf(mutants).length > 0 &&
+    recipe?.group(stepId) === undefined &&
+    recipe?.rounds(waiting, stepId, 'findings') !== undefined &&
+    recipe.loopBack(waiting, stepId, 'findings') === undefined &&
+    !allInClaudeFolder(ending.findings ?? []);
   if (read !== undefined) {
     draft.push({ type: 'attempt.read', batchId, stepId, attempt, at: draft.after(0), ...read });
   }
@@ -1231,6 +1241,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(stopped ? { paused: true } : {}),
     ...(byStop ? { stopped: true } : {}),
     ...(wentOn ? { wentOn } : {}),
+    ...(survivorsNoted ? { survivorsNoted } : {}),
     // A routed Taster's findings, which no other event keeps unless its rounds run out, and the
     // numbers of those that went to the Gauger and of those about a doc.
     ...(found !== undefined
@@ -1414,9 +1425,8 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
             continueAfter(draft, batchId, stepId);
           } else if (back === undefined) {
             const rounds = recipe.rounds(batch, stepId, 'findings');
-            if (rounds !== undefined && survivorsOf(mutants).length > 0) {
-              // A blocking Brett step whose rounds are used up: its remaining survivors go to the
-              // leftovers issue (mutants-cap.ts) and the batch goes on, not Stuck.
+            if (survivorsNoted) {
+              // Its remaining survivors go to the leftovers issue, so the batch goes on, not Stuck.
               continueAfter(draft, batchId, stepId);
             } else {
               stick(

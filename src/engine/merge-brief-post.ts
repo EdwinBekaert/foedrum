@@ -34,11 +34,13 @@ import {
   type State,
   type Step,
 } from './fold.ts';
+import { ignoredIn } from './follow-on-issues.ts';
 import {
   MOST_FINDINGS_LISTED,
   markedFindings,
   roundFindings,
   settledLater,
+  standingNotes,
 } from './lens-rounds.ts';
 import { lookLine } from './look-before-merging.ts';
 import {
@@ -419,6 +421,7 @@ const FILED_LATER = ', filed in the leftovers issue once this merges';
 const dispositionLines = (steps: Steps, told: Told, secret: ReadonlySet<string>): string[] => {
   const lines = tastingSteps(steps).flatMap((stepId) => {
     const { rounds, filed: marked } = markedFindings(steps.batch, stepId);
+    const ignored = ignoredIn(steps.batch, stepId, rounds);
     return rounds.flatMap(({ ran, dispositions }, nth) => {
       const left = [...roundFindings(ran)];
       return dispositions.flatMap((found) => {
@@ -429,12 +432,13 @@ const dispositionLines = (steps: Steps, told: Told, secret: ReadonlySet<string>)
         const lens = finding === undefined ? '' : lensFirst(finding);
         const why = found.why === undefined ? '' : `: ${told(found.why, stepId)}`;
         // A pre-existing finding goes to the leftovers issue once the pull request merges, one
-        // with no finding at its place nowhere, one a later round settled by that round, and an
-        // unmet item is listed under Filed.
+        // with no finding at its place or one a person ignored nowhere, one a later round settled
+        // by that round, and an unmet item is listed under Filed.
         const filed =
           found.disposition === 'pre-existing' &&
           finding !== undefined &&
           finding.unmet === undefined &&
+          !ignored(nth, finding) &&
           !settledLater(rounds, nth, finding, marked)
             ? FILED_LATER
             : '';
@@ -451,7 +455,8 @@ const dispositionLines = (steps: Steps, told: Told, secret: ReadonlySet<string>)
  * The findings of each Taster's step whose latest attempt succeeded: advisory, left open, except
  * one an approving Taster marked as there before the change, which is filed in the leftovers issue
  * once the pull request merges, as are those an earlier approving round marked that no later round
- * raised again. None that `withheld` takes is named.
+ * raised again. An earlier approval's other notes that still stand (`standingNotes`) are left open
+ * too. None that `withheld` takes is named.
  */
 export const openLines = (
   steps: Steps,
@@ -472,14 +477,17 @@ export const openLines = (
               ? []
               : [{ finding, filed: marks[latest]?.[at] === true }],
           );
+    const notes = standingNotes(rounds);
     const earlier = rounds.flatMap((round, nth) =>
       nth === latest
         ? []
-        : roundFindings(round.ran).flatMap((finding, at) =>
-            filed[nth]?.[at] === true && !withheld(stepId, round.attempt, finding)
-              ? [{ finding, filed: true }]
-              : [],
-          ),
+        : roundFindings(round.ran).flatMap((finding, at) => {
+            const marked = filed[nth]?.[at] === true;
+            return (marked || notes[nth]?.[at] === true) &&
+              !withheld(stepId, round.attempt, finding)
+              ? [{ finding, filed: marked }]
+              : [];
+          }),
     );
     const listed = [...findings, ...earlier];
     const lost = marks.flatMap((round, nth) => round.filter((_, at) => unfiled(nth, at))).length;

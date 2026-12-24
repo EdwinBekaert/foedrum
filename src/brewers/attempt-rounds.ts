@@ -5,6 +5,7 @@ import type { AttemptRef } from '../engine/attempt-key.ts';
 import { cutFindingText } from '../engine/decide.ts';
 import { attemptBefore, type Batch, placeOnPath } from '../engine/fold.ts';
 import {
+  approved,
   type LensRound,
   lensRounds,
   reviewed,
@@ -249,6 +250,8 @@ export type EarlierRound = {
   dispositions: readonly Disposition[];
   /** The findings a person ignored in their answer to a findings stop of the batch, and who. */
   ignored?: readonly { by: string; finding: OpenFinding }[];
+  /** An approval's round: what it raised and nothing answered is noted, not open. */
+  noted?: true;
 } & (
   | { findings: readonly KeptFinding[]; more?: number }
   | { unread: string }
@@ -356,7 +359,11 @@ function roundsOf(
       .filter(({ attempt }) => !currentRun || inCurrentRun(batch, stepId, attempt))
       .map((round) => ({
         at: placeOnPath(batch, stepId, round.attempt),
-        round: earlierRoundOf(stepId, round, ignored),
+        // Only here: a brewer a person rewound to (`roundsBeforeRewind`) still reads it as open.
+        round: {
+          ...earlierRoundOf(stepId, round, ignored),
+          ...(approved(round.ran) ? { noted: true as const } : {}),
+        },
       })),
   );
   const reviews = reviewAnswers(batch).map(({ at, stepId, attempt, remarks }) => ({
@@ -424,17 +431,19 @@ function roundLines(
   more: number,
   dispositions: readonly Disposition[],
   of: Reviewed,
-  ignored: NonNullable<EarlierRound['ignored']>,
+  { ignored = [], noted }: Pick<EarlierRound, 'ignored' | 'noted'>,
 ) {
   if (findings.length === 0) return ['No findings.'];
   const lines = withDispositions(findings, dispositions).flatMap(
     ({ finding, disposition: disposed }) => {
       const by = ignored.find((each) => sameFinding(each.finding, finding))?.by;
+      // An unmet item is never a note: one no later round raises again is taken as built.
+      const unanswered = noted && finding.unmet === undefined ? 'noted' : 'open';
       const said =
         disposed !== undefined
           ? `${disposed.disposition}${disposed.why === undefined ? '' : `: ${flatLine(disposed.why)}`}`
           : by === undefined
-            ? 'open'
+            ? unanswered
             : `ignored by ${flatLine(by)}`;
       return [findingLine(finding, of), `  ${said}`];
     },
@@ -503,7 +512,7 @@ function roundsText(rounds: readonly EarlierRound[], of: Reviewed): string {
   const linesOf = (round: EarlierRound): string[] => {
     if ('unread' in round) return [`Its findings could not be read: ${flatLine(round.unread)}.`];
     if ('remarks' in round) return remarkLines(round.remarks);
-    return roundLines(round.findings, round.more ?? 0, round.dispositions, of, round.ignored ?? []);
+    return roundLines(round.findings, round.more ?? 0, round.dispositions, of, round);
   };
   return rounds
     .map((round) =>
@@ -558,11 +567,12 @@ export function togetherText(lenses: readonly string[]): string {
 
 /** How a change's and an audit's earlier findings texts say what was done with each finding. */
 const WHAT_WAS_DONE =
-  'each with what the step the batch went back to did with it: fixed, dismissed as not a defect, pre-existing (there before the change), or open; a finding a person ignored says so.';
+  'each with what the step the batch went back to did with it: fixed, dismissed as not a defect, pre-existing (there before the change), noted (an approval only noted it, for the person who merges), or open; a finding a person ignored says so.';
 
 /** The rules on a settled finding, for a step that would `raise` or `keep` it again. */
 const settledRules = (verb: 'raise' | 'keep'): string[] => [
   `- Never ${verb} a fixed, dismissed or pre-existing finding again as it was, nor one a person ignored.`,
+  `- Never ${verb} a noted finding again unless a later change made it worse.`,
   `- When a fix did not fix a finding, or you hold a dismissal wrong, ${verb} it once as a new finding that names the old one and says why.`,
   `- Check the evidence a dismissed or pre-existing finding's why names: a file and line, a test, or a sentence of the order or of a decision record. Treat a dismissed or pre-existing finding whose why names no evidence, or whose evidence does not show what it claims, as held wrong, and ${verb} it once the same way.`,
 ];
@@ -652,9 +662,10 @@ export const WRITES_AGAIN_TEXT = [
 const EARLIER_PLAN_FINDINGS_TEXT = [
   "## The earlier rounds' findings",
   '',
-  '{earlierFindings} holds the findings of the earlier rounds of this step, in the order they ran, each with what the step that wrote the plan did with it: fixed in the plan, dismissed as not a defect, or open.',
+  '{earlierFindings} holds the findings of the earlier rounds of this step, in the order they ran, each with what the step that wrote the plan did with it: fixed in the plan, dismissed as not a defect, or open; a finding an approval only noted is noted.',
   '',
   '- Never raise a fixed or dismissed finding again as it was.',
+  '- Never raise a noted finding again unless a later change made it worse.',
   '- When the plan did not fix a finding, or you hold a dismissal wrong, raise it once as a new finding that names the old one and says why.',
   "- Check the evidence a dismissed finding's why names: a line of the order, a file and line in a repository, or a field of the plan. Treat a dismissed finding whose why names no evidence, or whose evidence does not show what it claims, as held wrong, and raise it once the same way.",
   '- Judge an open finding again, as you judge the rest of the plan.',

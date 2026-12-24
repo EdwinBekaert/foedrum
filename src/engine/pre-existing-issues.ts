@@ -20,6 +20,7 @@ import { code, longest } from './comment-text.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
+import { ignoredIn } from './follow-on-issues.ts';
 import { markedFindings, roundFindings, settledLater, withDispositions } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWithin } from './plain-within.ts';
@@ -158,7 +159,8 @@ const unnamedAnswer = (
 };
 
 /**
- * The findings of `batch` left as there before the change, but no unmet item: by a disposition its
+ * The findings of `batch` left as there before the change, but no unmet item and none a person
+ * ignored (`ignoredIn`): by a disposition its
  * round holds (`lensRounds`), paired as the merge brief pairs them, or by a Taster's approval mark,
  * which sent no round and which no disposition answered. A security finding with neither is left by
  * an answer at its place that names no step too (`unnamedAnswer`), since only the Brewery reads it.
@@ -171,12 +173,14 @@ export const preExistingOf = (batch: Batch, lensesOf: StepLenses): PreExisting[]
   const path = batch.path ?? [];
   return [...batch.steps.keys()].flatMap((stepId) => {
     const { rounds, filed } = markedFindings(batch, stepId);
+    const ignored = ignoredIn(batch, stepId, rounds);
     const tasted = rounds.flatMap((round, nth) => {
       const { attempt, ran, dispositions, by: leftBy = stepId } = round;
       return withDispositions(roundFindings(ran), dispositions).flatMap(
         ({ finding, disposition }, at): PreExisting[] => {
           // An unmet item is listed as still missing, however it was left.
-          if (finding.unmet !== undefined || settledLater(rounds, nth, finding, filed)) return [];
+          if (finding.unmet !== undefined || ignored(nth, finding)) return [];
+          if (settledLater(rounds, nth, finding, filed)) return [];
           const disposed = disposition?.disposition === 'pre-existing' ? disposition : undefined;
           const security = securityFinding(finding, lensesOf(stepId, attempt));
           const marked = filed[nth]?.[at] === true ? 'marked' : undefined;
