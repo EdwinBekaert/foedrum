@@ -50,11 +50,11 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   The red proof reads the test map's reports, not this one; freshness by runs reads where it is written ([the test map](../checks/test-map.md)).
 - `schedules`, at the top level, is a list of entries that `foedrum serve` runs: when an entry is due it opens a Brewery issue titled for the entry, labelled `recipe:<recipe>`, with the entry's `repository` on its first line and its `body` after it, and none while the entry's last issue is open ([the Cellar](../engine/drivers.md), [ADR 1893](../../adr/1893-foedrum-jsonc-schedules-are-run-by-serve.md)).
   An entry has a `recipe` (one of the Brewery's), `every` (a whole number of days from `1d` to `9999d`, counted from when the entry's last issue was opened) and, all optional, `on` (`mon` to `sun`), `at` (a local time `HH:MM` on a 24-hour clock, in the machine's time zone), `repository` (one of the Brewery's `owner/name`) and `body` (the text of the issue, such as `lenses: design-conformance`).
-  With `on` or `at`, the next time is the first such weekday on or after the day `every` days after the last issue, at that time of day (midnight without `at`); an entry never opened is due at the next start of serve.
+  With `on` or `at`, the next time is the first such weekday on or after the day `every` days after the last issue, at that time of day (midnight without `at`); an entry never opened is due at once, at serve's next read of the schedules ([the Cellar](../engine/drivers.md)).
   A recipe or repository the Brewery does not have, and an entry for a recipe and repository an earlier entry has, are refused when the file is loaded, one line each.
   `foedrum init` writes `{ "recipe": "repitch", "every": "28d" }` into a new file, the learning issue every 4 weeks; `foedrum doctor` names a Brewery that has the repitch recipe and no entry for it; `foedrum status` lists each entry with its next time, read from the Brewery's issues.
 - `planning.subOrderLines`, at the top level, is a whole number of 1 or more, default 1500: the changed lines a plan aims each sub-order at when it splits an order, read as the input `subOrderLines` ([work breakdown](../intake/work-breakdown.md), [ADR 1802](../../adr/1802-a-plan-makes-fewer-bigger-sub-orders-and-the-brewery-sets-their-size.md)).
-- `planning.subOrderMostLines` is a whole number of 1 or more, default 2500: the most changed lines a sub-order holds, so an order under it is built whole, read as the input `subOrderMostLines`; it is refused below `planning.subOrderLines`, each read with its default, so an aim alone past 2500 is refused too, and serve reads it when it starts ([work breakdown](../intake/work-breakdown.md), [ADR 2116](../../adr/2116-a-plan-aims-at-the-brewery-s-sub-order-size-and-keeps-an-order-whole-up-to-its-most.md)).
+- `planning.subOrderMostLines` is a whole number of 1 or more, default 2500: the most changed lines a sub-order holds, so an order under it is built whole, read as the input `subOrderMostLines`; it is refused below `planning.subOrderLines`, each read with its default, so an aim alone past 2500 is refused too ([work breakdown](../intake/work-breakdown.md), [ADR 2116](../../adr/2116-a-plan-aims-at-the-brewery-s-sub-order-size-and-keeps-an-order-whole-up-to-its-most.md)).
 - `lessonRepeats`, at the top level beside `concurrency`, is a whole number of 1 or more, default 2: a rule or guidance proposal of a learning list reaches a person only when that many distinct batches of the store cite it, counted by the learning list's own counter (`checkProposals`, `src/engine/learning-list.ts`, [ADR 2089b](../../adr/2089b-a-learning-list-counts-the-batches-that-cite-a-proposal-with-its-own-counter.md)).
   A proposal a person left out counts only the batches after that list, and a guidance change only the batches a sign of a wrong recipe is on ([ADR 0908e](../../adr/0908e-a-learning-list-offers-only-the-proposals-that-enough-batches-cite.md)).
   A curation of the house yeast (a merge, a combine or a retire) cites no batch, so it reaches a person at once; once a person left it out, it waits for that many batches after that answer ([ADR 1189](../../adr/1189-the-learning-list-proposes-curating-the-house-yeast-merging-combining-and-retiring-rules.md)).
@@ -139,7 +139,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
 
 - The operating system reports a change, and a check once a minute catches one it did not report.
   At its first tick after the files are quiet for a second, they are read and checked together, with the checks of a start.
-- With a mistake in any of them serve takes over none: it says each problem once, ending in `keeping the last good settings`, until the files pass.
+- With a mistake in any of them serve takes over none until the files pass: it says each problem on a line of its own, ending in `keeping the last good settings`, and says them again only when they change.
 - A running step finishes with the settings it began with.
   An order under way gets the new ones at its next step, and one whose step is gone from its recipe goes Stuck for the engineer.
 - Each change is one line: `agent claude_sub -> claude_api`, `recipe stout changed`, `models.jsonc: claude_sub env changed`.
@@ -148,6 +148,8 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   Serve says so, and takes over the rest of the same save.
 
 `foedrum brew` and `foedrum resume` read the files at their start.
+
+**Code, while serve runs:** `liveSettings` (`src/cli/live-settings.ts`), the files and their watch in `src/cli/setup-files.ts`, each change's line in `settingsChanges` (`src/cli/settings-changes.ts`) and what each attempt began with in `generations` (`src/cli/generations.ts`)
 
 ## The models
 
