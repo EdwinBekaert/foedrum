@@ -562,13 +562,14 @@ describe('gatherDoctorFacts: the Brewery config', () => {
         return config;
       },
     });
-    // And on Linux the host's resolver's file and systemd-resolved's, for pasta, and the Brewery's
-    // models.jsonc, for its tasted list.
+    // And on Linux the host's resolver's file and systemd-resolved's, for pasta, the Brewery's
+    // models.jsonc, for its tasted list, and this machine's local.jsonc, for its notify command.
     assert.deepEqual(read, [
       join('/work/brewery', 'foedrum.jsonc'),
       '/etc/resolv.conf',
       '/run/systemd/resolve/resolv.conf',
       join('/work/brewery', 'models.jsonc'),
+      join('/work/brewery', '.foedrum', 'local.jsonc'),
     ]);
     assert.equal(facts.config, config);
   });
