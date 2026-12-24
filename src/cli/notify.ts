@@ -6,11 +6,10 @@ import { commandLine } from '../checks/gravity.ts';
 import { breweryIssueOf } from '../engine/claim-order-of.ts';
 import { claimedName } from '../engine/claim-orders.ts';
 import { effectKey } from '../engine/effect-key.ts';
-import type { State } from '../engine/fold.ts';
+import { type State, unendedPullRequests } from '../engine/fold.ts';
 import { stopAsks } from '../engine/lane-labels.ts';
 import { wallClock } from '../engine/wall-clock.ts';
 import { type ExecProcess, whyKilled } from '../platform/processes.ts';
-import type { StuckReason } from '../schemas/events.ts';
 import { LocalConfig } from '../schemas/local-config.ts';
 import { readJsonc } from '../schemas/read.ts';
 import type { CliResult } from './run.ts';
@@ -32,10 +31,7 @@ export interface Waiting {
 }
 
 /** Local times, `HH:MM`, between which nothing is sent. */
-export interface QuietHours {
-  from: string;
-  to: string;
-}
+export type QuietHours = NonNullable<LocalConfig['quietHours']>;
 
 export interface NotifierOptions {
   /** The command line for this platform, run through the platform shell. */
@@ -142,8 +138,8 @@ export const createNotifier = ({
   };
 };
 
-/** The kind of what a batch that is Stuck for `reason` asks of the engineer. */
-export const kindOfStop = (reason: StuckReason): NotifyKind => stopAsks(reason);
+/** The kind of what a Stuck batch asks of the engineer. */
+export { stopAsks as kindOfStop };
 
 /**
  * What waits on the engineer in `state`: each Stuck batch and each open pull request on tap. A key
@@ -154,7 +150,7 @@ export const waitingIn = (
   state: State,
   { brewery, hostname }: { brewery: string; hostname: string },
 ): Waiting[] =>
-  [...state.batches.values()].flatMap((batch) => {
+  [...state.batches.values()].flatMap((batch): Waiting[] => {
     const { id: batchId, lane } = batch;
     const issue = breweryIssueOf(state, batch);
     const name =
@@ -166,21 +162,16 @@ export const waitingIn = (
       const repo = issue === undefined ? batch.repo : brewery;
       const url = `https://${hostname}/${repo}/issues/${issue ?? batch.issue}`;
       // A reminder moves `remindAt`, so it is told again.
-      return [
-        { key: key(`notify.stop.${lane.remindAt}`), kind: kindOfStop(lane.reason), name, url },
-      ];
+      return [{ key: key(`notify.stop.${lane.remindAt}`), kind: stopAsks(lane.reason), name, url }];
     }
-    if (lane.kind !== 'on_tap') return [];
     // A batch sent back to brew a fix is on tap again after more attempts: ready once more.
     const attempts = [...batch.steps.values()].reduce((sum, step) => sum + step.attempts.size, 0);
-    return lane.pullRequests
-      .filter((url) => batch.pullRequestEnds?.[url] === undefined)
-      .map((url) => ({
-        key: key(`notify.merge.${attempts}.${url}`),
-        kind: 'merge' as const,
-        name,
-        url,
-      }));
+    return unendedPullRequests(batch).map((url) => ({
+      key: key(`notify.merge.${attempts}.${url}`),
+      kind: 'merge',
+      name,
+      url,
+    }));
   });
 
 const refused = (why: string): CliResult => ({
