@@ -96,8 +96,12 @@ const runNotify = async (
   const { exitCode, killed, signal, stderr } = await exec(command, [], options);
   const unfinished = (): string | undefined => {
     if (signal !== undefined) return `was ended by ${signal}`;
-    // With no exit code and no signal, stderr says why it did not start.
-    if (exitCode === null) return `did not start: ${stderr.trim().split(/\r?\n/).join(' ')}`;
+    // With no exit code and no signal, stderr says why it did not start: after the command line,
+    // when the Job Object refused it, which is never printed, since its address may be secret.
+    if (exitCode === null) {
+      const reason = stderr.replaceAll(`${command}: `, '');
+      return `did not start: ${reason.trim().split(/\r?\n/).join(' ')}`;
+    }
     return exitCode === 0 ? undefined : `failed with exit code ${exitCode}`;
   };
   const why = whyKilled(killed, COMMAND_TIMEOUT_MS) ?? unfinished();
