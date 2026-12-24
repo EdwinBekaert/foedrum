@@ -27,7 +27,7 @@ import {
 import { pastaResolverGap, pastaUpstream, setupStack } from '../platform/check-sandbox.ts';
 import { environmentVariable } from '../platform/executables.ts';
 import type { AwakeMechanism } from '../platform/keep-awake.ts';
-import { agentEnv } from '../schemas/attempt-settings.ts';
+import { agentEnv, loginNames } from '../schemas/attempt-settings.ts';
 import { BreweryConfig } from '../schemas/brewery-config.ts';
 import { agentOf, DEFAULT_AGENT } from '../schemas/models.ts';
 import { readJsonc } from '../schemas/read.ts';
@@ -393,14 +393,34 @@ const modelTrafficLine = (agent: string, address: string | undefined): string | 
     : `Model traffic: ${url.origin} (${setting}); its brewers send their prompts and the code they read there`;
 };
 
+/** Variables' names on one line; never a value. */
+const namesOf = (names: readonly string[]): string =>
+  names.map((name) => oneLine(printable(name))).join(', ');
+
 /** The environment's variables no brewer is given, and where what they hold belongs. */
 const ignoredVariablesLine = (names: readonly string[] | undefined): string | undefined => {
   if (names === undefined) return undefined;
   const model = names.some((name) => name.toUpperCase() === 'ANTHROPIC_MODEL')
     ? ', and ANTHROPIC_MODEL\'s model in its "models"'
     : '';
-  const named = names.map((name) => oneLine(printable(name))).join(', ');
-  return `Ignored: no brewer gets ${named} from this environment; what a brewer needs of them goes in its agent's "settings" in models.jsonc${model}`;
+  return `Ignored: no brewer gets ${namesOf(names)} from this environment; a login goes in an "apiKeyHelper" in the agent's "settings" in models.jsonc, so no key is committed, and anything else a brewer needs of them in the "env" there${model}`;
+};
+
+/** A login in the `env` of the agent in use: only a sandbox hides it from brewers' commands. */
+const envLoginProblems = (
+  agent: string,
+  settings: Readonly<Record<string, unknown>> | undefined,
+): Problem[] => {
+  const names = loginNames(settings);
+  return names.length === 0
+    ? []
+    : [
+        {
+          required: false,
+          what: `the "env" of the agent ${agent} in models.jsonc sets ${namesOf(names)}, which may hold a login that its brewers' commands can read where no sandbox hides it`,
+          fix: `give a login through an "apiKeyHelper" in the agent's "settings" instead, so no key is committed`,
+        },
+      ];
 };
 
 /** A setup does not start on Linux without a stack; a Brewery without one needs neither. */
@@ -915,6 +935,14 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     houseYeast.notices.length === 0
       ? recipes.notices
       : [...(recipes.notices ?? []), ...houseYeast.notices];
+  const read = facts.config === undefined ? undefined : readJsonc(facts.config, BreweryConfig);
+  // The setup's own rule: the agent foedrum.jsonc names, else Foedrum's default.
+  const agent = read?.valid ? (read.value.agent ?? DEFAULT_AGENT) : DEFAULT_AGENT;
+  // Only an agent doctor read whole: a file it could not read may set another address.
+  const inUse =
+    read?.valid && facts.modelsUnreadable === undefined
+      ? agentOf(mergedModels(facts.models, facts.brewery?.defaults?.models, []) ?? {}, agent)
+      : undefined;
   const problems: Problem[] = [
     ...(isTooOld(facts.node)
       ? [
@@ -962,6 +990,7 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
             fix: `make it a file Foedrum can read, or remove it (${oneLine(printable(facts.modelsUnreadable))})`,
           },
         ]),
+    ...envLoginProblems(agent, inUse?.settings),
     ...recipes.problems,
     ...houseYeast.problems,
     ...systemRunProblems(facts),
@@ -969,16 +998,8 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     ...stackProblems(facts),
   ];
   const setupNetwork = setupNetworkLine(facts);
-  const read = facts.config === undefined ? undefined : readJsonc(facts.config, BreweryConfig);
-  // The setup's own rule: the agent foedrum.jsonc names, else Foedrum's default.
-  const agent = read?.valid ? (read.value.agent ?? DEFAULT_AGENT) : DEFAULT_AGENT;
   const tasting = tastingLine(facts, recipes.steps, agent);
   const ignoredVariables = ignoredVariablesLine(facts.ignoredVariables);
-  // Only an agent doctor read whole: a file it could not read may set another address.
-  const inUse =
-    read?.valid && facts.modelsUnreadable === undefined
-      ? agentOf(mergedModels(facts.models, facts.brewery?.defaults?.models, []) ?? {}, agent)
-      : undefined;
   const address = environmentVariable(
     agentEnv(inUse?.settings),
     'ANTHROPIC_BASE_URL',

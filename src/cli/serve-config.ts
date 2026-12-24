@@ -24,7 +24,6 @@ import {
 import type { Recipes } from '../engine/recipes.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
-import { holdsLogin } from '../schemas/attempt-settings.ts';
 import {
   BreweryConfig,
   DEFAULT_SUB_ORDER_LINES,
@@ -624,11 +623,7 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       unsandboxedChecks,
       brewerEnv: {
         base: brewerBaseEnv(env, platform),
-        forced: {
-          ...brewerForcedEnv(),
-          // Claude Code then keeps credentials out of the environment of the brewer's commands.
-          ...(holdsLogin(resolved.agent.settings) ? { CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1' } : {}),
-        },
+        forced: brewerForcedEnv(),
       },
       // This machine's word before the Brewery's.
       keepAwake: local?.keepAwake ?? config.keepAwake ?? true,
