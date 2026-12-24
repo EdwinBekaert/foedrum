@@ -5,54 +5,24 @@
 // batches and the free ones, and applies a batch's effects only while it holds the batch's lease.
 
 import { randomUUID } from 'node:crypto';
-import { dirname } from 'node:path';
 import type { IsCommit } from '../formats/secrets.ts';
 import { cannotReachGitHub, whyUnreachable } from '../github/unreachable.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
-import {
-  type CheckedPart,
-  type CheckoutRef,
-  ClaudeReport,
-  type FailingPass,
-  Receipt,
-  type SessionRef,
-} from '../schemas/events.ts';
+import { type CheckedPart, ClaudeReport, type FailingPass, Receipt } from '../schemas/events.ts';
 import { DEFAULT_AGENT } from '../schemas/models.ts';
-import { checkoutName, type Target } from '../workspace/attempt-worktrees.ts';
-import type {
-  AttemptWorktree,
-  AttemptWorktrees,
-  CleanReport,
-} from '../workspace/attempt-worktrees-git.ts';
+import type { AttemptWorktrees, CleanReport } from '../workspace/attempt-worktrees-git.ts';
 import { type AttemptRef, attemptKey } from './attempt-key.ts';
-import {
-  type BaseMerge,
-  baseMergeKey,
-  baseMergeTarget,
-  cleanWorktree,
-  mergeEnding,
-  mergeRouteOf,
-  nothingToBlend,
-  startedWorktreePath,
-  startMergeOf,
-  startsWithMerge,
-  unconcludedMerge,
-} from './base-merge.ts';
+import type { BaseMerge } from './base-merge.ts';
 import { defaultLeaseMs, holdBatch, releaseBatch } from './batch-leases.ts';
-import {
-  type AttemptEnd,
-  type AttemptLimits,
-  type BrewerRunner,
-  leavesCode,
-  type RunningAttempt,
-} from './brewer-runner.ts';
+import type { AttemptEnd, AttemptLimits, BrewerRunner, RunningAttempt } from './brewer-runner.ts';
 import { type CheckSlots, checkSlots, isMergedTree, waitsForSlot } from './check-slots.ts';
 import { createCommandLog, defaultReminderMs, defaultRoutingMs } from './command-log.ts';
 import { type Ending, type EngineCommand, failingStep, type RecordedEvent } from './decide.ts';
 import type { DocsSkip } from './docs-step.ts';
 import type { DriverLock } from './driver-lock.ts';
 import { type DriverStart, startDriver } from './driver-start.ts';
+import { createAttemptStarts } from './driver-starts.ts';
 import { effectKey } from './effect-key.ts';
 import { applyEffect, type EffectTarget, type Ledger, UnreadSources } from './effects.ts';
 import { AwaitsEvaluation, EvaluationOver, isWaitKey } from './evaluate-effects.ts';
@@ -69,16 +39,13 @@ import {
   attemptRecipeOf,
   type Batch,
   deadlineHeld,
-  type Proof,
   pauseOf,
-  proofOf,
   runningAttempt,
   type State,
   stuckOnFailing,
 } from './fold.ts';
 import type { BumpCheck } from './guest-tasting.ts';
 import { waitsForOpenSlot } from './limits.ts';
-import { lostLeaseOwner } from './lost-reason.ts';
 import { createNetworkWaits } from './network-waits.ts';
 import { heardUpTo, type OrderCheck } from './order-changes.ts';
 import { checkedPartsOf, cleanedShown, type OrderSecretGate } from './order-secrets.ts';
@@ -87,35 +54,13 @@ import { stopsNow } from './pauses.ts';
 import { knownCommits } from './pull-request.ts';
 import { PULL_REQUEST_RECIPE, type PullRequestHeadCheck } from './pull-request-claims.ts';
 import { fixRoundEnded } from './pull-request-fix.ts';
-import { ranIn } from './ran-in.ts';
-import {
-  GATE_OUTPUT,
-  ONLY_WHEN_SENT,
-  type Recipe,
-  type RecipeAction,
-  type Recipes,
-  STOCKTAKING_GROUP,
-} from './recipes.ts';
-import { ownRepoOf, repositoryOf } from './repository-of.ts';
-import {
-  afterAnswer,
-  afterDriverStop,
-  afterLimitStop,
-  afterOverrun,
-  commentsReadBefore,
-  commentsReadBy,
-  madeBy,
-  type Resumption,
-  resumeOf,
-  retriedBy,
-  unreached,
-} from './session-resume.ts';
+import { type Recipe, type Recipes, STOCKTAKING_GROUP } from './recipes.ts';
+import { commentsReadBefore, commentsReadBy, unreached } from './session-resume.ts';
 import type { StateBranch } from './state-branch-git.ts';
 import { earlierStocktake, readStocktakeOrder, type StocktakeSource } from './stocktake.ts';
 import { recordedKey, recordedStocktake, StocktakeRecorded } from './stocktake-record.ts';
 import type { AttemptProgress } from './supervisor.ts';
 import { createSupervisor, type FailurePass, type Notice } from './supervisor-loop.ts';
-import { attemptStart, sameRepo } from './task-tree.ts';
 import type { OutDocOf } from './worktree-claims.ts';
 import { batchIsOver, createWorktreeCleanup, endedBatches } from './worktree-cleanup.ts';
 
@@ -420,17 +365,6 @@ export interface Driver {
   /** Stops the runs it still has and lets its lock go; its batch leases expire on their own. */
   close(): void;
 }
-
-/** The commit the source of `proof` started in its worktree at; throws when it ran in none. */
-const sourceStart = (state: State, { source }: Proof): string => {
-  const step = state.batches.get(source.batch)?.steps.get(source.step);
-  const attempt = step?.attempts.get(source.attempt);
-  const ran = step === undefined || attempt === undefined ? undefined : ranIn(step, attempt);
-  if (ran === undefined) {
-    throw new Error(`${source.step}#${source.attempt} of batch ${source.batch} ran in no worktree`);
-  }
-  return ran.worktree.commit;
-};
 
 /** How much of a rejected run's message its summary keeps: the runner may quote what it read. */
 const summaryLength = 120;
@@ -1017,17 +951,6 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     return false;
   };
 
-  /**
-   * The end of an attempt that `reason` kept from starting: one that could not reach GitHub spends
-   * no retry.
-   */
-  const unstarted = (reason: string, unreachable = cannotReachGitHub(reason)): Ending => ({
-    kind: 'failed',
-    retryable: true,
-    reason,
-    ...(unreachable ? { unreachable } : {}),
-  });
-
   /** Holds the next start of `batchId` back, and its step's deadline with it: GitHub was not reached. */
   const waitForGitHub = (batchId: string, reason: string): void => {
     const waitMs = waits.failed(batchId, reason, clock());
@@ -1079,491 +1002,6 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         waits.over(batchId);
       } else noteFailing(batchId, 'drive', whyUnreachable(wait.reason), false);
     }
-  };
-
-  /**
-   * Whether attempt `ref` of `batch` merges the base at its start, keeping a conflict:
-   * `startsWithMerge`, with the merging steps of the recipe the attempt was scheduled
-   * under.
-   */
-  const routedStart = (batch: Batch, ref: AttemptRef): boolean => {
-    const name = attemptRecipeOf(log.state(), ref);
-    return startsWithMerge(
-      mergeRouteOf(batch, ref),
-      (stepId) => name !== undefined && recipes.find(name)?.mergesBase(stepId) === true,
-    );
-  };
-
-  /**
-   * Records the start of an attempt under its lease, with the worktree it was given and, for a
-   * brewer's, the session it runs in, before claude can write anything under it; false when it
-   * cannot start. An attempt whose worktree cannot be made fails retryably: whatever is in the way
-   * stays, and the next attempt has names of its own.
-   */
-  const startAttempt = async (ref: AttemptRef, key: string): Promise<boolean> => {
-    // An interactive step's session opens now: a person's wait, which the status shows.
-    const at = clock().toISOString();
-    const since = interactiveOf(log.state(), recipes, ref) ? { interactiveSince: at } : {};
-    const started = { type: 'step.started', ...ref, at, ...since } as const;
-    if (worktrees.length === 0) {
-      return recordStart(started, (tx) => leaseAttempt(tx, key));
-    }
-    // The lease first: only the holder of an attempt's lease may make its worktree. Read in the
-    // transaction that writes it: another driver that lost the batch to a takeover may have
-    // leased the attempt since the pass read its leases, and the start waits for it.
-    const leased = store.withTransaction((tx) => {
-      const holder = leaseOwner(key);
-      if (holder !== undefined && holder !== owner) return false;
-      leaseAttempt(tx, key);
-      return true;
-    });
-    if (!leased) return false;
-    // A prove attempt of a Brewery order runs in its source's repository, never in checkouts.
-    const proof = proofOf(log.state(), ref);
-    if (proof === undefined && inCheckouts(log.state(), ref.batchId)) {
-      return startInCheckouts(ref, key, started);
-    }
-    let repository: RepositoryWorktrees;
-    let made: AttemptWorktree;
-    let fallback: string | undefined;
-    try {
-      const state = log.state();
-      repository = repositoryOf(
-        state,
-        proof === undefined ? ref.batchId : proof.source.batch,
-        worktrees,
-      );
-      const batch = state.batches.get(ref.batchId);
-      if (batch === undefined) throw new Error(`no batch ${ref.batchId}`);
-      const { recreate } = repository.manager;
-      const resumed = await resumption(batch, ref, (found) =>
-        recreate === undefined || !('worktree' in found)
-          ? undefined
-          : async () => {
-              const { commit } = found.worktree;
-              return { path: (await recreate(found.from, commit)).path, start: commit };
-            },
-      );
-      if (resumed.kind === 'resumed') {
-        // In the worktree of the session it continues, with none of its own.
-        const event = { ...started, session: resumed.session };
-        if (!recordStart(event)) {
-          releaseAttempt(key);
-          return false;
-        }
-        // A routed fix's merge, kept in that worktree or made again in one recreated without it.
-        if (!routedStart(batch, ref) || resumed.start === undefined) return true;
-        const { worktree: path } = resumed.session;
-        return mergeBase(ref, key, repository, { path, commit: resumed.start }, false);
-      }
-      fallback = resumed.fallback;
-      // A fresh start would run out of the same budget: the retry ends here.
-      if (afterOverrun(batch, ref)) {
-        const why = fallback ?? `${ref.stepId}#${ref.attempt - 1} has no session to resume`;
-        const reason = `the turn budget ran out, and its session cannot be resumed: ${why}`;
-        return endUnrun(ref, key, started, { kind: 'failed', retryable: false, reason });
-      }
-      // At the commits of the steps before it, or for the step a red proof proves, at the latest
-      // code, a blocked round's tip included. The recipe the attempt was scheduled
-      // under decides.
-      // A prove attempt starts where its source did, a stocktake's where its batch recorded, and
-      // a claimed pull request's at the head a person approved, which the base never stands in
-      // for: each ends unrun when no clone or remote has that commit.
-      const sha =
-        proof === undefined
-          ? (recordedStocktake(state, ref.batchId)?.commit ?? batch.claimedPullRequest?.head)
-          : sourceStart(state, proof);
-      if (sha === undefined) {
-        const name = attemptRecipeOf(state, ref);
-        const proven = name !== undefined && recipes.find(name)?.proven(ref.stepId) === true;
-        made = await repository.manager.create(
-          ref,
-          attemptStart(batch, ref.stepId, repository, proven),
-        );
-      } else {
-        const at = (await repository.manager.fromCommit?.(ref, sha)) ?? { kind: 'gone' };
-        if (at.kind === 'gone') {
-          const reason = `the commit it starts at, ${sha}, is in no clone and not on the remote`;
-          return endUnrun(ref, key, started, { kind: 'failed', retryable: false, reason });
-        }
-        made = at.worktree;
-      }
-    } catch (error) {
-      const reason = `the attempt could not get its worktree: ${messageOf(error)}`;
-      return endUnrun(ref, key, started, unstarted(reason));
-    }
-    const worktree = { repo: repository.repo, ...made };
-    const session = brews(ref)
-      ? {
-          session: {
-            id: sessionId(),
-            agent: agent(),
-            worktree: made.path,
-            ...(fallback === undefined ? {} : { fallback }),
-          },
-        }
-      : {};
-    if (!recordStart({ ...started, ...session, worktree })) {
-      releaseAttempt(key);
-      return false;
-    }
-    // Only `create` fetched: a prove attempt's `fromCommit` fetches by sha, not the base.
-    return mergeBase(ref, key, repository, made, proof === undefined);
-  };
-
-  /**
-   * Whether an attempt of `batchId` runs in checkouts of every repository instead of a worktree: a
-   * Brewery order, with no repository of its own, in a Brewery of several.
-   */
-  const inCheckouts = (state: State, batchId: string): boolean =>
-    worktrees.length > 1 && ownRepoOf(state, batchId) === undefined;
-
-  /**
-   * Makes a checkout of every repository for attempt `ref`, each at what `at` gives it, in one
-   * folder: that folder and what to record of each.
-   */
-  const checkOut = async (
-    ref: AttemptRef,
-    at: (repository: RepositoryWorktrees) => Target,
-  ): Promise<{ folder: string; checkouts: CheckoutRef[] }> => {
-    const checkouts: CheckoutRef[] = [];
-    for (const repository of worktrees) {
-      const { repo, alias, manager } = repository;
-      if (manager.checkout === undefined) throw new Error(`${repo} cannot be checked out here`);
-      const made = await manager.checkout(ref, checkoutName(repo, alias), at(repository));
-      checkouts.push({ repo, path: made.path, commit: made.commit });
-    }
-    const [first] = checkouts;
-    if (first === undefined) throw new Error('the Brewery lists no repository');
-    return { folder: dirname(first.path), checkouts };
-  };
-
-  /**
-   * Starts an attempt of a Brewery order in a Brewery of several repositories: a
-   * read-only one in a folder with a checkout of each at its base, or in the folder of the session
-   * it continues, made again at the recorded commits. Any other attempt fails for good: such an
-   * order only plans.
-   */
-  const startInCheckouts = async (
-    ref: AttemptRef,
-    key: string,
-    started: Extract<RecordedEvent, { type: 'step.started' }>,
-  ): Promise<boolean> => {
-    const fail = (ending: Ending): false => endUnrun(ref, key, started, ending);
-    if (!reads(ref)) {
-      const reason = `step ${ref.stepId} writes, and a Brewery order in a Brewery of ${worktrees.length} repositories only plans: label it recipe:mash, or file it in its repository with the intake label`;
-      return fail({ kind: 'failed', retryable: false, reason });
-    }
-    let fallback: string | undefined;
-    let made: { folder: string; checkouts: CheckoutRef[] };
-    try {
-      const batch = log.state().batches.get(ref.batchId);
-      if (batch === undefined) throw new Error(`no batch ${ref.batchId}`);
-      const resumed = await resumption(batch, ref, (found) =>
-        'checkouts' in found
-          ? async () => {
-              const back = await checkOut(found.from, ({ repo }) => {
-                const recorded = found.checkouts.find((each) => sameRepo(each.repo, repo));
-                if (recorded === undefined) throw new Error(`no checkout of ${repo} was recorded`);
-                return { kind: 'resume', commit: recorded.commit };
-              });
-              return { path: back.folder };
-            }
-          : undefined,
-      );
-      if (resumed.kind === 'resumed') {
-        if (recordStart({ ...started, session: resumed.session })) return true;
-        releaseAttempt(key);
-        return false;
-      }
-      fallback = resumed.fallback;
-      // A fresh start would run out of the same budget: the retry ends here.
-      if (afterOverrun(batch, ref)) {
-        const why = fallback ?? `${ref.stepId}#${ref.attempt - 1} has no session to resume`;
-        const reason = `the turn budget ran out, and its session cannot be resumed: ${why}`;
-        return fail({ kind: 'failed', retryable: false, reason });
-      }
-      made = await checkOut(ref, ({ base }) => ({ kind: 'new', base }));
-    } catch (error) {
-      const reason = `the attempt could not get its checkouts: ${messageOf(error)}`;
-      return fail(unstarted(reason));
-    }
-    const session = {
-      id: sessionId(),
-      agent: agent(),
-      worktree: made.folder,
-      ...(fallback === undefined ? {} : { fallback }),
-    };
-    if (recordStart({ ...started, session, checkouts: made.checkouts })) return true;
-    releaseAttempt(key);
-    return false;
-  };
-
-  /**
-   * Merges the base into the worktree of `ref` before it runs, when its step is the recipe's last
-   * check before the pull request, or a pull request's failing check on its merged tree or its
-   * conflict sent it back, or a conflict at a check's base merge did, or a failed check of a step
-   * that merges the base itself, or a brewer's findings that need the base did
-   * (docs/design/recipes/open-pull-request.md): through the ledger, under an effect's deadline, so
-   * a kill on either side of it never merges twice. True when the attempt runs; otherwise it is finished, blocked on the files
-   * a merge conflicts in (the batch goes back along the step's `onFail` route while its pass has a
-   * round left, and is Stuck otherwise) or failed retryably, and lets its lease go.
-   */
-  const mergeBase = async (
-    ref: AttemptRef,
-    key: string,
-    { merge, manager, base }: RepositoryWorktrees,
-    made: Pick<AttemptWorktree, 'path' | 'commit'>,
-    fetched: boolean,
-  ): Promise<boolean> => {
-    if (merge === undefined) return true;
-    const batch = log.state().batches.get(ref.batchId);
-    const name = batch?.recipe?.name;
-    if (batch === undefined || name === undefined) return true;
-    // Also at the start of a fix its pull request sent back, or a check's conflict did, or green's
-    // failed check, or findings with `needsBase`, its conflict kept for the brewer: what the round
-    // answers is only there.
-    const keep = routedStart(batch, ref);
-    const merges = recipes.find(name)?.mergesBase(ref.stepId) === true || keep;
-    if (!merges) return true;
-    let ending: Ending | undefined;
-    // The signal of the fetch of the base under way: a deadline that aborts it found GitHub hung,
-    // where one that ends the merge itself says nothing of GitHub.
-    let fetching: AbortSignal | undefined;
-    // Renewed before it, as before every effect: none is renewed during one.
-    heartbeat();
-    try {
-      const tree = { path: made.path, start: made.commit };
-      // The fetch of `create` left the base's tip in the clone: read once, before the ledger looks
-      // at the worktree, and merged as it is, so the push fetches nothing a second time.
-      const tip = fetched ? await manager.baseTip?.(base) : undefined;
-      const fetchTip: BaseMerge['push']['baseTip'] = async (name, signal) => {
-        fetching = signal;
-        const found = await merge.push.baseTip(name, signal);
-        fetching = undefined;
-        return found;
-      };
-      const baseTip = tip === undefined ? fetchTip : async () => tip;
-      const own = { ...merge, push: { ...merge.push, baseTip } };
-      const target = baseMergeTarget(own, tree, ref.stepId, keep);
-      const merging = baseMergeKey(ref);
-      const { result } = await withinDeadline(merging, (signal) =>
-        applyEffect(ledger, merging, target, signal),
-      );
-      ending = mergeEnding(result, merge.base);
-    } catch (error) {
-      const reason = `the base could not be merged: ${messageOf(error)}`;
-      ending = unstarted(reason, fetching?.aborted === true || cannotReachGitHub(reason));
-    }
-    if (ending === undefined) return true;
-    if (!issue({ kind: 'finish', ...ref, ending }, (tx) => tx.releaseLease(key))) {
-      releaseAttempt(key);
-    }
-    return false;
-  };
-
-  /** The folder the started attempt `ref` runs in. */
-  const worktreeOf = (state: State, ref: AttemptRef): string | undefined =>
-    startedWorktreePath(attemptOf(state, ref));
-
-  /**
-   * How `ref` ended, with a `done` failed retryably while the conflict its start merge kept is
-   * unconcluded in its worktree, and a blend's `unchanged` made a success when its merge was
-   * concluded before it ran. Never throws: git that cannot answer fails it the same.
-   */
-  const concluded = async (ref: AttemptRef, end: AttemptEnd): Promise<AttemptEnd> => {
-    const { ending } = end;
-    const unchanged = ending.kind === 'blocked' && ending.blockerKind === 'unchanged';
-    if ((ending.kind !== 'succeeded' && !unchanged) || worktrees.length === 0) return end;
-    try {
-      const state = log.state();
-      const result = startMergeOf(state, ref);
-      if (ending.kind === 'blocked') {
-        const batch = state.batches.get(ref.batchId);
-        const name = attemptRecipeOf(state, ref);
-        const sentOnly =
-          batch !== undefined &&
-          name !== undefined &&
-          recipes.find(name)?.skip(batch, ref.stepId) === ONLY_WHEN_SENT;
-        // Nothing in progress and no change but the step's own out doc, which its brewer wrote there.
-        const clean = async (): Promise<boolean> => {
-          const { merge } = repositoryOf(state, ref.batchId, worktrees);
-          return cleanWorktree(merge, worktreeOf(state, ref), limits(ref).outDoc.file);
-        };
-        // Git that cannot answer leaves the end as the brewer gave it, never a retry of the blend.
-        const nothing = await nothingToBlend({ sentOnly, start: result, clean }).catch(() => false);
-        if (!nothing) return end;
-        const output = { status: 'done', summary: ending.summary, assumptions: [] };
-        return { ...end, ending: { kind: 'succeeded', output } };
-      }
-      if (result?.kept === undefined) return end;
-      const { merge } = repositoryOf(state, ref.batchId, worktrees);
-      const path = worktreeOf(state, ref);
-      if (merge === undefined || path === undefined) return end;
-      const reason = await unconcludedMerge(merge, path, result);
-      return reason === undefined
-        ? end
-        : { ...end, ending: { kind: 'failed', retryable: true, reason } };
-    } catch (error) {
-      const reason = `the merge of the base could not be read: ${messageOf(error)}`;
-      return { ...end, ending: { kind: 'failed', retryable: true, reason } };
-    }
-  };
-
-  /**
-   * The tip of the branch a brewer's attempt `ref` succeeded or ended blocked on findings on, read
-   * before the cleanup removes the branch, so its step's commits end there once it is gone,
-   * and the Gauger's round routed back starts there: the branch of the
-   * attempt whose worktree a resumed one ran in. No tip for any other end, and for an attempt
-   * in a folder of checkouts, which has no worktree record. A branch git cannot read twice (a lock,
-   * a scanner holding the file) fails the end retryably with git's words, so the work is not spent
-   * on a lost attempt.
-   */
-  const tipOf = async (
-    ref: AttemptRef,
-    end: AttemptEnd,
-  ): Promise<{ end: AttemptEnd; tip?: string }> => {
-    if (!leavesCode(end.ending) || !brews(ref) || worktrees.length === 0) return { end };
-    const state = log.state();
-    if (inCheckouts(state, ref.batchId)) return { end };
-    const { manager } = repositoryOf(state, ref.batchId, worktrees);
-    let unread: unknown;
-    for (let read = 0; read < 2; read++) {
-      try {
-        return { end, tip: await manager.tip(madeBy(state.batches.get(ref.batchId), ref)) };
-      } catch (error) {
-        unread = error;
-      }
-    }
-    const reason = `the tip of the branch could not be read: ${messageOf(unread)}`;
-    return { end: { ...end, ending: { kind: 'failed', retryable: true, reason } } };
-  };
-
-  /**
-   * The session a retry of `ref` continues, in the worktree of the attempt that started it, given
-   * back; else a fresh start, with why when its brewer would have resumed one. A start waits for
-   * the lease of the attempt before it anyway.
-   */
-  const resumption = async (
-    batch: Batch,
-    ref: AttemptRef,
-    back: (
-      found: Extract<Resumption, { kind: 'resume' }>,
-    ) => (() => Promise<{ path: string; start?: string }>) | undefined,
-  ): Promise<
-    { kind: 'resumed'; session: SessionRef; start?: string } | { kind: 'fresh'; fallback?: string }
-  > => {
-    // After a turn overrun, a deadline, a hung process or a stopped driver whatever the brewer's
-    // retryMode: a fresh start would meet the same budget or throw the work done away.
-    // So after an answer: the run that asked paused with its work in its worktree, but
-    // an interactive step's session opens anew.
-    const found =
-      brews(ref) &&
-      (resumes(ref) ||
-        (afterAnswer(batch, ref) && !interactiveOf(log.state(), recipes, ref)) ||
-        afterOverrun(batch, ref) ||
-        afterLimitStop(batch, ref) ||
-        afterDriverStop(batch, ref))
-        ? resumeOf(batch, ref)
-        : undefined;
-    if (found === undefined) return { kind: 'fresh' };
-    if (found.kind === 'fresh') return { kind: 'fresh', fallback: found.why };
-    // A limit stop resumes only when this process ran the stopped attempt and stopped it: the run
-    // of another driver, or of an earlier process, may still go on in its worktree, and so may a
-    // run of this one that no tick stopped yet.
-    const stopped = retriedBy(batch.steps.get(ref.stepId), ref.attempt);
-    const keyOf = (attempt: { attempt: number }) =>
-      attemptKey.encode({ ...ref, attempt: attempt.attempt });
-    // A lost attempt resumes only where its lease was this owner's and its run died with an earlier
-    // process of it: this driver's start expired the lease, or an earlier start did and recorded
-    // the loss before this one began. Or where a person took the batch over to resume this step,
-    // which waits for its run to end. Another lease that ran out is of a driver that may stall, its
-    // run going on in the worktree, a hung one of this driver too. A loss this process
-    // recorded stays fresh unless its start expired the lease: a run of it that has not ended may
-    // still go on.
-    const takenToResume = batch.takeover?.to === owner && batch.takeover.resumes === ref.stepId;
-    const expiredHere =
-      stopped?.phase === 'finished' &&
-      stopped.outcome.kind === 'failed' &&
-      lostLeaseOwner(stopped.outcome.reason) === owner &&
-      (started.expired.includes(keyOf(stopped)) || Date.parse(stopped.finishedAt) <= openedAt) &&
-      !runs.has(keyOf(stopped));
-    if (afterDriverStop(batch, ref) && !takenToResume && !expiredHere) {
-      return {
-        kind: 'fresh',
-        fallback: `${ref.stepId}#${stopped?.attempt} was lost under a driver that may still run`,
-      };
-    }
-    if (afterLimitStop(batch, ref)) {
-      if (stopped === undefined || !startedHere.has(keyOf(stopped))) {
-        return {
-          kind: 'fresh',
-          fallback: `${ref.stepId}#${stopped?.attempt} ran under another process`,
-        };
-      }
-      if (runs.has(keyOf(stopped))) {
-        return {
-          kind: 'fresh',
-          fallback: `${ref.stepId}#${stopped?.attempt} has not stopped running yet`,
-        };
-      }
-    }
-    const { from, session } = found;
-    const name = `${from.stepId}#${from.attempt}`;
-    const giveBack = back(found);
-    if (giveBack === undefined) {
-      return { kind: 'fresh', fallback: `the worktree of ${name} cannot be recreated here` };
-    }
-    try {
-      const { path, start } = await giveBack();
-      const resumedIn = { id: session, agent: agent(), resumes: session, worktree: path };
-      return { kind: 'resumed', session: resumedIn, ...(start === undefined ? {} : { start }) };
-    } catch (error) {
-      const why = `the worktree of ${name} could not be recreated: ${messageOf(error)}`;
-      // The session waits for GitHub with the attempt: a fresh start would throw its work away.
-      if (cannotReachGitHub(why)) throw new Error(why);
-      return { kind: 'fresh', fallback: why };
-    }
-  };
-
-  /**
-   * The limits `ref` runs with, and whether the driver could resume its session: a claude step
-   * whose worktree manager recreates worktrees, so a turn overrun is retryable.
-   */
-  const limitsOf = (ref: AttemptRef): AttemptLimits => {
-    const given = limits(ref);
-    if (!brews(ref) || worktrees.length === 0) return given;
-    // A Brewery order's checkouts are made again by every repository's manager.
-    if (inCheckouts(log.state(), ref.batchId)) {
-      const all = worktrees.every(({ manager }) => manager.checkout !== undefined);
-      return all ? { ...given, resumable: true } : given;
-    }
-    const { manager } = repositoryOf(log.state(), ref.batchId, worktrees);
-    return manager.recreate === undefined ? given : { ...given, resumable: true };
-  };
-
-  /**
-   * Records the start of an action attempt, which the driver runs itself through its effects: no
-   * lease, since no process runs it and the holder of the batch's lease applies the effects, and
-   * no worktree, since the push reads the task tree in the clone. Without
-   * actions to run it, the attempt is blocked on its environment at once.
-   */
-  const startAction = (ref: AttemptRef, action: RecipeAction): boolean => {
-    if (!recordStart({ type: 'step.started', ...ref, at: clock().toISOString() })) return false;
-    // A gate does nothing but let the batch wait for a person's approve.
-    if (action === 'gate') {
-      issue({ kind: 'finish', ...ref, ending: { kind: 'succeeded', output: { ...GATE_OUTPUT } } });
-      return true;
-    }
-    if (actions === undefined) {
-      const summary = `the driver has no code host to run the ${action} action of step ${ref.stepId} on`;
-      issue({
-        kind: 'finish',
-        ...ref,
-        ending: { kind: 'blocked', blockerKind: 'environment', summary },
-      });
-    }
-    return true;
   };
 
   /**
@@ -2034,7 +1472,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       }
       const action = actionOf(log.state(), recipes, ref);
       if (action !== undefined) {
-        if (!startAction(ref, action)) refused.add(key);
+        if (!attempts.startAction(ref, action)) refused.add(key);
         continue;
       }
       // Its deadline counts from its start, not from when it was scheduled.
@@ -2047,7 +1485,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       }
       let run: RunningAttempt;
       try {
-        if (!(await startAttempt(ref, key))) {
+        if (!(await attempts.startAttempt(ref, key))) {
           refused.add(key);
           noteReach(ref);
           continue;
@@ -2055,7 +1493,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         // A brewer's preparation reads GitHub too; any other step has all it needs of it now.
         if (brews(ref)) waits.tried(batch.id, key);
         else waits.over(batch.id);
-        run = runner.start({ ref, limits: limitsOf(ref) });
+        run = runner.start({ ref, limits: attempts.limitsOf(ref) });
       } catch (error) {
         // One that has not started is the batch's failure, tried again next drive.
         if (attemptOf(log.state(), ref)?.phase !== 'started') throw error;
@@ -2067,7 +1505,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       runs.set(key, { ref, run });
       startedHere.add(key);
       run.ended
-        .then((end) => concluded(ref, end))
+        .then((end) => attempts.concluded(ref, end))
         .then(
           (end) => ended.push({ ref, end }),
           // Its process, which may still run, is stopped before its lease goes.
@@ -2133,7 +1571,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         const paused = stoppedByPause.delete(key);
         let command: EngineCommand | undefined;
         try {
-          const read = await tipOf(ref, end);
+          const read = await attempts.tipOf(ref, end);
           command = finishOf(ref, read.end, paused, read.tip);
           if (!issue(command, (tx) => tx.releaseLease(key))) releaseAttempt(key);
           noteReach(ref);
@@ -2282,6 +1720,37 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       clearTimeout(timer);
     }
   };
+
+  const attempts = createAttemptStarts({
+    state: log.state,
+    store,
+    clock,
+    owner,
+    openedAt,
+    expired: started.expired,
+    recipes,
+    worktrees,
+    brews,
+    reads,
+    resumes,
+    limits,
+    sessionId,
+    agent,
+    actions,
+    attemptOf,
+    interactive: (ref) => interactiveOf(log.state(), recipes, ref),
+    runs,
+    startedHere,
+    recordStart,
+    endUnrun,
+    issue,
+    heartbeat,
+    leaseOwner,
+    leaseAttempt,
+    releaseAttempt,
+    ledger,
+    withinDeadline,
+  });
 
   /**
    * Whether `batchId` was taken over from a driver whose lease has not run out: an effect it began
