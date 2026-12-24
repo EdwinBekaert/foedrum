@@ -24,7 +24,7 @@ export interface AttemptPlansOptions {
   state: () => State;
   /** The brewers of the recipes' steps (`loadRecipes`). */
   brewers: StepBrewers;
-  /** The agent every brewer step runs on, read once when serve starts. */
+  /** The agent every brewer step of these plans runs on. */
   models: Agent;
   /** The toolchain rules of a repository (`foedrum.jsonc`). */
   repoTools: (repo: string) => readonly string[];

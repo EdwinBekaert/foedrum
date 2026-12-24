@@ -69,7 +69,8 @@ export interface AttemptStartsOptions {
   resumes: (attempt: AttemptRef) => boolean;
   limits: DriverOptions['limits'];
   sessionId: () => string;
-  agent: string;
+  /** The agent a new session runs on, read at each start: it follows foedrum.jsonc. */
+  agent: () => string;
   actions: DriverActions | undefined;
   attemptOf: (state: State, ref: AttemptRef) => Attempt | undefined;
   /** Whether `ref` is an attempt of an interactive step, a person's session. */
@@ -190,7 +191,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
   /** A new session in `worktree`, with why it starts fresh when its brewer would have resumed one. */
   const newSession = (worktree: string, fallback: string | undefined) => ({
     id: sessionId(),
-    agent,
+    agent: agent(),
     worktree,
     ...(fallback === undefined ? {} : { fallback }),
   });
@@ -584,7 +585,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     }
     try {
       const { path, start } = await giveBack();
-      const resumedIn = { id: session, agent, resumes: session, worktree: path };
+      const resumedIn = { id: session, agent: agent(), resumes: session, worktree: path };
       return { kind: 'resumed', session: resumedIn, ...(start === undefined ? {} : { start }) };
     } catch (error) {
       const why = `the worktree of ${name} could not be recreated: ${messageOf(error)}`;

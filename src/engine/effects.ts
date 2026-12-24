@@ -85,18 +85,49 @@ const textOf = (error: unknown): string => {
 };
 
 /**
- * The effects of every source together: the keys each gives, and each key applied by the source
- * that gave it. A source that throws stops none of the others. The shortest
- * deadline of theirs holds for all, the driver's when none sets one.
+ * Applies each key on the target that gave it; the driver asks `due` before it applies a key. What a
+ * target reads to apply a key, it noted while its own `due` named it, which another target's, such
+ * as one built from newer settings, never did.
  */
-export const combineEffects = (...sources: readonly DriverEffects[]): DriverEffects => {
-  // The source behind each key `due` gave; the driver asks `due` before it applies a key.
-  const owners = new Map<string, DriverEffects>();
-  const ownerOf = (key: string): DriverEffects => {
+export const keyOwners = () => {
+  const owners = new Map<string, EffectTarget>();
+  const ownerOf = (key: string): EffectTarget => {
     const owner = owners.get(key);
     if (owner === undefined) throw new Error(`No effect ${key} is due`);
     return owner;
   };
+  const target: EffectTarget = {
+    find: async (key, signal) => ownerOf(key).find(key, signal),
+    apply: async (key, signal) => ownerOf(key).apply(key, signal),
+  };
+  const given = (by: EffectTarget, keys: readonly EffectKey[]): void => {
+    for (const key of keys) owners.set(effectKey.encode(key), by);
+  };
+  return {
+    /** `due`'s keys, noted as `by`'s: those it read before it threw of the rest too. */
+    noting: (by: EffectTarget, due: () => EffectKey[]): EffectKey[] => {
+      try {
+        const keys = due();
+        given(by, keys);
+        return keys;
+      } catch (error) {
+        if (error instanceof UnreadSources) given(by, error.readable);
+        throw error;
+      }
+    },
+    target,
+  };
+};
+
+/**
+ * The effects of every source together: the keys each gives, and each key applied by the source
+ * that gave it. A source that throws stops none of the others. The shortest
+ * deadline of theirs holds for all, the driver's when none sets one.
+ */
+export const combineEffects = (
+  ...sources: readonly DriverEffects[]
+): DriverEffects & Required<Pick<DriverEffects, 'recorded'>> => {
+  const owners = keyOwners();
   const deadlines = sources.flatMap(({ deadlineMs }) =>
     deadlineMs === undefined ? [] : [deadlineMs],
   );
@@ -105,9 +136,7 @@ export const combineEffects = (...sources: readonly DriverEffects[]): DriverEffe
       const unread: unknown[] = [];
       const keys = sources.flatMap((source) => {
         try {
-          const given = source.due(state, batchId);
-          for (const key of given) owners.set(effectKey.encode(key), source);
-          return given;
+          return owners.noting(source.target, () => source.due(state, batchId));
         } catch (error) {
           unread.push(error);
           return [];
@@ -116,10 +145,7 @@ export const combineEffects = (...sources: readonly DriverEffects[]): DriverEffe
       if (unread.length > 0) throw new UnreadSources(unread[0], keys);
       return keys;
     },
-    target: {
-      find: async (key, signal) => ownerOf(key).target.find(key, signal),
-      apply: async (key, signal) => ownerOf(key).target.apply(key, signal),
-    },
+    target: owners.target,
     recorded: (state, batchId) =>
       sources.flatMap((source) => source.recorded?.(state, batchId) ?? []),
     ...(deadlines.length === 0 ? {} : { deadlineMs: Math.min(...deadlines) }),

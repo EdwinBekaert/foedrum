@@ -31,7 +31,7 @@ The guard `docsOnly` holds its commits to the pages' `paths`, to new files of th
 A map that does not parse, that is a link or a folder, or that git cannot read is read as a reason, never as no map.
 The map is repository content, so untrusted input ([ADR 0041](../../adr/0041-untrusted-input-in-per-prompt-nonce-tags.md)).
 
-**The Brewery fallback.** A repository whose owners refuse the file sets `"testMap": "brewery"` in its `foedrum.jsonc` entry (default `"repo"`), and the map is the Brewery's `test-maps/<owner>/<name>.jsonc`, in lower case, read when serve starts.
+**The Brewery fallback.** A repository whose owners refuse the file sets `"testMap": "brewery"` in its `foedrum.jsonc` entry (default `"repo"`), and the map is the Brewery's `test-maps/<owner>/<name>.jsonc`, in lower case, read when serve starts and again [when it changes](../recipes/configuration.md#while-serve-runs).
 The Brewery's map is the same at every commit, so a batch can neither add to it nor change it.
 
 **The base's map governs.** The effective map of a step lists the base's modules as the base lists them, then the modules only the batch's map adds.

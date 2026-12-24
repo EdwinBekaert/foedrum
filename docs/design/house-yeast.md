@@ -41,7 +41,7 @@ The setting is the brewer file's, or the recipe step's, which overrides it:
 
 No guard, permission, tool or check reads the setting: the rules are only data in a prompt.
 
-The Brewery layer is the Markdown files directly in the Brewery's `house-yeast/`, read when `foedrum serve` starts.
+The Brewery layer is the Markdown files directly in the Brewery's `house-yeast/`, read when `foedrum serve` starts and again [when they change](recipes/configuration.md#while-serve-runs).
 A repository's layer is its `.foedrum/house-yeast/` at the commit the batch's change starts at, read with git in its clone, so a batch's own commits never steer its own brewers; with no recorded start it is read at the commit the attempt's worktree holds; with the Brewery fallback it is the Brewery's `house-yeast/<owner>/<name>/`.
 A folder of the Brewery's `house-yeast/` that cannot be listed is left out as invalid, named by its own path with why, and only a missing one is skipped without a word: `house-yeast/` itself in the Brewery layer, and an `<owner>/` or `<owner>/<name>/` folder in the repository layer of each repository it holds whose rules the Brewery keeps ([ADR 2211](../adr/2211-an-owner-folder-of-house-yeast-that-cannot-be-listed-is-named-in-the-repository-layer.md)).
 A step with no repository of its own, as in a Brewery order's folder of checkouts, gets only the Brewery layer's rules of every file, whether it sets `true` or `"everywhere"`.

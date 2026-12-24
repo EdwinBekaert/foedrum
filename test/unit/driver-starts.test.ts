@@ -290,7 +290,7 @@ describe('createAttemptStarts: a batch the state no longer holds as the driver s
       resumes: () => false,
       limits: () => defaultLimits,
       sessionId: () => SESSION,
-      agent: 'claude_sub',
+      agent: () => 'claude_sub',
       actions: undefined,
       attemptOf: () => undefined,
       interactive: () => false,
