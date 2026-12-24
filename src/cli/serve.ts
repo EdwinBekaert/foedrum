@@ -836,25 +836,32 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     // Its own fold and cursor, from the same events: the state of `driver` may hold more.
     let stopped = fold(past);
     let stoppedThrough = history.at(-1)?.id ?? 0;
-    // Tells the engineer what waits on them, when this machine names a command for it.
-    const notifier =
-      setup.notify === undefined || shell.notify === undefined
-        ? undefined
-        : createNotifier({
-            ...setup.notify,
-            // The Brewery's root, two folders above its store.
-            cwd: dirname(dirname(setup.store)),
-            exec: shell.notify,
-            clock,
-            zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-            say,
-          });
+    // Tells the engineer what waits on them, while this machine names a command for it. One notifier
+    // for all of serve: what it holds outlives a change of the command or the quiet hours.
+    let notify: NonNullable<ServeSetup['notify']>;
+    let notifier: ReturnType<typeof createNotifier> | undefined;
     const tellWaiting = async (state: State, last = false): Promise<void> => {
-      if (notifier === undefined) return;
+      const named = live.setup().notify;
+      if (named === undefined || shell.notify === undefined) return;
+      notify = named;
+      notifier ??= createNotifier({
+        get command() {
+          return notify.command;
+        },
+        get quietHours() {
+          return notify.quietHours;
+        },
+        // The Brewery's root, two folders above its store.
+        cwd: dirname(dirname(setup.store)),
+        exec: shell.notify,
+        clock,
+        zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        say,
+      });
       const waits = waitingIn(state, {
         brewery: setup.brewery,
         hostname: setup.github.hostname,
-        recipes: setup.recipes,
+        recipes,
       }).filter(({ key }) => !state.effects.has(key));
       for (const each of waits) notifier.add(each);
       const keys = new Set(waits.map(({ key }) => key));

@@ -145,10 +145,11 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
 - A running step finishes with the settings it began with.
   An order under way gets the new ones at its next step, and one whose step is gone from its recipe goes Stuck for the engineer.
   What the engine itself decides by, such as where a step's end leads by its recipe, `openOrders` and `lessonRepeats`, is what is in force at that moment.
+- A changed `notify` or `quietHours` of `.foedrum/local.jsonc` counts at once, also for what serve already holds ([ADR 1062](../../adr/1062-serve-tells-what-waits-through-a-command-the-engineer-chooses.md)).
 - The intake starts afresh with new settings, so a line it says once, such as why an order waits, can be said again, and the quiet wait before a [later round](../intake/open-pull-requests.md) of a reviewed pull request starts again.
 - What `foedrum doctor` found of the machine at the start, and Foedrum's own [defaults](defaults.md), stay as serve started with them.
 - Each change is one line: `agent claude_sub -> claude_api`, `recipe stout changed`, `models.jsonc: claude_sub env changed`.
-  Of an agent's `settings` no value is said, and a line that looks like it holds a secret says none either.
+  Of an agent's `settings` no value is said, nor the `notify` command (`notify changed`), and a line that looks like it holds a secret says none either.
 - `brewery`, `githubApi`, the work root, `keepAwake`, and the repositories (which ones, and each one's `source`, `base`, `alias` and clone) need a restart.
   Serve says so, and takes over the rest of the same save, but for a schedule of a repository it does not serve yet, which waits for that restart.
   A repository taken out goes on with the last good settings it had until that restart.

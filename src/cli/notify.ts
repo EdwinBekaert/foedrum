@@ -37,6 +37,7 @@ export interface Waiting {
 /** Local times, `HH:MM`, between which nothing is sent. */
 export type QuietHours = NonNullable<LocalConfig['quietHours']>;
 
+/** Its `command` and `quietHours` are read at each pass, so they may change between two. */
 export interface NotifierOptions {
   /** The command line for this platform, run through the platform shell. */
   command: string;
@@ -103,32 +104,24 @@ const runNotify = async (
   return why === undefined ? undefined : `the notify command ${why}`;
 };
 
-export const createNotifier = ({
-  command,
-  cwd,
-  exec,
-  clock,
-  zone,
-  quietHours,
-  handedOver = [],
-  say,
-}: NotifierOptions): Notifier => {
+export const createNotifier = (options: NotifierOptions): Notifier => {
+  const { cwd, exec, clock, zone, handedOver = [], say } = options;
   const seen = new Set<string>();
   let held: Waiting[] = [];
   let heldSince = 0;
   let running = Promise.resolve();
-  let quiet = quietHours;
-  if (quiet !== undefined) {
+  let zoneUnread = false;
+  const isQuiet = (now: number): boolean => {
+    const { quietHours } = options;
+    if (quietHours === undefined || zoneUnread) return false;
     try {
-      wallClock(clock().getTime(), zone);
+      wallClock(now, zone);
     } catch {
       say(`notify: quiet hours are off, since this machine reports its time zone as ${zone}`);
-      quiet = undefined;
+      zoneUnread = true;
+      return false;
     }
-  }
-  const isQuiet = (now: number): boolean => {
-    if (quiet === undefined) return false;
-    const { from, to } = quiet;
+    const { from, to } = quietHours;
     const at = new Date(wallClock(now, zone)).toISOString().slice(11, 16);
     return from <= to ? from <= at && at < to : from <= at || at < to;
   };
@@ -144,11 +137,13 @@ export const createNotifier = ({
       for (const gone of held.filter((each) => !still(each))) seen.delete(gone.key);
       held = held.filter(still);
       const now = clock().getTime();
+      // Read with nothing held too: a time zone it cannot read is said at once.
+      const quiet = isQuiet(now);
       const gathering = !last && now - heldSince < GATHER_MS;
-      if (held.length === 0 || gathering || isQuiet(now)) return [];
+      if (held.length === 0 || gathering || quiet) return [];
       const sent = held;
       held = [];
-      const run = runNotify(exec, command, cwd, messageFor(sent)).then((failure) => {
+      const run = runNotify(exec, options.command, cwd, messageFor(sent)).then((failure) => {
         if (failure !== undefined) say(failure);
       });
       running = Promise.all([running, run]).then(() => {});

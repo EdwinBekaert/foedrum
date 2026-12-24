@@ -10,7 +10,7 @@ The maintainer settled on 2026-12-23 that one setting names a command and Foedru
 ## Decision
 
 ### The setting
-`.foedrum/local.jsonc` takes `notify`, a command line with a per-platform form as a check's has, and `quietHours`, two local times. No committed file can name the command, since it runs on the machine. `foedrum serve` reads both when it starts. Without `notify` nothing changes.
+`.foedrum/local.jsonc` takes `notify`, a command line with a per-platform form as a check's has, and `quietHours`, two local times. No committed file can name the command, since it runs on the machine. `foedrum serve` follows both while it runs, as it does its other settings (ADR 2235): what it holds then goes by the new ones. It says `notify changed` and never the command, whose address can be secret. Without `notify` nothing changes.
 
 ### What waits
 After each tick serve reads from its state each Stuck batch (a question, a plan to approve or a stop, as its lane label sorts them) and each pull request of a batch on tap that is ready to merge. The one Foedrum follows, a draft until its merge brief (ADR 0350), is ready once that brief is current. Any other with no recorded end, one someone else pushed to included, gets no brief and waits at once. Serve switches no agent by itself (ADR 1597), and a weekly usage limit that ran out ends its attempt blocked on the environment, so its batch is Stuck: a stop.
