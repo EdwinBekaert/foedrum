@@ -123,6 +123,12 @@ export const cliFromCheckout = async (
   // The checkout Foedrum's code runs from against origin/main as serve's last fetch left it, not the
   // Brewery's folder: `status` fetches nothing.
   const behind = () => readBehind(runGitWith(options?.exec), (options?.checkout ?? codeCheckout)());
+  // A rewind's commits are read in the clone of each repository as serve finds it.
+  const rewindSources = {
+    git: runGitWith(options?.exec),
+    cloneOf: (repo: string) => attemptClone(configFiles(), homedir(), repo),
+    exists: existsSync,
+  };
   // The client for the GitHub host `config` names, through the runner a test gives. The client reads
   // only its own keys of `options`: its runner, `exec`.
   const ghClient = (config: BreweryConfig) =>
@@ -149,19 +155,8 @@ export const cliFromCheckout = async (
         const cloneOf = (repo: string) => attemptClone(configFiles(), homedir(), repo);
         return readKeptBranches(state, unpushed, { git: runGitWith(options?.exec), cloneOf });
       },
-      // A rewind's commits, in the clone of each repository as serve finds it.
-      resolveRewindCommits: (commits) =>
-        resolveRewindCommits(commits, {
-          git: runGitWith(options?.exec),
-          cloneOf: (repo) => attemptClone(configFiles(), homedir(), repo),
-          exists: existsSync,
-        }),
-      firstParentLine: (repo, from, to) =>
-        firstParentLine(repo, from, to, {
-          git: runGitWith(options?.exec),
-          cloneOf: (each) => attemptClone(configFiles(), homedir(), each),
-          exists: existsSync,
-        }),
+      resolveRewindCommits: (commits) => resolveRewindCommits(commits, rewindSources),
+      firstParentLine: (repo, from, to) => firstParentLine(repo, from, to, rewindSources),
       // The Gauger's test files, read in the clone of the batch's repository as serve finds it, with
       // the repository's test map where foedrum.jsonc says it is kept.
       gaugerFixes: (state, batchId, open, fix) => {

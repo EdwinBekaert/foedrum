@@ -30,7 +30,7 @@ import type { DoctorFacts } from './doctor.ts';
 import type { BranchReading } from './kept-branches.ts';
 import type { LensSource } from './lens-report.ts';
 import { printable } from './printable.ts';
-import type { ResolvedCommits, RewindCommit } from './rewind-commits.ts';
+import type { ReadLine, ResolvedCommits, RewindCommit } from './rewind-commits.ts';
 import type { WaitMark } from './wait-mark.ts';
 
 /** What `rank` reads of GitHub to know the intake's queue. */
@@ -92,11 +92,7 @@ export interface CliContext {
    * git in its clone; the reason when git cannot tell. Only a `rewind` of the Barkeeper calls it;
    * a context without it takes no commit that is not where an attempt started or ended.
    */
-  firstParentLine?: (
-    repo: string,
-    from: string,
-    to: string,
-  ) => Promise<readonly string[] | { refused: string }>;
+  firstParentLine?: ReadLine;
   /**
    * The numbers among `fix` of the `open` findings of batch `batchId`'s findings stop that are
    * about a test file its Gauger committed, read with git in the clone and the repository's test
@@ -382,7 +378,7 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
   if (options.some((option) => option.name === 'help')) return usage();
   // Before any argument is read further, so a refused command reads and writes nothing.
   if (context.surface === 'barkeeper') {
-    // Either would record the command as someone's else.
+    // Either would record the command as someone else's.
     const posing = options.find((option) => option.name === 'via' || option.name === 'as');
     if (posing !== undefined) {
       return usageError(`${prefix}: the Barkeeper cannot pass --${posing.name}`);

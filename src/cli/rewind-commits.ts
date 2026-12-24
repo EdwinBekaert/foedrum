@@ -32,6 +32,13 @@ const cloneFor = (
   return exists(clone) ? { clone } : { refused: `${repo} has no clone here yet` };
 };
 
+/** Reads a first-parent line, as `firstParentLine` does once it has its sources. */
+export type ReadLine = (
+  repo: string,
+  from: string,
+  to: string,
+) => Promise<readonly string[] | { refused: string }>;
+
 /**
  * The commits after `from` up to and including `to` on the first-parent line of `repo`, read in its
  * clone; the reason when git cannot tell.
@@ -41,7 +48,7 @@ export const firstParentLine = async (
   from: string,
   to: string,
   sources: RewindCommitSources,
-): Promise<readonly string[] | { refused: string }> => {
+): ReturnType<ReadLine> => {
   const found = cloneFor(repo, sources);
   if ('refused' in found) return found;
   const args = ['rev-list', '--first-parent', '--end-of-options', `${from}..${to}`];
@@ -60,11 +67,7 @@ export const firstParentLine = async (
 export const commitOffBatch = async (
   batch: Batch,
   commits: readonly RewindCommit[],
-  lineOf: (
-    repo: string,
-    from: string,
-    to: string,
-  ) => Promise<readonly string[] | { refused: string }>,
+  lineOf: ReadLine,
 ): Promise<string | undefined> => {
   const runs = [...batch.steps.values()].flatMap((step) =>
     [...step.attempts.values()].flatMap((attempt) => {
