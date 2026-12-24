@@ -139,6 +139,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
 
 - The operating system reports a change, and a check once a minute catches one it did not report.
   At its first tick after the files are quiet for a second, they are read and checked together, with the checks of a start.
+  A change no report named may be half saved, so it is checked only once the next tick reads it the same.
 - With a mistake in any of them that a start would refuse, serve takes over none until the files pass: it says each problem on a line of its own, ending in `keeping the last good settings`, and says them again only when they change.
   What a start only leaves out, such as a [house-yeast](../house-yeast.md) rule that does not parse, is left out here too.
 - A running step finishes with the settings it began with.
