@@ -1682,6 +1682,23 @@ describe('the merge brief (ADR 0225)', () => {
       assert.doesNotMatch(body, /src\/auth\.ts|The key is logged/);
     });
 
+    it('names no security finding an earlier approving round marked as there before the change (#2241)', async () => {
+      const old = { ...noted, why: 'No jitter', file: 'src/old.ts', line: 9, introduced: false };
+      const leak: TastingFinding = {
+        ...old,
+        why: 'The key is logged',
+        file: 'src/auth.ts',
+        lens: 'diff/security',
+      };
+      approvedTwice([leak, old]);
+      const body = await brief();
+      assert.match(
+        findingsOf(body).join('\n'),
+        /^- `taste`: pre-existing: [^\n]*src\/old\.ts:9[^\n]*No jitter/m,
+      );
+      assert.doesNotMatch(body, /src\/auth\.ts|The key is logged/);
+    });
+
     it('names no earlier note as standing once a later round saw it fixed (regression test)', async () => {
       approvedThenFailed([noted]);
       run('implement');

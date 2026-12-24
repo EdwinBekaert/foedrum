@@ -234,6 +234,7 @@ describe('how a Brett run reads once its send-back is used up (#2241)', () => {
     run('implement', done());
     run('brett', lived, lastRun);
     const line = stepLine();
+    assert.match(line, /\battempt 2\b/);
     assert.match(line, /went on/i);
     assert.match(line, /\b(noted 2 survivors|2 survivors noted)\b/i);
     assert.doesNotMatch(line, /❌|failed|blocked/);
