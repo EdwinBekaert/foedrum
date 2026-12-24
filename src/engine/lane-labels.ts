@@ -3,6 +3,7 @@
 // waits on them (docs/design/humans/github.md). Set through the ledger as the driver's effects,
 // `[batchId, "label.<n>"]`, due when the lane's label is not the one the latest revision left.
 
+import type { StuckReason } from '../schemas/events.ts';
 import { LaneLabelName, LaneLabelRevision, RetiredLaneLabel } from '../schemas/lane-label.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import type { IssueMarks } from './claim-effects.ts';
@@ -28,6 +29,34 @@ export interface LaneLabelHost extends Pick<IssueMarks, 'labels' | 'addLabel' | 
   createLabel(repo: string, label: string, signal?: AbortSignal): Promise<void>;
 }
 
+/** What a batch Stuck for `reason` asks of the person: an answer, a sign-off, or a look. */
+export const kindOfStop = (reason: StuckReason): 'question' | 'plan' | 'stop' => {
+  switch (reason.kind) {
+    case 'plan_review':
+      return 'plan';
+    case 'needs_input':
+    // An issue that changed since its approval waits for continue or stop, or for continue or
+    // skip when a proof runs it again.
+    case 'order_changed':
+    case 'proof_changed':
+    // An issue that holds what looks like a secret waits for continue, keep or stop.
+    case 'sanitize':
+    // A refused push waits for stop.
+    case 'push_refused':
+    // A guest tasting's brief waits for post or stop.
+    case 'guest_brief':
+      return 'question';
+    default:
+      return 'stop';
+  }
+};
+
+const stuckLabels = {
+  plan: 'foedrum:awaiting-approval',
+  question: 'foedrum:awaiting-answer',
+  stop: 'foedrum:stuck',
+} as const;
+
 /**
  * The label of `batch`'s lane: the person's action while it waits on them. None for a
  * cancelled batch, nor for one on tap that waits on nobody: its pull requests ended, its order's
@@ -47,24 +76,7 @@ export const laneLabel = (
     case 'conditioning':
       return 'foedrum:conditioning';
     case 'stuck':
-      switch (lane.reason.kind) {
-        case 'plan_review':
-          return 'foedrum:awaiting-approval';
-        case 'needs_input':
-        // An issue that changed since its approval waits for continue or stop, or for continue or
-        // skip when a proof runs it again.
-        case 'order_changed':
-        case 'proof_changed':
-        // An issue that holds what looks like a secret waits for continue, keep or stop.
-        case 'sanitize':
-        // A refused push waits for stop.
-        case 'push_refused':
-        // A guest tasting's brief waits for post or stop.
-        case 'guest_brief':
-          return 'foedrum:awaiting-answer';
-        default:
-          return 'foedrum:stuck';
-      }
+      return stuckLabels[kindOfStop(lane.reason)];
     case 'on_tap': {
       if (lane.pullRequests.some((url) => batch.pullRequestEnds?.[url] === undefined)) {
         return 'foedrum:awaiting-merge';

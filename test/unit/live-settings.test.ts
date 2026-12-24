@@ -249,6 +249,27 @@ describe('liveSettings: each change in a line', () => {
     assert.deepStrictEqual(lines, ['repositories.acme/web.checks.test changed']);
   });
 
+  it('says that the notify command changed, never the command, and the quiet hours', () => {
+    const named = (fields: Record<string, unknown>) => ({ local: local(fields) });
+    const serve = following(files());
+    assert.deepStrictEqual(serve.take(named({ notify: 'send TOPIC' })), ['notify changed']);
+    assert.equal(serve.live.setup().notify?.command, 'send TOPIC');
+    const hours = { from: '22:00', to: '07:00' };
+    assert.deepStrictEqual(serve.take(named({ notify: 'send OTHER', quietHours: hours })), [
+      'notify changed',
+      'quietHours none -> {"from":"22:00","to":"07:00"}',
+    ]);
+    const later = { ...hours, from: '23:00' };
+    assert.deepStrictEqual(serve.take(named({ notify: 'send OTHER', quietHours: later })), [
+      'quietHours.from 22:00 -> 23:00',
+    ]);
+    assert.deepStrictEqual(serve.take(named({})), [
+      'notify changed',
+      'quietHours {"from":"23:00","to":"07:00"} -> none',
+    ]);
+    assert.equal(serve.live.setup().notify, undefined);
+  });
+
   it('names an agent added, removed or tasted, and only the name of a changed setting', () => {
     const serve = following(files({ models: agents() }));
     assert.deepStrictEqual(serve.take({ models: agents({}, { claude_api: SUB }) }), [

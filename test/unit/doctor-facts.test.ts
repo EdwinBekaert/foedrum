@@ -170,6 +170,27 @@ describe('gatherDoctorFacts', () => {
     assert.ok(!calls.some(({ file }) => file.includes('agent-browser')));
   });
 
+  /** Doctor's report where `.foedrum/local.jsonc` reads as `machine` does. */
+  const reportWith = async (machine: () => string): Promise<string> => {
+    const { shell } = fakeShell();
+    const path = join('/work/brewery', '.foedrum', 'local.jsonc');
+    const readFile = (read: string) => (read === path ? machine() : undefined);
+    return formatDiagnosis(diagnose(await gatherDoctorFacts({ ...shell, readFile })));
+  };
+
+  it('says whether .foedrum/local.jsonc has a notify command (#1062)', async () => {
+    const set = await reportWith(() => '// This machine.\n{ "notify": "send" }');
+    assert.match(set, /^Notify: set\b/m);
+    assert.match(await reportWith(() => '{}'), /^Notify: not set\b/m);
+  });
+
+  it('says it cannot tell of the notify command when local.jsonc cannot be read (#1062)', async () => {
+    const report = await reportWith(() => {
+      throw new Error('EACCES: permission denied');
+    });
+    assert.match(report, /^Notify: .*cannot be read/m);
+  });
+
   // Whether pasta can forward a setup's resolver.
   it("reads the host's /etc/resolv.conf on Linux, and nothing for it elsewhere", async () => {
     const { shell } = fakeShell();
@@ -541,13 +562,14 @@ describe('gatherDoctorFacts: the Brewery config', () => {
         return config;
       },
     });
-    // And on Linux the host's resolver's file and systemd-resolved's, for pasta, and the Brewery's
-    // models.jsonc, for its tasted list.
+    // And on Linux the host's resolver's file and systemd-resolved's, for pasta, the Brewery's
+    // models.jsonc, for its tasted list, and this machine's local.jsonc, for its notify command.
     assert.deepEqual(read, [
       join('/work/brewery', 'foedrum.jsonc'),
       '/etc/resolv.conf',
       '/run/systemd/resolve/resolv.conf',
       join('/work/brewery', 'models.jsonc'),
+      join('/work/brewery', '.foedrum', 'local.jsonc'),
     ]);
     assert.equal(facts.config, config);
   });

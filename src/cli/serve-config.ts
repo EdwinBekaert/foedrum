@@ -5,7 +5,7 @@
 
 import { join } from 'node:path';
 import type { RepositorySetup } from '../checks/check-runner.ts';
-import type { RepositoryChecks } from '../checks/gravity.ts';
+import { commandLine, type RepositoryChecks } from '../checks/gravity.ts';
 import { breweryMapPath } from '../checks/test-map.ts';
 import { brewerBaseEnv, brewerForcedEnv, type Env } from '../engine/brewer-env.ts';
 import { type IntakeRepository, intakeRepositories } from '../engine/intake.ts';
@@ -48,6 +48,7 @@ import { readJsonc } from '../schemas/read.ts';
 import type { z } from '../schemas/zod.ts';
 import { managedClonePath, repoFolder, stateWorktreePath } from '../workspace/attempt-worktrees.ts';
 import type { Diagnosis } from './doctor.ts';
+import type { QuietHours } from './notify.ts';
 
 /** What serve reads before it touches anything. */
 export interface ServeInputs {
@@ -202,6 +203,11 @@ export interface ServeSetup {
   brewerEnv: { base: Env; forced: Env };
   /** Whether the machine is kept awake while an attempt runs. */
   keepAwake: boolean;
+  /**
+   * What tells the engineer that something waits: this machine's command line for its platform,
+   * and its quiet hours; absent when .foedrum/local.jsonc names no command.
+   */
+  notify?: { command: string; quietHours?: QuietHours };
   /** How many check steps may run at once across the Brewery; no cap without it. */
   checkConcurrency?: number;
   /** How many distinct batches must cite a proposal of a learning list before a person sees it. */
@@ -642,6 +648,14 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       },
       // This machine's word before the Brewery's.
       keepAwake: local?.keepAwake ?? config.keepAwake ?? true,
+      ...(local?.notify === undefined
+        ? {}
+        : {
+            notify: {
+              command: commandLine(local.notify, platform),
+              ...(local.quietHours === undefined ? {} : { quietHours: local.quietHours }),
+            },
+          }),
       lessonRepeats: config.lessonRepeats ?? DEFAULT_LESSON_REPEATS,
       subOrderLines: config.planning?.subOrderLines ?? DEFAULT_SUB_ORDER_LINES,
       subOrderMostLines: config.planning?.subOrderMostLines ?? DEFAULT_SUB_ORDER_MOST_LINES,

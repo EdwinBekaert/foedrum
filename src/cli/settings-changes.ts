@@ -1,6 +1,7 @@
 // What differs between two setups of serve, one line each: the settings by their names, a file by
-// the recipe, brewer, lens, rule or test map it is. An agent's settings hold its login, so only
-// which of them changed is said (docs/design/recipes/configuration.md).
+// the recipe, brewer, lens, rule or test map it is. An agent's settings hold its login and the notify
+// command an address that can be secret, so of these only which changed is said
+// (docs/design/recipes/configuration.md).
 
 import { dirname } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -81,6 +82,7 @@ const takenOver = (setup: ServeSetup, repos: readonly string[]) => {
     webAccess: setup.webAccess,
     openOrders: setup.intake.openOrders,
     lessonRepeats: setup.lessonRepeats,
+    quietHours: setup.notify?.quietHours,
     repositories: Object.fromEntries(
       repos.map((repo) => {
         const { source, base, alias, ...fields } = { ...repositories[repo] };
@@ -165,6 +167,8 @@ export const settingsChanges = (
     .filter((repo) => repo in before && repo in after);
   const said = differences(boundAtStart(started), boundAtStart(last));
   return [
+    // Never the command: who knows the address in it may read or send its messages.
+    ...(last.notify?.command === next.notify?.command ? [] : ['notify changed']),
     ...differences(takenOver(last, repos), takenOver(next, repos)).map(changed),
     ...agentChanges(last, next),
     ...fileChanges(last, next),
