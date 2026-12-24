@@ -200,9 +200,9 @@ const define = <S extends z.ZodType>({
   },
 });
 
-const done = (stdout: string): CliResult => ({ exitCode: 0, stdout, stderr: '' });
+export const done = (stdout: string): CliResult => ({ exitCode: 0, stdout, stderr: '' });
 
-const failed = (command: string, message: string): CliResult => ({
+export const failed = (command: string, message: string): CliResult => ({
   exitCode: 1,
   stdout: '',
   stderr: `foedrum ${command}: ${message}\n`,

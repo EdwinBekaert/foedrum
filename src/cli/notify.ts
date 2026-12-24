@@ -15,6 +15,7 @@ import { wallClock } from '../engine/wall-clock.ts';
 import { type ExecProcess, whyKilled } from '../platform/processes.ts';
 import { LocalConfig } from '../schemas/local-config.ts';
 import { readJsonc } from '../schemas/read.ts';
+import { done, failed } from './commands.ts';
 import type { CliResult } from './run.ts';
 
 /** What a thing that waits asks of the engineer, as a hand-over names it. */
@@ -199,12 +200,6 @@ export const waitingIn = (
       .map((url) => ({ key: key(`notify.merge.${attempts}.${url}`), kind: 'merge', name, url }));
   });
 
-const refused = (why: string): CliResult => ({
-  exitCode: 1,
-  stdout: '',
-  stderr: `foedrum notify: ${why}\n`,
-});
-
 /**
  * `foedrum notify --test`: an example message through the command that `local`, the text of
  * .foedrum/local.jsonc, names for `platform`, quiet hours or not.
@@ -214,11 +209,13 @@ export const sendExample = async (
   { cwd, platform, exec }: { cwd: string; platform: NodeJS.Platform; exec: ExecProcess },
 ): Promise<CliResult> => {
   const read = readJsonc(local ?? '{}', LocalConfig);
-  if (!read.valid) return refused(`.foedrum/local.jsonc: ${read.reason}`);
+  if (!read.valid) return failed('notify', `.foedrum/local.jsonc: ${read.reason}`);
   const { notify } = read.value;
-  if (notify === undefined) return refused('name a command as "notify" in .foedrum/local.jsonc');
+  if (notify === undefined) {
+    return failed('notify', 'name a command as "notify" in .foedrum/local.jsonc');
+  }
   const example = messageFor([{ kind: 'question', name: 'example#1', url: 'https://github.com/' }]);
   const failure = await runNotify(exec, commandLine(notify, platform), cwd, example);
-  if (failure !== undefined) return refused(failure);
-  return { exitCode: 0, stdout: 'Sent an example message.\n', stderr: '' };
+  if (failure !== undefined) return failed('notify', failure);
+  return done('Sent an example message.\n');
 };
