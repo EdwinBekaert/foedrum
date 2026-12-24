@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, describe, it } from 'node:test';
+import { diagnose, formatDiagnosis } from '../../src/cli/doctor.ts';
 import { doctorFromCheckout } from '../../src/cli/doctor-main.ts';
 import { storePath } from '../../src/cli/serve-config.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
@@ -57,15 +58,23 @@ describe('doctorFromCheckout', () => {
     );
   });
 
-  it('reads ANTHROPIC_BASE_URL from the environment it is given, not its own (ADR 0063, ADR 0087)', async () => {
+  it('names the ignored variables of the environment it is given, not its own', async () => {
     const { exec } = fakeRunner();
-    const facts = await doctorFromCheckout(dir.path, {
-      exec,
-      resolve: (name) => `/usr/bin/${name}`,
-      denylist: () => ({ kind: 'none', path: '/made-up/denylist.txt' }),
-      env: { PATH: '/usr/bin', ANTHROPIC_BASE_URL: 'https://given.example.com/v1' },
-    });
-    assert.equal(facts.modelBaseUrl, 'https://given.example.com/v1');
+    const own = 'ANTHROPIC_MADE_UP_OWN';
+    process.env[own] = 'a value of this process';
+    try {
+      const facts = await doctorFromCheckout(dir.path, {
+        exec,
+        resolve: (name) => `/usr/bin/${name}`,
+        denylist: () => ({ kind: 'none', path: '/made-up/denylist.txt' }),
+        env: { PATH: '/usr/bin', ANTHROPIC_MADE_UP_GIVEN: 'a value of the given one' },
+      });
+      const report = formatDiagnosis(diagnose(facts));
+      assert.match(report, /ANTHROPIC_MADE_UP_GIVEN/);
+      assert.doesNotMatch(report, /ANTHROPIC_MADE_UP_OWN|a value of/);
+    } finally {
+      delete process.env[own];
+    }
   });
 
   it('reads the system map in each clone through the runner it is given (ADR 0317)', async () => {

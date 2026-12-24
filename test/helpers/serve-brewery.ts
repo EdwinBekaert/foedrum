@@ -5,6 +5,7 @@
 import { resolve } from 'node:path';
 import { diagnose } from '../../src/cli/doctor.ts';
 import { type ServeInputs, type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
+import { buildBrewerEnv } from '../../src/engine/brewer-env.ts';
 import { stateWorktreePath } from '../../src/workspace/attempt-worktrees.ts';
 import { breweryConfig, repositoryChecks, repositoryConfig } from './brewery-config.ts';
 import { testGuidance } from './brewery-files.ts';
@@ -107,6 +108,42 @@ export const serveInputs = (overrides: Partial<ServeInputs> = {}): ServeInputs =
   diagnosis: diagnose(linux()),
   ...overrides,
 });
+
+/** What a person exports for their own use of claude: none of it may reach a brewer. */
+export const MACHINE_ANTHROPIC_ENV = {
+  ANTHROPIC_API_KEY: 'a key of the machine',
+  ANTHROPIC_AUTH_TOKEN: 'a bearer of the machine',
+  ANTHROPIC_PROFILE: 'a profile of the machine',
+  ANTHROPIC_BASE_URL: 'https://machine.example',
+};
+
+/**
+ * serve's setup from the environment `env`, where claude_sub, the agent in use, has `settings` in
+ * models.jsonc, and claude_api, which no brewer runs on, has `others`.
+ */
+export const agentSetup = (
+  settings?: Record<string, unknown>,
+  env: Readonly<Record<string, string>> = { PATH: '/usr/bin', HOME: home },
+  others?: Record<string, unknown>,
+): ServeSetup => {
+  const mapped = { models: { light: 'claude-haiku-5-5' }, efforts: { small: 'low' } };
+  const inputs = serveInputs();
+  const agents = agentsFile({
+    claude_sub: { ...mapped, ...(settings === undefined ? {} : { settings }) },
+    ...(others === undefined ? {} : { claude_api: { ...mapped, settings: others } }),
+  });
+  const result = serveSetup({ ...inputs, env, files: { ...inputs.files, models: agents } });
+  if (result.kind !== 'ready') throw new Error(`serve refused: ${result.problems.join('; ')}`);
+  return result.setup;
+};
+
+/** The environment serve's setup gives claude for a brewer that sets no variable of its own. */
+export const brewerEnvOf = ({ brewerEnv }: ServeSetup): Record<string, string> =>
+  buildBrewerEnv({ ...brewerEnv, brewer: {}, platform: 'linux' });
+
+/** The names of `env` that start as claude's own variables do, in any case. */
+export const anthropicNames = (env: object): string[] =>
+  Object.keys(env).filter((name) => /^ANTHROPIC_/i.test(name));
 
 // The setup of serveInputs, parsed by the first test of a file that asks for it.
 let parsed: ServeSetup | undefined;
