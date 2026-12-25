@@ -44,9 +44,20 @@ const Answer = z.object({
   subOrders: z.array(z.object({ id: z.string() })).optional(),
 });
 
-/** Lets everything run that waits for no timer. */
+/** How Node names a file request still under way. */
+const FILE_REQUEST = /^(FSReq|FileHandle.*Req)/;
+
+/**
+ * Lets everything run that waits for no timer. A file read under way is waited for however long
+ * the disk takes, so the test's clock never moves past one; the real time bound only ends a hang.
+ */
 const settle = async (): Promise<void> => {
-  for (let turn = 0; turn < 50; turn++) await new Promise((resolve) => setImmediate(resolve));
+  const hung = performance.now() + 30_000;
+  for (let idle = 0; idle < 50; idle++) {
+    await new Promise((resolve) => setImmediate(resolve));
+    if (process.getActiveResourcesInfo().some((name) => FILE_REQUEST.test(name))) idle = 0;
+    assert.ok(performance.now() < hung, 'a file request never ended');
+  }
 };
 
 /** A clock only the test moves, and the waits that end as it passes their time. */
