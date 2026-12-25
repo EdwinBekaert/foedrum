@@ -62,7 +62,10 @@ export interface StartGatesOptions {
  * What became of a scheduled attempt before its start: it may start; it was cancelled, or the
  * record of that refused; it ended without running; or a gate holds it for a person.
  */
-export type BeforeStart = 'start' | 'cancelled' | 'refused' | 'unrun' | 'held';
+type BeforeStart = 'start' | 'cancelled' | 'refused' | 'unrun' | 'held';
+
+/** The out doc of a step that ended without running. */
+const doneWith = (summary: string) => ({ status: 'done', summary, assumptions: [] });
 
 export const createStartGates = (options: StartGatesOptions) => {
   const {
@@ -90,6 +93,26 @@ export const createStartGates = (options: StartGatesOptions) => {
     recordStart,
     endUnrun,
   } = options;
+
+  /** The bare start of an attempt that ends without running. */
+  const bareStart = (ref: AttemptRef) =>
+    ({ type: 'step.started', ...ref, at: clock().toISOString() }) as const;
+
+  /**
+   * Ends attempt `ref` before it starts: its step is recorded as skipped, and it succeeds with
+   * `output`. Returns true, for the check that skips it.
+   */
+  const endSkipped = (
+    ref: AttemptRef,
+    key: string,
+    skipped: { when: string; note?: string },
+    output: Extract<Ending, { kind: 'succeeded' }>['output'],
+  ): true => {
+    const { batchId, stepId } = ref;
+    issue({ kind: 'record', event: { type: 'step.skipped', batchId, stepId, ...skipped } });
+    endUnrun(ref, key, bareStart(ref), { kind: 'succeeded', output });
+    return true;
+  };
 
   /**
    * What a stocktake batch's first attempt records: the repository its order names, the
@@ -147,7 +170,6 @@ export const createStartGates = (options: StartGatesOptions) => {
    */
   const endsUnrun = async (batch: Batch, ref: AttemptRef, key: string): Promise<boolean> => {
     const recipe = recipeOf(ref);
-    const bare = () => ({ type: 'step.started', ...ref, at: clock().toISOString() }) as const;
     const grouped = recipe?.group(ref.stepId);
     let when: string | undefined;
     if (recipe?.stocktakes !== undefined) {
@@ -158,7 +180,8 @@ export const createStartGates = (options: StartGatesOptions) => {
       }
       const stock = await stockOf(ref, stocktake, recipe.stocktakes);
       if ('reason' in stock) {
-        endUnrun(ref, key, bare(), { kind: 'failed', retryable: false, reason: stock.reason });
+        const ending = { kind: 'failed', retryable: false, reason: stock.reason } as const;
+        endUnrun(ref, key, bareStart(ref), ending);
         return true;
       }
       const left = !stock.steps.some(({ step }) => step === ref.stepId);
@@ -166,15 +189,11 @@ export const createStartGates = (options: StartGatesOptions) => {
     }
     if (grouped !== undefined) when ??= recipe?.skip(batch, ref.stepId);
     if (when === undefined) return false;
-    const { batchId, stepId } = ref;
-    issue({ kind: 'record', event: { type: 'step.skipped', batchId, stepId, when } });
     const summary =
       when === 'lenses'
         ? 'the order leaves this lens out'
         : 'the threat model reaches no attack class of this hunter';
-    const output = { status: 'done', summary, assumptions: [], findings: [] };
-    endUnrun(ref, key, bare(), { kind: 'succeeded', output });
-    return true;
+    return endSkipped(ref, key, { when }, { ...doneWith(summary), findings: [] });
   };
 
   /**
@@ -197,39 +216,15 @@ export const createStartGates = (options: StartGatesOptions) => {
       );
     }
     if (bump === system) return false;
-    const { batchId, stepId } = ref;
     const when = system ? 'not a Dependabot bump' : 'dependabot';
-    issue({ kind: 'record', event: { type: 'step.skipped', batchId, stepId, when } });
-    const bare = { type: 'step.started', ...ref, at: clock().toISOString() } as const;
     const output = system
       ? null
       : {
-          status: 'done',
-          summary: 'a Dependabot bump, which no Taster reads',
-          assumptions: [],
+          ...doneWith('a Dependabot bump, which no Taster reads'),
           verdict: 'approve',
           findings: [],
         };
-    endUnrun(ref, key, bare, { kind: 'succeeded', output });
-    return true;
-  };
-
-  /**
-   * Ends attempt `ref` before it starts: its step is recorded as skipped, and it succeeds with a
-   * done out doc that says `summary`. Returns true, for the check that skips it.
-   */
-  const endSkipped = (
-    ref: AttemptRef,
-    key: string,
-    skipped: { when: string; note: string },
-    summary: string,
-  ): true => {
-    const { batchId, stepId } = ref;
-    issue({ kind: 'record', event: { type: 'step.skipped', batchId, stepId, ...skipped } });
-    const bare = { type: 'step.started', ...ref, at: clock().toISOString() } as const;
-    const output = { status: 'done', summary, assumptions: [] };
-    endUnrun(ref, key, bare, { kind: 'succeeded', output });
-    return true;
+    return endSkipped(ref, key, { when }, output);
   };
 
   /**
@@ -241,14 +236,16 @@ export const createStartGates = (options: StartGatesOptions) => {
     if (skip === undefined) return false;
     const { when } = skip;
     const note = skip.note === undefined ? when : `${when}, ${skip.note}`;
-    return endSkipped(ref, key, { when, note }, `the documentation step was skipped: ${when}`);
+    const output = doneWith(`the documentation step was skipped: ${when}`);
+    return endSkipped(ref, key, { when, note }, output);
   };
 
   /** Whether attempt `ref` of a Hop scout ended before it started, so no session looks anything up. */
   const scoutSkips = (ref: AttemptRef, key: string): boolean => {
     const why = scoutSkip?.(ref);
     if (why === undefined) return false;
-    return endSkipped(ref, key, { when: why, note: why }, `nothing was looked up: ${why}`);
+    const output = doneWith(`nothing was looked up: ${why}`);
+    return endSkipped(ref, key, { when: why, note: why }, output);
   };
 
   /**
@@ -413,8 +410,7 @@ export const createStartGates = (options: StartGatesOptions) => {
     // The fix round's pull request ended while this attempt waited: it never starts, and decide
     // sends the batch on to the action.
     if (fixRoundEnded(batch) && actionOf(ref) !== 'openPullRequest') {
-      const started = { type: 'step.started', ...ref, at: clock().toISOString() } as const;
-      return recordStart(started) &&
+      return recordStart(bareStart(ref)) &&
         issue({ kind: 'finish', ...ref, ending: { kind: 'cancelled' } })
         ? 'cancelled'
         : 'refused';
