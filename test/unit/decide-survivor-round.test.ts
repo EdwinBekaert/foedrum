@@ -370,6 +370,18 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
       assert.match(told, /\bkeep\w*[^.]*\bcode\b/i);
     });
 
+    it('tells the Cellarman to put the test in a test file the batch added or a new one, never to end blocked for an older file', async () => {
+      sentBack(survivor);
+      const prompt = await promptOf('implement', earlierDoc);
+      const at = prompt.indexOf('name="route">');
+      assert.ok(at >= 0, 'the Cellarman is given no route input');
+      const route = prompt.slice(at, prompt.indexOf('\n</untrusted-input', at));
+      assert.match(route, /test file the batch added/i);
+      assert.match(route, /\bor (in )?a new (one|test file|file)\b/i);
+      assert.match(route, /belongs in an older/i);
+      assert.match(route, /\b(do not|never|don't) end blocked\b/i);
+    });
+
     // Brett's next attempt, its session faked: the engine's own runs, on a fake git, fake scratch
     // trees and a fake test run.
     const OWN = 'test/unit/add.test.ts';

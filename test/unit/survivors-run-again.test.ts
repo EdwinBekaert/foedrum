@@ -22,9 +22,11 @@ import {
   passingRun,
   T0,
 } from '../helpers/brett-mutated.ts';
+import { cappedGit, largeBinaries, narrowedDiff } from '../helpers/capped-git.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe } from '../helpers/fake-recipes.ts';
-import { survivedAdd } from '../helpers/survivor-claims.ts';
+import { type Mutant, mutantEdit } from '../helpers/mutant-edit.ts';
+import { ran, survivedAdd } from '../helpers/survivor-claims.ts';
 
 /** The commit of the attempt that runs the survivors again, when the round moved the branch. */
 const BUILT = 'b'.repeat(40);
@@ -51,9 +53,27 @@ interface Setup {
   since?: string;
   /** A git call that fails, or throws. */
   broken?: { call: 'since' | 'blob'; throws?: true };
+  /** The same change by file, which git narrows to the files a call names. */
+  sinceParts?: Record<string, string>;
+  /** The mutants that attempt proposes; none unless given. */
+  proposed?: readonly Mutant[];
+  /** The batch's change to its code; by default it adds every line of `now`. */
+  batch?: string;
+  /** Other files the batch's change adds, each with its lines at that commit. */
+  others?: Record<string, string[]>;
+  /** The test files the batch's change adds. */
+  tests?: readonly string[];
+  /** How long each mutant's run takes, of the step's twenty minutes. */
+  runMs?: number;
+  /** A test file git throws on when asked what it is. */
+  throwsOn?: string;
+  /** The test file whose run fails with the sum subtracting; none catches it unless given. */
+  catches?: string;
+  /** Called while git reads what changed since, with the attempt's stop and the read's signal. */
+  onSince?: (stop: () => void, signal: AbortSignal | undefined) => void;
 }
 
-/** The second Brett attempt, which proposes nothing, over a first one marked to be run again. */
+/** The second Brett attempt, over a first one marked to be run again. */
 const runAgain = async ({
   survivors = [survivedAdd],
   found = [ADD],
@@ -61,7 +81,17 @@ const runAgain = async ({
   commit = HEAD,
   since = '',
   broken,
+  sinceParts,
+  proposed = [],
+  batch = added('src/add.mjs', ...now),
+  others = {},
+  tests = [],
+  runMs = 0,
+  throwsOn,
+  catches,
+  onSince,
 }: Setup): Promise<AttemptEnd> => {
+  let stop = (): void => {};
   const started = brettEvents.at(-1);
   assert.ok(started?.type === 'step.started' && started.worktree !== undefined);
   const events: Event[] = [
@@ -82,15 +112,22 @@ const runAgain = async ({
   ];
   const state = fold(events);
   const failed = { code: 128, stdout: '', stderr: 'fatal: bad object' };
+  let spent = 0;
+  // The mutated file of the tree last made: a run follows its tree.
+  let rewritten: string | undefined;
   const tree: CommitTree = async (_at, use, options = {}) => {
-    options.edit?.rewrite(lines(...now));
+    rewritten = options.edit?.rewrite(lines(...(others[options.edit.file] ?? now)));
+    if (options.edit !== undefined) spent += runMs;
     return use(join('/scratch', '1'));
   };
   const wrapped = mutated({
     runner: {
       start: () => ({
         ended: Promise.resolve<AttemptEnd>({
-          ending: { kind: 'succeeded', output: { status: 'done', summary: 'None', mutants: [] } },
+          ending: {
+            kind: 'succeeded',
+            output: { status: 'done', summary: 'Mutants', mutants: [...proposed] },
+          },
         }),
         stop: () => {},
       }),
@@ -98,36 +135,56 @@ const runAgain = async ({
     },
     state: () => state,
     mutates: () => true,
-    git: async (_cwd, args) => {
+    git: cappedGit(async (_cwd, args, options) => {
       if (args.includes('diff')) {
         // The change since the survivors were found ends at this attempt's commit, as the batch's
         // own change does, and starts where they were found.
         if (!args.join(' ').includes(`${HEAD} ${BUILT}`)) {
-          return gitOk(added('src/add.mjs', ...now));
+          const more = [
+            ...Object.entries(others).map(([file, each]) => added(file, ...each)),
+            ...tests.map((file) => added(file, 'it();')),
+          ];
+          return gitOk([batch, ...more].join(''));
         }
+        onSince?.(stop, options?.signal);
         if (broken?.throws) throw new Error('git could not start');
-        return broken?.call === 'since' ? failed : gitOk(since);
+        if (broken?.call === 'since') return failed;
+        return gitOk(sinceParts === undefined ? since : narrowedDiff(args, sinceParts));
       }
-      if (args.includes('-t')) return gitOk('blob\n');
+      if (args.includes('-t')) {
+        if (throwsOn !== undefined && args.at(-1)?.endsWith(`:${throwsOn}`)) {
+          throw new Error('git could not start');
+        }
+        return gitOk('blob\n');
+      }
       if (!args.includes('cat-file')) return failed;
       const then = commit !== HEAD && args.at(-1)?.startsWith(`${HEAD}:`);
       if (then && broken?.call === 'blob') return failed;
-      return gitOk(lines(...(then ? found : now)));
-    },
+      const file = args.at(-1)?.split(':')[1] ?? '';
+      return gitOk(lines(...(others[file] ?? (then ? found : now))));
+    }),
     clone: () => CLONE,
     testMap: async () => brettMap,
     tree: () => tree,
-    testRun: async (_where, _modules, _deadline, _signal, scope) =>
-      passingRun.kind === 'ran' && scope?.files !== undefined
-        ? { ...passingRun, files: scope.files }
-        : passingRun,
+    testRun: async (_where, _modules, _deadline, _signal, scope) => {
+      const caught =
+        catches !== undefined &&
+        rewritten?.includes('a - b') === true &&
+        scope?.files?.includes(catches) === true;
+      const outcome = caught ? ran({ 'adds two numbers': 'failed' }) : passingRun;
+      return outcome.kind === 'ran' && scope?.files !== undefined
+        ? { ...outcome, files: scope.files }
+        : outcome;
+    },
     platform: 'linux',
-    clock: () => new Date(T0),
+    clock: () => new Date(Date.parse(T0) + spent),
   });
-  return wrapped.start({
+  const session = wrapped.start({
     ref: NEXT,
     limits: { outDoc: { file: 'mutants.md', schema: MutantsOutDoc }, blocking: true },
-  }).ended;
+  });
+  stop = session.stop;
+  return session.ended;
 };
 
 const verdictsOf = ({ mutants = [] }: AttemptEnd) =>
@@ -140,6 +197,24 @@ const whyOf = ({ mutants = [] }: AttemptEnd): string => {
 
 /** The round put `ONE` above the sum. */
 const onePrepended = diffOf('src/add.mjs', '@@ -0,0 +1 @@', `+${ONE}`);
+
+/** The round took the sum out. */
+const sumRemoved = diffOf('src/add.mjs', '@@ -1 +0,0 @@', `-${ADD}`);
+
+/** Another edit of the sum's line than the survivor's, with no test file of its own. */
+const multiplies = mutantEdit({
+  replacement: 'export const add = (a, b) => a * b;',
+  description: 'add multiplies',
+  tests: [],
+});
+
+/** Each record's replacement and verdict, sorted: the order of the records says nothing here. */
+const editsOf = ({ mutants = [] }: AttemptEnd) =>
+  mutants.map(({ replacement, verdict }) => [replacement, verdict.kind]).sort();
+
+/** A step whose whole time one mutant's run takes: nothing is left for a second. */
+const ONE_RUN = 19 * 60_000;
+const OWN = 'test/unit/add.test.ts';
 
 describe('the survivors Brett runs again', () => {
   it('records each as not judged when git cannot read what changed since it was found', async () => {
@@ -160,6 +235,18 @@ describe('the survivors Brett runs again', () => {
   it('records each as not judged when git throws', async () => {
     const end = await runAgain({ commit: BUILT, broken: { call: 'since', throws: true } });
     assert.match(whyOf(end), /the mutants could not be run: git could not start/);
+  });
+
+  it('cancels the read of what changed since when the attempt is stopped during it', async () => {
+    let cancelled: boolean | undefined;
+    await runAgain({
+      commit: BUILT,
+      onSince: (stop, signal) => {
+        stop();
+        cancelled = signal?.aborted;
+      },
+    });
+    assert.equal(cancelled, true);
   });
 
   it('records nothing of one whose line was rewritten since it was found', async () => {
@@ -198,6 +285,183 @@ describe('the survivors Brett runs again', () => {
     assert.deepStrictEqual(
       end.mutants?.map(({ description }) => description),
       ['add subtracts'],
+    );
+  });
+
+  it('runs one before a mutant Brett newly proposes, when the time is for one run', async () => {
+    const end = await runAgain({ proposed: [multiplies], tests: [OWN], runMs: ONE_RUN });
+    assert.deepStrictEqual(editsOf(end), [
+      ['export const add = (a, b) => a * b;', 'notJudged'],
+      ['export const add = (a, b) => a - b;', 'survived'],
+    ]);
+  });
+
+  it('runs one Brett proposes again, listed after a new mutant, before that one and once', async () => {
+    const again = mutantEdit({ tests: [] });
+    const end = await runAgain({ proposed: [multiplies, again], tests: [OWN], runMs: ONE_RUN });
+    assert.deepStrictEqual(editsOf(end), [
+      ['export const add = (a, b) => a * b;', 'notJudged'],
+      ['export const add = (a, b) => a - b;', 'survived'],
+    ]);
+  });
+
+  it("keeps one's run time on its own record when judging a new mutant then throws", async () => {
+    const broken = 'test/unit/broken.test.ts';
+    const end = await runAgain({
+      proposed: [{ ...multiplies, tests: [broken] }],
+      tests: [OWN],
+      runMs: 5_000,
+      throwsOn: broken,
+    });
+    assert.deepStrictEqual(
+      end.mutants?.map(({ replacement, durationMs }) => [replacement, durationMs]).sort(),
+      [
+        ['export const add = (a, b) => a * b;', 0],
+        ['export const add = (a, b) => a - b;', 5_000],
+      ],
+    );
+  });
+
+  it('runs one Brett proposes again with the test file Brett names for it', async () => {
+    const further = 'test/unit/further.test.ts';
+    const end = await runAgain({
+      proposed: [mutantEdit({ tests: [further] })],
+      tests: [OWN],
+      catches: further,
+    });
+    // A killed record keeps no edit, so it is told by its description.
+    assert.deepStrictEqual(
+      end.mutants?.map(({ description, verdict }) => [description, verdict.kind]),
+      [['add subtracts', 'killed']],
+    );
+  });
+
+  /** The replacement and time of each record whose run took time, sorted. */
+  const timedOf = ({ mutants = [] }: AttemptEnd) =>
+    mutants
+      .flatMap(({ replacement, durationMs }) =>
+        durationMs > 0 ? [[replacement, durationMs] as const] : [],
+      )
+      .sort();
+
+  /** A new mutant whose named test file git throws on, so judging it throws. */
+  const BROKEN = 'test/unit/broken.test.ts';
+  const divides = mutantEdit({
+    replacement: 'export const add = (a, b) => a / b;',
+    description: 'add divides',
+    tests: [BROKEN],
+  });
+
+  it("keeps a survivor's run time on its own record when one before it was dropped", async () => {
+    const two = 'export const two = 2;';
+    const taken = {
+      ...survivedAdd,
+      original: two,
+      replacement: 'export const two = 3;',
+      description: 'two is three',
+    };
+    const end = await runAgain({
+      survivors: [taken, { ...survivedAdd, line: 2 }],
+      commit: BUILT,
+      found: [two, ADD],
+      now: [ADD],
+      since: diffOf('src/add.mjs', '@@ -1 +0,0 @@', `-${two}`),
+      proposed: [divides],
+      tests: [OWN],
+      runMs: 5_000,
+      throwsOn: BROKEN,
+    });
+    assert.deepStrictEqual(timedOf(end), [['export const add = (a, b) => a - b;', 5_000]]);
+  });
+
+  it("keeps each run's time on its own record when one proposed again was merged", async () => {
+    const again = mutantEdit({ tests: [] });
+    const end = await runAgain({
+      proposed: [again, multiplies, divides],
+      tests: [OWN],
+      runMs: 5_000,
+      throwsOn: BROKEN,
+    });
+    assert.deepStrictEqual(timedOf(end), [
+      ['export const add = (a, b) => a * b;', 5_000],
+      ['export const add = (a, b) => a - b;', 5_000],
+    ]);
+  });
+
+  it('judges one after main gained more than 16 MiB of binary files since it was found', async () => {
+    const end = await runAgain({
+      commit: BUILT,
+      found: [ADD],
+      now: [ONE, ADD],
+      sinceParts: { ...largeBinaries(), 'src/add.mjs': onePrepended },
+    });
+    assert.deepStrictEqual(verdictsOf(end), [[2, 'survived']]);
+  });
+
+  it('records nothing of one whose line was taken out of a file the batch no longer changes', async () => {
+    const two = 'export const two = 2;';
+    const other = added('src/other.mjs', two);
+    const end = await runAgain({
+      commit: BUILT,
+      found: [ADD],
+      now: [],
+      batch: '',
+      others: { 'src/other.mjs': [two] },
+      sinceParts: { 'src/add.mjs': sumRemoved, 'src/other.mjs': other },
+    });
+    assert.deepStrictEqual(verdictsOf(end), []);
+  });
+
+  it('keeps one whose line moved to another file the batch changes', async () => {
+    const end = await runAgain({
+      commit: BUILT,
+      found: [ADD],
+      now: [ONE],
+      others: { 'src/other.mjs': [ADD] },
+      sinceParts: { 'src/add.mjs': sumRemoved, 'src/other.mjs': added('src/other.mjs', ADD) },
+    });
+    assert.match(whyOf(end), /the survivor's edit cannot be applied again/);
+  });
+
+  it('judges one on the line it is on now, when a copy of the line took its old number', async () => {
+    const end = await runAgain({
+      commit: BUILT,
+      found: [ADD],
+      now: [ADD, ADD],
+      since: diffOf('src/add.mjs', '@@ -0,0 +1 @@', `+${ADD}`),
+    });
+    assert.deepStrictEqual(verdictsOf(end), [[2, 'survived']]);
+  });
+
+  it('does not merge one with the same edit on the same line number of another file', async () => {
+    const end = await runAgain({
+      others: { 'src/other.mjs': [ADD] },
+      proposed: [mutantEdit({ file: 'src/other.mjs', tests: [] })],
+    });
+    assert.deepStrictEqual(end.mutants?.map(({ file, verdict }) => [file, verdict.kind]).sort(), [
+      ['src/add.mjs', 'survived'],
+      ['src/other.mjs', 'notCovered'],
+    ]);
+  });
+
+  it('does not merge one whose edit does not apply with a mutant that applies none either', async () => {
+    const unapplied = mutantEdit({
+      original: 'export const gone = 1;',
+      replacement: 'export const gone = 2;',
+      description: 'gone is two',
+      tests: [],
+    });
+    // The record holds the line with its runs of spaces squeezed.
+    const end = await runAgain({
+      found: ['export const add = (a, b)  =>  a + b;'],
+      proposed: [unapplied],
+    });
+    assert.deepStrictEqual(
+      end.mutants?.map(({ description, verdict }) => [description, verdict.kind]).sort(),
+      [
+        ['add subtracts', 'notJudged'],
+        ['gone is two', 'invalid'],
+      ],
     );
   });
 });

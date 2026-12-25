@@ -1437,6 +1437,25 @@ describe('mutated, its edges', () => {
     }
   });
 
+  it('a judge that throws with no mutant to record keeps the end as it was', async () => {
+    let asked = 0;
+    // A later round that proposes no mutant: it judges the round's change, and records none.
+    const { end } = setup({
+      attempt: brettAt(2),
+      events: batchAt([{ commit: head, mutants: [killedAdd] }], head2),
+      runner: brett([]),
+      clonedGit: subRound(),
+      testMap: async () => {
+        asked += 1;
+        throw new Error('the clone is gone');
+      },
+    });
+    assert.deepStrictEqual(await end(), {
+      ending: { kind: 'succeeded', output: { status: 'done', summary: 'Mutants', mutants: [] } },
+    });
+    assert.ok(asked > 0, 'nothing threw');
+  });
+
   const verdicts = async (options: Parameters<typeof setup>[0]) =>
     (await setup(options).end()).mutants?.map(({ verdict }) => verdict);
   const signaled = {
