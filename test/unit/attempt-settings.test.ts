@@ -107,7 +107,7 @@ describe('attemptSettings', () => {
 
   // A sandboxed command inherits claude's environment, so the variables of the agent's env are
   // hidden from it by name; no file and no login place is named.
-  it('hides from sandboxed commands every variable the agent sets in its env, its address among them', () => {
+  it("hides from sandboxed commands the login variables of the agent's env", () => {
     const names = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL'];
     const env = Object.fromEntries(names.map((name) => [name, 'https://gateway.example']));
     const settings = attemptSettings({
