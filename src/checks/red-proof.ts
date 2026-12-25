@@ -350,6 +350,13 @@ export const CLASS_DECLARATION = /^\s*(?:\[[^\]]*\]\s*)*(?:\w+\s+)*class\s+([\p{
 /** A line that opens a call that may group tests. */
 const GROUP_CALL = /^\s*(?:describe|suite|test|it)(?:\.\w+)*\(/;
 
+/** A call whose first argument is a string literal, whole and with no hole. */
+const NAMED_CALL =
+  /^[^(]*\(\s*(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\$]|\\.|\$(?!\{))*`)\s*[,)]/;
+
+/** Whether `line` opens a group call whose name the source does not spell out. */
+const opensUnreadGroup = (line: string): boolean => GROUP_CALL.test(line) && !NAMED_CALL.test(line);
+
 /**
  * The group `line` opens, if any: the class it declares, else the one of `parts` its call quotes,
  * or an empty name for a call that quotes none of them.
@@ -435,10 +442,19 @@ const standsIn = (
 
 /**
  * Whether line `index` of `lines`, which declares a test of the name of `test`, is the declaration
- * of `test` among others of that name: only a group the file opens tells them apart.
+ * of `test` among others of that name: only a group the file opens tells them apart, and none does
+ * when one of them stands in a group the source does not name, which may be any the report states.
  */
 const isItsDeclaration = (lines: readonly string[], index: number, test: NamedTest): boolean => {
-  if (lines.filter(declarationOf(test.name)).length < 2) return true;
+  const declaredBy = declarationOf(test.name);
+  const declaring = lines.flatMap((line, at) => (declaredBy(line) ? [at] : []));
+  if (declaring.length < 2) return true;
+  const unread = declaring.some((each) =>
+    linesOver(lines, each - 1, indentOf(String(lines[each]))).some((at) =>
+      opensUnreadGroup(String(lines[at])),
+    ),
+  );
+  if (unread) return false;
   const stated = statedGroups(lines, test);
   return stated.some((source) => source.length > 0) && standsIn(lines, index, stated);
 };
@@ -790,6 +806,9 @@ const declaredUnder = (
   }, 0);
 };
 
+/** A C# display name up to its arguments: a class before the method, captured by itself. */
+const DISPLAY_NAME = /^(?:[\p{L}\p{N}_+]+\.)+([\p{L}\p{N}_]+)(?=\(|$)/u;
+
 /**
  * The paths of the `unplaced` tests that `atStart`, the files as the round started, declare less
  * often than the run reports them, with what the round's renaming edits `gained` and `lost`
@@ -814,7 +833,19 @@ const undeclaredTests = (
   // A runner may report a name after its groups, which no file quotes.
   const whole = (name: string): boolean =>
     !name.includes(' > ') || [...started, added].some((file) => quotedOf(name)(file) > 0);
-  const byName = Map.groupBy(unplaced, ({ name }) => (whole(name) ? name : ownNameOf(name)));
+  // A C# runner may report a method after its class, with the arguments of a row: no file quotes
+  // that either, the method's name is what the classes declare, and its rows share a declaration.
+  const displayOf = (name: string): RegExpExecArray | null => {
+    const display = DISPLAY_NAME.exec(name);
+    // Only such a name is looked for, since a run reports every unplaced test.
+    const quoted =
+      display !== null && [...started, added].some(({ text }) => declarations(text, name) > 0);
+    return quoted ? null : display;
+  };
+  const byName = Map.groupBy(
+    unplaced,
+    ({ name }) => displayOf(name)?.[1] ?? (whole(name) ? name : ownNameOf(name)),
+  );
   return [...byName.values()].flatMap((tests) => {
     const [{ name }] = tests as [ReportedTest];
     const count = whole(name) ? quotedOf(name) : openedOf(name);
@@ -824,7 +855,13 @@ const undeclaredTests = (
       (sum, file) => sum + count(file),
       count(added) - count(dropped),
     );
-    if (tests.length <= declared) return [];
+    const claims = new Set(
+      tests.map((test, at) => {
+        const method = displayOf(test.name)?.[0];
+        return method === undefined ? at : testPath({ ...test, name: method });
+      }),
+    );
+    if (claims.size <= declared) return [];
     const all = [...Map.groupBy(tests, testPath)];
     // Groups are read only when there is something to tell apart: namesakes, and a declaration.
     if (all.length === 1 || declared <= 0) return all.map(([path]) => path);
