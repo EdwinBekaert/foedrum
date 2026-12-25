@@ -58,7 +58,9 @@ Two rights reach past the batches there are ([what each covers](humans/commands.
 - `settings` lets the Barkeeper write the two counts of `concurrency` into foedrum.jsonc, within the schema's bounds, and records the old and the new. It does not grant a right, accept a house-yeast rule or change another setting, so numbers a model typed reach nothing else in the file.
 - `nipper` lets it order an issue that never had a batch with the recipe `nip`, so that the issue's text and comments reach brewers. It refuses, before anything is claimed, an issue that a login outside `users` or a deleted account opened, renamed, edited or commented on where its brewers read the comment, and one whose history cannot be read. It does not check who added a label, and it does not check a Brewery issue again after it is ordered.
 
-The check on who wrote an issue reads logins. An issue the Barkeeper filed through the engineer's `gh` login carries the engineer's login, so the check does not catch it: text a model wrote there passes it. The same holds for an issue Foedrum filed under that login, such as one that lists a brewer's findings.
+The check on who wrote an issue reads logins.
+An issue the Barkeeper filed through the engineer's `gh` login carries the engineer's login, so the check does not catch it: text a model wrote there passes it.
+The same holds for an issue Foedrum filed under that login, such as one that lists a brewer's findings.
 So a command that files issues for the Barkeeper, where one is built, must record each issue it files, and `nipper` must refuse those from then on.
 
 [`foedrum once`](humans/commands.md#foedrum-once) lifts some of those limits for one command: it needs no right, takes a list of proposals, a changed issue and a plan with outside facts, and can undo what a person decided, while a refused push, a sanitize stop and the rights themselves stay the engineer's ([ADR 2226c](../adr/2226c-foedrum-once-runs-what-the-engineer-asks-and-every-text-says-who-typed-it.md)).
