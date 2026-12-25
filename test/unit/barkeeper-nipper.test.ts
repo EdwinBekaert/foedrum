@@ -278,6 +278,13 @@ describe('recipe nip from the Barkeeper on an issue that never had a batch', () 
     assert.deepEqual(api.created, []);
   });
 
+  it('says that it ordered the issue', async () => {
+    seed(grantsOf(['nipper']));
+    const result = await brewery7();
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.match(result.stdout, /^ordered #7\n/);
+  });
+
   it('claims a target issue as the engineer’s command does, and only once nipper is handed over', async () => {
     const without = await web7();
     assert.equal(without.exitCode, 1, without.stdout);
@@ -538,7 +545,7 @@ describe('the other limits under nipper', () => {
   }
 
   it('refuses a Brewery issue whose batch rack has archived', async () => {
-    archive('7-2');
+    archive('7-12');
     seed(grantsOf(['nipper']));
     await refuses(brewery7, /batch|archive/);
   });

@@ -548,6 +548,16 @@ describe("what a person's decision refuses the Barkeeper, cell by cell", () => {
     }
   });
 
+  it('accepts another recipe on a batch that has run one step while the Brewery winds down', async () => {
+    const store = storeOf([
+      eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 100 }, routeBy: at }),
+      recipeChosenBy.router({ batchId: 'b1', recipe: 'all' }),
+    ]);
+    fail(store, 'brew');
+    decisions.windDown(store);
+    await accepts(store, ['recipe', '100', 'nip', 'smaller'], { orderLabels: async () => [] });
+  });
+
   it('accepts another recipe once the wind-down has ended', async () => {
     const store = storeOf([
       eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 100 }, routeBy: at }),

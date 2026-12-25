@@ -6,10 +6,12 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { recordedChange } from '../../src/cli/concurrency-config.ts';
 import type { CliContext, CliResult } from '../../src/cli/run.ts';
+import { effectMarker } from '../../src/engine/claim-effects.ts';
 import { decide } from '../../src/engine/decide.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { emptyState, fold } from '../../src/engine/fold.ts';
-import type { ClaimHost } from '../../src/engine/issue-claims.ts';
+import { type ClaimHost, orderEffects } from '../../src/engine/issue-claims.ts';
 import type { NipIssue } from '../../src/engine/nipper.ts';
 import { createGitHubClient } from '../../src/github/client.ts';
 import { githubNipIssue } from '../../src/github/order-activity.ts';
@@ -108,6 +110,16 @@ describe('recipe nip from the Barkeeper, where GitHub alone cannot say', () => {
           author: 'ann',
           body: 'The order of acme/web#7.\n\n<!-- foedrum:["web-7","order.issue"] -->',
         }),
+    });
+    refused(store, result, /archived/);
+  });
+
+  it('orders nothing of such an issue when line breaks follow the marker in its body', async () => {
+    const store = granted();
+    const marker = effectMarker(effectKey.encode({ batchId: 'web-7', effect: orderEffects.open }));
+    const result = await nip(store, '#12', {
+      archived: () => new Set(['web-7']),
+      nipIssue: async () => written({ body: `The order of acme/web#7.\r\n\r\n${marker}\r\n` }),
     });
     refused(store, result, /archived/);
   });
