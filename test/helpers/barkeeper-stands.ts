@@ -20,6 +20,7 @@ import { storeCliContext } from './cli-context.ts';
 import { eventBuilders, proofChosenEvent, recipeChosenBy } from './events.ts';
 import { fakeRecipe, fakeRecipes } from './fake-recipes.ts';
 import { findingsStopReason, openFindings } from './findings-stop.ts';
+import { firstHead, fixPullRequest } from './open-pull-request.ts';
 import { stored } from './stored-finding.ts';
 import { planTouching } from './sub-order-plan.ts';
 
@@ -218,6 +219,44 @@ export const sanitize = (store: EventStore, stepId = 'brew'): void =>
   stick(store, reasonAt<'sanitize'>(sanitizeStop(), stepId));
 export const refusedPush = (store: EventStore, stepId = 'brew'): void =>
   stick(store, reasonAt<'push_refused'>(pushStop(), stepId));
+
+/** A review of a person of the Brewery that asks for changes. */
+export const personReview = { id: 1, by: 'bea', body: 'Please rename it.', comments: [] };
+
+/** Records what was read of the reviews of the batch's open pull request. */
+export const reviewsRead = (
+  store: EventStore,
+  reviews: readonly (typeof personReview)[] = [personReview],
+): void => {
+  append(store, [
+    eventBuilders['pull_request.reviews_read']({
+      batchId: 'b1',
+      pullRequest: fixPullRequest,
+      reviews: [...reviews],
+    }),
+  ]);
+};
+
+/** The stop of the review itself, at the step that opened the pull request. */
+export const reviewStop = (store: EventStore): void => {
+  append(store, [
+    eventBuilders['batch.stuck']({
+      batchId: 'b1',
+      reason: {
+        kind: 'pull_request_failed',
+        stepId: 'open',
+        pullRequest: fixPullRequest,
+        head: firstHead,
+        rounds: 1,
+        failed: [],
+        more: 0,
+        cause: { kind: 'review', reviews: [{ id: 1, by: 'bea' }], more: 0 },
+      },
+      options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
+      at,
+    }),
+  ]);
+};
 
 /** A stop that holds the proof of `proposal`, since its source issue 908 changed. */
 export const heldProof = (store: EventStore, proposal = 'rule-a'): void => {

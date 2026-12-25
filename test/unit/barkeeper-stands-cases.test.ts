@@ -32,6 +32,8 @@ import {
   recipes,
   refuses,
   review,
+  reviewStop,
+  reviewsRead,
   rewindTo,
   START,
   storeOf,
@@ -181,6 +183,14 @@ describe('a retry of a person', () => {
     await refuses(store, rewindTo('tidy'), /retr/i);
   });
 
+  it('takes an answer that fixes one finding and ignores another, which moves past nothing', async () => {
+    const store = storeOf();
+    fail(store, 'taste');
+    issue(store, { kind: 'retry', batchId: 'b1', ...PERSON });
+    findings(store, 'taste');
+    await accepts(store, ['answer', '100', 'fix', '1', 'ignore', '2']);
+  });
+
   it('of a batch a person stopped refuses pausing it, by name or with --all', async () => {
     const store = storeOf();
     decisions.stopped(store);
@@ -316,43 +326,11 @@ describe('a continue or a rank of a person', () => {
   });
 });
 
-/** The stop of the review itself, at the step that opened the pull request. */
-const reviewStop = (store: EventStore): void => {
-  append(store, [
-    eventBuilders['batch.stuck']({
-      batchId: 'b1',
-      reason: {
-        kind: 'pull_request_failed',
-        stepId: 'open',
-        pullRequest: fixPullRequest,
-        head: firstHead,
-        rounds: 1,
-        failed: [],
-        more: 0,
-        cause: { kind: 'review', reviews: [{ id: 1, by: 'bea' }], more: 0 },
-      },
-      options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
-      at,
-    }),
-  ]);
-};
-
-const reviewsRead = (store: EventStore, reviews: readonly Record<string, unknown>[]): void => {
-  append(store, [
-    eventBuilders['pull_request.reviews_read']({
-      batchId: 'b1',
-      pullRequest: fixPullRequest,
-      reviews: reviews as never,
-    }),
-  ]);
-};
-const review1 = { id: 1, by: 'bea', body: 'Please rename it.', comments: [] };
-
 describe('a review that asks for changes', () => {
   /** The review recorded, and the batch sent back to brew for it. */
   const sentBack = (): EventStore => {
     const store = storeOf();
-    reviewsRead(store, [review1]);
+    reviewsRead(store);
     const attempt = { batchId: 'b1', stepId: 'brew', attempt: nextAttempt(store, 'brew') };
     append(store, [
       eventBuilders['step.scheduled']({
@@ -374,7 +352,7 @@ describe('a review that asks for changes', () => {
 
   it('refuses moving past every stop while it has not sent the batch back', async () => {
     const store = storeOf();
-    reviewsRead(store, [review1]);
+    reviewsRead(store);
     fail(store, 'plan');
     await refuses(store, ['skip', '100'], /review/i);
   });
@@ -418,7 +396,7 @@ describe('a review that asks for changes', () => {
           outcome: succeeded({ pullRequest: fixPullRequest }),
         }),
       ]);
-      reviewsRead(store, [review1]);
+      reviewsRead(store);
       reviewStop(store);
       return store;
     };

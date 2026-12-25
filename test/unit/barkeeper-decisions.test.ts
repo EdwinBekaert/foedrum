@@ -16,6 +16,7 @@ import {
   at,
   attemptEvents,
   fail,
+  findings,
   history,
   lineInClone,
   PLAN_TIP,
@@ -141,6 +142,34 @@ describe('a decision of the Barkeeper', () => {
     const line = lineWith(await list(store), REASON);
     assert.match(line, /attempts[ _]exhausted/);
     assert.match(line, /\bbrew\b/);
+  });
+
+  it('of findings answered holds which were marked fix and which ignored', async () => {
+    const store = storeOf();
+    findings(store);
+    await decides(store, ['answer', '100', 'fix', '2', 'ignore', '1']);
+    assert.deepEqual(decided(store), [
+      record({
+        kind: 'findings',
+        command: 'answer',
+        asked: { stop: 'blocked', stepId: 'taste' },
+        answer: ['fix 2', 'ignore 1'],
+      }),
+    ]);
+  });
+
+  it('of an approve or a skip holds the stop it answered', async () => {
+    const approved = storeOf();
+    review(approved, 'gate');
+    await decides(approved, ['approve', '100']);
+    assert.deepEqual(decided(approved), [
+      record({ kind: 'gate', command: 'approve', asked: { stop: 'plan_review', stepId: 'gate' } }),
+    ]);
+    const skipped = failed();
+    await decides(skipped, ['skip', '100']);
+    assert.deepEqual(decided(skipped), [
+      record({ kind: 'skip', command: 'skip', asked: atStop('brew') }),
+    ]);
   });
 
   it('holds the recipe chosen and the step rewound to as the answer', async () => {

@@ -7,7 +7,8 @@ import { commands } from '../../src/cli/commands.ts';
 import { runCli } from '../../src/cli/run.ts';
 import { barkeeperClass, standingTable } from '../../src/engine/barkeeper.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
-import { Event } from '../../src/schemas/events.ts';
+import { answerForms, answerFormsOf } from '../../src/engine/stuck-text.ts';
+import { Event, StuckReason } from '../../src/schemas/events.ts';
 import { append, eventsOf } from '../helpers/barkeeper.ts';
 import {
   ASSISTANT,
@@ -25,13 +26,14 @@ import {
   refuses,
   resolveRewindCommits,
   review,
+  reviewStop,
+  reviewsRead,
   rewindTo,
   storeOf,
   type Who,
 } from '../helpers/barkeeper-stands.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
-import { firstHead, fixPullRequest } from '../helpers/open-pull-request.ts';
 
 /** What each column covers: a command of the Barkeeper, or `answer` with one of its words. */
 const COLUMNS = {
@@ -64,43 +66,15 @@ interface Row {
   own?: true;
   /** The step of the past and back cells; default brew. */
   step?: string;
+  /** A step before the one decided at, which a rewind may not go back to either. */
+  earlier?: string;
+  /** The step an answer that only ignores findings moves past, where not `step`. */
+  ignoredAt?: string;
   /** The log it starts from, where not the plain one. */
   log?: () => Event[];
   /** Cells whose stop or command differ from the column's. */
   cells?: Partial<Record<Column, { stop?: Stop | null; args?: string[] }>>;
 }
-
-/** The review of a person, recorded on the batch's open pull request. */
-const reviewRecorded = (store: EventStore): void => {
-  append(store, [
-    eventBuilders['pull_request.reviews_read']({
-      batchId: 'b1',
-      pullRequest: fixPullRequest,
-      reviews: [{ id: 1, by: 'bea', body: 'Please rename it.', comments: [] }],
-    }),
-  ]);
-};
-
-/** The stop of the review itself: the batch's pull request waits for the round it asks for. */
-const reviewStop: Stop = (store) => {
-  append(store, [
-    eventBuilders['batch.stuck']({
-      batchId: 'b1',
-      reason: {
-        kind: 'pull_request_failed',
-        stepId: 'open',
-        pullRequest: fixPullRequest,
-        head: firstHead,
-        rounds: 1,
-        failed: [],
-        more: 0,
-        cause: { kind: 'review', reviews: [{ id: 1, by: 'bea' }], more: 0 },
-      },
-      options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
-      at,
-    }),
-  ]);
-};
 
 // The stops of a finding marked fix and of a lauter: the plan written before the decision, and the
 // review of the one written after it.
@@ -139,6 +113,7 @@ const ROWS: Readonly<Record<string, Row>> = {
     says: /answer/i,
     decide: decisions.questionAnswered,
     own: true,
+    earlier: 'plan',
   },
   'finding marked fix': {
     refused: ['end', 'recipe', 'back', 'past', 'ignore', 'approve', 'retry'],
@@ -146,6 +121,8 @@ const ROWS: Readonly<Record<string, Row>> = {
     decide: decisions.markedFix,
     own: true,
     step: 'taste',
+    // Not plan, the step the fix went back to.
+    earlier: 'brew',
     cells: {
       approve: { stop: (store) => review(store, 'plan') },
       retry: { stop: reviewedAgain('plan') },
@@ -157,6 +134,7 @@ const ROWS: Readonly<Record<string, Row>> = {
     decide: decisions.ignored,
     own: true,
     step: 'taste',
+    earlier: 'brew',
   },
   'plan, scope or gate approved': {
     refused: ['end', 'recipe', 'back'],
@@ -164,6 +142,7 @@ const ROWS: Readonly<Record<string, Row>> = {
     decide: decisions.approved,
     own: true,
     step: 'gate',
+    earlier: 'plan',
     cells: {
       past: { stop: (store) => fail(store, 'brew') },
       approve: { stop: gateAgain },
@@ -174,24 +153,28 @@ const ROWS: Readonly<Record<string, Row>> = {
     says: /retr/i,
     decide: decisions.retried,
     own: true,
+    earlier: 'plan',
   },
   skipped: {
     refused: ['end', 'recipe', 'back'],
     says: /skip/i,
     decide: decisions.skipped,
     own: true,
+    earlier: 'plan',
   },
   rewound: {
     refused: ['end', 'recipe', 'back', 'past', 'approve'],
     says: /rew(ind|ound)/i,
     decide: decisions.rewound,
     own: true,
+    earlier: 'plan',
   },
   'plan corrected with lauter': {
     refused: ['end', 'recipe', 'back', 'past', 'approve', 'retry'],
     says: /lauter|correct/i,
     decide: (store) => decisions.lautered(store),
     step: 'plan',
+    ignoredAt: 'lauter',
     cells: {
       past: { stop: (store) => fail(store, 'lauter') },
       approve: { stop: (store) => review(store, 'plan') },
@@ -212,6 +195,7 @@ const ROWS: Readonly<Record<string, Row>> = {
     refused: ['end', 'recipe', 'back', 'past'],
     says: /allow/i,
     decide: (store) => decisions.allowedPush(store),
+    earlier: 'plan',
   },
   'held proof continued': {
     refused: ['end', 'recipe', 'back', 'past', 'proof skip'],
@@ -224,6 +208,7 @@ const ROWS: Readonly<Record<string, Row>> = {
     refused: ['end', 'recipe', 'past', 'ignore', 'back', 'retry'],
     says: /stop/i,
     decide: (store) => decisions.stopped(store),
+    earlier: 'plan',
     // The stop the person made is the one the batch waits at.
     cells: {
       end: { stop: null },
@@ -276,7 +261,7 @@ const ROWS: Readonly<Record<string, Row>> = {
   'review that asks for changes': {
     refused: ['end', 'recipe', 'past', 'ignore', 'back'],
     says: /review/i,
-    decide: reviewRecorded,
+    decide: (store) => reviewsRead(store),
     step: 'open',
     cells: {
       past: { stop: (store) => fail(store, 'brew') },
@@ -371,7 +356,23 @@ describe('the table of what stands', () => {
         `no column for ${name}`,
       );
     }
+    // Every word of every form of `answer`: the listed ones, and those of each kind of stop.
+    const forms = [
+      ...Object.values(answerForms).flatMap((form) => (typeof form === 'function' ? [] : form)),
+      ...StuckReason.options.flatMap((option) =>
+        answerFormsOf({ kind: option.shape.kind.value, questions: [] } as unknown as StuckReason),
+      ),
+    ];
+    const words = new Set(
+      forms.flatMap((form) => form.split(' ')).filter((word) => /^[a-z]+$/.test(word)),
+    );
+    // The words no column covers. The engineer alone types continue, keep, allow and none (which
+    // answers a list of proposals); brew and post are in no column; all stands for numbers.
+    const without = ['continue', 'keep', 'allow', 'none', 'brew', 'post', 'all'];
     for (const word of ['stop', 'close', 'skip', 'fix', 'ignore']) {
+      assert.ok(words.has(word), `the forms of answer lack ${word}`);
+    }
+    for (const word of [...words].filter((each) => !without.includes(each))) {
       assert.ok(moves.includes(`answer ${word}`), `no column for answer ${word}`);
     }
   });
@@ -408,6 +409,16 @@ describe("what a person's decision refuses the Barkeeper, cell by cell", () => {
           // Where a person's pause stands, a continue would lift that one: no other is added.
           const held = name === 'paused' && column === 'continue' ? null : stop;
           await refuses(atStop(row, held), args, row.says);
+          if (column === 'back' && row.earlier !== undefined) {
+            await refuses(atStop(row, stop), rewindTo(row.earlier), row.says);
+          }
+          // Ignoring every finding moves past the step as a skip does. A row that refuses any
+          // ignore has its own cell for it.
+          if (column === 'past' && !row.refused.includes('ignore')) {
+            const step = row.ignoredAt ?? row.step ?? 'brew';
+            const ignoring = atStop(row, (store) => findings(store, step));
+            await refuses(ignoring, ['answer', '100', 'ignore', '1,2'], row.says);
+          }
         }
       });
     }
