@@ -735,6 +735,7 @@ describe('claimEffects', () => {
     const host = github.host;
     const claims = {
       create: host.create,
+      isPullRequest: host.isPullRequest,
       read: (r: string, n: number, signal?: AbortSignal) => (
         signals.push({ call: 'read', signal }), host.read(r, n)
       ),

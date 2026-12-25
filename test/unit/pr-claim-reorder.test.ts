@@ -103,6 +103,20 @@ describe('a claimed pull request ordered again without foedrum pr', () => {
     assert.equal(github.refs.size, 0);
   });
 
+  it('is refused by order and recipe before any batch claimed it, claiming and ordering nothing', async () => {
+    github.issue('acme/web', 7).pullRequest = true;
+    const before = store.lastEventId();
+    for (const [argv, command] of [
+      [['order', 'web#7'], 'order'],
+      [['recipe', 'web#7', 'pint', 'why'], 'recipe'],
+    ] as const) {
+      const stderr = `foedrum ${command}: web#7 is a pull request; foedrum pr web#7 orders a guest tasting of it\n`;
+      assert.deepStrictEqual(await run([...argv]), { exitCode: 1, stdout: '', stderr });
+    }
+    assert.equal(store.lastEventId(), before);
+    assert.equal(github.refs.size, 0);
+  });
+
   it('is ordered again by foedrum pr, at the head the person approves now', async () => {
     cancelledAs('pull request');
     assert.equal((await run(['pr', 'web#7'])).exitCode, 0);

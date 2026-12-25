@@ -109,7 +109,7 @@ describe('githubOrderParts: what an issue may lack', () => {
         body: {
           data: {
             repository: {
-              issue: {
+              issueOrPullRequest: {
                 lastEditedAt: null,
                 userContentEdits: { pageInfo: { hasNextPage: false }, nodes: [] },
               },

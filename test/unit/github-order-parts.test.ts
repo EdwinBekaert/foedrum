@@ -42,7 +42,7 @@ const edits = (nodes: object[] = []) => ({
   body: {
     data: {
       repository: {
-        issue: {
+        issueOrPullRequest: {
           lastEditedAt: null,
           userContentEdits: { pageInfo: { hasNextPage: false }, nodes },
         },

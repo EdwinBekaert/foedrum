@@ -237,6 +237,22 @@ describe('githubClaimHost', () => {
     await assert.rejects(host.read(repo, 7), /did not answer within 20 ms/);
   });
 
+  it('tells the number of a pull request from an issue, as GitHub reads both', async () => {
+    const found = { number: 7, state: 'open', user: { login: 'bob' }, labels: [] };
+    const { host, requests } = hostWith([
+      { status: 200, body: { ...found, pull_request: { url: 'pulls/7' } } },
+      { status: 200, body: found },
+      { status: 404, body: { message: 'Not Found' } },
+    ]);
+    assert.equal(await host.isPullRequest(repo, 7), true);
+    assert.equal(await host.isPullRequest(repo, 7), false);
+    await assert.rejects(host.isPullRequest(repo, 7), /the issue acme\/web#7/);
+    assert.deepStrictEqual(
+      requests.map(({ method, url }) => `${method} ${url}`),
+      Array(3).fill('GET https://api.github.com/repos/acme/web/issues/7'),
+    );
+  });
+
   it('gives up an answer longer than its limit, as the process runner does (ADR 0035)', async () => {
     const fake = fakeFetch([refAt(sha), commit(sha, 'x'.repeat(200))]);
     const client = createGitHubClient({ exec: ghOver(fake.fetch).exec, maxResponseBytes: 128 });
