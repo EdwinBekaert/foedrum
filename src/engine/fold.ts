@@ -2904,7 +2904,9 @@ function withStanding(after: State, event: Event, batch: Batch | undefined): Sta
       if (!ofPerson(event)) return after;
       const { by, order } = event;
       if (order !== undefined) {
-        return withOrderStand(after, orderKey(order), { row: 'continued', by });
+        const key = orderKey(order);
+        // No later event of an order that is over would end the stand.
+        return orderOver(after, key) ? after : withOrderStand(after, key, { row: 'continued', by });
       }
       const keys = [...after.batches.values()].map((batch) => orderKey(orderOfBatch(after, batch)));
       const open = [...new Set(keys)].filter((key) => !orderOver(after, key));

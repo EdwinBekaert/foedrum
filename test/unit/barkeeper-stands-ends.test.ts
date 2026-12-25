@@ -181,6 +181,20 @@ describe('what stood on an order that is over, once rack forgot its batches', ()
     });
   }
 
+  for (const [when, forgotten] of [
+    ['with its batch still known', []],
+    ['once rack forgot its batch', ['b1']],
+  ] as const) {
+    it(`is not made by a continue that lifts a pause left on it, ${when}`, async () => {
+      const store = storeOf();
+      decisions.paused(store);
+      cancel(store);
+      store.forget([...forgotten]);
+      issue(store, { kind: 'continue', order: { issue: 100 }, ...PERSON });
+      await accepts(store, pauseAll);
+    });
+  }
+
   it('is gone for an order of a target repository', async () => {
     const order = { issue: 100, repo: 'acme/api' };
     const store = storeOf(history({ ordered: { order } }));
