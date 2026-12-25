@@ -6505,7 +6505,7 @@
         },
         "kind": {
           "type": "string",
-          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause)$"
+          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper)$"
         },
         "by": {
           "type": "string",
@@ -6546,7 +6546,7 @@
         },
         "kind": {
           "type": "string",
-          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause)$"
+          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper)$"
         },
         "by": {
           "type": "string",
@@ -6587,7 +6587,7 @@
         },
         "kind": {
           "type": "string",
-          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause)$"
+          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper)$"
         },
         "command": {
           "type": "string",
@@ -6637,7 +6637,7 @@
         },
         "kind": {
           "type": "string",
-          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause)$"
+          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper)$"
         },
         "command": {
           "type": "string",

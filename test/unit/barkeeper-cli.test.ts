@@ -9,16 +9,11 @@ import { fold } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import { append, BARKEEPER, eventsOf, grantsOf, KINDS, REASON } from '../helpers/barkeeper.ts';
+import { ALL_KINDS, append, BARKEEPER, eventsOf, grantsOf, REASON } from '../helpers/barkeeper.ts';
+import { cancelledBatch, onTapBatch } from '../helpers/barkeeper-stands.ts';
 import { failedStop, stopRecipes } from '../helpers/barkeeper-stops.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
-import {
-  commandRefusedEvent,
-  eventBuilders,
-  recipeChosenBy,
-  rightGrantedEvent,
-  rightRevokedEvent,
-} from '../helpers/events.ts';
+import { commandRefusedEvent, rightGrantedEvent, rightRevokedEvent } from '../helpers/events.ts';
 import { config } from '../helpers/serve-brewery.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
@@ -136,10 +131,10 @@ describe('what can not be handed over', () => {
 describe('foedrum grant and revoke', () => {
   it('hands over each kind and records who, from where and when', async () => {
     const store = storeOf();
-    for (const kind of KINDS) succeeded(await terminal(store, 'grant', kind));
+    for (const kind of ALL_KINDS) succeeded(await terminal(store, 'grant', kind));
     assert.deepEqual(
       eventsOf(store),
-      KINDS.map((kind) => rightGrantedEvent({ kind, at })),
+      ALL_KINDS.map((kind) => rightGrantedEvent({ kind, at })),
     );
   });
 
@@ -174,7 +169,7 @@ describe('foedrum grant and revoke', () => {
     assert.match(lineOf('plan'), /2026-10-12/);
     assert.match(lineOf('rewind'), /\bcas\b/);
     assert.match(lineOf('rewind'), /2026-10-13/);
-    for (const kind of KINDS.filter((each) => each !== 'plan' && each !== 'rewind')) {
+    for (const kind of ALL_KINDS.filter((each) => each !== 'plan' && each !== 'rewind')) {
       assert.doesNotMatch(lineOf(kind), /\b(bea|cas|dee)\b|\d{4}-\d{2}-\d{2}/);
     }
     assert.equal(eventsOf(store).length, count);
@@ -254,7 +249,6 @@ const REFUSED: readonly (readonly string[])[] = [
   ['merged', '5', 'https://github.com/acme/web/pull/1'],
   ['drop', '5', 'not needed'],
   ['init'],
-  ['concurrency', '3'],
   ['serve'],
 ];
 
@@ -278,26 +272,6 @@ describe('the commands that are no kind', () => {
   }
 });
 
-/** A batch of Brewery issue `issue` that ended cancelled. */
-const cancelled = (issue: number): Event[] => [
-  eventBuilders['batch.ordered']({ batchId: 'b2', order: { issue }, routeBy: at }),
-  recipeChosenBy.label({ batchId: 'b2', recipe: 'asks', reason: 'label' }),
-  eventBuilders['batch.cancelled']({ batchId: 'b2', at }),
-];
-
-/** A batch of Brewery issue `issue` that is on tap. */
-const onTap = (issue: number): Event[] => {
-  const attempt = { batchId: 'b2', stepId: 'taste', attempt: 1 };
-  return [
-    eventBuilders['batch.ordered']({ batchId: 'b2', order: { issue }, routeBy: at }),
-    recipeChosenBy.label({ batchId: 'b2', recipe: 'nip', reason: 'label' }),
-    eventBuilders['step.scheduled']({ ...attempt, deadlineAt: at }),
-    eventBuilders['step.started']({ ...attempt, at }),
-    eventBuilders['step.finished']({ ...attempt, at }),
-    eventBuilders['batch.on_tap']({ batchId: 'b2' }),
-  ];
-};
-
 describe('recipe from the Barkeeper on an issue with no live batch', () => {
   // With an intake, so nothing but the surface keeps a target issue from being claimed.
   const brewery = BreweryConfig.parse(
@@ -306,8 +280,8 @@ describe('recipe from the Barkeeper on an issue with no live batch', () => {
   const cases: [string, Event[], string][] = [
     ['a target issue with no batch', [], 'web#7'],
     ['a Brewery issue with no batch', [], '#7'],
-    ['a Brewery issue whose batch was cancelled', cancelled(7), '#7'],
-    ['a Brewery issue whose batch is on tap', onTap(7), '#7'],
+    ['a Brewery issue whose batch was cancelled', cancelledBatch('b2', { issue: 7 }, 'asks'), '#7'],
+    ['a Brewery issue whose batch is on tap', onTapBatch('b2', { issue: 7 }), '#7'],
   ];
   for (const [name, events, target] of cases) {
     it(`is refused before anything is claimed or ordered: ${name}`, async () => {

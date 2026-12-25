@@ -36,10 +36,10 @@ const classed = (of: BarkeeperClass, names: string) =>
 // A Map, so a name like `constructor` finds nothing.
 const TABLE: ReadonlyMap<string, BarkeeperClass> = new Map([
   ...classed('reading', 'doctor status stuck brewers lenses handover decisions replay'),
-  ...classed('kind', 'answer approve cancel continue pause recipe retry rewind skip'),
+  ...classed('kind', 'answer approve cancel concurrency continue pause recipe retry rewind skip'),
   ...classed(
     'refused',
-    'init resume lauter merged drop stop wind-down concurrency notify order pr brew mash rank takeover serve grant revoke',
+    'init resume lauter merged drop stop wind-down notify order pr brew mash rank takeover serve grant revoke',
   ),
 ]);
 
@@ -72,6 +72,10 @@ const COLUMNS = {
   pause: ['pause'],
   continue: ['continue'],
   'proof skip': ['answer skip'],
+  // The order of an issue with no batch; no decision on a batch has a say in it.
+  nip: ['recipe nip'],
+  // A count of foedrum.jsonc is set on no batch or order, so no row refuses it.
+  concurrency: ['concurrency'],
 } as const;
 
 type Column = keyof typeof COLUMNS;
@@ -158,10 +162,10 @@ const ROWS = [
     ['end', 'recipe', 'past', 'ignore', 'back', 'retry'],
     'stopped the batch',
   ),
-  row('paused', ['order.paused'], ['end', 'pause', 'continue'], 'paused it'),
+  row('paused', ['order.paused'], ['end', 'pause', 'continue', 'nip'], 'paused it'),
   row('continued', ['order.continued'], ['end', 'pause'], 'continued it'),
   row('continued with --all', ['order.continued'], ['end', 'pause'], 'continued every order'),
-  row('ranked', ['order.ranked'], ['end', 'pause'], 'ranked the order'),
+  row('ranked', ['order.ranked'], ['end', 'pause', 'nip'], 'ranked the order'),
   row('ordered by hand', ['batch.ordered'], ['end'], 'ordered it by hand'),
   row('taken over', ['batch.taken_over'], ['end'], 'took it over'),
   row(
@@ -176,7 +180,7 @@ const ROWS = [
     ['end', 'recipe', 'past', 'ignore', 'back'],
     'asked for changes in a review',
   ),
-  row('wound down', ['wind_down.started'], ['recipe'], 'wound the Brewery down'),
+  row('wound down', ['wind_down.started'], ['recipe', 'nip'], 'wound the Brewery down'),
   // What names who decided and leaves the Barkeeper nothing to undo.
   row('cancelled', ['batch.cancelled'], [], 'cancelled the batch'),
   row('right handed over or taken back', ['right.granted', 'right.revoked'], [], 'set a right'),
@@ -267,8 +271,17 @@ export type KindCommand =
     }
   | { kind: 'approve' | 'skip' | 'retry'; batchId: string }
   | { kind: 'rewind'; batchId: string; toStepId: string }
-  /** `labelled`: the batch waits to be routed and a recipe's label may be on its issue. */
-  | { kind: 'recipe' | 'cancel'; batchId: string; labelled?: true | undefined }
+  /**
+   * `labelled`: the batch waits to be routed and a recipe's label may be on its issue. `orders`: a
+   * recipe's alone, the issue with no batch whose batch `batchId` it makes first.
+   */
+  | {
+      kind: 'recipe' | 'cancel';
+      batchId: string;
+      labelled?: true | undefined;
+      orders?: OrderRef | undefined;
+    }
+  | { kind: 'concurrency' }
   // Apart, so a check of both kinds narrows the rest to commands of a batch.
   | { kind: 'pause'; order?: OrderRef | undefined }
   | { kind: 'continue'; order?: OrderRef | undefined };
@@ -291,6 +304,7 @@ const stoppedAt = (state: State, recipes: Recipes, batchId: string) => {
 export const needOf = (state: State, recipes: Recipes, command: KindCommand): Need => {
   switch (command.kind) {
     case 'recipe':
+      return { kind: command.orders === undefined ? 'recipe' : 'nipper' };
     case 'retry':
     case 'rewind':
     case 'cancel':
@@ -298,6 +312,8 @@ export const needOf = (state: State, recipes: Recipes, command: KindCommand): Ne
       return { kind: command.kind };
     case 'continue':
       return { kind: 'pause' };
+    case 'concurrency':
+      return { kind: 'settings' };
     case 'skip': {
       const { reason, recipe } = stoppedAt(state, recipes, command.batchId);
       // A skip of a list of proposals goes on as `none` does.
@@ -354,6 +370,15 @@ const pausedBy = (pause: { by: string; via: Surface } | undefined): Stand[] =>
 const ownStands = (state: State, batchId: string): readonly Stand[] =>
   state.standing?.get(batchId)?.stands ?? [];
 
+/** A person's wind-down, where nothing of the order `key` has `started`, and their pauses of it. */
+const heldBack = (state: State, key: string, started: boolean): Stand[] => [
+  ...(state.windDown !== undefined && !started
+    ? [{ row: 'wound down' as const, by: state.windDown.by }]
+    : []),
+  ...pausedBy(state.pauses.all),
+  ...pausedBy(state.pauses.orders.get(key)),
+];
+
 /** What stands on `batch`, its own decisions last and oldest first. */
 const standsOn = (state: State, batch: Batch, labelled = false): Stand[] => {
   const order = orderKey(orderOfBatch(state, batch));
@@ -367,11 +392,7 @@ const standsOn = (state: State, batch: Batch, labelled = false): Stand[] => {
     ...(state.orderStands?.get(order) ?? []),
     // A label counts as a person's before routing, when the fold has no choice to read yet.
     ...(labelled ? [LABEL_CHOICE] : []),
-    ...(state.windDown !== undefined && batch.steps.size === 0
-      ? [{ row: 'wound down' as const, by: state.windDown.by }]
-      : []),
-    ...pausedBy(state.pauses.all),
-    ...pausedBy(state.pauses.orders.get(order)),
+    ...heldBack(state, order, batch.steps.size > 0),
     ...own.filter((stand, at) => stand.row !== 'stopped' || !followedBy(own, at, MOVES_ON)),
   ];
 };
@@ -406,9 +427,18 @@ const orderWide = (state: State, column: 'pause' | 'continue', order?: OrderRef)
   ];
 };
 
+/** A command on one batch. */
+export type OnBatch = Exclude<KindCommand, { kind: 'pause' | 'continue' | 'concurrency' }>;
+
+/** What stands against ordering the issue of `order`, which has no batch to decide on. */
+const standsOnOrder = (state: State, order: OrderRef): Stand[] => {
+  const key = orderKey(order);
+  return [...(state.orderStands?.get(key) ?? []), ...heldBack(state, key, false)];
+};
+
 /** The columns of the table `command` falls in at the batch's `stop`, if it is at one. */
 const columnsOf = (
-  command: Exclude<KindCommand, { kind: 'pause' | 'continue' }>,
+  command: OnBatch,
   stop: StuckReason | undefined,
   recipe: Recipe | undefined,
 ): Column[] => {
@@ -566,6 +596,11 @@ export const standsAgainst = (
     const held = orderWide(state, column, command.order).findLast(({ row }) =>
       refuses(row, column),
     );
+    return held && told(held);
+  }
+  if (command.kind === 'concurrency') return undefined;
+  if (command.kind === 'recipe' && command.orders !== undefined) {
+    const held = standsOnOrder(state, command.orders).findLast(({ row }) => refuses(row, 'nip'));
     return held && told(held);
   }
   const batch = foldedBatch(state, command.batchId);

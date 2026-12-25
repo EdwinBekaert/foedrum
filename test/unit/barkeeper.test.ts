@@ -46,6 +46,7 @@ describe('the Barkeeper’s table of commands', () => {
       'answer',
       'approve',
       'cancel',
+      'concurrency',
       'continue',
       'pause',
       'recipe',
@@ -55,7 +56,7 @@ describe('the Barkeeper’s table of commands', () => {
     ]);
   });
 
-  it('classes init, concurrency, notify, serve and every other command as refused', () => {
+  it('classes init, notify, serve and every other command that no kind names as refused', () => {
     const refused = classedAs('refused');
     for (const name of [
       'order',
@@ -71,7 +72,6 @@ describe('the Barkeeper’s table of commands', () => {
       'merged',
       'drop',
       'init',
-      'concurrency',
       'notify',
       'serve',
       'grant',

@@ -9,7 +9,7 @@ import { rightGrantedEvent } from './events.ts';
 /** The Barkeeper's surface; a cast while `Surface` does not name it. */
 export const BARKEEPER = 'barkeeper' as string as Surface;
 
-/** Every kind the engineer may hand over. */
+/** The kinds of what is done at a stop or on an order, which a seeded log hands over together. */
 export const KINDS = [
   'recipe',
   'findings',
@@ -25,7 +25,11 @@ export const KINDS = [
   'rewind',
   'pause',
 ] as const;
-export type Kind = (typeof KINDS)[number];
+/** The kinds no batch waits for: the counts of foedrum.jsonc, and small work for the Nipper. */
+export const MORE_KINDS = ['settings', 'nipper'] as const;
+/** Every kind the engineer may hand over. */
+export const ALL_KINDS = [...KINDS, ...MORE_KINDS] as const;
+export type Kind = (typeof ALL_KINDS)[number];
 
 /** The reason a command of the Barkeeper gives. */
 export const REASON = 'the check is flaky';

@@ -33,7 +33,8 @@ import {
   type Who,
 } from '../helpers/barkeeper-stands.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { eventBuilders, recipeChosenBy, rightGrantedEvent } from '../helpers/events.ts';
+import { config } from '../helpers/serve-brewery.ts';
 
 /** What each column covers: a command of the Barkeeper, or `answer` with one of its words. */
 const COLUMNS = {
@@ -49,9 +50,21 @@ const COLUMNS = {
   pause: ['pause'],
   continue: ['continue'],
   'proof skip': ['answer skip'],
+  nip: ['recipe nip'],
+  concurrency: ['concurrency'],
 } as const;
-type Column = keyof typeof COLUMNS;
-const columns = Object.keys(COLUMNS) as Column[];
+const columns = Object.keys(COLUMNS) as (keyof typeof COLUMNS)[];
+/**
+ * The columns with a cell to run on the batch here. A nip is typed on an issue with no batch and
+ * reads GitHub, which barkeeper-nipper.test.ts runs; concurrency names no batch and no order, so
+ * one test of its own runs it after every row.
+ */
+type Column = Exclude<keyof typeof COLUMNS, 'nip' | 'concurrency'>;
+const ofBatch = columns.filter(
+  (column): column is Column => column !== 'nip' && column !== 'concurrency',
+);
+/** The rows that refuse a nip: what stands against every new order, or names the issue. */
+const HOLDS_NIP: ReadonlySet<string> = new Set(['paused', 'wound down', 'ranked']);
 
 type Stop = (store: EventStore) => void;
 
@@ -333,11 +346,16 @@ describe('the table of what stands', () => {
     assert.equal(found.size, table.rows.length, 'a row is there twice');
     for (const { decision, cells } of table.rows) {
       assert.deepEqual(Object.keys(cells).sort(), [...columns].sort(), decision);
-      const refused = columns.filter((column) => 'refused' in (cells[column] ?? {}));
-      const expected = decision === 'wound down' ? ['recipe'] : (ROWS[decision]?.refused ?? []);
+      // Whether another row refuses a nip is the table's own: an issue with a batch gets none.
+      const pinned = columns.filter((column) => column !== 'nip' || HOLDS_NIP.has(decision));
+      const refused = pinned.filter((column) => 'refused' in (cells[column] ?? {}));
+      const expected: string[] = [
+        ...(decision === 'wound down' ? ['recipe'] : (ROWS[decision]?.refused ?? [])),
+        ...(HOLDS_NIP.has(decision) ? ['nip'] : []),
+      ];
       assert.deepEqual(
         refused,
-        columns.filter((column) => expected.includes(column)),
+        pinned.filter((column) => expected.includes(column)),
         decision,
       );
       for (const [column, standing] of Object.entries(cells)) {
@@ -424,7 +442,7 @@ describe("what a person's decision refuses the Barkeeper, cell by cell", () => {
     }
 
     it(`accepts after "${name}" what its row does not name, and keeps the decision`, async () => {
-      for (const column of columns.filter((each) => !row.refused.includes(each))) {
+      for (const column of ofBatch.filter((each) => !row.refused.includes(each))) {
         const { stop, args } = cell(row, column);
         const store = atStop(row, stop);
         await accepts(store, args);
@@ -475,6 +493,19 @@ describe("what a person's decision refuses the Barkeeper, cell by cell", () => {
     });
   }
 
+  it('accepts the Barkeeper’s concurrency after every decision of a person, which it undoes none of', async () => {
+    const file = config({ concurrency: 2 });
+    for (const row of Object.values(ROWS)) {
+      const store = atStop(row, null);
+      append(store, [rightGrantedEvent({ kind: 'settings' })]);
+      let written = 0;
+      const configFile = { read: () => file, write: (): void => void written++ };
+      await accepts(store, ['concurrency', '3'], { configFile });
+      assert.equal(written, 1);
+      await stillStands(row, store);
+    }
+  });
+
   it('accepts after what Foedrum signed itself: it counts as no person', async () => {
     for (const args of [
       ['cancel', '100'],
@@ -515,6 +546,16 @@ describe("what a person's decision refuses the Barkeeper, cell by cell", () => {
       await refuses(store, ['recipe', '100', 'nip', 'smaller'], /wind|wound/i, unlabelled);
       await accepts(store, ['cancel', '100'], unlabelled);
     }
+  });
+
+  it('accepts another recipe on a batch that has run one step while the Brewery winds down', async () => {
+    const store = storeOf([
+      eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 100 }, routeBy: at }),
+      recipeChosenBy.router({ batchId: 'b1', recipe: 'all' }),
+    ]);
+    fail(store, 'brew');
+    decisions.windDown(store);
+    await accepts(store, ['recipe', '100', 'nip', 'smaller'], { orderLabels: async () => [] });
   });
 
   it('accepts another recipe once the wind-down has ended', async () => {

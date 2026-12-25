@@ -7,6 +7,7 @@ import { firstParentLine } from '../../src/cli/rewind-commits.ts';
 import { type CliContext, type CliResult, runCli } from '../../src/cli/run.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import { type Command, stuckOptions } from '../../src/engine/decide.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { ORDER_CHANGED_QUESTION, PROOF_CHANGED_QUESTION } from '../../src/engine/order-changes.ts';
 import { ORDER_SECRET_QUESTION } from '../../src/engine/order-secrets.ts';
@@ -127,6 +128,28 @@ export const attemptEvents = (
     eventBuilders['step.finished']({ ...ref, at, outcome, ...(tip === undefined ? {} : { tip }) }),
   ];
 };
+
+type BatchOrder = { issue: number; repo?: string };
+
+/** A batch of `order` that was cancelled, with its claim released when it is a target issue's. */
+export const cancelledBatch = (batchId: string, order: BatchOrder, recipe = 'nip'): Event[] => [
+  eventBuilders['batch.ordered']({ batchId, order, routeBy: at }),
+  recipeChosenBy.label({ batchId, recipe, reason: 'label' }),
+  eventBuilders['batch.cancelled']({ batchId, at }),
+  ...(order.repo === undefined
+    ? []
+    : ['release.label', 'release.comment', 'release.intake', 'release.ref'].map((effect) =>
+        eventBuilders['effect.applied']({ key: effectKey.encode({ batchId, effect }) }),
+      )),
+];
+
+/** A batch of `order` that ran its taste step and ended on tap. */
+export const onTapBatch = (batchId: string, order: BatchOrder): Event[] => [
+  eventBuilders['batch.ordered']({ batchId, order, routeBy: at }),
+  recipeChosenBy.label({ batchId, recipe: 'nip', reason: 'label' }),
+  ...attemptEvents('taste', 1, undefined, {}, batchId),
+  eventBuilders['batch.on_tap']({ batchId }),
+];
 
 /** The number the next attempt of `stepId` of `b1` takes. */
 export const nextAttempt = (store: EventStore, stepId: string): number =>
