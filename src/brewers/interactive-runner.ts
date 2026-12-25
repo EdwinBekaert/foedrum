@@ -21,6 +21,7 @@ import { messageOf } from '../platform/errors.ts';
 import type { ExecProcess } from '../platform/processes.ts';
 import type { AttemptSettings } from '../schemas/attempt-settings.ts';
 import type { GravityReading } from '../schemas/events.ts';
+import { readOutDoc } from '../schemas/out-doc.ts';
 import {
   type CountCommits,
   countCommits,
@@ -165,6 +166,14 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
         if (interactive !== undefined) deps.files.writePrompt(interactive.file, plan.prompt);
         // A new interactive session too: its worktree may hold the out doc of an attempt before.
         outDocBefore(deps.files, plan, limits.outDoc.file);
+        // What a lost session wrote is named, never recorded: nothing says the person agreed to it.
+        const { lostIn } = plan;
+        if (lostIn !== undefined) {
+          const left = resolve(lostIn, limits.outDoc.file);
+          if (deps.files.readOutDoc(left, MAX_OUT_DOC_BYTES, lostIn).kind !== 'missing') {
+            deps.say(`foedrum brew: the session lost before this one left its out doc in ${left}`);
+          }
+        }
         const { model, effort, tools, session } = plan.call;
         const call = {
           model,
@@ -213,7 +222,7 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
               `work the step through with the session, have it write ${doc} as the brewer's instructions say`,
             ];
       deps.say(
-        `foedrum ${command}: opening session ${plan.call.session.id} of ${label} in ${plan.cwd}: ${what}, then exit claude; the batch goes on from its next step`,
+        `foedrum ${command}: opening session ${plan.call.session.id} of ${label} in ${plan.cwd}: ${what}, then press Ctrl+D twice to leave claude; the batch goes on from its next step`,
       );
       // The terminal's own variables under the attempt's environment, its forced variables
       // included, by name as the platform reads it.
@@ -241,7 +250,11 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
         MAX_OUT_DOC_BYTES,
         plan.cwd,
       );
-      const facts = factsOf({ kind: 'exited', code }, out);
+      // A closed terminal hangs claude up too, and its exit code then varies: stopped under an open
+      // session, a valid out doc is what the session ended with.
+      const hungUp =
+        stopped && out.kind === 'text' && readOutDoc(out.text, limits.outDoc.schema).valid;
+      const facts = factsOf({ kind: 'exited', code: hungUp ? 0 : code }, out);
       // Counted on the attempt's branch in the clone, as for every run.
       const commits = await commitsOf(
         deps.commits,

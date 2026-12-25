@@ -22,6 +22,7 @@ import { lastLine } from '../platform/errors.ts';
 import type { MutantRecord, ScheduleRoute } from '../schemas/events.ts';
 import { type GaugeReport, gaugeOf } from '../schemas/out-doc.ts';
 import type { Git } from '../workspace/git.ts';
+import { runsOf } from '../workspace/plan-paths-git.ts';
 import { diffArgs } from './adr-list.ts';
 
 /**
@@ -444,17 +445,23 @@ export async function readDiff(
     range.from,
     range.to,
     '--',
-    // A brewer names the files: a name that starts with ":" is no pathspec magic.
-    ...paths.map((path) => `:(literal)${path}`),
   ];
-  const result = await git(cwd, args, {
-    maxOutputBytes: MAX_DIFF_BYTES,
-    ...(signal === undefined ? {} : { signal }),
-  });
-  if (result.code !== 0) {
-    return { error: lastLine(result.stderr) ?? `git exited with ${result.code ?? 'no code'}` };
+  // A brewer names the files: a name that starts with ":" is no pathspec magic.
+  const specs = paths.map((path) => `:(literal)${path}`);
+  const files: DiffFile[] = [];
+  // Many paths go over several calls, as one command line holds only so many. No path is one call,
+  // which reads every file.
+  for (const run of specs.length === 0 ? [specs] : runsOf(specs)) {
+    const result = await git(cwd, [...args, ...run], {
+      maxOutputBytes: MAX_DIFF_BYTES,
+      ...(signal === undefined ? {} : { signal }),
+    });
+    if (result.code !== 0) {
+      return { error: lastLine(result.stderr) ?? `git exited with ${result.code ?? 'no code'}` };
+    }
+    files.push(...parseDiff(result.stdout, removedAt));
   }
-  return { files: parseDiff(result.stdout, removedAt) };
+  return { files };
 }
 
 /**

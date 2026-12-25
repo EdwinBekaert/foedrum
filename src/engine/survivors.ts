@@ -9,7 +9,7 @@ import type { Attempt } from './fold.ts';
 import type { DismissedSurvivor } from './mutant-rounds.ts';
 import { counted } from './receipt.ts';
 
-/** The mutants the tests let survive, in Brett's order. */
+/** The mutants the tests let survive, in the order the mutants ran in. */
 export const survivorsOf = (mutants: readonly MutantRecord[] = []): MutantRecord[] =>
   mutants.filter(({ verdict }) => verdict.kind === 'survived');
 

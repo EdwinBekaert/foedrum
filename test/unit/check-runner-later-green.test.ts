@@ -102,7 +102,9 @@ const laterGreen = (
 ) => {
   const git: Git = async (_cwd, args) => {
     if (args.includes('diff')) {
-      const text = diffs[args.slice(-3, -1).join('..')] ?? gauged;
+      // The range stands before the `--`, whatever files the call names after it.
+      const stop = args.indexOf('--');
+      const text = diffs[args.slice(stop - 2, stop).join('..')] ?? gauged;
       return text === undefined
         ? { code: 128, stdout: '', stderr: 'fatal: bad revision\n' }
         : { code: 0, stdout: text, stderr: '' };

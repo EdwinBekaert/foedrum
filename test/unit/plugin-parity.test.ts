@@ -65,6 +65,14 @@ describe('the plugin and the terminal (ADR 0125)', () => {
     assert.ok(commands.some(({ name }) => name === 'approve'));
   });
 
+  for (const name of ['lauter', 'brew']) {
+    it(`has the ${name} skill say to leave claude with Ctrl+D twice, not only to exit it`, () => {
+      const text = readFileSync(skillFile(name), 'utf8');
+      assert.match(text, /\bleave claude\b[^.;]*\bCtrl\+D twice\b/);
+      assert.doesNotMatch(text, /\bexit claude\b/);
+    });
+  }
+
   it('has no skill that is not a command of the registry', () => {
     const names = new Set(commands.map(({ name }) => name));
     assert.deepStrictEqual(

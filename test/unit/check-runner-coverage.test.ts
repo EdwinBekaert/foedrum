@@ -153,7 +153,9 @@ const setup = ({
   const git: Git = async (cwd, args) => {
     assert.equal(cwd, clone);
     if (args.includes('diff')) {
-      const range = args.slice(-3, -1).join('..');
+      // The range stands before the `--`, whatever files the call names after it.
+      const stop = args.indexOf('--');
+      const range = args.slice(stop - 2, stop).join('..');
       asked.push(`diff ${range}`);
       return diffFails === undefined
         ? { code: 0, stdout: diffOf?.[range] ?? diff, stderr: '' }

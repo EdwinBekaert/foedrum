@@ -146,7 +146,7 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
     assert.deepEqual(calls, [
       `settings ${resumed.settingsFile} ${JSON.stringify(attemptSettings(resumed.permissions))}`,
       `clear ${outFile} in ${resumed.cwd}`,
-      `say foedrum resume: opening session ${id} of 12-1 brew#2 in ${resumed.cwd}: finish the step, have the session write brew.md as the brewer's instructions say, then exit claude; the batch goes on from its next step`,
+      `say foedrum resume: opening session ${id} of 12-1 brew#2 in ${resumed.cwd}: finish the step, have the session write brew.md as the brewer's instructions say, then press Ctrl+D twice to leave claude; the batch goes on from its next step`,
       'claude',
       `read ${outFile} in ${resumed.cwd}`,
     ]);
@@ -497,7 +497,7 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
         `system prompt ${systemPrompt.file} ${JSON.stringify(systemPrompt.text)}`,
         `prompt ${promptFile} ${JSON.stringify(planned.prompt)}`,
         `clear ${outFile} in ${planned.cwd}`,
-        `say foedrum brew: opening session ${id} of 12-1 brew#2 in ${planned.cwd}: work the step through with the session, have it write brew.md as the brewer's instructions say, then exit claude; the batch goes on from its next step`,
+        `say foedrum brew: opening session ${id} of 12-1 brew#2 in ${planned.cwd}: work the step through with the session, have it write brew.md as the brewer's instructions say, then press Ctrl+D twice to leave claude; the batch goes on from its next step`,
         'claude',
         `read ${outFile} in ${planned.cwd}`,
       ]);
