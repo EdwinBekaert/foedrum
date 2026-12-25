@@ -11,6 +11,7 @@ paths:
   - "**/scripts/test-*.ts"
   - "**/scripts/spec-reporter.ts"
   - "**/scripts/refuse-process-starts.ts"
+  - "**/scripts/shard-end.ts"
   - "**/scripts/with-checkout-tmp.ts"
   - "**/scripts/merge-coverage.ts"
   - "**/scripts/merge-coverage/**"
