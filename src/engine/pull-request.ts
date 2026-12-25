@@ -28,7 +28,12 @@ import {
   type UnfixedFinding,
   unfixedOf,
 } from '../schemas/out-doc.ts';
-import { type BatchEffectKey, BodyResult, OpenedPullRequest, PushResult } from '../schemas/store.ts';
+import {
+  type BatchEffectKey,
+  BodyResult,
+  OpenedPullRequest,
+  PushResult,
+} from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
 import { repoFolder } from '../workspace/attempt-worktrees.ts';
 import { latestSections } from './earlier-sections.ts';

@@ -106,11 +106,7 @@ export interface PullRequestHost {
    * Opens the pull request; its URL, with `draftless` when it was asked as a draft and opened ready
    * because the repository cannot have drafts.
    */
-  open(
-    repo: string,
-    request: PullRequestRequest,
-    signal?: AbortSignal,
-  ): Promise<OpenedPullRequest>;
+  open(repo: string, request: PullRequestRequest, signal?: AbortSignal): Promise<OpenedPullRequest>;
   /** The body of the pull request at `url`, empty when it has none. */
   body(url: string, signal?: AbortSignal): Promise<string>;
   /** Replaces the body of the pull request at `url`, and nothing else of it. */

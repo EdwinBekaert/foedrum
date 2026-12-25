@@ -234,16 +234,24 @@ const placedIn = (
 
 /**
  * Whether `test` may stand in the file at `path`: its report places it there, from either of
- * `roots`, or places it nowhere.
+ * `roots` or by a path from its module's folder (`moduleOf` tells a file's module), or places it
+ * nowhere.
  */
 export const mayStandIn = (
-  test: ReportedTest,
+  test: PlacedTest,
   path: string,
   roots: readonly string[],
   foldCase: boolean,
+  moduleOf?: (path: string) => string | undefined,
 ): boolean =>
   test.location === undefined ||
-  placedIn(test, new Set([keyOf(path, foldCase)]), roots, foldCase) !== undefined;
+  placedIn(
+    test,
+    new Set([keyOf(path, foldCase)]),
+    roots,
+    foldCase,
+    inModuleOf(moduleOf, test.module),
+  ) !== undefined;
 
 /** Whether a changed file's key is in `module`'s areas: any file when the report names none. */
 export const inModuleOf =
@@ -504,9 +512,10 @@ export const sightedIn = (text: string, tests: readonly ReportedTest[]): SoughtT
  * of `test`, among the tests the run reports for the file (`reported`). Of two of one path, one may
  * be declared where no line shows its name, so only a test in sight is matched to a line. A file
  * that still declares the name, but nowhere under what this line lies under, declares another test.
- * The one reported test a line declared once can make is that line's, however its groups are
- * written, unless the file no longer declares its name: the line may then be a namesake's, removed
- * whole. Else the groups decide: a report that states a group the file opens holds even a name
+ * A file that no longer declares the name at all declares its test out of sight, so the line is a
+ * namesake's, removed or renamed. The one reported test a line declared once can make is that
+ * line's, however its groups are written. Else the groups decide: a report that states a group the
+ * file opens holds even a name
  * declared once to it, and two declarations in the same groups cannot be told apart, nor can one
  * under a group the source does not name. A report that states no such group takes a name declared
  * once, but under a group, when another reported test can come from that line, only for a test in
@@ -519,12 +528,11 @@ const isItsDeclaration = (
   reported: readonly NamedTest[],
 ): boolean => {
   if (!test.inSight && timesIn(reported.map(testPath), testPath(test)) > 1) return false;
-  const { headings = [] } = test;
-  const stillDeclared = headings.length > 0;
-  if (stillDeclared && !headings.includes(headingOf(lines, index))) return false;
+  const { headings } = test;
+  if (headings !== undefined && !headings.includes(headingOf(lines, index))) return false;
   const declaring = declaringLines(lines, declarationOf(test.name));
   const made = () => reported.filter((each) => declarationOf(each.name)(String(lines[index])));
-  if (stillDeclared && declaring.length === 1 && made().length === 1) return true;
+  if (headings !== undefined && declaring.length === 1 && made().length === 1) return true;
   const stated = statedGroups(lines, test);
   if (!stated.some((source) => source.length > 0)) {
     return (
@@ -896,13 +904,17 @@ const DISPLAY_NAME = /^(?:[\p{L}\p{N}_+]+\.)+([\p{L}\p{N}_]+)(?=\(|$)/u;
  * often than the run reports them, with what the round's renaming edits `gained` and `lost`
  * counted in. Tests of one name are counted together; when there are more than declarations, the
  * groups the files open (`opened` holds the lines that open them) say which are new, else all are.
+ * Of `elsewhere`, test files nothing changed, only a line that declares a test counts: a name they
+ * merely quote is no test of theirs.
  */
 const undeclaredTests = (
   unplaced: readonly ReportedTest[],
   atStart: readonly string[],
   { gained, lost, opened }: { gained: string; lost: string; opened: readonly string[] },
+  elsewhere: readonly string[],
 ): string[] => {
   const started = atStart.map(splitOnce);
+  const unchanged = elsewhere.map(splitOnce);
   const [added, dropped] = [splitOnce(gained), splitOnce(lost)];
   const quotedOf = (name: string): ((file: SplitText) => number) => {
     const inCode = codeDeclarationOf(name);
@@ -933,9 +945,9 @@ const undeclaredTests = (
     const count = whole(name) ? quotedOf(name) : openedOf(name);
     // `atStart` holds the edited files already: what their edit adds, less what it drops, gives the
     // declarations as the files hold them after the round.
-    const declared = started.reduce(
-      (sum, file) => sum + count(file),
-      count(added) - count(dropped),
+    const declared = unchanged.reduce(
+      (sum, file) => sum + openedOf(name)(file),
+      started.reduce((sum, file) => sum + count(file), count(added) - count(dropped)),
     );
     const claims = new Set(
       tests.map((test, at) => {
@@ -949,7 +961,8 @@ const undeclaredTests = (
     if (all.length === 1 || declared <= 0) return all.map(([path]) => path);
     const short = all.filter(([, namesakes]) => {
       const [test] = namesakes as [ReportedTest];
-      return namesakes.length > declaredUnder(started, test, statedGroups(opened, test));
+      const files = [...started, ...unchanged];
+      return namesakes.length > declaredUnder(files, test, statedGroups(opened, test));
     });
     return (short.length > 0 ? short : all).map(([path]) => path);
   });
@@ -1007,8 +1020,9 @@ function movedOpenings(
  * a removed line of that file quotes is an older test whose declaration the round edited. A test
  * placed at no line is an older one when the files of `atStart`, the files the round changed and the
  * test files of the step's change that the round did not add, as they were at the round's start and
- * with the round's edits counted, declare it (`undeclaredTests`): a name built at run time by
- * anything but a template literal is never quoted, so it counts as added.
+ * with the round's edits counted, or the test files of `elsewhere` declare it (`undeclaredTests`):
+ * a name built at run time by anything but a template literal is never quoted, so it counts as
+ * added.
  */
 export function testsAddedBy(
   reports: readonly MappedReport[],
@@ -1018,6 +1032,7 @@ export function testsAddedBy(
   atStart: readonly string[],
   realRoot?: string,
   moduleOf?: (path: string) => string | undefined,
+  elsewhere: readonly string[] = [],
 ): string[] {
   const editing = editedTestFiles(diff);
   const editedPaths = new Set(editing.map(({ newPath }) => newPath));
@@ -1026,11 +1041,17 @@ export function testsAddedBy(
     '\n',
   );
   const lostText = editing.flatMap(({ removed }) => removed).join('\n');
-  const undeclared = undeclaredTests(unplacedTests(reports), atStart, {
-    gained: gainedText,
-    lost: lostText,
-    opened: [...atStart.flatMap((text) => text.split('\n')), ...diff.flatMap(({ added }) => added)],
-  });
+  const texts = [...atStart, ...elsewhere];
+  const undeclared = undeclaredTests(
+    unplacedTests(reports),
+    atStart,
+    {
+      gained: gainedText,
+      lost: lostText,
+      opened: [...texts.flatMap((text) => text.split('\n')), ...diff.flatMap(({ added }) => added)],
+    },
+    elsewhere,
+  );
   // The lines whose names a file held already: what it lost, and what moved into it.
   const heldBy = new Map(
     diff.flatMap(({ newPath, removed }) =>
@@ -1054,6 +1075,21 @@ export function testsAddedBy(
   );
   return [...new Set([...undeclared, ...placed])];
 }
+
+/**
+ * Whether a test of `added` that `reports` place at no line is declared by no line `diff` adds, so
+ * a file nothing changed may hold it.
+ */
+export const addedByNoLine = (
+  reports: readonly MappedReport[],
+  diff: readonly DiffFile[],
+  added: readonly string[],
+): boolean => {
+  const lines = diff.flatMap((file) => file.added);
+  return unplacedTests(reports).some(
+    (test) => added.includes(testPath(test)) && !lines.some(declarationOf(test.name)),
+  );
+};
 
 /** Why a skip in `reports` is the red proof's step's (`skipInAddedLines`): undefined when none is. */
 export function skipsInAddedLines(

@@ -49,6 +49,7 @@ import {
 import { DEADLINE_MARGIN_MS, lineEdit, readBlob, runInTree, unmutatedRuns } from './mutant-run.ts';
 import { unreportedNames, unreportedRecord } from './named-tests.ts';
 import {
+  addedByNoLine,
   addsToTest,
   changeAt,
   declaresMoreTests,
@@ -193,6 +194,8 @@ const addedPaths = (diff: readonly DiffFile[]): string[] =>
  */
 type StartedRound = {
   from: string;
+  /** Every file at `from`. */
+  startFiles: readonly string[];
   /** The commits `diff` reads. */
   ranges: readonly CommitRange[];
   /** The lines the first round added (`linesAddedBy`), and whether the round removed one. */
@@ -483,18 +486,40 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   };
 
   /**
+   * The text of each of `paths` at `commit` of `repo`, empty for a file it does not hold, as one the
+   * round added or renamed; or why one cannot be read.
+   */
+  const textsAt = async (
+    repo: string,
+    commit: string,
+    paths: Iterable<string>,
+    signal: AbortSignal,
+  ): Promise<{ texts: string[] } | { why: string }> => {
+    const texts: string[] = [];
+    for (const path of paths) {
+      const read = await readFileIfHeld(git, clone(repo), commit, path, signal);
+      if ('error' in read) return { why: `${path} at ${commit} cannot be read: ${read.error}` };
+      texts.push(read.text);
+    }
+    return { texts };
+  };
+
+  /**
    * The first line the round removed of those the first round added that lies in none of `tests`, as
    * `path:line` in the file before the commits that removed it. Each file is asked only of the tests,
    * and the `reported` ones, that may stand in it. A diff names no rename, so a file keeps its path.
    */
   const removedOutside = async (
     { ranges, firstLines }: StartedRound,
-    tests: readonly ReportedTest[],
-    reported: readonly ReportedTest[],
+    tests: readonly PlacedTest[],
+    reported: readonly PlacedTest[],
     { repo, commit }: WorktreeRef,
+    modules: readonly EffectiveModule[],
     roots: readonly string[],
     signal: AbortSignal,
   ): Promise<{ at?: string } | { error: string }> => {
+    const foldCase = foldsCase(platform);
+    const moduleOf = (path: string): string | undefined => areaOf(modules, path, foldCase)?.module;
     for (const range of ranges) {
       const read = await readDiff(git, clone(repo), range, { signal, removedAt: true });
       if ('error' in read) {
@@ -508,8 +533,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         if ('error' in before) {
           return { error: `${oldPath} at ${range.from} cannot be read: ${before.error}` };
         }
-        const inFile = (test: ReportedTest): boolean =>
-          mayStandIn(test, oldPath, roots, foldsCase(platform));
+        const inFile = (test: PlacedTest): boolean =>
+          mayStandIn(test, oldPath, roots, foldCase, moduleOf);
         // The run read the file as the round left it, so a report's lines are read there. This
         // range's end may still hold a file the round's tip does not.
         const after = await readFileIfHeld(git, clone(repo), commit, oldPath, signal);
@@ -659,22 +684,18 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     // A test the report places at no line is judged by the files as they were at the round's start:
     // those the round changed, and the test files the step changed that the round did not add. They
     // are read only then, each once.
-    const atStart: string[] = [];
+    let atStart: string[] = [];
+    const readAtStart = new Set<string>();
+    const isTestFile = (path: string): boolean => areaOf(modules, path, foldCase)?.area === 'tests';
     if (sentBack !== undefined && unplacedTests(judged).length > 0) {
-      const added = new Set(addedPaths(sentBack.diff));
-      const paths = new Set([
-        ...sentBack.diff.flatMap(({ oldPath }) => (oldPath === undefined ? [] : [oldPath])),
-        ...keptPaths(diff).filter(
-          (path) => !added.has(path) && areaOf(modules, path, foldCase)?.area === 'tests',
-        ),
-      ]);
-      for (const path of paths) {
-        const text = await readFileAt(git, clone(worktree.repo), sentBack.from, path, signal);
-        if ('error' in text) {
-          return stuck(`${path} at ${sentBack.from} cannot be read: ${text.error}`);
-        }
-        atStart.push(text.text);
+      const newFiles = new Set(addedPaths(sentBack.diff));
+      for (const { oldPath } of sentBack.diff) if (oldPath !== undefined) readAtStart.add(oldPath);
+      for (const path of keptPaths(diff)) {
+        if (!newFiles.has(path) && isTestFile(path)) readAtStart.add(path);
       }
+      const read = await textsAt(worktree.repo, sentBack.from, readAtStart, signal);
+      if ('why' in read) return stuck(read.why);
+      atStart = read.texts;
     }
     // A kind's run names no test, so a file of a kind the round changed is proven by the kind failing,
     // unless the round may correct (`corrects`) and only edited a held file where it declares no
@@ -696,18 +717,27 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       ...keptPaths(diff),
       ...(sentBack?.diff ?? []).flatMap(({ oldPath, newPath }) => [oldPath, newPath]),
     ]);
-    const added =
-      sentBack === undefined
-        ? []
-        : testsAddedBy(
-            withoutOlder(judged, places, changed),
-            sentBack.diff,
-            worktree.path,
-            foldCase,
-            atStart,
-            realRoot,
-            (path) => areaOf(modules, path, foldCase)?.module,
-          );
+    const addedBy = (round: StartedRound, elsewhere: readonly string[]): string[] =>
+      testsAddedBy(
+        withoutOlder(judged, places, changed),
+        round.diff,
+        worktree.path,
+        foldCase,
+        atStart,
+        realRoot,
+        (path) => areaOf(modules, path, foldCase)?.module,
+        elsewhere,
+      );
+    let added = sentBack === undefined ? [] : addedBy(sentBack, []);
+    // A test no added line declares may be one of a test file nothing changed: they are read then.
+    if (sentBack !== undefined && addedByNoLine(judged, sentBack.diff, added)) {
+      const others = sentBack.startFiles.filter(
+        (path) => !readAtStart.has(path) && isTestFile(path),
+      );
+      const read = await textsAt(worktree.repo, sentBack.from, others, signal);
+      if ('why' in read) return stuck(read.why);
+      added = addedBy(sentBack, read.texts);
+    }
     let kills: RoundKills | undefined;
     // The survivors a round proven by its own red test leaves, which the follow-up takes.
     let survivorsLeft: MutantRecord[] = [];
@@ -722,7 +752,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       if (added.length > 0 || (testsOnly && paths.some(inTests))) {
         const located = placedByClassname(judged, placedUnder(places, worktree.path));
         const failing = failuresOf(located).filter(({ leaf }) => leaf);
-        const reported = located.flatMap(({ tests }) => tests);
+        const reported = located.flatMap(({ tests, module }) =>
+          tests.map((test): PlacedTest => ({ ...test, module })),
+        );
         const caught = new Map<string, ReportedTest>();
         const own = testsOnly
           ? await redTests(failing, sentBack, added, worktree, modules, roots, signal)
@@ -733,11 +765,17 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         // every test in a file it changed too.
         const failed = new Set(failing.map(testPath));
         const anyChanged = added.length === 0 || failing.length > 0;
-        const counts = (test: PlacedTest, treeRoots: readonly string[]): boolean =>
-          !failed.has(testPath(test)) &&
-          (added.includes(testPath(test)) ||
-            (anyChanged &&
-              changeAt(test, sentBack.diff, modules, treeRoots, foldCase) !== undefined));
+        // A path an added test shares with a test of another file counts only where the round wrote.
+        const paths = reported.map(testPath);
+        const shared = new Set(paths.filter((path, at) => paths.indexOf(path) !== at));
+        const counts = (test: PlacedTest, treeRoots: readonly string[]): boolean => {
+          const path = testPath(test);
+          const wrote = (): boolean =>
+            changeAt(test, sentBack.diff, modules, treeRoots, foldCase) !== undefined;
+          if (failed.has(path)) return false;
+          if (added.includes(path)) return !shared.has(path) || wrote();
+          return anyChanged && wrote();
+        };
         // Any other failing test refuses the round, so no survivor is run for it.
         const found = failing.every((test) => own.includes(testPath(test)))
           ? await killedSurvivors(survivors, added, counts, worktree, modules, {
@@ -774,6 +812,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
                 tests,
                 reported.filter(({ leaf }) => leaf),
                 worktree,
+                modules,
                 roots,
                 signal,
               )
@@ -948,6 +987,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     });
     return {
       from,
+      startFiles: atStart.files,
       diff: changed.files,
       held,
       redTests: round.redTests,
