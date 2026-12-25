@@ -31,6 +31,7 @@ import {
   checkoutsOf,
   commentsHeardBy,
   heardKey,
+  lostSessionFolder,
   mapsReadIn,
   startsAs,
   usageRecordedOn,
@@ -397,9 +398,14 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         session.resumes === undefined || step === undefined
           ? undefined
           : usageRecordedOn(step, session.id);
+      const lostIn =
+        found.interactive === undefined || step === undefined
+          ? undefined
+          : lostSessionFolder(step, attempt);
       // The rules it was given go with its end onto its step.finished.
       const plan = {
         ...planned,
+        ...(lostIn === undefined ? {} : { lostIn }),
         ...(earlier === undefined ? {} : { earlier }),
         ...(houseYeast === undefined ? {} : { houseYeast }),
         ...(commentsHeard === undefined ? {} : { commentsHeard }),

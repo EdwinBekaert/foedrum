@@ -62,6 +62,7 @@ describe('doctor: a login in the env of the agent in use', () => {
   it('warns of a name that only looks like a default model or the address', () => {
     for (const name of [
       'ANTHROPIC_DEFAULT_MODEL',
+      'ANTHROPIC_DEFAULT__MODEL',
       'ANTHROPIC_DEFAULT_OPUS_MODEL_NAME',
       'MY_ANTHROPIC_DEFAULT_OPUS_MODEL',
       'ANTHROPIC_SMALL_FAST_MODEL',

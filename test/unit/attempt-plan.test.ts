@@ -1643,10 +1643,17 @@ describe('planAttempt', () => {
     ]);
   });
 
-  it('hands the attempt settings no agent key when the driver passes none', () => {
-    const base = { PATH: '/usr/bin', HOME: '/home/brewer' };
+  it("hides no login of the driver's base from sandboxed commands for an agent with no env", () => {
+    const base = {
+      PATH: '/usr/bin',
+      HOME: '/home/brewer',
+      ANTHROPIC_API_KEY: 'a login of the driver',
+      ANTHROPIC_AUTH_TOKEN: 'a bearer of the driver',
+    };
     const plan = planAttempt({ ...facts(), env: { base, forced: {}, platform: 'linux' as const } });
-    assert.equal('agentKeys' in plan.permissions, false);
+    const { sandbox } = attemptSettings(plan.permissions);
+    assert.equal(sandbox?.enabled, true);
+    assert.equal(sandbox?.credentials, undefined);
   });
 
   describe('the extra settings of the agent in use (ADR 1597)', () => {
