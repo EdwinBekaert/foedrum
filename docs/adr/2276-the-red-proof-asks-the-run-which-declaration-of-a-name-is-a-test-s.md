@@ -18,18 +18,20 @@ The rules in full are the [red proof](../design/checks/red-proof.md)'s.
 - **Two tests of one path for a file name no declaration in it**, unless the report places the killing one at a line that declares its name, which node's TAP does for a failing test.
 - **A name written again elsewhere is another test**: the file as the round left it declares the name, but never under the same lines as the removed line's declaration.
 - **The one test of its name is its declaration's**: the file declares the name once, still declares it as the round left it, and the run holds one test that declaration can make, so its groups are not compared with the report's.
-- **Else the groups decide**, as before.
+- **Else the groups decide**, as before, with one limit added: where the report states no group the file opens, a name declared once under a group, which the run holds another test for, is taken only for a test the report places at a line that declares its name.
 
 ## Consequences
 
 - A batch under way needs no change, and a Brewery changes nothing by hand.
 - Refused, though sound: a line of a test whose path the run holds twice for its file, where its report gives no line that declares it, such as a loop's rows that share one name, a test two modules' runs both report, or, in JUnit without lines, a quoted test beside a hidden namesake.
+- Refused, though sound: a line under a group of a test whose report states no group the file opens and gives no line that declares it, when the run holds another test of its name that the line can make, such as, in JUnit without lines, a test under a group named by a variable beside a namesake.
 - Refused: a round that moves a killing test to another file and takes its lines out of the old one.
 - Refused: a round that moves a test into another group of its file, or rewrites a line it lies under, and removes a line of it.
 - Refused: a removed line that only a survivor run ended by its time limit would cover, since that run names no test.
 - A file that a later part of the round deleted is judged as empty.
 - Still open: a killing test the report and the classname place nowhere may be taken for a namesake in another file, where their paths differ or the other is not reported.
-- Still open: a killing test declared where no line shows its name, under a group the file does not name, beside a namesake in another group.
+- Still open: a killing test declared where no line shows its name, under a group the file does not name, beside a namesake that stands under just those groups of the killing test that the file does name, or under none where it names none.
+- Still open: a relative path in a report places a test in every file whose path ends with it, another module's included, so a killing test may cover a namesake's line there.
 - Still open: a namesake whose declaration the round removed or renamed, beside a killing test declared where no line shows its name, when the file then declares the name nowhere and both stand in the same groups or the report states no group the file opens.
 - Still open: a test written again in another group whose opening lines read the same, such as a second table opened by `describe.each([`.
 - Code: `lineOutsideTests`, `sightedIn` and `mayStandIn` in `src/checks/red-proof.ts`, `killedSurvivors` and `removedOutside` in `src/checks/mapped-proof.ts`, `readFileIfHeld` in `src/checks/step-commits.ts`.
