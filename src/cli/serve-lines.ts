@@ -389,11 +389,10 @@ const commandLine = (
         event.order === 'all' ? undefined : event.order,
         after(plain(event.reason)),
       );
-    case 'order.ended':
-      throw new Error('not implemented');
     // What the engine, serve or a brewer wrote, a refused command, which did nothing, or what a
     // command's other event already said.
     case 'command.refused':
+    case 'order.ended':
     case 'effect.applied':
     case 'bottle.opened':
     case 'release.observed':

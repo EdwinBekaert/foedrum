@@ -645,13 +645,32 @@ const withoutAnswer: readonly StuckOption[] = ['retry', 'skip', 'recipe', 'rewin
 /** The events `command` appends to `state`, or why it is refused. */
 export function decide(state: State, command: Command, context: Context): Decision {
   try {
-    const events = run(new Draft(state, context), command);
+    const draft = new Draft(state, context);
+    const events = run(draft, command);
+    recordEndedOrders(draft, state);
     return 'via' in command && command.via === 'barkeeper'
       ? ofBarkeeper(state, command, context, events)
       : { kind: 'accepted', events };
   } catch (error) {
     if (error instanceof Refusal) return { kind: 'refused', reason: error.message };
     throw error;
+  }
+}
+
+/**
+ * Records each order the command left over that had something standing on it. A rank or a continue
+ * names no batch, so without this it would stand again once the order's batches are forgotten.
+ */
+function recordEndedOrders(draft: Draft, before: State): void {
+  const ended = [...(before.orderStands?.keys() ?? [])].filter(
+    (key) => !draft.state.orderStands?.has(key),
+  );
+  if (ended.length === 0) return;
+  const orders = [...draft.state.batches.values()].map((batch) => orderOfBatch(draft.state, batch));
+  for (const key of ended) {
+    // Only an event of one of its batches ends an order, so one of them is for it.
+    const order = orders.find((each) => orderKey(each) === key) as OrderRef;
+    draft.push({ type: 'order.ended', order });
   }
 }
 

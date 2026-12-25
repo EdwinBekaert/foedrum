@@ -217,9 +217,9 @@ function rule(state: State, event: Event): string | undefined {
     case 'right.revoked':
     case 'command.refused':
     case 'barkeeper.decided':
-      return undefined;
+    // decide records it with the events that left the order over, which have the lane rules.
     case 'order.ended':
-      throw new Error('not implemented');
+      return undefined;
     case 'step.rescheduled':
       return lanes(state, event, ['brewing']);
     // A continue answers the question of a batch whose issue changed.

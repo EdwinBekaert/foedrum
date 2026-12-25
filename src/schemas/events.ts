@@ -1633,13 +1633,7 @@ export const Event = z.discriminatedUnion('type', [
     via: Surface,
   }),
   // Nothing of an order is left to do. It names no batch, so it outlives a forget of the order's.
-  z.strictObject({ type: z.literal('order.ended'), order: OrderRef }).refine(
-    () => {
-      throw new Error('not implemented');
-    },
-    // A value with another field is refused as any other event's is.
-    { when: ({ issues }) => issues.length === 0 },
-  ),
+  z.strictObject({ type: z.literal('order.ended'), order: OrderRef }),
   // A person wound the Brewery down: serve claims and starts nothing new, the batches
   // that brew go on, and serve stops once none brews.
   z.strictObject({

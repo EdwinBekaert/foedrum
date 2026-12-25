@@ -61,6 +61,7 @@ This table says what each one records.
 | `order.continued` | A person lifted an order's pause, or with no `order` every pause, with `by` and `via` |
 | `wind_down.started` | A person wound the Brewery down, with `by` and `via` (ADR 0472) |
 | `wind_down.ended` | Serve stopped on the wind-down, or the next serve found it left over (ADR 0472) |
+| `order.ended` | Nothing of an `order` with a person's rank or continue on it is left to do, in the transaction of the events that left it so; neither names a batch, so this one names none and keeps them over once rack archives the order's batches ([ADR 2226b](../../adr/2226b-the-log-keeps-each-decision-of-the-barkeeper-and-what-a-person-decided-stands.md)) |
 | `order.ranked` | A person moved an order of the intake's queue to a position, kept as an arrival and a tie, or marked it to finish first, with `by`, `via` and `why` ([ranking](../intake/ranking.md)) |
 | `right.granted` | A person handed the Barkeeper the right of one `kind` of command, with `by`, `via` and `at`; it holds for the whole Brewery, names no batch and so stays when rack archives one, and a grant of a right already held is refused ([ADR 2226a](../../adr/2226a-the-engineer-hands-the-barkeeper-each-right-by-kind.md)) |
 | `right.revoked` | A person took that right back, with `by`, `via` and `at`; a revoke of a right not held is refused (ADR 2226a) |

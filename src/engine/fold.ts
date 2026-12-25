@@ -2278,8 +2278,12 @@ function apply(state: State, event: Event): State {
     // A record for the engineer: the command's other events say what it did.
     case 'barkeeper.decided':
       return state;
-    case 'order.ended':
-      throw new Error('not implemented');
+    // What stood on the order stays over once the events that ended it are forgotten.
+    case 'order.ended': {
+      const orderStands = new Map(state.orderStands);
+      orderStands.delete(orderKey(event.order));
+      return { ...state, orderStands };
+    }
     case 'step.rescheduled': {
       const { batchId, stepId, attempt, deadlineAt, waitingSince } = event;
       return updateBatch(state, batchId, (batch) => {
