@@ -730,8 +730,9 @@ export const runBrew = async (
         linked = true;
         say(`status comment: ${commentUrl(comment)}`);
       }
-      // Let go: every effect of the ended batch is applied.
-      const released = !driver.held().includes(batchId);
+      // Let go: every effect of the ended batch is applied. A stopped driver takes no batch, so one
+      // it does not hold then may have every effect still due.
+      const released = !signal.aborted && !driver.held().includes(batchId);
       switch (now.lane.kind) {
         case 'on_tap': {
           if (!released) break;
