@@ -22,7 +22,7 @@ import type { TestMap } from '../schemas/test-map.ts';
 import { isAncestorIn } from '../workspace/clone-git.ts';
 import type { CommitTree } from '../workspace/merge-tree-git.ts';
 import type { CheckRunnerOptions, TestRun, TreeIn } from './check-runner.ts';
-import { classnameFiles, type Places, placedByClassname } from './classname-files.ts';
+import { classnameFiles, type Places, placedByClassname, withoutOlder } from './classname-files.ts';
 import {
   blocked,
   commandLine,
@@ -617,8 +617,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     }
     const { places } = placed;
     // A test the report places at no line is judged by the files as they were at the round's start:
-    // those the round changed, the test files the step changed that the round did not add, and
-    // those a classname places a test in. They are read only then, each once.
+    // those the round changed, and the test files the step changed that the round did not add. They
+    // are read only then, each once.
     const atStart: string[] = [];
     if (sentBack !== undefined && unplacedTests(judged).length > 0) {
       const added = new Set(addedPaths(sentBack.diff));
@@ -627,7 +627,6 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         ...keptPaths(diff).filter(
           (path) => !added.has(path) && areaOf(modules, path, foldCase)?.area === 'tests',
         ),
-        ...[...places.values()].filter((path) => !added.has(path)),
       ]);
       for (const path of paths) {
         const text = await readFileAt(git, clone(worktree.repo), sentBack.from, path, signal);
@@ -653,11 +652,15 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
           !sentBack.held.includes(file.newPath) ||
           declaresMoreTests(file)),
     );
+    const changed = new Set([
+      ...keptPaths(diff),
+      ...(sentBack?.diff ?? []).flatMap(({ oldPath, newPath }) => [oldPath, newPath]),
+    ]) as ReadonlySet<string>;
     const added =
       sentBack === undefined
         ? []
         : testsAddedBy(
-            judged,
+            withoutOlder(judged, places, changed),
             sentBack.diff,
             worktree.path,
             foldCase,
@@ -731,6 +734,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         kills = {
           added,
           killing: found.killing,
+          names: new Map([...seen].map(([path, test]) => [path, test.name])),
           red: own,
           ...(outside.at === undefined ? {} : { weakened: outside.at }),
           survivors: survivors.slice(0, MOST_NAMED_SURVIVORS).map((each) => survivorText(each)),

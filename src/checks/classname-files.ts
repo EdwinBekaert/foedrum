@@ -58,13 +58,17 @@ export async function classnameFiles(
   reports: readonly MappedReport[],
   { list, read, modules, foldCase }: ClassnameFilesOptions,
 ): Promise<{ places: Places } | { error: string }> {
-  const wanted = reports.flatMap(({ tests, module }) =>
-    tests.flatMap(({ location, classname }) =>
-      location === undefined && classname !== undefined ? [{ module, classname }] : [],
+  const wanted = new Map(
+    reports.flatMap(({ tests, module }) =>
+      tests.flatMap(({ location, classname }) =>
+        location === undefined && classname !== undefined
+          ? [[placeKey(module, classname), { module, classname }] as const]
+          : [],
+      ),
     ),
   );
   const places = new Map<string, string>();
-  if (wanted.length === 0) return { places };
+  if (wanted.size === 0) return { places };
   const listed = await list();
   if ('error' in listed) return listed;
   const testFiles = listed.files.filter((path) => inTestAreas(modules, path, foldCase));
@@ -85,9 +89,7 @@ export async function classnameFiles(
     return classes;
   };
 
-  for (const { module, classname } of wanted) {
-    const key = placeKey(module, classname);
-    if (places.has(key)) continue;
+  for (const [key, { module, classname }] of wanted) {
     const own = testFiles.filter(inModuleOf(moduleOf, module));
     let found = own.filter((path) =>
       /[/\\]/.test(classname)
@@ -120,5 +122,23 @@ export const placedByClassname = (
       if (location !== undefined || classname === undefined) return test;
       const file = places.get(placeKey(report.module, classname));
       return file === undefined ? test : { ...test, location: { file } };
+    }),
+  }));
+
+/**
+ * `reports` without the tests a classname places in a file that is none of `changed`: no round can
+ * have added a test to such a file, so it is an older one whatever the changed files declare.
+ */
+export const withoutOlder = (
+  reports: readonly MappedReport[],
+  places: Places,
+  changed: ReadonlySet<string>,
+): MappedReport[] =>
+  reports.map((report) => ({
+    ...report,
+    tests: report.tests.filter(({ location, classname }) => {
+      if (location !== undefined || classname === undefined) return true;
+      const file = places.get(placeKey(report.module, classname));
+      return file === undefined || changed.has(file);
     }),
   }));

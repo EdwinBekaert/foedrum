@@ -117,6 +117,8 @@ export interface RoundKills {
   /** Each test by its path (`testPath`), as `killing` and `red` hold theirs. */
   added: readonly string[];
   killing: readonly string[];
+  /** The name of each path, which the verdict names a test by; else the path is the name. */
+  names?: ReadonlyMap<string, string>;
   /** The survivors as a reason names them. */
   survivors: readonly string[];
   /**
@@ -287,7 +289,9 @@ export function addsToTest(text: string, line: number, added: ReadonlySet<number
 const declaresInCode = (line: string, name: string): boolean => {
   if (line.includes(`def ${name.split('[', 1).join('')}(`)) return true;
   const method = String(name.split('(', 1).join('').split('.').at(-1));
+  // The cheap look first: a whole run's names are asked of every line.
   return (
+    line.includes(method) &&
     /^[\p{L}\p{N}_]+$/u.test(method) &&
     new RegExp(`\\b(?:void|Task|ValueTask)(?:<[^()]*>)?\\s+${method}\\s*[(<]`, 'u').test(line)
   );
@@ -542,10 +546,13 @@ export function judgeMapped(
   if (kills !== undefined && failing.length === 0) {
     // After every other check, so this reason says the round is refused for nothing else.
     if (kills.killing.length === 0) return refused(`${NO_KILL}${kills.survivors.join('; ')}`);
-    const killsNoMutant = kills.added.filter((name) => !kills.killing.includes(name));
+    const named = (paths: readonly string[]): string[] => [
+      ...new Set(paths.map((path) => kills.names?.get(path) ?? path)),
+    ];
+    const killsNoMutant = named(kills.added.filter((path) => !kills.killing.includes(path)));
     return {
       proven: true,
-      shownBy: kills.killing,
+      shownBy: named(kills.killing),
       ...(killsNoMutant.length === 0 ? {} : { killsNoMutant }),
     };
   }
@@ -750,16 +757,16 @@ const undeclaredTests = (
     declarations(text, name) + text.split('\n').filter((line) => declaresInCode(line, name)).length;
   const texts = [...atStart, gained];
   // A runner may report a name after its groups, which no file quotes.
-  const whole = (name: string): boolean => texts.some((text) => quoted(text, name) > 0);
-  const count = (text: string, name: string): number =>
-    whole(name)
-      ? quoted(text, name)
-      : text.split('\n').filter((line) => declaresTest(line, name)).length;
+  const whole = (name: string): boolean =>
+    !name.includes(' > ') || texts.some((text) => quoted(text, name) > 0);
   const byName = Map.groupBy(unplaced, ({ name }) =>
     whole(name) ? name : String(name.split(' > ').at(-1)),
   );
   return [...byName.values()].flatMap((tests) => {
     const [{ name }] = tests as [ReportedTest];
+    const count = whole(name)
+      ? quoted
+      : (text: string) => text.split('\n').filter((line) => declaresTest(line, name)).length;
     // `atStart` holds the edited files already: what their edit adds, less what it drops, gives the
     // declarations as the files hold them after the round.
     const declared = atStart.reduce(
@@ -768,6 +775,8 @@ const undeclaredTests = (
     );
     if (tests.length <= declared) return [];
     const all = [...Map.groupBy(tests, testPath)];
+    // Groups are read only when there is something to tell apart: namesakes, and a declaration.
+    if (all.length === 1 || declared <= 0) return all.map(([path]) => path);
     const short = all.filter(([, namesakes]) => {
       const [test] = namesakes as [ReportedTest];
       return namesakes.length > declaredUnder(atStart, test, statedGroups(opened, test));
@@ -826,11 +835,10 @@ function movedOpenings(
  * rename included: a test placed in it, or a name only its added lines declare, is an older test. So
  * is a test the round moved out of such a file (`movedOpenings`). A test in an added line whose name
  * a removed line of that file quotes is an older test whose declaration the round edited. A test
- * placed at no line is an older one when the files of `atStart`, the files the round changed, the
- * test files of the step's change and those a classname places a test in, save what the round added,
- * as they were at the round's start and with the round's edits counted, declare it
- * (`undeclaredTests`): a name built at run time by anything but a template literal is never quoted,
- * so it counts as added.
+ * placed at no line is an older one when the files of `atStart`, the files the round changed and the
+ * test files of the step's change that the round did not add, as they were at the round's start and
+ * with the round's edits counted, declare it (`undeclaredTests`): a name built at run time by
+ * anything but a template literal is never quoted, so it counts as added.
  */
 export function testsAddedBy(
   reports: readonly MappedReport[],
