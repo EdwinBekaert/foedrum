@@ -1,7 +1,9 @@
-// Nothing inside the round Brett's survivors sent to the Gauger sends it back again:
-// the findings of the Taster of its tests stay open for the final Taster and the batch goes on.
+// The round Brett's survivors send back. With test-first on it goes to the Gauger, and nothing
+// inside it sends it back again: the findings of the Taster of its tests stay open for the final
+// Taster and the batch goes on. With test-first off it goes to the first step the batch ran after
+// the Gauger, and Brett's next attempt runs the survivors again.
 // The recipe is the default deep-brew, the command log the real one on a store in memory, and the
-// final Taster's prompt is planned on an injected git; no process starts.
+// prompts are planned on an injected git; no process starts.
 
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -9,17 +11,28 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import type { OutDocRead } from '../../src/brewers/claude-runner.ts';
+import { mutated } from '../../src/checks/mutant-run.ts';
+import type { AttemptEnd } from '../../src/engine/brewer-runner.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import type { Ending } from '../../src/engine/decide.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
+import { ONLY_WHEN_SENT } from '../../src/engine/recipes.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { survivorFinding, survivorText } from '../../src/engine/survivors.ts';
 import type { MutantRecord } from '../../src/schemas/events.ts';
+import { MutantsOutDoc } from '../../src/schemas/out-doc.ts';
+import type { CommitTree } from '../../src/workspace/merge-tree-git.ts';
+import { brettMap, CLONE, gitOk } from '../helpers/brett-mutated.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { done } from '../helpers/follow-on-endings.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { type Mutant, mutantEdit } from '../helpers/mutant-edit.ts';
+import { testFirstOffEntry, testFirstOffPlan } from '../helpers/planned-sub-order.ts';
 import { mutantRecord } from '../helpers/readings.ts';
+import { baseline, code, ran, survivedAdd } from '../helpers/survivor-claims.ts';
 
 const loaded = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
 assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
@@ -128,9 +141,12 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
     );
   };
 
-  /** The prompt of the scheduled attempt of the final Taster, once it started. */
-  const finalPrompt = async (): Promise<string> => {
-    const ref = start('taste');
+  /** The prompt of the scheduled attempt of `stepId`, once it started; `outDoc` is each file's read. */
+  const promptOf = async (
+    stepId: string,
+    outDoc: OutDocRead = { kind: 'missing' },
+  ): Promise<string> => {
+    const ref = start(stepId);
     const plans = createAttemptPlans({
       state: () => log.state(),
       brewers,
@@ -153,7 +169,7 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
         stderr: '',
       }),
       files: {
-        read: (): OutDocRead => ({ kind: 'missing' }),
+        read: (): OutDocRead => outDoc,
         makeFolder: () => {},
       },
       random: () => Buffer.alloc(16, 7),
@@ -161,6 +177,8 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
     const { prompt } = await plans.plan({ ref, limits: plans.limits(ref) });
     return prompt;
   };
+  /** The prompt of the scheduled attempt of the final Taster, once it started. */
+  const finalPrompt = (): Promise<string> => promptOf('taste');
 
   it("goes on past taste-tests' findings in a survivor round and keeps them open for the final Taster", async () => {
     ordered();
@@ -257,5 +275,373 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
       scheduled().some((each) => each.startsWith('gauge#')),
       scheduled().join(', '),
     );
+  });
+
+  /** A blocking Brett step's end on `survivors`, as the mutant run words it. */
+  const blockedBy = (...survivors: MutantRecord[]): Ending => ({
+    kind: 'blocked',
+    blockerKind: 'findings',
+    summary: `the tests let a mutant survive: ${survivors.map((each) => survivorText(each)).join('; ')}`,
+    findings: survivors.map(survivorFinding),
+  });
+  /** The order is a sub-order of a plan that turns test-first off. */
+  const orderedTestFirstOff = (): void => {
+    store.withTransaction((tx) => {
+      for (const event of testFirstOffPlan()) tx.append(event);
+    });
+    accept({
+      kind: 'order',
+      batchId,
+      order: { issue: 12 },
+      parentBatchId: testFirstOffEntry.batchId,
+      plan: testFirstOffEntry,
+    });
+    accept({ kind: 'route', batchId, recipe: 'deep-brew', reason: 'label', source: 'label' });
+  };
+  const attemptOf = (stepId: string, attempt: number) => {
+    const found = batch()?.steps.get(stepId)?.attempts.get(attempt);
+    return found?.phase === 'finished' ? found : undefined;
+  };
+  const brewingOn = (...next: string[]): void => {
+    assert.equal(batch()?.lane.kind, 'brewing', JSON.stringify(batch()?.lane));
+    assert.deepStrictEqual(scheduled(), next);
+  };
+
+  describe('in a batch with test-first off', () => {
+    /** The mutants step blocks on `survivors`, in a batch that skipped the Gauger. */
+    const sentBack = (...survivors: MutantRecord[]): void => {
+      orderedTestFirstOff();
+      until('mutants');
+      run('mutants', blockedBy(...survivors), survivors);
+    };
+
+    it('sends a survivor to implement, the first step after the skipped gauge that ran, by the route from mutants', () => {
+      sentBack(survivor);
+      brewingOn('implement#2');
+      assert.deepStrictEqual(routeOfLatest('implement'), { from: 'mutants', why: 'findings' });
+    });
+
+    it('notes a survivor left after that one round and goes on to docs', () => {
+      sentBack(survivor);
+      until('mutants');
+      run('mutants', blockedBy(survivor), [survivor]);
+      brewingOn('docs#1');
+      assert.equal(attemptOf('mutants', 2)?.survivorsNoted, true);
+    });
+
+    // What each earlier step's out doc reads as: the Cellarman takes the Maltster's map as one.
+    const earlierDoc: OutDocRead = {
+      kind: 'text',
+      text: '---\n{"status":"done","summary":"Mapped"}\n---\nsrc/add.mjs:1: the sum\n',
+    };
+
+    it("gives the Cellarman of that round the survivor's place, edit and bug", async () => {
+      sentBack(survivor);
+      const prompt = await promptOf('implement', earlierDoc);
+      const at = prompt.indexOf('name="route">');
+      assert.ok(at >= 0, 'the Cellarman is given no route input');
+      const route = prompt.slice(at, prompt.indexOf('\n</untrusted-input', at));
+      assert.ok(
+        route.includes(
+          'src/clamp.ts:7: - if (n > 10) return 10; / + if (n >= 10) return 10;: clamp at ten',
+        ),
+        route,
+      );
+    });
+
+    it('tells the Cellarman to add or strengthen a test that catches each survivor and to keep its code', async () => {
+      sentBack(survivor);
+      const prompt = await promptOf('implement', earlierDoc);
+      const told = prompt
+        .split('\n\n')
+        .find((paragraph) =>
+          paragraph
+            .split(/(?<=\.)\s+/)
+            .some((sentence) =>
+              [/surviv/i, /\badd/i, /strengthen/i, /catch/i].every((word) => word.test(sentence)),
+            ),
+        );
+      assert.ok(told !== undefined, 'the Cellarman is told nothing of a test for each survivor');
+      assert.match(told, /\bkeep\w*[^.]*\bcode\b/i);
+    });
+
+    // Brett's next attempt, its session faked: the engine's own runs, on a fake git, fake scratch
+    // trees and a fake test run.
+    const OWN = 'test/unit/add.test.ts';
+    const CLAIMED = 'test/unit/claimed.test.ts';
+    const addedClamp: MutantRecord = {
+      ...survivedAdd,
+      line: 2,
+      description: 'clamp at ten',
+      original: 'export const clamp = (n) => (n > 10 ? 10 : n);',
+      replacement: 'export const clamp = (n) => (n >= 10 ? 10 : n);',
+    };
+
+    interface NextRun {
+      /** What Brett proposes this time. */
+      proposed?: readonly Mutant[];
+      /** The test file whose run fails on `a - b`; none when nothing catches it. */
+      catches?: string;
+      /** The text of the mutated file at the attempt's commit. */
+      source?: string;
+      /** The test files the batch's change adds. */
+      tests?: readonly string[];
+    }
+
+    const added = (file: string, text: string): string[] => {
+      const lines = text.split('\n').filter((line) => line !== '');
+      return [
+        `diff --git a/${file} b/${file}`,
+        'new file mode 100644',
+        '--- /dev/null',
+        `+++ b/${file}`,
+        `@@ -0,0 +1,${lines.length} @@`,
+        ...lines.map((line) => `+${line}`),
+      ];
+    };
+
+    /** Starts Brett's scheduled attempt and runs the engine's mutant run around its session. */
+    const mutantsRun = async ({
+      proposed = [],
+      catches,
+      source = code,
+      tests = [OWN],
+    }: NextRun = {}) => {
+      const ref = start('mutants');
+      const diff = [
+        ...added('src/add.mjs', source),
+        ...tests.flatMap((file) => added(file, 'it();')),
+        '',
+      ].join('\n');
+      const edits = new Map<string, string | undefined>();
+      const tree: CommitTree = async (_commit, use, options = {}) => {
+        const path = join('/scratch', String(edits.size + 1));
+        edits.set(path, options.edit?.rewrite(source));
+        return use(path);
+      };
+      const wrapped = mutated({
+        runner: {
+          start: () => ({
+            ended: Promise.resolve<AttemptEnd>({
+              ending: {
+                kind: 'succeeded',
+                output: {
+                  status: 'done',
+                  summary: 'Mutants',
+                  mutants: proposed.map((each) => ({ ...each })),
+                },
+              },
+            }),
+            stop: () => {},
+          }),
+          progress: () => undefined,
+        },
+        state: () => log.state(),
+        mutates: () => true,
+        git: async (_cwd, args) => {
+          if (args.includes('diff')) return gitOk(diff);
+          if (args.includes('cat-file')) return gitOk(args.includes('-t') ? 'blob\n' : source);
+          return { code: 128, stdout: '', stderr: `fatal: unexpected git ${args.join(' ')}` };
+        },
+        clone: () => CLONE,
+        testMap: async () => brettMap,
+        tree: () => tree,
+        testRun: async (where, _modules, _deadline, _signal, scope) => {
+          const killed =
+            edits.get(where.path)?.includes('a - b') === true &&
+            catches !== undefined &&
+            scope?.files?.includes(catches) === true;
+          const outcome = ran(
+            killed ? { ...baseline, 'adds two numbers': 'failed' as const } : baseline,
+          );
+          return outcome.kind === 'ran' && scope?.files !== undefined
+            ? { ...outcome, files: scope.files }
+            : outcome;
+        },
+        platform: 'linux',
+        clock: () => now,
+      });
+      const end = await wrapped.start({
+        ref,
+        limits: { outDoc: { file: 'mutants.md', schema: MutantsOutDoc }, blocking: true },
+      }).ended;
+      const records = [...(end.mutants ?? [])].sort((one, other) => one.line - other.line);
+      return { ref, end, records };
+    };
+
+    /** `sentBack`, then the round and the steps after it, up to Brett's next attempt. */
+    const roundBuilt = (answer: Ending, ...survivors: MutantRecord[]): void => {
+      sentBack(...survivors);
+      run('implement', answer);
+      until('mutants');
+    };
+
+    const survivedAt = (records: readonly MutantRecord[]): number[] =>
+      records.filter(({ verdict }) => verdict.kind === 'survived').map(({ line }) => line);
+
+    it('runs each sent-back survivor again when Brett does not propose it, and notes those still alive', async () => {
+      roundBuilt(done(), survivedAdd, addedClamp);
+      const { ref, end, records } = await mutantsRun();
+      assert.deepStrictEqual(
+        records.map(({ line, replacement, verdict }) => [line, replacement, verdict.kind]),
+        [
+          [1, 'export const add = (a, b) => a - b;', 'survived'],
+          [2, 'export const clamp = (n) => (n >= 10 ? 10 : n);', 'survived'],
+        ],
+      );
+      accept({ kind: 'finish', ...ref, ...end });
+      brewingOn('docs#1');
+      assert.equal(attemptOf('mutants', 2)?.survivorsNoted, true);
+    });
+
+    it("records a sent-back survivor the round's test now catches as killed, and goes on", async () => {
+      roundBuilt(done(), survivedAdd);
+      const { ref, end, records } = await mutantsRun({ catches: OWN });
+      assert.deepStrictEqual(
+        records.map(({ line, verdict }) => [line, verdict.kind]),
+        [[1, 'killed']],
+      );
+      accept({ kind: 'finish', ...ref, ...end });
+      brewingOn('docs#1');
+    });
+
+    it('records a sent-back survivor Brett proposes again once', async () => {
+      roundBuilt(done(), survivedAdd);
+      const { records } = await mutantsRun({ proposed: [mutantEdit({ tests: [OWN] })] });
+      assert.deepStrictEqual(
+        records.map(({ line, verdict }) => [line, verdict.kind]),
+        [[1, 'survived']],
+      );
+    });
+
+    it('does not run again as a survivor one the round dismissed as equivalent', async () => {
+      const dismissal = done([
+        { file: 'src/add.mjs', line: 1, disposition: 'dismissed', why: 'the sum is the same' },
+      ]);
+      roundBuilt(dismissal, survivedAdd, addedClamp);
+      const { records } = await mutantsRun();
+      assert.deepStrictEqual(survivedAt(records), [2]);
+    });
+
+    it('runs a sent-back survivor with the test file the round was found to kill it with', async () => {
+      sentBack(survivedAdd);
+      const ref = start('implement');
+      accept({
+        kind: 'finish',
+        ...ref,
+        ending: done(),
+        survivorAnswers: [
+          {
+            file: 'src/add.mjs',
+            line: 1,
+            test: CLAIMED,
+            verdict: { kind: 'killed', by: 'adds two numbers' },
+          },
+        ],
+      });
+      until('mutants');
+      const { records } = await mutantsRun({ catches: CLAIMED });
+      assert.deepStrictEqual(
+        records.map(({ line, verdict }) => [line, verdict.kind]),
+        [[1, 'killed']],
+      );
+    });
+
+    it('counts a sent-back survivor as alive when the change has no test file to run', async () => {
+      roundBuilt(done(), survivedAdd);
+      const { end, records } = await mutantsRun({ tests: [] });
+      assert.deepStrictEqual(survivedAt(records), [1]);
+      assert.equal(end.ending.kind, 'blocked');
+    });
+
+    it('does not count a sent-back survivor whose line the round rewrote as alive', async () => {
+      roundBuilt(done(), survivedAdd);
+      const { ref, end, records } = await mutantsRun({
+        source: code.replace('a + b', 'b + a'),
+      });
+      assert.deepStrictEqual(survivedAt(records), []);
+      accept({ kind: 'finish', ...ref, ...end });
+      brewingOn('docs#1');
+    });
+
+    it("runs the sent-back survivors again in a retry of Brett's attempt after the round", async () => {
+      roundBuilt(done(), survivedAdd);
+      run('mutants', { kind: 'failed', retryable: true, reason: 'the session ended early' });
+      brewingOn('mutants#3');
+      const { records } = await mutantsRun();
+      assert.deepStrictEqual(survivedAt(records), [1]);
+    });
+
+    it("leaves a sent-back survivor to the red proof in a test-first batch's next Brett attempt: regression test", async () => {
+      ordered();
+      until('mutants');
+      run('mutants', blockedBy(survivedAdd), [survivedAdd]);
+      brewingOn('gauge#2');
+      until('mutants');
+      const { end } = await mutantsRun();
+      assert.equal(end.ending.kind, 'succeeded');
+      assert.equal(end.mutants, undefined);
+    });
+  });
+
+  describe('in a recipe whose Gauger the batch skipped', () => {
+    const skips = { gauge: 'recipe.testFirst' };
+    const brett = {
+      routes: { mutants: { findings: 'gauge' } },
+      blockingBrett: ['mutants'],
+      maxRounds: 1,
+    };
+    const recipesOf = fakeRecipes({
+      sentOnly: fakeRecipe({
+        ...brett,
+        steps: ['gauge', 'blend', 'implement', 'mutants'],
+        skips: { ...skips, blend: ONLY_WHEN_SENT },
+      }),
+      nothingBetween: fakeRecipe({ ...brett, steps: ['map', 'gauge', 'mutants'], skips }),
+      tasted: fakeRecipe({
+        steps: ['gauge', 'implement', 'taste'],
+        routes: { taste: { findings: 'gauge' } },
+        skips,
+      }),
+    });
+
+    beforeEach(() => {
+      log = createCommandLog({ store, recipes: recipesOf });
+    });
+
+    const routedTo = (recipe: string): void => {
+      accept({ kind: 'order', batchId, order: { issue: 12 } });
+      accept({ kind: 'route', batchId, recipe, reason: 'label', source: 'label' });
+    };
+    const stuckOnSkipped = (stepId: string): void => {
+      const lane = batch()?.lane;
+      assert.deepStrictEqual(lane?.kind === 'stuck' ? lane.reason : lane, {
+        kind: 'blocked',
+        stepId,
+        blockerKind: 'divergence',
+        summary: `step ${stepId} routes back to step gauge, which was skipped`,
+      });
+    };
+
+    it('sends the survivor past a step only a route sends to, which the batch never ran', () => {
+      routedTo('sentOnly');
+      until('mutants');
+      run('mutants', blockedBy(survivor), [survivor]);
+      brewingOn('implement#2');
+    });
+
+    it('stays Stuck when no step between the skipped gauge and the mutants step ran: regression test', () => {
+      routedTo('nothingBetween');
+      until('mutants');
+      run('mutants', blockedBy(survivor), [survivor]);
+      stuckOnSkipped('mutants');
+    });
+
+    it('stays Stuck when a step other than a mutant step routes back to the skipped gauge: regression test', () => {
+      routedTo('tasted');
+      until('taste');
+      run('taste', weakTest);
+      stuckOnSkipped('taste');
+    });
   });
 });
