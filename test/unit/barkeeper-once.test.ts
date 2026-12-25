@@ -38,6 +38,7 @@ import {
 } from '../helpers/barkeeper-stops.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { githubToken } from '../helpers/order-secrets.ts';
 import { config } from '../helpers/serve-brewery.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
@@ -170,6 +171,11 @@ describe('a command through foedrum once', () => {
 });
 
 describe('what foedrum once cannot do', () => {
+  it('records nothing of a word behind it that looks like a secret: regression test', async () => {
+    const argv = ['once', 'recipe', '100', 'nip', githubToken()];
+    await refusedFor(storeAt(failedStop()), argv, /looks like a secret/);
+  });
+
   it('refuses allow on a refused push', async () => {
     await refusedFor(
       storeAt(pushStop()),

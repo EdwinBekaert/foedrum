@@ -50,6 +50,9 @@ const status = async (store: EventStore): Promise<string> => {
   return stdout;
 };
 
+/** What only a command through once says: the engineer's name, and who typed it. */
+const ENGINEERS = /\bada\b|typed by/;
+
 const LINES = [
   { name: 'a retry', argv: RETRY, what: /retried/ },
   { name: 'a cancel', argv: CANCEL, what: /cancelled/ },
@@ -60,7 +63,9 @@ const LINES = [
 describe("serve's line of a command of the Barkeeper", () => {
   for (const { name, argv, what } of LINES) {
     it(`ends ${name} with by barkeeper`, async () => {
-      assert.match(await served(given, argv, what), / by barkeeper$/);
+      const line = await served(given, argv, what);
+      assert.match(line, / by barkeeper$/);
+      assert.doesNotMatch(line, ENGINEERS);
     });
 
     it(`names the engineer for ${name} through once and ends with typed by barkeeper`, async () => {
@@ -72,7 +77,10 @@ describe("serve's line of a command of the Barkeeper", () => {
 describe('foedrum status after a command of the Barkeeper', () => {
   it('ends what it says of a cancelled batch with by barkeeper', async () => {
     const { store } = await given(CANCEL);
-    assert.match(await status(store), /cancelled.*\bby barkeeper$/m);
+    const said = await status(store);
+    const line = said.split('\n').find((each) => /cancelled.*\bby barkeeper$/.test(each));
+    assert.ok(line, said);
+    assert.doesNotMatch(line, ENGINEERS);
   });
 
   it('ends what it says of a pause with by barkeeper', async () => {
@@ -94,7 +102,9 @@ describe('foedrum status after a command of the Barkeeper', () => {
 describe('the reply to a command of the Barkeeper', () => {
   for (const { name, argv } of LINES) {
     it(`ends the reply to ${name} with by barkeeper`, async () => {
-      assert.match((await given(argv)).stdout, /\bby barkeeper\n$/);
+      const { stdout } = await given(argv);
+      assert.match(stdout, /\bby barkeeper\n$/);
+      assert.doesNotMatch(stdout, ENGINEERS);
     });
 
     it(`ends the reply to ${name} through once with the engineer and typed by barkeeper`, async () => {

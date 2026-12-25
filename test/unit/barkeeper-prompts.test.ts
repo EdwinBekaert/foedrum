@@ -99,6 +99,9 @@ describe("the decisions input on the Barkeeper's decisions", () => {
       assert.match(head, BARKEEPER_NAMED);
       assert.doesNotMatch(head, /\bby ada\b/);
     }
+    // It acted under its own right: nobody asked it to.
+    const prompt = promptWith(decisionsOf(batchIn(decided(ASSISTANT))));
+    assert.doesNotMatch(prompt, ON_THE_ENGINEERS_WORD);
   });
 
   it("says that a person's decision wins over one of the Barkeeper's", () => {
@@ -189,6 +192,7 @@ describe("the notes of the Barkeeper are not called a person's", () => {
     assert.ok(prompt.includes(NOTE), prompt);
     assert.doesNotMatch(prompt, A_PERSONS_NOTE);
     assert.match(prompt, BARKEEPER_NAMED);
+    assert.doesNotMatch(prompt, ON_THE_ENGINEERS_WORD);
   });
 
   it("does not call the Barkeeper's note a person's in the input of a choice of proposals", () => {
@@ -196,6 +200,7 @@ describe("the notes of the Barkeeper are not called a person's", () => {
     const prompt = promptWith(answerNoteOf(batchIn(store), lastScheduled(store)));
     assert.doesNotMatch(prompt, A_PERSONS_NOTE);
     assert.match(prompt, BARKEEPER_NAMED);
+    assert.doesNotMatch(prompt, ON_THE_ENGINEERS_WORD);
   });
 
   it("does not call the Barkeeper's note a person's in the rewind input", async () => {
@@ -205,6 +210,7 @@ describe("the notes of the Barkeeper are not called a person's", () => {
     const prompt = promptWith(rewindNoteOf(batchIn(store), lastScheduled(store)));
     assert.doesNotMatch(prompt, /a person rewound/i);
     assert.match(prompt, BARKEEPER_NAMED);
+    assert.doesNotMatch(prompt, ON_THE_ENGINEERS_WORD);
   });
 });
 
@@ -222,6 +228,7 @@ describe("the findings inputs after the Barkeeper's answer to a findings stop", 
     const route = routeOf(await answered(ANSWER), ref('implement', 3), () => 'out.md');
     assert.match(route?.text ?? '', /of which (the )?Barkeeper marked/);
     assert.doesNotMatch(route?.text ?? '', /a person marked/i);
+    assert.doesNotMatch(route?.text ?? '', ON_THE_ENGINEERS_WORD);
   });
 
   it('says that the Barkeeper ignored the finding it ignored', async () => {
@@ -229,6 +236,7 @@ describe("the findings inputs after the Barkeeper's answer to a findings stop", 
     const { text } = earlierFindingsInput('taste', earlierRoundsOf(batch, ref('taste', 3)));
     assert.match(text, /ignored by (the )?Barkeeper/);
     assert.doesNotMatch(text, /ignored by ada/);
+    assert.doesNotMatch(text, ON_THE_ENGINEERS_WORD);
   });
 });
 
@@ -255,20 +263,30 @@ describe("the findings inputs after a person's answer to a findings stop", () =>
 describe("the learnings input on the Barkeeper's choice of a recipe", () => {
   const learnings = (store: EventStore): string => learningsInput(fold(eventsOf(store)), []).text;
 
+  /** The line of batch b1's sign of a wrong recipe. */
+  const signOf = (text: string): string =>
+    text.split('\n').find((line) => line.startsWith('b1 sign: ')) ??
+    assert.fail(`no sign of b1 in:\n${text}`);
+
   it('does not say a person changed the recipe the Barkeeper changed', async () => {
     const store = storeAt(failedStop(), grantsOf(KINDS));
     await barkeeperAdds(store, ['recipe', '100', 'nip', 'a smaller recipe']);
     const text = learnings(store);
-    assert.match(text, /^What the batches of the store handed over/);
+    const sign = signOf(text);
+    assert.match(sign, /\brecipe\b/);
+    assert.match(sign, /\basks\b/);
+    assert.match(sign, /\bnip\b/);
     assert.doesNotMatch(text, /a person changed/);
+    assert.doesNotMatch(text, ON_THE_ENGINEERS_WORD);
   });
 
   it('does not say a person chose the recipe the Barkeeper answered with', async () => {
     const store = storeAt(recipeStop(), grantsOf(KINDS));
     await barkeeperAdds(store, ['answer', '100', 'stout']);
     const text = learnings(store);
-    assert.match(text, /^What the batches of the store handed over/);
+    assert.match(signOf(text), /^b1 sign: step innkeep asked .*stout, not the suggested nip$/);
     assert.doesNotMatch(text, /a person chose/);
+    assert.doesNotMatch(text, ON_THE_ENGINEERS_WORD);
   });
 });
 

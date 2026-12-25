@@ -25,6 +25,8 @@ import { renderStatusAs } from '../helpers/status-render.ts';
 
 /** The words that say the Barkeeper typed what the engineer decided. */
 const TYPED = /typed by (the )?Barkeeper|(the )?Barkeeper typed/i;
+/** How these texts call the skip of the engineer. */
+const A_PERSONS_SKIP = /\ba person['’]s skip\b/;
 
 /** The status comment of batch `b1`, written with the gh login `octocat`. */
 const comment = (store: EventStore, steps: readonly string[]): string =>
@@ -77,12 +79,14 @@ describe('the status comment on a decision of the Barkeeper', () => {
     const said = line(comment(await after(failedStop(), RECIPE), ['taste']), /^Recipe /);
     assert.match(said, /chosen by (the )?Barkeeper/);
     assert.doesNotMatch(said, /\b(ada|octocat)\b/);
+    assert.doesNotMatch(said, TYPED);
   });
 
   it('names the Barkeeper for its skip', async () => {
     const text = comment(await after(failedStop(), SKIP), ['plan', 'brew']);
     assert.match(line(text, /^- `plan` did not/), /Barkeeper/);
     assert.doesNotMatch(text, /a person['’]s skip/);
+    assert.doesNotMatch(text, TYPED);
   });
 
   it('names the Barkeeper for its answer, not the login', async () => {
@@ -92,6 +96,7 @@ describe('the status comment on a decision of the Barkeeper', () => {
     assert.match(text, /answered by (the )?Barkeeper/);
     assert.match(line(text, /^- Decision 1, /), /answer by (the )?Barkeeper/);
     assert.doesNotMatch(text, /\b(octocat|by ada)\b/);
+    assert.doesNotMatch(text, TYPED);
   });
 
   it('names the Barkeeper for its rewind in the decisions', async () => {
@@ -101,6 +106,7 @@ describe('the status comment on a decision of the Barkeeper', () => {
     const said = line(comment(store, allSteps()), /^- rewound to `plan`/);
     assert.match(said, /by (the )?Barkeeper/);
     assert.doesNotMatch(said, /\bada\b/);
+    assert.doesNotMatch(said, TYPED);
   });
 
   it('names the Barkeeper for a proposal it accepted, not the login', () => {
@@ -108,6 +114,7 @@ describe('the status comment on a decision of the Barkeeper', () => {
     const said = line(text, /→ 1 \(by /);
     assert.match(said, /→ 1 \(by (the )?Barkeeper/);
     assert.doesNotMatch(said, /\b(ada|octocat)\b/);
+    assert.doesNotMatch(said, TYPED);
   });
 
   it('shows a mention and a closing keyword in its answer and note as plain text', async () => {
@@ -136,9 +143,11 @@ describe('the status comment on a decision through foedrum once', () => {
     assert.match(said, TYPED);
   });
 
-  it('adds to a skip that the Barkeeper typed it', async () => {
+  it("keeps a skip the engineer's and adds that the Barkeeper typed it", async () => {
     const text = comment(await afterOnce(failedStop(), SKIP), ['plan', 'brew']);
-    assert.match(line(text, /^- `plan` did not/), TYPED);
+    const said = line(text, /^- `plan` did not/);
+    assert.match(said, A_PERSONS_SKIP);
+    assert.match(said, TYPED);
   });
 
   it('names the engineer for an answer and adds that the Barkeeper typed it', async () => {
@@ -161,17 +170,21 @@ describe('the pull request on a decision of the Barkeeper', () => {
     const text = body(await after(failedStop(), SKIP));
     assert.match(line(text, /^- `plan` did not/), /Barkeeper/);
     assert.doesNotMatch(text, /a person['’]s skip/);
+    assert.doesNotMatch(text, TYPED);
   });
 
   it('names the Barkeeper in the body for a finding it ignored, not the login', async () => {
     const text = body(await after(findingsStop(), IGNORE));
     assert.match(text, /^taste: ignored by (the )?Barkeeper: [^\n]*the poll has no deadline$/m);
     assert.doesNotMatch(text, /ignored by (octocat|ada)/);
+    assert.doesNotMatch(text, TYPED);
   });
 
-  it('adds in the body that the Barkeeper typed a skip through once', async () => {
+  it("keeps a skip the engineer's in the body and adds that the Barkeeper typed it", async () => {
     const text = body(await afterOnce(failedStop(), SKIP));
-    assert.match(line(text, /^- `plan` did not/), TYPED);
+    const said = line(text, /^- `plan` did not/);
+    assert.match(said, A_PERSONS_SKIP);
+    assert.match(said, TYPED);
   });
 
   it('names the login in the body for a finding ignored through once, and who typed it', async () => {
@@ -202,6 +215,7 @@ describe('the learning pull request on proposals a decision accepted', () => {
     const text = learningBody(storeAt(acceptedByBarkeeper()));
     assert.match(text, /Barkeeper accepted these proposals/);
     assert.doesNotMatch(text, /a person accepted/i);
+    assert.doesNotMatch(text, TYPED);
   });
 
   it('adds that the Barkeeper typed it where foedrum once accepted them', async () => {
