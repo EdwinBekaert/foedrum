@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import { runCli } from '../../src/cli/run.ts';
 import { effectMarker, isMarkedComment } from '../../src/engine/claim-effects.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import type { Ending } from '../../src/engine/decide.ts';
@@ -40,6 +41,8 @@ import type {
   PushResult,
   SensitiveFiles,
 } from '../../src/schemas/store.ts';
+import { append, BARKEEPER, grantsOf, KINDS, REASON } from '../helpers/barkeeper.ts';
+import { storeCliContext } from '../helpers/cli-context.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -2520,6 +2523,74 @@ describe('the merge brief (ADR 0225)', () => {
         );
         assert.doesNotMatch(body, /jdoe-mbp/);
       });
+    });
+  });
+
+  describe('a decision the Barkeeper typed', () => {
+    const TYPED = /typed by (the )?Barkeeper|(the )?Barkeeper typed/i;
+
+    /** Batch web-7 of strict, Stuck at taste with one open finding. */
+    const stuckAtTaste = (): void => {
+      order('strict');
+      run('implement');
+      run('taste', {
+        kind: 'blocked',
+        blockerKind: 'findings',
+        summary: 'A change is asked',
+        findings: [
+          {
+            severity: 'major',
+            why: 'Breaks the flag',
+            introduced: true,
+            confidence: 0.9,
+            file: 'src/a.ts',
+          },
+        ],
+      });
+    };
+    /** `foedrum <argv> --reason <reason>` from the Barkeeper on this store. */
+    const barkeeper = async (argv: readonly string[]): Promise<void> => {
+      const context = storeCliContext(store, recipes, { surface: BARKEEPER });
+      const { exitCode, stderr } = await runCli([...argv, '--reason', REASON], context);
+      assert.equal(exitCode, 0, stderr);
+    };
+    /** The brief of the batch brewed to On tap after `argv` of the Barkeeper at taste. */
+    const briefAfter = async (argv: readonly string[]): Promise<string> => {
+      stuckAtTaste();
+      // Through once the command needs no right.
+      if (argv[0] !== 'once') append(store, grantsOf(KINDS));
+      await barkeeper(argv);
+      open();
+      finished([passed('ci/build')]);
+      return brief('octocat');
+    };
+    /** The line of `body` on what taste left open. */
+    const leftOpen = (body: string): string => {
+      const found = body.split('\n').find((line) => line.startsWith('- `taste`: '));
+      assert.ok(found, body);
+      return found;
+    };
+
+    it('names the Barkeeper for its skip, not a person', async () => {
+      const body = await briefAfter(['skip', '7']);
+      assert.match(leftOpen(body), /Barkeeper/);
+      assert.doesNotMatch(body, /a person['’]s skip/);
+    });
+
+    it('names the Barkeeper for a finding it ignored, not the login', async () => {
+      const said = leftOpen(await briefAfter(['answer', '7', 'ignore', 'all']));
+      assert.match(said, /ignored by (the )?Barkeeper: [^\n]*Breaks the flag/);
+      assert.doesNotMatch(said, /octocat|\bada\b/);
+    });
+
+    it('adds to a skip through once that the Barkeeper typed it', async () => {
+      assert.match(leftOpen(await briefAfter(['once', 'skip', '7'])), TYPED);
+    });
+
+    it('names the login for a finding ignored through once and adds that the Barkeeper typed it', async () => {
+      const said = leftOpen(await briefAfter(['once', 'answer', '7', 'ignore', 'all']));
+      assert.match(said, /ignored by octocat\b/);
+      assert.match(said, TYPED);
     });
   });
 

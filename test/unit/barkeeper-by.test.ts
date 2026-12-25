@@ -1,0 +1,104 @@
+// How serve's lines, `foedrum status` and a command's reply end for a command the Barkeeper typed,
+// with a right of its own or through `foedrum once`. The commands go through runCli on an in-memory
+// event store: no process starts.
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { runCli } from '../../src/cli/run.ts';
+import { commandLines } from '../../src/cli/serve-lines.ts';
+import type { EventStore } from '../../src/engine/event-store.ts';
+import { fold } from '../../src/engine/fold.ts';
+import { eventsOf, grantsOf, KINDS } from '../helpers/barkeeper.ts';
+import { barkeeperAdds, failedStop, stopRecipes, storeAt } from '../helpers/barkeeper-stops.ts';
+import { storeCliContext } from '../helpers/cli-context.ts';
+
+const RETRY = ['retry', '100'];
+const CANCEL = ['cancel', '100'];
+const RECIPE = ['recipe', '100', 'nip', 'a smaller recipe'];
+const PAUSE = ['pause', '100'];
+
+/** What the Barkeeper's `argv` gives at a failed stop, with every kind handed over. */
+const given = async (argv: readonly string[]) => {
+  const store = storeAt(failedStop(), grantsOf(KINDS));
+  return { store, ...(await barkeeperAdds(store, argv)) };
+};
+
+/** The same with no right, through `foedrum once`. */
+const once = async (argv: readonly string[]) => {
+  const store = storeAt(failedStop());
+  return { store, ...(await barkeeperAdds(store, ['once', ...argv])) };
+};
+
+/** The line serve prints of `argv` that says `what`. */
+const served = async (
+  typed: typeof given,
+  argv: readonly string[],
+  what: RegExp,
+): Promise<string> => {
+  const { store, added } = await typed(argv);
+  const lines = commandLines(fold(eventsOf(store)), added);
+  return (
+    lines.find((line) => what.test(line)) ?? assert.fail(`no line ${what} in: ${lines.join('\n')}`)
+  );
+};
+
+/** What `foedrum status --all` prints of `store` in a terminal. */
+const status = async (store: EventStore): Promise<string> => {
+  const context = storeCliContext(store, stopRecipes);
+  const { exitCode, stdout, stderr } = await runCli(['status', '--all'], context);
+  assert.equal(exitCode, 0, stderr);
+  return stdout;
+};
+
+const LINES = [
+  { name: 'a retry', argv: RETRY, what: /retried/ },
+  { name: 'a cancel', argv: CANCEL, what: /cancelled/ },
+  { name: 'a recipe', argv: RECIPE, what: /recipe set to nip/ },
+  { name: 'a pause', argv: PAUSE, what: /paused/ },
+];
+
+describe("serve's line of a command of the Barkeeper", () => {
+  for (const { name, argv, what } of LINES) {
+    it(`ends ${name} with by barkeeper`, async () => {
+      assert.match(await served(given, argv, what), / by barkeeper$/);
+    });
+
+    it(`names the engineer for ${name} through once and ends with typed by barkeeper`, async () => {
+      assert.match(await served(once, argv, what), /\bada\b.*typed by barkeeper$/);
+    });
+  }
+});
+
+describe('foedrum status after a command of the Barkeeper', () => {
+  it('ends what it says of a cancelled batch with by barkeeper', async () => {
+    const { store } = await given(CANCEL);
+    assert.match(await status(store), /cancelled.*\bby barkeeper$/m);
+  });
+
+  it('ends what it says of a pause with by barkeeper', async () => {
+    const { store } = await given(PAUSE);
+    assert.match(await status(store), /paused by barkeeper$/m);
+  });
+
+  it('names the engineer for a cancel through once and ends with typed by barkeeper', async () => {
+    const { store } = await once(CANCEL);
+    assert.match(await status(store), /cancelled.*\bada\b.*typed by barkeeper$/m);
+  });
+
+  it('names the engineer for a pause through once and ends with typed by barkeeper', async () => {
+    const { store } = await once(PAUSE);
+    assert.match(await status(store), /paused by ada\b.*typed by barkeeper$/m);
+  });
+});
+
+describe('the reply to a command of the Barkeeper', () => {
+  for (const { name, argv } of LINES) {
+    it(`ends the reply to ${name} with by barkeeper`, async () => {
+      assert.match((await given(argv)).stdout, /\bby barkeeper\n$/);
+    });
+
+    it(`ends the reply to ${name} through once with the engineer and typed by barkeeper`, async () => {
+      assert.match((await once(argv)).stdout, /\bada\b[^\n]*typed by barkeeper\n$/);
+    });
+  }
+});
