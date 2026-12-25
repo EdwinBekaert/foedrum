@@ -335,6 +335,12 @@ describe('commandLines', () => {
     });
   });
 
+  it('says nothing of an order that is over: what ended it has its own line', () => {
+    const ended = eventBuilders['order.ended']({ order: { issue: 12 } });
+    schemaTakes([ended]);
+    assert.deepEqual(said([ended]), []);
+  });
+
   describe('who (#1908)', () => {
     for (const via of Surface.options) {
       it(`names neither the user nor the surface the event holds: ${via}`, () => {

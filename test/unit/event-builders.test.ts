@@ -183,6 +183,9 @@ const overrides: OverrideTable = {
     dependencies: [{ subOrder: 202, blockedBy: 201, kind: 'code' }],
     plan: { stepId: 'plan', attempt: 2 },
   },
+  'order.ended': {
+    order: { issue: 4242, repo: 'acme/web' },
+  },
   'order.ranked': {
     order: { issue: 9, repo: 'acme/web' },
     place: { kind: 'first' },

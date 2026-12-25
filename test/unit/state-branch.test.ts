@@ -266,6 +266,7 @@ describe('logPathOf', () => {
       'batches/b1/events.jsonl',
     ],
     'order.paused': [eventBuilders['order.paused']({ by: 'ada', via: 'terminal' }), 'events.jsonl'],
+    'order.ended': [eventBuilders['order.ended'](), 'events.jsonl'],
     'order.ranked': [
       eventBuilders['order.ranked']({
         order: { issue: 7, repo: 'acme/web' },

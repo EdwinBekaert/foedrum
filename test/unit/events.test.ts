@@ -346,6 +346,7 @@ const valid: Record<Exclude<Event['type'], Unbuilt>, Event> = {
   'sub_order.dropped': subOrderDropped(148, 'measured again first', '136-1'),
   'wind_down.started': windDownStarted(),
   'wind_down.ended': windDownEnded(),
+  'order.ended': eventBuilders['order.ended']({ order: { issue: 7, repo: 'acme/web' } }),
   'order.ranked': eventBuilders['order.ranked']({
     order: { issue: 7, repo: 'acme/web' },
     place: { kind: 'position', position: 2, arrival: '2026-12-30T09:00:00.000Z', tie: 0.5 },

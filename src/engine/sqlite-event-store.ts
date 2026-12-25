@@ -435,6 +435,8 @@ export const openSqliteEventStore = (
       case 'command.refused':
       case 'barkeeper.decided':
         return;
+      case 'order.ended':
+        throw new Error('not implemented');
       default: {
         const unhandled: never = event;
         throw new Error(`Unhandled event ${JSON.stringify(unhandled)}`);

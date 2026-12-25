@@ -270,6 +270,11 @@ export const eventBuilders: EventBuilders = {
     dependencies: [],
     ...overrides,
   }),
+  'order.ended': (overrides) => ({
+    type: 'order.ended',
+    order: { issue: 1 },
+    ...overrides,
+  }),
   'order.ranked': (overrides) => ({
     type: 'order.ranked',
     order: { issue: 1 },

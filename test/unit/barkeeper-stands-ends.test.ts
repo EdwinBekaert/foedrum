@@ -1,10 +1,11 @@
 // How long what a person decided on an order stands, and which commits a rewind of the Barkeeper is
 // measured against. Through runCli on an in-memory event store: no process starts.
 
+import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import { append } from '../helpers/barkeeper.ts';
+import { append, eventsOf } from '../helpers/barkeeper.ts';
 import {
   accepts,
   at,
@@ -22,7 +23,7 @@ import {
   storeOf,
   TIP,
 } from '../helpers/barkeeper-stands.ts';
-import { eventBuilders, proofChosenEvent } from '../helpers/events.ts';
+import { eventBuilders, proofChosenEvent, recipeChosenBy } from '../helpers/events.ts';
 
 const pullRequest = 'https://github.com/acme/api/pull/7';
 
@@ -156,6 +157,102 @@ describe('an order that is on tap with no pull request', () => {
     };
     await accepts(reordered(), ['pause', '100']);
     await refuses(reordered(), pauseAll, /continu/i);
+  });
+});
+
+describe('what stood on an order that is over, once rack forgot its batches', () => {
+  const cancel = (store: EventStore): void =>
+    issue(store, { kind: 'cancel', batchId: 'b1', ...PERSON });
+
+  const rank = (store: EventStore, order: { issue: number; repo?: string }): void => {
+    append(store, [eventBuilders['order.ranked']({ order, ...PERSON })]);
+  };
+
+  for (const [word, decide] of [
+    ['a rank', decisions.ranked],
+    ['a continue', decisions.continued],
+  ] as const) {
+    it(`is gone for ${word} of an order a person cancelled`, async () => {
+      const store = storeOf();
+      decide(store);
+      cancel(store);
+      store.forget(['b1']);
+      await accepts(store, pauseAll);
+    });
+  }
+
+  it('is gone for an order of a target repository', async () => {
+    const order = { issue: 100, repo: 'acme/api' };
+    const store = storeOf(history({ ordered: { order } }));
+    rank(store, order);
+    cancel(store);
+    store.forget(['b1']);
+    await accepts(store, pauseAll);
+  });
+
+  it('is gone for an order whose last step succeeded and left it on tap', async () => {
+    const step = { batchId: 'b1', stepId: 'taste', attempt: 1 };
+    const store = storeOf([
+      eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 100 }, routeBy: at }),
+      recipeChosenBy.router({ batchId: 'b1', recipe: 'nip' }),
+      eventBuilders['step.scheduled']({ ...step, deadlineAt: at }),
+      eventBuilders['step.started']({ ...step, at }),
+    ]);
+    decisions.ranked(store);
+    const output = { status: 'done', summary: 'Tasted', assumptions: [] };
+    issue(store, { kind: 'finish', ...step, ending: { kind: 'succeeded', output } });
+    assert.ok(eventsOf(store).some(({ type }) => type === 'batch.on_tap'));
+    store.forget(['b1']);
+    await accepts(store, pauseAll);
+  });
+
+  it('is gone for a split order whose last pull request merged', async () => {
+    const store = split([sub(101)]);
+    brewing(store);
+    const ended = eventBuilders['pull_request.ended']({ batchId: 'b2', pullRequest });
+    issue(store, { kind: 'record', event: ended });
+    store.forget(['b1', 'b2']);
+    await accepts(store, pauseAll);
+  });
+
+  for (const [kind, more] of [
+    ['merged', { pullRequest: 'https://github.com/acme/api/pull/9' }],
+    ['drop', { reason: 'measured again first' }],
+  ] as const) {
+    it(`is gone for a split order whose last sub-order a person recorded: ${kind}`, async () => {
+      const store = split([sub(101), sub(102)]);
+      brewing(store);
+      merge(store);
+      issue(store, { kind, subOrders: [102], ...more, ...PERSON });
+      store.forget(['b1', 'b2']);
+      await accepts(store, pauseAll);
+    });
+  }
+
+  it('stays while a sub-order is left to start as a pull request merges: regression test', async () => {
+    const store = split([sub(101), sub(102)]);
+    brewing(store);
+    const ended = eventBuilders['pull_request.ended']({ batchId: 'b2', pullRequest });
+    issue(store, { kind: 'record', event: ended });
+    await refusedPause(store);
+  });
+
+  it('stays for a queued order of the same number in another repository: regression test', async () => {
+    const store = storeOf();
+    decisions.ranked(store);
+    rank(store, { issue: 100, repo: 'acme/api' });
+    cancel(store);
+    store.forget(['b1']);
+    await refusedPause(store);
+  });
+
+  it('holds a rank made after the order ended: regression test', async () => {
+    const store = storeOf();
+    decisions.ranked(store);
+    cancel(store);
+    store.forget(['b1']);
+    decisions.ranked(store);
+    await refusedPause(store);
   });
 });
 

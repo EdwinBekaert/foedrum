@@ -390,6 +390,7 @@ export const lifeEndOf = (events: readonly { event: Event }[]): LifeEnd | undefi
       case 'right.revoked':
       case 'command.refused':
       case 'barkeeper.decided':
+      case 'order.ended':
         break;
       default:
         event satisfies never;

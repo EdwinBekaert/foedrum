@@ -218,6 +218,8 @@ function rule(state: State, event: Event): string | undefined {
     case 'command.refused':
     case 'barkeeper.decided':
       return undefined;
+    case 'order.ended':
+      throw new Error('not implemented');
     case 'step.rescheduled':
       return lanes(state, event, ['brewing']);
     // A continue answers the question of a batch whose issue changed.

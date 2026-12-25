@@ -203,6 +203,15 @@ describe('the pages of what the Barkeeper decided', () => {
     assert.match(row, /\breason\b/i);
   });
 
+  it('events.md has a row for an order that is over', () => {
+    assert.ok(
+      events()
+        .split('\n')
+        .some((line) => line.startsWith('| `order.ended` |')),
+      'events.md has no row for order.ended',
+    );
+  });
+
   it('security.md says the reason of a decision reaches the state branch', () => {
     assert.ok(
       blocks(security()).some((block) =>
