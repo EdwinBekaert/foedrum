@@ -349,6 +349,11 @@ describe('a plan a person approved', () => {
     const unapproved = storeOf();
     subOrder(unapproved);
     await accepts(unapproved, ['cancel', '101']);
+    // Only a sign-off carries over: another decision on the parent holds no sub-order.
+    const retried = storeOf();
+    decisions.retried(retried);
+    subOrder(retried);
+    await accepts(retried, ['cancel', '101']);
   });
 });
 
@@ -403,6 +408,10 @@ describe('a continue or a rank of a person', () => {
   it('with --all leaves an order first ordered later to be paused by name, never all', async () => {
     const store = storeOf();
     decisions.continuedAll(store);
+    // Every batch open at the continue ends, so no order of then is left to refuse the pause.
+    for (const batchId of ['b1', '908-1']) {
+      issue(store, { kind: 'cancel', batchId, ...PERSON });
+    }
     append(store, otherBatch('b3', 102));
     await refuses(store, ['pause', '--all'], /continu|paus/i);
     await accepts(store, ['pause', '102']);
