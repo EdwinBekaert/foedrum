@@ -451,6 +451,16 @@ describe('an order whose issue changed after its approval (ADR 0368)', () => {
     assert.equal(approvedAt(batch, { labelled: [] }, filter, users), undefined);
   });
 
+  it("a label someone in users put on a pull request before serve's order approves its comments up to the label", () => {
+    serveOrders();
+    const batch = log.state().batches.get('app-8');
+    assert.ok(batch !== undefined);
+    assert.deepStrictEqual(approvedAt(batch, approved(), filter, users), {
+      at: labelled,
+      continued: false,
+    });
+  });
+
   it("an edit after a person's order asks", async () => {
     log.issue({ kind: 'cancel', batchId, ...by }, t0);
     const again = {
