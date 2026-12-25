@@ -3,14 +3,16 @@
 
 import { useCompileCache } from './compile-cache.ts';
 import { type RefuseOptions, refuseProcessStarts } from './refuse-process-starts.ts';
+import type { ShardEndOptions } from './shard-end.ts';
 import { type CpuTimeOptions, recordCpuTime } from './test-budget-reporter.ts';
 
 export type TestProcessPreloadOptions = Omit<RefuseOptions, 'after'> &
-  Omit<CpuTimeOptions, 'after'> & {
+  Omit<CpuTimeOptions, 'after'> &
+  Omit<ShardEndOptions, 'after'> & {
     // module.enableCompileCache.
     enableCompileCache: (directory: string) => unknown;
-    // node:test's after, for both the CPU time report and the refusal's check.
-    after: CpuTimeOptions['after'] & RefuseOptions['after'];
+    // node:test's after, for the CPU time report, the refusal's check and a shard's end.
+    after: CpuTimeOptions['after'] & RefuseOptions['after'] & ShardEndOptions['after'];
   };
 
 // scripts/test-cpu-time.ts, npm test's preload: Node's compile cache without coverage, and each

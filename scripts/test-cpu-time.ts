@@ -4,8 +4,10 @@
 // coverage runs with Node's compile cache (scripts/compile-cache.ts). What it does is
 // testProcessPreload in scripts/test-preloads.ts; this file passes it node's functions.
 
+import { writeSync } from 'node:fs';
 import { createRequire, enableCompileCache, syncBuiltinESMExports } from 'node:module';
-import { after } from 'node:test';
+import { after, beforeEach } from 'node:test';
+import type { StartedTest } from './shard-end.ts';
 import { testProcessPreload } from './test-preloads.ts';
 
 testProcessPreload({
@@ -20,4 +22,9 @@ testProcessPreload({
     process.exitCode = 1;
   },
   cpuUsage: () => process.cpuUsage(),
+  cwd: process.cwd(),
+  // A hook gets the context of the test it runs before, or a suite's, which has no file path.
+  beforeEach: (hook) => beforeEach((test) => hook(test as StartedTest)),
+  onExit: (listener) => process.on('exit', listener),
+  writeError: (text) => writeSync(2, text),
 });
