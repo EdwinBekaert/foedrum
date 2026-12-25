@@ -307,6 +307,10 @@ describe('a secret-shaped word typed to the Barkeeper', () => {
       ['--reason= of another command', failed, ['retry', '100', `--reason=${hexed}`]],
       ['--note of a rewind', failed, [...rewindTo('plan'), '--note', hexed, ...reason]],
       ['--reason of a rewind', failed, [...rewindTo('plan'), '--reason', hexed]],
+      // None of these words is a commit of the rewind, though each ends as one does.
+      ['--note= of a rewind', failed, [...rewindTo('plan'), `--note=${hexed}`, ...reason]],
+      ['--reason= of a rewind', failed, [...rewindTo('plan'), `--reason=${hexed}`]],
+      ['a note with =', failed, [...rewindTo('plan'), '--note', `see=${hexed}`, ...reason]],
     ]);
   });
 
