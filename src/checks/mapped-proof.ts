@@ -771,8 +771,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         const failed = new Set(failing.map(testPath));
         const anyChanged = added.length === 0 || failing.length > 0;
         // A path an added test shares with a test of another file counts only where the round wrote.
-        const paths = reported.map(testPath);
-        const shared = new Set(paths.filter((path, at) => paths.indexOf(path) !== at));
+        const shared = new Set(
+          reported.map(testPath).filter((path, at, all) => all.indexOf(path) !== at),
+        );
         const counts = (test: PlacedTest, treeRoots: readonly string[]): boolean => {
           const path = testPath(test);
           const wrote = (): boolean =>

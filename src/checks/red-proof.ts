@@ -335,17 +335,26 @@ export function addsToTest(text: string, line: number, added: ReadonlySet<number
   return [...added].some((at) => at >= line && at <= last);
 }
 
+/** A Python test's name without pytest's parameter (`test[1-2]`). */
+const defNameOf = (name: string): string => name.split('[', 1).join('');
+
+/** A C# method's name without the arguments or the class a display name adds. */
+const methodNameOf = (name: string): string =>
+  String(name.split('(', 1).join('').split('.').at(-1));
+
+/** The return types of a C# test method. */
+const CSHARP_RETURNS = '(?:void|Task|ValueTask)';
+
 /**
- * Tells whether a line declares `name` as Python's `def` does, without pytest's parameter
- * (`test[1-2]`), or as a C# method does, without the arguments or the class a display name adds.
- * What it looks for is worked out once, as a whole run's names are asked of every line. The bound
- * on the return type's generics keeps the search of a long line linear.
+ * Tells whether a line declares `name` as Python's `def` does (`defNameOf`), or as a C# method does
+ * (`methodNameOf`). What it looks for is worked out once, as a whole run's names are asked of every
+ * line. The bound on the return type's generics keeps the search of a long line linear.
  */
 const codeDeclarationOf = (name: string): ((line: string) => boolean) => {
-  const def = `def ${name.split('[', 1).join('')}(`;
-  const method = String(name.split('(', 1).join('').split('.').at(-1));
+  const def = `def ${defNameOf(name)}(`;
+  const method = methodNameOf(name);
   const csharp = /^[\p{L}\p{N}_]+$/u.test(method)
-    ? new RegExp(`\\b(?:void|Task|ValueTask)(?:<[^()]{0,200}>)?\\s+${method}\\s*[(<]`, 'u')
+    ? new RegExp(`\\b${CSHARP_RETURNS}(?:<[^()]{0,200}>)?\\s+${method}\\s*[(<]`, 'u')
     : undefined;
   return (line) =>
     line.includes(def) || (csharp !== undefined && line.includes(method) && csharp.test(line));
@@ -1063,9 +1072,11 @@ export function testsAddedBy(
   return [...new Set([...undeclared, ...placed])];
 }
 
+/** What a line that declares a Python or a C# test holds. */
+const CODE_DECLARING = new RegExp(`\\bdef |\\b${CSHARP_RETURNS}\\b`);
+
 /** Whether `line` may declare a test: a test call, or a method of Python or C#. */
-const mayDeclare = (line: string): boolean =>
-  TEST_OPENING.test(line) || /\bdef |\b(?:void|Task|ValueTask)\b/.test(line);
+const mayDeclare = (line: string): boolean => TEST_OPENING.test(line) || CODE_DECLARING.test(line);
 
 /**
  * The tests of `added` that `reports` place at no line and no line `diff` adds declares: a test
@@ -1107,13 +1118,8 @@ export const declaredIn = (
   const holed = lines.filter((line) => line.includes('${'));
   const declared = tests.filter(({ name }) => {
     // A declaration holds the name, with or without its groups, or a method's part of it.
-    const keys = [
-      name,
-      ownNameOf(name),
-      String(name.split('[', 1)),
-      String(name.split('(', 1)).split('.').at(-1),
-    ];
-    const found = keys.flatMap((key) => named.get(String(key))?.map(({ line }) => line) ?? []);
+    const keys = [name, ownNameOf(name), defNameOf(name), methodNameOf(name)];
+    const found = keys.flatMap((key) => named.get(key)?.map(({ line }) => line) ?? []);
     return [...found, ...holed].some(declarationOf(name));
   });
   return new Set(declared.map(testPath));
