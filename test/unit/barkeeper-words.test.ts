@@ -15,6 +15,7 @@ import { commandLines } from '../../src/cli/serve-lines.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { learningsInput } from '../../src/engine/learnings.ts';
+import { notRunLines } from '../../src/engine/merge-brief-post.ts';
 import { append, eventsOf, grantsOf, KINDS } from '../helpers/barkeeper.ts';
 import { attemptEvents, stick } from '../helpers/barkeeper-stands.ts';
 import {
@@ -129,6 +130,14 @@ describe("the Barkeeper's line with more to say than who", () => {
     assert.match(stdout, /paused why: release first; by barkeeper$/m);
   });
 
+  it('ends what status says of a pause that stops what runs with by barkeeper', async () => {
+    const store = storeAt(failedStop(), grantsOf(KINDS));
+    await barkeeperAdds(store, ['pause', '100', '--by', '23:00']);
+    const context = storeCliContext(store, stopRecipes);
+    const { stdout } = await runCli(['status', '--all'], context);
+    assert.match(stdout, /paused what still runs is stopped at .*; by barkeeper$/m);
+  });
+
   it('ends an answer to questions with by barkeeper', async () => {
     const store = storeAt(questionsStop(), grantsOf(KINDS));
     const line = await served(store, ['answer', '100', 'redis'], /\banswered \(/);
@@ -177,6 +186,16 @@ describe("skips of the Barkeeper and of a person on one batch's steps", () => {
     await person(store, ['skip', '100']);
     assert.match(past(store, 'plan'), /the Barkeeper's skip went past it/);
     assert.match(past(store, 'brew'), /a person's skip went past it/);
+  });
+
+  it("names the Barkeeper's skip in the brief's line of a step that did not pass", async () => {
+    const store = storeAt(failedStop(), grantsOf(KINDS));
+    await barkeeperAdds(store, ['skip', '100']);
+    const steps = { batch: batchIn(store), recipe: undefined, ids: ['plan'] };
+    assert.match(
+      notRunLines(steps, undefined, (text) => text).join('\n'),
+      /did not pass: its attempt 1 was stopped, and the Barkeeper's skip went past it\./,
+    );
   });
 
   it("gives a person's skip of a later attempt of the step to the person", async () => {
