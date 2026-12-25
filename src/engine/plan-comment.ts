@@ -204,9 +204,8 @@ export const planEntryText = (state: State, origin: PlanOrigin): string => {
   ].join('\n');
 };
 
-/** Who chose the session that wrote a plan, from where, and when it opened. */
+/** Where the session that wrote a plan was chosen from, and when it opened. */
 export interface ChangedInSession {
-  by: string;
   via: Surface;
   at?: string;
 }
@@ -546,7 +545,7 @@ const planDue = (
   const changed =
     chosen === undefined
       ? undefined
-      : { by: chosen.by, via: chosen.via, ...(at === undefined ? {} : { at }) };
+      : { via: chosen.via, ...(at === undefined ? {} : { at }) };
   const opened = openedSubIssues(state, batchId);
   const text = renderPlan(batchId, stepId, plan, {
     isCommit: commits,
