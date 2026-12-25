@@ -71,6 +71,7 @@ A hook or a permission prompt tool of that session can answer the prompt with no
 
 Each decision of the Barkeeper is recorded as `barkeeper.decided` with the reason it gave, and the event is published to the state branch like any other, so the reason, the questions and the answers reach everyone who can read that branch.
 `foedrum decisions` prints each on one line, with control characters escaped.
+A [pick](humans/commands.md#what-the-barkeeper-would-have-done) is published too: `barkeeper.picked` with its answer and reason, and `barkeeper.compared`, which stays when rack archives the batch, with those and the engineer's answer ([ADR 2226e](../adr/2226e-the-barkeeper-picks-before-the-engineer-answers-and-foedrum-counts-agreement.md)).
 A command of the Barkeeper with a secret-shaped word in any argument or option is refused before anything runs, without repeating the word; only a rewind's commits pass.
 That check reads shapes, not meaning, so a private name or description in a reason is recorded as written.
 

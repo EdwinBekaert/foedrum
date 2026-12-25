@@ -2,6 +2,7 @@
 // It takes the folded state and one command, and returns the events to append or a refusal.
 // Pure: the caller passes the time, and the recipes through a small interface.
 
+import { isDeepStrictEqual } from 'node:util';
 import { refusedForNoKill } from '../checks/red-proof.ts';
 import { survivorsSentBack } from '../checks/step-commits.ts';
 import { allInClaudeFolder, findingInClaudeFolder } from '../schemas/claude-folder.ts';
@@ -68,6 +69,7 @@ import {
   rightOf,
   standsAgainst,
 } from './barkeeper.ts';
+import { comparisons } from './barkeeper-picks.ts';
 import type { UsageLimit } from './brewer-runner.ts';
 import { checkOf } from './check-of.ts';
 import { passedOn } from './check-readings.ts';
@@ -90,6 +92,8 @@ import {
   inRewindRound,
   type Lane,
   latestAttempt,
+  latestStopOrder,
+  ofPerson,
   onFindings,
   orderKey,
   orderOfBatch,
@@ -571,6 +575,8 @@ export interface ChangeSettings {
 interface FromBarkeeper {
   /** Why, in its words: a command of a kind without it is refused. */
   barkeeperReason?: string;
+  /** Typed after `foedrum pick`: recorded as what it would do, and not run. */
+  pick?: true;
 }
 
 export type Command = FromBarkeeper &
@@ -674,9 +680,26 @@ export function decide(state: State, command: Command, context: Context): Decisi
     const draft = new Draft(state, context);
     const events = run(draft, command);
     recordEndedOrders(draft, state);
-    return 'via' in command && typedByBarkeeper(command.via)
-      ? ofBarkeeper(state, command, context, events)
-      : { kind: 'accepted', events };
+    if (command.pick) {
+      return ofPick(state, command as Extract<Command, { via: Surface }>, context, events);
+    }
+    const decision: Decision =
+      'via' in command && typedByBarkeeper(command.via)
+        ? ofBarkeeper(state, command, context, events)
+        : { kind: 'accepted', events };
+    // A pick is compared with a person's command alone: not with the Barkeeper's own, and not with
+    // one Foedrum gives by itself.
+    if (decision.kind === 'refused' || !('via' in command) || !ofPerson(command)) {
+      return decision;
+    }
+    const compared = comparisons(state, draft.state, events, {
+      command: command.kind,
+      answer: answerOf(command as OnBatch, events),
+      by: command.by,
+      via: command.via,
+      at: context.now.toISOString(),
+    });
+    return { kind: 'accepted', events: [...decision.events, ...compared] };
   } catch (error) {
     if (error instanceof Refusal) return { kind: 'refused', reason: error.message };
     throw error;
@@ -700,6 +723,14 @@ function recordEndedOrders(draft: Draft, before: State): void {
   }
 }
 
+/** The Barkeeper's `--reason`; refused when it gave none, or a blank one. */
+function reasonOf({ barkeeperReason }: FromBarkeeper): string {
+  if (barkeeperReason === undefined || !/\S/.test(barkeeperReason)) {
+    throw new Refusal('the Barkeeper says why: give --reason "<why>"');
+  }
+  return barkeeperReason;
+}
+
 /**
  * What the Barkeeper gets of a command that would be accepted from anyone else, so any other
  * refusal is said first. A command the table does not class as of a kind is refused, and so is one
@@ -717,10 +748,7 @@ function ofBarkeeper(
   if (barkeeperClass(command.kind) !== 'kind') {
     return refused(`${command.kind} is the engineer's: no right hands it to the Barkeeper`);
   }
-  const because = command.barkeeperReason;
-  if (because === undefined || !/\S/.test(because)) {
-    return refused('the Barkeeper says why: give --reason "<why>"');
-  }
+  const because = reasonOf(command);
   const asked = command as typeof command & KindCommand;
   const need = needOf(state, recipes, asked);
   const at = now.toISOString();
@@ -768,6 +796,59 @@ function ofBarkeeper(
         // The record is of what the Barkeeper typed; what the command recorded says it was `once`.
         via: 'barkeeper',
         at,
+      },
+    ],
+  };
+}
+
+/**
+ * A pick: the command read as anyone's would be, so it is one the stop takes, and recorded for that
+ * stop instead of run. Only of a kind the engineer could hand over and has not.
+ */
+function ofPick(
+  state: State,
+  command: Extract<Command, { via: Surface }>,
+  { recipes, now }: Context,
+  events: readonly Event[],
+): Decision {
+  // A pause, a continue, a count of foedrum.jsonc and the order of a new issue answer no stop.
+  if (!('batchId' in command) || 'orders' in command) {
+    throw new Refusal(`this ${command.kind} answers no Stuck batch's stop, so it cannot be picked`);
+  }
+  const batch = foldedBatch(state, command.batchId);
+  const { lane } = batch;
+  if (lane.kind !== 'stuck') {
+    throw new Refusal(`batch ${command.batchId} is ${lane.kind}, not Stuck: nothing to pick for`);
+  }
+  const because = reasonOf(command);
+  const asked = command as typeof command & OnBatch;
+  const need = needOf(state, recipes, asked);
+  if (need.kept !== undefined) throw new Refusal(keptText(need.kept));
+  if (rightOf(state, need.kind) !== undefined) {
+    throw new Refusal(
+      `the Barkeeper has the right ${need.kind}: it runs ${command.kind} itself, so no pick is taken`,
+    );
+  }
+  const made = {
+    kind: need.kind,
+    command: command.kind,
+    answer: answerOf(asked, events),
+    reason: because,
+  };
+  // The pick its stop already holds records nothing, so a session that repeats it grows no log.
+  if (isDeepStrictEqual(batch.pick, { stop: latestStopOrder(batch), ...made })) {
+    return { kind: 'accepted', events: [] };
+  }
+  return {
+    kind: 'accepted',
+    events: [
+      {
+        type: 'barkeeper.picked',
+        batchId: command.batchId,
+        ...made,
+        by: command.by,
+        via: command.via,
+        at: now.toISOString(),
       },
     ],
   };
@@ -831,8 +912,11 @@ function answerOf(command: OnBatch, events: readonly Event[]): string[] {
         event.type === 'batch.resumed' && event.findings !== undefined ? [event.findings] : [],
       );
       if (findings === undefined) return command.answers.map(({ answer }) => answer);
+      // By number, so the order they were typed in makes no other answer.
       return (['fix', 'ignore'] as const).flatMap((word) =>
-        findings[word].length > 0 ? [`${word} ${findings[word].join(',')}`] : [],
+        findings[word].length > 0
+          ? [`${word} ${findings[word].toSorted((a, b) => a - b).join(',')}`]
+          : [],
       );
     }
     case 'recipe':

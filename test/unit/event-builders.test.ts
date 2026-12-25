@@ -87,12 +87,35 @@ const decidedOverrides = {
     at: '2031-01-02T03:04:05.000Z',
   },
 };
+// The overrides of the Barkeeper's pick and of its comparison, spread in the same way.
+const pickOverrides = {
+  'barkeeper.picked': {
+    batchId: 'b-over',
+    kind: 'questions',
+    command: 'answer',
+    answer: ['no'],
+    reason: 'the release is frozen',
+    by: 'grace',
+    at: '2031-01-02T03:04:05.000Z',
+  },
+  'barkeeper.compared': {
+    kind: 'questions',
+    order: { issue: 4242, repo: 'acme/web' },
+    picked: { command: 'answer', answer: ['no'], reason: 'the release is frozen' },
+    command: 'cancel',
+    answer: ['yes'],
+    by: 'grace',
+    via: 'dashboard' as const,
+    at: '2031-01-02T03:04:05.000Z',
+  },
+};
 const overrides: OverrideTable = {
   ...attemptReadOverrides,
   ...proofChosenOverrides,
   ...proofApprovedOverrides,
   ...rightOverrides,
   ...decidedOverrides,
+  ...pickOverrides,
   'batch.ordered': {
     batchId: 'b-over',
     order: { issue: 4242, repo: 'acme/web' },

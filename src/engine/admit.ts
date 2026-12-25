@@ -217,6 +217,9 @@ function rule(state: State, event: Event): string | undefined {
     case 'right.revoked':
     case 'command.refused':
     case 'barkeeper.decided':
+    // decide takes a pick of a Stuck batch alone, and compares it in the command that ends the stop.
+    case 'barkeeper.picked':
+    case 'barkeeper.compared':
     // decide records it with the events that left the order over, which have the lane rules.
     case 'order.ended':
       return undefined;

@@ -35,7 +35,7 @@ const classed = (of: BarkeeperClass, names: string) =>
 
 // A Map, so a name like `constructor` finds nothing.
 const TABLE: ReadonlyMap<string, BarkeeperClass> = new Map([
-  ...classed('reading', 'doctor status stuck brewers lenses handover decisions replay'),
+  ...classed('reading', 'doctor status stuck brewers lenses handover decisions picks replay'),
   ...classed('kind', 'answer approve cancel concurrency continue pause recipe retry rewind skip'),
   ...classed(
     'refused',
@@ -184,7 +184,12 @@ const ROWS = [
   // What names who decided and leaves the Barkeeper nothing to undo.
   row('cancelled', ['batch.cancelled'], [], 'cancelled the batch'),
   row('right handed over or taken back', ['right.granted', 'right.revoked'], [], 'set a right'),
-  row('command of the Barkeeper', ['command.refused', 'barkeeper.decided'], [], 'ran it'),
+  row(
+    'command of the Barkeeper',
+    ['command.refused', 'barkeeper.decided', 'barkeeper.picked', 'barkeeper.compared'],
+    [],
+    'ran it',
+  ),
 ];
 
 /** A decision the table has a row for. */

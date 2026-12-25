@@ -434,6 +434,8 @@ export const openSqliteEventStore = (
       case 'right.revoked':
       case 'command.refused':
       case 'barkeeper.decided':
+      case 'barkeeper.picked':
+      case 'barkeeper.compared':
       case 'order.ended':
         return;
       default: {

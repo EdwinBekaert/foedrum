@@ -406,8 +406,14 @@ const commandLine = (
         // The record says `barkeeper` of a command through `once` too.
         `${after(plain(event.reason))}${who(event.engineerAsked ? { by: event.by, via: 'once' } : event)}`,
       );
+    case 'barkeeper.picked':
+      return ofBatch(
+        event.batchId,
+        `the Barkeeper's pick ${plain([event.command, ...event.answer].join(' '))}${after(plain(event.reason))}`,
+      );
     // What the engine, serve or a brewer wrote, a refused command, which did nothing, or what a
-    // command's other event already said.
+    // command's other event already said, as a pick's comparison does.
+    case 'barkeeper.compared':
     case 'command.refused':
     case 'order.ended':
     case 'effect.applied':

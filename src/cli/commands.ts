@@ -4,6 +4,7 @@
 
 import { noteWarning } from '../brewers/note-warning.ts';
 import { KEPT, keptText, rightOf, workHeld } from '../engine/barkeeper.ts';
+import { pickCounts } from '../engine/barkeeper-picks.ts';
 import { nextBatchId, targetBatchId } from '../engine/batch-id.ts';
 import { defaultLeaseMs, takeOver } from '../engine/batch-leases.ts';
 import { type CheckSlots, checkSlots, isMergedTree } from '../engine/check-slots.ts';
@@ -94,6 +95,7 @@ import {
   OrderCommand,
   type OrderTarget,
   PauseCommand,
+  PicksCommand,
   PrCommand,
   RankCommand,
   RecipeCommand,
@@ -375,6 +377,14 @@ const formatDecisions = (state: State, events: readonly StoredEvent[]): string =
     .join('');
 };
 
+const NO_PICKS = 'No pick of the Barkeeper has had your answer yet.\n';
+
+/** How often the Barkeeper's picks agreed with the engineer's answers, a line for each kind. */
+const formatPicks = (events: readonly StoredEvent[]): string => {
+  const lines = pickCounts(events.map(({ event }) => event));
+  return lines.length === 0 ? NO_PICKS : `${lines.join('\n')}\n`;
+};
+
 // Reads every event of the Brewery's store and folds them; one line when there is no store (or
 // `none`, for a command that has an answer without one) or the fold refuses the log. Never writes.
 // The store closes once `show` is done.
@@ -533,6 +543,7 @@ const writeBrewery = async (
       recipes: recipes(),
       lessonRepeats: lessonRepeatsOf(context),
       barkeeperReason: context.barkeeperReason,
+      pick: context.picking,
     });
     await reading(mark, () => log.catchUp());
     return await use(log, store);
@@ -1337,6 +1348,15 @@ export const commands: readonly RegisteredCommand[] = [
       ),
   }),
   define({
+    name: 'picks',
+    summary: "Count how often the Barkeeper's picks agreed with your answers, by kind",
+    changesState: false,
+    positionals: [],
+    schema: PicksCommand,
+    handler: async (_input, context) =>
+      readBrewery('picks', context, (events) => done(formatPicks(events)), done(NO_PICKS)),
+  }),
+  define({
     name: 'replay',
     summary: "Show a batch's events and its folded state",
     changesState: false,
@@ -1370,6 +1390,9 @@ export const commands: readonly RegisteredCommand[] = [
         // And every right handed to the Barkeeper or taken back, which holds for every batch.
         const right = ({ type }: Event): boolean =>
           type === 'right.granted' || type === 'right.revoked';
+        // And what the engineer gave beside the Barkeeper's picks, which names the batch's issue.
+        const compared = (event: Event): boolean =>
+          event.type === 'barkeeper.compared' && orderKey(event.order) === orderKey(batch);
         return done(
           formatReplay(
             batch,
@@ -1378,7 +1401,9 @@ export const commands: readonly RegisteredCommand[] = [
                 batchOf(event) === id ||
                 (at > lifted && held(event)) ||
                 ranked(event) ||
-                right(event),
+                right(event) ||
+                // Those before the batch was ordered are an earlier batch's.
+                (at > ordered && compared(event)),
             ),
             shownPause(state, batch),
             calledAs(state, batch),
@@ -1924,6 +1949,13 @@ export const commands: readonly RegisteredCommand[] = [
     options: { checks: 'count' },
     schema: ConcurrencyCommand,
     handler: async ({ count, checks }, context) => {
+      // Before foedrum.jsonc is read, which a pick has no use for.
+      if (context.picking) {
+        return failed(
+          'concurrency',
+          'a change of settings answers no stop, so it cannot be picked',
+        );
+      }
       const { configFile } = context;
       if (configFile === undefined) return failed('concurrency', 'foedrum.jsonc cannot be written');
       const change = {

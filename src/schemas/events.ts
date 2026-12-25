@@ -1618,6 +1618,36 @@ export const Event = z.discriminatedUnion('type', [
     via: Surface,
     at: Timestamp,
   }),
+  // The command the Barkeeper would have given at the present stop of a batch, which ran nothing.
+  // `kind` is the right that command needs.
+  z.strictObject({
+    type: z.literal('barkeeper.picked'),
+    batchId: BatchId,
+    kind: StoredRightKind,
+    command: NonEmpty,
+    // As `barkeeper.decided` records it.
+    answer: z.array(NonEmpty),
+    reason: NonEmpty,
+    by: NonEmpty,
+    via: Surface,
+    at: Timestamp,
+  }),
+  // A pick beside the engineer's command that ended its stop, with who gave that command and when.
+  // `kind` is the pick's. It names an order and no batch, so the count of how often the two agreed
+  // stays once rack's archive forgot the batch.
+  z.strictObject({
+    type: z.literal('barkeeper.compared'),
+    kind: StoredRightKind,
+    order: OrderRef,
+    picked: z.strictObject({ command: NonEmpty, answer: z.array(NonEmpty), reason: NonEmpty }),
+    command: NonEmpty,
+    answer: z.array(NonEmpty),
+    // Only when an `answer`, picked or given, chose a recipe, which the `recipe` command does too.
+    recipeAsked: z.literal(true).exactOptional(),
+    by: NonEmpty,
+    via: Surface,
+    at: Timestamp,
+  }),
   // The idempotency ledger for external side effects: each is applied at most once.
   z.strictObject({ type: z.literal('effect.applied'), key: EffectKeyText, result: z.unknown() }),
   // A person paused an order, or with no `order` the whole Brewery and its intake: no
