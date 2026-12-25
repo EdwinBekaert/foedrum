@@ -27,6 +27,18 @@ describe('a long hex string on a rewind of the Barkeeper', () => {
     await refusedUnrepeated(['rewind', '100', 'plan', `see=${hexed}`]);
   });
 
+  it('is refused as the value of --reason, shaped as a commit', async () => {
+    const store = storeOf();
+    const context = storeCliContext(store, recipes, { surface: BARKEEPER });
+    const count = eventsOf(store).length;
+    const args = [...rewindTo('plan'), '--reason', `acme/api=${hexed}`];
+    const result = await runCli(args, context);
+    assert.equal(result.exitCode, 1, result.stderr);
+    assert.match(result.stderr, /secret/);
+    assert.ok(!result.stderr.includes(hexed), 'repeats it');
+    assert.equal(eventsOf(store).length, count);
+  });
+
   it('is refused in the place of the step, shaped as a commit', async () => {
     await refusedUnrepeated(['rewind', '100', `acme/api=${hexed}`, ...rewindTo('plan').slice(3)]);
   });

@@ -315,6 +315,22 @@ describe('pullRequestActions: what the ledger says of the draft it opened', () =
     assert.equal(openedPullRequest(state, '12-1'), url);
     assert.equal(stillDraft(state, '12-1'), false);
   });
+
+  /** What the open effect finds when the host already lists the batch's open pull request. */
+  const foundOpen = (draft: boolean) => {
+    const held = { [branch]: [{ url, open: true, commit: tip, draft }] };
+    const { actions } = actionsWith({ held });
+    keysOf(brewing(), actions);
+    return actions.target.find(open);
+  };
+
+  it('is that it is no draft, when a retry finds it already opened ready', async () => {
+    assert.deepEqual(await foundOpen(false), { result: { url, draftless: true } });
+  });
+
+  it('is its URL alone, when a retry finds it already opened as a draft: regression test', async () => {
+    assert.deepEqual(await foundOpen(true), { result: url });
+  });
 });
 
 describe('pullRequestActions: the push', () => {

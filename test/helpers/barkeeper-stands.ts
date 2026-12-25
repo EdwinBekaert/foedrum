@@ -40,7 +40,11 @@ export const recipes = fakeRecipes({
   all: fakeRecipe({
     steps: ['plan', 'gate', 'lauter', 'brew', 'taste', 'crop', 'prove', 'tidy', 'open'],
     actions: { gate: 'gate', open: 'openPullRequest' },
-    routes: { taste: { findings: 'plan' }, open: { pull_request: 'brew' } },
+    routes: {
+      brew: { findings: 'plan' },
+      taste: { findings: 'plan' },
+      open: { pull_request: 'brew' },
+    },
     proposes: ['crop'],
     proves: { prove: 'crop' },
     verdicts: ['tidy'],

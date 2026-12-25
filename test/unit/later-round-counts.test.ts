@@ -20,6 +20,7 @@ import {
   fileText,
   junitTests,
   newFile,
+  noKill,
   proveRewritten,
   tapTests,
   testcase,
@@ -166,6 +167,26 @@ describe('a survivor round that adds no test and also changes a file outside the
   it('runs no survivor when the round changed the helper and no test file', async () => {
     const end = await prove({ round: changed('helpers/sum.mjs') });
     assert.deepEqual(end.ending, noTestFails);
+  });
+});
+
+describe('a survivor round that adds a test and fails none on its code', () => {
+  it('does not count the kill of an older test in a file it changed', async () => {
+    const holds = patch(
+      testFile,
+      `a/${testFile}`,
+      '@@ -3,0 +4,3 @@',
+      "+test('adds zero', () => {",
+      '+  assert.equal(add(0, 0), 0);',
+      '+});',
+    );
+    const zero = placed('adds zero', 4, 'passed');
+    const end = await prove({
+      round: strengthened + holds,
+      onCode: [older(), zero],
+      mutated: (content) => [...killsAdd(content), zero],
+    });
+    assert.deepEqual(end.ending, noKill);
   });
 });
 

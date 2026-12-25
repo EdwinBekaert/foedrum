@@ -1,7 +1,7 @@
 // A brewed pull request is a draft until its merge brief is posted, and ready for review exactly
 // while that brief is current: marked ready once the brief is current, and turned back
 // to a draft once it is not (a new head outdated it, or a re-run of its head no longer passes),
-// while the pull request is still the batch's (`openOf`). Each mark through the ledger, the `k`th
+// while the pull request is still the batch's. Each mark through the ledger, the `k`th
 // of brief `n` as `[batch, "brief.<n>.ready.<k>"]` or `[batch, "brief.<n>.draft.<k>"]`, found on
 // the code host before it is applied. A draft found where Foedrum had not started to turn the pull
 // request into one is a person's: recorded as held, and no later brief marks it ready until the
@@ -16,10 +16,11 @@ import { effectKey } from './effect-key.ts';
 import type { State } from './fold.ts';
 import { briefNow, latestBrief } from './merge-brief.ts';
 import {
-  brewingOf,
   headNotPushed,
+  latestPush,
   openedDraftless,
-  openOf,
+  ownPullRequestOf,
+  pushedNothing,
   someoneElsePushed,
 } from './pull-request.ts';
 import type { Recipes } from './recipes.ts';
@@ -84,8 +85,8 @@ export const draftHeld = (state: State, batchId: string): boolean =>
 
 /**
  * Whether the pull request of `batchId` is a draft by its marks: it opens as one, and stays one
- * until a mark made it ready, and again once one turned it back, unless its repository cannot have
- * drafts, which the open records when it was refused one.
+ * until a mark made it ready, and again once one turned it back. Not one from the start when the
+ * open recorded it `draftless`.
  */
 export const stillDraft = (state: State, batchId: string): boolean => {
   const last = lastMark(state, batchId, latestBrief(state, batchId).next - 1);
@@ -134,8 +135,9 @@ const awaitedMark = (state: State, batchId: string, recipes?: Recipes): AwaitedM
   const n = latestBrief(state, batchId).next - 1;
   const next = (to: 'ready' | 'draft') => markKey(batchId, n, to, marks(state, batchId, n, to) + 1);
   if (draftHeld(state, batchId)) {
-    const open = batch && (openOf(state, batch) ?? brewingOf(state, batch));
-    return open && { url: open.url, key: next('ready'), draft: false };
+    // Not `openOf`: a push that pushed nothing leaves the pull request there to be marked ready.
+    const url = batch && ownPullRequestOf(state, batch);
+    return url === undefined ? undefined : { url, key: next('ready'), draft: false };
   }
   const brief = batch && briefNow(state, batch, recipes);
   if (brief === undefined || !personsDraft(state, batchId)) return undefined;
@@ -188,7 +190,8 @@ interface DueDraftState {
  * The draft state of each batch's pull request, for the driver: ready for review while its latest
  * merge brief is current, a draft again once it is not, after a mark that made it ready. Never once
  * someone else pushed to it, which the head its checks were read on can show before any base check
- * does, nor for a brief a later one replaced, whose pull request the later one marks.
+ * does, nor while its latest push pushed nothing, nor for a brief a later one replaced, whose pull
+ * request the later one marks.
  */
 export const readyForReviewEffects = (options: ReadyForReviewEffectsOptions): DriverEffects => {
   const { host, recipes } = options;
@@ -225,6 +228,8 @@ export const readyForReviewEffects = (options: ReadyForReviewEffectsOptions): Dr
       const { pullRequest } = latest;
       if (
         ready > drafted &&
+        // No brief follows a push that pushed nothing, so a draft would never be marked ready again.
+        !pushedNothing(latestPush(state, batchId)) &&
         batch.pullRequestEnds?.[pullRequest] === undefined &&
         !someoneElsePushed(state, batch, pullRequest) &&
         !headNotPushed(state, batch, pullRequest)

@@ -58,6 +58,20 @@ describe('githubPullRequests: find', () => {
     ]);
   });
 
+  it('says of each pull request whether GitHub lists it as a draft', async () => {
+    const older = 'https://github.com/acme/api/pull/7';
+    const { host } = hostWith([
+      {
+        status: 200,
+        body: [listedPullRequest({ draft: false }), listedPullRequest({ url: older, draft: true })],
+      },
+    ]);
+    assert.deepEqual(await host.find('acme/api', head), [
+      { url, open: true, commit: tip, draft: false },
+      { url: older, open: true, commit: tip, draft: true },
+    ]);
+  });
+
   it("counts only the Brewery's own login, from the repository itself, on that very branch", async () => {
     const others = [
       listedPullRequest({ login: 'mallory' }),

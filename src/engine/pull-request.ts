@@ -230,9 +230,23 @@ export const openedPullRequest = (state: State, batchId: string): string | undef
   return typeof result === 'object' ? result.url : result;
 };
 
-/** Whether the ledger recorded that the pull request of `batchId` opened ready, with no drafts. */
+/** Whether the ledger recorded that the pull request of `batchId` opened ready, not as a draft. */
 export const openedDraftless = (state: State, batchId: string): boolean =>
   typeof openedResult(state, batchId) === 'object';
+
+/**
+ * The pull request of `batch` that its ledger opened, while the batch brews or is on tap with it,
+ * whatever its latest push did; `undefined` once it ended or someone else pushed to its branch.
+ */
+export const ownPullRequestOf = (state: State, batch: Batch): string | undefined => {
+  const { lane } = batch;
+  const url = openedPullRequest(state, batch.id);
+  if (url === undefined) return undefined;
+  const waits = lane.kind === 'on_tap' && lane.pullRequests.includes(url);
+  if (!waits && lane.kind !== 'brewing') return undefined;
+  if (batch.pullRequestEnds?.[url] !== undefined) return undefined;
+  return someoneElsePushed(state, batch, url) ? undefined : url;
+};
 
 /**
  * The open pull request of `batch` that its ledger opened, with the commit and the bottle branch
@@ -241,14 +255,8 @@ export const openedDraftless = (state: State, batchId: string): boolean =>
 export const openOf = (
   state: State,
   batch: Batch,
-): { url: string; head: string; branch: string } | undefined => {
-  const { lane } = batch;
-  const url = openedPullRequest(state, batch.id);
-  if (lane.kind !== 'on_tap' || url === undefined || !lane.pullRequests.includes(url)) {
-    return undefined;
-  }
-  return pushedTo(state, batch, url);
-};
+): { url: string; head: string; branch: string } | undefined =>
+  batch.lane.kind === 'on_tap' ? pushedTo(state, batch) : undefined;
 
 /**
  * The pull request of `batch` that its ledger opened while the batch brews, as `openOf` gives it
@@ -258,25 +266,22 @@ export const openOf = (
 export const brewingOf = (
   state: State,
   batch: Batch,
-): { url: string; head: string; branch: string } | undefined => {
-  const url = openedPullRequest(state, batch.id);
-  return batch.lane.kind !== 'brewing' || url === undefined
-    ? undefined
-    : pushedTo(state, batch, url);
-};
+): { url: string; head: string; branch: string } | undefined =>
+  batch.lane.kind === 'brewing' ? pushedTo(state, batch) : undefined;
 
-/** The pull request `url` of `batch` with its latest push, unless it ended or its push is no head. */
+/** Whether `push`, empty or refused, pushed nothing, so it gave the pull request no head. */
+export const pushedNothing = (push: PushResult | undefined): boolean =>
+  push?.empty === true || push?.refused !== undefined;
+
+/** `ownPullRequestOf` with its latest push; `undefined` when that push is no head. */
 const pushedTo = (
   state: State,
   batch: Batch,
-  url: string,
 ): { url: string; head: string; branch: string } | undefined => {
-  if (batch.pullRequestEnds?.[url] !== undefined) return undefined;
-  if (someoneElsePushed(state, batch, url)) return undefined;
+  const url = ownPullRequestOf(state, batch);
+  if (url === undefined) return undefined;
   const pushed = latestPush(state, batch.id);
-  if (pushed === undefined || pushed.empty === true || pushed.refused !== undefined) {
-    return undefined;
-  }
+  if (pushed === undefined || pushedNothing(pushed)) return undefined;
   return { url, head: pushed.commit, branch: pushed.branch };
 };
 

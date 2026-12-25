@@ -593,16 +593,22 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     return [...red].filter((path) => !other.has(path));
   };
 
-  /** The text of each of `paths` at `commit` of `repo`, or why one cannot be read. */
+  /**
+   * The text of each of `paths` at `commit` of `repo`, or why one cannot be read. A path of
+   * `mayBeAbsent` reads as empty when the commit does not hold it.
+   */
   const textsAt = async (
     repo: string,
     commit: string,
     paths: Iterable<string>,
     signal: AbortSignal,
+    mayBeAbsent: ReadonlySet<string> = new Set(),
   ): Promise<{ texts: string[] } | { why: string }> => {
     const texts: string[] = [];
     for (const path of paths) {
-      const read = await readFileAt(git, clone(repo), commit, path, { signal });
+      const read = mayBeAbsent.has(path)
+        ? await readFileIfHeld(git, clone(repo), commit, path, signal)
+        : await readFileAt(git, clone(repo), commit, path, { signal });
       if ('error' in read) return { why: `${path} at ${commit} cannot be read: ${read.error}` };
       texts.push(read.text);
     }
@@ -815,10 +821,12 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         if (oldPath === undefined) made.add(newPath);
         else if (!made.has(oldPath)) paths.add(oldPath);
       }
+      // A merge of the base midway may have brought in a file the round then changed.
+      const changed = new Set(paths);
       for (const path of keptPaths(diff)) {
         if (!made.has(path) && isTestFile(modules, path)) paths.add(path);
       }
-      const read = await textsAt(worktree.repo, sentBack.from, paths, signal);
+      const read = await textsAt(worktree.repo, sentBack.from, paths, signal, changed);
       if ('why' in read) return stuck(read.why);
       texts = read.texts;
     }

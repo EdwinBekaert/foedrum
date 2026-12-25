@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { runCli } from '../../src/cli/run.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { append, eventsOf } from '../helpers/barkeeper.ts';
@@ -11,6 +12,7 @@ import {
   at,
   attemptEvents,
   BREW_TIP,
+  barkeeper,
   decisions,
   fail,
   history,
@@ -18,11 +20,14 @@ import {
   PERSON,
   PLAN_TIP,
   ran,
+  recipes,
   refuses,
+  resolveRewindCommits,
   rewindTo,
   storeOf,
   TIP,
 } from '../helpers/barkeeper-stands.ts';
+import { storeCliContext } from '../helpers/cli-context.ts';
 import { eventBuilders, proofChosenEvent, recipeChosenBy } from '../helpers/events.ts';
 
 const pullRequest = 'https://github.com/acme/api/pull/7';
@@ -113,6 +118,20 @@ describe('a rank of a split order', () => {
     brewing(store);
     merge(store);
     await accepts(store, pauseAll);
+  });
+
+  it("waits for the sub-order when only the order's first batch was cancelled", async () => {
+    const store = storeOf();
+    issue(store, { kind: 'cancel', batchId: 'b1', ...PERSON });
+    append(store, [
+      eventBuilders['batch.ordered']({ batchId: 'b2', order: { issue: 100 }, routeBy: at }),
+    ]);
+    decisions.ranked(store);
+    append(store, [
+      eventBuilders['order.decomposed']({ batchId: 'b2', subOrders: [sub(101)] }),
+      onTap('b2'),
+    ]);
+    await refusedPause(store);
   });
 
   it('waits for no sub-order once the order is cancelled', async () => {
@@ -252,12 +271,19 @@ describe('what stood on an order that is over, once rack forgot its batches', ()
     await refusedPause(store);
   });
 
+  /** A batch of `order` that waits to be routed: a rank of an order with none holds nothing back. */
+  const queued = (store: EventStore, order: { issue: number; repo?: string }): void => {
+    append(store, [eventBuilders['batch.ordered']({ batchId: 'b2', order, routeBy: at })]);
+  };
+
   it('stays for a queued order of the same number in another repository: regression test', async () => {
     const store = storeOf();
+    const order = { issue: 100, repo: 'acme/api' };
     decisions.ranked(store);
-    rank(store, { issue: 100, repo: 'acme/api' });
+    rank(store, order);
     cancel(store);
     store.forget(['b1']);
+    queued(store, order);
     await refusedPause(store);
   });
 
@@ -267,14 +293,36 @@ describe('what stood on an order that is over, once rack forgot its batches', ()
     cancel(store);
     store.forget(['b1']);
     decisions.ranked(store);
+    queued(store, { issue: 100 });
     await refusedPause(store);
   });
 });
 
-/** An attempt of `brew` in acme/lib, from `from` to `tip`. */
-const inLib = (attempt: number, from: string, tip: string): Event[] => {
+describe('a rank of an issue with no batch', () => {
+  const ranked = (): EventStore => {
+    const store = storeOf();
+    append(store, [eventBuilders['order.ranked']({ order: { issue: 555 }, ...PERSON })]);
+    return store;
+  };
+
+  it('a rank on an issue with no batch does not refuse pause --all', async () => {
+    await accepts(ranked(), pauseAll);
+  });
+
+  it('leaves a pause of that order refused: regression test', async () => {
+    const store = ranked();
+    const count = eventsOf(store).length;
+    const result = await barkeeper(store, ['pause', '555']);
+    assert.notEqual(result.exitCode, 0, result.stdout);
+    assert.match(result.stderr, /no batch of/);
+    assert.equal(eventsOf(store).length, count);
+  });
+});
+
+/** An attempt of `brew` in `repo`, by default acme/lib, from `from` to `tip`. */
+const inLib = (attempt: number, from: string, tip: string, repo = 'acme/lib'): Event[] => {
   const ref = { batchId: 'b1', stepId: 'brew', attempt };
-  const worktree = { repo: 'acme/lib', path: '/w/lib', branch: 'foedrum/b1', commit: from };
+  const worktree = { repo, path: '/w/lib', branch: 'foedrum/b1', commit: from };
   return [
     eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
     eventBuilders['step.started']({ ...ref, at, worktree }),
@@ -315,6 +363,58 @@ describe('the commits a rewind of the Barkeeper is measured against', () => {
     await refuses(worked(), rewind(TIP, PLAN_TIP), /skip/i);
     await refuses(worked(), rewind(BREW_TIP, BREW_TIP), /skip/i);
     await accepts(worked(), rewind(TIP, BREW_TIP));
+  });
+
+  /** Work in acme/lib, spelt `repo` where it ran, up to BREW_TIP, then a person's skip. */
+  const heldInLib = (repo?: string): EventStore => {
+    const store = storeOf();
+    append(store, inLib(2, PLAN_TIP, BREW_TIP, repo));
+    skipAtTaste(store);
+    fail(store, 'tidy');
+    return store;
+  };
+  const both = (lib: string, repo = 'acme/lib') => [...rewindTo('tidy'), `${repo}=${lib}`];
+
+  it('are kept for a repository an attempt ran in under a name with capitals', async () => {
+    await refuses(heldInLib('Acme/Lib'), both(PLAN_TIP), /skip/i);
+  });
+
+  it('are found for a repository typed with capitals', async () => {
+    await refuses(heldInLib(), both(PLAN_TIP, 'Acme/Lib'), /skip/i);
+  });
+
+  it('take a rewind that names a repository with held work in capitals: regression test', async () => {
+    await accepts(heldInLib(), both(BREW_TIP, 'Acme/Lib'));
+  });
+
+  it('are those a person rewound to, in a repository typed with capitals', async () => {
+    const store = storeOf();
+    fail(store, 'brew');
+    const shas = { 'Acme/API': BREW_TIP };
+    issue(store, { kind: 'rewind', batchId: 'b1', toStepId: 'brew', shas, ...PERSON });
+    fail(store, 'tidy');
+    await accepts(store, rewindTo('tidy', BREW_TIP));
+  });
+
+  it('a rewind of the Barkeeper that leaves out a repository with held work is refused', async () => {
+    await refuses(heldInLib(), rewindTo('tidy'), /acme\/lib[\s\S]*skip/i);
+  });
+
+  it('take a rewind that leaves out a repository with no held work: regression test', async () => {
+    const store = storeOf();
+    skipAtTaste(store);
+    append(store, inLib(2, PLAN_TIP, BREW_TIP));
+    fail(store, 'tidy');
+    await accepts(store, rewindTo('tidy'));
+  });
+
+  it("leave a person's rewind free to leave out a repository: regression test", async () => {
+    const store = heldInLib();
+    const result = await runCli(
+      rewindTo('tidy'),
+      storeCliContext(store, recipes, { resolveRewindCommits }),
+    );
+    assert.equal(result.exitCode, 0, result.stderr);
   });
 
   it("leave out the commit a proof's attempt reached", async () => {
