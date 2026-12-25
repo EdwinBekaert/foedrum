@@ -126,7 +126,7 @@ export const brewerSanitizer = (options: SanitizerRunOptions): OrderSanitizer =>
           env: { ...env, platform },
         }),
       );
-      const running = runner.start({ ref, limits: attemptLimits(brewer) });
+      const running = runner.start({ ref, limits: attemptLimits({ brewer }) });
       const limit = AbortSignal.timeout(deadlineMs);
       const aborted = signal === undefined ? limit : AbortSignal.any([signal, limit]);
       const stop = () => running.stop();

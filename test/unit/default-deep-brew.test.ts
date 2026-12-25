@@ -652,13 +652,11 @@ describe('the default deep-brew', () => {
         deniedTools: [],
         turns: 3,
       },
-      attemptLimits(
-        plan.brewer,
-        undefined,
-        plan.blocking,
-        undefined,
-        plan.choices?.map(({ name }) => name),
-      ),
+      attemptLimits({
+        brewer: plan.brewer,
+        blocking: plan.blocking,
+        choices: plan.choices?.map(({ name }) => name),
+      }),
     );
     assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
   });

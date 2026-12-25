@@ -45,7 +45,7 @@ const facts = (text: string): AttemptFacts => ({
 });
 
 const endOf = (output: Record<string, unknown>, doc: Record<string, unknown>): Ending =>
-  settleAttempt(facts(outDoc(doc)), attemptLimits(brewerOf(output)));
+  settleAttempt(facts(outDoc(doc)), attemptLimits({ brewer: brewerOf(output) }));
 
 const reasonOf = (ending: Ending): string => {
   assert.equal(ending.kind, 'failed', JSON.stringify(ending));

@@ -47,7 +47,8 @@ describe('the pilot findings out doc (#1981)', () => {
     assert.ok(read.valid, read.valid ? '' : read.reason);
     // Compared by identity: a diff of two schemas would print their whole trees.
     assert.ok(
-      (attemptLimits(read.frontmatter).outDoc.schema as unknown) === PilotFindingsOutDoc,
+      (attemptLimits({ brewer: read.frontmatter }).outDoc.schema as unknown) ===
+        PilotFindingsOutDoc,
       'the attempt does not read the out doc with the pilotFindings schema',
     );
   });

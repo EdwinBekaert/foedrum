@@ -398,7 +398,7 @@ describe('infection-check on the fake runner: a claimed report (ADR 1730)', () =
         limits: (stepId) => {
           const found = brewers.find('infection-check', stepId);
           return stepId === 'validate' && found !== undefined
-            ? attemptLimits(found.brewer)
+            ? attemptLimits({ brewer: found.brewer })
             : defaultLimits;
         },
       });

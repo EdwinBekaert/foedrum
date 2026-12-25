@@ -409,7 +409,9 @@ describe('the pull request after the docs step', () => {
         recipes: loaded().recipes,
         clock: () => new Date(at),
         limits: (stepId) =>
-          stepId === 'implement' ? attemptLimits(shippedBrewer('cellarman').brewer) : defaultLimits,
+          stepId === 'implement'
+            ? attemptLimits({ brewer: shippedBrewer('cellarman').brewer })
+            : defaultLimits,
       });
       assert.ok(brewing.command({ kind: 'order', batchId: 'b1', order: { issue: 1 } }));
       const route = { kind: 'route', batchId: 'b1', recipe: 'deep-brew', reason: 'label' } as const;

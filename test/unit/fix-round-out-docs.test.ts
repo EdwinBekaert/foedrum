@@ -52,7 +52,7 @@ describe("the prompt audit's findings (#2124)", () => {
         deniedTools: [],
         turns: 12,
       },
-      attemptLimits(read.frontmatter),
+      attemptLimits({ brewer: read.frontmatter }),
     );
     assert.ok(ending.kind === 'blocked', JSON.stringify(ending));
     assert.deepStrictEqual(ending.findings, findings);
@@ -83,7 +83,7 @@ describe("the prompt audit's findings (#2124)", () => {
         deniedTools: [],
         turns: 12,
       },
-      attemptLimits(read.frontmatter),
+      attemptLimits({ brewer: read.frontmatter }),
     );
     assert.ok(ending.kind === 'blocked', JSON.stringify(ending));
     assert.deepStrictEqual(ending.findings, findings);

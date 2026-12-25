@@ -58,7 +58,7 @@ describe('attemptLimits of a brewer that writes pilot findings', () => {
       model: ModelLevel.parse('standard'),
       effort: Effort.parse('larger'),
     };
-    assert.equal(attemptLimits(brewer).outDoc.schema, PilotFindingsOutDoc);
+    assert.equal(attemptLimits({ brewer }).outDoc.schema, PilotFindingsOutDoc);
   });
 });
 

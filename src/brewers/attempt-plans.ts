@@ -552,29 +552,29 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           ? panelBoundsOf(state(), ref.batchId)
           : undefined;
       return {
-        ...attemptLimits(
-          found.brewer,
+        ...attemptLimits({
+          brewer: found.brewer,
           start,
-          found.blocking,
+          blocking: found.blocking,
           lenses,
           choices,
-          checkOfList(ref),
-          options.repositories?.map(({ repo }) => repo),
+          check: checkOfList(ref),
+          repositories: options.repositories?.map(({ repo }) => repo),
           open,
-          found.verdicts,
-          found.doneWhenChecks,
+          verdicts: found.verdicts,
+          doneWhenChecks: found.doneWhenChecks,
           // The only scope a batch approves is its pilot's; an approved plan gives none.
-          batch?.approval && scopeAt(batch, batch.approval),
+          approved: batch?.approval && scopeAt(batch, batch.approval),
           panel,
-          {
+          outside: {
             most: found.outsideQuestions ?? 0,
             names: (options.repositories ?? []).flatMap(({ repo, alias }) => [
               ...repo.split('/'),
               ...(alias === undefined ? [] : [alias]),
             ]),
           },
-          batch && outsideQuestionsOf(batch),
-        ),
+          questions: batch && outsideQuestionsOf(batch),
+        }),
         ...(batch === undefined || findingsRoute === undefined
           ? {}
           : { findingsRoute, answers: noCommitAnswersOf(batch, ref) }),

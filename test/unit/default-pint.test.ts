@@ -1191,7 +1191,11 @@ describe('the default Pint', () => {
       const found = brewers.find('pint', stepId);
       return found?.lens === undefined
         ? defaultLimits
-        : attemptLimits(found.brewer, undefined, found.blocking, found.together);
+        : attemptLimits({
+            brewer: found.brewer,
+            blocking: found.blocking,
+            lenses: found.together,
+          });
     };
     const done = behave.succeed();
     const approves = behave.succeedWith({ verdict: 'approve', findings: [] });
@@ -1707,7 +1711,7 @@ describe('the default Cellarman', () => {
         // Implement's out doc read with the Cellarman's own schema, as the attempt plan reads it.
         limits: ({ stepId }) => {
           const found = stepId === 'implement' ? brewers.find('pint', stepId) : undefined;
-          return found === undefined ? defaultLimits : attemptLimits(found.brewer);
+          return found === undefined ? defaultLimits : attemptLimits({ brewer: found.brewer });
         },
         clock,
         lock: () => fakeLock('cellar'),
@@ -2435,7 +2439,11 @@ describe("the default Pint's round back to the Cellarman carries every Taster's 
           const found = brewers.find('pint', stepId);
           return found?.lens === undefined
             ? defaultLimits
-            : attemptLimits(found.brewer, undefined, found.blocking, found.together);
+            : attemptLimits({
+                brewer: found.brewer,
+                blocking: found.blocking,
+                lenses: found.together,
+              });
         },
         clock: () => new Date('2026-11-08T12:00:00.000Z'),
       });

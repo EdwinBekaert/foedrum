@@ -337,7 +337,7 @@ describe('the polishing out doc (ADR 1510)', () => {
   it("is the schema a polish attempt's out doc is read with", () => {
     const polish = loaded().brewers.find('dry-hop', 'polish')?.brewer;
     assert.ok(polish !== undefined);
-    assert.equal(attemptLimits(polish).outDoc.schema, PolishingOutDoc);
+    assert.equal(attemptLimits({ brewer: polish }).outDoc.schema, PolishingOutDoc);
   });
 
   it('refuses a removed check that is two lines, and a change whose file is', () => {

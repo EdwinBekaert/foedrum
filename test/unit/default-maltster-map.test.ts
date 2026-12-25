@@ -60,7 +60,11 @@ const brew = async (
         const found = brewers.find(recipe, stepId);
         return found?.lens === undefined
           ? defaultLimits
-          : attemptLimits(found.brewer, undefined, found.blocking, found.together);
+          : attemptLimits({
+              brewer: found.brewer,
+              blocking: found.blocking,
+              lenses: found.together,
+            });
       },
       clock: () => new Date('2026-11-14T12:00:00.000Z'),
     });
@@ -142,13 +146,13 @@ describe('the default Pint and Deep-brew map the code before the Gauger (ADR 039
   });
 
   it("accepts a map out doc that holds only the contract's fields, its map in the body", () => {
-    const { schema } = attemptLimits(shippedBrewer('maltster-map').brewer).outDoc;
+    const { schema } = attemptLimits({ brewer: shippedBrewer('maltster-map').brewer }).outDoc;
     const read = schema.safeParse({ status: 'done', summary: 'Mapped greet', assumptions: [] });
     assert.ok(read.success, JSON.stringify(read.error));
   });
 
   it("refuses a map out doc without the contract's status", () => {
-    const { schema } = attemptLimits(shippedBrewer('maltster-map').brewer).outDoc;
+    const { schema } = attemptLimits({ brewer: shippedBrewer('maltster-map').brewer }).outDoc;
     assert.equal(schema.safeParse({ summary: 'Mapped greet', assumptions: [] }).success, false);
   });
 

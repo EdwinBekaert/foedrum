@@ -158,7 +158,7 @@ describe("attemptLimits: a learning list's question (ADR 0908a)", () => {
         deniedTools: [],
         turns: 3,
       },
-      attemptLimits(cropper(), undefined, false, undefined, recipes),
+      attemptLimits({ brewer: cropper(), choices: recipes }),
     );
 
   it('ends needing input with the question the engine builds from the proposals', () => {

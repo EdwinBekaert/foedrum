@@ -72,24 +72,15 @@ describe('attemptLimits: the schema of each out doc name', () => {
   };
   for (const [name, schema] of Object.entries(fixed)) {
     it(`reads ${name} with its own`, () => {
-      assert.equal(attemptLimits(brewer(name)).outDoc.schema, schema);
+      assert.equal(attemptLimits({ brewer: brewer(name) }).outDoc.schema, schema);
     });
   }
 
   it('holds pilot findings to the points of the approved scope', () => {
-    const { schema } = attemptLimits(
-      brewer('pilotFindings'),
-      undefined,
-      false,
-      undefined,
-      [],
-      undefined,
-      [],
-      0,
-      [],
-      undefined,
-      [{ number: 1, text: 'Does it run?', tokenHint: 'small' }],
-    ).outDoc;
+    const { schema } = attemptLimits({
+      brewer: brewer('pilotFindings'),
+      approved: [{ number: 1, text: 'Does it run?', tokenHint: 'small' }],
+    }).outDoc;
     assert.deepEqual(refusals(schema, { ...done, findings: [{ point: 1, text: 'runs' }] }), []);
     assert.deepEqual(refusals(schema, { ...done, findings: [{ point: 2, text: 'runs' }] }), [
       'Point 2 is not in the approved scope',
@@ -97,20 +88,10 @@ describe('attemptLimits: the schema of each out doc name', () => {
   });
 
   it("holds a panel's answer to the points and the room of its batch", () => {
-    const { schema } = attemptLimits(
-      brewer('pilotPanel'),
-      undefined,
-      false,
-      undefined,
-      [],
-      undefined,
-      [],
-      0,
-      [],
-      undefined,
-      undefined,
-      { points: [1], room: 3 },
-    ).outDoc;
+    const { schema } = attemptLimits({
+      brewer: brewer('pilotPanel'),
+      panel: { points: [1], room: 3 },
+    }).outDoc;
     assert.deepEqual(refusals(schema, { ...done, moreTrials: [1] }), []);
     assert.deepEqual(refusals(schema, { ...done, moreTrials: [2] }), [
       'Point 2 is not in the scope',
@@ -118,22 +99,10 @@ describe('attemptLimits: the schema of each out doc name', () => {
   });
 
   it('has a Hop scout answer each question it was given', () => {
-    const { schema } = attemptLimits(
-      brewer('scouting'),
-      undefined,
-      false,
-      undefined,
-      [],
-      undefined,
-      [],
-      0,
-      [],
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      ['Which version?'],
-    ).outDoc;
+    const { schema } = attemptLimits({
+      brewer: brewer('scouting'),
+      questions: ['Which version?'],
+    }).outDoc;
     assert.deepEqual(refusals(schema, done), [
       'A done scout answers each question it was given, 1 of them, in their order',
     ]);

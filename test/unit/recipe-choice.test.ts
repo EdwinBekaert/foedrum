@@ -302,7 +302,7 @@ describe("attemptLimits: a recipe choice's question (ADR 0232)", () => {
         deniedTools: [],
         turns: 3,
       },
-      attemptLimits(innkeeper(), undefined, false, undefined, ['nip', 'mash']),
+      attemptLimits({ brewer: innkeeper(), choices: ['nip', 'mash'] }),
     );
 
   it('ends needing input with the question, its suggestion and its reason', () => {
@@ -332,17 +332,11 @@ describe("attemptLimits: a verdict recipe in a recipe choice's question (ADR 199
         deniedTools: [],
         turns: 3,
       },
-      attemptLimits(
-        innkeeper(),
-        undefined,
-        false,
-        undefined,
-        ['nip', 'mash', 'infection-check'],
-        undefined,
-        [],
-        0,
+      attemptLimits({
+        brewer: innkeeper(),
+        choices: ['nip', 'mash', 'infection-check'],
         verdicts,
-      ),
+      }),
     );
 
   it('ends needing input with the verdict recipe added to the options the model gave', () => {

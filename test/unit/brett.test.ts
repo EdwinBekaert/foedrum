@@ -67,7 +67,7 @@ describe('the default Brett (defaults/brewers/brett.md)', () => {
     assert.equal(brewer.output.schema, 'mutants');
     assert.equal(brewer.produces, 'report');
     assert.equal(brewer.access, 'read');
-    assert.equal(attemptLimits(brewer).outDoc.schema, MutantsOutDoc);
+    assert.equal(attemptLimits({ brewer }).outDoc.schema, MutantsOutDoc);
     // It is told the shape and the limit.
     assert.match(found.instructions, /at most 5 mutants/);
   });
