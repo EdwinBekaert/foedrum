@@ -29,6 +29,7 @@ import {
   storeAt,
 } from '../helpers/barkeeper-stops.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { renderStatusAs } from '../helpers/status-render.ts';
 
 const ref = (stepId: string, attempt: number) => ({ batchId: 'b1', stepId, attempt });
@@ -196,6 +197,34 @@ describe("skips of the Barkeeper and of a person on one batch's steps", () => {
       notRunLines(steps, undefined, (text) => text).join('\n'),
       /did not pass: its attempt 1 was stopped, and the Barkeeper's skip went past it\./,
     );
+  });
+
+  it('records nothing for a skip from a stop on a step that passed', () => {
+    const at = '2026-10-15T12:00:00.000Z';
+    const step = { batchId: 'b1', stepId: 'plan', attempt: 1 };
+    const batch = fold([
+      eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 1 }, routeBy: at }),
+      recipeChosenBy.label({ batchId: 'b1', recipe: 'a', reason: 'label' }),
+      eventBuilders['step.scheduled']({ ...step, deadlineAt: at }),
+      eventBuilders['step.started']({ at, ...step }),
+      eventBuilders['step.finished']({ at, ...step, outcome: { kind: 'succeeded', output: {} } }),
+      eventBuilders['batch.stuck']({
+        at,
+        batchId: 'b1',
+        reason: { kind: 'blocked', stepId: 'plan', blockerKind: 'environment', summary: 'No disk' },
+        options: ['skip'],
+        remindAt: at,
+      }),
+      eventBuilders['batch.resumed']({
+        batchId: 'b1',
+        by: 'ada',
+        via: 'barkeeper',
+        action: 'skip',
+      }),
+    ]).batches.get('b1');
+    assert.ok(batch !== undefined);
+    assert.equal(batch.skips, undefined);
+    assert.equal(batch.skipVia, undefined);
   });
 
   it("gives a person's skip of a later attempt of the step to the person", async () => {
