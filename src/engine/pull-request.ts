@@ -267,6 +267,10 @@ export const brewingOf = (
 ): { url: string; head: string; branch: string } | undefined =>
   batch.lane.kind === 'brewing' ? pushedTo(state, batch) : undefined;
 
+/** Whether `push`, empty or refused, pushed nothing, so it gave the pull request no head. */
+export const pushedNothing = (push: PushResult | undefined): boolean =>
+  push?.empty === true || push?.refused !== undefined;
+
 /** `ownPullRequestOf` with its latest push; `undefined` when that push is no head. */
 const pushedTo = (
   state: State,
@@ -275,9 +279,7 @@ const pushedTo = (
   const url = ownPullRequestOf(state, batch);
   if (url === undefined) return undefined;
   const pushed = latestPush(state, batch.id);
-  if (pushed === undefined || pushed.empty === true || pushed.refused !== undefined) {
-    return undefined;
-  }
+  if (pushed === undefined || pushedNothing(pushed)) return undefined;
   return { url, head: pushed.commit, branch: pushed.branch };
 };
 

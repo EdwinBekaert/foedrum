@@ -17,8 +17,10 @@ import type { State } from './fold.ts';
 import { briefNow, latestBrief } from './merge-brief.ts';
 import {
   headNotPushed,
+  latestPush,
   openedDraftless,
   ownPullRequestOf,
+  pushedNothing,
   someoneElsePushed,
 } from './pull-request.ts';
 import type { Recipes } from './recipes.ts';
@@ -188,7 +190,8 @@ interface DueDraftState {
  * The draft state of each batch's pull request, for the driver: ready for review while its latest
  * merge brief is current, a draft again once it is not, after a mark that made it ready. Never once
  * someone else pushed to it, which the head its checks were read on can show before any base check
- * does, nor for a brief a later one replaced, whose pull request the later one marks.
+ * does, nor while its latest push pushed nothing, nor for a brief a later one replaced, whose pull
+ * request the later one marks.
  */
 export const readyForReviewEffects = (options: ReadyForReviewEffectsOptions): DriverEffects => {
   const { host, recipes } = options;
@@ -225,6 +228,8 @@ export const readyForReviewEffects = (options: ReadyForReviewEffectsOptions): Dr
       const { pullRequest } = latest;
       if (
         ready > drafted &&
+        // No brief follows a push that pushed nothing, so a draft would never be marked ready again.
+        !pushedNothing(latestPush(state, batchId)) &&
         batch.pullRequestEnds?.[pullRequest] === undefined &&
         !someoneElsePushed(state, batch, pullRequest) &&
         !headNotPushed(state, batch, pullRequest)
