@@ -397,12 +397,7 @@ describe('the commits a rewind of the Barkeeper is measured against', () => {
   });
 
   it('a rewind of the Barkeeper that leaves out a repository with held work is refused', async () => {
-    const store = heldInLib();
-    const count = eventsOf(store).length;
-    const result = await barkeeper(store, rewindTo('tidy'));
-    assert.notEqual(result.exitCode, 0, result.stdout);
-    assert.match(result.stderr, /acme\/lib/);
-    assert.equal(eventsOf(store).length, count);
+    await refuses(heldInLib(), rewindTo('tidy'), /acme\/lib[\s\S]*skip/i);
   });
 
   it('take a rewind that leaves out a repository with no held work: regression test', async () => {
