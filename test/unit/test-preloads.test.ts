@@ -239,6 +239,48 @@ const inShard = (): Promise<{ refusal: string; exitCode: number }> => {
   });
 };
 
+// Loads the preload as SHARD does, starts one test of `file` and exits with code 0, or lets the
+// worker end by itself. What the preload writes to a file descriptor goes to the parent.
+const SHARD_END = `
+  const fs = require('node:fs');
+  const { syncBuiltinESMExports } = require('node:module');
+  const { parentPort, workerData } = require('node:worker_threads');
+  const test = require('node:test');
+  let start;
+  test.after = () => {};
+  test.beforeEach = (hook) => {
+    start = hook;
+  };
+  fs.writeSync = (fd, text) => parentPort.postMessage({ fd, text });
+  syncBuiltinESMExports();
+  process.execArgv.push('--experimental-test-isolation=none');
+  import(workerData.preload).then(() => {
+    start({ filePath: workerData.file, fullName: 'adds' });
+    if (workerData.exits) process.exit(0);
+  });
+`;
+
+const shardEnd = (exits: boolean): Promise<{ code: number; written: unknown[] }> => {
+  const { NODE_TEST_CONTEXT: _, ...env } = process.env;
+  const worker = new Worker(SHARD_END, {
+    eval: true,
+    execArgv: [],
+    env,
+    workerData: {
+      preload: new URL('../../scripts/test-cpu-time.ts', import.meta.url).href,
+      file: join(process.cwd(), 'test', 'unit', 'a.test.ts'),
+      exits,
+    },
+  });
+  const written: unknown[] = [];
+  return new Promise((done, failed) => {
+    worker
+      .on('message', (message) => written.push(message))
+      .once('exit', (code) => done({ code, written }))
+      .once('error', failed);
+  });
+};
+
 describe('scripts/test-cpu-time.ts, loaded in a shard', () => {
   it('makes a process start throw', async () => {
     const { refusal } = await inShard();
@@ -248,5 +290,21 @@ describe('scripts/test-cpu-time.ts, loaded in a shard', () => {
   it('ends the shard with exit code 1 after a refused process start', async () => {
     const { exitCode } = await inShard();
     assert.equal(exitCode, 1);
+  });
+
+  it('writes the last test to standard error and fails when the shard exits with code 0', async () => {
+    assert.deepEqual(await shardEnd(true), {
+      code: 1,
+      written: [
+        {
+          fd: 2,
+          text: 'the shard ended with exit code 0 before it was done; the last test that started: test/unit/a.test.ts: adds\n',
+        },
+      ],
+    });
+  });
+
+  it('writes nothing and passes when nothing is left to run', async () => {
+    assert.deepEqual(await shardEnd(false), { code: 0, written: [] });
   });
 });
