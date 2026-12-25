@@ -90,7 +90,6 @@ import {
   answerFormsOf,
   cannotTellText,
   decidesWhat,
-  FINDINGS_ANSWER,
   FOR_A_PERSON,
   findingsAnswer,
   latestFirst,
@@ -166,8 +165,6 @@ export const person = (login: string | undefined): string => plain(answerer(logi
  * until the analyse recipe can plan the order again itself.
  */
 export const STEP_BACK = 'Another round is unlikely to help: plan the order again, or split it.';
-
-export { FINDINGS_ANSWER };
 
 /**
  * What a person does with a plan that waits for its review: `command` writes a command
@@ -582,18 +579,6 @@ const baseCheckLine = (batch: Batch, url: string, open?: OpenPullRequest): strin
   return checks.some((check) => check.conflicts !== undefined)
     ? `- ${link(url)} merges cleanly with ${branch} again at ${tip}`
     : undefined;
-};
-
-/**
- * The check a reading is of, as a reason names it: the setup, a named check with its command, or a
- * literal command. Two readings of the same check name it the same.
- */
-export const checkOf = (reading: GravityReading): string => {
-  if (reading.result === 'skipped') return `the check "${reading.check}"`;
-  if (reading.setup === true) return `the setup "${reading.command}"`;
-  return reading.check === undefined
-    ? `the check "${reading.command}"`
-    : `the check "${reading.check}" (${reading.command})`;
 };
 
 /**

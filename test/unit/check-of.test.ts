@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { checkOf } from '../../src/engine/status-comment.ts';
+import { checkOf } from '../../src/engine/check-of.ts';
 import type { GravityReading } from '../../src/schemas/events.ts';
 
 const failed = (more: { setup?: true; command: string }): GravityReading => ({
