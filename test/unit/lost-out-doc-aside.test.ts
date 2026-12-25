@@ -2,7 +2,7 @@
 // that continues the lost one. Temp folders and a fake foreground claude; no process starts.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, it, type TestContext } from 'node:test';
 import { setAsideOutDocFile } from '../../src/brewers/claude-runner.ts';
@@ -105,17 +105,16 @@ describe('setAsideOutDocFile, on a locked out doc', () => {
     const root = tempDir(t);
     const file = join(root, 'brew.md');
     writeFileSync(file, 'half a plan');
-    let tries = 0;
+    const tried: string[] = [];
     const aside = setAsideOutDocFile(file, root, 3, {
-      rename: (from, to) => {
-        tries += 1;
-        if (tries === 1) throw Object.assign(new Error('locked'), { code: 'EPERM' });
-        renameSync(from, to);
+      rename: (_from, to) => {
+        tried.push(to);
+        if (tried.length === 1) throw Object.assign(new Error('locked'), { code: 'EPERM' });
       },
       sleep: () => {},
     });
-    assert.equal(tries, 2);
-    assert.equal(readFileSync(aside, 'utf8'), 'half a plan');
+    assert.equal(tried.length, 2);
+    assert.equal(aside, join(root, 'brew.md.lost-before-3'));
   });
 });
 
