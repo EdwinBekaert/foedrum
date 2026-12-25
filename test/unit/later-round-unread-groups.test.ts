@@ -31,6 +31,7 @@ describe('a line of a test whose namesake stands in a group the source does not 
   for (const [how, ...opening] of [
     ['a variable', '  describe(group, () => {'],
     ['a table', "  describe.each(operations)('%s', () => {"],
+    ['a tagged table', '  describe.each`', '    name', "  `('$name', () => {"],
     ['a template literal with a hole', '  describe(`add${suffix}`, () => {'],
     ['a literal joined to more', "  describe('add' + suffix, () => {"],
     ['a name on the next line', '  describe(', "    'addition',", '    () => {'],

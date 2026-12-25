@@ -354,8 +354,15 @@ const GROUP_CALL = /^\s*(?:describe|suite|test|it)(?:\.\w+)*\(/;
 const NAMED_CALL =
   /^[^(]*\(\s*(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\$]|\\.|\$(?!\{))*`)\s*[,)]/;
 
+/**
+ * The line that closes a tagged template's table and opens its call, as `describe.each` may take:
+ * the call's own line stands at its indent, so no walk up the indents reaches it.
+ */
+const TABLE_CALL = /^\s*`\s*\(/;
+
 /** Whether `line` opens a group call whose name the source does not spell out. */
-const opensUnreadGroup = (line: string): boolean => GROUP_CALL.test(line) && !NAMED_CALL.test(line);
+const opensUnreadGroup = (line: string): boolean =>
+  TABLE_CALL.test(line) || (GROUP_CALL.test(line) && !NAMED_CALL.test(line));
 
 /**
  * The group `line` opens, if any: the class it declares, else the one of `parts` its call quotes,

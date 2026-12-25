@@ -145,7 +145,7 @@ The report states them three ways: the suites or subtests, the parts of the clas
 Each way keeps only the groups the file opens, with a `describe(`, `suite(`, `test(` or `it(` call that quotes the part, or with a `class`.
 The groups opened above the declaration must hold each way's groups in its order, no group that no way states (a `describe` whose name is no literal included), and no group more often than a way states it.
 When no way states a group the file opens, or the groups above the declaration are not those, the line lies outside the test.
-So it does when any declaration of the name stands under a `describe(`, `suite(`, `test(` or `it(` call whose first argument on that line is no whole string literal without a `${…}` hole (a variable, a table, a name on the next line): that group may be any the report states.
+So it does when any declaration of the name stands under a `describe(`, `suite(`, `test(` or `it(` call whose first argument on that line is no whole string literal without a `${…}` hole (a variable, a table, a name on the next line), or under the line that closes a tagged template's table and opens its call: that group may be any the report states.
 The name is looked for in the file as it stood before the round, so a first-round test the round renamed is not found by its new name, and its removed lines lie in none: a renamed test cannot be told from one put in its place.
 A round that added a test and fails none on its code is the exception: its kill proves it whatever line it changed.
 A round that kills no survivor and fails no test is refused for no kill, as above, whatever it removed.
