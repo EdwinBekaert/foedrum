@@ -418,6 +418,9 @@ export function dismissedSurvivorsSentBack(
 /** More than the runner's default 4 MiB: a large but ordinary change (fixtures, a lock file). */
 const MAX_DIFF_BYTES = 16 * 1024 * 1024;
 
+/** `paths` as git takes them after `--`: a name that starts with ":" is no pathspec magic. */
+const literally = (paths: readonly string[]): string[] => paths.map((path) => `:(literal)${path}`);
+
 /**
  * The files changed in `range`, read in the clone `cwd` whatever the user's diff settings; or why
  * git could not read them.
@@ -446,8 +449,8 @@ export async function readDiff(
     range.to,
     '--',
   ];
-  // A brewer names the files: a name that starts with ":" is no pathspec magic.
-  const specs = paths.map((path) => `:(literal)${path}`);
+  // A brewer names the files.
+  const specs = literally(paths);
   const files: DiffFile[] = [];
   // Many paths go over several calls, as one command line holds only so many. No path is one call,
   // which reads every file.
@@ -477,8 +480,8 @@ export async function readColouredDiff(
 ): Promise<{ text: string } | { error: string }> {
   // Git marks a move only among the files of one call, so paths that need more than one command
   // line are not split: every file is read.
-  const runs = runsOf(paths.map((path) => `:(literal)${path}`));
-  const specs = runs.length === 1 ? runs.flat() : [];
+  const runs = runsOf(literally(paths));
+  const limit = runs.length === 1 ? ['--', ...runs.flat()] : [];
   // Made as `readDiff` makes the plain read, so both name the same files and lines: a rename is no
   // move and a `-diff` attribute never makes a file binary (`diffArgs` fixes the paths). `diffArgs`
   // ends on one revision, the range's `to` follows it. No context lines, as in the plain read: the
@@ -486,7 +489,6 @@ export async function readColouredDiff(
   // colour.
   const args = diffArgs(range.from);
   args.splice(args.indexOf('diff') + 1, 0, '--text', '--no-renames', '--unified=0');
-  const limit = specs.length === 0 ? [] : ['--', ...specs];
   const result = await git(cwd, [...args, range.to, ...limit], {
     maxOutputBytes: MAX_DIFF_BYTES,
     signal,
