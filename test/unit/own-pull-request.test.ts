@@ -21,7 +21,9 @@ describe("a batch's own pull request", () => {
       batchId: 'b1',
       at: '2026-10-15T12:00:00.000Z',
     });
+    const onTapWithout = eventBuilders['batch.on_tap']({ batchId: 'b1', pullRequests: [] });
     assert.equal(ownAfter(heldDraft()), fixPullRequest);
     assert.equal(ownAfter([...heldDraft(), cancelled]), undefined);
+    assert.equal(ownAfter([...heldDraft(), onTapWithout]), undefined);
   });
 });
