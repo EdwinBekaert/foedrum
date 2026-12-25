@@ -1,4 +1,4 @@
-// What a claimed issue's history says of it since its approval (docs/design/intake/target-issues.md):
+// What the history of a claimed issue or pull request says of it since its approval (docs/design/intake/target-issues.md):
 // when each label was added and by whom, and each change of its title, from its events (REST,
 // conditional); each edit of its body, which only GraphQL tells; and when each comment was made and last changed.
 
@@ -15,12 +15,15 @@ import type { GitHubClient } from './client.ts';
 import { type GitHubReads, pageSize } from './reads.ts';
 
 // A page of 100 edits, and the time of the latest, which counts by nobody known when no edit of the
-// page has it.
+// page has it. `issue(number:)` refuses the number of a pull request, which REST reads as an issue;
+// both are a `Comment`, the interface that has the edits.
 const EDITS = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
-    issue(number: $number) {
-      lastEditedAt
-      userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { editedAt editor { login } } }
+    issueOrPullRequest(number: $number) {
+      ... on Comment {
+        lastEditedAt
+        userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { editedAt editor { login } } }
+      }
     }
   }
 }`;
@@ -86,7 +89,7 @@ export const githubOrderActivity =
       GitHubIssueEdits,
       graphqlData(answer, editing),
       editing,
-    ).repository.issue;
+    ).repository.issueOrPullRequest;
     const edited = userContentEdits.nodes.map(({ editedAt, editor }) => ({
       by: editor?.login,
       at: editedAt,

@@ -119,6 +119,10 @@ const latest = (times: readonly (string | undefined)[]): string | undefined =>
     undefined,
   );
 
+/** `at` in whole seconds, as GitHub gives a change's time: a change in the order's second counts. */
+const wholeSecond = (at: string): string =>
+  new Date(Math.floor(Date.parse(at) / 1000) * 1000).toISOString();
+
 /**
  * When `batch`'s issue was last approved, undefined when it never was: a person's order when they
  * made it; else the moment each of the filter's labels had been added by someone in `users`, at or
@@ -134,9 +138,8 @@ export const approvedAt = (
   proofUpTo?: string,
 ): Approval | undefined => {
   const ordered = (): string | undefined => {
-    // In whole seconds, as GitHub gives a change's time: a change in the order's second counts.
     if (batch.orderedBy !== undefined && batch.orderedAt !== undefined) {
-      return new Date(Math.floor(Date.parse(batch.orderedAt) / 1000) * 1000).toISOString();
+      return wholeSecond(batch.orderedAt);
     }
     const { orderedAt } = batch;
     const labels = filter?.labels ?? [];
@@ -219,6 +222,19 @@ export const changesSince = (
 };
 
 /**
+ * What the check compares the changes of `batch`'s issue with: its approval, but for a claimed pull
+ * request, until a person's continue, the moment it was ordered, by a person or by serve, whatever
+ * its labels. Nobody approved the comments of one serve ordered, so they still reach no brewer
+ * (`approvedAt`).
+ */
+const comparedWith = (batch: Batch, approval: Approval | undefined): Approval | undefined => {
+  const { claimedPullRequest, orderedAt } = batch;
+  if (claimedPullRequest === undefined || orderedAt === undefined) return approval;
+  if (approval?.continued === true) return approval;
+  return { at: wholeSecond(orderedAt), continued: false };
+};
+
+/**
  * The check the driver runs before each attempt of a claimed order that reads its issue, a
  * brewer's or an action's: it reads the issue's activity and gives what changed since its
  * approval. A Brewery order is never checked: no label approves it, and the Brewery is its users'
@@ -230,7 +246,10 @@ export const createOrderCheck =
     const { repo, issue } = batch;
     if (repo === undefined) return undefined;
     const read = await activity(repo, issue, signal);
-    const approval = approvedAt(batch, read, filterOf(repo), users, proof?.approvedUpTo);
+    const approval = comparedWith(
+      batch,
+      approvedAt(batch, read, filterOf(repo), users, proof?.approvedUpTo),
+    );
     // A proof's brewer reads only the comments its source heard: a later one reaches no brewer.
     const heard =
       proof === undefined
