@@ -1,7 +1,7 @@
 // A brewed pull request is a draft until its merge brief is posted, and ready for review exactly
 // while that brief is current: marked ready once the brief is current, and turned back
 // to a draft once it is not (a new head outdated it, or a re-run of its head no longer passes),
-// while the pull request is still the batch's (`openOf`). Each mark through the ledger, the `k`th
+// while the pull request is still the batch's. Each mark through the ledger, the `k`th
 // of brief `n` as `[batch, "brief.<n>.ready.<k>"]` or `[batch, "brief.<n>.draft.<k>"]`, found on
 // the code host before it is applied. A draft found where Foedrum had not started to turn the pull
 // request into one is a person's: recorded as held, and no later brief marks it ready until the
