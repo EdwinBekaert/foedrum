@@ -40,7 +40,8 @@ flowchart LR
   A valid out doc then counts whatever `claude`'s exit code; without one the session ends as one brew did not stop.
   Brew writes nothing to GitHub for the end it recorded so: the next brew or serve that drives the batch does.
   Any other interactive step's session is not waited for.
-  Lost with the driver are the ends of those sessions, of a lauter session still open after the 2 minutes, and of every session when foedrum is killed with no signal it can handle.
+  On Windows a closed console window gives less than the 2 minutes: Node raises `SIGHUP`, and Windows ends it about 10 seconds later, listener or not.
+  Lost with the driver are the ends of those sessions, of a lauter session still open after the 2 minutes, of one whose end brew has not recorded when Windows ends it so, and of every session when foedrum is killed with no signal it can handle.
 - When brew opens an interactive step again after its attempt was lost with its driver, a line names the out doc left in that attempt's folder, if there is one; naming it records nothing.
   A session that continues the lost one in its worktree finds that out doc there, and it is recorded as that session's unless the session writes it again.
 - When the session exited and its out doc was missing or invalid, the retry continues that session in its worktree, whatever the brewer's `retryMode`, so what the person settled in it is kept ([ADR 1977](../../adr/1977-the-retry-of-an-interactive-session-whose-out-doc-was-refused-continues-that-session.md)).

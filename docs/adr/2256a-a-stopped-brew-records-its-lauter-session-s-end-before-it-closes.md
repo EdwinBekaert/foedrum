@@ -1,6 +1,6 @@
 # 2256a. A stopped brew records its lauter session's end before it closes
 
-Date: 2026-12-25 · Status: Accepted · Amends [0063](0063-foedrum-serve-its-configuration-and-wiring.md) (a stopped `foedrum brew` records the end of its lauter session before it closes)
+Date: 2026-12-25 · Status: Accepted · Amends [0063](0063-foedrum-serve-its-configuration-and-wiring.md) (a stopped `foedrum brew` records the end of its lauter session before it closes), [0222](0222-a-recipe-s-brewer-step-may-be-interactive.md) (after a stop its signal handler sees, `foedrum brew` reads the out doc of an open lauter session, a valid one counting whatever `claude`'s exit code, and a lost session's out doc is named) and [0251](0251-foedrum-resume-s-runner-keeps-an-overrun-s-out-doc-and-opens-no-session-after-a-stop.md) (what an open lauter session writes after a stopped brew's signal is read, and the cancelled end of a lauter run whose session had not opened is not recorded)
 
 ## Context
 
@@ -36,5 +36,7 @@ A later write to the closed terminal also fails as an `error` event on standard 
 - The recorded end reaches GitHub later: brew closes without another tick, so the state branch, the status comment and the plan comment follow with the next brew or serve that drives the batch.
 - A kill of foedrum that no signal handler sees (`SIGKILL`, a crash, a lost machine) still loses the session's end, and so does a session open past the 2 minutes.
   Its out doc stays in its folder, which the line above names.
+- On Windows the 2 minutes do not hold when the console window is closed: Node raises `SIGHUP`, and Windows ends it about 10 seconds later, listener or not.
+  A lauter session whose end brew has not recorded by then is lost in the same way.
 - After a stop that reaches brew alone (`kill`), `claude` goes on in the terminal while brew waits.
 - A brew whose output is a pipe that its reader closed goes on without printing.
