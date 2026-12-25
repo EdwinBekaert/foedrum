@@ -155,6 +155,34 @@ describe("the driver's effects pass", () => {
     );
   });
 
+  it('fails an effect the ledger refuses, since another writer recorded it (regression test)', async () => {
+    const notices: DriverNotice[] = [];
+    const driver = await open({
+      effects: {
+        due: (_state, batchId) => (batchId === 'b1' ? [{ batchId, effect: 'first' }] : []),
+        target: {
+          find: async () => undefined,
+          apply: async (effect) => {
+            const event = eventBuilders['effect.applied']({ key: effect, result: null });
+            assert.equal(log.issue({ kind: 'record', event }, now).kind, 'accepted');
+            return null;
+          },
+        },
+      },
+      report: (notice) => notices.push(notice),
+    });
+    await driver.applyEffects();
+    assert.deepStrictEqual(
+      notices.map((notice) => notice.kind),
+      ['effect_failed'],
+    );
+    const [failed] = notices;
+    assert.match(
+      failed?.kind === 'effect_failed' ? String(failed.error) : '',
+      /The ledger refused \["b1","first"\]/,
+    );
+  });
+
   it('gives up an effect past its deadline and applies it in a later pass (regression test)', async () => {
     const signals: (AbortSignal | undefined)[] = [];
     const driver = await open({
