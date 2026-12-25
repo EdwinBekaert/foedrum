@@ -64,6 +64,7 @@ import {
   keptText,
   needOf,
   ONCE_MAY,
+  type OnBatch,
   rightOf,
   standsAgainst,
 } from './barkeeper.ts';
@@ -193,8 +194,18 @@ export type HumanCommand =
       };
       note?: string;
     } & Issuer)
-  /** `labelled`, here and on cancel: as `KindCommand`'s, only on the Barkeeper's. */
-  | ({ kind: 'recipe'; recipe: string; reason: string; labelled?: true } & Issuer)
+  /**
+   * `labelled`, here and on cancel, and `orders`: as `KindCommand`'s, only on the Barkeeper's.
+   * `refusedText`: why its reader refuses it, so that it is never accepted.
+   */
+  | ({
+      kind: 'recipe';
+      recipe: string;
+      reason: string;
+      labelled?: true;
+      orders?: OrderRef;
+      refusedText?: string;
+    } & Issuer)
   /**
    * `shas`: the commit of each repository at `toStepId`, by `owner/name`; `note`: what the person
    * wants from the step. `refusedCommit`: why a commit of `shas` is not one the Barkeeper may
@@ -545,6 +556,17 @@ export interface RightChange {
   via: Surface;
 }
 
+/**
+ * A change of the counts of foedrum.jsonc by the Barkeeper, with each count old and new; its
+ * writer writes the file in the transaction that records it, so it appends nothing else.
+ */
+export interface ChangeSettings {
+  kind: 'concurrency';
+  changes: readonly string[];
+  by: string;
+  via: Surface;
+}
+
 /** What a command of the Barkeeper carries beside what it asks. */
 interface FromBarkeeper {
   /** Why, in its words: a command of a kind without it is refused. */
@@ -555,6 +577,7 @@ export type Command = FromBarkeeper &
   (
     | HumanCommand
     | RightChange
+    | ChangeSettings
     | PauseOrContinue
     | Stop
     | WindDown
@@ -710,7 +733,8 @@ function ofBarkeeper(
         type: 'command.refused',
         kind: need.kind,
         command: command.kind,
-        ...('batchId' in command ? { batchId: command.batchId } : {}),
+        // A record names a batch the log has, which an order not yet made is not.
+        ...('batchId' in command && !('orders' in command) ? { batchId: command.batchId } : {}),
         by: command.by,
         via: command.via,
         at,
@@ -724,6 +748,9 @@ function ofBarkeeper(
   if (stands !== undefined) return refused(stands);
   if (command.kind === 'rewind' && command.refusedCommit !== undefined) {
     return refused(command.refusedCommit);
+  }
+  if (command.kind === 'recipe' && command.refusedText !== undefined) {
+    return refused(command.refusedText);
   }
   return {
     kind: 'accepted',
@@ -760,6 +787,12 @@ function decisionOf(
   if (command.kind === 'pause' || command.kind === 'continue') {
     return { order: command.order ?? 'all', answer: [] };
   }
+  if (command.kind === 'concurrency') {
+    return { order: 'all', answer: [...(command as typeof command & ChangeSettings).changes] };
+  }
+  if (command.kind === 'recipe' && command.orders !== undefined) {
+    return { order: command.orders, answer: answerOf(command, events) };
+  }
   const batch = foldedBatch(state, command.batchId);
   const { issue, repo } = batch;
   const order = { issue, ...(repo === undefined ? {} : { repo }) };
@@ -791,10 +824,7 @@ function decisionOf(
  * The answers given, the recipe chosen or the step rewound to; nothing for any other command. The
  * findings are read from `events`, which write `all` out as numbers.
  */
-function answerOf(
-  command: Exclude<KindCommand, { kind: 'pause' | 'continue' }>,
-  events: readonly Event[],
-): string[] {
+function answerOf(command: OnBatch, events: readonly Event[]): string[] {
   switch (command.kind) {
     case 'answer': {
       const [findings] = events.flatMap((event) =>
@@ -911,6 +941,8 @@ function run(draft: Draft, command: Command): Event[] {
       draft.push({ type, kind: right, by, via, at: draft.after(0) });
       break;
     }
+    case 'concurrency':
+      break;
     case 'record':
       draft.push(command.event);
       endWithPullRequest(draft, command.event);
@@ -972,7 +1004,10 @@ function run(draft: Draft, command: Command): Event[] {
       break;
     }
     case 'recipe': {
-      const { batchId, recipe, reason, by, via } = command;
+      const { batchId, recipe, reason, by, via, orders } = command;
+      if (orders !== undefined) {
+        run(draft, { kind: 'order_again', batchId, order: orders, by, via });
+      }
       const batch = draft.batch(batchId);
       requireLane(batch, 'recipe', ['ordered', 'conditioning', 'stuck']);
       requireOffer(batch, 'recipe');

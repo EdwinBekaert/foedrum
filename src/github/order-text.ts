@@ -1,12 +1,10 @@
 // The order's text, untrusted: the body of the batch's issue and the comments that reach its
 // brewers, its title and its labels (docs/design/recipes/how-a-brewer-runs.md).
 
-import { isMarkedComment } from '../engine/claim-effects.ts';
-import { same } from '../engine/issue-claims.ts';
-import { type Approval, approves } from '../engine/order-changes.ts';
+import { type Approval, approves, isFoedrums, MAINTAINERS } from '../engine/order-changes.ts';
 import { GitHubActivityComment, GitHubIssue, GitHubOrderComment } from '../schemas/github.ts';
 import type { z } from '../schemas/zod.ts';
-import { checked, GitHubRefusal, refused, repoPath } from './answers.ts';
+import { checked, GitHubRefusal, labelNames, refused, repoPath } from './answers.ts';
 import { type GitHubReads, pageSize } from './reads.ts';
 
 /** An order's issue: a Brewery issue, or a claimed issue of the target repository `repo`. */
@@ -42,9 +40,6 @@ const readIssue = (
   order: OrderIssue,
   signal?: AbortSignal,
 ): Promise<z.infer<typeof GitHubIssue>> => readIssueAs(reads, brewery, order, GitHubIssue, signal);
-
-/** Who decides an order's scope in its repository; the text stays untrusted. */
-const MAINTAINERS: ReadonlySet<string> = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
 /** A comment on an order's issue that reaches its brewers, untrusted. */
 export interface OrderComment {
@@ -93,7 +88,7 @@ export const githubOrderComments =
         // Foedrum posts as gh's login, which reads as a maintainer; a marker alone proves nothing,
         // since anyone can write one.
         const by = comment.user?.login;
-        if (by !== undefined && same(by, login) && isMarkedComment(comment.body)) continue;
+        if (isFoedrums(by, comment.body, login)) continue;
         found.push({
           repo,
           issue,
@@ -127,6 +122,4 @@ export const githubOrderText =
 export const githubOrderLabels =
   (reads: GitHubReads, brewery: string) =>
   async (order: OrderIssue, signal?: AbortSignal): Promise<string[]> =>
-    (await readIssue(reads, brewery, order, signal)).labels.map((label) =>
-      typeof label === 'string' ? label : label.name,
-    );
+    labelNames((await readIssue(reads, brewery, order, signal)).labels);

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 
 import { type Standing, standingTable } from '../../src/engine/barkeeper.ts';
-import { KINDS } from '../helpers/barkeeper.ts';
+import { ALL_KINDS } from '../helpers/barkeeper.ts';
 
 const root = join(import.meta.dirname, '..', '..');
 const read = (...path: string[]) => readFileSync(join(root, ...path), 'utf8');
@@ -35,7 +35,7 @@ describe('the commands page and the Barkeeper', () => {
     const rows = commands()
       .split('\n')
       .filter((line) => line.startsWith('|'));
-    const missing = KINDS.filter(
+    const missing = ALL_KINDS.filter(
       (kind) => !rows.some((row) => new RegExp(`\\b${kind}\\b`).test(row)),
     );
     assert.deepEqual(missing, []);
@@ -283,6 +283,80 @@ describe('the pages of foedrum once', () => {
     const text = read('docs', 'adr', found[0] ?? '');
     assert.match(text.split('\n')[0] ?? '', /^# 2226c\. \S/);
     assert.match(text, /foedrum once\b/);
+  });
+});
+
+describe('the pages of the kinds settings and nipper', () => {
+  const commands = () => read('docs', 'design', 'humans', 'commands.md');
+  const security = () => read('docs', 'design', 'security.md');
+  /** Whether one block of `text` holds each of `words`. */
+  const holds = (text: string, words: readonly RegExp[]): boolean =>
+    blocks(text).some((block) => words.every((word) => word.test(block)));
+  /** The rows of the table of kinds for `kind`. */
+  const rowOf = (kind: string): string =>
+    commands()
+      .split('\n')
+      .filter((line) => line.startsWith(`| \`${kind}\` |`))
+      .join('\n');
+
+  it('commands.md says in the row of each kind what its right covers', () => {
+    assert.match(rowOf('settings'), /\bconcurrency\b/);
+    assert.match(rowOf('nipper'), /\bnip\b/);
+  });
+
+  it('commands.md no longer lists concurrency among the refused commands', () => {
+    const [line = ''] = commands()
+      .split('\n')
+      .filter((each) => each.startsWith('- **Refused**'));
+    assert.match(line, /`order`/);
+    assert.doesNotMatch(line, /`concurrency`/);
+  });
+
+  const pages = [
+    ['commands.md', commands],
+    ['security.md', security],
+  ] as const;
+  for (const [name, page] of pages) {
+    it(`${name} says what settings covers and what it leaves out`, () => {
+      const words = [/`settings`/, /concurrency/, /grant|right|rule/i, /\bnot?\b|never|cannot/i];
+      assert.ok(holds(page(), words), `${name} does not say what settings leaves out`);
+    });
+
+    it(`${name} says what nipper covers and what it leaves out`, () => {
+      const words = [/`nipper`/, /\bnip\b/, /\busers\b/, /\bnot?\b|never|refus/i];
+      assert.ok(holds(page(), words), `${name} does not say what nipper leaves out`);
+    });
+  }
+
+  it('security.md says an issue the Barkeeper filed carries the engineer’s login, which the check does not catch', () => {
+    const words = [
+      /Barkeeper/,
+      /\bissue\b/,
+      /\bfile[ds]?\b/i,
+      /engineer['’]s login/,
+      /(not|never) (catch|caught)|passes/i,
+    ];
+    assert.ok(holds(security(), words), 'security.md does not say what the check misses');
+  });
+
+  it('security.md says a command that files issues for the Barkeeper must record each, which nipper must refuse', () => {
+    const words = [/command/i, /\bfiles? issues\b/i, /record/i, /`?nipper`?/, /must/, /refuse/i];
+    assert.ok(holds(security(), words), 'security.md does not bind a command that files issues');
+  });
+
+  it('one ADR numbered 2226d records why, and amends each record whose rule it changes', () => {
+    const found = readdirSync(join(root, 'docs', 'adr')).filter((name) =>
+      name.startsWith('2226d-'),
+    );
+    assert.equal(found.length, 1, `docs/adr/ holds ${found.length} records numbered 2226d`);
+    const text = read('docs', 'adr', found[0] ?? '');
+    assert.match(text.split('\n')[0] ?? '', /^# 2226d\. \S/);
+    assert.match(text, /\bsettings\b/);
+    assert.match(text, /\bnipper\b/);
+    const status = text.split('\n').find((line) => line.startsWith('Date:')) ?? '';
+    for (const amended of ['2226a', '2226b', '2226c']) {
+      assert.match(status, new RegExp(`Amends .*\\b${amended}\\b`), `it does not amend ${amended}`);
+    }
   });
 });
 

@@ -59,7 +59,7 @@ export const batchOf = (event: Event): string | undefined => {
     // What it ends may be a rank or a continue, which name no batch either.
     case 'order.ended':
       return undefined;
-    // A refusal of a pause or a continue names no batch.
+    // A refused `pause`, `continue`, `concurrency` or `recipe` on an issue with no batch names none.
     case 'command.refused':
     case 'batch.approved':
     case 'batch.ordered':

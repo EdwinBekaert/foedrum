@@ -16,7 +16,11 @@ import {
   orderSaid,
   saidAs,
 } from '../engine/claim-orders.ts';
-import { type CommandLog, createCommandLog } from '../engine/command-log.ts';
+import {
+  type CommandLog,
+  createCommandLog,
+  type FoldingCommandLog,
+} from '../engine/command-log.ts';
 import { type HumanCommand, orderRefusal } from '../engine/decide.ts';
 import type { EventStore, StoredEvent } from '../engine/event-store.ts';
 import {
@@ -49,6 +53,7 @@ import {
   slotWaitText,
   waitingOrders,
 } from '../engine/limits.ts';
+import { NIP, type NipIssue, nipRefusal, ONLY_NEW } from '../engine/nipper.ts';
 import { openingBatchOf } from '../engine/open-pull-requests-input.ts';
 import { ORDER_CHANGED_QUESTION, PROOF_CHANGED_QUESTION } from '../engine/order-changes.ts';
 import { ORDER_CLEANED_QUESTION, ORDER_SECRET_QUESTION } from '../engine/order-secrets.ts';
@@ -116,7 +121,7 @@ import { NonEmpty } from '../schemas/step-outcome.ts';
 import type { z } from '../schemas/zod.ts';
 import { brewerReport, formatBrewerReport, recipesRun } from './brewer-report.ts';
 import { columns } from './columns.ts';
-import { setConcurrency } from './concurrency-config.ts';
+import { counted, recordedChange, setConcurrency } from './concurrency-config.ts';
 import { diagnose, formatDiagnosis } from './doctor.ts';
 import { brewOwner } from './driver-owner.ts';
 import { findingsWords } from './findings-words.ts';
@@ -516,7 +521,7 @@ const laneLine = (state: State, batchId: string): string => {
 const writeBrewery = async (
   command: string,
   context: CliContext,
-  use: (log: CommandLog, store: EventStore) => Promise<CliResult>,
+  use: (log: FoldingCommandLog, store: EventStore) => Promise<CliResult>,
 ): Promise<CliResult> => {
   const { cwd, openWritableStore, recipes, mark } = context;
   const path = storePath(cwd);
@@ -1001,6 +1006,76 @@ export const orderIssue = async (
     order,
     ...(claimedPullRequest === undefined ? {} : { claimedPullRequest }),
   };
+};
+
+/**
+ * `recipe <issue> nip` from the Barkeeper on an issue with no batch: the batch ordered and its
+ * recipe chosen in one, or why not. The right and what a person decided come first, and who wrote
+ * the issue's text is read before anything is claimed. The order is dated before that read, so the
+ * order check asks about whatever changed since.
+ */
+const orderNip = async (
+  log: FoldingCommandLog,
+  { order, name, claim }: Ordering,
+  reason: string,
+  context: CliContext,
+): Promise<{ batchId: string } | { refused: string }> => {
+  const { issue } = order;
+  const archived = context.archived?.() ?? new Set<string>();
+  const at = context.now();
+  const issued = issuedBy(context);
+  const command = {
+    kind: 'recipe',
+    ...issued(
+      claim === undefined
+        ? nextBatchId(log.state(), issue, archived)
+        : targetBatchId(log.state(), claim.alias, issue, archived),
+    ),
+    recipe: NIP,
+    reason,
+    orders: order,
+  } as const;
+  const early = log.preview(command, at);
+  if (early.kind === 'refused') {
+    // Records a want of the right; with the refusal it carries it is never accepted.
+    log.issue({ ...command, refusedText: early.reason }, at);
+    return { refused: early.reason };
+  }
+  // The folders of a batch rack archived, which the log holds no more.
+  const of = new RegExp(
+    claim === undefined ? `^${issue}-\\d+$` : `^${claim.alias}-${issue}(-\\d+)?$`,
+  );
+  if ([...archived].some((id) => of.test(id))) {
+    return { refused: `${name} had a batch, which rack archived: ${ONLY_NEW}` };
+  }
+  const config = claim?.config ?? context.config();
+  const { brewery } = config;
+  if (brewery === undefined) return { refused: NAME_THE_BREWERY };
+  let found: NipIssue | undefined;
+  try {
+    const asked = claim === undefined ? { issue } : { issue, repo: claim.repo };
+    found = await context.nipIssue?.({ ...config, brewery }, asked);
+  } catch (error) {
+    return {
+      refused: `${name} is not ordered, since GitHub could not be read: ${messageOf(error)}`,
+    };
+  }
+  if (found === undefined) return { refused: `${name} is not ordered: nothing here reads GitHub` };
+  const why = nipRefusal(name, found, {
+    users: config.users ?? [],
+    everyComment: claim !== undefined,
+    archived,
+  });
+  if (why !== undefined) return { refused: why };
+  const ordered = await orderIssue(log.state, order, claim, {
+    claims: () => context.claims(config),
+    now: at,
+    issued,
+    archived,
+  });
+  if ('refused' in ordered) return ordered;
+  const decision = log.issue({ ...command, batchId: ordered.batchId }, at);
+  return decision.kind === 'refused' ? { refused: decision.reason } : { batchId: ordered.batchId };
 };
 
 /** A line for each kind of right: whether the Barkeeper holds it, by whom and since when. */
@@ -1501,18 +1576,34 @@ export const commands: readonly RegisteredCommand[] = [
             );
           }
           const lines: string[] = [];
+          // Says where the batch is now, and keeps what its effects need once the store is closed.
+          const chose = (batchId: string): CliResult => {
+            lines.push(laneLine(log.state(), batchId));
+            chosen = {
+              batchId,
+              called: calledOf(log.state(), batchId),
+              holders: leaseHolders(store, context, batchId),
+            };
+            return done(`${lines.join('\n')}\n`);
+          };
           let batchId: string;
           if (
             latest === undefined ||
             latest.lane.kind === 'on_tap' ||
             latest.lane.kind === 'cancelled'
           ) {
-            // Before the claim: an order is not the Barkeeper's to give, whatever it may brew.
             if (typedByBarkeeper(context.surface)) {
-              return failed(
-                'recipe',
-                `the Barkeeper orders nothing, and ${name} has no batch that has not ended`,
-              );
+              // Before the claim.
+              if (latest !== undefined || recipe !== NIP) {
+                return failed(
+                  'recipe',
+                  `the Barkeeper orders only an issue that never had a batch, with the recipe ${NIP} alone; ${name} is not ordered`,
+                );
+              }
+              const nipped = await orderNip(log, ordering, reason, context);
+              if ('refused' in nipped) return failed('recipe', nipped.refused);
+              lines.push(`ordered ${name}`);
+              return chose(nipped.batchId);
             }
             const ordered = await orderIssue(log.state, order, claim, {
               // Called only for a claim, which carries its config.
@@ -1537,13 +1628,7 @@ export const commands: readonly RegisteredCommand[] = [
             const refused = failed('recipe', decision.reason);
             return lines.length === 0 ? refused : { ...refused, stdout: `${lines.join('\n')}\n` };
           }
-          lines.push(laneLine(log.state(), batchId));
-          chosen = {
-            batchId,
-            called: calledOf(log.state(), batchId),
-            holders: leaseHolders(store, context, batchId),
-          };
-          return done(`${lines.join('\n')}\n`);
+          return chose(batchId);
         });
       };
       const result = await choose();
@@ -1838,17 +1923,39 @@ export const commands: readonly RegisteredCommand[] = [
     positionals: ['count'],
     options: { checks: 'count' },
     schema: ConcurrencyCommand,
-    handler: async ({ count, checks }, { configFile }) => {
+    handler: async ({ count, checks }, context) => {
+      const { configFile } = context;
       if (configFile === undefined) return failed('concurrency', 'foedrum.jsonc cannot be written');
-      const edited = setConcurrency(configFile.read(), {
+      const change = {
         concurrency: count,
         ...(checks === undefined ? {} : { checkConcurrency: checks }),
+      };
+      const said = done(`foedrum.jsonc: ${counted(change)}\n`);
+      if (!typedByBarkeeper(context.surface)) {
+        const edited = setConcurrency(configFile.read(), change);
+        if (edited.kind === 'refused') {
+          return failed('concurrency', `foedrum.jsonc ${edited.reason}`);
+        }
+        configFile.write(edited.text);
+        return said;
+      }
+      // The Barkeeper's is read and written in the transaction that records it, so a write that
+      // fails records nothing.
+      return writeBrewery('concurrency', context, async (log) => {
+        let text = '';
+        const decision = log.issue(
+          () => {
+            const edited = recordedChange(configFile.read(), change);
+            if (edited.kind === 'refused') return { refused: `foedrum.jsonc ${edited.reason}` };
+            text = edited.text;
+            const by = context.user();
+            return { kind: 'concurrency', changes: edited.said, by, via: context.surface };
+          },
+          context.now(),
+          () => configFile.write(text),
+        );
+        return decision.kind === 'refused' ? failed('concurrency', decision.reason) : said;
       });
-      if (edited.kind === 'refused') return failed('concurrency', `foedrum.jsonc ${edited.reason}`);
-      configFile.write(edited.text);
-      return done(
-        `foedrum.jsonc: concurrency ${count}${checks === undefined ? '' : `, checkConcurrency ${checks}`}\n`,
-      );
     },
   }),
   define({

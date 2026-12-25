@@ -123,21 +123,36 @@ export const readCounts = (
   };
 };
 
+const COUNTS = ['concurrency', 'checkConcurrency'] as const;
+
+/** How one count goes from `from` to `to`, `none` for no cap on checks. */
+const moved = (key: keyof Counts, from: Counts, to: Counts): string =>
+  `${key} ${from[key] ?? 'none'} -> ${to[key] ?? 'none'}`;
+
+/**
+ * `setConcurrency` for a change that is recorded: with it each count as `text` had it and as it is
+ * set, so both are of one read. Refused when `text` has no counts to read.
+ */
+export const recordedChange = (
+  text: string,
+  change: Counts,
+): { kind: 'edited'; text: string; said: string[] } | { kind: 'refused'; reason: string } => {
+  const was = readCounts(text);
+  if (was.kind === 'refused') return { kind: 'refused', reason: was.problem };
+  const edited = setConcurrency(text, change);
+  if (edited.kind === 'refused') return edited;
+  const from = was.counts;
+  const to = { ...from, ...change };
+  return { ...edited, said: COUNTS.map((key) => moved(key, from, to)) };
+};
+
 /** How the counts read in a line: the cap on checks when there is one. */
-const counted = ({ concurrency, checkConcurrency }: Counts): string =>
+export const counted = ({ concurrency, checkConcurrency }: Counts): string =>
   `concurrency ${concurrency}${checkConcurrency === undefined ? '' : `, checkConcurrency ${checkConcurrency}`}`;
 
 /** The lines that say what changed between two counts, one for both. */
 const changes = (from: Counts, to: Counts): string[] => {
-  const said: string[] = [];
-  if (from.concurrency !== to.concurrency) {
-    said.push(`concurrency ${from.concurrency} -> ${to.concurrency}`);
-  }
-  if (from.checkConcurrency !== to.checkConcurrency) {
-    said.push(
-      `checkConcurrency ${from.checkConcurrency ?? 'none'} -> ${to.checkConcurrency ?? 'none'}`,
-    );
-  }
+  const said = COUNTS.filter((key) => from[key] !== to[key]).map((key) => moved(key, from, to));
   return said.length === 0 ? [] : [said.join(', ')];
 };
 

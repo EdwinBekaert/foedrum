@@ -9,7 +9,7 @@ import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import { append, BARKEEPER, eventsOf, grantsOf, KINDS, REASON } from '../helpers/barkeeper.ts';
+import { ALL_KINDS, append, BARKEEPER, eventsOf, grantsOf, REASON } from '../helpers/barkeeper.ts';
 import { stopRecipes } from '../helpers/barkeeper-stops.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
@@ -177,8 +177,8 @@ describe('foedrum grant and revoke at the edges', () => {
     assert.equal(result.exitCode, 0, result.stderr);
     const rows = result.stdout.trimEnd().split('\n');
     assert.deepEqual(
-      rows.map((row) => row.trim().split(/\s+/)[0]),
-      [...KINDS],
+      rows.map((row) => row.trim().split(/\s+/)[0] ?? '').sort(),
+      [...ALL_KINDS].sort(),
     );
     for (const row of rows) assert.match(row, /not handed over$/);
   });
