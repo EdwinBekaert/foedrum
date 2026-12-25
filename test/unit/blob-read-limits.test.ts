@@ -4,7 +4,6 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import type { TestRunEnd } from '../../src/checks/check-runner.ts';
 import { createMappedProof } from '../../src/checks/mapped-proof.ts';
 import { mutated } from '../../src/checks/mutant-run.ts';
 import { readingOn } from '../../src/checks/setup.ts';
@@ -27,7 +26,14 @@ import {
 import { gitOnHistory, lineOf } from '../helpers/commit-history.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { attemptStartedAt, tipOf } from '../helpers/gauge-attempts.ts';
-import { mutantRecord } from '../helpers/readings.ts';
+import {
+  addSurvivor,
+  patch,
+  ran,
+  strengthened,
+  testFile,
+  worktreePath,
+} from '../helpers/later-round-proof.ts';
 import { oneModuleMap } from '../helpers/red-proof-runner.ts';
 import {
   claim,
@@ -120,7 +126,6 @@ describe('the time limit of a read of one file at a commit', () => {
     const reads: Read[] = [];
     const end = await proveSurvivorRound(reads);
     assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
-    const testFile = 'test/add.test.mjs';
     assert.deepStrictEqual(reads, [
       // The file at the round's start, for the test the report places at no line.
       [testFile, gitsDefault],
@@ -169,31 +174,13 @@ const proveSurvivorRound = async (
   const start = 'a'.repeat(40);
   const coded = 'c'.repeat(40);
   const redStart = 'b'.repeat(40);
-  const testFile = 'test/add.test.mjs';
-  const survivor = mutantRecord({
-    original: 'export const add = (a, b) => a + b;',
-    replacement: 'export const add = (a, b) => a - b;',
-  });
-  const patch = (from: string, ...hunk: string[]): string =>
-    [
-      `diff --git a/${testFile} b/${testFile}`,
-      `--- ${from}`,
-      `+++ b/${testFile}`,
-      ...hunk,
-      '',
-    ].join('\n');
   const first = patch(
+    testFile,
     '/dev/null',
     '@@ -0,0 +1,3 @@',
     "+test('adds two numbers', () => {",
     '+  assert.equal(add(1, 2), 3);',
     '+});',
-  );
-  const round = patch(
-    `a/${testFile}`,
-    '@@ -2 +2 @@',
-    '-  assert.equal(add(1, 2), 3);',
-    '+  assert.equal(add(-1, -2), -3);',
   );
   const [scheduled, started] = attemptStartedAt('mutants', 1, coded);
   assert.ok(scheduled && started);
@@ -208,7 +195,7 @@ const proveSurvivorRound = async (
       stepId: 'mutants',
       attempt: 1,
       outcome: { kind: 'failed', retryable: false, reason: 'blocked (findings): a mutant lived' },
-      mutants: [survivor],
+      mutants: [addSurvivor],
     }),
     ...attemptStartedAt('gauge', 2, coded, { route: { from: 'mutants', why: 'findings' } }),
     ...attemptStartedAt('red', 1, redStart).slice(0, 2),
@@ -222,12 +209,13 @@ const proveSurvivorRound = async (
       return ok(
         args.at(-1)?.endsWith(testFile)
           ? "test('adds two numbers', () => {\n  assert.equal(add(1, 2), 3);\n});\n"
-          : `${survivor.original}\n`,
+          : `${addSurvivor.original}\n`,
       );
     }
     if (args.includes('--diff-filter=D')) return ok('');
     if (args[0] === 'ls-tree') return ok(`src/add.mjs\0${testFile}\0`);
-    return ok(args.join(' ').includes(coded) && args.join(' ').includes(tipOf(2)) ? round : first);
+    const ofRound = args.join(' ').includes(coded) && args.join(' ').includes(tipOf(2));
+    return ok(ofRound ? strengthened : first);
   });
   const { git: history } = gitOnHistory(lineOf(start, tipOf(1), coded, tipOf(2)), answering);
   const reported = (result: ReportedTest['result']): ReportedTest => ({
@@ -237,18 +225,6 @@ const proveSurvivorRound = async (
     detail: '',
     // No line: the file at the round's start says whether the round added the test.
     location: { file: testFile },
-  });
-  const ran = (result: ReportedTest['result']): TestRunEnd => ({
-    kind: 'ran',
-    reading: {
-      result: 'exited',
-      check: 'test',
-      command: 'npm test',
-      durationMs: 0,
-      exitCode: result === 'failed' ? 1 : 0,
-      tail: '',
-    },
-    reports: [{ tests: [reported(result)], other: '' }],
   });
   const edited = new Set<string>();
   let trees = 0;
@@ -295,12 +271,12 @@ const proveSurvivorRound = async (
           trees += 1;
           const path = `/scratch/${trees}`;
           if (options.edit !== undefined) {
-            options.edit.rewrite(`${survivor.original}\n`);
+            options.edit.rewrite(`${addSurvivor.original}\n`);
             edited.add(path);
           }
           return use(path);
         },
-      testRun: async ({ path }) => ran(edited.has(path) ? 'failed' : 'passed'),
+      testRun: async ({ path }) => ran([reported(edited.has(path) ? 'failed' : 'passed')]),
     },
   });
   const batch = fold(events).batches.get('12-1');
@@ -310,7 +286,7 @@ const proveSurvivorRound = async (
     { batchId: '12-1', stepId: 'red', attempt: 1 },
     {
       repo: 'acme/api',
-      path: join('/work', 'acme.api', 'attempts', '12-1', 'red', '1'),
+      path: worktreePath,
       branch: 'foedrum/12-1/red/1',
       commit: redStart,
     },

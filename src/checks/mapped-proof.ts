@@ -324,6 +324,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   } = options;
   const realPathOf = options.testMap?.realPath ?? realPath;
   const find = options.testMap?.reports ?? reportPaths;
+  const foldCase = foldsCase(platform);
 
   /**
    * The test maps at the batch's base and at the proven tip, or how the step ends: an unreadable
@@ -402,7 +403,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         files.deleted = deleted;
       }
     }
-    const modules = effectiveMap(maps.base?.map, maps.batch, files, foldsCase(platform));
+    const modules = effectiveMap(maps.base?.map, maps.batch, files, foldCase);
     const trx = modules.find(({ module }) => module.testReport.format === 'trx');
     if (trx !== undefined) {
       return blocked(
@@ -553,7 +554,6 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   ): Promise<string[] | { error: string }> => {
     const red = new Set<string>();
     const other = new Set<string>();
-    const foldCase = foldsCase(platform);
     for (const test of failing) {
       const path = testPath(test);
       const change =
@@ -602,8 +602,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         if ('error' in before) {
           return { error: `${oldPath} at ${range.from} cannot be read: ${before.error}` };
         }
-        const inFile = (test: ReportedTest): boolean =>
-          mayStandIn(test, oldPath, roots, foldsCase(platform));
+        const inFile = (test: ReportedTest): boolean => mayStandIn(test, oldPath, roots, foldCase);
         // The run read the file as the round left it, so a report's lines are read there. This
         // range's end may still hold a file the round's tip does not.
         const after = await readFileIfHeld(git, clone(repo), commit, oldPath, signal);
@@ -742,7 +741,6 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     // absolute paths when a link leads to the worktree (macOS's /tmp, a junction).
     const realRoot = realPathOf(worktree.path);
     const roots = [worktree.path, realRoot];
-    const foldCase = foldsCase(platform);
     const judged = withoutRoots(reports, roots);
     // A round that dismissed every survivor owes no kill.
     const owesKills = (sentBack?.survivors ?? []).length > 0 && sentBack?.dismissed !== true;
@@ -773,7 +771,6 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   ): Promise<{ texts: string[] } | AttemptEnd> => {
     const atStart: string[] = [];
     if (sentBack !== undefined && unplacedTests(judged).length > 0) {
-      const foldCase = foldsCase(platform);
       const added = new Set(addedPaths(sentBack.diff));
       const paths = new Set([
         ...sentBack.diff.flatMap(({ oldPath }) => (oldPath === undefined ? [] : [oldPath])),
@@ -798,7 +795,6 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     { judged, places, realRoot }: Placed,
     atStart: readonly string[],
   ): RoundTests => {
-    const foldCase = foldsCase(platform);
     // A kind's run names no test, so a file of a kind the round changed is proven by the kind failing,
     // unless the round may correct (`corrects`) and only edited a held file where it declares no
     // more tests than before.
@@ -849,7 +845,6 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     let survivorsLeft: MutantRecord[] = [];
     if (sentBack === undefined || !owesKills) return { kills, survivorsLeft };
     const { survivors } = sentBack;
-    const foldCase = foldsCase(platform);
     const paths = sentBack.diff.map(({ oldPath, newPath }) => newPath ?? oldPath);
     const inTests = (path: string | undefined): boolean =>
       path !== undefined && inTestAreas(modules, path, foldCase);
@@ -974,7 +969,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       modules,
       root: worktree.path,
       ...(realRoot === worktree.path ? {} : { realRoot }),
-      foldCase: foldsCase(platform),
+      foldCase,
       ...(round === undefined ? {} : { round }),
       ...(missing === undefined || missing.length === 0 || check === undefined
         ? {}
@@ -1205,13 +1200,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const modules = await modulesOf(maps, worktree.repo, worktree.commit, signal);
     if ('ending' in modules) return modules;
     // A test of a kind the test check does not run is proven by the kind's own run.
-    const kinds = planKinds(
-      modules,
-      checks.kinds,
-      platform,
-      keptPaths(diff.files),
-      foldsCase(platform),
-    );
+    const kinds = planKinds(modules, checks.kinds, platform, keptPaths(diff.files), foldCase);
     if ('blocked' in kinds) return blocked('environment', kinds.blocked);
     if ('failed' in kinds) {
       const reason = `the red proof of step ${of} failed: ${kinds.failed}`;
@@ -1226,7 +1215,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         : namedTestFiles(
             modules,
             keptPaths(diff.files),
-            foldsCase(platform),
+            foldCase,
             commandLine(testFiles, platform),
           );
     const files = [...(byModule?.values() ?? [])].flat();
