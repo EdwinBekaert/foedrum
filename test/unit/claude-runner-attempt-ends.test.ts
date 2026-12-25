@@ -87,6 +87,11 @@ interface Fakes {
   whileChecking?: () => void;
   whileRefreshing?: () => void;
   onStart?: (start: number) => void;
+  whileWritingSettings?: () => void;
+  /** Runs while git lists the changed paths. */
+  whileListing?: () => void;
+  /** A runner with no read of the changed paths. */
+  noChanged?: boolean;
 }
 
 const runnerWith = (fakes: Fakes = {}) => {
@@ -120,14 +125,21 @@ const runnerWith = (fakes: Fakes = {}) => {
       checks += 1;
       return exec(fakes.failingCheck === true && checks === 1 ? 1 : 0);
     },
-    changed: async () => ({ kind: 'listed', paths: ['web/package.json'] }),
+    ...(fakes.noChanged === true
+      ? {}
+      : {
+          changed: async () => {
+            fakes.whileListing?.();
+            return { kind: 'listed' as const, paths: ['web/package.json'] };
+          },
+        }),
     branchCommit: () => async () => {
       order.push('refresh');
       fakes.whileRefreshing?.();
       return { value: { readings: [], files: [] } } as never;
     },
     files: {
-      writeSettings: () => {},
+      writeSettings: () => fakes.whileWritingSettings?.(),
       writeSystemPrompt: () => {},
       readOutDoc: () => ({ kind: 'text', text: outDoc({ status: 'done', summary: 'Done' }) }),
       clearOutDoc: () => {},
@@ -175,6 +187,52 @@ describe('claudeBrewerRunner: how an attempt ends at a stall and at a deadline',
       summary: `the setup "npm ci" did not finish within its timeout or the step's deadline`,
     });
     assert.deepEqual(order, ['setup']);
+  });
+});
+
+describe('claudeBrewerRunner: a stop between its steps, and a run that lacks a part', () => {
+  it('starts no claude when stopped while its settings are written (regression test)', async () => {
+    let stop = () => {};
+    const { order, runner } = runnerWith({ whileWritingSettings: () => stop() });
+    const running = runner.start(attempt);
+    stop = running.stop;
+    assert.deepEqual((await running.ended).ending, { kind: 'cancelled' });
+    assert.deepEqual(order, []);
+  });
+
+  it('cancels when stopped while git lists the paths for checks it then has none of (regression test)', async () => {
+    let stop = () => {};
+    const { order, runner } = runnerWith({
+      plan: plan({ sendBack: { ...sendBack, checks: [] } }),
+      whileListing: () => stop(),
+    });
+    const running = runner.start(attempt);
+    stop = running.stop;
+    assert.deepEqual((await running.ended).ending, { kind: 'cancelled' });
+    assert.deepEqual(order, ['claude']);
+  });
+
+  it('cancels when stopped while a resume that sets up no session runs (regression test)', async () => {
+    let stop = () => {};
+    const { order, runner } = runnerWith({
+      plan: plan({ sendBack }),
+      failingCheck: true,
+      onStart: (start) => {
+        if (start !== 2) return;
+        stop();
+        throw new Error('spawn EAGAIN');
+      },
+    });
+    const running = runner.start(attempt);
+    stop = running.stop;
+    assert.deepEqual((await running.ended).ending, { kind: 'cancelled' });
+    assert.deepEqual(order, ['claude', 'check', 'claude']);
+  });
+
+  it('refreshes nothing when it cannot read the changed paths at all (regression test)', async () => {
+    const { order, runner } = runnerWith({ plan: plan({ refresh }), noChanged: true });
+    assert.equal((await runner.start(attempt).ended).ending.kind, 'succeeded');
+    assert.deepEqual(order, ['claude']);
   });
 });
 

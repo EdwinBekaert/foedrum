@@ -130,10 +130,25 @@ describe('the time limit of a read of one file at a commit', () => {
       [testFile, gitsDefault],
     ]);
   });
+
+  it("stops the step when git cannot read a failing test's file at the commit (regression test)", async () => {
+    const end = await proveSurvivorRound([], { unreadable: true });
+    assert.deepStrictEqual(end.ending, {
+      kind: 'blocked',
+      blockerKind: 'environment',
+      summary: `test/add.test.mjs at ${'b'.repeat(40)} cannot be read: fatal: bad object`,
+    });
+  });
 });
 
-/** The red proof of a round sent back for one survivor, which strengthens the first round's test. */
-const proveSurvivorRound = async (reads: Read[]): Promise<AttemptEnd> => {
+/**
+ * The red proof of a round sent back for one survivor, which strengthens the first round's test.
+ * `unreadable`: the round's test fails on its own assertion, and git cannot read its file.
+ */
+const proveSurvivorRound = async (
+  reads: Read[],
+  { unreadable = false }: { unreadable?: boolean } = {},
+): Promise<AttemptEnd> => {
   const deadlineAt = '2026-10-18T12:30:00.000Z';
   const start = 'a'.repeat(40);
   const coded = 'c'.repeat(40);
@@ -184,6 +199,9 @@ const proveSurvivorRound = async (reads: Read[]): Promise<AttemptEnd> => {
   ];
   const { git: answering } = fakeGit((_cwd, args) => {
     if (args[0] === 'cat-file') {
+      if (unreadable && args.at(-1) === `${redStart}:${testFile}`) {
+        return { code: 128, stdout: '', stderr: 'fatal: bad object' };
+      }
       return ok(
         args.at(-1)?.endsWith(testFile)
           ? "test('adds two numbers', () => {\n  assert.equal(add(1, 2), 3);\n});\n"
@@ -233,7 +251,14 @@ const proveSurvivorRound = async (reads: Read[]): Promise<AttemptEnd> => {
     platform: 'linux',
     clock: () => new Date('2026-10-18T12:00:00.000Z'),
     reports: { clear: () => {}, read: () => ({ kind: 'missing' }) },
-    testReportsOf: () => ({ reports: [{ tests: [reported('passed')], other: '' }] }),
+    testReportsOf: () => {
+      const failing = {
+        ...reported('failed'),
+        assertion: true as const,
+        location: { file: testFile, line: 2 },
+      };
+      return { reports: [{ tests: [unreadable ? failing : reported('passed')], other: '' }] };
+    },
     readingIn: (check, result) => readingOn(check, result, false),
     runCheck: async () => ({ exitCode: 0, stdout: '', stderr: '', output: '', durationMs: 0 }),
     prepare: () => undefined,

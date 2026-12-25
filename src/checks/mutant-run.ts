@@ -623,7 +623,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         const read = change.contents.get(path);
         const file = change.files.find(({ newPath }) => newPath === path);
         if (read === undefined || !('text' in read) || file === undefined) return undefined;
-        return { content: read.text, added: new Set(file.addedAt ?? []) };
+        return { content: read.text, added: new Set(file.addedAt) };
       },
     };
     const answered = answeredSurvivorsBefore(state(), ref);

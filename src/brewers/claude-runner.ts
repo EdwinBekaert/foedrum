@@ -799,7 +799,8 @@ const sentBackOnce = async (
   const { deps, stopping } = run;
   const resume = claudeArgs({
     ...plan.call,
-    session: { kind: 'resume', id: first.facts.session?.sessionId ?? plan.call.session.id },
+    // The session the first run had: a stream that names another ends blocked, and is not sent back.
+    session: { kind: 'resume', id: plan.call.session.id },
     settingsFile: plan.settingsFile,
     appendSystemPromptFile: plan.systemPrompt?.file,
   });
