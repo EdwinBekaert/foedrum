@@ -474,10 +474,10 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     { ranges, firstLines }: StartedRound,
     tests: readonly ReportedTest[],
     reported: readonly ReportedTest[],
-    { repo, path: root, commit }: WorktreeRef,
+    { repo, commit }: WorktreeRef,
+    roots: readonly string[],
     signal: AbortSignal,
   ): Promise<{ at?: string } | { error: string }> => {
-    const roots = [root, realPathOf(root)];
     for (const range of ranges) {
       const read = await readDiff(git, clone(repo), range, { signal, removedAt: true });
       if ('error' in read) {
@@ -758,6 +758,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
                 tests,
                 reported.filter(({ leaf }) => leaf),
                 worktree,
+                roots,
                 signal,
               )
             : {};
