@@ -1,6 +1,6 @@
 # 2276. The red proof asks the run which declaration of a name is a test's
 
-Date: 2026-12-25 · Status: Accepted · Amends [2222a](2222a-the-red-proof-tells-tests-apart-by-path-and-knows-pytest-xunit-and-node-assertions.md) (a removed line is matched to a test by what the run reports of its file before the groups decide, and a namesake in another test file is no longer taken for the killing test)
+Date: 2026-12-25 · Status: Accepted · Amends [2222a](2222a-the-red-proof-tells-tests-apart-by-path-and-knows-pytest-xunit-and-node-assertions.md) (a removed line is matched to a test by what the run reports of its file before the groups decide, and a namesake in another test file is not taken for a killing test the run places in its own file)
 
 ## Context
 
@@ -28,6 +28,7 @@ The rules in full are the [red proof](../design/checks/red-proof.md)'s.
 - A file that a later part of the round deleted is judged as empty.
 - Still open: a killing test the report and the classname place nowhere may be taken for a namesake in another file, where their paths differ or the other is not reported.
 - Still open: a killing test declared where no line shows its name, under a group the file does not name, beside a namesake in another group.
+- Still open: a namesake whose declaration the round removed or renamed, beside a killing test declared where no line shows its name, when both stand in the same groups or the report states no group the file opens.
 - Code: `lineOutsideTests`, `sightedIn` and `mayStandIn` in `src/checks/red-proof.ts`, `killedSurvivors` and `removedOutside` in `src/checks/mapped-proof.ts`, `readFileIfHeld` in `src/checks/step-commits.ts`.
 
 ## Alternatives considered
