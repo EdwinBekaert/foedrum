@@ -4,9 +4,8 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import type { Event } from '../schemas/events.ts';
-import { type Batch, foldedBatch, latestStopOrder, type State } from './fold.ts';
+import { foldedBatch, latestStopOrder, type State } from './fold.ts';
 import { counted } from './receipt.ts';
-import type { Recipes } from './recipes.ts';
 
 type Compared = Extract<Event, { type: 'barkeeper.compared' }>;
 
@@ -15,12 +14,12 @@ const COUNTED = 20;
 
 /**
  * A comparison for each pick whose stop the engineer's command `typed` ended, from the fold `before`
- * it and `after` it.
+ * it, the fold `after` it and its `events`.
  */
 export const comparisons = (
   before: State,
   after: State,
-  recipes: Recipes,
+  events: readonly Event[],
   typed: Pick<Compared, 'command' | 'answer' | 'by' | 'via' | 'at'>,
 ): Compared[] =>
   [...before.batches.values()].flatMap((batch) => {
@@ -30,13 +29,11 @@ export const comparisons = (
     }
     const now = foldedBatch(after, batch.id);
     if (now.lane.kind === 'stuck' && latestStopOrder(now) === pick.stop) return [];
-    const { reason } = lane;
-    // A recipe that no longer loads must not hold up the engineer's command.
+    // Read from what was recorded, never from the recipe file, which may no longer load: the kind of
+    // a picked `answer` says it chose a recipe, and a choice some step asked for says the given one.
     const recipeAsked =
-      reason.kind === 'needs_input' &&
-      recipes
-        .find((batch.recipe as NonNullable<Batch['recipe']>).name)
-        ?.choosesRecipe(reason.stepId);
+      (pick.command === 'answer' && pick.kind === 'recipe') ||
+      events.some((event) => event.type === 'batch.recipe_chosen' && 'askedBy' in event);
     return [
       {
         type: 'barkeeper.compared' as const,

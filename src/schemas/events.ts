@@ -1642,7 +1642,7 @@ export const Event = z.discriminatedUnion('type', [
     picked: z.strictObject({ command: NonEmpty, answer: z.array(NonEmpty), reason: NonEmpty }),
     command: NonEmpty,
     answer: z.array(NonEmpty),
-    // Only when the stop asked for a recipe, where `answer` and `recipe` choose the same thing.
+    // Only when an `answer`, picked or given, chose a recipe, which the `recipe` command does too.
     recipeAsked: z.literal(true).exactOptional(),
     by: NonEmpty,
     via: Surface,

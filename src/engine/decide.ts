@@ -2,6 +2,7 @@
 // It takes the folded state and one command, and returns the events to append or a refusal.
 // Pure: the caller passes the time, and the recipes through a small interface.
 
+import { isDeepStrictEqual } from 'node:util';
 import { refusedForNoKill } from '../checks/red-proof.ts';
 import { survivorsSentBack } from '../checks/step-commits.ts';
 import { allInClaudeFolder, findingInClaudeFolder } from '../schemas/claude-folder.ts';
@@ -91,6 +92,8 @@ import {
   inRewindRound,
   type Lane,
   latestAttempt,
+  latestStopOrder,
+  ofPerson,
   onFindings,
   orderKey,
   orderOfBatch,
@@ -684,11 +687,12 @@ export function decide(state: State, command: Command, context: Context): Decisi
       'via' in command && typedByBarkeeper(command.via)
         ? ofBarkeeper(state, command, context, events)
         : { kind: 'accepted', events };
-    // A pick is compared with the engineer's command alone, never with the Barkeeper's own.
-    if (decision.kind === 'refused' || !('via' in command) || command.via === 'barkeeper') {
+    // A pick is compared with a person's command alone: not with the Barkeeper's own, and not with
+    // one Foedrum gives by itself.
+    if (decision.kind === 'refused' || !('via' in command) || !ofPerson(command)) {
       return decision;
     }
-    const compared = comparisons(state, draft.state, context.recipes, {
+    const compared = comparisons(state, draft.state, events, {
       command: command.kind,
       answer: answerOf(command as OnBatch, events),
       by: command.by,
@@ -811,7 +815,8 @@ function ofPick(
   if (!('batchId' in command) || 'orders' in command) {
     throw new Refusal(`this ${command.kind} answers no Stuck batch's stop, so it cannot be picked`);
   }
-  const { lane } = foldedBatch(state, command.batchId);
+  const batch = foldedBatch(state, command.batchId);
+  const { lane } = batch;
   if (lane.kind !== 'stuck') {
     throw new Refusal(`batch ${command.batchId} is ${lane.kind}, not Stuck: nothing to pick for`);
   }
@@ -824,16 +829,23 @@ function ofPick(
       `the Barkeeper has the right ${need.kind}: it runs ${command.kind} itself, so no pick is taken`,
     );
   }
+  const made = {
+    kind: need.kind,
+    command: command.kind,
+    answer: answerOf(asked, events),
+    reason: because,
+  };
+  // The pick its stop already holds records nothing, so a session that repeats it grows no log.
+  if (isDeepStrictEqual(batch.pick, { stop: latestStopOrder(batch), ...made })) {
+    return { kind: 'accepted', events: [] };
+  }
   return {
     kind: 'accepted',
     events: [
       {
         type: 'barkeeper.picked',
         batchId: command.batchId,
-        kind: need.kind,
-        command: command.kind,
-        answer: answerOf(asked, events),
-        reason: because,
+        ...made,
         by: command.by,
         via: command.via,
         at: now.toISOString(),
