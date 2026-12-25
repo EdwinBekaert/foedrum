@@ -8,41 +8,13 @@ import { areaOf, effectiveMap, type ReadTestMapAt } from '../checks/test-map.ts'
 import { joinedWithSemicolons, messageOf } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
 import { type Git, gitFailure } from '../workspace/git.ts';
-import { type BlobText, blobTexts } from '../workspace/git-blobs.ts';
+import { readBlobs, type SizedBlob } from '../workspace/git-blobs.ts';
 
 /** As much as one git call may print: the listing, or the text of one part of the test files. */
 const MAX_BYTES = 16 * 1024 * 1024;
 
 /** How long one git call may take. */
 const READ_MS = 30_000;
-
-interface TestBlob {
-  path: string;
-  blob: string;
-  size: number;
-}
-
-/** What `git cat-file --batch` prints around a blob's bytes: its id and size line, and a newline. */
-const frameOf = ({ blob, size }: TestBlob): number =>
-  Buffer.byteLength(`${blob} blob ${size}\n`) + 1;
-
-/** The blobs in parts that each print up to the cap, counting each blob's own bytes. */
-const inParts = (blobs: readonly TestBlob[]): TestBlob[][] => {
-  const parts: TestBlob[][] = [];
-  let bytes = 0;
-  for (const file of blobs) {
-    const need = file.size + frameOf(file);
-    const last = parts.at(-1);
-    if (last === undefined || bytes + need > MAX_BYTES) {
-      parts.push([file]);
-      bytes = need;
-    } else {
-      last.push(file);
-      bytes += need;
-    }
-  }
-  return parts;
-};
 
 export interface OlderTestsSources {
   git: Git;
@@ -71,7 +43,7 @@ export const olderTestsReader = ({ git, clone, testMap, platform, say }: OlderTe
       const options = { maxOutputBytes: MAX_BYTES, timeoutMs: READ_MS };
       const listed = await git(cwd, ['ls-tree', '-r', '-l', '-z', '--full-tree', base], options);
       if (listed.code !== 0) throw new Error(gitFailure(listed));
-      const blobs = listed.stdout.split('\0').flatMap((entry): TestBlob[] => {
+      const blobs = listed.stdout.split('\0').flatMap((entry): SizedBlob[] => {
         const [, blob, size, path] =
           /^100(?:644|755) blob ([0-9a-f]+) +(\d+)\t(.+)$/s.exec(entry) ?? [];
         return blob !== undefined &&
@@ -81,29 +53,16 @@ export const olderTestsReader = ({ git, clone, testMap, platform, say }: OlderTe
           ? [{ path, blob, size: Number(size) }]
           : [];
       });
-      // The runner decodes git's output as UTF-8, where each byte of a blob that is not text becomes
-      // three: a part git is killed on is read again in halves, and a blob that is too big even
-      // alone is left out.
-      const read = async (part: readonly TestBlob[]): Promise<BlobText[]> => {
-        const printed = await git(cwd, ['cat-file', '--batch'], {
-          ...options,
-          stdin: `${part.map(({ blob }) => blob).join('\n')}\n`,
-        });
-        if (printed.code === 0) return blobTexts(part, printed.stdout);
-        if (printed.killed === 'too-much-output') {
-          if (part.length > 1) {
-            const half = Math.ceil(part.length / 2);
-            return [...(await read(part.slice(0, half))), ...(await read(part.slice(half)))];
-          }
-          if (part.every((file) => 3 * file.size + frameOf(file) > MAX_BYTES)) return [];
-        }
-        throw new Error(gitFailure(printed));
+      const print = async (stdin: string) => {
+        const printed = await git(cwd, ['cat-file', '--batch'], { ...options, stdin });
+        if (printed.code === 0) return { stdout: printed.stdout };
+        const failure = new Error(gitFailure(printed));
+        if (printed.killed === 'too-much-output') return { tooMuch: failure };
+        throw failure;
       };
       const texts = new Map<string, string>();
-      for (const part of inParts(blobs)) {
-        for (const file of await read(part)) {
-          if ('text' in file) texts.set(file.path, file.text);
-        }
+      for (const file of await readBlobs(blobs, { partBytes: MAX_BYTES, print })) {
+        if ('text' in file) texts.set(file.path, file.text);
       }
       return capOlderTests(olderTestsReaching(touched, texts, modules, { foldCase }), MAX_LISTED);
     } catch (error) {
