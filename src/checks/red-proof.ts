@@ -495,8 +495,7 @@ const isItsDeclaration = (
   test: SoughtTest,
   reported: readonly NamedTest[],
 ): boolean => {
-  const path = testPath(test);
-  if (!test.inSight && reported.filter((each) => testPath(each) === path).length > 1) return false;
+  if (!test.inSight && timesIn(reported.map(testPath), testPath(test)) > 1) return false;
   const declaredBy = declarationOf(test.name);
   const declaring = lines.flatMap((line, at) => (declaredBy(line) ? [at] : []));
   const made = () => reported.filter((each) => declarationOf(each.name)(String(lines[index])));
