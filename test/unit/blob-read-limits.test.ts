@@ -132,12 +132,15 @@ describe('the time limit of a read of one file at a commit', () => {
   });
 
   it("stops the step when git cannot read a failing test's file at the commit (regression test)", async () => {
-    const end = await proveSurvivorRound([], { unreadable: true });
+    const reads: Read[] = [];
+    const end = await proveSurvivorRound(reads, { unreadable: true });
     assert.deepStrictEqual(end.ending, {
       kind: 'blocked',
       blockerKind: 'environment',
       summary: `test/add.test.mjs at ${'b'.repeat(40)} cannot be read: fatal: bad object`,
     });
+    // The one read says whether the round added a line to the test: no survivor is run after it.
+    assert.deepStrictEqual(reads, [['test/add.test.mjs', gitsDefault]]);
   });
 });
 
@@ -255,7 +258,8 @@ const proveSurvivorRound = async (
       const failing = {
         ...reported('failed'),
         assertion: true as const,
-        location: { file: testFile, line: 2 },
+        // Declared on a line the round left, so the file is read for where its own lines end.
+        location: { file: testFile, line: 1 },
       };
       return { reports: [{ tests: [unreadable ? failing : reported('passed')], other: '' }] };
     },
