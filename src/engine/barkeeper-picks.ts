@@ -4,15 +4,13 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import type { Event } from '../schemas/events.ts';
-import { type Batch, foldedBatch, type State } from './fold.ts';
+import { type Batch, foldedBatch, latestStopOrder, type State } from './fold.ts';
 import type { Recipes } from './recipes.ts';
 
 type Compared = Extract<Event, { type: 'barkeeper.compared' }>;
 
 /** The latest comparisons of a kind the count reads. */
 const COUNTED = 20;
-
-const latestStop = (batch: Batch): number | undefined => batch.stops?.at(-1)?.order;
 
 /**
  * A comparison for each pick whose stop the engineer's command `typed` ended, from the fold `before`
@@ -26,9 +24,11 @@ export const comparisons = (
 ): Compared[] =>
   [...before.batches.values()].flatMap((batch) => {
     const { lane, pick, issue, repo } = batch;
-    if (lane.kind !== 'stuck' || pick === undefined || pick.stop !== latestStop(batch)) return [];
+    if (lane.kind !== 'stuck' || pick === undefined || pick.stop !== latestStopOrder(batch)) {
+      return [];
+    }
     const now = foldedBatch(after, batch.id);
-    if (now.lane.kind === 'stuck' && latestStop(now) === pick.stop) return [];
+    if (now.lane.kind === 'stuck' && latestStopOrder(now) === pick.stop) return [];
     const { reason } = lane;
     // A recipe that no longer loads must not hold up the engineer's command.
     const recipeAsked =

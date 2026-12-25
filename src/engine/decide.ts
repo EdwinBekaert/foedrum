@@ -719,6 +719,14 @@ function recordEndedOrders(draft: Draft, before: State): void {
   }
 }
 
+/** The Barkeeper's `--reason`; refused when it gave none, or a blank one. */
+function reasonOf({ barkeeperReason }: FromBarkeeper): string {
+  if (barkeeperReason === undefined || !/\S/.test(barkeeperReason)) {
+    throw new Refusal('the Barkeeper says why: give --reason "<why>"');
+  }
+  return barkeeperReason;
+}
+
 /**
  * What the Barkeeper gets of a command that would be accepted from anyone else, so any other
  * refusal is said first. A command the table does not class as of a kind is refused, and so is one
@@ -736,10 +744,7 @@ function ofBarkeeper(
   if (barkeeperClass(command.kind) !== 'kind') {
     return refused(`${command.kind} is the engineer's: no right hands it to the Barkeeper`);
   }
-  const because = command.barkeeperReason;
-  if (because === undefined || !/\S/.test(because)) {
-    return refused('the Barkeeper says why: give --reason "<why>"');
-  }
+  const because = reasonOf(command);
   const asked = command as typeof command & KindCommand;
   const need = needOf(state, recipes, asked);
   const at = now.toISOString();
@@ -802,24 +807,20 @@ function ofPick(
   { recipes, now }: Context,
   events: readonly Event[],
 ): Decision {
-  const refused = (reason: string): Decision => ({ kind: 'refused', reason });
   // A pause, a continue, a count of foedrum.jsonc and the order of a new issue answer no stop.
   if (!('batchId' in command) || 'orders' in command) {
-    return refused(`this ${command.kind} answers no Stuck batch's stop, so it cannot be picked`);
+    throw new Refusal(`this ${command.kind} answers no Stuck batch's stop, so it cannot be picked`);
   }
   const { lane } = foldedBatch(state, command.batchId);
   if (lane.kind !== 'stuck') {
-    return refused(`batch ${command.batchId} is ${lane.kind}, not Stuck: nothing to pick for`);
+    throw new Refusal(`batch ${command.batchId} is ${lane.kind}, not Stuck: nothing to pick for`);
   }
-  const because = command.barkeeperReason;
-  if (because === undefined || !/\S/.test(because)) {
-    return refused('the Barkeeper says why: give --reason "<why>"');
-  }
+  const because = reasonOf(command);
   const asked = command as typeof command & OnBatch;
   const need = needOf(state, recipes, asked);
-  if (need.kept !== undefined) return refused(keptText(need.kept));
+  if (need.kept !== undefined) throw new Refusal(keptText(need.kept));
   if (rightOf(state, need.kind) !== undefined) {
-    return refused(
+    throw new Refusal(
       `the Barkeeper has the right ${need.kind}: it runs ${command.kind} itself, so no pick is taken`,
     );
   }

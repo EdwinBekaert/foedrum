@@ -1279,6 +1279,9 @@ export const mapEntryKey = (repo: string, commit: string): string =>
 export const orderKey = ({ issue, repo }: OrderRef): string =>
   `${repo?.toLowerCase() ?? ''}#${issue}`;
 
+/** The `order` of the latest stop of a batch; none before its first. */
+export const latestStopOrder = ({ stops }: Batch): number | undefined => stops?.at(-1)?.order;
+
 /**
  * The order a batch of `issue` in `repo` brews for: its own issue, or for a sub-order's batch its
  * order's, a claimed target issue when the order is that one's Brewery issue.
@@ -2318,7 +2321,7 @@ function apply(state: State, event: Event): State {
       const { batchId, kind, command, answer, reason } = event;
       return updateBatch(state, batchId, (batch) => ({
         ...batch,
-        pick: { stop: batch.stops?.at(-1)?.order, kind, command, answer, reason },
+        pick: { stop: latestStopOrder(batch), kind, command, answer, reason },
       }));
     }
     // What stood on the order stays over once the events that ended it are forgotten.
