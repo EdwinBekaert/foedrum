@@ -10,9 +10,10 @@ What it would have done at a stop can be recorded before the engineer answers, a
 ## Decision
 
 - `foedrum pick <command> --reason` from the Barkeeper records the command for a batch's present stop and runs nothing. The command is read and refused as anyone's is, and only one of a kind that was not handed over can be picked.
+- `pick` is read only as the first word after `foedrum`, as `once` is, and is refused through `once`.
 - A pick records `barkeeper.picked` and no `barkeeper.decided`. It runs nothing, so what a person decided refuses none.
-- A pick belongs to the stop it was made at: a reminder keeps it, a new stop starts without one, and of two the last counts.
-- The engineer's command that ends the stop records one comparison with the pick, in its own transaction. The Barkeeper's command on a right records none.
+- A pick belongs to the stop it was made at: a reminder keeps it, a new stop starts without one, and of two the last counts. One that repeats the command, answer and reason its stop holds records nothing, so a session that repeats it grows no log.
+- The engineer's command that ends the stop records one comparison with the pick, in its own transaction. The Barkeeper's command on a right records none, nor does one Foedrum signs itself.
 - `foedrum serve` prints one line for a pick and none for a comparison.
 - The comparison names an order and no batch, so it outlives rack's archive.
 - Two are the same when the command and its choice are; notes, reasons and a rewind's commits do not count. At a recipe question the recipe is compared, not the command.
