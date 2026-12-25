@@ -41,6 +41,7 @@ import { sendExample } from './notify.ts';
 import { firstParentLine, resolveRewindCommits } from './rewind-commits.ts';
 import { type CliResult, runCli } from './run.ts';
 import {
+  attemptBase,
   attemptClone,
   githubHostname,
   readBreweryConfig,
@@ -159,7 +160,11 @@ export const cliFromCheckout = async (
       readKeptBranches: (state, unpushed) =>
         readKeptBranches(state, unpushed, { git: runGitWith(options?.exec), cloneOf: repoClone }),
       resolveRewindCommits: (commits) => resolveRewindCommits(commits, rewindSources),
-      firstParentLine: (repo, from, to) => firstParentLine(repo, from, to, rewindSources),
+      firstParentLine: (repo, from, to) =>
+        firstParentLine(repo, from, to, {
+          ...rewindSources,
+          baseOf: (named) => attemptBase(readText('foedrum.jsonc'), named),
+        }),
       // The Gauger's test files, read in the clone of the batch's repository as serve finds it, with
       // the repository's test map where foedrum.jsonc says it is kept.
       gaugerFixes: (state, batchId, open, fix) => {

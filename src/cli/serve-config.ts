@@ -390,6 +390,14 @@ export const attemptClone = (
 };
 
 /**
+ * The ref of `repo`'s base in the clone its attempt worktrees are added to, from the text of
+ * foedrum.jsonc. Undefined when the file does not name the repository or does not read.
+ */
+export const attemptBase = (_config: string | undefined, _repo: string): string | undefined => {
+  throw new Error('not implemented');
+};
+
+/**
  * The Brewery's work root, from the text of foedrum.jsonc and .foedrum/local.jsonc; undefined when
  * they do not read.
  */

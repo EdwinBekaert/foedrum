@@ -1,6 +1,6 @@
 // A fake clone that holds a small commit graph and answers the commands a count of an attempt's
 // commits may ask of it, as git does: `rev-list` (ranges, `^exclusions`, `--count`, `--parents`,
-// `--first-parent`, `--merges`, `--no-merges`, `--reverse`, `-n`, `--stdin`), `merge-base` (also
+// `--first-parent`, `--exclude-first-parent-only`, `--merges`, `--no-merges`, `--reverse`, `-n`, `--stdin`), `merge-base` (also
 // `--is-ancestor`), `rev-parse`, `diff-tree` (a merge's combined diff shows only a resolution of
 // its own: nothing for a merge that took each side as it was) and `cat-file -p`. A revision it does
 // not hold fails with code 128: in git's words for `merge-base` and for the forms of `rev-list` the
@@ -115,7 +115,7 @@ export const graphGit = (
         into.push(id);
       }
     }
-    const excluded = ancestors(hidden);
+    const excluded = ancestors(hidden, args.includes('--exclude-first-parent-only'));
     const wanted = [...ancestors(heads, args.includes('--first-parent'))].filter(
       (id) => !excluded.has(id),
     );

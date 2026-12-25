@@ -117,6 +117,8 @@ describe("the Barkeeper's rewind after a resumed attempt", () => {
       resolveRewindCommits: async (commits) => ({
         commits: commits.map(([repo, typed]) => [repo, typed]),
       }),
+      // A tip counts only on the line from the start of the attempt that was resumed.
+      firstParentLine: async (_repo, from, to) => (from === START && to === RESUMED ? [to] : []),
     });
     assert.equal(result.exitCode, 0, result.stderr);
   });

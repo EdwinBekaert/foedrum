@@ -143,7 +143,8 @@ describe('the Barkeeper through cliFromCheckout', () => {
     }
     if (file === 'git' && args.includes('rev-list')) {
       gitCalls.push({ args, cwd: options?.cwd });
-      return answer(`${tip}\n${middle}\n`);
+      const parents = args.includes('--parents');
+      return answer(parents ? `${tip} ${middle}\n${middle} ${from}\n` : `${tip}\n${middle}\n`);
     }
     const output = `${file} ${args.join(' ')} has no answer`;
     return { exitCode: 128, stdout: '', stderr: output, output };
@@ -205,7 +206,9 @@ describe('the Barkeeper through cliFromCheckout', () => {
     assert.ok(gitCalls.length > 0, 'git read no line');
     assert.deepEqual([...new Set(gitCalls.map(({ cwd }) => cwd))], [clone]);
     // The fake answers any range alike, so the ends of the line are read from what git was asked.
-    assert.deepEqual([...new Set(gitCalls.map(({ args }) => args.at(-1)))], [`${from}..${tip}`]);
+    assert.ok(gitCalls.every(({ args }) => args.includes(`${from}..${tip}`)));
+    // The base foedrum.jsonc names, whose commits do not count.
+    assert.ok(gitCalls.some(({ args }) => args.includes('^refs/remotes/origin/main')));
     assert.ok(stored().some(({ type }) => type === 'batch.rewound'));
   });
 

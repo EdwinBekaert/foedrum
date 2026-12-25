@@ -11,6 +11,7 @@ import {
 } from '../../src/cli/rewind-commits.ts';
 import { RepoCommit, RewindCommand } from '../../src/schemas/commands.ts';
 import type { GitResult } from '../../src/workspace/git.ts';
+import { type Graph, graphGit } from '../helpers/attempt-graph-git.ts';
 import { fakeGit } from '../helpers/attempt-worktrees.ts';
 
 // Built at run time: a full sha written out would look like a key to the commit secret scan.
@@ -272,12 +273,14 @@ describe('resolveRewindCommits (ADR 0459)', () => {
 
 describe('the first-parent line a rewind of the Barkeeper is checked against', () => {
   const appClone = '/work/acme.app/clone';
+  const BASE_REF = 'refs/remotes/origin/main';
   const sourcesOf = (result: GitResult, present = [appClone]) => {
     const { git, calls } = fakeGit(() => result);
     const sources = {
       git,
       cloneOf: (repo: string) => (repo === 'acme/app' ? appClone : undefined),
       exists: (path: string) => present.includes(path),
+      baseOf: () => BASE_REF,
     };
     return { calls, sources };
   };
@@ -290,13 +293,79 @@ describe('the first-parent line a rewind of the Barkeeper is checked against', (
     return read.refused;
   };
 
+  // The base moved from `from` to NEWER.
+  const NEWER = full('ba5e001', '7');
+  /** The line up to APP_SHA in a clone that holds `graph`, whose base is at `base`. */
+  const readIn = async (graph: Graph, base: string | undefined, start = from) => {
+    const { git, calls } = graphGit(
+      { [from]: { parents: [] }, [NEWER]: { parents: [from] }, ...graph },
+      base === undefined ? {} : { [BASE_REF]: base },
+    );
+    const { sources } = sourcesOf(listed);
+    const line = await firstParentLine('acme/app', start, APP_SHA, { ...sources, git });
+    return { line, calls };
+  };
+
   it('reads the commits after one up to another along first parents, in the repository’s clone', async () => {
-    const { sources, calls } = sourcesOf(listed);
-    const line = await firstParentLine('acme/app', from, APP_SHA, sources);
+    const { line, calls } = await readIn(
+      { [LIB_SHA]: { parents: [from] }, [APP_SHA]: { parents: [LIB_SHA, NEWER] } },
+      NEWER,
+    );
     assert.deepStrictEqual(line, [APP_SHA, LIB_SHA]);
-    assert.deepStrictEqual(calls, [
-      [appClone, 'rev-list', '--first-parent', '--end-of-options', `${from}..${APP_SHA}`],
-    ]);
+    assert.ok(calls.length > 0, 'git read no line');
+    for (const { cwd, options } of calls) {
+      assert.equal(cwd, appClone);
+      assert.equal(options?.timeoutMs, 10_000);
+    }
+  });
+
+  it('leaves out the base’s commits a rebase put on the line', async () => {
+    const { line } = await readIn(
+      { [LIB_SHA]: { parents: [NEWER] }, [APP_SHA]: { parents: [LIB_SHA] } },
+      NEWER,
+    );
+    assert.deepStrictEqual(line, [APP_SHA, LIB_SHA]);
+  });
+
+  it('is empty when the line to the tip does not pass the start', async () => {
+    const start = full('01dc0de', '8');
+    const { line } = await readIn(
+      { [start]: { parents: [from] }, [APP_SHA]: { parents: [from] } },
+      from,
+      start,
+    );
+    assert.deepStrictEqual(line, []);
+  });
+
+  it('is empty when the tip is the start: regression test', async () => {
+    const { line } = await readIn({ [APP_SHA]: { parents: [from] } }, from, APP_SHA);
+    assert.deepStrictEqual(line, []);
+  });
+
+  it('keeps the commits a merge brought into the base: regression test', async () => {
+    const merged = full('3e53ed0', '9');
+    const { line } = await readIn(
+      {
+        [LIB_SHA]: { parents: [from] },
+        [APP_SHA]: { parents: [LIB_SHA] },
+        [merged]: { parents: [NEWER, APP_SHA] },
+      },
+      merged,
+    );
+    assert.deepStrictEqual(line, [APP_SHA, LIB_SHA]);
+  });
+
+  it('refuses when the clone does not hold the base', async () => {
+    const { line } = await readIn({ [APP_SHA]: { parents: [from] } }, undefined);
+    assert.match(reasonOf(line), /acme\/app/);
+  });
+
+  it('refuses a repository whose base the files do not name, without running git', async () => {
+    const { sources, calls } = sourcesOf(listed);
+    const unnamed = { ...sources, baseOf: () => undefined };
+    const reason = reasonOf(await firstParentLine('acme/app', from, APP_SHA, unnamed));
+    assert.match(reason, /acme\/app/);
+    assert.deepStrictEqual(calls, []);
   });
 
   it('refuses with git’s reason when git fails', async () => {

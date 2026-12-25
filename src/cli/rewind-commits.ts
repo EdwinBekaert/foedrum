@@ -20,6 +20,12 @@ interface RewindCommitSources {
   exists: (path: string) => boolean;
 }
 
+/** What reading a first-parent line needs beside the clone. */
+interface LineSources extends RewindCommitSources {
+  /** The ref of `repo`'s base in its clone; undefined when the Brewery's files do not name it. */
+  baseOf: (repo: string) => string | undefined;
+}
+
 /** The clone of `repo`, or why there is none to run git in. */
 const cloneFor = (
   repo: string,
@@ -47,7 +53,7 @@ export const firstParentLine = async (
   repo: string,
   from: string,
   to: string,
-  sources: RewindCommitSources,
+  sources: LineSources,
 ): ReturnType<ReadLine> => {
   const found = cloneFor(repo, sources);
   if ('refused' in found) return found;

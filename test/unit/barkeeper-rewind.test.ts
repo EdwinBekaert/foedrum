@@ -1,13 +1,15 @@
 // Which commits the Barkeeper's `foedrum rewind` takes: those the batch's attempts started from,
 // and the first-parent line from there to their tips. Through runCli with an in-memory event store
-// and a fake commit graph: no process starts.
+// and a fake git over a commit graph: no process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { firstParentLine } from '../../src/cli/rewind-commits.ts';
 import { type CliContext, type CliResult, runCli } from '../../src/cli/run.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { graphGit } from '../helpers/attempt-graph-git.ts';
 import { append, BARKEEPER, eventsOf, grantsOf } from '../helpers/barkeeper.ts';
 import { stopRecipes } from '../helpers/barkeeper-stops.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
@@ -32,38 +34,48 @@ const LIB_START = sha('a');
 const LIB_TIP = sha('b');
 const LIB_MIDDLE = sha('c');
 
-const firstParents: Record<string, string> = {
-  [FIRST]: START,
-  [MIDDLE_TIP]: FIRST,
-  [SECOND]: MIDDLE_TIP,
-  [TIP]: SECOND,
-  [OTHER]: START,
-  [NEWER]: START,
-  [PROOF]: START,
-  [FAILED_START]: NEWER,
-  [LIB_MIDDLE]: LIB_START,
-  [LIB_TIP]: LIB_MIDDLE,
+// The base moved from START to NEWER. An attempt that rewrote its branch ended at REBASED, on the
+// newer base, or at ON_OTHER, on another batch's commit.
+const REBASED = sha('d');
+const ON_OTHER = sha('e');
+
+/** The commits each repository's clone holds, by its path. */
+const clones: Readonly<Record<string, ReturnType<typeof graphGit>['git']>> = {
+  '/clones/acme/api': graphGit(
+    {
+      [START]: { parents: [] },
+      [FIRST]: { parents: [START] },
+      [MIDDLE_TIP]: { parents: [FIRST] },
+      [SECOND]: { parents: [MIDDLE_TIP] },
+      [TIP]: { parents: [SECOND] },
+      [OTHER]: { parents: [START] },
+      [NEWER]: { parents: [START] },
+      [PROOF]: { parents: [START] },
+      [FAILED_START]: { parents: [NEWER] },
+      [REBASED]: { parents: [NEWER] },
+      [ON_OTHER]: { parents: [OTHER] },
+    },
+    { 'refs/remotes/origin/main': NEWER },
+  ).git,
+  '/clones/acme/lib': graphGit(
+    {
+      [LIB_START]: { parents: [] },
+      [LIB_MIDDLE]: { parents: [LIB_START] },
+      [LIB_TIP]: { parents: [LIB_MIDDLE] },
+    },
+    { 'refs/remotes/origin/main': LIB_START },
+  ).git,
 };
 
-/** The commits after `from` up to `to` on the first-parent line; none when `from` is not on it. */
-const lineFrom = (from: string, to: string): string[] => {
-  const line: string[] = [];
-  for (let commit: string | undefined = to; commit !== undefined; commit = firstParents[commit]) {
-    if (commit === from) return line;
-    line.push(commit);
-  }
-  return [];
-};
-
-/** The repository whose clone holds `commit`. */
-const holding = (commit: string): string =>
-  [LIB_START, LIB_MIDDLE, LIB_TIP].includes(commit) ? 'acme/lib' : 'acme/api';
-
-/** The line as the clone of `repo` reads it, which refuses a commit it does not hold, as git does. */
-const lineInClone: NonNullable<CliContext['firstParentLine']> = async (repo, from, to) =>
-  holding(from) === repo && holding(to) === repo
-    ? lineFrom(from, to)
-    : { refused: `${repo}: git could not read the line to ${to}` };
+/** The line as Foedrum reads it, from a git that answers over those commits as git does. */
+const lineInClone: NonNullable<CliContext['firstParentLine']> = (repo, from, to) =>
+  firstParentLine(repo, from, to, {
+    git: (cwd, args, options) =>
+      clones[cwd]?.(cwd, args, options) ?? assert.fail(`git ran in ${cwd}`),
+    cloneOf: (named) => `/clones/${named}`,
+    exists: (path) => path in clones,
+    baseOf: () => 'refs/remotes/origin/main',
+  });
 
 const worktree = (repo: string, commit: string) => ({
   repo,
@@ -121,6 +133,13 @@ const beside = (): Event[] => [
   ...work(),
   ...batchOf('b2', 101, 'asks'),
   ...attemptOf('b2', 'plan', 1, { worktree: worktree('acme/api', OTHER) }, OTHER),
+];
+
+/** A batch whose one attempt in acme/api ran from `from` and left its branch at `tip`. */
+const left = (from: string, tip: string): Event[] => [
+  ...batchOf('b1', 100, 'asks'),
+  ...attemptOf('b1', 'plan', 1, { worktree: worktree('acme/api', from) }, tip),
+  stuck('b1', 'plan'),
 ];
 
 /** A batch that ran in acme/api and in acme/lib. */
@@ -186,14 +205,14 @@ const barkeeper = (
   store: EventStore,
   step: string,
   commits: readonly string[],
-  firstParentLine: CliContext['firstParentLine'] = lineInClone,
+  lineOf: CliContext['firstParentLine'] = lineInClone,
 ): Promise<CliResult> =>
   runCli(
     ['rewind', '100', step, ...commits],
     storeCliContext(store, stopRecipes, {
       surface: BARKEEPER,
       resolveRewindCommits,
-      firstParentLine,
+      firstParentLine: lineOf,
     }),
   );
 
@@ -220,15 +239,15 @@ const takesNot = async (
   step: string,
   commits: readonly string[],
   allowed: readonly string[],
-  firstParentLine?: CliContext['firstParentLine'],
+  lineOf?: CliContext['firstParentLine'],
 ): Promise<void> => {
   const store = handedOver(events);
   const count = eventsOf(store).length;
-  const result = await barkeeper(store, step, commits, firstParentLine);
+  const result = await barkeeper(store, step, commits, lineOf);
   assert.notEqual(result.exitCode, 0, result.stdout);
   assert.match(result.stderr, /^foedrum rewind: [^\n]+\n$/);
   assert.equal(eventsOf(store).length, count);
-  const control = await barkeeper(store, step, allowed, firstParentLine);
+  const control = await barkeeper(store, step, allowed, lineOf);
   assert.equal(control.exitCode, 0, control.stderr);
 };
 
@@ -264,6 +283,32 @@ describe("the Barkeeper's rewind, with rewind handed over", () => {
 
   it('refuses a commit newer on the base and records nothing', async () => {
     await takesNot(work(), 'plan', [`acme/api=${NEWER}`], [`acme/api=${START}`]);
+  });
+
+  it('refuses a newer base commit an attempt that started on the base rebased onto, and takes its own', async () => {
+    await takesNot(left(START, REBASED), 'plan', [`acme/api=${NEWER}`], [`acme/api=${REBASED}`]);
+  });
+
+  it('refuses a newer base commit a later attempt rebased the batch’s commits onto', async () => {
+    await takesNot(
+      left(MIDDLE_TIP, REBASED),
+      'plan',
+      [`acme/api=${NEWER}`],
+      [`acme/api=${MIDDLE_TIP}`],
+    );
+  });
+
+  it('refuses a commit of another batch an attempt rebased onto', async () => {
+    await takesNot(
+      left(MIDDLE_TIP, ON_OTHER),
+      'plan',
+      [`acme/api=${OTHER}`],
+      [`acme/api=${MIDDLE_TIP}`],
+    );
+  });
+
+  it('refuses the tip of an attempt that reset its branch to a newer base', async () => {
+    await takesNot(left(START, NEWER), 'plan', [`acme/api=${NEWER}`], [`acme/api=${START}`]);
   });
 
   it('refuses a commit of a proof’s attempt and records nothing', async () => {
