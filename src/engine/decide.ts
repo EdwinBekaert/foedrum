@@ -57,6 +57,7 @@ import {
   planDigest,
   stoppedEnd,
 } from './admit.ts';
+import { outputOf } from './approved-plan.ts';
 import {
   barkeeperClass,
   type KindCommand,
@@ -111,7 +112,6 @@ import {
   PROOF_CHANGED_QUESTION,
 } from './order-changes.ts';
 import { ORDER_CLEANED_QUESTION, ORDER_SECRET_QUESTION } from './order-secrets.ts';
-import { outputOf } from './plan-applied.ts';
 import { latestPlan } from './plan-comment.ts';
 import { openedPullRequest } from './pull-request.ts';
 import { claimedPullRequestsOf } from './pull-request-claims.ts';

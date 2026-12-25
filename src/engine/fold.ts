@@ -48,12 +48,12 @@ import { StatusRevision } from '../schemas/status-comment.ts';
 import type { InfectionVerdict, Question, StepOutcome } from '../schemas/step-outcome.ts';
 import type { EffectKey } from '../schemas/store.ts';
 import type { SystemMapEntry } from '../schemas/system-map.ts';
+import { approvedPlan } from './approved-plan.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import type { DecisionRow } from './barkeeper.ts';
 import { breweryIssueOf, claimOrderOf, orderRefOf } from './claim-order-of.ts';
 import { effectKey } from './effect-key.ts';
 import { MASH_IN, MASH_OVERRIDE_REASON } from './mash-in.ts';
-import { approvedPlan } from './plan-applied.ts';
 import { ranIn } from './ran-in.ts';
 import { stopFingerprint } from './stop-fingerprint.ts';
 

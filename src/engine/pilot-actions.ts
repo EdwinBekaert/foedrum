@@ -7,6 +7,7 @@
 import { MOST_SUB_ORDERS } from '../schemas/events.ts';
 import { findingsOf, PILOT_FINDINGS, type PilotFinding } from '../schemas/pilot-findings.ts';
 import type { PanelBounds } from '../schemas/pilot-panel.ts';
+import { outputOf } from './approved-plan.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import { type IssueMarks, markedComment } from './claim-effects.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
@@ -16,7 +17,6 @@ import { attemptRecipeOf, type Batch, batchOf, orderOf, type State, type Step } 
 import { issueUrl } from './order-changes.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWithin } from './plain-within.ts';
-import { outputOf } from './plan-applied.ts';
 import { brewedOf, counted, tokens as tokensText } from './receipt.ts';
 import type { StepBrewers } from './recipe-files.ts';
 import { scopeAt } from './scope-review.ts';

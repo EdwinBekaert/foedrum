@@ -4,10 +4,11 @@
 // order's Brewery issue waits for it (`brewery-closes.ts`).
 
 import { filedPlanOf } from '../schemas/pilot-panel.ts';
+import { approvedPlan } from './approved-plan.ts';
 import { type BatchState, batchState } from './batch-state.ts';
 import type { Batch, Release, State, SubOrder } from './fold.ts';
 import { droppedOf } from './order-end-rows.ts';
-import { approvedPlan, isHeld } from './plan-applied.ts';
+import { isHeld } from './plan-applied.ts';
 import { openedPullRequest } from './pull-request.ts';
 import { mergedOf, releaseAfterMerge } from './ready-set.ts';
 import { type SubOrderPullRequest, subOrderPullRequests } from './sibling-pull-requests.ts';
