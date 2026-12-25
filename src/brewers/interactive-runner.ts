@@ -41,6 +41,7 @@ import {
   outDocBefore,
   restoreOutDocFile,
   scannedIfDone,
+  setAsideOutDocFile,
   setUpFor,
   writeSystemPromptFile,
 } from './claude-runner.ts';
@@ -167,10 +168,14 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
         // A new interactive session too: its worktree may hold the out doc of an attempt before.
         outDocBefore(deps.files, plan, limits.outDoc.file);
         // What a lost session wrote is named, never recorded: nothing says the person agreed to it.
+        // A session that continues the lost one would end on the file, so it is moved aside first.
         const { lostIn } = plan;
         if (lostIn !== undefined) {
-          const left = resolve(lostIn, limits.outDoc.file);
+          let left = resolve(lostIn, limits.outDoc.file);
           if (deps.files.readOutDoc(left, MAX_OUT_DOC_BYTES, lostIn).kind !== 'missing') {
+            if (plan.call.session.kind === 'resume') {
+              left = setAsideOutDocFile(left, lostIn, ref.attempt);
+            }
             deps.say(`foedrum brew: the session lost before this one left its out doc in ${left}`);
           }
         }

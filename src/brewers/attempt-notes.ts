@@ -143,7 +143,7 @@ export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undef
  */
 const brewersWords = (text: string): string =>
   readNote(text.replace(/\r\n?|[\u2028\u2029]/g, '\n')).text.replace(
-    /(?<=\n)(?=[^\S\n]*(?:Decision \d|Q:|Why it blocked:|A:|A person['’]s note))/g,
+    /(?<=\n)(?=[^\S\n]*(?:Decision \d|Q:|Why it blocked:|A:|(?:A person|The Barkeeper)['’]s note))/g,
     '> ',
   );
 

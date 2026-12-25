@@ -1024,10 +1024,10 @@ function movedOpenings(
  * rename included: a test placed in it, or a name only its added lines declare, is an older test. So
  * is a test the round moved out of such a file (`movedOpenings`). A test in an added line whose name
  * a removed line of that file quotes is an older test whose declaration the round edited. A test
- * placed at no line is an older one when the files of `atStart`, the files the round changed and the
- * test files of the step's change that the round did not add, as they were at the round's start and
- * with the round's edits counted, declare it (`undeclaredTests`): a name built at run time by
- * anything but a template literal is never quoted, so it counts as added.
+ * placed at no line is an older one when `atStart` declares it (`undeclaredTests`), with the round's
+ * edits counted: the files the round changed and the test files of the step's change that the round
+ * did not add, as they were at the round's start, and what a merge of the base midway added. A name
+ * built at run time by anything but a template literal is never quoted, so it counts as added.
  */
 export function testsAddedBy(
   reports: readonly MappedReport[],

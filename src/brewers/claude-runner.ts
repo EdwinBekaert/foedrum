@@ -3,7 +3,14 @@
 // it saw goes through settleAttempt, as with the fake. The rules are
 // docs/design/recipes/how-a-brewer-runs.md's.
 
-import { lstatSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  lstatSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { passed, settleReadings } from '../checks/gravity.ts';
 import { lockfileRefreshes, refreshLockfiles } from '../checks/lockfile.ts';
@@ -272,6 +279,23 @@ export function clearOutDocFile(file: string, root: string): void {
     throw new Error(`the out doc ${file} is outside the worktree`);
   }
   unlinkSync(file);
+}
+
+/**
+ * Moves the out doc `file` a lost session left in `root`, the worktree, to a name beside it that
+ * ends in `.lost-before-<attempt>`, and returns that path: the session that continues the lost one
+ * then never ends on it, and the person still has it. Throws when it cannot.
+ */
+export function setAsideOutDocFile(file: string, root: string, attempt: number): string {
+  // As clearOutDocFile: a linked folder on its path, or `..`, could lead out of the worktree; a
+  // link in its place moves itself, never the file it points at.
+  const real = join(realpathSync(dirname(file)), basename(file));
+  if (pathInside(realpathSync(root), real) === undefined) {
+    throw new Error(`the out doc ${file} is outside the worktree`);
+  }
+  const aside = `${file}.lost-before-${attempt}`;
+  renameSync(real, `${real}.lost-before-${attempt}`);
+  return aside;
 }
 
 /**

@@ -5,6 +5,7 @@ import type { StoredEvent } from '../engine/event-store.ts';
 import { type Attempt, type Batch, emptyState, type Pause } from '../engine/fold.ts';
 import { plainReason } from '../engine/supervisor.ts';
 import { keptText } from '../engine/survivors.ts';
+import { deciderBy } from '../engine/typed-by.ts';
 import type { MutantVerdict } from '../schemas/events.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { columns } from './columns.ts';
@@ -100,7 +101,7 @@ export const formatReplay = (
   }
   if (batch.parentBatchId !== undefined) lines.push(`  parent  ${batch.parentBatchId}`);
   if (recipe !== undefined) {
-    const chooser = recipe.source === 'human' ? `${recipe.by} via ${recipe.via}` : recipe.source;
+    const chooser = recipe.source === 'human' ? deciderBy(recipe.by, recipe.via) : recipe.source;
     lines.push(`  recipe  ${recipe.name}, chosen by ${chooser}: ${recipe.reason}`);
   }
   // The texts themselves are on the state branch, which keeps them past the worktrees.

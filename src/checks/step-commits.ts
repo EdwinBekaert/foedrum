@@ -475,7 +475,10 @@ export async function readColouredDiff(
   signal: AbortSignal,
   paths: readonly string[] = [],
 ): Promise<{ text: string } | { error: string }> {
-  if (paths.length > 0) throw new Error('not implemented');
+  // Git marks a move only among the files of one call, so paths that need more than one command
+  // line are not split: every file is read.
+  const runs = runsOf(paths.map((path) => `:(literal)${path}`));
+  const specs = runs.length === 1 ? runs.flat() : [];
   // Made as `readDiff` makes the plain read, so both name the same files and lines: a rename is no
   // move and a `-diff` attribute never makes a file binary (`diffArgs` fixes the paths). `diffArgs`
   // ends on one revision, the range's `to` follows it. No context lines, as in the plain read: the
@@ -483,7 +486,8 @@ export async function readColouredDiff(
   // colour.
   const args = diffArgs(range.from);
   args.splice(args.indexOf('diff') + 1, 0, '--text', '--no-renames', '--unified=0');
-  const result = await git(cwd, [...args, range.to], {
+  const limit = specs.length === 0 ? [] : ['--', ...specs];
+  const result = await git(cwd, [...args, range.to, ...limit], {
     maxOutputBytes: MAX_DIFF_BYTES,
     signal,
   });
@@ -507,6 +511,33 @@ export async function readRounds(
     files.push(...read.files);
   }
   return { files };
+}
+
+/**
+ * `texts`, and with them the lines that each merge between `stretches`, an attempt's own commits,
+ * added to the files `isTest` names; or why git could not read them. Only the merge's own change
+ * is read, so what the attempt wrote before or after it is in none.
+ */
+export async function withMergeAdditions(
+  git: Git,
+  cwd: string,
+  texts: readonly string[],
+  stretches: readonly CommitRange[],
+  isTest: (path: string) => boolean,
+  signal: AbortSignal,
+): Promise<{ texts: string[] } | { why: string }> {
+  const all = [...texts];
+  for (const [at, { from: merge }] of stretches.slice(1).entries()) {
+    const listed = await readFilesAt(git, cwd, merge, signal);
+    if ('error' in listed) return { why: `the files at ${merge} cannot be read: ${listed.error}` };
+    // A merged base may have brought more than a diff read holds: only test files are read.
+    const paths = listed.files.filter(isTest);
+    const range = { from: (stretches[at] as CommitRange).to, to: merge };
+    const read = await readDiff(git, cwd, range, { signal, paths });
+    if ('error' in read) return { why: `the merge at ${merge} cannot be read: ${read.error}` };
+    all.push(...read.files.map(({ added }) => added.join('\n')));
+  }
+  return { texts: all };
 }
 
 /**

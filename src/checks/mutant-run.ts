@@ -142,11 +142,24 @@ const againOf = ({ file, line, description, original, replacement }: MutantRecor
     ? []
     : [{ file, line, description, original, replacement, tests: [] }];
 
-/** Each mutant there is to give a verdict on: those Brett proposed, then the survivors to run again. */
+/** An edit and where, as a record keeps it: two mutants of one are one, with one record. */
+const editAt = (line: number, { file, original, replacement }: MutantEdit): string => {
+  const texts = [file, original, replacement].map((text) => keptName(text, MAX_MUTANT_TEXT));
+  return JSON.stringify([line, ...texts]);
+};
+
+/**
+ * Each mutant there is to give a verdict on: those Brett proposed, then the survivors to run again
+ * that Brett did not propose.
+ */
 const withAgain = (
   proposed: readonly MutantEdit[],
   sent: MutantRound | undefined,
-): MutantEdit[] => [...proposed, ...(sent?.mutants.flatMap(againOf) ?? [])];
+): MutantEdit[] => {
+  const edits = new Set(proposed.map((mutant) => editAt(mutant.line, mutant)));
+  const again = sent?.mutants.flatMap(againOf) ?? [];
+  return [...proposed, ...again.filter((mutant) => !edits.has(editAt(mutant.line, mutant)))];
+};
 
 /** A mutant to judge; one that is a survivor run again, with the line it was recorded on. */
 type Checked = { mutant: MutantEdit; recordedAt?: number } & (
@@ -157,9 +170,7 @@ type Checked = { mutant: MutantEdit; recordedAt?: number } & (
 /** The edit `checked` applies and where, as a record keeps it; none of one that applies none. */
 const appliedBy = (checked: Checked): string | undefined => {
   if (!('verdict' in checked) || !checked.verdict.ok) return undefined;
-  const { file, original, replacement } = checked.mutant;
-  const texts = [file, original, replacement].map((text) => keptName(text, MAX_MUTANT_TEXT));
-  return JSON.stringify([checked.verdict.line, ...texts]);
+  return editAt(checked.verdict.line, checked.mutant);
 };
 
 /** A run fit to judge mutants against, or why it is not. */
@@ -421,8 +432,14 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     // A line is old code, and no mutant lands on it, only when the round and the batch's whole
     // change both show it as moved: a line the batch wrote stays one when a round moves it.
     const coloured: string[] = [];
+    // The read since the round before takes the batch's files alone, by both their paths: a line
+    // may have moved out of a file the batch deleted.
+    const paths = batchFiles.flatMap(({ oldPath, newPath }) =>
+      [oldPath, newPath].filter((path) => path !== undefined),
+    );
     for (const from of new Set([base, start])) {
-      const read = await readColouredDiff(git, cwd, { from, to: commit }, signal);
+      const only = from === start ? [] : [...new Set(paths)];
+      const read = await readColouredDiff(git, cwd, { from, to: commit }, signal, only);
       if ('error' in read) {
         return { why: `the moved lines of the change cannot be read: ${read.error}` };
       }

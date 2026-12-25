@@ -88,6 +88,7 @@ import {
   stepCommits,
   stepTests,
   survivorsSentBack,
+  withMergeAdditions,
 } from './step-commits.ts';
 import { type KindRun, namedTestFiles, planKinds } from './test-kinds.ts';
 import {
@@ -803,8 +804,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
 
   /**
    * A test the report places at no line is judged by the files as they were at the round's start:
-   * those the round changed, and the test files the step changed that the round did not add. They
-   * are read only then, each once.
+   * those the round changed, and the test files the step changed that the round did not add. What a
+   * merge of the base midway added is as old, though the start holds none of it. They are read only
+   * then, each once.
    */
   const readAtStart = async (
     { modules, worktree, signal, diff, sentBack }: Proof,
@@ -826,7 +828,18 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       for (const path of keptPaths(diff)) {
         if (!made.has(path) && isTestFile(modules, path)) paths.add(path);
       }
-      const read = await textsAt(worktree.repo, sentBack.from, paths, signal, changed);
+      const started = await textsAt(worktree.repo, sentBack.from, paths, signal, changed);
+      const read =
+        'why' in started
+          ? started
+          : await withMergeAdditions(
+              git,
+              clone(worktree.repo),
+              started.texts,
+              sentBack.ranges,
+              (path) => isTestFile(modules, path),
+              signal,
+            );
       if ('why' in read) return stuck(read.why);
       texts = read.texts;
     }
