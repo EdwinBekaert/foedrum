@@ -1,4 +1,4 @@
-// The Mermaid blocks Foedrum leaves out because it cannot read them (ADR 0180).
+// The Mermaid blocks Foedrum leaves out because it cannot read them.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
