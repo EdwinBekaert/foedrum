@@ -14,6 +14,7 @@ When that session ended without writing one, what the lost session left was reco
 - The same holds for the copy a runner kept and put back into that worktree.
 - The line brew prints names the file where it is now.
 - Only a file inside the worktree is moved, and a session whose out doc cannot be moved does not open.
+  A rename that fails because another program has the file open is tried again first (`replaceFileSync` in `src/platform/replace-file.ts`).
 - A new session, in a worktree of its own, leaves the lost out doc where it is and names it, as before.
 - **The `panel` and `walk-through` prompts of `pilot-batch`, `stocktake` and `security-stocktake` say Ctrl+D twice**, as the other lines and prompts that say how to leave `claude` do.
 
