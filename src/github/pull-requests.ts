@@ -84,6 +84,7 @@ export const githubPullRequests = (options: GitHubPullRequestsOptions): PullRequ
             url: listed.html_url,
             open: listed.state === 'open',
             commit: listed.head.sha,
+            ...(listed.draft === undefined ? {} : { draft: listed.draft }),
           });
         }
       }

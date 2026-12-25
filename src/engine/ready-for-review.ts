@@ -16,10 +16,9 @@ import { effectKey } from './effect-key.ts';
 import type { State } from './fold.ts';
 import { briefNow, latestBrief } from './merge-brief.ts';
 import {
-  brewingOf,
   headNotPushed,
   openedDraftless,
-  openOf,
+  ownPullRequestOf,
   someoneElsePushed,
 } from './pull-request.ts';
 import type { Recipes } from './recipes.ts';
@@ -84,8 +83,8 @@ export const draftHeld = (state: State, batchId: string): boolean =>
 
 /**
  * Whether the pull request of `batchId` is a draft by its marks: it opens as one, and stays one
- * until a mark made it ready, and again once one turned it back, unless its repository cannot have
- * drafts, which the open records when it was refused one.
+ * until a mark made it ready, and again once one turned it back. Not one from the start when the
+ * open recorded it `draftless`.
  */
 export const stillDraft = (state: State, batchId: string): boolean => {
   const last = lastMark(state, batchId, latestBrief(state, batchId).next - 1);
@@ -134,8 +133,9 @@ const awaitedMark = (state: State, batchId: string, recipes?: Recipes): AwaitedM
   const n = latestBrief(state, batchId).next - 1;
   const next = (to: 'ready' | 'draft') => markKey(batchId, n, to, marks(state, batchId, n, to) + 1);
   if (draftHeld(state, batchId)) {
-    const open = batch && (openOf(state, batch) ?? brewingOf(state, batch));
-    return open && { url: open.url, key: next('ready'), draft: false };
+    // Not `openOf`: a push that pushed nothing leaves the pull request there to be marked ready.
+    const url = batch && ownPullRequestOf(state, batch);
+    return url === undefined ? undefined : { url, key: next('ready'), draft: false };
   }
   const brief = batch && briefNow(state, batch, recipes);
   if (brief === undefined || !personsDraft(state, batchId)) return undefined;

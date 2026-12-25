@@ -384,9 +384,13 @@ const orderWide = (state: State, column: 'pause' | 'continue', order?: OrderRef)
     const of = orderKey(orderOfBatch(state, batch));
     return !batchEnded(batch) && (key === undefined || of === key) && !orderOver(state, of);
   });
+  // An issue with no batch brews nothing, so its rank is nothing a pause of every order undoes.
+  const batched = new Set(
+    [...state.batches.values()].map((batch) => orderKey(orderOfBatch(state, batch))),
+  );
   const onOrders =
     key === undefined
-      ? [...(state.orderStands?.values() ?? [])].flat()
+      ? [...(state.orderStands ?? [])].flatMap(([of, stands]) => (batched.has(of) ? stands : []))
       : (state.orderStands?.get(key) ?? []);
   return [
     ...(key === undefined && state.continuedAll !== undefined

@@ -687,7 +687,10 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
           find: async (_key, signal) => {
             const listed = await host.find(repo, request.head, signal);
             const found = listed.find(({ open, commit }) => open || commit === pushed);
-            return found === undefined ? undefined : { result: pullRequestUrl(found.url) };
+            if (found === undefined) return undefined;
+            const url = pullRequestUrl(found.url);
+            // Found ready: its repository refused the draft, or a person marked it ready since.
+            return { result: found.draft === false ? { url, draftless: true } : url };
           },
           apply: async (_key, signal): Promise<OpenedPullRequest> => {
             const text = await render(from, signal);

@@ -593,7 +593,10 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     return [...red].filter((path) => !other.has(path));
   };
 
-  /** The text of each of `paths` at `commit` of `repo`, or why one cannot be read. */
+  /**
+   * The text of each of `paths` at `commit` of `repo`, or why one cannot be read. A file the commit
+   * does not hold reads as empty: a merge of the base may bring one in after the commit.
+   */
   const textsAt = async (
     repo: string,
     commit: string,
@@ -602,7 +605,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   ): Promise<{ texts: string[] } | { why: string }> => {
     const texts: string[] = [];
     for (const path of paths) {
-      const read = await readFileAt(git, clone(repo), commit, path, { signal });
+      const read = await readFileIfHeld(git, clone(repo), commit, path, signal);
       if ('error' in read) return { why: `${path} at ${commit} cannot be read: ${read.error}` };
       texts.push(read.text);
     }

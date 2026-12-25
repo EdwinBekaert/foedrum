@@ -297,6 +297,7 @@ export const GitHubOpenedPullRequest = z.object({
     sha: z.string(),
     repo: z.object({ full_name: z.string() }).nullable(),
   }),
+  draft: z.boolean().optional(),
 });
 
 /** One item of `GET /repos/{owner}/{repo}/pulls?state=open`, as far as the `open-pull-requests` input reads it. */

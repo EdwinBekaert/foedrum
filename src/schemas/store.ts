@@ -227,8 +227,8 @@ export type PushResult = z.infer<typeof PushResult>;
 
 /**
  * The result the ledger keeps for the pull request of the openPullRequest action: its URL, with
- * `draftless` when it opened ready because its repository cannot have drafts, which no draft mark
- * would say.
+ * `draftless` when it opened ready because its repository cannot have drafts, or a retry of the open
+ * found it ready, which no draft mark would say.
  */
 export const OpenedPullRequest = z.union([
   z.string(),
