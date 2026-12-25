@@ -96,5 +96,8 @@ export const githubClaimHost = (client: GitHubClient): ClaimHost => {
         `GitHub did not delete ${claimRef(issue)} of ${repo}: ${answer.errors.map((error) => error.message).join('; ')}`,
       );
     },
+    isPullRequest: () => {
+      throw new Error('not implemented');
+    },
   };
 };
