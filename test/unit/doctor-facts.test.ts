@@ -711,26 +711,6 @@ describe('gatherDoctorFacts: systemd that is not running (ADR 0195)', () => {
   });
 });
 
-describe("gatherDoctorFacts: where brewers' model traffic goes (ADR 0063, ADR 0087)", () => {
-  const report = async (env: NodeJS.ProcessEnv) =>
-    formatDiagnosis(diagnose(await gatherDoctorFacts({ ...fakeShell().shell, env })));
-
-  /** The two lines doctor writes before and after where the model traffic line goes. */
-  const besideModelTraffic = /^Setup network: .*\nIsolation: /m;
-
-  it('shows no model traffic line when ANTHROPIC_BASE_URL is not set', async () => {
-    const text = await report({ PATH: '/usr/bin' });
-    assert.doesNotMatch(text, /Model traffic/);
-    assert.match(text, besideModelTraffic);
-  });
-
-  it('shows no model traffic line when ANTHROPIC_BASE_URL is set to nothing', async () => {
-    const text = await report({ PATH: '/usr/bin', ANTHROPIC_BASE_URL: '' });
-    assert.doesNotMatch(text, /Model traffic/);
-    assert.match(text, besideModelTraffic);
-  });
-});
-
 describe("gatherDoctorFacts: the machine's ANTHROPIC_* variables, which brewers do not get", () => {
   const diagnosisOf = async (shell: DoctorShell) => diagnose(await gatherDoctorFacts(shell));
   const report = async (env: NodeJS.ProcessEnv) =>
@@ -753,6 +733,34 @@ describe("gatherDoctorFacts: the machine's ANTHROPIC_* variables, which brewers 
     });
     assert.match(text, /^Setup network: /m);
     assert.doesNotMatch(text, /Model traffic|gateway\.example/);
+    // Not set, or set to nothing: no line at all where a model traffic line would go.
+    for (const env of [{ PATH: '/usr/bin' }, { PATH: '/usr/bin', ANTHROPIC_BASE_URL: '' }]) {
+      const without = await report(env);
+      assert.doesNotMatch(without, /Model traffic/);
+      assert.match(without, /^Setup network: .*\nIsolation: /m);
+    }
+  });
+
+  it("shows an escape in an ignored variable's name escaped", async () => {
+    const text = await report({ PATH: '/usr/bin', 'ANTHROPIC_\u001b[2J': 'a value' });
+    assert.match(text, /ANTHROPIC_\\u001b\[2J/);
+    assert.equal(text.includes('\u001b'), false);
+  });
+
+  it('keeps the ignored variables sorted, whatever order the environment gives them in', async () => {
+    const env = {
+      ANTHROPIC_MODEL: 'a-model',
+      ANTHROPIC_API_KEY: 'a value',
+      ANTHROPIC_PROFILE: 'a profile',
+      ANTHROPIC_AUTH_TOKEN: 'a bearer of the machine',
+    };
+    const { ignoredVariables } = await gatherDoctorFacts({ ...fakeShell().shell, env });
+    assert.deepStrictEqual(ignoredVariables, [
+      'ANTHROPIC_API_KEY',
+      'ANTHROPIC_AUTH_TOKEN',
+      'ANTHROPIC_MODEL',
+      'ANTHROPIC_PROFILE',
+    ]);
   });
 
   it('doctor names an ignored variable and never prints its value', async () => {

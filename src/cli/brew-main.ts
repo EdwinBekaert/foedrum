@@ -26,7 +26,7 @@ import { runGit } from '../workspace/git.ts';
 import { type BrewRequest, runBrew } from './brew.ts';
 import { brewOwner } from './driver-owner.ts';
 import { foregroundGate } from './foreground-gate.ts';
-import { liveTerminal } from './live-terminal.ts';
+import { liveTerminal, type StdoutTerminal, type TerminalStream } from './live-terminal.ts';
 import { terminalEnv } from './resume.ts';
 import type { CliResult } from './run.ts';
 import type { LiveTerminal, ServeShell } from './serve.ts';
@@ -223,6 +223,16 @@ export const brewInNewWindow = async (
   }
   const said = `foedrum brew: no new window can open here (${opened.why}); run ${shown} in a terminal`;
   return { exitCode: 5, stdout: '', stderr: `${said}\n` };
+};
+
+/** The writer of brew's lasting lines to `stream`: over its live line where it takes one. */
+export const brewWriter = (
+  _stream: TerminalStream & {
+    on(event: 'error', handler: (error: Error) => void): unknown;
+  },
+  _env: Readonly<Record<string, string | undefined>>,
+): { terminal: StdoutTerminal | undefined; print: (line: string) => void } => {
+  throw new Error('not implemented');
 };
 
 /**

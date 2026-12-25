@@ -107,9 +107,9 @@ describe('attemptSettings', () => {
 
   // A sandboxed command inherits claude's environment, so the variables of the agent's env are
   // hidden from it by name; no file and no login place is named.
-  it("hides from sandboxed commands the login variables of the agent's env", () => {
-    const names = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'];
-    const env = Object.fromEntries(names.map((name) => [name, 'a login of the agent']));
+  it('hides from sandboxed commands every variable the agent sets in its env, its address among them', () => {
+    const names = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL'];
+    const env = Object.fromEntries(names.map((name) => [name, 'https://gateway.example']));
     const settings = attemptSettings({
       allow: ['Read'],
       deny: [],
@@ -1176,22 +1176,6 @@ describe('attemptSettings: the extra settings of the agent in use (ADR 1597)', (
     const { apiKeyHelper, ...rest } = settings as typeof settings & { apiKeyHelper?: string };
     assert.equal(apiKeyHelper, helper);
     assert.deepEqual(rest, plain);
-  });
-
-  it('hides from sandboxed commands every variable the agent sets in its env, its address among them', () => {
-    const settings = attemptSettings({
-      ...base,
-      sandbox: true,
-      agentSettings: {
-        env: { ANTHROPIC_API_KEY: 'placeholder', ANTHROPIC_BASE_URL: 'https://gateway.example' },
-      },
-    });
-    const credentials = (settings.sandbox as { credentials?: { envVars: { name: string }[] } })
-      .credentials;
-    assert.deepEqual(credentials?.envVars.map(({ name }) => name).toSorted(), [
-      'ANTHROPIC_API_KEY',
-      'ANTHROPIC_BASE_URL',
-    ]);
   });
 
   it('hides no variable from a sandbox for an agent that names a helper and no env: regression test', () => {

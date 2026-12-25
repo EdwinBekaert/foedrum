@@ -102,6 +102,25 @@ describe('the attempt a restart cut off is started again by the next driver (#13
     assert.notEqual(driver.state().batches.get('b1')?.lane.kind, 'stuck');
   });
 
+  // The loss is recorded after the next serve opened, so only the lease its start expired says the
+  // run of the cut-off attempt is dead.
+  it('resumes it when the clock moved between the start of the next serve and its first tick', async () => {
+    await stoppedServe();
+    let now = t0;
+    const driver = await open({ clock: () => now });
+    now = new Date(t0.getTime() + 1000);
+    await driver.tick();
+    await driver.drive();
+    const attempts = startedEvents();
+    assert.deepStrictEqual(
+      attempts.map(({ attempt, session }) => [attempt, session?.resumes]),
+      [
+        [1, undefined],
+        [2, first],
+      ],
+    );
+  });
+
   // The agent is the setup's of the serve that starts the attempt, not the one the cut-off attempt
   // ran under: the Brewery may name another agent in foedrum.jsonc when it starts again.
   it("records the agent of the next serve's setup on the resumed attempt, not that of the cut-off one", async () => {

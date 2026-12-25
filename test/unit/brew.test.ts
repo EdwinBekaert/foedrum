@@ -329,7 +329,7 @@ describe("brew-main's shell, request and new window (ADR 0222)", () => {
       const result = await brewInNewWindow('/home/ann/brewery', command, 'session-ab12', deps(0));
       assert.equal(
         result.stdout,
-        'foedrum brew: asked for a new window that runs foedrum brew web#12 --take --as session-ab12; exit its claude session there when the step is done, then check the batch with foedrum status. If no window opened, run that command in a terminal\n',
+        'foedrum brew: asked for a new window that runs foedrum brew web#12 --take --as session-ab12; leave its claude session there with Ctrl+D twice when the step is done, then check the batch with foedrum status. If no window opened, run that command in a terminal\n',
       );
     });
 

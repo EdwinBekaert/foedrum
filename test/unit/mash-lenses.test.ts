@@ -25,6 +25,7 @@ import { ghOver } from '../helpers/fake-gh.ts';
 import { type FakeGitHubApi, fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeWorktreeMerge, fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import { alternatives, subOrder } from '../helpers/mash-plan.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { config as configOf, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
@@ -87,6 +88,13 @@ describe('the default recipes that plan (ADR 0321)', () => {
     assert.equal(deepMash?.firstStep, 'scout');
     assert.equal(deepMash?.chosen('lauter'), 'lauter');
   });
+
+  for (const name of ['mash', 'deep-mash']) {
+    it(`${name} has its lauter session tell the person to press Ctrl+D twice once the plan is written`, () => {
+      const prompt = defaults().brewers.find(name, 'lauter')?.interactive?.prompt ?? '';
+      assert.match(prompt, /\btell\b[^.]*\bpress Ctrl\+D twice\b/i);
+    });
+  }
 
   it('each default plan lens loads under plan/ and names its question', () => {
     const questions: Record<string, string> = {
@@ -433,23 +441,7 @@ describe('the default recipes that plan (ADR 0321)', () => {
   });
 });
 
-/** A sub-order, as the Brewmaster's plan names it. */
-const subOrder = (id: string, recipe = 'pint') => ({
-  id,
-  title: `The ${id}`,
-  repo: 'acme/web',
-  size: { lines: 200, mechanism: `one ${id}` },
-  doneWhen: [`a test reads the ${id}`],
-  touches: [{ path: `src/${id}.ts`, new: true }],
-  recipe,
-  why: 'small and test-first',
-  ready: true,
-});
 const subOrders = [subOrder('schema'), subOrder('writer')];
-const alternatives = {
-  considered: [{ cut: 'one sub-order', whyNot: 'past a thousand lines' }],
-  whyThis: 'each part merges alone',
-};
 
 describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default plan lenses', () => {
   let dir: TempDir;

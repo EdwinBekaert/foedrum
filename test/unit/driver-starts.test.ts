@@ -274,7 +274,11 @@ describe('createAttemptStarts: a batch the state no longer holds as the driver s
   afterEach(() => store.close());
 
   /** The starts over `worktrees`, recording each ending of an attempt that did not start. */
-  const startsOf = (worktrees: AttemptStartsOptions['worktrees'], heartbeat = () => {}) => {
+  const startsOf = (
+    worktrees: AttemptStartsOptions['worktrees'],
+    heartbeat = () => {},
+    known: AttemptStartsOptions['recipes'] = recipes,
+  ) => {
     const unrun: Ending[] = [];
     const attempts = createAttemptStarts({
       state: intake.state,
@@ -283,7 +287,7 @@ describe('createAttemptStarts: a batch the state no longer holds as the driver s
       owner: 'cellar',
       openedAt: now.getTime(),
       expired: [],
-      recipes,
+      recipes: known,
       worktrees,
       brews: () => false,
       reads: () => true,
@@ -353,7 +357,10 @@ describe('createAttemptStarts: a batch the state no longer holds as the driver s
       worktree: fakeWorktreeMerge(),
     };
     let beats = 0;
-    const { attempts } = startsOf([{ ...app(), merge }], () => beats++);
+    // A lookup that answers with a merging recipe whatever it is asked: a batch with no recipe
+    // must not ask it.
+    const merging = fakeRecipe({ steps: ['plan'], merges: ['plan'], pullRequests: [] });
+    const { attempts } = startsOf([{ ...app(), merge }], () => beats++, { find: () => merging });
     assert.equal(await attempts.startAttempt(plan, attemptKey.encode(plan)), true);
     assert.equal(beats, 0, 'no merge was begun');
   });
