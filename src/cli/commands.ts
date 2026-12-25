@@ -61,6 +61,7 @@ import { recipeLabels } from '../engine/recipe-labels.ts';
 import { batchOf } from '../engine/state-branch.ts';
 import { answerForms, answerFormsOf, typedAnswers } from '../engine/stuck-text.ts';
 import { sameRepo } from '../engine/task-tree.ts';
+import { typedByBarkeeper } from '../engine/typed-by.ts';
 import { worktreeClaims } from '../engine/worktree-claims.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
@@ -351,7 +352,8 @@ const decisionLine = (state: State, decided: Decided): string => {
     `why: ${reason}`,
   ];
   const what = order === 'all' ? 'all' : orderSaid(state, order);
-  return `${at} ${what}: ${parts.filter(Boolean).join('; ')}`.replace(/\s+/g, ' ');
+  const marked = decided.engineerAsked ? `${what} (once)` : what;
+  return `${at} ${marked}: ${parts.filter(Boolean).join('; ')}`.replace(/\s+/g, ' ');
 };
 
 const NO_DECISIONS = 'No decisions of the Barkeeper yet.\n';
@@ -1506,7 +1508,7 @@ export const commands: readonly RegisteredCommand[] = [
             latest.lane.kind === 'cancelled'
           ) {
             // Before the claim: an order is not the Barkeeper's to give, whatever it may brew.
-            if (context.surface === 'barkeeper') {
+            if (typedByBarkeeper(context.surface)) {
               return failed(
                 'recipe',
                 `the Barkeeper orders nothing, and ${name} has no batch that has not ended`,
@@ -1575,12 +1577,14 @@ export const commands: readonly RegisteredCommand[] = [
         (async () => ({ refused: 'no first-parent line can be read here' }));
       return changeBatch('rewind', issue, context, async (batch, issued, state) => {
         // Told to the engine, which says first whether the right is held.
-        // What a person decided comes first, so its refusal says who.
-        const refusedCommit =
+        // What a person decided comes first, so its refusal says who; `once` may undo it.
+        const held =
           context.surface === 'barkeeper'
-            ? ((await commitLacking(workHeld(state(), batch), resolved.commits, lineOf)) ??
-              (await commitOffBatch(foldedBatch(state(), batch), resolved.commits, lineOf)))
+            ? await commitLacking(workHeld(state(), batch), resolved.commits, lineOf)
             : undefined;
+        const refusedCommit = typedByBarkeeper(context.surface)
+          ? (held ?? (await commitOffBatch(foldedBatch(state(), batch), resolved.commits, lineOf)))
+          : undefined;
         return {
           kind: 'rewind',
           ...issued(batch),

@@ -191,8 +191,11 @@ export const AskedReview = z.strictObject({
 });
 export type AskedReview = z.infer<typeof AskedReview>;
 
-/** Where a command or answer came from. */
-export const Surface = z.enum(['plugin', 'terminal', 'comment', 'dashboard', 'barkeeper']);
+/**
+ * Where a command or answer came from. `once`: the Barkeeper typed it through `foedrum once`, on
+ * the engineer's word, so it counts as a person's.
+ */
+export const Surface = z.enum(['plugin', 'terminal', 'comment', 'dashboard', 'barkeeper', 'once']);
 export type Surface = z.infer<typeof Surface>;
 
 /**
@@ -1605,6 +1608,8 @@ export const Event = z.discriminatedUnion('type', [
     // The answers given, the recipe chosen or the step rewound to; empty for any other command.
     answer: z.array(NonEmpty),
     reason: NonEmpty,
+    // Only on a command run through `foedrum once`.
+    engineerAsked: z.literal(true).exactOptional(),
     by: NonEmpty,
     via: Surface,
     at: Timestamp,

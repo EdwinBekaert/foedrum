@@ -113,8 +113,8 @@ The dashboard shows each batch's live session output next to its pending questio
 
 ## The Barkeeper
 
-The Barkeeper is an assistant that runs `foedrum` for the engineer, with the rights the engineer hands it and no more ([ADR 2226a](../../adr/2226a-the-engineer-hands-the-barkeeper-each-right-by-kind.md)).
-Its surface comes from the environment: with `FOEDRUM_SURFACE=barkeeper` every command of that shell is the Barkeeper's, and its events record `via: barkeeper`.
+The Barkeeper is an assistant that runs `foedrum` for the engineer, with the rights the engineer hands it and no more, but for what the engineer asks for with [`foedrum once`](#foedrum-once) ([ADR 2226a](../../adr/2226a-the-engineer-hands-the-barkeeper-each-right-by-kind.md)).
+Its surface comes from the environment: with `FOEDRUM_SURFACE=barkeeper` every command of that shell is the Barkeeper's, and its events record `via: barkeeper`, or `via: once` through `foedrum once`.
 Foedrum only reads the variable.
 Unset or empty, a command is the terminal's, or the plugin's with `--via plugin`; any other value is refused with one line and exit code 1, never read as the terminal.
 The Barkeeper passes neither `--as` nor `--via` (one line, exit code 2).
@@ -166,12 +166,33 @@ Any other commit, such as one of another batch or one newer on the base, is refu
 A person's rewind takes any commit.
 After a decision of a person, a commit can also be refused for lacking the work held then ([what stands](#what-stands)).
 
-A command of a kind that was not handed over is refused with one line, and the batch stays as it was.
+A command of a kind that was not handed over is refused with one line, and the batch stays as it was, unless it runs through [`foedrum once`](#foedrum-once).
 The log records `command.refused` with the kind, the command's name, the batch, `by`, `via` and `at`, and none of the typed words, once for each command, kind and batch until a right is granted or revoked.
 A command that would be refused to anyone is refused as to anyone, and records nothing.
 What stays the engineer's is refused with why and records nothing, except that an `approve` of a plan with outside facts without the right of `plan` or `gate` is recorded as refused for want of it.
 `foedrum replay <issue>` shows the batch's refusals and every grant and revoke of the Brewery, each with who and when; a refused `pause` or `continue` names no batch, so no batch's replay shows it.
 `foedrum serve` prints one line for a grant, for a revoke and for a decision, with its reason, and none for a refusal.
+
+### `foedrum once`
+
+`foedrum once <command>` from the Barkeeper runs a command as one the engineer asked for ([ADR 2226c](../../adr/2226c-foedrum-once-runs-what-the-engineer-asks-and-every-text-says-who-typed-it.md)).
+`once` is read only as the first word after `foedrum`, so that one permission rule of the Barkeeper's session matches every use.
+From the terminal and the plugin it is refused with one line.
+It takes `--reason` as any command of a kind does, and grants no right.
+
+For that one command:
+
+- a kind that was not handed over runs;
+- `answer` and `skip` at a list of proposals, `continue` at a changed issue or a held proof, and `approve` of a plan with outside facts run;
+- a command that would undo what a person decided runs.
+
+Everything else stays refused and changes nothing: each command the table refuses, `allow` at a refused push, `continue` and `keep` at a sanitize stop, `grant` and `revoke`, `recipe` on an issue with no batch, or an ended or cancelled one, and a rewind to a commit that is not the batch's own.
+
+What it did stands as a person's decision ([what stands](#what-stands)).
+Its events record `via: once`, its `barkeeper.decided` records `engineerAsked`, and `foedrum decisions` marks its line with `(once)`.
+
+`foedrum serve`'s lines, `foedrum status` and the replies of a command of the Barkeeper end `by barkeeper`.
+For a command through `once` they name the engineer and end `typed by barkeeper`, as in `by ada, typed by barkeeper`.
 
 ### What the Barkeeper decided
 
@@ -187,9 +208,9 @@ It only reads, the Barkeeper needs no right for it, and it still lists a decisio
 
 ### What stands
 
-What a person decided stays decided: `decide` refuses the Barkeeper the commands that would undo it, saying what stands and who decided, whatever rights it holds.
+What a person decided stays decided: `decide` refuses the Barkeeper the commands that would undo it, saying what stands and who decided, whatever rights it holds, unless the command runs through [`foedrum once`](#foedrum-once).
 Such a refusal records nothing.
-A decision counts as a person's unless the Barkeeper made it or Foedrum signed it itself; a recipe's label and a review count as a person's.
+A decision counts as a person's unless the Barkeeper made it on its own or Foedrum signed it itself; one typed through `foedrum once`, a recipe's label and a review count as a person's.
 A person's own commands are never refused for it, and nothing the Barkeeper decided refuses it anything.
 
 The columns are the Barkeeper's commands:

@@ -1,6 +1,7 @@
 // What the Barkeeper, an assistant that runs `foedrum` with FOEDRUM_SURFACE=barkeeper set, may do:
 // each command read as reading, of a kind the engineer hands over, or refused
-// (docs/design/humans/commands.md). Whatever no kind names is refused.
+// (docs/design/humans/commands.md). Whatever no kind names is refused. `foedrum once` needs no
+// right for a command of a kind.
 
 import { isDeepStrictEqual } from 'node:util';
 import type { Event, OrderRef, RightKind, StuckReason, Surface } from '../schemas/events.ts';
@@ -229,6 +230,9 @@ export const KEPT = {
 } as const;
 
 type Kept = keyof typeof KEPT;
+
+/** What the Barkeeper may still do on the engineer's word, through `foedrum once`. */
+export const ONCE_MAY: ReadonlySet<Kept> = new Set(['proposals', 'changed-issue', 'outside-facts']);
 
 const engineers = (why: string): string => `${why}; that stays the engineer's`;
 

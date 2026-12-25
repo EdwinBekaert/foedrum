@@ -11,8 +11,15 @@ import { claimedPullRequestOf } from '../engine/pull-request-claims.ts';
 import { counted, testRunsOf, timeOf } from '../engine/receipt.ts';
 import { reviewedAt } from '../engine/scope-review.ts';
 import { notedSurvivors } from '../engine/survivors.ts';
+import { typedByBarkeeper } from '../engine/typed-by.ts';
 import { messageOf } from '../platform/errors.ts';
-import { type Event, type OrderRef, pullRequestOf, type StuckReason } from '../schemas/events.ts';
+import {
+  type Event,
+  type OrderRef,
+  pullRequestOf,
+  type StuckReason,
+  type Surface,
+} from '../schemas/events.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { openTaskTreeReason } from '../workspace/attempt-worktrees.ts';
 import { number } from './brewer-report.ts';
@@ -257,7 +264,15 @@ const numbered = (what: string, list: readonly number[]): string | undefined =>
   list.length === 0 ? undefined : `${what} ${list.join(',')}`;
 
 /** Who typed it, as a command line ends: the by-line `foedrum status` and the replies share. */
-const who = ({ by }: { by: string }): string => byName(by);
+const who = ({ by, via }: { by: string; via?: Surface | undefined }): string => byName(by, via);
+
+/** `what` with who typed it and `more`: the Barkeeper's ends the line, so it comes last. */
+const byWhom = (
+  event: { by: string; via?: Surface | undefined },
+  what: string,
+  more: string,
+): string =>
+  typedByBarkeeper(event.via) ? `${what}${more}${who(event)}` : `${what}${who(event)}${more}`;
 
 /** An answer to a Stuck batch says what it answered by the event of its command before it. */
 const resumedText = (
@@ -278,12 +293,13 @@ const resumedText = (
       if (findings !== undefined) {
         const { fix, ignore } = findings;
         const told = after(numbered('fix', fix), numbered('ignore', ignore), quoted(note));
-        return `findings answered${who(event)}${told}`;
+        return byWhom(event, 'findings answered', told);
       }
       if (lead?.type === 'input.received') {
         const count = lead.answers.length;
         const answers = `(${count} answer${count === 1 ? '' : 's'})`;
-        return `answered${who(event)} ${answers}${after(numbered('accepted', accepted ?? []))}`;
+        const more = ` ${answers}${after(numbered('accepted', accepted ?? []))}`;
+        return byWhom(event, 'answered', more);
       }
       const resumes = ['order.approved', 'order.kept', 'push.allowed', 'batch.recipe_chosen'];
       return lead !== undefined && resumes.includes(lead.type)
@@ -346,7 +362,7 @@ const commandLine = (
     case 'batch.rewound':
       return ofBatch(
         event.batchId,
-        `rewound to ${event.toStepId}${who(event)}${after(quoted(event.note))}`,
+        byWhom(event, `rewound to ${event.toStepId}`, after(quoted(event.note))),
       );
     case 'batch.cancelled':
       return ofBatch(event.batchId, `cancelled${who(event)}`);
@@ -374,7 +390,7 @@ const commandLine = (
         `sub-order #${event.issue} dropped${who(event)}${after(plain(event.reason))}`,
       );
     case 'order.paused':
-      return ofOrder('paused', event.order, `${who(event)}${after(plain(event.why))}`);
+      return ofOrder('paused', event.order, byWhom(event, '', after(plain(event.why))));
     case 'order.continued':
       return ofOrder('continued', event.order, who(event));
     case 'wind_down.started':
@@ -387,7 +403,8 @@ const commandLine = (
       return ofOrder(
         `the Barkeeper's ${event.command}`,
         event.order === 'all' ? undefined : event.order,
-        after(plain(event.reason)),
+        // The record says `barkeeper` of a command through `once` too.
+        `${after(plain(event.reason))}${who(event.engineerAsked ? { by: event.by, via: 'once' } : event)}`,
       );
     // What the engine, serve or a brewer wrote, a refused command, which did nothing, or what a
     // command's other event already said.

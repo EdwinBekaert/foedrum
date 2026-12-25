@@ -1,12 +1,15 @@
-// The steps a person's skip went past that did not pass, which the pull request's body and the
-// status comment say by these words, as the merge brief does.
+// The steps a skip went past that did not pass, which the pull request's body and the status
+// comment say by these words, as the merge brief does.
 
+import type { Surface } from '../schemas/events.ts';
 import { type Attempt, type Batch, latestAttempt, onFindings } from './fold.ts';
 
 /** A step a skip went past, with its attempt, or none when it never ran. */
 export interface PastBySkip {
   stepId: string;
   attempt?: Attempt;
+  /** Set when the Barkeeper's skip went past it. */
+  via?: Surface;
 }
 
 /**
@@ -18,8 +21,22 @@ export const pastBySkip = (batch: Batch): PastBySkip[] =>
     const step = batch.steps.get(stepId);
     const latest = step && latestAttempt(step);
     if (latest?.attempt !== attempt) return [];
-    return [latest === undefined ? { stepId } : { stepId, attempt: latest }];
+    const via = batch.skipVia?.get(stepId);
+    const past = { stepId, ...(via === undefined ? {} : { via }) };
+    return [latest === undefined ? past : { ...past, attempt: latest }];
   });
+
+/** The skip that went past a step, as a sentence names it. */
+export const skipNamed = (via: Surface | undefined): string => {
+  if (via === 'barkeeper') return "the Barkeeper's skip";
+  return via === 'once' ? "a person's skip, typed by the Barkeeper," : "a person's skip";
+};
+
+/** How a line says that a skip left a step open. */
+export const leftOpenBy = (via: Surface | undefined): string => {
+  if (via === 'barkeeper') return "left open by the Barkeeper's skip";
+  return via === 'once' ? 'left open by a skip typed by the Barkeeper' : 'left open by a skip';
+};
 
 /** How an attempt that did not succeed ended, in words: Stuck abandons those still running. */
 export const endedText = (attempt: Attempt): string => {
@@ -45,10 +62,10 @@ export const blockedByFindings = (attempt: Attempt | undefined): boolean =>
   attempt?.phase === 'finished' && onFindings(attempt.outcome);
 
 /** What a skip left of a step, on one line, true of a draft and of a ready pull request alike. */
-export const pastLine = ({ stepId, attempt }: PastBySkip): string => {
+export const pastLine = ({ stepId, attempt, via }: PastBySkip): string => {
   const step = `\`${stepId}\``;
-  if (attempt === undefined) return `${step} did not run, and a person's skip went past it`;
+  if (attempt === undefined) return `${step} did not run, and ${skipNamed(via)} went past it`;
   return blockedByFindings(attempt)
-    ? `${step} is left open by a skip: its attempt ${attempt.attempt} was blocked by its findings`
-    : `${step} did not pass: its attempt ${attempt.attempt} ${endedText(attempt)}, and a person's skip went past it`;
+    ? `${step} is ${leftOpenBy(via)}: its attempt ${attempt.attempt} was blocked by its findings`
+    : `${step} did not pass: its attempt ${attempt.attempt} ${endedText(attempt)}, and ${skipNamed(via)} went past it`;
 };

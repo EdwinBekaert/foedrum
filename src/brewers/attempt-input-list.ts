@@ -708,7 +708,8 @@ export function createInputsFor(
         [...batch.steps.keys()].filter((of) => isTaster(of) && !reviewsPlan(of)),
       );
       if (tasted !== undefined) {
-        inputs.push(rewoundFindingsInput(ref.stepId, tasted.from, tasted.rounds));
+        const via = batch.rewinds.at(-1)?.via;
+        inputs.push(rewoundFindingsInput(ref.stepId, tasted.from, tasted.rounds, via));
       }
     }
     // A findings round of a review round takes on the reviews recorded while it brewed, with the
