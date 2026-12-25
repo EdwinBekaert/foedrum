@@ -18,7 +18,6 @@ import type { Event, StuckReason } from '../../src/schemas/events.ts';
 import type { ScanFinding } from '../../src/schemas/store.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
-import { renderStatusAs } from '../helpers/status-render.ts';
 import { blockOf, partsOf } from '../helpers/stuck-reasons.ts';
 
 const tip = 'c'.repeat(40);
@@ -329,7 +328,7 @@ describe('a refused push a person allowed, as people see it (ADR 0420)', () => {
       eventBuilders['push.allowed']({ ...allowance, by: 'jdoe-mbp' }),
       ...allowed.slice(1),
     ]).batches.get('b1') as Batch;
-    const text = renderStatusAs(recorded, ['open-pull-request'], 'octocat');
+    const text = renderStatus(recorded, ['open-pull-request'], { login: 'octocat' });
     assert.ok(
       text.includes(
         '`open-pull-request`: brewing, attempt 2\n  - its push of `cccccccc` was allowed by octocat (terminal): a fake token built in a test fixture',

@@ -8,9 +8,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { formatStuck } from '../../src/cli/stuck.ts';
 import { calledAs } from '../../src/engine/claim-orders.ts';
+import { renderStatus } from '../../src/engine/status-comment.ts';
 import type { StuckOption } from '../../src/schemas/events.ts';
 import { findingsStopReason } from '../helpers/findings-stop.ts';
-import { statusCommentOf } from '../helpers/status-comment.ts';
 import {
   blockOf,
   caseOf,
@@ -49,7 +49,11 @@ const surfaces: Surface[] = [
     read: ({ batch }) => {
       const called = calledAs(stateOf(batch), batch);
       // The comment of the Brewery issue `batch.issue`, which names its work by `called`.
-      const text = statusCommentOf(batch, { order: batch.issue, called, login: 'octocat' });
+      const text = renderStatus(batch, undefined, {
+        order: batch.issue,
+        called,
+        login: 'octocat',
+      });
       return { parts: partsOf(text.split('\n')), called };
     },
     who: 'octocat',

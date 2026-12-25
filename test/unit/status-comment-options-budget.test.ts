@@ -5,13 +5,13 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { statusCommentOf } from '../helpers/status-comment.ts';
+import { renderStatus } from '../../src/engine/status-comment.ts';
 import { stuckBatch } from '../helpers/stuck-reasons.ts';
 
 const ANSWER = ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'] as const;
 
 const commentOf = (questions: { q: string; options: string[] }[]) =>
-  statusCommentOf(
+  renderStatus(
     stuckBatch(
       {
         kind: 'needs_input',

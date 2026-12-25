@@ -10,6 +10,7 @@ import { lastingLines } from '../../src/cli/serve-lines.ts';
 import { boardRow } from '../../src/cli/status.ts';
 import { formatStuck } from '../../src/cli/stuck.ts';
 import { learningQuestion } from '../../src/engine/learning-list.ts';
+import { renderStatus } from '../../src/engine/status-comment.ts';
 import type { Receipt } from '../../src/schemas/events.ts';
 import {
   cite,
@@ -20,7 +21,6 @@ import {
   storeOf,
   WHY_SHOWN,
 } from '../helpers/learning-store.ts';
-import { statusCommentOf } from '../helpers/status-comment.ts';
 import { stateOf, stuckBatch } from '../helpers/stuck-reasons.ts';
 
 const HEAD = `1. rule: A stub throws not implemented (${RULE_PLACE_SHOWN}) ${WHY_SHOWN}`;
@@ -100,7 +100,7 @@ describe('the status comment: the evidence of a proposal is bounded, not cut at 
   const commentOf = (
     proposals: ReturnType<typeof proposalOf>[],
     store: ReturnType<typeof storeOf>,
-  ) => statusCommentOf(stuckOnList(proposals, store));
+  ) => renderStatus(stuckOnList(proposals, store));
 
   it('shows a proposal of fifty sources as its text, its first five sources and the count of more', () => {
     const text = commentOf([wide()], shortStore());

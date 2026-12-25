@@ -24,7 +24,11 @@ import {
   preExistingIssueEffects,
 } from '../../src/engine/pre-existing-issues.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import { type StatusComments, statusEffects } from '../../src/engine/status-comment.ts';
+import {
+  renderStatus,
+  type StatusComments,
+  statusEffects,
+} from '../../src/engine/status-comment.ts';
 import type { Disposition, TastingFinding } from '../../src/schemas/out-doc.ts';
 import { StatusRevision } from '../../src/schemas/status-comment.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
@@ -33,7 +37,6 @@ import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { filedOf, itemsOf } from '../helpers/leftovers.ts';
 import { type Lost, mutantsHost } from '../helpers/mutants-host.ts';
-import { statusCommentOf } from '../helpers/status-comment.ts';
 
 const brewery = 'alice/brewery';
 const web = 'https://github.com/acme/web/pull/31';
@@ -1141,7 +1144,7 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
       const batch = log.state().batches.get('12-1');
       assert.ok(batch);
       const opened = [{ number: 40, stepId: 'fine', what: 'minor in src/old.ts:9, a jitter' }];
-      assertOnlyOpened(statusCommentOf(batch, { filed: opened }));
+      assertOnlyOpened(renderStatus(batch, undefined, { filed: opened }));
     });
   });
 

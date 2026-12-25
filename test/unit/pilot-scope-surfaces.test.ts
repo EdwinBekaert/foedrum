@@ -167,19 +167,7 @@ describe("a pilot scope beside a plan's review", () => {
   it('links no plan comment from the status comment, since none shows the scope', () => {
     const batch = fold(waiting(plan)).batches.get('b1') ?? assert.fail('no batch b1');
     const url = 'https://github.com/acme/brewery/issues/100#issuecomment-1';
-    const text = renderStatus(
-      batch,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      url,
-    );
+    const text = renderStatus(batch, undefined, { planComment: url });
     assert.match(text, /approve the scope: `formulate` #1\n1\. Cache the lookup/);
   });
 

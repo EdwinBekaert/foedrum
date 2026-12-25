@@ -7,7 +7,7 @@ import { describe, it } from 'node:test';
 import { formatStuck } from '../../src/cli/stuck.ts';
 import { calledAs } from '../../src/engine/claim-orders.ts';
 import type { Batch } from '../../src/engine/fold.ts';
-import { statusCommentOf } from '../helpers/status-comment.ts';
+import { renderStatus } from '../../src/engine/status-comment.ts';
 import { blockOf, caseOf, partsOf, stateOf } from '../helpers/stuck-reasons.ts';
 
 const withRepo = caseOf('order_changed').batch;
@@ -23,7 +23,7 @@ describe('the line that says Foedrum cannot tell, at a changed order (ADR 0467)'
 
   it('names the issue of an order of the Brewery without a link, in the status comment', () => {
     const called = calledAs(stateOf(breweryOrder), breweryOrder);
-    const { cannotTell } = partsOf(statusCommentOf(breweryOrder, { called }).split('\n'));
+    const { cannotTell } = partsOf(renderStatus(breweryOrder, undefined, { called }).split('\n'));
     assert.ok(cannotTell?.endsWith("read the order's issue."), cannotTell);
   });
 

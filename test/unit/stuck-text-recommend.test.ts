@@ -8,10 +8,10 @@ import { describe, it } from 'node:test';
 import { formatStuck } from '../../src/cli/stuck.ts';
 import { calledAs } from '../../src/engine/claim-orders.ts';
 import type { Batch, Step } from '../../src/engine/fold.ts';
+import { renderStatus } from '../../src/engine/status-comment.ts';
 import { cannotTellText } from '../../src/engine/stuck-text.ts';
 import type { StuckReason } from '../../src/schemas/events.ts';
 import { failedAttempt } from '../helpers/failed-attempt.ts';
-import { statusCommentOf } from '../helpers/status-comment.ts';
 import { blockOf, stateOf, stuckBatch } from '../helpers/stuck-reasons.ts';
 
 const OFFERED = ['retry', 'skip', 'recipe', 'rewind', 'cancel'] as const;
@@ -102,7 +102,7 @@ describe('a stop that recommends from the same failure reason twice (#1283)', ()
   it('writes the recommendation after the options in the status comment', () => {
     const batch = greenFailed(['tests fail', 'tests fail']);
     const called = calledAs(stateOf(batch), batch);
-    const lines = statusCommentOf(batch, { called })
+    const lines = renderStatus(batch, undefined, { called })
       .split('\n')
       .map((line) => line.replaceAll('`', '').trim());
     const last = lines.findLastIndex((line) => line.startsWith('- foedrum '));

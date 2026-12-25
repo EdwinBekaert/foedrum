@@ -10,7 +10,6 @@ import { renderStatus } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { answering, asking, cache } from '../helpers/decision-events.ts';
 import { attemptOf, batchOf, rewoundTo } from '../helpers/rewind-events.ts';
-import { renderStatusAs } from '../helpers/status-render.ts';
 
 const steps = ['implement', 'taste'];
 const typist = 'ada as foedrum-consultant';
@@ -38,7 +37,7 @@ describe('the Decisions section of the status comment', () => {
       ...attemptOf('implement', 8),
       rewoundTo('implement', 'Keep the old status line as it is'),
     ];
-    const lines = renderStatusAs(batchOf(events), steps, 'acme-driver').split('\n');
+    const lines = renderStatus(batchOf(events), steps, { login: 'acme-driver' }).split('\n');
     const section = sectionOf(lines);
     assert.ok(section !== undefined, lines.join('\n'));
     const text = section.join('\n');
