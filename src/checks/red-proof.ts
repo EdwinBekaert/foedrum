@@ -377,22 +377,30 @@ const timesIn = (list: readonly string[], item: string): number =>
   list.filter((each) => each === item).length;
 
 /**
- * Whether the groups `opened` above a line are those a report states: each way of stating them in
- * its order, and no group none of them states.
+ * Whether the groups opened above line `index` of `lines` are those a report states: each way of
+ * stating them in its order, and no group none of them states.
  */
-const standsIn = (opened: readonly string[], stated: readonly (readonly string[])[]): boolean =>
-  stated.every((source) => {
-    let from = 0;
-    return source.every((group) => {
-      const at = opened.indexOf(group, from);
-      from = at + 1;
-      return at >= 0;
-    });
-  }) &&
-  opened.every(
-    (group) =>
-      timesIn(opened, group) <= Math.max(...stated.map((source) => timesIn(source, group))),
+const standsIn = (
+  lines: readonly string[],
+  index: number,
+  stated: readonly (readonly string[])[],
+): boolean => {
+  const opened = openedAbove(lines, index, stated.flat());
+  return (
+    stated.every((source) => {
+      let from = 0;
+      return source.every((group) => {
+        const at = opened.indexOf(group, from);
+        from = at + 1;
+        return at >= 0;
+      });
+    }) &&
+    opened.every(
+      (group) =>
+        timesIn(opened, group) <= Math.max(...stated.map((source) => timesIn(source, group))),
+    )
   );
+};
 
 /**
  * Whether line `index` of `lines`, which declares a test of the name of `test`, is the declaration
@@ -401,10 +409,7 @@ const standsIn = (opened: readonly string[], stated: readonly (readonly string[]
 const isItsDeclaration = (lines: readonly string[], index: number, test: NamedTest): boolean => {
   if (lines.filter((line) => declaresTest(line, test.name)).length < 2) return true;
   const stated = statedGroups(lines, test);
-  return (
-    stated.some((source) => source.length > 0) &&
-    standsIn(openedAbove(lines, index, stated.flat()), stated)
-  );
+  return stated.some((source) => source.length > 0) && standsIn(lines, index, stated);
 };
 
 /**
@@ -743,8 +748,7 @@ const declaredUnder = (
   texts.reduce((sum, text) => {
     const lines = text.split('\n');
     const own = lines.filter(
-      (line, index) =>
-        declaresTest(line, test.name) && standsIn(openedAbove(lines, index, stated.flat()), stated),
+      (line, index) => declaresTest(line, test.name) && standsIn(lines, index, stated),
     );
     return sum + own.length;
   }, 0);

@@ -15,7 +15,7 @@ import {
 } from './red-proof.ts';
 import { areaOf, type EffectiveModule } from './test-map.ts';
 
-export interface ClassnameFilesOptions {
+interface ClassnameFilesOptions {
   /** The files git lists at the commit the reports were made at. */
   list: () => Promise<{ files: string[] } | { error: string }>;
   /** The text of one of them. */
