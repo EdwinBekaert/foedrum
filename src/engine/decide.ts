@@ -1281,8 +1281,8 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     !allInClaudeFolder(ending.findings ?? []);
   // Survivors whose round goes past a step the batch skipped with test-first off: no red proof
   // runs there, so the step's next attempt runs them again.
-  const past = onSurvivors ? ranPastTestFirst(recipe, waiting, stepId) : undefined;
-  const survivorsSentPast = past !== undefined && !survivorsNoted;
+  const past =
+    onSurvivors && !survivorsNoted ? ranPastTestFirst(recipe, waiting, stepId) : undefined;
   if (read !== undefined) {
     draft.push({ type: 'attempt.read', batchId, stepId, attempt, at: draft.after(0), ...read });
   }
@@ -1315,7 +1315,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(byStop ? { stopped: true } : {}),
     ...(wentOn ? { wentOn } : {}),
     ...(survivorsNoted ? { survivorsNoted } : {}),
-    ...(survivorsSentPast ? { survivorsSentPast } : {}),
+    ...(past === undefined ? {} : { survivorsSentPast: true as const }),
     // A routed Taster's findings, which no other event keeps unless its rounds run out, and the
     // numbers of those that went to the Gauger and of those about a doc.
     ...(found !== undefined
