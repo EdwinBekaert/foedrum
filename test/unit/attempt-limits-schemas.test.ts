@@ -88,7 +88,7 @@ describe('attemptLimits: the schema of each out doc name', () => {
       0,
       [],
       undefined,
-      [{ number: 1, title: 'Try it', questions: ['Does it run?'] }],
+      [{ number: 1, text: 'Does it run?', tokenHint: 'small' }],
     ).outDoc;
     assert.deepEqual(refusals(schema, { ...done, findings: [{ point: 1, text: 'runs' }] }), []);
     assert.deepEqual(refusals(schema, { ...done, findings: [{ point: 2, text: 'runs' }] }), [
