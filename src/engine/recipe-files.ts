@@ -63,6 +63,7 @@ import {
   type RecipeAction,
   type Recipes,
   type RouteWhy,
+  ranPastTestFirst,
   STOCKTAKING_GROUP,
   type Stall,
 } from './recipes.ts';
@@ -886,8 +887,8 @@ function unproven(recipe: RecipeFile, commits: (step: Step) => boolean): string[
 
 /**
  * A route as its rounds are counted: where it goes back to, why, and whether per pass or over the
- * batch's life; and the proven step and the docs step, when a round of the route may go there
- * instead, which count as rounds of the route too.
+ * batch's life; and the other steps a round of the route may go to instead, which count as rounds
+ * of the route too.
  */
 export interface CountedRoute {
   why: RouteWhy;
@@ -1056,16 +1057,17 @@ function lineRecipe(
     const { group } = at(id);
     const from = why === 'findings' && group !== undefined ? (children.get(group) ?? []) : [id];
     // A findings route may send a round to the proven step instead, for the findings that name its
-    // tests, or to the docs step, when every finding names a doc.
+    // tests, to the docs step, when every finding names a doc, or past its step when the batch
+    // skipped that one with test-first off.
     const alsoGoto =
       why === 'findings'
-        ? [proves, docs].flatMap((other) =>
+        ? [proves, docs, ranPastTestFirst(recipe, batch, id)].flatMap((other) =>
             other === undefined || other === route.goto ? [] : [other],
           )
         : [];
     return routeRounds(batch, line, id, { ...route, alsoGoto }, from);
   };
-  return {
+  const recipe: Recipe = {
     type,
     ...(docs === undefined ? {} : { docs }),
     ...(concurrency === undefined ? {} : { concurrency }),
@@ -1131,6 +1133,7 @@ function lineRecipe(
     maxRounds: (id, why) => routeFor(id, why)?.maxRounds,
     routesTo: (id, why) => routeFor(id, why)?.goto,
   };
+  return recipe;
 }
 
 /**

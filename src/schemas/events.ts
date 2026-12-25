@@ -1193,6 +1193,9 @@ export const Event = z.discriminatedUnion('type', [
     // A blocking Brett attempt whose send-backs were used up: the batch recorded its survivors and
     // went on past it.
     survivorsNoted: z.literal(true).optional(),
+    // A blocking Brett attempt whose survivors' round went past a step skipped with test-first off:
+    // no red proof runs them, so the step's next attempt does.
+    survivorsSentPast: z.literal(true).optional(),
     // A routed Taster's findings, whatever its verdict.
     findings: RecordedFindings.optional(),
     // A check step's: the test map it found stale without failing for it.
