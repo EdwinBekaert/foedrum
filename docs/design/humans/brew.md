@@ -22,5 +22,6 @@
   While an attempt runs it keeps the machine from sleeping on its idle timer, as `serve` does ([keeping the machine awake](../platform/keep-awake.md)).
   With stdin a terminal and outside Claude Code (`CLAUDE_CODE_CHILD_SESSION` not `1`), brew opens an interactive step's session in the foreground: its lines wait, the live line is not drawn and Ctrl+C is claude's until claude exits, and a batch it finds waiting for a session at its start gets the person's `retry` first; without one it brews the other steps headless and exits 3 at the interactive step with the line to run in a terminal (ADR 0222).
   After a stop signal brew begins no further start or effect, also in the tick under way, and ends once that tick has.
+  It reports no ended batch as let go then: for a batch on tap or cancelled, whose effects may still be due, it says `stopped; …` and exits 1.
   With a lauter session open it first waits up to 2 minutes for that session to end, records it and then closes; a kill no handler sees still loses it, and on Windows so does a closed console window when brew has not recorded the end within the about 10 seconds Windows leaves it ([interactive steps](../recipes/interactive-steps.md), [ADR 2256a](../../adr/2256a-a-stopped-brew-records-its-lauter-session-s-end-before-it-closes.md)).
   A line it cannot write, to a closed terminal or a broken pipe, is dropped.

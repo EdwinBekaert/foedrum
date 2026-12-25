@@ -16,8 +16,10 @@ A later write to the closed terminal also fails as an `error` event on standard 
 - **It waits at most 2 minutes**, counted once what brew was doing at the stop has ended.
   `claude` has been reported to take 65 to 71 s to exit on a hang-up with long `SessionEnd` hooks, and the attempt's lease of 5 minutes outlasts the wait.
 - **It starts nothing after the stop**, the step the recorded end makes due included, also in a tick under way.
-  A lauter run whose session has not opened opens none and is not recorded.
+  A lauter run whose session has not opened opens none, and its cancelled end is not recorded.
   With a lauter session or without one, the tick under way at the stop begins no further start or effect.
+- **It reports no ended batch as let go.**
+  A batch on tap or cancelled may then have effects still due, so brew says `stopped; …` and exits 1.
 - **A valid out doc counts whatever `claude`'s exit code**, which varies after a hang-up.
   Without one the session ends as it would had brew not stopped.
 - **Only a lauter session is waited for.**
@@ -40,3 +42,6 @@ A later write to the closed terminal also fails as an `error` event on standard 
   A lauter session whose end brew has not recorded by then is lost in the same way.
 - After a stop that reaches brew alone (`kill`), `claude` goes on in the terminal while brew waits.
 - A brew whose output is a pipe that its reader closed goes on without printing.
+- The runner does not tell one stop from another: a session still open when a pause's `stopAt` comes also counts a valid out doc whatever `claude`'s exit code.
+- An existing Brewery needs to change nothing by hand, since no configuration, recipe field or event changes.
+  A lauter prompt in a recipe of its own stays as it is, and the line brew prints as the session opens still says the keys.

@@ -35,13 +35,13 @@ flowchart LR
   The status lines name `foedrum brew <issue> --take`, to run in a terminal.
 - A session closed without a valid out doc, or an attempt lost when foedrum died, makes the batch wait for a session again, never a headless retry; with no attempt left the batch is Stuck `attempts_exhausted`.
   An attempt a Stuck abandoned before it started counts against no retry, for every step.
-- A person leaves `claude` by pressing Ctrl+D twice, which brew's lines, the lauter prompts and the plugin's skills say.
+- A person leaves `claude` by pressing Ctrl+D twice, which the lines that open a session or a new window, the lauter prompts and the plugin's skills say.
 - A stop of `foedrum brew` (a closed terminal or a kill; Ctrl+C is `claude`'s while its session is open) does not end an open lauter session, that of the step the recipe marks `chosenBy: "lauter"`: brew waits up to 2 minutes for it, records its end and starts nothing after it ([ADR 2256a](../../adr/2256a-a-stopped-brew-records-its-lauter-session-s-end-before-it-closes.md)).
   A valid out doc then counts whatever `claude`'s exit code; without one the session ends as one brew did not stop.
   Brew writes nothing to GitHub for the end it recorded so: the next brew or serve that drives the batch does.
   Any other interactive step's session is not waited for.
   On Windows a closed console window gives less than the 2 minutes: Node raises `SIGHUP`, and Windows ends it about 10 seconds later, listener or not.
-  Lost with the driver are the ends of those sessions, of a lauter session still open after the 2 minutes, of one whose end brew has not recorded when Windows ends it so, and of every session when foedrum is killed with no signal it can handle.
+  Lost with the driver are the ends of those other sessions, of a lauter session still open after the 2 minutes, of one whose end brew has not recorded when Windows ends it so, and of every session when foedrum is killed with no signal it can handle.
 - When brew opens an interactive step again after its attempt was lost with its driver, a line names the out doc left in that attempt's folder, if there is one; naming it records nothing.
   A session that continues the lost one in its worktree finds that out doc there, and it is recorded as that session's unless the session writes it again.
 - When the session exited and its out doc was missing or invalid, the retry continues that session in its worktree, whatever the brewer's `retryMode`, so what the person settled in it is kept ([ADR 1977](../../adr/1977-the-retry-of-an-interactive-session-whose-out-doc-was-refused-continues-that-session.md)).
@@ -56,7 +56,9 @@ flowchart LR
   An open session has no deadline and no stall limit: the supervisor does not expire a started attempt of an interactive step, and its lease, renewed while foedrum runs, ends it when foedrum dies.
   `step.started` records `interactiveSince`, and the status comment says `session open since <time>` on the step's line, the time to the minute in UTC ([ADR 0386](../../adr/0386-findings-times-and-step-lines-read-in-plain-words.md)).
   A `stop` or `cancel` still ends the wait; what the session writes after that is not read.
+  A pause's stop time does not close an open session, and a valid out doc it then ends with counts whatever `claude`'s exit code ([ADR 2256a](../../adr/2256a-a-stopped-brew-records-its-lauter-session-s-end-before-it-closes.md)).
   A stop that comes before the session opens, while its attempt is planned or set up, ends the attempt `cancelled` and opens no session; so it does for a session `foedrum resume` opens ([ADR 0251](../../adr/0251-foedrum-resume-s-runner-keeps-an-overrun-s-out-doc-and-opens-no-session-after-a-stop.md)).
+  A stopped `foedrum brew` leaves that end of a lauter run unrecorded ([ADR 2256a](../../adr/2256a-a-stopped-brew-records-its-lauter-session-s-end-before-it-closes.md)).
 - `foedrum resume` of an open interactive attempt is refused at once and takes nothing over: the session cannot be stopped from outside, and it must close with its out doc before the batch goes on ([ADR 0231](../../adr/0231-foedrum-resume-refuses-an-interactive-step-whose-session-is-open.md)).
   Its line names the driver whose session it is, by the attempt's lease (the batch's may be another driver's after a takeover), since when the session is open and until when the lease runs, asks to close it there so it reports, and names `foedrum brew <issue> --take` to open it again; with no live lease of the attempt, it says no driver holds the session, and the batch waits for a session again once that lease lapses.
 - A step with `"chosenBy": "lauter"` runs only when a person chooses it: no step continues to it, and `foedrum lauter <issue>` on a batch Stuck as `plan_review` schedules a fresh attempt of it, taking the batch over as `brew --take` does, so its session opens as this page says ([ADR 0286](../../adr/0286-foedrum-lauter-corrects-a-plan-at-gate-1-in-an-interactive-session.md), [ADR 0329](../../adr/0329-one-number-per-piece-of-work.md)).
