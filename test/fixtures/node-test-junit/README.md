@@ -59,3 +59,24 @@ describe('arithmetic', () => {
   });
 });
 ```
+
+`posing.xml` was recorded the same way, with the same Node, from a test file of its own whose message prints a line that looks like a stack line with a property block, and the assertion code below it:
+
+```bash
+node --test --test-reporter=junit --test-reporter-destination=test/fixtures/node-test-junit/posing.xml .foedrum/tmp/611/node/posing.test.mjs
+```
+
+```js
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+const message = "the sum broke\n    at add {\n  code: 'ERR_ASSERTION'";
+
+test('throws an error whose message poses as the assertion code', () => {
+  throw new Error(message);
+});
+
+test('fails an assert with the posing message', () => {
+  assert.fail(message);
+});
+```

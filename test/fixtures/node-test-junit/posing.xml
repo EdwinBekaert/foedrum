@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+	<testcase name="throws an error whose message poses as the assertion code" time="0.000446" classname="test" file="/work/app/test/posing.test.mjs" failure="the sum broke&#10;    at add {&#10;  code: 'ERR_ASSERTION'">
+		<failure type="testCodeFailure" message="the sum broke&#10;    at add {&#10;  code: 'ERR_ASSERTION'">
+[Error [ERR_TEST_FAILURE]: the sum broke
+    at add {
+  code: 'ERR_ASSERTION'] {
+  code: 'ERR_TEST_FAILURE',
+  failureType: 'testCodeFailure',
+  cause: Error: the sum broke
+      at add {
+    code: 'ERR_ASSERTION'
+      at TestContext.&lt;anonymous> (file:///work/app/test/posing.test.mjs:7:9)
+      at Test.runInAsyncScope (node:internal/test_runner/test:882:14)
+      at Test.run (node:internal/test_runner/test:1432:25)
+      at Test.start (node:internal/test_runner/test:1292:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)
+}
+		</failure>
+	</testcase>
+	<testcase name="fails an assert with the posing message" time="0.000326" classname="test" file="/work/app/test/posing.test.mjs" failure="the sum broke&#10;    at add {&#10;  code: 'ERR_ASSERTION'">
+		<failure type="testCodeFailure" message="the sum broke&#10;    at add {&#10;  code: 'ERR_ASSERTION'">
+[Error [ERR_TEST_FAILURE]: the sum broke
+    at add {
+  code: 'ERR_ASSERTION'] {
+  code: 'ERR_TEST_FAILURE',
+  failureType: 'testCodeFailure',
+  cause: AssertionError [ERR_ASSERTION]: the sum broke
+      at add {
+    code: 'ERR_ASSERTION'
+      at TestContext.&lt;anonymous> (file:///work/app/test/posing.test.mjs:11:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:882:14)
+      at Test.run (node:internal/test_runner/test:1432:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1004:18)
+      at Test.postRun (node:internal/test_runner/test:1572:19)
+      at Test.run (node:internal/test_runner/test:1497:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+}
+		</failure>
+	</testcase>
+	<!-- tests 2 -->
+	<!-- suites 0 -->
+	<!-- pass 0 -->
+	<!-- fail 2 -->
+	<!-- cancelled 0 -->
+	<!-- skipped 0 -->
+	<!-- todo 0 -->
+	<!-- duration_ms 35.632638 -->
+</testsuites>

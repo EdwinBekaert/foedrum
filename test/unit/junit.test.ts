@@ -73,6 +73,13 @@ describe('parseJunit', () => {
     assert.equal(report.other.trim(), 'started');
   });
 
+  it("counts a testsuite root's name among the groups of its tests", () => {
+    const report = read(
+      '<testsuite name="arithmetic"><testsuite name="addition"><testcase name="works"/></testsuite></testsuite>',
+    );
+    assert.deepEqual(report.tests[0]?.groups, ['arithmetic', 'addition']);
+  });
+
   it('tolerates a BOM and CRLF line endings', () => {
     const report = read(
       '﻿<testsuites>\r\n<testsuite><testcase name="a"/></testsuite>\r\n</testsuites>',

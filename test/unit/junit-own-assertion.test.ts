@@ -2,7 +2,9 @@
 // type, and node's print of a failure that has no cause or no message.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
+import { parseJunit } from '../../src/formats/junit.ts';
 import type { ReportedTest } from '../../src/formats/test-report.ts';
 import { junitTests, testsuite } from '../helpers/later-round-reports.ts';
 
@@ -36,6 +38,18 @@ describe('the own-assertion mark of a JUnit failure', () => {
         node(['[Error: x] {', '  cause: AssertionError: x', '      at y {', code, '  }', '}']),
       ),
       [false, false, true],
+    );
+  });
+
+  it("takes no line of a thrown Error's message for a property of the error, in node's report", () => {
+    const parsed = parseJunit(readFileSync('test/fixtures/node-test-junit/posing.xml', 'utf8'));
+    assert.ok(parsed.readable);
+    assert.deepEqual(
+      parsed.report.tests.map(({ name, ownAssertion }) => [name, ownAssertion === true]),
+      [
+        ['throws an error whose message poses as the assertion code', false],
+        ['fails an assert with the posing message', true],
+      ],
     );
   });
 });

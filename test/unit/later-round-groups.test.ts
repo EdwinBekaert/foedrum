@@ -316,7 +316,81 @@ const unnamedTap = (root: string, survivorRun: boolean): ReportedTest[] =>
     { name: 'clamping', of: [{ name: 'works' }] },
   );
 
+/** `a > x` and `a > a > x`: the second stands in a group of its group's own name. */
+const repeatedGroups = [
+  "describe('a', () => {",
+  "  it('x', () => {",
+  '    assert.equal(add(1, 2), 3);',
+  '  });',
+  "  describe('a', () => {",
+  "    it('x', () => {",
+  '      assert.equal(clamp(12), 10);',
+  '    });',
+  '  });',
+  '});',
+];
+const repeatedTap = (root: string, survivorRun: boolean): ReportedTest[] =>
+  tapTests({
+    name: 'a',
+    of: [
+      { name: 'x' },
+      {
+        name: 'a',
+        of: [
+          {
+            name: 'x',
+            ...(survivorRun ? { failsAt: { file: join(root, testFile), line: 6 } } : {}),
+          },
+        ],
+      },
+    ],
+  });
+
+/** A `works` at the top level and one under a group no line names. */
+const topNamesake = [
+  "const group = 'addition';",
+  "it('works', () => {",
+  '  assert.equal(add(1, 2), 3);',
+  '});',
+  'describe(group, () => {',
+  "  it('works', () => {",
+  '    assert.equal(clamp(12), 10);',
+  '  });',
+  '});',
+];
+const topNamesakeTap = (root: string, survivorRun: boolean): ReportedTest[] =>
+  tapTests(
+    { name: 'works' },
+    {
+      name: 'addition',
+      of: [
+        {
+          name: 'works',
+          ...(survivorRun ? { failsAt: { file: join(root, testFile), line: 6 } } : {}),
+        },
+      ],
+    },
+  );
+
 describe('the groups a removed line must stand under, when the file declares a name twice', () => {
+  it('refuses a line of a namesake that stands in a repeated group once', async () => {
+    const end = await prove({
+      lines: repeatedGroups,
+      to: { 3: '    add(1, 2);' },
+      report: repeatedTap,
+    });
+    assert.deepEqual(end.ending, weakenedAt(testFile, 3));
+  });
+
+  it('refuses a line of a top-level namesake when no line names the group of the killing test', async () => {
+    const end = await prove({
+      lines: topNamesake,
+      to: { 3: '  add(1, 2);' },
+      report: topNamesakeTap,
+    });
+    assert.deepEqual(end.ending, weakenedAt(testFile, 3));
+  });
+
   it('refuses a line under another outer group than the killing test', async () => {
     const end = await prove({
       lines: outerGroups,

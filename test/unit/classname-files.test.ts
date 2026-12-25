@@ -56,6 +56,14 @@ describe('the file a classname places a test in', () => {
     ]);
   });
 
+  it('takes no folder whose name only ends like the first folder of a path', async () => {
+    const files = { 'tests/xunit/add.test.mjs': '' };
+    assert.deepEqual(await placesOf(files, ['unit/add.test.mjs', 'xunit/add.test.mjs']), [
+      undefined,
+      'tests/xunit/add.test.mjs',
+    ]);
+  });
+
   it('compares in either case where the file system folds it', async () => {
     const files = { 'tests/Add.py': '' };
     assert.deepEqual(await placesOf(files, ['tests.add'], true), ['tests/Add.py']);
