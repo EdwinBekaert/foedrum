@@ -178,6 +178,10 @@ Before anything is claimed or ordered it reads the issue from GitHub, and refuse
 - a login that is not in `users`, or a deleted account, opened it, renamed it, edited its body, or wrote a comment its brewers would read: every comment of a target issue, the maintainers' of a Brewery issue, never one of Foedrum's own;
 - GitHub lists only some of its body's edits.
 
+An archived batch is known only by the name of its folder on the state branch.
+Once rack has deleted that folder, by default when it is more than 180 days old ([ADR 0383](../../adr/0383-rack-archives-finished-batches-and-deletes-old-archive-folders-and-temporary-files.md)), its issue counts as one that never had a batch, and `nip` orders it after the other checks.
+A target repository whose alias changed since its batch was archived is not found there either.
+
 A pause of all or of the issue, a wind-down and a rank that a person made refuse it too ([what stands](#what-stands)).
 The batch is dated before the read, so a change of a claimed issue made since asks the engineer before a brewer reads it; a Brewery issue gets no such check, as of any order.
 `nipper` does not cover another recipe, an ended or cancelled batch, `foedrum order` or the recipe of a batch there is, which takes `recipe`.
@@ -251,7 +255,7 @@ The columns are the Barkeeper's commands:
 - **back** is a rewind to or before the step decided at, or one that names no commit for a repository that held work at the latest decision that refuses it ([ADR 2292](../../adr/2292-the-barkeeper-s-rewind-names-every-repository-whose-work-a-person-s-decision-held.md)), or names a commit that lacks that work or that git cannot tell about.
 - **same answer** is an answer to the same question, by its text.
 - **fix** and **ignore** are an answer that marks or ignores a finding, **pause** and **continue** those commands, and **proof skip** is `answer <issue> skip` at a held proof.
-- **nip** is `recipe <issue> nip` on an issue that never had a batch; on a batch that has not ended it is in **recipe**, and on an ended or archived one it is refused whatever the table says.
+- **nip** is `recipe <issue> nip` on an issue that never had a batch; on a batch that has not ended it is in **recipe**, and on an ended one, or an archived one [still known as such](#what-settings-and-nipper-cover), it is refused whatever the table says.
 - **concurrency** is that command, which no decision refuses, since it is set on no batch or order.
 
 An answer to a new question and `post` at a guest brief are in none, and `brew` at a verdict is only in **same answer**.

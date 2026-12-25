@@ -21,6 +21,7 @@ The counts are written to the file serve follows at every tick, and an order han
 - The check reads logins. An issue the Barkeeper or Foedrum filed under the engineer's login passes it, so a command that files issues for the Barkeeper must record each, and `nipper` must refuse those from then on.
 - A Brewery issue is not checked again after its order, as for any Brewery order.
 - The archive names batches by folder, so a target repository whose alias changed since its batch was archived is not found there.
+- An archived batch is known only while its folder is there. Once rack has deleted it, by default when it is more than 180 days old ([ADR 0383](0383-rack-archives-finished-batches-and-deletes-old-archive-folders-and-temporary-files.md)), its issue counts as one that never had a batch, and a nip orders it; who wrote its text is still checked.
 - **Migration:** none. No file of a Brewery changes, and an existing log holds neither new kind.
 
 ## Alternatives considered
