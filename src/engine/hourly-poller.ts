@@ -3,7 +3,7 @@
 
 const EVERY_MS = 3_600_000;
 
-export interface HourlyPollerOptions {
+interface HourlyPollerOptions {
   /** One read, and what it opens. */
   check: () => Promise<void>;
   clock: () => Date;

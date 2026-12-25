@@ -1734,7 +1734,7 @@ const leftBodyText: Record<LeftBody['left'], string> = {
 };
 
 /** What the status comment shows of a batch beyond the batch itself; what is left out is not shown. */
-export interface StatusOptions {
+interface StatusOptions {
   isCommit?: IsCommit | undefined;
   paused?: Pause | undefined;
   sensitive?: SensitiveFiles | undefined;

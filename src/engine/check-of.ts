@@ -1,5 +1,6 @@
 // How a reason names the check of a reading, for the engine's decisions and the texts alike.
 
+import { checkName } from '../checks/gravity.ts';
 import type { GravityReading } from '../schemas/events.ts';
 
 /**
@@ -9,7 +10,5 @@ import type { GravityReading } from '../schemas/events.ts';
 export const checkOf = (reading: GravityReading): string => {
   if (reading.result === 'skipped') return `the check "${reading.check}"`;
   if (reading.setup === true) return `the setup "${reading.command}"`;
-  return reading.check === undefined
-    ? `the check "${reading.command}"`
-    : `the check "${reading.check}" (${reading.command})`;
+  return checkName(reading);
 };
