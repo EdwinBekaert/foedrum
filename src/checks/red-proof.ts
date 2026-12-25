@@ -519,11 +519,12 @@ const isItsDeclaration = (
   reported: readonly NamedTest[],
 ): boolean => {
   if (!test.inSight && timesIn(reported.map(testPath), testPath(test)) > 1) return false;
-  const left = Boolean(test.headings?.length);
-  if (left && !test.headings?.includes(headingOf(lines, index))) return false;
+  const { headings = [] } = test;
+  const stillDeclared = headings.length > 0;
+  if (stillDeclared && !headings.includes(headingOf(lines, index))) return false;
   const declaring = declaringLines(lines, declarationOf(test.name));
   const made = () => reported.filter((each) => declarationOf(each.name)(String(lines[index])));
-  if (left && declaring.length === 1 && made().length === 1) return true;
+  if (stillDeclared && declaring.length === 1 && made().length === 1) return true;
   const stated = statedGroups(lines, test);
   if (!stated.some((source) => source.length > 0)) {
     return (
