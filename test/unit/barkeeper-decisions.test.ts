@@ -358,14 +358,14 @@ describe('the suggestion at a stop with no question', () => {
   });
 });
 
-describe('a decision that differs from the suggestion', () => {
+describe('decisions of the Barkeeper that differ from the suggestion', () => {
   const MARK = /\bdiffers\b/i;
   const lineAfter = async (store: EventStore, args: readonly string[]): Promise<string> => {
     await decides(store, args);
     return lineWith(await list(store), REASON);
   };
 
-  it('is marked, and one that agrees or had no suggestion is not', async () => {
+  it('are marked, and one that agrees or had no suggestion is not', async () => {
     assert.match(await lineAfter(asking(), ['answer', '100', 'redis']), MARK);
     assert.doesNotMatch(await lineAfter(asking(), ['answer', '100', 'sqlite']), MARK);
     assert.doesNotMatch(await lineAfter(failed(), ['retry', '100']), MARK);
