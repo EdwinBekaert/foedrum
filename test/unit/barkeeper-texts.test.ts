@@ -23,7 +23,9 @@ import {
   planStop,
   questionsStop,
   storeAt,
+  verdictStop,
 } from '../helpers/barkeeper-stops.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { renderStatusAs } from '../helpers/status-render.ts';
 import { planTouching } from '../helpers/sub-order-plan.ts';
 
@@ -161,6 +163,25 @@ describe('the status comment on a cancel, a pause and a plan approval of the Bar
     const text = comment(await after(planStop(), ['approve', '100']), ['plan', 'brew']);
     assert.match(text, /plan approved by the Barkeeper$/m);
   });
+
+  it('names the Barkeeper for the report it closed by its verdict, not the login', () => {
+    // Seeded as events: only a claimed order's report can be closed by a command.
+    const closed: Event[] = [
+      ...verdictStop(),
+      eventBuilders['batch.resumed']({
+        batchId: 'b1',
+        by: 'ada',
+        via: 'barkeeper',
+        action: 'answer',
+        closed: { verdict: 'not_a_bug', evidence: ['Not a bug'] },
+      }),
+      eventBuilders['batch.on_tap']({ batchId: 'b1', pullRequests: [] }),
+    ];
+    const text = comment(storeAt(closed), ['check', 'fix']);
+    const said = line(text, /closed the report/);
+    assert.match(said, /answered by the Barkeeper$/);
+    assert.doesNotMatch(said, /\b(ada|octocat)\b/);
+  });
 });
 
 describe('the plan comment on a plan the Barkeeper approved', () => {
@@ -209,6 +230,15 @@ describe('the pull request on a decision of the Barkeeper', () => {
     assert.match(line(text, /^- `plan` did not/), /Barkeeper/);
     assert.doesNotMatch(text, /a person['’]s skip/);
     assert.doesNotMatch(text, TYPED);
+  });
+
+  it('names the Barkeeper in the body for the findings its skip left open', async () => {
+    const text = body(await after(findingsStop(), SKIP));
+    assert.match(line(text, /^- `taste` is /), /left open by the Barkeeper['’]s skip/);
+    assert.match(
+      line(text, /^taste: .*the poll has no deadline$/),
+      /^taste: left open by the Barkeeper['’]s skip: /,
+    );
   });
 
   it('names the Barkeeper in the body for a finding it ignored, not the login', async () => {

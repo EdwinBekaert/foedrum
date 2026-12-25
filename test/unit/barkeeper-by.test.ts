@@ -126,6 +126,11 @@ describe('the reply to a command of the Barkeeper', () => {
     assert.match(stdout, /\bplan approved by barkeeper$/m);
   });
 
+  it('says by barkeeper once in the reply to a cancel, whose first line already ends with it', async () => {
+    const { stdout } = await given(CANCEL);
+    assert.deepEqual(stdout.match(/by barkeeper/g), ['by barkeeper']);
+  });
+
   for (const { name, argv } of LINES) {
     it(`ends the reply to ${name} with by barkeeper`, async () => {
       const { stdout } = await given(argv);

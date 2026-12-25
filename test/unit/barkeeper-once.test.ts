@@ -117,6 +117,20 @@ describe('a command through foedrum once', () => {
     });
   }
 
+  it('records an answer to a list of proposals as questions, and a skip of one as skip', async () => {
+    const recorded: string[] = [];
+    for (const argv of [
+      ['answer', '100', '1'],
+      ['skip', '100'],
+    ]) {
+      const { added } = await barkeeperAdds(storeAt(proposalsStop()), ['once', ...argv]);
+      const record = decidedIn(added);
+      assert.ok(record?.type === 'barkeeper.decided', 'no record of the decision');
+      recorded.push(`${record.command}: ${record.kind}`);
+    }
+    assert.deepEqual(recorded, ['answer: questions', 'skip: skip']);
+  });
+
   it('is refused from the terminal and the plugin, saying whose it is', async () => {
     for (const via of [[], ['--via', 'plugin']]) {
       const store = storeAt(failedStop());
