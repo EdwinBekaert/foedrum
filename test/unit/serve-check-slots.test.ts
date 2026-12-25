@@ -320,7 +320,7 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
       assert.equal(brettStarts.length, 1, brettStarts.join(', '));
     });
 
-    it('follows the cap foedrum.jsonc names at every tick: a raised cap starts the next Brett step, a lowered one stops none and holds the next (#1758)', async () => {
+    it('follows the cap of a foedrum.jsonc saved while it runs: a raised cap starts the next Brett step, a lowered one stops none and holds the next (#1758)', async () => {
       const {
         setup,
         files,

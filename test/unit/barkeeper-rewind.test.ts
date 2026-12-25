@@ -260,6 +260,20 @@ describe("the Barkeeper's rewind, with rewind handed over", () => {
     await takes(work(), 'plan', { 'acme/api': FAILED_START });
   });
 
+  it('takes a commit of the batch whose repository is typed in another letter case', async () => {
+    await takes(work(), 'plan', { 'Acme/API': START });
+  });
+
+  it('takes a commit of a later attempt when an earlier one has no tip', async () => {
+    const events = [
+      ...batchOf('b1', 100, 'asks'),
+      ...attemptOf('b1', 'plan', 1, { worktree: worktree('acme/api', FAILED_START) }),
+      ...attemptOf('b1', 'plan', 2, { worktree: worktree('acme/api', START) }, MIDDLE_TIP),
+      stuck('b1', 'plan'),
+    ];
+    await takes(events, 'plan', { 'acme/api': FIRST });
+  });
+
   it('takes a commit between an attempt’s start and its tip', async () => {
     await takes(work(), 'plan', { 'acme/api': FIRST });
     await takes(work(), 'plan', { 'acme/api': SECOND });

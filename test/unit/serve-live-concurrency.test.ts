@@ -1,5 +1,5 @@
-// `concurrency` and `checkConcurrency` read again at every tick of `foedrum serve` (#1758):
-// a raised count opens places the intake fills at the next tick, a lowered one
+// `concurrency` and `checkConcurrency` taken over by a running `foedrum serve` once a reported change
+// of foedrum.jsonc is quiet (#1758): a raised count opens places the intake fills, a lowered one
 // stops nothing and holds what is new until fewer brew than the count, a file that does not pass
 // keeps the last counts with one line, and the lock records the counts for `foedrum status`. An
 // in-memory store, fake worktrees and a fake GitHub; the file is text the test changes between waits.
@@ -18,7 +18,7 @@ import { fakeSettings } from '../helpers/fake-settings.ts';
 import { config, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 
-describe('runServe: the counts read again at every tick (#1758)', () => {
+describe('runServe: the counts taken over from a changed foedrum.jsonc (#1758)', () => {
   const f = serveFixture();
   const { shell } = f;
 
