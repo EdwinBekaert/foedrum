@@ -19,6 +19,8 @@ Its test replaced `process.exit` while a test ran, but the run's failure first e
   An exit with code 0 would otherwise pass a shard that skipped the rest of its files.
 - **The shard is done at node's `beforeExit`**, which `process.exit` skips, not at the end of the last test.
   node sets a failed test's exit code only once nothing is left to run, so a `process.exit(0)` in code a test left running would pass a shard with a failed test.
+- Failing the run improves an owner that is already there, the check that CI runs, in the row "Bad code reaching `main`" of [who guards what](../trust-boundaries.md).
+  The local check collects no coverage, so no later step of it would notice a shard that skipped files.
 - It names the test that started last, not one that is certainly at fault: code left running by an earlier test can end the process too.
 - Only a shard does this.
 - The harness no longer ends the process: `compare` rejects with the reason, and the scripts that await it end with it.
