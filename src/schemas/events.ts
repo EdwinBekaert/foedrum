@@ -1190,6 +1190,9 @@ export const Event = z.discriminatedUnion('type', [
     stopped: z.literal(true).optional(),
     // A survivor round the red proof refused for killing none, which the batch went on past.
     wentOn: z.literal(true).optional(),
+    // A blocking Brett attempt whose send-backs were used up: the batch recorded its survivors and
+    // went on past it.
+    survivorsNoted: z.literal(true).optional(),
     // A routed Taster's findings, whatever its verdict.
     findings: RecordedFindings.optional(),
     // A check step's: the test map it found stale without failing for it.

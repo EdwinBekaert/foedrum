@@ -377,7 +377,7 @@ describe('a later audit gets the earlier findings with their dispositions (#2157
   it('tells a later audit what each disposition under an earlier finding means', async () => {
     const { first, added } = await introduction();
     const meaning =
-      /fixed, dismissed as not a defect, pre-existing \(there before the change\), or open; a finding a person ignored says so/;
+      /fixed, dismissed as not a defect, pre-existing \(there before the change\),[^;]*\bnoted\b[^;]*; a finding a person ignored says so/;
     assert.match(added, meaning);
     assert.doesNotMatch(first, meaning);
   });

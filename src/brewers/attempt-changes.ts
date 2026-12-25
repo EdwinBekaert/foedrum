@@ -22,6 +22,7 @@ import {
   type Reviewed,
   roundBefore,
 } from './attempt-rounds.ts';
+import type { GroupOf } from './attempt-routes.ts';
 import { type createCloneReads, endedFields, type GitAnswer } from './clone-reads.ts';
 import { MAX_ROUTE_INPUT_BYTES } from './input-text.ts';
 import type { PromptInput } from './prompt.ts';
@@ -194,8 +195,14 @@ export function createChangeReads({
    * dispositions, a blocked round's as its event records them; none for a first round. With
    * `ownOnly`, the step's own rounds alone: no other step's held findings, no review's remarks.
    */
-  const earlierFindingsFor = (batch: Batch, ref: AttemptRef, of: Reviewed, ownOnly: boolean) => {
-    const all = earlierRoundsOf(batch, ref);
+  const earlierFindingsFor = (
+    batch: Batch,
+    ref: AttemptRef,
+    of: Reviewed,
+    ownOnly: boolean,
+    groupOf: GroupOf,
+  ) => {
+    const all = earlierRoundsOf(batch, ref, groupOf);
     const rounds = ownOnly ? all.filter(({ step }) => step.startsWith(`${ref.stepId}#`)) : all;
     return rounds.length === 0 ? undefined : earlierFindingsInput(ref.stepId, rounds, of);
   };
@@ -281,6 +288,7 @@ export function createChangeReads({
     ref: AttemptRef,
     own: WorktreeRef,
     tastersOf: (stepId: string) => readonly string[],
+    groupOf: GroupOf,
   ): Promise<PromptInput[]> => {
     const left = await leftOutFor(batch, step, ref, own);
     if (left.commits.length === 0) return [];
@@ -291,7 +299,7 @@ export function createChangeReads({
           : [],
       ),
     );
-    const rounds = earlierRoundsOfSteps(batch, [...tasters]);
+    const rounds = earlierRoundsOfSteps(batch, [...tasters], groupOf);
     // Named for the steps whose rounds they are (a person's review round is of the step it went
     // back from), not for this step.
     const named = new Set(rounds.map(({ step: round }) => round.slice(0, round.lastIndexOf('#'))));

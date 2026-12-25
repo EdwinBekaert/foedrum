@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { checkName, failingText, passed } from '../checks/gravity.ts';
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import type { AttemptLimits } from '../engine/brewer-runner.ts';
+import { sameFinding } from '../engine/finding-text.ts';
 import {
   ASKS_CHANGES,
   type Attempt,
@@ -40,7 +41,7 @@ import { type KeptFinding, tastingOf } from '../schemas/out-doc.ts';
 import { PilotPanelOutDoc } from '../schemas/pilot-panel.ts';
 import type { KeptFile, MergeResult } from '../schemas/store.ts';
 import { fixedFor } from './attempt-notes.ts';
-import { findingLine, type Reviewed, sameFinding } from './attempt-rounds.ts';
+import { findingLine, type Reviewed } from './attempt-rounds.ts';
 import type { OutDocRead } from './claude-runner.ts';
 import { bounded, MAX_ROUTE_INPUT_BYTES, unlessSecret } from './input-text.ts';
 import type { InputSource, PromptInput } from './prompt.ts';

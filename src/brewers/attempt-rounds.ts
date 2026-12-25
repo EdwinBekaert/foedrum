@@ -2,9 +2,10 @@
 // rounds' findings, the commits a Gauger round left out, and the engine's fixed texts for them.
 
 import type { AttemptRef } from '../engine/attempt-key.ts';
-import { cutFindingText } from '../engine/decide.ts';
+import { sameFinding } from '../engine/finding-text.ts';
 import { attemptBefore, type Batch, placeOnPath } from '../engine/fold.ts';
 import {
+  approved,
   type LensRound,
   lensRounds,
   reviewed,
@@ -22,6 +23,7 @@ import {
   missingNote,
   placeOf,
 } from '../schemas/out-doc.ts';
+import type { GroupOf } from './attempt-routes.ts';
 import { endedFields, type GitAnswer } from './clone-reads.ts';
 import { bounded, flatLine, MAX_ROUTE_INPUT_BYTES } from './input-text.ts';
 import type { PromptInput } from './prompt.ts';
@@ -249,6 +251,11 @@ export type EarlierRound = {
   dispositions: readonly Disposition[];
   /** The findings a person ignored in their answer to a findings stop of the batch, and who. */
   ignored?: readonly { by: string; finding: OpenFinding }[];
+  /**
+   * An approval's round that sent nothing back: what it raised and nothing answered is noted, not
+   * open.
+   */
+  noted?: true;
 } & (
   | { findings: readonly KeptFinding[]; more?: number }
   | { unread: string }
@@ -263,16 +270,39 @@ export type EarlierRound = {
  * answered attempt that continued that one; a route of another step is never its own. A round of
  * another step that held its findings stands among them, its findings open.
  */
-export function earlierRoundsOf(batch: Batch, ref: AttemptRef): EarlierRound[] {
-  return roundsOf(batch, [ref.stepId], ref);
+export function earlierRoundsOf(
+  batch: Batch,
+  ref: AttemptRef,
+  groupOf: GroupOf = () => undefined,
+): EarlierRound[] {
+  return roundsOf(batch, [ref.stepId], ref, groupOf);
 }
 
 /**
  * The rounds of the current run of several lens steps together, in the order they started, with
  * each review round once.
  */
-export const earlierRoundsOfSteps = (batch: Batch, stepIds: readonly string[]): EarlierRound[] =>
-  roundsOf(batch, stepIds, undefined);
+export const earlierRoundsOfSteps = (
+  batch: Batch,
+  stepIds: readonly string[],
+  groupOf: GroupOf = () => undefined,
+): EarlierRound[] => roundsOf(batch, stepIds, undefined, groupOf);
+
+/**
+ * Whether a findings route took what the approving round of `stepId`'s `attempt` raised back: a
+ * parallel group goes back as one when any child of it asks for changes, which the step after its
+ * children on the path shows.
+ */
+function carriedBack(batch: Batch, stepId: string, attempt: number, groupOf: GroupOf): boolean {
+  const group = groupOf(stepId, attempt)?.group;
+  if (group === undefined) return false;
+  // A batch with a round of a step has a path.
+  const after = batch.path
+    ?.slice(placeOnPath(batch, stepId, attempt) + 1)
+    .find((ref) => groupOf(ref.stepId, ref.attempt)?.group !== group);
+  if (after === undefined) return false;
+  return batch.steps.get(after.stepId)?.attempts.get(after.attempt)?.route?.why === 'findings';
+}
 
 /** `round` of the lens step `stepId` as an earlier round: its findings as the attempt recorded them. */
 function earlierRoundOf(
@@ -343,6 +373,7 @@ function roundsOf(
   batch: Batch,
   stepIds: readonly string[],
   before: AttemptRef | undefined,
+  groupOf: GroupOf,
 ): EarlierRound[] {
   const currentRun = before === undefined;
   // What a person ignored at a findings stop is settled for the rounds after it. A stop
@@ -356,7 +387,13 @@ function roundsOf(
       .filter(({ attempt }) => !currentRun || inCurrentRun(batch, stepId, attempt))
       .map((round) => ({
         at: placeOnPath(batch, stepId, round.attempt),
-        round: earlierRoundOf(stepId, round, ignored),
+        // Only here: a brewer a person rewound to (`roundsBeforeRewind`) still reads it as open.
+        round: {
+          ...earlierRoundOf(stepId, round, ignored),
+          ...(approved(round.ran) && !carriedBack(batch, stepId, round.attempt, groupOf)
+            ? { noted: true as const }
+            : {}),
+        },
       })),
   );
   const reviews = reviewAnswers(batch).map(({ at, stepId, attempt, remarks }) => ({
@@ -387,17 +424,6 @@ function roundsOf(
 /** The most of the earlier findings input a prompt holds, in UTF-8 bytes. */
 export const MAX_EARLIER_FINDINGS_BYTES = 64 * 1024;
 
-/**
- * Whether `round` holds the finding a stop recorded as `stopped`: the same place, lens, severity
- * and why, the file and the why read as the stop cut them.
- */
-export const sameFinding = (stopped: OpenFinding, round: KeptFinding): boolean =>
-  stopped.file === (round.file === undefined ? undefined : cutFindingText(round.file)) &&
-  stopped.line === round.line &&
-  stopped.lens === round.lens &&
-  stopped.severity === round.severity &&
-  stopped.why === cutFindingText(round.why);
-
 /** What a lens step reviews: a change, or a plan. */
 export type Reviewed = 'change' | 'plan';
 
@@ -424,17 +450,19 @@ function roundLines(
   more: number,
   dispositions: readonly Disposition[],
   of: Reviewed,
-  ignored: NonNullable<EarlierRound['ignored']>,
+  { ignored = [], noted }: Pick<EarlierRound, 'ignored' | 'noted'>,
 ) {
   if (findings.length === 0) return ['No findings.'];
   const lines = withDispositions(findings, dispositions).flatMap(
     ({ finding, disposition: disposed }) => {
       const by = ignored.find((each) => sameFinding(each.finding, finding))?.by;
+      // An unmet item is never a note: one no later round raises again is taken as built.
+      const unanswered = noted && finding.unmet === undefined ? 'noted' : 'open';
       const said =
         disposed !== undefined
           ? `${disposed.disposition}${disposed.why === undefined ? '' : `: ${flatLine(disposed.why)}`}`
           : by === undefined
-            ? 'open'
+            ? unanswered
             : `ignored by ${flatLine(by)}`;
       return [findingLine(finding, of), `  ${said}`];
     },
@@ -503,7 +531,7 @@ function roundsText(rounds: readonly EarlierRound[], of: Reviewed): string {
   const linesOf = (round: EarlierRound): string[] => {
     if ('unread' in round) return [`Its findings could not be read: ${flatLine(round.unread)}.`];
     if ('remarks' in round) return remarkLines(round.remarks);
-    return roundLines(round.findings, round.more ?? 0, round.dispositions, of, round.ignored ?? []);
+    return roundLines(round.findings, round.more ?? 0, round.dispositions, of, round);
   };
   return rounds
     .map((round) =>
@@ -558,11 +586,16 @@ export function togetherText(lenses: readonly string[]): string {
 
 /** How a change's and an audit's earlier findings texts say what was done with each finding. */
 const WHAT_WAS_DONE =
-  'each with what the step the batch went back to did with it: fixed, dismissed as not a defect, pre-existing (there before the change), or open; a finding a person ignored says so.';
+  'each with what the step the batch went back to did with it: fixed, dismissed as not a defect, pre-existing (there before the change), noted (an approval only noted it, for the person who merges), or open; a finding a person ignored says so.';
+
+/** The rule on a noted finding, for a step that would `raise` or `keep` it again. */
+const notedRule = (verb: 'raise' | 'keep'): string =>
+  `- Never ${verb} a noted finding again unless a later change made it worse.`;
 
 /** The rules on a settled finding, for a step that would `raise` or `keep` it again. */
 const settledRules = (verb: 'raise' | 'keep'): string[] => [
   `- Never ${verb} a fixed, dismissed or pre-existing finding again as it was, nor one a person ignored.`,
+  notedRule(verb),
   `- When a fix did not fix a finding, or you hold a dismissal wrong, ${verb} it once as a new finding that names the old one and says why.`,
   `- Check the evidence a dismissed or pre-existing finding's why names: a file and line, a test, or a sentence of the order or of a decision record. Treat a dismissed or pre-existing finding whose why names no evidence, or whose evidence does not show what it claims, as held wrong, and ${verb} it once the same way.`,
 ];
@@ -652,9 +685,10 @@ export const WRITES_AGAIN_TEXT = [
 const EARLIER_PLAN_FINDINGS_TEXT = [
   "## The earlier rounds' findings",
   '',
-  '{earlierFindings} holds the findings of the earlier rounds of this step, in the order they ran, each with what the step that wrote the plan did with it: fixed in the plan, dismissed as not a defect, or open.',
+  '{earlierFindings} holds the findings of the earlier rounds of this step, in the order they ran, each with what the step that wrote the plan did with it: fixed in the plan, dismissed as not a defect, or open; a finding an approval only noted is noted.',
   '',
   '- Never raise a fixed or dismissed finding again as it was.',
+  notedRule('raise'),
   '- When the plan did not fix a finding, or you hold a dismissal wrong, raise it once as a new finding that names the old one and says why.',
   "- Check the evidence a dismissed finding's why names: a line of the order, a file and line in a repository, or a field of the plan. Treat a dismissed finding whose why names no evidence, or whose evidence does not show what it claims, as held wrong, and raise it once the same way.",
   '- Judge an open finding again, as you judge the rest of the plan.',

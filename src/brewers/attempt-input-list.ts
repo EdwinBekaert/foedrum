@@ -80,7 +80,14 @@ import {
   rewoundFindingsInput,
   roundsBeforeRewind,
 } from './attempt-rounds.ts';
-import { docsTakeOf, groupOfStep, joinedRouteOf, routeInput, routeOf } from './attempt-routes.ts';
+import {
+  docsTakeOf,
+  type GroupOf,
+  groupOfStep,
+  joinedRouteOf,
+  routeInput,
+  routeOf,
+} from './attempt-routes.ts';
 import { scoutFolderOf } from './attempt-session.ts';
 import type { createCloneReads } from './clone-reads.ts';
 import { breweryLayers } from './house-yeast.ts';
@@ -611,10 +618,13 @@ export function createInputsFor(
         )
       : undefined;
     const auditing = found.brewer.output.schema === AUDIT;
+    const groupOf: GroupOf = (id, attempt) => groupOfStep(stepBrewer(id, attempt));
     // The carried findings have their own text, so they are not the batch's earlier rounds'.
     const earlier =
       carried ??
-      (tasting || auditing ? earlierFindingsFor(batch, ref, reviews, auditing) : undefined);
+      (tasting || auditing
+        ? earlierFindingsFor(batch, ref, reviews, auditing, groupOf)
+        : undefined);
     if (earlier !== undefined) inputs.push(earlier);
     // The rules, the retry's notes and the route are the engine's own from here, which a rebuild
     // does not make.
@@ -626,15 +636,22 @@ export function createInputsFor(
     };
     const rewrite =
       own !== undefined && routedStep !== undefined && found.brewer.output.schema === PULL_REQUEST
-        ? await writesAgainInputs(batch, routedStep, ref, own, (id) => {
-            if (!isTaster(id)) return [];
-            const group = groupOfStep(stepBrewer(id))?.group;
-            return group === undefined
-              ? [id]
-              : [...batch.steps.keys()].filter(
-                  (of) => isTaster(of) && groupOfStep(stepBrewer(of))?.group === group,
-                );
-          })
+        ? await writesAgainInputs(
+            batch,
+            routedStep,
+            ref,
+            own,
+            (id) => {
+              if (!isTaster(id)) return [];
+              const group = groupOfStep(stepBrewer(id))?.group;
+              return group === undefined
+                ? [id]
+                : [...batch.steps.keys()].filter(
+                    (of) => isTaster(of) && groupOfStep(stepBrewer(of))?.group === group,
+                  );
+            },
+            groupOf,
+          )
         : [];
     inputs.push(...rewrite);
     // Only where the driver gives the Brewery's rules: serve always does.
@@ -661,7 +678,7 @@ export function createInputsFor(
           (id, attempt) => stepBrewer(id, attempt)?.brewer.output.doc,
           (of) => startMergeOf(state(), of),
           // The other children of a group's round back.
-          (id, attempt) => groupOfStep(stepBrewer(id, attempt)),
+          groupOf,
           // A brewer the tests guard binds reads the findings on the Gauger's tests as answered.
           found.brewer.guards.includes('testsUnchanged'),
           // The findings that name a doc are the docs step's, where one runs before the Taster.
