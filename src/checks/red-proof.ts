@@ -357,6 +357,12 @@ const declarationOf = (name: string): ((line: string) => boolean) => {
     (TEST_OPENING.test(line) && (declares(line, name) || declares(line, own))) || inCode(line);
 };
 
+/** The indexes of the lines of `lines` that `declaredBy` takes for a declaration. */
+const declaringLines = (
+  lines: readonly string[],
+  declaredBy: (line: string) => boolean,
+): number[] => lines.flatMap((line, at) => (declaredBy(line) ? [at] : []));
+
 /** The class a line of Python or C# declares, as its first capture. */
 export const CLASS_DECLARATION = /^\s*(?:\[[^\]]*\]\s*)*(?:\w+\s+)*class\s+([\p{L}\p{N}_]+)/u;
 
@@ -488,7 +494,7 @@ export const sightedIn = (text: string, tests: readonly ReportedTest[]): SoughtT
   return tests.map((test) => {
     const declaredBy = declarationOf(test.name);
     const inSight = declaredBy(String(lines[Number(test.location?.line) - 1]));
-    const headings = lines.flatMap((line, at) => (declaredBy(line) ? [headingOf(lines, at)] : []));
+    const headings = declaringLines(lines, declaredBy).map((at) => headingOf(lines, at));
     return { ...test, inSight, headings };
   });
 };
@@ -514,8 +520,7 @@ const isItsDeclaration = (
   if (!test.inSight && timesIn(reported.map(testPath), testPath(test)) > 1) return false;
   const left = Boolean(test.headings?.length);
   if (left && !test.headings?.includes(headingOf(lines, index))) return false;
-  const declaredBy = declarationOf(test.name);
-  const declaring = lines.flatMap((line, at) => (declaredBy(line) ? [at] : []));
+  const declaring = declaringLines(lines, declarationOf(test.name));
   const made = () => reported.filter((each) => declarationOf(each.name)(String(lines[index])));
   if (left && declaring.length === 1 && made().length === 1) return true;
   const stated = statedGroups(lines, test);
