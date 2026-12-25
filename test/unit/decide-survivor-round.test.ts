@@ -585,6 +585,54 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
       assert.deepStrictEqual(survivedAt(records), [2]);
     });
 
+    it('does not run again as a survivor a dismissed one the round moved to another line', async () => {
+      orderedTestFirstOff();
+      until('mutants');
+      run('mutants', blockedBy(survivedAdd), [survivedAdd], TESTED);
+      const dismissal = done([
+        { file: 'src/add.mjs', line: 1, disposition: 'dismissed', why: 'the sum is the same' },
+      ]);
+      run('implement', dismissal, undefined, TESTED);
+      until('mutants');
+      const { records } = await mutantsRun({ commit: BUILT, source: `// The sum.\n${code}` });
+      assert.deepStrictEqual(
+        records.map(({ line, verdict }) => [line, verdict.kind]),
+        [[2, 'invalid']],
+      );
+    });
+
+    it('counts a survivor Brett proposes again as alive when there is no test file to run', async () => {
+      roundBuilt(done(), survivedAdd);
+      const { records } = await mutantsRun({ proposed: [mutantEdit({ tests: [] })], tests: [] });
+      assert.deepStrictEqual(
+        records.map(({ line, verdict }) => [line, verdict.kind]),
+        [[1, 'survived']],
+      );
+    });
+
+    it('runs each of two sent-back survivors that make the same edit on two lines', async () => {
+      roundBuilt(done(), survivedAdd, { ...survivedAdd, line: 3 });
+      const { records } = await mutantsRun({ source: `${code}${survivedAdd.original}\n` });
+      assert.deepStrictEqual(survivedAt(records), [1, 3]);
+    });
+
+    it('does not run a noted survivor again in a later Brett attempt', async () => {
+      orderedTestFirstOff();
+      until('mutants');
+      run('mutants', blockedBy(survivedAdd), [survivedAdd], TESTED);
+      until('mutants');
+      run('mutants', blockedBy(survivedAdd), [survivedAdd], TESTED);
+      until('taste');
+      run('taste', blockedOn('src/add.mjs', 1, 'The sum needs a comment'));
+      until('mutants');
+      const { records } = await mutantsRun({ commit: BUILT, source: `// The sum.\n${code}` });
+      // Its verdict is kept from the attempt before, and it is not run a second time beside that.
+      assert.deepStrictEqual(
+        records.map(({ line, verdict }) => [line, verdict.kind]),
+        [[2, 'survived']],
+      );
+    });
+
     it('runs a sent-back survivor with the test file the round was found to kill it with', async () => {
       sentBack(survivedAdd);
       const ref = start('implement');
