@@ -32,10 +32,6 @@ const poll = async (racks: readonly RackIssue[], learnings: readonly LearningIss
     },
     learning: {
       list: async () => learnings,
-      open: async () => {
-        opened.push('learning');
-        return 42;
-      },
     },
     asked: (issue) => {
       asked.push(issue);

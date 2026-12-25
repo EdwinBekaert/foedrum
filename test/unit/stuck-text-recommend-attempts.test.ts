@@ -4,10 +4,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Attempt, Batch } from '../../src/engine/fold.ts';
+import { renderStatus } from '../../src/engine/status-comment.ts';
 import { cannotTellText } from '../../src/engine/stuck-text.ts';
 import { expiredLeaseReason, lostReason } from '../../src/engine/supervisor.ts';
 import { failedAttempt as failed } from '../helpers/failed-attempt.ts';
-import { statusCommentOf } from '../helpers/status-comment.ts';
 import { stuckBatch } from '../helpers/stuck-reasons.ts';
 
 /** A batch Stuck on the attempts of `green`, which ran `attempts` in the order given. */
@@ -85,7 +85,7 @@ describe('the attempts a recommendation reads (#1283)', () => {
 
   it('leaves out a reason that looks like a secret in the status comment', () => {
     const key = ['ghp', 'k'.repeat(30)].join('_');
-    const comment = statusCommentOf(greenRan([failed(1, `bad ${key}`), failed(2, `bad ${key}`)]));
+    const comment = renderStatus(greenRan([failed(1, `bad ${key}`), failed(2, `bad ${key}`)]));
     assert.match(comment, /does not recommend/);
     assert.ok(!comment.includes(key), comment);
   });

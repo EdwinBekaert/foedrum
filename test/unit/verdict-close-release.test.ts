@@ -19,6 +19,7 @@ import {
   claimEffectsDue,
 } from '../../src/engine/issue-claims.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { renderStatus } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { InfectionVerdict } from '../../src/schemas/step-outcome.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
@@ -26,7 +27,6 @@ import { eventBuilders } from '../helpers/events.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipes } from '../helpers/fake-recipes.ts';
-import { renderStatusAs } from '../helpers/status-render.ts';
 
 const repo = 'acme/web';
 const alice: Claimant = { brewery: 'alice/brewery', login: 'alice' };
@@ -228,7 +228,7 @@ describe('the status comment of a batch closed by its verdict (order #1731, ADR 
   };
 
   it('says the batch closed the report, as which verdict, and who answered by their GitHub login', () => {
-    const text = renderStatusAs(closedBatch, [], 'octocat');
+    const text = renderStatus(closedBatch, [], { login: 'octocat' });
     const done = text.split('\n').find((line) => line.includes('**Done**'));
     assert.match(done ?? '', /closed the report/);
     assert.match(done ?? '', /not[_\\]*a[_\\]*bug/);

@@ -10,11 +10,11 @@ import { batchState } from '../../src/engine/batch-state.ts';
 import { calledAs } from '../../src/engine/claim-orders.ts';
 import { stuckOptions } from '../../src/engine/decide.ts';
 import type { Batch } from '../../src/engine/fold.ts';
+import { renderStatus } from '../../src/engine/status-comment.ts';
 import { stopFingerprint } from '../../src/engine/stop-fingerprint.ts';
 import { stuckLines } from '../../src/engine/stuck-text.ts';
 import type { StuckReason } from '../../src/schemas/events.ts';
 import { APPROVED_HEAD, claimOrigin, MOVED_HEAD } from '../helpers/pull-request-claim.ts';
-import { statusCommentOf } from '../helpers/status-comment.ts';
 import { blockOf, partsOf, stateOf, stuckBatch } from '../helpers/stuck-reasons.ts';
 
 const stop: StuckReason = {
@@ -63,7 +63,7 @@ describe('the stop of a moved head', () => {
   });
 
   it('names the pull request, the step and both commits in the status comment', () => {
-    const { happened } = partsOf(statusCommentOf(batch, { called }).split('\n'));
+    const { happened } = partsOf(renderStatus(batch, undefined, { called }).split('\n'));
     assert.ok(happened?.includes('<https://github.com/acme/web/pull/7>'), happened);
     assert.ok(happened?.includes('plan'), happened);
     assert.ok(happened?.includes(short(APPROVED_HEAD)), happened);

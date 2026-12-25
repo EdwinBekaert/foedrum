@@ -69,6 +69,7 @@ import {
   standsAgainst,
 } from './barkeeper.ts';
 import type { UsageLimit } from './brewer-runner.ts';
+import { checkOf } from './check-of.ts';
 import { passedOn } from './check-readings.ts';
 import { claimOfOrder } from './claim-order-of.ts';
 import {
@@ -139,11 +140,11 @@ import { rankRefusal } from './ranks.ts';
 import { type Recipe, type Recipes, ranPastTestFirst, skippedByWhen } from './recipes.ts';
 import { atScope, scopeAt } from './scope-review.ts';
 import { unreached, unresumedAfterDriverStop } from './session-resume.ts';
-import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
 import { remediesFor } from './stop-history.ts';
 import {
   answerForms,
   answerFormsOf,
+  FINDINGS_ANSWER,
   findingsAnswer,
   recommendationOf,
   typedAnswers,

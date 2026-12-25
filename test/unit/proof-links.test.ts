@@ -79,27 +79,7 @@ describe('the status comment’s line of a Lab tech’s step (ADR 1879)', () => 
     };
   };
   const render = (batch: Batch, proof?: string): string =>
-    renderStatus(
-      batch,
-      ['verify'],
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      [],
-      stateBranchUrl,
-      undefined,
-      undefined,
-      [],
-      undefined,
-      undefined,
-      [],
-      undefined,
-      [],
-      proof,
-    );
+    renderStatus(batch, ['verify'], { stateBranchUrl, proofUrl: proof });
   const lineOf = (text: string): string =>
     text.split('\n').find((line) => line.startsWith('- ') && line.includes('`verify`')) ?? '';
 

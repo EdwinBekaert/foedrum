@@ -9,6 +9,7 @@ import { passed } from '../checks/gravity.ts';
 import { DEFAULT_SYSTEM_RUN, type SystemRun } from '../schemas/brewery-config.ts';
 import { type GravityReading, pullRequestOf } from '../schemas/events.ts';
 import { labTechOf, OutDocSummary } from '../schemas/out-doc.ts';
+import { checkOf } from './check-of.ts';
 import { checkReadings } from './check-readings.ts';
 import { commentId, effectMarker, markedComment } from './claim-effects.ts';
 import { cutForComment } from './comment-revisions.ts';
@@ -52,7 +53,7 @@ import { claimedPullRequestOf } from './pull-request-claims.ts';
 import { type ChangedFile, readFirstLine, sizeOf } from './read-first.ts';
 import { securityFinding, stepLensesOf, withheldFinding } from './security-findings.ts';
 import { pastBySkip } from './skip-past.ts';
-import { checkOf, plain, readingText, shortSha } from './status-comment.ts';
+import { plain, readingText, shortSha } from './status-comment.ts';
 import { decider } from './typed-by.ts';
 
 /** The one question a batch whose guest tasting ended asks, which `foedrum answer` answers. */

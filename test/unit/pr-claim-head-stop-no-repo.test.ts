@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { stuckOn } from '../../src/cli/status.ts';
 import type { Batch } from '../../src/engine/fold.ts';
+import { renderStatus } from '../../src/engine/status-comment.ts';
 import type { StuckReason } from '../../src/schemas/events.ts';
 import { APPROVED_HEAD, MOVED_HEAD } from '../helpers/pull-request-claim.ts';
-import { statusCommentOf } from '../helpers/status-comment.ts';
 import { partsOf, stuckBatch } from '../helpers/stuck-reasons.ts';
 
 const stop: StuckReason = {
@@ -28,7 +28,7 @@ describe('the stop of a moved head on a batch with no repository', () => {
   });
 
   it('names the commits and a link with no repository in the status comment', () => {
-    const { happened } = partsOf(statusCommentOf(batch, { called: 'web-7' }).split('\n'));
+    const { happened } = partsOf(renderStatus(batch, undefined, { called: 'web-7' }).split('\n'));
     assert.ok(happened?.includes('<https://github.com//pull/7>'), happened);
     assert.ok(happened?.includes(`from ${short(APPROVED_HEAD)} to ${short(MOVED_HEAD)}`), happened);
   });

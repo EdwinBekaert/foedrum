@@ -806,16 +806,7 @@ describe('recordChecks', () => {
   it('shows its line in the status comment and its events in replay', async () => {
     onTap();
     await pass(fakeReader({ [head]: [running('build')] }).reader);
-    const text = renderStatus(
-      batch(),
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      openOf(log.state(), batch()),
-    );
+    const text = renderStatus(batch(), undefined, { open: openOf(log.state(), batch()) });
     assert.match(
       text,
       // On its one line.

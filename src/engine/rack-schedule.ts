@@ -6,6 +6,7 @@
 // opens no second.
 
 import { askingOf, type State } from './fold.ts';
+import { createHourlyPoller, type HourlyPoller } from './hourly-poller.ts';
 import type { Recipe } from './recipes.ts';
 import { TASTING_DAYS } from './tasting-suggestions.ts';
 
@@ -18,9 +19,6 @@ export const LEARNING_LABEL = `recipe:${LEARNING_RECIPE}`;
 
 /** 4 weeks, fixed: how old an unanswered learning issue gets before it no longer holds the rack issue off. */
 const RACK_EVERY_MS = 28 * 86_400_000;
-
-/** How long between serve's reads of the rack issues. */
-const RACK_READ_EVERY_MS = 3_600_000;
 
 /** A Brewery issue labelled recipe:rack, as the code host lists it. */
 export interface RackIssue {
@@ -46,8 +44,6 @@ export interface LearningIssue extends RackIssue {
 export interface LearningIssues {
   /** Every issue labelled recipe:repitch, open or closed, without pull requests. */
   list(signal?: AbortSignal): Promise<readonly LearningIssue[]>;
-  /** Opens an issue labelled recipe:repitch; its number. */
-  open(title: string, body: string, signal?: AbortSignal): Promise<number>;
 }
 
 /**
@@ -177,17 +173,9 @@ export interface RackScheduleOptions {
   failed: (error: unknown) => void;
 }
 
-export interface RackSchedule {
-  /** Starts a read, and an open when one is due, unless one runs or the last began within the hour. */
-  poll(): void;
-  /** Settles once the read underway, if any, has. */
-  settled(): Promise<void>;
-}
-
-export const createRackSchedule = (options: RackScheduleOptions): RackSchedule => {
-  const { issues, learning, clock, signal } = options;
-  let underway: Promise<void> | undefined;
-  let next = Number.NEGATIVE_INFINITY;
+/** A read opens the rack issue when one is due. */
+export const createRackSchedule = (options: RackScheduleOptions): HourlyPoller => {
+  const { issues, learning, clock, signal, failed } = options;
   const check = async (): Promise<void> => {
     const racks = await issues.list(signal);
     if (rackDue(racks, await learning.list(signal), options.asked, clock())) {
@@ -196,22 +184,5 @@ export const createRackSchedule = (options: RackScheduleOptions): RackSchedule =
       options.opened(await issues.open(title, body, signal));
     }
   };
-  return {
-    poll: () => {
-      const at = clock().getTime();
-      if (underway !== undefined || at < next) return;
-      next = at + RACK_READ_EVERY_MS;
-      underway = check()
-        // A read or an open the stop ended is no failure.
-        .catch((error: unknown) => {
-          if (!signal.aborted) options.failed(error);
-        })
-        .finally(() => {
-          underway = undefined;
-        });
-    },
-    settled: async () => {
-      await underway;
-    },
-  };
+  return createHourlyPoller({ check, clock, signal, failed });
 };
