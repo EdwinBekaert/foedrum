@@ -694,4 +694,37 @@ describe('runBrew and a stop while a session is open (#616)', () => {
       reason: 'the brewer process exited with code 129',
     });
   });
+
+  it('closes as soon as the lauter session ends, without waiting out the two minutes', async () => {
+    const { run, session } = await openLauter('mash');
+    stop();
+    await settle();
+    assert.equal(run.returned, false, f.lines.join('\n'));
+    leave(session, 'plan.md', correctedPlan, 129);
+    // The clock stays where it is, so only the session's end can let brew go.
+    for (let turn = 0; turn < 20 && !run.returned; turn++) await settle();
+    assert.equal(run.returned, true, f.lines.join('\n'));
+    assert.equal(f.lock.held, false);
+  });
+
+  it('leaves no wait for the deadline pending after the lauter session ended first', async () => {
+    const waits: { ms: number; ended: boolean }[] = [];
+    const { wait } = time;
+    time.wait = (ms, signal) => {
+      const asked = { ms, ended: false };
+      waits.push(asked);
+      return wait(ms, signal).then(() => {
+        asked.ended = true;
+      });
+    };
+    const { run, session } = await openLauter('mash');
+    stop();
+    await settle();
+    leave(session, 'plan.md', correctedPlan, 129);
+    await returns(run);
+    assert.deepStrictEqual(
+      waits.filter(({ ms }) => ms === LAUTER_DEADLINE),
+      [{ ms: LAUTER_DEADLINE, ended: true }],
+    );
+  });
 });
