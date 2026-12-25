@@ -20,24 +20,43 @@ const added = (path: string, line: string): string =>
 const read = (git: ReturnType<typeof fakeGit>['git']) =>
   withMergeAdditions(git, '/clone', ['before'], stretches, isTest, signal);
 
+/** A diff call's arguments from the first commit it names on. */
+const rangeOf = (args: readonly string[]): readonly string[] =>
+  args.slice(args.findIndex((arg) => /^[0-9a-f]{40}$/.test(arg)));
+
 describe('withMergeAdditions', () => {
   it("adds each merge's lines of the test files, read from the stretch before it", async () => {
     const { git, calls } = fakeGit((_cwd, args) => {
-      if (args[0] === 'ls-tree') return ok('src/a.py\0tests/test_a.py\0');
-      return ok(added('tests/test_a.py', args.includes(sha('c')) ? 'first' : 'second'));
+      const line = args.includes(sha('c')) ? 'first' : 'second';
+      return ok(`${added('src/a.py', 'source')}${added('tests/test_a.py', line)}`);
     });
     assert.deepStrictEqual(await read(git), { texts: ['before', 'first', 'second'] });
-    const diffs = calls.filter((call) => call.includes('diff'));
     assert.deepStrictEqual(
-      diffs.map((call) => call.slice(call.indexOf(sha('b')) === -1 ? -4 : call.indexOf(sha('b')))),
+      calls.map(([, ...args]) => rangeOf(args)),
       [
-        [sha('b'), sha('c'), '--', ':(literal)tests/test_a.py'],
-        [sha('d'), sha('e'), '--', ':(literal)tests/test_a.py'],
+        [sha('b'), sha('c'), '--'],
+        [sha('d'), sha('e'), '--'],
       ],
     );
   });
 
-  it("says why the merge's files cannot be listed", async () => {
+  it('reads the test files alone of a merge it cannot read whole', async () => {
+    const { git, calls } = fakeGit((_cwd, args) => {
+      if (args[0] === 'ls-tree') return ok('src/a.py\0tests/test_a.py\0');
+      return args.at(-1) === '--'
+        ? failed('fatal: too large\n')
+        : ok(added('tests/test_a.py', 'brought'));
+    });
+    assert.deepStrictEqual(await read(git), { texts: ['before', 'brought', 'brought'] });
+    assert.deepStrictEqual(rangeOf(calls[2]?.slice(1) ?? []), [
+      sha('b'),
+      sha('c'),
+      '--',
+      ':(literal)tests/test_a.py',
+    ]);
+  });
+
+  it('says why the files of a merge it cannot read whole cannot be listed', async () => {
     const { git } = fakeGit(() => failed('fatal: bad tree\n'));
     assert.deepStrictEqual(await read(git), {
       why: `the files at ${sha('c')} cannot be read: fatal: bad tree`,

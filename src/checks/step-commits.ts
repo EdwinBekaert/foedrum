@@ -528,14 +528,18 @@ export async function withMergeAdditions(
 ): Promise<{ texts: string[] } | { why: string }> {
   const all = [...texts];
   for (const [at, { from: merge }] of stretches.slice(1).entries()) {
-    const listed = await readFilesAt(git, cwd, merge, signal);
-    if ('error' in listed) return { why: `the files at ${merge} cannot be read: ${listed.error}` };
-    // A merged base may have brought more than a diff read holds: only test files are read.
-    const paths = listed.files.filter(isTest);
     const range = { from: (stretches[at] as CommitRange).to, to: merge };
-    const read = await readDiff(git, cwd, range, { signal, paths });
-    if ('error' in read) return { why: `the merge at ${merge} cannot be read: ${read.error}` };
-    all.push(...read.files.map(({ added }) => added.join('\n')));
+    let read = await readDiff(git, cwd, range, { signal });
+    // A merged base may have brought more than a diff read holds: then only test files are read.
+    if ('error' in read) {
+      const listed = await readFilesAt(git, cwd, merge, signal);
+      if ('error' in listed)
+        return { why: `the files at ${merge} cannot be read: ${listed.error}` };
+      read = await readDiff(git, cwd, range, { signal, paths: listed.files.filter(isTest) });
+      if ('error' in read) return { why: `the merge at ${merge} cannot be read: ${read.error}` };
+    }
+    const tests = read.files.filter(({ newPath = '' }) => isTest(newPath));
+    all.push(...tests.map(({ added }) => added.join('\n')));
   }
   return { texts: all };
 }
