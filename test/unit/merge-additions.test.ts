@@ -75,3 +75,52 @@ describe('withMergeAdditions', () => {
     });
   });
 });
+
+describe('withMergeAdditions, of the files whose text was read', () => {
+  const edited = (path: string, from: string, to: string): string =>
+    `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-${from}\n+${to}\n`;
+  const readHeld = (git: ReturnType<typeof fakeGit>['git'], held: readonly string[]) =>
+    withMergeAdditions(git, '/clone', ['before'], stretches, isTest, signal, new Set(held));
+
+  it('gives the lines a merge removed from a test file among them, and no others', async () => {
+    const { git } = fakeGit((_cwd, args) =>
+      ok(
+        args.includes(sha('c'))
+          ? [
+              edited('tests/test_a.py', 'old', 'new'),
+              edited('src/a.py', 'was', 'is'),
+              edited('tests/test_b.py', 'other', 'changed'),
+            ].join('')
+          : '',
+      ),
+    );
+    assert.deepStrictEqual(await readHeld(git, ['tests/test_a.py', 'src/a.py']), {
+      texts: ['before', 'new', 'changed'],
+      removed: ['old'],
+    });
+  });
+
+  it('names a test file the merge deleted when it cannot read the merge whole', async () => {
+    const gone = 'tests/test_gone.py';
+    const { git, calls } = fakeGit((_cwd, args) => {
+      if (args[0] === 'ls-tree') return ok('src/a.py\0');
+      if (args.at(-1) === '--') return failed('fatal: too large\n');
+      return ok(
+        args.includes(sha('c'))
+          ? `diff --git a/${gone} b/${gone}\n--- a/${gone}\n+++ /dev/null\n@@ -1 +0,0 @@\n-gone\n`
+          : '',
+      );
+    });
+    assert.deepStrictEqual(await readHeld(git, [gone]), { texts: ['before'], removed: ['gone'] });
+    assert.equal(calls[2]?.at(-1), `:(literal)${gone}`);
+  });
+
+  it('reads no file of a merge it cannot read whole that has no test file', async () => {
+    const { git, calls } = fakeGit((_cwd, args) =>
+      args[0] === 'ls-tree' ? ok('src/a.py\0') : failed('fatal: too large\n'),
+    );
+    assert.deepStrictEqual(await read(git), { texts: ['before'] });
+    // A read that names no path would read every file again.
+    assert.equal(calls.filter((args) => args.includes('diff')).length, 2);
+  });
+});

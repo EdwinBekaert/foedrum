@@ -3,14 +3,7 @@
 // it saw goes through settleAttempt, as with the fake. The rules are
 // docs/design/recipes/how-a-brewer-runs.md's.
 
-import {
-  lstatSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { lstatSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { passed, settleReadings } from '../checks/gravity.ts';
 import { lockfileRefreshes, refreshLockfiles } from '../checks/lockfile.ts';
@@ -46,6 +39,7 @@ import {
   streamProcess,
   type Timers,
 } from '../platform/processes.ts';
+import { type ReplaceFileSyncOptions, replaceFileSync } from '../platform/replace-file.ts';
 import type { AttemptSettings } from '../schemas/attempt-settings.ts';
 import type {
   AttemptReads,
@@ -294,10 +288,15 @@ export function clearOutDocFile(file: string, root: string): void {
  * ends in `.lost-before-<attempt>`, and returns that path: the session that continues the lost one
  * then never ends on it, and the person still has it. Throws when it cannot.
  */
-export function setAsideOutDocFile(file: string, root: string, attempt: number): string {
+export function setAsideOutDocFile(
+  file: string,
+  root: string,
+  attempt: number,
+  options: ReplaceFileSyncOptions = {},
+): string {
   const real = outDocPlace(file, root);
   const suffix = `.lost-before-${attempt}`;
-  renameSync(real, `${real}${suffix}`);
+  replaceFileSync(real, `${real}${suffix}`, options);
   return `${file}${suffix}`;
 }
 

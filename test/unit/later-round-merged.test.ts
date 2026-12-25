@@ -14,6 +14,7 @@ import {
   newFile,
   noKill,
   provenByKill,
+  rewritten,
   tapTests,
   testcase,
   testsuite,
@@ -181,5 +182,65 @@ describe('a survivor round that writes a test file before it merges the base and
       mutated: () => ran(pytest(tests, 'test_new')),
     });
     provenByKill(end.ending, /test_new/);
+  });
+});
+
+describe('a survivor round that merges a base which edits an older test declaration', () => {
+  const newTestFile = 'tests/test_new.py';
+  // The round writes a namesake of the older test, and one more.
+  const written = [
+    'def test_zero():',
+    '    assert add(1, 1) == 2',
+    '',
+    'def test_more():',
+    '    assert add(2, 2) == 4',
+  ];
+  const based = rewritten(addFile, zero, { 1: 'def test_zero(tmp_path):' });
+  const commentedOn = appended(newTestFile, written, ['# more']);
+  const tests = [
+    { name: 'test_zero', file: addFile, line: 1 },
+    { name: 'test_zero', file: newTestFile, line: 1 },
+    { name: 'test_more', file: newTestFile, line: 4 },
+  ];
+  /** pytest's JUnit of `tests` with no lines, the round's own `test_zero` failing when asked. */
+  const report = (newOneFails: boolean) =>
+    junitTests(
+      testsuite(
+        'pytest',
+        ...tests.map(({ name, file }) =>
+          testcase({
+            classname: file.replace('.py', '').replace('/', '.'),
+            name,
+            ...(newOneFails && file === newTestFile && name === 'test_zero'
+              ? { failure: { message: 'assert 0 == 2' } }
+              : {}),
+          }),
+        ),
+      ),
+    );
+
+  it('counts the edited declaration once, so the kill of the new namesake is credited', async () => {
+    const end = await proveSurvivorRound({
+      first: newFile(addFile, zero),
+      merge: { before: newFile(newTestFile, written), brought: based.round },
+      round: commentedOn.round,
+      files: {
+        [addFile]: {
+          before: fileText(zero),
+          merged: based.after,
+          base: based.after,
+          after: based.after,
+        },
+        [newTestFile]: { merged: fileText(written), after: commentedOn.after },
+      },
+      listed: ['src/add.mjs', addFile, newTestFile],
+      map,
+      onCode: report(false),
+      mutated: () => ran(report(true)),
+    });
+    // With no lines nothing tells the namesakes apart, so both count as added, as with no merge,
+    // and only the round's own fails on the survivor.
+    assert.ok(end.ending.kind === 'succeeded', JSON.stringify(end.ending));
+    assert.deepEqual((end.ending.output as { shownBy: string[] }).shownBy, ['test_zero']);
   });
 });

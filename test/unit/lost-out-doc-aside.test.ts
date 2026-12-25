@@ -2,7 +2,7 @@
 // that continues the lost one. Temp folders and a fake foreground claude; no process starts.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, it, type TestContext } from 'node:test';
 import { setAsideOutDocFile } from '../../src/brewers/claude-runner.ts';
@@ -97,5 +97,82 @@ describe('interactiveBrewerRunnerWith, a new session after a lost one', () => {
       said.join('\n'),
     );
     assert.equal(readFileSync(left, 'utf8'), 'half a plan');
+  });
+});
+
+describe('setAsideOutDocFile, on a locked out doc', () => {
+  it('tries again while another program has it open', (t) => {
+    const root = tempDir(t);
+    const file = join(root, 'brew.md');
+    writeFileSync(file, 'half a plan');
+    let tries = 0;
+    const aside = setAsideOutDocFile(file, root, 3, {
+      rename: (from, to) => {
+        tries += 1;
+        if (tries === 1) throw Object.assign(new Error('locked'), { code: 'EPERM' });
+        renameSync(from, to);
+      },
+      sleep: () => {},
+    });
+    assert.equal(tries, 2);
+    assert.equal(readFileSync(aside, 'utf8'), 'half a plan');
+  });
+});
+
+describe('interactiveBrewerRunnerWith, a session that continues a lost one', () => {
+  it('opens no session when the lost out doc cannot be moved', async (t) => {
+    const root = tempDir(t);
+    const asked: unknown[] = [];
+    let opened = false;
+    const runner = interactiveBrewerRunnerWith({
+      claude: '/bin/claude',
+      plan: async () => ({
+        cwd: root,
+        env: {},
+        prompt,
+        call: {
+          model: 'claude-haiku-5-5',
+          effort: 'low',
+          tools: ['Read'],
+          session: { kind: 'resume', id: '0f8fad5b-d9cb-469f-a165-70867728950e' },
+        },
+        permissions: { allow: ['Read'], deny: [], sandbox: false },
+        settingsFile: join(root, 'settings.json'),
+        interactive: { file: join(root, 'prompt.md'), firstMessage: 'Brew.' },
+        lostIn: root,
+      }),
+      headless: () => assert.fail('an interactive step runs in the foreground'),
+      foreground: async () => {
+        opened = true;
+        return 0;
+      },
+      terminalEnv: {},
+      platform: 'linux',
+      files: {
+        writeSettings: () => {},
+        writeSystemPrompt: () => {},
+        writePrompt: () => {},
+        readOutDoc: () => ({ kind: 'text', text: 'half a plan' }),
+        clearOutDoc: () => {},
+        restoreOutDoc: () => {},
+        setAsideOutDoc: (...given) => {
+          asked.push(given);
+          throw new Error('the out doc is locked');
+        },
+      },
+      commits: async () => ({ kind: 'counted', count: 0 }),
+      scan: async () => ({ kind: 'scanned', findings: [] }),
+      touches: async () => ({ kind: 'read', present: new Set() }),
+      now: () => new Date('2026-10-23T12:00:00.000Z'),
+      say: () => {},
+    });
+    const { ending } = await runner.start({
+      ref: { batchId: '12-1', stepId: 'brew', attempt: 2 },
+      limits: { outDoc: { file: 'brew.md', schema: OutDocFrontmatter } },
+    }).ended;
+    assert.deepStrictEqual(asked, [[resolve(root, 'brew.md'), root, 2]]);
+    assert.equal(opened, false);
+    assert.equal(ending.kind, 'failed');
+    assert.match(JSON.stringify(ending), /the out doc is locked/);
   });
 });

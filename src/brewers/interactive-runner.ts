@@ -85,6 +85,11 @@ export interface InteractiveRunnerDeps {
     clearOutDoc: (file: string, root: string) => void;
     /** Puts back the copy of the out doc of a session that ran out of turns. */
     restoreOutDoc: (file: string, root: string, copy: string) => void;
+    /**
+     * Moves a lost session's out doc aside, only inside `root`; `setAsideOutDocFile` when none is
+     * given.
+     */
+    setAsideOutDoc?: (file: string, root: string, attempt: number) => string;
   };
   /** The commits on the attempt's branch in its clone after the limits' `commitsSince`. */
   commits: CountCommits;
@@ -174,7 +179,8 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
           let left = resolve(lostIn, limits.outDoc.file);
           if (deps.files.readOutDoc(left, MAX_OUT_DOC_BYTES, lostIn).kind !== 'missing') {
             if (plan.call.session.kind === 'resume') {
-              left = setAsideOutDocFile(left, lostIn, ref.attempt);
+              const setAside = deps.files.setAsideOutDoc ?? setAsideOutDocFile;
+              left = setAside(left, lostIn, ref.attempt);
             }
             deps.say(`foedrum brew: the session lost before this one left its out doc in ${left}`);
           }

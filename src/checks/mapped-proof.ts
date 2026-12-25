@@ -289,6 +289,8 @@ interface Placed {
 interface StartTexts {
   texts: readonly string[];
   paths: ReadonlySet<string>;
+  /** The lines a merge of the base midway removed from `paths`. */
+  mergedAway: readonly string[];
 }
 
 /** The tests a sent-back round added, and whether it changed a kind's. */
@@ -814,6 +816,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     { stuck }: Ends,
   ): Promise<StartTexts | AttemptEnd> => {
     let texts: string[] = [];
+    let mergedAway: readonly string[] = [];
     const paths = new Set<string>();
     if (sentBack !== undefined && unplacedTests(judged).length > 0) {
       // A file the round made is not there as it starts, though a later part of its change, read
@@ -839,11 +842,13 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
               sentBack.ranges,
               (path) => isTestFile(modules, path),
               signal,
+              paths,
             );
       if ('why' in read) return stuck(read.why);
       texts = read.texts;
+      mergedAway = read.removed ?? [];
     }
-    return { texts, paths };
+    return { texts, paths, mergedAway };
   };
 
   /** What a sent-back round did to the tests: those it added, and whether it changed a kind's. */
@@ -883,6 +888,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         atStart.texts,
         realRoot,
         moduleIn(modules),
+        atStart.mergedAway,
       );
       // A test no added line declares may be one of a test file nothing changed: they are read then.
       const unwritten = addedByNoLine(judged, sentBack.diff, added);

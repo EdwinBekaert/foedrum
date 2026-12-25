@@ -516,8 +516,10 @@ export async function readRounds(
 
 /**
  * `texts`, and with them the lines that each merge between `stretches`, an attempt's own commits,
- * added to the files `isTest` names; or why git could not read them. Only the merge's own change
- * is read, so what the attempt wrote before or after it is in none.
+ * added to the files `isTest` names; or why git could not read them. `removed`, when there are any,
+ * holds the lines the merges took from those of `held`, the files whose text `texts` holds: a line
+ * a merge edited is in `texts` twice. Only the merge's own change is read, so what the attempt
+ * wrote before or after it is in none.
  */
 export async function withMergeAdditions(
   git: Git,
@@ -526,8 +528,10 @@ export async function withMergeAdditions(
   stretches: readonly CommitRange[],
   isTest: (path: string) => boolean,
   signal: AbortSignal,
-): Promise<{ texts: string[] } | { why: string }> {
+  held: ReadonlySet<string> = new Set(),
+): Promise<{ texts: string[]; removed?: string[] } | { why: string }> {
   const all = [...texts];
+  const removed: string[] = [];
   for (const [at, { from: merge }] of stretches.slice(1).entries()) {
     const range = { from: (stretches[at] as CommitRange).to, to: merge };
     let read = await readDiff(git, cwd, range, { signal });
@@ -536,13 +540,19 @@ export async function withMergeAdditions(
       const listed = await readFilesAt(git, cwd, merge, signal);
       if ('error' in listed)
         return { why: `the files at ${merge} cannot be read: ${listed.error}` };
-      read = await readDiff(git, cwd, range, { signal, paths: listed.files.filter(isTest) });
+      // A test file the merge deleted is listed only by `held`.
+      const paths = [...new Set([...listed.files, ...held])].filter(isTest);
+      // A read that names no path reads every file.
+      if (paths.length === 0) continue;
+      read = await readDiff(git, cwd, range, { signal, paths });
       if ('error' in read) return { why: `the merge at ${merge} cannot be read: ${read.error}` };
     }
-    const tests = read.files.filter(({ newPath = '' }) => isTest(newPath));
-    all.push(...tests.map(({ added }) => added.join('\n')));
+    for (const { oldPath = '', newPath = '', added, removed: gone } of read.files) {
+      if (isTest(newPath)) all.push(added.join('\n'));
+      if (isTest(oldPath) && held.has(oldPath)) removed.push(...gone);
+    }
   }
-  return { texts: all };
+  return removed.length === 0 ? { texts: all } : { texts: all, removed };
 }
 
 /**
