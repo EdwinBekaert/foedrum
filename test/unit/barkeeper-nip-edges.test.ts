@@ -1,0 +1,174 @@
+// The limits of the Barkeeper's `recipe <issue> nip` and `concurrency` that need no GitHub API:
+// a Brewery that cannot say who may write, a right taken back meanwhile, and what rack left of a
+// batch. Through runCli on an in-memory event store; no process starts and no file is written.
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import type { CliContext, CliResult } from '../../src/cli/run.ts';
+import { decide } from '../../src/engine/decide.ts';
+import type { EventStore } from '../../src/engine/event-store.ts';
+import { emptyState, fold } from '../../src/engine/fold.ts';
+import type { ClaimHost } from '../../src/engine/issue-claims.ts';
+import type { NipIssue } from '../../src/engine/nipper.ts';
+import { createGitHubClient } from '../../src/github/client.ts';
+import { githubNipIssue } from '../../src/github/order-activity.ts';
+import { createGitHubReads } from '../../src/github/reads.ts';
+import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
+import { append, BARKEEPER, eventsOf, grantsOf, REASON } from '../helpers/barkeeper.ts';
+import { fromBarkeeper, stopRecipes, storeAt } from '../helpers/barkeeper-stops.ts';
+import { eventBuilders } from '../helpers/events.ts';
+import { ghOver } from '../helpers/fake-gh.ts';
+import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
+import { config } from '../helpers/serve-brewery.ts';
+
+const brewery = (fields: Record<string, unknown> = {}): BreweryConfig =>
+  BreweryConfig.parse(
+    JSON.parse(config(fields, { alias: 'web', intake: { labels: ['foedrum'] } })),
+  );
+
+const written = (fields: Partial<NipIssue> = {}): NipIssue => ({
+  author: 'ann',
+  pullRequest: false,
+  labels: [],
+  labelled: [],
+  renamed: [],
+  edited: [],
+  comments: [],
+  body: 'The notice names last year.',
+  login: 'brew-bot',
+  ...fields,
+});
+
+const granted = (): EventStore => storeAt([], grantsOf(['nipper']));
+
+const nip = (
+  store: EventStore,
+  target: string,
+  overrides: Partial<CliContext> = {},
+): Promise<CliResult> =>
+  fromBarkeeper(store, ['recipe', target, 'nip', 'a small fix'], {
+    config: () => brewery(),
+    nipIssue: async () => written(),
+    ...overrides,
+  });
+
+const ordered = (store: EventStore): string[] =>
+  eventsOf(store).flatMap((event) => (event.type === 'batch.ordered' ? [event.batchId] : []));
+
+const refused = (store: EventStore, result: CliResult, why: RegExp): void => {
+  assert.equal(result.exitCode, 1, result.stdout);
+  assert.match(result.stderr, why);
+  assert.deepEqual(ordered(store), []);
+};
+
+describe('recipe nip from the Barkeeper, where GitHub alone cannot say', () => {
+  it('orders nothing in a Brewery whose foedrum.jsonc names no brewery', async () => {
+    const store = granted();
+    const { brewery: _, ...unnamed } = brewery();
+    refused(store, await nip(store, '#7', { config: () => unnamed }), /"brewery"/);
+  });
+
+  it('orders nothing in a Brewery that names no users, since nobody may have written the issue', async () => {
+    const store = granted();
+    const { users: _, ...nobody } = brewery();
+    refused(store, await nip(store, '#7', { config: () => nobody }), /opened by ann/);
+  });
+
+  it('orders nothing where nothing reads GitHub', async () => {
+    const store = granted();
+    const result = await fromBarkeeper(store, ['recipe', '#7', 'nip', 'a small fix'], {
+      config: () => brewery(),
+    });
+    refused(store, result, /nothing here reads GitHub/);
+  });
+
+  it('orders nothing when the right is taken back while the issue is claimed', async () => {
+    const store = granted();
+    const host: ClaimHost = {
+      create: async () => 'created',
+      read: async () => undefined,
+      delete: async () => false,
+      isPullRequest: async () => {
+        append(store, [eventBuilders['right.revoked']({ kind: 'nipper' })]);
+        return false;
+      },
+    };
+    refused(store, await nip(store, 'web#7', { claims: () => host }), /no right nipper/);
+  });
+
+  it('orders nothing of the Brewery issue of a claimed batch that rack archived', async () => {
+    const store = granted();
+    const result = await nip(store, '#12', {
+      archived: () => new Set(['web-7']),
+      nipIssue: async () =>
+        written({
+          author: 'ann',
+          body: 'The order of acme/web#7.\n\n<!-- foedrum:["web-7","order.issue"] -->',
+        }),
+    });
+    refused(store, result, /archived/);
+  });
+
+  it('orders an issue whose body carries the order marker of a batch that was not archived', async () => {
+    const store = granted();
+    const result = await nip(store, '#12', {
+      archived: () => new Set(['web-8']),
+      nipIssue: async () => written({ body: '<!-- foedrum:["web-7","order.issue"] -->' }),
+    });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(ordered(store), ['12-1']);
+  });
+
+  it('accepts no command that carries why its reader refused it, right or no right', () => {
+    const state = fold(grantsOf(['nipper']), emptyState);
+    const decision = decide(
+      state,
+      {
+        kind: 'recipe',
+        batchId: '7-1',
+        recipe: 'nip',
+        reason: 'a small fix',
+        orders: { issue: 7 },
+        refusedText: 'the right was not there yet',
+        barkeeperReason: REASON,
+        by: 'ada',
+        via: BARKEEPER,
+      },
+      {
+        now: new Date('2026-10-15T12:00:00.000Z'),
+        recipes: stopRecipes,
+        reminderMs: 1,
+        routingMs: 1,
+      },
+    );
+    assert.deepEqual(decision, { kind: 'refused', reason: 'the right was not there yet' });
+  });
+});
+
+describe('what nip reads of an issue on GitHub', () => {
+  it('reads an issue that has no body as one with an empty body', async () => {
+    const github = fakeGitHubApi({
+      login: 'brew-bot',
+      issues: { 'acme/brewery': [{ number: 7, labels: [], author: 'ann' }] },
+    });
+    const client = createGitHubClient({ exec: ghOver(github.fetch).exec });
+    const read = githubNipIssue(createGitHubReads(client), client, 'acme/brewery');
+    const { body, author, login } = await read({ issue: 7 });
+    assert.deepEqual([body, author, login], ['', 'ann', 'brew-bot']);
+  });
+});
+
+describe('concurrency from the Barkeeper', () => {
+  it('writes nothing over a foedrum.jsonc whose counts cannot be read, since it records the old ones', async () => {
+    const store = storeAt([], grantsOf(['settings']));
+    const writes: string[] = [];
+    const configFile = {
+      read: () => config({ concurrency: 99 }),
+      write: (text: string) => void writes.push(text),
+    };
+    const result = await fromBarkeeper(store, ['concurrency', '9'], { configFile });
+    assert.equal(result.exitCode, 1, result.stdout);
+    assert.match(result.stderr, /foedrum\.jsonc .*concurrency/);
+    assert.deepEqual(writes, []);
+  });
+});

@@ -3,7 +3,7 @@
 
 import { isMarkedComment } from '../engine/claim-effects.ts';
 import { same } from '../engine/issue-claims.ts';
-import { type Approval, approves } from '../engine/order-changes.ts';
+import { type Approval, approves, MAINTAINERS } from '../engine/order-changes.ts';
 import { GitHubActivityComment, GitHubIssue, GitHubOrderComment } from '../schemas/github.ts';
 import type { z } from '../schemas/zod.ts';
 import { checked, GitHubRefusal, refused, repoPath } from './answers.ts';
@@ -42,9 +42,6 @@ const readIssue = (
   order: OrderIssue,
   signal?: AbortSignal,
 ): Promise<z.infer<typeof GitHubIssue>> => readIssueAs(reads, brewery, order, GitHubIssue, signal);
-
-/** Who decides an order's scope in its repository; the text stays untrusted. */
-const MAINTAINERS: ReadonlySet<string> = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
 /** A comment on an order's issue that reaches its brewers, untrusted. */
 export interface OrderComment {
@@ -120,6 +117,10 @@ export const githubOrderText =
   async (order: OrderIssue, signal?: AbortSignal): Promise<string> =>
     (await readIssue(reads, brewery, order, signal)).body ?? '';
 
+/** The names of the labels GitHub lists on an issue. */
+export const labelNames = ({ labels }: z.infer<typeof GitHubIssue>): string[] =>
+  labels.map((label) => (typeof label === 'string' ? label : label.name));
+
 /**
  * Reads the label names of an order's issue in its repository, or in `brewery` for a Brewery
  * issue: `foedrum brew` routes by them as the intake does.
@@ -127,6 +128,4 @@ export const githubOrderText =
 export const githubOrderLabels =
   (reads: GitHubReads, brewery: string) =>
   async (order: OrderIssue, signal?: AbortSignal): Promise<string[]> =>
-    (await readIssue(reads, brewery, order, signal)).labels.map((label) =>
-      typeof label === 'string' ? label : label.name,
-    );
+    labelNames(await readIssue(reads, brewery, order, signal));

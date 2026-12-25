@@ -51,6 +51,8 @@ export interface CommandLog {
 export interface FoldingCommandLog extends CommandLog {
   /** Folds what was committed since the state was last read, in slices that give the event loop back. */
   catchUp(): Promise<void>;
+  /** What `issue` would decide of `command` now; it appends nothing. */
+  preview(command: Command, now: Date): Decision;
 }
 
 export const createCommandLog = (options: CommandLogOptions): FoldingCommandLog => {
@@ -82,6 +84,18 @@ export const createCommandLog = (options: CommandLogOptions): FoldingCommandLog 
     folded = { ...folded, state: next, lastId };
   };
 
+  const preview = (command: Command, now: Date): Decision => {
+    const { lessonRepeats, barkeeperReason } = options;
+    const asked = barkeeperReason === undefined ? command : { ...command, barkeeperReason };
+    return decide(state(), asked, {
+      now,
+      recipes,
+      reminderMs,
+      routingMs,
+      lessonRepeats,
+    });
+  };
+
   const issue = (
     command: Issuable,
     now: Date,
@@ -95,15 +109,7 @@ export const createCommandLog = (options: CommandLogOptions): FoldingCommandLog 
     return store.withTransaction((tx) => {
       const made = typeof command === 'function' ? command(tx) : command;
       if ('refused' in made) return { kind: 'refused', reason: made.refused };
-      const { lessonRepeats, barkeeperReason } = options;
-      const asked = barkeeperReason === undefined ? made : { ...made, barkeeperReason };
-      const decided = decide(state(), asked, {
-        now,
-        recipes,
-        reminderMs,
-        routingMs,
-        lessonRepeats,
-      });
+      const decided = preview(made, now);
       if (decided.kind === 'accepted') {
         for (const event of decided.events) tx.append(event);
         also(tx);
@@ -114,5 +120,5 @@ export const createCommandLog = (options: CommandLogOptions): FoldingCommandLog 
     });
   };
 
-  return { state, catchUp, issue };
+  return { state, catchUp, preview, issue };
 };

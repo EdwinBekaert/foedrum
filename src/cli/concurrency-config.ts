@@ -123,6 +123,29 @@ export const readCounts = (
   };
 };
 
+/**
+ * `setConcurrency` for a change that is recorded: with it each count as `text` had it and as it is
+ * set, so both are of one read. Refused when `text` has no counts to read.
+ */
+export const recordedChange = (
+  text: string,
+  change: Counts,
+): { kind: 'edited'; text: string; said: string[] } | { kind: 'refused'; reason: string } => {
+  const was = readCounts(text);
+  if (was.kind === 'refused') return { kind: 'refused', reason: was.problem };
+  const edited = setConcurrency(text, change);
+  if (edited.kind === 'refused') return edited;
+  const from = was.counts;
+  const to = { ...from, ...change };
+  return {
+    ...edited,
+    said: [
+      `concurrency ${from.concurrency} -> ${to.concurrency}`,
+      `checkConcurrency ${from.checkConcurrency ?? 'none'} -> ${to.checkConcurrency ?? 'none'}`,
+    ],
+  };
+};
+
 /** How the counts read in a line: the cap on checks when there is one. */
 const counted = ({ concurrency, checkConcurrency }: Counts): string =>
   `concurrency ${concurrency}${checkConcurrency === undefined ? '' : `, checkConcurrency ${checkConcurrency}`}`;

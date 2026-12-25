@@ -216,6 +216,8 @@ export const RightKind = z.enum([
   'retry',
   'rewind',
   'pause',
+  'settings',
+  'nipper',
 ]);
 export type RightKind = z.infer<typeof RightKind>;
 
@@ -1583,8 +1585,9 @@ export const Event = z.discriminatedUnion('type', [
     at: Timestamp,
   }),
   // What the Barkeeper decided, recorded with the command that did it, so the engineer can check it.
-  // It names an order and no batch, so it stays once rack's archive forgot the batch. A command
-  // that answered no stop has no `asked`, and a stop Foedrum had no answer for no `suggested`.
+  // It names an order and no batch, so it stays once rack's archive forgot the batch; `all` for
+  // what is of the whole Brewery. A command that answered no stop has no `asked`, and a stop
+  // Foedrum had no answer for no `suggested`.
   z.strictObject({
     type: z.literal('barkeeper.decided'),
     kind: StoredRightKind,
@@ -1605,7 +1608,8 @@ export const Event = z.discriminatedUnion('type', [
         z.strictObject({ command: z.literal('rewind'), toStepId: StepId }),
       ])
       .exactOptional(),
-    // The answers given, the recipe chosen or the step rewound to; empty for any other command.
+    // The answers given, the recipe chosen, the step rewound to or each count of foedrum.jsonc, old
+    // and new; empty for any other command.
     answer: z.array(NonEmpty),
     reason: NonEmpty,
     // Only on a command run through `foedrum once`.

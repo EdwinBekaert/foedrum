@@ -17,6 +17,7 @@ import { testRunsHeld } from '../engine/test-run-slots.ts';
 import { githubClaimHost } from '../github/claims.ts';
 import { createGitHubClient } from '../github/client.ts';
 import { githubLogin } from '../github/login.ts';
+import { githubNipIssue } from '../github/order-activity.ts';
 import { githubOrderLabels } from '../github/order-text.ts';
 import { githubPullRequestReads } from '../github/pull-requests.ts';
 import { createGitHubReads } from '../github/reads.ts';
@@ -226,6 +227,12 @@ export const cliFromCheckout = async (
         });
         const reads = createGitHubReads(client);
         return githubOrderLabels(reads, config.brewery ?? '')(order);
+      },
+      // What the Barkeeper's nip reads of an issue before it is ordered, through the same login.
+      nipIssue: (config, order) => {
+        const client = ghClient(config);
+        const reads = createGitHubReads(client);
+        return githubNipIssue(reads, client, config.brewery ?? '')(order);
       },
       // What `pr` reads of a pull request, through the same login.
       pullRequests: (config) => githubPullRequestReads(createGitHubReads(ghClient(config))),

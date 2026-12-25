@@ -28,6 +28,8 @@ export interface OrderActivity {
   renamed: readonly { by: string | undefined; at: string }[];
   /** Each edit of its body. */
   edited: readonly { by: string | undefined; at: string }[];
+  /** Set when GitHub has more edits of the body than `edited` holds. */
+  moreEdits?: true;
   /** Its comments, each with when it was made and last changed. */
   comments: readonly {
     id: number;
@@ -45,6 +47,9 @@ export interface OrderChanges {
   more: number;
   upTo: string;
 }
+
+/** How GitHub says the author of a comment who decides an order's scope stands to its repository. */
+export const MAINTAINERS: ReadonlySet<string> = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
 /** The issue a claimed order brews, on GitHub, which every question about it links. */
 export const issueUrl = (repo: string, issue: number): string =>

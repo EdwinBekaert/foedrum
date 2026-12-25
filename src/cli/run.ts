@@ -9,6 +9,7 @@ import type { EventStore } from '../engine/event-store.ts';
 import type { State } from '../engine/fold.ts';
 import type { TargetTracker } from '../engine/intake.ts';
 import type { ClaimHost } from '../engine/issue-claims.ts';
+import type { NipIssue } from '../engine/nipper.ts';
 import type { PullRequestReads } from '../engine/pull-request-claims.ts';
 import type { Recipes } from '../engine/recipes.ts';
 import { answerForms } from '../engine/stuck-text.ts';
@@ -104,6 +105,11 @@ export interface CliContext {
    * cannot be read. Only a command of the Barkeeper on a batch not yet routed calls it.
    */
   orderLabels?: (order: OrderIssue) => Promise<readonly string[]>;
+  /**
+   * What GitHub says of an issue with no batch, on the host `config` names, through gh's own login;
+   * it rejects when any of it cannot be read. Only the Barkeeper's `recipe <issue> nip` calls it.
+   */
+  nipIssue?: (config: BreweryConfig, order: OrderIssue) => Promise<NipIssue>;
   /**
    * The numbers among `fix` of the `open` findings of batch `batchId`'s findings stop that are
    * about a test file its Gauger committed, read with git in the clone and the repository's test
