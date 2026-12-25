@@ -15,6 +15,7 @@ import type { Ending } from '../../src/engine/decide.ts';
 import { type Driver, type DriverOptions, openDriver } from '../../src/engine/driver.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import {
+  approvedAt,
   createOrderCheck,
   ORDER_CHANGED_QUESTION,
   type OrderActivity,
@@ -416,6 +417,13 @@ describe('an order whose issue changed after its approval (ADR 0368)', () => {
     log.issue({ kind: 'answer', batchId: 'app-8', ...by, answers }, t0);
     await driver.tick();
     assert.deepStrictEqual(started, [{ batchId: 'app-8', stepId: 'plan', attempt: 2 }]);
+  });
+
+  it("serve's own order of a pull request approves no comment for its brewers", () => {
+    serveOrders();
+    const batch = log.state().batches.get('app-8');
+    assert.ok(batch !== undefined);
+    assert.equal(approvedAt(batch, { labelled: [] }, filter, users), undefined);
   });
 
   it("an edit after a person's order asks", async () => {
