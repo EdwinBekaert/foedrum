@@ -95,8 +95,7 @@ import { readStepOwn } from './tests-guard.ts';
 
 /** The test maps of a red proof's repository: none, or the base's and the batch's. */
 type Maps =
-  | { kind: 'none' }
-  | { kind: 'maps'; base?: { commit: string; map: TestMap }; batch?: TestMap };
+  { kind: 'none' } | { kind: 'maps'; base?: { commit: string; map: TestMap }; batch?: TestMap };
 
 /** A red proof of a check step: `proveRed` runs it for the step `of` proves. */
 export interface MappedProof {

@@ -22,8 +22,7 @@ import { whyNoAnswer } from './stuck-text.ts';
 
 /** What the command layer appends, or why it appends nothing. */
 export type Decision =
-  | { kind: 'accepted'; events: readonly Event[] }
-  | { kind: 'refused'; reason: string };
+  { kind: 'accepted'; events: readonly Event[] } | { kind: 'refused'; reason: string };
 
 /**
  * Accepts `events` when each one, folded onto `state` and the events before it, is valid and

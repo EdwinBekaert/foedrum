@@ -252,8 +252,7 @@ export interface TargetChange {
 
 /** A valid mutant with the line it edits and the file's content after the edit, or why not. */
 export type MutantVerdict =
-  | { ok: true; mutant: Mutant; line: number; content: string }
-  | { ok: false; reason: string };
+  { ok: true; mutant: Mutant; line: number; content: string } | { ok: false; reason: string };
 
 /** Checks a mutant Brett proposed for a target repository against the change. */
 export const mutantCheck = (mutant: Mutant, change: TargetChange): MutantVerdict => {

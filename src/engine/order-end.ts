@@ -14,10 +14,7 @@ import { type SubOrderPullRequest, subOrderPullRequests } from './sibling-pull-r
 
 /** Why a sub-order keeps its order open: it cannot merge until a person acts on it. */
 export type LeftWhy =
-  | 'cancelled'
-  | 'closed without merging'
-  | 'needs refinement'
-  | 'waits for a dropped sub-order';
+  'cancelled' | 'closed without merging' | 'needs refinement' | 'waits for a dropped sub-order';
 
 /** A sub-order of the order, in merge order, as the order's status comment rolls it up. */
 export interface SubOrderRow extends SubOrderPullRequest {

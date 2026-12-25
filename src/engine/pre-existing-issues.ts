@@ -67,8 +67,7 @@ export type Left = { why: string; by: string } | 'marked' | 'unnamed';
 
 /** What is filed: a Taster's finding and why it was left, or a Finer's test finding. */
 type Found =
-  | { by: 'taster'; finding: KeptFinding; left: Left }
-  | { by: 'finer'; finding: FiningChange };
+  { by: 'taster'; finding: KeptFinding; left: Left } | { by: 'finer'; finding: FiningChange };
 
 /** A finding to file, with the step and attempt that raised it. */
 export type PreExisting = Found & {

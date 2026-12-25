@@ -7,8 +7,7 @@ import { z } from './zod.ts';
 export type ReadResult<T> = { valid: true; value: T } | { valid: false; reason: string };
 
 export type DocResult<T> =
-  | { valid: true; frontmatter: T; body: string }
-  | { valid: false; reason: string };
+  { valid: true; frontmatter: T; body: string } | { valid: false; reason: string };
 
 /** Reads a JSONC file such as foedrum.jsonc; a syntax error or a broken schema gives the reason. */
 export function readJsonc<T>(text: string, schema: z.ZodType<T>): ReadResult<T> {

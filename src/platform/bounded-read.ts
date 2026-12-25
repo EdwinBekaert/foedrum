@@ -17,9 +17,7 @@ import { pathInside } from './paths.ts';
 
 /** A file as the reader found it. */
 export type BoundedRead =
-  | { kind: 'text'; text: string }
-  | { kind: 'missing' }
-  | { kind: 'unread'; reason: string };
+  { kind: 'text'; text: string } | { kind: 'missing' } | { kind: 'unread'; reason: string };
 
 /** Reads an out doc of at most `maxBytes`, only a regular file, and only inside `root`. */
 export function readOutDocFile(

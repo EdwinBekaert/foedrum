@@ -129,9 +129,7 @@ const schemaOf =
 
 /** A file as it is in the clone: not there, there but not a JSON(C) object, or its object. */
 type Existing =
-  | { kind: 'missing' }
-  | { kind: 'unreadable'; reason: string }
-  | { kind: 'read'; value: Json };
+  { kind: 'missing' } | { kind: 'unreadable'; reason: string } | { kind: 'read'; value: Json };
 
 const readObject = (text: string | undefined): Existing => {
   if (text === undefined) return { kind: 'missing' };

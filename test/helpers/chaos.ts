@@ -95,13 +95,7 @@ export interface Handover {
 
 /** A kind of decision the faults of a run make. */
 export type FaultKind =
-  | `kill ${KillPoint}`
-  | 'pause'
-  | 'first'
-  | 'down'
-  | 'stall'
-  | 'interject'
-  | 'take over';
+  `kill ${KillPoint}` | 'pause' | 'first' | 'down' | 'stall' | 'interject' | 'take over';
 
 /**
  * A fault a run had: a decision other than the quiet one (no kill, no pause, no stall, …), at a

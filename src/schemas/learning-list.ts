@@ -79,9 +79,7 @@ const Exception = z.strictObject({
 
 /** A rule, a guidance change or an exception, as its cropper writes it: it cites its sources. */
 export type LearningProposal =
-  | z.infer<typeof Rule>
-  | z.infer<typeof Guidance>
-  | z.infer<typeof Exception>;
+  z.infer<typeof Rule> | z.infer<typeof Guidance> | z.infer<typeof Exception>;
 
 const curationLines = {
   ...proposalLines,

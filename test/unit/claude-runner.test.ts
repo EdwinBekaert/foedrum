@@ -96,9 +96,7 @@ interface Call {
 
 /** What a fake claude does: the lines it writes, then how it ends, or it runs until stopped. */
 type Play =
-  | { lines: string[]; result: StreamResult }
-  | { lines: string[]; hang: true }
-  | { throws: Error };
+  { lines: string[]; result: StreamResult } | { lines: string[]; hang: true } | { throws: Error };
 
 const at = (seconds: number): Date => new Date(Date.UTC(2026, 9, 16, 12, 0, seconds));
 
