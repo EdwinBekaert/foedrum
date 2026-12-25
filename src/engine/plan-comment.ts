@@ -36,7 +36,8 @@ import {
   planApproval,
   SKIPS_TEST_FIRST,
 } from './plan-applied.ts';
-import { digestOf, findingText, knownCommits, quoted } from './pull-request.ts';
+import { digestOf, findingText, knownCommits } from './pull-request.ts';
+import { quoted } from './quoted-diagrams.ts';
 import { scopeAt } from './scope-review.ts';
 import { outDocLink, outDocPlace } from './state-branch.ts';
 import { labelled, person, plain, planNextLine, type StatusComments } from './status-comment.ts';
