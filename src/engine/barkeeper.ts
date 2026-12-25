@@ -8,6 +8,7 @@ import {
   type Batch,
   batchEnded,
   foldedBatch,
+  LABEL_CHOICE,
   type Lane,
   ofPerson,
   orderKey,
@@ -226,8 +227,14 @@ export const KEPT = {
 
 type Kept = keyof typeof KEPT;
 
+const engineers = (why: string): string => `${why}; that stays the engineer's`;
+
 /** Why `what` is the engineer's alone. */
-export const keptText = (what: Kept): string => `${KEPT[what]}; that stays the engineer's`;
+export const keptText = (what: Kept): string => engineers(KEPT[what]);
+
+/** Why the Barkeeper may not `act`, for what a person did that stands, as `said` tells it. */
+export const standsText = (said: string, act: string): string =>
+  engineers(`${said}, which stands: the Barkeeper may not ${act}`);
 
 /** What a command of the Barkeeper needs: a right, or nothing that could be handed over. */
 type Need = { kind: RightKind; kept?: Kept } | { kept: Kept };
@@ -248,7 +255,7 @@ export type KindCommand =
   | {
       kind: 'answer';
       batchId: string;
-      answers: readonly { q: string; answer: string }[];
+      answers: readonly { answer: string }[];
       findings?: { fix: readonly number[] | 'all'; ignore: readonly number[] | 'all' } | undefined;
     }
   | { kind: 'approve' | 'skip' | 'retry'; batchId: string }
@@ -332,20 +339,23 @@ const PLANS_AGAIN: ReadonlySet<DecisionRow> = new Set(['retried', 'rewound', 're
 const pausedBy = (pause: { by: string; via: Surface } | undefined): Stand[] =>
   pause !== undefined && ofPerson(pause) ? [{ row: 'paused', by: pause.by }] : [];
 
+/** What people decided on the batch `batchId` itself, oldest first. */
+const ownStands = (state: State, batchId: string): readonly Stand[] =>
+  state.standing?.get(batchId)?.stands ?? [];
+
 /** What stands on `batch`, its own decisions last and oldest first. */
 const standsOn = (state: State, batch: Batch, labelled = false): Stand[] => {
   const order = orderKey(orderOfBatch(state, batch));
-  const own = state.standing?.get(batch.id)?.stands ?? [];
+  const own = ownStands(state, batch.id);
   // A sign-off of a plan holds the sub-orders ordered from it too, with no step of theirs.
-  const parent =
-    batch.plan === undefined ? [] : (state.standing?.get(batch.plan.batchId)?.stands ?? []);
+  const parent = batch.plan === undefined ? [] : ownStands(state, batch.plan.batchId);
   return [
     ...parent
       .filter(({ row }) => row === 'plan, scope or gate approved')
       .map(({ row, by }) => ({ row, by })),
     ...(state.orderStands?.get(order) ?? []),
     // A label counts as a person's before routing, when the fold has no choice to read yet.
-    ...(labelled ? [{ row: 'recipe chosen' as const, by: 'a label on the issue' }] : []),
+    ...(labelled ? [LABEL_CHOICE] : []),
     ...(state.windDown !== undefined && batch.steps.size === 0
       ? [{ row: 'wound down' as const, by: state.windDown.by }]
       : []),
@@ -379,7 +389,7 @@ const orderWide = (state: State, column: 'pause' | 'continue', order?: OrderRef)
       ? [{ row: 'continued with --all' as const, by: state.continuedAll }]
       : []),
     ...onOrders,
-    ...live.flatMap((batch) => state.standing?.get(batch.id)?.stands ?? []),
+    ...live.flatMap((batch) => ownStands(state, batch.id)),
     ...paused.flatMap(pausedBy),
   ];
 };
@@ -420,10 +430,14 @@ const columnsOf = (
 };
 
 /** Whether `stand`, whose row refuses `column`, covers `command` at `batch` as it is now. */
-const coversAt = (state: State, recipes: Recipes, batch: Batch, command: KindCommand) => {
-  const stop = batch.lane.kind === 'stuck' ? batch.lane.reason : undefined;
+const coversAt = (
+  state: State,
+  batch: Batch,
+  stop: StuckReason | undefined,
+  recipe: Recipe | undefined,
+  command: KindCommand,
+) => {
   const at = stop !== undefined && 'stepId' in stop ? stop.stepId : undefined;
-  const recipe = batch.recipe && recipes.find(batch.recipe.name);
   // A parallel group counts as one step.
   const grouped = (step: string) => recipe?.group(step) ?? step;
   const same = (step: string | undefined) =>
@@ -433,7 +447,7 @@ const coversAt = (state: State, recipes: Recipes, batch: Batch, command: KindCom
     const loaded = recipe as Recipe;
     return loaded.steps.indexOf(loaded.children(grouped(step))?.[0] ?? step);
   };
-  const own = state.standing?.get(batch.id)?.stands ?? [];
+  const own = ownStands(state, batch.id);
   const notAfter = (step: string, decided: string) =>
     rank(decided) >= 0 && rank(step) <= rank(decided);
   const stepsWith = (of: (step: Step) => boolean) =>
@@ -545,8 +559,7 @@ export const standsAgainst = (
   recipes: Recipes,
   command: KindCommand,
 ): string | undefined => {
-  const told = (stand: Stand) =>
-    `${did(stand)}, which stands: the Barkeeper may not ${command.kind} after it; that stays the engineer's`;
+  const told = (stand: Stand) => standsText(did(stand), `${command.kind} after it`);
   if (command.kind === 'pause' || command.kind === 'continue') {
     const column = command.kind;
     const held = orderWide(state, column, command.order).findLast(({ row }) =>
@@ -557,7 +570,7 @@ export const standsAgainst = (
   const batch = foldedBatch(state, command.batchId);
   const stop = batch.lane.kind === 'stuck' ? batch.lane.reason : undefined;
   const recipe = batch.recipe && recipes.find(batch.recipe.name);
-  const covers = coversAt(state, recipes, batch, command);
+  const covers = coversAt(state, batch, stop, recipe, command);
   const stands = standsOn(state, batch, 'labelled' in command && command.labelled === true);
   for (const column of columnsOf(command, stop, recipe)) {
     const held = stands.findLast((stand) => refuses(stand.row, column) && covers(column, stand));

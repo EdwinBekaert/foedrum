@@ -2861,8 +2861,16 @@ function abandon(
 }
 
 /** Whether a person decided `event`: not the Barkeeper, and not Foedrum on its own. */
-export const ofPerson = ({ by, via }: { by?: string; via?: Surface }): boolean =>
-  by !== 'foedrum' && via !== 'barkeeper';
+export const ofPerson = ({
+  by,
+  via,
+}: {
+  by?: string | undefined;
+  via?: Surface | undefined;
+}): boolean => by !== 'foedrum' && via !== 'barkeeper';
+
+/** A recipe's label on the issue, which counts as a person's choice. */
+export const LABEL_CHOICE: Stand = { row: 'recipe chosen', by: 'a label on the issue' };
 
 type Decided = Pick<
   Stand,
@@ -2957,16 +2965,10 @@ function decidedBy(batch: Batch | undefined, stands: readonly Stand[], event: Ev
   switch (event.type) {
     // A label is a person's: only the router's choice is Foedrum's.
     case 'batch.recipe_chosen':
-      if (event.source !== 'human') {
-        return event.source === 'label'
-          ? [{ row: 'recipe chosen', by: 'a label on the issue' }]
-          : [];
-      }
-      return event.by !== 'foedrum' && event.via !== 'barkeeper'
-        ? [{ row: 'recipe chosen', by: event.by }]
-        : [];
+      if (event.source !== 'human') return event.source === 'label' ? [LABEL_CHOICE] : [];
+      return ofPerson(event) ? [{ row: 'recipe chosen', by: event.by }] : [];
     case 'batch.ordered':
-      return event.by !== undefined && event.by !== 'foedrum' && event.via !== 'barkeeper'
+      return event.by !== undefined && ofPerson(event)
         ? [{ row: 'ordered by hand', by: event.by }]
         : [];
     case 'batch.stuck': {

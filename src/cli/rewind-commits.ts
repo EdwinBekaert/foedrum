@@ -1,6 +1,7 @@
 // `foedrum rewind <issue> <step> owner/name=<commit>`: each commit a person typed, short or full,
 // resolved to its full sha in that repository's clone before the rewind is recorded.
 
+import { standsText } from '../engine/barkeeper.ts';
 import type { Batch } from '../engine/fold.ts';
 import { ranIn } from '../engine/ran-in.ts';
 import { sameRepo } from '../engine/task-tree.ts';
@@ -128,14 +129,15 @@ export const commitLacking = async (
   commits: readonly RewindCommit[],
   lineOf: ReadLine,
 ): Promise<string | undefined> => {
+  if (decided === undefined) return undefined;
   for (const [repo, commit] of commits) {
-    const held = decided?.held[repo.toLowerCase()];
+    const held = decided.held[repo.toLowerCase()];
     if (held === undefined || held === commit) continue;
     const line = await lineOf(repo, held, commit);
     if (!('refused' in line) && line.includes(commit)) continue;
     const why =
       'refused' in line ? line.refused : `${repo}: ${commit} lacks work the batch held then`;
-    return `${why}; ${decided?.said}, which stands: the Barkeeper may not rewind past it; that stays the engineer's`;
+    return `${why}; ${standsText(decided.said, 'rewind past it')}`;
   }
   return undefined;
 };

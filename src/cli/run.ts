@@ -102,7 +102,7 @@ export interface CliContext {
    * The names of the labels on an order's issue, read through gh's own login; it rejects when they
    * cannot be read. Only a command of the Barkeeper on a batch not yet routed calls it.
    */
-  orderLabels?: (order: OrderIssue, signal?: AbortSignal) => Promise<readonly string[]>;
+  orderLabels?: (order: OrderIssue) => Promise<readonly string[]>;
   /**
    * The numbers among `fix` of the `open` findings of batch `batchId`'s findings stop that are
    * about a test file its Gauger committed, read with git in the clone and the repository's test

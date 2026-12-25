@@ -211,7 +211,7 @@ export const cliFromCheckout = async (
       claims: (config) => githubClaimHost(ghClient(config)),
       // The labels of an order's issue, read as `brew` routes by them. With no Brewery named, a
       // Brewery issue's cannot be read.
-      orderLabels: (order, signal) => {
+      orderLabels: (order) => {
         const config = readConfig();
         const { exec, resolve } = {
           exec: execProcess,
@@ -225,7 +225,7 @@ export const cliFromCheckout = async (
           cwd,
         });
         const reads = createGitHubReads(client);
-        return githubOrderLabels(reads, config.brewery ?? '')(order, signal);
+        return githubOrderLabels(reads, config.brewery ?? '')(order);
       },
       // What `pr` reads of a pull request, through the same login.
       pullRequests: (config) => githubPullRequestReads(createGitHubReads(ghClient(config))),
