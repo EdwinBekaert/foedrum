@@ -13,7 +13,7 @@ node's, pytest's and xunit's JUnit mark no failed assertion by a type the red pr
 
 These concern the rounds a mutant step sent back, except where they say otherwise.
 The rules in full are the [red proof](../design/checks/red-proof.md)'s.
-- **A test's path** is what it stands in and then its name: TAP's subtests; JUnit's suites, then the classname. Added, failing, red and killing tests are compared by it; `shownBy` and `killsNoMutant` still name each test as its report does.
+- **A test's path** is what it stands in and then its name: TAP's subtests; JUnit's suites, then the classname. Added, failing, red and killing tests are compared by it; `shownBy` and `killsNoMutant` still name each test as its report does. In every red proof with a test map, the folder of the run is first taken out of a test's name, suites and classname: a runner may write it there, and a survivor's run has a folder of its own.
 - **Groups in the source count only for a name declared twice.** A removed line then lies in a killing test only when the groups opened above it are those the report states, and lies outside when the report states none the file opens.
 - **A test with no file is placed by its classname** among the test files of its module that git lists: a file's path, a Python module's dotted path, or the one C# file that declares the class. No single file means no place.
 - **Older tests are known** by Python's `def` and C#'s methods too, counted by path, in every round the red proof reads the added tests of. A test a classname places in a file that neither the round nor the step changed is older.
@@ -29,7 +29,7 @@ The classname is only compared with git's paths and declared classes, and the li
 - A pytest suite whose classes do not start with a capital, and a class two C# test files declare (a partial class), place no test.
 - A thrown error that carries the code `ERR_ASSERTION` reads as a failed assert. Code under test can also just assert, so no mark is proof against it.
 - A test in a test file that neither the round nor the step changed, placed by its report's own `file` at no line, still reads as added when no changed file declares it, as before.
-- Code: `testPath` in `src/formats/test-report.ts`, the marks in `src/formats/junit.ts`, `classnameFiles` in `src/checks/classname-files.ts`, `lineOutsideTests` and `testsAddedBy` in `src/checks/red-proof.ts`.
+- Code: `testPath` in `src/formats/test-report.ts`, the marks in `src/formats/junit.ts`, `classnameFiles` in `src/checks/classname-files.ts`, `withoutRoots`, `lineOutsideTests` and `testsAddedBy` in `src/checks/red-proof.ts`.
 
 ## Alternatives considered
 
