@@ -412,9 +412,13 @@ const linesOver = (lines: readonly string[], from: number, indent = Number.POSIT
   return over;
 };
 
+/** The indexes, nearest first, of the lines that line `index` of `lines` lies under. */
+const linesAbove = (lines: readonly string[], index: number): number[] =>
+  linesOver(lines, index - 1, indentOf(String(lines[index])));
+
 /** The groups of `parts` and every other opened above line `index` of `lines`, outermost first. */
 const openedAbove = (lines: readonly string[], index: number, parts: readonly string[]): string[] =>
-  linesOver(lines, index - 1, indentOf(String(lines[index])))
+  linesAbove(lines, index)
     .flatMap((at) => groupOpenedBy(String(lines[at]), parts) ?? [])
     .reverse();
 
@@ -457,9 +461,7 @@ const isItsDeclaration = (lines: readonly string[], index: number, test: NamedTe
   const declaring = lines.flatMap((line, at) => (declaredBy(line) ? [at] : []));
   if (declaring.length < 2) return true;
   const unread = declaring.some((each) =>
-    linesOver(lines, each - 1, indentOf(String(lines[each]))).some((at) =>
-      opensUnreadGroup(String(lines[at])),
-    ),
+    linesAbove(lines, each).some((at) => opensUnreadGroup(String(lines[at]))),
   );
   if (unread) return false;
   const stated = statedGroups(lines, test);
