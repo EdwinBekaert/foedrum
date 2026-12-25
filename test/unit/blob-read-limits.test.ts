@@ -144,9 +144,13 @@ const proveSurvivorRound = async (reads: Read[]): Promise<AttemptEnd> => {
     replacement: 'export const add = (a, b) => a - b;',
   });
   const patch = (from: string, ...hunk: string[]): string =>
-    [`diff --git a/${testFile} b/${testFile}`, `--- ${from}`, `+++ b/${testFile}`, ...hunk, ''].join(
-      '\n',
-    );
+    [
+      `diff --git a/${testFile} b/${testFile}`,
+      `--- ${from}`,
+      `+++ b/${testFile}`,
+      ...hunk,
+      '',
+    ].join('\n');
   const first = patch(
     '/dev/null',
     '@@ -0,0 +1,3 @@',
