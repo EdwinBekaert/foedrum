@@ -2571,23 +2571,23 @@ describe('the merge brief (ADR 0225)', () => {
       return found;
     };
 
-    it('names the Barkeeper for its skip, not a person', async () => {
+    it('names the Barkeeper in the merge brief for its skip, not a person', async () => {
       const body = await briefAfter(['skip', '7']);
       assert.match(leftOpen(body), /Barkeeper/);
       assert.doesNotMatch(body, /a person['’]s skip/);
     });
 
-    it('names the Barkeeper for a finding it ignored, not the login', async () => {
+    it('names the Barkeeper in the merge brief for a finding it ignored, not the login', async () => {
       const said = leftOpen(await briefAfter(['answer', '7', 'ignore', 'all']));
       assert.match(said, /ignored by (the )?Barkeeper: [^\n]*Breaks the flag/);
       assert.doesNotMatch(said, /octocat|\bada\b/);
     });
 
-    it('adds to a skip through once that the Barkeeper typed it', async () => {
+    it('adds in the merge brief that the Barkeeper typed a skip through once', async () => {
       assert.match(leftOpen(await briefAfter(['once', 'skip', '7'])), TYPED);
     });
 
-    it('names the login for a finding ignored through once and adds that the Barkeeper typed it', async () => {
+    it('names the login in the merge brief for a finding ignored through once, and who typed it', async () => {
       const said = leftOpen(await briefAfter(['once', 'answer', '7', 'ignore', 'all']));
       assert.match(said, /ignored by octocat\b/);
       assert.match(said, TYPED);

@@ -157,24 +157,24 @@ describe('the status comment on a decision through foedrum once', () => {
 });
 
 describe('the pull request on a decision of the Barkeeper', () => {
-  it('names the Barkeeper for its skip', async () => {
+  it('names the Barkeeper in the body for its skip', async () => {
     const text = body(await after(failedStop(), SKIP));
     assert.match(line(text, /^- `plan` did not/), /Barkeeper/);
     assert.doesNotMatch(text, /a person['’]s skip/);
   });
 
-  it('names the Barkeeper for a finding it ignored, not the login', async () => {
+  it('names the Barkeeper in the body for a finding it ignored, not the login', async () => {
     const text = body(await after(findingsStop(), IGNORE));
     assert.match(text, /^taste: ignored by (the )?Barkeeper: [^\n]*the poll has no deadline$/m);
     assert.doesNotMatch(text, /ignored by (octocat|ada)/);
   });
 
-  it('adds to a skip through once that the Barkeeper typed it', async () => {
+  it('adds in the body that the Barkeeper typed a skip through once', async () => {
     const text = body(await afterOnce(failedStop(), SKIP));
     assert.match(line(text, /^- `plan` did not/), TYPED);
   });
 
-  it('names the login for a finding ignored through once and adds that the Barkeeper typed it', async () => {
+  it('names the login in the body for a finding ignored through once, and who typed it', async () => {
     const text = body(await afterOnce(findingsStop(), IGNORE));
     const said = line(text, /^taste: ignored by .*the poll has no deadline$/);
     assert.match(said, /ignored by octocat\b/);
