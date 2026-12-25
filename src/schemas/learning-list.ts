@@ -1,7 +1,7 @@
 // The learning list out doc: the proposals of a step that chooses proposals, each a
 // rule, a guidance change, an exception of a rule or a curation of the rules a person accepts by its number.
-// Built per step from the names of the recipes and the repositories the Brewery has, as a recipe
-// choice's is from the recipes it may offer.
+// `learningListOutDocOf` (src/engine/learning-list-doc.ts) holds it, per step, to the recipes and
+// the repositories the Brewery has.
 
 import { PathSafeId } from './ids.ts';
 import {
