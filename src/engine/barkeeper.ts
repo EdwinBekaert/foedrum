@@ -14,6 +14,7 @@ import {
   ofPerson,
   orderKey,
   orderOfBatch,
+  orderOver,
   placeOnPath,
   proofKey,
   type Right,
@@ -378,10 +379,10 @@ const orderWide = (state: State, column: 'pause' | 'continue', order?: OrderRef)
       ? [state.pauses.all, ...(column === 'continue' ? state.pauses.orders.values() : [])]
       : [state.pauses.orders.get(key)];
   if (column === 'continue') return paused.flatMap(pausedBy);
-  const live = [...state.batches.values()].filter(
-    (batch) =>
-      !batchEnded(batch) && (key === undefined || orderKey(orderOfBatch(state, batch)) === key),
-  );
+  const live = [...state.batches.values()].filter((batch) => {
+    const of = orderKey(orderOfBatch(state, batch));
+    return !batchEnded(batch) && (key === undefined || of === key) && !orderOver(state, of);
+  });
   const onOrders =
     key === undefined
       ? [...(state.orderStands?.values() ?? [])].flat()

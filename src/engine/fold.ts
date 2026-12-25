@@ -2,6 +2,7 @@
 // Pure: no clock, randomness or I/O, and neither the events nor the state passed in are changed.
 
 import { isDeepStrictEqual } from 'node:util';
+import { forAPerson } from '../schemas/claude-folder.ts';
 import type {
   Answer,
   AskedReview,
@@ -2896,10 +2897,9 @@ function withStanding(after: State, event: Event, batch: Batch | undefined): Sta
       if (order !== undefined) {
         return withOrderStand(after, orderKey(order), { row: 'continued', by });
       }
-      const open = [...after.batches.values()]
-        .filter((batch) => !batchEnded(batch))
-        .map((batch) => orderKey(orderOfBatch(after, batch)));
-      return [...new Set(open)].reduce<State>(
+      const keys = [...after.batches.values()].map((batch) => orderKey(orderOfBatch(after, batch)));
+      const open = [...new Set(keys)].filter((key) => !orderOver(after, key));
+      return open.reduce<State>(
         (state, key) => withOrderStand(state, key, { row: 'continued with --all', by }),
         { ...after, continuedAll: by },
       );
@@ -2915,8 +2915,9 @@ function withStanding(after: State, event: Event, batch: Batch | undefined): Sta
   if (event.type === 'step.finished' && event.tip !== undefined && batch !== undefined) {
     const step = stepOf(batch, event.stepId);
     const attempt = step.attempts.get(event.attempt);
-    const repo = attempt && ranIn(step, attempt)?.worktree.repo;
-    if (repo !== undefined) tips = { ...tips, [repo.toLowerCase()]: event.tip };
+    // A proof's attempt starts where an earlier batch did, so its tip is none of this batch's work.
+    const repo = attempt && !attempt.proof && ranIn(step, attempt)?.worktree.repo;
+    if (repo) tips = { ...tips, [repo.toLowerCase()]: event.tip };
   }
   if (event.type === 'batch.rewound') {
     const shas = Object.entries(event.shas).map(([repo, sha]) => [repo.toLowerCase(), sha]);
@@ -2928,7 +2929,7 @@ function withStanding(after: State, event: Event, batch: Batch | undefined): Sta
     ran: batch?.path?.length ?? 0,
     held: tips,
   }));
-  const ended = withoutEndedOrder(after, batchId, batch);
+  const ended = withoutEndedOrder(after, event.type, batchId, batch);
   if (made.length === 0 && tips === reached) return ended;
   return {
     ...ended,
@@ -2944,17 +2945,51 @@ const withOrderStand = (state: State, key: string, stand: Stand): State => ({
   ]),
 });
 
-/** `after` without what stood on the order of `batchId` once this event ended its last batch. */
-function withoutEndedOrder(after: State, batchId: string, was: Batch | undefined): State {
-  const batch = after.batches.get(batchId);
-  if (was === undefined || batch === undefined || batchEnded(was) || !batchEnded(batch)) {
-    return after;
-  }
-  const key = orderKey(orderOfBatch(after, batch));
-  const live = [...after.batches.values()].some(
-    (each) => !batchEnded(each) && orderKey(orderOfBatch(after, each)) === key,
+/** Whether `batch` brews nothing more: ended, or on tap with no pull request to wait for. */
+const brewedOut = (batch: Batch): boolean =>
+  batchEnded(batch) || (batch.lane.kind === 'on_tap' && batch.lane.pullRequests.length === 0);
+
+/**
+ * Whether nothing of the order `key` is left to do: none of its batches brews on, and a split
+ * order, unless cancelled, has no sub-order left to start.
+ */
+export const orderOver = (state: State, key: string): boolean =>
+  [...state.batches.values()].every(
+    (batch) => brewedOut(batch) || orderKey(orderOfBatch(state, batch)) !== key,
+  ) &&
+  ![...state.orders.values()].some(
+    ({ issue, batchIds, subOrders }) =>
+      orderKey(orderRefOf(state, issue)) === key &&
+      state.batches.get(batchIds.at(-1) ?? '')?.lane.kind !== 'cancelled' &&
+      subOrders.some((each) => toStart(state.subOrders.get(each))),
   );
-  if (live || !after.orderStands?.has(key)) return after;
+
+/** Whether a batch is still to come for `subOrder`: a person's entry never gets one. */
+const toStart = (subOrder: SubOrder | undefined): boolean =>
+  subOrder !== undefined &&
+  subOrder.batchIds.length === 0 &&
+  subOrder.merged === undefined &&
+  subOrder.dropped === undefined &&
+  !forAPerson(subOrder.touches);
+
+/** `after` without what stood on the order of `batchId` once the event of `type` left it over. */
+function withoutEndedOrder(
+  after: State,
+  type: Event['type'],
+  batchId: string,
+  was: Batch | undefined,
+): State {
+  const batch = after.batches.get(batchId);
+  if (was === undefined || batch === undefined) return after;
+  // Only these can leave an order over, so no other event reads every batch.
+  const settles =
+    type === 'batch.cancelled' ||
+    type === 'sub_order.merged' ||
+    type === 'sub_order.dropped' ||
+    (!brewedOut(was) && brewedOut(batch));
+  if (!settles) return after;
+  const key = orderKey(orderOfBatch(after, batch));
+  if (!after.orderStands?.has(key) || !orderOver(after, key)) return after;
   const orderStands = new Map(after.orderStands);
   orderStands.delete(key);
   return { ...after, orderStands };
