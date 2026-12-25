@@ -9,7 +9,7 @@
 
 **Your issues, brewed into pull requests.**
 
-📖 **[Meet the brewers](docs/foedrum-brewers-comic.pdf)** (comic, PDF, 8 pages): the whole crew in the order they work, and the blind tasting behind the scenes. Four brewers still on the way are marked as such.
+📖 **[Meet the brewers](docs/foedrum-brewers-comic.pdf)** (comic, PDF, 14 pages, at milestone M5): the whole crew, what each brewer does and on which model level, the fifteen recipes at a glance, and the blind tasting behind the scenes. Three brewers still on the way are marked as such.
 
 [![The Foedrum brewers at work in the brewhouse](docs/images/foedrum-brewery.jpg)](docs/images/foedrum-brewery.jpg)
 
@@ -74,9 +74,15 @@ Foedrum lists everything it writes on your machine, in the Brewery and on GitHub
 
 ## How it fits together
 
-[![The recipes that build: Pint, Deep-brew and Dry-hop, each ending in a pull request](docs/images/foedrum-recipes-2-build.png)](docs/images/foedrum-recipes-2-build.png)
+[![The recipes that build a feature or a fix: Nip and Pint](docs/images/foedrum-recipes-2-build.png)](docs/images/foedrum-recipes-2-build.png)
 
-[![The recipes that choose, plan and keep: Mash-in, Mash, Deep-mash, Repitch and Rack, and how to write your own](docs/images/foedrum-recipes-1-choose-plan-keep.png)](docs/images/foedrum-recipes-1-choose-plan-keep.png)
+[![The recipes for a change that can do harm and for a bug report: Deep-brew and Infection check](docs/images/foedrum-recipes-3-harm-and-bugs.png)](docs/images/foedrum-recipes-3-harm-and-bugs.png)
+
+[![The recipes for a tidy-up and for text a model reads: Dry-hop and Split-batch](docs/images/foedrum-recipes-4-tidy-and-prompts.png)](docs/images/foedrum-recipes-4-tidy-and-prompts.png)
+
+[![The recipes that look and build nothing: Pilot batch, Guest tasting, Stocktake and Security stocktake](docs/images/foedrum-recipes-5-look.png)](docs/images/foedrum-recipes-5-look.png)
+
+[![The recipes that choose, plan and keep: Mash-in, Mash, Deep-mash, Repitch and Rack](docs/images/foedrum-recipes-1-choose-plan-keep.png)](docs/images/foedrum-recipes-1-choose-plan-keep.png)
 
 Pint, which builds a change whose worst mistake a next change puts right and works today, starts at the Maltster's survey and is tasted through four lenses, correctness, acceptance, security and design conformance.
 
