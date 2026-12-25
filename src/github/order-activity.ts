@@ -12,10 +12,12 @@ import {
 } from '../engine/order-changes.ts';
 import {
   GitHubActivityComment,
+  GitHubCommentEdits,
   GitHubIssue,
   GitHubIssueEdits,
   GitHubIssueEvent,
 } from '../schemas/github.ts';
+import type { z } from '../schemas/zod.ts';
 import { checked, graphqlData, labelNames, repoPath } from './answers.ts';
 import type { GitHubClient } from './client.ts';
 import { githubLogin } from './login.ts';
@@ -24,17 +26,35 @@ import { type GitHubReads, pageSize } from './reads.ts';
 
 // A page of 100 edits, and the time of the latest, which counts by nobody known when no edit of the
 // page has it. `issue(number:)` refuses the number of a pull request, which REST reads as an issue;
-// both are a `Comment`, the interface that has the edits.
+// both are a `Comment`, the interface that has the edits, as a comment on them is.
+const EDITED = `... on Comment {
+  lastEditedAt
+  userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { editedAt editor { login } } }
+}`;
 const EDITS = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
-    issueOrPullRequest(number: $number) {
-      ... on Comment {
-        lastEditedAt
-        userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { editedAt editor { login } } }
-      }
-    }
+    issueOrPullRequest(number: $number) { ${EDITED} }
   }
 }`;
+const COMMENT_EDITS = `query($id: ID!) { node(id: $id) { ${EDITED} } }`;
+
+/**
+ * Who made each edit GitHub tells of one text, and when. The latest counts even when the history
+ * lists none at its time, past its first page or left out of it, by nobody known.
+ */
+const editsOf = ({
+  lastEditedAt,
+  userContentEdits,
+}: z.infer<typeof GitHubCommentEdits>['node']): OrderActivity['edited'] => {
+  const edited = userContentEdits.nodes.map(({ editedAt, editor }) => ({
+    by: editor?.login,
+    at: editedAt,
+  }));
+  const listed = (at: string) => edited.some((edit) => Date.parse(edit.at) === Date.parse(at));
+  return lastEditedAt === null || listed(lastEditedAt)
+    ? edited
+    : [...edited, { by: undefined, at: lastEditedAt }];
+};
 
 /**
  * Reads the events of `repo#issue`, every page: when each label was added and by whom, and each
@@ -83,36 +103,30 @@ export const githubOrderApproval =
     return approvedAt(batch, { labelled }, filterOf(repo), users);
   };
 
-/** Reads the activity of `repo#issue` the order check compares with its approval. */
-export const githubOrderActivity =
+/** The activity of `repo#issue`, and the GraphQL id of each comment GitHub names one for. */
+const readActivity =
   (reads: GitHubReads, client: Pick<GitHubClient, 'graphql'>) =>
-  async (repo: string, issue: number, signal?: AbortSignal): Promise<OrderActivity> => {
+  async (
+    repo: string,
+    issue: number,
+    signal?: AbortSignal,
+  ): Promise<{ activity: OrderActivity; nodes: ReadonlyMap<number, string> }> => {
     const path = `/repos/${repoPath(repo)}/issues/${issue}`;
     const { labelled, renamed } = await githubOrderEvents(reads)(repo, issue, signal);
 
     const editing = `the edits of ${repo}#${issue}`;
     const [owner, name] = repo.split('/');
     const answer = await client.graphql(EDITS, { owner, name, number: issue }, signal);
-    const { lastEditedAt, userContentEdits } = checked(
-      GitHubIssueEdits,
-      graphqlData(answer, editing),
-      editing,
-    ).repository.issueOrPullRequest;
-    const edited = userContentEdits.nodes.map(({ editedAt, editor }) => ({
-      by: editor?.login,
-      at: editedAt,
-    }));
-    // The latest edit counts even when the history lists none at its time, past its first page or
-    // left out of it, by nobody known.
-    const listed = (at: string) => edited.some((edit) => Date.parse(edit.at) === Date.parse(at));
-    if (lastEditedAt !== null && !listed(lastEditedAt)) {
-      edited.push({ by: undefined, at: lastEditedAt });
-    }
+    const found = checked(GitHubIssueEdits, graphqlData(answer, editing), editing).repository
+      .issueOrPullRequest;
+    const edited = editsOf(found);
 
     const said = `the comments of ${repo}#${issue}`;
+    const nodes = new Map<number, string>();
     const comments = (await reads.pages(`${path}/comments?per_page=${pageSize}`, said, signal)).map(
       (item) => {
         const comment = checked(GitHubActivityComment, item, said);
+        if (comment.node_id !== undefined) nodes.set(comment.id, comment.node_id);
         return {
           id: comment.id,
           by: comment.user?.login,
@@ -123,9 +137,29 @@ export const githubOrderActivity =
         };
       },
     );
-    const more = userContentEdits.pageInfo.hasNextPage ? { moreEdits: true as const } : {};
-    return { labelled, renamed, edited, ...more, comments };
+    const more = found.userContentEdits.pageInfo.hasNextPage ? { moreEdits: true as const } : {};
+    return { activity: { labelled, renamed, edited, ...more, comments }, nodes };
   };
+
+/** Reads the activity of `repo#issue` the order check compares with its approval. */
+export const githubOrderActivity =
+  (reads: GitHubReads, client: Pick<GitHubClient, 'graphql'>) =>
+  async (repo: string, issue: number, signal?: AbortSignal): Promise<OrderActivity> =>
+    (await readActivity(reads, client)(repo, issue, signal)).activity;
+
+/** Who made each edit of a comment, undefined for one GitHub does not name or list. */
+const commentEditors = async (
+  client: Pick<GitHubClient, 'graphql'>,
+  id: string | undefined,
+  what: string,
+  signal: AbortSignal | undefined,
+): Promise<(string | undefined)[]> => {
+  if (id === undefined) throw new Error(`GitHub's answer to ${what} has no node id`);
+  const answer = await client.graphql(COMMENT_EDITS, { id }, signal);
+  const { node } = checked(GitHubCommentEdits, graphqlData(answer, what), what);
+  const editors = editsOf(node).map(({ by }) => by);
+  return node.userContentEdits.pageInfo.hasNextPage ? [...editors, undefined] : editors;
+};
 
 /** Reads what decides whether the Barkeeper may have an issue with no batch ordered. */
 export const githubNipIssue =
@@ -133,8 +167,20 @@ export const githubNipIssue =
   async (order: OrderIssue, signal?: AbortSignal): Promise<NipIssue> => {
     const found = await readIssueAs(reads, brewery, order, GitHubIssue, signal);
     const { issue, repo = brewery } = order;
+    const { activity, nodes } = await readActivity(reads, client)(repo, issue, signal);
+    const comments: NipIssue['comments'][number][] = [];
+    for (const comment of activity.comments) {
+      if (comment.updated === comment.created) {
+        comments.push(comment);
+        continue;
+      }
+      const what = `the edits of comment ${comment.id} of ${repo}#${issue}`;
+      const editors = await commentEditors(client, nodes.get(comment.id), what, signal);
+      comments.push({ ...comment, editors });
+    }
     return {
-      ...(await githubOrderActivity(reads, client)(repo, issue, signal)),
+      ...activity,
+      comments,
       author: found.user?.login,
       pullRequest: found.pull_request !== undefined,
       labels: labelNames(found.labels),

@@ -113,6 +113,11 @@ export const GitHubIssueEdits = z.object({
   }),
 });
 
+/** GraphQL's edits of one comment, by its node id. */
+export const GitHubCommentEdits = z.object({
+  node: GitHubIssueEdits.shape.repository.shape.issueOrPullRequest,
+});
+
 /** `GET /repos/{owner}/{repo}/pulls/{n}`. */
 export const GitHubPullRequest = z.object({
   state: z.enum(['open', 'closed']),

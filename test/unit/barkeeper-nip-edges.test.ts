@@ -188,6 +188,122 @@ describe('the labels of an issue', () => {
   });
 });
 
+describe('the date of an order the Barkeeper gives', () => {
+  it('is the time from before the issue is read, so the order check asks about a change made meanwhile', async () => {
+    const store = granted();
+    let now = new Date('2026-10-15T12:00:00.000Z');
+    const host: ClaimHost = {
+      create: async () => 'created',
+      read: async () => undefined,
+      delete: async () => false,
+      isPullRequest: async () => false,
+    };
+    const result = await nip(store, 'web#7', {
+      claims: () => host,
+      now: () => now,
+      nipIssue: async () => {
+        now = new Date('2026-10-15T12:05:00.000Z');
+        return written();
+      },
+    });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(
+      eventsOf(store).flatMap((event) => (event.type === 'batch.ordered' ? [event.at] : [])),
+      ['2026-10-15T12:00:00.000Z'],
+    );
+  });
+});
+
+describe('a comment that was edited, on an issue nip reads', () => {
+  const made = '2026-10-02T00:00:00Z';
+  const changed = '2026-10-03T00:00:00Z';
+  const comment = (fields: Record<string, unknown> = {}) => ({
+    id: 1,
+    node_id: 'IC_1',
+    user: { login: 'ann' },
+    body: 'Please also change the footer.',
+    author_association: 'MEMBER',
+    created_at: made,
+    updated_at: changed,
+    ...fields,
+  });
+  /** What GitHub's history of the comment holds, its latest edit at `changed` unless said. */
+  const history = (
+    editors: (string | null)[],
+    { lastEditedAt = changed as string | null, hasNextPage = false } = {},
+  ) => ({
+    lastEditedAt,
+    userContentEdits: {
+      pageInfo: { hasNextPage },
+      nodes: editors.map((login) => ({
+        editedAt: changed,
+        editor: login === null ? null : { login },
+      })),
+    },
+  });
+
+  /** `recipe #7 nip` on a Brewery issue with `listed` as its one comment, edited as `node` says. */
+  const nipCommented = async (node: unknown, listed: unknown = comment()) => {
+    const github = fakeGitHubApi({
+      login: 'brew-bot',
+      issues: { 'acme/brewery': [{ number: 7, labels: [], author: 'ann' }] },
+      instead: (method, url) => {
+        if (url.pathname.endsWith('/comments')) return { status: 200, body: [listed] };
+        // The body's edits are asked by number, a comment's by its node id.
+        return url.pathname === '/graphql' && asked.at(-1)?.includes('node(id:')
+          ? { status: 200, body: { data: { node } } }
+          : undefined;
+      },
+    });
+    const asked: string[] = [];
+    const fetch: typeof globalThis.fetch = (input, init) => {
+      asked.push(String(init?.body ?? ''));
+      return github.fetch(input, init);
+    };
+    const client = createGitHubClient({ exec: ghOver(fetch).exec });
+    const read = githubNipIssue(createGitHubReads(client), client, 'acme/brewery');
+    const store = granted();
+    const result = await nip(store, '#7', { nipIssue: (_, order) => read(order) });
+    return { store, result };
+  };
+
+  const ordersIt = async (node: unknown, listed?: unknown): Promise<void> => {
+    const { store, result } = await nipCommented(node, listed);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(ordered(store), ['7-1']);
+  };
+
+  const refusesIt = async (why: RegExp, node: unknown, listed?: unknown): Promise<void> => {
+    const { store, result } = await nipCommented(node, listed);
+    refused(store, result, why);
+  };
+
+  it('is refused when a login outside users edited the comment of a user', () =>
+    refusesIt(/changed in a comment by mallory/, history(['mallory', 'ann'])));
+
+  it('is ordered when users alone edited it', () => ordersIt(history(['ann'])));
+
+  it('is refused when the editor’s account was deleted', () =>
+    refusesIt(/changed in a comment by a deleted account/, history([null])));
+
+  it('is refused when the history lists no edit at the time of the latest', () =>
+    refusesIt(/changed in a comment by a deleted account/, history([])));
+
+  it('is refused when it has more edits than one read lists', () =>
+    refusesIt(/changed in a comment by/, history(['ann'], { hasNextPage: true })));
+
+  it('is ordered when GitHub says no edit was made, though the comment changed', () =>
+    ordersIt(history([], { lastEditedAt: null })));
+
+  it('is ordered when its brewers do not read it', () =>
+    ordersIt(history(['mallory']), comment({ author_association: 'NONE' })));
+
+  it('is refused when GitHub names no id to read its edits by', () =>
+    refusesIt(/no node id/, history(['ann']), comment({ node_id: undefined })));
+
+  it('is refused when its edits cannot be read', () => refusesIt(/not what it should be/, null));
+});
+
 describe('a recorded change of the counts', () => {
   it('says why where foedrum.jsonc would no longer pass its schema, and gives no text', () => {
     const result = recordedChange(config(), { concurrency: 21 });

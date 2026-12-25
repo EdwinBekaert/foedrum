@@ -18,6 +18,10 @@ export interface NipIssue extends OrderActivity {
   pullRequest: boolean;
   labels: readonly string[];
   body: string;
+  /** Its comments, an edited one with who made each edit, undefined for one not known. */
+  comments: readonly (OrderActivity['comments'][number] & {
+    editors?: readonly (string | undefined)[];
+  })[];
   /** The login gh uses, which Foedrum comments as. */
   login: string;
 }
@@ -57,6 +61,9 @@ export const nipRefusal = (
     ...renamed.map(({ by }) => ({ did: 'retitled', by })),
     ...edited.map(({ by }) => ({ did: 'edited', by })),
     ...read.map(({ by }) => ({ did: 'commented on', by })),
+    ...read.flatMap(({ editors = [] }) =>
+      editors.map((by) => ({ did: 'changed in a comment', by })),
+    ),
   ];
   const stranger = wrote.find(({ by }) => by === undefined || !users.some((u) => same(u, by)));
   if (stranger !== undefined) {
