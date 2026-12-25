@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { beforeEach, describe, it } from 'node:test';
 import { z } from 'zod';
 import {
@@ -521,11 +521,18 @@ describe('runBrew and a stop while a session is open (#616)', () => {
     assert.equal(f.lock.held, false);
   });
 
+  /** Writes the out doc and closes the session `reopened` of `run`, which then returns. */
+  const written = async (reopened: Session, run: Run): Promise<void> => {
+    leave(reopened, 'brew.md', notes);
+    await returns(run);
+  };
+
   /**
    * Opens the panel session under `owner` and loses it: it wrote `left`, when given, before brew
-   * was stopped. Then brews again, at most twice, until the step's session is open again.
+   * was stopped. Then brews again, at most twice, until the step's session is open again, which
+   * `end` ends.
    */
-  const reopenAfterLoss = async (owner: string, left: string | undefined) => {
+  const reopenAfterLoss = async (owner: string, left: string | undefined, end = written) => {
     ordered('panel');
     const first = brew(shellOf({}));
     await passUntil(() => sessions.length === 1);
@@ -552,8 +559,7 @@ describe('runBrew and a stop while a session is open (#616)', () => {
       await passUntil(() => run.returned || sessions.length === 2);
       if (!run.returned) {
         const [, reopened] = sessions as [Session, Session];
-        leave(reopened, 'brew.md', notes);
-        await returns(run);
+        await end(reopened, run);
       }
     }
     assert.equal(sessions.length, 2, f.lines.join('\n'));
@@ -581,8 +587,68 @@ describe('runBrew and a stop while a session is open (#616)', () => {
   it("names no out doc when the lost attempt's worktree holds none: regression test", async () => {
     const { lost } = await reopenAfterLoss('bob', undefined);
     const file = join(lost.cwd, 'brew.md');
-    assert.equal(dirname(file), lost.cwd);
     assert.ok(!f.lines.some((line) => line.includes(file)), f.lines.join('\n'));
+  });
+
+  it('keeps the out doc a lost attempt left out of a session that continues it and ends without writing', async () => {
+    const left = outDoc({ status: 'done', summary: 'Half a plan' });
+    // The same owner continues the lost session in its worktree.
+    const { holding } = await reopenAfterLoss('ann', left, async (reopened, run) => {
+      leave(reopened, 'brew.md');
+      await passUntil(() => outcomeOf('panel', 2) !== undefined);
+      stop();
+      await returns(run);
+    });
+    assert.deepStrictEqual(outcomeOf('panel', 2), {
+      kind: 'failed',
+      retryable: true,
+      reason: 'the out doc brew.md is missing',
+    });
+    // Set aside, not thrown away: the person may still want it.
+    assert.ok(holding.length > 0 && holding.every((file) => readFileSync(file, 'utf8') === left));
+  });
+
+  it('holds brew until the end of the lauter session is recorded, though reading its tip takes a while', async () => {
+    ordered('mash');
+    await returns(brew(shellOf(mashPlanned)));
+    const shell = shellOf({});
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let reading = false;
+    const run = brew(
+      {
+        ...shell,
+        worktrees: async (repository) => {
+          const manager = await shell.worktrees(repository);
+          return {
+            ...manager,
+            tip: async (ref) => {
+              if (ref.stepId === 'lauter') {
+                reading = true;
+                await held;
+              }
+              return manager.tip(ref);
+            },
+          };
+        },
+      },
+      { ...request, lauter: '12-1' },
+    );
+    await passUntil(() => sessions.length === 1 || run.returned);
+    const [session] = sessions;
+    assert.ok(session !== undefined, f.lines.join('\n'));
+    stop();
+    await settle();
+    leave(session, 'plan.md', correctedPlan, 129);
+    // The clock stays where it is, so the two minutes never pass.
+    await passUntil(() => reading, 0);
+    await settle();
+    assert.equal(run.returned, false, f.lines.join('\n'));
+    release();
+    await returns(run);
+    assert.equal(answerOf('lauter').summary, 'Corrected');
   });
 
   const eio = () => Object.assign(new Error('write EIO'), { code: 'EIO' });

@@ -39,6 +39,7 @@ export const testcase = ({
   name: string;
   classname?: string;
   file?: string;
+  line?: string;
   failure?: { message: string; type?: string; element?: 'failure' | 'error' };
 }): string => {
   const written = Object.entries(attributes)

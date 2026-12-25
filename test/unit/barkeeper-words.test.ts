@@ -139,6 +139,17 @@ describe("the Barkeeper's line with more to say than who", () => {
     assert.match(stdout, /paused what still runs is stopped at .*; by barkeeper$/m);
   });
 
+  it('says why before when what runs is stopped, in status: regression test', async () => {
+    const store = storeAt(failedStop(), grantsOf(KINDS));
+    await barkeeperAdds(store, ['pause', '100', '--why', 'release first', '--by', '23:00']);
+    const context = storeCliContext(store, stopRecipes);
+    const { stdout } = await runCli(['status', '--all'], context);
+    assert.match(
+      stdout,
+      /paused why: release first; what still runs is stopped at .*; by barkeeper$/m,
+    );
+  });
+
   it('ends an answer to questions with by barkeeper', async () => {
     const store = storeAt(questionsStop(), grantsOf(KINDS));
     const line = await served(store, ['answer', '100', 'redis'], /\banswered \(/);

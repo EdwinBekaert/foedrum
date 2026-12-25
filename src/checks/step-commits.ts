@@ -473,7 +473,9 @@ export async function readColouredDiff(
   cwd: string,
   range: CommitRange,
   signal: AbortSignal,
+  paths: readonly string[] = [],
 ): Promise<{ text: string } | { error: string }> {
+  if (paths.length > 0) throw new Error('not implemented');
   // Made as `readDiff` makes the plain read, so both name the same files and lines: a rename is no
   // move and a `-diff` attribute never makes a file binary (`diffArgs` fixes the paths). `diffArgs`
   // ends on one revision, the range's `to` follows it. No context lines, as in the plain read: the
