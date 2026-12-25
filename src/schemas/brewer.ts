@@ -1,10 +1,15 @@
 // Brewer frontmatter: a reusable agent role. docs/design/recipes/brewers.md owns each field.
 
-import { neverGiven } from '../brewers/claude-command.ts';
 import { HouseYeastSetting } from './house-yeast.ts';
 import { LensName, PathSafeId } from './ids.ts';
 import { lineOf } from './out-doc.ts';
-import { BrewerAllowedTool, BrewerDeniedTool, Duration, RelativePath } from './primitives.ts';
+import {
+  BrewerAllowedTool,
+  BrewerDeniedTool,
+  Duration,
+  neverGiven,
+  RelativePath,
+} from './primitives.ts';
 import { NonEmpty } from './step-outcome.ts';
 import { z } from './zod.ts';
 

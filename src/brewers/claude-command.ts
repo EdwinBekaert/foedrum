@@ -4,7 +4,7 @@
 
 import { ModelId } from '../schemas/ids.ts';
 import type { ClaudeEffort } from '../schemas/models.ts';
-import { parseRule } from '../schemas/primitives.ts';
+import { mcpOnly, skillsOff } from '../schemas/primitives.ts';
 
 /** A session the attempt starts with the id the runner chose, or one it resumes. */
 export type ClaudeSession = { kind: 'new'; id: string } | { kind: 'resume'; id: string };
@@ -87,28 +87,6 @@ export function interactiveArgs(call: InteractiveCall): string[] {
   const { firstMessage, sessionId } = call;
   const resumed = resumeArgs(call);
   return [firstMessage, '--session-id', sessionId, ...resumed.slice(resumed.indexOf('--model'))];
-}
-
-// The two flags of `guards` that take tools away; `neverGiven` names what each one removes, so a
-// change to a flag and to that list happens in one place.
-const skillsOff = '--disable-slash-commands';
-const mcpOnly = '--strict-mcp-config';
-
-/** A tool the runner never gives a brewer: the flag of `guards` that removes it, and why. */
-interface NeverGivenTool {
-  flag: string;
-  why: string;
-}
-
-/**
- * The flag and the reason when `rule`, a brewer's allow rule, names a tool the runner never gives
- * (`Skill`, an MCP tool); none when the runner can give it.
- */
-export function neverGiven(rule: string): NeverGivenTool | undefined {
-  const { tool } = parseRule(rule);
-  if (tool === 'Skill') return { flag: skillsOff, why: 'the runner switches skills off' };
-  if (tool.startsWith('mcp__')) return { flag: mcpOnly, why: 'the runner loads no MCP server' };
-  return undefined;
 }
 
 // The checks every command line's values pass.
