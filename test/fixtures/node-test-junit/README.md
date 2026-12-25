@@ -94,3 +94,21 @@ test('throws an error whose message starts with blank lines', () => {
   throw new Error("\n\n    at add {\n  code: 'ERR_ASSERTION'");
 });
 ```
+
+`cause-lines.xml` was recorded the same way, with the same Node, from a thrown message that prints a line that looks like the wrapper's `cause:`, and from an error whose assertion code is the last property node prints, so no comma follows it:
+
+```bash
+node --test --test-reporter=junit --test-reporter-destination=test/fixtures/node-test-junit/cause-lines.xml .foedrum/tmp/2277/node/cause.test.mjs
+```
+
+```js
+import { test } from 'node:test';
+
+test('throws an error whose message poses as a cause with the assertion code', () => {
+  throw new Error("the sum broke\n  cause: none\n    at add {\n  code: 'ERR_ASSERTION'");
+});
+
+test('throws an error whose assertion code is the last property printed', () => {
+  throw Object.assign(new Error('the sum broke'), { code: 'ERR_ASSERTION' });
+});
+```

@@ -19,7 +19,7 @@ A pause changes no state: the surface shows the state underneath and who paused 
 
 No surface says to merge a pull request that is not ready: `foedrum status`, the status comment, the lane label and the notify message share one rule for what each open pull request on tap waits for, read from the log alone ([ADR 2263](../../adr/2263-no-surface-says-to-merge-a-pull-request-that-is-not-ready.md)).
 A person is to merge the pull request the batch's ledger opened once its merge brief is current ([GitHub](github.md)), unless they hold it as a draft.
-They are to merge it with no brief when no base check or round found someone else's push, the checks read last, if any, passed, its draft marks leave it no draft, and either someone else pushed its head and Foedrum still follows it, or no one else did and its latest push pushed nothing, so Foedrum follows it no more.
+They are to merge it with no brief when no base check or round found someone else's push, the checks read last, if any, passed, the log leaves it no draft, and either someone else pushed its head and Foedrum still follows it, or no one else did and its latest push pushed nothing, so Foedrum follows it no more.
 A pull request the ledger did not open is one to merge whatever its draft state and checks.
 Any other waits for the first of these that holds, and these words take the place of `merge a pull request`:
 
@@ -27,15 +27,16 @@ Any other waits for the first of these that holds, and these words take the plac
 |---|---|
 | someone else pushed to it, as a base check or a round found, or someone else pushed its head and its latest push pushed nothing | `look at a pull request someone else pushed to` |
 | no brief can come for it (someone else pushed its head, or its latest push pushed nothing) and the checks read last have not passed | `no merge yet, a pull request waits for green checks` |
-| no brief can come for it and its draft marks leave it a draft | `mark a draft pull request ready` |
+| no brief can come for it and the log leaves it a draft | `mark a draft pull request ready` |
 | a recorded review of it has to start a fix round | `no merge yet, a pull request waits for the fix round of its review` |
 | the checks on the head the batch pushed run, failed or are not read, or its merged tree has a conflict or a failed check | `no merge yet, a pull request waits for green checks` |
 | no current merge brief is posted yet | `no merge yet, a pull request waits for its merge brief` |
-| its merge brief is current and a draft mark recorded a person's hold, which is never taken back | `mark a draft pull request ready` |
+| its merge brief is current and a person's hold of it is recorded | `mark a draft pull request ready` |
 
 The batch stays Waiting for you, and its words change only while none of its open pull requests is ready, to what the first one waits for.
 It then has no lane label, and the notify message tells of no pull request of it.
-A draft state is read from the marks Foedrum recorded, so a pull request a person makes a draft while its brief stays current is not seen as one.
+A draft state is read from the log: the pull request opens as a draft, unless the open recorded that its repository cannot have drafts, and its draft marks change that ([GitHub](github.md), [ADR 2277d](../../adr/2277d-the-ledger-records-a-pull-request-that-opened-draftless.md)).
+A pull request Foedrum marked ready that a person makes a draft while its brief stays current is seen as one once an intake pass of `foedrum serve` records their hold, which ends once a pass finds it ready again while Foedrum still follows it ([ADR 2277c](../../adr/2277c-the-intake-records-a-person-s-draft-of-a-pull-request-whose-brief-is-current.md)).
 
 **Code, merge wait:** `mergeWaits`, `unreadyOnTap` and `unreadyWords` in `src/engine/merge-wait.ts`
 

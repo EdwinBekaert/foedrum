@@ -72,11 +72,13 @@ export type MappedReport = TestReport & { module?: string };
 /** A test as a module's report has it. */
 export type PlacedTest = ReportedTest & { module?: string | undefined };
 
+/** The tests of `reports`, suites among them, each with its report's module. */
+export const testsOf = (reports: readonly MappedReport[]): PlacedTest[] =>
+  reports.flatMap(({ tests, module }) => tests.map((test) => ({ ...test, module })));
+
 /** The tests that failed in `reports`, suites among them. */
 export const failuresOf = (reports: readonly MappedReport[]): PlacedTest[] =>
-  reports.flatMap(({ tests, module }) =>
-    tests.filter(({ result }) => result === 'failed').map((test) => ({ ...test, module })),
-  );
+  testsOf(reports).filter(({ result }) => result === 'failed');
 
 /**
  * `reports` with the folder of the run, under any of `roots`, taken out of what tells a test from
@@ -234,16 +236,24 @@ const placedIn = (
 
 /**
  * Whether `test` may stand in the file at `path`: its report places it there, from either of
- * `roots`, or places it nowhere.
+ * `roots` or by a path from its module's folder (`moduleOf` tells a file's module), or places it
+ * nowhere.
  */
 export const mayStandIn = (
-  test: ReportedTest,
+  test: PlacedTest,
   path: string,
   roots: readonly string[],
   foldCase: boolean,
+  moduleOf?: (path: string) => string | undefined,
 ): boolean =>
   test.location === undefined ||
-  placedIn(test, new Set([keyOf(path, foldCase)]), roots, foldCase) !== undefined;
+  placedIn(
+    test,
+    new Set([keyOf(path, foldCase)]),
+    roots,
+    foldCase,
+    inModuleOf(moduleOf, test.module),
+  ) !== undefined;
 
 /** Whether a changed file's key is in `module`'s areas: any file when the report names none. */
 export const inModuleOf =
@@ -327,17 +337,26 @@ export function addsToTest(text: string, line: number, added: ReadonlySet<number
   return [...added].some((at) => at >= line && at <= last);
 }
 
+/** A Python test's name without pytest's parameter (`test[1-2]`). */
+const defNameOf = (name: string): string => name.split('[', 1).join('');
+
+/** A C# method's name without the arguments or the class a display name adds. */
+const methodNameOf = (name: string): string =>
+  String(name.split('(', 1).join('').split('.').at(-1));
+
+/** The return types of a C# test method. */
+const CSHARP_RETURNS = '(?:void|Task|ValueTask)';
+
 /**
- * Tells whether a line declares `name` as Python's `def` does, without pytest's parameter
- * (`test[1-2]`), or as a C# method does, without the arguments or the class a display name adds.
- * What it looks for is worked out once, as a whole run's names are asked of every line. The bound
- * on the return type's generics keeps the search of a long line linear.
+ * Tells whether a line declares `name` as Python's `def` does (`defNameOf`), or as a C# method does
+ * (`methodNameOf`). What it looks for is worked out once, as a whole run's names are asked of every
+ * line. The bound on the return type's generics keeps the search of a long line linear.
  */
 const codeDeclarationOf = (name: string): ((line: string) => boolean) => {
-  const def = `def ${name.split('[', 1).join('')}(`;
-  const method = String(name.split('(', 1).join('').split('.').at(-1));
+  const def = `def ${defNameOf(name)}(`;
+  const method = methodNameOf(name);
   const csharp = /^[\p{L}\p{N}_]+$/u.test(method)
-    ? new RegExp(`\\b(?:void|Task|ValueTask)(?:<[^()]{0,200}>)?\\s+${method}\\s*[(<]`, 'u')
+    ? new RegExp(`\\b${CSHARP_RETURNS}(?:<[^()]{0,200}>)?\\s+${method}\\s*[(<]`, 'u')
     : undefined;
   return (line) =>
     line.includes(def) || (csharp !== undefined && line.includes(method) && csharp.test(line));
@@ -504,9 +523,10 @@ export const sightedIn = (text: string, tests: readonly ReportedTest[]): SoughtT
  * of `test`, among the tests the run reports for the file (`reported`). Of two of one path, one may
  * be declared where no line shows its name, so only a test in sight is matched to a line. A file
  * that still declares the name, but nowhere under what this line lies under, declares another test.
- * The one reported test a line declared once can make is that line's, however its groups are
- * written, unless the file no longer declares its name: the line may then be a namesake's, removed
- * whole. Else the groups decide: a report that states a group the file opens holds even a name
+ * A file that no longer declares the name at all declares its test out of sight, so the line is a
+ * namesake's, removed or renamed. The one reported test a line declared once can make is that
+ * line's, however its groups are written. Else the groups decide: a report that states a group the
+ * file opens holds even a name
  * declared once to it, and two declarations in the same groups cannot be told apart, nor can one
  * under a group the source does not name. A report that states no such group takes a name declared
  * once, but under a group, when another reported test can come from that line, only for a test in
@@ -519,12 +539,11 @@ const isItsDeclaration = (
   reported: readonly NamedTest[],
 ): boolean => {
   if (!test.inSight && timesIn(reported.map(testPath), testPath(test)) > 1) return false;
-  const { headings = [] } = test;
-  const stillDeclared = headings.length > 0;
-  if (stillDeclared && !headings.includes(headingOf(lines, index))) return false;
+  const { headings } = test;
+  if (headings !== undefined && !headings.includes(headingOf(lines, index))) return false;
   const declaring = declaringLines(lines, declarationOf(test.name));
   const made = () => reported.filter((each) => declarationOf(each.name)(String(lines[index])));
-  if (stillDeclared && declaring.length === 1 && made().length === 1) return true;
+  if (headings !== undefined && declaring.length === 1 && made().length === 1) return true;
   const stated = statedGroups(lines, test);
   if (!stated.some((source) => source.length > 0)) {
     return (
@@ -1054,6 +1073,59 @@ export function testsAddedBy(
   );
   return [...new Set([...undeclared, ...placed])];
 }
+
+/** What a line that declares a Python or a C# test holds. */
+const CODE_DECLARING = new RegExp(`\\bdef |\\b${CSHARP_RETURNS}\\b`);
+
+/** Whether `line` may declare a test: a test call, or a method of Python or C#. */
+const mayDeclare = (line: string): boolean => TEST_OPENING.test(line) || CODE_DECLARING.test(line);
+
+/**
+ * The tests of `added` that `reports` place at no line and no line `diff` adds declares: a test
+ * file nothing changed may hold them.
+ */
+export const addedByNoLine = (
+  reports: readonly MappedReport[],
+  diff: readonly DiffFile[],
+  added: readonly string[],
+): ReportedTest[] => {
+  const lines = diff.flatMap((file) => file.added).filter(mayDeclare);
+  const paths = new Set(added);
+  return unplacedTests(reports).filter(
+    (test) => paths.has(testPath(test)) && !lines.some(declarationOf(test.name)),
+  );
+};
+
+/** What `line` can declare a test by: what stands between two quotes of a kind, or a word. */
+const keysIn = (line: string): string[] => [
+  ...QUOTES.flatMap((quote) => line.split(quote).slice(1, -1)),
+  ...line.split(/[^\p{L}\p{N}_]+/u),
+];
+
+/**
+ * The paths of those of `tests` that a line of `texts` declares. A name `texts` merely quote is no
+ * test of theirs. The lines are looked up by what they name: a run reports every test of the files
+ * nothing changed, too many to ask each line about each name.
+ */
+export const declaredIn = (
+  tests: readonly ReportedTest[],
+  texts: readonly string[],
+): ReadonlySet<string> => {
+  const lines = texts.flatMap((text) => text.split('\n')).filter(mayDeclare);
+  const named = Map.groupBy(
+    lines.flatMap((line) => keysIn(line).map((key) => ({ key, line }))),
+    ({ key }) => key,
+  );
+  // A template literal names no test as it is written, so each name is asked of its line.
+  const holed = lines.filter((line) => line.includes('${'));
+  const declared = tests.filter(({ name }) => {
+    // A declaration holds the name, with or without its groups, or a method's part of it.
+    const keys = [name, ownNameOf(name), defNameOf(name), methodNameOf(name)];
+    const found = keys.flatMap((key) => named.get(key)?.map(({ line }) => line) ?? []);
+    return [...found, ...holed].some(declarationOf(name));
+  });
+  return new Set(declared.map(testPath));
+};
 
 /** Why a skip in `reports` is the red proof's step's (`skipInAddedLines`): undefined when none is. */
 export function skipsInAddedLines(
