@@ -1,6 +1,6 @@
 # 2276. The red proof asks the run which declaration of a name is a test's
 
-Date: 2026-12-25 · Status: Accepted · Amends [2222a](2222a-the-red-proof-tells-tests-apart-by-path-and-knows-pytest-xunit-and-node-assertions.md) (a removed line is matched to a test by what the run reports of its file before the groups decide, and a namesake in another test file is not taken for a killing test the run places in its own file)
+Date: 2026-12-25 · Status: Accepted · Amends [2222a](2222a-the-red-proof-tells-tests-apart-by-path-and-knows-pytest-xunit-and-node-assertions.md) (a removed line is matched to a test by what the run reports of its file before the groups decide, and a namesake in another test file is not taken for a killing test the run places in its own file) and [2213](2213-a-later-gauger-round-on-code-may-strengthen-tidy-or-show-a-mistake.md) (a removed first-round line is not covered by a killing test the run places in another file, nor by a new test that counts as killing only because a survivor run reached its time limit)
 
 ## Context
 
@@ -15,7 +15,7 @@ The rules in full are the [red proof](../design/checks/red-proof.md)'s.
 
 - **A removed line is asked only of its file's tests**: those the report or the classname places there, and those placed nowhere.
 - **A test counts only where it was seen to fail**: tests of one path in two files each count, and a passing namesake never stands in for a failing one.
-- **Two tests of one path name no declaration**, unless the report places the killing one at a line that declares its name, which node's TAP does for a failing test.
+- **Two tests of one path for a file name no declaration in it**, unless the report places the killing one at a line that declares its name, which node's TAP does for a failing test.
 - **A name written again elsewhere is another test**: the file as the round left it declares the name, but never under the same lines as the removed line's declaration.
 - **The one test of its name is its declaration's**: the file declares the name once, still declares it as the round left it, and the run holds one test that declaration can make, so its groups are not compared with the report's.
 - **Else the groups decide**, as before.
