@@ -24,6 +24,7 @@ import {
 import { PilotFindingsOutDoc } from '../../src/schemas/pilot-findings.ts';
 import { PilotScopeOutDoc } from '../../src/schemas/pilot-scope.ts';
 import { SanitizedOutDoc } from '../../src/schemas/sanitized.ts';
+import { planTouching } from '../helpers/sub-order-plan.ts';
 
 const brewer = (schema: string) => ({
   ...BrewerFrontmatter.parse({
@@ -95,6 +96,25 @@ describe('attemptLimits: the schema of each out doc name', () => {
     assert.deepEqual(refusals(schema, { ...done, moreTrials: [1] }), []);
     assert.deepEqual(refusals(schema, { ...done, moreTrials: [2] }), [
       'Point 2 is not in the scope',
+    ]);
+  });
+
+  it("holds a walk-through's plan to its step's limit of done-when checks", () => {
+    const { schema } = attemptLimits({
+      brewer: brewer('stocktake-plan'),
+      choices: ['amber'],
+      open: 1,
+      doneWhenChecks: 1,
+    }).outDoc;
+    const plan = planTouching(['src/a.ts']);
+    const walkThrough = (doneWhen: string[]) => ({
+      ...plan,
+      subOrders: plan.subOrders.map((subOrder) => ({ ...subOrder, doneWhen })),
+      decisions: [{ finding: 1, action: 'fix', order: 'api', why: 'worth it' }],
+    });
+    assert.deepEqual(refusals(schema, walkThrough(['a test passes'])), []);
+    assert.deepEqual(refusals(schema, walkThrough(['a test passes', 'lint passes'])), [
+      'Too many checks: a doneWhen lists at most 1. A sub-order that needs more is too big: split it',
     ]);
   });
 
