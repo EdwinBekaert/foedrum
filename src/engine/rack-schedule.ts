@@ -46,8 +46,6 @@ export interface LearningIssue extends RackIssue {
 export interface LearningIssues {
   /** Every issue labelled recipe:repitch, open or closed, without pull requests. */
   list(signal?: AbortSignal): Promise<readonly LearningIssue[]>;
-  /** Opens an issue labelled recipe:repitch; its number. */
-  open(title: string, body: string, signal?: AbortSignal): Promise<number>;
 }
 
 /**
