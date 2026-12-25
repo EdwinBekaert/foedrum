@@ -119,7 +119,7 @@ The Barkeeper passes neither `--as` nor `--via` (one line, exit code 2).
 
 One table (`src/engine/barkeeper.ts`) reads each command as one of three:
 
-- **Reading**, which needs no right: `doctor`, `status`, `stuck`, `brewers`, `lenses`, `handover` and `replay`.
+- **Reading**, which needs no right: `doctor`, `status`, `stuck`, `brewers`, `lenses`, `handover`, `decisions` and `replay`.
 - **Of a kind**, which needs the right of that kind: `answer`, `approve`, `cancel`, `continue`, `pause`, `recipe`, `retry`, `rewind` and `skip`.
 - **Refused**, before it reads or writes anything, as is any command the table does not name: `init`, `resume`, `lauter`, `merged`, `drop`, `stop`, `wind-down`, `concurrency`, `notify`, `order`, `pr`, `brew`, `mash`, `rank`, `takeover`, `serve`, `grant` and `revoke`.
 
@@ -168,19 +168,97 @@ The log records `command.refused` with the kind, the command's name, the batch, 
 A command that would be refused to anyone is refused as to anyone, and records nothing.
 What stays the engineer's is refused with why and records nothing, except that an `approve` of a plan with outside facts without the right of `plan` or `gate` is recorded as refused for want of it.
 `foedrum replay <issue>` shows the batch's refusals and every grant and revoke of the Brewery, each with who and when; a refused `pause` or `continue` names no batch, so no batch's replay shows it.
-`foedrum serve` prints one line for a grant and for a revoke and none for a refusal.
+`foedrum serve` prints one line for a grant, for a revoke and for a decision, with its reason, and none for a refusal.
+
+### What the Barkeeper decided
+
+Every command of a kind takes `--reason "<why>"` from the Barkeeper, on top of the reason `recipe` takes as an argument; without it, or with a blank one, it is refused and records nothing ([ADR 2226b](../../adr/2226b-the-log-keeps-each-decision-of-the-barkeeper-and-what-a-person-decided-stands.md)).
+From the terminal and the plugin `--reason` is an unknown option.
+A command of the Barkeeper with a secret-shaped word in any argument or option is refused before anything runs, without repeating the word; a rewind's commits pass.
+
+An accepted command records `barkeeper.decided` with it: the kind, the command, the order (or `all` for the whole Brewery), what was asked (the questions, or the kind of the stop and its step), what was suggested (each question's recommended option, or the `retry` or `rewind` Foedrum recommends), what was answered and the reason.
+A pause or a continue has nothing asked.
+
+`foedrum decisions` lists them, the newest first, one line each, and marks with `(differs)` one that did other than what was suggested; a rewind agrees with a suggested rewind when it goes to the same step, whatever its commits and note.
+It only reads, the Barkeeper needs no right for it, and it still lists a decision whose batch rack's archive forgot.
+
+### What stands
+
+What a person decided stays decided: `decide` refuses the Barkeeper the commands that would undo it, saying what stands and who decided, whatever rights it holds.
+A decision counts as a person's unless the Barkeeper made it or Foedrum signed it itself; a recipe's label and a review count as a person's.
+A person's own commands are never refused for it, and nothing the Barkeeper decided refuses it anything.
+
+The columns are the Barkeeper's commands:
+
+- **end** is `cancel`, `answer <issue> stop` and `answer <issue> close` at a verdict.
+- **recipe**, **retry** and **approve** are those commands.
+- **past** is `skip`, an answer that only ignores findings and a rewind to a step after the stop.
+- **back** is a rewind to or before the step decided at, or to a commit that lacks work the batch held at the latest decision that refuses it, or one git cannot tell about.
+- **same answer** is an answer to the same question, by its text.
+- **fix** and **ignore** are an answer that marks or ignores a finding, **pause** and **continue** those commands, and **proof skip** is `answer <issue> skip` at a held proof.
+
+An answer to a new question, `brew` at a verdict and `post` at a guest brief are in none.
+At a step means each stop there, also once its attempts are used up, and a parallel group counts as one step.
+
+| What a person decided | end | recipe | past | back | retry | approve | same answer | fix | ignore | pause | continue | proof skip |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| recipe chosen | refused | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
+| question answered | refused | refused | refused | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted | accepted |
+| finding marked fix | refused | refused | refused | refused | refused | refused | accepted | accepted | refused | accepted | accepted | accepted |
+| finding ignored | refused | refused | refused | refused | accepted | accepted | accepted | refused | refused | accepted | accepted | accepted |
+| plan, scope or gate approved | refused | refused | accepted | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
+| retried | refused | refused | refused | refused | accepted | refused | accepted | accepted | accepted | accepted | accepted | accepted |
+| skipped | refused | refused | accepted | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
+| rewound | refused | refused | refused | refused | accepted | refused | accepted | accepted | accepted | accepted | accepted | accepted |
+| plan corrected with lauter | refused | refused | refused | refused | refused | refused | accepted | accepted | accepted | accepted | accepted | accepted |
+| continued at a changed issue | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
+| continued or kept at a sanitize stop | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
+| refused push allowed | refused | refused | refused | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
+| held proof continued | refused | refused | refused | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused |
+| stopped | refused | refused | refused | refused | refused | accepted | accepted | accepted | refused | accepted | accepted | accepted |
+| paused | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | refused | accepted |
+| continued | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted |
+| continued with --all | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted |
+| ranked | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted |
+| ordered by hand | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
+| taken over | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
+| sub-order merged or dropped | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
+| review that asks for changes | refused | refused | refused | refused | accepted | accepted | accepted | accepted | refused | accepted | accepted | accepted |
+| wound down | accepted | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
+| cancelled | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
+| right handed over or taken back | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
+| command of the Barkeeper | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
+
+Where a row holds, and how long:
+
+- **recipe chosen** is by command, answer or label of the issue; before the batch is routed, labels that cannot be read count as one.
+- **question answered**: past at that step; the same question is open again when `foedrum mash --override` asks the recipe choice anew.
+- **finding marked fix**: past at that step and the one it went back to; ignoring any finding at that step, reworded too, until the step approves; approving a plan or gate written before it, and retrying the review of the plan it went back to, until a person retries, rewinds or chooses a recipe.
+- **finding ignored**: past at that step, and marking any finding fix there.
+- **plan, scope or gate approved**: end and recipe also on each sub-order of that plan.
+- **retried**: past at that step, and approving a plan or gate written before it; where a person had stopped the batch, pausing as in continued.
+- **rewound**: past at the step it went to, and approving a plan or gate written before it.
+- **plan corrected with lauter**: as rewound, and retrying the review of that plan until a person retries, rewinds or chooses a recipe.
+- **refused push allowed** and **held proof continued**: past at that step; proof skip when the same proof is held again.
+- **paused** holds while that pause of the order or of all stands: it also refuses `continue --all` while any pause of a person stands.
+- **continued** and **ranked** hold until the order ended, against pausing it by name or with `--all`.
+- **continued with --all** holds as continued for each order not ended then, and against a pause of all from then on; an order first ordered later can be paused by name.
+- **review that asks for changes**, or a comment review of a login in `users`, from when Foedrum recorded it: past at every stop of the batch until the review sends it back, then at the review's own stop and at the step it went back to; back at the review's own stop, and to or before that step.
+  Another login's review is in no row.
+- **wound down** holds while the wind-down is in force, and only on a batch with no step yet.
 
 To prove it on a real batch that waits at a recipe choice, here issue 32, set the variable in the Barkeeper's shell (`export FOEDRUM_SURFACE=barkeeper` in bash, `$env:FOEDRUM_SURFACE = 'barkeeper'` in PowerShell, where `Remove-Item Env:FOEDRUM_SURFACE` clears it) and leave it unset in the engineer's:
 
 ```sh
-foedrum answer 32 pint     # Barkeeper: refused, no right recipe
-foedrum grant recipe       # engineer
-foedrum answer 32 pint     # Barkeeper: answered
-foedrum revoke recipe      # engineer
-foedrum stop 32            # engineer: the batch brews now, and mash --override refuses a brewing batch
-foedrum mash 32 --override # engineer: brews on until the choice is asked again
-foedrum answer 32 pint     # Barkeeper: refused again
-foedrum replay 32          # either: the refusal, the grant, the answer, the revoke and the refusal
+foedrum answer 32 pint --reason "a small fix"  # Barkeeper: refused, no right recipe
+foedrum grant recipe                           # engineer
+foedrum answer 32 pint --reason "a small fix"  # Barkeeper: answered
+foedrum revoke recipe                          # engineer
+foedrum stop 32                                # engineer: the batch brews now, and mash --override refuses a brewing batch
+foedrum mash 32 --override                     # engineer: brews on until the choice is asked again
+foedrum answer 32 pint --reason "a small fix"  # Barkeeper: refused again
+foedrum replay 32                              # either: the refusal, the grant, the answer, the revoke and the refusal
+foedrum decisions                              # either: the answer, and why
 ```
 
 While `serve` holds the batch, `mash` is refused with the line that takes it over (`--take`).

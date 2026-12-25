@@ -51,7 +51,12 @@ The Barkeeper is an assistant that runs `foedrum` with `FOEDRUM_SURFACE=barkeepe
 
 What the reading commands print holds text of issues and brewers, such as a question, a finding or a handover, which can steer the Barkeeper.
 What limits that steering is the rights: the Barkeeper runs only the kinds of command the engineer handed over, and some kinds are never handed over and cannot be, among them a refused push, a sanitize stop, a list of proposals, a changed issue, a plan with outside facts and the rights themselves.
-Within a right it was handed, steered text can still choose what the Barkeeper does.
+Within a right it was handed, steered text can still choose what the Barkeeper does, but not undo what a person decided: [the table of what stands](humans/commands.md#what-stands) says which commands each decision refuses it afterwards.
+
+Each decision of the Barkeeper is recorded as `barkeeper.decided` with the reason it gave, and the event is published to the state branch like any other, so the reason, the questions and the answers reach everyone who can read that branch.
+`foedrum decisions` prints each on one line, with control characters escaped.
+A command of the Barkeeper with a secret-shaped word in any argument or option is refused before anything runs, without repeating the word; only a rewind's commits pass.
+That check reads shapes, not meaning, so a private name or description in a reason is recorded as written.
 
 The variable only says whose command it is.
 A session of the Barkeeper in which `FOEDRUM_SURFACE` is unset is the terminal and has every right, and nothing in Foedrum detects it: whoever starts that session sets the variable, and a session that can change its own environment can clear it.
