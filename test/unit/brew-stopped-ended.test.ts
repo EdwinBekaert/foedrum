@@ -9,7 +9,6 @@ import { effectKey } from '../../src/engine/effect-key.ts';
 import { brewFixture, request, t0 } from '../helpers/brew-fixture.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { behave } from '../helpers/fake-brewer-runner.ts';
-import { ghOver } from '../helpers/fake-gh.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 
 describe('runBrew stopped before it applies what an ended batch leaves due', () => {

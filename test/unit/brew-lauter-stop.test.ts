@@ -27,7 +27,7 @@ import { stopOnSignals } from '../../src/platform/processes.ts';
 import { brewFixture, request } from '../helpers/brew-fixture.ts';
 import { testGuidance } from '../helpers/brewery-files.ts';
 import { type Behaviour, behave, fakeBrewerRunner, outDoc } from '../helpers/fake-brewer-runner.ts';
-import { flagValue, ghOver } from '../helpers/fake-gh.ts';
+import { flagValue } from '../helpers/fake-gh.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { alternatives, subOrder } from '../helpers/mash-plan.ts';
@@ -305,10 +305,23 @@ describe('runBrew and a stop while a session is open (#616)', () => {
   };
   type Run = ReturnType<typeof brew>;
 
-  /** Moves the clock a second at a time until `done`, for at most `seconds`. */
+  /**
+   * Waits until `done`, moving the clock a second at a time for at most `seconds`; with none it
+   * stays where it is. Brew can wait for the disk where `settle` sees no file request, so real
+   * time passes before each second and after the last one, its bound only ending a hang.
+   */
   const passUntil = async (done: () => boolean, seconds = 120): Promise<void> => {
     await settle();
-    for (let second = 0; second < seconds && !done(); second++) await time.advance(1000);
+    const hung = performance.now() + 30_000;
+    let second = 0;
+    while (!done() && performance.now() < hung) {
+      await new Promise((later) => setTimeout(later, 25));
+      await settle();
+      if (second < seconds && !done()) {
+        await time.advance(1000);
+        second++;
+      }
+    }
     assert.ok(done(), f.lines.join('\n'));
   };
 
@@ -444,8 +457,16 @@ describe('runBrew and a stop while a session is open (#616)', () => {
   });
 
   it('holds brew for a lauter session that never ends until two minutes after the stop, then closes and lets its lock go', async () => {
+    let waiting = false;
+    const { wait } = time;
+    time.wait = (ms, signal) => {
+      waiting ||= ms === LAUTER_DEADLINE;
+      return wait(ms, signal);
+    };
     const { run } = await openLauter('mash');
     stop();
+    // The clock jumps only once the deadline's wait has begun.
+    await passUntil(() => waiting, 0);
     await time.jump(LAUTER_DEADLINE - 1000);
     assert.equal(run.returned, false, f.lines.join('\n'));
     assert.equal(f.lock.held, true);
@@ -463,8 +484,7 @@ describe('runBrew and a stop while a session is open (#616)', () => {
     const run = brew(shellOf({ brew: [hang] }));
     await passUntil(() => headless.length === 1);
     stop();
-    await settle();
-    assert.equal(run.returned, true, f.lines.join('\n'));
+    await passUntil(() => run.returned, 0);
     assert.equal(f.lock.held, false);
     assert.equal(attemptOf('brew')?.phase, 'started');
   });
@@ -475,8 +495,7 @@ describe('runBrew and a stop while a session is open (#616)', () => {
     await passUntil(() => sessions.length === 1);
     const [session] = sessions as [Session];
     stop();
-    await settle();
-    assert.equal(run.returned, true, f.lines.join('\n'));
+    await passUntil(() => run.returned, 0);
     assert.equal(f.lock.held, false);
     leave(session, 'brew.md', notes);
     await settle();
@@ -498,8 +517,7 @@ describe('runBrew and a stop while a session is open (#616)', () => {
     assert.equal(run.returned, false, f.lines.join('\n'));
     assert.deepStrictEqual([headless, sessions], [['brew#1'], []]);
     stop();
-    await settle();
-    assert.equal(run.returned, true, f.lines.join('\n'));
+    await passUntil(() => run.returned, 0);
     assert.equal(f.lock.held, false);
   });
 
@@ -741,8 +759,7 @@ describe('runBrew and a stop while a session is open (#616)', () => {
     assert.equal(run.returned, false, f.lines.join('\n'));
     leave(session, 'plan.md', correctedPlan, 129);
     // The clock stays where it is, so only the session's end can let brew go.
-    for (let turn = 0; turn < 20 && !run.returned; turn++) await settle();
-    assert.equal(run.returned, true, f.lines.join('\n'));
+    await passUntil(() => run.returned, 0);
     assert.equal(f.lock.held, false);
   });
 
