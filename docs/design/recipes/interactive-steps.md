@@ -48,7 +48,7 @@ flowchart LR
   The attempt's reason (`the out doc <file> is missing`, `is invalid: <reason>`) says it, and only the attempt right before the retry counts.
   The session opens with `claude --resume <the recorded id> "<first message>"`, the first message a line that says the out doc was refused and points at the prompt file, which holds the words for a refused out doc and the exact reason.
   It is told to fix the out doc and change nothing else unless the person says so.
-  When its session or worktree cannot be got back, or the attempt ended any other way, the retry opens a fresh session as above, and the attempt line says why when it could not resume.
+  When its session or worktree cannot be got back, or the attempt ended any other way but lost with its driver (above), the retry opens a fresh session as above, and the attempt line says why when it could not resume.
 - The end of an attempt records the house-yeast rules its plan gave the session, as `houseYeast`, and the highest comment id per issue its prompt told it, as `commentsHeard`, as a headless run's end does ([ADR 2242b](../../adr/2242b-an-interactive-session-s-end-records-the-rules-and-comments-it-was-given.md)).
   So the retry that continues the session hears only newer comments.
   It records no `read` ([ADR 1192a](../../adr/1192a-a-brewer-attempt-records-digests-of-the-brewer-file-inputs-and-rules-it-read.md)).
