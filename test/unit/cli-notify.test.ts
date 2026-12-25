@@ -44,15 +44,14 @@ describe('foedrum notify --test (#1062)', () => {
     assert.equal(options.cwd, brewery.path);
     assert.match(options.stdin ?? '', /\S#[1-9][0-9]* waits for you: \S/);
     assert.match(options.stdin ?? '', /https:\/\/\S/);
-    const { timeoutMs = Number.POSITIVE_INFINITY } = options;
-    assert.ok(timeoutMs > 0 && timeoutMs <= 60_000, `timeoutMs ${timeoutMs}`);
+    assert.equal(options.timeoutMs, 30_000);
   });
 
   it('exits 1 and says so when the command fails', async () => {
     const { result, runs } = await notifyTest({ notify: 'send-it' }, 2);
     assert.equal(runs.length, 1);
     assert.equal(result.exitCode, 1, result.stdout);
-    assert.match(result.stderr, /notify/i);
+    assert.match(result.stderr, /the notify command failed with exit code 2/);
   });
 
   it('exits 1, naming local.jsonc, and runs nothing without the setting', async () => {
