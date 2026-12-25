@@ -91,7 +91,7 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
     const attempts = batch()?.steps.get(stepId)?.attempts;
     return attempts?.get(Math.max(...attempts.keys()))?.route;
   };
-  const start = (stepId: string) => {
+  const start = (stepId: string, commit = COMMIT) => {
     const next = scheduled().find((each) => each.startsWith(`${stepId}#`));
     assert.ok(next !== undefined, `${stepId} is scheduled, not ${scheduled().join(', ')}`);
     const ref = { batchId, stepId, attempt: Number(next.slice(stepId.length + 1)) };
@@ -102,13 +102,18 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
         at: '2026-12-22T08:00:00.000Z',
         ...ref,
         session: { id: randomUUID(), agent: 'claude_sub', worktree: path },
-        worktree: { repo: 'acme/api', path, branch: `foedrum/12-1/${stepId}`, commit: COMMIT },
+        worktree: { repo: 'acme/api', path, branch: `foedrum/12-1/${stepId}`, commit },
       }),
     });
     return ref;
   };
-  const run = (stepId: string, ending: Ending, mutants?: readonly MutantRecord[]): void => {
-    const ref = start(stepId);
+  const run = (
+    stepId: string,
+    ending: Ending,
+    mutants?: readonly MutantRecord[],
+    commit?: string,
+  ): void => {
+    const ref = start(stepId, commit);
     accept({ kind: 'finish', ...ref, ending, ...(mutants === undefined ? {} : { mutants }) });
   };
   /** Runs each scheduled step to a success until `stepId` is the one scheduled. */
@@ -377,6 +382,11 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
       replacement: 'export const clamp = (n) => (n >= 10 ? 10 : n);',
     };
 
+    /** Where Brett tested before the round, when the round moved the code: it held `code`. */
+    const TESTED = 'a'.repeat(40);
+    /** The commit the round ended at, where Brett's next attempt then runs. */
+    const BUILT = 'b'.repeat(40);
+
     interface NextRun {
       /** What Brett proposes this time. */
       proposed?: readonly Mutant[];
@@ -386,6 +396,8 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
       source?: string;
       /** The test files the batch's change adds. */
       tests?: readonly string[];
+      /** The commit the attempt runs at. */
+      commit?: string;
     }
 
     const added = (file: string, text: string): string[] => {
@@ -406,17 +418,29 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
       catches,
       source = code,
       tests = [OWN],
+      commit,
     }: NextRun = {}) => {
-      const ref = start('mutants');
-      const diff = [
-        ...added('src/add.mjs', source),
-        ...tests.flatMap((file) => added(file, 'it();')),
+      const ref = start('mutants', commit);
+      const textAt = (at: string): string => (at === TESTED ? code : source);
+      const changeTo = (to: string): string =>
+        [
+          ...added('src/add.mjs', textAt(to)),
+          ...tests.flatMap((file) => added(file, 'it();')),
+          '',
+        ].join('\n');
+      // Since the commit Brett tested, the round added one line above the code.
+      const roundChange = [
+        'diff --git a/src/add.mjs b/src/add.mjs',
+        '--- a/src/add.mjs',
+        '+++ b/src/add.mjs',
+        '@@ -0,0 +1 @@',
+        `+${source.split('\n')[0]}`,
         '',
       ].join('\n');
       const edits = new Map<string, string | undefined>();
-      const tree: CommitTree = async (_commit, use, options = {}) => {
+      const tree: CommitTree = async (at, use, options = {}) => {
         const path = join('/scratch', String(edits.size + 1));
-        edits.set(path, options.edit?.rewrite(source));
+        edits.set(path, options.edit?.rewrite(textAt(at)));
         return use(path);
       };
       const wrapped = mutated({
@@ -439,8 +463,16 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
         state: () => log.state(),
         mutates: () => true,
         git: async (_cwd, args) => {
-          if (args.includes('diff')) return gitOk(diff);
-          if (args.includes('cat-file')) return gitOk(args.includes('-t') ? 'blob\n' : source);
+          if (args.includes('diff')) {
+            const [from, to = ''] = args
+              .flatMap((arg) => arg.split(/\.{2,3}/))
+              .filter((arg) => /^[0-9a-f]{40}$/.test(arg));
+            return gitOk(from === TESTED ? roundChange : changeTo(to));
+          }
+          if (args.includes('cat-file')) {
+            const [at = ''] = (args.at(-1) ?? '').split(':');
+            return gitOk(args.includes('-t') ? 'blob\n' : textAt(at));
+          }
           return { code: 128, stdout: '', stderr: `fatal: unexpected git ${args.join(' ')}` };
         },
         clone: () => CLONE,
@@ -511,6 +543,36 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
       assert.deepStrictEqual(
         records.map(({ line, verdict }) => [line, verdict.kind]),
         [[1, 'survived']],
+      );
+    });
+
+    it('runs a sent-back survivor beside another edit Brett proposes on its line', async () => {
+      roundBuilt(done(), survivedAdd);
+      const multiplies = mutantEdit({
+        replacement: 'export const add = (a, b) => a * b;',
+        description: 'add multiplies',
+        tests: [OWN],
+      });
+      const { records } = await mutantsRun({ proposed: [multiplies] });
+      assert.deepStrictEqual(
+        records.map(({ line, replacement, verdict }) => [replacement, line, verdict.kind]).sort(),
+        [
+          ['export const add = (a, b) => a * b;', 1, 'survived'],
+          ['export const add = (a, b) => a - b;', 1, 'survived'],
+        ],
+      );
+    });
+
+    it('runs a sent-back survivor on the line the round moved it to', async () => {
+      orderedTestFirstOff();
+      until('mutants');
+      run('mutants', blockedBy(survivedAdd), [survivedAdd], TESTED);
+      run('implement', done(), undefined, TESTED);
+      until('mutants');
+      const { records } = await mutantsRun({ commit: BUILT, source: `// The sum.\n${code}` });
+      assert.deepStrictEqual(
+        records.map(({ line, replacement, verdict }) => [line, replacement, verdict.kind]),
+        [[2, 'export const add = (a, b) => a - b;', 'survived']],
       );
     });
 
