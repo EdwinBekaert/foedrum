@@ -16,7 +16,7 @@ A batch has one section for each repository where it left something not listed y
   Of the findings an approving Taster marked, a step files ten at most, counted across its rounds (ADR 1757).
   A round two attempts answered, as the Gauger and the step it hands on to, holds what each of them answered.
   An attempt that no findings route brought back, as one a rewind scheduled, answers the findings of a step's latest round that no attempt answered; an answer of it that names no step counts for one step only, the one that raised a finding at its place latest.
-  A person's skip or ignore takes back no earlier `pre-existing` answer: the finding that answer left is still filed.
+  A person's skip takes back no earlier `pre-existing` answer: the finding that answer left is still filed, unlike one a person [ignored](#an-ignored-finding).
 - **Still missing:** unmet items of the order and missing capabilities.
   An unmet item is a Taster's finding with `unmet`, `part` or `missing`, which the [acceptance lens](../../../defaults/lenses/diff/acceptance.md) asks for.
   The latest review of its step says what still stands, less what a disposition marked `fixed` or `dismissed`.
@@ -32,6 +32,13 @@ Under it come what it is (a Taster's severity, with whether an unmet item was bu
 Every model text is on one line and read for secrets; an item's is escaped as in the [status comment](../humans/github.md), and a mutant's stands in a fence.
 The repository is that of the worktree the attempt that said it ran in.
 A resumed attempt makes no worktree of its own and ran in that of the session it continues (`ranIn`, `src/engine/ran-in.ts`).
+
+## An ignored finding
+
+A finding a person ignored at a findings stop is listed neither as already wrong nor as still missing, and opens no issue in the Brewery, whatever an earlier round answered ([ADR 2241b](../../adr/2241b-a-finding-a-person-ignored-is-no-open-work.md)).
+The ignore covers that step's finding by its lens and place, or with no file by its words, in every round up to the latest one that raised it as the person read it: the same place, lens, severity and why.
+In that latest round it covers only a finding with the same why, since the round can hold another one at the same place; an earlier round may have worded it differently.
+A later round that raises a finding there raises it anew.
 
 ## The issue
 
@@ -74,6 +81,7 @@ The status comment's **Filed** line gives that issue's number and says only that
 The status comment is on the Brewery issue, so its **Findings** section names a security finding as any other.
 A security finding that is no unmet item, and that a brewer dismissed or marked fixed, opens no issue, and the line of that answer is not held back: the merge brief lists it as any other, and so does the pull request's body, but for a fixed one, which it never lists.
 A skip or an ignore opens no issue of its own: a security finding the change introduced, which nothing left as pre-existing, is listed as any other finding a person skipped past or ignored.
+An [ignored](#an-ignored-finding) one that something did leave as pre-existing opens no issue either, and stays held back as above.
 
 ## The merge brief and the status comment
 

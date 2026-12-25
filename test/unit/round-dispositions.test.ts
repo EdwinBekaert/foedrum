@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { earlierFindingsInput } from '../../src/brewers/attempt-rounds.ts';
+import { earlierFindingsInput, earlierFindingsText } from '../../src/brewers/attempt-rounds.ts';
 import type { OutDocRead } from '../../src/brewers/claude-runner.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
@@ -409,7 +409,7 @@ describe('a later tasting round gets the earlier findings with their disposition
         '',
         'Round tasting#2:',
         '- minor in the change as a whole, there before the change: The retry loop sleeps without a jitter',
-        '  open',
+        '  noted',
       ].join('\n'),
     );
   });
@@ -638,6 +638,66 @@ describe('which attempts give a round its findings and dispositions (review of #
     assert.doesNotMatch(prompt, NEVER_AGAIN);
     assert.deepEqual(reads, []);
   });
+});
+
+/** Round 1 of the Taster succeeded with `verdict` and `findings`. */
+const tastedOnce = (verdict: 'approve' | 'changes', findings: TastingFinding[]): Event[] => [
+  ...ROUND_ONE,
+  eventBuilders['step.finished'](doneOf('tasting', 1, { verdict, findings })),
+];
+
+/** The earlier findings the second round is given after `events`. */
+const secondRoundReads = async (events: readonly Event[]): Promise<string> => {
+  const started: Event[] = [
+    ...events,
+    eventBuilders['step.scheduled'](toRun('tasting', 2)),
+    eventBuilders['step.started'](inTree('tasting', 2)),
+  ];
+  return inputText((await planRound(started, 2)).prompt, 'earlierFindings');
+};
+
+describe("an approval's note in a later round (#2241)", () => {
+  it('reads a finding an approving round only noted as noted, though the change introduced it', async () => {
+    assert.equal(
+      await secondRoundReads(tastedOnce('approve', [cap])),
+      ['Round tasting#1:', '- minor in src/retry.ts: Five tries is too few', '  noted'].join('\n'),
+    );
+  });
+
+  it('leaves open the finding of a round that asked for changes and sent nothing back', async () => {
+    assert.equal(
+      await secondRoundReads(tastedOnce('changes', [deadline])),
+      ['Round tasting#1:', '- major in src/wait.ts:12: The poll has no deadline', '  open'].join(
+        '\n',
+      ),
+    );
+  });
+
+  it("reads an approval's finding that a later attempt answered with that answer", async () => {
+    const events: Event[] = [
+      ...tastedOnce('approve', [cap]),
+      eventBuilders['step.scheduled'](toRun('implement', 2)),
+      eventBuilders['step.started'](inTree('implement', 2)),
+      eventBuilders['step.finished'](doneOf('implement', 2, { dispositions: [dismissed] })),
+    ];
+    assert.equal(
+      await secondRoundReads(events),
+      [
+        'Round tasting#1:',
+        '- minor in src/retry.ts: Five tries is too few',
+        '  dismissed: The order sets the cap',
+      ].join('\n'),
+    );
+  });
+
+  for (const reviewing of ['change', 'plan', 'audit'] as const) {
+    it(`tells a later round of the ${reviewing} never to raise a noted finding again unless a later change made it worse`, () => {
+      assert.match(
+        earlierFindingsText(reviewing),
+        /^(?=[^\n]*\bnever\b)(?=[^\n]*\bnoted\b)[^\n]*unless a later change made it worse/im,
+      );
+    });
+  }
 });
 
 describe('earlierFindingsInput: a step of several lenses together (#560, ADR 0220)', () => {

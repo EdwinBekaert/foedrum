@@ -10,6 +10,7 @@ import { atGate } from '../engine/plan-applied.ts';
 import { claimedPullRequestOf } from '../engine/pull-request-claims.ts';
 import { counted, testRunsOf, timeOf } from '../engine/receipt.ts';
 import { reviewedAt } from '../engine/scope-review.ts';
+import { notedSurvivors } from '../engine/survivors.ts';
 import { messageOf } from '../platform/errors.ts';
 import { type Event, type OrderRef, pullRequestOf, type StuckReason } from '../schemas/events.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
@@ -99,7 +100,8 @@ const endedTexts = (batch: Batch, before: Batch | undefined): string[] =>
           ? []
           : [`${number(usage.inputTokens)} input, ${number(usage.outputTokens)} output tokens`]),
       ];
-      const said = `${id} #${attempt.attempt} ${OUTCOME_WORDS[attempt.outcome.kind]}`;
+      const how = notedSurvivors(attempt) ?? OUTCOME_WORDS[attempt.outcome.kind];
+      const said = `${id} #${attempt.attempt} ${how}`;
       return [took.length === 0 ? said : `${said} (${took.join(', ')})`];
     }),
   );

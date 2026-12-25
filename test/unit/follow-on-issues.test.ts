@@ -386,6 +386,128 @@ describe('unmet items and missing capabilities in the leftovers issue (#840)', (
     assert.match(items[0] ?? '', /add a --yaml flag/);
   });
 
+  /** A finding the change introduced, and another at another place. */
+  const jitter: TastingFinding = {
+    file: 'src/old.ts',
+    line: 9,
+    severity: 'major',
+    why: 'The retry has no jitter',
+    introduced: true,
+    confidence: 0.8,
+  };
+  const unlogged: TastingFinding = {
+    ...jitter,
+    file: 'src/other.ts',
+    line: 4,
+    why: 'The log names no batch',
+  };
+  /** `finding` as a later round words it when it raises it again. */
+  const again = (finding: TastingFinding): TastingFinding => ({
+    ...finding,
+    why: 'It still does, as the first round said',
+  });
+
+  /**
+   * Batch 12-1, merged: the acceptance Taster asks for changes with `first`, the fix round leaves
+   * each as pre-existing, the Taster asks again with `second`, which makes the batch Stuck, and a
+   * person goes on past the stop.
+   */
+  const pastTheStop = (
+    first: TastingFinding[],
+    second: TastingFinding[],
+    past: 'ignore' | 'skip',
+  ): void => {
+    ordered('pair');
+    run('implement', done());
+    run('acceptance', blocked(first));
+    run('implement', done(first.map(leftAsPreExisting)));
+    run('acceptance', blocked(second));
+    const by = { batchId: '12-1', by: 'ann', via: 'terminal' } as const;
+    accept(
+      past === 'skip'
+        ? { kind: 'skip', ...by }
+        : { kind: 'answer', ...by, answers: [], findings: { fix: [], ignore: 'all' } },
+    );
+    run('audit', approved());
+    ended('merged');
+  };
+
+  it('files no finding a person ignored, though an earlier round answered it pre-existing (#2241)', async () => {
+    pastTheStop([jitter, unlogged], [again(jitter)], 'ignore');
+    const body = await filedBody();
+    assert.equal(itemsOf(body).length, 1, body);
+    assert.match(body, /src\/other\.ts:4/);
+    assert.doesNotMatch(body, /src\/old\.ts/);
+  });
+
+  it('files the other finding about the change as a whole when a person ignored one (#2241)', async () => {
+    const { file, line, ...whole } = jitter;
+    const silent = { ...whole, why: 'The change logs nothing' };
+    pastTheStop([whole, silent], [whole], 'ignore');
+    const body = await filedBody();
+    assert.equal(itemsOf(body).length, 1, body);
+    assert.match(body, /The change logs nothing/);
+    assert.doesNotMatch(body, /The retry has no jitter/);
+  });
+
+  it('files no unmet item a person ignored, though an earlier round answered it pre-existing (#2241)', async () => {
+    pastTheStop([inPart, absent], [inPart], 'ignore');
+    const items = await filedItems();
+    assert.equal(items.length, 1, items.join('\n'));
+    assert.match(items[0] ?? '', /add a --yaml flag/);
+  });
+
+  it('files the pre-existing answer to a finding a person skipped past', async () => {
+    pastTheStop([jitter, unlogged], [again(jitter)], 'skip');
+    const body = await filedBody();
+    assert.equal(itemsOf(body).length, 2, body);
+    assert.match(body, /src\/old\.ts:9/);
+  });
+
+  it('files a finding of another lens at the place of one a person ignored', async () => {
+    const slow = { ...jitter, lens: 'diff/correctness' };
+    const owned = { ...jitter, lens: 'diff/design', why: 'Two places own the retry' };
+    pastTheStop([slow, owned], [again(slow)], 'ignore');
+    assert.match(await filedBody(), /Two places own the retry/);
+  });
+
+  it("files a step's finding though a person ignored another step's at its place", async () => {
+    const drawn = { ...jitter, why: 'The jitter is drawn once' };
+    ordered('pair');
+    run('implement', done());
+    run('acceptance', blocked([jitter]));
+    run('implement', done([leftAsPreExisting(jitter)]));
+    run('acceptance', approved());
+    run('audit', blocked([drawn]));
+    run('implement', done());
+    run('acceptance', approved());
+    run('audit', blocked([drawn]));
+    accept({
+      kind: 'answer',
+      batchId: '12-1',
+      by: 'ann',
+      via: 'terminal',
+      answers: [],
+      findings: { fix: [], ignore: 'all' },
+    });
+    ended('merged');
+    const items = await filedItems();
+    assert.equal(items.length, 1, items.join('\n'));
+    assert.match(items[0] ?? '', /The retry has no jitter/);
+  });
+
+  it('opens no Brewery issue for a security finding a person ignored (#2241)', async () => {
+    const leak = { ...jitter, lens: 'diff/security' };
+    const exposed = { ...unlogged, lens: 'diff/security' };
+    pastTheStop([leak, exposed], [again(leak)], 'ignore');
+    const inBrewery = breweryInMemory();
+    const driver = await drive(preExistingIssueEffects({ host: inBrewery.host, brewery, recipes }));
+    await driver.tick();
+    await driver.tick();
+    assert.equal(inBrewery.titles.length, 1, inBrewery.titles.join('\n'));
+    assert.match(inBrewery.titles[0] ?? '', /src\/other\.ts:4/);
+  });
+
   /** What both filing paths open, over two passes. */
   const filedByBoth = async () => {
     const onTarget = mutantsHost();

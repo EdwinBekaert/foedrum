@@ -262,20 +262,49 @@ export const answeredAt = ({ ran, dispositions }: LensRound): number[] =>
 export const MOST_FINDINGS_LISTED = 10;
 
 /**
+ * Whether the finding of `round` at `at` is one its approval only noted: the round sent no round,
+ * no disposition answered the finding, since a disposition wins over the approval, and it is no
+ * unmet item of the order, which the leftovers issue lists as still missing.
+ */
+const onlyNoted = (round: LensRound): ((finding: KeptFinding, at: number) => boolean) => {
+  const approval = approved(round.ran);
+  const answered = answeredAt(round);
+  return (finding, at) => approval && finding.unmet === undefined && !answered.includes(at);
+};
+
+/**
  * For each finding of `round`, whether only the Taster's own mark leaves it as there before the
- * change: the round is an approval, so it sent no round, the finding has `introduced: false`, and
- * no disposition answered it, since a disposition wins over the mark. An unmet item of the order
- * is never one: the leftovers issue lists it as still missing.
+ * change: its approval only noted it (`onlyNoted`), and it has `introduced: false`.
  */
 export const leftByMark = (round: LensRound): boolean[] => {
-  const { outcome } = round.ran;
-  const approved = outcome.kind === 'succeeded' && tastingOf(outcome.output)?.verdict === 'approve';
-  const answered = answeredAt(round);
-  return roundFindings(round.ran).map(
-    (finding, at) =>
-      approved && !finding.introduced && finding.unmet === undefined && !answered.includes(at),
-  );
+  const noted = onlyNoted(round);
+  return roundFindings(round.ran).map((finding, at) => !finding.introduced && noted(finding, at));
 };
+
+/** Whether a round is an approval, which sends no round: what it raised, it only noted. */
+export const approved = ({ outcome }: LensRound['ran']): boolean =>
+  outcome.kind === 'succeeded' && tastingOf(outcome.output)?.verdict === 'approve';
+
+/**
+ * For each finding of each of `rounds`, whether it is an approval's note about what the change
+ * brought in that still stands: its approval only noted it (`onlyNoted`), and no later round
+ * raised it again, at the same place by the same lens. A later round is told not to raise a note
+ * again, so only its own round still names it. One with no file is never the same as another.
+ */
+export const standingNotes = (rounds: readonly LensRound[]): boolean[][] =>
+  rounds.map((round, nth) => {
+    const noted = onlyNoted(round);
+    const later = new Set(
+      rounds
+        .slice(nth + 1)
+        .flatMap(({ ran }) => roundFindings(ran))
+        .filter(({ file }) => file !== undefined)
+        .map(spotOf),
+    );
+    return roundFindings(round.ran).map(
+      (finding, at) => finding.introduced && noted(finding, at) && !later.has(spotOf(finding)),
+    );
+  });
 
 /** What a later round of a step raises a finding again by: its lens and its place. */
 export const spotOf = (finding: KeptFinding): string =>
