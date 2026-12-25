@@ -278,7 +278,7 @@ describe('an xunit test whose report names no file', () => {
     assert.deepEqual(end.ending, noKill);
   });
 
-  it("is not the round's own when it is older and fails, though the round changed its file", async () => {
+  it("is not the round's own when it is an older test with a void method", async () => {
     const end = await prove({ ...csharpRound(), onCode: xunit(true) });
     olderFails(end, /Adds_zero/);
   });
