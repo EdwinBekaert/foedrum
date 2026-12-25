@@ -9,7 +9,14 @@ import { survivorText } from '../../src/engine/survivors.ts';
 import { parseJunit } from '../../src/formats/junit.ts';
 import { parseTap } from '../../src/formats/tap.ts';
 import type { ReadReport, ReportedTest } from '../../src/formats/test-report.ts';
-import { addSurvivor, patch } from './later-round-proof.ts';
+import {
+  addSurvivor,
+  patch,
+  proveSurvivorRound,
+  ran,
+  testFile,
+  worktreePath,
+} from './later-round-proof.ts';
 
 const testsOf = (parsed: ReadReport): ReportedTest[] => {
   assert.ok(parsed.readable, parsed.readable ? '' : parsed.reason);
@@ -139,6 +146,33 @@ export const junitMap = (...modules: { name: string; tests: string[] }[]): MapRe
     })),
   },
 });
+
+/**
+ * The red proof of a survivor round that wrote `to` over lines of a first round's file of `lines`.
+ * Every test passes on its code, and `report` says which fails on the survivor, run under `root`.
+ */
+export const proveRewritten = ({
+  lines,
+  to,
+  report,
+  path = testFile,
+}: {
+  lines: readonly string[];
+  to: Readonly<Record<number, string>>;
+  report: (root: string, survivorRun: boolean) => ReportedTest[];
+  path?: string;
+}) => {
+  const { round, after } = rewritten(path, lines, to);
+  return proveSurvivorRound({
+    first: newFile(path, lines),
+    round,
+    files: { [path]: { before: fileText(lines), after } },
+    listed: ['src/add.mjs', path],
+    ...(path.endsWith('.py') ? { map: junitMap({ name: 'api', tests: ['tests/**'] }) } : {}),
+    onCode: report(worktreePath, false),
+    mutated: ({ path: tree }) => ran(report(tree, true)),
+  });
+};
 
 /** The refusal of a round that removed line `at` of `file` outside the tests that count. */
 export const weakenedAt = (file: string, at: number) => ({
