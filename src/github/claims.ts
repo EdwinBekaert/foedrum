@@ -6,7 +6,7 @@
 
 import type { ClaimHost } from '../engine/issue-claims.ts';
 import { claimRef } from '../engine/issue-claims.ts';
-import { GitCommit, GitHubError, GitRef, RepositoryId } from '../schemas/github.ts';
+import { GitCommit, GitHubError, GitHubIssue, GitRef, RepositoryId } from '../schemas/github.ts';
 import { CommitSha } from '../schemas/store.ts';
 import { checked, refused, repoPath } from './answers.ts';
 import type { GitHubClient } from './client.ts';
@@ -96,8 +96,16 @@ export const githubClaimHost = (client: GitHubClient): ClaimHost => {
         `GitHub did not delete ${claimRef(issue)} of ${repo}: ${answer.errors.map((error) => error.message).join('; ')}`,
       );
     },
-    isPullRequest: () => {
-      throw new Error('not implemented');
+    isPullRequest: async (repo, issue, signal) => {
+      const what = `the issue ${repo}#${issue}`;
+      const found = await client.rest(
+        'GET',
+        `/repos/${repoPath(repo)}/issues/${issue}`,
+        undefined,
+        signal,
+      );
+      if (found.status !== 200) throw refused(found.status, found.body, what);
+      return checked(GitHubIssue, found.body, what).pull_request !== undefined;
     },
   };
 };
