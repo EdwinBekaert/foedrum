@@ -6,6 +6,7 @@ import type { AttemptRef } from '../engine/attempt-key.ts';
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
 import type { Batch } from '../engine/fold.ts';
 import { survivorText } from '../engine/survivors.ts';
+import { isAbsolutePath } from '../formats/coverage-report.ts';
 import { MAX_REPORT_BYTES, type ReportedTest, testPath } from '../formats/test-report.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
 import { lastLine, messageOf } from '../platform/errors.ts';
@@ -205,6 +206,10 @@ type StartedRound = {
 
 /** The most survivors a refusal names. */
 const MOST_NAMED_SURVIVORS = 5;
+
+/** `places` with each file under `root`: a path from the root would also match by its end. */
+const placedUnder = (places: Places, root: string): Places =>
+  new Map([...places].map(([key, file]) => [key, `${root}/${file}`]));
 
 export function createMappedProof(options: MappedProofOptions): MappedProof {
   const {
@@ -406,13 +411,23 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         );
         continue;
       }
-      for (const test of failuresOf(placedByClassname(withoutRoots(run.reports, roots), places))) {
+      const located = placedByClassname(
+        withoutRoots(run.reports, roots),
+        placedUnder(places, String(roots[0])),
+      );
+      for (const test of failuresOf(located)) {
         // A group fails with any of its tests, so it is no test that caught the mutant.
         if (!test.leaf || !counts(test, roots)) continue;
         killing.add(testPath(test));
-        // The scratch tree is gone by the time the file is compared, so it is kept without it.
-        const file = testFileOf(test, roots);
-        const kept = file === undefined ? test : { ...test, location: { ...test.location, file } };
+        // The scratch tree is gone by the time the file is compared, so a path in it is kept as
+        // one in the worktree. A relative one stays: it may start at a module's folder.
+        const file = isAbsolutePath(test.location?.file ?? '')
+          ? testFileOf(test, roots)
+          : undefined;
+        const kept =
+          file === undefined
+            ? test
+            : { ...test, location: { ...test.location, file: `${worktree.path}/${file}` } };
         caught.set(JSON.stringify([testPath(test), kept.location]), kept);
         killed.add(survivor);
       }
@@ -705,7 +720,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       );
       // A round that added no test may have made one stronger, which only a kill shows.
       if (added.length > 0 || (testsOnly && paths.some(inTests))) {
-        const located = placedByClassname(judged, places);
+        const located = placedByClassname(judged, placedUnder(places, worktree.path));
         const failing = failuresOf(located).filter(({ leaf }) => leaf);
         const reported = located.flatMap(({ tests }) => tests);
         const caught = new Map<string, ReportedTest>();

@@ -472,7 +472,7 @@ const standsIn = (
 
 /**
  * The lines that line `index` of `lines` lies under, as the source writes them. One that ends at an
- * opening bracket takes the line after it, which holds a name written there.
+ * opening parenthesis takes the line after it, which holds a name written there.
  */
 const headingOf = (lines: readonly string[], index: number): string =>
   linesAbove(lines, index)
@@ -507,9 +507,10 @@ export const sightedIn = (text: string, tests: readonly ReportedTest[]): SoughtT
  * The one reported test a line declared once can make is that line's, however its groups are
  * written, unless the file no longer declares its name: the line may then be a namesake's, removed
  * whole. Else the groups decide: a report that states a group the file opens holds even a name
- * declared once to it,
- * two declarations in the same groups cannot be told apart, nor can one under a group the source
- * does not name.
+ * declared once to it, and two declarations in the same groups cannot be told apart, nor can one
+ * under a group the source does not name. A report that states no such group takes a name declared
+ * once, but under a group, when another reported test can come from that line, only for a test in
+ * sight.
  */
 const isItsDeclaration = (
   lines: readonly string[],
@@ -524,7 +525,12 @@ const isItsDeclaration = (
   const made = () => reported.filter((each) => declarationOf(each.name)(String(lines[index])));
   if (left && declaring.length === 1 && made().length === 1) return true;
   const stated = statedGroups(lines, test);
-  if (!stated.some((source) => source.length > 0)) return declaring.length < 2;
+  if (!stated.some((source) => source.length > 0)) {
+    return (
+      declaring.length < 2 &&
+      (test.inSight || openedAbove(lines, index, []).length === 0 || made().length < 2)
+    );
+  }
   const unread = declaring.some((each) =>
     linesAbove(lines, each).some((at) => opensUnreadGroup(String(lines[at]))),
   );
