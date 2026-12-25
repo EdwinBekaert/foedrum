@@ -269,7 +269,7 @@ export function writeSystemPromptFile(file: string, text: string): void {
  * never the file it points at. Throws when it is outside the worktree, where a linked folder on its
  * path (a junction needs no privilege on Windows), or `..`, could lead.
  */
-const inWorktree = (file: string, root: string): string => {
+const outDocPlace = (file: string, root: string): string => {
   const real = join(realpathSync(dirname(file)), basename(file));
   if (pathInside(realpathSync(root), real) === undefined) {
     throw new Error(`the out doc ${file} is outside the worktree`);
@@ -285,7 +285,7 @@ export function clearOutDocFile(file: string, root: string): void {
   const found = lstatSync(file, { throwIfNoEntry: false });
   // A folder is no out doc, and the read after the run says so.
   if (found === undefined || found.isDirectory()) return;
-  inWorktree(file, root);
+  outDocPlace(file, root);
   unlinkSync(file);
 }
 
@@ -295,7 +295,7 @@ export function clearOutDocFile(file: string, root: string): void {
  * then never ends on it, and the person still has it. Throws when it cannot.
  */
 export function setAsideOutDocFile(file: string, root: string, attempt: number): string {
-  const real = inWorktree(file, root);
+  const real = outDocPlace(file, root);
   const suffix = `.lost-before-${attempt}`;
   renameSync(real, `${real}${suffix}`);
   return `${file}${suffix}`;
@@ -318,7 +318,7 @@ export function restoreOutDocFile(file: string, root: string, copy: string): voi
     throw error;
   }
   // A new file only: `wx` neither follows a link put in its place nor overwrites one.
-  writeFileSync(inWorktree(file, root), text, { flag: 'wx' });
+  writeFileSync(outDocPlace(file, root), text, { flag: 'wx' });
 }
 
 /** How the process ended, from what the stream process answered. */
