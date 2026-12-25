@@ -52,4 +52,15 @@ describe('the own-assertion mark of a JUnit failure', () => {
       ],
     );
   });
+
+  it("skips the blank lines a message starts with, which node's message attribute drops", () => {
+    const parsed = parseJunit(
+      readFileSync('test/fixtures/node-test-junit/blank-lines.xml', 'utf8'),
+    );
+    assert.ok(parsed.readable);
+    assert.deepEqual(
+      parsed.report.tests.map(({ name, ownAssertion }) => [name, ownAssertion === true]),
+      [['throws an error whose message starts with blank lines', false]],
+    );
+  });
 });

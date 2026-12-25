@@ -30,10 +30,11 @@ const ASSERTION_MESSAGE = /^(?:assert |AssertionError\b|Assert\.\w+\(\) Failure)
  * Whether node's `testCodeFailure`, its type for a failed assert and any thrown error, shows that
  * the thrown error has the assertion code. The text is node's print of a wrapper and its cause: the
  * code under test writes both messages, so their lines are skipped, and only a property of the
- * cause itself counts, after its stack, never of a cause of the cause.
+ * cause itself counts, after its stack, never of a cause of the cause. `thrown` is the message as
+ * printed, which the testcase's `failure` attribute holds: the failure's `message` is trimmed.
  */
-const threwAssertion = (failure: Element): boolean => {
-  const messageLines = (failure.attributes.get('message') ?? '').split('\n').length;
+const threwAssertion = (failure: Element, thrown: string): boolean => {
+  const messageLines = thrown.split('\n').length;
   const lines = textOf(failure).trim().split(/\r?\n/);
   const cause = lines.findIndex((line, at) => at >= messageLines && line.startsWith('  cause: '));
   if (cause < 0) return false;
@@ -46,11 +47,11 @@ const threwAssertion = (failure: Element): boolean => {
 };
 
 /** Whether a failure element shows that the test failed on an assertion of its own. */
-const isOwnAssertion = (element: Element): boolean => {
+const isOwnAssertion = (element: Element, thrown: string): boolean => {
   if (isAssertion(element)) return true;
   if (element.name !== 'failure') return false;
   const type = element.attributes.get('type') ?? '';
-  if (type === 'testCodeFailure') return threwAssertion(element);
+  if (type === 'testCodeFailure') return threwAssertion(element, thrown);
   const unsaid = type === '' || type === 'failure' || type.startsWith('Xunit.Sdk.');
   return unsaid && ASSERTION_MESSAGE.test(element.attributes.get('message') ?? '');
 };
@@ -67,6 +68,8 @@ function testcase(element: Element, groups: readonly string[]): ReportedTest {
   // Where the writer gives it, as node's (a file) and pytest's (a file and a line) do.
   const location = testLocation(attributes.get('file'), attributes.get('line'));
   const classname = attributes.get('classname') ?? '';
+  const thrown = attributes.get('failure') ?? '';
+  const own = failed.length > 0 && failed.every((each) => isOwnAssertion(each, thrown));
   return {
     name,
     result,
@@ -76,7 +79,7 @@ function testcase(element: Element, groups: readonly string[]): ReportedTest {
     ...(groups.length === 0 ? {} : { groups }),
     ...(classname === '' ? {} : { classname }),
     ...(failed.length > 0 && failed.every(isAssertion) ? { assertion: true as const } : {}),
-    ...(failed.length > 0 && failed.every(isOwnAssertion) ? { ownAssertion: true as const } : {}),
+    ...(own ? { ownAssertion: true as const } : {}),
   };
 }
 

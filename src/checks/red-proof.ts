@@ -79,6 +79,33 @@ export const failuresOf = (reports: readonly MappedReport[]): PlacedTest[] =>
   );
 
 /**
+ * `reports` with the folder of the run, under any of `roots`, taken out of what tells a test from
+ * another: some runners write it there, and a survivor's run has a folder of its own.
+ */
+export const withoutRoots = (
+  reports: readonly MappedReport[],
+  roots: readonly string[],
+): MappedReport[] => {
+  const folders = roots.map((root) =>
+    root
+      .split(/[\\/]/)
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+      .join('[\\\\/]'),
+  );
+  const folder = new RegExp(`(?:${folders.join('|')})(?:[\\\\/]|$)`, 'gi');
+  const bare = (text: string): string => text.replace(folder, '');
+  return reports.map((report) => ({
+    ...report,
+    tests: report.tests.map(({ name, groups, classname, ...test }) => ({
+      ...test,
+      name: bare(name),
+      ...(groups === undefined ? {} : { groups: groups.map(bare) }),
+      ...(classname === undefined ? {} : { classname: bare(classname) }),
+    })),
+  }));
+};
+
+/**
  * A Gauger round a findings route, the Cellarman's hand-over or a rewind sent back, which the red
  * proof may prove by a run that shows no failing test when it only updated older tests, or, started
  * on code, changed nothing.
@@ -271,7 +298,7 @@ const indentOf = (line: string): number => line.length - line.trimStart().length
  * A line that starts something of its own rather than closing what is above it, or opening the
  * body of it, as C#'s brace on a line of its own does.
  */
-const STARTS = /^\s*[^\s{})\]]/;
+const STARTS = /^\s*(?:[^\s{})\]]|\{\s*\S)/;
 
 /**
  * Whether a line of `added` lies in the test `text` declares at `line`: the test ends before the
@@ -288,30 +315,34 @@ export function addsToTest(text: string, line: number, added: ReadonlySet<number
 }
 
 /**
- * Whether `line` declares `name` as Python's `def` does, without pytest's parameter (`test[1-2]`),
- * or as a C# method does, without the arguments or the class a display name adds.
+ * Tells whether a line declares `name` as Python's `def` does, without pytest's parameter
+ * (`test[1-2]`), or as a C# method does, without the arguments or the class a display name adds.
+ * What it looks for is worked out once, as a whole run's names are asked of every line. The bound
+ * on the return type's generics keeps the search of a long line linear.
  */
-const declaresInCode = (line: string, name: string): boolean => {
-  if (line.includes(`def ${name.split('[', 1).join('')}(`)) return true;
+const codeDeclarationOf = (name: string): ((line: string) => boolean) => {
+  const def = `def ${name.split('[', 1).join('')}(`;
   const method = String(name.split('(', 1).join('').split('.').at(-1));
-  // The cheap look first: a whole run's names are asked of every line.
-  return (
-    line.includes(method) &&
-    /^[\p{L}\p{N}_]+$/u.test(method) &&
-    new RegExp(`\\b(?:void|Task|ValueTask)(?:<[^()]*>)?\\s+${method}\\s*[(<]`, 'u').test(line)
-  );
+  const csharp = /^[\p{L}\p{N}_]+$/u.test(method)
+    ? new RegExp(`\\b(?:void|Task|ValueTask)(?:<[^()]{0,200}>)?\\s+${method}\\s*[(<]`, 'u')
+    : undefined;
+  return (line) =>
+    line.includes(def) || (csharp !== undefined && line.includes(method) && csharp.test(line));
 };
 
 /** A name without the groups a runner may report before it (`group > test`). */
 const ownNameOf = (name: string): string => String(name.split(' > ').at(-1));
 
 /**
- * Whether `line` declares the test `name`: a test call that quotes it, with or without the groups
- * before it, which the line does not hold, or a method of its name.
+ * Tells whether a line declares the test `name`: a test call that quotes it, with or without the
+ * groups before it, which the line does not hold, or a method of its name.
  */
-const declaresTest = (line: string, name: string): boolean =>
-  (TEST_OPENING.test(line) && (declares(line, name) || declares(line, ownNameOf(name)))) ||
-  declaresInCode(line, name);
+const declarationOf = (name: string): ((line: string) => boolean) => {
+  const own = ownNameOf(name);
+  const inCode = codeDeclarationOf(name);
+  return (line) =>
+    (TEST_OPENING.test(line) && (declares(line, name) || declares(line, own))) || inCode(line);
+};
 
 /** The class a line of Python or C# declares, as its first capture. */
 export const CLASS_DECLARATION = /^\s*(?:\[[^\]]*\]\s*)*(?:\w+\s+)*class\s+([\p{L}\p{N}_]+)/u;
@@ -407,7 +438,7 @@ const standsIn = (
  * of `test` among others of that name: only a group the file opens tells them apart.
  */
 const isItsDeclaration = (lines: readonly string[], index: number, test: NamedTest): boolean => {
-  if (lines.filter((line) => declaresTest(line, test.name)).length < 2) return true;
+  if (lines.filter(declarationOf(test.name)).length < 2) return true;
   const stated = statedGroups(lines, test);
   return stated.some((source) => source.length > 0) && standsIn(lines, index, stated);
 };
@@ -423,13 +454,15 @@ export function lineOutsideTests(
   tests: readonly (string | NamedTest)[],
 ): number | undefined {
   const lines = text.split('\n');
-  const named = tests.map((test) => (typeof test === 'string' ? { name: test } : test));
+  const named = tests
+    .map((test) => (typeof test === 'string' ? { name: test } : test))
+    .map((test) => ({ test, declaredBy: declarationOf(test.name) }));
   return at.find(
     (line) =>
       !linesOver(lines, line - 1).some((index) =>
         named.some(
-          (test) =>
-            declaresTest(String(lines[index]), test.name) && isItsDeclaration(lines, index, test),
+          ({ test, declaredBy }) =>
+            declaredBy(String(lines[index])) && isItsDeclaration(lines, index, test),
         ),
       ),
   );
@@ -739,19 +772,23 @@ export const unplacedTests = (reports: readonly MappedReport[]): ReportedTest[] 
     tests.filter(({ leaf, location }) => leaf && location?.line === undefined),
   );
 
-/** How many times the files of `texts` declare `test` itself, among others of its name. */
+/** A file's text with its lines, split once for all the names asked of it. */
+const splitOnce = (text: string) => ({ text, lines: text.split('\n') });
+
+type SplitText = ReturnType<typeof splitOnce>;
+
+/** How many times `files` declare `test` itself, among others of its name. */
 const declaredUnder = (
-  texts: readonly string[],
+  files: readonly SplitText[],
   test: NamedTest,
   stated: readonly (readonly string[])[],
-): number =>
-  texts.reduce((sum, text) => {
-    const lines = text.split('\n');
-    const own = lines.filter(
-      (line, index) => declaresTest(line, test.name) && standsIn(lines, index, stated),
-    );
+): number => {
+  const declaredBy = declarationOf(test.name);
+  return files.reduce((sum, { lines }) => {
+    const own = lines.filter((line, index) => declaredBy(line) && standsIn(lines, index, stated));
     return sum + own.length;
   }, 0);
+};
 
 /**
  * The paths of the `unplaced` tests that `atStart`, the files as the round started, declare less
@@ -764,23 +801,28 @@ const undeclaredTests = (
   atStart: readonly string[],
   { gained, lost, opened }: { gained: string; lost: string; opened: readonly string[] },
 ): string[] => {
-  const quoted = (text: string, name: string): number =>
-    declarations(text, name) + text.split('\n').filter((line) => declaresInCode(line, name)).length;
-  const texts = [...atStart, gained];
+  const started = atStart.map(splitOnce);
+  const [added, dropped] = [splitOnce(gained), splitOnce(lost)];
+  const quotedOf = (name: string): ((file: SplitText) => number) => {
+    const inCode = codeDeclarationOf(name);
+    return ({ text, lines }) => declarations(text, name) + lines.filter(inCode).length;
+  };
+  const openedOf = (name: string): ((file: SplitText) => number) => {
+    const declaredBy = declarationOf(name);
+    return ({ lines }) => lines.filter(declaredBy).length;
+  };
   // A runner may report a name after its groups, which no file quotes.
   const whole = (name: string): boolean =>
-    !name.includes(' > ') || texts.some((text) => quoted(text, name) > 0);
+    !name.includes(' > ') || [...started, added].some((file) => quotedOf(name)(file) > 0);
   const byName = Map.groupBy(unplaced, ({ name }) => (whole(name) ? name : ownNameOf(name)));
   return [...byName.values()].flatMap((tests) => {
     const [{ name }] = tests as [ReportedTest];
-    const count = whole(name)
-      ? quoted
-      : (text: string) => text.split('\n').filter((line) => declaresTest(line, name)).length;
+    const count = whole(name) ? quotedOf(name) : openedOf(name);
     // `atStart` holds the edited files already: what their edit adds, less what it drops, gives the
     // declarations as the files hold them after the round.
-    const declared = atStart.reduce(
-      (sum, text) => sum + count(text, name),
-      count(gained, name) - count(lost, name),
+    const declared = started.reduce(
+      (sum, file) => sum + count(file),
+      count(added) - count(dropped),
     );
     if (tests.length <= declared) return [];
     const all = [...Map.groupBy(tests, testPath)];
@@ -788,7 +830,7 @@ const undeclaredTests = (
     if (all.length === 1 || declared <= 0) return all.map(([path]) => path);
     const short = all.filter(([, namesakes]) => {
       const [test] = namesakes as [ReportedTest];
-      return namesakes.length > declaredUnder(atStart, test, statedGroups(opened, test));
+      return namesakes.length > declaredUnder(started, test, statedGroups(opened, test));
     });
     return (short.length > 0 ? short : all).map(([path]) => path);
   });

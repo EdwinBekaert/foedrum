@@ -62,6 +62,7 @@ import {
   type SentBackRound,
   testsAddedBy,
   unplacedTests,
+  withoutRoots,
 } from './red-proof.ts';
 import type { TimedRun } from './setup.ts';
 import {
@@ -401,7 +402,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         );
         continue;
       }
-      for (const test of failuresOf(placedByClassname(run.reports, places))) {
+      for (const test of failuresOf(placedByClassname(withoutRoots(run.reports, roots), places))) {
         // A group fails with any of its tests, so it is no test that caught the mutant.
         if (!test.leaf || !counts(test, roots)) continue;
         killing.add(testPath(test));
@@ -599,7 +600,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const missing = named === undefined || silent ? undefined : unreportedNames(named, read);
     const total = named === undefined ? 0 : named.tests.length + named.regressionTests.length;
     const foldCase = foldsCase(platform);
-    const judged = [...read, ...kindReports];
+    const judged = withoutRoots([...read, ...kindReports], [worktree.path, realRoot]);
     const survivors = sentBack?.survivors ?? [];
     // A round that dismissed every survivor owes no kill.
     const owesKills = survivors.length > 0 && sentBack?.dismissed !== true;

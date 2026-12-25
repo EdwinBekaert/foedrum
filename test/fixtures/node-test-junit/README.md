@@ -80,3 +80,17 @@ test('fails an assert with the posing message', () => {
   assert.fail(message);
 });
 ```
+
+`blank-lines.xml` was recorded the same way, with the same Node, from a thrown error whose message starts with blank lines, which node's `message` attribute drops and the testcase's `failure` attribute keeps:
+
+```bash
+node --test --test-reporter=junit --test-reporter-destination=test/fixtures/node-test-junit/blank-lines.xml .foedrum/tmp/611/node/blank.test.mjs
+```
+
+```js
+import { test } from 'node:test';
+
+test('throws an error whose message starts with blank lines', () => {
+  throw new Error("\n\n    at add {\n  code: 'ERR_ASSERTION'");
+});
+```
