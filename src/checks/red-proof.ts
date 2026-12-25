@@ -72,11 +72,13 @@ export type MappedReport = TestReport & { module?: string };
 /** A test as a module's report has it. */
 export type PlacedTest = ReportedTest & { module?: string | undefined };
 
+/** The tests of `reports`, suites among them, each with its report's module. */
+export const testsOf = (reports: readonly MappedReport[]): PlacedTest[] =>
+  reports.flatMap(({ tests, module }) => tests.map((test) => ({ ...test, module })));
+
 /** The tests that failed in `reports`, suites among them. */
 export const failuresOf = (reports: readonly MappedReport[]): PlacedTest[] =>
-  reports.flatMap(({ tests, module }) =>
-    tests.filter(({ result }) => result === 'failed').map((test) => ({ ...test, module })),
-  );
+  testsOf(reports).filter(({ result }) => result === 'failed');
 
 /**
  * `reports` with the folder of the run, under any of `roots`, taken out of what tells a test from

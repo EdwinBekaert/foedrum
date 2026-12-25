@@ -67,6 +67,7 @@ import {
   sightedIn,
   testFileOf,
   testsAddedBy,
+  testsOf,
   unplacedTests,
   withoutRoots,
 } from './red-proof.ts';
@@ -512,12 +513,11 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     tests: readonly PlacedTest[],
     reported: readonly PlacedTest[],
     { repo, commit }: WorktreeRef,
-    modules: readonly EffectiveModule[],
+    moduleOf: (path: string) => string | undefined,
     roots: readonly string[],
     signal: AbortSignal,
   ): Promise<{ at?: string } | { error: string }> => {
     const foldCase = foldsCase(platform);
-    const moduleOf = (path: string): string | undefined => areaOf(modules, path, foldCase)?.module;
     for (const range of ranges) {
       const read = await readDiff(git, clone(repo), range, { signal, removedAt: true });
       if ('error' in read) {
@@ -685,6 +685,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     let atStart: string[] = [];
     const readAtStart = new Set<string>();
     const isTestFile = (path: string): boolean => areaOf(modules, path, foldCase)?.area === 'tests';
+    const moduleOf = (path: string): string | undefined => areaOf(modules, path, foldCase)?.module;
     if (sentBack !== undefined && unplacedTests(judged).length > 0) {
       // A file the round made is not there as it starts, though a later part of its change, read
       // after a merge split the round, edits it.
@@ -730,7 +731,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
             foldCase,
             atStart,
             realRoot,
-            (path) => areaOf(modules, path, foldCase)?.module,
+            moduleOf,
           );
     // A test no added line declares may be one of a test file nothing changed: they are read then.
     const unwritten = sentBack === undefined ? [] : addedByNoLine(judged, sentBack.diff, added);
@@ -757,9 +758,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       if (added.length > 0 || (testsOnly && paths.some(inTests))) {
         const located = placedByClassname(judged, placedUnder(places, worktree.path));
         const failing = failuresOf(located).filter(({ leaf }) => leaf);
-        const reported = located.flatMap(({ tests, module }) =>
-          tests.map((test): PlacedTest => ({ ...test, module })),
-        );
+        const reported = testsOf(located);
         const caught = new Map<string, ReportedTest>();
         const own = testsOnly
           ? await redTests(failing, sentBack, added, worktree, modules, roots, signal)
@@ -818,7 +817,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
                 tests,
                 reported.filter(({ leaf }) => leaf),
                 worktree,
-                modules,
+                moduleOf,
                 roots,
                 signal,
               )
