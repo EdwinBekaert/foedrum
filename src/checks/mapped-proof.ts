@@ -721,28 +721,28 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       ...keptPaths(diff),
       ...(sentBack?.diff ?? []).flatMap(({ oldPath, newPath }) => [oldPath, newPath]),
     ]);
-    let added =
-      sentBack === undefined
-        ? []
-        : testsAddedBy(
-            withoutOlder(judged, places, changed),
-            sentBack.diff,
-            worktree.path,
-            foldCase,
-            atStart,
-            realRoot,
-            moduleOf,
-          );
-    // A test no added line declares may be one of a test file nothing changed: they are read then.
-    const unwritten = sentBack === undefined ? [] : addedByNoLine(judged, sentBack.diff, added);
-    if (sentBack !== undefined && unwritten.length > 0) {
-      const others = sentBack.startFiles.filter(
-        (path) => !readAtStart.has(path) && isTestFile(path),
+    let added: string[] = [];
+    if (sentBack !== undefined) {
+      added = testsAddedBy(
+        withoutOlder(judged, places, changed),
+        sentBack.diff,
+        worktree.path,
+        foldCase,
+        atStart,
+        realRoot,
+        moduleOf,
       );
-      const read = await textsAt(worktree.repo, sentBack.from, others, signal);
-      if ('why' in read) return stuck(read.why);
-      const older = declaredIn(unwritten, read.texts);
-      added = added.filter((path) => !older.has(path));
+      // A test no added line declares may be one of a test file nothing changed: they are read then.
+      const unwritten = addedByNoLine(judged, sentBack.diff, added);
+      if (unwritten.length > 0) {
+        const others = sentBack.startFiles.filter(
+          (path) => !readAtStart.has(path) && isTestFile(path),
+        );
+        const read = await textsAt(worktree.repo, sentBack.from, others, signal);
+        if ('why' in read) return stuck(read.why);
+        const older = declaredIn(unwritten, read.texts);
+        added = added.filter((path) => !older.has(path));
+      }
     }
     let kills: RoundKills | undefined;
     // The survivors a round proven by its own red test leaves, which the follow-up takes.

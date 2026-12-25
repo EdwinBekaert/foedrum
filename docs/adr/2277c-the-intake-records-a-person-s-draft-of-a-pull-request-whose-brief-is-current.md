@@ -1,6 +1,6 @@
 # 2277c. The intake records a person's draft of a pull request whose brief is current
 
-Date: 2026-12-25 · Status: Accepted · Amends [1818](1818-a-merged-tree-check-runs-no-coverage-and-a-draft-pull-request-waits-for-ready-before-its-whole-suite-run.md) (a person's hold is also found while no draft mark is due) and [2263](2263-no-surface-says-to-merge-a-pull-request-that-is-not-ready.md) (a pull request a person makes a draft while its brief stays current is seen as one)
+Date: 2026-12-25 · Status: Accepted · Amends [1818](1818-a-merged-tree-check-runs-no-coverage-and-a-draft-pull-request-waits-for-ready-before-its-whole-suite-run.md) (a person's hold is also found while no draft mark is due, and ends once the pull request is ready again) and [2263](2263-no-surface-says-to-merge-a-pull-request-that-is-not-ready.md) (a pull request a person makes a draft while its brief stays current is seen as one, and a recorded hold is taken back)
 
 ## Context
 
@@ -12,7 +12,8 @@ While its merge brief stayed current no draft mark was due, so every surface wen
 The rule in full is on the [GitHub page](../design/humans/github.md).
 
 - **Each intake pass of `foedrum serve` reads the draft state** of each open pull request Foedrum marked ready whose brief is still current and that has no recorded hold, after it recorded the checks and the reviews, which say whether a brief is still current.
-- **A draft it finds is a person's hold**, recorded under the key of the pull request's next draft mark as `{ held: true }`, as the driver records one it finds, so no later brief marks it ready.
+- **A draft it finds is a person's hold**, recorded under the key of the pull request's next draft mark as `{ held: true }`, as the driver records one it finds, so no brief marks it ready while the hold lasts.
+- **A held pull request that is ready again is held no more**: each pass reads the draft state of each open one too, and records a ready one under the key of its next ready mark as `{ ready: true }`.
 - **The ledger is read again once GitHub answered**: a mark the driver recorded meanwhile leaves nothing to record.
 - **A pull request whose brief is no longer current is the driver's**: it turns it back into a draft, and records a hold when it finds it one already.
 
@@ -23,7 +24,6 @@ The rule in full is on the [GitHub page](../design/humans/github.md).
 - A draft state that cannot be read records nothing, the pass says so, and the next pass reads it again.
 - `foedrum brew` alone runs no intake pass, so it sees no such draft.
 - A surface says it from the pass that records it, not from the moment the person turns the pull request.
-- A recorded hold is never taken back, as before.
 - Code: `recordDraftHolds` in `src/engine/ready-for-review.ts`, called by `createIntake` in `src/engine/intake.ts`, which `src/cli/serve.ts` gives the draft reader.
 
 ## Alternatives considered

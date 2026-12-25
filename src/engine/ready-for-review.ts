@@ -138,8 +138,7 @@ const awaitedMark = (state: State, batchId: string, recipes?: Recipes): AwaitedM
     return open && { url: open.url, key: next('ready'), draft: false };
   }
   const brief = batch && briefNow(state, batch, recipes);
-  if (brief === undefined) return undefined;
-  if (marks(state, batchId, n, 'ready') <= marks(state, batchId, n, 'draft')) return undefined;
+  if (brief === undefined || !personsDraft(state, batchId)) return undefined;
   return { url: brief.pullRequest, key: next('draft'), draft: true };
 };
 

@@ -31,12 +31,12 @@ Any other waits for the first of these that holds, and these words take the plac
 | a recorded review of it has to start a fix round | `no merge yet, a pull request waits for the fix round of its review` |
 | the checks on the head the batch pushed run, failed or are not read, or its merged tree has a conflict or a failed check | `no merge yet, a pull request waits for green checks` |
 | no current merge brief is posted yet | `no merge yet, a pull request waits for its merge brief` |
-| its merge brief is current and a draft mark recorded a person's hold, which is never taken back | `mark a draft pull request ready` |
+| its merge brief is current and a person's hold of it is recorded | `mark a draft pull request ready` |
 
 The batch stays Waiting for you, and its words change only while none of its open pull requests is ready, to what the first one waits for.
 It then has no lane label, and the notify message tells of no pull request of it.
 A draft state is read from the log: the pull request opens as a draft, unless the open recorded that its repository cannot have drafts, and its draft marks change that ([GitHub](github.md), [ADR 2277d](../../adr/2277d-the-ledger-records-a-pull-request-that-opened-draftless.md)).
-A pull request Foedrum marked ready that a person makes a draft while its brief stays current is seen as one once an intake pass of `foedrum serve` records their hold ([ADR 2277c](../../adr/2277c-the-intake-records-a-person-s-draft-of-a-pull-request-whose-brief-is-current.md)).
+A pull request Foedrum marked ready that a person makes a draft while its brief stays current is seen as one once an intake pass of `foedrum serve` records their hold, which ends once a pass finds it ready again ([ADR 2277c](../../adr/2277c-the-intake-records-a-person-s-draft-of-a-pull-request-whose-brief-is-current.md)).
 
 **Code, merge wait:** `mergeWaits`, `unreadyOnTap` and `unreadyWords` in `src/engine/merge-wait.ts`
 
