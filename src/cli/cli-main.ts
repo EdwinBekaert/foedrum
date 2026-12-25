@@ -213,7 +213,11 @@ export const cliFromCheckout = async (
       // Brewery issue's cannot be read.
       orderLabels: (order, signal) => {
         const config = readConfig();
-        const { exec = execProcess, resolve = resolveExecutable } = options ?? {};
+        const { exec, resolve } = {
+          exec: execProcess,
+          resolve: resolveExecutable,
+          ...options,
+        };
         // gh where the PATH lookup finds it, as doctor runs it.
         const client = createGitHubClient({
           exec: (file, args, given) => exec(resolve(file) ?? file, args, given),

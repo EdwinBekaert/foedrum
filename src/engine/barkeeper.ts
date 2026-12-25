@@ -428,8 +428,12 @@ const coversAt = (state: State, recipes: Recipes, batch: Batch, command: KindCom
   const grouped = (step: string) => recipe?.group(step) ?? step;
   const same = (step: string | undefined) =>
     step !== undefined && at !== undefined && grouped(step) === grouped(at);
-  const rank = (step: string) =>
-    recipe?.steps.indexOf(recipe.children(grouped(step))?.[0] ?? step) ?? -1;
+  // Only a rewind ranks steps, and decide takes none without the batch's recipe.
+  const rank = (step: string) => {
+    const loaded = recipe as Recipe;
+    return loaded.steps.indexOf(loaded.children(grouped(step))?.[0] ?? step);
+  };
+  const own = state.standing?.get(batch.id)?.stands ?? [];
   const notAfter = (step: string, decided: string) =>
     rank(decided) >= 0 && rank(step) <= rank(decided);
   const stepsWith = (of: (step: Step) => boolean) =>
@@ -471,10 +475,8 @@ const coversAt = (state: State, recipes: Recipes, batch: Batch, command: KindCom
     }
     return same(stand.stepId);
   };
-  const plansAgain = (stand: Stand): boolean => {
-    const own = state.standing?.get(batch.id)?.stands ?? [];
-    return own.slice(own.indexOf(stand) + 1).some(({ row }) => PLANS_AGAIN.has(row));
-  };
+  const plansAgain = (stand: Stand): boolean =>
+    own.slice(own.indexOf(stand) + 1).some(({ row }) => PLANS_AGAIN.has(row));
   const lapses = (stand: Stand) =>
     (stand.row === 'finding marked fix' || stand.row === 'plan corrected with lauter') &&
     plansAgain(stand);
@@ -517,7 +519,7 @@ const coversAt = (state: State, recipes: Recipes, batch: Batch, command: KindCom
         // Once the step approved, what it finds next is new.
         const approved = [...(step?.attempts.values() ?? [])].some(
           (each) =>
-            each.attempt > (stand.attempt ?? 0) &&
+            each.attempt > (stand.attempt as number) &&
             each.phase === 'finished' &&
             each.outcome.kind === 'succeeded',
         );
