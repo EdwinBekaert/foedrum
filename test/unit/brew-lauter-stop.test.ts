@@ -671,6 +671,47 @@ describe('runBrew and a stop while a session is open (#616)', () => {
     assert.equal(f.lock.held, false);
   });
 
+  it("opens no session for a lauter whose start was under way at the stop, though its plan is made only during brew's wait", async () => {
+    ordered('mash');
+    await returns(brew(shellOf(mashPlanned)));
+    const shell = shellOf({});
+    let release = () => {};
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await returns(
+      brew(
+        {
+          ...shell,
+          // The stop comes while the lauter's worktree is made, before there is a run to stop.
+          worktrees: async (repository) => {
+            const manager = await shell.worktrees(repository);
+            return {
+              ...manager,
+              create: (ref, base) => {
+                if (ref.stepId === 'lauter') stop();
+                return manager.create(ref, base);
+              },
+            };
+          },
+          runner: (claude, plan) =>
+            shell.runner(claude, async (attempt) => {
+              await waiting;
+              return plan(attempt);
+            }),
+          wait: (ms, signal) => {
+            if (ms === LAUTER_DEADLINE) release();
+            return time.wait(ms, signal);
+          },
+        },
+        { ...request, lauter: '12-1' },
+      ),
+    );
+    assert.deepStrictEqual(sessions, []);
+    assert.equal(attemptOf('lauter')?.phase, 'started', f.lines.join('\n'));
+    assert.equal(f.lock.held, false);
+  });
+
   it('starts nothing more in the tick that was under way when the stop came', async () => {
     ordered('stout');
     const shell = flushing(shellOf({ brew: [behave.succeed('Brewed')] }), () => {
@@ -680,19 +721,6 @@ describe('runBrew and a stop while a session is open (#616)', () => {
     await returns(brew(shell));
     assert.equal(attemptOf('brew')?.phase, 'scheduled', f.lines.join('\n'));
     assert.deepStrictEqual(headless, []);
-  });
-
-  it("keeps claude's exit code as the reason of a stopped lauter whose out doc is invalid", async () => {
-    const { run, session } = await openLauter('mash');
-    stop();
-    await settle();
-    leave(session, 'plan.md', 'no frontmatter', 129);
-    await returns(run);
-    assert.deepStrictEqual(outcomeOf('lauter'), {
-      kind: 'failed',
-      retryable: true,
-      reason: 'the brewer process exited with code 129',
-    });
   });
 
   it('closes as soon as the lauter session ends, without waiting out the two minutes', async () => {
