@@ -53,9 +53,10 @@ What the reading commands print holds text of issues and brewers, such as a ques
 What limits that steering is the rights: the Barkeeper runs only the kinds of command the engineer handed over, and some kinds are never handed over and cannot be, among them a refused push, a sanitize stop, a list of proposals, a changed issue, a plan with outside facts and the rights themselves.
 Within a right it was handed, steered text can still choose what the Barkeeper does, but not undo what a person decided: [the table of what stands](humans/commands.md#what-stands) says which commands each decision refuses it afterwards.
 
-[`foedrum once`](humans/commands.md#foedrum-once) lifts those limits for one command: it needs no right and can undo what a person decided ([ADR 2226c](../adr/2226c-foedrum-once-runs-what-the-engineer-asks-and-every-text-says-who-typed-it.md)).
-What it records as `the engineer asked` rests on the permission rule of the Barkeeper's session, which asks the engineer before each `foedrum once`.
-Foedrum cannot check that rule, so a session without it lets steered text type the command.
+[`foedrum once`](humans/commands.md#foedrum-once) lifts some of those limits for one command: it needs no right, takes a list of proposals, a changed issue and a plan with outside facts, and can undo what a person decided, while a refused push, a sanitize stop and the rights themselves stay the engineer's ([ADR 2226c](../adr/2226c-foedrum-once-runs-what-the-engineer-asks-and-every-text-says-who-typed-it.md)).
+What it records as `the engineer asked` rests on a permission rule of the Barkeeper's session that asks the engineer before each `foedrum once`.
+Foedrum writes no such rule and cannot check it, so a session without it lets steered text type the command.
+The rule matches the words typed, so the session also has to refuse other ways to start `foedrum`, such as through `npx` or `node`.
 
 Each decision of the Barkeeper is recorded as `barkeeper.decided` with the reason it gave, and the event is published to the state branch like any other, so the reason, the questions and the answers reach everyone who can read that branch.
 `foedrum decisions` prints each on one line, with control characters escaped.
