@@ -4,6 +4,7 @@
 
 import { join } from 'node:path';
 import { checkName, failingText, passed } from '../checks/gravity.ts';
+import { outputOf } from '../engine/approved-plan.ts';
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import type { AttemptLimits } from '../engine/brewer-runner.ts';
 import { sameFinding } from '../engine/finding-text.ts';
@@ -30,7 +31,6 @@ import {
   roundFindings,
 } from '../engine/lens-rounds.ts';
 import { survivorRoundOf } from '../engine/mutant-rounds.ts';
-import { outputOf } from '../engine/plan-applied.ts';
 import { failedOn, noRerunWhy } from '../engine/pull-request-fix.ts';
 import { ranIn } from '../engine/ran-in.ts';
 import type { StepBrewer } from '../engine/recipe-files.ts';

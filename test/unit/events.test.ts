@@ -19,6 +19,7 @@ import {
 import { MAX_CONFLICTS } from '../../src/schemas/store.ts';
 import {
   attemptReadEvent,
+  barkeeperDecidedEvent,
   eventBuilders,
   proofApprovedEvent,
   proofChosenEvent,
@@ -92,6 +93,19 @@ const proofApproved = proofApprovedEvent({
 });
 const proofApprovedValid = { 'proof.approved': proofApproved };
 
+// A decision of the Barkeeper at a question, with its suggestion, spread into `valid` in the same
+// way.
+const decidedValid = {
+  'barkeeper.decided': barkeeperDecidedEvent({
+    kind: 'questions',
+    command: 'answer',
+    asked: { questions: [question.q] },
+    suggested: { answers: ['keep'] },
+    answer: ['remove'],
+    reason: 'the mobile app no longer calls it',
+  }),
+};
+
 // Typed as a record so that adding or removing an event type fails the typecheck until this list follows;
 // the events of the secret scan of a claimed issue are written out by its own tests
 // (test/unit/order-secret-events.test.ts).
@@ -99,6 +113,7 @@ const valid: Record<Exclude<Event['type'], Unbuilt>, Event> = {
   ...attemptReadValid,
   ...proofChosenValid,
   ...proofApprovedValid,
+  ...decidedValid,
   'batch.ordered': eventBuilders['batch.ordered']({
     batchId: 'b2',
     order: { issue: 101 },
@@ -331,6 +346,7 @@ const valid: Record<Exclude<Event['type'], Unbuilt>, Event> = {
   'sub_order.dropped': subOrderDropped(148, 'measured again first', '136-1'),
   'wind_down.started': windDownStarted(),
   'wind_down.ended': windDownEnded(),
+  'order.ended': eventBuilders['order.ended']({ order: { issue: 7, repo: 'acme/web' } }),
   'order.ranked': eventBuilders['order.ranked']({
     order: { issue: 7, repo: 'acme/web' },
     place: { kind: 'position', position: 2, arrival: '2026-12-30T09:00:00.000Z', tie: 0.5 },

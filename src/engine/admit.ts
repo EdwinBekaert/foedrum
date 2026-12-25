@@ -216,6 +216,9 @@ function rule(state: State, event: Event): string | undefined {
     case 'right.granted':
     case 'right.revoked':
     case 'command.refused':
+    case 'barkeeper.decided':
+    // decide records it with the events that left the order over, which have the lane rules.
+    case 'order.ended':
       return undefined;
     case 'step.rescheduled':
       return lanes(state, event, ['brewing']);
