@@ -53,6 +53,31 @@ describe('the own-assertion mark of a JUnit failure', () => {
     );
   });
 
+  /** The mark of the testcase `name` in node's report of the messages that pose as a `cause:`. */
+  const markOfCauseLines = (name: string): boolean => {
+    const parsed = parseJunit(
+      readFileSync('test/fixtures/node-test-junit/cause-lines.xml', 'utf8'),
+    );
+    assert.ok(parsed.readable);
+    const test = parsed.report.tests.find((each) => each.name === name);
+    assert.ok(test, name);
+    return test.ownAssertion === true;
+  };
+
+  it("takes no `cause:` line of a thrown Error's message for the cause node prints", () => {
+    assert.equal(
+      markOfCauseLines('throws an error whose message poses as a cause with the assertion code'),
+      false,
+    );
+  });
+
+  it('is given for an assertion code printed as the last property, with no comma', () => {
+    assert.equal(
+      markOfCauseLines('throws an error whose assertion code is the last property printed'),
+      true,
+    );
+  });
+
   it("skips the blank lines a message starts with, which node's message attribute drops", () => {
     const parsed = parseJunit(
       readFileSync('test/fixtures/node-test-junit/blank-lines.xml', 'utf8'),

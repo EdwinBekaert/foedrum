@@ -3,16 +3,18 @@
 // declaration. Pure, and createMappedProof on fakes; no process starts.
 
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { lineOutsideTests, testsAddedBy } from '../../src/checks/red-proof.ts';
 import { unplacedReport } from '../helpers/added-tests.ts';
-import { proveSurvivorRound, ran } from '../helpers/later-round-proof.ts';
+import { proveSurvivorRound, ran, strengthened, testFile } from '../helpers/later-round-proof.ts';
 import {
   fileText,
   junitMap,
   junitTests,
   newFile,
   noKill,
+  tapTests,
   testcase,
   testsuite,
 } from '../helpers/later-round-reports.ts';
@@ -60,6 +62,66 @@ describe('a test in a file a survivor round never changed, placed by its classna
   it('is no added one, so its kill proves no round', async () => {
     const end = await prove('def test_new():\n    assert add(1, 1) == 2\n');
     assert.deepEqual(end.ending, noKill);
+  });
+});
+
+describe('an unplaced test of a file neither a survivor round nor its step changed', () => {
+  const floorFile = 'test/floor.test.mjs';
+  const floors = "it('floors', () => {\n  assert.equal(floor(1.5), 1);\n});\n";
+  const start = "test('adds two numbers', () => {\n  assert.equal(add(1, 2), 3);\n});\n";
+  const first = { name: 'adds two numbers' };
+
+  it('is no added one, so the kill of a strengthened test proves the round', async () => {
+    const end = await proveSurvivorRound({
+      round: strengthened,
+      files: {
+        [testFile]: { before: start, after: start.replace('add(1, 2), 3', 'add(-1, -2), -3') },
+        [floorFile]: { before: floors, after: floors },
+      },
+      listed: ['src/add.mjs', testFile, floorFile],
+      onCode: tapTests(first, { name: 'floors' }),
+      mutated: ({ path }) =>
+        ran(
+          tapTests(
+            { ...first, failsAt: { file: join(path, testFile), line: 1 } },
+            { name: 'floors' },
+          ),
+        ),
+    });
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: { shownBy: ['adds two numbers'] } });
+  });
+});
+
+describe('a new test of the name of one in a file only the step changed, on pytest JUnit', () => {
+  const wrong = ['def test_zero():', '    assert add(0, 0) == 1'];
+  /** pytest's JUnit of both files, the new test failing when asked. */
+  const report = (newFails: boolean) =>
+    junitTests(
+      testsuite(
+        'pytest',
+        testcase({ classname: 'tests.test_add', name: 'test_zero' }),
+        testcase({
+          classname: 'tests.test_new',
+          name: 'test_zero',
+          ...(newFails ? { failure: { message: 'assert 0 == 1' } } : {}),
+        }),
+      ),
+    );
+
+  it('is an added one, so its own failure on the code proves the round red', async () => {
+    const end = await proveSurvivorRound({
+      first: newFile('tests/test_add.py', older),
+      round: newFile('tests/test_new.py', wrong),
+      files: {
+        'tests/test_add.py': { before: fileText(older), after: fileText(older) },
+        'tests/test_new.py': { after: fileText(wrong) },
+      },
+      listed: ['tests/test_add.py', 'tests/test_new.py'],
+      map: junitMap({ name: 'api', tests: ['tests/**'] }),
+      onCode: report(true),
+      mutated: () => ran(report(false)),
+    });
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
   });
 });
 

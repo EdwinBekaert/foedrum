@@ -226,6 +226,17 @@ export const PushResult = z.strictObject({
 export type PushResult = z.infer<typeof PushResult>;
 
 /**
+ * The result the ledger keeps for the pull request of the openPullRequest action: its URL, with
+ * `draftless` when it opened ready because its repository cannot have drafts, which no draft mark
+ * would say.
+ */
+export const OpenedPullRequest = z.union([
+  z.string(),
+  z.strictObject({ url: z.string(), draftless: z.literal(true) }),
+]);
+export type OpenedPullRequest = z.infer<typeof OpenedPullRequest>;
+
+/**
  * The result the ledger keeps for a later round's body of the openPullRequest action:
  * the digest of the body it wrote, the first 16 hex digits of its SHA-256, or why it left the
  * body as it was: a person or a bot edited it, or it carries no marker of the batch.

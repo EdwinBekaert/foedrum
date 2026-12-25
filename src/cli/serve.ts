@@ -684,13 +684,8 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             },
             starts: driver.starts,
           });
-    const bases = baseChecks(
-      checked,
-      shell,
-      pushes,
-      merged,
-      githubPullRequestDrafts({ client, reads }).isDraft,
-    );
+    const drafts = githubPullRequestDrafts({ client, reads });
+    const bases = baseChecks(checked, shell, pushes, merged, drafts.isDraft);
     // GitHub's rate limit holds requests until then: no pass starts before it.
     let pausedUntil = 0;
     const pausedBy = (error: unknown): void => {
@@ -745,6 +740,8 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         checks: githubCheckReader(reads, client),
         checkTestStep: (repo) => repositories.find((each) => each.repo === repo)?.ciTestStep,
         reviews: githubReviewReader(reads),
+        drafts,
+        recipes,
         releases: githubReleaseReader(reads, client),
         // The next tick applies the effects of what the pass ordered, so an issue shows its Ordered
         // lane before the pass routes its batch: never beside a drive.

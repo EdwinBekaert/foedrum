@@ -24,6 +24,19 @@ describe('a line that opens with a brace and holds more', () => {
   });
 });
 
+describe('the line that declares a C# test method', () => {
+  const method = (heading: string): string =>
+    [`    public ${heading}`, '    {', '        a++;', '    }'].join('\n');
+
+  it('may give it a `ValueTask` to return', () => {
+    assert.equal(lineOutsideTests(method('async ValueTask Adds()'), [3], ['Adds']), undefined);
+  });
+
+  it('may give it a type parameter after its name', () => {
+    assert.equal(lineOutsideTests(method('void Adds<T>(T value)'), [3], ['Adds']), undefined);
+  });
+});
+
 describe('the return type of a C# test method', () => {
   const method = (type: string): string =>
     [`    public async Task<${type}> Adds()`, '    {', '        a++;', '    }'].join('\n');

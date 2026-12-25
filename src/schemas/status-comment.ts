@@ -43,14 +43,14 @@ export const MergeBriefHidden = z.union([
 ]);
 export type MergeBriefHidden = z.infer<typeof MergeBriefHidden>;
 
-/** A merge brief's pull request marked ready for review, or found so. */
+/** A merge brief's pull request marked ready for review, or found so, which lifts a person's hold. */
 export const MergeBriefReady = z.strictObject({ ready: z.literal(true) });
 export type MergeBriefReady = z.infer<typeof MergeBriefReady>;
 
 /**
  * A pull request whose merge brief a new head outdated, turned back into a draft, found a draft
- * that Foedrum did not make (`held`: a person's, which no later brief marks ready), or in a
- * repository that cannot have drafts.
+ * that Foedrum did not make (`held`: a person's, which no brief marks ready while it stays one), or
+ * in a repository that cannot have drafts.
  */
 export const MergeBriefDraft = z.union([
   z.strictObject({ draft: z.literal(true) }),

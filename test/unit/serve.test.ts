@@ -20,6 +20,7 @@ import type { AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import { DriverRunningError } from '../../src/engine/driver-lock.ts';
+import { draftHeld, stillDraft } from '../../src/engine/ready-for-review.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { StateBranchStopError } from '../../src/engine/state-branch.ts';
 import type { Git } from '../../src/workspace/git.ts';
@@ -581,9 +582,11 @@ describe('runServe', () => {
    * Brews 12-1 through mash-in: the Innkeeper's question was answered with porter, so
    * the batch's steps hold the Innkeeper's attempt beside porter's, which has no such step.
    * With `mash` false the order is routed to porter directly. Every check on its pull request's
-   * head passed; serve ticks until the merge brief is posted, and once more.
+   * head passed; serve ticks until the merge brief is posted, and once more. With `turnedBack` a
+   * person turns the pull request back into a draft once it is marked ready, and serve ticks until
+   * that hold is recorded.
    */
-  const brewMashed = async (mash = true, readyToo = false) => {
+  const brewMashed = async (mash = true, readyToo = false, turnedBack = false) => {
     const porter = JSON.stringify({
       name: 'porter',
       type: 'brew',
@@ -692,13 +695,21 @@ describe('runServe', () => {
       );
     let waits = 0;
     let doneAt: number | undefined;
+    let turned = false;
     const code = await runServe(
       f.setup,
       shell({
         fetch: github.fetch,
         wait: async () => {
           waits++;
-          const done = readyToo ? github.pulls[0]?.draft === false : briefComments().length > 0;
+          const [pull] = github.pulls;
+          // Only once the ledger holds Foedrum's ready mark, so the draft is a person's.
+          if (turnedBack && !turned && pull !== undefined && !stillDraft(log.state(), '12-1')) {
+            pull.draft = true;
+            turned = true;
+          }
+          const ready = readyToo ? pull?.draft === false : briefComments().length > 0;
+          const done = turnedBack ? draftHeld(log.state(), '12-1') : ready;
           // One tick more once it is done, which reads the batch with its brief recorded.
           if (done) doneAt ??= waits;
           if ((doneAt !== undefined && waits > doneAt) || waits > 40) f.controller.abort();
@@ -716,7 +727,7 @@ describe('runServe', () => {
         mergeTree: () => async () => ({ kind: 'clean' }),
       }),
     );
-    return { code, briefComments, pulls: github.pulls };
+    return { code, briefComments, pulls: github.pulls, held: draftHeld(log.state(), '12-1') };
   };
 
   /** A line that says a batch's effects threw: the tick's, a pass's that went on, or one effect's. */
@@ -750,6 +761,13 @@ describe('runServe', () => {
     assert.equal(pulls.length, 1);
     assert.equal(pulls[0]?.draft, false);
     assert.deepStrictEqual(f.lines.filter(failedRead), []);
+  });
+
+  it("records, through serve, a person's hold of a pull request turned back into a draft after it was marked ready", async () => {
+    const { code, pulls, held } = await brewMashed(false, true, true);
+    assert.equal(code, 0);
+    assert.equal(held, true, f.lines.slice(0, 8).join('\n'));
+    assert.equal(pulls[0]?.draft, true);
   });
 
   it('posts the merge brief of a batch routed straight to porter through the same wiring (#867, regression test)', async () => {

@@ -10,7 +10,13 @@ import type { OrderIssue } from '../github/order-text.ts';
 import { messageOf } from '../platform/errors.ts';
 import { PullRequestUrl } from '../schemas/events.ts';
 import type { Question } from '../schemas/step-outcome.ts';
-import type { BatchEffectKey, BodyResult, EffectKey, ScanFinding } from '../schemas/store.ts';
+import type {
+  BatchEffectKey,
+  BodyResult,
+  EffectKey,
+  OpenedPullRequest,
+  ScanFinding,
+} from '../schemas/store.ts';
 import { MAX_REFUSED, MAX_SENSITIVE, PushResult } from '../schemas/store.ts';
 import { remoteBranch } from '../workspace/attempt-worktrees.ts';
 import { isAttemptRevision } from '../workspace/branch-restore-git.ts';
@@ -96,8 +102,11 @@ export interface PullRequestHost {
     signal?: AbortSignal,
     anyAuthor?: boolean,
   ): Promise<readonly FoundPullRequest[]>;
-  /** Opens the pull request; its URL. */
-  open(repo: string, request: PullRequestRequest, signal?: AbortSignal): Promise<string>;
+  /**
+   * Opens the pull request; its URL, with `draftless` when it was asked as a draft and opened ready
+   * because the repository cannot have drafts.
+   */
+  open(repo: string, request: PullRequestRequest, signal?: AbortSignal): Promise<OpenedPullRequest>;
   /** The body of the pull request at `url`, empty when it has none. */
   body(url: string, signal?: AbortSignal): Promise<string>;
   /** Replaces the body of the pull request at `url`, and nothing else of it. */
@@ -678,9 +687,12 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
             const found = listed.find(({ open, commit }) => open || commit === pushed);
             return found === undefined ? undefined : { result: pullRequestUrl(found.url) };
           },
-          apply: async (_key, signal) => {
+          apply: async (_key, signal): Promise<OpenedPullRequest> => {
             const text = await render(from, signal);
-            return pullRequestUrl(await host.open(repo, { ...request, ...text }, signal));
+            const opened = await host.open(repo, { ...request, ...text }, signal);
+            return typeof opened === 'string'
+              ? pullRequestUrl(opened)
+              : { ...opened, url: pullRequestUrl(opened.url) };
           },
         };
       }

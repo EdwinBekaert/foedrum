@@ -3,6 +3,7 @@
 // fakes; no process starts.
 
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { lineOutsideTests } from '../../src/checks/red-proof.ts';
 import type { ReportedTest } from '../../src/formats/test-report.ts';
@@ -15,6 +16,15 @@ import {
   strengthened,
   testFile,
 } from '../helpers/later-round-proof.ts';
+import {
+  fileText,
+  junitTests,
+  newFile,
+  proveRewritten,
+  tapTests,
+  testcase,
+  testsuite,
+} from '../helpers/later-round-reports.ts';
 import { clampSurvivor } from '../helpers/survivor-rounds.ts';
 
 /** One text that holds each survivor's recorded line at its place, read for either file. */
@@ -227,6 +237,74 @@ describe('a survivor round that removes a line the first round added', () => {
       assert.match(end.ending.summary, /bad object/);
     });
   }
+});
+
+describe('a survivor round whose two tests of one name in two groups both kill', () => {
+  it('names the two once', async () => {
+    const lines = ['a', 'b'].flatMap((group) => [
+      `describe('${group}', () => {`,
+      "  it('works', () => {});",
+      '});',
+    ]);
+    const groupsFile = 'test/groups.test.mjs';
+    const report = (root?: string) =>
+      tapTests(
+        { name: 'adds two numbers' },
+        ...['a', 'b'].map((group, at) => ({
+          name: group,
+          of: [
+            {
+              name: 'works',
+              ...(root === undefined
+                ? {}
+                : { failsAt: { file: join(root, groupsFile), line: at * 3 + 2 } }),
+            },
+          ],
+        })),
+      );
+    const end = await proveSurvivorRound({
+      round: newFile(groupsFile, lines),
+      files: { [groupsFile]: { after: fileText(lines) } },
+      listed: ['src/add.mjs', testFile, groupsFile],
+      onCode: report(),
+      mutated: ({ path }) => ran(report(path)),
+    });
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: { shownBy: ['works'] } });
+  });
+});
+
+describe('the killing tests of one file that a report places at no line', () => {
+  it('each cover the removed lines of their own', async () => {
+    const lines = [
+      'def test_a():',
+      '    assert add(1, 2) == 3',
+      'def test_b():',
+      '    assert add(0, 0) == 0',
+    ];
+    const report = (failing: boolean) =>
+      junitTests(
+        testsuite(
+          'pytest',
+          ...['test_a', 'test_b'].map((name) =>
+            testcase({
+              classname: 'tests.test_add',
+              name,
+              ...(failing ? { failure: { message: 'assert 1 == 2' } } : {}),
+            }),
+          ),
+        ),
+      );
+    const end = await proveRewritten({
+      lines,
+      to: { 2: '    assert add(-1, -2) == -3', 4: '    assert add(0, 5) == 5' },
+      path: 'tests/test_add.py',
+      report: (_root, survivorRun) => report(survivorRun),
+    });
+    assert.deepEqual(end.ending, {
+      kind: 'succeeded',
+      output: { shownBy: ['test_a', 'test_b'] },
+    });
+  });
 });
 
 describe('the first removed line that lies in none of the tests named', () => {

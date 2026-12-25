@@ -101,9 +101,11 @@ export const githubPullRequests = (options: GitHubPullRequestsOptions): PullRequ
       let answer = await ask(draft);
       // A repository that cannot have drafts (a private one on GitHub Free) gets it ready: the
       // body already says a person reviews it first.
-      if (draft && answer.status === 422 && refusesDrafts(answer.body)) answer = await ask(false);
+      const draftless = draft && answer.status === 422 && refusesDrafts(answer.body);
+      if (draftless) answer = await ask(false);
       if (answer.status !== 201) throw refused(answer.status, answer.body, what);
-      return checked(GitHubOpenedPullRequest, answer.body, what).html_url;
+      const url = checked(GitHubOpenedPullRequest, answer.body, what).html_url;
+      return draftless ? { url, draftless: true } : url;
     },
     body: async (url, signal) => {
       const { repo, number } = pullRequestOf(url);
