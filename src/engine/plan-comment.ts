@@ -543,9 +543,7 @@ const planDue = (
   const chosen = ran?.chosen;
   const at = ran?.phase === 'finished' ? ran.interactiveSince : undefined;
   const changed =
-    chosen === undefined
-      ? undefined
-      : { via: chosen.via, ...(at === undefined ? {} : { at }) };
+    chosen === undefined ? undefined : { via: chosen.via, ...(at === undefined ? {} : { at }) };
   const opened = openedSubIssues(state, batchId);
   const text = renderPlan(batchId, stepId, plan, {
     isCommit: commits,
