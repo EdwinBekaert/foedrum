@@ -342,14 +342,20 @@ describe('commandLines', () => {
   });
 
   describe('who (#1908)', () => {
-    for (const via of Surface.options) {
+    const cancelled = (via: Surface): string =>
+      oneLine([eventBuilders['batch.cancelled']({ batchId: '12-1', by: 'bea', via })]);
+
+    for (const via of Surface.options.filter((each) => each !== 'once')) {
       it(`names neither the user nor the surface the event holds: ${via}`, () => {
-        const line = oneLine([
-          eventBuilders['batch.cancelled']({ batchId: '12-1', by: 'bea', via }),
-        ]);
-        assert.equal(line, '#12  stout  cancelled');
+        // `by barkeeper` says who typed the command, not where it came from.
+        const who = via === 'barkeeper' ? ' by barkeeper' : '';
+        assert.equal(cancelled(via), `#12  stout  cancelled${who}`);
       });
     }
+
+    it('names the user, and that the Barkeeper typed it, for a command through once', () => {
+      assert.equal(cancelled('once'), '#12  stout  cancelled by bea, typed by barkeeper');
+    });
   });
 
   describe('the by-name of a command typed with --as (#2005)', () => {

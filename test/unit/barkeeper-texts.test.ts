@@ -124,7 +124,8 @@ describe('the status comment on a decision of the Barkeeper', () => {
     assert.match(line(text, /^- Decision 1, /), /Barkeeper.*ann closes/);
     assert.match(line(text, /^- Decision 2, /), /Barkeeper.*bob fixes/);
     assert.doesNotMatch(text, /@(ann|bob)\b/);
-    assert.doesNotMatch(text, /(?<!\\)#[34]\b/);
+    // Only the typed words: the headline numbers the attempt as `brew #3`.
+    assert.doesNotMatch(text, /\b(closes|fixes) #[34]\b/);
   });
 
   it('shows a mention and a closing keyword in its reason for a recipe as plain text', async () => {
