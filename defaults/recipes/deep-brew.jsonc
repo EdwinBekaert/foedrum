@@ -1,7 +1,8 @@
 // Deep-brew: the build stage of the full recipe, for a change that can reach a lot, whatever its
 // size. Pint's steps to green, then Brett's mutants, the docs step and one Taster through every
-// diff lens; Brett comes first, so a survivor round, which writes the code again from the red
-// proof's tip, never throws away a Taster's fixes. docs/design/recipes/defaults.md owns its steps.
+// diff lens; Brett comes first, so a survivor round, which with test-first on writes the code again
+// from the red proof's tip, never throws away a Taster's fixes. docs/design/recipes/defaults.md
+// owns its steps.
 {
   "$schema": "../../schemas/recipe.json",
   "name": "deep-brew",
@@ -99,9 +100,10 @@
     },
     {
       // A survivor round starts at the task tree, the latest code: it adds or strengthens the tests
-      // that catch the survivors, and Cellarman takes the code on from the red proof's tip. One
-      // round back in the batch's life: the survivors left after it go to a follow-up issue and the
-      // batch goes on.
+      // that catch the survivors, and Cellarman takes the code on from the red proof's tip. With
+      // test-first off there is no Gauger: the round goes to implement, and the step's next attempt
+      // runs the survivors again. One round back in the batch's life: the survivors left after it
+      // go to a follow-up issue and the batch goes on.
       "id": "mutants",
       "brewer": "brett",
       "houseYeast": "everywhere",
