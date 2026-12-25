@@ -2960,8 +2960,9 @@ export const orderOver = (state: State, key: string): boolean =>
   ![...state.orders.values()].some(
     ({ issue, batchIds, subOrders }) =>
       orderKey(orderRefOf(state, issue)) === key &&
-      state.batches.get(batchIds.at(-1) ?? '')?.lane.kind !== 'cancelled' &&
-      subOrders.some((each) => toStart(state.subOrders.get(each))),
+      subOrders.some((each) => toStart(state.subOrders.get(each))) &&
+      // Only a batch splits an order, so one with a sub-order to start has its batch.
+      foldedBatch(state, batchIds.at(-1) as string).lane.kind !== 'cancelled',
   );
 
 /** Whether a batch is still to come for `subOrder`: a person's entry never gets one. */
