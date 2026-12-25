@@ -4,7 +4,7 @@
 import { diffArgs, listAdrs } from '../checks/adr-list.ts';
 import { type AdrFile, isRecordName } from '../checks/adr-records.ts';
 import type { Git } from '../workspace/git.ts';
-import { readBlobs, type SizedBlob } from '../workspace/git-blobs.ts';
+import { filesListed, readBlobs, type SizedBlob } from '../workspace/git-blobs.ts';
 import { createCloneReads } from './clone-reads.ts';
 
 const FOLDER = 'docs/adr/';
@@ -20,13 +20,9 @@ const DIFF_BYTES = 8 * 1024 * 1024;
 
 /** The records `git ls-tree -z -l` lists, each with its file name in the folder as its path. */
 const recordsListed = (listed: string): SizedBlob[] =>
-  listed.split('\0').flatMap((entry): SizedBlob[] => {
-    const [, blob, size, path] =
-      /^100(?:644|755) blob ([0-9a-f]+) +(\d+)\t(.+)$/s.exec(entry) ?? [];
-    const name = path?.slice(FOLDER.length);
-    return blob !== undefined && size !== undefined && name !== undefined && isRecordName(name)
-      ? [{ path: name, blob, size: Number(size) }]
-      : [];
+  filesListed(listed).flatMap((file) => {
+    const name = file.path.slice(FOLDER.length);
+    return isRecordName(name) ? [{ ...file, path: name }] : [];
   });
 
 export interface AdrListSources {

@@ -234,12 +234,11 @@ const testLineText = (command: Command): string =>
  * The recipes input `name`: a line per recipe, its name, type and description, and under it its
  * guidance, a line each.
  */
-const recipesInput = (name: string, choices: readonly RecipeChoice[]): PlannedInput => ({
-  name,
-  source: { kind: 'recipes' },
-  read: {
-    kind: 'text',
-    text: choices
+const recipesInput = (name: string, choices: readonly RecipeChoice[]): PlannedInput =>
+  textInput(
+    name,
+    { kind: 'recipes' },
+    choices
       .map(
         ({ name: recipe, type, description, guidance }) =>
           `- ${recipe} (${type}): ${description}\n` +
@@ -248,8 +247,7 @@ const recipesInput = (name: string, choices: readonly RecipeChoice[]): PlannedIn
           `  Best used: ${guidance.bestUsed}\n`,
       )
       .join(''),
-  },
-});
+  );
 
 /**
  * The input `name`: the changed lines a plan aims a sub-order at (`sub-order-lines`), or the most
@@ -259,11 +257,7 @@ const subOrderSizeInput = (
   name: string,
   kind: 'sub-order-lines' | 'sub-order-most-lines',
   lines: number,
-): PlannedInput => ({
-  name,
-  source: { kind },
-  read: { kind: 'text', text: `${lines.toLocaleString('en-US')} changed lines` },
-});
+): PlannedInput => textInput(name, { kind }, `${lines.toLocaleString('en-US')} changed lines`);
 
 /**
  * What the engine gives a step whose lenses review a plan, after its brewer's own inputs: the
@@ -291,11 +285,8 @@ export const planLensInputs = (
 ];
 
 /** The input of a Stocktaker whose step names its attack classes: those classes, one a line. */
-export const classesInput = (classes: readonly string[]): PlannedInput => ({
-  name: CLASSES_INPUT,
-  source: { kind: 'classes' },
-  read: { kind: 'text', text: classes.join('\n') },
-});
+export const classesInput = (classes: readonly string[]): PlannedInput =>
+  textInput(CLASSES_INPUT, { kind: 'classes' }, classes.join('\n'));
 
 /** What `inputsOf` plans the inputs of an attempt from. */
 export interface InputsOptions {

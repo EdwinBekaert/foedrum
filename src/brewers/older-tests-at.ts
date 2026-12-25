@@ -8,7 +8,7 @@ import { areaOf, effectiveMap, type ReadTestMapAt } from '../checks/test-map.ts'
 import { joinedWithSemicolons, messageOf } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
 import { type Git, gitFailure } from '../workspace/git.ts';
-import { readBlobs, type SizedBlob } from '../workspace/git-blobs.ts';
+import { filesListed, readBlobs } from '../workspace/git-blobs.ts';
 
 /** As much as one git call may print: the listing, or the text of one part of the test files. */
 const MAX_BYTES = 16 * 1024 * 1024;
@@ -43,16 +43,9 @@ export const olderTestsReader = ({ git, clone, testMap, platform, say }: OlderTe
       const options = { maxOutputBytes: MAX_BYTES, timeoutMs: READ_MS };
       const listed = await git(cwd, ['ls-tree', '-r', '-l', '-z', '--full-tree', base], options);
       if (listed.code !== 0) throw new Error(gitFailure(listed));
-      const blobs = listed.stdout.split('\0').flatMap((entry): SizedBlob[] => {
-        const [, blob, size, path] =
-          /^100(?:644|755) blob ([0-9a-f]+) +(\d+)\t(.+)$/s.exec(entry) ?? [];
-        return blob !== undefined &&
-          size !== undefined &&
-          path !== undefined &&
-          areaOf(modules, path, foldCase)?.area === 'tests'
-          ? [{ path, blob, size: Number(size) }]
-          : [];
-      });
+      const blobs = filesListed(listed.stdout).filter(
+        ({ path }) => areaOf(modules, path, foldCase)?.area === 'tests',
+      );
       const print = async (stdin: string) => {
         const printed = await git(cwd, ['cat-file', '--batch'], { ...options, stdin });
         if (printed.code === 0) return { stdout: printed.stdout };

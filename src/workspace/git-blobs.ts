@@ -1,6 +1,7 @@
 // The blobs `git cat-file --batch` prints, read back to the text of each, or why one is not text,
-// and their reading in parts that each stay under a call's output. The readers of house-yeast
-// rules, of older test files and of decision records share it; git itself is the caller's.
+// the files `git ls-tree` lists and their reading in parts that each stay under a call's output. The
+// readers of house-yeast rules, of older test files and of decision records share it; git itself is
+// the caller's.
 
 import { messageOf } from '../platform/errors.ts';
 
@@ -47,6 +48,16 @@ export interface SizedBlob {
   blob: string;
   size: number;
 }
+
+/** The files `git ls-tree -z -l` lists, without its symlinks and submodules. */
+export const filesListed = (listed: string): SizedBlob[] =>
+  listed.split('\0').flatMap((entry): SizedBlob[] => {
+    const [, blob, size, path] =
+      /^100(?:644|755) blob ([0-9a-f]+) +(\d+)\t(.+)$/s.exec(entry) ?? [];
+    return blob !== undefined && size !== undefined && path !== undefined
+      ? [{ path, blob, size: Number(size) }]
+      : [];
+  });
 
 export interface BlobReading {
   /** The most one `git cat-file` call prints. */
