@@ -57,6 +57,7 @@ Within a right it was handed, steered text can still choose what the Barkeeper d
 What it records as `the engineer asked` rests on a permission rule of the Barkeeper's session that asks the engineer before each `foedrum once`.
 Foedrum writes no such rule and cannot check it, so a session without it lets steered text type the command.
 The rule matches the words typed, so the session also has to refuse other ways to start `foedrum`, such as through `npx` or `node`.
+A hook or a permission prompt tool of that session can answer the prompt with no person, which Foedrum cannot tell from the command.
 
 Each decision of the Barkeeper is recorded as `barkeeper.decided` with the reason it gave, and the event is published to the state branch like any other, so the reason, the questions and the answers reach everyone who can read that branch.
 `foedrum decisions` prints each on one line, with control characters escaped.
