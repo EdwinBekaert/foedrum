@@ -64,6 +64,23 @@ describe("the Cellarman's run of the testChanged input before he ends (#1396)", 
   });
 });
 
+describe("the Cellarman's tests for survivors in a batch with test-first off (#2287)", () => {
+  it('says to put them in a test file the batch added or a new one, never to end blocked for an older file', () => {
+    const found = lines.filter((line) => /test-first (is )?off/i.test(line));
+    assert.ok(
+      found.some((line) =>
+        [
+          /test file the batch added/i,
+          /\bor (in )?a new (one|test file|file)\b/i,
+          /belongs in an older/i,
+          /\b(do not|never|don't) end blocked\b/i,
+        ].every((said) => said.test(line)),
+      ),
+      `no rule for test-first off says so: ${found.join('\n')}`,
+    );
+  });
+});
+
 describe("the Cellarman's older rules stay as they were (#1396)", () => {
   it('still makes a test that belongs in an older test file a finding for the Gauger', () => {
     const rule = lineWith(/Every changed line runs under a test/);

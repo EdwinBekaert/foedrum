@@ -185,6 +185,12 @@ const endedLine = (
 
 /** How often `foedrum brew` says which steps still run, when nothing else changed. */
 const PROGRESS_MS = 30_000;
+/**
+ * How long a stopped brew waits for its open lauter session: claude has been seen to take over a
+ * minute to exit once its terminal closed, and the attempt's lease outlasts the wait
+ * (docs/design/humans/brew.md).
+ */
+const LAUTER_WAIT_MS = 2 * 60_000;
 
 /** The attempts of `batch` that started, named `<step> #<n>`, whether they run now or ended. */
 const startedLabels = (batch: Batch): string[] =>
@@ -271,6 +277,8 @@ export const runBrew = async (
         takes: (id) => id === batchId,
         // None of the batches this owner left earlier: they lapse within a lease.
         drivesOn: () => false,
+        // A tick under way when the stop comes starts nothing more.
+        holds: () => !signal.aborted,
         // An interactive step's session opens on a terminal outside Claude Code.
         sessions: request.noSessions === undefined,
         say,
@@ -279,6 +287,8 @@ export const runBrew = async (
       }),
     );
     progressOf = (ref) => driver.progress(ref);
+    // At once: claude may exit on the same hang-up before a tick under way ends.
+    signal.addEventListener('abort', () => driver.stopLauter(), { once: true });
     // The driver cleans an ended batch's worktrees beside the tick; a brew ends with its batch, so
     // it waits for the cleanup under the live line.
     const ticked = (): Promise<void> =>
@@ -720,8 +730,9 @@ export const runBrew = async (
         linked = true;
         say(`status comment: ${commentUrl(comment)}`);
       }
-      // Let go: every effect of the ended batch is applied.
-      const released = !driver.held().includes(batchId);
+      // Let go: every effect of the ended batch is applied. A stopped driver takes no batch, so one
+      // it does not hold then may have every effect still due.
+      const released = !signal.aborted && !driver.held().includes(batchId);
       switch (now.lane.kind) {
         case 'on_tap': {
           if (!released) break;
@@ -839,11 +850,22 @@ export const runBrew = async (
     await drawing.stop();
     // A tick that threw leaves no cleanup running past the lock; what it left is the next start's.
     await opened.driver?.cleaning(true);
-    // Closing the driver stops its runs and lets the lock go; a Stuck batch keeps its lease.
     try {
-      closeOpened(opened);
+      // A stop ends brew, not the person's lauter session: its corrected plan is recorded before
+      // the driver closes.
+      if (signal.aborted) {
+        const over = new AbortController();
+        await opened.driver?.endLauter(() => wait(LAUTER_WAIT_MS, over.signal));
+        // Ends the deadline's timer when the session ended first.
+        over.abort();
+      }
     } finally {
-      shell.awake?.release();
+      // Closing the driver stops its runs and lets the lock go; a Stuck batch keeps its lease.
+      try {
+        closeOpened(opened);
+      } finally {
+        shell.awake?.release();
+      }
     }
   }
 };

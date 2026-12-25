@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/foedrum-logo-white.png">
-    <img src="docs/images/foedrum-logo.png" alt="Foedrum: Your issues brewed into PRs" width="600">
+    <img src="docs/images/foedrum-logo.png" alt="foedrum: Your issues brewed into PRs" width="600">
   </picture>
 </h1>
 
@@ -12,6 +12,13 @@
 📖 **[Meet the brewers](docs/foedrum-brewers-comic.pdf)** (comic, PDF, 14 pages, at milestone M5): the whole crew, what each brewer does and on which model level, the fifteen recipes at a glance, and the blind tasting behind the scenes. Three brewers still on the way are marked as such.
 
 [![The Foedrum brewers at work in the brewhouse](docs/images/foedrum-brewery.jpg)](docs/images/foedrum-brewery.jpg)
+
+🎬 **Watch it brew** (with sound, two minutes each):
+
+| From issue to pull request | Your own Brewery |
+| --- | --- |
+| [![Video: one order, from issue to pull request](docs/images/foedrum-explainer.jpg)](docs/images/foedrum-explainer.mp4) | [![Video: set up Foedrum and make it yours](docs/images/foedrum-explainer-using.jpg)](docs/images/foedrum-explainer-using.mp4) |
+| One order, and every brewer that works on it. | Your own lens, brewer and recipe, the model and effort of each step, and measuring a swap before you make it. |
 
 Foedrum is a GitHub-native orchestrator for Claude agents. You file an issue in a control repository (*the Brewery*); Foedrum runs it through a pipeline you define (*a Recipe*) made of specialised agents (*Brewers*), and delivers a pull request in the target repository — with quality gates, budgets, and a promise: **a batch is never silently stuck.**
 

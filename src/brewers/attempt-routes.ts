@@ -316,7 +316,7 @@ const roundDocsFindings = (
 
 /** What the Cellarman is told of survivors no Gauger and no red proof take, with test-first off. */
 const KILL_THE_SURVIVORS =
-  'Test-first is off in this batch, so the tests for these survivors are yours. Add or strengthen a test that catches each survivor, and keep your code as it is: a test file from before the batch stays unchanged. The next run of the step applies each edit again. A survivor no test can tell from the code gets the disposition `dismissed` at its place, with a `why`.';
+  'Test-first is off in this batch, so the tests for these survivors are yours. Add or strengthen a test that catches each survivor, and keep your code as it is. Put the test in a test file the batch added, or a new one, also when it belongs in an older file: a test file from before the batch stays unchanged, so do not end blocked for that. The next run of the step applies each edit again. A survivor no test can tell from the code gets the disposition `dismissed` at its place, with a `why`.';
 /** What the Cellarman is told of the findings of a round that name a doc. */
 const LEAVE_THE_DOCS =
   'Of its findings, these are about docs. You leave the docs, so they are left as they are, for the docs step:';

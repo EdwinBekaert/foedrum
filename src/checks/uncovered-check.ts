@@ -126,12 +126,15 @@ export function createUncoveredCheck(options: UncoveredCheckOptions): UncoveredC
     // A later green judges only the lines both changes added: an earlier round's are that green's,
     // and a line the base gained since is never the batch's.
     let files = diff.files;
-    if (changedOnly && since !== undefined) {
+    // Read for the batch's files only: a merged base may have brought more than a diff read holds.
+    const kept = keptPaths(diff.files);
+    // No path would read every file.
+    if (changedOnly && since !== undefined && kept.length > 0) {
       const round = await readDiff(
         git,
         clone(repo),
         { from: since, to: checkedTip(worktree) },
-        { signal },
+        { signal, paths: kept },
       );
       if ('error' in round) {
         return stuck(
@@ -216,7 +219,7 @@ export function createUncoveredCheck(options: UncoveredCheckOptions): UncoveredC
     }
     // A kind's report is read beside the modules', so a line either run reached is tested.
     const kinds = measured
-      ? kindFiles(modules, keptPaths(diff.files), foldCase).filter(({ files }) => files.length > 0)
+      ? kindFiles(modules, kept, foldCase).filter(({ files }) => files.length > 0)
       : [];
     for (const { kind, coverage } of kinds) {
       const cannot = `the coverage report of test kind "${kind}" cannot`;
