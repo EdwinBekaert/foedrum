@@ -17,6 +17,7 @@ import type { GravityReading } from '../../src/schemas/events.ts';
 import type { TestMap, TestMapModule } from '../../src/schemas/test-map.ts';
 import type { GitResult } from '../../src/workspace/git.ts';
 import { fakeGit, ok } from '../helpers/attempt-worktrees.ts';
+import { cappedGit, largeBinaries, narrowedDiff } from '../helpers/capped-git.ts';
 
 const worktree = join('/work', 'acme.api', 'attempts', '12-1', 'green', '1');
 const clone = join('/work', 'acme.api', 'clone.git');
@@ -128,12 +129,18 @@ const check = async ({
   folders = [] as string[],
   platform = 'linux' as NodeJS.Platform,
   realPath = undefined as ((path: string) => string) | undefined,
+  /** The tree an earlier green passed, when this run's tests were chosen from it. */
+  since = undefined as string | undefined,
+  /** The change since that tree by file, which git narrows to the files a call names. */
+  sinceParts = {} as Record<string, string>,
 } = {}) => {
   const asked: string[] = [];
   const { git, calls } = fakeGit((_cwd, args) => {
     if (args.includes('diff')) {
-      // `git diff <from> <to> --`
-      asked.push(`diff ${args.at(-3)}..${args.at(-2)}`);
+      // `git diff <from> <to> -- <pathspecs>`
+      const stop = args.indexOf('--');
+      asked.push(`diff ${args[stop - 2]}..${args[stop - 1]}`);
+      if (args[stop - 2] === since) return ok(narrowedDiff(args, sinceParts));
       return typeof diff === 'string' ? ok(diff) : diff;
     }
     if (args[0] === 'ls-tree') {
@@ -160,7 +167,7 @@ const check = async ({
   };
   const isFolder = (path: string): boolean => folders.includes(path);
   const uncovered = createUncoveredCheck({
-    git,
+    git: cappedGit(git),
     clone: () => clone,
     platform,
     testReportsOf: moduleReports({ reports, find, isFolder }),
@@ -180,7 +187,8 @@ const check = async ({
       isFolder,
     },
   });
-  const ended = await uncovered(end, where, { base, before, after }, new AbortController().signal);
+  const maps = { base, before, after };
+  const ended = await uncovered(end, where, maps, new AbortController().signal, since);
   return { end: ended, asked, calls };
 };
 
@@ -262,6 +270,53 @@ describe('createUncoveredCheck: the change read from the base to the branch (ADR
       coverage: { 'lcov.info': lcov(record('src/calc.ts', { 1: 0 })) },
     });
     assert.equal(reasonOf(end), '1 changed line no test runs, all in src/calc.ts: line 1');
+  });
+});
+
+describe('createUncoveredCheck: the change since an earlier green, after main gained large files', () => {
+  /** The tree the earlier green passed. */
+  const since = 'b'.repeat(40);
+  const narrowed = passedWith(testReading(true));
+
+  it('judges the line the batch added since, and fails when no test ran it', async () => {
+    const { end } = await check({
+      end: narrowed,
+      since,
+      // The batch added lines 1 and 2, of which the earlier green passed line 1.
+      diff: adding('src/calc.ts', 1, 2),
+      sinceParts: { ...largeBinaries(), 'src/calc.ts': adding('src/calc.ts', 2, 1) },
+      coverage: { 'lcov.info': lcov(record('src/calc.ts', { 1: 0, 2: 0 })) },
+    });
+    assert.equal(reasonOf(end), '1 changed line no test runs, all in src/calc.ts: line 2');
+  });
+
+  it('reads nothing since the earlier green when the batch changed no file', async () => {
+    const { end, asked } = await check({
+      end: narrowed,
+      since,
+      diff: '',
+      sinceParts: largeBinaries(),
+    });
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+    assert.deepEqual(
+      asked.filter((line) => line.startsWith('diff ')),
+      [`diff ${base}..${head}`],
+    );
+  });
+
+  it("is still blocked when the batch's own file changed by more than 16 MiB since", async () => {
+    const { end } = await check({
+      end: narrowed,
+      since,
+      diff: adding('src/calc.ts', 1, 1),
+      sinceParts: { 'src/calc.ts': Object.values(largeBinaries()).join('') },
+    });
+    assert.deepEqual(
+      end.ending,
+      blockedOn(
+        'the change since the tree an earlier green passed cannot be read: git wrote more than 16 MiB of output',
+      ),
+    );
   });
 });
 
