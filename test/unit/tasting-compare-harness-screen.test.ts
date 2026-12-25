@@ -451,6 +451,7 @@ describe('compare: the lines of the runs the harness brews', { timeout: hangGuar
 
     await assert.rejects(compare(broken, { ...settings, folder, tools: fakeTools(t) }), {
       message: 'tasting-compare: porter-1 could not run: no target',
+      cause: new Error('no target'),
     });
     assert.deepEqual(exits, []);
   });
