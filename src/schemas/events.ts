@@ -192,8 +192,32 @@ export const AskedReview = z.strictObject({
 export type AskedReview = z.infer<typeof AskedReview>;
 
 /** Where a command or answer came from. */
-export const Surface = z.enum(['plugin', 'terminal', 'comment', 'dashboard']);
+export const Surface = z.enum(['plugin', 'terminal', 'comment', 'dashboard', 'barkeeper']);
 export type Surface = z.infer<typeof Surface>;
+
+/**
+ * A kind of command the engineer can hand the Barkeeper the right of
+ * (docs/design/humans/commands.md says which commands each takes).
+ */
+export const RightKind = z.enum([
+  'recipe',
+  'findings',
+  'questions',
+  'verdict',
+  'evaluation',
+  'brief',
+  'cancel',
+  'skip',
+  'plan',
+  'gate',
+  'retry',
+  'rewind',
+  'pause',
+]);
+export type RightKind = z.infer<typeof RightKind>;
+
+// A kind as an event stores it: typed as a string, and held to the kinds above when read.
+const StoredRightKind = z.string().regex(new RegExp(`^(${RightKind.options.join('|')})$`));
 
 /**
  * The Claude Code session of a brewer's attempt, so any action can resume the right session: the
@@ -1218,6 +1242,9 @@ export const Event = z.discriminatedUnion('type', [
       action: z.enum(['retry', 'skip', 'recipe', 'answer', 'lauter']),
       // A retry of a batch Stuck on routing sends it back to Ordered with this deadline.
       routeBy: Timestamp.optional(),
+      // When the Barkeeper resumed it, so the engineer can set it beside the rights; only on its
+      // commands.
+      at: Timestamp.exactOptional(),
       // An answer to the open findings of a findings stop: their numbers in the stop's list, each
       // in exactly one of the two. Only an answer has them. `gauger`: the numbers among `fix` about a
       // test file the batch's Gauger committed, which go to its round first while the other `fix`
@@ -1518,6 +1545,33 @@ export const Event = z.discriminatedUnion('type', [
     pullRequest: PullRequestUrl,
     head: CommitSha,
     never: z.array(HeadCheck.shape.name).min(1).max(MAX_HEAD_CHECKS).optional(),
+  }),
+  // A person handed the Barkeeper the right of `kind`, or took it back: it holds for the whole
+  // Brewery from the Barkeeper's next command.
+  z.strictObject({
+    type: z.literal('right.granted'),
+    kind: StoredRightKind,
+    by: NonEmpty,
+    via: Surface,
+    at: Timestamp,
+  }),
+  z.strictObject({
+    type: z.literal('right.revoked'),
+    kind: StoredRightKind,
+    by: NonEmpty,
+    via: Surface,
+    at: Timestamp,
+  }),
+  // A command of the Barkeeper was refused for want of the right of `kind`: its name and its batch,
+  // none of the words it typed. Once for each, until a right changes.
+  z.strictObject({
+    type: z.literal('command.refused'),
+    kind: StoredRightKind,
+    command: NonEmpty,
+    batchId: BatchId.exactOptional(),
+    by: NonEmpty,
+    via: Surface,
+    at: Timestamp,
   }),
   // The idempotency ledger for external side effects: each is applied at most once.
   z.strictObject({ type: z.literal('effect.applied'), key: EffectKeyText, result: z.unknown() }),

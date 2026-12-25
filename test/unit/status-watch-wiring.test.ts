@@ -66,6 +66,7 @@ describe('cliFromCheckout: the board of foedrum status --watch and the checkout 
       denylist: noDenylist,
       board: { stream, env: { TERM: 'xterm' } },
       checkout: () => CODE_CHECKOUT,
+      env: {},
     });
     assert.deepEqual(result, { exitCode: 0, stdout: '', stderr: '' });
     assert.equal(

@@ -68,7 +68,9 @@ describe('the file of the counts on the real machine (#1758)', () => {
   it("writes the count `foedrum concurrency` was given into the Brewery's foedrum.jsonc", async () => {
     const original = config({ concurrency: 2 });
     writeFileSync(file(), original);
-    const result = await cliFromCheckout(['concurrency', '4', '--checks', '3'], brewery.path);
+    const result = await cliFromCheckout(['concurrency', '4', '--checks', '3'], brewery.path, {
+      env: {},
+    });
     assert.deepStrictEqual(result, {
       exitCode: 0,
       stdout: 'foedrum.jsonc: concurrency 4, checkConcurrency 3\n',
@@ -84,7 +86,7 @@ describe('the file of the counts on the real machine (#1758)', () => {
   });
 
   it('says there is no foedrum.jsonc to write, and makes none', async () => {
-    const result = await cliFromCheckout(['concurrency', '4'], brewery.path);
+    const result = await cliFromCheckout(['concurrency', '4'], brewery.path, { env: {} });
     assert.equal(result.exitCode, 1, JSON.stringify(result));
     assert.match(result.stderr, /^foedrum concurrency: .*foedrum\.jsonc/);
     assert.throws(() => readFileSync(file(), 'utf8'), { code: 'ENOENT' });
@@ -98,6 +100,7 @@ describe('the file of the counts on the real machine (#1758)', () => {
       resolve: (name) => (name === 'gh' ? MADE_UP_GH : `/made-up/bin/${name}`),
       denylist: noDenylist,
       checkout: () => undefined,
+      env: {},
     });
     assert.equal(result.exitCode, 0, JSON.stringify(result));
     assert.doesNotMatch(result.stdout, /serve runs with concurrency/);

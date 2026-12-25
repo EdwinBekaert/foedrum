@@ -8,6 +8,7 @@ import { modelOf } from '../../src/brewers/attempt-session.ts';
 import { checksEnv } from '../../src/checks/setup.ts';
 import { diagnose } from '../../src/cli/doctor.ts';
 import {
+  attemptBase,
   attemptClone,
   type ServeInputs,
   type ServeSetup,
@@ -222,6 +223,19 @@ describe('serveSetup', () => {
       attemptClone({ ...managed, local: local({ workRoot }) }, home, 'acme/web'),
       join(workRoot, 'acme.web', 'clone.git'),
     );
+  });
+
+  it("names the ref of a repository's base in its clone, main unless the file names another", () => {
+    assert.equal(attemptBase(config(), 'acme/web'), 'refs/remotes/origin/main');
+    // Another spelling of the name is the same repository.
+    const other = config({}, { base: 'develop' });
+    assert.equal(attemptBase(other, 'Acme/WEB'), 'refs/remotes/origin/develop');
+  });
+
+  it('names no base for a repository the file does not name, or a file that does not read', () => {
+    assert.equal(attemptBase(config(), 'acme/other'), undefined);
+    assert.equal(attemptBase(undefined, 'acme/web'), undefined);
+    assert.equal(attemptBase('{ not jsonc', 'acme/web'), undefined);
   });
 
   it('names no clone for a repository the files do not name, or files that do not read', () => {

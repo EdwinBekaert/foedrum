@@ -121,6 +121,7 @@ describe('foedrum answer sends a fix on a finding about a Gauger test to the Gau
       resolve: madeUpPath,
       denylist: noDenylist,
       user: () => 'ann',
+      env: {},
     });
   /** What the answer scheduled, from the events it appended to the store. */
   const answered = async (repoMap: string, ...words: string[]) => {

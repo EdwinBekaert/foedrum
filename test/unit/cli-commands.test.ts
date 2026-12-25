@@ -308,6 +308,9 @@ describe('foedrum: commands that change state', () => {
       pr: ['pr', 'web#7'],
       rank: ['rank', '#98', 'first'],
       takeover: ['takeover', '22', '--as', 'ann'],
+      grant: ['grant', 'retry'],
+      // Takes back the right the grant above handed over.
+      revoke: ['revoke', 'retry'],
     };
     // rank reads the intake's queue: one labelled Brewery issue, #98.
     const queued: Partial<CliContext> = {

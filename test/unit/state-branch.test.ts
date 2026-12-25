@@ -22,12 +22,16 @@ import {
   unsafeEntries,
 } from '../../src/engine/state-branch.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { schemaTakes } from '../helpers/barkeeper.ts';
 import {
   attemptReadEvent,
+  commandRefusedEvent,
   eventBuilders,
   proofApprovedEvent,
   proofChosenEvent,
   recipeChosenBy,
+  rightGrantedEvent,
+  rightRevokedEvent,
   type Unbuilt,
 } from '../helpers/events.ts';
 import { subOrderDropped } from '../helpers/sub-order-dropped.ts';
@@ -102,10 +106,22 @@ describe('logPathOf', () => {
   const proofApprovedPlaced: { 'proof.approved': [Event, string] } = {
     'proof.approved': [proofApprovedEvent({ batchId: 'b1' }), 'batches/b1/events.jsonl'],
   };
+  // A right is the Brewery's and goes with no batch; a refusal goes with the batch it names. Spread
+  // in the same way.
+  const rightsPlaced: {
+    'right.granted': [Event, string];
+    'right.revoked': [Event, string];
+    'command.refused': [Event, string];
+  } = {
+    'right.granted': [rightGrantedEvent(), 'events.jsonl'],
+    'right.revoked': [rightRevokedEvent(), 'events.jsonl'],
+    'command.refused': [commandRefusedEvent({ batchId: 'b1' }), 'batches/b1/events.jsonl'],
+  };
   const placed: Record<Exclude<Event['type'], Unbuilt>, [Event, string]> = {
     ...attemptReadPlaced,
     ...proofChosenPlaced,
     ...proofApprovedPlaced,
+    ...rightsPlaced,
     'batch.ordered': [orderedB1, 'batches/b1/events.jsonl'],
     'batch.recipe_chosen': [
       recipeChosenBy.label({ batchId: 'b2', recipe: 'pint', reason: 'label' }),
@@ -367,7 +383,10 @@ describe('logPathOf', () => {
     ],
   };
   for (const [type, [event, path]] of Object.entries(placed)) {
-    it(`puts ${type} in ${path}`, () => assert.equal(logPathOf(event), path));
+    it(`puts ${type} in ${path}`, () => {
+      schemaTakes([event]);
+      assert.equal(logPathOf(event), path);
+    });
   }
 
   it('puts an effect of a batch in its batch log (ADR 0043)', () => {
@@ -534,6 +553,26 @@ describe('mergeLogs', () => {
   it('refuses an invalid event, naming the file and line', () => {
     const text = `${JSON.stringify({ id: 1, event: { type: 'batch.brewed' } })}\n`;
     stops(() => mergeLogs([{ path: 'events.jsonl', text }]), /events\.jsonl:1:/);
+  });
+});
+
+describe('the Barkeeper’s events on the state branch', () => {
+  it('are each there after a restore of what a flush published, a refusal of no batch too', () => {
+    const { batchId, ...ofNoBatch } = commandRefusedEvent({
+      kind: 'pause',
+      command: 'pause',
+    }) as Event & { batchId?: string };
+    assert.equal(batchId, 'b1');
+    const events = [
+      rightGrantedEvent(),
+      commandRefusedEvent(),
+      ofNoBatch as Event,
+      rightRevokedEvent(),
+    ];
+    schemaTakes(events);
+    const published = events.map((event, at) => stored(at + 1, event));
+    const files = planFlush(new Map(), published, 0);
+    assert.deepEqual(mergeLogs(files), published);
   });
 });
 

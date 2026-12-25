@@ -60,6 +60,7 @@ describe('cliFromCheckout and the schedule lines of status (#1893)', () => {
         command === 'gh' ? gh.exec(command, args, options) : startsNothing(command, args, options),
       resolve: madeUpPath,
       denylist: noDenylist,
+      env: {},
     });
     return { ...result, requests: github.requests };
   };

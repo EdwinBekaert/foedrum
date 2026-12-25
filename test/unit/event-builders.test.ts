@@ -51,10 +51,33 @@ const proofApprovedOverrides = {
     via: 'dashboard' as const,
   },
 };
+// The overrides of the Barkeeper's rights and of its refusal, spread in the same way.
+const rightOverrides = {
+  'right.granted': {
+    kind: 'plan',
+    by: 'grace',
+    via: 'plugin' as const,
+    at: '2031-01-02T03:04:05.000Z',
+  },
+  'right.revoked': {
+    kind: 'gate',
+    by: 'grace',
+    via: 'plugin' as const,
+    at: '2031-01-02T03:04:05.000Z',
+  },
+  'command.refused': {
+    batchId: 'b-over',
+    kind: 'rewind',
+    command: 'rewind',
+    by: 'grace',
+    at: '2031-01-02T03:04:05.000Z',
+  },
+};
 const overrides: OverrideTable = {
   ...attemptReadOverrides,
   ...proofChosenOverrides,
   ...proofApprovedOverrides,
+  ...rightOverrides,
   'batch.ordered': {
     batchId: 'b-over',
     order: { issue: 4242, repo: 'acme/web' },

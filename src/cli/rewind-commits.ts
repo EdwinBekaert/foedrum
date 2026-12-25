@@ -1,6 +1,9 @@
 // `foedrum rewind <issue> <step> owner/name=<commit>`: each commit a person typed, short or full,
 // resolved to its full sha in that repository's clone before the rewind is recorded.
 
+import type { Batch } from '../engine/fold.ts';
+import { ranIn } from '../engine/ran-in.ts';
+import { sameRepo } from '../engine/task-tree.ts';
 import { type Git, gitFailure } from '../workspace/git.ts';
 
 /** A repository and the commit typed for it: at least 7 hex characters, or a full sha. */
@@ -17,18 +20,115 @@ interface RewindCommitSources {
   exists: (path: string) => boolean;
 }
 
+/** What reading a first-parent line needs beside the clone. */
+interface LineSources extends RewindCommitSources {
+  /** The ref of `repo`'s base in its clone; undefined when the Brewery's files do not name it. */
+  baseOf: (repo: string) => string | undefined;
+}
+
+/** The clone of `repo`, or why there is none to run git in. */
+const cloneFor = (
+  repo: string,
+  { cloneOf, exists }: RewindCommitSources,
+): { clone: string } | { refused: string } => {
+  const clone = cloneOf(repo);
+  if (clone === undefined) {
+    return { refused: `${repo} has no clone: the Brewery's files do not name it` };
+  }
+  return exists(clone) ? { clone } : { refused: `${repo} has no clone here yet` };
+};
+
+/** Reads a first-parent line, as `firstParentLine` does once it has its sources. */
+export type ReadLine = (
+  repo: string,
+  from: string,
+  to: string,
+) => Promise<readonly string[] | { refused: string }>;
+
+/**
+ * The commits after `from` up to and including `to` on the first-parent line of `repo`, read in its
+ * clone, without those on the base's own first-parent line, which a rebase put there; none when the
+ * line to `to` does not pass `from`. The reason when git cannot tell.
+ */
+export const firstParentLine = async (
+  repo: string,
+  from: string,
+  to: string,
+  sources: LineSources,
+): ReturnType<ReadLine> => {
+  const found = cloneFor(repo, sources);
+  if ('refused' in found) return found;
+  const base = sources.baseOf(repo);
+  if (base === undefined) {
+    return { refused: `${repo} has no base: the Brewery's files do not name it` };
+  }
+  const read = async (...args: string[]): Promise<string[] | { refused: string }> => {
+    const result = await sources.git(found.clone, ['rev-list', '--first-parent', ...args], {
+      timeoutMs: 10_000,
+    });
+    return result.code === 0
+      ? result.stdout.split(/\r?\n/).filter((line) => line !== '')
+      : { refused: `${repo}: git could not read the line to ${to}: ${gitFailure(result)}` };
+  };
+  const range = `${from}..${to}`;
+  // rev-list lists what `from` does not reach, also when the line never passes `from`: only the
+  // first parent of the oldest commit tells.
+  const whole = await read('--parents', '--end-of-options', range);
+  if ('refused' in whole) return whole;
+  if (whole.at(-1)?.split(' ')[1] !== from) return [];
+  // The base's first parents alone, so commits a merge brought into the base stay the batch's.
+  return read('--exclude-first-parent-only', '--end-of-options', range, `^${base}`);
+};
+
+/**
+ * Why a commit of `commits` is not one the Barkeeper may rewind `batch` to, or undefined: each must
+ * be one an attempt of the batch started from, or one on the first-parent line from there to its
+ * tip, the tip too, since an attempt can leave its branch at a commit of the base. A proof's attempt
+ * starts where an earlier batch did, so it gives none.
+ */
+export const commitOffBatch = async (
+  batch: Batch,
+  commits: readonly RewindCommit[],
+  lineOf: ReadLine,
+): Promise<string | undefined> => {
+  const runs = [...batch.steps.values()].flatMap((step) =>
+    [...step.attempts.values()].flatMap((attempt) => {
+      if (attempt.phase === 'scheduled' || attempt.proof !== undefined) return [];
+      const tip = attempt.phase === 'finished' ? attempt.tip : undefined;
+      const { checkouts = [] } = attempt;
+      const read = checkouts.map(({ repo, commit }) => ({ repo, from: commit, tip: undefined }));
+      // A resumed attempt commits in the worktree of the session it continues.
+      const worktree = ranIn(step, attempt)?.worktree;
+      return worktree === undefined
+        ? read
+        : [...read, { repo: worktree.repo, from: worktree.commit, tip }];
+    }),
+  );
+  next: for (const [repo, commit] of commits) {
+    const own = runs.filter((run) => sameRepo(run.repo, repo));
+    if (own.some(({ from }) => from === commit)) continue;
+    for (const { from, tip } of own) {
+      if (tip === undefined) continue;
+      const line = await lineOf(repo, from, tip);
+      if ('refused' in line) return line.refused;
+      if (line.includes(commit)) continue next;
+    }
+    return `${repo}: ${commit} is no commit of this batch's attempts, where the Barkeeper's rewind may go`;
+  }
+  return undefined;
+};
+
 /** Resolves each commit in its repository's clone; the first one git cannot resolve refuses all. */
 export const resolveRewindCommits = async (
   commits: readonly RewindCommit[],
-  { git, cloneOf, exists }: RewindCommitSources,
+  sources: RewindCommitSources,
 ): Promise<ResolvedCommits> => {
+  const { git } = sources;
   const resolved: [string, string][] = [];
   for (const [repo, commit] of commits) {
-    const clone = cloneOf(repo);
-    if (clone === undefined) {
-      return { refused: `${repo} has no clone: the Brewery's files do not name it` };
-    }
-    if (!exists(clone)) return { refused: `${repo} has no clone here yet` };
+    const found = cloneFor(repo, sources);
+    if ('refused' in found) return found;
+    const { clone } = found;
     // After --end-of-options, so a commit never reads as an option (as doctor's map reads a base).
     const args = ['rev-parse', '--verify', '--end-of-options', `${commit}^{commit}`];
     const result = await git(clone, args, { timeoutMs: 10_000 });

@@ -3,6 +3,7 @@
 // from where; the others append nothing. The rules are docs/design/humans/commands.md's.
 
 import { noteWarning } from '../brewers/note-warning.ts';
+import { KEPT, keptText, rightOf } from '../engine/barkeeper.ts';
 import { nextBatchId, targetBatchId } from '../engine/batch-id.ts';
 import { defaultLeaseMs, takeOver } from '../engine/batch-leases.ts';
 import { type CheckSlots, checkSlots, isMergedTree } from '../engine/check-slots.ts';
@@ -72,6 +73,7 @@ import {
   ContinueCommand,
   DoctorCommand,
   DropCommand,
+  GrantCommand,
   HandoverCommand,
   InitCommand,
   LauterCommand,
@@ -88,6 +90,7 @@ import {
   ReplayCommand,
   ResumeCommand,
   RetryCommand,
+  RevokeCommand,
   RewindCommand,
   SkipCommand,
   StatusCommand,
@@ -96,16 +99,18 @@ import {
   TakeoverCommand,
   WindDownCommand,
 } from '../schemas/commands.ts';
-import type {
-  Event,
-  OpenFinding,
-  OrderRef,
-  PullRequestOrigin,
-  Surface,
+import {
+  type Event,
+  type OpenFinding,
+  type OrderRef,
+  type PullRequestOrigin,
+  RightKind,
+  type Surface,
 } from '../schemas/events.ts';
 import { NonEmpty } from '../schemas/step-outcome.ts';
 import type { z } from '../schemas/zod.ts';
 import { brewerReport, formatBrewerReport, recipesRun } from './brewer-report.ts';
+import { columns } from './columns.ts';
 import { setConcurrency } from './concurrency-config.ts';
 import { diagnose, formatDiagnosis } from './doctor.ts';
 import { brewOwner } from './driver-owner.ts';
@@ -114,6 +119,7 @@ import { keptBranchLines } from './kept-branches.ts';
 import { formatLensModels, formatLensReport, lensModels, lensReport } from './lens-report.ts';
 import { stopInstant } from './pause-time.ts';
 import { formatReplay } from './replay.ts';
+import { commitOffBatch } from './rewind-commits.ts';
 import type { CliContext, CliResult } from './run.ts';
 import {
   DEFAULT_LESSON_REPEATS,
@@ -916,6 +922,46 @@ export const orderIssue = async (
   };
 };
 
+/** A line for each kind of right: whether the Barkeeper holds it, by whom and since when. */
+const formatRights = (state: State): string => {
+  const rows = RightKind.options.map((kind) => {
+    const held = rightOf(state, kind);
+    return [
+      kind,
+      held === undefined ? 'not handed over' : `handed over by ${held.by} since ${held.at}`,
+    ];
+  });
+  return `${columns(rows).join('\n')}\n`;
+};
+
+/** Hands the Barkeeper the right `name`, or takes it back; a name that is no kind is refused. */
+const changeRight = async (
+  command: 'grant' | 'revoke',
+  name: string,
+  context: CliContext,
+): Promise<CliResult> => {
+  const right = RightKind.safeParse(name);
+  if (!right.success) {
+    return failed(
+      command,
+      Object.hasOwn(KEPT, name)
+        ? `${name} cannot be handed over: ${keptText(name as keyof typeof KEPT)}`
+        : `${JSON.stringify(name)} is no kind of right: foedrum grant lists the kinds`,
+    );
+  }
+  return writeBrewery(command, context, async (log) => {
+    const { user, surface, now } = context;
+    const change = { kind: command, right: right.data, by: user(), via: surface };
+    const decision = log.issue(change, now());
+    if (decision.kind === 'refused') return failed(command, decision.reason);
+    return done(
+      command === 'grant'
+        ? `the Barkeeper has the right ${name} from its next command\n`
+        : `the right ${name} is taken back from the Barkeeper\n`,
+    );
+  });
+};
+
 /** Why a decision on a Stuck batch is the terminal's. */
 const STUCK_DECISION =
   "A person's decision among the options /foedrum:stuck lists, run as foedrum <option> <issue>";
@@ -1151,12 +1197,18 @@ export const commands: readonly RegisteredCommand[] = [
         // And the ranks of its order, which it had in the intake's queue.
         const ranked = (event: Event): boolean =>
           event.type === 'order.ranked' && orderKey(event.order) === order;
+        // And every right handed to the Barkeeper or taken back, which holds for every batch.
+        const right = ({ type }: Event): boolean =>
+          type === 'right.granted' || type === 'right.revoked';
         return done(
           formatReplay(
             batch,
             events.filter(
               ({ id: at, event }) =>
-                batchOf(event) === id || (at > lifted && held(event)) || ranked(event),
+                batchOf(event) === id ||
+                (at > lifted && held(event)) ||
+                ranked(event) ||
+                right(event),
             ),
             shownPause(state, batch),
             calledAs(state, batch),
@@ -1360,6 +1412,13 @@ export const commands: readonly RegisteredCommand[] = [
             latest.lane.kind === 'on_tap' ||
             latest.lane.kind === 'cancelled'
           ) {
+            // Before the claim: an order is not the Barkeeper's to give, whatever it may brew.
+            if (context.surface === 'barkeeper') {
+              return failed(
+                'recipe',
+                `the Barkeeper orders nothing, and ${name} has no batch that has not ended`,
+              );
+            }
             const ordered = await orderIssue(log.state, order, claim, {
               // Called only for a claim, which carries its config.
               claims: () => context.claims(claim?.config ?? context.config()),
@@ -1416,13 +1475,24 @@ export const commands: readonly RegisteredCommand[] = [
       // Before the store opens, so a commit git cannot resolve records nothing.
       const resolved = await context.resolveRewindCommits(commits);
       if ('refused' in resolved) return failed('rewind', resolved.refused);
-      return changeBatch('rewind', issue, context, (batch, issued) => ({
-        kind: 'rewind',
-        ...issued(batch),
-        toStepId: step,
-        shas: Object.fromEntries(resolved.commits),
-        ...(note === undefined ? {} : { note }),
-      }));
+      const lineOf =
+        context.firstParentLine ??
+        (async () => ({ refused: 'no first-parent line can be read here' }));
+      return changeBatch('rewind', issue, context, async (batch, issued, state) => {
+        // Told to the engine, which says first whether the right is held.
+        const refusedCommit =
+          context.surface === 'barkeeper'
+            ? await commitOffBatch(foldedBatch(state(), batch), resolved.commits, lineOf)
+            : undefined;
+        return {
+          kind: 'rewind',
+          ...issued(batch),
+          toStepId: step,
+          shas: Object.fromEntries(resolved.commits),
+          ...(note === undefined ? {} : { note }),
+          ...(refusedCommit === undefined ? {} : { refusedCommit }),
+        };
+      });
     },
   }),
   define({
@@ -1889,5 +1959,33 @@ export const commands: readonly RegisteredCommand[] = [
         return done(`${said} handed from ${from} to ${to}; its effects wait until ${until}\n`);
       });
     },
+  }),
+  define({
+    name: 'grant',
+    summary:
+      'Hand the Barkeeper a right of a kind; without one, list every kind and who handed it over',
+    changesState: true,
+    positionals: [],
+    optional: ['kind'],
+    terminalOnly: "The engineer's choice of what the Barkeeper may do, which no session makes",
+    schema: GrantCommand,
+    handler: async ({ kind }, context) =>
+      kind === undefined
+        ? readBrewery(
+            'grant',
+            context,
+            (_events, state) => done(formatRights(state)),
+            done(formatRights(emptyState)),
+          )
+        : changeRight('grant', kind, context),
+  }),
+  define({
+    name: 'revoke',
+    summary: 'Take a right back from the Barkeeper, from its next command',
+    changesState: true,
+    positionals: ['kind'],
+    terminalOnly: "The engineer's choice of what the Barkeeper may do, which no session makes",
+    schema: RevokeCommand,
+    handler: async ({ kind }, context) => changeRight('revoke', kind, context),
   }),
 ];

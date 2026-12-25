@@ -46,6 +46,7 @@ Foedrum borrows its vocabulary from Belgian brewing. A *foeder* is the large oak
 | **Cellar** | The autonomous driver (`foedrum serve`): brews orders unattended, steered through GitHub comments and later the dashboard |
 | **Driver** | What moves a batch forward: an engineer's Claude Code session or terminal through `foedrum brew` (interactive, ADR 0123) or the Cellar (autonomous); one at a time per batch, held as a batch lease it renews |
 | **Interactive step** | A brewer step with `"interactive": true` and a `prompt`, whose attempt runs as a person's `claude` session in `foedrum brew`'s terminal, with the brewer's guards and out doc (ADR 0222) |
+| **Barkeeper** | An assistant that runs `foedrum` for the engineer with `FOEDRUM_SURFACE=barkeeper` set, and may run only the kinds of command whose right the engineer handed it with `foedrum grant`; with the variable unset its commands are the terminal's, with every right ([the Barkeeper](design/humans/commands.md#the-barkeeper), [ADR 2226a](adr/2226a-the-engineer-hands-the-barkeeper-each-right-by-kind.md)) |
 | **Brewhouse** | The live dashboard (later) |
 | **Tasting log** | Plain-language summaries of what a batch changed (later) |
 | **Brew sheet** | A one-page explanation of a part of Foedrum, a pull request or an issue: one line with the premise, then one verified picture (`/brew-sheet`) |

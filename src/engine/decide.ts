@@ -28,6 +28,7 @@ import {
   type PullRequestOrigin,
   type RankPlace,
   type Receipt,
+  type RightKind,
   type RoundsOut,
   type ScheduleRoute,
   type StaleMap,
@@ -57,6 +58,7 @@ import {
   planDigest,
   stoppedEnd,
 } from './admit.ts';
+import { barkeeperClass, type KindCommand, keptText, needOf, rightOf } from './barkeeper.ts';
 import type { UsageLimit } from './brewer-runner.ts';
 import { passedOn } from './check-readings.ts';
 import { claimOfOrder } from './claim-order-of.ts';
@@ -181,13 +183,15 @@ export type HumanCommand =
   | ({ kind: 'recipe'; recipe: string; reason: string } & Issuer)
   /**
    * `shas`: the commit of each repository at `toStepId`, by `owner/name`; `note`: what the person
-   * wants from the step.
+   * wants from the step. `refusedCommit`: why a commit of `shas` is not one the Barkeeper may
+   * rewind to, as the reader of the batch's commits found; only its rewind has one.
    */
   | ({
       kind: 'rewind';
       toStepId: string;
       shas: Readonly<Record<string, string>>;
       note?: string;
+      refusedCommit?: string;
     } & Issuer)
   | ({ kind: 'cancel' } & Issuer)
   /** A person's sign-off of the plan a batch Stuck as `plan_review` waits with. */
@@ -519,8 +523,17 @@ export interface RecordDropped {
   via: Surface;
 }
 
+/** A person's hand-over of the right of `right` to the Barkeeper, or its taking back. */
+export interface RightChange {
+  kind: 'grant' | 'revoke';
+  right: RightKind;
+  by: string;
+  via: Surface;
+}
+
 export type Command =
   | HumanCommand
+  | RightChange
   | PauseOrContinue
   | Stop
   | WindDown
@@ -613,11 +626,55 @@ const withoutAnswer: readonly StuckOption[] = ['retry', 'skip', 'recipe', 'rewin
 /** The events `command` appends to `state`, or why it is refused. */
 export function decide(state: State, command: Command, context: Context): Decision {
   try {
-    return { kind: 'accepted', events: run(new Draft(state, context), command) };
+    const events = run(new Draft(state, context), command);
+    return 'via' in command && command.via === 'barkeeper'
+      ? ofBarkeeper(state, command, context, events)
+      : { kind: 'accepted', events };
   } catch (error) {
     if (error instanceof Refusal) return { kind: 'refused', reason: error.message };
     throw error;
   }
+}
+
+/**
+ * What the Barkeeper gets of a command that would be accepted from anyone else, so any other
+ * refusal is said first. A command the table does not class as of a kind is refused.
+ */
+function ofBarkeeper(
+  state: State,
+  command: Extract<Command, { via: Surface }>,
+  { recipes, now }: Context,
+  events: readonly Event[],
+): Decision {
+  const refused = (reason: string): Decision => ({ kind: 'refused', reason });
+  if (barkeeperClass(command.kind) !== 'kind') {
+    return refused(`${command.kind} is the engineer's: no right hands it to the Barkeeper`);
+  }
+  const need = needOf(state, recipes, command as KindCommand);
+  const at = now.toISOString();
+  if ('kind' in need && rightOf(state, need.kind) === undefined) {
+    return {
+      kind: 'refused',
+      reason: `the Barkeeper has no right ${need.kind}: the engineer hands it over with foedrum grant ${need.kind}`,
+      record: {
+        type: 'command.refused',
+        kind: need.kind,
+        command: command.kind,
+        ...('batchId' in command ? { batchId: command.batchId } : {}),
+        by: command.by,
+        via: command.via,
+        at,
+      },
+    };
+  }
+  if (need.kept !== undefined) return refused(keptText(need.kept));
+  if (command.kind === 'rewind' && command.refusedCommit !== undefined) {
+    return refused(command.refusedCommit);
+  }
+  return {
+    kind: 'accepted',
+    events: events.map((event) => (event.type === 'batch.resumed' ? { ...event, at } : event)),
+  };
 }
 
 /** Why a command is refused; `decide` returns it as a refusal. */
@@ -710,6 +767,13 @@ function goOnFromPanel(
 
 function run(draft: Draft, command: Command): Event[] {
   switch (command.kind) {
+    case 'grant':
+    case 'revoke': {
+      const { right, by, via } = command;
+      const type = command.kind === 'grant' ? 'right.granted' : 'right.revoked';
+      draft.push({ type, kind: right, by, via, at: draft.after(0) });
+      break;
+    }
     case 'record':
       draft.push(command.event);
       endWithPullRequest(draft, command.event);

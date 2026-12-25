@@ -20,9 +20,11 @@ import { mergedWhileStuck, sentBackFrom } from './pull-request-fix.ts';
 import { scopeAt } from './scope-review.ts';
 import { whyNoAnswer } from './stuck-text.ts';
 
-/** What the command layer appends, or why it appends nothing. */
+/** What the command layer appends, or why it refuses. */
 export type Decision =
-  { kind: 'accepted'; events: readonly Event[] } | { kind: 'refused'; reason: string };
+  | { kind: 'accepted'; events: readonly Event[] }
+  /** `record`: what the command log appends of the refusal all the same. */
+  | { kind: 'refused'; reason: string; record?: Extract<Event, { type: 'command.refused' }> };
 
 /**
  * Accepts `events` when each one, folded onto `state` and the events before it, is valid and
@@ -209,6 +211,11 @@ function rule(state: State, event: Event): string | undefined {
     // decide records it right after the step.scheduled it names, which has the lane rules.
     case 'proof.chosen':
     case 'proof.approved':
+    // The fold refuses a grant of a right held and a revoke of one not held; a refused command
+    // changes no batch, so any lane takes its record.
+    case 'right.granted':
+    case 'right.revoked':
+    case 'command.refused':
       return undefined;
     case 'step.rescheduled':
       return lanes(state, event, ['brewing']);
