@@ -1,6 +1,6 @@
 # 2226a. The engineer hands the Barkeeper each right by kind
 
-Date: 2026-12-24 · Status: Accepted · Amends [0019](0019-interactive-sessions-and-one-command-layer.md) (a command of the Barkeeper is not authorised by being run on the machine), [0030](0030-only-commands-that-change-state-are-recorded.md) (a command of the Barkeeper refused for want of a right is recorded too), [0125](0125-the-foedrum-plugin-is-markdown-skills-that-run-the-terminal-with-via-plugin.md) (the Barkeeper passes no `--via`), [0459](0459-a-rewind-takes-a-short-or-full-commit-and-resolves-it-in-the-clone.md) (which commits the Barkeeper's rewind takes) and [1873](1873-as-names-who-typed-a-command-for-the-user-and-by-records-it.md) (the Barkeeper passes no `--as`)
+Date: 2026-12-24 · Status: Accepted · Amends [0019](0019-interactive-sessions-and-one-command-layer.md) (a command of the Barkeeper is not authorised by being run on the machine), [0030](0030-only-commands-that-change-state-are-recorded.md) (a command of the Barkeeper refused for want of a right is recorded too), [0125](0125-the-foedrum-plugin-is-markdown-skills-that-run-the-terminal-with-via-plugin.md) (the Barkeeper passes no `--via`), [0459](0459-a-rewind-takes-a-short-or-full-commit-and-resolves-it-in-the-clone.md) (which commits the Barkeeper's rewind takes), [1680](1680-foedrum-serve-prints-a-lasting-line-for-each-command-a-person-types.md) (`command.refused` takes `by` and `via` and has no line of serve's) and [1873](1873-as-names-who-typed-a-command-for-the-user-and-by-records-it.md) (the Barkeeper passes no `--as`)
 
 ## Context
 
@@ -16,8 +16,8 @@ Claude Code's permission rules are not a security boundary, so Foedrum has to ho
 - The engineer hands each kind over with `foedrum grant <kind>` and takes it back with `foedrum revoke <kind>`. Both write events of the whole Brewery, and the fold keeps the rights held.
 - `decide` asks for the right after the command would have been accepted from anyone, inside the transaction that would record it. An answer takes its kind from the stop it answers.
 - Some things are no kind and cannot be handed over: `push`, `sanitize`, `merge`, `rights`, `proposals`, `changed-issue` and `outside-facts`.
-- A refusal for want of a right records `command.refused` with no typed word, once for each command, kind and batch until a right changes.
-- The Barkeeper's rewind takes only a commit an attempt of the batch started from, or one on the first-parent line from there to its tip; a proof's attempt does not count.
+- A refusal for want of a right records `command.refused` with no typed word, once for each command, kind and batch until a right changes. `foedrum serve` prints no line for it, since it changes nothing; a grant and a revoke each get one.
+- The Barkeeper's rewind takes only a commit an attempt of the batch started from, or one on the first-parent line from there to its tip; a proof's attempt does not count. A commit on the base's own first-parent line is not one of the line, since a brewer can rebase its branch onto a newer base or reset it there.
 
 [The commands page](../design/humans/commands.md#the-barkeeper) lists each command and kind.
 

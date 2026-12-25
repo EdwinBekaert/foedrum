@@ -157,6 +157,7 @@ Whatever was handed over, these stay the engineer's, and `foedrum grant` refuses
 `order` is no kind either: the Barkeeper's `recipe` on an issue with no batch, or an ended one, is refused before anything is claimed or ordered.
 
 The Barkeeper's rewind takes, in each repository, a commit an attempt of the batch started from, or one on the first-parent line from there to that attempt's tip, which `git rev-list --first-parent` reads in the repository's clone.
+Where an attempt rewrote its branch so that the line to its tip no longer passes its start, only its start counts, and a commit on the base's own first-parent line never counts by being on an attempt's line or its tip.
 A proof's attempt does not count.
 Any other commit, such as one of another batch or one newer on the base, is refused and records nothing, as is one git cannot tell about.
 A person's rewind takes any commit.
