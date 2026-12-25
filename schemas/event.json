@@ -1815,6 +1815,10 @@
           "type": "boolean",
           "const": true
         },
+        "survivorsSentPast": {
+          "type": "boolean",
+          "const": true
+        },
         "findings": {
           "type": "object",
           "properties": {

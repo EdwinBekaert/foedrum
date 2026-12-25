@@ -13,6 +13,7 @@ import {
   type MutantRound,
   mutantRoundBefore,
   mutantRoundSinceMerge,
+  survivorsToRunAgain,
 } from '../engine/mutant-rounds.ts';
 import { ranIn } from '../engine/ran-in.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
@@ -135,6 +136,32 @@ const recordOf = (
   verdict,
   durationMs,
 });
+
+/** A survivor to run again as the mutant its record holds; none of a record with no edit. */
+const againOf = ({ file, line, description, original, replacement }: MutantRecord): MutantEdit[] =>
+  original === undefined || replacement === undefined
+    ? []
+    : [{ file, line, description, original, replacement, tests: [] }];
+
+/** Each mutant there is to give a verdict on: those Brett proposed, then the survivors to run again. */
+const withAgain = (
+  proposed: readonly MutantEdit[],
+  sent: MutantRound | undefined,
+): MutantEdit[] => [...proposed, ...(sent?.mutants.flatMap(againOf) ?? [])];
+
+/** A mutant to judge; one that is a survivor run again, with the line it was recorded on. */
+type Checked = { mutant: MutantEdit; recordedAt?: number } & (
+  | { unread: string }
+  | { verdict: ReturnType<typeof mutantCheck> }
+);
+
+/** The edit `checked` applies and where, as a record keeps it; none of one that applies none. */
+const appliedBy = (checked: Checked): string | undefined => {
+  if (!('verdict' in checked) || !checked.verdict.ok) return undefined;
+  const { file, original, replacement } = checked.mutant;
+  const texts = [file, original, replacement].map((text) => keptName(text, MAX_MUTANT_TEXT));
+  return JSON.stringify([checked.verdict.line, ...texts]);
+};
 
 /** A run fit to judge mutants against, or why it is not. */
 export const baselineOf = (
@@ -459,7 +486,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
    */
   const keptOf = async (
     round: MutantRound,
-    change: Change,
+    change: Pick<Change, 'placed'>,
     commit: string,
     signal: AbortSignal,
   ): Promise<
@@ -516,6 +543,38 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
   };
 
   /**
+   * The survivors of `sent` to run again, each on the line it is on at `commit`, without those whose
+   * line's code is gone since; or why git could not read what changed.
+   */
+  const onLinesNow = async (
+    sent: MutantRound,
+    commit: string,
+    signal: AbortSignal,
+  ): Promise<{ again: { mutant: MutantEdit; recordedAt: number }[] } | { why: string }> => {
+    const range = { from: sent.commit, to: commit };
+    const since =
+      sent.commit === commit
+        ? { files: [] }
+        : await readDiff(git, clone(sent.repo), range, { signal, removedAt: true });
+    if ('error' in since) {
+      return { why: `the change since the survivors were found cannot be read: ${since.error}` };
+    }
+    const again: { mutant: MutantEdit; recordedAt: number }[] = [];
+    for (const survivor of sent.mutants) {
+      const one = { ...sent, mutants: [survivor] };
+      const found = await keptOf(one, { placed: since.files }, commit, signal);
+      if ('why' in found) return found;
+      if (found.gone.length > 0) continue;
+      // A moved block's survivor has no line of its own here: the edit finds it by its text.
+      const line = found.kept[0]?.line ?? survivor.line;
+      for (const mutant of againOf(survivor)) {
+        again.push({ mutant: { ...mutant, line }, recordedAt: survivor.line });
+      }
+    }
+    return { again };
+  };
+
+  /**
    * `end` with each mutant's verdict, or as it was for an attempt that runs none; each mutant judged
    * goes into `records` as it is, and each run's time into `ranFor` by its mutant's place and each
    * unmutated run's into `baselines` as soon as the run ends, so a throw keeps what ran.
@@ -532,7 +591,9 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     // An out doc whose mutants cannot be read proposes none, as an empty list does.
     const proposed = mutantsOf(end.ending.output) ?? [];
     const earlier = mutantRoundBefore(state(), ref);
-    if (proposed.length === 0 && earlier === undefined) return end;
+    const sent = survivorsToRunAgain(state(), ref);
+    const all = withAgain(proposed, sent);
+    if (all.length === 0 && earlier === undefined) return end;
     const step = state().batches.get(ref.batchId)?.steps.get(ref.stepId);
     const attempt = step?.attempts.get(ref.attempt);
     // A Brewery order's read-only attempt has checkouts, and no worktree to run. A resumed attempt
@@ -548,7 +609,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     const isAncestor = isAncestorIn(git, clone(repo), signal);
     const merged = await mergedBaseOnLine(state(), ref.batchId, { head: commit, isAncestor });
     const round = await mutantRoundSinceMerge(earlier, merged, isAncestor);
-    if (proposed.length === 0 && round === undefined) return end;
+    if (all.length === 0 && round === undefined) return end;
     const lastEnd = Date.parse(attempt.deadlineAt) - DEADLINE_MARGIN_MS;
     judging.add(attemptKey.encode(ref));
     const ended = (verdicts: readonly MutantRecord[]): AttemptEnd => {
@@ -557,17 +618,9 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       return limits.blocking === true ? blockedBySurvivors(judged) : judged;
     };
 
-    const change = await changeOf(
-      ref.batchId,
-      repo,
-      commit,
-      proposed,
-      signal,
-      merged,
-      round?.commit,
-    );
+    const change = await changeOf(ref.batchId, repo, commit, all, signal, merged, round?.commit);
     const noneJudged = (why: string) =>
-      ended(proposed.map((mutant) => recordOf(mutant, mutant.line, notJudged(why))));
+      ended(all.map((mutant) => recordOf(mutant, mutant.line, notJudged(why))));
     if ('why' in change) return noneJudged(change.why);
     const keeping =
       round === undefined
@@ -575,6 +628,8 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         : await keptOf(round, change, commit, signal);
     if ('why' in keeping) return noneJudged(keeping.why);
     const { kept, dropped, gone } = keeping;
+    const located = sent === undefined ? { again: [] } : await onLinesNow(sent, commit, signal);
+    if ('why' in located) return noneJudged(located.why);
     // Each mutant checked against the change: valid ones run, in Brett's order.
     const target = {
       inCode: (path: string) => areaOf(change.modules, path, foldCase)?.area === 'code',
@@ -587,14 +642,24 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     };
     const answered = answeredSurvivorsBefore(state(), ref);
     const dismissed = dismissedSurvivorsBefore(state(), ref);
-    const checked = proposed.map((mutant) => {
+    const check = (mutant: MutantEdit): Checked => {
       const read = change.contents.get(mutant.file);
       // A file git could not read is neither changed nor unchanged: its mutant is not judged.
       if (read !== undefined && 'error' in read) {
         return { mutant, unread: `${mutant.file} cannot be read: ${read.error}` };
       }
       return { mutant, verdict: mutantCheck(mutant, target) };
-    });
+    };
+    const checked = proposed.map(check);
+    for (const { mutant, recordedAt } of located.again) {
+      const each = check(mutant);
+      // One Brett proposes again runs once, and has one record.
+      const applied = appliedBy(each);
+      const twin =
+        applied === undefined ? undefined : checked.find((other) => appliedBy(other) === applied);
+      if (twin === undefined) checked.push({ ...each, recordedAt });
+      else twin.recordedAt = recordedAt;
+    }
     const treeRun = { scratch: tree(repo), testRun, repo, commit, modules: change.modules, signal };
 
     // The test files the batch added or changed run with every mutant, as the red proof names them:
@@ -637,7 +702,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     );
 
     for (const each of checked) {
-      const { mutant } = each;
+      const { mutant, recordedAt } = each;
       if (signal.aborted) break;
       if ('unread' in each) {
         records.push(recordOf(mutant, mutant.line, notJudged(each.unread)));
@@ -646,7 +711,13 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       const { verdict } = each;
       if (!verdict.ok) {
         const reason = keptName(verdict.reason, MAX_MUTANT_TEXT);
-        records.push(recordOf(mutant, mutant.line, { kind: 'invalid', reason }));
+        // A record keeps an edit squeezed and cut, so a survivor's may no longer apply: that says
+        // nothing of the tests.
+        const said: MutantVerdict =
+          recordedAt === undefined
+            ? { kind: 'invalid', reason }
+            : notJudged(`the survivor's edit cannot be applied again: ${reason}`);
+        records.push(recordOf(mutant, mutant.line, said));
         continue;
       }
       // A survivor an earlier round answered is the same file, line, original and replacement.
@@ -657,7 +728,8 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         replacement: string;
       }) =>
         each.file === keptName(mutant.file, MAX_MUTANT_TEXT) &&
-        each.line === verdict.line &&
+        // What a round said of a survivor run again names the line it was recorded on.
+        each.line === (recordedAt ?? verdict.line) &&
         each.original === keptName(mutant.original, MAX_MUTANT_TEXT) &&
         each.replacement === keptName(mutant.replacement, MAX_MUTANT_TEXT);
       // The same edit at the same line that a round dismissed as equivalent is no mutant: it ran
@@ -683,9 +755,10 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       const files = [...new Set([...named, ...batchTests])].sort();
       if (files.length === 0) {
         const unsure = mutant.tests.find((file) => unchecked.has(file));
+        // A survivor run again stays one with no test file to catch it.
         record(
           unsure === undefined
-            ? { kind: 'notCovered' }
+            ? { kind: recordedAt === undefined ? 'notCovered' : 'survived' }
             : notJudged(`${nameOf(unsure)}: ${unchecked.get(unsure)}`),
         );
         continue;
@@ -782,7 +855,10 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       return recorded(await judge(start, end, signal, records, ranFor, baselines));
     } catch (error) {
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
-      const proposed = end.ending.kind === 'succeeded' ? (mutantsOf(end.ending.output) ?? []) : [];
+      const proposed =
+        end.ending.kind === 'succeeded'
+          ? withAgain(mutantsOf(end.ending.output) ?? [], survivorsToRunAgain(state(), start.ref))
+          : [];
       if (proposed.length === 0) return end;
       const why = notJudged(`the mutants could not be run: ${messageOf(error)}`);
       // Each mutant is recorded in its order: those that ran keep their time.

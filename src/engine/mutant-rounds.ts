@@ -85,6 +85,24 @@ export function mutantRoundBefore(state: State, ref: AttemptRef): MutantRound | 
 }
 
 /**
+ * The survivors `ref` has to run again, with where they were found: those of the latest attempt of
+ * its step before it that succeeded or recorded mutants, when their round went past a skipped step.
+ */
+export function survivorsToRunAgain(state: State, ref: AttemptRef): MutantRound | undefined {
+  const step = state.batches.get(ref.batchId)?.steps.get(ref.stepId);
+  const last = [...(step?.attempts.values() ?? [])].findLast(
+    (each) =>
+      each.attempt < ref.attempt &&
+      each.phase === 'finished' &&
+      (each.outcome.kind === 'succeeded' || each.mutants !== undefined),
+  );
+  const ran = step && last && ranIn(step, last);
+  if (last?.phase !== 'finished' || !last.survivorsSentPast || ran === undefined) return undefined;
+  const { repo, commit } = ran.worktree;
+  return { attempt: last.attempt, repo, commit, mutants: survivorsOf(last.mutants) };
+}
+
+/**
  * The survivors a findings round answers: the step that found them, where its attempt tested, and
  * the deadline of the round attempt that answers them.
  */
