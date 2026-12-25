@@ -4,13 +4,17 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import type { Event } from '../schemas/events.ts';
-import { foldedBatch, latestStopOrder, type State } from './fold.ts';
+import { type Batch, foldedBatch, latestStopOrder, type State } from './fold.ts';
 import { counted } from './receipt.ts';
 
 type Compared = Extract<Event, { type: 'barkeeper.compared' }>;
 
 /** The latest comparisons of a kind the count reads. */
 const COUNTED = 20;
+
+/** Whether `batch` is Stuck at the stop whose `order` is `stop`. */
+const stuckAt = (batch: Batch, stop: number | undefined): boolean =>
+  batch.lane.kind === 'stuck' && latestStopOrder(batch) === stop;
 
 /**
  * A comparison for each pick whose stop the engineer's command `typed` ended, from the fold `before`
@@ -23,12 +27,14 @@ export const comparisons = (
   typed: Pick<Compared, 'command' | 'answer' | 'by' | 'via' | 'at'>,
 ): Compared[] =>
   [...before.batches.values()].flatMap((batch) => {
-    const { lane, pick, issue, repo } = batch;
-    if (lane.kind !== 'stuck' || pick === undefined || pick.stop !== latestStopOrder(batch)) {
+    const { pick, issue, repo } = batch;
+    if (
+      pick === undefined ||
+      !stuckAt(batch, pick.stop) ||
+      stuckAt(foldedBatch(after, batch.id), pick.stop)
+    ) {
       return [];
     }
-    const now = foldedBatch(after, batch.id);
-    if (now.lane.kind === 'stuck' && latestStopOrder(now) === pick.stop) return [];
     // Read from what was recorded, never from the recipe file, which may no longer load: the kind of
     // a picked `answer` says it chose a recipe, and a choice some step asked for says the given one.
     const recipeAsked =
