@@ -10,6 +10,7 @@ import { serveSetup } from '../../src/cli/serve-config.ts';
 import type { BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
+import { laneLabels } from '../../src/engine/lane-labels.ts';
 import { pullRequestText } from '../../src/engine/pull-request.ts';
 import { GATE_OUTPUT } from '../../src/engine/recipes.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
@@ -457,8 +458,7 @@ describe('runServe', () => {
       });
       // The Brewery issue that is the order of acme/web#7, after the Brewery's own #12.
       const order = () => github.issue('acme/brewery', 13);
-      const takenOff =
-        /^DELETE \/repos\/acme\/brewery\/issues\/13\/labels\/foedrum%3Aawaiting-merge$/i;
+      const lanes: readonly string[] = laneLabels;
       // Its Brewery issue is never labelled by hand: it carries the label of the target issue.
       const done = () =>
         lane('12-1') === 'on_tap' &&
@@ -467,8 +467,8 @@ describe('runServe', () => {
         github.refs.size === 0 &&
         github.comments.get('acme/web#7')?.length === 2 &&
         order()?.state === 'closed' &&
-        // Its pull request merged: nothing waits on the person, so the label came off.
-        github.requests.some((request) => takenOff.test(request));
+        // Its pull request merged: nothing waits on the person, so no lane label is left.
+        order()?.labels.some((label) => lanes.includes(label)) === false;
       assert.equal(await runServe(f.setup, shell({ fetch: github.fetch, ...ticking(done) })), 0);
       assert.ok(done(), f.lines.join('\n'));
       for (const batchId of ['12-1', 'web-7']) {

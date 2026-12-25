@@ -48,6 +48,7 @@ import {
 import { handoversOf } from './handover.ts';
 import { keptRound } from './lens-rounds.ts';
 import { briefLine } from './merge-brief.ts';
+import { mergeWaits, type Unready, unreadyOnTap, unreadyWords } from './merge-wait.ts';
 import { type FiledLeftovers, filedLeftovers } from './mutants-cap.ts';
 import { unreportedLine, unreportedOf } from './named-tests.ts';
 import { changesText, issueUrl } from './order-changes.ts';
@@ -787,6 +788,8 @@ const laneText = (
   planComment?: string,
   subIssues?: readonly number[],
   rows: readonly SubOrderRow[] = [],
+  /** What it waits for while none of its open pull requests is ready to merge. */
+  unready?: Unready,
 ): string[] => {
   const { lane } = batch;
   const state = batchState(batch, rows);
@@ -821,8 +824,13 @@ const laneText = (
       const approved =
         approval === undefined ? [] : [`plan approved by ${person(login)} (${approval.via})`];
       switch (state.kind) {
-        case 'waiting':
-          return [`🔔 ${head}: ${waitingWords(state.for, () => person(login))}`];
+        case 'waiting': {
+          const what =
+            unready === undefined
+              ? waitingWords(state.for, () => person(login))
+              : unreadyWords[unready];
+          return [`🔔 ${head}: ${what}`];
+        }
         case 'running': {
           const numbers = (state.subOrders?.length ?? 0) > 0 ? state.subOrders : subIssues;
           const named =
@@ -936,8 +944,9 @@ const nextLines = (
   subIssues: readonly number[] | undefined,
   rows: readonly SubOrderRow[],
   called: string,
-  brief?: BriefLine,
-  open?: OpenPullRequest,
+  brief: BriefLine | undefined,
+  open: OpenPullRequest | undefined,
+  waits: ReadonlyMap<string, Unready>,
 ): string[] => {
   const { lane } = batch;
   if (lane.kind === 'stuck') {
@@ -1023,7 +1032,7 @@ const nextLines = (
   }
   if (lane.kind !== 'on_tap') return [];
   const unended = lane.pullRequests.filter((url) => batch.pullRequestEnds?.[url] === undefined);
-  if (unended.length > 0) return [`Next: ${pullRequestsNext(unended, brief, open)}.`];
+  if (unended.length > 0) return [`Next: ${pullRequestsNext(unended, brief, open, waits)}.`];
   // A split order hands its work to its sub-orders.
   if (lane.pullRequests.length > 0 || (planApproval(batch) === undefined && rows.length === 0)) {
     return [];
@@ -1046,27 +1055,36 @@ const nextLines = (
 };
 
 /**
- * What the person does with each open pull request: review and merge those whose merge
- * brief is current, which are ready for review; wait for the brief of the one Foedrum follows
+ * What the person does with each open pull request: mark ready one that waits only for that; review
+ * and merge those whose merge brief is current, which are ready for review; wait for the brief of
+ * the one Foedrum follows
  * (`openOf`); and, of one it follows no more (someone else pushed to it, or its own latest push
- * pushed nothing), merge it without a brief or mark it ready.
+ * pushed nothing), what it waits for, else merge it without a brief or mark it ready.
  */
 const pullRequestsNext = (
   urls: readonly string[],
   brief: BriefLine | undefined,
   open: OpenPullRequest | undefined,
+  waits: ReadonlyMap<string, Unready>,
 ): string => {
-  const briefed = urls.filter((url) => brief?.pullRequest === url && 'comment' in brief);
+  const drafted = (url: string): boolean => waits.get(url) === 'draft';
+  const briefed = urls.filter(
+    (url) => !drafted(url) && brief?.pullRequest === url && 'comment' in brief,
+  );
   const others = urls.flatMap((url) => {
     if (briefed.includes(url)) return [];
+    if (drafted(url)) return [`mark ${link(url)} ready yourself, then merge it: it is a draft`];
     if (open?.url === url) {
       return [
         `wait for ${link(url)}'s merge brief: it comes once ${code('foedrum serve')} reads its checks passed on ${code(shortSha(open.head))}`,
       ];
     }
-    return [
-      `Foedrum follows ${link(url)} no more: review and merge it without a merge brief, or mark it ready yourself`,
-    ];
+    const wait = waits.get(url);
+    const todo =
+      wait === undefined
+        ? 'review and merge it without a merge brief, or mark it ready yourself'
+        : unreadyWords[wait];
+    return [`Foedrum follows ${link(url)} no more: ${todo}`];
   });
   const merge = briefed.length === 0 ? [] : [`review and merge ${briefed.map(link).join(', ')}`];
   return [...merge, ...others].join('; ');
@@ -1775,6 +1793,8 @@ export const renderStatus = (
   proofUrl?: string,
   /** The leftovers issues of target repositories that took a section of it. */
   leftovers: readonly FiledLeftovers[] = [],
+  /** Each open pull request that is not ready to merge (`mergeWaits`). */
+  waits: ReadonlyMap<string, Unready> = new Map(),
 ): string => {
   // Only what can be shown is read, on one line: an out doc of 1 MiB would cost a second a pass.
   const told: Told = (text, stepId, most = longest, cut = (kept) => kept) => {
@@ -1798,13 +1818,22 @@ export const renderStatus = (
   const sections = [
     [`### Foedrum · batch ${code(batch.id)}`],
     [
-      ...laneText(batch, told, String(order), login, planComment, subIssues, subOrderPulls),
+      ...laneText(
+        batch,
+        told,
+        String(order),
+        login,
+        planComment,
+        subIssues,
+        subOrderPulls,
+        unreadyOnTap(batch, waits),
+      ),
       ...(points.length === 0 ? [] : [...points, '']),
       ...failingLines(batch, told),
       ...orderEndLines(subOrderPulls),
       ...subOrderPulls.map((row) => subOrderPullLine(row, login)),
       ...(paused === undefined ? [] : [pauseText(paused, login)]),
-      ...nextLines(batch, subIssues, subOrderPulls, called, brief, open),
+      ...nextLines(batch, subIssues, subOrderPulls, called, brief, open, waits),
     ],
     ...(stuck.length === 0 ? [] : [stuck]),
     [
@@ -1884,7 +1913,7 @@ export const renderStatus = (
               ...(brief === undefined || !('comment' in brief)
                 ? []
                 : [
-                    `- ${link(brief.pullRequest)} is ready to merge on ${code(shortSha(brief.head))}: ${link(`${brief.pullRequest}#issuecomment-${brief.comment}`)}`,
+                    `- ${link(brief.pullRequest)} ${waits.get(brief.pullRequest) === 'draft' ? 'is a draft a person holds, with a merge brief' : 'is ready to merge'} on ${code(shortSha(brief.head))}: ${link(`${brief.pullRequest}#issuecomment-${brief.comment}`)}`,
                   ]),
               // An open pull request with no current brief, or one that no longer holds.
               ...(brief === undefined || 'comment' in brief
@@ -1968,6 +1997,7 @@ const statusDue = (
     remediesFor(state, batch),
     proofUrl,
     filedLeftovers(state, batch, recipes),
+    mergeWaits(state, batch, recipes),
   );
   const digest = digestOf(text);
   if (previous?.digest === digest) return undefined;

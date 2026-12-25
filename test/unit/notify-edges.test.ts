@@ -97,9 +97,11 @@ describe('what waits in a state', () => {
       eventBuilders['batch.ordered'](),
       eventBuilders['batch.recipe_chosen'](),
       eventBuilders['step.scheduled'](),
+      eventBuilders['step.scheduled']({ stepId: 'open-pull-request' }),
       onTap,
     ];
-    // The same step once more, so only its attempts tell the two stays on tap apart.
+    // The first of two steps once more, so only the attempts of an earlier step tell the two stays
+    // on tap apart.
     const again = [...first, eventBuilders['step.scheduled']({ attempt: 2 }), onTap];
     const keyOf = (events: Parameters<typeof fold>[0]) =>
       waitingIn(fold(events), where)[0]?.key ?? assert.fail('nothing waits');

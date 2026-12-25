@@ -232,6 +232,19 @@ const placedIn = (
   return [...files].find((each) => each.endsWith(`/${key}`) && ofModule(each));
 };
 
+/**
+ * Whether `test` may stand in the file at `path`: its report places it there, from either of
+ * `roots`, or places it nowhere.
+ */
+export const mayStandIn = (
+  test: ReportedTest,
+  path: string,
+  roots: readonly string[],
+  foldCase: boolean,
+): boolean =>
+  test.location === undefined ||
+  placedIn(test, new Set([keyOf(path, foldCase)]), roots, foldCase) !== undefined;
+
 /** Whether a changed file's key is in `module`'s areas: any file when the report names none. */
 export const inModuleOf =
   (moduleOf: ((path: string) => string | undefined) | undefined, module: string | undefined) =>
@@ -344,6 +357,12 @@ const declarationOf = (name: string): ((line: string) => boolean) => {
     (TEST_OPENING.test(line) && (declares(line, name) || declares(line, own))) || inCode(line);
 };
 
+/** The indexes of the lines of `lines` that `declaredBy` takes for a declaration. */
+const declaringLines = (
+  lines: readonly string[],
+  declaredBy: (line: string) => boolean,
+): number[] => lines.flatMap((line, at) => (declaredBy(line) ? [at] : []));
+
 /** The class a line of Python or C# declares, as its first capture. */
 export const CLASS_DECLARATION = /^\s*(?:\[[^\]]*\]\s*)*(?:\w+\s+)*class\s+([\p{L}\p{N}_]+)/u;
 
@@ -452,16 +471,67 @@ const standsIn = (
 };
 
 /**
- * Whether line `index` of `lines`, which declares a test of the name of `test`, is the declaration
- * of `test`. A report that states a group the file opens holds even a name declared once to it, as
- * the test itself may be declared where no line shows its name. Two declarations in the same groups
- * cannot be told apart, nor can one under a group the source does not name, which may be any.
+ * The lines that line `index` of `lines` lies under, as the source writes them. One that ends at an
+ * opening parenthesis takes the line after it, which holds a name written there.
  */
-const isItsDeclaration = (lines: readonly string[], index: number, test: NamedTest): boolean => {
-  const declaredBy = declarationOf(test.name);
-  const declaring = lines.flatMap((line, at) => (declaredBy(line) ? [at] : []));
+const headingOf = (lines: readonly string[], index: number): string =>
+  linesAbove(lines, index)
+    .map((at) => {
+      const line = String(lines[at]).trim();
+      return line.endsWith('(') ? `${line}\n${String(lines[at + 1]).trim()}` : line;
+    })
+    .join('\n');
+
+/**
+ * A test a removed line may lie in: `inSight` when the run places it at a line that quotes it,
+ * `headings` what each declaration of its name lies under in the file as the run read it.
+ */
+type SoughtTest = NamedTest & { inSight?: boolean; headings?: readonly string[] };
+
+/** `tests` with what `text`, their file as the run read it, shows of each. */
+export const sightedIn = (text: string, tests: readonly ReportedTest[]): SoughtTest[] => {
+  const lines = text.split('\n');
+  return tests.map((test) => {
+    const declaredBy = declarationOf(test.name);
+    const inSight = declaredBy(String(lines[Number(test.location?.line) - 1]));
+    const headings = declaringLines(lines, declaredBy).map((at) => headingOf(lines, at));
+    return { ...test, inSight, headings };
+  });
+};
+
+/**
+ * Whether line `index` of `lines`, which declares a test of the name of `test`, is the declaration
+ * of `test`, among the tests the run reports for the file (`reported`). Of two of one path, one may
+ * be declared where no line shows its name, so only a test in sight is matched to a line. A file
+ * that still declares the name, but nowhere under what this line lies under, declares another test.
+ * The one reported test a line declared once can make is that line's, however its groups are
+ * written, unless the file no longer declares its name: the line may then be a namesake's, removed
+ * whole. Else the groups decide: a report that states a group the file opens holds even a name
+ * declared once to it, and two declarations in the same groups cannot be told apart, nor can one
+ * under a group the source does not name. A report that states no such group takes a name declared
+ * once, but under a group, when another reported test can come from that line, only for a test in
+ * sight.
+ */
+const isItsDeclaration = (
+  lines: readonly string[],
+  index: number,
+  test: SoughtTest,
+  reported: readonly NamedTest[],
+): boolean => {
+  if (!test.inSight && timesIn(reported.map(testPath), testPath(test)) > 1) return false;
+  const { headings = [] } = test;
+  const stillDeclared = headings.length > 0;
+  if (stillDeclared && !headings.includes(headingOf(lines, index))) return false;
+  const declaring = declaringLines(lines, declarationOf(test.name));
+  const made = () => reported.filter((each) => declarationOf(each.name)(String(lines[index])));
+  if (stillDeclared && declaring.length === 1 && made().length === 1) return true;
   const stated = statedGroups(lines, test);
-  if (!stated.some((source) => source.length > 0)) return declaring.length < 2;
+  if (!stated.some((source) => source.length > 0)) {
+    return (
+      declaring.length < 2 &&
+      (test.inSight || openedAbove(lines, index, []).length === 0 || made().length < 2)
+    );
+  }
   const unread = declaring.some((each) =>
     linesAbove(lines, each).some((at) => opensUnreadGroup(String(lines[at]))),
   );
@@ -472,12 +542,14 @@ const isItsDeclaration = (lines: readonly string[], index: number, test: NamedTe
 /**
  * The first of the lines `at` of `text` that lies in none of `tests`: neither it nor a line it lies
  * under, by indentation, declares one of them. A test given by its name alone states only the
- * groups before its name.
+ * groups before its name. Without `reported`, the run's tests in the file, only the source tells
+ * namesakes apart.
  */
 export function lineOutsideTests(
   text: string,
   at: readonly number[],
-  tests: readonly (string | NamedTest)[],
+  tests: readonly (string | SoughtTest)[],
+  reported: readonly NamedTest[] = [],
 ): number | undefined {
   const lines = text.split('\n');
   const named = tests
@@ -488,7 +560,7 @@ export function lineOutsideTests(
       !linesOver(lines, line - 1).some((index) =>
         named.some(
           ({ test, declaredBy }) =>
-            declaredBy(String(lines[index])) && isItsDeclaration(lines, index, test),
+            declaredBy(String(lines[index])) && isItsDeclaration(lines, index, test, reported),
         ),
       ),
   );

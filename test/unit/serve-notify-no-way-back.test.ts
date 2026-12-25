@@ -37,6 +37,8 @@ describe('runServe with a notify command and a recipe with no way back (#1062)',
     const [pull] = api.pulls;
     assert.ok(pull);
     pull.sha = head;
+    // The host holds the check the log records, so serve's read of it changes nothing.
+    pull.checks = { [head]: { runs: [{ name: 'ci' }] } };
     // On the host too, so that serve's read of the reviews keeps the recorded one.
     pull.reviews = [
       { id: 81, by: 'ann', state: 'CHANGES_REQUESTED', body: 'Name the flag.', comments: [] },
