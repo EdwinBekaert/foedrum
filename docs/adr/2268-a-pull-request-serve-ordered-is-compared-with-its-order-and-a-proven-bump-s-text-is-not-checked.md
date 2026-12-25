@@ -13,15 +13,16 @@ That spent a model on text no brewer reads, and let the sanitizer edit the body 
 
 ## Decision
 - **The changes of a claimed pull request are compared with the moment it was ordered**, by a person or by serve, whatever labels it carries, until a person's `continue` approves later ones.
-  A change after the order still asks.
+  A change after the order still asks, and that question names or counts everything no approval covers yet, comments older than the order too: a `continue` approves all of it.
 - **Serve's order approves no comment for the brewers.**
-  No person read them, so `approvedAt` still finds no approval, and the comments of a pull request serve ordered stay out of the Taster's input until a person's `continue`.
+  No person read them, so the comments of a pull request serve ordered stay out of the Taster's input until a person approves them.
+  A `continue` does, and so does the target's intake label when someone in `users` put it on the pull request before the order: the comments last changed before that label reach the Taster, as on an issue, and later ones do not.
 - **The skip of a proven bump's Taster is decided before its text is checked.**
   The head is still read first; a skipped step reads no text, so its changes ask nobody, and nothing is scanned or cleaned.
 
 ## Consequences
 - An existing Brewery has nothing to change by hand.
-- A Taster of a later round serve started reads the pull request's body and no comment of it. What its earlier rounds left open reaches it as before.
+- A Taster of a later round serve started reads the pull request's body, and of its comments only those a person approved, by the intake label or a `continue`. What its earlier rounds left open reaches it as before.
 
 ## Alternatives considered
 - **Let serve's order approve like a person's.** Any stranger's comment made before the order would then reach a brewer with nobody having approved it.
