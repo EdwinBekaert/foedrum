@@ -20,8 +20,9 @@ export interface ShardEndOptions {
   cwd: string;
   // node:test's beforeEach: registers a hook that runs before every test of every file.
   beforeEach: (hook: (test: StartedTest) => void) => void;
-  // node:test's after: registers a hook that runs after the last file's tests.
-  after: (hook: () => void) => void;
+  // Registers a listener of the process's beforeExit, which node emits once nothing is left to run
+  // and process.exit skips.
+  onBeforeExit: (listener: () => void) => void;
   // Registers a listener of the process's exit, given its exit code.
   onExit: (listener: (code: number) => void) => void;
   // Writes to standard error before it returns: nothing asynchronous runs at the exit, and a test
@@ -32,16 +33,18 @@ export interface ShardEndOptions {
 }
 
 /**
- * In a shard, writes which test started last when the process exits before the last file's tests
- * are done, and fails the run, since a test may exit with code 0. The test that started last is the
- * one running, or one that ended and left code running. A process of one test file needs none of
- * this: its runner reports the file.
+ * In a shard, writes which test started last when the process exits while something is left to run,
+ * and fails the run, since the exit may be with code 0. The end of the last test is too early to
+ * call the shard done: node sets a failed test's exit code only once nothing is left to run, so an
+ * exit(0) in code a test left running would pass it. The test that started last is the one running,
+ * or one that ended and left code running. A process of one test file needs none of this: its
+ * runner reports the file.
  */
 export const nameLastTest = ({
   execArgv,
   cwd,
   beforeEach,
-  after,
+  onBeforeExit,
   onExit,
   writeError,
   fail,
@@ -52,7 +55,7 @@ export const nameLastTest = ({
   beforeEach((test) => {
     last = test;
   });
-  after(() => {
+  onBeforeExit(() => {
     done = true;
   });
   onExit((code) => {
@@ -63,7 +66,7 @@ export const nameLastTest = ({
         : `the last test that started: ${relative(cwd, last.filePath ?? '')
             .split(sep)
             .join('/')}: ${last.fullName}`;
-    writeError(`the shard ended with exit code ${code} before its tests were done; ${which}\n`);
+    writeError(`the shard ended with exit code ${code} before it was done; ${which}\n`);
     fail();
   });
 };

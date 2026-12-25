@@ -1,6 +1,6 @@
 # 2270. A shard that ends early names the test that started last
 
-Date: 2026-12-25 · Status: Accepted · Amends [1715](1715-the-check-runs-the-unit-tests-in-shards-and-the-nightly-run-holds-the-per-file-budget.md) (what a shard says when its process ends before its tests are done)
+Date: 2026-12-25 · Status: Accepted · Amends [1715](1715-the-check-runs-the-unit-tests-in-shards-and-the-nightly-run-holds-the-per-file-budget.md) (what a shard says when its process ends before it is done)
 
 ## Context
 
@@ -15,8 +15,10 @@ Its test replaced `process.exit` while a test ran, but the run's failure first e
 ## Decision
 
 - **The shard's preload remembers the test that started last**, through a `beforeEach` hook that runs before every test of every file.
-- **When the process exits before the last file's tests are done, it writes the exit code, the file and the test**, or that no test had started, to standard error, and fails the run.
+- **When the process exits while something is left to run, it writes the exit code, the file and the test**, or that no test had started, to standard error, and fails the run.
   An exit with code 0 would otherwise pass a shard that skipped the rest of its files.
+- **The shard is done at node's `beforeExit`**, which `process.exit` skips, not at the end of the last test.
+  node sets a failed test's exit code only once nothing is left to run, so a `process.exit(0)` in code a test left running would pass a shard with a failed test.
 - It names the test that started last, not one that is certainly at fault: code left running by an earlier test can end the process too.
 - Only a shard does this.
 - The harness no longer ends the process: `compare` rejects with the reason, and the scripts that await it end with it.

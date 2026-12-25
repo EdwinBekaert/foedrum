@@ -1,7 +1,7 @@
 // Loaded with --import by npm test, in the runner and in every test process it starts: each test
 // process reports its CPU time for the budget reporter (scripts/test-budget-reporter.ts) and
-// refuses to start processes (scripts/refuse-process-starts.ts), and a shard that ends before its
-// tests are done names the last one that started (scripts/shard-end.ts). A process that collects no
+// refuses to start processes (scripts/refuse-process-starts.ts), and a shard that ends before it
+// is done names the last test that started (scripts/shard-end.ts). A process that collects no
 // coverage runs with Node's compile cache (scripts/compile-cache.ts). What it does is
 // testProcessPreload in scripts/test-preloads.ts; this file passes it node's functions.
 
@@ -26,6 +26,7 @@ testProcessPreload({
   cwd: process.cwd(),
   // node's types allow a suite's context here; before a test it is the test's.
   beforeEach: (hook) => beforeEach((test) => hook(test as StartedTest)),
+  onBeforeExit: (listener) => process.on('beforeExit', listener),
   onExit: (listener) => process.on('exit', listener),
   writeError: (text) => writeSync(2, text),
 });
