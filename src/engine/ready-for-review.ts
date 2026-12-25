@@ -131,14 +131,13 @@ interface AwaitedMark {
  */
 const awaitedMark = (state: State, batchId: string, recipes?: Recipes): AwaitedMark | undefined => {
   const batch = state.batches.get(batchId);
-  if (batch === undefined) return undefined;
   const n = latestBrief(state, batchId).next - 1;
   const next = (to: 'ready' | 'draft') => markKey(batchId, n, to, marks(state, batchId, n, to) + 1);
   if (draftHeld(state, batchId)) {
-    const open = openOf(state, batch) ?? brewingOf(state, batch);
-    return open === undefined ? undefined : { url: open.url, key: next('ready'), draft: false };
+    const open = batch && (openOf(state, batch) ?? brewingOf(state, batch));
+    return open && { url: open.url, key: next('ready'), draft: false };
   }
-  const brief = briefNow(state, batch, recipes);
+  const brief = batch && briefNow(state, batch, recipes);
   if (brief === undefined) return undefined;
   if (marks(state, batchId, n, 'ready') <= marks(state, batchId, n, 'draft')) return undefined;
   return { url: brief.pullRequest, key: next('draft'), draft: true };
