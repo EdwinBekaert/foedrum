@@ -47,17 +47,30 @@ const question = (q: string, options: string[]) => ({
   whyBlocking: 'the step cannot go on without it',
 });
 
+/**
+ * `events` with the router's choice of a recipe in place of a label's, which counts as a person's
+ * decision and would refuse the Barkeeper a cancel or another recipe.
+ */
+const routed = (events: readonly Event[]): Event[] =>
+  events.map((event) =>
+    event.type === 'batch.recipe_chosen'
+      ? recipeChosenBy.router({ batchId: event.batchId, recipe: event.recipe })
+      : event,
+  );
+
 /** The stop of a batch of `recipe` at `reason`, where the person answers or cancels. */
 const answering = (recipe: string, reason: StuckReason): Event[] =>
-  stuckAtEvents(recipe, reason, ['answer', 'cancel'], batchId);
+  routed(stuckAtEvents(recipe, reason, ['answer', 'cancel'], batchId));
 
 /** A stop where every option but answer and approve is offered, once `stepId` used up its attempts. */
 export const failedStop = (recipe = 'asks', stepId = 'plan'): Event[] =>
-  stuckAtEvents(
-    recipe,
-    { kind: 'attempts_exhausted', stepId, attempts: 2, lastReason: 'tests fail' },
-    ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
-    batchId,
+  routed(
+    stuckAtEvents(
+      recipe,
+      { kind: 'attempts_exhausted', stepId, attempts: 2, lastReason: 'tests fail' },
+      ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
+      batchId,
+    ),
   );
 
 /** A batch that asks `questions` at `stepId` of `recipe`. */
@@ -71,7 +84,7 @@ export const recipeStop = (): Event[] =>
 export const QUESTION = 'Which store should the cache use?';
 export const questionsStop = (): Event[] => asking('asks', 'plan', QUESTION, ['sqlite', 'redis']);
 
-export const findingsStop = (): Event[] => findingsStopEvents({ batchId, recipe: 'stout' });
+export const findingsStop = (): Event[] => routed(findingsStopEvents({ batchId, recipe: 'stout' }));
 
 export const VERDICT_QUESTION = 'Is this report a bug?';
 export const verdictStop = (): Event[] =>
@@ -132,15 +145,19 @@ const rule: LearningProposal = {
 /** A list of two proposals the batch asks which to accept of, with all a stop of questions offers. */
 export const PROPOSALS_QUESTION = 'Which proposals are accepted?';
 export const proposalsStop = (): Event[] =>
-  stuckAtEvents(
-    'ideas',
-    {
-      kind: 'needs_input',
-      stepId: 'crop',
-      questions: [question(PROPOSALS_QUESTION, ['Poll with a deadline', 'Name the stub', 'none'])],
-    },
-    ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
-    batchId,
+  routed(
+    stuckAtEvents(
+      'ideas',
+      {
+        kind: 'needs_input',
+        stepId: 'crop',
+        questions: [
+          question(PROPOSALS_QUESTION, ['Poll with a deadline', 'Name the stub', 'none']),
+        ],
+      },
+      ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
+      batchId,
+    ),
   );
 
 /** A batch whose proof of the source issue 908 is held, since that issue changed. */
@@ -150,7 +167,7 @@ export const heldProofStop = (): Event[] => {
   const prove = { batchId, stepId: 'prove', attempt: 1 };
   return [
     eventBuilders['batch.ordered']({ batchId: '908-1', order: { issue: 908, repo: 'acme/web' } }),
-    recipeChosenBy.label({ batchId: '908-1', recipe: 'nip', reason: 'label' }),
+    recipeChosenBy.router({ batchId: '908-1', recipe: 'nip' }),
     eventBuilders['step.scheduled'](source),
     eventBuilders['step.started']({
       ...source,
@@ -160,7 +177,7 @@ export const heldProofStop = (): Event[] => {
     attemptReadEvent({ ...source, at }),
     eventBuilders['step.finished']({ ...source, at }),
     eventBuilders['batch.ordered']({ batchId, order: { issue: 100 }, routeBy: at }),
-    recipeChosenBy.label({ batchId, recipe: 'repitch', reason: 'label' }),
+    recipeChosenBy.router({ batchId, recipe: 'repitch' }),
     eventBuilders['step.scheduled'](crop),
     eventBuilders['step.started']({ ...crop, at }),
     eventBuilders['step.finished']({
@@ -221,7 +238,7 @@ const reviewing = (
 ): Event[] => {
   return [
     eventBuilders['batch.ordered']({ batchId, order: { issue: 100 }, routeBy: at }),
-    recipeChosenBy.label({ batchId, recipe, reason: 'label' }),
+    recipeChosenBy.router({ batchId, recipe }),
     ...before,
     ...succeeded(stepId, output),
     eventBuilders['batch.stuck']({

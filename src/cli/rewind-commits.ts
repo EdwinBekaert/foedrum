@@ -1,6 +1,7 @@
 // `foedrum rewind <issue> <step> owner/name=<commit>`: each commit a person typed, short or full,
 // resolved to its full sha in that repository's clone before the rewind is recorded.
 
+import { standsText } from '../engine/barkeeper.ts';
 import type { Batch } from '../engine/fold.ts';
 import { ranIn } from '../engine/ran-in.ts';
 import { sameRepo } from '../engine/task-tree.ts';
@@ -114,6 +115,29 @@ export const commitOffBatch = async (
       if (line.includes(commit)) continue next;
     }
     return `${repo}: ${commit} is no commit of this batch's attempts, where the Barkeeper's rewind may go`;
+  }
+  return undefined;
+};
+
+/**
+ * Why a commit of `commits` may not hold the work a person's decision held, or undefined: `held` is
+ * the commit each repository's work had reached when `said` happened, and a commit of that
+ * repository must be it or come after it on the first-parent line.
+ */
+export const commitLacking = async (
+  decided: { said: string; held: Readonly<Record<string, string>> } | undefined,
+  commits: readonly RewindCommit[],
+  lineOf: ReadLine,
+): Promise<string | undefined> => {
+  if (decided === undefined) return undefined;
+  for (const [repo, commit] of commits) {
+    const held = decided.held[repo.toLowerCase()];
+    if (held === undefined || held === commit) continue;
+    const line = await lineOf(repo, held, commit);
+    if (!('refused' in line) && line.includes(commit)) continue;
+    const why =
+      'refused' in line ? line.refused : `${repo}: ${commit} lacks work the batch held then`;
+    return `${why}; ${standsText(decided.said, 'rewind past it')}`;
   }
   return undefined;
 };

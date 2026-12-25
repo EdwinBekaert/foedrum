@@ -157,12 +157,35 @@ const rightBuilders = {
   'command.refused': commandRefusedEvent,
 };
 
+/**
+ * A barkeeper.decided event: what the Barkeeper decided for an order, with its reason; by default a
+ * pause, which has no question, stop or suggestion.
+ */
+export const barkeeperDecidedEvent = (
+  overrides: Record<string, unknown> = {},
+): EventNamed<'barkeeper.decided'> =>
+  ({
+    type: 'barkeeper.decided',
+    kind: 'pause',
+    command: 'pause',
+    order: { issue: 100 },
+    answer: [],
+    reason: 'the check is flaky',
+    by: 'ada',
+    via: 'barkeeper',
+    at,
+    ...overrides,
+  }) as unknown as EventNamed<'barkeeper.decided'>;
+
+const decidedBuilder = { 'barkeeper.decided': barkeeperDecidedEvent };
+
 // Each builder makes its objects and arrays anew, so a test that changes one leaves the next.
 export const eventBuilders: EventBuilders = {
   ...attemptReadBuilder,
   ...proofChosenBuilder,
   ...proofApprovedBuilder,
   ...rightBuilders,
+  ...decidedBuilder,
   'batch.ordered': (overrides) => ({
     type: 'batch.ordered',
     batchId: 'b1',
@@ -245,6 +268,11 @@ export const eventBuilders: EventBuilders = {
     batchId: 'b1',
     subOrders: [{ issue: 2, repo: 'acme/web' }],
     dependencies: [],
+    ...overrides,
+  }),
+  'order.ended': (overrides) => ({
+    type: 'order.ended',
+    order: { issue: 1 },
     ...overrides,
   }),
   'order.ranked': (overrides) => ({

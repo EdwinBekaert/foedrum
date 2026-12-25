@@ -12,14 +12,17 @@ import type { ClaimHost } from '../engine/issue-claims.ts';
 import type { PullRequestReads } from '../engine/pull-request-claims.ts';
 import type { Recipes } from '../engine/recipes.ts';
 import { answerForms } from '../engine/stuck-text.ts';
+import { findSecrets } from '../formats/secrets.ts';
+import type { OrderIssue } from '../github/order-text.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
-import type {
-  BrewCommand,
-  InitCommand,
-  LauterCommand,
-  MashCommand,
-  ResumeInput,
+import {
+  type BrewCommand,
+  type InitCommand,
+  type LauterCommand,
+  type MashCommand,
+  RepoCommit,
+  type ResumeInput,
 } from '../schemas/commands.ts';
 import type { OpenFinding, Surface } from '../schemas/events.ts';
 import type { z } from '../schemas/zod.ts';
@@ -95,6 +98,11 @@ export interface CliContext {
    * a context without it takes no commit that is not where an attempt started.
    */
   firstParentLine?: ReadLine;
+  /**
+   * The names of the labels on an order's issue, read through gh's own login; it rejects when they
+   * cannot be read. Only a command of the Barkeeper on a batch not yet routed calls it.
+   */
+  orderLabels?: (order: OrderIssue) => Promise<readonly string[]>;
   /**
    * The numbers among `fix` of the `open` findings of batch `batchId`'s findings stop that are
    * about a test file its Gauger committed, read with git in the clone and the repository's test
@@ -176,6 +184,8 @@ export interface CliContext {
   mark?: WaitMark;
   /** The environment, for the Claude Code session that names a driver. */
   env: Readonly<Record<string, string | undefined>>;
+  /** What the Barkeeper gave with `--reason`; `runCli` sets it, on its commands alone. */
+  barkeeperReason?: string | undefined;
   /**
    * Opens a finished attempt's session in its worktree, or takes a running batch over and
    * continues the session of its step, recording who issued it and from where; claude has the
@@ -342,7 +352,35 @@ export const runCli = async (argv: readonly string[], context: CliContext): Prom
   return { exitCode, stdout: printable(stdout), stderr: printable(stderr) };
 };
 
+// The words of a rewind that are its commits: after its issue and step, and no option's value.
+const rewindCommitWords = ([name, ...rest]: readonly string[]): ReadonlySet<string> => {
+  if (name !== 'rewind') return new Set();
+  const { positionals } = parseArgs({
+    args: rest,
+    options: { note: { type: 'string' }, reason: { type: 'string' } },
+    allowPositionals: true,
+    strict: false,
+  });
+  return new Set(positionals.slice(2).filter((word) => RepoCommit.safeParse(word).success));
+};
+
+/**
+ * Whether a word of the Barkeeper's command looks like a secret, which would reach the log. The
+ * hash in a commit of a rewind is none.
+ */
+const holdsSecret = (argv: readonly string[]): boolean => {
+  const commits = rewindCommitWords(argv);
+  return argv.some(
+    (word) => findSecrets(word, (sha) => commits.has(word) && word.endsWith(`=${sha}`)).length > 0,
+  );
+};
+
 const runCommand = async (argv: readonly string[], context: CliContext): Promise<CliResult> => {
+  // First of all, so no later message repeats the word.
+  if (context.surface === 'barkeeper' && holdsSecret(argv)) {
+    const line = 'foedrum: a word of this command looks like a secret, so nothing was recorded\n';
+    return { exitCode: 1, stdout: '', stderr: line };
+  }
   const [name, ...rest] = argv;
   if (name === undefined) return usageError(`foedrum: no command given; ${SEE_HELP}`);
   if (HELP.has(name)) return usage();
@@ -362,6 +400,8 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
   const repeated = command?.repeated ?? [];
   const flags = command?.flags ?? [];
   const typesFor = command !== undefined && !known.includes('as');
+  // The Barkeeper says why with each command that changes something.
+  const saysWhy = context.surface === 'barkeeper' && barkeeperClass(name) === 'kind';
   // Not strict, so an unknown option is a token this can name instead of parseArgs' message.
   const { tokens } = parseArgs({
     args: rest,
@@ -369,6 +409,7 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
       help: { type: 'boolean', short: 'h' },
       ...(command === undefined ? {} : { via: { type: 'string' } as const }),
       ...(typesFor ? { as: { type: 'string' } as const } : {}),
+      ...(saysWhy ? { reason: { type: 'string' } as const } : {}),
       ...Object.fromEntries(known.map((option) => [option, { type: 'string' } as const])),
       ...Object.fromEntries(flags.map((flag) => [flag, { type: 'boolean' } as const])),
     },
@@ -394,7 +435,13 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
   const optionValues: Record<string, string | string[] | true> = {};
   let surface = context.surface;
   let user = context.user;
+  let barkeeperReason: string | undefined;
   for (const option of options) {
+    if (saysWhy && option.name === 'reason') {
+      if (option.value === undefined) return usageError(`${prefix}: --reason needs a value`);
+      barkeeperReason = option.value;
+      continue;
+    }
     if (typesFor && option.name === 'as') {
       const name = option.value;
       if (name === undefined) return usageError(`${prefix}: --as needs a value`);
@@ -474,7 +521,8 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
   });
   Object.assign(input, optionValues);
   try {
-    const result = await command.run({ command: name, ...input }, { ...context, surface, user });
+    const issued = { ...context, surface, user, barkeeperReason };
+    const result = await command.run({ command: name, ...input }, issued);
     return 'invalid' in result ? invalid(prefix, input, result.invalid) : result;
   } catch (error) {
     // A store that cannot be read, for example: one line, escaped like every other output.
