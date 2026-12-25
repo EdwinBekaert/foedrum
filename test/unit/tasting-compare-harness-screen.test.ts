@@ -420,7 +420,25 @@ describe('compare: the lines of the runs the harness brews', () => {
     assert.equal(output.at(-1), 'table of 1 runs\n');
   });
 
-  it('clears the live line before it says why a run could not run, and stops', async () => {
+  it('a run that could not run rejects with its reason and does not end the process', async () => {
+    const broken = porterMode(orderFile, {
+      target: async () => {
+        throw new Error('no target');
+      },
+    });
+    const exits: unknown[] = [];
+    mock.method(process, 'exit', (code: number) => {
+      exits.push(code);
+      throw new Error(`exit ${code}`);
+    });
+
+    await assert.rejects(compare(broken, { ...settings, folder, tools: fakeTools() }), {
+      message: 'tasting-compare: porter-1 could not run: no target',
+    });
+    assert.deepEqual(exits, []);
+  });
+
+  it('clears the live line when a run could not run, and writes nothing after it', async () => {
     const { stream, calls } = fakeStream();
     const screen = harnessScreen(stream, {});
     const broken = porterMode(orderFile, {
@@ -431,11 +449,12 @@ describe('compare: the lines of the runs the harness brews', () => {
 
     await assert.rejects(
       compare(broken, { ...settings, folder, screen, tools: fakeTools() }),
-      /^Error: exit 1$/,
+      /could not run: no target$/,
     );
 
+    // The test runner's own report may be in the output too.
     const said = output.filter((text) => text.startsWith('stderr: '));
-    assert.deepEqual(said, ['stderr: tasting-compare: porter-1 could not run: no target\n']);
+    assert.deepEqual(said, []);
     assert.deepEqual(calls.slice(-2), ['cursorTo(0)', 'clearLine(0)']);
   });
 });
