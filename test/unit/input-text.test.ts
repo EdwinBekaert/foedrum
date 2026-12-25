@@ -9,7 +9,7 @@ import {
   indented,
   MAX_ROUTE_INPUT_BYTES,
   unlessSecret,
-} from '../../src/brewers/input-text.ts';
+} from '../../src/formats/input-text.ts';
 
 describe('the helpers of an input text', () => {
   it('puts a text on one line, its runs of space one each', () => {

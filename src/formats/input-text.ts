@@ -1,7 +1,7 @@
 // The limits and filters the texts of an attempt's inputs share: a text held to its bytes, model
 // text on one line, and a reason left out when it looks like a secret.
 
-import { findSecrets } from '../formats/secrets.ts';
+import { findSecrets } from './secrets.ts';
 
 /** Model text on one line. */
 export const flatLine = (text: string): string => text.replace(/\s+/g, ' ').trim();

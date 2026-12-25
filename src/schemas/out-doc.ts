@@ -1,7 +1,7 @@
 // Out-doc frontmatter: how a brewer reports its outcome (docs/brewers-and-recipes.md, §2), and the
 // fields each built-in brewer's out doc schema adds to it.
 
-import { flatLine } from '../brewers/input-text.ts';
+import { flatLine } from '../formats/input-text.ts';
 import { findSecrets } from '../formats/secrets.ts';
 import type { FieldDeclaration, FieldDeclarations } from './brewer.ts';
 import { LensName, PathSafeId } from './ids.ts';

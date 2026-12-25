@@ -1,7 +1,7 @@
 // What a command that records a person's note says about the lines the brewer will not see.
 
+import { MAX_ROUTE_INPUT_BYTES } from '../formats/input-text.ts';
 import { readNote } from './attempt-notes.ts';
-import { MAX_ROUTE_INPUT_BYTES } from './input-text.ts';
 
 /**
  * The warning for `note` as the brewer reads it (lines left out for looking like a secret, the note

@@ -22,11 +22,11 @@ import { outDocPath } from '../engine/state-branch.ts';
 import { succeededIn } from '../engine/succeeded-attempt.ts';
 import { cappedMap, type MappedRepository, mapLines, mapName } from '../engine/system-map.ts';
 import { sameRepo } from '../engine/task-tree.ts';
+import { bounded, flatLine } from '../formats/input-text.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import type { Command } from '../schemas/primitives.ts';
 import { MAX_CHANGE_INPUT_BYTES } from './attempt-rounds.ts';
 import { scoutFolderOf } from './attempt-session.ts';
-import { bounded, flatLine } from './input-text.ts';
 import type { InputSource } from './prompt.ts';
 
 /**

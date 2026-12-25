@@ -2,7 +2,7 @@
 // stocktake left open, numbered, and the files that changed since its commit. Both are lists that
 // grow with the repository, so each is cut at a size, whole lines only, and says how many it left out.
 
-import { flatLine } from '../brewers/input-text.ts';
+import { flatLine } from '../formats/input-text.ts';
 import { type ReportFinding, rankOf } from './stocktake.ts';
 
 /** The most bytes of one list: a cut list names the lines it left out. */
