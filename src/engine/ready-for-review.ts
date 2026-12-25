@@ -62,6 +62,24 @@ export const draftHeld = (state: State, batchId: string): boolean =>
   heldByPerson(state, batchId, latestBrief(state, batchId).next - 1);
 
 /**
+ * Whether the pull request of `batchId` is a draft by its marks: it opens as one, and stays one
+ * until a mark made it ready, and again once one turned it back, unless its repository cannot have
+ * drafts.
+ */
+export const stillDraft = (state: State, batchId: string): boolean => {
+  for (let n = latestBrief(state, batchId).next - 1; n >= 1; n--) {
+    const drafted = marks(state, batchId, n, 'draft');
+    if (marks(state, batchId, n, 'ready') > drafted) return false;
+    if (drafted > 0) {
+      const last = effectKey.encode(markKey(batchId, n, 'draft', drafted));
+      const mark = MergeBriefDraft.safeParse(state.effects.get(last));
+      return !(mark.success && 'draftless' in mark.data);
+    }
+  }
+  return true;
+};
+
+/**
  * Whether a draft on the code host is a person's, by the marks of `batchId`: a draft mark that found
  * the pull request a draft already (`held`) of any brief, or more marks to ready than to a draft of
  * its latest brief, so Foedrum made it ready and did not turn it back.

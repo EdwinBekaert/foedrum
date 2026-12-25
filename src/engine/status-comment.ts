@@ -1055,11 +1055,11 @@ const nextLines = (
 };
 
 /**
- * What the person does with each open pull request: mark ready one they hold as a draft; review
+ * What the person does with each open pull request: mark ready one that waits only for that; review
  * and merge those whose merge brief is current, which are ready for review; wait for the brief of
  * the one Foedrum follows
  * (`openOf`); and, of one it follows no more (someone else pushed to it, or its own latest push
- * pushed nothing), merge it without a brief or mark it ready.
+ * pushed nothing), what it waits for, else merge it without a brief or mark it ready.
  */
 const pullRequestsNext = (
   urls: readonly string[],
@@ -1073,17 +1073,18 @@ const pullRequestsNext = (
   );
   const others = urls.flatMap((url) => {
     if (briefed.includes(url)) return [];
-    if (drafted(url)) {
-      return [`mark ${link(url)} ready yourself, then merge it: a person made it a draft`];
-    }
+    if (drafted(url)) return [`mark ${link(url)} ready yourself, then merge it: it is a draft`];
     if (open?.url === url) {
       return [
         `wait for ${link(url)}'s merge brief: it comes once ${code('foedrum serve')} reads its checks passed on ${code(shortSha(open.head))}`,
       ];
     }
-    return [
-      `Foedrum follows ${link(url)} no more: review and merge it without a merge brief, or mark it ready yourself`,
-    ];
+    const wait = waits?.get(url);
+    const todo =
+      wait === undefined
+        ? 'review and merge it without a merge brief, or mark it ready yourself'
+        : unreadyWords[wait];
+    return [`Foedrum follows ${link(url)} no more: ${todo}`];
   });
   const merge = briefed.length === 0 ? [] : [`review and merge ${briefed.map(link).join(', ')}`];
   return [...merge, ...others].join('; ');
