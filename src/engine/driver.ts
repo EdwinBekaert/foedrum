@@ -20,6 +20,7 @@ import { type CheckSlots, checkSlots, isMergedTree, waitsForSlot } from './check
 import { createCommandLog, defaultReminderMs, defaultRoutingMs } from './command-log.ts';
 import { type Ending, type EngineCommand, failingStep, type RecordedEvent } from './decide.ts';
 import type { DocsSkip } from './docs-step.ts';
+import { createDriverCleanup } from './driver-cleanup.ts';
 import type { DriverLock } from './driver-lock.ts';
 import { type DriverStart, startDriver } from './driver-start.ts';
 import { createAttemptStarts } from './driver-starts.ts';
@@ -62,7 +63,7 @@ import { recordedKey, recordedStocktake, StocktakeRecorded } from './stocktake-r
 import type { AttemptProgress } from './supervisor.ts';
 import { createSupervisor, type FailurePass, type Notice } from './supervisor-loop.ts';
 import type { OutDocOf } from './worktree-claims.ts';
-import { batchIsOver, createWorktreeCleanup, endedBatches } from './worktree-cleanup.ts';
+import { batchIsOver, createWorktreeCleanup } from './worktree-cleanup.ts';
 
 /** The effects the driver applies, and where they land. */
 export interface DriverEffects {
@@ -747,69 +748,6 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   const stoppedByPause = new Set<string>();
   // The runs that ended, with the error of each whose end rejected.
   const ended: { ref: AttemptRef; end: AttemptEnd; rejected?: { error: unknown } }[] = [];
-  // Ended batches whose worktrees the cleanup run cleans next: one at a time, beside the tick. A
-  // batch stays here until its cleanup succeeded; a restart finds the rest through the start's
-  // repair, which cleans every ended batch.
-  const toClean = new Set<string>();
-  // The batches whose cleanup threw since the drive began, which the run leaves for the next one.
-  const cleanFailed = new Set<string>();
-  let cleaningRun: Promise<void> | undefined;
-  let cleaningNow: string | undefined;
-  // Set by a stop or a close: the run ends after the batch under way.
-  let stopCleaning = false;
-  // Ended batches cleaned while an attempt of theirs held a live lease, which kept its worktree:
-  // cleaned again once no lease of theirs is alive. A run that ends lets its lease go, but one
-  // whose process died with the runner never ends, and its lease only expires.
-  const cleanedLeased = new Set<string>();
-  const leasedBatches = (): Set<string> =>
-    new Set(
-      store
-        .currentLeases(clock())
-        .flatMap((lease) => attemptKey.decode(lease.attemptKey)?.batchId ?? []),
-    );
-
-  const nextToClean = (): string | undefined =>
-    [...toClean].find((batchId) => !cleanFailed.has(batchId));
-
-  /** Cleans the batches of `toClean` one after another; a failed one stays for the next drive. */
-  const cleanBatches = async (): Promise<void> => {
-    for (;;) {
-      const batchId = nextToClean();
-      if (batchId === undefined) {
-        passDone('cleanup', itsOwn);
-        return;
-      }
-      if (stopCleaning) return;
-      cleaningNow = batchId;
-      // Taken out before the cleanup, so a batch that ends again while it runs is queued again.
-      toClean.delete(batchId);
-      const cleanDone = timing('cleanup', batchId);
-      try {
-        // Asked before the cleanup reads its claims: a lease it keeps a worktree for may expire
-        // while its git steps run. The drive starts no attempt of the batch under cleanup, so
-        // asking early misses no lease.
-        if (leasedBatches().has(batchId)) cleanedLeased.add(batchId);
-        doing({ kind: 'clean', batchId });
-        report({ kind: 'cleaned', batchId, report: await cleanup.batchEnded(batchId) });
-      } catch (error) {
-        toClean.add(batchId);
-        cleanFailed.add(batchId);
-        if (itsOwn(batchId)) sayFailure({ kind: 'batch_failed', batchId, pass: 'cleanup', error });
-      } finally {
-        cleaningNow = undefined;
-        cleanDone();
-      }
-    }
-  };
-
-  /** Starts the cleanup run unless one is under way: the drive goes on beside it. */
-  const startCleaning = (): void => {
-    if (cleaningRun !== undefined || nextToClean() === undefined) return;
-    cleaningRun = cleanBatches().finally(() => {
-      cleaningRun = undefined;
-    });
-  };
-
   const lose = (batchId: string, holder: BatchLease): void => {
     if (held.delete(batchId)) report({ kind: 'batch_lost', batchId, holder });
   };
@@ -857,15 +795,19 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     return true;
   };
 
-  // The events drive() has looked at for batches that ended, its own and other writers' (a
-  // terminal `cancel`): their worktrees are cleaned once. The start repaired the rest.
-  let seenId = store.lastEventId();
-  const noteEnded = (): void => {
-    const stored = store.eventsAfter(seenId);
-    seenId = stored.at(-1)?.id ?? seenId;
-    if (cleaners.length === 0) return;
-    for (const batchId of endedBatches(stored.map(({ event }) => event))) toClean.add(batchId);
-  };
+  const cleaning = createDriverCleanup({
+    store,
+    state: log.state,
+    clock,
+    cleanup,
+    cleans: cleaners.length > 0,
+    itsOwn,
+    doing,
+    report,
+    sayFailure,
+    passDone,
+    timing,
+  });
 
   /**
    * The heartbeat: renews the lease of every batch it holds, and of every attempt its runner still
@@ -1394,7 +1336,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     if (untaken.has(batch.id)) return moved;
     // A cleanup reads its claims once and then acts: a new attempt's branch and folder in its scope
     // would be removed as stale. The drive after the cleanup starts it.
-    if (batch.id === cleaningNow) return moved;
+    if (cleaning.isCleaning(batch.id)) return moved;
     for (const [stepId, step] of batch.steps) {
       const latest = runningAttempt(step);
       if (latest?.phase !== 'scheduled') continue;
@@ -1538,8 +1480,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       if (waits.has(batchId) && cannotReachGitHub(reason)) waitForGitHub(batchId, reason);
       else sayFailure({ kind: 'batch_failed', batchId, pass: 'drive', error });
     };
-    // A cleanup that threw is tried again at the next drive, never twice in one.
-    cleanFailed.clear();
+    cleaning.newDrive();
     for (;;) {
       let moved = false;
       // Once per pass: a run that ended in the pass before let its lease go.
@@ -1577,10 +1518,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
           command = finishOf(ref, read.end, paused, read.tip);
           if (!issue(command, (tx) => tx.releaseLease(key))) releaseAttempt(key);
           noteReach(ref);
-          // An attempt of an ended batch held its worktree until now.
-          if (cleaners.length > 0 && batchIsOver(log.state(), ref.batchId)) {
-            toClean.add(ref.batchId);
-          }
+          cleaning.attemptEnded(ref.batchId);
         } catch (error) {
           // Said each time, unlike a pass's: each end is its own, and comes once.
           report(
@@ -1593,17 +1531,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         moved = true;
       }
       endsDone();
-      noteEnded();
-      if (cleanedLeased.size > 0) {
-        const leased = leasedBatches();
-        for (const batchId of [...cleanedLeased]) {
-          // Not while its cleanup runs: the run would end it with its own.
-          if (leased.has(batchId) || batchId === cleaningNow) continue;
-          cleanedLeased.delete(batchId);
-          toClean.add(batchId);
-        }
-      }
-      startCleaning();
+      cleaning.cleanEnded();
       if (!moved) {
         // A batch the drive no longer reads has not recovered: its line goes unsaid.
         passDone('drive', (batchId) => {
@@ -2064,11 +1992,11 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     progress: (ref) => runner.progress(ref),
     evaluationAwaited: (batchId) => evaluationWaits.get(batchId)?.issue,
     cleaning: async (leaveRest = false) => {
-      if (leaveRest) stopCleaning = true;
-      while (cleaningRun !== undefined) await cleaningRun;
+      if (leaveRest) cleaning.stop();
+      await cleaning.settled();
     },
     close: () => {
-      stopCleaning = true;
+      cleaning.stop();
       // Their ends are not recorded: the next start of this owner loses them.
       for (const { run } of runs.values()) {
         try {
