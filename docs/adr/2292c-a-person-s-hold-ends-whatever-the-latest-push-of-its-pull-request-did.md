@@ -17,6 +17,7 @@ Such a pull request is still there to be marked ready, so every surface went on 
 
 - A batch under way needs no change, and a Brewery changes nothing by hand: the first pass records each hold that has ended.
 - Only the end of a hold is read so: a person's new draft is still looked for only while the brief is current.
+- Still open: a draft Foedrum made itself is no hold and is not read so, so after a push that pushed nothing, surfaces can go on saying to mark such a pull request ready once a person has (`awaitedMark`, `src/engine/ready-for-review.ts`).
 - Code: `ownPullRequestOf` in `src/engine/pull-request.ts` and `recordDraftHolds` in `src/engine/ready-for-review.ts`.
 - Design: [GitHub](../design/humans/github.md).
 
