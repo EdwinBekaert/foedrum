@@ -11,8 +11,25 @@ import { failed, fakeGit, ok } from '../helpers/attempt-worktrees.ts';
 import { gitOnHistory, lineOf } from '../helpers/commit-history.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { attemptStartedAt, tipOf } from '../helpers/gauge-attempts.ts';
-import { addSurvivor, strengthened, testFile } from '../helpers/later-round-proof.ts';
-import { tapTests } from '../helpers/later-round-reports.ts';
+import {
+  addSurvivor,
+  passing,
+  proveSurvivorRound,
+  ran,
+  strengthened,
+  testFile,
+} from '../helpers/later-round-proof.ts';
+import {
+  appended,
+  fileText,
+  junitMap,
+  junitTests,
+  newFile,
+  noKill,
+  tapTests,
+  testcase,
+  testsuite,
+} from '../helpers/later-round-reports.ts';
 import { oneModuleMap } from '../helpers/red-proof-runner.ts';
 
 const floorFile = 'test/floor.test.mjs';
@@ -109,5 +126,108 @@ describe('a survivor round whose unchanged test files cannot be searched for a t
       blockerKind: 'environment',
       summary: `${floorFile} at ${'c'.repeat(40)} cannot be read: fatal: bad object`,
     });
+  });
+});
+
+describe('a survivor round with no test for the unchanged test files to declare', () => {
+  it('reads none of them, so one that cannot be read does not block the step', async () => {
+    const end = await proveSurvivorRound({
+      round: strengthened,
+      listed: ['src/add.mjs', testFile, floorFile],
+      unreadableAtStart: floorFile,
+      mutated: ({ content }) =>
+        ran([
+          {
+            ...passing('adds two numbers'),
+            result: content.includes('a - b') ? 'failed' : 'passed',
+          },
+        ]),
+    });
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: { shownBy: ['adds two numbers'] } });
+  });
+});
+
+describe('a test file the survivor round changed, beside the unchanged ones', () => {
+  it('is not searched again, so a namesake added through a shared function counts as added', async () => {
+    const lines = [
+      'const zeros = () => {',
+      "  it('holds zero', () => assert.equal(add(0, 0), 0));",
+      '};',
+      "describe('whole numbers', zeros);",
+      "test('adds two numbers', () => {",
+      '  assert.equal(add(1, 2), 3);',
+      '});',
+    ];
+    // No line the round adds declares the second `holds zero`, which no survivor fails.
+    const { round, after } = appended(testFile, lines, ["describe('negative numbers', zeros);"]);
+    const report = (failsIn?: string) =>
+      tapTests(
+        ...['whole numbers', 'negative numbers'].map((name) => ({
+          name,
+          of: [{ name: 'holds zero' }],
+        })),
+        {
+          name: 'adds two numbers',
+          ...(failsIn === undefined ? {} : { failsAt: { file: join(failsIn, testFile), line: 5 } }),
+        },
+      );
+    const end = await proveSurvivorRound({
+      first: newFile(testFile, lines),
+      round,
+      files: { [testFile]: { before: fileText(lines), after } },
+      onCode: report(),
+      mutated: ({ path }) => ran(report(path)),
+    });
+    assert.deepEqual(end.ending, noKill);
+  });
+});
+
+describe('a source file with a method named as a test the survivor round added', () => {
+  it('is not searched for that test, so the kill of an older test does not prove the round', async () => {
+    const path = 'tests/test_client.py';
+    const source = 'src/client.py';
+    const lines = [
+      'import unittest',
+      'from src.client import Client',
+      '',
+      'def test_ping():',
+      '    assert Client().ping()',
+    ];
+    // The added class inherits its test from the source class, so no line the round adds declares it.
+    const { round, after } = appended(path, lines, [
+      '',
+      'class TestConnection(Client, unittest.TestCase):',
+      '    pass',
+    ]);
+    const method = fileText([
+      'class Client:',
+      '    def test_connection(self):',
+      '        assert self.ping()',
+    ]);
+    const report = (pingFails: boolean) =>
+      junitTests(
+        testsuite(
+          'pytest',
+          testcase({
+            classname: 'tests.test_client',
+            name: 'test_ping',
+            ...(pingFails ? { failure: { message: 'assert False is True' } } : {}),
+          }),
+          testcase({ classname: 'tests.test_client.TestConnection', name: 'test_connection' }),
+        ),
+      );
+    const end = await proveSurvivorRound({
+      first: newFile(path, lines),
+      round,
+      files: {
+        [path]: { before: fileText(lines), after },
+        [source]: { before: method, after: method },
+      },
+      listed: ['src/add.mjs', source, path],
+      map: junitMap({ name: 'api', tests: ['tests/**'] }),
+      onCode: report(false),
+      mutated: () => ran(report(true)),
+    });
+    assert.deepEqual(end.ending, noKill);
   });
 });
