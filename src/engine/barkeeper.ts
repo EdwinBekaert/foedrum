@@ -2,6 +2,7 @@
 // each command read as reading, of a kind the engineer hands over, or refused
 // (docs/design/humans/commands.md). Whatever no kind names is refused.
 
+import { isDeepStrictEqual } from 'node:util';
 import type { Event, OrderRef, RightKind, StuckReason, Surface } from '../schemas/events.ts';
 import {
   actedOn,
@@ -16,7 +17,6 @@ import {
   orderOfBatch,
   orderOver,
   placeOnPath,
-  proofKey,
   type Right,
   type Stand,
   type State,
@@ -534,7 +534,8 @@ const coversAt = (
       case 'proof skip': {
         const held = stop as Extract<StuckReason, { kind: 'proof_changed' }>;
         const proof = batch.steps.get(held.stepId)?.attempts.get(held.attempt)?.proof;
-        return proof !== undefined && proofKey(proof) === stand.proof;
+        // Its row's decision always holds a proof, so an attempt without one matches none.
+        return isDeepStrictEqual(proof, stand.proof);
       }
       default:
         return true;

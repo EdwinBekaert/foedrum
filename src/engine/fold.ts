@@ -1205,8 +1205,8 @@ export interface Stand {
   held?: Readonly<Record<string, string>>;
   /** The texts of the questions answered. */
   questions?: readonly string[];
-  /** The held proof continued, by `proofKey`. */
-  proof?: string;
+  /** The held proof continued. */
+  proof?: Proof;
   /** The reviews of one pull request that ask for changes. */
   reviews?: { pullRequest: string; ids: readonly number[] };
 }
@@ -1218,10 +1218,6 @@ interface BatchStanding {
   /** What people decided on it, oldest first. */
   stands: readonly Stand[];
 }
-
-/** What tells one proof of a proposal from another. */
-export const proofKey = ({ proposal, source }: NonNullable<Attempt['proof']>): string =>
-  JSON.stringify([proposal, source.batch, source.step, source.attempt]);
 
 /** Who handed the Barkeeper a right, from where and since when. */
 export interface Right {
@@ -3117,11 +3113,10 @@ function decidedBy(batch: Batch | undefined, stands: readonly Stand[], event: Ev
       const attempt = batch?.steps.get(event.stepId)?.attempts.get(event.attempt);
       const proof = attempt?.phase === 'scheduled' ? attempt.proof : undefined;
       if (proof === undefined) return [];
-      const key = proofKey(proof);
       // A retry records the approval again, which decides nothing anew.
-      return stands.some((stand) => stand.proof === key)
+      return stands.some((stand) => isDeepStrictEqual(stand.proof, proof))
         ? []
-        : [{ row: 'held proof continued', by, stepId: event.stepId, proof: key }];
+        : [{ row: 'held proof continued', by, stepId: event.stepId, proof }];
     }
     case 'batch.taken_over':
       return [{ row: 'taken over', by }];
