@@ -32,7 +32,7 @@ export interface ReadyRecord {
  * which a recipe with no way back never does. With no `recipes` to ask, its recipe has a way back,
  * as every default recipe does.
  */
-const reviewToFix = (state: State, batch: Batch, recipes?: Recipes): boolean =>
+export const reviewToFix = (state: State, batch: Batch, recipes?: Recipes): boolean =>
   pullRequestProblem(state, batch)?.kind === 'review' &&
   (recipes === undefined ||
     batch.recipe === undefined ||

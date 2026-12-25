@@ -57,6 +57,10 @@ const heldByPerson = (state: State, batchId: string, n: number): boolean => {
   return false;
 };
 
+/** Whether the ledger recorded that a person holds the pull request of `batchId` as a draft. */
+export const draftHeld = (state: State, batchId: string): boolean =>
+  heldByPerson(state, batchId, latestBrief(state, batchId).next - 1);
+
 /**
  * Whether a draft on the code host is a person's, by the marks of `batchId`: a draft mark that found
  * the pull request a draft already (`held`) of any brief, or more marks to ready than to a draft of

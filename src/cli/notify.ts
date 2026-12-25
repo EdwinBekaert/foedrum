@@ -8,8 +8,7 @@ import { claimedName } from '../engine/claim-orders.ts';
 import { effectKey } from '../engine/effect-key.ts';
 import { type State, unendedPullRequests } from '../engine/fold.ts';
 import { kindOfStop } from '../engine/lane-labels.ts';
-import { briefNow } from '../engine/merge-brief.ts';
-import { headNotPushed, openOf } from '../engine/pull-request.ts';
+import { mergeWaits } from '../engine/merge-wait.ts';
 import type { Recipes } from '../engine/recipes.ts';
 import { wallClock } from '../engine/wall-clock.ts';
 import { type ExecProcess, whyKilled } from '../platform/processes.ts';
@@ -186,16 +185,9 @@ export const waitingIn = (
     }
     // A batch sent back to brew a fix is on tap again after more attempts: ready once more.
     const attempts = [...batch.steps.values()].reduce((sum, step) => sum + step.attempts.size, 0);
-    // A pull request Foedrum follows is a draft until its merge brief is current. Any other, one
-    // someone else pushed to included, gets no brief, so it waits without one.
-    const open = openOf(state, batch)?.url;
-    const theirs =
-      open !== undefined &&
-      batch.pullRequestChecks?.[open] !== undefined &&
-      headNotPushed(state, batch, open);
-    const draft = theirs || briefNow(state, batch, recipes) !== undefined ? undefined : open;
+    const waits = mergeWaits(state, batch, recipes);
     return unendedPullRequests(batch)
-      .filter((url) => url !== draft)
+      .filter((url) => !waits.has(url))
       .map((url) => ({ key: key(`notify.merge.${attempts}.${url}`), kind: 'merge', name, url }));
   });
 
