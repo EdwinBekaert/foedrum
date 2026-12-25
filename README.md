@@ -13,6 +13,13 @@
 
 [![The Foedrum brewers at work in the brewhouse](docs/images/foedrum-brewery.jpg)](docs/images/foedrum-brewery.jpg)
 
+🎬 **Watch it brew** (with sound, two minutes each):
+
+| From issue to pull request | Your own Brewery |
+| --- | --- |
+| [![Video: one order, from issue to pull request](docs/images/foedrum-explainer.jpg)](docs/images/foedrum-explainer.mp4) | [![Video: set up Foedrum and make it yours](docs/images/foedrum-explainer-using.jpg)](docs/images/foedrum-explainer-using.mp4) |
+| One order, and every brewer that works on it. | Your own lens, brewer and recipe, the model and effort of each step, and measuring a swap before you make it. |
+
 Foedrum is a GitHub-native orchestrator for Claude agents. You file an issue in a control repository (*the Brewery*); Foedrum runs it through a pipeline you define (*a Recipe*) made of specialised agents (*Brewers*), and delivers a pull request in the target repository — with quality gates, budgets, and a promise: **a batch is never silently stuck.**
 
 > 🚧 **Status: early development.** Milestones M1 (First pour) to M5 (Strong ales) are done: an issue in a Brewery goes to a pull request end to end through the default recipes (Pint, Mash, Deep-mash and Deep-brew), with `foedrum serve`, `foedrum brew` and the Claude Code plugin, and M4 added measuring brewers and models on the tasting room (the Flight, its reports, and tasting suggestions in `foedrum doctor`). M5 added recipes for work that is no new feature: a claimed bug report (Infection check), someone else's pull request (Guest tasting), taking stock of a repository, research, and small changes one brewer builds alone. M6 (Collab brews), a brewer that can run on another agent than Claude, is next. Foedrum is not on npm yet. See [M1's "See it"](docs/milestones/m1.md#see-it), and what comes next in [ROADMAP.md](ROADMAP.md).
