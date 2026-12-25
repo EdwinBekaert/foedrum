@@ -76,30 +76,41 @@ const lastFile = (findings: readonly object[] = [earlierFinding]): string =>
 describe('wireDriver: the stocktake recipe (#1888)', () => {
   const f = serveFixture();
 
-  /** The stocktake of issue 12 driven for sixteen ticks, with the Brewery's clone or without it. */
-  const stocktaken = async (clone: boolean, recheck: Recheck = {}) => {
+  /**
+   * The driver with the stocktake of issue 12 ordered, with the Brewery's clone or without it.
+   * `order` orders another one, `change` has serve take over changed files, and each commit in the
+   * Brewery's clone waits for `committing`.
+   */
+  const wired = async (
+    clone: boolean,
+    recheck: Recheck = {},
+    committing: () => Promise<void> = async () => {},
+  ) => {
     const loaded = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
     assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
     const setup = { ...f.setup, recipes: loaded.recipes, brewers: loaded.brewers };
+    let current = setup;
     const store = openSqliteEventStore(':memory:');
     const log = createCommandLog({ store, recipes: loaded.recipes });
-    log.issue({ kind: 'order', batchId: '12-1', order: { issue: 12 } }, t0);
-    const route = { kind: 'route', batchId: '12-1', recipe: 'stocktake', reason: 'label' } as const;
-    assert.equal(log.issue({ ...route, source: 'label' }, t0).kind, 'accepted');
+    const order = (issue: number): void => {
+      const batchId = `${issue}-1`;
+      log.issue({ kind: 'order', batchId, order: { issue } }, t0);
+      const route = { kind: 'route', batchId, recipe: 'stocktake', reason: 'label' } as const;
+      assert.equal(log.issue({ ...route, source: 'label' }, t0).kind, 'accepted');
+    };
+    order(12);
 
     // The order is the body of the Brewery issue: the one repository and the one lens it names.
     const api = fakeGitHubApi({
       login: 'ann',
       issues: {
-        'acme/brewery': [
-          {
-            number: 12,
-            labels: ['recipe:stocktake'],
-            author: 'ann',
-            title: 'Take stock of web',
-            body: 'acme/web\nlenses: security\n',
-          },
-        ],
+        'acme/brewery': [12, 13].map((number) => ({
+          number,
+          labels: ['recipe:stocktake'],
+          author: 'ann',
+          title: 'Take stock of web',
+          body: 'acme/web\nlenses: security\n',
+        })),
       },
     });
     const manager = fakeWorktrees({
@@ -147,6 +158,7 @@ describe('wireDriver: the stocktake recipe (#1888)', () => {
       },
       commit: async (_path, message) => {
         messages.push(message);
+        await committing();
         return AUDIT_COMMIT;
       },
     };
@@ -184,16 +196,25 @@ describe('wireDriver: the stocktake recipe (#1888)', () => {
       setup,
       shell,
       { lock: f.lock },
-      { takes: () => true, say: () => {}, report: () => {} },
+      { takes: () => true, say: () => {}, report: () => {}, live: () => current },
     );
+    const change = (): void => {
+      current = { ...current };
+    };
+    return { driver, api, pushed, written, opened, reads, manager, order, change };
+  };
+
+  /** The stocktake of issue 12 driven for sixteen ticks, with the Brewery's clone or without it. */
+  const stocktaken = async (clone: boolean, recheck: Recheck = {}) => {
+    const { order: _, change: _change, ...seen } = await wired(clone, recheck);
     for (let tick = 0; tick < 16; tick++) {
-      await driver.tick();
-      await driver.applyEffects();
+      await seen.driver.tick();
+      await seen.driver.applyEffects();
     }
-    const read = manager.calls.flatMap((call: WorktreeCall) =>
+    const read = seen.manager.calls.flatMap((call: WorktreeCall) =>
       call.kind === 'fromCommit' ? [`${call.ref.stepId} ${call.sha}`] : [],
     );
-    return { driver, api, read, pushed, written, opened, reads, manager };
+    return { ...seen, read };
   };
 
   /** The findings of the one findings file the stocktake wrote, as the JSON it is. */
@@ -255,6 +276,37 @@ describe('wireDriver: the stocktake recipe (#1888)', () => {
     assert.match(report[0]?.body ?? '', /WHAT-wired/);
     assert.match(report[0]?.body ?? '', /findings file is not written/);
     assert.doesNotMatch(report[0]?.body ?? '', /findings\.json/);
+  });
+
+  it('opens the audits worktree for no other stocktake while a report is committed in it, also after serve took over changed files', async () => {
+    let finish = (): void => {};
+    const finished = new Promise<void>((resolve) => (finish = resolve));
+    let reach = (): void => {};
+    const reached = new Promise<void>((resolve) => (reach = resolve));
+    let committing = false;
+    const { driver, opened, order, change } = await wired(true, {}, () => {
+      committing = true;
+      reach();
+      return finished;
+    });
+    // The tick that commits ends only once the commit does.
+    let ticked: Promise<void> = Promise.resolve();
+    for (let tick = 0; tick < 16 && !committing; tick++) {
+      ticked = driver.tick();
+      await Promise.race([ticked, reached]);
+    }
+    assert.ok(committing, 'the report of 12-1 was never committed');
+    change();
+    order(13);
+    const before = opened.length;
+    // The start of 13-1 reads the last findings file, by the setup taken over since.
+    const driven = driver.drive();
+    for (let turn = 0; turn < 50; turn++) await new Promise((resolve) => setImmediate(resolve));
+    const meanwhile = opened.length - before;
+    finish();
+    await Promise.all([ticked, driven]);
+    assert.equal(meanwhile, 0, 'the worktree was opened again under the commit');
+    assert.ok(opened.length > before, '13-1 never opened the worktree');
   });
 
   describe('rechecks the last stocktake of the repository (ADR 1881a)', () => {

@@ -1,7 +1,7 @@
 // The counts `concurrency` and `checkConcurrency` of foedrum.jsonc (#1758):
 // the text `foedrum concurrency` writes with the file's comments and layout kept, the counts a
-// serve reads from the file, and the counts it follows at every tick, keeping the last that passed
-// while the file does not. Plain text and plain data; no file is read or written.
+// serve reads from the file, and the counts it follows, read again at each refresh, keeping the last
+// that passed while the file does not. Plain text and plain data; no file is read or written.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -217,7 +217,7 @@ describe('readCounts: the counts a file names', () => {
   });
 });
 
-describe('liveCounts: the counts serve follows at every tick', () => {
+describe('liveCounts: the counts serve follows, read again at each refresh', () => {
   /** A file whose text a test changes, and the counts that follow it from `start`. */
   const following = (start: Counts, text: string | Error) => {
     const current = { text };
@@ -280,7 +280,7 @@ describe('liveCounts: the counts serve follows at every tick', () => {
     assert.match(lines[0] ?? '', /concurrency/);
     assert.equal((lines[0] ?? '').includes('\n'), false);
     assert.deepStrictEqual(counts.counts(), { concurrency: 2 });
-    // The same problem on the next tick is not said again.
+    // The same problem at the next refresh is not said again.
     assert.deepStrictEqual(counts.refresh(), []);
     assert.deepStrictEqual(counts.counts(), { concurrency: 2 });
   });

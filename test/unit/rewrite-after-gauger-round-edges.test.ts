@@ -355,14 +355,18 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
     );
   });
 
-  it("lists the rounds of every child of a Taster group, though its route names only the first blocked child's step", async () => {
-    const finding = (why: string): TastingFinding => ({
+  /**
+   * The rewrite implement#4 of the porter recipe after a round of its Taster group: correctness asks
+   * for changes, `security` ends the other child, and implement#2 answers with `dispositions`.
+   */
+  const afterGroupRound = (security: Event, dispositions: readonly object[]): Event[] => {
+    const deadline: TastingFinding = {
       severity: 'major',
-      why,
+      why: 'The poll has no deadline',
       introduced: true,
       confidence: 0.9,
-    });
-    const events: Event[] = [
+    };
+    return [
       ...ORDERED.map((event) =>
         event.type === 'batch.recipe_chosen' ? { ...event, recipe: 'porter' } : event,
       ),
@@ -376,24 +380,16 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
       eventBuilders['step.finished'](doneAt('implement', 1, I1)),
       eventBuilders['step.scheduled'](toRun('correctness', 1)),
       eventBuilders['step.started'](inTree('correctness', 1, I1)),
-      eventBuilders['step.finished'](
-        changesAsked('correctness', 1, [finding('The poll has no deadline')]),
-      ),
+      eventBuilders['step.finished'](changesAsked('correctness', 1, [deadline])),
       eventBuilders['step.scheduled'](toRun('security', 1)),
       eventBuilders['step.started'](inTree('security', 1, I1)),
-      eventBuilders['step.finished'](
-        changesAsked('security', 1, [finding('The bottle name reaches a command')]),
-      ),
+      security,
       // The group's route comes from its first blocked child; the other's finding is named by its step.
       eventBuilders['step.scheduled'](
         toRun('implement', 2, { route: { from: 'correctness', why: 'findings' } }),
       ),
       eventBuilders['step.started'](inTree('implement', 2, I1)),
-      eventBuilders['step.finished'](
-        doneAt('implement', 2, F1, {
-          dispositions: [{ disposition: 'fixed' }, { step: 'security', disposition: 'fixed' }],
-        }),
-      ),
+      eventBuilders['step.finished'](doneAt('implement', 2, F1, { dispositions })),
       eventBuilders['step.scheduled'](toRun('implement', 3)),
       eventBuilders['step.started'](inTree('implement', 3, F1)),
       eventBuilders['step.finished'](changesAsked('implement', 3)),
@@ -407,12 +403,35 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
       eventBuilders['step.scheduled'](toRun('implement', 4)),
       eventBuilders['step.started'](inTree('implement', 4, G2)),
     ];
+  };
+
+  it("lists the rounds of every child of a Taster group, though its route names only the first blocked child's step", async () => {
+    const reaches: TastingFinding = {
+      severity: 'major',
+      why: 'The bottle name reaches a command',
+      introduced: true,
+      confidence: 0.9,
+    };
+    const events = afterGroupRound(
+      eventBuilders['step.finished'](changesAsked('security', 1, [reaches])),
+      [{ disposition: 'fixed' }, { step: 'security', disposition: 'fixed' }],
+    );
     const prompt = await planPrompt(events, 'implement', 4);
     const text = inputText(prompt, 'earlierFindings');
     assert.ok(text.includes('Round correctness#1:'), text);
     assert.ok(text.includes('Round security#1:'), text);
     assert.ok(text.includes('The bottle name reaches a command'), text);
     assert.ok(prompt.includes('findings of step correctness, security, with what'), prompt);
+  });
+
+  it("gives an approval's unanswered finding as open when its group sent the batch back", async () => {
+    const odd = { severity: 'minor', why: 'Odd name', introduced: true, confidence: 0.9 };
+    const approved = doneAt('security', 1, I1, { verdict: 'approve', findings: [odd] });
+    const events = afterGroupRound(eventBuilders['step.finished'](approved), [
+      { disposition: 'fixed' },
+    ]);
+    const text = inputText(await planPrompt(events, 'implement', 4), 'earlierFindings');
+    assert.match(text, /Odd name\n {2}open$/m);
   });
 
   it("leaves out the rounds of a Taster outside the group the route came from, as it lists the group's", async () => {
