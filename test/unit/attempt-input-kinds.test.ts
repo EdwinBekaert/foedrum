@@ -144,6 +144,29 @@ describe('inputsOf: each kind of input', () => {
     ]);
   });
 
+  it('reads several lenses as one input, each file a blank line apart', () => {
+    const lenses = new Map(
+      [
+        { name: 'diff/security', path: 'lenses/diff/security.md', text: 'first\n' },
+        { name: 'diff/tests', path: 'lenses/diff/tests.md', text: 'second' },
+      ].map((lens) => [lens.name, lens]),
+    );
+    const planned = plannedFor(inputsFrom('lens:diff/security,diff/tests'), batch(), { lenses });
+    assert.deepEqual(planned, [
+      text(
+        'lens:diff/security,diff/tests',
+        {
+          kind: 'lenses',
+          lenses: [
+            { lens: 'diff/security', path: 'lenses/diff/security.md' },
+            { lens: 'diff/tests', path: 'lenses/diff/tests.md' },
+          ],
+        },
+        'first\n\nsecond\n',
+      ),
+    ]);
+  });
+
   it('leaves the changed files out of a recheck that lists none', () => {
     const planned = plannedFor(inputsFrom('earlier-findings', 'changed-files'), batch(), {
       recheck: { commit: 'r1', head: 'h1', findings: 'open' },
