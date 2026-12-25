@@ -3,7 +3,7 @@
 
 import { useCompileCache } from './compile-cache.ts';
 import { type RefuseOptions, refuseProcessStarts } from './refuse-process-starts.ts';
-import type { ShardEndOptions } from './shard-end.ts';
+import { nameLastTest, type ShardEndOptions } from './shard-end.ts';
 import { type CpuTimeOptions, recordCpuTime } from './test-budget-reporter.ts';
 
 export type TestProcessPreloadOptions = Omit<RefuseOptions, 'after'> &
@@ -16,9 +16,11 @@ export type TestProcessPreloadOptions = Omit<RefuseOptions, 'after'> &
   };
 
 // scripts/test-cpu-time.ts, npm test's preload: Node's compile cache without coverage, and each
-// test process reports its CPU time and refuses process starts.
+// test process reports its CPU time and refuses process starts, and a shard that ends early names
+// the test that started last.
 export const testProcessPreload = (options: TestProcessPreloadOptions): void => {
   useCompileCache({ env: options.env, enable: options.enableCompileCache });
   recordCpuTime(options);
   refuseProcessStarts(options);
+  nameLastTest(options);
 };

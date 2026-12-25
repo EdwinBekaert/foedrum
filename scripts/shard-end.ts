@@ -3,6 +3,9 @@
 // that ends the process takes every later file along with no test named. So the exit names it
 // (docs/design/testing/unit.md).
 
+import { relative, sep } from 'node:path';
+import { SHARD_OPTION } from './refuse-process-starts.ts';
+
 // The parts of node:test's context that name a test.
 export interface StartedTest {
   filePath?: string | undefined;
@@ -28,6 +31,39 @@ export interface ShardEndOptions {
   fail: () => void;
 }
 
-export const nameLastTest = (_options: ShardEndOptions): void => {
-  throw new Error('not implemented');
+/**
+ * In a shard, writes which test started last when the process exits before the last file's tests
+ * are done, and fails the run, since a test may exit with code 0. The test that started last is the
+ * one running, or one that ended and left code running. A process of one test file needs none of
+ * this: its runner reports the file.
+ */
+export const nameLastTest = ({
+  execArgv,
+  cwd,
+  beforeEach,
+  after,
+  onExit,
+  writeError,
+  fail,
+}: ShardEndOptions): void => {
+  if (!execArgv.includes(SHARD_OPTION)) return;
+  let last: StartedTest | undefined;
+  let done = false;
+  beforeEach((test) => {
+    last = test;
+  });
+  after(() => {
+    done = true;
+  });
+  onExit((code) => {
+    if (done) return;
+    const which =
+      last === undefined
+        ? 'no test had started'
+        : `the last test that started: ${relative(cwd, last.filePath ?? '')
+            .split(sep)
+            .join('/')}: ${last.fullName}`;
+    writeError(`the shard ended with exit code ${code} before its tests were done; ${which}\n`);
+    fail();
+  });
 };

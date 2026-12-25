@@ -42,12 +42,14 @@ In a shard it does the same and fails the shard's run.
 
 `npm run check` runs the unit files in shards side by side, 4 by default (`--shards <n>`), each one node process with `--experimental-test-isolation=none`, and the property and chaos files beside them, one process per file ([ADR 1715](../../adr/1715-the-check-runs-the-unit-tests-in-shards-and-the-nightly-run-holds-the-per-file-budget.md)).
 The files are split over the shards the same way on every run.
+A shard that exits before its tests are done writes its exit code and the file and name of the test that started last, and fails the run whatever the code was ([ADR 2270](../../adr/2270-a-shard-that-ends-early-names-the-test-that-started-last.md)).
+That test is the one running, or one that ended and left code running.
 A test run that collects coverage writes it as LCOV in `.foedrum/tmp/` and checks no threshold, since one shard alone cannot meet them.
 Once every test run has ended, one step merges the reports: with `--all` it holds the merged report to `npm test`'s thresholds, and with `--base` it writes it to `lcov.info`.
 node's LCOV gives a branch no column and leaves out one that ran as often as the code around it.
 So the merge matches the branches of one line by their order, and counts a branch a report does not list as taken when that run ran the line and called every function declared on it.
 
-**Code:** `checkSteps` in `scripts/check.ts`; `scripts/merge-coverage.ts` and `scripts/merge-coverage/core.ts`; `scripts/refuse-process-starts.ts`.
+**Code:** `checkSteps` in `scripts/check.ts`; `scripts/merge-coverage.ts` and `scripts/merge-coverage/core.ts`; `scripts/refuse-process-starts.ts`; `scripts/shard-end.ts`.
 
 ## Which files the check runs
 
