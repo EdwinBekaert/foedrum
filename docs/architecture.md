@@ -105,7 +105,7 @@ Windows, macOS and Linux: [isolation levels](design/platform/isolation.md), [cro
 **[Security model](design/security.md).**
 A brewer reads untrusted text, so it runs as the least trusted part; [`trust-boundaries.md`](trust-boundaries.md) says which mechanism owns each boundary.
 
-**Also:** [token economy](design/token-economy.md), [evaluation](design/evaluation.md), [lens cost](design/lens-cost.md), [extensibility](design/extensibility.md), [house yeast](design/house-yeast.md), [delivery](design/delivery.md), [layout](design/layout.md).
+**Also:** [token economy](design/token-economy.md), [evaluation](design/evaluation.md), [lens cost](design/lens-cost.md), [Claude 5.6](design/claude-5-6.md), [extensibility](design/extensibility.md), [house yeast](design/house-yeast.md), [delivery](design/delivery.md), [layout](design/layout.md).
 
 ## 5. Where the old sections went
 

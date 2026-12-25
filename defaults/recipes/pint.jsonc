@@ -121,7 +121,7 @@
           "brewer": "taster",
           "model": "standard",
           "lens": "diff/security",
-          "effort": "larger"
+          "effort": "moderate"
         },
         {
           "id": "design-conformance",
