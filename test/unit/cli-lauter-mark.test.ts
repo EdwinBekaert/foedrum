@@ -65,6 +65,7 @@ describe('foedrum lauter through cliFromCheckout, with the mark on standard erro
       denylist: noDenylist,
       user: () => 'ada',
       mark,
+      env: {},
     });
     assert.deepEqual(result, {
       exitCode: 5,

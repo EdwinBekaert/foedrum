@@ -1168,7 +1168,29 @@ export interface State {
   mapHistory?: ReadonlyMap<string, SystemMapEntry>;
   /** The stops that were resolved, in the order the log holds their resolutions, with the recipe their batch brewed then; absent before the first. */
   resolved?: readonly { batchId: string; order: number; recipe?: string }[];
+  /** The rights the Barkeeper holds, by kind; absent before the first. */
+  rights?: ReadonlyMap<string, Right>;
+  /** The refusals recorded since a right last changed, by `refusalKey`; absent while none is. */
+  refusals?: ReadonlyMap<string, true>;
 }
+
+/** Who handed the Barkeeper a right, from where and since when. */
+export interface Right {
+  by: string;
+  via: Surface;
+  at: string;
+}
+
+/** What makes two refusals of the Barkeeper the same one. */
+export const refusalKey = ({
+  command,
+  kind,
+  batchId,
+}: {
+  command: string;
+  kind: string;
+  batchId?: string;
+}): string => JSON.stringify([command, kind, batchId]);
 
 export const emptyState: State = {
   orders: new Map(),
@@ -1336,9 +1358,9 @@ class Rejection extends Error {}
  * skips; any other event of the batch ends the wait, so the note reaches no later attempt.
  */
 const withoutIdleNote = (state: State, event: Event): State => {
-  if (!('batchId' in event) || event.type === 'step.scheduled' || event.type === 'step.skipped') {
-    return state;
-  }
+  // A refused command did nothing to its batch.
+  if (event.type === 'command.refused' || !('batchId' in event)) return state;
+  if (event.type === 'step.scheduled' || event.type === 'step.skipped') return state;
   const idle = state.batches.get(event.batchId)?.answerNote;
   if (idle === undefined || idle.for !== undefined) return state;
   return updateBatch(state, event.batchId, ({ answerNote: _, ...rest }) => rest);
@@ -2182,6 +2204,24 @@ function apply(state: State, event: Event): State {
     case 'wind_down.ended': {
       const { windDown: _ended, ...rest } = state;
       return rest;
+    }
+    case 'right.granted': {
+      const { kind, by, via, at } = event;
+      if (state.rights?.has(kind)) throw reject(`the Barkeeper already has the right ${kind}`);
+      const { refusals: _, ...rest } = state;
+      return { ...rest, rights: put(state.rights ?? new Map(), kind, { by, via, at }) };
+    }
+    case 'right.revoked': {
+      const { kind } = event;
+      if (!state.rights?.has(kind)) throw reject(`the Barkeeper has no right ${kind}`);
+      const { refusals: _, ...rest } = state;
+      const rights = new Map(state.rights);
+      rights.delete(kind);
+      return { ...rest, rights };
+    }
+    case 'command.refused': {
+      if (event.batchId !== undefined) batchOf(state, event.batchId);
+      return { ...state, refusals: put(state.refusals ?? new Map(), refusalKey(event), true) };
     }
     case 'step.rescheduled': {
       const { batchId, stepId, attempt, deadlineAt, waitingSince } = event;

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { rightOf } from '../../src/engine/barkeeper.ts';
+import { createCommandLog } from '../../src/engine/command-log.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import {
   type Attempt,
@@ -13,8 +15,17 @@ import {
   type State,
   type Step,
 } from '../../src/engine/fold.ts';
+import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event, StuckReason } from '../../src/schemas/events.ts';
-import { attemptReadEvent, eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { append, eventsOf } from '../helpers/barkeeper.ts';
+import {
+  attemptReadEvent,
+  eventBuilders,
+  recipeChosenBy,
+  rightGrantedEvent,
+  rightRevokedEvent,
+} from '../helpers/events.ts';
+import { fakeRecipes } from '../helpers/fake-recipes.ts';
 
 const deadlineAt = '2026-10-15T10:00:00.000Z';
 const pullRequest = 'https://github.com/acme/api/pull/7';
@@ -1811,5 +1822,41 @@ describe('the batch a caller knows is in the fold', () => {
 
   it('throws naming a batch the fold does not hold', () => {
     assert.throws(() => foldedBatch(fold([ordered]), '3-1'), /batch 3-1 is not in the fold/);
+  });
+});
+
+describe('fold: the Barkeeper’s rights', () => {
+  const at = '2026-10-15T12:00:00.000Z';
+
+  it('holds a right after its grant, of that kind alone, with who handed it over and since when', () => {
+    const store = openSqliteEventStore(':memory:');
+    append(store, [rightGrantedEvent({ kind: 'plan', by: 'grace', via: 'plugin', at })]);
+    const state = fold(eventsOf(store));
+    assert.deepEqual(rightOf(state, 'plan'), { by: 'grace', via: 'plugin', at });
+    assert.equal(rightOf(state, 'gate'), undefined);
+  });
+
+  it('holds no right after its revoke', () => {
+    const store = openSqliteEventStore(':memory:');
+    append(store, [rightGrantedEvent({ kind: 'plan' }), rightRevokedEvent({ kind: 'plan' })]);
+    assert.equal(rightOf(fold(eventsOf(store)), 'plan'), undefined);
+  });
+
+  it('keeps each right as it stood once rack’s archive has forgotten a batch', () => {
+    const store = openSqliteEventStore(':memory:');
+    append(store, [
+      ordered,
+      rightGrantedEvent({ kind: 'plan' }),
+      rightGrantedEvent({ kind: 'retry' }),
+      eventBuilders['batch.cancelled']({ batchId: 'b1' }),
+      rightRevokedEvent({ kind: 'retry' }),
+    ]);
+    const log = createCommandLog({ store, recipes: fakeRecipes({}) });
+    assert.equal(log.state().batches.has('b1'), true);
+    store.forget(['b1']);
+    const state = log.state();
+    assert.equal(state.batches.has('b1'), false);
+    assert.ok(rightOf(state, 'plan'), 'the right of plan is forgotten');
+    assert.equal(rightOf(state, 'retry'), undefined);
   });
 });

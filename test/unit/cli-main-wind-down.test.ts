@@ -48,6 +48,7 @@ describe('foedrum wind-down asks for the lock of serve in the work root of the f
       exec: cannedGhLogin(startsNothing),
       resolve: madeUpPath,
       denylist: noDenylist,
+      env: {},
     });
   const types = (): string[] => {
     const reader = openSqliteEventStore(store, { readOnly: true });

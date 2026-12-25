@@ -28,6 +28,7 @@ export function storeCliContext(
     zone: () => 'Europe/Brussels',
     readKeptBranches: async () => assert.fail('no kept branch to read'),
     resolveRewindCommits: async () => assert.fail('no commit to resolve'),
+    firstParentLine: async () => assert.fail('no line to read'),
     config: () => assert.fail('no foedrum.jsonc to read'),
     claims: () => assert.fail('no claim host to reach'),
     queue: () => assert.fail('no queue to read'),

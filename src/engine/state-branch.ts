@@ -51,7 +51,12 @@ export const batchOf = (event: Event): string | undefined => {
     // A wind-down holds the whole Brewery's intake.
     case 'wind_down.started':
     case 'wind_down.ended':
+    // A right holds for the whole Brewery, so rack's archive never forgets it with a batch.
+    case 'right.granted':
+    case 'right.revoked':
       return undefined;
+    // A refusal of a pause or a continue names no batch.
+    case 'command.refused':
     case 'batch.approved':
     case 'batch.ordered':
     case 'batch.recipe_chosen':
