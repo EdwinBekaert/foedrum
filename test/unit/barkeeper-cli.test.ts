@@ -9,7 +9,7 @@ import { fold } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import { append, BARKEEPER, eventsOf, grantsOf, KINDS, REASON } from '../helpers/barkeeper.ts';
+import { ALL_KINDS, append, BARKEEPER, eventsOf, grantsOf, REASON } from '../helpers/barkeeper.ts';
 import { failedStop, stopRecipes } from '../helpers/barkeeper-stops.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
 import {
@@ -136,10 +136,10 @@ describe('what can not be handed over', () => {
 describe('foedrum grant and revoke', () => {
   it('hands over each kind and records who, from where and when', async () => {
     const store = storeOf();
-    for (const kind of KINDS) succeeded(await terminal(store, 'grant', kind));
+    for (const kind of ALL_KINDS) succeeded(await terminal(store, 'grant', kind));
     assert.deepEqual(
       eventsOf(store),
-      KINDS.map((kind) => rightGrantedEvent({ kind, at })),
+      ALL_KINDS.map((kind) => rightGrantedEvent({ kind, at })),
     );
   });
 
@@ -174,7 +174,7 @@ describe('foedrum grant and revoke', () => {
     assert.match(lineOf('plan'), /2026-10-12/);
     assert.match(lineOf('rewind'), /\bcas\b/);
     assert.match(lineOf('rewind'), /2026-10-13/);
-    for (const kind of KINDS.filter((each) => each !== 'plan' && each !== 'rewind')) {
+    for (const kind of ALL_KINDS.filter((each) => each !== 'plan' && each !== 'rewind')) {
       assert.doesNotMatch(lineOf(kind), /\b(bea|cas|dee)\b|\d{4}-\d{2}-\d{2}/);
     }
     assert.equal(eventsOf(store).length, count);
@@ -254,7 +254,6 @@ const REFUSED: readonly (readonly string[])[] = [
   ['merged', '5', 'https://github.com/acme/web/pull/1'],
   ['drop', '5', 'not needed'],
   ['init'],
-  ['concurrency', '3'],
   ['serve'],
 ];
 

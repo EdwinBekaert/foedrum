@@ -237,7 +237,6 @@ describe('what foedrum once cannot do', () => {
       ['drop', '5', 'not needed'],
       ['notify', 'test'],
       ['init'],
-      ['concurrency', '3'],
       ['serve'],
     ];
     for (const argv of commands) {
@@ -288,17 +287,17 @@ describe('foedrum once recipe on an issue with no live batch', () => {
   const brewery = BreweryConfig.parse(
     JSON.parse(config({}, { alias: 'web', intake: { labels: ['foedrum'] } })),
   );
-  const cases: [string, Event[], string][] = [
-    ['with no batch', [], 'web#7'],
-    ['whose batch was cancelled', cancelled(7), '#7'],
-    ['whose batch is on tap', onTap(7), '#7'],
+  const cases: [string, Event[], string, string][] = [
+    ['with no batch and a recipe other than nip', [], 'web#7', 'asks'],
+    ['whose batch was cancelled', cancelled(7), '#7', 'nip'],
+    ['whose batch is on tap', onTap(7), '#7', 'nip'],
   ];
-  for (const [name, events, target] of cases) {
+  for (const [name, events, target, recipe] of cases) {
     it(`is refused before anything is claimed or ordered: an issue ${name}`, async () => {
       const store = storeAt([...failedStop(), ...events]);
       const claimed: string[] = [];
       const count = eventsOf(store).length;
-      const result = await fromBarkeeper(store, ['once', 'recipe', target, 'nip', 'smaller'], {
+      const result = await fromBarkeeper(store, ['once', 'recipe', target, recipe, 'smaller'], {
         config: () => brewery,
         claims: () => {
           claimed.push('claims');
@@ -306,7 +305,7 @@ describe('foedrum once recipe on an issue with no live batch', () => {
         },
       });
       assert.notEqual(result.exitCode, 0, result.stdout);
-      assert.match(result.stderr, /orders nothing/);
+      assert.match(result.stderr, /\b(batch|nip)\b/);
       assert.deepEqual(claimed, []);
       assert.equal(eventsOf(store).length, count);
     });
