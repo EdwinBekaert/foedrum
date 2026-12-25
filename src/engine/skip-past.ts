@@ -3,6 +3,7 @@
 
 import type { Surface } from '../schemas/events.ts';
 import { type Attempt, type Batch, latestAttempt, onFindings } from './fold.ts';
+import { barkeepersVia } from './typed-by.ts';
 
 /** A step a skip went past, with its attempt, or none when it never ran. */
 export interface PastBySkip {
@@ -21,8 +22,7 @@ export const pastBySkip = (batch: Batch): PastBySkip[] =>
     const step = batch.steps.get(stepId);
     const latest = step && latestAttempt(step);
     if (latest?.attempt !== attempt) return [];
-    const via = batch.skipVia?.get(stepId);
-    const past = { stepId, ...(via === undefined ? {} : { via }) };
+    const past = { stepId, ...barkeepersVia(batch.skipVia?.get(stepId)) };
     return [latest === undefined ? past : { ...past, attempt: latest }];
   });
 

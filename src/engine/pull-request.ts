@@ -58,7 +58,7 @@ import {
   pastBySkip,
   pastLine,
 } from './skip-past.ts';
-import { decider } from './typed-by.ts';
+import { barkeepersVia, decider } from './typed-by.ts';
 
 /**
  * The effect that pushes the batch's task tree to its bottle branch in `round` of its pull request:
@@ -495,9 +495,13 @@ const pastOf = (
   const { kept = [], more = 0 } =
     (open && one.attempt?.phase === 'finished' && one.attempt.findings) || {};
   const findings = kept.filter((finding) => !withheld(one.stepId, finding));
-  const via = one.via === undefined ? {} : { via: one.via };
-  const rest = more + kept.length - findings.length;
-  return { line: pastLine(one), ...via, findings, more: rest, open };
+  return {
+    line: pastLine(one),
+    ...barkeepersVia(one.via),
+    findings,
+    more: more + kept.length - findings.length,
+    open,
+  };
 };
 
 /** Why `attempt`, the latest of a step a skip went past, did not pass: its reason may quote a model. */

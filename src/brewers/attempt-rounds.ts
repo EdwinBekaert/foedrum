@@ -15,7 +15,7 @@ import {
 import { ranIn } from '../engine/ran-in.ts';
 import { type ReviewAnswer, reviewAnswers } from '../engine/review-remarks.ts';
 import { inCurrentRun } from '../engine/task-tree.ts';
-import { promptDecider, typedByBarkeeper } from '../engine/typed-by.ts';
+import { actorOf, promptDecider, typedByBarkeeper } from '../engine/typed-by.ts';
 import type { OpenFinding, Surface } from '../schemas/events.ts';
 import {
   type Disposition,
@@ -565,7 +565,7 @@ export function rewoundFindingsInput(
   via?: Surface,
 ): PromptInput {
   const who = typedByBarkeeper(via) ? 'The Barkeeper' : 'A person';
-  const word = via === 'once' ? " on the engineer's word" : '';
+  const { word } = actorOf(via);
   const head = `${who} rewound the batch to step ${stepId}${word}, after step ${from} ended with findings. Each is below with what was done with it so far. Answer each one still open in the \`dispositions\` of your out doc: fix it with a commit, or dismiss it with a \`why\` that names the evidence. A finding already fixed or dismissed stays as it was settled.`;
   return {
     name: 'route',

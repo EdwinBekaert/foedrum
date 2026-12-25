@@ -3,7 +3,6 @@
 // model text they quoted, built from the fold with no model. Every value a model wrote stays on its
 // own line, so none can forge a line of ours.
 
-import type { Surface } from '../schemas/events.ts';
 import type { HouseYeastRule } from '../schemas/house-yeast.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
 import { BREWERY } from '../schemas/lesson.ts';
@@ -14,6 +13,7 @@ import { ranIn } from './ran-in.ts';
 import { receiptParts } from './receipt.ts';
 import { oneLine } from './stuck-text.ts';
 import { sameRepo } from './task-tree.ts';
+import { actorOf } from './typed-by.ts';
 
 /**
  * A house-yeast rule the base already holds: its layer (`brewery`, or a repository's `owner/name`),
@@ -110,25 +110,19 @@ const attemptLines = (
   });
 };
 
-/** Who chose a recipe, and on whose word when the Barkeeper typed it on the engineer's. */
-const chooser = (via: Surface | undefined): { who: string; word: string } => ({
-  who: via === undefined ? 'a person' : 'the Barkeeper',
-  word: via === 'once' ? " on the engineer's word" : '',
-});
-
 /** The lines of one sign or list an answer or command left on `batch`. */
 const taughtLines = (batchId: string, taught: Taught): string[] => {
   switch (taught.kind) {
     case 'not-suggested': {
       const asked = taught.questions.map(({ q }) => `"${oneLine(q)}"`).join(', ');
       const offered = taught.questions.flatMap(({ options }) => options.map(oneLine));
-      const { who, word } = chooser(taught.via);
+      const { who, word } = actorOf(taught.via);
       return [
         `${batchId} sign: step ${taught.stepId} asked ${asked}, offering ${offered.join(', ')}; ${who} chose ${taught.recipe}${word}, not the suggested ${taught.suggested}`,
       ];
     }
     case 'recipe-command': {
-      const { who, word } = chooser(taught.via);
+      const { who, word } = actorOf(taught.via);
       return [
         `${batchId} sign: ${who} changed the recipe ${taught.was} to ${taught.recipe} with the recipe command${word}`,
       ];

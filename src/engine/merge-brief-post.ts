@@ -522,17 +522,12 @@ const skippedOpenLines = (
   withheld: (stepId: string, finding: KeptFinding) => boolean,
 ): string[] => {
   // A step blocked by its findings that a person answered with ignore was not skipped.
-  const skipped = new Set(pastBySkip(steps.batch).map(({ stepId }) => stepId));
+  const skipped = new Map(pastBySkip(steps.batch).map((past) => [past.stepId, past]));
   return steps.ids.flatMap((stepId) => {
-    const step = steps.batch.steps.get(stepId);
-    const latest = step && latestAttempt(step);
-    if (!skipped.has(stepId) || latest?.phase !== 'finished' || !onFindings(latest.outcome)) {
-      return [];
-    }
-    const via = steps.batch.skipVia?.get(stepId);
-    const past = { stepId, attempt: latest, ...(via === undefined ? {} : { via }) };
+    const past = skipped.get(stepId);
+    if (past?.attempt?.phase !== 'finished' || !onFindings(past.attempt.outcome)) return [];
     return [
-      `- ${code(stepId)}: ${leftOpenBy(via)}: its attempt ${latest.attempt} was blocked by its findings`,
+      `- ${code(stepId)}: ${leftOpenBy(past.via)}: its attempt ${past.attempt.attempt} was blocked by its findings`,
       ...leftOpenLines(past, told, mostFindings, withheld),
     ];
   });

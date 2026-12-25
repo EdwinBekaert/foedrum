@@ -30,10 +30,20 @@ export function deciderBy(person: string, via: Surface): string {
   return typedByBarkeeper(via) ? decider(person, via) : `${person} via ${via}`;
 }
 
+/**
+ * Who a sentence says did something that it signs with no name, and what follows the act when the
+ * Barkeeper did it on the engineer's word.
+ */
+export function actorOf(via: Surface | undefined): { who: string; word: string } {
+  return {
+    who: typedByBarkeeper(via) ? 'the Barkeeper' : 'a person',
+    word: via === 'once' ? " on the engineer's word" : '',
+  };
+}
+
 /** As decider, for a brewer's input, which has to tell whose word it holds. */
 export function promptDecider(person: string, via: Surface | undefined): string {
-  if (via === 'barkeeper') return 'the Barkeeper';
-  return via === 'once' ? "the Barkeeper on the engineer's word" : person;
+  return typedByBarkeeper(via) ? `the Barkeeper${actorOf(via).word}` : person;
 }
 
 /** How a terminal line ends for the Barkeeper's command; undefined for a person's own. */

@@ -3,6 +3,7 @@
 // rule that says the tagged text is data. A mitigation, not the security boundary.
 
 import { randomBytes } from 'node:crypto';
+import { actorOf } from '../engine/typed-by.ts';
 import type { OrderPart, PlanOrigin, ScheduleRoute, Surface } from '../schemas/events.ts';
 
 /** Where an input's text came from; named in the tag's `source` attribute. */
@@ -269,8 +270,7 @@ function describeSource(source: InputSource): string {
     case 'send-back':
       return 'the line of the check that failed when your session ended, and the end of what it printed';
     case 'rewind': {
-      const who = source.via === undefined ? 'a person' : 'the Barkeeper';
-      const word = source.via === 'once' ? " on the engineer's word" : '';
+      const { who, word } = actorOf(source.via);
       return `why step ${source.step} runs again: ${who} rewound the batch to it${word}${source.later === true ? ' in an earlier round' : ''}, with this note`;
     }
     case 'answer-note': {

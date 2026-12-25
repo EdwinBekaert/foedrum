@@ -35,7 +35,7 @@ import { failedOn, noRerunWhy } from '../engine/pull-request-fix.ts';
 import { ranIn } from '../engine/ran-in.ts';
 import type { StepBrewer } from '../engine/recipe-files.ts';
 import { remarksOf, reviewsOfRoute } from '../engine/review-remarks.ts';
-import { typedByBarkeeper } from '../engine/typed-by.ts';
+import { actorOf } from '../engine/typed-by.ts';
 import { findingInClaudeFolder } from '../schemas/claude-folder.ts';
 import type { GravityReading, HeadCheck, OpenFinding, ScheduleRoute } from '../schemas/events.ts';
 import { type KeptFinding, tastingOf } from '../schemas/out-doc.ts';
@@ -177,8 +177,7 @@ export function routeOf(
     const linesOf = (step: string | undefined) =>
       marked.filter((each) => each.step === step).map(({ finding }) => changeLine(finding));
     const others = new Set(marked.flatMap(({ step }) => (step === undefined ? [] : [step])));
-    const who = typedByBarkeeper(fixed.via) ? 'the Barkeeper' : 'a person';
-    const word = fixed.via === 'once' ? " on the engineer's word" : '';
+    const { who, word } = actorOf(fixed.via);
     const head = `Step ${from} ended with findings, of which ${who} marked these to fix${word}:`;
     const text = [
       head,
