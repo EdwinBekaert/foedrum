@@ -164,7 +164,7 @@ Where an attempt rewrote its branch so that the line to its tip no longer passes
 A proof's attempt does not count.
 Any other commit, such as one of another batch or one newer on the base, is refused and records nothing, as is one git cannot tell about.
 A person's rewind takes any commit.
-After a decision of a person, a commit can also be refused for lacking the work held then ([what stands](#what-stands)).
+After a decision of a person, a rewind can also be refused for lacking the work held then ([what stands](#what-stands)).
 
 A command of a kind that was not handed over is refused with one line, and the batch stays as it was.
 The log records `command.refused` with the kind, the command's name, the batch, `by`, `via` and `at`, and none of the typed words, once for each command, kind and batch until a right is granted or revoked.
@@ -197,7 +197,7 @@ The columns are the Barkeeper's commands:
 - **end** is `cancel`, `answer <issue> stop` and `answer <issue> close` at a verdict.
 - **recipe**, **retry** and **approve** are those commands.
 - **past** is `skip`, an answer that only ignores findings and a rewind to a step after the stop.
-- **back** is a rewind to or before the step decided at, or to a commit that lacks work the batch held at the latest decision that refuses it, or one git cannot tell about.
+- **back** is a rewind to or before the step decided at, or one that names no commit for a repository that held work at the latest decision that refuses it ([ADR 2292](../../adr/2292-the-barkeeper-s-rewind-names-every-repository-whose-work-a-person-s-decision-held.md)), or names a commit that lacks that work or that git cannot tell about.
 - **same answer** is an answer to the same question, by its text.
 - **fix** and **ignore** are an answer that marks or ignores a finding, **pause** and **continue** those commands, and **proof skip** is `answer <issue> skip` at a held proof.
 
@@ -249,7 +249,7 @@ Where a row holds, and how long:
 - **paused** holds while that pause of the order or of all stands, against its continue and a pause in its place, and against `continue --all` while any pause of a person stands.
 - **continued** and **ranked** hold until the order ended, against pausing it by name or with `--all`.
   An order has ended once each of its batches is cancelled or on tap with no pull request left to wait for and no approved plan whose breakdown is still to be recorded, and, unless the order was cancelled, no sub-order is left to start, a person's entry counting as none; `order.ended` [records it](../engine/events.md).
-  A rank of an order with no batch yet holds from when it is recorded, while a continue of an order that has ended, such as one that lifts a pause left on it, holds nothing.
+  A rank of an order with no batch yet stands from when it is recorded and refuses `pause --all` only once the order has a batch ([ADR 2292b](../../adr/2292b-a-rank-of-an-issue-with-no-batch-does-not-refuse-the-barkeeper-s-pause-of-all.md)), while a continue of an order that has ended, such as one that lifts a pause left on it, holds nothing.
 - **continued with --all** holds as continued for each order not ended then, and against a pause of all from then on; an order first ordered later can be paused by name.
 - **review that asks for changes**, or a comment review of a login in `users`, from when Foedrum recorded it: past and ignore at every stop of the batch until the review sends it back, then at the review's own stop and at the step it went back to; back at the review's own stop, and to or before that step.
   Another login's review is in no row.
