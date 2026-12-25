@@ -28,7 +28,18 @@ import {
   testFile,
   worktreePath,
 } from '../helpers/later-round-proof.ts';
-import { noKill } from '../helpers/later-round-reports.ts';
+import {
+  fileText,
+  junitMap,
+  junitTests,
+  newFile,
+  noKill,
+  provenByKill,
+  rewritten,
+  testcase,
+  testsuite,
+  weakenedAt,
+} from '../helpers/later-round-reports.ts';
 import { mutantsHost } from '../helpers/mutants-host.ts';
 import { blockedOn, clampSurvivor } from '../helpers/survivor-rounds.ts';
 
@@ -128,6 +139,67 @@ describe('a survivor round whose own red test fails on its code', () => {
       }),
     });
     assert.deepEqual(end.survivorsLeft, [addSurvivor]);
+  });
+});
+
+/** A first round's two pytest files, each with a `test_zero`. */
+const zeroTests = {
+  'tests/test_add.py': ['def test_zero():', '    assert add(0, 0) == 0'],
+  'tests/test_clamp.py': ['def test_zero():', '    assert clamp(0) == 0'],
+};
+
+/** pytest's JUnit of `zeroTests`, which names a file by its dotted classname alone. */
+const zeroReport = (survivorRun: boolean): ReportedTest[] =>
+  junitTests(
+    testsuite(
+      'pytest',
+      testcase({
+        classname: 'tests.test_add',
+        name: 'test_zero',
+        ...(survivorRun ? { failure: { message: 'assert -1 == 0' } } : {}),
+      }),
+      testcase({ classname: 'tests.test_clamp', name: 'test_zero' }),
+    ),
+  );
+
+/**
+ * The red proof of a survivor round that wrote line 2 of each file `to` names, where the survivor
+ * fails the `test_zero` of `tests/test_add.py`.
+ */
+const proveZeroTests = (to: Partial<Record<keyof typeof zeroTests, string>>) => {
+  const changed = Object.entries(zeroTests).map(([path, lines]) => {
+    const line = to[path as keyof typeof zeroTests];
+    const change =
+      line === undefined
+        ? { round: '', after: fileText(lines) }
+        : rewritten(path, lines, { 2: line });
+    return { path, lines, ...change };
+  });
+  return proveSurvivorRound({
+    first: changed.map(({ path, lines }) => newFile(path, lines)).join(''),
+    round: changed.map(({ round }) => round).join(''),
+    files: Object.fromEntries(
+      changed.map(({ path, lines, after }) => [path, { before: fileText(lines), after }]),
+    ),
+    listed: ['src/add.mjs', ...Object.keys(zeroTests)],
+    map: junitMap({ name: 'api', tests: ['tests/**'] }),
+    onCode: zeroReport(false),
+    mutated: () => ran(zeroReport(true)),
+  });
+};
+
+describe('a survivor round with a test of one name in each of two test files', () => {
+  it('refuses a line of a namesake in another test file than the killing test', async () => {
+    const end = await proveZeroTests({
+      'tests/test_add.py': '    assert add(-1, 1) == 0',
+      'tests/test_clamp.py': '    clamp(0)',
+    });
+    assert.deepEqual(end.ending, weakenedAt('tests/test_clamp.py', 2));
+  });
+
+  it('accepts a line of the killing test, whose namesake stands in another test file', async () => {
+    const end = await proveZeroTests({ 'tests/test_add.py': '    assert add(-1, 1) == 0' });
+    provenByKill(end.ending, /test_zero/);
   });
 });
 

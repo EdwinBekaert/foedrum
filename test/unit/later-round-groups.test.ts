@@ -6,14 +6,11 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import type { ReportedTest } from '../../src/formats/test-report.ts';
-import { proveSurvivorRound, ran, testFile, worktreePath } from '../helpers/later-round-proof.ts';
+import { testFile } from '../helpers/later-round-proof.ts';
 import {
-  fileText,
-  junitMap,
   junitTests,
-  newFile,
+  proveRewritten as prove,
   provenByKill,
-  rewritten,
   type TapNode,
   tapTests,
   testcase,
@@ -22,33 +19,6 @@ import {
 } from '../helpers/later-round-reports.ts';
 
 const pythonFile = 'tests/test_add.py';
-
-/**
- * The red proof of a survivor round that wrote `to` over lines of a first round's file of `lines`.
- * Every test passes on its code, and `report` says which fails on the survivor, run under `root`.
- */
-const prove = ({
-  lines,
-  to,
-  report,
-  path = testFile,
-}: {
-  lines: readonly string[];
-  to: Readonly<Record<number, string>>;
-  report: (root: string, survivorRun: boolean) => ReportedTest[];
-  path?: string;
-}) => {
-  const { round, after } = rewritten(path, lines, to);
-  return proveSurvivorRound({
-    first: newFile(path, lines),
-    round,
-    files: { [path]: { before: fileText(lines), after } },
-    listed: ['src/add.mjs', path],
-    ...(path === pythonFile ? { map: junitMap({ name: 'api', tests: ['tests/**'] }) } : {}),
-    onCode: report(worktreePath, false),
-    mutated: ({ path: tree }) => ran(report(tree, true)),
-  });
-};
 
 const twoDescribes = [
   "describe('addition', () => {",
@@ -371,6 +341,106 @@ const topNamesakeTap = (root: string, survivorRun: boolean): ReportedTest[] =>
       ],
     },
   );
+
+/** The survivor round that strengthens line `at + 1` of `lines`, whose `works` opens on line `at`. */
+const strengthenOnly = (
+  lines: readonly string[],
+  at: number,
+  report: (root: string, survivorRun: boolean) => ReportedTest[],
+) => prove({ lines, to: { [at + 1]: stronger }, report });
+
+describe('a survivor round that rewrites a line of the only test of its name', () => {
+  for (const group of ['adds...', 'C++']) {
+    it(`accepts a line of the only test of its name under a group named ${group} with a dotted classname`, async () => {
+      const lines = [
+        `describe('${group}', () => {`,
+        "  it('works', () => {",
+        '    assert.equal(add(1, 2), 3);',
+        '  });',
+        '});',
+      ];
+      // node's JUnit: the group as suite and classname, a file and no line.
+      const end = await strengthenOnly(lines, 2, (root, survivorRun) =>
+        junitTests(
+          testsuite(
+            group,
+            testcase({
+              name: 'works',
+              classname: group,
+              file: join(root, testFile),
+              ...(survivorRun ? { failure: { message: 'boom', type: 'testCodeFailure' } } : {}),
+            }),
+          ),
+        ),
+      );
+      provenByKill(end.ending, /works/);
+    });
+  }
+
+  for (const [under, group, at, ...lines] of [
+    [
+      'a group name with an escaped quote',
+      "the clamp's",
+      3,
+      "describe('arithmetic', () => {",
+      "  describe('the clamp\\'s', () => {",
+      "    it('works', () => {",
+      '      assert.equal(add(1, 2), 3);',
+      '    });',
+      '  });',
+      '});',
+    ],
+    [
+      'a template group name',
+      'adds sums',
+      4,
+      "const kind = 'sums';",
+      "describe('arithmetic', () => {",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: a line of code the check reads
+      '  describe(`adds ${kind}`, () => {',
+      "    it('works', () => {",
+      '      assert.equal(add(1, 2), 3);',
+      '    });',
+      '  });',
+      '});',
+    ],
+    [
+      'a group name on the next line',
+      'addition',
+      5,
+      "describe('arithmetic', () => {",
+      '  describe(',
+      "    'addition',",
+      '    () => {',
+      "      it('works', () => {",
+      '        assert.equal(add(1, 2), 3);',
+      '      });',
+      '    },',
+      '  );',
+      '});',
+    ],
+  ] as const) {
+    it(`accepts a line of the only test of its name nested under ${under}`, async () => {
+      const end = await strengthenOnly(lines, at, (root, survivorRun) =>
+        tapTests({
+          name: 'arithmetic',
+          of: [
+            {
+              name: group,
+              of: [
+                {
+                  name: 'works',
+                  ...(survivorRun ? { failsAt: { file: join(root, testFile), line: at } } : {}),
+                },
+              ],
+            },
+          ],
+        }),
+      );
+      provenByKill(end.ending, /works/);
+    });
+  }
+});
 
 describe('the groups a removed line must stand under, when the file declares a name twice', () => {
   it('refuses a line of a namesake that stands in a repeated group once', async () => {
