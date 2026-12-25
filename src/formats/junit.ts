@@ -22,7 +22,40 @@ const isAssertion = ({ name, attributes }: Element): boolean => {
   return name === 'failure' && ASSERTION_TYPES.has(type.slice(type.lastIndexOf('.') + 1));
 };
 
-function testcase(element: Element): ReportedTest {
+// How the message of a failed assertion starts where its type says nothing: pytest's, which writes
+// no type, and xunit's asserts. A thrown exception's message starts with the exception's type.
+const ASSERTION_MESSAGE = /^(?:assert |AssertionError\b|Assert\.\w+\(\) Failure)/;
+
+/**
+ * Whether node's `testCodeFailure`, its type for a failed assert and any thrown error, shows that
+ * the thrown error has the assertion code. The text is node's print of a wrapper and its cause: the
+ * code under test writes both messages, so their lines are skipped, and only a property of the
+ * cause itself counts, after its stack, never of a cause of the cause.
+ */
+const threwAssertion = (failure: Element): boolean => {
+  const messageLines = (failure.attributes.get('message') ?? '').split('\n').length;
+  const lines = textOf(failure).trim().split(/\r?\n/);
+  const cause = lines.findIndex((line, at) => at >= messageLines && line.startsWith('  cause: '));
+  if (cause < 0) return false;
+  const printed = lines.slice(cause + messageLines);
+  const properties = printed.findIndex((line) => /^ {6}\S.*\{$/.test(line));
+  return (
+    properties >= 0 &&
+    printed.slice(properties).some((line) => /^ {4}code: 'ERR_ASSERTION',?$/.test(line))
+  );
+};
+
+/** Whether a failure element shows that the test failed on an assertion of its own. */
+const isOwnAssertion = (element: Element): boolean => {
+  if (isAssertion(element)) return true;
+  if (element.name !== 'failure') return false;
+  const type = element.attributes.get('type') ?? '';
+  if (type === 'testCodeFailure') return threwAssertion(element);
+  const unsaid = type === '' || type === 'failure' || type.startsWith('Xunit.Sdk.');
+  return unsaid && ASSERTION_MESSAGE.test(element.attributes.get('message') ?? '');
+};
+
+function testcase(element: Element, groups: readonly string[]): ReportedTest {
   const children = elements(element);
   const failed = children.filter(({ name }) => name === 'failure' || name === 'error');
   const skipped = children.filter(({ name }) => name === 'skipped');
@@ -33,15 +66,25 @@ function testcase(element: Element): ReportedTest {
   const name = attributes.get('name') ?? '';
   // Where the writer gives it, as node's (a file) and pytest's (a file and a line) do.
   const location = testLocation(attributes.get('file'), attributes.get('line'));
+  const classname = attributes.get('classname') ?? '';
   return {
     name,
     result,
     leaf: true,
     detail,
     ...(location === undefined ? {} : { location }),
+    ...(groups.length === 0 ? {} : { groups }),
+    ...(classname === '' ? {} : { classname }),
     ...(failed.length > 0 && failed.every(isAssertion) ? { assertion: true as const } : {}),
+    ...(failed.length > 0 && failed.every(isOwnAssertion) ? { ownAssertion: true as const } : {}),
   };
 }
+
+/** The groups inside `suite`: those around it and its own name, when it has one. */
+const within = (suite: Element, groups: readonly string[]): readonly string[] => {
+  const name = suite.attributes.get('name') ?? '';
+  return name === '' ? groups : [...groups, name];
+};
 
 /** The tests of a JUnit XML report, or why it is not one. */
 export function parseJunit(text: string): ReadReport {
@@ -57,14 +100,14 @@ export function parseJunit(text: string): ReadReport {
   }
   const tests: ReportedTest[] = [];
   const other: string[] = [];
-  const visit = (suite: Element): void => {
+  const visit = (suite: Element, groups: readonly string[]): void => {
     for (const child of elements(suite)) {
-      if (child.name === 'testcase') tests.push(testcase(child));
-      else if (child.name === 'testsuite') visit(child);
+      if (child.name === 'testcase') tests.push(testcase(child, groups));
+      else if (child.name === 'testsuite') visit(child, within(child, groups));
       else if (SYSTEM_OUTPUT.has(child.name)) other.push(textOf(child));
     }
   };
-  visit(root);
+  visit(root, root.name === 'testsuite' ? within(root, []) : []);
   if (tests.length === 0) return { readable: false, reason: 'it has no testcase' };
   return { readable: true, report: { tests, other: other.join('\n') } };
 }

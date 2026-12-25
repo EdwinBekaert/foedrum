@@ -24,7 +24,7 @@ import {
 type HouseYeast = NonNullable<AttemptPlansOptions['houseYeast']>;
 
 /** As much as git may print listing the base's files. */
-const MAX_LISTING_BYTES = 16 * 1024 * 1024;
+export const MAX_LISTING_BYTES = 16 * 1024 * 1024;
 
 /** The paths the order is expected to touch. */
 export type ExpectedPaths = () => readonly string[];

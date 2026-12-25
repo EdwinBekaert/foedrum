@@ -123,6 +123,13 @@ export function parseTap(text: string): ReadReport {
   if (points.length === 0 && !plannedNone) {
     return { readable: false, reason: 'it has no TAP test point' };
   }
+  // A point's parents follow it, each shallower than the last, so they are read from the end.
+  const parents: Point[] = [];
+  for (const point of points.toReversed()) {
+    while ((parents.at(-1)?.indent ?? -1) >= point.indent) parents.pop();
+    if (parents.length > 0) point.test.groups = parents.map(({ test }) => test.name);
+    parents.push(point);
+  }
   const tests = points.map(({ test, detail }) => ({ ...test, detail: detail.join('\n') }));
   return {
     readable: true,

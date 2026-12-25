@@ -16,12 +16,30 @@ export interface ReportedTest {
   detail: string;
   /** Where the report places it, when it does: never read from the source. */
   location?: TestLocation;
+  /** What it stands in, outermost first, when anything: TAP's parent subtests, JUnit's suites. */
+  groups?: readonly string[];
+  /** A JUnit testcase's `classname`, when it has one. */
+  classname?: string;
   /**
    * Set, and only on a failed test, when the report's own field says it failed on an assertion:
    * node's diagnostic `code: 'ERR_ASSERTION'`, a JUnit `<failure>` typed as an assertion error.
    */
   assertion?: true;
+  /**
+   * Set, and only on a failed JUnit test, when the report shows it failed on an assertion of its
+   * own, by a type or by how an untyped failure starts. It never leaves a text out of the
+   * load-error search, which only `assertion` does.
+   */
+  ownAssertion?: true;
 }
+
+/** A test's path, which tells it from a namesake: what it stands in, its classname and its name. */
+export const testPath = ({
+  groups = [],
+  classname,
+  name,
+}: Pick<ReportedTest, 'groups' | 'classname' | 'name'>): string =>
+  [...groups, ...(classname === undefined ? [] : [classname]), name].join(' > ');
 
 /** A test's place as its report writes it: the file of its declaration, and its line where given. */
 export interface TestLocation {
