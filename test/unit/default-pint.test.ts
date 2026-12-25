@@ -625,19 +625,14 @@ describe('the default Pint', () => {
       }),
     ]).batches.get('31-1');
     assert.ok(batch !== undefined);
-    const names = inputsOf(
-      found.brewer.inputs,
+    const names = inputsOf({
+      inputs: found.brewer.inputs,
       batch,
-      (id) => brewers.find('pint', id),
-      'tasting',
-      found.lenses,
-      undefined,
-      [],
-      false,
-      undefined,
-      undefined,
-      (id) => steps.includes(id),
-    ).map(({ name }) => name);
+      stepBrewer: (id) => brewers.find('pint', id),
+      worktree: 'tasting',
+      lenses: found.lenses,
+      recipeHas: (id) => steps.includes(id),
+    }).map(({ name }) => name);
     assert.ok(names.includes('order'), names.join(', '));
     assert.ok(!names.includes('polish'), names.join(', '));
   });

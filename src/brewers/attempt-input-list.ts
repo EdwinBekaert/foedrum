@@ -436,48 +436,49 @@ export function createInputsFor(
     // The documentation step's brewer: it reads the base's docs part against the whole change.
     const documenting = asksFrom('docs-part');
     const docsPart = documenting ? await docsPartFor(batch, own, start) : undefined;
-    const planned = inputsOf(
-      found.brewer.inputs,
+    const planned = inputsOf({
+      inputs: found.brewer.inputs,
       batch,
       stepBrewer,
-      worktree.path,
-      found.lenses,
-      repositories,
-      found.choices,
-      found.chosenBy !== undefined || routed?.why === 'findings',
-      entry,
+      worktree: worktree.path,
+      lenses: found.lenses,
+      brewery: repositories,
+      choices: found.choices,
+      corrects: found.chosenBy !== undefined || routed?.why === 'findings',
+      planEntry: entry,
       release,
-      (id) => brewers.has(recipe, id),
+      recipeHas: (id) => brewers.has(recipe, id),
       checks,
-      claimOrderOf(state(), batch.id).issue,
+      breweryIssue: claimOrderOf(state(), batch.id).issue,
       earlierSections,
       testLine,
       testChanged,
       // Only a brewer that asks for it reads the model text of the batches since the last
       // answered list, within a budget, and the rules a curation is about.
-      curatable === undefined
-        ? undefined
-        : learningsInput(
-            state(),
-            curatable.rules,
-            rebuilding?.startedAt,
-            undefined,
-            curatable.unread,
-          ),
-      options.subOrderLines,
-      lists?.orders,
-      lists?.pulls,
+      learnings:
+        curatable === undefined
+          ? undefined
+          : learningsInput(
+              state(),
+              curatable.rules,
+              rebuilding?.startedAt,
+              undefined,
+              curatable.unread,
+            ),
+      subOrderLines: options.subOrderLines,
+      subOrderMostLines: options.subOrderMostLines,
+      orders: lists?.orders,
+      openPullRequests: lists?.pulls,
       recheck,
       walkThrough,
       docsPart,
-      found.hunters,
-      options.subOrderMostLines,
-      found.childrenOf,
-      outsideTexts(
+      hunters: found.hunters,
+      childrenOf: found.childrenOf,
+      outside: outsideTexts(
         batch,
         [...batch.steps.keys()].find((id) => stepBrewer(id)?.brewer.output.schema === SCOUTING),
       ),
-    );
+    });
     // A Hop scout is given the outside questions and what its own attempts need, never the
     // Brewery's rules, a person's notes or decisions on the order, or a route's findings: a web
     // page could get it to send them on.

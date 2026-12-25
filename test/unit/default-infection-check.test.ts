@@ -267,19 +267,13 @@ describe("the Cellarman reads the Microbiologist's out doc", () => {
 
   it('leaves the input out of pint, which has no triage step (ADR 0305)', () => {
     const pint = recipeOf('pint');
-    const planned = inputsOf(
-      [triageInput()],
-      batch(),
-      () => undefined,
-      'worktree',
-      new Map(),
-      undefined,
-      [],
-      false,
-      undefined,
-      undefined,
-      (id) => pint.has(id),
-    );
+    const planned = inputsOf({
+      inputs: [triageInput()],
+      batch: batch(),
+      stepBrewer: () => undefined,
+      worktree: 'worktree',
+      recipeHas: (id) => pint.has(id),
+    });
     assert.deepEqual(planned, []);
   });
 
@@ -307,19 +301,13 @@ describe("the Cellarman reads the Microbiologist's out doc", () => {
         }),
       ]).batches.get('12-1') ?? assert.fail('no batch');
     const recipe = recipeOf();
-    const planned = inputsOf(
-      [triageInput()],
-      triaged,
-      (id) => stepOf(id),
-      'worktree',
-      new Map(),
-      undefined,
-      [],
-      false,
-      undefined,
-      undefined,
-      (id) => recipe.has(id),
-    );
+    const planned = inputsOf({
+      inputs: [triageInput()],
+      batch: triaged,
+      stepBrewer: (id) => stepOf(id),
+      worktree: 'worktree',
+      recipeHas: (id) => recipe.has(id),
+    });
     assert.deepEqual(planned, [
       {
         name: 'triageTests',
@@ -335,19 +323,13 @@ describe("the Cellarman reads the Microbiologist's out doc", () => {
 
   it('leaves the input out in infection-check while its triage has not run yet', () => {
     const recipe = recipeOf();
-    const planned = inputsOf(
-      [triageInput()],
-      batch(),
-      (id) => stepOf(id),
-      'worktree',
-      new Map(),
-      undefined,
-      [],
-      false,
-      undefined,
-      undefined,
-      (id) => recipe.has(id),
-    );
+    const planned = inputsOf({
+      inputs: [triageInput()],
+      batch: batch(),
+      stepBrewer: (id) => stepOf(id),
+      worktree: 'worktree',
+      recipeHas: (id) => recipe.has(id),
+    });
     assert.deepEqual(planned, []);
   });
 });

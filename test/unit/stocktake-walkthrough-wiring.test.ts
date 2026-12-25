@@ -93,30 +93,13 @@ describe('an input from the stocktake findings (ADR 1881b)', () => {
     return found;
   };
   const read = (walkThrough?: { commit: string; findings: string }) =>
-    inputsOf(
-      input,
-      batch(),
-      () => undefined,
-      '/work/walk-through',
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
+    inputsOf({
+      inputs: input,
+      batch: batch(),
+      stepBrewer: () => undefined,
+      worktree: '/work/walk-through',
       walkThrough,
-    );
+    });
 
   it('gives the engine’s text under the brewer’s name, and names the commit it was taken at', () => {
     const commit = ['f'.repeat(20), 'e'.repeat(20)].join('');

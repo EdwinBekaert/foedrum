@@ -145,19 +145,13 @@ describe('the input source group:<step id> (#1987)', () => {
   };
   const inputs = [{ name: 'docs', from: 'group:stocktaking', trusted: false as const }];
   const planned = (recipeHas: () => boolean) =>
-    inputsOf(
+    inputsOf({
       inputs,
-      batch(),
-      () => undefined,
-      '/work',
-      new Map(),
-      undefined,
-      [],
-      false,
-      undefined,
-      undefined,
+      batch: batch(),
+      stepBrewer: () => undefined,
+      worktree: '/work',
       recipeHas,
-    );
+    });
 
   it('is left out where the recipe has no step of that id', () => {
     assert.deepEqual(
@@ -177,34 +171,14 @@ describe('the input source group:<step id> (#1987)', () => {
       instructions: 'Take stock.',
     };
     // The batch ran `security` alone: it holds no attempt of `necessity`.
-    const read = inputsOf(
+    const read = inputsOf({
       inputs,
-      batch(),
-      () => hunter,
-      '/work',
-      new Map(),
-      undefined,
-      [],
-      false,
-      undefined,
-      undefined,
-      () => true,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      () => ['security', 'necessity'],
-    );
+      batch: batch(),
+      stepBrewer: () => hunter,
+      worktree: '/work',
+      recipeHas: () => true,
+      childrenOf: () => ['security', 'necessity'],
+    });
     // The entry carries the input's name, not the child's.
     assert.deepEqual(
       read.map(({ name, source }) => ({ name, source })),

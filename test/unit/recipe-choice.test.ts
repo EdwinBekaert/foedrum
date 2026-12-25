@@ -485,15 +485,13 @@ describe('inputsOf: the recipes a step may offer (ADR 0232)', () => {
       }),
     ]).batches.get('12-1');
     assert.ok(batch !== undefined);
-    const [, recipes] = inputsOf(
-      innkeeper().inputs,
+    const [, recipes] = inputsOf({
+      inputs: innkeeper().inputs,
       batch,
-      () => undefined,
-      'worktree',
-      new Map(),
-      undefined,
+      stepBrewer: () => undefined,
+      worktree: 'worktree',
       choices,
-    );
+    });
     assert.deepEqual(recipes, {
       name: 'recipes',
       source: { kind: 'recipes' },

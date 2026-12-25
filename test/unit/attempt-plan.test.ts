@@ -847,12 +847,22 @@ describe('inputsOf', () => {
   const planInput = brewer({ inputs: [{ name: 'plan', from: 'plan' }] }).inputs;
 
   it('leaves the plan input out on a step no choice schedules: regression test (#589)', () => {
-    assert.deepEqual(inputsOf(planInput, batch(), stepBrewer, brewWorktree), []);
+    assert.deepEqual(
+      inputsOf({ inputs: planInput, batch: batch(), stepBrewer, worktree: brewWorktree }),
+      [],
+    );
   });
 
   it('throws for the plan input of a chosen step when the batch has no plan yet: regression test (#589)', () => {
     assert.throws(
-      () => inputsOf(planInput, batch(), stepBrewer, brewWorktree, new Map(), undefined, [], true),
+      () =>
+        inputsOf({
+          inputs: planInput,
+          batch: batch(),
+          stepBrewer,
+          worktree: brewWorktree,
+          corrects: true,
+        }),
       /^Error: the input "plan" needs the batch's plan, which it has none of yet$/,
     );
   });
@@ -864,9 +874,13 @@ describe('inputsOf', () => {
   it('leaves the plan entry input out for a batch that is no sub-order (ADR 0290)', () => {
     const inputs = [{ name: 'order', from: 'order', trusted: false as const }, ...planEntryInput];
     assert.deepEqual(
-      inputsOf(inputs, batch(), stepBrewer, brewWorktree, new Map(), undefined, [], false, 'x').map(
-        ({ name }) => name,
-      ),
+      inputsOf({
+        inputs,
+        batch: batch(),
+        stepBrewer,
+        worktree: brewWorktree,
+        planEntry: 'x',
+      }).map(({ name }) => name),
       ['order'],
     );
   });
@@ -874,24 +888,26 @@ describe('inputsOf', () => {
   it("gives a sub-order's batch its plan entry as text, its source the entry of the parent's plan (ADR 0290)", () => {
     const text = '#### `api`: Build the API\n\n- Done when: a test passes';
     assert.deepEqual(
-      inputsOf(
-        planEntryInput,
-        subOrder(),
+      inputsOf({
+        inputs: planEntryInput,
+        batch: subOrder(),
         stepBrewer,
-        brewWorktree,
-        new Map(),
-        undefined,
-        [],
-        false,
-        text,
-      ),
+        worktree: brewWorktree,
+        planEntry: text,
+      }),
       [{ name: 'planEntry', source: { kind: 'plan-entry', origin }, read: { kind: 'text', text } }],
     );
   });
 
   it("throws for a sub-order's plan entry input when its text was not read (ADR 0290)", () => {
     assert.throws(
-      () => inputsOf(planEntryInput, subOrder(), stepBrewer, brewWorktree),
+      () =>
+        inputsOf({
+          inputs: planEntryInput,
+          batch: subOrder(),
+          stepBrewer,
+          worktree: brewWorktree,
+        }),
       /^Error: the input "planEntry" needs the plan entry api of batch 7-1, which was not read$/,
     );
   });
@@ -944,17 +960,14 @@ describe('inputsOf', () => {
       brewer: brewer({ name: 'brewmaster', output: { doc: 'plan.md', schema: 'plan' } }),
       instructions: 'Plan.',
     };
-    const [input] = inputsOf(
-      planInput,
-      { ...found, plan: origin },
-      (id) => (id === 'plan' ? planner : stepBrewer(id)),
-      brewWorktree,
-      new Map(),
-      undefined,
-      [],
-      true,
-      'the entry',
-    );
+    const [input] = inputsOf({
+      inputs: planInput,
+      batch: { ...found, plan: origin },
+      stepBrewer: (id) => (id === 'plan' ? planner : stepBrewer(id)),
+      worktree: brewWorktree,
+      corrects: true,
+      planEntry: 'the entry',
+    });
     assert.deepEqual(input, {
       name: 'plan',
       source: { kind: 'plan', step: 'plan', attempt: 1 },
@@ -1010,16 +1023,13 @@ describe('inputsOf', () => {
     });
     const byAttempt = (id: string, attempt?: number): StepBrewer | undefined =>
       id === 'plan' ? planner(attempt === 2 ? 'plan.md' : 'draft.md') : stepBrewer(id);
-    const [input] = inputsOf(
-      planInput,
-      found,
-      byAttempt,
-      brewWorktree,
-      new Map(),
-      undefined,
-      [],
-      true,
-    );
+    const [input] = inputsOf({
+      inputs: planInput,
+      batch: found,
+      stepBrewer: byAttempt,
+      worktree: brewWorktree,
+      corrects: true,
+    });
     assert.deepEqual(input?.read, {
       kind: 'file',
       path: join('/work', 'plan-2', 'plan.md'),
@@ -1035,7 +1045,7 @@ describe('inputsOf', () => {
         { name: 'guide', from: 'file:docs/guide.md' },
       ],
     }).inputs;
-    assert.deepEqual(inputsOf(inputs, batch(), stepBrewer, brewWorktree), [
+    assert.deepEqual(inputsOf({ inputs, batch: batch(), stepBrewer, worktree: brewWorktree }), [
       {
         name: 'order',
         source: { kind: 'issue-body', issue: 12 },
@@ -1061,12 +1071,12 @@ describe('inputsOf', () => {
 
   it('reads the order of a claimed issue in its repository', () => {
     const claimed = { ...batch(), repo: 'acme/api' };
-    const [order] = inputsOf(
-      [{ name: 'order', from: 'order', trusted: false }],
-      claimed,
+    const [order] = inputsOf({
+      inputs: [{ name: 'order', from: 'order', trusted: false }],
+      batch: claimed,
       stepBrewer,
-      brewWorktree,
-    );
+      worktree: brewWorktree,
+    });
     assert.deepEqual(order?.read, { kind: 'order', issue: 12, repo: 'acme/api' });
   });
 
@@ -1082,12 +1092,12 @@ describe('inputsOf', () => {
         { name: 'malt', from: 'step:malt' },
       ],
     }).inputs;
-    const planned = inputsOf(
+    const planned = inputsOf({
       inputs,
-      batch(),
-      (id) => (id === 'taste' ? tasting : stepBrewer(id)),
-      brewWorktree,
-    );
+      batch: batch(),
+      stepBrewer: (id) => (id === 'taste' ? tasting : stepBrewer(id)),
+      worktree: brewWorktree,
+    });
     assert.deepEqual(
       planned.map(({ name }) => name),
       ['malt'],
@@ -1098,13 +1108,13 @@ describe('inputsOf', () => {
     const security = { name: 'diff/security', path: 'lenses/diff/security.md', text: 'x' };
     assert.throws(
       () =>
-        inputsOf(
-          [{ name: 'lens', from: 'lens:diff/security,diff/glitter', trusted: false }],
-          batch(),
+        inputsOf({
+          inputs: [{ name: 'lens', from: 'lens:diff/security,diff/glitter', trusted: false }],
+          batch: batch(),
           stepBrewer,
-          brewWorktree,
-          new Map([[security.name, security]]),
-        ),
+          worktree: brewWorktree,
+          lenses: new Map([[security.name, security]]),
+        }),
       /^Error: the input "lens" has no lens:diff\/security,diff\/glitter$/,
     );
   });
@@ -1118,26 +1128,22 @@ describe('inputsOf', () => {
     }).inputs;
     const skipped = { ...batch(), skipped: new Set(['gauge']) };
     assert.deepEqual(
-      inputsOf(inputs, skipped, stepBrewer, brewWorktree).map(({ name }) => name),
+      inputsOf({ inputs, batch: skipped, stepBrewer, worktree: brewWorktree }).map(
+        ({ name }) => name,
+      ),
       ['malt'],
     );
   });
 
   /** inputsOf of `inputs` in a recipe whose steps are `steps`, every other argument as by default. */
   const inRecipe = (inputs: BrewerFrontmatter['inputs'], steps: readonly string[]) =>
-    inputsOf(
+    inputsOf({
       inputs,
-      batch(),
+      batch: batch(),
       stepBrewer,
-      brewWorktree,
-      undefined,
-      undefined,
-      [],
-      false,
-      undefined,
-      undefined,
-      (id) => steps.includes(id),
-    );
+      worktree: brewWorktree,
+      recipeHas: (id) => steps.includes(id),
+    });
 
   it('an input from a step the recipe does not have is left out, as a skipped step is', () => {
     const inputs = brewer({
@@ -1178,7 +1184,12 @@ describe('inputsOf: the out doc of an earlier step (review of #165)', () => {
       ],
     }).inputs;
     assert.deepEqual(
-      inputsOf(inputs, failedOnly, stepBrewer, join('/work', 'brew-1')).map(({ name }) => name),
+      inputsOf({
+        inputs,
+        batch: failedOnly,
+        stepBrewer,
+        worktree: join('/work', 'brew-1'),
+      }).map(({ name }) => name),
       ['order'],
     );
   });
@@ -1210,7 +1221,12 @@ describe('inputsOf: the out doc of an earlier step (review of #165)', () => {
         },
       }),
     ];
-    const [input] = inputsOf(malt, batchOf(again), stepBrewer, join('/work', 'brew-1'));
+    const [input] = inputsOf({
+      inputs: malt,
+      batch: batchOf(again),
+      stepBrewer,
+      worktree: join('/work', 'brew-1'),
+    });
     assert.deepEqual(input?.read, {
       kind: 'file',
       path: join('/work', 'malt-3', 'malt.md'),
@@ -1248,7 +1264,12 @@ describe('inputsOf: the out doc of an earlier step (review of #165)', () => {
         },
       }),
     ];
-    const [input] = inputsOf(malt, batchOf(resumed), stepBrewer, join('/work', 'brew-1'));
+    const [input] = inputsOf({
+      inputs: malt,
+      batch: batchOf(resumed),
+      stepBrewer,
+      worktree: join('/work', 'brew-1'),
+    });
     assert.deepEqual(input?.read, {
       kind: 'file',
       path: join('/work', 'malt-2', 'malt.md'),
