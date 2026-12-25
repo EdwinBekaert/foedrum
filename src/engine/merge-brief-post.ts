@@ -14,6 +14,7 @@ import {
 } from '../schemas/out-doc.ts';
 import { MergeBrief, type MergeBriefHidden } from '../schemas/status-comment.ts';
 import { PushResult } from '../schemas/store.ts';
+import { checkOf } from './check-of.ts';
 import { checkReadings } from './check-readings.ts';
 import { commentId, type MarkedComment, markedComment } from './claim-effects.ts';
 import { cutForComment } from './comment-revisions.ts';
@@ -82,7 +83,7 @@ import {
   withheldOfStep,
 } from './security-findings.ts';
 import { endedText, leftOpenBy, pastBySkip, skipNamed } from './skip-past.ts';
-import { capped, checkOf, link, plain, readingText, shortSha } from './status-comment.ts';
+import { capped, link, plain, readingText, shortSha } from './status-comment.ts';
 import {
   dismissedTexts,
   leftOutOf,

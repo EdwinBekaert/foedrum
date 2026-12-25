@@ -10,6 +10,7 @@ import type { EventStore } from '../../src/engine/event-store.ts';
 import { fold, pauseOf } from '../../src/engine/fold.ts';
 import { renderPlan } from '../../src/engine/plan-comment.ts';
 import { pullRequestText, stepReports } from '../../src/engine/pull-request.ts';
+import { renderStatus } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { planOf } from '../../src/schemas/plan.ts';
 import { eventsOf, grantsOf, KINDS } from '../helpers/barkeeper.ts';
@@ -29,7 +30,6 @@ import {
 } from '../helpers/barkeeper-stops.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
 import { eventBuilders } from '../helpers/events.ts';
-import { renderStatusAs } from '../helpers/status-render.ts';
 import { planTouching } from '../helpers/sub-order-plan.ts';
 
 /** The words that say the Barkeeper typed what the engineer decided. */
@@ -39,7 +39,7 @@ const A_PERSONS_SKIP = /\ba person['’]s skip\b/;
 
 /** The status comment of batch `b1`, written with the gh login `octocat`. */
 const comment = (store: EventStore, steps: readonly string[]): string =>
-  renderStatusAs(batchIn(store), steps, 'octocat');
+  renderStatus(batchIn(store), steps, { login: 'octocat' });
 
 /** The body of the pull request of batch `b1`, written with the gh login `octocat`. */
 const body = (store: EventStore): string =>
@@ -158,7 +158,7 @@ describe('the status comment on a cancel, a pause and a plan approval of the Bar
     const batch = batchIn(store);
     const pause = pauseOf(fold(eventsOf(store)), batch);
     assert.ok(pause, 'the batch is not paused');
-    const text = renderStatusAs(batch, ['plan', 'brew'], 'octocat', pause);
+    const text = renderStatus(batch, ['plan', 'brew'], { login: 'octocat', paused: pause });
     assert.match(line(text, /\*\*Paused\*\*/), /\*\*Paused\*\* by the Barkeeper\./);
   });
 

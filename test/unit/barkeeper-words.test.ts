@@ -16,6 +16,7 @@ import type { EventStore } from '../../src/engine/event-store.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { learningsInput } from '../../src/engine/learnings.ts';
 import { notRunLines } from '../../src/engine/merge-brief-post.ts';
+import { renderStatus } from '../../src/engine/status-comment.ts';
 import { append, eventsOf, grantsOf, KINDS } from '../helpers/barkeeper.ts';
 import { attemptEvents, stick } from '../helpers/barkeeper-stands.ts';
 import {
@@ -30,11 +31,10 @@ import {
 } from '../helpers/barkeeper-stops.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
-import { renderStatusAs } from '../helpers/status-render.ts';
 
 const ref = (stepId: string, attempt: number) => ({ batchId: 'b1', stepId, attempt });
 const comment = (store: EventStore, steps: readonly string[]): string =>
-  renderStatusAs(batchIn(store), steps, 'octocat');
+  renderStatus(batchIn(store), steps, { login: 'octocat' });
 
 /** A person's `argv`, which must be accepted. */
 const person = async (store: EventStore, argv: readonly string[]): Promise<void> => {

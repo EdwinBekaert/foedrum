@@ -4,6 +4,7 @@
 // stopped opens one issue, since the next time counts from the last issue's opening.
 
 import type { Schedule } from '../schemas/brewery-config.ts';
+import { createHourlyPoller, type HourlyPoller } from './hourly-poller.ts';
 import { newestOf } from './rack-schedule.ts';
 import { fromWallClock, utcMinute, wallClock } from './wall-clock.ts';
 
@@ -25,9 +26,6 @@ export interface ScheduleIssues {
   /** Opens an issue labelled `label`; its number. */
   open(label: string, title: string, body: string, signal?: AbortSignal): Promise<number>;
 }
-
-/** How long between serve's reads of the issues. */
-const READ_EVERY_MS = 3_600_000;
 
 const DAY_MS = 86_400_000;
 
@@ -164,17 +162,9 @@ export interface SchedulesOptions {
   failed: (error: unknown) => void;
 }
 
-export interface Schedules {
-  /** Starts a read, and the opens that are due, unless one runs or the last began within the hour. */
-  poll(): void;
-  /** Settles once the read underway, if any, has. */
-  settled(): Promise<void>;
-}
-
-export const createSchedules = (options: SchedulesOptions): Schedules => {
-  const { issues, clock, zone, signal } = options;
-  let underway: Promise<void> | undefined;
-  let next = Number.NEGATIVE_INFINITY;
+/** A read makes the opens that are due. */
+export const createSchedules = (options: SchedulesOptions): HourlyPoller => {
+  const { issues, clock, zone, signal, failed } = options;
   const check = async (): Promise<void> => {
     // One list for the whole read, so each entry keeps its last issue's place.
     const { schedules } = options;
@@ -190,22 +180,5 @@ export const createSchedules = (options: SchedulesOptions): Schedules => {
       options.opened(schedule, await issues.open(labelOf(schedule), title, body, signal));
     }
   };
-  return {
-    poll: () => {
-      const at = clock().getTime();
-      if (underway !== undefined || at < next) return;
-      next = at + READ_EVERY_MS;
-      underway = check()
-        // A read or an open the stop ended is no failure.
-        .catch((error: unknown) => {
-          if (!signal.aborted) options.failed(error);
-        })
-        .finally(() => {
-          underway = undefined;
-        });
-    },
-    settled: async () => {
-      await underway;
-    },
-  };
+  return createHourlyPoller({ check, clock, signal, failed });
 };

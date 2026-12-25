@@ -1,0 +1,39 @@
+<testsuites>
+  <testsuite name="Calc.dll" tests="3" skipped="0" failures="2" errors="0" time="0.03086" timestamp="2026-12-25T18:35:39" hostname="host" id="0" package="Calc.dll">
+    <properties />
+    <testcase classname="UnknownNamespace.UnknownType" name="CalcTests.Adds" time="0.0127405" />
+    <testcase classname="UnknownNamespace.UnknownType" name="CalcTests.FailedAssert" time="0.0177549">
+      <failure type="failure" message="Assert.Equal() Failure: Values differ&#xA;Expected: 5&#xA;Actual:   4">at CalcTests.FailedAssert() in /work/Tests.cs:line 10
+   at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)</failure>
+    </testcase>
+    <testcase classname="UnknownNamespace.UnknownType" name="CalcTests.ThrownException" time="0.0003646">
+      <failure type="failure" message="System.InvalidOperationException : boom">at CalcTests.ThrownException() in /work/Tests.cs:line 13
+   at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)</failure>
+    </testcase>
+    <system-out>
+Test Framework Informational Messages:
+[xUnit.net 00:00:00.01] xUnit.net VSTest Adapter v2.8.2+699d445a1a (64-bit .NET 9.0.23)
+[xUnit.net 00:00:00.27]   Discovering: Calc
+[xUnit.net 00:00:00.35]   Discovered:  Calc
+[xUnit.net 00:00:00.36]   Starting:    Calc
+[xUnit.net 00:00:00.65]       Assert.Equal() Failure: Values differ
+[xUnit.net 00:00:00.65]       Expected: 5
+[xUnit.net 00:00:00.66]       Actual:   4
+[xUnit.net 00:00:00.66]       Stack Trace:
+[xUnit.net 00:00:00.66]         /work/Tests.cs(10,0): at CalcTests.FailedAssert()
+[xUnit.net 00:00:00.66]            at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+[xUnit.net 00:00:00.66]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:00.67]       System.InvalidOperationException : boom
+[xUnit.net 00:00:00.67]       Stack Trace:
+[xUnit.net 00:00:00.67]         /work/Tests.cs(13,0): at CalcTests.ThrownException()
+[xUnit.net 00:00:00.67]            at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+[xUnit.net 00:00:00.67]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:00.68]   Finished:    Calc
+</system-out>
+    <system-err>Error - [xUnit.net 00:00:00.65]     CalcTests.FailedAssert [FAIL]
+Error - [xUnit.net 00:00:00.67]     CalcTests.ThrownException [FAIL]
+</system-err>
+  </testsuite>
+</testsuites>

@@ -2,7 +2,7 @@
 // each at most once, each with the numbers `foedrum stuck` lists, separated by commas, or one of
 // them with `all` for every open finding and no other list.
 
-import { FINDINGS_ANSWER } from '../engine/status-comment.ts';
+import { FINDINGS_ANSWER } from '../engine/stuck-text.ts';
 
 /** The numbers of the findings a person marks to fix and to ignore, or `all` of them in one list. */
 export interface FindingNumbers {

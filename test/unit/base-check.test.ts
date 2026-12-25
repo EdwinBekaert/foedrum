@@ -780,16 +780,7 @@ describe('checkBases', () => {
         }),
       });
       assert.deepStrictEqual(baseCheckLines(log.state(), batch()), []);
-      const text = renderStatus(
-        batch(),
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        openOf(log.state(), batch()),
-      );
+      const text = renderStatus(batch(), undefined, { open: openOf(log.state(), batch()) });
       assert.ok(text.includes(`- <${pullRequest}>`), text);
       assert.doesNotMatch(text, /conflicts with/);
     });
@@ -804,16 +795,7 @@ describe('checkBases', () => {
       assert.deepStrictEqual(baseCheckLines(log.state(), batch()), [
         `- <${pullRequest}> conflicts with \`main\` at \`cccccccc\` in src/a.ts, src/b\\_c.ts`,
       ]);
-      const text = renderStatus(
-        batch(),
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        openOf(log.state(), batch()),
-      );
+      const text = renderStatus(batch(), undefined, { open: openOf(log.state(), batch()) });
       assert.ok(text.includes(baseCheckLines(log.state(), batch())[0] ?? 'missing'), text);
       state.at = tip2;
       await pass(repository);
@@ -821,16 +803,9 @@ describe('checkBases', () => {
         `- <${pullRequest}> merges cleanly with \`main\` again at \`dddddddd\``,
       ]);
       assert.ok(
-        renderStatus(
-          batch(),
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          openOf(log.state(), batch()),
-        ).includes('merges cleanly with `main` again'),
+        renderStatus(batch(), undefined, { open: openOf(log.state(), batch()) }).includes(
+          'merges cleanly with `main` again',
+        ),
       );
     });
 
@@ -861,16 +836,9 @@ describe('checkBases', () => {
         `- <${pullRequest}> fails on the merged tree with \`main\` at \`cccccccc\`: the check "test" failed with exit code 1`,
       ]);
       assert.ok(
-        renderStatus(
-          batch(),
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          openOf(log.state(), batch()),
-        ).includes('fails on the merged tree'),
+        renderStatus(batch(), undefined, { open: openOf(log.state(), batch()) }).includes(
+          'fails on the merged tree',
+        ),
       );
       checked(tip2);
       assert.deepStrictEqual(baseCheckLines(log.state(), batch()), [
@@ -1419,16 +1387,9 @@ describe('checkBases', () => {
       take(fixCommand(tip1));
       fixRoundTo(head2, tip1);
       assert.deepStrictEqual(baseCheckLines(fixLog.state(), fixedBatch()), []);
-      const text = renderStatus(
-        fixedBatch(),
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        { url: pullRequest, head: head2 },
-      );
+      const text = renderStatus(fixedBatch(), undefined, {
+        open: { url: pullRequest, head: head2 },
+      });
       assert.doesNotMatch(text, /fails on the merged tree/);
     });
 

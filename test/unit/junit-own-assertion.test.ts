@@ -1,8 +1,9 @@
 // The near misses of the own-assertion mark: what only looks like a failed assertion's start or
-// type, and node's print of a failure that has no cause or no message.
+// type, and node's print of a failure that has no cause or no message. And the mark as the reports
+// recorded from xunit and vitest get it.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { parseJunit } from '../../src/formats/junit.ts';
 import type { ReportedTest } from '../../src/formats/test-report.ts';
@@ -87,5 +88,33 @@ describe('the own-assertion mark of a JUnit failure', () => {
       parsed.report.tests.map(({ name, ownAssertion }) => [name, ownAssertion === true]),
       [['throws an error whose message starts with blank lines', false]],
     );
+  });
+
+  /** Each test of the report recorded at `path`: its name, its result and whether it is marked. */
+  const recordedMarks = (path: string): [string, string, boolean][] => {
+    assert.ok(existsSync(path), `no recorded report at ${path}`);
+    const parsed = parseJunit(readFileSync(path, 'utf8'));
+    assert.ok(parsed.readable);
+    return parsed.report.tests.map(({ name, result, ownAssertion }) => [
+      name,
+      result,
+      ownAssertion === true,
+    ]);
+  };
+
+  it('a recorded xunit report tells a failed assert from a thrown exception', () => {
+    assert.deepEqual(recordedMarks('test/fixtures/xunit-junit/report.xml'), [
+      ['CalcTests.Adds', 'passed', false],
+      ['CalcTests.FailedAssert', 'failed', true],
+      ['CalcTests.ThrownException', 'failed', false],
+    ]);
+  });
+
+  it('a recorded vitest report tells a failed assert from a thrown exception', () => {
+    assert.deepEqual(recordedMarks('test/fixtures/vitest-junit/report.xml'), [
+      ['adds', 'passed', false],
+      ['failed assert', 'failed', true],
+      ['thrown exception', 'failed', false],
+    ]);
   });
 });

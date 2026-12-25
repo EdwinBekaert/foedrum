@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { formatStuck } from '../../src/cli/stuck.ts';
 import { calledAs } from '../../src/engine/claim-orders.ts';
-import { statusCommentOf } from '../helpers/status-comment.ts';
+import { renderStatus } from '../../src/engine/status-comment.ts';
 import { blockOf, caseOf, partsOf, stateOf, tip } from '../helpers/stuck-reasons.ts';
 
 const surfaces = [
@@ -23,7 +23,7 @@ const surfaces = [
     lines: (name: Parameters<typeof caseOf>[0]) => {
       const { batch } = caseOf(name);
       const called = calledAs(stateOf(batch), batch);
-      return statusCommentOf(batch, { order: batch.issue, called }).split('\n');
+      return renderStatus(batch, undefined, { order: batch.issue, called }).split('\n');
     },
   },
 ];
