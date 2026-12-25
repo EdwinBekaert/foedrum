@@ -453,19 +453,20 @@ const standsIn = (
 
 /**
  * Whether line `index` of `lines`, which declares a test of the name of `test`, is the declaration
- * of `test` among others of that name: only a group the file opens tells them apart, and none does
- * when one of them stands in a group the source does not name, which may be any the report states.
+ * of `test`. A report that states a group the file opens holds even a name declared once to it, as
+ * the test itself may be declared where no line shows its name. Two declarations in the same groups
+ * cannot be told apart, nor can one under a group the source does not name, which may be any.
  */
 const isItsDeclaration = (lines: readonly string[], index: number, test: NamedTest): boolean => {
   const declaredBy = declarationOf(test.name);
   const declaring = lines.flatMap((line, at) => (declaredBy(line) ? [at] : []));
-  if (declaring.length < 2) return true;
+  const stated = statedGroups(lines, test);
+  if (!stated.some((source) => source.length > 0)) return declaring.length < 2;
   const unread = declaring.some((each) =>
     linesAbove(lines, each).some((at) => opensUnreadGroup(String(lines[at]))),
   );
-  if (unread) return false;
-  const stated = statedGroups(lines, test);
-  return stated.some((source) => source.length > 0) && standsIn(lines, index, stated);
+  const [own, ...namesakes] = declaring.filter((each) => standsIn(lines, each, stated));
+  return !unread && own === index && namesakes.length === 0;
 };
 
 /**

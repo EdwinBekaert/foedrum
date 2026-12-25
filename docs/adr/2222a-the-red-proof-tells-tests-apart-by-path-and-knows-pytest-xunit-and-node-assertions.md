@@ -14,7 +14,7 @@ node's, pytest's and xunit's JUnit mark no failed assertion by a type the red pr
 These concern the rounds a mutant step sent back, except where they say otherwise.
 The rules in full are the [red proof](../design/checks/red-proof.md)'s.
 - **A test's path** is what it stands in and then its name: TAP's subtests; JUnit's suites, then the classname. Added, failing, red and killing tests are compared by it; `shownBy` and `killsNoMutant` still name each test as its report does. In every red proof with a test map, the folder of the run is first taken out of a test's name, suites and classname: a runner may write it there, and a survivor's run has a folder of its own.
-- **Groups in the source count only for a name declared twice.** A removed line then lies in a killing test only when the groups opened above it are those the report states, and lies outside when the report states none the file opens.
+- **The groups in the source say which declaration is the test.** When the report states a group the file opens, a removed line lies in a killing test only when the groups opened above its declaration are those the report states and no other declaration of the name stands in them, for a name declared once too. When the report states none the file opens, a name declared once is the test's, and a name declared twice is in none.
 - **A test with no file is placed by its classname** among the test files of its module that git lists: a file's path, a Python module's dotted path, or the one C# file that declares the class. No single file means no place.
 - **Older tests are known** by Python's `def` and C#'s methods too, counted by path, in every round the red proof reads the added tests of. A test a classname places in a file that neither the round nor the step changed is older.
 - **The groups say which namesakes are new.** When a name is reported unplaced more times than it is declared, the added tests are the paths whose groups the files declare too few times, and all of the name's paths where the groups cannot tell.
@@ -26,7 +26,9 @@ The classname is only compared with git's paths and declared classes, and the li
 ## Consequences
 
 - A batch under way needs no change, and a Brewery changes nothing by hand.
-- A round is refused where the source cannot tell two namesakes apart, such as a `describe` whose name is a variable.
+- A round is refused where the source cannot tell which declaration is the test: a `describe` whose name is a variable, two declarations of the name in the same groups, or a test that a class in the same file inherits.
+- Still open, so a weakened namesake can pass, when the killing test is declared where no line shows its name (a loop, a helper, `t.test`, a name on the next line) and the one namesake a line declares stands in the same groups, or the report states no group the file opens, as for a top-level killing test.
+- Still open too: a path names no file, so a namesake in another test file is taken for the test.
 - A pytest suite whose classes do not start with a capital, and a class two C# test files declare (a partial class), place no test.
 - A thrown error that carries the code `ERR_ASSERTION` reads as a failed assert. Code under test can also just assert, so no mark is proof against it.
 - A test in a test file that neither the round nor the step changed, placed by its report's own `file` at no line, still reads as added when no changed file declares it, as before.
