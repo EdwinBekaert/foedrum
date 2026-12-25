@@ -1210,7 +1210,7 @@ export interface Stand {
 }
 
 /** What the Barkeeper's commands on a batch are measured against. */
-export interface BatchStanding {
+interface BatchStanding {
   /** The latest commit of the batch's work, by the repository in lower case. */
   tips: Readonly<Record<string, string>>;
   /** What people decided on it, oldest first. */

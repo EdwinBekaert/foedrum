@@ -46,7 +46,7 @@ const TABLE: ReadonlyMap<string, BarkeeperClass> = new Map([
 export type Standing = { refused: string } | { accepted: string };
 
 /** What a person's decision refuses the Barkeeper afterwards. */
-export interface StandingTable {
+interface StandingTable {
   /** Each column and what of the Barkeeper it covers: a command, or `answer <word>`. */
   columns: Readonly<Record<string, readonly string[]>>;
   /** Each decision, the events that record it, and its cell in every column. */
@@ -338,6 +338,10 @@ const MOVES_ON: ReadonlySet<DecisionRow> = new Set([
 /** After one of these a person's finding marked fix, or lauter, no longer holds a plan's review. */
 const PLANS_AGAIN: ReadonlySet<DecisionRow> = new Set(['retried', 'rewound', 'recipe chosen']);
 
+/** Whether a decision of one of `rows` comes after the one at `at` in `stands`. */
+const followedBy = (stands: readonly Stand[], at: number, rows: ReadonlySet<DecisionRow>) =>
+  stands.slice(at + 1).some(({ row }) => rows.has(row));
+
 /** A person's pause in force as a decision, or none for the Barkeeper's own. */
 const pausedBy = (pause: { by: string; via: Surface } | undefined): Stand[] =>
   pause !== undefined && ofPerson(pause) ? [{ row: 'paused', by: pause.by }] : [];
@@ -364,10 +368,7 @@ const standsOn = (state: State, batch: Batch, labelled = false): Stand[] => {
       : []),
     ...pausedBy(state.pauses.all),
     ...pausedBy(state.pauses.orders.get(order)),
-    ...own.filter(
-      (stand, at) =>
-        stand.row !== 'stopped' || !own.slice(at + 1).some(({ row }) => MOVES_ON.has(row)),
-    ),
+    ...own.filter((stand, at) => stand.row !== 'stopped' || !followedBy(own, at, MOVES_ON)),
   ];
 };
 
@@ -482,11 +483,9 @@ const coversAt = (
     }
     return same(stand.stepId);
   };
-  const plansAgain = (stand: Stand): boolean =>
-    own.slice(own.indexOf(stand) + 1).some(({ row }) => PLANS_AGAIN.has(row));
   const lapses = (stand: Stand) =>
     (stand.row === 'finding marked fix' || stand.row === 'plan corrected with lauter') &&
-    plansAgain(stand);
+    followedBy(own, own.indexOf(stand), PLANS_AGAIN);
   return (column: Column, stand: Stand): boolean => {
     switch (column) {
       case 'past':

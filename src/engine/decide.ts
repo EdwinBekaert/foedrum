@@ -543,7 +543,7 @@ export interface RightChange {
 }
 
 /** What a command of the Barkeeper carries beside what it asks. */
-export interface FromBarkeeper {
+interface FromBarkeeper {
   /** Why, in its words: a command of a kind without it is refused. */
   barkeeperReason?: string;
 }
