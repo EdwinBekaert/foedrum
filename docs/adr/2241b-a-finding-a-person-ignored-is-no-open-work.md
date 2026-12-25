@@ -10,7 +10,7 @@ A finding an earlier round had answered `pre-existing`, and an unmet item, were 
 ## Decision
 
 - **An ignored finding is filed nowhere:** not as already wrong in the leftovers issue, not as still missing, and not in an issue of its own in the Brewery.
-  The merge brief's line of a `pre-existing` answer to it does not say it is filed.
+  The merge brief's line of a `pre-existing` answer to it does not say it is filed, and the brief does not list the finding again as open or as one it files.
 - **An ignore covers one step's finding,** by its lens and place, or with no file by its words.
   It covers every round up to the latest one that raised the finding as the person read it, with the same place, lens, severity and why.
   In that latest round it covers only a finding with the same why, since the round can hold another one at the same place; an earlier round may have worded it differently.
