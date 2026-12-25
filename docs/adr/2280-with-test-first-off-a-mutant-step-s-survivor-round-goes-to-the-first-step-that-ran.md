@@ -1,6 +1,6 @@
 # 2280. With test-first off, a mutant step's survivor round goes to the first step that ran
 
-Date: 2026-12-25 · Status: Accepted · Amends [0064](0064-test-first-recipes-when-onblocked-and-a-red-proof-required.md) (a route back to a step skipped with test-first off leaves no batch Stuck when a mutant step's survivors take it), [0371](0371-a-sub-order-the-approved-plan-marks-test-first-off-brews-without-its-recipe-s-test-first-steps.md) (only the Cellarman's own route to the Gauger stays Stuck in such a batch) and [2127](2127-a-batch-gets-one-mutants-send-back-and-nothing-in-its-round-sends-it-back-again.md) (the one send-back may go to a step other than the Gauger, with no red proof in its round)
+Date: 2026-12-25 · Status: Accepted · Amends [0064](0064-test-first-recipes-when-onblocked-and-a-red-proof-required.md) (a route back to a step skipped with test-first off leaves no batch Stuck when a mutant step's survivors take it), [0489](0489-brett-s-mutants-run-the-tests-brett-names-with-no-baseline-coverage-run.md) (a survivor run again with no test file to run is survived, not "not covered"), [0371](0371-a-sub-order-the-approved-plan-marks-test-first-off-brews-without-its-recipe-s-test-first-steps.md) (only the Cellarman's own route to the Gauger stays Stuck in such a batch) and [2127](2127-a-batch-gets-one-mutants-send-back-and-nothing-in-its-round-sends-it-back-again.md) (the one send-back may go to a step other than the Gauger, with no red proof in its round)
 
 ## Context
 
