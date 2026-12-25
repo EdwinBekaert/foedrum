@@ -59,16 +59,16 @@ const decided = (store: EventStore): unknown[] =>
   eventsOf(store).filter((event) => (event.type as string) === 'barkeeper.decided');
 
 /** A record of `ada`'s Barkeeper about issue 100, with `more` of what it was. */
-const record = (more: Record<string, unknown>) => ({
-  type: 'barkeeper.decided',
-  order: { issue: 100 },
-  answer: [],
-  reason: REASON,
-  by: 'ada',
-  via: 'barkeeper',
-  at,
-  ...more,
-});
+const record = (more: Record<string, unknown>) =>
+  barkeeperDecidedEvent({
+    order: { issue: 100 },
+    answer: [],
+    reason: REASON,
+    by: 'ada',
+    via: 'barkeeper',
+    at,
+    ...more,
+  });
 
 const atStop = (stepId: string) => ({ stop: 'attempts_exhausted', stepId });
 
