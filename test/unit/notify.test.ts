@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { kindOfStop } from '../../src/cli/notify.ts';
 import type { StuckReason } from '../../src/schemas/events.ts';
-import { notifying, waiting } from '../helpers/notify.ts';
+import { notifying, ran, recordingRunner, waiting } from '../helpers/notify.ts';
 
 describe('the notify messages (#1062)', () => {
   it('says for each thing what waits and where', () => {
@@ -29,11 +29,11 @@ describe('the notify messages (#1062)', () => {
   it('several stops within a minute give one message', () => {
     const t = notifying();
     t.notifier.add(waiting(1));
-    t.passAfter(30);
+    t.passAfter(59);
     assert.deepStrictEqual(t.sent, []);
     t.notifier.add(waiting(2));
     // A minute to the second after the first one.
-    t.passAfter(30);
+    t.passAfter(1);
     assert.equal(t.sent.length, 1);
     assert.match(t.sent[0] ?? '', /web#1 waits for you/);
     assert.match(t.sent[0] ?? '', /web#2 waits for you/);
@@ -82,9 +82,10 @@ describe('the notify messages (#1062)', () => {
   });
 
   it('what comes in quiet hours is told afterwards', () => {
-    // Tokyo is nine hours ahead of UTC: 14:00Z is 23:00 there, and 22:00Z is 07:00.
+    // Tokyo is nine hours ahead of UTC: 13:00Z is 22:00 there, and 22:00Z is 07:00.
     const t = notifying({ zone: 'Asia/Tokyo', quietHours: { from: '22:00', to: '07:00' } });
-    t.at('2026-10-17T14:00:00.000Z');
+    // The pass comes in the first minute of the quiet hours.
+    t.at('2026-10-17T12:58:59.000Z');
     t.notifier.add(waiting(1));
     t.passAfter(61);
     t.at('2026-10-17T18:00:00.000Z');
@@ -106,7 +107,7 @@ describe('the notify messages (#1062)', () => {
     t.notifier.add(waiting(2));
     t.passAfter(61);
     assert.equal(t.sent.length, 1);
-    t.passAt('2026-10-17T14:01:00.000Z');
+    t.passAt('2026-10-17T14:00:00.000Z');
     assert.equal(t.sent.length, 2);
     assert.match(t.sent[1] ?? '', /web#2 waits for you/);
   });
@@ -116,6 +117,28 @@ describe('the notify messages (#1062)', () => {
     t.notifier.add(waiting(1));
     t.passAfter(61);
     assert.equal(t.sent.length, 1);
+  });
+
+  it('is settled only once an earlier command ends too, not the last one alone', async () => {
+    const ends: (() => void)[] = [];
+    const { exec } = recordingRunner(
+      () => new Promise((resolve) => ends.push(() => resolve(ran()))),
+    );
+    const t = notifying({ exec });
+    t.notifier.add(waiting(1));
+    t.passAfter(61);
+    t.notifier.add(waiting(2));
+    t.passAfter(61);
+    let settled = false;
+    const all = t.notifier.settled().then(() => {
+      settled = true;
+    });
+    ends[1]?.();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(settled, false);
+    ends[0]?.();
+    await all;
+    assert.equal(settled, true);
   });
 
   it("names a command that fails in serve's output, and sends the next message all the same", async () => {

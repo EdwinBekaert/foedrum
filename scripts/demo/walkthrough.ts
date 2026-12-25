@@ -75,7 +75,7 @@ export const STEPS: readonly Step[] = [
   {
     id: 'on-tap',
     title: 'On tap',
-    lookFor: 'foedrum status shows the batch waiting for you to merge its pull request.',
+    lookFor: "foedrum status shows what the batch's pull request waits for, with its link.",
   },
   {
     id: 'lenses',

@@ -144,7 +144,9 @@ describe('npm run demo', () => {
       /^demo: pull request #\d+ on demo\/web: /,
       statusComment,
     );
-    assert.match(statusComment, /Waiting for you\*\*: merge a pull request/);
+    // On tap with no check of its head read yet, the pull request has no merge brief.
+    assert.match(statusComment, /\*\*[^*\n]+\*\*: [^\n]*(check|brief|draft)/i);
+    assert.doesNotMatch(statusComment, /merge a pull request/);
     assert.match(
       statusComment,
       /^ +Steps run, in order \(#n is the nth try of a step\): `survey #1` ✅ → `survey-check #1` ✅ → `map #1` ✅ → `gauge #1`.*\n +→ `implement #2`.*\n +→ `implement #3`/m,
@@ -158,11 +160,12 @@ describe('npm run demo', () => {
     assert.match(result.stdout, /#1 +\S+ +opened pull request #1; cleaned its \d+ working copies/);
     assert.doesNotMatch(result.stdout, /cleaned batch 1-1/);
     assert.doesNotMatch(result.stdout, /removed worktree /);
-    // On tap: foedrum status shows the batch waiting for its merge, with its pull request.
+    // On tap: foedrum status shows what the batch's pull request waits for, with its link.
     assert.match(
       part('on-tap'),
-      /\$ foedrum status\n.*waiting for you +merge a pull request: https:\/\/github\.com\/demo\/web\/pull\/\d+/s,
+      /^ +1-1 +#1 (?=[^\n]*https:\/\/github\.com\/demo\/web\/pull\/\d+)(?=[^\n]*(check|brief|draft))/im,
     );
+    assert.doesNotMatch(part('on-tap'), /merge a pull request/);
     // foedrum lenses, through the real loader: correctness's finding the round it blocked
     // recorded, fixed; the other three's round 1 findings went back with it, dismissed, and
     // security's round 2 minor finding ended the round, left open; a lens of Nip's the demo's
@@ -219,8 +222,9 @@ describe('npm run demo', () => {
     for (const order of [ORDER, BREW_ORDER]) {
       const comments = host.comments(BREWERY, order.number);
       assert.equal(comments.length, 1, JSON.stringify(comments));
-      // Its last revision shows the batch waiting for its merge, with the pull request.
-      assert.match(comments[0]?.body ?? '', /Waiting for you\*\*: merge a pull request/);
+      // Its last revision shows what the pull request waits for, with its link.
+      assert.match(comments[0]?.body ?? '', /\*\*[^*\n]+\*\*: [^\n]*(check|brief|draft)/i);
+      assert.doesNotMatch(comments[0]?.body ?? '', /merge a pull request/);
     }
     assert.ok(
       host.comments(BREWERY, ORDER.number)[0]?.body.includes(`/demo/web/pull/${pulls[0]?.number}>`),

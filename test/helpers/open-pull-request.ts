@@ -2,6 +2,10 @@
 // on its head and on its merged tree: what a failing pull request sends back
 // (docs/design/intake/open-pull-requests.md).
 
+import assert from 'node:assert/strict';
+import { effectKey } from '../../src/engine/effect-key.ts';
+import { fold } from '../../src/engine/fold.ts';
+import { briefKey, readyOf } from '../../src/engine/merge-brief.ts';
 import type { Event, GravityReading, HeadCheck } from '../../src/schemas/events.ts';
 import { eventBuilders, recipeChosenBy } from './events.ts';
 
@@ -178,6 +182,46 @@ export const checksPending = (batchId: string, head: string, pullRequest = fixPu
     head,
     since: '2026-10-15T10:00:00.000Z',
   });
+
+/** A head no push of the batch made: someone else's commit. */
+export const theirHead = 'a'.repeat(40);
+
+/** `events`, then the merge brief of the record that makes the pull request of `b1` ready. */
+export const briefed = (events: readonly Event[]): Event[] => {
+  const state = fold(events);
+  const batch = state.batches.get('b1') ?? assert.fail('no batch b1');
+  const ready = readyOf(state, batch) ?? assert.fail('the pull request is not ready');
+  const { pullRequest, head, digest } = ready;
+  const posted = eventBuilders['effect.applied']({
+    key: effectKey.encode(briefKey('b1', 1)),
+    result: { comment: 5, pullRequest, head, digest },
+  });
+  return [...events, posted];
+};
+
+/** The first mark of brief 1 of `b1` to `to`: made ready, or a draft, as `result` says. */
+export const briefMarked = (to: 'ready' | 'draft', result: Record<string, true>): Event =>
+  eventBuilders['effect.applied']({
+    key: effectKey.encode({ batchId: 'b1', effect: `brief.1.${to}.1` }),
+    result,
+  });
+
+/** `b1` on tap, its checks passed, its merge brief posted and its pull request marked ready. */
+export const readyOnTap = (): Event[] => [
+  ...briefed([...openedOnTap(), checksFinished('b1', firstHead, [passedCheck])]),
+  briefMarked('ready', { ready: true }),
+];
+
+/**
+ * `readyOnTap`, whose pull request a person then made a draft: Foedrum finds it one while the
+ * checks run again, and its brief is current once they pass, but Foedrum marks it ready no more.
+ */
+export const heldDraft = (): Event[] => [
+  ...readyOnTap(),
+  checksPending('b1', firstHead),
+  briefMarked('draft', { held: true }),
+  checksFinished('b1', firstHead, [passedCheck]),
+];
 
 /**
  * A fix round of batch `batchId` sent back from `head`: `plan` again along the route, then the

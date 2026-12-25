@@ -3,13 +3,108 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  boardRow,
   describeLane,
   describeState,
   formatOrderStatus,
   formatStatus,
   statusRow,
 } from '../../src/cli/status.ts';
-import { type Batch, emptyState, type State } from '../../src/engine/fold.ts';
+import { type Batch, emptyState, fold, type State } from '../../src/engine/fold.ts';
+import type { Recipes } from '../../src/engine/recipes.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
+import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import {
+  baseChecked,
+  baseTip,
+  checksFinished,
+  checksPending,
+  failedCheck,
+  firstHead,
+  fixPullRequest,
+  heldDraft,
+  openedOnTap,
+  passedCheck,
+  readyOnTap,
+  theirHead,
+} from '../helpers/open-pull-request.ts';
+
+describe('foedrum status of a pull request that is not ready to merge (#2263)', () => {
+  /** The detail cell of the row of `b1` after `events`. */
+  const detailOf = (events: readonly Event[], recipes?: Recipes): string => {
+    const state = fold(events);
+    const batch = state.batches.get('b1') ?? assert.fail('no batch b1');
+    const loaded = recipes === undefined ? undefined : () => recipes;
+    return statusRow(state, batch, new Map(), undefined, undefined, loaded)[3] ?? '';
+  };
+  /** Says no merge, names the pull request, and matches `waitsFor`. */
+  const assertWaits = (events: readonly Event[], waitsFor: RegExp): void => {
+    const detail = detailOf(events);
+    assert.doesNotMatch(detail, /merge a pull request/);
+    assert.ok(detail.includes(fixPullRequest), detail);
+    assert.match(detail.replaceAll(fixPullRequest, ''), waitsFor);
+  };
+  const review = eventBuilders['pull_request.reviews_read']({
+    batchId: 'b1',
+    pullRequest: fixPullRequest,
+    reviews: [{ id: 81, by: 'ann', body: 'Name the flag.', comments: [] }],
+  });
+
+  it('says it waits for checks while they run', () => {
+    assertWaits([...openedOnTap(), checksPending('b1', firstHead)], /check/i);
+  });
+
+  it('says it waits for checks once a re-run fails the head its merge brief was for', () => {
+    assertWaits([...readyOnTap(), checksFinished('b1', firstHead, [failedCheck])], /check/i);
+  });
+
+  it('says it waits for a check once the merged tree of its head fails', () => {
+    assertWaits([...readyOnTap(), baseChecked('b1', firstHead)], /check|merged tree/i);
+  });
+
+  it('says it is a draft a person holds, although its merge brief is current', () => {
+    assertWaits(heldDraft(), /draft/i);
+  });
+
+  it('says it is not to merge while a review has to start a fix round', () => {
+    assertWaits([...readyOnTap(), review], /review|draft|fix/i);
+  });
+
+  it('says it waits for checks while those on a head someone else pushed run', () => {
+    assertWaits([...readyOnTap(), checksPending('b1', theirHead)], /check/i);
+  });
+
+  it('says no merge once a base check finds a push whose checks are not read yet', () => {
+    const moved = baseChecked('b1', firstHead, baseTip, { branchMoved: theirHead });
+    assertWaits([...readyOnTap(), moved], /check|push|hand/i);
+  });
+
+  it('says to merge a followed pull request whose merge brief is current', () => {
+    assert.equal(detailOf(readyOnTap()), `merge a pull request: ${fixPullRequest}`);
+  });
+
+  it('says to merge one someone else pushed to once the checks of their head pass', () => {
+    const theirs = checksFinished('b1', theirHead, [passedCheck]);
+    assert.equal(detailOf([...readyOnTap(), theirs]), `merge a pull request: ${fixPullRequest}`);
+  });
+
+  it('says to merge one a review asks a fix of, which its recipe has no way back to brew', () => {
+    const recipes = fakeRecipes({ ale: fakeRecipe({ steps: ['plan'], pullRequests: [] }) });
+    assert.equal(
+      detailOf([...readyOnTap(), review], recipes),
+      `merge a pull request: ${fixPullRequest}`,
+    );
+  });
+
+  it('says on the watch board too that it waits for checks, not for a merge', () => {
+    const state = fold([...openedOnTap(), checksPending('b1', firstHead)]);
+    const batch = state.batches.get('b1') ?? assert.fail('no batch b1');
+    const [, short] = boardRow(state, batch, new Date('2026-10-15T12:00:00.000Z')).cells;
+    assert.doesNotMatch(short, /merge a pull request/);
+    assert.match(short, /check/i);
+  });
+});
 
 describe('describeLane', () => {
   it('names the failed checks first, then which pull request failed them, on which head, after how many rounds (ADR 0219, ADR 0467)', () => {

@@ -54,7 +54,7 @@ The cleanup of an ended batch's worktrees runs beside the tick, one batch at a t
 
 Where `.foedrum/local.jsonc` names a `notify` command ([configuration](../recipes/configuration.md)), the Cellar also tells the engineer what waits on them, after each tick ([ADR 1062](../../adr/1062-serve-tells-what-waits-through-a-command-the-engineer-chooses.md)).
 What waits is each Stuck batch, and each pull request of a batch on tap that is ready to merge.
-The one Foedrum follows is ready once its merge brief is current ([GitHub](../humans/github.md)); any other with no recorded end, one someone else pushed to included, gets no brief and waits at once.
+Which one is ready is [the rule every surface shares](../humans/states.md#a-pull-request-that-is-not-ready-to-merge) ([ADR 2263](../../adr/2263-no-surface-says-to-merge-a-pull-request-that-is-not-ready.md)).
 What comes within a minute goes in one message, what comes in quiet hours goes together after them, and what no longer waits by then is dropped.
 A serve that a wind-down ends does not wait out the minute: it sends what it holds, unless quiet hours hold it, and waits for the command before it stops.
 Where the machine reports a time zone serve cannot read, quiet hours are off and serve says so.
@@ -63,7 +63,7 @@ A stop's key holds the time of its reminder, so the reminder tells it again, and
 No tick waits for the command: one that fails, or still runs after 30 seconds and is stopped, is one line of serve's output, and the message is not sent again.
 `foedrum brew` sends nothing.
 
-**Code, notify:** `waitingIn` and `createNotifier` in `src/cli/notify.ts`, called after each tick by `runServe` (`src/cli/serve.ts`); `kindOfStop` (`src/engine/lane-labels.ts`) sorts a Stuck batch into a question, a plan to approve or a stop, as its lane label does ([ADR 1062](../../adr/1062-serve-tells-what-waits-through-a-command-the-engineer-chooses.md))
+**Code, notify:** `waitingIn` and `createNotifier` in `src/cli/notify.ts`, called after each tick by `runServe` (`src/cli/serve.ts`); `mergeWaits` (`src/engine/merge-wait.ts`) says which pull request on tap is ready; `kindOfStop` (`src/engine/lane-labels.ts`) sorts a Stuck batch into a question, a plan to approve or a stop, as its lane label does ([ADR 1062](../../adr/1062-serve-tells-what-waits-through-a-command-the-engineer-chooses.md))
 
 A batch has one driver at a time, held as a batch lease that the driver renews on every tick; an expired lease frees the batch ([ADR 0044](../../adr/0044-batch-leases-held-by-the-driver-and-one-command-log.md)).
 A driver (`openDriver`, `src/engine/driver.ts`) takes its lock and runs `startDriver` before any work, takes a free batch only when told to (the Cellar every one, a session the batch it brews, `foedrum recipe`'s the batch it chose, which it applies the effects of with no tick and lets go at once, [ADR 0355](../../adr/0355-a-recipe-choice-and-a-brew-s-start-show-on-the-brewery-issue-at-once.md)) and holds it until the batch has ended with no attempt running and no effect due, unless its `holds` lets the batch go sooner, as resume's driver does once the attempt that continues the session has ended ([ADR 0127](../../adr/0127-foedrum-resume-takes-a-running-batch-over-and-continues-its-step-s-session.md)).

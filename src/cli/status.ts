@@ -28,6 +28,7 @@ import {
   type Stop,
   stuckOnFailing,
 } from '../engine/fold.ts';
+import { mergeWaits, unreadyOnTap, unreadyWords } from '../engine/merge-wait.ts';
 import { changesText } from '../engine/order-changes.ts';
 import { batchRows } from '../engine/order-end.ts';
 import { cleanedWhat, SECRET_TO_DO, secretLines } from '../engine/order-secrets.ts';
@@ -277,18 +278,22 @@ const mergedTreeWait = (state: State, batch: Batch, slots?: CheckSlots): string[
     ? [`merged-tree check ${slotWait({ state, slots })}`]
     : [];
 
+/** The recipes, or none when they cannot be read. */
+const loadedRecipes = (recipes?: () => Recipes): Recipes | undefined => {
+  try {
+    return recipes?.();
+  } catch {
+    return undefined;
+  }
+};
+
 /**
  * `recipeHasWayBack` for the recipe of `batch`. With no recipes to ask it has, as every default
  * recipe does.
  */
 const hasWayBack = (batch: Batch, recipes?: () => Recipes): boolean => {
-  if (recipes === undefined || batch.recipe === undefined) return true;
-  let loaded: Recipes;
-  try {
-    loaded = recipes();
-  } catch {
-    return true;
-  }
+  const loaded = loadedRecipes(recipes);
+  if (loaded === undefined || batch.recipe === undefined) return true;
   return recipeHasWayBack(loaded, batch.recipe.name);
 };
 
@@ -444,13 +449,19 @@ export const describeState = (
           merged: lane.pullRequests.filter((url) => ends[url] === 'merged'),
           closed: lane.pullRequests.filter((url) => ends[url] === 'closed'),
         });
-        const open = now.for.pullRequests.join(' ');
+        const unready = mergeWaits(state, batch, loadedRecipes(recipes));
+        const on = unreadyOnTap(batch, unready);
+        const asks = on === undefined ? what : unreadyWords[on];
+        // Beside one to merge, one that is not ready is named apart.
+        const held = on === undefined ? now.for.pullRequests.filter((url) => unready.has(url)) : [];
+        const open = now.for.pullRequests.filter((url) => !held.includes(url)).join(' ');
+        const notYet = held.length === 0 ? '' : `not ready to merge yet: ${held.join(' ')}`;
         const waits = [...fixWait(state, batch, recipes), ...mergedTreeWait(state, batch, slots)];
-        const message = [open, ended, ...waits].filter((part) => part !== '').join('; ');
+        const message = [open, notYet, ended, ...waits].filter((part) => part !== '').join('; ');
         return {
           state: words,
-          detail: [`${what}: ${open}`, ended, ...waits].filter((part) => part !== '').join('; '),
-          short: what,
+          detail: `${asks}: ${message}`,
+          short: asks,
           message,
         };
       }
