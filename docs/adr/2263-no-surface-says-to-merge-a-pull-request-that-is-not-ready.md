@@ -17,11 +17,12 @@ The merge brief and the draft mark already said which pull request is ready (ADR
   | The pull request | It waits for |
   |---|---|
   | is not the one the batch's ledger opened | nothing: a person is to merge it |
-  | is held as a draft by a person (a draft mark recorded `held`) | `draft` |
-  | has a head no push of the batch made, whose checks all passed, with no other head found since | nothing |
   | was pushed to by someone else, as a base check or a round found | `pushed` |
-  | has a head no push of the batch made, whose checks have not passed | `checks` |
-  | is followed no more, its latest push having pushed nothing | nothing |
+  | has a head no push of the batch made, and its latest push pushed nothing | `pushed` |
+  | can get no brief (its head is one no push of the batch made, or its latest push pushed nothing), and the checks read last have not passed | `checks` |
+  | can get no brief, and its draft marks leave it a draft | `draft` |
+  | can get no brief | nothing |
+  | has a current merge brief, and a person holds it as a draft (a draft mark recorded `held`) | `draft` |
   | has a current merge brief | nothing |
   | has a recorded review that still has to start a fix round | `review` |
   | has no record that makes it ready (`readyOf`) | `checks` |
@@ -37,7 +38,8 @@ The merge brief and the draft mark already said which pull request is ready (ADR
 - **The batch's words change only while none of its open pull requests is ready**, and are then the first one's.
   Beside one to merge, `foedrum status` names the others after `not ready to merge yet:`.
 - **The status comment** shows the same words on its first line.
-  Of a draft a person holds, its `Next:` line says `mark <url> ready yourself, then merge it: a person made it a draft`, and a current merge brief's line says `is a draft a person holds, with a merge brief on <sha>` in place of `is ready to merge on <sha>`.
+  Of a pull request that waits for `draft`, its `Next:` line says `mark <url> ready yourself, then merge it: it is a draft`.
+  Of a draft a person holds, a current merge brief's line says `is a draft a person holds, with a merge brief on <sha>` in place of `is ready to merge on <sha>`.
 - **The lane label is none** while no open pull request of the batch is ready, and `foedrum:awaiting-merge` once one is.
 - **The notify message** tells of a pull request only once it waits for nothing.
 
@@ -45,7 +47,7 @@ The merge brief and the draft mark already said which pull request is ready (ADR
 
 - A batch on tap with no pull request ready has no lane label and sends no message, though `foedrum status` and the status comment still show it as waiting for you.
   A recipe with no way back from a failed check therefore tells of a red one only there.
-- A pull request someone else pushed to, whose push was found before the checks of their head were read as finished, is never told: Foedrum reads no check of it any more.
+- A pull request whose push by someone else a base check or a round found is never told: Foedrum reads no check of it any more, and counts no earlier pass.
 - Under `foedrum brew` alone no check is read, so a followed pull request reads as waiting for green checks until `foedrum serve` reads them.
 - The draft state is known only from the draft marks of the ledger.
   A pull request a person makes a draft while its brief stays current is not seen as one.

@@ -944,9 +944,9 @@ const nextLines = (
   subIssues: readonly number[] | undefined,
   rows: readonly SubOrderRow[],
   called: string,
-  brief?: BriefLine,
-  open?: OpenPullRequest,
-  waits?: ReadonlyMap<string, Unready>,
+  brief: BriefLine | undefined,
+  open: OpenPullRequest | undefined,
+  waits: ReadonlyMap<string, Unready>,
 ): string[] => {
   const { lane } = batch;
   if (lane.kind === 'stuck') {
@@ -1065,9 +1065,9 @@ const pullRequestsNext = (
   urls: readonly string[],
   brief: BriefLine | undefined,
   open: OpenPullRequest | undefined,
-  waits?: ReadonlyMap<string, Unready>,
+  waits: ReadonlyMap<string, Unready>,
 ): string => {
-  const drafted = (url: string): boolean => waits?.get(url) === 'draft';
+  const drafted = (url: string): boolean => waits.get(url) === 'draft';
   const briefed = urls.filter(
     (url) => !drafted(url) && brief?.pullRequest === url && 'comment' in brief,
   );
@@ -1079,7 +1079,7 @@ const pullRequestsNext = (
         `wait for ${link(url)}'s merge brief: it comes once ${code('foedrum serve')} reads its checks passed on ${code(shortSha(open.head))}`,
       ];
     }
-    const wait = waits?.get(url);
+    const wait = waits.get(url);
     const todo =
       wait === undefined
         ? 'review and merge it without a merge brief, or mark it ready yourself'

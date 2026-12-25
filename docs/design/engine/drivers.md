@@ -54,7 +54,7 @@ The cleanup of an ended batch's worktrees runs beside the tick, one batch at a t
 
 Where `.foedrum/local.jsonc` names a `notify` command ([configuration](../recipes/configuration.md)), the Cellar also tells the engineer what waits on them, after each tick ([ADR 1062](../../adr/1062-serve-tells-what-waits-through-a-command-the-engineer-chooses.md)).
 What waits is each Stuck batch, and each pull request of a batch on tap that is ready to merge.
-Which one is ready is [the rule every surface shares](../humans/states.md#a-pull-request-that-is-not-ready-to-merge) ([ADR 2263](../../adr/2263-no-surface-says-to-merge-a-pull-request-that-is-not-ready.md)): the one Foedrum follows once its merge brief is current and no person holds it as a draft, one someone else pushed to only once the checks of their head passed, and any the batch's ledger did not open at once.
+Which one is ready is [the rule every surface shares](../humans/states.md#a-pull-request-that-is-not-ready-to-merge) ([ADR 2263](../../adr/2263-no-surface-says-to-merge-a-pull-request-that-is-not-ready.md)): the one Foedrum follows once its merge brief is current and no person holds it as a draft, one whose head someone else pushed only once its checks passed, while it is no draft and no base check or round has found the push, and any the batch's ledger did not open at once.
 What comes within a minute goes in one message, what comes in quiet hours goes together after them, and what no longer waits by then is dropped.
 A serve that a wind-down ends does not wait out the minute: it sends what it holds, unless quiet hours hold it, and waits for the command before it stops.
 Where the machine reports a time zone serve cannot read, quiet hours are off and serve says so.

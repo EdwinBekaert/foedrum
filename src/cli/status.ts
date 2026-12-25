@@ -460,9 +460,7 @@ export const describeState = (
         const message = [open, notYet, ended, ...waits].filter((part) => part !== '').join('; ');
         return {
           state: words,
-          detail: [`${asks}: ${open}`, notYet, ended, ...waits]
-            .filter((part) => part !== '')
-            .join('; '),
+          detail: `${asks}: ${message}`,
           short: asks,
           message,
         };
