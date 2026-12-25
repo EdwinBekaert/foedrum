@@ -211,9 +211,20 @@ describe('parseJunit', () => {
     // Compared one fixture at a time with a message of its own: a diff of these readings would print
     // the load words some fixtures hold, and a failure that printed them reads as a load error to the
     // red proof.
+    // Each test is compared by what the XML reader gives it: what a test stands in, and what its
+    // failure's message says of it, are other tests'.
+    const pinned = ['name', 'result', 'leaf', 'detail', 'location', 'assertion'];
+    const reading = (text: string) => {
+      const parsed = parseJunit(text);
+      if (!parsed.readable) return parsed;
+      const tests = parsed.report.tests.map((test) =>
+        Object.fromEntries(Object.entries(test).filter(([key]) => pinned.includes(key))),
+      );
+      return { readable: true, report: { ...parsed.report, tests } };
+    };
     fixtures.forEach((_, index) => {
       assert.ok(
-        isDeepStrictEqual(parseJunit(fixtures[index] ?? ''), expected[index]),
+        isDeepStrictEqual(reading(fixtures[index] ?? ''), expected[index]),
         `fixture ${index} is read differently`,
       );
     });

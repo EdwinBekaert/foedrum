@@ -1,0 +1,61 @@
+# node --test JUnit XML, recorded once
+
+`report.xml` is what Node v24.24.0 wrote on Linux, run by hand once:
+
+```bash
+node --test --test-reporter=junit --test-reporter-destination=test/fixtures/node-test-junit/report.xml .foedrum/tmp/611/node/add.test.mjs
+```
+
+After the run, the test file's folder was written as `/work/app/test/`, and the machine's name in `hostname` as `host`; a test puts its worktree's folder in place of `/work/app`.
+
+To record it again, write the file below to `.foedrum/tmp/611/node/add.test.mjs` and run the command above.
+
+```js
+import assert from 'node:assert/strict';
+import { describe, it, test } from 'node:test';
+
+test('fails an assert', () => {
+  assert.equal(0, 3);
+});
+
+test('throws an error that reads as a failed assert', () => {
+  throw new Error('assert failed');
+});
+
+test('throws an error that reads as a compared assert', () => {
+  throw new Error('assert 1 == 2');
+});
+
+test('throws an error that reads as an xunit assert', () => {
+  throw new Error('Assert.Equal() Failure');
+});
+
+test('throws an error that quotes the assertion code', () => {
+  throw new Error("code: 'ERR_ASSERTION'");
+});
+
+test('throws an error that quotes the assertion code on a line of its own', () => {
+  throw new Error("the sum broke\n  code: 'ERR_ASSERTION'\n}");
+});
+
+test('throws an error whose cause is an assertion error', () => {
+  try {
+    assert.equal(0, 3);
+  } catch (cause) {
+    throw new Error('no sum', { cause });
+  }
+});
+
+describe('arithmetic', () => {
+  describe('addition', () => {
+    it('works', () => {
+      assert.equal(1 + 2, 3);
+    });
+  });
+  describe('clamping', () => {
+    it('works', () => {
+      assert.equal(Math.min(12, 10), 10);
+    });
+  });
+});
+```

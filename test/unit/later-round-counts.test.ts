@@ -266,4 +266,20 @@ describe('the first removed line that lies in none of the tests named', () => {
   it('knows a Python test by its def line, and no longer name that starts with it', () => {
     assert.equal(lineOutsideTests(text, [15, 17], ['test_adds']), 17);
   });
+
+  it('looks past a line that closes the options of a test and opens its body', () => {
+    const options = [
+      "it('adds', {",
+      '  timeout: 1000,',
+      '}, () => {',
+      '  assert.equal(add(1, 2), 3);',
+      '});',
+      '',
+    ].join('\n');
+    assert.equal(lineOutsideTests(options, [4], ['adds']), undefined);
+  });
+
+  it('looks for a test under two groups by the last part of its reported name', () => {
+    assert.equal(lineOutsideTests(text, [5], ['arithmetic > sums > adds']), undefined);
+  });
 });
