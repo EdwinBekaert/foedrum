@@ -133,7 +133,7 @@ describe('the time limit of a read of one file at a commit', () => {
 
   it("stops the step when git cannot read a failing test's file at the commit (regression test)", async () => {
     const reads: Read[] = [];
-    const end = await proveSurvivorRound(reads, { unreadable: true });
+    const end = await proveSurvivorRound(reads, { unreadable: 'red test' });
     assert.deepStrictEqual(end.ending, {
       kind: 'blocked',
       blockerKind: 'environment',
@@ -142,15 +142,28 @@ describe('the time limit of a read of one file at a commit', () => {
     // The one read says whether the round added a line to the test: no survivor is run after it.
     assert.deepStrictEqual(reads, [['test/add.test.mjs', gitsDefault]]);
   });
+
+  it('stops the step when git cannot read a test file as the round started (regression test)', async () => {
+    const reads: Read[] = [];
+    const end = await proveSurvivorRound(reads, { unreadable: 'round start' });
+    assert.deepStrictEqual(end.ending, {
+      kind: 'blocked',
+      blockerKind: 'environment',
+      // The commit the sent-back round started at.
+      summary: `test/add.test.mjs at ${'c'.repeat(40)} cannot be read: fatal: bad object`,
+    });
+    assert.deepStrictEqual(reads, [['test/add.test.mjs', gitsDefault]]);
+  });
 });
 
 /**
  * The red proof of a round sent back for one survivor, which strengthens the first round's test.
- * `unreadable`: the round's test fails on its own assertion, and git cannot read its file.
+ * `unreadable`: git cannot read the test file, when it is read for a failing test of the round
+ * ('red test') or for a test the report places at no line ('round start').
  */
 const proveSurvivorRound = async (
   reads: Read[],
-  { unreadable = false }: { unreadable?: boolean } = {},
+  { unreadable }: { unreadable?: 'red test' | 'round start' } = {},
 ): Promise<AttemptEnd> => {
   const deadlineAt = '2026-10-18T12:30:00.000Z';
   const start = 'a'.repeat(40);
@@ -202,7 +215,8 @@ const proveSurvivorRound = async (
   ];
   const { git: answering } = fakeGit((_cwd, args) => {
     if (args[0] === 'cat-file') {
-      if (unreadable && args.at(-1) === `${redStart}:${testFile}`) {
+      const unread = unreadable === 'red test' ? redStart : coded;
+      if (unreadable !== undefined && args.at(-1) === `${unread}:${testFile}`) {
         return { code: 128, stdout: '', stderr: 'fatal: bad object' };
       }
       return ok(
@@ -261,7 +275,8 @@ const proveSurvivorRound = async (
         // Declared on a line the round left, so the file is read for where its own lines end.
         location: { file: testFile, line: 1 },
       };
-      return { reports: [{ tests: [unreadable ? failing : reported('passed')], other: '' }] };
+      const tests = [unreadable === 'red test' ? failing : reported('passed')];
+      return { reports: [{ tests, other: '' }] };
     },
     readingIn: (check, result) => readingOn(check, result, false),
     runCheck: async () => ({ exitCode: 0, stdout: '', stderr: '', output: '', durationMs: 0 }),
