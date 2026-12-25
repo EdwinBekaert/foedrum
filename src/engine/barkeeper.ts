@@ -18,7 +18,7 @@ const TABLE: ReadonlyMap<string, BarkeeperClass> = new Map([
   ...classed('kind', 'answer approve cancel continue pause recipe retry rewind skip'),
   ...classed(
     'refused',
-    'init resume lauter merged drop stop wind-down concurrency order pr brew mash rank takeover serve grant revoke',
+    'init resume lauter merged drop stop wind-down concurrency notify order pr brew mash rank takeover serve grant revoke',
   ),
 ]);
 

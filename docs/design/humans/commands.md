@@ -120,7 +120,7 @@ One table (`src/engine/barkeeper.ts`) reads each command as one of three:
 
 - **Reading**, which needs no right: `doctor`, `status`, `stuck`, `brewers`, `lenses`, `handover` and `replay`.
 - **Of a kind**, which needs the right of that kind: `answer`, `approve`, `cancel`, `continue`, `pause`, `recipe`, `retry`, `rewind` and `skip`.
-- **Refused**, before it reads or writes anything, as is any command the table does not name: `init`, `resume`, `lauter`, `merged`, `drop`, `stop`, `wind-down`, `concurrency`, `order`, `pr`, `brew`, `mash`, `rank`, `takeover`, `serve`, `grant` and `revoke`.
+- **Refused**, before it reads or writes anything, as is any command the table does not name: `init`, `resume`, `lauter`, `merged`, `drop`, `stop`, `wind-down`, `concurrency`, `notify`, `order`, `pr`, `brew`, `mash`, `rank`, `takeover`, `serve`, `grant` and `revoke`.
 
 The engineer hands a kind over with `foedrum grant <kind>` and takes it back with `foedrum revoke <kind>`; the plugin has no skill for either.
 A right holds for the whole Brewery, from the Barkeeper's next command until it is revoked.
