@@ -173,8 +173,7 @@ const markerOf = (batchId: string, line: string): { key: string; digest: string 
 
 /** Whose a pull request's body is: Foedrum's own, with its marker, or left alone. */
 export type BodyOwner =
-  | { kind: 'own'; key: string; digest: string }
-  | { kind: 'left'; left: 'edited' | 'unmarked' };
+  { kind: 'own'; key: string; digest: string } | { kind: 'left'; left: 'edited' | 'unmarked' };
 
 /**
  * Whose the body of `batchId`'s pull request is: Foedrum's own when its last line is a

@@ -16,7 +16,6 @@ import {
   type FailingPass,
   type GravityReading,
   type HeardComments,
-  MAX_OPEN_FINDING_TEXT,
   MOST_FAILED_CHECKS,
   MOST_OPEN_FINDINGS,
   MOST_RECORDED_FINDINGS,
@@ -70,6 +69,7 @@ import {
   liveOrderOf,
   orderSaid,
 } from './claim-orders.ts';
+import { cutFindingText } from './finding-text.ts';
 import {
   type Attempt,
   type Batch,
@@ -1264,6 +1264,18 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     survivorsSentBack(waiting, proof.proven, proof.red).length > 0;
   // A survivor round whose tests kill no survivor goes on, and its end says so.
   const wentOn = refusedForNoKill(outcome);
+  // So does the end of a blocking Brett step whose send-backs are used up: its survivors are only
+  // recorded, for the leftovers issue (mutants-cap.ts).
+  const survivorsNoted =
+    ending.kind === 'blocked' &&
+    ending.blockerKind === 'findings' &&
+    survivorsOf(mutants).length > 0 &&
+    // A step its recipe lost has no route to ask about: `leftRecipe` below stops the batch.
+    recipe?.has(stepId) === true &&
+    recipe.group(stepId) === undefined &&
+    recipe.rounds(waiting, stepId, 'findings') !== undefined &&
+    recipe.loopBack(waiting, stepId, 'findings') === undefined &&
+    !allInClaudeFolder(ending.findings ?? []);
   if (read !== undefined) {
     draft.push({ type: 'attempt.read', batchId, stepId, attempt, at: draft.after(0), ...read });
   }
@@ -1295,6 +1307,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(stopped ? { paused: true } : {}),
     ...(byStop ? { stopped: true } : {}),
     ...(wentOn ? { wentOn } : {}),
+    ...(survivorsNoted ? { survivorsNoted } : {}),
     // A routed Taster's findings, which no other event keeps unless its rounds run out, and the
     // numbers of those that went to the Gauger and of those about a doc.
     ...(found !== undefined
@@ -1474,23 +1487,17 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
               summary: everyUnderClaude(summary),
               roundsOut: roundsOut(rounds, found),
             });
-          } else if (held) {
+          } else if (held || survivorsNoted) {
+            // Held findings wait for a later Taster, and noted survivors go to the leftovers
+            // issue, so the batch goes on, not Stuck.
             continueAfter(draft, batchId, stepId);
           } else if (back === undefined) {
             const rounds = recipe.rounds(batch, stepId, 'findings');
-            if (rounds !== undefined && survivorsOf(mutants).length > 0) {
-              // A blocking Brett step whose rounds are used up: its remaining survivors go to the
-              // leftovers issue (mutants-cap.ts) and the batch goes on, not Stuck.
-              continueAfter(draft, batchId, stepId);
-            } else {
-              stick(
-                draft,
-                batchId,
-                rounds === undefined
-                  ? blocked
-                  : { ...blocked, roundsOut: roundsOut(rounds, found) },
-              );
-            }
+            stick(
+              draft,
+              batchId,
+              rounds === undefined ? blocked : { ...blocked, roundsOut: roundsOut(rounds, found) },
+            );
           } else {
             // A lone step's findings that name tests the guard keeps go to the Gauger, whose round
             // the route counts, before the rest go to the step's own route; findings that all name
@@ -3304,10 +3311,6 @@ function continueAfter(draft: Draft, batchId: string, stepId: string, unchanged?
     }
   }
 }
-
-/** A finding's text on one line, cut to what the status comment reads of it. */
-export const cutFindingText = (text: string): string =>
-  text.replace(/\s+/g, ' ').trim().slice(0, MAX_OPEN_FINDING_TEXT);
 
 /**
  * The first `most` of `findings`, on one line and cut to what the status comment reads of them, and

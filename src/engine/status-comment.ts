@@ -103,7 +103,7 @@ import {
   verdictAt,
 } from './stuck-text.ts';
 import { plainReason } from './supervisor.ts';
-import { mutantLines, unjudgedTexts } from './survivors.ts';
+import { mutantLines, notedSurvivors, unjudgedTexts } from './survivors.ts';
 import { utcMinute } from './wall-clock.ts';
 
 /**
@@ -1229,7 +1229,11 @@ const stepLine = (
         : `${done}${proofText(batch, stepId, outcome.output, proofUrl)}`;
     }
     case 'failed': {
-      const failed = `- ❌ ${id}: attempt ${n} failed: ${told(plainReason(outcome.reason), stepId)}`;
+      const noted = notedSurvivors(latest);
+      const failed =
+        noted === undefined
+          ? `- ❌ ${id}: attempt ${n} failed: ${told(plainReason(outcome.reason), stepId)}`
+          : `- ⚠️ ${id}: attempt ${n} ${noted}`;
       // The out doc it wrote, when it wrote one: a reader finds why it failed there.
       return stateBranchUrl === undefined || latest.outDoc !== true
         ? failed
@@ -1326,7 +1330,7 @@ const markOf = (batch: Batch, stepId: string, n: number): string => {
     case 'succeeded':
       return '✅';
     case 'failed':
-      return '❌';
+      return attempt.survivorsNoted ? '⚠️' : '❌';
     case 'needs_input':
       return '❓';
     case 'cancelled':
@@ -1367,6 +1371,8 @@ const pathLines = (batch: Batch, told: Told, login: string | undefined): string[
     const { outcome } = ended;
     // Why a failed attempt failed, so a retry does not read as the step failing.
     if (outcome.kind === 'failed') {
+      const noted = notedSurvivors(ended);
+      if (noted !== undefined) return `${mark} ${noted}`;
       const counted = failingClause(outcome.reason, ended.readings);
       return counted === undefined
         ? `${mark} ${told(outcome.reason, stepId, longest, reasonClause)}`

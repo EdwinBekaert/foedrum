@@ -254,6 +254,8 @@ export type Attempt =
       stopped?: true;
       /** A survivor round the red proof refused for killing none, which the batch went on past. */
       wentOn?: true;
+      /** A blocking Brett attempt whose survivors the batch only recorded, and went on past. */
+      survivorsNoted?: true;
       /** A routed Taster's findings, whatever its verdict. */
       findings?: RecordedFindings;
       /** A check step's: the test map it found stale without failing for it. */
@@ -1645,6 +1647,7 @@ function apply(state: State, event: Event): State {
           ...(event.paused === undefined ? {} : { paused: event.paused }),
           ...(event.stopped === undefined ? {} : { stopped: event.stopped }),
           ...(event.wentOn === undefined ? {} : { wentOn: event.wentOn }),
+          ...(event.survivorsNoted === undefined ? {} : { survivorsNoted: event.survivorsNoted }),
           ...(event.findings === undefined ? {} : { findings: event.findings }),
           ...(event.staleMap === undefined ? {} : { staleMap: event.staleMap }),
           ...(event.unreported === undefined ? {} : { unreported: event.unreported }),

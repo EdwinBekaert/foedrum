@@ -40,15 +40,7 @@ import { lastSlowLoopLine } from './serve-slow-loop.ts';
 
 /** The tools doctor looks for on PATH. */
 export type ToolName =
-  | 'npm'
-  | 'git'
-  | 'gh'
-  | 'claude'
-  | 'bwrap'
-  | 'socat'
-  | 'pasta'
-  | 'slirp4netns'
-  | 'agent-browser';
+  'npm' | 'git' | 'gh' | 'claude' | 'bwrap' | 'socat' | 'pasta' | 'slirp4netns' | 'agent-browser';
 
 /** A tool found on PATH, and what its version command answered. */
 export interface ToolRun {
@@ -138,8 +130,7 @@ export interface TastingFact {
 
 /** The denylist's state as doctor reports it: its path, never its words or their count. */
 export type DenylistFact =
-  | { kind: 'none' | 'set'; path: string }
-  | { kind: 'unreadable'; path: string; why: string };
+  { kind: 'none' | 'set'; path: string } | { kind: 'unreadable'; path: string; why: string };
 
 /** How a command answered: its exit code (`null` when it could not start or was killed) and output. */
 export interface CommandRun {

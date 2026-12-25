@@ -18,8 +18,7 @@ export type PlanRepository = { repo: string; clone: string } & (
 
 /** The paths git found at a commit, or why it could not read them. */
 export type PathsRead =
-  | { kind: 'read'; present: ReadonlySet<string> }
-  | { kind: 'unread'; reason: string };
+  { kind: 'read'; present: ReadonlySet<string> } | { kind: 'unread'; reason: string };
 
 /** Which of `paths` exist at `commit` in `clone`; never throws, git's failure is `unread`. */
 export type ReadPaths = (

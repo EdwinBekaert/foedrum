@@ -5,11 +5,24 @@
 import { keptName } from '../checks/gravity.ts';
 import { MAX_MUTANT_TEXT, type MutantRecord, type MutantVerdict } from '../schemas/events.ts';
 import type { TastingFinding } from '../schemas/out-doc.ts';
+import type { Attempt } from './fold.ts';
 import type { DismissedSurvivor } from './mutant-rounds.ts';
+import { counted } from './receipt.ts';
 
 /** The mutants the tests let survive, in Brett's order. */
 export const survivorsOf = (mutants: readonly MutantRecord[] = []): MutantRecord[] =>
   mutants.filter(({ verdict }) => verdict.kind === 'survived');
+
+/**
+ * What is said of an attempt whose survivors the batch only recorded, so it reads as no failure;
+ * none of another attempt.
+ */
+export const notedSurvivors = (
+  attempt: Extract<Attempt, { phase: 'finished' }>,
+): string | undefined =>
+  attempt.survivorsNoted
+    ? `went on, noted ${counted(survivorsOf(attempt.mutants).length, 'survivor')}`
+    : undefined;
 
 /** A mutant's place and edit, as its record holds them. */
 type MutantEdit = Pick<MutantRecord, 'file' | 'line' | 'original' | 'replacement'>;

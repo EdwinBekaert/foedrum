@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Defect, type Key, onDefect, readKey } from '../../src/checks/escaped-defects.ts';
-import { cutFindingText } from '../../src/engine/decide.ts';
+import { cutFindingText } from '../../src/engine/finding-text.ts';
 import { onFindings } from '../../src/engine/fold.ts';
 import { delivered } from '../../src/engine/recipe-files.ts';
 import { parseFrontmatter } from '../../src/formats/frontmatter.ts';

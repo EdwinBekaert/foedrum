@@ -22,8 +22,7 @@ export interface SessionFacts {
 }
 
 export type InitCheck =
-  | { kind: 'matches'; session: SessionFacts }
-  | { kind: 'mismatch'; reason: string };
+  { kind: 'matches'; session: SessionFacts } | { kind: 'mismatch'; reason: string };
 
 // What claude loaded may come from an untrusted repository, and the reason ends in a summary a
 // human reads: a few names, each cut short, and how many more.

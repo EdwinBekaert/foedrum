@@ -39,6 +39,13 @@ import type {
 } from '../../src/schemas/store.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import {
+  blocked,
+  done as doneWith,
+  fixed as fixedAnswer,
+  leftAsPreExisting,
+} from '../helpers/follow-on-endings.ts';
+import { filedOf } from '../helpers/leftovers.ts';
 import { notCovered } from '../helpers/not-covered.ts';
 import { pauseCommand } from '../helpers/pause-commands.ts';
 
@@ -1608,6 +1615,149 @@ describe('the merge brief (ADR 0225)', () => {
         lines[0] ?? '',
         /pre-existing: [^\n]*No jitter[^\n]*filed in the leftovers issue once this merges$/,
       );
+    });
+
+    /** A minor the change introduced, which an approval notes and sends no round for. */
+    const noted: TastingFinding = {
+      severity: 'minor',
+      why: 'Odd name',
+      introduced: true,
+      confidence: 0.9,
+      file: 'src/new.ts',
+      line: 3,
+    };
+
+    /** The Taster approves with `first`, and a failed check schedules a fix round. */
+    const approvedThenFailed = (first: TastingFinding[]): void => {
+      order('lined');
+      run('implement');
+      run('taste', tasting(first), { commit: head });
+      open();
+      finished([failed('ci/test')]);
+      accept({
+        kind: 'fix_pull_request',
+        batchId: 'web-7',
+        pullRequest: url,
+        head,
+        cause: { kind: 'checks' },
+      });
+    };
+
+    /** The Taster approves the fix round with `findings`, and its head passes. */
+    const approvedFix = (findings: TastingFinding[] = []): void => {
+      run('taste', tasting(findings), { commit: fixed });
+      open(2, fixed);
+      finished([passed('ci/test')], fixed);
+    };
+
+    /** The Taster approves with `first`, a failed check sends a fix round, and it approves that with `second`. */
+    const approvedTwice = (
+      first: TastingFinding[],
+      second: TastingFinding[] = [],
+      fixRound: Ending = done,
+    ): void => {
+      approvedThenFailed(first);
+      run('implement', fixRound);
+      approvedFix(second);
+    };
+
+    it('lists the note of an earlier approving round that no later round raised again (#2241)', async () => {
+      approvedTwice([noted]);
+      const lines = findingsOf(await brief()).filter((line) => line.includes('src/new.ts:3'));
+      assert.equal(lines.length, 1, lines.join('\n'));
+      assert.match(lines[0] ?? '', /^- `taste`: (open|noted): minor in src\/new\.ts:3: Odd name$/);
+    });
+
+    it("names an earlier round's note, but no security one a later answer left as pre-existing (#2241)", async () => {
+      const leak: TastingFinding = {
+        ...noted,
+        why: 'The key is logged',
+        file: 'src/auth.ts',
+        lens: 'diff/security',
+      };
+      approvedTwice([leak, noted], [], doneWith([leftAsPreExisting(leak)]));
+      const body = await brief();
+      const findings = findingsOf(body).join('\n');
+      assert.match(findings, /^- `taste`: (open|noted): minor in src\/new\.ts:3: Odd name$/m);
+      assert.doesNotMatch(body, /src\/auth\.ts|The key is logged/);
+    });
+
+    it('names no security finding an earlier approving round marked as there before the change (#2241)', async () => {
+      const old = { ...noted, why: 'No jitter', file: 'src/old.ts', line: 9, introduced: false };
+      const leak: TastingFinding = {
+        ...old,
+        why: 'The key is logged',
+        file: 'src/auth.ts',
+        lens: 'diff/security',
+      };
+      approvedTwice([leak, old]);
+      const body = await brief();
+      assert.match(
+        findingsOf(body).join('\n'),
+        /^- `taste`: pre-existing: [^\n]*src\/old\.ts:9[^\n]*No jitter/m,
+      );
+      assert.doesNotMatch(body, /src\/auth\.ts|The key is logged/);
+    });
+
+    it('names no earlier note as standing once a later round saw it fixed (regression test)', async () => {
+      approvedThenFailed([noted]);
+      run('implement');
+      run('taste', blocked([{ ...noted, severity: 'major', why: 'The name misleads' }]), {
+        commit: fixed,
+      });
+      run('implement', doneWith([fixedAnswer(noted)]));
+      approvedFix();
+      const findings = findingsOf(await brief()).join('\n');
+      assert.match(findings, /^- `taste`: fixed at src\/new\.ts:3$/m);
+      assert.doesNotMatch(findings, /(open|noted): [^\n]*src\/new\.ts:3/);
+    });
+
+    it('lists a note a later approving round raised again once, in the later words', async () => {
+      approvedTwice([noted], [{ ...noted, why: 'The name is still odd' }]);
+      const lines = findingsOf(await brief()).filter((line) => line.includes('src/new.ts:3'));
+      assert.equal(lines.length, 1, lines.join('\n'));
+      assert.match(lines[0] ?? '', /The name is still odd/);
+    });
+
+    it("counts an earlier round's note past the ten findings a step lists (#2241)", async () => {
+      const ten = Array.from({ length: 10 }, (_, at) => ({
+        ...noted,
+        file: `src/other${at + 1}.ts`,
+      }));
+      approvedTwice([noted], ten);
+      const lines = findingsOf(await brief()).filter((line) => line.startsWith('- `taste`: '));
+      assert.equal(lines.length, 11, lines.join('\n'));
+      assert.ok(lines.includes('- `taste`: and 1 more'), lines.join('\n'));
+    });
+
+    it('promises no filing for a pre-existing answer to a finding a person ignored later (#2241)', async () => {
+      const old = { ...noted, why: 'No jitter', file: 'src/old.ts', line: 9 };
+      order('lined');
+      run('implement', done, { commit: head });
+      run('taste', blocked([old, noted]), { commit: head });
+      run('implement', doneWith([old, noted].map(leftAsPreExisting)), { commit: head });
+      run('taste', blocked([{ ...old, why: 'The retries still fire at once' }]), { commit: head });
+      accept({
+        kind: 'answer',
+        batchId: 'web-7',
+        answers: [],
+        findings: { fix: [], ignore: [1] },
+        by: 'ann',
+        via: 'terminal',
+      });
+      open();
+      finished([passed('ci/build')]);
+      const body = await brief();
+      const findings = findingsOf(body).join('\n');
+      assert.match(findings, /ignored by a person: minor in src\/old\.ts:9/);
+      assert.match(
+        findings,
+        /pre-existing at src\/new\.ts:3: It was never there, filed in the leftovers issue once this merges/,
+      );
+      assert.doesNotMatch(findings, /src\/old\.ts:9[^\n]*filed in the leftovers issue/);
+      const filed = filedOf(body).join('\n');
+      assert.match(filed, /src\/new\.ts:3/);
+      assert.doesNotMatch(filed, /src\/old\.ts/);
     });
 
     it('says the findings it does not list were not filed, when an approving Taster marked twelve as there before the change (#1755)', async () => {

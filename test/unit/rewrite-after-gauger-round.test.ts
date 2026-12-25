@@ -344,7 +344,7 @@ const EARLIER_ROUNDS = [
   '',
   'Round taste#3:',
   '- minor in the change as a whole, there before the change: The retry loop sleeps without a jitter',
-  '  open',
+  '  noted',
 ].join('\n');
 
 const MUST_HOLD = /each finding marked fixed[^.]*must hold again/i;
