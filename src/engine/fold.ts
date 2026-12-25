@@ -2279,11 +2279,8 @@ function apply(state: State, event: Event): State {
     case 'barkeeper.decided':
       return state;
     // What stood on the order stays over once the events that ended it are forgotten.
-    case 'order.ended': {
-      const orderStands = new Map(state.orderStands);
-      orderStands.delete(orderKey(event.order));
-      return { ...state, orderStands };
-    }
+    case 'order.ended':
+      return withoutOrderStands(state, orderKey(event.order));
     case 'step.rescheduled': {
       const { batchId, stepId, attempt, deadlineAt, waitingSince } = event;
       return updateBatch(state, batchId, (batch) => {
@@ -2951,6 +2948,12 @@ const withOrderStand = (state: State, key: string, stand: Stand): State => ({
   ]),
 });
 
+const withoutOrderStands = (state: State, key: string): State => {
+  const orderStands = new Map(state.orderStands);
+  orderStands.delete(key);
+  return { ...state, orderStands };
+};
+
 /** Whether `batch` brews nothing more: ended, or on tap with no pull request to wait for. */
 const brewedOut = (batch: Batch): boolean =>
   batchEnded(batch) || (batch.lane.kind === 'on_tap' && batch.lane.pullRequests.length === 0);
@@ -2997,9 +3000,7 @@ function withoutEndedOrder(
   if (!settles) return after;
   const key = orderKey(orderOfBatch(after, batch));
   if (!after.orderStands?.has(key) || !orderOver(after, key)) return after;
-  const orderStands = new Map(after.orderStands);
-  orderStands.delete(key);
-  return { ...after, orderStands };
+  return withoutOrderStands(after, key);
 }
 
 /** What a person decided by `event` on `batch`, as it stood before it, whose stands are `stands`. */
