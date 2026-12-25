@@ -412,11 +412,36 @@ describe('an order whose issue changed after its approval (ADR 0368)', () => {
     assert.deepStrictEqual(started, []);
     const found = driver.state().batches.get('app-8')?.lane;
     assert.ok(found?.kind === 'stuck' && found.reason.kind === 'order_changed');
-    assert.deepStrictEqual(found.reason.changes, [{ what: 'body', by: 'stranger', at: later }]);
+    assert.deepStrictEqual(found.reason.changes, [
+      { what: 'comment', comment: 1, by: 'stranger', at: before },
+      { what: 'body', by: 'stranger', at: later },
+    ]);
     const answers = [{ q: ORDER_CHANGED_QUESTION, answer: 'continue' }];
     log.issue({ kind: 'answer', batchId: 'app-8', ...by, answers }, t0);
     await driver.tick();
     assert.deepStrictEqual(started, [{ batchId: 'app-8', stepId: 'plan', attempt: 2 }]);
+  });
+
+  it('the question about a pull request serve ordered names each comment older than the order that its label does not approve', async () => {
+    serveOrders();
+    const [approvedOne] = approved().comments;
+    assert.ok(approvedOne !== undefined);
+    activity = {
+      ...approved(),
+      edited: [{ by: 'author', at: later }],
+      comments: [approvedOne, { ...approvedOne, id: 2, created: after, updated: after }],
+    };
+    const { runner, started } = handRunner();
+    const driver = await open(runner);
+    await driver.tick();
+    assert.deepStrictEqual(started, []);
+    const found = driver.state().batches.get('app-8')?.lane;
+    assert.ok(found?.kind === 'stuck' && found.reason.kind === 'order_changed');
+    assert.deepStrictEqual(found.reason.changes, [
+      { what: 'comment', comment: 2, by: 'stranger', at: after },
+      { what: 'body', by: 'author', at: later },
+    ]);
+    assert.equal(found.reason.upTo, later);
   });
 
   it("serve's own order of a pull request approves no comment for its brewers", () => {
