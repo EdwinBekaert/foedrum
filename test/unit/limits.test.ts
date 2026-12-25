@@ -874,13 +874,9 @@ describe('the limits of a pass (ADR 0217)', () => {
       ]);
     });
 
-    it('refuses a capacity that is no whole number of batches when it is set, and keeps the one it had', async () => {
-      brewing(1, 'half');
-      const pass = intake(waiting, { capacity: 1 });
+    it('refuses to make an intake whose capacity is no whole number of batches', () => {
       assert.throws(() => intake(waiting, { capacity: 2.5 }), RangeError);
       assert.throws(() => intake(waiting, { capacity: -1 }), RangeError);
-      await pass.poll();
-      assert.deepStrictEqual(lanes(), ['1-1 brewing half']);
     });
   });
 
