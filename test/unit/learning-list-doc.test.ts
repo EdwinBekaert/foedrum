@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { leftOutLine } from '../../src/engine/learning-list.ts';
-import { learningListOutDocOf } from '../../src/schemas/learning-list.ts';
+import { learningListOutDocOf } from '../../src/engine/learning-list-doc.ts';
 import { proposalOf } from '../helpers/learning-store.ts';
 
 const proposals = [

@@ -11,14 +11,11 @@ import { settleAttempt } from '../../src/engine/brewer-runner.ts';
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { learningQuestion } from '../../src/engine/learning-list.ts';
+import { learningListOutDocOf } from '../../src/engine/learning-list-doc.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import { Event } from '../../src/schemas/events.ts';
-import {
-  type LearningProposal,
-  learningListOutDocOf,
-  MAX_PROPOSAL_LINE,
-} from '../../src/schemas/learning-list.ts';
+import { type LearningProposal, MAX_PROPOSAL_LINE } from '../../src/schemas/learning-list.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';

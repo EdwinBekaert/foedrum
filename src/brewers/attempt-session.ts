@@ -8,12 +8,13 @@ import type { AttemptRef } from '../engine/attempt-key.ts';
 import type { Env } from '../engine/brewer-env.ts';
 import type { AttemptLimits } from '../engine/brewer-runner.ts';
 import type { ProposalCheck } from '../engine/learning-list.ts';
+import { learningListOutDocOf } from '../engine/learning-list-doc.ts';
 import type { BrewerOnStep } from '../engine/recipe-files.ts';
 import { promptDecider } from '../engine/typed-by.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import type { Surface } from '../schemas/events.ts';
 import { INFECTION_VERDICT, infectionVerdictOutDoc } from '../schemas/infection-verdict.ts';
-import { LEARNING_LIST, learningListOutDocOf, type Proposed } from '../schemas/learning-list.ts';
+import { LEARNING_LIST, type Proposed } from '../schemas/learning-list.ts';
 import type { Agent, ClaudeEffort } from '../schemas/models.ts';
 import {
   AUDIT,

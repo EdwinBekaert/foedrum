@@ -3,11 +3,9 @@
 // Built per step from the names of the recipes and the repositories the Brewery has, as a recipe
 // choice's is from the recipes it may offer.
 
-import { learningQuestion, leftOutLine, type ProposalCheck } from '../engine/learning-list.ts';
 import { PathSafeId } from './ids.ts';
 import {
   Because,
-  BREWERY,
   GUIDANCE_FIELDS,
   MAX_PROPOSAL_LINE,
   MOST_CURATION_RULES,
@@ -15,7 +13,7 @@ import {
   RuleKind,
   RuleScope,
 } from './lesson.ts';
-import { lineOf, OutDocFrontmatter, type ReadOutDoc } from './out-doc.ts';
+import { lineOf, OutDocFrontmatter } from './out-doc.ts';
 import { NonEmpty } from './step-outcome.ts';
 import { z } from './zod.ts';
 
@@ -121,7 +119,8 @@ const Proposal = z.discriminatedUnion('kind', [Rule, Guidance, Exception, ...Cur
 // The contract's needs_input without the questions the engine builds, then its blocked and failed.
 const [, listing, blocked, failed] = OutDocFrontmatter.options;
 const { questions: _, ...listingFields } = listing.shape;
-const Listed = z.discriminatedUnion('status', [
+/** A learning list's out doc as its cropper writes it; `learningListOutDocOf` reads it. */
+export const Listed = z.discriminatedUnion('status', [
   z.strictObject({
     ...listingFields,
     proposals: z.array(Proposal).min(1).max(MOST_PROPOSALS),
@@ -129,52 +128,3 @@ const Listed = z.discriminatedUnion('status', [
   blocked,
   failed,
 ]);
-
-/**
- * The out doc of a step that chooses proposals, among `recipes`: `needs_input` with the proposals,
- * and no questions of its own, since the engine builds the question from them; or `blocked` or
- * `failed` as for any brewer. A rule or a curation is written to `brewery` or to one of the
- * Brewery's `repositories`, and no other, since the repository it names decides where it is later
- * pushed.
- * It reads as the contract's `needs_input` with that question, of the proposals `check` keeps (all of
- * them without one), or as `done` when it keeps none.
- */
-export const learningListOutDocOf = (
-  recipes: readonly string[],
-  check?: (proposals: readonly Proposed[]) => ProposalCheck,
-  repositories: readonly string[] = [],
-): z.ZodType<ReadOutDoc> =>
-  Listed.superRefine((doc, ctx) => {
-    if (doc.status !== 'needs_input') return;
-    const repos = [BREWERY, ...repositories];
-    doc.proposals.forEach((proposal, at) => {
-      if ('recipe' in proposal && !recipes.includes(proposal.recipe)) {
-        ctx.addIssue({
-          code: 'custom',
-          message: `Must be a recipe the Brewery has (${recipes.join(', ')}): it has no ${proposal.recipe}`,
-          path: ['proposals', at, 'recipe'],
-        });
-      }
-      if ('repo' in proposal && !repos.includes(proposal.repo)) {
-        ctx.addIssue({
-          code: 'custom',
-          message: `Must be one of ${repos.join(', ')}: it has no ${proposal.repo}`,
-          path: ['proposals', at, 'repo'],
-        });
-      }
-    });
-  }).transform((doc): ReadOutDoc => {
-    if (doc.status !== 'needs_input') return doc;
-    const { proposals, ...rest } = doc;
-    const { kept, refused, store } = check?.(proposals) ?? { kept: proposals, refused: [] };
-    if (kept.length === 0) {
-      const { assumptions, dispositions } = rest;
-      return {
-        status: 'done',
-        summary: leftOutLine(refused, proposals.length),
-        assumptions,
-        ...(dispositions === undefined ? {} : { dispositions }),
-      };
-    }
-    return { ...rest, questions: [learningQuestion(kept, refused, store)] };
-  });
