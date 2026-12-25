@@ -191,10 +191,11 @@ describe('what stood on an order that is over, once rack forgot its batches', ()
   });
 
   it('is gone for an order whose last step succeeded and left it on tap', async () => {
-    const step = { batchId: 'b1', stepId: 'taste', attempt: 1 };
+    const step = { batchId: 'b1', stepId: 'act', attempt: 1 };
     const store = storeOf([
       eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 100 }, routeBy: at }),
-      recipeChosenBy.router({ batchId: 'b1', recipe: 'nip' }),
+      // Its last step opens no pull request, so the batch has none to wait for.
+      recipeChosenBy.router({ batchId: 'b1', recipe: 'repitch' }),
       eventBuilders['step.scheduled']({ ...step, deadlineAt: at }),
       eventBuilders['step.started']({ ...step, at }),
     ]);
