@@ -92,7 +92,7 @@ export interface CliContext {
   /**
    * The commits after `from` up to and including `to` on the first-parent line of `repo`, read with
    * git in its clone; the reason when git cannot tell. Only a `rewind` of the Barkeeper calls it;
-   * a context without it takes no commit that is not where an attempt started or ended.
+   * a context without it takes no commit that is not where an attempt started.
    */
   firstParentLine?: ReadLine;
   /**

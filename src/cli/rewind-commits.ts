@@ -47,7 +47,8 @@ export type ReadLine = (
 
 /**
  * The commits after `from` up to and including `to` on the first-parent line of `repo`, read in its
- * clone; the reason when git cannot tell.
+ * clone, without those on the base's own first-parent line, which a rebase put there; none when the
+ * line to `to` does not pass `from`. The reason when git cannot tell.
  */
 export const firstParentLine = async (
   repo: string,
@@ -57,18 +58,33 @@ export const firstParentLine = async (
 ): ReturnType<ReadLine> => {
   const found = cloneFor(repo, sources);
   if ('refused' in found) return found;
-  const args = ['rev-list', '--first-parent', '--end-of-options', `${from}..${to}`];
-  const result = await sources.git(found.clone, args, { timeoutMs: 10_000 });
-  if (result.code !== 0) {
-    return { refused: `${repo}: git could not read the line to ${to}: ${gitFailure(result)}` };
+  const base = sources.baseOf(repo);
+  if (base === undefined) {
+    return { refused: `${repo} has no base: the Brewery's files do not name it` };
   }
-  return result.stdout.split(/\s+/).filter((commit) => commit !== '');
+  const read = async (...args: string[]): Promise<string[] | { refused: string }> => {
+    const result = await sources.git(found.clone, ['rev-list', '--first-parent', ...args], {
+      timeoutMs: 10_000,
+    });
+    return result.code === 0
+      ? result.stdout.split(/\r?\n/).filter((line) => line !== '')
+      : { refused: `${repo}: git could not read the line to ${to}: ${gitFailure(result)}` };
+  };
+  const range = `${from}..${to}`;
+  // rev-list lists what `from` does not reach, also when the line never passes `from`: only the
+  // first parent of the oldest commit tells.
+  const whole = await read('--parents', '--end-of-options', range);
+  if ('refused' in whole) return whole;
+  if (whole.at(-1)?.split(' ')[1] !== from) return [];
+  // The base's first parents alone, so commits a merge brought into the base stay the batch's.
+  return read('--exclude-first-parent-only', '--end-of-options', range, `^${base}`);
 };
 
 /**
  * Why a commit of `commits` is not one the Barkeeper may rewind `batch` to, or undefined: each must
  * be one an attempt of the batch started from, or one on the first-parent line from there to its
- * tip. A proof's attempt starts where an earlier batch did, so it gives none.
+ * tip, the tip too, since an attempt can leave its branch at a commit of the base. A proof's attempt
+ * starts where an earlier batch did, so it gives none.
  */
 export const commitOffBatch = async (
   batch: Batch,
@@ -90,7 +106,7 @@ export const commitOffBatch = async (
   );
   next: for (const [repo, commit] of commits) {
     const own = runs.filter((run) => sameRepo(run.repo, repo));
-    if (own.some(({ from, tip }) => from === commit || tip === commit)) continue;
+    if (own.some(({ from }) => from === commit)) continue;
     for (const { from, tip } of own) {
       if (tip === undefined) continue;
       const line = await lineOf(repo, from, tip);
