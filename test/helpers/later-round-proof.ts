@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import type { TestRunEnd } from '../../src/checks/check-runner.ts';
 import { createMappedProof } from '../../src/checks/mapped-proof.ts';
 import { readingOn } from '../../src/checks/setup.ts';
+import type { MapRead } from '../../src/checks/test-map.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { ReportedTest } from '../../src/formats/test-report.ts';
 import type { MutantRecord } from '../../src/schemas/events.ts';
@@ -24,6 +25,9 @@ const coded = 'c'.repeat(40);
 const redStart = 'b'.repeat(40);
 
 export const testFile = 'test/add.test.mjs';
+
+/** The worktree the red proof runs in, where a report's absolute paths start. */
+export const worktreePath = join('/work', 'acme.api', 'attempts', '12-1', 'red', '1');
 
 export const addSurvivor = mutantRecord({
   original: 'export const add = (a, b) => a + b;',
@@ -61,8 +65,8 @@ export const passing = (name: string, file = testFile): ReportedTest => ({
   location: { file, line: 1 },
 });
 
-/** A run of the test check that reports `tests`. */
-export const ran = (tests: ReportedTest[]): TestRunEnd => ({
+/** A run of the test check that reports `tests`, in `module`'s report when it is named. */
+export const ran = (tests: ReportedTest[], module?: string): TestRunEnd => ({
   kind: 'ran',
   reading: {
     result: 'exited',
@@ -72,7 +76,7 @@ export const ran = (tests: ReportedTest[]): TestRunEnd => ({
     exitCode: tests.some(({ result }) => result === 'failed') ? 1 : 0,
     tail: '',
   },
-  reports: [{ tests, other: '' }],
+  reports: [{ tests, other: '', ...(module === undefined ? {} : { module }) }],
 });
 
 export interface SurvivorRound {
@@ -93,6 +97,17 @@ export interface SurvivorRound {
   mutated?: (tree: { path: string; content: string }) => TestRunEnd;
   /** What git cannot read once the survivors ran: the round's change, or its test file. */
   unreadable?: 'change' | 'file';
+  /**
+   * The text of files by path: `before` as the round's start holds it (none when the round adds the
+   * file), `after` as every later commit does.
+   */
+  files?: Record<string, { before?: string; after: string }>;
+  /** The test map, else one module `api` whose tests are under `test/`. */
+  map?: MapRead;
+  /** The module whose report holds `onCode`; each other module's holds one passing test. */
+  module?: string;
+  /** The real path of a folder, else one where a link leads to the scratch trees alone. */
+  realPath?: (path: string) => string;
 }
 
 /** The red proof of that round, after the mutant step found `survivors`. */
@@ -106,6 +121,11 @@ export const proveSurvivorRound = async ({
   survivors = [addSurvivor],
   mutated = () => assert.fail('no survivor is run'),
   unreadable,
+  files = {},
+  map = oneModuleMap,
+  module: reported,
+  // A link leads to the scratch trees, as to macOS's /tmp.
+  realPath = (path) => path.replace('/scratch', '/private/scratch'),
 }: SurvivorRound) => {
   const [scheduled, started] = attemptStartedAt('mutants', 1, coded);
   assert.ok(scheduled && started);
@@ -128,6 +148,15 @@ export const proveSurvivorRound = async ({
 
   let roundReads = 0;
   const { git: reading } = fakeGit((_cwd, args) => {
+    if (args[0] === 'cat-file') {
+      const spec = args.at(-1) ?? '';
+      const at = spec.indexOf(':');
+      const file = files[spec.slice(at + 1)];
+      if (file !== undefined) {
+        const text = spec.slice(0, at) === coded ? file.before : file.after;
+        return text === undefined ? failed('fatal: path does not exist') : ok(text);
+      }
+    }
     // The test file as the first round left it, where the lines the round removed are looked for.
     if (args[0] === 'cat-file' && args.includes(`${coded}:${testFile}`)) {
       return unreadable === 'file' ? failed('fatal: bad object') : ok(startText);
@@ -163,7 +192,17 @@ export const proveSurvivorRound = async ({
     platform: 'linux',
     clock: () => new Date('2026-10-18T12:00:00.000Z'),
     reports: { clear: () => {}, read: () => ({ kind: 'missing' }) },
-    testReportsOf: () => ({ reports: [{ tests: onCode, other: '' }] }),
+    testReportsOf: ({ name }) => ({
+      reports: [
+        reported === undefined
+          ? { tests: onCode, other: '' }
+          : {
+              tests: name === reported ? onCode : [passing('serves')],
+              other: '',
+              module: name,
+            },
+      ],
+    }),
     readingIn: (check, result) => readingOn(check, result, false),
     runCheck: async () => ({
       exitCode: onCode.some(({ result }) => result === 'failed') ? 1 : 0,
@@ -174,10 +213,9 @@ export const proveSurvivorRound = async ({
     }),
     prepare: () => undefined,
     testMap: {
-      at: async () => oneModuleMap,
+      at: async () => map,
       reports: () => ({ paths: [] }),
-      // A link leads to the scratch trees, as to macOS's /tmp.
-      realPath: (path) => path.replace('/scratch', '/private/scratch'),
+      realPath,
       isFolder: () => false,
     },
     cellarman: (_recipe, stepId) => stepId === 'implement',
@@ -203,7 +241,7 @@ export const proveSurvivorRound = async ({
     { batchId: '12-1', stepId: 'red', attempt: 1 },
     {
       repo: 'acme/api',
-      path: join('/work', 'acme.api', 'attempts', '12-1', 'red', '1'),
+      path: worktreePath,
       branch: 'foedrum/12-1/red/1',
       commit: redStart,
     },

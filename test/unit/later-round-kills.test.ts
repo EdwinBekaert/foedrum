@@ -14,7 +14,7 @@ import type { EventStore } from '../../src/engine/event-store.ts';
 import { mutantsCapEffects } from '../../src/engine/mutants-cap.ts';
 import { pullRequestKey, pushKey } from '../../src/engine/pull-request.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import { survivorText } from '../../src/engine/survivors.ts';
+import type { ReportedTest } from '../../src/formats/test-report.ts';
 import type { MutantRecord } from '../../src/schemas/events.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -26,7 +26,9 @@ import {
   ran,
   strengthened,
   testFile,
+  worktreePath,
 } from '../helpers/later-round-proof.ts';
+import { noKill } from '../helpers/later-round-reports.ts';
 import { mutantsHost } from '../helpers/mutants-host.ts';
 import { blockedOn, clampSurvivor } from '../helpers/survivor-rounds.ts';
 
@@ -54,12 +56,6 @@ const prove = async (
     mutated: ({ path }) => mutated(path),
   });
   return end.ending;
-};
-
-const noKill = {
-  kind: 'failed',
-  retryable: false,
-  reason: `the red proof of step gauge failed: no new test fails on a surviving mutant: ${survivorText(addSurvivor)}`,
 };
 
 describe('the kills of a survivor round that added no test', () => {
@@ -92,6 +88,69 @@ describe('the kills of a survivor round that added no test', () => {
       ran([{ ...passing('adds two numbers', testFile), result: 'failed' }]),
     );
     assert.deepEqual(ending, noKill);
+  });
+});
+
+/** The test of the round failing on its code by its own assertion, placed in `file`. */
+const ownRed = (file = testFile): ReportedTest => ({
+  ...passing('adds two numbers', file),
+  result: 'failed',
+  assertion: true,
+});
+
+describe('a survivor round whose own red test fails on its code', () => {
+  it("knows the test as its own where the report places it under the worktree's real path", async () => {
+    const real = (path: string): string => path.replace('work', 'private-work');
+    const end = await proveSurvivorRound({
+      round: strengthened,
+      onCode: [ownRed(join(real(worktreePath), testFile))],
+      mutated: () => ran([passing('adds two numbers')]),
+      realPath: real,
+    });
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+  });
+
+  it('leaves a survivor whose run timed out to the follow-up when the round added no test', async () => {
+    const end = await proveSurvivorRound({
+      round: strengthened,
+      onCode: [ownRed()],
+      mutated: () => ({
+        kind: 'ran',
+        reading: {
+          result: 'killed',
+          killed: 'timed-out',
+          check: 'test',
+          command: 'npm test',
+          durationMs: 0,
+          tail: '',
+        },
+        reports: [],
+      }),
+    });
+    assert.deepEqual(end.survivorsLeft, [addSurvivor]);
+  });
+});
+
+describe('a survivor round that renamed a test file', () => {
+  it('judges the file by its new path, so a move out of the test areas changes not only tests', async () => {
+    const moved = [
+      `diff --git a/${testFile} b/src/add.test.mjs`,
+      `--- a/${testFile}`,
+      '+++ b/src/add.test.mjs',
+      '@@ -2 +2 @@',
+      '-  assert.equal(add(1, 2), 3);',
+      '+  assert.equal(add(-1, -2), -3);',
+      '',
+    ].join('\n');
+    const ending = await prove(moved, () =>
+      ran([{ ...passing('adds two numbers'), result: 'failed' }]),
+    );
+    assert.deepEqual(ending, {
+      kind: 'failed',
+      retryable: false,
+      reason:
+        'the red proof of step gauge failed: no test fails, so none shows the behaviour missing',
+    });
   });
 });
 

@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import * as attemptHouseYeast from '../../src/brewers/attempt-house-yeast.ts';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import type { MapRead } from '../../src/checks/test-map.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
@@ -389,6 +390,19 @@ describe('the rules of a first test-writing attempt, by the files the order will
       git: repository({ rules: only('api-tests'), tree: [...many, 'api/test/limit.test.ts'] }),
     });
     assert.deepEqual(await rulesOf(plan), chosen('api-tests'));
+  });
+
+  it("a first gauge attempt lists the base's files within the listing limit the module exports", async () => {
+    const limits: unknown[] = [];
+    const inner = repository({ rules: only('api-tests') });
+    const git: Git = (cwd, args, options) => {
+      if (args.includes('ls-tree') && args.includes('-r')) limits.push(options?.maxOutputBytes);
+      return inner(cwd, args, options);
+    };
+    await planOf('gauge', { events: firstGauge, map: testMap, git });
+    // Read from the module's namespace, so the suite loads while the constant is not exported.
+    const { MAX_LISTING_BYTES } = attemptHouseYeast as Record<string, unknown>;
+    assert.deepEqual(limits, [MAX_LISTING_BYTES]);
   });
 
   it('a first gauge attempt has no token budget for the rules of the map and the tests', async () => {

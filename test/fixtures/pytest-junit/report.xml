@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="1" failures="8" skipped="0" tests="8" time="0.018" timestamp="2026-12-25T10:10:01.949792+01:00" hostname="host"><testcase classname="tests.test_add" name="test_sum" time="0.000"><failure message="assert 0 == 3&#10; +  where 0 = add(1, 2)">def test_sum():
+&gt;       assert add(1, 2) == 3
+E       assert 0 == 3
+E        +  where 0 = add(1, 2)
+
+tests/test_add.py:9: AssertionError</failure></testcase><testcase classname="tests.test_add" name="test_raises_an_assertion_error" time="0.000"><failure message="AssertionError: the sum is wrong">def test_raises_an_assertion_error():
+&gt;       raise AssertionError("the sum is wrong")
+E       AssertionError: the sum is wrong
+
+tests/test_add.py:13: AssertionError</failure></testcase><testcase classname="tests.test_add" name="test_raises_a_value_error" time="0.000"><failure message="ValueError: no sum">def test_raises_a_value_error():
+&gt;       raise ValueError("no sum")
+E       ValueError: no sum
+
+tests/test_add.py:17: ValueError</failure></testcase><testcase classname="tests.test_add" name="test_value_error_quoting_an_assert" time="0.000"><failure message="ValueError: assert 1 == 2">def test_value_error_quoting_an_assert():
+&gt;       raise ValueError("assert 1 == 2")
+E       ValueError: assert 1 == 2
+
+tests/test_add.py:21: ValueError</failure></testcase><testcase classname="tests.test_add" name="test_value_error_quoting_an_assert_on_a_later_line" time="0.000"><failure message="ValueError: no sum&#10;assert 1 == 2">def test_value_error_quoting_an_assert_on_a_later_line():
+&gt;       raise ValueError("no sum\nassert 1 == 2")
+E       ValueError: no sum
+E       assert 1 == 2
+
+tests/test_add.py:25: ValueError</failure></testcase><testcase classname="tests.test_add" name="test_assert_quoting_a_load_error" time="0.000"><failure message="assert &quot;ImportError:...rt name 'add'&quot; == ''&#10;  &#10;  + ImportError: cannot import name 'add'">def test_assert_quoting_a_load_error():
+&gt;       assert "ImportError: cannot import name 'add'" == ""
+E       assert "ImportError:...rt name 'add'" == ''
+E         
+E         + ImportError: cannot import name 'add'
+
+tests/test_add.py:29: AssertionError</failure></testcase><testcase classname="tests.test_add" name="test_assert_and_teardown_error" time="0.000"><failure message="assert 0 == 4&#10; +  where 0 = add(2, 2)">broken_teardown = None
+
+    def test_assert_and_teardown_error(broken_teardown):
+&gt;       assert add(2, 2) == 4
+E       assert 0 == 4
+E        +  where 0 = add(2, 2)
+
+tests/test_add.py:39: AssertionError</failure></testcase><testcase classname="tests.test_add" name="test_assert_and_teardown_error" time="0.000"><error message="failed on teardown with &quot;RuntimeError: the teardown broke&quot;">@pytest.fixture
+    def broken_teardown():
+        yield
+&gt;       raise RuntimeError("the teardown broke")
+E       RuntimeError: the teardown broke
+
+tests/test_add.py:35: RuntimeError</error></testcase><testcase classname="tests.test_add.TestAdd" name="test_zero" time="0.000"><failure message="assert 0 == 1&#10; +  where 0 = add(0, 1)">self = &lt;test_add.TestAdd object at 0x7fb5bdb325d0&gt;
+
+    def test_zero(self):
+&gt;       assert add(0, 1) == 1
+E       assert 0 == 1
+E        +  where 0 = add(0, 1)
+
+tests/test_add.py:44: AssertionError</failure></testcase></testsuite></testsuites>
