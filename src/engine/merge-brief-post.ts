@@ -466,6 +466,7 @@ export const openLines = (
   steps.ids.flatMap((stepId) => {
     const succeeded = succeededOutput(steps.batch, stepId);
     const { rounds, latest, marks, filed } = markedFindings(steps.batch, stepId);
+    const ignored = ignoredIn(steps.batch, stepId, rounds);
     // A marked finding past the step's cap: nothing files it, so it is only counted.
     const unfiled = (nth: number, at: number) =>
       marks[nth]?.[at] === true && filed[nth]?.[at] !== true;
@@ -473,7 +474,9 @@ export const openLines = (
       succeeded === undefined
         ? []
         : (tastingOf(succeeded.output)?.findings ?? []).flatMap((finding, at) =>
-            unfiled(latest, at) || withheld(stepId, succeeded.attempt, finding)
+            unfiled(latest, at) ||
+            ignored(latest, finding) ||
+            withheld(stepId, succeeded.attempt, finding)
               ? []
               : [{ finding, filed: marks[latest]?.[at] === true }],
           );
@@ -484,6 +487,7 @@ export const openLines = (
         : roundFindings(round.ran).flatMap((finding, at) => {
             const marked = filed[nth]?.[at] === true;
             return (marked || notes[nth]?.[at] === true) &&
+              !ignored(nth, finding) &&
               !withheld(stepId, round.attempt, finding)
               ? [{ finding, filed: marked }]
               : [];
@@ -491,10 +495,14 @@ export const openLines = (
     );
     const listed = [...findings, ...earlier];
     const lost = marks.flatMap((round, nth) => round.filter((_, at) => unfiled(nth, at))).length;
-    const more = Math.max(0, listed.length - mostFindings) + lost;
+    // A step files no more than the list holds, so every filed finding is shown, and none is
+    // among those the count's note calls not filed.
+    let room = mostFindings - listed.filter(({ filed }) => filed).length;
+    const shown = listed.filter(({ filed }) => filed || room-- > 0);
+    const more = listed.length - shown.length + lost;
     const note = lost > 0 ? ', those marked as there before the change are not filed' : '';
     return [
-      ...capped(stepId, listed.slice(0, mostFindings), mostFindings, ({ finding, filed }) => {
+      ...capped(stepId, shown, mostFindings, ({ finding, filed }) => {
         const text = `${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`;
         return filed ? `pre-existing: ${text}${FILED_LATER}` : `open: ${text}`;
       }),

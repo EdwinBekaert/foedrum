@@ -23,6 +23,7 @@ import {
   missingNote,
   placeOf,
 } from '../schemas/out-doc.ts';
+import type { GroupOf } from './attempt-routes.ts';
 import { endedFields, type GitAnswer } from './clone-reads.ts';
 import { bounded, flatLine, MAX_ROUTE_INPUT_BYTES } from './input-text.ts';
 import type { PromptInput } from './prompt.ts';
@@ -250,7 +251,10 @@ export type EarlierRound = {
   dispositions: readonly Disposition[];
   /** The findings a person ignored in their answer to a findings stop of the batch, and who. */
   ignored?: readonly { by: string; finding: OpenFinding }[];
-  /** An approval's round: what it raised and nothing answered is noted, not open. */
+  /**
+   * An approval's round that sent nothing back: what it raised and nothing answered is noted, not
+   * open.
+   */
   noted?: true;
 } & (
   | { findings: readonly KeptFinding[]; more?: number }
@@ -266,16 +270,38 @@ export type EarlierRound = {
  * answered attempt that continued that one; a route of another step is never its own. A round of
  * another step that held its findings stands among them, its findings open.
  */
-export function earlierRoundsOf(batch: Batch, ref: AttemptRef): EarlierRound[] {
-  return roundsOf(batch, [ref.stepId], ref);
+export function earlierRoundsOf(
+  batch: Batch,
+  ref: AttemptRef,
+  groupOf: GroupOf = () => undefined,
+): EarlierRound[] {
+  return roundsOf(batch, [ref.stepId], ref, groupOf);
 }
 
 /**
  * The rounds of the current run of several lens steps together, in the order they started, with
  * each review round once.
  */
-export const earlierRoundsOfSteps = (batch: Batch, stepIds: readonly string[]): EarlierRound[] =>
-  roundsOf(batch, stepIds, undefined);
+export const earlierRoundsOfSteps = (
+  batch: Batch,
+  stepIds: readonly string[],
+  groupOf: GroupOf = () => undefined,
+): EarlierRound[] => roundsOf(batch, stepIds, undefined, groupOf);
+
+/**
+ * Whether a findings route took what the approving round of `stepId`'s `attempt` raised back: a
+ * parallel group goes back as one when any child of it asks for changes, which the step after its
+ * children on the path shows.
+ */
+function carriedBack(batch: Batch, stepId: string, attempt: number, groupOf: GroupOf): boolean {
+  const group = groupOf(stepId, attempt)?.group;
+  if (group === undefined) return false;
+  const after = (batch.path ?? [])
+    .slice(placeOnPath(batch, stepId, attempt) + 1)
+    .find((ref) => groupOf(ref.stepId, ref.attempt)?.group !== group);
+  if (after === undefined) return false;
+  return batch.steps.get(after.stepId)?.attempts.get(after.attempt)?.route?.why === 'findings';
+}
 
 /** `round` of the lens step `stepId` as an earlier round: its findings as the attempt recorded them. */
 function earlierRoundOf(
@@ -346,6 +372,7 @@ function roundsOf(
   batch: Batch,
   stepIds: readonly string[],
   before: AttemptRef | undefined,
+  groupOf: GroupOf,
 ): EarlierRound[] {
   const currentRun = before === undefined;
   // What a person ignored at a findings stop is settled for the rounds after it. A stop
@@ -362,7 +389,9 @@ function roundsOf(
         // Only here: a brewer a person rewound to (`roundsBeforeRewind`) still reads it as open.
         round: {
           ...earlierRoundOf(stepId, round, ignored),
-          ...(approved(round.ran) ? { noted: true as const } : {}),
+          ...(approved(round.ran) && !carriedBack(batch, stepId, round.attempt, groupOf)
+            ? { noted: true as const }
+            : {}),
         },
       })),
   );

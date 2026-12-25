@@ -1206,8 +1206,10 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ending.kind === 'blocked' &&
     ending.blockerKind === 'findings' &&
     survivorsOf(mutants).length > 0 &&
-    recipe?.group(stepId) === undefined &&
-    recipe?.rounds(waiting, stepId, 'findings') !== undefined &&
+    // A step its recipe lost has no route to ask about: `leftRecipe` below stops the batch.
+    recipe?.has(stepId) === true &&
+    recipe.group(stepId) === undefined &&
+    recipe.rounds(waiting, stepId, 'findings') !== undefined &&
     recipe.loopBack(waiting, stepId, 'findings') === undefined &&
     !allInClaudeFolder(ending.findings ?? []);
   if (read !== undefined) {
