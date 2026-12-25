@@ -596,11 +596,12 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     // The check's sandbox starts the run in the worktree's real path, where its runner writes
     // absolute paths when a link leads to the worktree (macOS's /tmp, a junction).
     const realRoot = realPathOf(worktree.path);
+    const roots = [worktree.path, realRoot];
     // Only a count in the reason, which a route input and the status comment quote.
     const missing = named === undefined || silent ? undefined : unreportedNames(named, read);
     const total = named === undefined ? 0 : named.tests.length + named.regressionTests.length;
     const foldCase = foldsCase(platform);
-    const judged = withoutRoots([...read, ...kindReports], [worktree.path, realRoot]);
+    const judged = withoutRoots([...read, ...kindReports], roots);
     const survivors = sentBack?.survivors ?? [];
     // A round that dismissed every survivor owes no kill.
     const owesKills = survivors.length > 0 && sentBack?.dismissed !== true;
@@ -687,7 +688,6 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         const seen = new Map<string, ReportedTest>(
           located.flatMap(({ tests }) => tests).map((test) => [testPath(test), test]),
         );
-        const roots = [worktree.path, realRoot];
         const own = testsOnly
           ? await redTests(failing, sentBack, added, worktree, modules, roots, signal)
           : [];
