@@ -31,6 +31,22 @@ describe('the recipes under defaults/', () => {
   }
 });
 
+describe("the sessions a person sits with, outside the mash's", () => {
+  for (const [recipe, stepId] of [
+    ['pilot-batch', 'panel'],
+    ['stocktake', 'walk-through'],
+    ['security-stocktake', 'walk-through'],
+  ] as const) {
+    it(`${recipe}'s ${stepId} has its brewer tell the person to press Ctrl+D twice`, () => {
+      const loaded = loadRecipes(readBreweryFiles(join(root, '..', 'no-brewery')));
+      assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
+      const prompt = loaded.brewers.find(recipe, stepId)?.interactive?.prompt ?? '';
+      assert.match(prompt, /\btell the person to press Ctrl\+D twice to end the session\b/);
+      assert.doesNotMatch(prompt, /Ctrl\+C/);
+    });
+  }
+});
+
 describe('mash-in and the Innkeeper (ADR 0232)', () => {
   it("asks at its one step, through a read-only Innkeeper on standard, offering Foedrum's other recipes", () => {
     const loaded = loadRecipes(readBreweryFiles(join(root, '..', 'no-brewery')));

@@ -13,7 +13,7 @@ import { fold } from '../../src/engine/fold.ts';
 import { pullRequestText, stepReports } from '../../src/engine/pull-request.ts';
 import { pullRequestActions } from '../../src/engine/pull-request-actions.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
-import { pastBySkip } from '../../src/engine/skip-past.ts';
+import { pastBySkip, pastLine } from '../../src/engine/skip-past.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { statusEffects } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
@@ -427,6 +427,26 @@ describe('what a pull request says of a step a skip went past', () => {
     const reports = [{ stepId: 'correctness', summary: 'Blocked', assumptions: [], past }];
     const { body } = pullRequestText({ title: 'A title', reports });
     assert.match(body, /left open by a skip: and 2 more/);
+  });
+
+  it("names the Barkeeper's skip on the count of further findings: regression test", () => {
+    const past = {
+      line: '`correctness` is left',
+      findings: [],
+      more: 2,
+      open: true,
+      via: 'barkeeper' as const,
+    };
+    const reports = [{ stepId: 'correctness', summary: 'Blocked', assumptions: [], past }];
+    const { body } = pullRequestText({ title: 'A title', reports });
+    assert.match(body, /left open by the Barkeeper's skip: and 2 more/);
+  });
+
+  it("calls the skip past a step that never ran the Barkeeper's when it was: regression test", () => {
+    assert.equal(
+      pastLine({ stepId: 'plan', via: 'barkeeper' }),
+      "`plan` did not run, and the Barkeeper's skip went past it",
+    );
   });
 
   it('puts what a skip went past before the sections that grow: regression test', async () => {

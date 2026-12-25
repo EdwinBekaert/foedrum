@@ -112,6 +112,13 @@ describe('the plan of the retry of an attempt lost because its driver stopped (A
     assert.equal(plan.outDocFrom, join(workRoot, 'attempt-settings', '12-1', 'brew', '1.out.md'));
   });
 
+  it("names no lost session's folder on a headless step's retry (regression test)", async () => {
+    const plan = await planAfter([...ordered, started, lostToStop, ...retried]);
+    // The retry continues the lost session, and no person sits with it to be told of its out doc.
+    assert.deepEqual(plan.call.session, { kind: 'resume', id: sessionId });
+    assert.equal(plan.lostIn, undefined);
+  });
+
   it('names none after a failure of another reason, whose session reads as it does (regression test)', async () => {
     const plan = await planAfter([...ordered, started, crashed, ...retried]);
     assert.equal(plan.outDocFrom, undefined);

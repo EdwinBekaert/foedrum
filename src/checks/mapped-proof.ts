@@ -88,6 +88,7 @@ import {
   stepCommits,
   stepTests,
   survivorsSentBack,
+  withMergeAdditions,
 } from './step-commits.ts';
 import { type KindRun, namedTestFiles, planKinds } from './test-kinds.ts';
 import {
@@ -288,6 +289,8 @@ interface Placed {
 interface StartTexts {
   texts: readonly string[];
   paths: ReadonlySet<string>;
+  /** The lines a merge of the base midway removed from `paths`. */
+  mergedAway: readonly string[];
 }
 
 /** The tests a sent-back round added, and whether it changed a kind's. */
@@ -803,8 +806,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
 
   /**
    * A test the report places at no line is judged by the files as they were at the round's start:
-   * those the round changed, and the test files the step changed that the round did not add. They
-   * are read only then, each once.
+   * those the round changed, and the test files the step changed that the round did not add. What a
+   * merge of the base midway added is as old, though the start holds none of it. They are read only
+   * then, each once.
    */
   const readAtStart = async (
     { modules, worktree, signal, diff, sentBack }: Proof,
@@ -812,6 +816,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     { stuck }: Ends,
   ): Promise<StartTexts | AttemptEnd> => {
     let texts: string[] = [];
+    let mergedAway: readonly string[] = [];
     const paths = new Set<string>();
     if (sentBack !== undefined && unplacedTests(judged).length > 0) {
       // A file the round made is not there as it starts, though a later part of its change, read
@@ -826,11 +831,24 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       for (const path of keptPaths(diff)) {
         if (!made.has(path) && isTestFile(modules, path)) paths.add(path);
       }
-      const read = await textsAt(worktree.repo, sentBack.from, paths, signal, changed);
+      const started = await textsAt(worktree.repo, sentBack.from, paths, signal, changed);
+      const read =
+        'why' in started
+          ? started
+          : await withMergeAdditions(
+              git,
+              clone(worktree.repo),
+              started.texts,
+              sentBack.ranges,
+              (path) => isTestFile(modules, path),
+              signal,
+              paths,
+            );
       if ('why' in read) return stuck(read.why);
       texts = read.texts;
+      mergedAway = read.removed ?? [];
     }
-    return { texts, paths };
+    return { texts, paths, mergedAway };
   };
 
   /** What a sent-back round did to the tests: those it added, and whether it changed a kind's. */
@@ -870,6 +888,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         atStart.texts,
         realRoot,
         moduleIn(modules),
+        atStart.mergedAway,
       );
       // A test no added line declares may be one of a test file nothing changed: they are read then.
       const unwritten = addedByNoLine(judged, sentBack.diff, added);

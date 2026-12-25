@@ -12,6 +12,7 @@ import { eventsOf, grantsOf, KINDS } from '../helpers/barkeeper.ts';
 import {
   barkeeperAdds,
   failedStop,
+  fromBarkeeper,
   planStop,
   stopRecipes,
   storeAt,
@@ -124,6 +125,14 @@ describe('the reply to a command of the Barkeeper', () => {
     const store = storeAt(planStop(), grantsOf(KINDS));
     const { stdout } = await barkeeperAdds(store, ['approve', '100']);
     assert.match(stdout, /\bplan approved by barkeeper$/m);
+  });
+
+  it('says nothing of the Barkeeper in the reply to a command that was refused: regression test', async () => {
+    // With no right handed over, the Barkeeper's retry is refused.
+    const { exitCode, stdout, stderr } = await fromBarkeeper(storeAt(failedStop()), RETRY);
+    assert.notEqual(exitCode, 0, stdout);
+    assert.match(stderr, /retry/);
+    assert.equal(stdout, '');
   });
 
   it('says by barkeeper once in the reply to a cancel, whose first line already ends with it', async () => {

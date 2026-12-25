@@ -418,6 +418,9 @@ export function dismissedSurvivorsSentBack(
 /** More than the runner's default 4 MiB: a large but ordinary change (fixtures, a lock file). */
 const MAX_DIFF_BYTES = 16 * 1024 * 1024;
 
+/** `paths` as git takes them after `--`: a name that starts with ":" is no pathspec magic. */
+const literally = (paths: readonly string[]): string[] => paths.map((path) => `:(literal)${path}`);
+
 /**
  * The files changed in `range`, read in the clone `cwd` whatever the user's diff settings; or why
  * git could not read them.
@@ -446,8 +449,7 @@ export async function readDiff(
     range.to,
     '--',
   ];
-  // A brewer names the files: a name that starts with ":" is no pathspec magic.
-  const specs = paths.map((path) => `:(literal)${path}`);
+  const specs = literally(paths);
   const files: DiffFile[] = [];
   // Many paths go over several calls, as one command line holds only so many. No path is one call,
   // which reads every file.
@@ -473,7 +475,12 @@ export async function readColouredDiff(
   cwd: string,
   range: CommitRange,
   signal: AbortSignal,
+  paths: readonly string[] = [],
 ): Promise<{ text: string } | { error: string }> {
+  // Git marks a move only among the files of one call, so paths that need more than one command
+  // line are not split: every file is read.
+  const runs = runsOf(literally(paths));
+  const limit = runs.length === 1 ? ['--', ...runs.flat()] : [];
   // Made as `readDiff` makes the plain read, so both name the same files and lines: a rename is no
   // move and a `-diff` attribute never makes a file binary (`diffArgs` fixes the paths). `diffArgs`
   // ends on one revision, the range's `to` follows it. No context lines, as in the plain read: the
@@ -481,7 +488,7 @@ export async function readColouredDiff(
   // colour.
   const args = diffArgs(range.from);
   args.splice(args.indexOf('diff') + 1, 0, '--text', '--no-renames', '--unified=0');
-  const result = await git(cwd, [...args, range.to], {
+  const result = await git(cwd, [...args, range.to, ...limit], {
     maxOutputBytes: MAX_DIFF_BYTES,
     signal,
   });
@@ -505,6 +512,47 @@ export async function readRounds(
     files.push(...read.files);
   }
   return { files };
+}
+
+/**
+ * `texts`, and with them the lines that each merge between `stretches`, an attempt's own commits,
+ * added to the files `isTest` names; or why git could not read them. `removed`, when there are any,
+ * holds the lines the merges took from those of `held`, the files whose text `texts` holds: a line
+ * a merge edited is in `texts` twice. Only the merge's own change is read, so what the attempt
+ * wrote before or after it is in none.
+ */
+export async function withMergeAdditions(
+  git: Git,
+  cwd: string,
+  texts: readonly string[],
+  stretches: readonly CommitRange[],
+  isTest: (path: string) => boolean,
+  signal: AbortSignal,
+  held: ReadonlySet<string> = new Set(),
+): Promise<{ texts: string[]; removed?: string[] } | { why: string }> {
+  const all = [...texts];
+  const removed: string[] = [];
+  for (const [at, { from: merge }] of stretches.slice(1).entries()) {
+    const range = { from: (stretches[at] as CommitRange).to, to: merge };
+    let read = await readDiff(git, cwd, range, { signal });
+    // A merged base may have brought more than a diff read holds: then only test files are read.
+    if ('error' in read) {
+      const listed = await readFilesAt(git, cwd, merge, signal);
+      if ('error' in listed)
+        return { why: `the files at ${merge} cannot be read: ${listed.error}` };
+      // A test file the merge deleted is listed only by `held`.
+      const paths = [...new Set([...listed.files, ...held])].filter(isTest);
+      // A read that names no path reads every file.
+      if (paths.length === 0) continue;
+      read = await readDiff(git, cwd, range, { signal, paths });
+      if ('error' in read) return { why: `the merge at ${merge} cannot be read: ${read.error}` };
+    }
+    for (const { oldPath = '', newPath = '', added, removed: gone } of read.files) {
+      if (isTest(newPath)) all.push(added.join('\n'));
+      if (isTest(oldPath) && held.has(oldPath)) removed.push(...gone);
+    }
+  }
+  return removed.length === 0 ? { texts: all } : { texts: all, removed };
 }
 
 /**

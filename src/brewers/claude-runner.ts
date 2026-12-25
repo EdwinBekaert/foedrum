@@ -39,6 +39,7 @@ import {
   streamProcess,
   type Timers,
 } from '../platform/processes.ts';
+import { type ReplaceFileSyncOptions, replaceFileSync } from '../platform/replace-file.ts';
 import type { AttemptSettings } from '../schemas/attempt-settings.ts';
 import type {
   AttemptReads,
@@ -258,6 +259,19 @@ export function writeSystemPromptFile(file: string, text: string): void {
 }
 
 /**
+ * The real path of the out doc `file` in `root`, the worktree: a link in its place stays itself,
+ * never the file it points at. Throws when it is outside the worktree, where a linked folder on its
+ * path (a junction needs no privilege on Windows), or `..`, could lead.
+ */
+const outDocPlace = (file: string, root: string): string => {
+  const real = join(realpathSync(dirname(file)), basename(file));
+  if (pathInside(realpathSync(root), real) === undefined) {
+    throw new Error(`the out doc ${file} is outside the worktree`);
+  }
+  return real;
+};
+
+/**
  * Removes the out doc `file` a run before left in `root`, the worktree, so a resumed run is read by
  * what it writes itself; nothing when there is none. Throws when it cannot.
  */
@@ -265,13 +279,25 @@ export function clearOutDocFile(file: string, root: string): void {
   const found = lstatSync(file, { throwIfNoEntry: false });
   // A folder is no out doc, and the read after the run says so.
   if (found === undefined || found.isDirectory()) return;
-  // A linked folder on its path (a junction needs no privilege on Windows), or `..`, could lead
-  // out of the worktree; a link in its place goes itself, never the file it points at.
-  const real = join(realpathSync(dirname(file)), basename(file));
-  if (pathInside(realpathSync(root), real) === undefined) {
-    throw new Error(`the out doc ${file} is outside the worktree`);
-  }
+  outDocPlace(file, root);
   unlinkSync(file);
+}
+
+/**
+ * Moves the out doc `file` a lost session left in `root`, the worktree, to a name beside it that
+ * ends in `.lost-before-<attempt>`, and returns that path: the session that continues the lost one
+ * then never ends on it, and the person still has it. Throws when it cannot.
+ */
+export function setAsideOutDocFile(
+  file: string,
+  root: string,
+  attempt: number,
+  options: ReplaceFileSyncOptions = {},
+): string {
+  const real = outDocPlace(file, root);
+  const suffix = `.lost-before-${attempt}`;
+  replaceFileSync(real, `${real}${suffix}`, options);
+  return `${file}${suffix}`;
 }
 
 /**
@@ -290,13 +316,8 @@ export function restoreOutDocFile(file: string, root: string, copy: string): voi
     if (errorCode(error) === 'ENOENT') return;
     throw error;
   }
-  // As clearOutDocFile: a linked folder on its path, or `..`, could lead out of the worktree.
-  const real = join(realpathSync(dirname(file)), basename(file));
-  if (pathInside(realpathSync(root), real) === undefined) {
-    throw new Error(`the out doc ${file} is outside the worktree`);
-  }
   // A new file only: `wx` neither follows a link put in its place nor overwrites one.
-  writeFileSync(real, text, { flag: 'wx' });
+  writeFileSync(outDocPlace(file, root), text, { flag: 'wx' });
 }
 
 /** How the process ended, from what the stream process answered. */

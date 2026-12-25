@@ -382,10 +382,45 @@ describe('the survivors Brett runs again', () => {
       runMs: 5_000,
       throwsOn: BROKEN,
     });
-    assert.deepStrictEqual(timedOf(end), [
-      ['export const add = (a, b) => a * b;', 5_000],
-      ['export const add = (a, b) => a - b;', 5_000],
+    assert.deepStrictEqual(
+      end.mutants?.map(({ replacement, durationMs }) => [replacement, durationMs]).sort(),
+      [
+        ['export const add = (a, b) => a * b;', 5_000],
+        ['export const add = (a, b) => a - b;', 5_000],
+        ['export const add = (a, b) => a / b;', 0],
+      ],
+    );
+  });
+
+  it('records one Brett proposes again once when git throws before any mutant ran', async () => {
+    const end = await runAgain({
+      commit: BUILT,
+      broken: { call: 'since', throws: true },
+      proposed: [multiplies, mutantEdit({ tests: [] })],
+    });
+    assert.deepStrictEqual(editsOf(end), [
+      ['export const add = (a, b) => a * b;', 'notJudged'],
+      ['export const add = (a, b) => a - b;', 'notJudged'],
     ]);
+  });
+
+  it('records the same edit of another line or file on its own when git throws: regression test', async () => {
+    const end = await runAgain({
+      commit: BUILT,
+      broken: { call: 'since', throws: true },
+      proposed: [
+        mutantEdit({ line: 2, tests: [] }),
+        mutantEdit({ file: 'src/other.mjs', tests: [] }),
+      ],
+    });
+    assert.deepStrictEqual(
+      end.mutants?.map(({ file, line, verdict }) => [file, line, verdict.kind]).sort(),
+      [
+        ['src/add.mjs', 1, 'notJudged'],
+        ['src/add.mjs', 2, 'notJudged'],
+        ['src/other.mjs', 1, 'notJudged'],
+      ],
+    );
   });
 
   it('judges one after main gained more than 16 MiB of binary files since it was found', async () => {

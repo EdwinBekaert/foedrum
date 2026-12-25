@@ -262,6 +262,45 @@ describe('mutated, the verdicts a later round keeps (ADR 0441)', () => {
     );
   });
 
+  // A line may have moved out of a file the batch deleted, so that file is one of them.
+  it("limits the moved-line read since the round before to the batch's files", async () => {
+    const old = 'export const old = 1;';
+    // A file the batch added has no old path, and is one of them by its new one.
+    const created = [
+      'diff --git a/src/new.mjs b/src/new.mjs',
+      'new file mode 100644',
+      '--- /dev/null',
+      '+++ b/src/new.mjs',
+      '@@ -0,0 +1 @@',
+      '+export const fresh = 1;',
+      '',
+    ].join('\n');
+    const fake = gitOf(
+      `${appended('src/add.mjs', 1, [old])}${deleted('src/old.mjs', [old])}`,
+      {},
+      {
+        batch: `${appended('src/add.mjs', 0, ['export const add = 1;', old])}${created}${deleted('src/old.mjs', [old])}`,
+      },
+    );
+    const asked: string[][] = [];
+    const git: Git = async (cwd, args, options) => {
+      asked.push([...args]);
+      return fake(cwd, args, options);
+    };
+    await run({ earlier: [record(1, { kind: 'timedOut' }, 'src/other.mjs')], git });
+    const since = asked.filter(
+      (args) => args.includes('--color=always') && args.includes(first) && args.includes(second),
+    );
+    assert.equal(since.length, 1);
+    const [args = []] = since;
+    const at = args.indexOf('--');
+    assert.deepStrictEqual(at === -1 ? [] : args.slice(at + 1).sort(), [
+      ':(literal)src/add.mjs',
+      ':(literal)src/new.mjs',
+      ':(literal)src/old.mjs',
+    ]);
+  });
+
   it('drops the verdicts of a file the round deleted, and keeps those of a file it left', async () => {
     const earlier = [
       record(1, { kind: 'timedOut' }),
