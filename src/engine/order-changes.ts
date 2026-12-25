@@ -222,12 +222,11 @@ export const changesSince = (
 };
 
 /**
- * What the check compares the changes of `batch`'s issue with: its approval, but for a claimed pull
- * request, until a person's continue, the moment it was ordered, by a person or by serve, whatever
- * its labels. Nobody approved the comments of one serve ordered, so they still reach no brewer
- * (`approvedAt`).
+ * What decides whether the check asks about `batch`'s issue: a change since its approval, but for a
+ * claimed pull request, until a person's continue, one since the moment it was ordered, by a person
+ * or by serve, whatever its labels.
  */
-const comparedWith = (batch: Batch, approval: Approval | undefined): Approval | undefined => {
+const asksSince = (batch: Batch, approval: Approval | undefined): Approval | undefined => {
   const { claimedPullRequest, orderedAt } = batch;
   if (claimedPullRequest === undefined || orderedAt === undefined) return approval;
   if (approval?.continued === true) return approval;
@@ -246,10 +245,7 @@ export const createOrderCheck =
     const { repo, issue } = batch;
     if (repo === undefined) return undefined;
     const read = await activity(repo, issue, signal);
-    const approval = comparedWith(
-      batch,
-      approvedAt(batch, read, filterOf(repo), users, proof?.approvedUpTo),
-    );
+    const approval = approvedAt(batch, read, filterOf(repo), users, proof?.approvedUpTo);
     // A proof's brewer reads only the comments its source heard: a later one reaches no brewer.
     const heard =
       proof === undefined
@@ -262,5 +258,8 @@ export const createOrderCheck =
                 (proof.heardBefore !== undefined && Date.parse(created) <= proof.heardBefore),
             ),
           };
+    if (changesSince(heard, asksSince(batch, approval), login) === undefined) return undefined;
+    // A continue approves everything up to its time, so the question also names what is older than
+    // the order and nobody approved.
     return changesSince(heard, approval, login);
   };
