@@ -13,7 +13,7 @@ The rule in full is on the [GitHub page](../design/humans/github.md).
 
 - **Each intake pass of `foedrum serve` reads the draft state** of each open pull request Foedrum marked ready whose brief is still current and that has no recorded hold, after it recorded the checks and the reviews, which say whether a brief is still current.
 - **A draft it finds is a person's hold**, recorded under the key of the pull request's next draft mark as `{ held: true }`, as the driver records one it finds, so no brief marks it ready while the hold lasts.
-- **A held pull request that is ready again is held no more**: each pass reads the draft state of each open one too, and records a ready one under the key of its next ready mark as `{ ready: true }`.
+- **A held pull request that is ready again is held no more**: each pass also reads the draft state of each one whose batch is on tap or brewing and that Foedrum still follows, its brief current or not, and records a ready one under the key of its next ready mark as `{ ready: true }`.
 - **The ledger is read again once GitHub answered**: a mark the driver recorded meanwhile leaves nothing to record.
 - **A pull request whose brief is no longer current is the driver's**: it turns it back into a draft, and records a hold when it finds it one already.
 
@@ -24,6 +24,7 @@ The rule in full is on the [GitHub page](../design/humans/github.md).
 - A draft state that cannot be read records nothing, the pass says so, and the next pass reads it again.
 - `foedrum brew` alone runs no intake pass, so it sees no such draft.
 - A surface says it from the pass that records it, not from the moment the person turns the pull request.
+- Still open: a held pull request whose latest push pushed nothing is followed no more, so its hold stays, and a surface goes on saying to mark it ready after the person did.
 - Code: `recordDraftHolds` in `src/engine/ready-for-review.ts`, called by `createIntake` in `src/engine/intake.ts`, which `src/cli/serve.ts` gives the draft reader.
 
 ## Alternatives considered

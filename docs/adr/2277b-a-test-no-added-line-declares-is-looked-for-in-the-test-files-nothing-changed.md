@@ -13,7 +13,7 @@ The rule in full is the [red proof](../design/checks/red-proof.md)'s.
 
 - **The other test files are read only when needed**: when a sent-back round seems to have added a test the report places at no line, and no line the round adds declares it.
 - **They are every other file of a module's test area** that the round's start holds.
-- **A declaration there makes the test an older one**: a line that opens a `test(` or `it(` call with the name, or a template literal that fits it, or declares it with Python's `def` or as a C# method.
+- **A declaration there makes the test an older one**: a line that opens a `test(` or `it(` call with the name, or the part after its last ` > `, or a template literal that fits either, or declares it with Python's `def` or as a C# method.
   A name a file only quotes is no test of that file.
 - **Declarations are not counted** in these files: one answers every test of its path.
 
@@ -22,7 +22,7 @@ The rule in full is the [red proof](../design/checks/red-proof.md)'s.
 - A batch under way needs no change, and a Brewery changes nothing by hand.
 - Such a round reads every test file of the repository's test areas at its start, one git read each.
 - A test file that cannot be read there ends the red proof Stuck on its environment.
-- Still open: a test the round adds by a loop or a helper, whose name a test file nothing changed declares, is taken as older.
+- Still open: a test the round adds by a loop or a helper, whose name, or the part after its last ` > `, a test file nothing changed declares, is taken as older.
 - Code: `addedByNoLine` and `declaredIn` in `src/checks/red-proof.ts`, `proveMapped` in `src/checks/mapped-proof.ts`.
 
 ## Alternatives considered
