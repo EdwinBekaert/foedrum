@@ -28,7 +28,7 @@ import {
   type UnfixedFinding,
   unfixedOf,
 } from '../schemas/out-doc.ts';
-import { type BatchEffectKey, BodyResult, PushResult } from '../schemas/store.ts';
+import { type BatchEffectKey, BodyResult, OpenedPullRequest, PushResult } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
 import { repoFolder } from '../workspace/attempt-worktrees.ts';
 import { latestSections } from './earlier-sections.ts';
@@ -214,11 +214,18 @@ export const latestBody = (state: State, batchId: string): BodyResult | undefine
 export const bottleBranch = (batchId: string, repo: string): string =>
   `foedrum/${batchId}/${repoFolder(repo)}`;
 
+const openedResult = (state: State, batchId: string): OpenedPullRequest | undefined =>
+  OpenedPullRequest.safeParse(state.effects.get(effectKey.encode(pullRequestKey(batchId)))).data;
+
 /** The pull request the ledger recorded for `batchId`, by its URL, or `undefined`. */
 export const openedPullRequest = (state: State, batchId: string): string | undefined => {
-  const result = state.effects.get(effectKey.encode(pullRequestKey(batchId)));
-  return typeof result === 'string' ? result : undefined;
+  const result = openedResult(state, batchId);
+  return typeof result === 'object' ? result.url : result;
 };
+
+/** Whether the ledger recorded that the pull request of `batchId` opened ready, with no drafts. */
+export const openedDraftless = (state: State, batchId: string): boolean =>
+  typeof openedResult(state, batchId) === 'object';
 
 /**
  * The open pull request of `batch` that its ledger opened, with the commit and the bottle branch

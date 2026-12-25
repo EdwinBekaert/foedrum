@@ -89,10 +89,10 @@ import {
 import { sentBackFrom } from './pull-request-fix.ts';
 import { checkPairs } from './pull-request-pairs.ts';
 import { hasSubOrdersLeft, type QueuedOrder, rankQueue } from './ranks.ts';
-import type { PullRequestDrafts } from './ready-for-review.ts';
+import { type PullRequestDrafts, recordDraftHolds } from './ready-for-review.ts';
 import { mergedOf, readySubOrders } from './ready-set.ts';
 import { recipeLabels } from './recipe-labels.ts';
-import type { Recipe } from './recipes.ts';
+import type { Recipe, Recipes } from './recipes.ts';
 import { type ReleaseReader, recordReleases } from './releases.ts';
 
 /**
@@ -207,6 +207,11 @@ export interface IntakeOptions {
    * of one Foedrum marked ready; none by default.
    */
   drafts?: Pick<PullRequestDrafts, 'isDraft'>;
+  /**
+   * The Brewery's recipes, which say whether a recorded review ends a brief `drafts` asks about;
+   * without them, every recipe has a way back.
+   */
+  recipes?: Recipes;
   /**
    * What reads the latest release of each repository a `release` blocker waits on, which each pass
    * records once it holds the blockers' merges; none by default.
@@ -551,6 +556,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
     checks,
     checkTestStep,
     reviews,
+    drafts,
     releases,
     limits = NO_LIMITS,
   } = options;
@@ -1047,6 +1053,10 @@ export const createIntake = (options: IntakeOptions): Intake => {
     if (reviews !== undefined && !signal.aborted) {
       const who = { users: authors, self: claimant.login };
       await recordReviews({ log, reader: reviews, clock, failed, ...who }, signal);
+    }
+    // After the checks and reviews, which say whether a brief is still current.
+    if (drafts !== undefined && !signal.aborted) {
+      await recordDraftHolds({ log, drafts, recipes: options.recipes, clock, failed }, signal);
     }
     if (bases.length > 0 && !signal.aborted) {
       await checkBases({ log, repositories: bases, clock, failed }, signal);

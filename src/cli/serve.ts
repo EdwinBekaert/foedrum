@@ -745,6 +745,8 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         checks: githubCheckReader(reads, client),
         checkTestStep: (repo) => repositories.find((each) => each.repo === repo)?.ciTestStep,
         reviews: githubReviewReader(reads),
+        drafts: githubPullRequestDrafts({ client, reads }),
+        recipes,
         releases: githubReleaseReader(reads, client),
         // The next tick applies the effects of what the pass ordered, so an issue shows its Ordered
         // lane before the pass routes its batch: never beside a drive.
