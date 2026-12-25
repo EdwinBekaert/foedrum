@@ -263,6 +263,94 @@ describe('a survivor round with a killing test a loop declares, beside a quoted 
   });
 });
 
+describe('a survivor round that deletes a test and writes a red one of its name elsewhere', () => {
+  const sum = '    assert.equal(add(-1, -2), -3);';
+  const clamping = [
+    "  it('works', () => {",
+    '    assert.equal(clamp(12), 10);',
+    '  });',
+    "  it('floors', () => {});",
+    '});',
+  ];
+  const red = ["  it('works', () => {", sum, '  });'];
+
+  /**
+   * The round that leaves `after` of `before`, by `hunks`: the `works` of `group`, which opens on
+   * line `line` of it, fails on the code.
+   */
+  const prove = (
+    before: readonly string[],
+    after: readonly string[],
+    hunks: readonly string[],
+    group: string,
+    line: number,
+  ) => {
+    const report = (root?: string) =>
+      tapTests(
+        {
+          name: group,
+          of: [
+            {
+              name: 'works',
+              ...(root === undefined ? {} : { failsAt: { file: join(root, testFile), line } }),
+            },
+          ],
+        },
+        { name: 'clamping', of: [{ name: 'floors' }] },
+      );
+    return proveSurvivorRound({
+      first: newFile(testFile, before),
+      round: patch(testFile, `a/${testFile}`, ...hunks),
+      files: { [testFile]: { before: fileText(before), after: fileText(after) } },
+      onCode: report(worktreePath),
+      mutated: () => ran(report()),
+    });
+  };
+  const removed = (lines: readonly string[]) => lines.map((line) => `-${line}`);
+  const added = (lines: readonly string[]) => lines.map((line) => `+${line}`);
+
+  it('refuses the lines when the red one stands in a group that was there', async () => {
+    const addition = ["describe('addition', () => {", "  it('adds', () => {});"];
+    const before = [...addition, '});', "describe('clamping', () => {", ...clamping];
+    const end = await prove(
+      before,
+      [...addition, ...red, '});', "describe('clamping', () => {", ...clamping.slice(3)],
+      ['@@ -2,0 +3,3 @@', ...added(red), '@@ -5,3 +7,0 @@', ...removed(clamping.slice(0, 3))],
+      'addition',
+      3,
+    );
+    assert.deepEqual(end.ending, weakenedAt(testFile, 5));
+  });
+
+  it('refuses the lines when the red one stands in a group the round adds', async () => {
+    const before = ["describe('clamping', () => {", ...clamping];
+    const group = ["describe('addition', () => {", ...red, '});'];
+    const end = await prove(
+      before,
+      ["describe('clamping', () => {", ...clamping.slice(3), ...group],
+      ['@@ -2,3 +1,0 @@', ...removed(clamping.slice(0, 3)), '@@ -6,0 +4,5 @@', ...added(group)],
+      'addition',
+      5,
+    );
+    assert.deepEqual(end.ending, weakenedAt(testFile, 2));
+  });
+
+  it('refuses them when only the line after `describe(` tells the two groups apart', async () => {
+    const opening = (name: string) => ['describe(', `  '${name}',`, '  () => {'];
+    const closing = ['  },', ');'];
+    const before = [...opening('clamping'), ...clamping.slice(0, 4), ...closing];
+    const group = [...opening('addition'), ...red, ...closing];
+    const end = await prove(
+      before,
+      [...opening('clamping'), ...clamping.slice(3, 4), ...closing, ...group],
+      ['@@ -4,3 +3,0 @@', ...removed(clamping.slice(0, 3)), '@@ -9,0 +7,8 @@', ...added(group)],
+      'addition',
+      10,
+    );
+    assert.deepEqual(end.ending, weakenedAt(testFile, 4));
+  });
+});
+
 describe('a survivor round whose test file is not there, or not readable, as it left it', () => {
   it('judges the lines of a file a later part of the round took away', async () => {
     const two = twoFiles({ [testFile]: stronger, [otherFile]: '  clamp(12);' });
