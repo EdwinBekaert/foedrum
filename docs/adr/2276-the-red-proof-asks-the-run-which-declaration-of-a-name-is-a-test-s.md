@@ -25,6 +25,7 @@ The rules in full are the [red proof](../design/checks/red-proof.md)'s.
 - Refused: a round that moves a killing test to another file and takes its lines out of the old one.
 - Still open: a killing test the report and the classname place nowhere may be taken for a namesake in another file, where their paths differ or the other is not reported.
 - Still open: a killing test declared where no line shows its name, under a group the file does not name, beside a namesake in another group.
+- Passes now, though the groups alone refused it: a round removes or renames a namesake whole, so the run holds only the killing test declared out of sight, and the namesake's lines, the file's one declaration of the name, are taken for that test's.
 - Code: `lineOutsideTests`, `sightedIn` and `mayStandIn` in `src/checks/red-proof.ts`, `killedSurvivors` and `removedOutside` in `src/checks/mapped-proof.ts`.
 
 ## Alternatives considered
