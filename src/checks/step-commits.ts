@@ -449,7 +449,6 @@ export async function readDiff(
     range.to,
     '--',
   ];
-  // A brewer names the files.
   const specs = literally(paths);
   const files: DiffFile[] = [];
   // Many paths go over several calls, as one command line holds only so many. No path is one call,
