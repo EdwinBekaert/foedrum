@@ -3,9 +3,10 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import { panelPlanOf } from '../schemas/pilot-panel.ts';
-import { type PlannedSubOrder, type PlanReport, planOf } from '../schemas/plan.ts';
+import type { PlannedSubOrder, PlanReport } from '../schemas/plan.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
+import { approvedPlan, outputOf } from './approved-plan.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import { effectKey } from './effect-key.ts';
 import { attemptRecipeOf, type Batch, type State } from './fold.ts';
@@ -41,17 +42,6 @@ export const heldEntry = (
     subOrder.refinement ??
     `it came from ${from}: refine it, add its recipe label and take needs-refinement off`,
 });
-
-/** What attempt `attempt` of `stepId` succeeded with, or `undefined` when it did not. */
-export const outputOf = (
-  batch: Batch | undefined,
-  { stepId, attempt }: { stepId: string; attempt: number },
-): unknown => {
-  const ran = batch?.steps.get(stepId)?.attempts.get(attempt);
-  return ran?.phase === 'finished' && ran.outcome.kind === 'succeeded'
-    ? ran.outcome.output
-    : undefined;
-};
 
 /**
  * Whether the orders of attempt `ref` wait for a person: a stocktake's walk-through's plan, or a
@@ -124,20 +114,6 @@ export const linkKey = (batchId: string, id: string, on: string): BatchEffectKey
  * "test-first off".
  */
 export const SKIPS_TEST_FIRST = "so its batch skips its recipe's test-first steps";
-
-/**
- * The plan an approval signed off: the out doc of the attempt it names, whose digest the guard
- * checked at approve; undefined for a batch without an approval.
- */
-export const approvedPlan = (
-  batch: Batch,
-): { stepId: string; attempt: number; plan: PlanReport } | undefined => {
-  const { approval } = batch;
-  if (approval === undefined) return undefined;
-  const { stepId, attempt } = approval;
-  const plan = planOf(outputOf(batch, approval));
-  return plan === undefined ? undefined : { stepId, attempt, plan };
-};
 
 /** The issue the ledger recorded for `key`, or undefined; throws for a result that is none. */
 export const openedIssue = (state: State, key: BatchEffectKey): OpenedIssue | undefined => {

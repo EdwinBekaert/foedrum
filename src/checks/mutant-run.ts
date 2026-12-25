@@ -45,7 +45,7 @@ import { judgeRun } from './mutant-verdict.ts';
 import { type ChangedFile, editFile, isPlainPath, type Mutant, mutantCheck } from './mutants.ts';
 import { quoted } from './quoted.ts';
 import type { MappedReport } from './red-proof.ts';
-import { keptPaths, readColouredDiff, readDiff } from './step-commits.ts';
+import { keptPaths, readColouredDiff, readDiff, readFileAt } from './step-commits.ts';
 import { namedTestFiles } from './test-kinds.ts';
 import { areaOf, type EffectiveModule, effectiveMap, type ReadTestMapAt } from './test-map.ts';
 
@@ -77,9 +77,8 @@ export const DEADLINE_MARGIN_MS = 60_000;
 const RUN_FACTOR = 3;
 const LEAST_RUN_MS = 60_000;
 
-/** As much of a changed file as a diff may hold, and how long git may take to read it. */
-const MAX_FILE_BYTES = 16 * 1024 * 1024;
-const READ_MS = 10_000;
+/** How long git may take to read a mutant's file, or to answer about one. */
+export const READ_MS = 10_000;
 
 /** How a git read of a commit or of a file's kind is bounded: its answer is a line or none. */
 export const gitRead = (signal: AbortSignal) => ({
@@ -187,19 +186,6 @@ const blockedBySurvivors = (end: AttemptEnd): AttemptEnd => {
 /** Why git failed: its last line on stderr, or how it ended. */
 const gitFailed = (stderr: string, code: number | null): string =>
   lastLine(stderr) ?? `git exited with ${code ?? 'no code'}`;
-
-/** `file` at `commit` in the clone at `cwd`, or why git could not read it. */
-export async function readBlob(
-  git: Git,
-  cwd: string,
-  commit: string,
-  file: string,
-  signal: AbortSignal,
-): Promise<{ content: string } | { error: string }> {
-  const options = { maxOutputBytes: MAX_FILE_BYTES, timeoutMs: READ_MS, signal };
-  const read = await git(cwd, ['cat-file', 'blob', `${commit}:${file}`], options);
-  return read.code === 0 ? { content: read.stdout } : { error: gitFailed(read.stderr, read.code) };
-}
 
 /** Where a test file is checked before a run is given it: the commit's tree, as the map reads it. */
 interface TestFileWhere {
@@ -386,7 +372,7 @@ interface Change {
   /** The files of the whole batch's change, whose test files run with every mutant. */
   batch: readonly DiffFile[];
   /** Each mutant's file at the commit, or why git could not read it. */
-  contents: Map<string, { content: string } | { error: string }>;
+  contents: Map<string, { text: string } | { error: string }>;
 }
 
 export function mutated(options: MutantRunOptions): BrewerRunner {
@@ -398,7 +384,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
   const judging = new Set<string>();
 
   const blobAt = (repo: string, commit: string, file: string, signal: AbortSignal) =>
-    readBlob(git, clone(repo), commit, file, signal);
+    readFileAt(git, clone(repo), commit, file, { signal, timeoutMs: READ_MS });
 
   /**
    * The change to `commit`, or why it cannot be read: a later round's from `since`, else the
@@ -467,7 +453,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     );
     // Only the files a mutant names that the change added a line to are read, by their path at
     // the commit: a name that is no plain path is the mutant check's to refuse.
-    const contents = new Map<string, { content: string } | { error: string }>();
+    const contents = new Map<string, { text: string } | { error: string }>();
     for (const { file } of mutants) {
       if (contents.has(file) || !isPlainPath(file)) continue;
       const changed = files.some(
@@ -531,8 +517,8 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       if ('error' in now) return { why: `${record.file} cannot be read at the attempt's commit` };
       const line = lineNow(
         record.line,
-        old.content,
-        now.content,
+        old.text,
+        now.text,
         new Set(touched.addedAt),
         new Set(touched.removedAt),
       );
@@ -642,8 +628,8 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       changed: (path: string): ChangedFile | undefined => {
         const read = change.contents.get(path);
         const file = change.files.find(({ newPath }) => newPath === path);
-        if (read === undefined || !('content' in read) || file === undefined) return undefined;
-        return { content: read.content, added: new Set(file.addedAt ?? []) };
+        if (read === undefined || !('text' in read) || file === undefined) return undefined;
+        return { content: read.text, added: new Set(file.addedAt) };
       },
     };
     const answered = answeredSurvivorsBefore(state(), ref);

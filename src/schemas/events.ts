@@ -1579,6 +1579,36 @@ export const Event = z.discriminatedUnion('type', [
     via: Surface,
     at: Timestamp,
   }),
+  // What the Barkeeper decided, recorded with the command that did it, so the engineer can check it.
+  // It names an order and no batch, so it stays once rack's archive forgot the batch. A command
+  // that answered no stop has no `asked`, and a stop Foedrum had no answer for no `suggested`.
+  z.strictObject({
+    type: z.literal('barkeeper.decided'),
+    kind: StoredRightKind,
+    command: NonEmpty,
+    order: z.union([OrderRef, z.literal('all')]),
+    // The questions asked, or at a stop with none its kind and step.
+    asked: z
+      .union([
+        z.strictObject({ questions: z.array(NonEmpty).min(1) }),
+        z.strictObject({ stop: NonEmpty, stepId: StepId.exactOptional() }),
+      ])
+      .exactOptional(),
+    // Each question's recommended option, or the retry or rewind Foedrum recommended.
+    suggested: z
+      .union([
+        z.strictObject({ answers: z.array(NonEmpty).min(1) }),
+        z.strictObject({ command: z.literal('retry') }),
+        z.strictObject({ command: z.literal('rewind'), toStepId: StepId }),
+      ])
+      .exactOptional(),
+    // The answers given, the recipe chosen or the step rewound to; empty for any other command.
+    answer: z.array(NonEmpty),
+    reason: NonEmpty,
+    by: NonEmpty,
+    via: Surface,
+    at: Timestamp,
+  }),
   // The idempotency ledger for external side effects: each is applied at most once.
   z.strictObject({ type: z.literal('effect.applied'), key: EffectKeyText, result: z.unknown() }),
   // A person paused an order, or with no `order` the whole Brewery and its intake: no
@@ -1605,6 +1635,8 @@ export const Event = z.discriminatedUnion('type', [
     by: NonEmpty,
     via: Surface,
   }),
+  // Nothing of an order is left to do. It names no batch, so it outlives a forget of the order's.
+  z.strictObject({ type: z.literal('order.ended'), order: OrderRef }),
   // A person wound the Brewery down: serve claims and starts nothing new, the batches
   // that brew go on, and serve stops once none brews.
   z.strictObject({

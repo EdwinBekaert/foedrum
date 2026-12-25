@@ -383,9 +383,16 @@ const commandLine = (
       return `the Barkeeper was granted ${event.kind}${who(event)}`;
     case 'right.revoked':
       return `the Barkeeper's ${event.kind} was revoked${who(event)}`;
+    case 'barkeeper.decided':
+      return ofOrder(
+        `the Barkeeper's ${event.command}`,
+        event.order === 'all' ? undefined : event.order,
+        after(plain(event.reason)),
+      );
     // What the engine, serve or a brewer wrote, a refused command, which did nothing, or what a
     // command's other event already said.
     case 'command.refused':
+    case 'order.ended':
     case 'effect.applied':
     case 'bottle.opened':
     case 'release.observed':

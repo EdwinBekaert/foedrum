@@ -26,6 +26,8 @@ export interface CommandLogOptions {
    * those commands ask is unmarked.
    */
   lessonRepeats?: number | undefined;
+  /** Why the Barkeeper runs the commands this log issues; only a writer of its commands gives it. */
+  barkeeperReason?: string | undefined;
 }
 
 /**
@@ -93,8 +95,15 @@ export const createCommandLog = (options: CommandLogOptions): FoldingCommandLog 
     return store.withTransaction((tx) => {
       const made = typeof command === 'function' ? command(tx) : command;
       if ('refused' in made) return { kind: 'refused', reason: made.refused };
-      const { lessonRepeats } = options;
-      const decided = decide(state(), made, { now, recipes, reminderMs, routingMs, lessonRepeats });
+      const { lessonRepeats, barkeeperReason } = options;
+      const asked = barkeeperReason === undefined ? made : { ...made, barkeeperReason };
+      const decided = decide(state(), asked, {
+        now,
+        recipes,
+        reminderMs,
+        routingMs,
+        lessonRepeats,
+      });
       if (decided.kind === 'accepted') {
         for (const event of decided.events) tx.append(event);
         also(tx);

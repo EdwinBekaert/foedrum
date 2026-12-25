@@ -9,7 +9,7 @@ import type { EventStore } from '../../src/engine/event-store.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import { append, BARKEEPER, eventsOf, schemaTakes } from '../helpers/barkeeper.ts';
+import { append, BARKEEPER, because, eventsOf, schemaTakes } from '../helpers/barkeeper.ts';
 import {
   failedStop,
   pushStop,
@@ -27,7 +27,7 @@ import {
 } from '../helpers/events.ts';
 
 const now = new Date('2026-10-15T12:00:00.000Z');
-const who = { by: 'ada', via: BARKEEPER } as const;
+const who = { by: 'ada', via: BARKEEPER, ...because } as const;
 const of = { batchId: 'b1', ...who } as const;
 const retry: Command = { kind: 'retry', ...of };
 
@@ -55,6 +55,7 @@ describe('the record of a refusal of the Barkeeper', () => {
       ...of,
       answers: [{ q: QUESTION, answer: 'zqx-typed-answer' }],
       note: 'zqx-typed-note',
+      ...{ barkeeperReason: 'zqx-typed-reason' },
     });
     assert.deepEqual(added, [
       commandRefusedEvent({

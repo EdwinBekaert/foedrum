@@ -9,7 +9,7 @@ import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import { append, BARKEEPER, eventsOf, grantsOf, KINDS } from '../helpers/barkeeper.ts';
+import { append, BARKEEPER, eventsOf, grantsOf, KINDS, REASON } from '../helpers/barkeeper.ts';
 import { stopRecipes } from '../helpers/barkeeper-stops.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
@@ -64,7 +64,8 @@ describe("the Barkeeper's rewind with no first-parent line to read", () => {
         commits: commits.map(([repo, typed]) => [repo, typed]),
       }),
     });
-    return runCli(['rewind', '100', 'plan', `acme/api=${commit}`], context);
+    const args = ['rewind', '100', 'plan', `acme/api=${commit}`, '--reason', REASON];
+    return runCli(args, context);
   };
 
   it('refuses a commit between an attempt’s start and its tip, and takes the start', async () => {
@@ -112,7 +113,8 @@ describe("the Barkeeper's rewind after a resumed attempt", () => {
 
   it('takes the tip of the resumed attempt', async () => {
     const store = storeOf([...resumed(), ...grantsOf(['rewind'])]);
-    const result = await run(store, ['rewind', '100', 'plan', `acme/api=${RESUMED}`], {
+    const args = ['rewind', '100', 'plan', `acme/api=${RESUMED}`, '--reason', REASON];
+    const result = await run(store, args, {
       surface: BARKEEPER,
       resolveRewindCommits: async (commits) => ({
         commits: commits.map(([repo, typed]) => [repo, typed]),
@@ -146,7 +148,8 @@ describe("the Barkeeper's rewind with an attempt that never finished", () => {
 
   it('takes the commit it started from', async () => {
     const store = storeOf([...left(), ...grantsOf(['rewind'])]);
-    const result = await run(store, ['rewind', '100', 'plan', `acme/api=${LEFT}`], {
+    const args = ['rewind', '100', 'plan', `acme/api=${LEFT}`, '--reason', REASON];
+    const result = await run(store, args, {
       surface: BARKEEPER,
       resolveRewindCommits: async (commits) => ({
         commits: commits.map(([repo, typed]) => [repo, typed]),

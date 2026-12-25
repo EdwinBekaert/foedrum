@@ -6,6 +6,7 @@
 import type { Dependency, Event, SubOrderRef } from '../schemas/events.ts';
 import { panelPlanOf } from '../schemas/pilot-panel.ts';
 import { isPersons, type PlannedSubOrder, type PlanReport } from '../schemas/plan.ts';
+import { approvedPlan } from './approved-plan.ts';
 import { effectMarker } from './claim-effects.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
 import { code } from './comment-text.ts';
@@ -18,7 +19,6 @@ import { succeededOutput } from './merge-brief-post.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWhole } from './plain-within.ts';
 import {
-  approvedPlan,
   asHeld,
   doneWhenLines,
   heldEntry,
