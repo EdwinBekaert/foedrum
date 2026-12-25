@@ -169,6 +169,18 @@ describe('a finding a person marked fix', () => {
     await accepts(store, ['answer', '100', 'fix', '1', 'ignore', '2']);
   });
 
+  it('leaves a retry at a review of a step it does not cover', async () => {
+    const store = fixed();
+    reviewedAgain(store, 'gate');
+    await accepts(store, ['retry', '100']);
+  });
+
+  it('leaves ignoring a finding of another step', async () => {
+    const store = fixed();
+    findings(store, 'brew');
+    await accepts(store, ['answer', '100', 'fix', '1', 'ignore', '2']);
+  });
+
   const lifts: Readonly<Record<string, (store: EventStore) => void>> = {
     retries: (store) => decisions.retried(store),
     rewinds: (store) => decisions.rewound(store),
@@ -245,6 +257,27 @@ describe('what a person decided about a stop, at another one', () => {
     const store = storeOf();
     decisions.stopped(store);
     await refuses(store, rewindTo('tidy'), /stop/i);
+  });
+
+  it("takes a rewind to the stop's own step, which moves past nothing", async () => {
+    const store = storeOf();
+    decisions.lautered(store);
+    fail(store, 'lauter');
+    await accepts(store, rewindTo('lauter'));
+  });
+
+  it('refuses a rewind to a step between the one a person rewound to and their stop', async () => {
+    const store = storeOf();
+    fail(store, 'brew');
+    issue(store, {
+      kind: 'rewind',
+      batchId: 'b1',
+      toStepId: 'plan',
+      shas: { 'acme/api': TIP },
+      ...PERSON,
+    });
+    fail(store, 'tidy');
+    await refuses(store, rewindTo('brew'), /rewound/i);
   });
 
   it('refuses answer stop, which ends the batch', async () => {
@@ -495,6 +528,29 @@ describe('a review that asks for changes', () => {
     };
     await refuses(atOwnStop(), ['skip', '100'], /review/i);
     await accepts(atOwnStop(), ['retry', '100']);
+  });
+
+  it("once it sent the batch back still refuses moving past the pull request step's stop", async () => {
+    const store = sentBack();
+    // With the pull request open, so the engine itself would take a skip of the step.
+    append(store, [
+      pushed('b1', firstHead),
+      eventBuilders['effect.applied']({
+        key: JSON.stringify(['b1', 'pull_request']),
+        result: fixPullRequest,
+      }),
+    ]);
+    fail(store, 'open');
+    await refuses(store, ['skip', '100'], /review/i);
+  });
+
+  it('read again holds no work done since it was first read', async () => {
+    const store = storeOf(history({ end: BREW_TIP }));
+    reviewsRead(store);
+    ran(store, 'tidy', succeeded(), { from: BREW_TIP, tip: TIP });
+    reviewsRead(store);
+    fail(store, 'tidy');
+    await accepts(store, rewindTo('tidy', BREW_TIP));
   });
 
   it('refuses nothing when the record names no review of a person of the Brewery', async () => {

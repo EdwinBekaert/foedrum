@@ -83,6 +83,8 @@ export interface PullRequestRequest {
 /** A pull request the code host holds from a branch: where it is, whether it is open, its head. */
 export interface FoundPullRequest {
   url: string;
+  /** Whether it is a draft; absent when the code host does not say. */
+  draft?: boolean;
   open: boolean;
   /** The commit the branch pointed at when the code host last read it. */
   commit: string;

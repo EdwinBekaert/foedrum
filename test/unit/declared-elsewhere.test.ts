@@ -64,4 +64,14 @@ describe('the added tests no line of a change declares', () => {
       ['floors'],
     );
   });
+
+  it('include one whose name an added line holds only after a longer word than def', () => {
+    const added = ['# redef floors(n) once the helper is gone'];
+    const naming = [{ newPath: 'test/test_add.py', added, removed: [] }];
+    const found = addedByNoLine(unplacedReport('floors'), naming, ['floors']);
+    assert.deepEqual(
+      found.map(({ name }) => name),
+      ['floors'],
+    );
+  });
 });

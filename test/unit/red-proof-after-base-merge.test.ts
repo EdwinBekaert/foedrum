@@ -189,3 +189,80 @@ describe('the red proof of a round that merged main at its start (#2124)', () =>
     });
   });
 });
+
+/** The round's own commit, made before it merged main. */
+const ownCommit = '9'.repeat(40);
+/** After the merge, the round added a test to the test file main brought. */
+const addedOnMain = [
+  `diff --git a/${mainTest} b/${mainTest}`,
+  `--- a/${mainTest}`,
+  `+++ b/${mainTest}`,
+  '@@ -1,0 +2 @@',
+  "+it('adds on main', () => {});",
+  '',
+].join('\n');
+
+/** The red proof of a round that updated an older test, merged main, then edited main's test file. */
+const proveMergedMidway = async () => {
+  const ref = { batchId: '12-1', stepId: 'gauge', attempt: 2 };
+  const events = [
+    ...orderedBatch,
+    ...attemptStartedAt('gauge', 1, baseCommit, {
+      output: { tests: ['adds two numbers'], regressionTests: [] },
+    }),
+    ...attemptStartedAt('implement', 2, tipOf(1)),
+    ...attemptStartedAt('gauge', 2, codeAt, { route: { from: 'implement', why: 'findings' } }),
+    eventBuilders['effect.applied']({
+      key: effectKey.encode(baseMergeKey(ref)),
+      result: { base: mainTip, merged: mergedAt },
+    }),
+    ...attemptStartedAt('red', 1, 'b'.repeat(40)).slice(0, 2),
+  ];
+  const reading: Git = (_cwd, args) => {
+    if (args[0] === 'rev-list') {
+      return Promise.resolve(
+        gitAnswer(
+          args.includes(`${codeAt}..${tipOf(2)}`)
+            ? `${tipOf(2)} ${mergedAt}\n${mergedAt} ${ownCommit} ${mainTip}\n${ownCommit} ${codeAt}\n`
+            : `${tipOf(1)} ${baseCommit}\n`,
+        ),
+      );
+    }
+    if (args[0] === 'ls-tree') return Promise.resolve(gitAnswer('test/old.test.mjs\0'));
+    // Only the older test file is there where the round started: main's came with the merge.
+    if (args.includes(`${codeAt}:test/old.test.mjs`)) {
+      return Promise.resolve(gitAnswer("it('adds two numbers', () => {});\n"));
+    }
+    if (args.includes(`${codeAt}:${mainTest}`)) {
+      return Promise.resolve({ code: 128, stdout: '', stderr: 'fatal: path does not exist\n' });
+    }
+    if (args.includes('--diff-filter=D')) return Promise.resolve(gitAnswer(''));
+    const from = args.at(-3);
+    if (from === mergedAt) return Promise.resolve(gitAnswer(addedOnMain));
+    if (from === codeAt) return Promise.resolve(gitAnswer(ownDiff));
+    return Promise.resolve(gitAnswer(firstDiff));
+  };
+  const line = lineOf(
+    baseCommit,
+    tipOf(1),
+    codeAt,
+    ownCommit,
+    mergedAt,
+    tipOf(2),
+    'refs/heads/foedrum/12-1/red/1',
+  );
+  const { git } = gitOnHistory({ ...line, [mainTip]: baseCommit }, reading);
+  const end = await proveRedStep({
+    events,
+    git,
+    tap: 'TAP version 13\nok 1 - adds two numbers\nok 2 - adds on main\n1..2\n',
+    cellarman: (_recipe, stepId) => stepId === 'implement',
+  });
+  return end.ending;
+};
+
+describe('the red proof of a round that merged main midway', () => {
+  it('a test file a merge brought in and the round edited does not block the step', async () => {
+    assert.deepEqual(await proveMergedMidway(), proven);
+  });
+});
