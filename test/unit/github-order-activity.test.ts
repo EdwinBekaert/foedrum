@@ -11,6 +11,7 @@ import { createGitHubReads } from '../../src/github/reads.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { type Answer, fakeFetch } from '../helpers/fake-fetch.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
+import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 
 const activityWith = (answers: Answer[]) => {
   const fake = fakeFetch(answers);
@@ -29,7 +30,10 @@ const edits = (nodes: object[], hasNextPage = false, lastEditedAt: string | null
   body: {
     data: {
       repository: {
-        issue: { lastEditedAt, userContentEdits: { pageInfo: { hasNextPage }, nodes } },
+        issueOrPullRequest: {
+          lastEditedAt,
+          userContentEdits: { pageInfo: { hasNextPage }, nodes },
+        },
       },
     },
   },
@@ -92,6 +96,26 @@ describe('githubOrderActivity', () => {
       name: 'web',
       number: 7,
     });
+  });
+
+  it("the order activity of a claimed pull request reads its body's edits", async () => {
+    const github = fakeGitHubApi({
+      login: 'ada',
+      issues: {
+        'acme/web': [
+          {
+            number: 7,
+            labels: [],
+            author: 'mallory',
+            pullRequest: true,
+            edited: [{ by: 'mallory', at: '2026-11-10T12:00:00Z' }],
+          },
+        ],
+      },
+    });
+    const client = createGitHubClient({ exec: ghOver(github.fetch).exec });
+    const { edited } = await githubOrderActivity(createGitHubReads(client), client)('acme/web', 7);
+    assert.deepStrictEqual(edited, [{ by: 'mallory', at: '2026-11-10T12:00:00Z' }]);
   });
 
   it('keeps the labels added in the order of their events, whatever order the page gives', async () => {

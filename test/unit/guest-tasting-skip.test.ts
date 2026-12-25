@@ -329,6 +329,27 @@ describe('the driver and the Dependabot skip', () => {
     assert.equal(driver.state().batches.get(batchId)?.skipped?.has('checks'), false);
   });
 
+  it('skips the Taster of a proven bump whose text nobody checks, changed or not', async () => {
+    const { runner, started } = instantRunner();
+    const read: string[] = [];
+    const driver = await open(runner, {
+      bumpCheck: async () => true,
+      orderCheck: async () => {
+        read.push('changes');
+        const at = '2026-12-18T12:30:00Z';
+        return { changes: [{ what: 'body', by: BOT, at }], more: 0, upTo: at };
+      },
+      orderSecrets: async () => {
+        read.push('secrets');
+        return { kind: 'clear', checked: [] };
+      },
+    });
+    await tickUntil(driver, () => taste(driver).some(({ phase }) => phase === 'finished'));
+    assert.deepEqual(read, []);
+    assert.deepEqual(started, ['checks']);
+    assert.equal(driver.state().batches.get(batchId)?.skipped?.has('taste'), true);
+  });
+
   it('runs the Taster of a pull request that is no proven bump', async () => {
     const { runner, started } = instantRunner();
     const driver = await open(runner, { bumpCheck: async () => false });
