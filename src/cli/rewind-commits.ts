@@ -118,6 +118,28 @@ export const commitOffBatch = async (
   return undefined;
 };
 
+/**
+ * Why a commit of `commits` may not hold the work a person's decision held, or undefined: `held` is
+ * the commit each repository's work had reached when `said` happened, and a commit of that
+ * repository must be it or come after it on the first-parent line.
+ */
+export const commitLacking = async (
+  decided: { said: string; held: Readonly<Record<string, string>> } | undefined,
+  commits: readonly RewindCommit[],
+  lineOf: ReadLine,
+): Promise<string | undefined> => {
+  for (const [repo, commit] of commits) {
+    const held = decided?.held[repo.toLowerCase()];
+    if (held === undefined || held === commit) continue;
+    const line = await lineOf(repo, held, commit);
+    if (!('refused' in line) && line.includes(commit)) continue;
+    const why =
+      'refused' in line ? line.refused : `${repo}: ${commit} lacks work the batch held then`;
+    return `${why}; ${decided?.said}, which stands: the Barkeeper may not rewind past it; that stays the engineer's`;
+  }
+  return undefined;
+};
+
 /** Resolves each commit in its repository's clone; the first one git cannot resolve refuses all. */
 export const resolveRewindCommits = async (
   commits: readonly RewindCommit[],

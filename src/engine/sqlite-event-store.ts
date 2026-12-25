@@ -433,6 +433,7 @@ export const openSqliteEventStore = (
       case 'right.granted':
       case 'right.revoked':
       case 'command.refused':
+      case 'barkeeper.decided':
         return;
       default: {
         const unhandled: never = event;

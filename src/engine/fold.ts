@@ -48,6 +48,7 @@ import type { InfectionVerdict, Question, StepOutcome } from '../schemas/step-ou
 import type { EffectKey } from '../schemas/store.ts';
 import type { SystemMapEntry } from '../schemas/system-map.ts';
 import type { AttemptRef } from './attempt-key.ts';
+import type { DecisionRow } from './barkeeper.ts';
 import { breweryIssueOf, claimOrderOf, orderRefOf } from './claim-order-of.ts';
 import { effectKey } from './effect-key.ts';
 import { MASH_IN, MASH_OVERRIDE_REASON } from './mash-in.ts';
@@ -1174,7 +1175,47 @@ export interface State {
   rights?: ReadonlyMap<string, Right>;
   /** The refusals recorded since a right last changed, by `refusalKey`; absent while none is. */
   refusals?: ReadonlyMap<string, true>;
+  /** By batch id; absent before the first commit of a batch's work or decision on one. */
+  standing?: ReadonlyMap<string, BatchStanding>;
+  /** What people decided on a whole order, by `orderKey`, until the order ends. */
+  orderStands?: ReadonlyMap<string, readonly Stand[]>;
+  /** Who continued every order, after which the Barkeeper pauses none at once; absent before. */
+  continuedAll?: string;
 }
+
+/** A decision of a person that the Barkeeper may not undo, as `standingTable` says of its row. */
+export interface Stand {
+  row: DecisionRow;
+  by: string;
+  /** The step of the stop it was made at, or of the question, the gate or the push. */
+  stepId?: string;
+  /** The step a rewind went to. */
+  toStepId?: string;
+  /** Of a finding marked fix: the attempt that was blocked on it. */
+  attempt?: number;
+  /** How many attempts of the batch had started, which tells a plan written before it. */
+  ran?: number;
+  /** The commit each repository's work had reached, by the repository in lower case. */
+  held?: Readonly<Record<string, string>>;
+  /** The texts of the questions answered. */
+  questions?: readonly string[];
+  /** The held proof continued, by `proofKey`. */
+  proof?: string;
+  /** The reviews of one pull request that ask for changes. */
+  reviews?: { pullRequest: string; ids: readonly number[] };
+}
+
+/** What the Barkeeper's commands on a batch are measured against. */
+export interface BatchStanding {
+  /** The latest commit of the batch's work, by the repository in lower case. */
+  tips: Readonly<Record<string, string>>;
+  /** What people decided on it, oldest first. */
+  stands: readonly Stand[];
+}
+
+/** What tells one proof of a proposal from another. */
+export const proofKey = ({ proposal, source }: NonNullable<Attempt['proof']>): string =>
+  JSON.stringify([proposal, source.batch, source.step, source.attempt]);
 
 /** Who handed the Barkeeper a right, from where and since when. */
 export interface Right {
@@ -1342,7 +1383,12 @@ export function fold(
   copied = owned;
   return events.reduce((current, event, index) => {
     try {
-      return apply(withoutIdleNote(current, event), event);
+      // Taken before the event is applied: the maps of `current` are written in place.
+      const was =
+        'batchId' in event && event.batchId !== undefined
+          ? current.batches.get(event.batchId)
+          : undefined;
+      return withStanding(apply(withoutIdleNote(current, event), event), event, was);
     } catch (error) {
       if (error instanceof Rejection) {
         throw new InvalidLogError(offset + index, event.type, error.message);
@@ -2226,6 +2272,9 @@ function apply(state: State, event: Event): State {
       if (event.batchId !== undefined) batchOf(state, event.batchId);
       return { ...state, refusals: put(state.refusals ?? new Map(), refusalKey(event), true) };
     }
+    // A record for the engineer: the command's other events say what it did.
+    case 'barkeeper.decided':
+      return state;
     case 'step.rescheduled': {
       const { batchId, stepId, attempt, deadlineAt, waitingSince } = event;
       return updateBatch(state, batchId, (batch) => {
@@ -2809,6 +2858,217 @@ function abandon(
     abandoned.set(id, { ...step, attempts });
   }
   return abandoned;
+}
+
+/** Whether a person decided `event`: not the Barkeeper, and not Foedrum on its own. */
+export const ofPerson = ({ by, via }: { by?: string; via?: Surface }): boolean =>
+  by !== 'foedrum' && via !== 'barkeeper';
+
+type Decided = Pick<
+  Stand,
+  'row' | 'by' | 'stepId' | 'toStepId' | 'attempt' | 'questions' | 'proof' | 'reviews'
+>;
+
+/**
+ * `after` with what `event` adds to what stands against the Barkeeper; `batch` is the event's as it
+ * was before. It refuses no event, so a log that folded before still does.
+ */
+function withStanding(after: State, event: Event, batch: Batch | undefined): State {
+  switch (event.type) {
+    case 'order.ranked':
+      return ofPerson(event)
+        ? withOrderStand(after, orderKey(event.order), { row: 'ranked', by: event.by })
+        : after;
+    case 'order.continued': {
+      if (!ofPerson(event)) return after;
+      const { by, order } = event;
+      if (order !== undefined) {
+        return withOrderStand(after, orderKey(order), { row: 'continued', by });
+      }
+      const open = [...after.batches.values()]
+        .filter((batch) => !batchEnded(batch))
+        .map((batch) => orderKey(orderOfBatch(after, batch)));
+      return [...new Set(open)].reduce<State>(
+        (state, key) => withOrderStand(state, key, { row: 'continued with --all', by }),
+        { ...after, continuedAll: by },
+      );
+    }
+    default:
+      break;
+  }
+  if (!('batchId' in event) || event.batchId === undefined) return after;
+  const { batchId } = event;
+  const known = after.standing?.get(batchId);
+  const reached = known?.tips ?? {};
+  let tips = reached;
+  if (event.type === 'step.finished' && event.tip !== undefined && batch !== undefined) {
+    const step = stepOf(batch, event.stepId);
+    const attempt = step.attempts.get(event.attempt);
+    const repo = attempt && ranIn(step, attempt)?.worktree.repo;
+    if (repo !== undefined) tips = { ...tips, [repo.toLowerCase()]: event.tip };
+  }
+  if (event.type === 'batch.rewound') {
+    const shas = Object.entries(event.shas).map(([repo, sha]) => [repo.toLowerCase(), sha]);
+    tips = { ...tips, ...Object.fromEntries(shas) };
+  }
+  const stands = known?.stands ?? [];
+  const made = decidedBy(batch, stands, event).map((decided) => ({
+    ...decided,
+    ran: batch?.path?.length ?? 0,
+    held: tips,
+  }));
+  const ended = withoutEndedOrder(after, batchId, batch);
+  if (made.length === 0 && tips === reached) return ended;
+  return {
+    ...ended,
+    standing: put(ended.standing ?? new Map(), batchId, { tips, stands: [...stands, ...made] }),
+  };
+}
+
+const withOrderStand = (state: State, key: string, stand: Stand): State => ({
+  ...state,
+  orderStands: put(state.orderStands ?? new Map(), key, [
+    ...(state.orderStands?.get(key) ?? []),
+    stand,
+  ]),
+});
+
+/** `after` without what stood on the order of `batchId` once this event ended its last batch. */
+function withoutEndedOrder(after: State, batchId: string, was: Batch | undefined): State {
+  const batch = after.batches.get(batchId);
+  if (was === undefined || batch === undefined || batchEnded(was) || !batchEnded(batch)) {
+    return after;
+  }
+  const key = orderKey(orderOfBatch(after, batch));
+  const live = [...after.batches.values()].some(
+    (each) => !batchEnded(each) && orderKey(orderOfBatch(after, each)) === key,
+  );
+  if (live || !after.orderStands?.has(key)) return after;
+  const orderStands = new Map(after.orderStands);
+  orderStands.delete(key);
+  return { ...after, orderStands };
+}
+
+/** What a person decided by `event` on `batch`, as it stood before it, whose stands are `stands`. */
+function decidedBy(batch: Batch | undefined, stands: readonly Stand[], event: Event): Decided[] {
+  const stop = batch?.lane.kind === 'stuck' ? batch.lane.reason : undefined;
+  const stepId = stop === undefined ? undefined : stepOfReason(stop);
+  const here = stepId === undefined ? {} : { stepId };
+  switch (event.type) {
+    // A label is a person's: only the router's choice is Foedrum's.
+    case 'batch.recipe_chosen':
+      if (event.source !== 'human') {
+        return event.source === 'label'
+          ? [{ row: 'recipe chosen', by: 'a label on the issue' }]
+          : [];
+      }
+      return event.by !== 'foedrum' && event.via !== 'barkeeper'
+        ? [{ row: 'recipe chosen', by: event.by }]
+        : [];
+    case 'batch.ordered':
+      return event.by !== undefined && event.by !== 'foedrum' && event.via !== 'barkeeper'
+        ? [{ row: 'ordered by hand', by: event.by }]
+        : [];
+    case 'batch.stuck': {
+      const { reason } = event;
+      return reason.kind === 'stopped' && ofPerson(reason)
+        ? [{ row: 'stopped', by: reason.by, stepId: reason.stepId }]
+        : [];
+    }
+    case 'pull_request.reviews_read': {
+      const { pullRequest } = event;
+      const recorded = new Set(
+        stands.flatMap(({ reviews }) => (reviews?.pullRequest === pullRequest ? reviews.ids : [])),
+      );
+      const added = event.reviews.filter(({ id }) => !recorded.has(id));
+      const [first] = added;
+      return first === undefined
+        ? []
+        : [
+            {
+              row: 'review that asks for changes',
+              by: first.by,
+              reviews: { pullRequest, ids: added.map(({ id }) => id) },
+            },
+          ];
+    }
+    default:
+      break;
+  }
+  if (!('by' in event) || !ofPerson(event)) return [];
+  const { by } = event;
+  switch (event.type) {
+    case 'input.received':
+      return [
+        {
+          row: 'question answered',
+          by,
+          stepId: event.stepId,
+          questions: event.answers.map(({ q }) => q),
+        },
+      ];
+    case 'batch.resumed':
+      switch (event.action) {
+        case 'retry': {
+          const retried: Decided = { row: 'retried', by, ...here };
+          // Retried after a person's stop, the batch goes on as one they continued.
+          return stands.some(({ row }) => row === 'stopped')
+            ? [{ row: 'continued', by }, retried]
+            : [retried];
+        }
+        case 'skip':
+          return [{ row: 'skipped', by, ...here }];
+        case 'lauter':
+          return [{ row: 'plan corrected with lauter', by, ...here }];
+        case 'recipe':
+          return [];
+        case 'answer': {
+          if (stop?.kind === 'sanitize') {
+            return [{ row: 'continued or kept at a sanitize stop', by }];
+          }
+          // A held proof's skip; a continue records its approval beside it.
+          if (stop?.kind === 'proof_changed') return [{ row: 'skipped', by, ...here }];
+          const { findings } = event;
+          if (findings === undefined || stepId === undefined) return [];
+          const step = batch?.steps.get(stepId);
+          const blocked = step === undefined ? undefined : latestAttempt(step)?.attempt;
+          const marked = { by, stepId, ...(blocked === undefined ? {} : { attempt: blocked }) };
+          return [
+            ...(findings.ignore.length > 0 ? [{ ...marked, row: 'finding ignored' as const }] : []),
+            ...(findings.fix.length > 0 ? [{ ...marked, row: 'finding marked fix' as const }] : []),
+          ];
+        }
+        default: {
+          const unhandled: never = event.action;
+          throw new Error(`Unhandled action ${JSON.stringify(unhandled)}`);
+        }
+      }
+    case 'batch.rewound':
+      return [{ row: 'rewound', by, stepId: stepId ?? event.toStepId, toStepId: event.toStepId }];
+    case 'batch.approved':
+      return [{ row: 'plan, scope or gate approved', by, stepId: event.stepId }];
+    case 'order.approved':
+      return [{ row: 'continued at a changed issue', by }];
+    case 'push.allowed':
+      return [{ row: 'refused push allowed', by, stepId: event.stepId }];
+    case 'proof.approved': {
+      const attempt = batch?.steps.get(event.stepId)?.attempts.get(event.attempt);
+      const proof = attempt?.phase === 'scheduled' ? attempt.proof : undefined;
+      if (proof === undefined) return [];
+      const key = proofKey(proof);
+      // A retry records the approval again, which decides nothing anew.
+      return stands.some((stand) => stand.proof === key)
+        ? []
+        : [{ row: 'held proof continued', by, stepId: event.stepId, proof: key }];
+    }
+    case 'batch.taken_over':
+      return [{ row: 'taken over', by }];
+    case 'sub_order.merged':
+    case 'sub_order.dropped':
+      return [{ row: 'sub-order merged or dropped', by }];
+    default:
+      return [];
+  }
 }
 
 function unreachable(event: never): never {

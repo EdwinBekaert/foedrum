@@ -3,7 +3,7 @@
 // from where; the others append nothing. The rules are docs/design/humans/commands.md's.
 
 import { noteWarning } from '../brewers/note-warning.ts';
-import { KEPT, keptText, rightOf } from '../engine/barkeeper.ts';
+import { KEPT, keptText, rightOf, workHeld } from '../engine/barkeeper.ts';
 import { nextBatchId, targetBatchId } from '../engine/batch-id.ts';
 import { defaultLeaseMs, takeOver } from '../engine/batch-leases.ts';
 import { type CheckSlots, checkSlots, isMergedTree } from '../engine/check-slots.ts';
@@ -13,12 +13,14 @@ import {
   type NamedWork,
   namedBatchId,
   namedWork,
+  orderSaid,
   saidAs,
 } from '../engine/claim-orders.ts';
 import { type CommandLog, createCommandLog } from '../engine/command-log.ts';
 import { type HumanCommand, orderRefusal } from '../engine/decide.ts';
 import type { EventStore, StoredEvent } from '../engine/event-store.ts';
 import {
+  type Batch,
   emptyState,
   fold,
   foldedBatch,
@@ -55,6 +57,7 @@ import { PULL_REQUEST_RECIPE, type PullRequestFacts } from '../engine/pull-reque
 import { shownPause } from '../engine/pull-request-fix.ts';
 import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import { onePerOrder, placeAt, rankQueue, rankRefusal } from '../engine/ranks.ts';
+import { recipeLabels } from '../engine/recipe-labels.ts';
 import { batchOf } from '../engine/state-branch.ts';
 import { answerForms, answerFormsOf, typedAnswers } from '../engine/stuck-text.ts';
 import { sameRepo } from '../engine/task-tree.ts';
@@ -71,6 +74,7 @@ import {
   CELLAR_OWNER,
   ConcurrencyCommand,
   ContinueCommand,
+  DecisionsCommand,
   DoctorCommand,
   DropCommand,
   GrantCommand,
@@ -119,7 +123,7 @@ import { keptBranchLines } from './kept-branches.ts';
 import { formatLensModels, formatLensReport, lensModels, lensReport } from './lens-report.ts';
 import { stopInstant } from './pause-time.ts';
 import { formatReplay } from './replay.ts';
-import { commitOffBatch } from './rewind-commits.ts';
+import { commitLacking, commitOffBatch } from './rewind-commits.ts';
 import type { CliContext, CliResult } from './run.ts';
 import {
   DEFAULT_LESSON_REPEATS,
@@ -317,6 +321,53 @@ export const formatHandovers = (batchId: string, handovers: readonly Handover[])
   ].join('');
 };
 
+type Decided = Extract<Event, { type: 'barkeeper.decided' }>;
+
+/** Whether the Barkeeper did other than what was suggested at its stop, where anything was. */
+const differs = ({ command, suggested, answer }: Decided): boolean => {
+  if (suggested === undefined) return false;
+  if ('answers' in suggested) {
+    return command !== 'answer' || answer.join('\n') !== suggested.answers.join('\n');
+  }
+  if (suggested.command === 'retry') return command !== 'retry';
+  return command !== 'rewind' || answer[0] !== suggested.toStepId;
+};
+
+const suggestionText = (suggested: NonNullable<Decided['suggested']>): string => {
+  if ('answers' in suggested) return suggested.answers.join(' / ');
+  return suggested.command === 'retry' ? 'retry' : `rewind ${suggested.toStepId}`;
+};
+
+/** One decision as one line, whatever line breaks a model wrote into it. */
+const decisionLine = (state: State, decided: Decided): string => {
+  const { at, order, asked, suggested, command, answer, reason } = decided;
+  const parts = [
+    asked &&
+      ('questions' in asked
+        ? `asked ${asked.questions.join(' / ')}`
+        : `stopped at ${asked.stop}${asked.stepId === undefined ? '' : ` in ${asked.stepId}`}`),
+    suggested && `suggested ${suggestionText(suggested)}`,
+    `did ${[command, answer.join(' / ')].join(' ').trimEnd()}${differs(decided) ? ' (differs)' : ''}`,
+    `why: ${reason}`,
+  ];
+  const what = order === 'all' ? 'all' : orderSaid(state, order);
+  return `${at} ${what}: ${parts.filter(Boolean).join('; ')}`.replace(/\s+/g, ' ');
+};
+
+const NO_DECISIONS = 'No decisions of the Barkeeper yet.\n';
+
+/** The Barkeeper's decisions, the newest first. */
+const formatDecisions = (state: State, events: readonly StoredEvent[]): string => {
+  const decided = events.flatMap(({ event }) =>
+    event.type === 'barkeeper.decided' ? [event] : [],
+  );
+  if (decided.length === 0) return NO_DECISIONS;
+  return decided
+    .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    .map((each) => `${decisionLine(state, each)}\n`)
+    .join('');
+};
+
 // Reads every event of the Brewery's store and folds them; one line when there is no store (or
 // `none`, for a command that has an answer without one) or the fold refuses the log. Never writes.
 // The store closes once `show` is done.
@@ -347,6 +398,25 @@ const readBrewery = async (
   } finally {
     store.close();
   }
+};
+
+/**
+ * What the Barkeeper's cancel or recipe tells of a batch not yet routed: whether its issue holds a
+ * recipe's label, which the intake would take as a person's choice. Labels it cannot read count.
+ */
+const labelledUnrouted = async (
+  { surface, orderLabels }: CliContext,
+  { recipe, issue, repo }: Batch,
+): Promise<{ labelled?: true }> => {
+  if (surface !== 'barkeeper' || recipe !== undefined) return {};
+  try {
+    const order = { issue, ...(repo === undefined ? {} : { repo }) };
+    const labels = await orderLabels?.(order);
+    if (labels !== undefined && recipeLabels(labels).length === 0) return {};
+  } catch {
+    // Unread is as labelled.
+  }
+  return { labelled: true };
 };
 
 /** Who issues a human command about `batchId`, and from where. */
@@ -455,6 +525,7 @@ const writeBrewery = async (
       store,
       recipes: recipes(),
       lessonRepeats: lessonRepeatsOf(context),
+      barkeeperReason: context.barkeeperReason,
     });
     await reading(mark, () => log.catchUp());
     return await use(log, store);
@@ -1167,6 +1238,20 @@ export const commands: readonly RegisteredCommand[] = [
       }),
   }),
   define({
+    name: 'decisions',
+    summary: 'List what the Barkeeper decided and why, the newest first',
+    changesState: false,
+    positionals: [],
+    schema: DecisionsCommand,
+    handler: async (_input, context) =>
+      readBrewery(
+        'decisions',
+        context,
+        (events, state) => done(formatDecisions(state, events)),
+        done(NO_DECISIONS),
+      ),
+  }),
+  define({
     name: 'replay',
     summary: "Show a batch's events and its folded state",
     changesState: false,
@@ -1434,7 +1519,9 @@ export const commands: readonly RegisteredCommand[] = [
           } else {
             batchId = latest.id;
           }
-          const decision = log.issue({ kind: 'recipe', ...issued(batchId), recipe, reason }, now());
+          const labelled = await labelledUnrouted(context, foldedBatch(log.state(), batchId));
+          const choice = { ...issued(batchId), recipe, reason, ...labelled };
+          const decision = log.issue({ kind: 'recipe', ...choice }, now());
           // A batch ordered in the transaction before stays, as when the intake routed it between.
           if (decision.kind === 'refused') {
             const refused = failed('recipe', decision.reason);
@@ -1480,9 +1567,11 @@ export const commands: readonly RegisteredCommand[] = [
         (async () => ({ refused: 'no first-parent line can be read here' }));
       return changeBatch('rewind', issue, context, async (batch, issued, state) => {
         // Told to the engine, which says first whether the right is held.
+        // What a person decided comes first, so its refusal says who.
         const refusedCommit =
           context.surface === 'barkeeper'
-            ? await commitOffBatch(foldedBatch(state(), batch), resolved.commits, lineOf)
+            ? ((await commitLacking(workHeld(state(), batch), resolved.commits, lineOf)) ??
+              (await commitOffBatch(foldedBatch(state(), batch), resolved.commits, lineOf)))
             : undefined;
         return {
           kind: 'rewind',
@@ -1503,9 +1592,10 @@ export const commands: readonly RegisteredCommand[] = [
     terminalOnly: STUCK_DECISION,
     schema: CancelCommand,
     handler: async ({ issue }, context) =>
-      changeBatch('cancel', issue, context, (batch, issued) => ({
+      changeBatch('cancel', issue, context, async (batch, issued, state) => ({
         kind: 'cancel',
         ...issued(batch),
+        ...(await labelledUnrouted(context, foldedBatch(state(), batch))),
       })),
   }),
   define({

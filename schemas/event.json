@@ -6611,6 +6611,181 @@
       "properties": {
         "type": {
           "type": "string",
+          "const": "barkeeper.decided"
+        },
+        "kind": {
+          "type": "string",
+          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause)$"
+        },
+        "command": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "order": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "issue": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "repo": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*\\/(?!\\.\\.?$)[\\w.][\\w.-]*$"
+                }
+              },
+              "required": [
+                "issue"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "string",
+              "const": "all"
+            }
+          ]
+        },
+        "asked": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "questions": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  }
+                }
+              },
+              "required": [
+                "questions"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "stop": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "stepId": {
+                  "type": "string",
+                  "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+                }
+              },
+              "required": [
+                "stop"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "suggested": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "answers": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  }
+                }
+              },
+              "required": [
+                "answers"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "command": {
+                  "type": "string",
+                  "const": "retry"
+                }
+              },
+              "required": [
+                "command"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "command": {
+                  "type": "string",
+                  "const": "rewind"
+                },
+                "toStepId": {
+                  "type": "string",
+                  "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+                }
+              },
+              "required": [
+                "command",
+                "toStepId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "answer": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        },
+        "reason": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "by": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "via": {
+          "type": "string",
+          "enum": [
+            "plugin",
+            "terminal",
+            "comment",
+            "dashboard",
+            "barkeeper"
+          ]
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+        }
+      },
+      "required": [
+        "type",
+        "kind",
+        "command",
+        "order",
+        "answer",
+        "reason",
+        "by",
+        "via",
+        "at"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
           "const": "effect.applied"
         },
         "key": {

@@ -57,7 +57,14 @@ import {
   planDigest,
   stoppedEnd,
 } from './admit.ts';
-import { barkeeperClass, type KindCommand, keptText, needOf, rightOf } from './barkeeper.ts';
+import {
+  barkeeperClass,
+  type KindCommand,
+  keptText,
+  needOf,
+  rightOf,
+  standsAgainst,
+} from './barkeeper.ts';
 import type { UsageLimit } from './brewer-runner.ts';
 import { passedOn } from './check-readings.ts';
 import { claimOfOrder } from './claim-order-of.ts';
@@ -74,6 +81,7 @@ import {
   type Attempt,
   type Batch,
   blockedBy,
+  foldedBatch,
   inFixRound,
   inRewindRound,
   type Lane,
@@ -130,10 +138,12 @@ import { type Recipe, type Recipes, skippedByWhen } from './recipes.ts';
 import { atScope, scopeAt } from './scope-review.ts';
 import { unreached, unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
+import { remediesFor } from './stop-history.ts';
 import {
   answerForms,
   answerFormsOf,
   findingsAnswer,
+  recommendationOf,
   typedAnswers,
   verdictOf,
   whyNoAnswer,
@@ -180,7 +190,8 @@ export type HumanCommand =
       };
       note?: string;
     } & Issuer)
-  | ({ kind: 'recipe'; recipe: string; reason: string } & Issuer)
+  /** `labelled`, here and on cancel: as `KindCommand`'s, only on the Barkeeper's. */
+  | ({ kind: 'recipe'; recipe: string; reason: string; labelled?: true } & Issuer)
   /**
    * `shas`: the commit of each repository at `toStepId`, by `owner/name`; `note`: what the person
    * wants from the step. `refusedCommit`: why a commit of `shas` is not one the Barkeeper may
@@ -193,7 +204,7 @@ export type HumanCommand =
       note?: string;
       refusedCommit?: string;
     } & Issuer)
-  | ({ kind: 'cancel' } & Issuer)
+  | ({ kind: 'cancel'; labelled?: true } & Issuer)
   /** A person's sign-off of the plan a batch Stuck as `plan_review` waits with. */
   | ({ kind: 'approve' } & Issuer)
   /** A person's choice to correct the plan a batch waits with a review of in a session. */
@@ -531,16 +542,24 @@ export interface RightChange {
   via: Surface;
 }
 
-export type Command =
-  | HumanCommand
-  | RightChange
-  | PauseOrContinue
-  | Stop
-  | WindDown
-  | RankOrder
-  | RecordMerged
-  | RecordDropped
-  | EngineCommand;
+/** What a command of the Barkeeper carries beside what it asks. */
+export interface FromBarkeeper {
+  /** Why, in its words: a command of a kind without it is refused. */
+  barkeeperReason?: string;
+}
+
+export type Command = FromBarkeeper &
+  (
+    | HumanCommand
+    | RightChange
+    | PauseOrContinue
+    | Stop
+    | WindDown
+    | RankOrder
+    | RecordMerged
+    | RecordDropped
+    | EngineCommand
+  );
 
 export interface Context {
   now: Date;
@@ -638,7 +657,8 @@ export function decide(state: State, command: Command, context: Context): Decisi
 
 /**
  * What the Barkeeper gets of a command that would be accepted from anyone else, so any other
- * refusal is said first. A command the table does not class as of a kind is refused.
+ * refusal is said first. A command the table does not class as of a kind is refused, and so is one
+ * with no reason or against what a person decided; an accepted one is recorded.
  */
 function ofBarkeeper(
   state: State,
@@ -650,7 +670,12 @@ function ofBarkeeper(
   if (barkeeperClass(command.kind) !== 'kind') {
     return refused(`${command.kind} is the engineer's: no right hands it to the Barkeeper`);
   }
-  const need = needOf(state, recipes, command as KindCommand);
+  const because = command.barkeeperReason;
+  if (because === undefined || !/\S/.test(because)) {
+    return refused('the Barkeeper says why: give --reason "<why>"');
+  }
+  const asked = command as typeof command & KindCommand;
+  const need = needOf(state, recipes, asked);
   const at = now.toISOString();
   if ('kind' in need && rightOf(state, need.kind) === undefined) {
     return {
@@ -668,13 +693,95 @@ function ofBarkeeper(
     };
   }
   if (need.kept !== undefined) return refused(keptText(need.kept));
+  const stands = standsAgainst(state, recipes, asked);
+  if (stands !== undefined) return refused(stands);
   if (command.kind === 'rewind' && command.refusedCommit !== undefined) {
     return refused(command.refusedCommit);
   }
   return {
     kind: 'accepted',
-    events: events.map((event) => (event.type === 'batch.resumed' ? { ...event, at } : event)),
+    events: [
+      ...events.map((event) => (event.type === 'batch.resumed' ? { ...event, at } : event)),
+      {
+        type: 'barkeeper.decided',
+        kind: need.kind,
+        command: command.kind,
+        ...decisionOf(state, asked, events),
+        reason: because,
+        by: command.by,
+        via: command.via,
+        at,
+      },
+    ],
   };
+}
+
+type Decided = Extract<Event, { type: 'barkeeper.decided' }>;
+
+/**
+ * What the record of `command` says of it, read from `state` before it: the order, what was asked,
+ * what Foedrum had suggested and what the command answers.
+ */
+function decisionOf(
+  state: State,
+  command: KindCommand,
+  events: readonly Event[],
+): Pick<Decided, 'order' | 'asked' | 'suggested' | 'answer'> {
+  if (command.kind === 'pause' || command.kind === 'continue') {
+    return { order: command.order ?? 'all', answer: [] };
+  }
+  const batch = foldedBatch(state, command.batchId);
+  const { issue, repo } = batch;
+  const order = { issue, ...(repo === undefined ? {} : { repo }) };
+  const answer = answerOf(command, events);
+  if (batch.lane.kind !== 'stuck') return { order, answer };
+  const { reason } = batch.lane;
+  if (reason.kind === 'needs_input') {
+    const questions = reason.questions.map(({ q }) => q);
+    const answers = reason.questions.map(({ recommended }) => recommended);
+    return { order, asked: { questions }, suggested: { answers }, answer };
+  }
+  const { best } = recommendationOf(batch, reason, remediesFor(state, batch));
+  return {
+    order,
+    asked: { stop: reason.kind, ...('stepId' in reason ? { stepId: reason.stepId } : {}) },
+    ...(best === undefined
+      ? {}
+      : {
+          suggested:
+            best.command === 'retry'
+              ? { command: 'retry' as const }
+              : { command: 'rewind' as const, toStepId: best.toStepId as string },
+        }),
+    answer,
+  };
+}
+
+/**
+ * The answers given, the recipe chosen or the step rewound to; nothing for any other command. The
+ * findings are read from `events`, which write `all` out as numbers.
+ */
+function answerOf(
+  command: Exclude<KindCommand, { kind: 'pause' | 'continue' }>,
+  events: readonly Event[],
+): string[] {
+  switch (command.kind) {
+    case 'answer': {
+      const [findings] = events.flatMap((event) =>
+        event.type === 'batch.resumed' && event.findings !== undefined ? [event.findings] : [],
+      );
+      if (findings === undefined) return command.answers.map(({ answer }) => answer);
+      return (['fix', 'ignore'] as const).flatMap((word) =>
+        findings[word].length > 0 ? [`${word} ${findings[word].join(',')}`] : [],
+      );
+    }
+    case 'recipe':
+      return [(command as typeof command & { recipe: string }).recipe];
+    case 'rewind':
+      return [command.toStepId];
+    default:
+      return [];
+  }
 }
 
 /** Why a command is refused; `decide` returns it as a refusal. */

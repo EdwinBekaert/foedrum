@@ -17,12 +17,14 @@ import { testRunsHeld } from '../engine/test-run-slots.ts';
 import { githubClaimHost } from '../github/claims.ts';
 import { createGitHubClient } from '../github/client.ts';
 import { githubLogin } from '../github/login.ts';
+import { githubOrderLabels } from '../github/order-text.ts';
 import { githubPullRequestReads } from '../github/pull-requests.ts';
 import { createGitHubReads } from '../github/reads.ts';
 import { githubScheduleIssues } from '../github/schedule-issues.ts';
 import { githubTargetTracker } from '../github/tracker.ts';
 import { userName } from '../platform/env.ts';
 import { messageOf } from '../platform/errors.ts';
+import { resolveExecutable } from '../platform/executables.ts';
 import { execProcess, stopOnSignals } from '../platform/processes.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
@@ -207,6 +209,20 @@ export const cliFromCheckout = async (
       },
       // gh's own login, never a token, through the runner a test gives.
       claims: (config) => githubClaimHost(ghClient(config)),
+      // The labels of an order's issue, read as `brew` routes by them. With no Brewery named, a
+      // Brewery issue's cannot be read.
+      orderLabels: (order, signal) => {
+        const config = readConfig();
+        const { exec = execProcess, resolve = resolveExecutable } = options ?? {};
+        // gh where the PATH lookup finds it, as doctor runs it.
+        const client = createGitHubClient({
+          exec: (file, args, given) => exec(resolve(file) ?? file, args, given),
+          hostname: githubHostname(config),
+          cwd,
+        });
+        const reads = createGitHubReads(client);
+        return githubOrderLabels(reads, config.brewery ?? '')(order, signal);
+      },
       // What `pr` reads of a pull request, through the same login.
       pullRequests: (config) => githubPullRequestReads(createGitHubReads(ghClient(config))),
       // The intake's reads, as serve makes them, through gh's own login.
