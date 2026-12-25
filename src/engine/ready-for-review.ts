@@ -4,8 +4,9 @@
 // while the pull request is still the batch's (`openOf`). Each mark through the ledger, the `k`th
 // of brief `n` as `[batch, "brief.<n>.ready.<k>"]` or `[batch, "brief.<n>.draft.<k>"]`, found on
 // the code host before it is applied. A draft found where Foedrum had not started to turn the pull
-// request into one is a person's: recorded as held, and no later brief marks it ready. While the
-// brief stays current no mark is due, so the intake's pass looks for one (`recordDraftHolds`).
+// request into one is a person's: recorded as held, and no later brief marks it ready until the
+// code host says it is ready again. No mark is due for either change, so the intake's pass looks for
+// them (`recordDraftHolds`).
 
 import { MergeBriefDraft, type MergeBriefReady } from '../schemas/status-comment.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
@@ -14,7 +15,13 @@ import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { State } from './fold.ts';
 import { briefNow, latestBrief } from './merge-brief.ts';
-import { headNotPushed, openedDraftless, someoneElsePushed } from './pull-request.ts';
+import {
+  brewingOf,
+  headNotPushed,
+  openedDraftless,
+  openOf,
+  someoneElsePushed,
+} from './pull-request.ts';
 import type { Recipes } from './recipes.ts';
 
 /** The draft state of a pull request on the code host, by its URL. */
@@ -46,17 +53,29 @@ const marks = (state: State, batchId: string, n: number, to: 'ready' | 'draft'):
   return k;
 };
 
-/** Whether a draft mark of briefs 1 to `n` of `batchId` found the pull request a draft already. */
-const heldByPerson = (state: State, batchId: string, n: number): boolean => {
-  for (let brief = 1; brief <= n; brief++) {
-    for (let k = marks(state, batchId, brief, 'draft'); k > 0; k--) {
-      const mark = MergeBriefDraft.safeParse(
-        state.effects.get(effectKey.encode(markKey(batchId, brief, 'draft', k))),
-      );
-      if (mark.success && 'held' in mark.data) return true;
+/**
+ * The last mark of briefs 1 to `n` of `batchId`: `ready`, or the reading of what its draft mark
+ * recorded; `undefined` with no mark.
+ */
+const lastMark = (state: State, batchId: string, n: number) => {
+  for (let brief = n; brief >= 1; brief--) {
+    const drafted = marks(state, batchId, brief, 'draft');
+    if (marks(state, batchId, brief, 'ready') > drafted) return 'ready';
+    if (drafted > 0) {
+      const key = effectKey.encode(markKey(batchId, brief, 'draft', drafted));
+      return MergeBriefDraft.safeParse(state.effects.get(key));
     }
   }
-  return false;
+  return undefined;
+};
+
+/**
+ * Whether the last mark of briefs 1 to `n` of `batchId` found the pull request a draft already: a
+ * ready mark after it lifted the hold.
+ */
+const heldByPerson = (state: State, batchId: string, n: number): boolean => {
+  const last = lastMark(state, batchId, n);
+  return last !== 'ready' && last?.success === true && 'held' in last.data;
 };
 
 /** Whether the ledger recorded that a person holds the pull request of `batchId` as a draft. */
@@ -69,22 +88,15 @@ export const draftHeld = (state: State, batchId: string): boolean =>
  * drafts, which the open records when it was refused one.
  */
 export const stillDraft = (state: State, batchId: string): boolean => {
-  for (let n = latestBrief(state, batchId).next - 1; n >= 1; n--) {
-    const drafted = marks(state, batchId, n, 'draft');
-    if (marks(state, batchId, n, 'ready') > drafted) return false;
-    if (drafted > 0) {
-      const last = effectKey.encode(markKey(batchId, n, 'draft', drafted));
-      const mark = MergeBriefDraft.safeParse(state.effects.get(last));
-      return !(mark.success && 'draftless' in mark.data);
-    }
-  }
-  return !openedDraftless(state, batchId);
+  const last = lastMark(state, batchId, latestBrief(state, batchId).next - 1);
+  if (last === undefined) return !openedDraftless(state, batchId);
+  return last !== 'ready' && !(last.success && 'draftless' in last.data);
 };
 
 /**
- * Whether a draft on the code host is a person's, by the marks of `batchId`: a draft mark that found
- * the pull request a draft already (`held`) of any brief, or more marks to ready than to a draft of
- * its latest brief, so Foedrum made it ready and did not turn it back.
+ * Whether a draft on the code host is a person's, by the marks of `batchId`: a person's hold
+ * (`held`) not lifted since, or more marks to ready than to a draft of its latest brief, so Foedrum
+ * made it ready and did not turn it back.
  */
 export const personsDraft = (state: State, batchId: string): boolean => {
   const { next, latest } = latestBrief(state, batchId);
@@ -105,29 +117,37 @@ export interface DraftHoldOptions {
   failed: (what: string, error: unknown) => void;
 }
 
+/** A mark a look at `url` records under `key` once the code host answers `draft`. */
+interface AwaitedMark {
+  url: string;
+  key: BatchEffectKey;
+  draft: boolean;
+}
+
 /**
- * The open pull request of `batchId` that Foedrum marked ready and whose brief is still current,
- * with the key its next draft mark takes; `undefined` for any other, and once a hold is recorded.
- * Only while the brief is current: else the driver turns it into a draft itself, under that key.
+ * The mark the draft state of the pull request of `batchId` can bring: a ready one that lifts a
+ * person's hold while it is open, else a person's hold of one Foedrum marked ready. The latter only
+ * while the brief is current: else the driver turns it into a draft itself, under that key.
  */
-const markedReady = (
-  state: State,
-  batchId: string,
-  recipes?: Recipes,
-): { url: string; key: BatchEffectKey } | undefined => {
+const awaitedMark = (state: State, batchId: string, recipes?: Recipes): AwaitedMark | undefined => {
   const batch = state.batches.get(batchId);
-  if (batch === undefined || draftHeld(state, batchId)) return undefined;
+  if (batch === undefined) return undefined;
+  const n = latestBrief(state, batchId).next - 1;
+  const next = (to: 'ready' | 'draft') => markKey(batchId, n, to, marks(state, batchId, n, to) + 1);
+  if (draftHeld(state, batchId)) {
+    const open = openOf(state, batch) ?? brewingOf(state, batch);
+    return open === undefined ? undefined : { url: open.url, key: next('ready'), draft: false };
+  }
   const brief = briefNow(state, batch, recipes);
   if (brief === undefined) return undefined;
-  const n = latestBrief(state, batchId).next - 1;
-  const drafted = marks(state, batchId, n, 'draft');
-  if (marks(state, batchId, n, 'ready') <= drafted) return undefined;
-  return { url: brief.pullRequest, key: markKey(batchId, n, 'draft', drafted + 1) };
+  if (marks(state, batchId, n, 'ready') <= marks(state, batchId, n, 'draft')) return undefined;
+  return { url: brief.pullRequest, key: next('draft'), draft: true };
 };
 
 /**
- * Records a person's hold of each pull request Foedrum marked ready that is a draft again: nothing
- * else of its batch need change for that, so no draft mark would come to find it.
+ * Records a person's hold of each pull request Foedrum marked ready that is a draft again, and the
+ * end of a hold once the pull request is ready: nothing else of its batch need change for either, so
+ * no mark of the driver's would come to find it.
  */
 export const recordDraftHolds = async (
   options: DraftHoldOptions,
@@ -136,7 +156,7 @@ export const recordDraftHolds = async (
   const { log, drafts, recipes, clock, failed } = options;
   for (const batchId of [...log.state().batches.keys()]) {
     if (signal.aborted) return;
-    const open = markedReady(log.state(), batchId, recipes);
+    const open = awaitedMark(log.state(), batchId, recipes);
     if (open === undefined) continue;
     let draft: boolean;
     try {
@@ -146,12 +166,12 @@ export const recordDraftHolds = async (
       continue;
     }
     // Read again: the driver may have marked it while the code host answered.
-    const still = markedReady(log.state(), batchId, recipes);
-    if (!draft || signal.aborted || still?.key.effect !== open.key.effect) continue;
+    const still = awaitedMark(log.state(), batchId, recipes);
+    if (draft !== open.draft || signal.aborted || still?.key.effect !== open.key.effect) continue;
     const event = {
       type: 'effect.applied',
       key: effectKey.encode(open.key),
-      result: { held: true },
+      result: open.draft ? ({ held: true } as const) : ({ ready: true } as const),
     } as const;
     const decision = log.issue({ kind: 'record', event }, clock());
     if (decision.kind === 'refused') {

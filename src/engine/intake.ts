@@ -3,7 +3,8 @@
 //   (`pull_request.ended`), the fact a claimed batch's release waits for;
 // - records the checks on each open pull request's head: since when it waits for them, and how
 //   each one finished once they all have;
-// - records as held each pull request marked ready that a person made a draft again;
+// - records as held each pull request marked ready that a person made a draft again, and lifts
+//   the hold of each that is ready again;
 // - checks each open pull request whose base's tip moved against that tip;
 // - records the latest release of each repository a merged `release` blocker waits on, once it
 //   holds a merge of every blocker waiting on it;
