@@ -1,6 +1,7 @@
 // What the Barkeeper, an assistant that runs `foedrum` with FOEDRUM_SURFACE=barkeeper set, may do:
 // each command read as reading, of a kind the engineer hands over, or refused
-// (docs/design/humans/commands.md). Whatever no kind names is refused.
+// (docs/design/humans/commands.md). Whatever no kind names is refused. `foedrum once` needs no
+// right for a command of a kind.
 
 import { isDeepStrictEqual } from 'node:util';
 import type { Event, OrderRef, RightKind, StuckReason, Surface } from '../schemas/events.ts';
@@ -230,6 +231,9 @@ export const KEPT = {
 
 type Kept = keyof typeof KEPT;
 
+/** What the Barkeeper may still do on the engineer's word, through `foedrum once`. */
+export const ONCE_MAY: ReadonlySet<Kept> = new Set(['proposals', 'changed-issue', 'outside-facts']);
+
 const engineers = (why: string): string => `${why}; that stays the engineer's`;
 
 /** Why `what` is the engineer's alone. */
@@ -384,9 +388,13 @@ const orderWide = (state: State, column: 'pause' | 'continue', order?: OrderRef)
     const of = orderKey(orderOfBatch(state, batch));
     return !batchEnded(batch) && (key === undefined || of === key) && !orderOver(state, of);
   });
+  // An issue with no batch brews nothing, so its rank is nothing a pause of every order undoes.
+  const batched = new Set(
+    [...state.batches.values()].map((batch) => orderKey(orderOfBatch(state, batch))),
+  );
   const onOrders =
     key === undefined
-      ? [...(state.orderStands?.values() ?? [])].flat()
+      ? [...(state.orderStands ?? [])].flatMap(([of, stands]) => (batched.has(of) ? stands : []))
       : (state.orderStands?.get(key) ?? []);
   return [
     ...(key === undefined && state.continuedAll !== undefined

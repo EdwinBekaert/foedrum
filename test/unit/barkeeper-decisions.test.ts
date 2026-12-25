@@ -158,6 +158,20 @@ describe('a decision of the Barkeeper', () => {
     ]);
   });
 
+  it('of findings all marked one way holds no entry for the other', async () => {
+    const store = storeOf();
+    findings(store);
+    await decides(store, ['answer', '100', 'fix', 'all']);
+    assert.deepEqual(decided(store), [
+      record({
+        kind: 'findings',
+        command: 'answer',
+        asked: { stop: 'blocked', stepId: 'taste' },
+        answer: ['fix 1,2'],
+      }),
+    ]);
+  });
+
   it('of an approve or a skip holds the stop it answered', async () => {
     const approved = storeOf();
     review(approved, 'gate');

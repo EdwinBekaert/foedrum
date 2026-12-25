@@ -5,6 +5,7 @@
 import { formatRule, type Rule, readRules } from '../brewers/house-yeast.ts';
 import { quoted } from '../checks/quoted.ts';
 import { messageOf } from '../platform/errors.ts';
+import type { Surface } from '../schemas/events.ts';
 import { BREWERY, Lesson } from '../schemas/lesson.ts';
 import type { State } from './fold.ts';
 import { editGuidance } from './guidance-edit.ts';
@@ -31,6 +32,8 @@ export interface PlanInput {
   lessons: readonly Lesson[];
   /** The numbers the answer accepted, counted from 1. */
   accepted: readonly number[];
+  /** Set when the Barkeeper gave the answer. */
+  via?: Surface | undefined;
   /** The store, which each proposal's evidence is read from. */
   state: State;
   /** The date a new rule is created, `YYYY-MM-DD`. */
@@ -104,6 +107,7 @@ const listed = (files: ReadonlyMap<string, string>): ChangedFile[] =>
 export const planLearningChanges = ({
   lessons,
   accepted,
+  via,
   state,
   today,
   brewery,
@@ -306,11 +310,14 @@ export const planLearningChanges = ({
     );
   }
 
+  const who = via === 'barkeeper' ? 'The Barkeeper' : 'A person';
+  const typed = via === 'once' ? ', typed by the Barkeeper' : '';
+  const head = `${who} accepted these proposals of a learning list${typed}:`;
   return {
     changes: [...pending].map(([repo, { files, entries }]) => ({
       repo,
       files: listed(files),
-      body: ['A person accepted these proposals of a learning list:', '', ...entries].join('\n'),
+      body: [head, '', ...entries].join('\n'),
     })),
     leftOut,
   };

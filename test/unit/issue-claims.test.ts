@@ -535,6 +535,16 @@ describe('claimEffectsDue', () => {
       );
     });
 
+    it('says on the Brewery issue that the Barkeeper cancelled it, not the login, for a cancel of the Barkeeper', () => {
+      const recorded: Lane = { kind: 'cancelled', by: 'jdoe-mbp', via: 'barkeeper' };
+      const due = claimEffectsDue({ ...batch(recorded), order: { issue: 200 } }, alice, states({}));
+      const comment = due.find(({ key }) => key.effect === 'release.order_comment')?.effect;
+      assert.equal(
+        comment?.kind === 'comment' ? comment.body : '',
+        'Batch `app-7-1` was cancelled by the Barkeeper, so this issue is closed.',
+      );
+    });
+
     it('opens no Brewery issue effect when no Brewery issue was opened', () => {
       const due = withoutOrder();
       assert.equal(

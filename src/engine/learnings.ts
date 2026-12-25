@@ -13,6 +13,7 @@ import { ranIn } from './ran-in.ts';
 import { receiptParts } from './receipt.ts';
 import { oneLine } from './stuck-text.ts';
 import { sameRepo } from './task-tree.ts';
+import { actorOf } from './typed-by.ts';
 
 /**
  * A house-yeast rule the base already holds: its layer (`brewery`, or a repository's `owner/name`),
@@ -109,20 +110,23 @@ const attemptLines = (
   });
 };
 
-/** The lines of one sign or list a person's answer or command left on `batch`. */
+/** The lines of one sign or list an answer or command left on `batch`. */
 const taughtLines = (batchId: string, taught: Taught): string[] => {
   switch (taught.kind) {
     case 'not-suggested': {
       const asked = taught.questions.map(({ q }) => `"${oneLine(q)}"`).join(', ');
       const offered = taught.questions.flatMap(({ options }) => options.map(oneLine));
+      const { who, word } = actorOf(taught.via);
       return [
-        `${batchId} sign: step ${taught.stepId} asked ${asked}, offering ${offered.join(', ')}; a person chose ${taught.recipe}, not the suggested ${taught.suggested}`,
+        `${batchId} sign: step ${taught.stepId} asked ${asked}, offering ${offered.join(', ')}; ${who} chose ${taught.recipe}${word}, not the suggested ${taught.suggested}`,
       ];
     }
-    case 'recipe-command':
+    case 'recipe-command': {
+      const { who, word } = actorOf(taught.via);
       return [
-        `${batchId} sign: a person changed the recipe ${taught.was} to ${taught.recipe} with the recipe command`,
+        `${batchId} sign: ${who} changed the recipe ${taught.was} to ${taught.recipe} with the recipe command${word}`,
       ];
+    }
     case 'rounds-out': {
       const open = taught.open.map(({ severity, why }) => `${severity}: ${oneLine(why)}`);
       return [

@@ -12,6 +12,7 @@ import {
   type RoundsOut,
   type StuckOption,
   type StuckReason,
+  type Surface,
   type WaitCondition,
 } from '../schemas/events.ts';
 import { finingOf, gaugeOf, labTechOf, OutDocAssumptions, tastingOf } from '../schemas/out-doc.ts';
@@ -104,6 +105,7 @@ import {
 } from './stuck-text.ts';
 import { plainReason } from './supervisor.ts';
 import { mutantLines, notedSurvivors, unjudgedTexts } from './survivors.ts';
+import { decider, deciderBy, deciderVia, typedByBarkeeper } from './typed-by.ts';
 import { utcMinute } from './wall-clock.ts';
 
 /**
@@ -807,7 +809,9 @@ const laneText = (
       // A plan a person signed off is on tap with no pull request.
       const approval = planApproval(batch);
       const approved =
-        approval === undefined ? [] : [`plan approved by ${person(login)} (${approval.via})`];
+        approval === undefined
+          ? []
+          : [`plan approved by ${deciderVia(person(login), approval.via)}`];
       switch (state.kind) {
         case 'waiting': {
           const what =
@@ -911,9 +915,9 @@ const doneWords = (how: DoneHow, login: string | undefined): string => {
     case 'no_pull_request':
       return 'no pull request';
     case 'cancelled':
-      return `cancelled by ${person(login)} (${how.via})`;
+      return `cancelled by ${deciderVia(person(login), how.via)}`;
     case 'closed':
-      return `closed the report by its verdict ${how.verdict}, answered by ${person(login)} (${how.via})`;
+      return `closed the report by its verdict ${how.verdict}, answered by ${deciderVia(person(login), how.via)}`;
     default:
       return how satisfies never;
   }
@@ -1101,16 +1105,17 @@ const pauseText = ({ via, why, stopAt }: Pause, login: string | undefined): stri
   const reason = why === undefined ? '' : `: ${plain(why)}`;
   const stopped =
     stopAt === undefined ? '' : `, and what still runs at ${plain(stopAtText(stopAt))} is stopped`;
-  return `⏸️ **Paused** by ${person(login)} (${via})${reason}. Nothing new starts; what runs ends at its next convenient point${stopped}.`;
+  return `⏸️ **Paused** by ${deciderVia(person(login), via)}${reason}. Nothing new starts; what runs ends at its next convenient point${stopped}.`;
 };
 
-/** Whether the person agreed with the recipe the Innkeeper suggested, when a question did. */
-const agreementText = (recipe: { name: string; suggested?: string }): string => {
+/** Whether who chose agreed with the recipe the Innkeeper suggested, when a question did. */
+const agreementText = (recipe: { name: string; suggested?: string; via: Surface }): string => {
   if (recipe.suggested === undefined) return '';
   const suggested = plain(recipe.suggested);
+  const who = recipe.via === 'barkeeper' ? 'the Barkeeper' : 'you';
   return recipe.suggested === recipe.name
-    ? ` (you chose the Innkeeper's ${suggested})`
-    : ` (Innkeeper suggested ${suggested}; you chose ${plain(recipe.name)})`;
+    ? ` (${who} chose the Innkeeper's ${suggested})`
+    : ` (Innkeeper suggested ${suggested}; ${who} chose ${plain(recipe.name)})`;
 };
 
 const recipeText = (recipe: Batch['recipe']): string => {
@@ -1122,8 +1127,8 @@ const recipeText = (recipe: Batch['recipe']): string => {
     case 'router':
       return `${name}, chosen by the router: ${plain(recipe.reason)}`;
     case 'human':
-      // The reason a person gave, which foedrum recipe asks for.
-      return `${name}, chosen by ${plain(recipe.by)} (${recipe.via}): ${plain(recipe.reason)}${agreementText(recipe)}`;
+      // The reason whoever chose gave, which foedrum recipe asks for.
+      return `${name}, chosen by ${deciderVia(plain(recipe.by), recipe.via)}: ${plain(recipe.reason)}${agreementText(recipe)}`;
     default:
       return recipe satisfies never;
   }
@@ -1213,7 +1218,13 @@ const stepLine = (
       return `- ▶️ ${id}: session open since ${utcMinute(latest.interactiveSince)}, attempt ${n}`;
     }
     const resumed = resumedAfterOverrun(batch, { batchId: batch.id, stepId, attempt: n });
-    return `- ▶️ ${id}: brewing, attempt ${n}${resumed ? `, ${afterTheBudget}` : ''}`;
+    // The Barkeeper's answer is named on the attempt it started, which no other line of it does.
+    const answered = answerOf(batch, stepId, n - 1);
+    const whose =
+      answered !== undefined && typedByBarkeeper(answered.via)
+        ? `, answered by ${decider(person(login), answered.via)}`
+        : '';
+    return `- ▶️ ${id}: brewing, attempt ${n}${resumed ? `, ${afterTheBudget}` : ''}${whose}`;
   }
   const { outcome } = latest;
   switch (outcome.kind) {
@@ -1246,7 +1257,7 @@ const stepLine = (
       const asked = `- ❓ ${id}: attempt ${n} asked for input`;
       const input = answerOf(batch, stepId, n);
       if (input === undefined) return asked;
-      return `${asked}, answered by ${person(login)} (${input.via}): ${told(answersText(input), stepId)}`;
+      return `${asked}, answered by ${deciderVia(person(login), input.via)}: ${told(answersText(input), stepId)}`;
     }
     case 'cancelled':
       return `- ⏹️ ${id}: attempt ${n} stopped`;
@@ -1384,7 +1395,7 @@ const pathLines = (batch: Batch, told: Told, login: string | undefined): string[
     const input = outcome.kind === 'needs_input' ? answerOf(batch, stepId, attempt) : undefined;
     if (input === undefined) return mark;
     const answer = told(answersText(input), stepId, mostAnswer);
-    return `${mark} → ${answer} (by ${person(login)} via ${input.via})`;
+    return `${mark} → ${answer} (by ${deciderBy(person(login), input.via)})`;
   });
   // An attempt a route scheduled starts a line, a round of its own; the attempts one route
   // scheduled together share it.
@@ -1529,13 +1540,13 @@ const testLines = (batch: Batch, stepIds: readonly string[], told: Told): string
 const mostFindings = 10;
 
 /**
- * What a person's skip went past: each step that did not pass, and the findings the latest
- * round of one blocked by them recorded, as the merge brief lists them.
+ * What a skip went past: each step that did not pass, and the findings the latest round of one
+ * blocked by them recorded, as the merge brief lists them.
  */
 const pastSkipLines = (batch: Batch, told: Told): string[] =>
   pastBySkip(batch).flatMap((past) => [
     `- ${pastLine(past)}`,
-    ...leftOpenLines(past.stepId, past.attempt, told, mostFindings),
+    ...leftOpenLines(past, told, mostFindings),
   ]);
 
 /**

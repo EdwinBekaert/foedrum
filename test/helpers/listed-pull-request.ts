@@ -15,6 +15,8 @@ export interface ListedPullRequestFields {
   state?: string;
   /** The commit at its head. */
   sha?: string;
+  /** Whether it is a draft; left out of the answer when the test does not say. */
+  draft?: boolean;
 }
 
 export const listedPullRequest = (fields: ListedPullRequestFields = {}) => {
@@ -32,5 +34,6 @@ export const listedPullRequest = (fields: ListedPullRequestFields = {}) => {
     state,
     user: login === null ? null : { login },
     head: { ref, sha, repo: repo === null ? null : { full_name: repo } },
+    ...(fields.draft === undefined ? {} : { draft: fields.draft }),
   };
 };

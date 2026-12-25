@@ -71,6 +71,19 @@ describe("recording a person's hold of a pull request marked ready", () => {
     assert.deepStrictEqual(await look(readyOnTap()), { asked: [fixPullRequest], held: true });
   });
 
+  it('records one of a pull request Foedrum turned back and marked ready again', async () => {
+    const turnedBack = eventBuilders['effect.applied']({
+      key: effectKey.encode({ batchId: 'b1', effect: 'brief.1.draft.1' }),
+      result: { draft: true },
+    });
+    const readyAgain = eventBuilders['effect.applied']({
+      key: effectKey.encode({ batchId: 'b1', effect: 'brief.1.ready.2' }),
+      result: { ready: true },
+    });
+    const found = await look([...readyOnTap(), turnedBack, readyAgain]);
+    assert.deepStrictEqual(found, { asked: [fixPullRequest], held: true });
+  });
+
   it('asks nothing once the pass is given up', async () => {
     const found = await look(readyOnTap(), { signal: AbortSignal.abort() });
     assert.deepStrictEqual(found, { asked: [], held: false });

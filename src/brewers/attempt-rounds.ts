@@ -15,7 +15,8 @@ import {
 import { ranIn } from '../engine/ran-in.ts';
 import { type ReviewAnswer, reviewAnswers } from '../engine/review-remarks.ts';
 import { inCurrentRun } from '../engine/task-tree.ts';
-import type { OpenFinding } from '../schemas/events.ts';
+import { actorOf, promptDecider, typedByBarkeeper } from '../engine/typed-by.ts';
+import type { OpenFinding, Surface } from '../schemas/events.ts';
 import {
   type Disposition,
   type KeptFinding,
@@ -249,8 +250,8 @@ export function laterRoundText(round: LaterRound): string {
 export type EarlierRound = {
   step: string;
   dispositions: readonly Disposition[];
-  /** The findings a person ignored in their answer to a findings stop of the batch, and who. */
-  ignored?: readonly { by: string; finding: OpenFinding }[];
+  /** The findings ignored in an answer to a findings stop of the batch, and who ignored each. */
+  ignored?: readonly { by: string; via?: Surface; finding: OpenFinding }[];
   /**
    * An approval's round that sent nothing back: what it raised and nothing answered is noted, not
    * open.
@@ -455,21 +456,30 @@ function roundLines(
   if (findings.length === 0) return ['No findings.'];
   const lines = withDispositions(findings, dispositions).flatMap(
     ({ finding, disposition: disposed }) => {
-      const by = ignored.find((each) => sameFinding(each.finding, finding))?.by;
+      const skipped = ignored.find((each) => sameFinding(each.finding, finding));
       // An unmet item is never a note: one no later round raises again is taken as built.
       const unanswered = noted && finding.unmet === undefined ? 'noted' : 'open';
       const said =
         disposed !== undefined
           ? `${disposed.disposition}${disposed.why === undefined ? '' : `: ${flatLine(disposed.why)}`}`
-          : by === undefined
+          : skipped === undefined
             ? unanswered
-            : `ignored by ${flatLine(by)}`;
+            : ignoredBy(skipped);
       return [findingLine(finding, of), `  ${said}`];
     },
   );
   if (more === 0) return lines;
   return [...lines, `${more} more ${more === 1 ? 'finding was' : 'findings were'} not recorded.`];
 }
+
+/**
+ * Who ignored a finding. The rules on a settled finding name what a person ignored, so the
+ * Barkeeper's own says it is settled as that.
+ */
+const ignoredBy = ({ by, via }: NonNullable<EarlierRound['ignored']>[number]): string => {
+  const said = `ignored by ${promptDecider(flatLine(by), via)}`;
+  return via === 'barkeeper' ? `${said}, settled as one a person ignored` : said;
+};
 
 /**
  * The remarks of a review round, each on a line with its reviewer and place, a person's words on
@@ -543,16 +553,20 @@ function roundsText(rounds: readonly EarlierRound[], of: Reviewed): string {
 }
 
 /**
- * The route input of the attempt a person's rewind scheduled for `stepId`, after a taste round with
+ * The route input of the attempt a rewind scheduled for `stepId`, after a taste round with
  * findings: the findings of that round of step `from`, each with what the batch did with it since,
- * held to the route input's limit; the batch has no findings route to give them.
+ * held to the route input's limit; the batch has no findings route to give them. `via` is the
+ * rewind's.
  */
 export function rewoundFindingsInput(
   stepId: string,
   from: string,
   rounds: readonly EarlierRound[],
+  via?: Surface,
 ): PromptInput {
-  const head = `A person rewound the batch to step ${stepId}, after step ${from} ended with findings. Each is below with what was done with it so far. Answer each one still open in the \`dispositions\` of your out doc: fix it with a commit, or dismiss it with a \`why\` that names the evidence. A finding already fixed or dismissed stays as it was settled.`;
+  const who = typedByBarkeeper(via) ? 'The Barkeeper' : 'A person';
+  const { word } = actorOf(via);
+  const head = `${who} rewound the batch to step ${stepId}${word}, after step ${from} ended with findings. Each is below with what was done with it so far. Answer each one still open in the \`dispositions\` of your out doc: fix it with a commit, or dismiss it with a \`why\` that names the evidence. A finding already fixed or dismissed stays as it was settled.`;
   return {
     name: 'route',
     source: { kind: 'route', step: stepId, from, why: 'findings' },

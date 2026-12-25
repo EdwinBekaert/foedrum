@@ -54,6 +54,7 @@ import { type ChangedFile, readFirstLine, sizeOf } from './read-first.ts';
 import { securityFinding, stepLensesOf, withheldFinding } from './security-findings.ts';
 import { pastBySkip } from './skip-past.ts';
 import { plain, readingText, shortSha } from './status-comment.ts';
+import { decider } from './typed-by.ts';
 
 /** The one question a batch whose guest tasting ended asks, which `foedrum answer` answers. */
 export const GUEST_BRIEF_QUESTION =
@@ -150,7 +151,7 @@ const notReady = (
     if (readings === undefined) {
       const step = stepId === systemStep ? 'the system run' : `the check step ${code(stepId)}`;
       return pastBySkip(steps.batch).some((past) => past.stepId === stepId)
-        ? `${step} was skipped by ${told(answerer(login), stepId)}`
+        ? `${step} was skipped by ${decider(told(answerer(login), stepId), steps.batch.skipVia?.get(stepId))}`
         : `${step} did not run`;
     }
     const failed = readings.find((reading) => !passed(reading));

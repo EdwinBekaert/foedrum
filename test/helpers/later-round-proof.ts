@@ -97,6 +97,8 @@ export interface SurvivorRound {
   mutated?: (tree: { path: string; content: string }) => TestRunEnd;
   /** What git cannot read once the survivors ran: the round's change, or its test file. */
   unreadable?: 'change' | 'file';
+  /** A listed file git cannot read as the round's start holds it. */
+  unreadableAtStart?: string;
   /**
    * The text of files by path: `before` as the round's start holds it (none when the round adds the
    * file), `after` as every later commit does.
@@ -121,6 +123,7 @@ export const proveSurvivorRound = async ({
   survivors = [addSurvivor],
   mutated = () => assert.fail('no survivor is run'),
   unreadable,
+  unreadableAtStart,
   files = {},
   map = oneModuleMap,
   module: reported,
@@ -148,6 +151,9 @@ export const proveSurvivorRound = async ({
 
   let roundReads = 0;
   const { git: reading } = fakeGit((_cwd, args) => {
+    if (args[0] === 'cat-file' && args.at(-1) === `${coded}:${unreadableAtStart}`) {
+      return failed('fatal: bad object');
+    }
     if (args[0] === 'cat-file') {
       const spec = args.at(-1) ?? '';
       const at = spec.indexOf(':');

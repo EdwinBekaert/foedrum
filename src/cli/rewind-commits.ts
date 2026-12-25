@@ -120,9 +120,9 @@ export const commitOffBatch = async (
 };
 
 /**
- * Why a commit of `commits` may not hold the work a person's decision held, or undefined: `held` is
- * the commit each repository's work had reached when `said` happened, and a commit of that
- * repository must be it or come after it on the first-parent line.
+ * Why `commits` may not hold the work a person's decision held, or undefined: `held` is the commit
+ * each repository's work had reached when `said` happened, and `commits` must name each such
+ * repository with that commit or one after it on the first-parent line.
  */
 export const commitLacking = async (
   decided: { said: string; held: Readonly<Record<string, string>> } | undefined,
@@ -130,6 +130,13 @@ export const commitLacking = async (
   lineOf: ReadLine,
 ): Promise<string | undefined> => {
   if (decided === undefined) return undefined;
+  const stands = standsText(decided.said, 'rewind past it');
+  const left = Object.keys(decided.held).find(
+    (repo) => !commits.some(([named]) => sameRepo(named, repo)),
+  );
+  if (left !== undefined) {
+    return `${left}: the rewind names no commit for the work the batch held there; ${stands}`;
+  }
   for (const [repo, commit] of commits) {
     const held = decided.held[repo.toLowerCase()];
     if (held === undefined || held === commit) continue;
@@ -137,7 +144,7 @@ export const commitLacking = async (
     if (!('refused' in line) && line.includes(commit)) continue;
     const why =
       'refused' in line ? line.refused : `${repo}: ${commit} lacks work the batch held then`;
-    return `${why}; ${standsText(decided.said, 'rewind past it')}`;
+    return `${why}; ${stands}`;
   }
   return undefined;
 };

@@ -35,6 +35,7 @@ import { failedOn, noRerunWhy } from '../engine/pull-request-fix.ts';
 import { ranIn } from '../engine/ran-in.ts';
 import type { StepBrewer } from '../engine/recipe-files.ts';
 import { remarksOf, reviewsOfRoute } from '../engine/review-remarks.ts';
+import { actorOf } from '../engine/typed-by.ts';
 import { findingInClaudeFolder } from '../schemas/claude-folder.ts';
 import type { GravityReading, HeadCheck, OpenFinding, ScheduleRoute } from '../schemas/events.ts';
 import { type KeptFinding, tastingOf } from '../schemas/out-doc.ts';
@@ -169,14 +170,15 @@ export function routeOf(
     const text = panelText(from, outputOf(batch, { stepId: from, attempt: routing.attempt }));
     return { source, text, ...outDocIn(routing, outDocOf(from, routing.attempt)) };
   }
-  // A round a person's fix answer sent back reads only the findings it marked fix.
+  // A round a fix answer sent back reads only the findings it marked fix.
   const fixed = fixedFor(batch, ref);
   if (fixed !== undefined) {
     const marked = fixedBy(batch, routing, from, fixed, groupOf);
     const linesOf = (step: string | undefined) =>
       marked.filter((each) => each.step === step).map(({ finding }) => changeLine(finding));
     const others = new Set(marked.flatMap(({ step }) => (step === undefined ? [] : [step])));
-    const head = `Step ${from} ended with findings, of which a person marked these to fix:`;
+    const { who, word } = actorOf(fixed.via);
+    const head = `Step ${from} ended with findings, of which ${who} marked these to fix${word}:`;
     const text = [
       head,
       ...linesOf(undefined),
