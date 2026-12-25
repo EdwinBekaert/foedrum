@@ -16,6 +16,7 @@ import type { DriverLock, DriverLockOptions } from '../engine/driver-lock.ts';
 import { effectKey } from '../engine/effect-key.ts';
 import type { EventStore, LoopPart } from '../engine/event-store.ts';
 import { type Batch, fold, foldedBatch, type State } from '../engine/fold.ts';
+import type { HourlyPoller } from '../engine/hourly-poller.ts';
 import { createIntake, type IntakeNotice } from '../engine/intake.ts';
 import type { BaseFiles } from '../engine/learning-changes.ts';
 import type { LearningDestination } from '../engine/learning-pull-requests.ts';
@@ -24,10 +25,10 @@ import { createMergedChecks, type MergedChecks, mergedCheckStep } from '../engin
 import type { OrderSanitizer } from '../engine/order-secrets.ts';
 import type { BranchPush, PullRequestRepository } from '../engine/pull-request-actions.ts';
 import { PULL_REQUEST_RECIPE } from '../engine/pull-request-claims.ts';
-import { createRackSchedule, learningAsked, type RackSchedule } from '../engine/rack-schedule.ts';
+import { createRackSchedule, learningAsked } from '../engine/rack-schedule.ts';
 import type { PullRequestDrafts } from '../engine/ready-for-review.ts';
 import type { Recipe } from '../engine/recipes.ts';
-import { createSchedules, type Schedules } from '../engine/schedules.ts';
+import { createSchedules } from '../engine/schedules.ts';
 import { archivedIds, type StateBranch } from '../engine/state-branch-git.ts';
 import { brewingCount, windDownLine } from '../engine/wind-down.ts';
 import { githubCheckReader } from '../github/checks.ts';
@@ -500,9 +501,9 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   const opened: Opened = { lock };
   let polling: Promise<void> | undefined;
   // The read of the rack issues, every hour where the Brewery has a rack recipe.
-  let racking: RackSchedule | undefined;
+  let racking: HourlyPoller | undefined;
   // The read of the issues of foedrum.jsonc's schedules, every hour.
-  let scheduling: Schedules | undefined;
+  let scheduling: HourlyPoller | undefined;
   // The passes that wait for the next tick to apply the effects of what they ordered.
   const waitingForTick: (() => void)[] = [];
   const settle = (passes: readonly (() => void)[]): void => {
