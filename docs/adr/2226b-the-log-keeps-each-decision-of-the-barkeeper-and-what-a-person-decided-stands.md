@@ -25,7 +25,7 @@ Text of issues and brewers can steer it there.
 - A person's commands are never refused for what stands, so a person can always undo a decision, their own or the Barkeeper's.
 - A new event that names who decided needs a row in the table, and a new command or answer word of the Barkeeper a column.
 - What stands errs towards refusing: the Barkeeper is refused where git cannot tell what a rewind keeps, or a label cannot be read.
-- **Migration:** none. What stands is folded from the events an existing log holds, so it applies to decisions made before this change too. No `order.ended` is written for an order that was over before it, so a rank or continue of one whose batches rack had already archived still stands.
+- **Migration:** none. No file of a Brewery changes, and a command of the Barkeeper without `--reason` is refused with a line that names it. What stands is folded from the events an existing log holds, so it applies to decisions made before this change too. No `order.ended` is written for an order that was over before it, so a rank or continue of one whose batches rack had already archived still stands.
 
 ## Alternatives considered
 
