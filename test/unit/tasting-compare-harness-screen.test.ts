@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, it, mock } from 'node:test';
+import { afterEach, beforeEach, describe, it, mock, type TestContext } from 'node:test';
 import {
   compare,
   type HarnessScreen,
@@ -27,6 +27,7 @@ import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeScreen } from '../helpers/fake-screen.ts';
 import { fakeWorktreeMerge, fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import { hangGuardMs } from '../helpers/load.ts';
 import { brewer, porter } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
@@ -247,9 +248,14 @@ const porterMode = (orderFile: string, more: Partial<Mode<'porter'>> = {}): Mode
  * The fakes a run brews on: a git that answers every command, as the test check's look for a test
  * map and the scripted brewer's commit need, and serve's machine over fake worktrees, a test check
  * that passes, a fake push and an in-memory store. It records each git command with its folder,
- * and the options serve's machine was made with.
+ * and the options serve's machine was made with. The state branch takes `startTurns` turns of the
+ * event loop to start, as many as a slow machine needs for it. The brew stops with the test's own signal, so one
+ * that hangs ends at the test's timeout and leaves nothing running.
  */
-const fakeTools = (): HarnessTools & {
+const fakeTools = (
+  { signal }: Pick<TestContext, 'signal'>,
+  startTurns = 0,
+): HarnessTools & {
   checks: string[];
   gits: [string, string][];
   machines: Parameters<HarnessTools['machine']>[1][];
@@ -269,23 +275,25 @@ const fakeTools = (): HarnessTools & {
       machines.push(options);
       const { git, out } = options;
       const store = openSqliteEventStore(':memory:');
-      let ticks = 0;
       return {
         out,
-        signal: new AbortController().signal,
+        signal,
         clock: () => new Date('2026-12-05T12:00:00.000Z'),
         // Between brew's ticks and the live line's beats: a turn of the event loop, so the beat
-        // lets the brew run. A hang guard, not a measure.
+        // lets the brew run. How many there are says how slow the machine is, so nothing counts them.
         wait: async () => {
-          ticks++;
-          if (ticks > 10_000) assert.fail('the run did not end');
           await new Promise((resolve) => setImmediate(resolve));
         },
         lock: () => fakeLock('ann'),
         // runBrew closes its store when it ends, and the harness reads the run's events after.
         openStore: () => ({ ...store, close: () => {} }),
         stateBranch: () => ({
-          start: async () => ({ decision: 'ready' }),
+          start: async () => {
+            for (let turn = 0; turn < startTurns; turn++) {
+              await new Promise((resolve) => setImmediate(resolve));
+            }
+            return { decision: 'ready' };
+          },
           flush: async () => ({ kind: 'unchanged' }),
         }),
         worktrees: async () => fakeWorktrees({ root: join(serve.workRoot, 'attempts') }),
@@ -304,7 +312,8 @@ const fakeTools = (): HarnessTools & {
   };
 };
 
-describe('compare: the lines of the runs the harness brews', () => {
+// Each test inherits the timeout: a run that hangs fails by its test's name.
+describe('compare: the lines of the runs the harness brews', { timeout: hangGuardMs }, () => {
   let dir: TempDir;
   let orderFile: string;
   let folder: string;
@@ -328,11 +337,6 @@ describe('compare: the lines of the runs the harness brews', () => {
         typeof chunk === 'string' ? output.push(`${prefix}${chunk}`) > 0 : through(chunk),
       );
     }
-    // A run that could not run exits: here it throws, so the test that brewed it fails, not the
-    // test process.
-    mock.method(process, 'exit', (code: number) => {
-      throw new Error(`exit ${code}`);
-    });
   });
   afterEach(async () => {
     mock.restoreAll();
@@ -345,10 +349,10 @@ describe('compare: the lines of the runs the harness brews', () => {
 
   const settings = { runs: 1, dryRun: true, claude: 'never started' };
 
-  it('prints the start and end lines of a run, and the table, as plain lines where CI is set', async () => {
+  it('prints the start and end lines of a run, and the table, as plain lines where CI is set', async (t) => {
     // The default screen is standard output's, and the live line's rule fails there whatever it is.
     process.env.CI = 'true';
-    const tools = fakeTools();
+    const tools = fakeTools(t);
     await compare(porterMode(orderFile), { ...settings, folder, tools });
 
     assert.equal(
@@ -368,9 +372,9 @@ describe('compare: the lines of the runs the harness brews', () => {
     assert.equal(tools.checks.length, 1, 'the run brewed through its test check');
   });
 
-  it("brews a run in a scratch Brewery of its own, pushed to its remote, with serve's machine made for brew there", async () => {
+  it("brews a run in a scratch Brewery of its own, pushed to its remote, with serve's machine made for brew there", async (t) => {
     process.env.CI = 'true';
-    const tools = fakeTools();
+    const tools = fakeTools(t);
     await compare(porterMode(orderFile), { ...settings, folder, tools });
 
     const scratch = join(folder, 'porter-1');
@@ -391,10 +395,10 @@ describe('compare: the lines of the runs the harness brews', () => {
     );
   });
 
-  it('keeps a live line on the terminal while a run brews, with the start and end lines over it', async () => {
+  it('keeps a live line on the terminal while a run brews, with the start and end lines over it', async (t) => {
     const { stream, calls } = fakeStream();
     const screen: HarnessScreen = harnessScreen(stream, {});
-    await compare(porterMode(orderFile), { ...settings, folder, screen, tools: fakeTools() });
+    await compare(porterMode(orderFile), { ...settings, folder, screen, tools: fakeTools(t) });
 
     // A live line is drawn in place: the cursor to the first column, the line without a line
     // break, and the rest of the row cleared. A lasting line ends with its line break.
@@ -420,7 +424,39 @@ describe('compare: the lines of the runs the harness brews', () => {
     assert.equal(output.at(-1), 'table of 1 runs\n');
   });
 
-  it('clears the live line before it says why a run could not run, and stops', async () => {
+  it('brews a run to its end on a terminal however many turns of the event loop its start takes', async (t) => {
+    const { stream, calls } = fakeStream();
+    const screen = harnessScreen(stream, {});
+    const tools = fakeTools(t, 12_000);
+    await compare(porterMode(orderFile), { ...settings, folder, screen, tools });
+
+    assert.equal(tools.checks.length, 1);
+    assert.ok(
+      calls.some((call) => call.includes('porter-1 ended on_tap in ')),
+      calls.slice(-10).join('\n'),
+    );
+  });
+
+  it('a run that could not run rejects with its reason and does not end the process', async (t) => {
+    const broken = porterMode(orderFile, {
+      target: async () => {
+        throw new Error('no target');
+      },
+    });
+    const exits: unknown[] = [];
+    mock.method(process, 'exit', (code: number) => {
+      exits.push(code);
+      throw new Error(`exit ${code}`);
+    });
+
+    await assert.rejects(compare(broken, { ...settings, folder, tools: fakeTools(t) }), {
+      message: 'tasting-compare: porter-1 could not run: no target',
+      cause: new Error('no target'),
+    });
+    assert.deepEqual(exits, []);
+  });
+
+  it('clears the live line when a run could not run, and writes nothing after it', async (t) => {
     const { stream, calls } = fakeStream();
     const screen = harnessScreen(stream, {});
     const broken = porterMode(orderFile, {
@@ -430,12 +466,13 @@ describe('compare: the lines of the runs the harness brews', () => {
     });
 
     await assert.rejects(
-      compare(broken, { ...settings, folder, screen, tools: fakeTools() }),
-      /^Error: exit 1$/,
+      compare(broken, { ...settings, folder, screen, tools: fakeTools(t) }),
+      /could not run: no target$/,
     );
 
+    // The test runner's own report may be in the output too.
     const said = output.filter((text) => text.startsWith('stderr: '));
-    assert.deepEqual(said, ['stderr: tasting-compare: porter-1 could not run: no target\n']);
+    assert.deepEqual(said, []);
     assert.deepEqual(calls.slice(-2), ['cursorTo(0)', 'clearLine(0)']);
   });
 });
