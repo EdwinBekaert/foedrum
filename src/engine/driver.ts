@@ -9,7 +9,7 @@ import type { IsCommit } from '../formats/secrets.ts';
 import { cannotReachGitHub, whyUnreachable } from '../github/unreachable.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
-import { type CheckedPart, ClaudeReport, type FailingPass, Receipt } from '../schemas/events.ts';
+import { ClaudeReport, type FailingPass, Receipt } from '../schemas/events.ts';
 import { DEFAULT_AGENT } from '../schemas/models.ts';
 import type { AttemptWorktrees, CleanReport } from '../workspace/attempt-worktrees-git.ts';
 import { type AttemptRef, attemptKey } from './attempt-key.ts';
@@ -20,12 +20,13 @@ import { type CheckSlots, checkSlots, isMergedTree, waitsForSlot } from './check
 import { createCommandLog, defaultReminderMs, defaultRoutingMs } from './command-log.ts';
 import { type Ending, type EngineCommand, failingStep, type RecordedEvent } from './decide.ts';
 import type { DocsSkip } from './docs-step.ts';
+import { createDriverCleanup } from './driver-cleanup.ts';
+import { createEffectsPass } from './driver-effects.ts';
+import { createStartGates } from './driver-gates.ts';
 import type { DriverLock } from './driver-lock.ts';
 import { type DriverStart, startDriver } from './driver-start.ts';
 import { createAttemptStarts } from './driver-starts.ts';
-import { effectKey } from './effect-key.ts';
-import { applyEffect, type EffectTarget, type Ledger, UnreadSources } from './effects.ts';
-import { AwaitsEvaluation, EvaluationOver, isWaitKey } from './evaluate-effects.ts';
+import type { EffectTarget } from './effects.ts';
 import type {
   BatchLease,
   EffectKey,
@@ -35,34 +36,24 @@ import type {
 } from './event-store.ts';
 import { createFailingBatches } from './failing-batches.ts';
 import { createFailureLines } from './failure-lines.ts';
-import {
-  attemptRecipeOf,
-  type Batch,
-  deadlineHeld,
-  pauseOf,
-  runningAttempt,
-  type State,
-  stuckOnFailing,
-} from './fold.ts';
+import { type Batch, pauseOf, runningAttempt, type State, stuckOnFailing } from './fold.ts';
 import type { BumpCheck } from './guest-tasting.ts';
 import { waitsForOpenSlot } from './limits.ts';
 import { createNetworkWaits } from './network-waits.ts';
-import { heardUpTo, type OrderCheck } from './order-changes.ts';
-import { checkedPartsOf, cleanedShown, type OrderSecretGate } from './order-secrets.ts';
+import type { OrderCheck } from './order-changes.ts';
+import type { OrderSecretGate } from './order-secrets.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { stopsNow } from './pauses.ts';
 import { knownCommits } from './pull-request.ts';
-import { PULL_REQUEST_RECIPE, type PullRequestHeadCheck } from './pull-request-claims.ts';
-import { fixRoundEnded } from './pull-request-fix.ts';
-import { type Recipe, type Recipes, STOCKTAKING_GROUP } from './recipes.ts';
-import { commentsReadBefore, commentsReadBy, unreached } from './session-resume.ts';
+import type { PullRequestHeadCheck } from './pull-request-claims.ts';
+import type { Recipes } from './recipes.ts';
+import { unreached } from './session-resume.ts';
 import type { StateBranch } from './state-branch-git.ts';
-import { earlierStocktake, readStocktakeOrder, type StocktakeSource } from './stocktake.ts';
-import { recordedKey, recordedStocktake, StocktakeRecorded } from './stocktake-record.ts';
+import type { StocktakeSource } from './stocktake.ts';
 import type { AttemptProgress } from './supervisor.ts';
 import { createSupervisor, type FailurePass, type Notice } from './supervisor-loop.ts';
 import type { OutDocOf } from './worktree-claims.ts';
-import { batchIsOver, createWorktreeCleanup, endedBatches } from './worktree-cleanup.ts';
+import { batchIsOver, createWorktreeCleanup } from './worktree-cleanup.ts';
 
 /** The effects the driver applies, and where they land. */
 export interface DriverEffects {
@@ -447,12 +438,6 @@ interface AttemptLease {
   expiresAt: Date;
 }
 
-/** The effects a pass found pending for a batch, and the state it read them from. */
-interface PendingRead {
-  state: State;
-  found: readonly unknown[];
-}
-
 /** The attempt `ref` in `state`, if it was scheduled. */
 export const attemptOf = (state: State, ref: AttemptRef) =>
   state.batches.get(ref.batchId)?.steps.get(ref.stepId)?.attempts.get(ref.attempt);
@@ -475,21 +460,6 @@ const interactiveOf = (state: State, recipes: Recipes, ref: AttemptRef): boolean
 /** The action `ref`'s step is in its batch's recipe, or `undefined` for any other step. */
 const actionOf = (state: State, recipes: Recipes, ref: AttemptRef) =>
   recipeWith(state, recipes, ref)?.action(ref.stepId);
-
-/**
- * The action attempts of `batchId` that run: started, the latest of their step, not abandoned,
- * in a brewing batch.
- */
-const runningActions = (state: State, recipes: Recipes, batchId: string): AttemptRef[] => {
-  const batch = state.batches.get(batchId);
-  if (batch?.lane.kind !== 'brewing') return [];
-  return [...batch.steps.values()].flatMap((step) => {
-    const latest = runningAttempt(step);
-    if (latest?.phase !== 'started') return [];
-    const ref = { batchId, stepId: step.id, attempt: latest.attempt };
-    return actionOf(state, recipes, ref) === undefined ? [] : [ref];
-  });
-};
 
 /**
  * Takes the driver's lock and starts it on the store (`startDriver`), then returns it. Rejects,
@@ -610,9 +580,6 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   const failing = createFailingBatches();
   // The batches that wait to try a start again, because GitHub could not be reached.
   const waits = createNetworkWaits();
-  // The waits for an evaluation issue it has said, each by its effect's key. Kept while that key is
-  // due, so a pass that could not read the issue does not say the wait again.
-  const evaluationWaits = new Map<string, { key: string; issue: number }>();
   // Read only for a text that names an id, and a failure is still noted when the log cannot be read.
   const commitsOf =
     (batchId: string): IsCommit =>
@@ -747,69 +714,6 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   const stoppedByPause = new Set<string>();
   // The runs that ended, with the error of each whose end rejected.
   const ended: { ref: AttemptRef; end: AttemptEnd; rejected?: { error: unknown } }[] = [];
-  // Ended batches whose worktrees the cleanup run cleans next: one at a time, beside the tick. A
-  // batch stays here until its cleanup succeeded; a restart finds the rest through the start's
-  // repair, which cleans every ended batch.
-  const toClean = new Set<string>();
-  // The batches whose cleanup threw since the drive began, which the run leaves for the next one.
-  const cleanFailed = new Set<string>();
-  let cleaningRun: Promise<void> | undefined;
-  let cleaningNow: string | undefined;
-  // Set by a stop or a close: the run ends after the batch under way.
-  let stopCleaning = false;
-  // Ended batches cleaned while an attempt of theirs held a live lease, which kept its worktree:
-  // cleaned again once no lease of theirs is alive. A run that ends lets its lease go, but one
-  // whose process died with the runner never ends, and its lease only expires.
-  const cleanedLeased = new Set<string>();
-  const leasedBatches = (): Set<string> =>
-    new Set(
-      store
-        .currentLeases(clock())
-        .flatMap((lease) => attemptKey.decode(lease.attemptKey)?.batchId ?? []),
-    );
-
-  const nextToClean = (): string | undefined =>
-    [...toClean].find((batchId) => !cleanFailed.has(batchId));
-
-  /** Cleans the batches of `toClean` one after another; a failed one stays for the next drive. */
-  const cleanBatches = async (): Promise<void> => {
-    for (;;) {
-      const batchId = nextToClean();
-      if (batchId === undefined) {
-        passDone('cleanup', itsOwn);
-        return;
-      }
-      if (stopCleaning) return;
-      cleaningNow = batchId;
-      // Taken out before the cleanup, so a batch that ends again while it runs is queued again.
-      toClean.delete(batchId);
-      const cleanDone = timing('cleanup', batchId);
-      try {
-        // Asked before the cleanup reads its claims: a lease it keeps a worktree for may expire
-        // while its git steps run. The drive starts no attempt of the batch under cleanup, so
-        // asking early misses no lease.
-        if (leasedBatches().has(batchId)) cleanedLeased.add(batchId);
-        doing({ kind: 'clean', batchId });
-        report({ kind: 'cleaned', batchId, report: await cleanup.batchEnded(batchId) });
-      } catch (error) {
-        toClean.add(batchId);
-        cleanFailed.add(batchId);
-        if (itsOwn(batchId)) sayFailure({ kind: 'batch_failed', batchId, pass: 'cleanup', error });
-      } finally {
-        cleaningNow = undefined;
-        cleanDone();
-      }
-    }
-  };
-
-  /** Starts the cleanup run unless one is under way: the drive goes on beside it. */
-  const startCleaning = (): void => {
-    if (cleaningRun !== undefined || nextToClean() === undefined) return;
-    cleaningRun = cleanBatches().finally(() => {
-      cleaningRun = undefined;
-    });
-  };
-
   const lose = (batchId: string, holder: BatchLease): void => {
     if (held.delete(batchId)) report({ kind: 'batch_lost', batchId, holder });
   };
@@ -857,15 +761,19 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     return true;
   };
 
-  // The events drive() has looked at for batches that ended, its own and other writers' (a
-  // terminal `cancel`): their worktrees are cleaned once. The start repaired the rest.
-  let seenId = store.lastEventId();
-  const noteEnded = (): void => {
-    const stored = store.eventsAfter(seenId);
-    seenId = stored.at(-1)?.id ?? seenId;
-    if (cleaners.length === 0) return;
-    for (const batchId of endedBatches(stored.map(({ event }) => event))) toClean.add(batchId);
-  };
+  const cleaning = createDriverCleanup({
+    store,
+    state: log.state,
+    clock,
+    cleanup,
+    cleans: cleaners.length > 0,
+    itsOwn,
+    doing,
+    report,
+    sayFailure,
+    passDone,
+    timing,
+  });
 
   /**
    * The heartbeat: renews the lease of every batch it holds, and of every attempt its runner still
@@ -1005,166 +913,6 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
 
   /**
-   * What a stocktake batch's first attempt records: the repository its order names, the
-   * tip of that repository's base, the Stocktaker steps it runs and the last stocktake of the
-   * repository to recheck, so every attempt reads one commit and rechecks the same findings; or the
-   * one line that stops the batch. Never reads the order or the last stocktake again once recorded.
-   */
-  const stockOf = async (
-    ref: AttemptRef,
-    source: StocktakeSource,
-    { name, steps }: NonNullable<Recipe['stocktakes']>,
-  ): Promise<StocktakeRecorded | { reason: string }> => {
-    const recorded = recordedStocktake(log.state(), ref.batchId, name);
-    if (recorded !== undefined) return recorded;
-    const order = readStocktakeOrder(
-      await source.orderText(ref.batchId),
-      worktrees.map(({ repo }) => repo),
-      steps.map(({ step }) => step),
-    );
-    if (order.kind === 'refused') return { reason: order.reason };
-    const own = worktrees.filter(({ repo }) => repo === order.repo);
-    const tips = await Promise.all(
-      own.map(async ({ manager, base }) => {
-        await manager.fetch?.();
-        return manager.baseTip?.(base);
-      }),
-    );
-    // After the fetch, so the clone holds the commit the last stocktake read.
-    let ran: readonly string[] = [];
-    const earlier = await earlierStocktake(
-      source,
-      order.repo,
-      async (prefix) => own[0]?.manager.resolveCommit?.(prefix),
-      name,
-      (last) => {
-        ran = last;
-      },
-    );
-    const stock = StocktakeRecorded.parse({
-      repo: order.repo,
-      commit: tips[0],
-      steps: steps
-        .filter(({ step }) => order.lenses.includes(step))
-        .map((each) => (ran.includes(each.step) ? each : { ...each, inFull: true })),
-      earlier,
-    });
-    ledger.record(recordedKey(ref.batchId, name), stock);
-    return stock;
-  };
-
-  /**
-   * Whether the attempt `ref` ended before it started: a stocktake batch's order cannot be taken,
-   * which fails it for good with one line, or a child of a parallel group is left out, which skips
-   * it: a Stocktaker step the order leaves out, or one whose `when` is false.
-   */
-  const endsUnrun = async (batch: Batch, ref: AttemptRef, key: string): Promise<boolean> => {
-    const recipe = recipeWith(log.state(), recipes, ref);
-    const bare = () => ({ type: 'step.started', ...ref, at: clock().toISOString() }) as const;
-    const grouped = recipe?.group(ref.stepId);
-    let when: string | undefined;
-    if (recipe?.stocktakes !== undefined) {
-      if (stocktake === undefined) {
-        throw new Error(
-          `the driver has no source for the order of the stocktake batch ${ref.batchId}`,
-        );
-      }
-      const stock = await stockOf(ref, stocktake, recipe.stocktakes);
-      if ('reason' in stock) {
-        endUnrun(ref, key, bare(), { kind: 'failed', retryable: false, reason: stock.reason });
-        return true;
-      }
-      const left = !stock.steps.some(({ step }) => step === ref.stepId);
-      if (grouped === STOCKTAKING_GROUP && left) when = 'lenses';
-    }
-    if (grouped !== undefined) when ??= recipe?.skip(batch, ref.stepId);
-    if (when === undefined) return false;
-    const { batchId, stepId } = ref;
-    issue({ kind: 'record', event: { type: 'step.skipped', batchId, stepId, when } });
-    const summary =
-      when === 'lenses'
-        ? 'the order leaves this lens out'
-        : 'the threat model reaches no attack class of this hunter';
-    const output = { status: 'done', summary, assumptions: [], findings: [] };
-    endUnrun(ref, key, bare(), { kind: 'succeeded', output });
-    return true;
-  };
-
-  /**
-   * Whether attempt `ref` of a claimed pull request ended before it started, as the pull request's
-   * proof says: a proven Dependabot bump skips the guest recipe's Taster, which no Taster reads,
-   * and any other pull request skips its system run. A skipped step ends with nothing to say. A
-   * person may brew a claimed batch with another recipe, whose steps still run. A read that fails
-   * throws, as the head check's does.
-   */
-  const bumpSkips = async (batch: Batch, ref: AttemptRef, key: string): Promise<boolean> => {
-    const system = runsSystem?.(ref) === true;
-    if (bumpCheck === undefined || !(system || brews(ref))) return false;
-    if (attemptRecipeOf(log.state(), ref) !== PULL_REQUEST_RECIPE) return false;
-    let bump: boolean;
-    try {
-      bump = await bumpCheck(batch);
-    } catch (error) {
-      throw new Error(
-        `the pull request could not be checked for a Dependabot bump: ${messageOf(error)}`,
-      );
-    }
-    if (bump === system) return false;
-    const { batchId, stepId } = ref;
-    const when = system ? 'not a Dependabot bump' : 'dependabot';
-    issue({ kind: 'record', event: { type: 'step.skipped', batchId, stepId, when } });
-    const bare = { type: 'step.started', ...ref, at: clock().toISOString() } as const;
-    const output = system
-      ? null
-      : {
-          status: 'done',
-          summary: 'a Dependabot bump, which no Taster reads',
-          assumptions: [],
-          verdict: 'approve',
-          findings: [],
-        };
-    endUnrun(ref, key, bare, { kind: 'succeeded', output });
-    return true;
-  };
-
-  /**
-   * Ends attempt `ref` before it starts: its step is recorded as skipped, and it succeeds with a
-   * done out doc that says `summary`. Returns true, for the check that skips it.
-   */
-  const endSkipped = (
-    ref: AttemptRef,
-    key: string,
-    skipped: { when: string; note: string },
-    summary: string,
-  ): true => {
-    const { batchId, stepId } = ref;
-    issue({ kind: 'record', event: { type: 'step.skipped', batchId, stepId, ...skipped } });
-    const bare = { type: 'step.started', ...ref, at: clock().toISOString() } as const;
-    const output = { status: 'done', summary, assumptions: [] };
-    endUnrun(ref, key, bare, { kind: 'succeeded', output });
-    return true;
-  };
-
-  /**
-   * Whether attempt `ref` of the documentation step ended before it started: nothing it documents
-   * changed, or the repository has no docs part. A read that fails throws, as `bumpSkips`' does.
-   */
-  const docsSkips = async (ref: AttemptRef, key: string): Promise<boolean> => {
-    const skip = await docsSkip?.(ref);
-    if (skip === undefined) return false;
-    const { when } = skip;
-    const note = skip.note === undefined ? when : `${when}, ${skip.note}`;
-    return endSkipped(ref, key, { when, note }, `the documentation step was skipped: ${when}`);
-  };
-
-  /** Whether attempt `ref` of a Hop scout ended before it started, so no session looks anything up. */
-  const scoutSkips = (ref: AttemptRef, key: string): boolean => {
-    const why = scoutSkip?.(ref);
-    if (why === undefined) return false;
-    return endSkipped(ref, key, { when: why, note: why }, `nothing was looked up: ${why}`);
-  };
-
-  /**
    * The live one of `leases` that another attempt of `ref`'s step holds, if any: one Stuck abandoned,
    * whose stopped run has not ended. `ref` starts once that lease is released or expired, which
    * the heartbeat no longer renews, and never beside it (I2). The wait lasts one lease at
@@ -1191,163 +939,6 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     const summary = rejectionSummary(error, commitsOf(ref.batchId));
     const ending = { kind: 'blocked', blockerKind: 'environment', summary } as const;
     return { ref, end: { ending }, rejected: { error } };
-  };
-
-  /**
-   * Whether the attempt `ref` reads the text of a claimed issue: a brewer reads it, an action its
-   * title, a check step nothing, and a Brewery order has no claimed issue.
-   */
-  const readsIssue = (batch: Batch, ref: AttemptRef): boolean =>
-    batch.repo !== undefined && (brews(ref) || actionOf(log.state(), recipes, ref) !== undefined);
-
-  /**
-   * Whether the attempt `ref` of a claimed order waits for the engineer instead of starting: its
-   * issue changed since its approval, so it goes Stuck with the question. A read that
-   * fails throws, so the batch is set aside for the drive and checked again at the next tick, with
-   * no attempt spent, and marked after an hour.
-   */
-  const changedOrder = async (batch: Batch, ref: AttemptRef): Promise<boolean> => {
-    if (orderCheck === undefined || !readsIssue(batch, ref)) return false;
-    let changes: Awaited<ReturnType<OrderCheck>>;
-    try {
-      changes = await orderCheck(batch);
-    } catch (error) {
-      throw new Error(
-        `the order could not be checked for changes since its approval: ${messageOf(error)}`,
-      );
-    }
-    if (changes === undefined) return false;
-    issueHolding(batch.id, { kind: 'order_changed', ...ref, ...changes });
-    return true;
-  };
-
-  /**
-   * Whether the attempt `ref` of a batch that claimed a pull request waits for a person instead of
-   * starting: the head moved since it was approved, so the batch goes Stuck and no attempt reads
-   * it. A read that fails throws, as the order check's does: no attempt is spent, and the head is
-   * read again at the next tick.
-   */
-  const movedHead = async (batch: Batch, ref: AttemptRef): Promise<boolean> => {
-    if (headCheck === undefined) return false;
-    let moved: Awaited<ReturnType<PullRequestHeadCheck>>;
-    try {
-      moved = await headCheck(batch);
-    } catch (error) {
-      throw new Error(
-        `the head of the pull request could not be checked since its approval: ${messageOf(error)}`,
-      );
-    }
-    if (moved === undefined) return false;
-    issueHolding(batch.id, { kind: 'head_moved', ...ref, ...moved });
-    return true;
-  };
-
-  /**
-   * Whether the attempt `ref` of a claimed order waits for the engineer instead of starting: the
-   * scan of the parts of its issue not yet checked at their last change found what looks like a
-   * secret, or the sanitizer changed text aimed at an AI agent and Foedrum edited it (or GitHub
-   * refused), so it goes Stuck on `sanitize`; what passes is recorded, as `continue` records what
-   * Foedrum edited. A scan that fails throws, as the order check does, so no attempt is
-   * spent and the scan runs again at the next tick.
-   */
-  const secretInOrder = async (batch: Batch, ref: AttemptRef): Promise<boolean> => {
-    const { repo, issue } = batch;
-    if (orderSecrets === undefined || repo === undefined || !readsIssue(batch, ref)) return false;
-    let scan: Awaited<ReturnType<OrderSecretGate>>;
-    // The parts that need no edit: they pass at the stop whatever GitHub does with the others.
-    let passed: CheckedPart[] = [];
-    // The sanitizer may run for minutes, longer than a lease: the leases are renewed as often as an
-    // effect's deadline while the gate runs, and the gate is aborted when they cannot be renewed
-    // or this driver lost the batch.
-    const gating = new AbortController();
-    heartbeat();
-    const beating = setInterval(() => {
-      try {
-        heartbeat();
-      } catch (error) {
-        gating.abort(error);
-      }
-      if (!held.has(batch.id)) gating.abort();
-    }, deadlineMs);
-    try {
-      scan = await orderSecrets(
-        batch,
-        checkedPartsOf(log.state(), repo, issue),
-        gating.signal,
-        // The stop first, with what the text was: a driver that ends before the edits are done
-        // still shows it, and `continue` then checks the edited parts again.
-        (cleaned, more, unedited) => {
-          passed = unedited;
-          const cleaning = { parts: cleaned.map(cleanedShown), more, checked: unedited };
-          if (!issueHolding(batch.id, { kind: 'sanitize', ...ref, found: [], more: 0, cleaning })) {
-            throw new Error('the stop on the text about to be edited could not be recorded');
-          }
-        },
-      );
-    } catch (error) {
-      throw new Error(`the order could not be scanned for secrets: ${messageOf(error)}`);
-    } finally {
-      clearInterval(beating);
-    }
-    if (scan.kind === 'found') {
-      issueHolding(batch.id, { kind: 'sanitize', ...ref, found: scan.found, more: scan.more });
-      return true;
-    }
-    if (scan.kind === 'cleaned' || scan.kind === 'refused') {
-      const cleaning =
-        scan.kind === 'cleaned'
-          ? { parts: scan.cleaned.map(cleanedShown), more: scan.more, checked: scan.checked }
-          : { parts: scan.refused.map(cleanedShown), more: scan.more, checked: passed };
-      issueHolding(batch.id, { kind: 'sanitize', ...ref, found: [], more: 0, cleaning });
-      return true;
-    }
-    if (scan.checked.length > 0) {
-      const event = { type: 'order.checked', batchId: batch.id, parts: scan.checked } as const;
-      issueHolding(batch.id, { kind: 'record', event });
-    }
-    return false;
-  };
-
-  /**
-   * Whether the prove attempt `ref` waits for the engineer instead of starting: the issue of its
-   * source, a claimed order's, changed since the later of the source's approval and the proof's own.
-   * It reads the title, the body and the comments its source heard, as a brewer would.
-   * A Brewery source is never checked. A read that fails throws, as `changedOrder`'s does.
-   */
-  const changedProof = async (batch: Batch, ref: AttemptRef): Promise<boolean> => {
-    const state = log.state();
-    const attempt = attemptOf(state, ref);
-    const proof = attempt?.proof;
-    if (orderCheck === undefined || proof === undefined) return false;
-    const source = state.batches.get(proof.source.batch);
-    if (source?.repo === undefined) return false;
-    const from = {
-      batchId: source.id,
-      stepId: proof.source.step,
-      attempt: proof.source.attempt,
-    };
-    const reads = {
-      heardUpTo: heardUpTo(commentsReadBy(source, from), source.repo, source.issue),
-      heardBefore: commentsReadBefore(source, from),
-      approvedUpTo: attempt?.proofApproved?.upTo,
-    };
-    let changes: Awaited<ReturnType<OrderCheck>>;
-    try {
-      changes = await orderCheck(source, undefined, reads);
-    } catch (error) {
-      throw new Error(
-        `the source of a proof could not be checked for changes since its approval: ${messageOf(error)}`,
-      );
-    }
-    if (changes === undefined) return false;
-    issueHolding(batch.id, {
-      kind: 'proof_changed',
-      ...ref,
-      repo: source.repo,
-      issue: source.issue,
-      ...changes,
-    });
-    return true;
   };
 
   // The batches it took with an attempt scheduled and not started: it moved that deadline on, or
@@ -1394,7 +985,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     if (untaken.has(batch.id)) return moved;
     // A cleanup reads its claims once and then acts: a new attempt's branch and folder in its scope
     // would be removed as stale. The drive after the cleanup starts it.
-    if (batch.id === cleaningNow) return moved;
+    if (cleaning.isCleaning(batch.id)) return moved;
     for (const [stepId, step] of batch.steps) {
       const latest = runningAttempt(step);
       if (latest?.phase !== 'scheduled') continue;
@@ -1421,49 +1012,16 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       }
       saidWaiting.delete(key);
       moved = true;
-      // The fix round's pull request ended while this attempt waited: it never starts, and decide
-      // sends the batch on to the action.
-      if (fixRoundEnded(batch) && actionOf(log.state(), recipes, ref) !== 'openPullRequest') {
-        const started = { type: 'step.started', ...ref, at: clock().toISOString() } as const;
+      const before = await gates.beforeStart(batch, ref, key);
+      if (before !== 'start') {
+        // Stuck or ended now: the rest of its steps wait, and read nothing more.
         if (
-          !recordStart(started) ||
-          !issue({ kind: 'finish', ...ref, ending: { kind: 'cancelled' } })
+          (before === 'unrun' || before === 'held') &&
+          log.state().batches.get(batch.id)?.lane.kind !== 'brewing'
         ) {
-          refused.add(key);
+          break;
         }
-        continue;
-      }
-      // No attempt of a claimed pull request starts once its head moved.
-      const headMoved = await movedHead(batch, ref);
-      // A proven Dependabot bump's Tasters never run. Nobody reads its text then, so no change of it
-      // asks a person and no sanitizer cleans it.
-      if (!headMoved && (await bumpSkips(batch, ref, key))) {
-        if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
-        continue;
-      }
-      // No attempt of a claimed order reads its issue once it changed since its approval.
-      // Nor does an attempt read it while it holds what looks like a secret.
-      if (
-        headMoved ||
-        (await changedOrder(batch, ref)) ||
-        (await changedProof(batch, ref)) ||
-        (await secretInOrder(batch, ref))
-      ) {
-        // Stuck now: the rest of its steps wait for the answer, and read nothing more.
-        if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
-        refused.add(key);
-        continue;
-      }
-      // A stocktake's order is read at its first attempt, and a Stocktaker it leaves out, or one
-      // whose `when` is false, never runs.
-      if (await endsUnrun(batch, ref, key)) {
-        if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
-        continue;
-      }
-      // A documentation step with nothing to document never runs, nor a Hop scout with nothing to
-      // look up or no web to look it up on.
-      if ((await docsSkips(ref, key)) || scoutSkips(ref, key)) {
-        if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
+        if (before === 'refused' || before === 'held') refused.add(key);
         continue;
       }
       // A person runs an interactive step's session, in a driver that opens one.
@@ -1538,8 +1096,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       if (waits.has(batchId) && cannotReachGitHub(reason)) waitForGitHub(batchId, reason);
       else sayFailure({ kind: 'batch_failed', batchId, pass: 'drive', error });
     };
-    // A cleanup that threw is tried again at the next drive, never twice in one.
-    cleanFailed.clear();
+    cleaning.newDrive();
     for (;;) {
       let moved = false;
       // Once per pass: a run that ended in the pass before let its lease go.
@@ -1577,10 +1134,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
           command = finishOf(ref, read.end, paused, read.tip);
           if (!issue(command, (tx) => tx.releaseLease(key))) releaseAttempt(key);
           noteReach(ref);
-          // An attempt of an ended batch held its worktree until now.
-          if (cleaners.length > 0 && batchIsOver(log.state(), ref.batchId)) {
-            toClean.add(ref.batchId);
-          }
+          cleaning.attemptEnded(ref.batchId);
         } catch (error) {
           // Said each time, unlike a pass's: each end is its own, and comes once.
           report(
@@ -1593,17 +1147,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         moved = true;
       }
       endsDone();
-      noteEnded();
-      if (cleanedLeased.size > 0) {
-        const leased = leasedBatches();
-        for (const batchId of [...cleanedLeased]) {
-          // Not while its cleanup runs: the run would end it with its own.
-          if (leased.has(batchId) || batchId === cleaningNow) continue;
-          cleanedLeased.delete(batchId);
-          toClean.add(batchId);
-        }
-      }
-      startCleaning();
+      cleaning.cleanEnded();
       if (!moved) {
         // A batch the drive no longer reads has not recovered: its line goes unsaid.
         passDone('drive', (batchId) => {
@@ -1627,101 +1171,65 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     return next;
   };
 
-  /** The effects of `batchId` due and not in the ledger, its actions' after the others, with their target. */
-  const pending = (
-    state: State,
-    batchId: string,
-    // Takes a source that could not be read, whose others' effects are then due.
-    unread?: (error: UnreadSources) => void,
-  ): { key: EffectKey; target: EffectTarget }[] => {
-    const read = (source: DriverEffects): readonly EffectKey[] => {
-      try {
-        return source.due(state, batchId);
-      } catch (error) {
-        if (unread === undefined || !(error instanceof UnreadSources)) throw error;
-        unread(error);
-        return error.readable;
-      }
-    };
-    const due = [
-      ...(effects === undefined
-        ? []
-        : read(effects).map((key) => ({ key, target: effects.target }))),
-      ...(actions === undefined
-        ? []
-        : runningActions(state, recipes, batchId).flatMap((ref) =>
-            actions.due(state, ref).map((key) => ({ key, target: actions.target })),
-          )),
-    ];
-    return due.filter(({ key }) => store.findEffect(key) === undefined);
-  };
-
   /**
-   * Ends the running action attempts of `batchId` whose effects are all in the ledger: the step
-   * boundary, under the batch's lease. A driver killed after the last effect and before the end
-   * leaves it to the next pass of whichever driver holds the batch.
+   * Whether `batchId` was taken over from a driver whose lease has not run out: an effect it began
+   * under that lease may still be applied, and ends before it does.
    */
-  const finishActions = (batchId: string): void => {
-    if (actions === undefined) return;
-    const state = log.state();
-    for (const ref of runningActions(state, recipes, batchId)) {
-      if (actions.due(state, ref).some((key) => store.findEffect(key) === undefined)) continue;
-      if (!claim(batchId)) return;
-      issue({ kind: 'finish', ...ref, ending: actions.ending(state, ref) });
-    }
+  const awaitsTakeover = (batchId: string): boolean => {
+    const until = log.state().batches.get(batchId)?.takeover?.until;
+    return until !== undefined && Date.parse(until) > clock().getTime();
   };
 
-  /**
-   * Records what the effects of `batchId` call for once every one is in the ledger, under the
-   * batch's lease. A driver killed before it leaves them to the next pass.
-   */
-  const recordAfter = (batchId: string, read?: PendingRead): void => {
-    const state = log.state();
-    if (effects?.recorded === undefined) return;
-    // What the pass found pending in this state, unless ending its actions recorded more.
-    const due = read?.state === state ? read.found : pending(state, batchId);
-    if (due.length > 0) return;
-    const events = effects.recorded(state, batchId);
-    if (events.length === 0 || !claim(batchId)) return;
-    for (const event of events) issue({ kind: 'record', event });
-  };
+  const effectsPass = createEffectsPass({
+    log,
+    store,
+    clock,
+    effects,
+    actions,
+    deadlineMs,
+    attemptOf,
+    actionOf: (state, ref) => actionOf(state, recipes, ref),
+    claim,
+    heartbeat,
+    itsOwn,
+    awaitsTakeover,
+    issue,
+    doing,
+    report,
+    noteFailing,
+    failureLines,
+    sayFailure,
+    passDone,
+    timing,
+    rejectionText,
+  });
+  const { ledger, withinDeadline } = effectsPass;
 
-  const ledger: Ledger = {
-    find: (key) => store.findEffect(key),
-    record: (key, result) => {
-      const event = { type: 'effect.applied', key: effectKey.encode(key), result } as const;
-      const decision = log.issue({ kind: 'record', event }, clock());
-      if (decision.kind === 'refused') {
-        throw new Error(`The ledger refused ${event.key}: ${decision.reason}`);
-      }
-    },
-  };
-
-  /** Runs `work` until `deadlineMs`, then aborts its signal and rejects, whether it stops or not. */
-  const withinDeadline = async <T>(
-    key: EffectKey,
-    work: (signal: AbortSignal) => Promise<T>,
-  ): Promise<T> => {
-    const controller = new AbortController();
-    let timer: NodeJS.Timeout | undefined;
-    const late = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        const error = new Error(
-          `The effect ${effectKey.encode(key)} took longer than its deadline of ${deadlineMs} ms`,
-        );
-        controller.abort(error);
-        reject(error);
-      }, deadlineMs);
-    });
-    const working = work(controller.signal);
-    // What it does after the deadline is no longer awaited: never an unhandled rejection.
-    working.catch(() => {});
-    try {
-      return await Promise.race([working, late]);
-    } finally {
-      clearTimeout(timer);
-    }
-  };
+  const gates = createStartGates({
+    state: log.state,
+    clock,
+    worktrees,
+    brews,
+    stocktake,
+    orderCheck,
+    headCheck,
+    bumpCheck,
+    runsSystem,
+    docsSkip,
+    scoutSkip,
+    orderSecrets,
+    attemptOf,
+    recipeOf: (ref) => recipeWith(log.state(), recipes, ref),
+    actionOf: (ref) => actionOf(log.state(), recipes, ref),
+    held,
+    heartbeat,
+    deadlineMs,
+    ledger,
+    issue,
+    issueHolding,
+    recordStart,
+    endUnrun,
+  });
 
   const attempts = createAttemptStarts({
     state: log.state,
@@ -1755,125 +1263,6 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   });
 
   /**
-   * Whether `batchId` was taken over from a driver whose lease has not run out: an effect it began
-   * under that lease may still be applied, and ends before it does.
-   */
-  const awaitsTakeover = (batchId: string): boolean => {
-    const until = log.state().batches.get(batchId)?.takeover?.until;
-    return until !== undefined && Date.parse(until) > clock().getTime();
-  };
-
-  /**
-   * Holds the deadline of each running action attempt of `batchId` that does not have it held as
-   * `waiting` says, or gives it back.
-   */
-  const holdDeadlines = (batchId: string, waiting: boolean): void => {
-    const state = log.state();
-    for (const ref of runningActions(state, recipes, batchId)) {
-      if (deadlineHeld(attemptOf(state, ref)) !== waiting && claim(batchId)) {
-        issue({ kind: 'evaluation_wait', ...ref, waiting });
-      }
-    }
-  };
-
-  // Each effect under its batch's lease, renewed before it: two drivers never apply one at once,
-  // and passes of this driver run one after another. False when an effect failed.
-  const applyBatch = async (batchId: string): Promise<boolean> => {
-    // The next effect due from the state as the one before it left it: an effect may change
-    // what follows, as an empty push leaves no pull request to open. A key is tried once a pass.
-    const tried = new Set<string>();
-    // A source that could not be read: the others' effects are applied, and the pass fails at its
-    // end, before anything reads "nothing pending" as all done.
-    const latest: { unread?: UnreadSources; read?: PendingRead } = {};
-    for (;;) {
-      delete latest.unread;
-      const state = log.state();
-      const found = pending(state, batchId, (error) => {
-        latest.unread = error;
-      });
-      latest.read = { state, found };
-      const wait = evaluationWaits.get(batchId);
-      if (wait !== undefined && !found.some(({ key }) => effectKey.encode(key) === wait.key)) {
-        evaluationWaits.delete(batchId);
-      }
-      // Read from the ledger, so a driver killed after the wait's effect gives the time back too.
-      if (!found.some(({ key }) => isWaitKey(key))) holdDeadlines(batchId, false);
-      const next = found.find(({ key }) => !tried.has(effectKey.encode(key)));
-      if (next === undefined) break;
-      const { key, target } = next;
-      tried.add(effectKey.encode(key));
-      heartbeat();
-      if (!claim(batchId) || awaitsTakeover(batchId)) return true;
-      doing({ kind: 'effect', key });
-      try {
-        await withinDeadline(key, (signal) => applyEffect(ledger, key, target, signal));
-      } catch (error) {
-        if (error instanceof AwaitsEvaluation) {
-          holdDeadlines(batchId, true);
-          const waited = effectKey.encode(key);
-          if (evaluationWaits.get(batchId)?.key !== waited) {
-            evaluationWaits.set(batchId, { key: waited, issue: error.issue });
-            report({ kind: 'waiting_for_evaluation', batchId, issue: error.issue });
-          }
-        } else {
-          if (error instanceof EvaluationOver) {
-            evaluationWaits.delete(batchId);
-            holdDeadlines(batchId, false);
-          }
-          noteFailing(batchId, 'effects', error, false);
-          if (failureLines.failed('effect', effectKey.encode(key), rejectionText(error))) {
-            report({ kind: 'effect_failed', key, error });
-          }
-        }
-        if (latest.unread !== undefined) throw latest.unread;
-        return false;
-      }
-    }
-    if (latest.unread !== undefined) throw latest.unread;
-    finishActions(batchId);
-    recordAfter(batchId, latest.read);
-    return true;
-  };
-
-  /**
-   * The passes of one tick: the batches whose effects failed in its first pass, before
-   * the drive, which wait for the next tick rather than its second pass, and whether this pass is
-   * the first, after which no batch is said to have recovered.
-   */
-  interface TickPasses {
-    setAside: Set<string>;
-    first: boolean;
-  }
-  const applyPass = async (passes?: TickPasses): Promise<void> => {
-    if (effects === undefined && actions === undefined) return;
-    const state = log.state();
-    for (const batch of state.batches.values()) {
-      if (passes?.setAside.has(batch.id)) continue;
-      const effectsDone = timing('effects', batch.id);
-      // Whatever the pass over one batch throws is reported and left: the others go on.
-      try {
-        if (!(await applyBatch(batch.id))) passes?.setAside.add(batch.id);
-      } catch (error) {
-        passes?.setAside.add(batch.id);
-        if (itsOwn(batch.id)) {
-          sayFailure({ kind: 'batch_effects_failed', batchId: batch.id, error });
-        }
-      } finally {
-        effectsDone();
-      }
-    }
-    if (passes?.first === true) return;
-    passDone('effects', itsOwn);
-    failureLines.passed('effect');
-  };
-  let pass: Promise<unknown> = Promise.resolve();
-  const applyEffects = (passes?: TickPasses): Promise<void> => {
-    const next = pass.then(() => applyPass(passes));
-    pass = next.catch(() => {});
-    return next;
-  };
-
-  /**
    * Whether `ref`'s batch was taken from this driver to resume `ref`'s step, by an owner that holds
    * it still: the fold keeps the latest takeover after that owner let the batch go.
    */
@@ -1884,18 +1273,6 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     }
     const holder = store.batchLeases(clock()).find((lease) => lease.batchId === ref.batchId);
     return holder?.owner === takeover.to;
-  };
-
-  /**
-   * Whether `batchId` has no effect due. One that cannot be read has not finished, so it stays held
-   * and the others are let go; the pass over its effects says why.
-   */
-  const noneDue = (state: State, batchId: string): boolean => {
-    try {
-      return pending(state, batchId).length === 0;
-    } catch {
-      return false;
-    }
   };
 
   /**
@@ -2025,18 +1402,19 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     // Before the drive as well, which awaits each start's worktree and the ends that come at once:
     // what a person's command changed shows on the issue before a step starts.
     const setAside = new Set<string>();
-    await applyEffects({ setAside, first: true });
+    await effectsPass.apply({ setAside, first: true });
     // A batch the supervisor scheduled in this tick.
     takeBatches();
     await drive();
-    await applyEffects({ setAside, first: false });
+    await effectsPass.apply({ setAside, first: false });
     noteWaits();
     settleFailing();
     // A batch that ended, with no attempt running and no effect due, is let go.
     const state = log.state();
     const running = new Set([...runs.values()].map(({ ref }) => ref.batchId));
     const done = [...held].filter(
-      (batchId) => batchIsOver(state, batchId) && !running.has(batchId) && noneDue(state, batchId),
+      (batchId) =>
+        batchIsOver(state, batchId) && !running.has(batchId) && effectsPass.noneDue(state, batchId),
     );
     if (done.length > 0) {
       store.withTransaction((tx) => {
@@ -2052,7 +1430,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     held: () => [...held].sort(),
     drive,
     tick,
-    applyEffects: () => applyEffects(),
+    applyEffects: () => effectsPass.apply(),
     state: log.state,
     get checkSlots() {
       return slots;
@@ -2062,13 +1440,13 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     },
     starts,
     progress: (ref) => runner.progress(ref),
-    evaluationAwaited: (batchId) => evaluationWaits.get(batchId)?.issue,
+    evaluationAwaited: effectsPass.evaluationAwaited,
     cleaning: async (leaveRest = false) => {
-      if (leaveRest) stopCleaning = true;
-      while (cleaningRun !== undefined) await cleaningRun;
+      if (leaveRest) cleaning.stop();
+      await cleaning.settled();
     },
     close: () => {
-      stopCleaning = true;
+      cleaning.stop();
       // Their ends are not recorded: the next start of this owner loses them.
       for (const { run } of runs.values()) {
         try {
