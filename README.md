@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/foedrum-logo-white.png">
-    <img src="docs/images/foedrum-logo.png" alt="Foedrum: Your issues brewed into PRs" width="600">
+    <img src="docs/images/foedrum-logo.png" alt="foedrum: Your issues brewed into PRs" width="600">
   </picture>
 </h1>
 
