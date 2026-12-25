@@ -16,7 +16,7 @@ Text of issues and brewers can steer it there.
 - The event names no batch, so the state branch keeps it in the file of batchless events, and rack's archive does not forget it.
 - `foedrum decisions` lists them, and `foedrum serve` prints a line for each, with its reason.
 - The fold keeps what a person decided on each batch and order. One table (`src/engine/barkeeper.ts`) says which commands of the Barkeeper each decision refuses afterwards, and `decide` reads it before it accepts one. A decision the Barkeeper made, or Foedrum signed itself, refuses nothing.
-- A person's rank or continue of an order stands until the order is over: each of its batches is cancelled or on tap with no pull request left to wait for and no approved plan whose breakdown is still to be recorded, and, unless the order was cancelled, no sub-order is left to start. Neither event names a batch, so `decide` records `order.ended`, which names none either, with the events that left the order over; rack's archive of the order's batches therefore does not make them stand again.
+- A person's rank or continue of an order stands until the order is over: each of its batches is cancelled or on tap with no pull request left to wait for and no approved plan whose breakdown is still to be recorded, and, unless the order was cancelled, no sub-order is left to start. Neither event names a batch, so `decide` records `order.ended`, which names none either, with the events that left the order over; rack's archive of the order's batches therefore does not make them stand again. A rank of an order with no batch yet stands from when it is recorded; a continue of an order that is over, which no later event would end, leaves nothing standing.
 
 [The commands page](../design/humans/commands.md#what-stands) shows the table.
 
@@ -25,7 +25,7 @@ Text of issues and brewers can steer it there.
 - A person's commands are never refused for what stands, so a person can always undo a decision, their own or the Barkeeper's.
 - A new event that names who decided needs a row in the table, and a new command or answer word of the Barkeeper a column.
 - What stands errs towards refusing: the Barkeeper is refused where git cannot tell what a rewind keeps, or a label cannot be read.
-- **Migration:** none. No file of a Brewery changes, and a command of the Barkeeper without `--reason` is refused with a line that names it. What stands is folded from the events an existing log holds, so it applies to decisions made before this change too. No `order.ended` is written for an order that was over before it, so a rank or continue of one whose batches rack had already archived still stands.
+- **Migration:** none. No file of a Brewery changes, and a command of the Barkeeper without `--reason` is refused with a line that names it. What stands is folded from the events an existing log holds, so it applies to decisions made before this change too. No `order.ended` is written for an order that was over before it, so a rank of one whose batches rack had already archived still stands; a continue of one does not, since the fold finds no batch of it left to brew.
 
 ## Alternatives considered
 
