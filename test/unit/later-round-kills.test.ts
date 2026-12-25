@@ -142,33 +142,69 @@ describe('a survivor round whose own red test fails on its code', () => {
   });
 });
 
-/** A first round's two pytest files, each with a `test_zero`. */
-const zeroTests = {
-  'tests/test_add.py': ['def test_zero():', '    assert add(0, 0) == 0'],
-  'tests/test_clamp.py': ['def test_zero():', '    assert clamp(0) == 0'],
+/** A first round's two test files with a test of one name each, and their runner's JUnit. */
+interface Namesakes {
+  files: Record<string, string[]>;
+  /** The test map's pattern for the files. */
+  area: string;
+  /** What the run reports, where a survivor fails the test of the first file. */
+  report: (survivorRun: boolean) => ReportedTest[];
+}
+
+/** pytest's, which names a file by its dotted classname alone. */
+const pytestZeros: Namesakes = {
+  files: {
+    'tests/test_add.py': ['def test_zero():', '    assert add(0, 0) == 0'],
+    'tests/test_clamp.py': ['def test_zero():', '    assert clamp(0) == 0'],
+  },
+  area: 'tests/**',
+  report: (survivorRun) =>
+    junitTests(
+      testsuite(
+        'pytest',
+        testcase({
+          classname: 'tests.test_add',
+          name: 'test_zero',
+          ...(survivorRun ? { failure: { message: 'assert -1 == 0' } } : {}),
+        }),
+        testcase({ classname: 'tests.test_clamp', name: 'test_zero' }),
+      ),
+    ),
 };
 
-/** pytest's JUnit of `zeroTests`, which names a file by its dotted classname alone. */
-const zeroReport = (survivorRun: boolean): ReportedTest[] =>
-  junitTests(
-    testsuite(
-      'pytest',
-      testcase({
-        classname: 'tests.test_add',
-        name: 'test_zero',
-        ...(survivorRun ? { failure: { message: 'assert -1 == 0' } } : {}),
-      }),
-      testcase({ classname: 'tests.test_clamp', name: 'test_zero' }),
+/** vitest's, which names a file by its path as the classname. */
+const vitestZeros: Namesakes = {
+  files: {
+    'test/add.test.mjs': ["test('zero', () => {", '  expect(add(0, 0)).toBe(0);', '});'],
+    'test/clamp.test.mjs': ["test('zero', () => {", '  expect(clamp(0)).toBe(0);', '});'],
+  },
+  area: 'test/**',
+  report: (survivorRun) =>
+    junitTests(
+      testsuite(
+        'test/add.test.mjs',
+        testcase({
+          classname: 'test/add.test.mjs',
+          name: 'zero',
+          ...(survivorRun
+            ? { failure: { message: 'expected -1 to be 0', type: 'AssertionError' } }
+            : {}),
+        }),
+      ),
+      testsuite(
+        'test/clamp.test.mjs',
+        testcase({ classname: 'test/clamp.test.mjs', name: 'zero' }),
+      ),
     ),
-  );
+};
 
-/**
- * The red proof of a survivor round that wrote line 2 of each file `to` names, where the survivor
- * fails the `test_zero` of `tests/test_add.py`.
- */
-const proveZeroTests = (to: Partial<Record<keyof typeof zeroTests, string>>) => {
-  const changed = Object.entries(zeroTests).map(([path, lines]) => {
-    const line = to[path as keyof typeof zeroTests];
+/** The red proof of a survivor round that wrote line 2 of each file `to` names. */
+const proveZeroTests = (
+  to: Readonly<Record<string, string>>,
+  { files, area, report }: Namesakes = pytestZeros,
+) => {
+  const changed = Object.entries(files).map(([path, lines]) => {
+    const line = to[path];
     const change =
       line === undefined
         ? { round: '', after: fileText(lines) }
@@ -181,10 +217,10 @@ const proveZeroTests = (to: Partial<Record<keyof typeof zeroTests, string>>) => 
     files: Object.fromEntries(
       changed.map(({ path, lines, after }) => [path, { before: fileText(lines), after }]),
     ),
-    listed: ['src/add.mjs', ...Object.keys(zeroTests)],
-    map: junitMap({ name: 'api', tests: ['tests/**'] }),
-    onCode: zeroReport(false),
-    mutated: () => ran(zeroReport(true)),
+    listed: ['src/add.mjs', ...Object.keys(files)],
+    map: junitMap({ name: 'api', tests: [area] }),
+    onCode: report(false),
+    mutated: () => ran(report(true)),
   });
 };
 
@@ -195,6 +231,17 @@ describe('a survivor round with a test of one name in each of two test files', (
       'tests/test_clamp.py': '    clamp(0)',
     });
     assert.deepEqual(end.ending, weakenedAt('tests/test_clamp.py', 2));
+  });
+
+  it('refuses a line of a namesake in another test file, told apart by a path classname', async () => {
+    const end = await proveZeroTests(
+      {
+        'test/add.test.mjs': '  expect(add(-1, 1)).toBe(0);',
+        'test/clamp.test.mjs': '  clamp(0);',
+      },
+      vitestZeros,
+    );
+    assert.deepEqual(end.ending, weakenedAt('test/clamp.test.mjs', 2));
   });
 
   it('accepts a line of the killing test, whose namesake stands in another test file', async () => {
