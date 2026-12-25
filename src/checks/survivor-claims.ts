@@ -21,12 +21,13 @@ import {
   lineEdit,
   type MutantRunOptions,
   nameOf,
-  readBlob,
+  READ_MS,
   runInTree,
   unmutatedRuns,
   unusableTest,
   verdictOfRun,
 } from './mutant-run.ts';
+import { readFileAt } from './step-commits.ts';
 import { areaOf, effectiveMap } from './test-map.ts';
 
 /** What `claimed` needs: the handles `mutated` runs a mutant with, and no Brett to wrap. */
@@ -174,10 +175,10 @@ export function claimed(options: SurvivorClaimOptions): BrewerRunner {
       // The event keeps a survivor's edit squeezed and cut, so a line with runs of spaces or past
       // the cut no longer matches: that is no verdict of the test, and no run is spent on it.
       const edit = lineEdit({ file, line, original, replacement });
-      const text = await readBlob(git, where.cwd, at, file, signal);
-      if ('content' in text) {
+      const text = await readFileAt(git, where.cwd, at, file, { signal, timeoutMs: READ_MS });
+      if ('text' in text) {
         try {
-          edit.rewrite(text.content);
+          edit.rewrite(text.text);
         } catch (error) {
           return open(`the survivor's edit cannot be applied again: ${messageOf(error)}`);
         }

@@ -459,399 +459,529 @@ export function outDocBefore(
   else files.restoreOutDoc(file, plan.cwd, plan.outDocFrom);
 }
 
+/** What the steps of one attempt's run share; its stall clock reads it too. */
+interface AttemptRun {
+  readonly deps: ClaudeRunnerDeps;
+  readonly attempt: AttemptStart;
+  /** Aborted by a stop, from outside or by a line of the stream. */
+  readonly stopping: AbortController;
+  /** The attempt's plan, once it has one. */
+  plan: ClaudeAttemptPlan | undefined;
+  /** The reader of the latest start of claude. */
+  reader: StreamReader | undefined;
+  // The stall limit judges claude, so the repository's setup is progress while it runs, and
+  // claude's clock starts when it ends.
+  settingUp: boolean;
+  /** The checks before a brewer's end are progress while they run, as the setup is. */
+  checking: boolean;
+  claudeFrom: Date;
+  /** The setup's reading. */
+  before: GravityReading[];
+  /**
+   * The readings of what ran after claude: a lockfile's refresh, and a check that failed before
+   * the end of a round with no commit.
+   */
+  readonly after: GravityReading[];
+}
+
+/** How a settled run of claude ends, with the facts it was settled by. */
+interface Settled {
+  end: AttemptEnd;
+  facts?: AttemptFacts;
+}
+
+/** One start of claude: what it is started with, and what its reader takes over. */
+interface ClaudeStart {
+  line: readonly string[];
+  stdin: BrewerPrompt;
+  resumes: boolean;
+  /** When the stall clock starts: claude's first start, or a send-back's resume. */
+  from: Date;
+  /** What the session already recorded, which a resumed run's modelUsage covers too. */
+  earlier: Usage | undefined;
+}
+
+/** What one start of claude gave: the reader of its stream and how its process ended. */
+interface Played {
+  stream: StreamReader;
+  result: StreamResult;
+}
+
+const progressOf = (run: AttemptRun): AttemptProgress => {
+  const { deps, reader, settingUp, checking, claudeFrom } = run;
+  if (checking) return { lastProgressAt: deps.now(), turnsWithoutProgress: 0 };
+  if (reader !== undefined) return reader.progress();
+  return {
+    lastProgressAt: settingUp ? deps.now() : claudeFrom,
+    turnsWithoutProgress: 0,
+    ...(settingUp ? { settingUp } : {}),
+  };
+};
+
+const unstartable = ({ attempt }: AttemptRun, error: unknown): AttemptEnd => ({
+  ending: settleAttempt(noFacts({ kind: 'unstartable', reason: messageOf(error) }), attempt.limits),
+});
+
+const cancelled = ({ attempt }: AttemptRun): AttemptEnd => ({
+  ending: settleAttempt(noFacts({ kind: 'stopped' }), attempt.limits),
+});
+
+/** `end` with the readings of what ran before and after claude. */
+const withReadings = ({ before, after }: AttemptRun, end: AttemptEnd): AttemptEnd => {
+  const readings = [...before, ...after];
+  return readings.length === 0 ? end : { ...end, readings };
+};
+
+/**
+ * The attempt's plan and claude's command line, its settings and system prompt written and its out
+ * doc readied; or how the attempt ends without them.
+ */
+const planned = async (
+  run: AttemptRun,
+): Promise<{ plan: ClaudeAttemptPlan; args: string[] } | AttemptEnd> => {
+  const { deps, attempt, stopping } = run;
+  const { limits } = attempt;
+  // A stop does not wait for a plan that may never come.
+  const aborted = new Promise<undefined>((settle) => {
+    stopping.signal.addEventListener('abort', () => settle(undefined), { once: true });
+  });
+  let plan: ClaudeAttemptPlan;
+  let args: string[];
+  try {
+    const prepared = await Promise.race([deps.plan(attempt), aborted]);
+    if (prepared === undefined) return cancelled(run);
+    plan = prepared;
+    run.plan = plan;
+    deps.files.writeSettings(plan.settingsFile, attemptSettings(plan.permissions));
+    const { systemPrompt } = plan;
+    if (systemPrompt !== undefined)
+      deps.files.writeSystemPrompt(systemPrompt.file, systemPrompt.text);
+    // A run that starts a fresh session has no out doc before it.
+    if (plan.call.session.kind === 'resume') outDocBefore(deps.files, plan, limits.outDoc.file);
+    args = claudeArgs({
+      ...plan.call,
+      settingsFile: plan.settingsFile,
+      appendSystemPromptFile: systemPrompt?.file,
+    });
+  } catch (error) {
+    return unstartable(run, error);
+  }
+  return stopping.signal.aborted ? cancelled(run) : { plan, args };
+};
+
+/**
+ * Runs the repository's setup first, so the brewer finds its dependencies; one that does not pass
+ * ends the attempt before claude spends a token.
+ */
+const setUp = async (run: AttemptRun, plan: ClaudeAttemptPlan): Promise<AttemptEnd | undefined> => {
+  const { deps, stopping } = run;
+  run.settingUp = true;
+  const before =
+    plan.setup === undefined
+      ? []
+      : [
+          await setUpFor(plan.setup, plan.cwd, deps.setup, {
+            now: deps.now,
+            signal: stopping.signal,
+          }),
+        ];
+  run.settingUp = false;
+  if (!before.every(passed)) return { ending: settleReadings(before), readings: before };
+  if (before.length > 0) run.claudeFrom = deps.now();
+  run.before = before;
+  return undefined;
+};
+
+/** One start of claude, read by a reader of its own: the attempt's, or one that resumes it. */
+const startClaude = async (
+  run: AttemptRun,
+  plan: ClaudeAttemptPlan,
+  { line, stdin, resumes, from, earlier }: ClaudeStart,
+): Promise<Played> => {
+  const { deps, stopping } = run;
+  const { limits } = run.attempt;
+  const { session, tools } = plan.call;
+  const { cwd, env } = plan;
+  const stream = readClaudeStream(
+    {
+      sessionId: session.id,
+      tools,
+      maxDenials: limits.maxDenials,
+      resumes,
+      earlier,
+      worktree: cwd,
+    },
+    from,
+  );
+  run.reader = stream;
+  const result = await deps.stream(deps.claude, line, {
+    cwd,
+    env,
+    stdin,
+    // On Windows the tree must not outlive a kill; ignored elsewhere.
+    jobObject: true,
+    signal: stopping.signal,
+    maxLineBytes: MAX_LINE_BYTES,
+    // A mismatched init or a denial at maxDenials stops the attempt at that line.
+    onLine: (read) => {
+      if (stream.read(read, deps.now()) === 'stop') stopping.abort();
+    },
+  });
+  return { stream, result };
+};
+
+/** The attempt's own run of claude, started once more after a passing failure; or how it ends. */
+const playedOnce = async (
+  run: AttemptRun,
+  plan: ClaudeAttemptPlan,
+  args: readonly string[],
+): Promise<Played | AttemptEnd> => {
+  const { deps, stopping } = run;
+  const once = (): Promise<Played> =>
+    startClaude(run, plan, {
+      line: args,
+      stdin: plan.prompt,
+      resumes: plan.call.session.kind === 'resume',
+      from: run.claudeFrom,
+      earlier: plan.earlier,
+    });
+  try {
+    const first = await once();
+    // A failure before the first line that names no lasting cause may pass: start
+    // claude once more, and call it the environment only when that fails too.
+    if (!passingPreStreamFailure(first.stream.facts(), first.result)) return first;
+    await deps.wait(RETRY_MS, stopping.signal);
+    if (stopping.signal.aborted) return withReadings(run, cancelled(run));
+    return await once();
+  } catch (error) {
+    return withReadings(run, unstartable(run, error));
+  }
+};
+
+/** How a run ended, from what its stream showed and took; or the stop that came meanwhile. */
+const settle = async (
+  run: AttemptRun,
+  plan: ClaudeAttemptPlan,
+  seen: StreamFacts,
+  receipt: Receipt,
+  ran: StreamResult,
+): Promise<Settled> => {
+  const { deps, attempt, stopping } = run;
+  const { limits } = attempt;
+  const { prompt } = plan;
+  const exit = exitOf(ran);
+  const out = deps.files.readOutDoc(
+    resolve(plan.cwd, limits.outDoc.file),
+    MAX_OUT_DOC_BYTES,
+    plan.cwd,
+  );
+  // What the next step starts from is the attempt's branch in the clone, not the stream,
+  // nor the worktree's own git files, which the brewer can write.
+  // Not after a stop: the runner's own (a limit it saw in the stream) settles before any count.
+  const stopped = stopping.signal.aborted;
+  const commits = stopped
+    ? undefined
+    : await commitsOf(deps.commits, plan, limits.commitsSince, stopping.signal);
+  // What the stream reported stays with the attempt however it ends from here.
+  const reported = {
+    ...(seen.usage === undefined ? {} : { usage: seen.usage }),
+    // A claude that never started took nothing.
+    ...(exit.kind === 'unstartable' ? {} : { receipt }),
+    ...(seen.session === undefined ? {} : { session: seen.session }),
+  };
+  // A stop while counting kills git: the attempt was stopped, git did not fail.
+  if (!stopped && stopping.signal.aborted) return { end: { ...cancelled(run), ...reported } };
+  const facts: AttemptFacts = {
+    environment: environmentOf(seen, exit, ran.stderr),
+    unresumed: seen.unresumed,
+    exit,
+    outDoc: out.kind === 'text' ? out.text : undefined,
+    outDocUnread: out.kind === 'unread' ? out.reason : undefined,
+    streamError: seen.streamError,
+    usageLimit: seen.usageLimit,
+    spendLimit: seen.spendLimit,
+    ...(seen.garbage === undefined ? {} : { garbage: seen.garbage }),
+    denials: seen.denials,
+    deniedTools: seen.deniedTools,
+    turns: seen.turns,
+    ...(seen.promptRefusedAsTooLong === undefined
+      ? {}
+      : {
+          promptTooLong: {
+            step: attempt.ref.stepId,
+            chars: prompt.length,
+            inputs: plan.inputSizes ?? [],
+          },
+        }),
+    sessionStarted: seen.session !== undefined,
+    ...(commits === undefined ? {} : { commits }),
+  };
+  // Its retry can write another way what the push would refuse, or a plan with the paths
+  // that exist.
+  const touched = await touchesChecked(
+    deps.touches,
+    await scannedIfDone(deps.scan, facts, limits, plan, stopping.signal),
+    plan.touches,
+    stopping.signal,
+  );
+  // A Taster's findings whose place does not exist at the head it reviewed are marked,
+  // never dropped.
+  const ending =
+    deps.places === undefined
+      ? touched
+      : await placesChecked(deps.places, touched, plan.reviewed, stopping.signal);
+  // A stop while scanning or reading the plan's paths or the findings' files kills git: the
+  // attempt was stopped, git did not fail.
+  if (!stopped && stopping.signal.aborted) return { end: { ...cancelled(run), ...reported } };
+  // The text as read, valid or not, for the state branch.
+  const outDoc = facts.outDoc === undefined ? {} : { outDoc: facts.outDoc };
+  return { end: { ending, ...reported, ...outDoc }, facts };
+};
+
+/**
+ * The first check before the end that fails, when the brewer has them and its session ended done
+ * with commits, or with none when it may commit nothing: the check to send it back with; none when
+ * all pass or none run, `stopped` at a stop. A round with no commit has none to fix, so its failed
+ * check is only read: the batch's check step judges that tree.
+ */
+const checkedBeforeEnd = async (
+  run: AttemptRun,
+  plan: ClaudeAttemptPlan,
+  { end, facts }: Settled,
+): Promise<Ran | 'stopped' | undefined> => {
+  const { deps, stopping, after } = run;
+  const { limits } = run.attempt;
+  const { sendBack, commits } = plan;
+  const since = limits.commitsSince;
+  const counted = facts?.commits?.kind === 'counted' ? facts.commits.count : undefined;
+  const made = counted !== undefined && counted > 0;
+  const nothing = counted === 0 && limits.mayCommitNothing === true;
+  if (sendBack === undefined || deps.checks === undefined || commits === undefined) return;
+  const { ending } = end;
+  if (ending.kind !== 'succeeded' || since === undefined || !(made || nothing)) return;
+  run.checking = true;
+  try {
+    const changed = await deps.changed?.(commits.clone, commits.branch, since, stopping.signal);
+    const paths = changed?.kind === 'listed' ? changed.paths : undefined;
+    for (const { check, command } of sendBackLines(sendBack.checks, paths, sendBack.redTests)) {
+      const ran = await runLine(deps.checks, command, {
+        cwd: plan.cwd,
+        env: sendBack.env,
+        deadlineAt: sendBack.deadlineAt,
+        now: deps.now,
+        signal: stopping.signal,
+      });
+      if (stopping.signal.aborted) return 'stopped';
+      const reading = readingOn({ kind: 'run', check, command }, ran, sendBack.unsandboxed);
+      if (reading.result !== 'skipped' && !passed(reading)) {
+        if (made) return reading;
+        after.push(reading);
+        return undefined;
+      }
+    }
+    return stopping.signal.aborted ? 'stopped' : undefined;
+  } finally {
+    run.checking = false;
+  }
+};
+
+/**
+ * Sends the brewer back to its session once with `failure`: how the attempt ends after that second
+ * run, or as the first when the session did not resume.
+ */
+const sentBackOnce = async (
+  run: AttemptRun,
+  plan: ClaudeAttemptPlan,
+  first: { facts: StreamFacts; receipt: Receipt },
+  settled: Settled,
+  failure: Ran,
+): Promise<Settled> => {
+  const { deps, stopping } = run;
+  const resume = claudeArgs({
+    ...plan.call,
+    // The session the first run had: a stream that names another ends blocked, and is not sent back.
+    session: { kind: 'resume', id: plan.call.session.id },
+    settingsFile: plan.settingsFile,
+    appendSystemPromptFile: plan.systemPrompt?.file,
+  });
+  // The session now holds what the attempts before it and its first run recorded.
+  const sofar = [plan.earlier, first.facts.usage]
+    .filter((recorded) => recorded !== undefined)
+    .reduce(addUsage, NO_USAGE);
+  const again = await startClaude(run, plan, {
+    line: resume,
+    stdin: sendBackMessage(failure),
+    resumes: true,
+    from: deps.now(),
+    earlier: sofar,
+  }).catch(() => undefined);
+  const second = again === undefined ? undefined : again.stream.facts();
+  // A resume that set up no session changed nothing: the first end stands.
+  if (again !== undefined && second?.session !== undefined) {
+    const both = afterSendBack(first, { facts: second, receipt: again.stream.receipt() });
+    return settle(run, plan, both.facts, both.receipt, again.result);
+  }
+  return stopping.signal.aborted ? stoppedNow(run, settled) : settled;
+};
+
+/** `settled` as cancelled, for a stop that came after it. */
+const stoppedNow = (run: AttemptRun, { end }: Settled): Settled => ({
+  end: { ...end, ending: cancelled(run).ending },
+});
+
+/**
+ * Refreshes the lockfiles the attempt's commits left behind, in a scratch tree of its branch, and
+ * commits those that changed there, when its plan has a refresh and it ended succeeded: the
+ * readings, and the ending when one did not pass.
+ */
+const lockfilesRefreshed = async (
+  run: AttemptRun,
+  plan: ClaudeAttemptPlan,
+  { end }: Settled,
+): Promise<{ readings: GravityReading[]; ending?: Ending }> => {
+  const { deps, stopping } = run;
+  const { limits } = run.attempt;
+  const { refresh, commits } = plan;
+  const since = limits.commitsSince;
+  if (refresh === undefined || commits === undefined || since === undefined) {
+    return { readings: [] };
+  }
+  if (end.ending.kind !== 'succeeded') return { readings: [] };
+  const unrefreshed = (why: string): { readings: GravityReading[]; ending: Ending } => ({
+    readings: [],
+    ending: {
+      kind: 'blocked',
+      blockerKind: 'environment',
+      summary: `the lockfiles could not be refreshed: ${why}`,
+    },
+  });
+  run.checking = true;
+  try {
+    const { clone, branch } = commits;
+    const changed = await deps.changed?.(clone, branch, since, stopping.signal);
+    // A stop kills git: the attempt was stopped, git did not fail.
+    if (stopping.signal.aborted) return { readings: [], ending: cancelled(run).ending };
+    if (changed?.kind === 'unlisted') return unrefreshed(changed.reason);
+    const refreshes = lockfileRefreshes(changed?.paths ?? []);
+    if (refreshes.length === 0) return { readings: [] };
+    const { branchCommit, setup: exec } = deps;
+    if (branchCommit === undefined || exec === undefined) {
+      return unrefreshed('the brewer runner has no scratch tree or process runner for them');
+    }
+    // Which lockfiles a refresh finds is known only in its scratch tree.
+    const message = 'Refresh the lockfiles after the release bump';
+    const refreshRun = { ...refresh, exec, now: deps.now, signal: stopping.signal };
+    let readings: GravityReading[] = [];
+    try {
+      await branchCommit(clone, refresh.own)(
+        branch,
+        message,
+        async (tree) => {
+          const done = await refreshLockfiles(tree, refreshes, refreshRun);
+          readings = done.readings;
+          return { value: done, files: done.files };
+        },
+        stopping.signal,
+      );
+    } catch (error) {
+      if (stopping.signal.aborted) return { readings, ending: cancelled(run).ending };
+      if (readings.some((reading) => !passed(reading))) {
+        return { readings, ending: settleReadings(readings) };
+      }
+      return { ...unrefreshed(messageOf(error)), readings };
+    }
+    const failed = !readings.every(passed);
+    return failed ? { readings, ending: settleReadings(readings) } : { readings };
+  } finally {
+    run.checking = false;
+  }
+};
+
+/**
+ * Keeps a copy of the out doc of an attempt that ran out of turns or was stopped: its retry
+ * resumes in a worktree that may have to be recreated without it.
+ */
+const keepOutDoc = (
+  { deps }: AttemptRun,
+  plan: ClaudeAttemptPlan,
+  { end, facts }: Settled,
+): void => {
+  const { ending } = end;
+  const limited =
+    ending.kind === 'cancelled' || (ending.kind === 'failed' && ending.overran === 'turns');
+  if (limited && facts?.outDoc !== undefined) {
+    try {
+      deps.files.copyOutDoc(outDocCopyOf(plan.settingsFile), facts.outDoc);
+    } catch {
+      // The retry resumes without it: a copy is no reason to change how the attempt ended.
+    }
+  }
+};
+
+/** One attempt, from its plan to how it ends. */
+const attemptRun = async (run: AttemptRun): Promise<AttemptEnd> => {
+  const ready = await planned(run);
+  if ('ending' in ready) return ready;
+  const { plan, args } = ready;
+  const unready = await setUp(run, plan);
+  if (unready !== undefined) return unready;
+  const played = await playedOnce(run, plan, args);
+  if ('ending' in played) return played;
+  const { stream, result } = played;
+  const first = { facts: stream.facts(), receipt: stream.receipt() };
+  let settled = await settle(run, plan, first.facts, first.receipt, result);
+  // A brewer that writes code is sent back once, in its session, when a check fails on what
+  // it committed; its second end is the attempt's, and green is still the gate.
+  const failure = await checkedBeforeEnd(run, plan, settled);
+  if (failure === 'stopped') settled = stoppedNow(run, settled);
+  else if (failure !== undefined) {
+    settled = await sentBackOnce(run, plan, first, settled, failure);
+  }
+  // The lockfiles its commits left behind, refreshed and committed once it succeeded: nothing
+  // resumes in its worktree after a success.
+  const refreshed = await lockfilesRefreshed(run, plan, settled);
+  if (refreshed.ending !== undefined) {
+    settled = { ...settled, end: { ...settled.end, ending: refreshed.ending } };
+  }
+  run.after.push(...refreshed.readings);
+  keepOutDoc(run, plan, settled);
+  return withReadings(run, settled.end);
+};
+
+/**
+ * `end` with what the plan gave the brewer, however the attempt ends once it has a plan: its
+ * house-yeast rules, the comments its prompt held and the digests of what it read.
+ */
+const withPlanned = ({ plan }: AttemptRun, end: AttemptEnd): AttemptEnd => ({
+  ...end,
+  ...(plan?.houseYeast === undefined ? {} : { houseYeast: plan.houseYeast }),
+  ...(plan?.commentsHeard === undefined ? {} : { commentsHeard: plan.commentsHeard }),
+  ...(plan?.read === undefined ? {} : { read: plan.read }),
+});
+
 /** A brewer runner over the given stream process and files; unit tests pass fakes. */
 export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
   const running = new Map<string, () => AttemptProgress>();
 
   const start = (attempt: AttemptStart) => {
     const key = attemptKey.encode(attempt.ref);
-    const { limits } = attempt;
-    const startedAt = deps.now();
-    const stopping = new AbortController();
-    let reader: StreamReader | undefined;
-    // The stall limit judges claude, so the repository's setup is progress while it runs, and
-    // claude's clock starts when it ends.
-    let settingUp = false;
-    // The checks before a brewer's end are progress while they run, as the setup is.
-    let checking = false;
-    let claudeFrom = startedAt;
-    running.set(key, () => {
-      if (checking) return { lastProgressAt: deps.now(), turnsWithoutProgress: 0 };
-      if (reader !== undefined) return reader.progress();
-      return {
-        lastProgressAt: settingUp ? deps.now() : claudeFrom,
-        turnsWithoutProgress: 0,
-        ...(settingUp ? { settingUp } : {}),
-      };
-    });
-    const unstartable = (error: unknown): AttemptEnd => ({
-      ending: settleAttempt(noFacts({ kind: 'unstartable', reason: messageOf(error) }), limits),
-    });
-    const cancelled = (): AttemptEnd => ({
-      ending: settleAttempt(noFacts({ kind: 'stopped' }), limits),
-    });
-
-    // A stop does not wait for a plan that may never come.
-    const aborted = new Promise<undefined>((settle) => {
-      stopping.signal.addEventListener('abort', () => settle(undefined), { once: true });
-    });
-
-    let given: HouseYeastSelection | undefined;
-    let heard: readonly HeardComments[] | undefined;
-    let read: AttemptReads | undefined;
-    const run = async (): Promise<AttemptEnd> => {
-      let plan: ClaudeAttemptPlan;
-      let args: string[];
-      try {
-        const prepared = await Promise.race([deps.plan(attempt), aborted]);
-        if (prepared === undefined) return cancelled();
-        plan = prepared;
-        given = plan.houseYeast;
-        heard = plan.commentsHeard;
-        read = plan.read;
-        deps.files.writeSettings(plan.settingsFile, attemptSettings(plan.permissions));
-        const { systemPrompt } = plan;
-        if (systemPrompt !== undefined)
-          deps.files.writeSystemPrompt(systemPrompt.file, systemPrompt.text);
-        // A run that starts a fresh session has no out doc before it.
-        if (plan.call.session.kind === 'resume') outDocBefore(deps.files, plan, limits.outDoc.file);
-        args = claudeArgs({
-          ...plan.call,
-          settingsFile: plan.settingsFile,
-          appendSystemPromptFile: systemPrompt?.file,
-        });
-      } catch (error) {
-        return unstartable(error);
-      }
-      if (stopping.signal.aborted) return cancelled();
-      // The repository's setup first, so the brewer finds its dependencies; one that does not
-      // pass ends the attempt before claude spends a token.
-      settingUp = true;
-      const before =
-        plan.setup === undefined
-          ? []
-          : [
-              await setUpFor(plan.setup, plan.cwd, deps.setup, {
-                now: deps.now,
-                signal: stopping.signal,
-              }),
-            ];
-      settingUp = false;
-      if (!before.every(passed)) return { ending: settleReadings(before), readings: before };
-      if (before.length > 0) claudeFrom = deps.now();
-      // The readings of what ran after claude: a lockfile's refresh, and a check that failed before
-      // the end of a round with no commit.
-      const after: GravityReading[] = [];
-      const withReadings = (end: AttemptEnd): AttemptEnd => {
-        const readings = [...before, ...after];
-        return readings.length === 0 ? end : { ...end, readings };
-      };
-      const { session, tools } = plan.call;
-      const { cwd, env, prompt } = plan;
-      /** One start of claude, read by a reader of its own: the attempt's, or one that resumes it. */
-      const once = async (
-        line: readonly string[] = args,
-        stdin: BrewerPrompt = prompt,
-        resumes = session.kind === 'resume',
-        // When the stall clock starts: claude's first start, or a send-back's resume.
-        from = claudeFrom,
-        // What the session already recorded, which a resumed run's modelUsage covers too.
-        earlier = plan.earlier,
-      ): Promise<{ stream: StreamReader; result: StreamResult }> => {
-        const stream = readClaudeStream(
-          {
-            sessionId: session.id,
-            tools,
-            maxDenials: limits.maxDenials,
-            resumes,
-            earlier,
-            worktree: cwd,
-          },
-          from,
-        );
-        reader = stream;
-        const result = await deps.stream(deps.claude, line, {
-          cwd,
-          env,
-          stdin,
-          // On Windows the tree must not outlive a kill; ignored elsewhere.
-          jobObject: true,
-          signal: stopping.signal,
-          maxLineBytes: MAX_LINE_BYTES,
-          // A mismatched init or a denial at maxDenials stops the attempt at that line.
-          onLine: (read) => {
-            if (stream.read(read, deps.now()) === 'stop') stopping.abort();
-          },
-        });
-        return { stream, result };
-      };
-      let stream: StreamReader;
-      let result: StreamResult;
-      try {
-        ({ stream, result } = await once());
-        // A failure before the first line that names no lasting cause may pass: start
-        // claude once more, and call it the environment only when that fails too.
-        if (passingPreStreamFailure(stream.facts(), result)) {
-          await deps.wait(RETRY_MS, stopping.signal);
-          if (stopping.signal.aborted) return withReadings(cancelled());
-          ({ stream, result } = await once());
-        }
-      } catch (error) {
-        return withReadings(unstartable(error));
-      }
-      /** How a run ended, from what its stream showed and took; or the stop that came meanwhile. */
-      const settle = async (
-        seen: StreamFacts,
-        receipt: Receipt,
-        ran: StreamResult,
-      ): Promise<{ end: AttemptEnd; facts?: AttemptFacts }> => {
-        const exit = exitOf(ran);
-        const out = deps.files.readOutDoc(
-          resolve(plan.cwd, limits.outDoc.file),
-          MAX_OUT_DOC_BYTES,
-          plan.cwd,
-        );
-        // What the next step starts from is the attempt's branch in the clone, not the stream,
-        // nor the worktree's own git files, which the brewer can write.
-        // Not after a stop: the runner's own (a limit it saw in the stream) settles before any count.
-        const stopped = stopping.signal.aborted;
-        const commits = stopped
-          ? undefined
-          : await commitsOf(deps.commits, plan, limits.commitsSince, stopping.signal);
-        // What the stream reported stays with the attempt however it ends from here.
-        const reported = {
-          ...(seen.usage === undefined ? {} : { usage: seen.usage }),
-          // A claude that never started took nothing.
-          ...(exit.kind === 'unstartable' ? {} : { receipt }),
-          ...(seen.session === undefined ? {} : { session: seen.session }),
-        };
-        // A stop while counting kills git: the attempt was stopped, git did not fail.
-        if (!stopped && stopping.signal.aborted) return { end: { ...cancelled(), ...reported } };
-        const facts: AttemptFacts = {
-          environment: environmentOf(seen, exit, ran.stderr),
-          unresumed: seen.unresumed,
-          exit,
-          outDoc: out.kind === 'text' ? out.text : undefined,
-          outDocUnread: out.kind === 'unread' ? out.reason : undefined,
-          streamError: seen.streamError,
-          usageLimit: seen.usageLimit,
-          spendLimit: seen.spendLimit,
-          ...(seen.garbage === undefined ? {} : { garbage: seen.garbage }),
-          denials: seen.denials,
-          deniedTools: seen.deniedTools,
-          turns: seen.turns,
-          ...(seen.promptRefusedAsTooLong === undefined
-            ? {}
-            : {
-                promptTooLong: {
-                  step: attempt.ref.stepId,
-                  chars: prompt.length,
-                  inputs: plan.inputSizes ?? [],
-                },
-              }),
-          sessionStarted: seen.session !== undefined,
-          ...(commits === undefined ? {} : { commits }),
-        };
-        // Its retry can write another way what the push would refuse, or a plan with the paths
-        // that exist.
-        const touched = await touchesChecked(
-          deps.touches,
-          await scannedIfDone(deps.scan, facts, limits, plan, stopping.signal),
-          plan.touches,
-          stopping.signal,
-        );
-        // A Taster's findings whose place does not exist at the head it reviewed are marked,
-        // never dropped.
-        const ending =
-          deps.places === undefined
-            ? touched
-            : await placesChecked(deps.places, touched, plan.reviewed, stopping.signal);
-        // A stop while scanning or reading the plan's paths or the findings' files kills git: the
-        // attempt was stopped, git did not fail.
-        if (!stopped && stopping.signal.aborted) return { end: { ...cancelled(), ...reported } };
-        // The text as read, valid or not, for the state branch.
-        const outDoc = facts.outDoc === undefined ? {} : { outDoc: facts.outDoc };
-        return { end: { ending, ...reported, ...outDoc }, facts };
-      };
-      /**
-       * The first check before the end that fails, when the brewer has them and its session ended
-       * done with commits, or with none when it may commit nothing: the check to send it back
-       * with; none when all pass or none run, `stopped` at a stop. A round with no commit has none
-       * to fix, so its failed check is only read: the batch's check step judges that tree.
-       */
-      const checkedBeforeEnd = async ({
-        end,
-        facts,
-      }: Awaited<ReturnType<typeof settle>>): Promise<Ran | 'stopped' | undefined> => {
-        const { sendBack, commits } = plan;
-        const since = limits.commitsSince;
-        const counted = facts?.commits?.kind === 'counted' ? facts.commits.count : undefined;
-        const made = counted !== undefined && counted > 0;
-        const nothing = counted === 0 && limits.mayCommitNothing === true;
-        if (sendBack === undefined || deps.checks === undefined || commits === undefined) return;
-        const { ending } = end;
-        if (ending.kind !== 'succeeded' || since === undefined || !(made || nothing)) return;
-        checking = true;
-        try {
-          const changed = await deps.changed?.(
-            commits.clone,
-            commits.branch,
-            since,
-            stopping.signal,
-          );
-          const paths = changed?.kind === 'listed' ? changed.paths : undefined;
-          for (const { check, command } of sendBackLines(
-            sendBack.checks,
-            paths,
-            sendBack.redTests,
-          )) {
-            const ran = await runLine(deps.checks, command, {
-              cwd: plan.cwd,
-              env: sendBack.env,
-              deadlineAt: sendBack.deadlineAt,
-              now: deps.now,
-              signal: stopping.signal,
-            });
-            if (stopping.signal.aborted) return 'stopped';
-            const reading = readingOn({ kind: 'run', check, command }, ran, sendBack.unsandboxed);
-            if (reading.result !== 'skipped' && !passed(reading)) {
-              if (made) return reading;
-              after.push(reading);
-              return undefined;
-            }
-          }
-          return stopping.signal.aborted ? 'stopped' : undefined;
-        } finally {
-          checking = false;
-        }
-      };
-      /**
-       * Refreshes the lockfiles the attempt's commits left behind, in a scratch tree of its branch,
-       * and commits those that changed there, when its plan has a refresh and it ended succeeded:
-       * the readings, and the ending when one did not pass.
-       */
-      const lockfilesRefreshed = async ({
-        end,
-      }: Awaited<ReturnType<typeof settle>>): Promise<{
-        readings: GravityReading[];
-        ending?: Ending;
-      }> => {
-        const { refresh, commits } = plan;
-        const since = limits.commitsSince;
-        if (refresh === undefined || commits === undefined || since === undefined) {
-          return { readings: [] };
-        }
-        if (end.ending.kind !== 'succeeded') return { readings: [] };
-        const unrefreshed = (why: string): { readings: GravityReading[]; ending: Ending } => ({
-          readings: [],
-          ending: {
-            kind: 'blocked',
-            blockerKind: 'environment',
-            summary: `the lockfiles could not be refreshed: ${why}`,
-          },
-        });
-        checking = true;
-        try {
-          const { clone, branch } = commits;
-          const changed = await deps.changed?.(clone, branch, since, stopping.signal);
-          // A stop kills git: the attempt was stopped, git did not fail.
-          if (stopping.signal.aborted) return { readings: [], ending: cancelled().ending };
-          if (changed?.kind === 'unlisted') return unrefreshed(changed.reason);
-          const refreshes = lockfileRefreshes(changed?.paths ?? []);
-          if (refreshes.length === 0) return { readings: [] };
-          const { branchCommit, setup: exec } = deps;
-          if (branchCommit === undefined || exec === undefined) {
-            return unrefreshed('the brewer runner has no scratch tree or process runner for them');
-          }
-          // Which lockfiles a refresh finds is known only in its scratch tree.
-          const message = 'Refresh the lockfiles after the release bump';
-          const run = { ...refresh, exec, now: deps.now, signal: stopping.signal };
-          let readings: GravityReading[] = [];
-          try {
-            await branchCommit(clone, refresh.own)(
-              branch,
-              message,
-              async (tree) => {
-                const done = await refreshLockfiles(tree, refreshes, run);
-                readings = done.readings;
-                return { value: done, files: done.files };
-              },
-              stopping.signal,
-            );
-          } catch (error) {
-            if (stopping.signal.aborted) return { readings, ending: cancelled().ending };
-            if (readings.some((reading) => !passed(reading))) {
-              return { readings, ending: settleReadings(readings) };
-            }
-            return { ...unrefreshed(messageOf(error)), readings };
-          }
-          const failed = !readings.every(passed);
-          return failed ? { readings, ending: settleReadings(readings) } : { readings };
-        } finally {
-          checking = false;
-        }
-      };
-      const first = { facts: stream.facts(), receipt: stream.receipt() };
-      let settled = await settle(first.facts, first.receipt, result);
-      // A brewer that writes code is sent back once, in its session, when a check fails on what
-      // it committed; its second end is the attempt's, and green is still the gate.
-      const failure = await checkedBeforeEnd(settled);
-      const stoppedNow = () => ({ end: { ...settled.end, ending: cancelled().ending } });
-      if (failure === 'stopped') settled = stoppedNow();
-      else if (failure !== undefined) {
-        const resume = claudeArgs({
-          ...plan.call,
-          session: { kind: 'resume', id: first.facts.session?.sessionId ?? session.id },
-          settingsFile: plan.settingsFile,
-          appendSystemPromptFile: plan.systemPrompt?.file,
-        });
-        // The session now holds what the attempts before it and its first run recorded.
-        const sofar = [plan.earlier, first.facts.usage]
-          .filter((recorded) => recorded !== undefined)
-          .reduce(addUsage, NO_USAGE);
-        const again = await once(resume, sendBackMessage(failure), true, deps.now(), sofar).catch(
-          () => undefined,
-        );
-        const second = again === undefined ? undefined : again.stream.facts();
-        // A resume that set up no session changed nothing: the first end stands.
-        if (again !== undefined && second?.session !== undefined) {
-          const both = afterSendBack(first, { facts: second, receipt: again.stream.receipt() });
-          settled = await settle(both.facts, both.receipt, again.result);
-        } else if (stopping.signal.aborted) {
-          settled = stoppedNow();
-        }
-      }
-      // The lockfiles its commits left behind, refreshed and committed once it succeeded: nothing
-      // resumes in its worktree after a success.
-      const refreshed = await lockfilesRefreshed(settled);
-      if (refreshed.ending !== undefined) {
-        settled = { ...settled, end: { ...settled.end, ending: refreshed.ending } };
-      }
-      after.push(...refreshed.readings);
-      const { end, facts } = settled;
-      // Its retry resumes in a worktree that may have to be recreated without it: after a turn
-      // overrun, and after a stop at the deadline or for a hung process.
-      const { ending } = end;
-      const limited =
-        ending.kind === 'cancelled' || (ending.kind === 'failed' && ending.overran === 'turns');
-      if (limited && facts?.outDoc !== undefined) {
-        try {
-          deps.files.copyOutDoc(outDocCopyOf(plan.settingsFile), facts.outDoc);
-        } catch {
-          // The retry resumes without it: a copy is no reason to change how the attempt ended.
-        }
-      }
-      return withReadings(end);
+    const run: AttemptRun = {
+      deps,
+      attempt,
+      claudeFrom: deps.now(),
+      stopping: new AbortController(),
+      plan: undefined,
+      reader: undefined,
+      settingUp: false,
+      checking: false,
+      before: [],
+      after: [],
     };
-
-    // However it ends once it has a plan, the rules the plan gave the brewer go with it, and the
-    // comments its prompt held, and the digests of what it read.
-    const ended = run()
-      .then((end) => (given === undefined ? end : { ...end, houseYeast: given }))
-      .then((end) => (heard === undefined ? end : { ...end, commentsHeard: heard }))
-      .then((end) => (read === undefined ? end : { ...end, read }))
+    running.set(key, () => progressOf(run));
+    const ended = attemptRun(run)
+      .then((end) => withPlanned(run, end))
       .finally(() => running.delete(key));
-    return { ended, stop: () => stopping.abort() };
+    return { ended, stop: () => run.stopping.abort() };
   };
 
   return {
