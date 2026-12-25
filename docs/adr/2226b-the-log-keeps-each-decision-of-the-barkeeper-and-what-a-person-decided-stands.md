@@ -16,7 +16,7 @@ Text of issues and brewers can steer it there.
 - The event names no batch, so the state branch keeps it in the file of batchless events, and rack's archive does not forget it.
 - `foedrum decisions` lists them, and `foedrum serve` prints a line for each, with its reason.
 - The fold keeps what a person decided on each batch and order. One table (`src/engine/barkeeper.ts`) says which commands of the Barkeeper each decision refuses afterwards, and `decide` reads it before it accepts one. A decision the Barkeeper made, or Foedrum signed itself, refuses nothing.
-- A person's rank or continue of an order stands until the order is over: each of its batches is cancelled or on tap with no pull request left to wait for, and, unless the order was cancelled, no sub-order is left to start. Neither event names a batch, so `decide` records `order.ended`, which names none either, with the events that left the order over; rack's archive of the order's batches therefore does not make them stand again.
+- A person's rank or continue of an order stands until the order is over: each of its batches is cancelled or on tap with no pull request left to wait for and no approved plan whose breakdown is still to be recorded, and, unless the order was cancelled, no sub-order is left to start. Neither event names a batch, so `decide` records `order.ended`, which names none either, with the events that left the order over; rack's archive of the order's batches therefore does not make them stand again.
 
 [The commands page](../design/humans/commands.md#what-stands) shows the table.
 

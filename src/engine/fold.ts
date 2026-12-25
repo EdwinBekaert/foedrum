@@ -53,6 +53,7 @@ import type { DecisionRow } from './barkeeper.ts';
 import { breweryIssueOf, claimOrderOf, orderRefOf } from './claim-order-of.ts';
 import { effectKey } from './effect-key.ts';
 import { MASH_IN, MASH_OVERRIDE_REASON } from './mash-in.ts';
+import { approvedPlan } from './plan-applied.ts';
 import { ranIn } from './ran-in.ts';
 import { stopFingerprint } from './stop-fingerprint.ts';
 
@@ -2954,9 +2955,15 @@ const withoutOrderStands = (state: State, key: string): State => {
   return { ...state, orderStands };
 };
 
-/** Whether `batch` brews nothing more: ended, or on tap with no pull request to wait for. */
+/**
+ * Whether `batch` brews nothing more: ended, or on tap with no pull request to wait for and no
+ * approved plan whose breakdown is still to be recorded.
+ */
 const brewedOut = (batch: Batch): boolean =>
-  batchEnded(batch) || (batch.lane.kind === 'on_tap' && batch.lane.pullRequests.length === 0);
+  batchEnded(batch) ||
+  (batch.lane.kind === 'on_tap' &&
+    batch.lane.pullRequests.length === 0 &&
+    (batch.decomposed === true || approvedPlan(batch) === undefined));
 
 /**
  * Whether nothing of the order `key` is left to do: none of its batches brews on, and a split
