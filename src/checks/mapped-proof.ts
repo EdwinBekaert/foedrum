@@ -57,9 +57,12 @@ import {
   judgeMapped,
   lineOutsideTests,
   type MappedReport,
+  mayStandIn,
   type PlacedTest,
   type RoundKills,
   type SentBackRound,
+  sightedIn,
+  testFileOf,
   testsAddedBy,
   unplacedTests,
   withoutRoots,
@@ -405,7 +408,10 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         // A group fails with any of its tests, so it is no test that caught the mutant.
         if (!test.leaf || !counts(test, roots)) continue;
         killing.add(testPath(test));
-        seen.set(testPath(test), test);
+        // The scratch tree is gone by the time the file is compared, so it is kept without it.
+        const file = testFileOf(test, roots);
+        const kept = file === undefined ? test : { ...test, location: { ...test.location, file } };
+        seen.set(testPath(test), kept);
         killed.add(survivor);
       }
     }
@@ -461,28 +467,48 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
 
   /**
    * The first line the round removed of those the first round added that lies in none of `tests`, as
-   * `path:line` in the file before the commits that removed it.
+   * `path:line` in the file before the commits that removed it. Each file is asked only of the tests,
+   * and the `reported` ones, that may stand in it.
    */
   const removedOutside = async (
     { ranges, firstLines }: StartedRound,
     tests: readonly ReportedTest[],
-    { repo }: WorktreeRef,
+    reported: readonly ReportedTest[],
+    { repo, path: root, commit }: WorktreeRef,
     signal: AbortSignal,
   ): Promise<{ at?: string } | { error: string }> => {
+    const roots = [root, realPathOf(root)];
     for (const range of ranges) {
       const read = await readDiff(git, clone(repo), range, { signal, removedAt: true });
       if ('error' in read) {
         return { error: `the change since ${range.from} cannot be read: ${read.error}` };
       }
       for (const file of read.files) {
-        const { oldPath } = file;
+        const { oldPath, newPath } = file;
         const lines = removedOf(file, firstLines).map((at) => Number(file.removedAt?.[at]));
         if (oldPath === undefined || lines.length === 0) continue;
         const before = await readFileAt(git, clone(repo), range.from, oldPath, signal);
         if ('error' in before) {
           return { error: `${oldPath} at ${range.from} cannot be read: ${before.error}` };
         }
-        const line = lineOutsideTests(before.text, lines, tests);
+        // A report places a test of a renamed file at its new path.
+        const paths = newPath === undefined ? [oldPath] : [oldPath, newPath];
+        const inFile = (test: ReportedTest): boolean =>
+          mayStandIn(test, paths, roots, foldsCase(platform));
+        // The run read the file as the round left it, so a report's lines are read there.
+        const after =
+          newPath === undefined
+            ? { text: '' }
+            : await readFileAt(git, clone(repo), commit, newPath, signal);
+        if ('error' in after) {
+          return { error: `${newPath} at ${commit} cannot be read: ${after.error}` };
+        }
+        const line = lineOutsideTests(
+          before.text,
+          lines,
+          sightedIn(after.text, tests.filter(inFile)),
+          reported.filter(inFile),
+        );
         if (line !== undefined) return { at: `${oldPath}:${line}` };
       }
     }
@@ -684,9 +710,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         const located = placedByClassname(judged, places);
         const failing = failuresOf(located).filter(({ leaf }) => leaf);
         // Each test by its path, which the lines a round removed are looked for by.
-        const seen = new Map<string, ReportedTest>(
-          located.flatMap(({ tests }) => tests).map((test) => [testPath(test), test]),
-        );
+        const reported = located.flatMap(({ tests }) => tests);
+        const seen = new Map<string, ReportedTest>(reported.map((test) => [testPath(test), test]));
         const own = testsOnly
           ? await redTests(failing, sentBack, added, worktree, modules, roots, signal)
           : [];
@@ -728,7 +753,13 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         const tests = [...seen].flatMap(([path, test]) => (counted.has(path) ? [test] : []));
         const outside =
           guarded && sentBack.rewrites
-            ? await removedOutside(sentBack, tests, worktree, signal)
+            ? await removedOutside(
+                sentBack,
+                tests,
+                reported.filter(({ leaf }) => leaf),
+                worktree,
+                signal,
+              )
             : {};
         if ('error' in outside) return stuck(outside.error);
         kills = {
