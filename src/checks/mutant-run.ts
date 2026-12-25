@@ -45,7 +45,7 @@ import { judgeRun } from './mutant-verdict.ts';
 import { type ChangedFile, editFile, isPlainPath, type Mutant, mutantCheck } from './mutants.ts';
 import { quoted } from './quoted.ts';
 import type { MappedReport } from './red-proof.ts';
-import { readColouredDiff, readDiff } from './step-commits.ts';
+import { keptPaths, readColouredDiff, readDiff } from './step-commits.ts';
 import { namedTestFiles } from './test-kinds.ts';
 import { areaOf, type EffectiveModule, effectiveMap, type ReadTestMapAt } from './test-map.ts';
 
@@ -548,14 +548,17 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
    */
   const onLinesNow = async (
     sent: MutantRound,
+    batch: readonly DiffFile[],
     commit: string,
     signal: AbortSignal,
   ): Promise<{ again: { mutant: MutantEdit; recordedAt: number }[] } | { why: string }> => {
     const range = { from: sent.commit, to: commit };
+    // A merged base may have brought more than a diff read holds: only these files are read.
+    const paths = [...new Set([...keptPaths(batch), ...sent.mutants.map(({ file }) => file)])];
     const since =
       sent.commit === commit
         ? { files: [] }
-        : await readDiff(git, clone(sent.repo), range, { signal, removedAt: true });
+        : await readDiff(git, clone(sent.repo), range, { signal, paths, removedAt: true });
     if ('error' in since) {
       return { why: `the change since the survivors were found cannot be read: ${since.error}` };
     }
@@ -575,14 +578,16 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
   };
 
   /**
-   * `end` with each mutant's verdict, or as it was for an attempt that runs none; each mutant judged
-   * goes into `records` as it is, and each run's time into `ranFor` by its mutant's place and each
-   * unmutated run's into `baselines` as soon as the run ends, so a throw keeps what ran.
+   * `end` with each mutant's verdict, or as it was for an attempt that runs none; the mutants go
+   * into `running` in the order they run, each one judged into `records` as it is, and each run's
+   * time into `ranFor` by its mutant's place and each unmutated run's into `baselines` as soon as
+   * the run ends, so a throw keeps what ran.
    */
   const judge = async (
     { ref, limits }: AttemptStart,
     end: AttemptEnd,
     signal: AbortSignal,
+    running: MutantEdit[],
     records: MutantRecord[],
     ranFor: number[],
     baselines: BaselineRecord[],
@@ -628,9 +633,10 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         : await keptOf(round, change, commit, signal);
     if ('why' in keeping) return noneJudged(keeping.why);
     const { kept, dropped, gone } = keeping;
-    const located = sent === undefined ? { again: [] } : await onLinesNow(sent, commit, signal);
+    const located =
+      sent === undefined ? { again: [] } : await onLinesNow(sent, change.batch, commit, signal);
     if ('why' in located) return noneJudged(located.why);
-    // Each mutant checked against the change: valid ones run, in Brett's order.
+    // Each mutant checked against the change: valid ones run.
     const target = {
       inCode: (path: string) => areaOf(change.modules, path, foldCase)?.area === 'code',
       changed: (path: string): ChangedFile | undefined => {
@@ -660,6 +666,10 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       if (twin === undefined) checked.push({ ...each, recordedAt });
       else twin.recordedAt = recordedAt;
     }
+    // The survivors first, so the step's time runs out on a new mutant before one of them; else in
+    // Brett's order.
+    checked.sort((a, b) => Number(a.recordedAt === undefined) - Number(b.recordedAt === undefined));
+    running.push(...checked.map(({ mutant }) => mutant));
     const treeRun = { scratch: tree(repo), testRun, repo, commit, modules: change.modules, signal };
 
     // The test files the batch added or changed run with every mutant, as the red proof names them:
@@ -845,6 +855,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     end: AttemptEnd,
     signal: AbortSignal,
   ): Promise<AttemptEnd> => {
+    const running: MutantEdit[] = [];
     const records: MutantRecord[] = [];
     const ranFor: number[] = [];
     const baselines: BaselineRecord[] = [];
@@ -852,17 +863,18 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     const recorded = (judgedEnd: AttemptEnd): AttemptEnd =>
       baselines.length === 0 ? judgedEnd : { ...judgedEnd, baselines };
     try {
-      return recorded(await judge(start, end, signal, records, ranFor, baselines));
+      return recorded(await judge(start, end, signal, running, records, ranFor, baselines));
     } catch (error) {
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
-      const proposed =
-        end.ending.kind === 'succeeded'
-          ? withAgain(mutantsOf(end.ending.output) ?? [], survivorsToRunAgain(state(), start.ref))
-          : [];
-      if (proposed.length === 0) return end;
+      // A throw before the mutants had an order: nothing ran, and each there is gets a record.
+      if (running.length === 0 && end.ending.kind === 'succeeded') {
+        const proposed = mutantsOf(end.ending.output) ?? [];
+        running.push(...withAgain(proposed, survivorsToRunAgain(state(), start.ref)));
+      }
+      if (running.length === 0) return end;
       const why = notJudged(`the mutants could not be run: ${messageOf(error)}`);
       // Each mutant is recorded in its order: those that ran keep their time.
-      const mutants = proposed.map((mutant, index) =>
+      const mutants = running.map((mutant, index) =>
         recordOf(mutant, mutant.line, why, ranFor[index]),
       );
       return recorded({ ...end, mutants });

@@ -2,7 +2,7 @@
 {
   "name": "cellarman",
   "description": "Makes the Gauger's or the Microbiologist's failing tests pass in one repository, without changing them.",
-  "version": 44,
+  "version": 45,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "tests", "from": "step:gauge" },
@@ -45,7 +45,7 @@ Before you write any code, when there is a {tests} or a {triageTests} input, fin
 - **Start with the release.** When the sub-order waited for a release of another repository, {release} holds it: its tag as the code host wrote it, its notes when it has some, and the pull request it holds. Unless the Gauger's commits already did, move this repository's dependency on that repository to that release first: find it in the worktree's own manifests, and read the version from the released repository at that tag (its manifest or the notes), never guess it. The repository's own checks prove the bump.
 - **Without tests.** When there is no {tests} and no {triageTests} input, the recipe ran without the Gauger: implement the order and add tests for it yourself.
 - **Ask instead of guessing.** When the order is unclear and a wrong guess would waste the run, end with your questions (`needs_input`). Decide anything smaller yourself and list it as an assumption.
-- **Every changed line runs under a test.** Each line you add or change in the code, and each branch on it, must run under some test, or the check step sends the change back to you naming the lines: add a test that runs it, in a test file the batch added, or remove it. When the test belongs in a test file that existed before the batch, it is a finding for the Gauger, as below.
+- **Every changed line runs under a test.** Each line you add or change in the code, and each branch on it, must run under some test, or the check step sends the change back to you naming the lines: add a test that runs it, in a test file the batch added, or remove it. When the test belongs in a test file that existed before the batch, it is a finding for the Gauger, as below. With test-first off there is no Gauger: put the test in a test file the batch added, or a new one, also when it belongs in an older file, and do not end blocked for that.
 - **A test of your own first.** Write a failing test of your own before any line or branch that the Gauger's tests do not reach (a fallback, an extra branch, a fix round's new code), in a test file the batch added, then the code. Otherwise leave the line out.
 - **No test starts a tool.** A test starts no external tool (git, npm, a shell, gh, an agent CLI): test a thin shell over a tool on the commands it builds, as a fake records them, and on the tool's answers recorded once as fixtures. The repository's own rules (its CLAUDE.md or test docs) win where they say otherwise.
 - **Run the testChanged input before you end.** When there is a {testChanged} input, run the `{testChanged}` input after your last code commit: when it names untested changed lines, by file and line, you fix each untested line it names before you end, with a test of your own or by removing the line, and commit.

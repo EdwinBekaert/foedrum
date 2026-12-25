@@ -126,12 +126,15 @@ export function createUncoveredCheck(options: UncoveredCheckOptions): UncoveredC
     // A later green judges only the lines both changes added: an earlier round's are that green's,
     // and a line the base gained since is never the batch's.
     let files = diff.files;
-    if (changedOnly && since !== undefined) {
+    // Read for the batch's files only: a merged base may have brought more than a diff read holds.
+    const paths = keptPaths(files);
+    // No path would read every file.
+    if (changedOnly && since !== undefined && paths.length > 0) {
       const round = await readDiff(
         git,
         clone(repo),
         { from: since, to: checkedTip(worktree) },
-        { signal },
+        { signal, paths },
       );
       if ('error' in round) {
         return stuck(
