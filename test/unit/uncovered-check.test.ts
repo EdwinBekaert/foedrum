@@ -133,9 +133,11 @@ const check = async ({
   since = undefined as string | undefined,
   /** The change since that tree by file, which git narrows to the files a call names. */
   sinceParts = {} as Record<string, string>,
+  /** The step's cancel. */
+  signal = new AbortController().signal as AbortSignal,
 } = {}) => {
   const asked: string[] = [];
-  const { git, calls } = fakeGit((_cwd, args) => {
+  const { git, calls, options } = fakeGit((_cwd, args) => {
     if (args.includes('diff')) {
       // `git diff <from> <to> -- <pathspecs>`
       const stop = args.indexOf('--');
@@ -188,8 +190,8 @@ const check = async ({
     },
   });
   const maps = { base, before, after };
-  const ended = await uncovered(end, where, maps, new AbortController().signal, since);
-  return { end: ended, asked, calls };
+  const ended = await uncovered(end, where, maps, signal, since);
+  return { end: ended, asked, calls, options };
 };
 
 /** The reason of a failed ending, or a failure of the test. */
@@ -302,6 +304,21 @@ describe('createUncoveredCheck: the change since an earlier green, after main ga
       asked.filter((line) => line.startsWith('diff ')),
       [`diff ${base}..${head}`],
     );
+  });
+
+  it("gives the read since the earlier green the step's cancel", async () => {
+    const cancel = new AbortController();
+    const { calls, options } = await check({
+      end: narrowed,
+      since,
+      signal: cancel.signal,
+      diff: adding('src/calc.ts', 1, 1),
+      sinceParts: { 'src/calc.ts': adding('src/calc.ts', 1, 1) },
+      coverage: { 'lcov.info': lcov(record('src/calc.ts', { 1: 1 })) },
+    });
+    const read = calls.findIndex((call) => call.includes(since));
+    cancel.abort();
+    assert.equal(options[read]?.signal?.aborted, true);
   });
 
   it("is still blocked when the batch's own file changed by more than 16 MiB since", async () => {

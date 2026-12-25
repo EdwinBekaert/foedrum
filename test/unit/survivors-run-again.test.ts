@@ -69,6 +69,8 @@ interface Setup {
   throwsOn?: string;
   /** The test file whose run fails with the sum subtracting; none catches it unless given. */
   catches?: string;
+  /** Called while git reads what changed since, with the attempt's stop and the read's signal. */
+  onSince?: (stop: () => void, signal: AbortSignal | undefined) => void;
 }
 
 /** The second Brett attempt, over a first one marked to be run again. */
@@ -87,7 +89,9 @@ const runAgain = async ({
   runMs = 0,
   throwsOn,
   catches,
+  onSince,
 }: Setup): Promise<AttemptEnd> => {
+  let stop = (): void => {};
   const started = brettEvents.at(-1);
   assert.ok(started?.type === 'step.started' && started.worktree !== undefined);
   const events: Event[] = [
@@ -131,7 +135,7 @@ const runAgain = async ({
     },
     state: () => state,
     mutates: () => true,
-    git: cappedGit(async (_cwd, args) => {
+    git: cappedGit(async (_cwd, args, options) => {
       if (args.includes('diff')) {
         // The change since the survivors were found ends at this attempt's commit, as the batch's
         // own change does, and starts where they were found.
@@ -142,6 +146,7 @@ const runAgain = async ({
           ];
           return gitOk([batch, ...more].join(''));
         }
+        onSince?.(stop, options?.signal);
         if (broken?.throws) throw new Error('git could not start');
         if (broken?.call === 'since') return failed;
         return gitOk(sinceParts === undefined ? since : narrowedDiff(args, sinceParts));
@@ -174,10 +179,12 @@ const runAgain = async ({
     platform: 'linux',
     clock: () => new Date(Date.parse(T0) + spent),
   });
-  return wrapped.start({
+  const session = wrapped.start({
     ref: NEXT,
     limits: { outDoc: { file: 'mutants.md', schema: MutantsOutDoc }, blocking: true },
-  }).ended;
+  });
+  stop = session.stop;
+  return session.ended;
 };
 
 const verdictsOf = ({ mutants = [] }: AttemptEnd) =>
@@ -228,6 +235,18 @@ describe('the survivors Brett runs again', () => {
   it('records each as not judged when git throws', async () => {
     const end = await runAgain({ commit: BUILT, broken: { call: 'since', throws: true } });
     assert.match(whyOf(end), /the mutants could not be run: git could not start/);
+  });
+
+  it('cancels the read of what changed since when the attempt is stopped during it', async () => {
+    let cancelled: boolean | undefined;
+    await runAgain({
+      commit: BUILT,
+      onSince: (stop, signal) => {
+        stop();
+        cancelled = signal?.aborted;
+      },
+    });
+    assert.equal(cancelled, true);
   });
 
   it('records nothing of one whose line was rewritten since it was found', async () => {
