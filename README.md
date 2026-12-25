@@ -84,6 +84,10 @@ Foedrum lists everything it writes on your machine, in the Brewery and on GitHub
 
 [![The recipes that choose, plan and keep: Mash-in, Mash, Deep-mash, Repitch and Rack](docs/images/foedrum-recipes-1-choose-plan-keep.png)](docs/images/foedrum-recipes-1-choose-plan-keep.png)
 
+[![The lenses a Taster looks through, on a change and on a plan](docs/images/foedrum-recipes-6-lenses.png)](docs/images/foedrum-recipes-6-lenses.png)
+
+[![How to write your own recipe](docs/images/foedrum-recipes-7-write-your-own.png)](docs/images/foedrum-recipes-7-write-your-own.png)
+
 Pint, which builds a change whose worst mistake a next change puts right and works today, starts at the Maltster's survey and is tasted through four lenses, correctness, acceptance, security and design conformance.
 
 Nip, for a change of the same reach that needs no separate writers and reviewers, builds it in one step, as a hand session does: its brewer writes a failing test and then the change, reviews it once in a subagent through every diff lens, fixes what it agrees with and lists in the pull request each finding it did not fix, with its reason.
