@@ -13,7 +13,7 @@ Four settings changed on this evidence ([ADR 2308](../adr/2308-the-security-tast
 - **More effort does find more in review.** On 12 real changes, Sonnet 5.6 found 61% of the known defects at `larger`, 51% at `moderate` and 49% at `small`.
 - **Opus at `small` is no saving for a Taster:** it found 58%, at 1.5 times the cost of Sonnet at `larger`.
 - **Deep-brew's final Taster runs at `small`.** Opus found 63 of 132 there against 60 at `moderate`, for 5% less.
-- **One Taster through seven lenses finds less than four apart.** `pint`'s four Sonnet Tasters found 80 of 132, for about a quarter more than deep-brew's one Opus Taster.
+- **One Taster through seven lenses finds less than four apart.** `pint`'s four Sonnet Tasters found 80 of 132, 27% more than deep-brew's one Opus Taster at `small`, for about a third more cost.
 - **More than half of deep-brew's cost is repeated work,** mostly after a review or a check found something.
 - **The extra reading comes from the model.** On one Claude Code version, Sonnet 5.6 used 4 times the tokens of 5.5 and found 4 times as many of these defects.
 
@@ -75,7 +75,7 @@ Opus 5.6 takes fewer turns, but asks for many files at once, and everything it r
 
 ### Why deep-brew repeats its steps
 
-These are the 42 deep-brew batches on 5.6 that reached a pull request, 21 to 25 December.
+These are the 42 deep-brew batches on 5.6 that reached a pull request, 22 to 25 December.
 The shares are of the relative cost of the 24 that started since 23 December, when a batch got at most one send-back for surviving mutants.
 
 | Why a step ran | Share of the cost |
@@ -109,8 +109,7 @@ Foedrum's `small`, `moderate`, `larger` and `full` are Claude's `low`, `medium`,
 | Opus `low` | 89 | 4.4 | 59 | 54% | 65% |
 | Opus `medium` | 100 | 4.7 | 59 | 53% | 66% |
 
-Anthropic's own coding test puts Sonnet `high` lower, at 71 with a score of 50%, against 95 and 56% for Opus `low`.
-Sonnet at `xhigh` costs more than Opus at `medium` and scores lower in both, so no recipe should use `full` with Sonnet.
+Sonnet at `xhigh` costs more than Opus at `medium` and scores lower, so no recipe should use `full` with Sonnet.
 
 ### Code review
 
@@ -137,7 +136,7 @@ It did not compare effort levels.
 3. **Reading is the larger cost.** Input that enters the context, and is read again on each turn, makes up most of a Taster's cost, but a prompt line that asks for less of it loses defects.
 4. **Opus at `small` for `implement`** is still open: a Taster reads and judges, and says nothing about building.
 5. **Deep-brew's final Taster loses nothing at `small`,** but its effort is a small lever: 5% of a step that is 23% of a deep-brew batch, about 1% of the batch.
-6. **How deep-brew splits its final review matters more than its effort.** Four Sonnet Tasters found a third more of the defects than its one Opus Taster, the reverse of what [ADR 0366](../adr/0366-deep-brew-builds-a-change-that-can-reach-a-lot-through-every-diff-lens-and-a-blocking-brett-step.md) measured on older models and one change.
+6. **How deep-brew splits its final review matters more than its effort.** Four Sonnet Tasters found 27% more defects than its one Opus Taster at `small`, the reverse of what [ADR 0366](../adr/0366-deep-brew-builds-a-change-that-can-reach-a-lot-through-every-diff-lens-and-a-blocking-brett-step.md) measured on older models and one change.
 
 ## A setting for every step
 
@@ -239,6 +238,7 @@ Known defects each Taster found by itself, of 132, whatever lens the defect belo
 | design conformance | 22 | 26 | 29 |
 
 - `pint` as it was (three on `larger`, design conformance on `moderate`) comes to 79 when its Tasters are put together from these runs, against 80 with security on `moderate`.
+- Only 4 of the 44 defects are security ones, all minor, so 10 against 11 says little about how either setting finds a serious security defect.
 
 ### A prompt line to read less costs defects
 
@@ -273,6 +273,8 @@ Costs are on the same scale as the escaped defects above; the last row is `pint`
 | Opus 5.6 `small` | 63 of 132 (48%) | 22, 22, 19 | 5.2 | 1.1M | 0.64 |
 | `pint`'s four Sonnet Tasters | 80 of 132 (61%) | | | | 0.86 |
 
+- Three runs were repeated because the Taster had read Claude Code's own folder outside its worktree: a clean repeat counts, and otherwise the first run does.
+- In one run of Opus at `small` the repeat did the same, so the first counts; by the script's own rule, which takes the last, `small` finds 62.
 - Sonnet at `larger` through all seven lenses was stopped after three runs on one change: it cost about 1.2 times as much as Opus at `moderate` there and took more than three times as long, which is too little to judge it on.
 - The four Tasters read no test design, necessity or cross-platform lens, but a finding counts whatever lens it names.
 - Four Tasters also write more other findings, which can send a batch back more often, so their real cost in `deep-brew` is not known.

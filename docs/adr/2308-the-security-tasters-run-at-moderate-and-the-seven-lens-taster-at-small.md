@@ -8,6 +8,7 @@ On 25 December the escaped defects, 12 real changes with 44 known defects, were 
 The security Taster found 10 of the known defects at `moderate` and 11 at `larger`; Pint's four Tasters together find 80 of 132 with it at `moderate` and 79 at `larger`, for about 6% less.
 One Taster through all seven diff lenses on Opus found 63 of 132 at `small` and 60 at `moderate`, for about 5% less.
 Runs of one setting differ by a few defects, so both are ties.
+Only 4 of the 44 defects are security ones, all minor, so the set says little about serious security defects.
 
 ## Decision
 - **On a tie, the cheaper setting wins.**
@@ -26,6 +27,6 @@ Nothing by hand: serve reads the recipes when it starts.
 A Brewery's own copy of one of these recipes keeps the effort it names.
 
 ## Alternatives considered
-- **Pint's four Sonnet Tasters in Deep-brew:** they found 80 of 132 against 60 for about a quarter more, but they also write more other findings, and how many batches those send back is not known. Left for real orders to show.
+- **Pint's four Sonnet Tasters in Deep-brew:** they found 80 of 132 against 63 at `small`, for about a third more cost, but they also write more other findings, and how many batches those send back is not known. Left for real orders to show.
 - **Deep-brew's Taster on Sonnet at `larger`:** stopped after three runs on one change, where it cost more than Opus at `moderate` and took over three times as long.
 - **`moderate` for all of Pint's Tasters:** saves about 19% of their cost and loses about 15% of the defects they find.
