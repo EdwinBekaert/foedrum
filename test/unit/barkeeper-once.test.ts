@@ -13,9 +13,11 @@ import {
   accepts,
   attemptEvents,
   barkeeper,
+  cancelledBatch,
   decisions,
   fail,
   history,
+  onTapBatch,
   PLAN_TIP,
   refuses,
   rewindTo,
@@ -267,21 +269,6 @@ describe('what foedrum once cannot do', () => {
   });
 });
 
-/** A batch of Brewery issue `issue` that ended cancelled. */
-const cancelled = (issue: number): Event[] => [
-  eventBuilders['batch.ordered']({ batchId: 'b2', order: { issue }, routeBy: at }),
-  recipeChosenBy.label({ batchId: 'b2', recipe: 'asks', reason: 'label' }),
-  eventBuilders['batch.cancelled']({ batchId: 'b2', at }),
-];
-
-/** A batch of Brewery issue `issue` that is on tap. */
-const onTap = (issue: number): Event[] => [
-  eventBuilders['batch.ordered']({ batchId: 'b2', order: { issue }, routeBy: at }),
-  recipeChosenBy.label({ batchId: 'b2', recipe: 'nip', reason: 'label' }),
-  ...attemptEvents('taste', 1, undefined, {}, 'b2'),
-  eventBuilders['batch.on_tap']({ batchId: 'b2' }),
-];
-
 describe('foedrum once recipe on an issue with no live batch', () => {
   // With an intake, so nothing but the surface keeps a target issue from being claimed.
   const brewery = BreweryConfig.parse(
@@ -289,8 +276,8 @@ describe('foedrum once recipe on an issue with no live batch', () => {
   );
   const cases: [string, Event[], string, string][] = [
     ['with no batch and a recipe other than nip', [], 'web#7', 'asks'],
-    ['whose batch was cancelled', cancelled(7), '#7', 'nip'],
-    ['whose batch is on tap', onTap(7), '#7', 'nip'],
+    ['whose batch was cancelled', cancelledBatch('b2', { issue: 7 }, 'asks'), '#7', 'nip'],
+    ['whose batch is on tap', onTapBatch('b2', { issue: 7 }), '#7', 'nip'],
   ];
   for (const [name, events, target, recipe] of cases) {
     it(`is refused before anything is claimed or ordered: an issue ${name}`, async () => {

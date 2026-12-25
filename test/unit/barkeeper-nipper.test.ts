@@ -9,17 +9,16 @@ import { join, parse } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { cliFromCheckout } from '../../src/cli/cli-main.ts';
 import type { CliResult } from '../../src/cli/run.ts';
-import { effectKey } from '../../src/engine/effect-key.ts';
 import { claimRef } from '../../src/engine/issue-claims.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import { removeTree } from '../../src/platform/remove.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { append, BARKEEPER, eventsOf, grantsOf, REASON } from '../helpers/barkeeper.ts';
-import { attemptEvents } from '../helpers/barkeeper-stands.ts';
+import { cancelledBatch, onTapBatch } from '../helpers/barkeeper-stands.ts';
 import { failedStop, fromBarkeeper, storeAt } from '../helpers/barkeeper-stops.ts';
 import { cannedGhLogin, MADE_UP_GH, noDenylist } from '../helpers/canned-gh.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import {
   type FakeApiComment,
@@ -115,26 +114,6 @@ const issueAnswer = (fields: Record<string, unknown>): Instead => ({
     ...fields,
   },
 });
-
-/** A batch of `order` that was cancelled, with its claim released when it is a target issue's. */
-const cancelled = (batchId: string, order: BatchRef): Event[] => [
-  eventBuilders['batch.ordered']({ batchId, order, routeBy: at }),
-  recipeChosenBy.label({ batchId, recipe: 'nip', reason: 'label' }),
-  eventBuilders['batch.cancelled']({ batchId, at }),
-  ...(order.repo === undefined
-    ? []
-    : ['release.label', 'release.comment', 'release.intake', 'release.ref'].map((effect) =>
-        eventBuilders['effect.applied']({ key: effectKey.encode({ batchId, effect }) }),
-      )),
-];
-
-/** A batch of the Brewery issue #7 that ended on tap. */
-const onTap: Event[] = [
-  eventBuilders['batch.ordered']({ batchId: '7-1', order: BREWERY_7, routeBy: at }),
-  recipeChosenBy.label({ batchId: '7-1', recipe: 'nip', reason: 'label' }),
-  ...attemptEvents('taste', 1, undefined, {}, '7-1'),
-  eventBuilders['batch.on_tap']({ batchId: '7-1' }),
-];
 
 let dir: TempDir;
 let storePath: string;
@@ -472,6 +451,13 @@ describe('recipe nip from the Barkeeper on an issue that never had a batch', () 
       seed(grantsOf(['nipper']));
       await refuses(brewery7, /the server broke/);
     });
+
+    it(`claims nothing of a target issue whose ${what} cannot be read from GitHub`, async () => {
+      answerInstead(method, path, answer);
+      seed(grantsOf(['nipper']));
+      await refuses(web7, /the server broke/);
+      assert.deepEqual(api.created, []);
+    });
   }
 
   it('refuses an issue whose labels cannot be read', async () => {
@@ -480,10 +466,24 @@ describe('recipe nip from the Barkeeper on an issue that never had a batch', () 
     await refuses(brewery7, /label|not what it should be/);
   });
 
+  it('claims nothing of a target issue whose labels cannot be read', async () => {
+    answerInstead('GET', ISSUE, issueAnswer({ labels: 'unreadable' }));
+    seed(grantsOf(['nipper']));
+    await refuses(web7, /label|not what it should be/);
+    assert.deepEqual(api.created, []);
+  });
+
   it('refuses an issue with a label of another recipe, also beside recipe:nip', async () => {
     fresh({ labels: ['recipe:nip', 'Recipe:pint'] });
     seed(grantsOf(['nipper']));
     await refuses(brewery7, /\bpint\b/);
+  });
+
+  it('claims nothing of a target issue with a label of another recipe', async () => {
+    fresh({}, { labels: ['recipe:nip', 'Recipe:pint'] });
+    seed(grantsOf(['nipper']));
+    await refuses(web7, /\bpint\b/);
+    assert.deepEqual(api.created, []);
   });
 
   it('orders an issue whose recipe label names nip', async () => {
@@ -526,9 +526,9 @@ describe('recipe nip from the Barkeeper on an issue that never had a batch', () 
 
 describe('the other limits under nipper', () => {
   const ended: readonly (readonly [string, Event[], () => Promise<CliResult>])[] = [
-    ['a Brewery issue whose batch was cancelled', cancelled('7-1', BREWERY_7), brewery7],
-    ['a Brewery issue whose batch ended on tap', onTap, brewery7],
-    ['a target issue whose batch was cancelled', cancelled('web-7', WEB_7), web7],
+    ['a Brewery issue whose batch was cancelled', cancelledBatch('7-1', BREWERY_7), brewery7],
+    ['a Brewery issue whose batch ended on tap', onTapBatch('7-1', BREWERY_7), brewery7],
+    ['a target issue whose batch was cancelled', cancelledBatch('web-7', WEB_7), web7],
   ];
   for (const [name, events, run] of ended) {
     it(`refuses ${name}`, async () => {
@@ -545,6 +545,13 @@ describe('the other limits under nipper', () => {
 
   it('refuses a target issue whose batch rack has archived', async () => {
     archive('web-7-2');
+    seed(grantsOf(['nipper']));
+    await refuses(web7, /batch|archive/);
+    assert.deepEqual(api.created, []);
+  });
+
+  it('refuses a target issue whose first batch, named without a number, rack has archived', async () => {
+    archive('web-7');
     seed(grantsOf(['nipper']));
     await refuses(web7, /batch|archive/);
     assert.deepEqual(api.created, []);
@@ -640,6 +647,11 @@ describe('foedrum once recipe nip', () => {
       added.some((event) => event.type === 'barkeeper.decided' && event.engineerAsked === true),
     );
     assert.ok(!recorded().some(({ type }) => type === 'right.granted'));
+  });
+
+  it('still refuses an issue whose batch was cancelled', async () => {
+    seed(cancelledBatch('7-1', BREWERY_7));
+    await refuses(once, /batch/);
   });
 
   it('still refuses an issue a login outside users opened', async () => {

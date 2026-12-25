@@ -10,15 +10,10 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { ALL_KINDS, append, BARKEEPER, eventsOf, grantsOf, REASON } from '../helpers/barkeeper.ts';
+import { cancelledBatch, onTapBatch } from '../helpers/barkeeper-stands.ts';
 import { failedStop, stopRecipes } from '../helpers/barkeeper-stops.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
-import {
-  commandRefusedEvent,
-  eventBuilders,
-  recipeChosenBy,
-  rightGrantedEvent,
-  rightRevokedEvent,
-} from '../helpers/events.ts';
+import { commandRefusedEvent, rightGrantedEvent, rightRevokedEvent } from '../helpers/events.ts';
 import { config } from '../helpers/serve-brewery.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
@@ -277,26 +272,6 @@ describe('the commands that are no kind', () => {
   }
 });
 
-/** A batch of Brewery issue `issue` that ended cancelled. */
-const cancelled = (issue: number): Event[] => [
-  eventBuilders['batch.ordered']({ batchId: 'b2', order: { issue }, routeBy: at }),
-  recipeChosenBy.label({ batchId: 'b2', recipe: 'asks', reason: 'label' }),
-  eventBuilders['batch.cancelled']({ batchId: 'b2', at }),
-];
-
-/** A batch of Brewery issue `issue` that is on tap. */
-const onTap = (issue: number): Event[] => {
-  const attempt = { batchId: 'b2', stepId: 'taste', attempt: 1 };
-  return [
-    eventBuilders['batch.ordered']({ batchId: 'b2', order: { issue }, routeBy: at }),
-    recipeChosenBy.label({ batchId: 'b2', recipe: 'nip', reason: 'label' }),
-    eventBuilders['step.scheduled']({ ...attempt, deadlineAt: at }),
-    eventBuilders['step.started']({ ...attempt, at }),
-    eventBuilders['step.finished']({ ...attempt, at }),
-    eventBuilders['batch.on_tap']({ batchId: 'b2' }),
-  ];
-};
-
 describe('recipe from the Barkeeper on an issue with no live batch', () => {
   // With an intake, so nothing but the surface keeps a target issue from being claimed.
   const brewery = BreweryConfig.parse(
@@ -305,8 +280,8 @@ describe('recipe from the Barkeeper on an issue with no live batch', () => {
   const cases: [string, Event[], string][] = [
     ['a target issue with no batch', [], 'web#7'],
     ['a Brewery issue with no batch', [], '#7'],
-    ['a Brewery issue whose batch was cancelled', cancelled(7), '#7'],
-    ['a Brewery issue whose batch is on tap', onTap(7), '#7'],
+    ['a Brewery issue whose batch was cancelled', cancelledBatch('b2', { issue: 7 }, 'asks'), '#7'],
+    ['a Brewery issue whose batch is on tap', onTapBatch('b2', { issue: 7 }), '#7'],
   ];
   for (const [name, events, target] of cases) {
     it(`is refused before anything is claimed or ordered: ${name}`, async () => {
