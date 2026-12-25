@@ -35,7 +35,7 @@ flowchart LR
   The status lines name `foedrum brew <issue> --take`, to run in a terminal.
 - A session closed without a valid out doc, or an attempt lost when foedrum died, makes the batch wait for a session again, never a headless retry; with no attempt left the batch is Stuck `attempts_exhausted`.
   An attempt a Stuck abandoned before it started counts against no retry, for every step.
-- A person leaves `claude` by pressing Ctrl+D twice, which the lines that open a session or a new window, the lauter prompts and the plugin's skills say.
+- A person leaves `claude` by pressing Ctrl+D twice, which the lines that open a session or a new window, the lauter prompts, the default recipes' `panel` and `walk-through` prompts and the plugin's skills say ([ADR 2296](../../adr/2296-a-session-that-continues-a-lost-one-has-the-lost-out-doc-moved-aside.md)).
 - A stop of `foedrum brew` (a closed terminal or a kill; Ctrl+C is `claude`'s while its session is open) does not end an open lauter session, that of the step the recipe marks `chosenBy: "lauter"`: brew waits up to 2 minutes for it, records its end and starts nothing after it ([ADR 2256a](../../adr/2256a-a-stopped-brew-records-its-lauter-session-s-end-before-it-closes.md)).
   A valid out doc then counts whatever `claude`'s exit code; without one the session ends as one brew did not stop.
   Brew writes nothing to GitHub for the end it recorded so: the next brew or serve that drives the batch does.
@@ -43,7 +43,8 @@ flowchart LR
   On Windows a closed console window gives less than the 2 minutes: Node raises `SIGHUP`, and Windows ends it about 10 seconds later, listener or not.
   Lost with the driver are the ends of those other sessions, of a lauter session still open after the 2 minutes, of one whose end brew has not recorded when Windows ends it so, and of every session when foedrum is killed with no signal it can handle.
 - When brew opens an interactive step again after its attempt was lost with its driver, a line names the out doc left in that attempt's folder, if there is one; naming it records nothing.
-  A session that continues the lost one in its worktree finds that out doc there, and it is recorded as that session's unless the session writes it again.
+  Before a session that continues the lost one in its worktree opens, that out doc is renamed to `<out doc>.lost-before-<attempt>` beside it, and the line names it there, so the session ends on what it writes itself ([ADR 2296](../../adr/2296-a-session-that-continues-a-lost-one-has-the-lost-out-doc-moved-aside.md)).
+  The renamed file is untracked, so the cleanup keeps that worktree unless the repository ignores the file.
 - When the session exited and its out doc was missing or invalid, the retry continues that session in its worktree, whatever the brewer's `retryMode`, so what the person settled in it is kept ([ADR 1977](../../adr/1977-the-retry-of-an-interactive-session-whose-out-doc-was-refused-continues-that-session.md)).
   The attempt's reason (`the out doc <file> is missing`, `is invalid: <reason>`) says it, and only the attempt right before the retry counts.
   The session opens with `claude --resume <the recorded id> "<first message>"`, the first message a line that says the out doc was refused and points at the prompt file, which holds the words for a refused out doc and the exact reason.
