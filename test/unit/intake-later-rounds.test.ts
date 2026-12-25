@@ -122,9 +122,10 @@ describe('createIntake: the later round of a pull request a guest tasting review
     },
     log: async () => assert.fail('the pass reads no log'),
   };
-  const intake = (readsChecks = true) =>
+  const intake = (readsChecks = true, archived: string[] = []) =>
     createIntake({
       log,
+      archived: () => new Set(archived),
       tracker,
       claims: github.host,
       claimant: alice,
@@ -159,6 +160,20 @@ describe('createIntake: the later round of a pull request a guest tasting review
     assert.deepStrictEqual(asked.splice(0, 6), [...passRead, ...passRead, ...passRead]);
     assert.deepStrictEqual(asked, [`checks ${web}#7 ${NEW_HEAD}`, 'pull 7']);
     assert.equal(log.state().batches.get('web-7-2')?.claimedPullRequest?.head, NEW_HEAD);
+  });
+
+  it('starts the round though the state worktree holds a folder of the earlier one, unless the store forgot a round', async () => {
+    // The worktree has a folder for each batch the store knows, and keeps those it archived.
+    for (const [folders, expected] of [
+      [['web-7', 'web-7-9'], ['web-7']],
+      [['web-7'], ['web-7', 'web-7-2']],
+    ] as const) {
+      const polling = intake(true, [...folders]);
+      await polling.poll();
+      later(15);
+      await polling.poll();
+      assert.deepStrictEqual(ids(), expected, folders.join(' '));
+    }
   });
 
   it('starts the round of a pull request Dependabot opened', async () => {

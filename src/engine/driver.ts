@@ -1433,11 +1433,18 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         }
         continue;
       }
+      // No attempt of a claimed pull request starts once its head moved.
+      const headMoved = await movedHead(batch, ref);
+      // A proven Dependabot bump's Tasters never run. Nobody reads its text then, so no change of it
+      // asks a person and no sanitizer cleans it.
+      if (!headMoved && (await bumpSkips(batch, ref, key))) {
+        if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
+        continue;
+      }
       // No attempt of a claimed order reads its issue once it changed since its approval.
-      // Nor does an attempt read it while it holds what looks like a secret. Nor does any attempt
-      // of a claimed pull request start once its head moved.
+      // Nor does an attempt read it while it holds what looks like a secret.
       if (
-        (await movedHead(batch, ref)) ||
+        headMoved ||
         (await changedOrder(batch, ref)) ||
         (await changedProof(batch, ref)) ||
         (await secretInOrder(batch, ref))
@@ -1450,11 +1457,6 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       // A stocktake's order is read at its first attempt, and a Stocktaker it leaves out, or one
       // whose `when` is false, never runs.
       if (await endsUnrun(batch, ref, key)) {
-        if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
-        continue;
-      }
-      // A proven Dependabot bump's Tasters never run.
-      if (await bumpSkips(batch, ref, key)) {
         if (log.state().batches.get(batch.id)?.lane.kind !== 'brewing') break;
         continue;
       }

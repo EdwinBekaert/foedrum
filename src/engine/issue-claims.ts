@@ -175,6 +175,8 @@ export interface ClaimHost {
    * false when it points elsewhere or is gone.
    */
   delete(repo: string, issue: number, sha: string, signal?: AbortSignal): Promise<boolean>;
+  /** Whether `issue` is the number of a pull request: the code host numbers both in one sequence. */
+  isPullRequest(repo: string, issue: number, signal?: AbortSignal): Promise<boolean>;
 }
 
 /** How a claim went: created now, created by this Brewery before, or held by another. */

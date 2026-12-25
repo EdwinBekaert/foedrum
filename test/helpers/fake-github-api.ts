@@ -350,15 +350,24 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     const { query, variables } = body as { query: string; variables: Record<string, unknown> };
     // The edits of an issue's body.
     if (query.includes('userContentEdits')) {
-      const found = repoIssues(`${variables.owner}/${variables.name}`).find(
-        (each) => each.number === variables.number,
-      );
+      const repo = `${variables.owner}/${variables.name}`.toLowerCase();
+      const found = repoIssues(repo).find((each) => each.number === variables.number);
+      // GraphQL's `issue` resolves no pull request; `issueOrPullRequest` resolves both.
+      const field = query.includes('issueOrPullRequest(') ? 'issueOrPullRequest' : 'issue';
+      const isPull =
+        found?.pullRequest === true ||
+        pulls.some((pull) => pull.repo === repo && pull.number === variables.number);
+      if (field === 'issue' && isPull) {
+        const message = `Could not resolve to an Issue with the number of ${variables.number}.`;
+        const errors = [{ type: 'NOT_FOUND', path: ['repository', 'issue'], message }];
+        return json(200, { data: { repository: { issue: null } }, errors });
+      }
       const nodes = [...(found?.edited ?? [])]
         .reverse()
         .map(({ by, at }) => ({ editedAt: at, editor: { login: by } }));
       const lastEditedAt = nodes[0]?.editedAt ?? null;
       const userContentEdits = { pageInfo: { hasNextPage: false }, nodes };
-      return json(200, { data: { repository: { issue: { lastEditedAt, userContentEdits } } } });
+      return json(200, { data: { repository: { [field]: { lastEditedAt, userContentEdits } } } });
     }
     if (query.includes('refs(refPrefix: "refs/tags/"')) {
       const tag = newest(releasesOf(`${variables.owner}/${variables.name}`));

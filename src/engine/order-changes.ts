@@ -119,6 +119,10 @@ const latest = (times: readonly (string | undefined)[]): string | undefined =>
     undefined,
   );
 
+/** `at` in whole seconds, as GitHub gives a change's time: a change in the order's second counts. */
+const wholeSecond = (at: string): string =>
+  new Date(Math.floor(Date.parse(at) / 1000) * 1000).toISOString();
+
 /**
  * When `batch`'s issue was last approved, undefined when it never was: a person's order when they
  * made it; else the moment each of the filter's labels had been added by someone in `users`, at or
@@ -134,9 +138,8 @@ export const approvedAt = (
   proofUpTo?: string,
 ): Approval | undefined => {
   const ordered = (): string | undefined => {
-    // In whole seconds, as GitHub gives a change's time: a change in the order's second counts.
     if (batch.orderedBy !== undefined && batch.orderedAt !== undefined) {
-      return new Date(Math.floor(Date.parse(batch.orderedAt) / 1000) * 1000).toISOString();
+      return wholeSecond(batch.orderedAt);
     }
     const { orderedAt } = batch;
     const labels = filter?.labels ?? [];
@@ -219,6 +222,18 @@ export const changesSince = (
 };
 
 /**
+ * What decides whether the check asks about `batch`'s issue: a change since its approval, but for a
+ * claimed pull request, until a person's continue, one since the moment it was ordered, by a person
+ * or by serve, whatever its labels.
+ */
+const asksSince = (batch: Batch, approval: Approval | undefined): Approval | undefined => {
+  const { claimedPullRequest, orderedAt } = batch;
+  if (claimedPullRequest === undefined || orderedAt === undefined) return approval;
+  if (approval?.continued === true) return approval;
+  return { at: wholeSecond(orderedAt), continued: false };
+};
+
+/**
  * The check the driver runs before each attempt of a claimed order that reads its issue, a
  * brewer's or an action's: it reads the issue's activity and gives what changed since its
  * approval. A Brewery order is never checked: no label approves it, and the Brewery is its users'
@@ -243,5 +258,8 @@ export const createOrderCheck =
                 (proof.heardBefore !== undefined && Date.parse(created) <= proof.heardBefore),
             ),
           };
+    if (changesSince(heard, asksSince(batch, approval), login) === undefined) return undefined;
+    // A continue approves everything up to its time, so the question also names what is older than
+    // the order and nobody approved.
     return changesSince(heard, approval, login);
   };

@@ -376,7 +376,7 @@ describeSchema(
 
 const edits = {
   repository: {
-    issue: {
+    issueOrPullRequest: {
       lastEditedAt: timeWithOffset,
       userContentEdits: {
         pageInfo: { hasNextPage: false },
@@ -389,13 +389,16 @@ const edits = {
   },
 };
 const editsWith = (issueFields: Record<string, unknown>): unknown => ({
-  repository: { issue: { ...edits.repository.issue, ...issueFields } },
+  repository: { issueOrPullRequest: { ...edits.repository.issueOrPullRequest, ...issueFields } },
 });
 const editsOf = (userContentEdits: Record<string, unknown>): unknown =>
   editsWith({
-    userContentEdits: { ...edits.repository.issue.userContentEdits, ...userContentEdits },
+    userContentEdits: {
+      ...edits.repository.issueOrPullRequest.userContentEdits,
+      ...userContentEdits,
+    },
   });
-const issuePath = ['repository', 'issue'];
+const issuePath = ['repository', 'issueOrPullRequest'];
 const contentEdits = [...issuePath, 'userContentEdits'];
 
 describeSchema(
