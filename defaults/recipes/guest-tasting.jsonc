@@ -34,7 +34,7 @@
       // Skipped only for a Dependabot bump GitHub proves; see src/engine/guest-tasting.ts.
       "id": "taste",
       "brewer": "taster",
-      "effort": "moderate",
+      "effort": "small",
       "model": "strong",
       "lenses": [
         "diff/correctness",
