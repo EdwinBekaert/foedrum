@@ -42,6 +42,12 @@ describe('the tests a file nothing changed declares', () => {
     assert.deepEqual(declared(text, 'Calc.AddTests.Adds(a: 1)'), ['Calc.AddTests.Adds(a: 1)']);
   });
 
+  it('knows a Python or a C# test whose name holds a digit', () => {
+    const text = 'def test_adds_2_numbers():\n    pass\n    public void Adds2Numbers()';
+    const names = ['test_adds_2_numbers', 'Calc.AddTests.Adds2Numbers'];
+    assert.deepEqual(declared(text, ...names), names);
+  });
+
   it('takes no name a line only quotes for a test of the file', () => {
     assert.deepEqual(declared("const name = 'adds';\nassert.equal(x, 'adds');", 'adds'), []);
   });

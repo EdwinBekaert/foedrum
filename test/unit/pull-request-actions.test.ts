@@ -1290,6 +1290,13 @@ describe('pullRequestActions: the pull request', () => {
     }
   });
 
+  it('refuses the URL of a pull request that opened draftless when it is not one', async () => {
+    const code = actionsWith();
+    code.host.open = async () => ({ url: 'http://github.com/acme/api/pull/9', draftless: true });
+    keysOf(brewing(), code.actions);
+    await assert.rejects(code.actions.target.apply(open), /not a pull request URL/);
+  });
+
   it('refuses a pull request it found whose URL is not one without credentials', async () => {
     for (const answer of [
       'http://github.com/acme/api/pull/9',
