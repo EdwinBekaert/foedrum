@@ -8,6 +8,7 @@
 import { dirname } from 'node:path';
 import { buildBrewerEnv, type Env } from '../engine/brewer-env.ts';
 import type { BrewerOnStep } from '../engine/recipe-files.ts';
+import type { Surface } from '../schemas/events.ts';
 import type { Agent } from '../schemas/models.ts';
 import {
   earlierFindingsText,
@@ -56,11 +57,13 @@ export interface PlanFacts {
   /** The id of the new session, which the driver chose and recorded. */
   sessionId: string;
   /**
-   * Why it resumes that session, if it does: after a failure, or after a human answered its
-   * questions. Its prompt is then a short one, since the session holds the instructions and the
+   * Why it resumes that session, if it does: after a failure, or after its questions were
+   * answered. Its prompt is then a short one, since the session holds the instructions and the
    * inputs, with only the answers as an input.
    */
   resumes?: Resumed;
+  /** Where the latest answers to its step's questions came from, which says who gave them. */
+  answeredVia?: Surface | undefined;
   /**
    * After a turn overrun or a limit stop: the copy of the out doc the run before left, which the
    * runner puts back in a worktree that lost it.
@@ -122,6 +125,7 @@ export function planAttempt(facts: PlanFacts): ClaudeAttemptPlan {
           brewer.output.doc,
           resumes,
           facts.inputs.find(({ source }) => source.kind === 'comment')?.name,
+          facts.answeredVia,
         );
   const assembled = assembleBrewerPrompt(instructions, facts.inputs, facts.random);
   if (assembled.kind === 'refused') {
