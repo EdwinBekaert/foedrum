@@ -22,8 +22,17 @@ describe('the Barkeeper’s table of commands', () => {
     }
   });
 
-  it('classes only doctor, status, stuck, brewers, lenses, handover and replay as reading, none of which changes state', () => {
-    const reading = ['brewers', 'doctor', 'handover', 'lenses', 'replay', 'status', 'stuck'];
+  it('classes only doctor, status, stuck, brewers, lenses, handover, replay and decisions as reading, none of which changes state', () => {
+    const reading = [
+      'brewers',
+      'decisions',
+      'doctor',
+      'handover',
+      'lenses',
+      'replay',
+      'status',
+      'stuck',
+    ];
     assert.deepEqual(classedAs('reading'), reading);
     const changing = commands.filter(({ changesState }) => changesState).map(({ name }) => name);
     assert.deepEqual(

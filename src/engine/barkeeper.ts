@@ -22,6 +22,26 @@ const TABLE: ReadonlyMap<string, BarkeeperClass> = new Map([
   ),
 ]);
 
+/** What one decision of a person says of one column: where it is refused, or why it is not. */
+export type Standing = { refused: string } | { accepted: string };
+
+/** What a person's decision refuses the Barkeeper afterwards. */
+export interface StandingTable {
+  /** Each column and what of the Barkeeper it covers: a command, or `answer <word>`. */
+  columns: Readonly<Record<string, readonly string[]>>;
+  /** Each decision, the events that record it, and its cell in every column. */
+  rows: readonly {
+    decision: string;
+    events: readonly string[];
+    cells: Readonly<Record<string, Standing>>;
+  }[];
+}
+
+/** The one table of what stands, which decide reads and the docs show. */
+export const standingTable = (): StandingTable => {
+  throw new Error('not implemented');
+};
+
 /** How the table classes the command `command`; undefined when it does not name it. */
 export const barkeeperClass = (command: string): BarkeeperClass | undefined => TABLE.get(command);
 

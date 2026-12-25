@@ -19,6 +19,7 @@ import {
 import { MAX_CONFLICTS } from '../../src/schemas/store.ts';
 import {
   attemptReadEvent,
+  barkeeperDecidedEvent,
   eventBuilders,
   proofApprovedEvent,
   proofChosenEvent,
@@ -92,6 +93,19 @@ const proofApproved = proofApprovedEvent({
 });
 const proofApprovedValid = { 'proof.approved': proofApproved };
 
+// A decision of the Barkeeper at a question, with its suggestion, spread into `valid` in the same
+// way.
+const decidedValid = {
+  'barkeeper.decided': barkeeperDecidedEvent({
+    kind: 'questions',
+    command: 'answer',
+    asked: { questions: [question.q] },
+    suggested: { answers: ['keep'] },
+    answer: ['remove'],
+    reason: 'the mobile app no longer calls it',
+  }),
+};
+
 // Typed as a record so that adding or removing an event type fails the typecheck until this list follows;
 // the events of the secret scan of a claimed issue are written out by its own tests
 // (test/unit/order-secret-events.test.ts).
@@ -99,6 +113,7 @@ const valid: Record<Exclude<Event['type'], Unbuilt>, Event> = {
   ...attemptReadValid,
   ...proofChosenValid,
   ...proofApprovedValid,
+  ...decidedValid,
   'batch.ordered': eventBuilders['batch.ordered']({
     batchId: 'b2',
     order: { issue: 101 },

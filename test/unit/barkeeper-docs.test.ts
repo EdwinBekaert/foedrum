@@ -7,6 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 
+import { type Standing, standingTable } from '../../src/engine/barkeeper.ts';
 import { KINDS } from '../helpers/barkeeper.ts';
 
 const root = join(import.meta.dirname, '..', '..');
@@ -130,6 +131,107 @@ describe('the pages that say who may do what, and the Barkeeper', () => {
     assert.ok(row !== undefined, 'trust-boundaries.md has no row on a brewer’s note');
     assert.doesNotMatch(row, /the one prompt a handover reaches is the cropper/);
     assert.match(row, /Barkeeper/);
+  });
+});
+
+/** The tables of a page, each as its header and rows of cells, without the line under the header. */
+const tables = (text: string): string[][][] => {
+  const found: string[][][] = [];
+  let open: string[][] | undefined;
+  for (const line of text.split('\n')) {
+    if (!line.startsWith('|')) {
+      open = undefined;
+      continue;
+    }
+    if (open === undefined) {
+      open = [];
+      found.push(open);
+    }
+    if (/^\|[\s:|-]+$/.test(line)) continue;
+    const inner = line.slice(1, line.lastIndexOf('|'));
+    open.push(inner.split('|').map((cell) => cell.replaceAll('`', '').trim()));
+  }
+  return found;
+};
+
+/** A link to the commands page in a block that speaks of what stands. */
+const linksWhatStands = (text: string): boolean =>
+  blocks(text).some(
+    (block) => /\]\([^)]*commands\.md[^)]*\)/.test(block) && /\bstand/i.test(block),
+  );
+
+describe('the pages of what the Barkeeper decided', () => {
+  const commands = () => read('docs', 'design', 'humans', 'commands.md');
+  const events = () => read('docs', 'design', 'engine', 'events.md');
+  const security = () => read('docs', 'design', 'security.md');
+
+  it('commands.md says a change takes --reason and that foedrum decisions lists what was decided', () => {
+    for (const said of ['--reason', 'foedrum decisions']) {
+      assert.ok(commands().includes(said), `commands.md does not say ${said}`);
+    }
+  });
+
+  it('commands.md shows the table of what stands, cell for cell as the code holds it', () => {
+    const { columns, rows } = standingTable();
+    const names = Object.keys(columns);
+    const shown = tables(commands()).find(([header]) =>
+      names.every((name) => header?.includes(name)),
+    );
+    assert.ok(shown, 'commands.md has no table with the columns of what stands');
+    const [header = [], ...body] = shown;
+    // A cell of the page starts with what it does; what follows is its wording.
+    const inDocs = body.map(([decision, ...cells]) => [
+      decision,
+      Object.fromEntries(
+        cells.map((cell, i) => [header[i + 1], cell.match(/^(refused|accepted)\b/)?.[1] ?? cell]),
+      ),
+    ]);
+    const kind = (cell: Standing) => ('refused' in cell ? 'refused' : 'accepted');
+    const inCode = rows.map(({ decision, cells }) => [
+      decision,
+      Object.fromEntries(Object.entries(cells).map(([column, cell]) => [column, kind(cell)])),
+    ]);
+    assert.equal(inDocs.length, inCode.length);
+    assert.deepEqual(Object.fromEntries(inDocs), Object.fromEntries(inCode));
+  });
+
+  it('events.md has a row for a decision of the Barkeeper, with its reason', () => {
+    const row = events()
+      .split('\n')
+      .find((line) => line.startsWith('| `barkeeper.decided` |'));
+    assert.ok(row !== undefined, 'events.md has no row for barkeeper.decided');
+    assert.match(row, /\breason\b/i);
+  });
+
+  it('security.md says the reason of a decision reaches the state branch', () => {
+    assert.ok(
+      blocks(security()).some((block) =>
+        [/Barkeeper/, /decision|decid/i, /\breason\b/i, /state branch/i].every((word) =>
+          word.test(block),
+        ),
+      ),
+      'security.md does not say where a decision’s reason goes',
+    );
+  });
+
+  for (const [name, page] of [
+    ['events.md', events],
+    ['security.md', security],
+  ] as const) {
+    it(`${name} links the commands page for what stands`, () => {
+      assert.ok(linksWhatStands(page()), `${name} does not link what stands`);
+    });
+  }
+
+  it('one ADR numbered 2226b, titled with its number, records why', () => {
+    const found = readdirSync(join(root, 'docs', 'adr')).filter((name) =>
+      name.startsWith('2226b-'),
+    );
+    assert.equal(found.length, 1, `docs/adr/ holds ${found.length} records numbered 2226b`);
+    const text = read('docs', 'adr', found[0] ?? '');
+    assert.match(text.split('\n')[0] ?? '', /^# 2226b\. \S/);
+    assert.match(text, /Barkeeper/);
+    assert.match(text, /decision|decid/i);
   });
 });
 

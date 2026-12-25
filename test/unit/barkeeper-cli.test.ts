@@ -9,7 +9,7 @@ import { fold } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import { append, BARKEEPER, eventsOf, grantsOf, KINDS } from '../helpers/barkeeper.ts';
+import { append, BARKEEPER, eventsOf, grantsOf, KINDS, REASON } from '../helpers/barkeeper.ts';
 import { failedStop, stopRecipes } from '../helpers/barkeeper-stops.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
 import {
@@ -22,6 +22,8 @@ import {
 import { config } from '../helpers/serve-brewery.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
+/** The reason a command of the Barkeeper that changes something is typed with. */
+const reason = ['--reason', REASON];
 
 const storeOf = (events: readonly Event[] = []): EventStore => {
   const store = openSqliteEventStore(':memory:');
@@ -61,7 +63,7 @@ describe('a command of the Barkeeper with no right', () => {
     const store = storeOf(failedStop());
     const before = laneOf(store);
     const count = eventsOf(store).length;
-    const result = await barkeeper(store, ['retry', '100']);
+    const result = await barkeeper(store, ['retry', '100', ...reason]);
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, '');
     assert.match(result.stderr, oneLine('retry'));
@@ -75,9 +77,9 @@ describe('a command of the Barkeeper with no right', () => {
   it("a right taken back counts from the Barkeeper's next command", async () => {
     const store = storeOf();
     succeeded(await terminal(store, 'grant', 'pause'));
-    succeeded(await barkeeper(store, ['pause', '--all']));
+    succeeded(await barkeeper(store, ['pause', '--all', ...reason]));
     succeeded(await terminal(store, 'revoke', 'pause'));
-    refused(await barkeeper(store, ['continue', '--all']), oneLine('continue'));
+    refused(await barkeeper(store, ['continue', '--all', ...reason]), oneLine('continue'));
     const [last] = eventsOf(store).slice(-1);
     assert.equal(last?.type, commandRefusedEvent().type);
   });
@@ -319,7 +321,8 @@ describe('recipe from the Barkeeper on an issue with no live batch', () => {
         },
       };
       const count = eventsOf(store).length;
-      const result = await barkeeper(store, ['recipe', target, 'nip', 'smaller'], overrides);
+      const argv = ['recipe', target, 'nip', 'smaller', ...reason];
+      const result = await barkeeper(store, argv, overrides);
       assert.deepEqual(claimed, []);
       refused(result, oneLine('recipe'));
       assert.deepEqual(
@@ -328,7 +331,7 @@ describe('recipe from the Barkeeper on an issue with no live batch', () => {
           .filter(({ type }) => type !== commandRefusedEvent().type),
         [],
       );
-      succeeded(await barkeeper(store, ['recipe', '100', 'nip', 'smaller'], overrides));
+      succeeded(await barkeeper(store, ['recipe', '100', 'nip', 'smaller', ...reason], overrides));
     });
   }
 });
@@ -339,6 +342,6 @@ describe('what the Barkeeper reads', () => {
     for (const argv of [['status'], ['stuck'], ['replay', '100']]) {
       succeeded(await barkeeper(store, argv));
     }
-    refused(await barkeeper(store, ['retry', '100']), oneLine('retry'));
+    refused(await barkeeper(store, ['retry', '100', ...reason]), oneLine('retry'));
   });
 });

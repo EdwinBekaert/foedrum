@@ -165,7 +165,7 @@ describe('the Barkeeper through cliFromCheckout', () => {
   it('takes its surface from FOEDRUM_SURFACE=barkeeper', async () => {
     write(ran());
     const count = stored().length;
-    const result = await barkeeper('retry', '12');
+    const result = await barkeeper('retry', '12', '--reason', 'the check is flaky');
     assert.equal(result.exitCode, 1, result.stderr);
     assert.deepEqual(
       stored()
@@ -201,7 +201,8 @@ describe('the Barkeeper through cliFromCheckout', () => {
     write(ran());
     const granted = await engineer('grant', 'rewind');
     assert.equal(granted.exitCode, 0, granted.stderr);
-    const result = await barkeeper('rewind', '12', 'roaster', `acme/web=${middle}`);
+    const args = ['rewind', '12', 'roaster', `acme/web=${middle}`, '--reason', 'the step is off'];
+    const result = await barkeeper(...args);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.ok(gitCalls.length > 0, 'git read no line');
     assert.deepEqual([...new Set(gitCalls.map(({ cwd }) => cwd))], [clone]);
@@ -212,10 +213,45 @@ describe('the Barkeeper through cliFromCheckout', () => {
     assert.ok(stored().some(({ type }) => type === 'batch.rewound'));
   });
 
+  it('reads the labels of a batch not yet routed with gh before it takes a cancel', async () => {
+    write([ordered]);
+    const granted = await engineer('grant', 'cancel');
+    assert.equal(granted.exitCode, 0, granted.stderr);
+    const asked: string[] = [];
+    // gh logs in, and reads nothing else: the labels cannot be read.
+    const unreachable = 'gh: could not connect';
+    const loggedIn = cannedGhLogin(git);
+    const exec: ExecProcess = async (file, args, options) => {
+      if (file !== MADE_UP_GH || args[0] === 'auth' || args[0] === '--version') {
+        return loggedIn(file, args, options);
+      }
+      asked.push(args.join(' '));
+      return { exitCode: 1, stdout: '', stderr: unreachable, output: unreachable };
+    };
+    const result = await cliFromCheckout(
+      ['cancel', '12', '--reason', 'the order is stale'],
+      brewery.path,
+      {
+        exec,
+        resolve: madeUpPath,
+        denylist: noDenylist,
+        user: () => 'ada',
+        env: { FOEDRUM_SURFACE: 'barkeeper' },
+      },
+    );
+    assert.notEqual(result.exitCode, 0, result.stdout);
+    assert.match(result.stderr, /label/i);
+    assert.ok(
+      asked.some((call) => /issues\/12\b/.test(call)),
+      `gh was asked: ${asked.join('; ')}`,
+    );
+    assert.ok(!stored().some(({ type }) => type === 'batch.cancelled'));
+  });
+
   /** A recipe question refused, handed over, answered, taken back and refused again. */
   const sequence = async (): Promise<void> => {
     write([ordered, ...asking(1)]);
-    const answer = () => barkeeper('answer', '12', 'pale');
+    const answer = () => barkeeper('answer', '12', 'pale', '--reason', 'the order is small');
 
     const first = await answer();
     assert.equal(first.exitCode, 1, first.stderr);

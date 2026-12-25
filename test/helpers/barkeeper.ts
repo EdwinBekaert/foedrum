@@ -27,6 +27,11 @@ export const KINDS = [
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
+/** The reason a command of the Barkeeper gives. */
+export const REASON = 'the check is flaky';
+/** What a command the engine gets carries for that reason. */
+export const because = { barkeeperReason: REASON } as const;
+
 /** A grant of each of `kinds`. */
 export const grantsOf = (kinds: readonly Kind[]): Event[] =>
   kinds.map((kind) => rightGrantedEvent({ kind }));

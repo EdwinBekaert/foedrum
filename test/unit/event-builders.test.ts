@@ -73,11 +73,26 @@ const rightOverrides = {
     at: '2031-01-02T03:04:05.000Z',
   },
 };
+// The overrides of a decision of the Barkeeper, spread in the same way.
+const decidedOverrides = {
+  'barkeeper.decided': {
+    kind: 'questions',
+    command: 'answer',
+    order: { issue: 4242, repo: 'acme/web' },
+    asked: { questions: ['Ship it?'] },
+    suggested: { answers: ['yes'] },
+    answer: ['no'],
+    reason: 'the release is frozen',
+    by: 'grace',
+    at: '2031-01-02T03:04:05.000Z',
+  },
+};
 const overrides: OverrideTable = {
   ...attemptReadOverrides,
   ...proofChosenOverrides,
   ...proofApprovedOverrides,
   ...rightOverrides,
+  ...decidedOverrides,
   'batch.ordered': {
     batchId: 'b-over',
     order: { issue: 4242, repo: 'acme/web' },

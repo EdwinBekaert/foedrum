@@ -12,6 +12,7 @@ import type { ClaimHost } from '../engine/issue-claims.ts';
 import type { PullRequestReads } from '../engine/pull-request-claims.ts';
 import type { Recipes } from '../engine/recipes.ts';
 import { answerForms } from '../engine/stuck-text.ts';
+import type { OrderIssue } from '../github/order-text.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import type {
@@ -95,6 +96,11 @@ export interface CliContext {
    * a context without it takes no commit that is not where an attempt started.
    */
   firstParentLine?: ReadLine;
+  /**
+   * The names of the labels on an order's issue, read through gh's own login; it rejects when they
+   * cannot be read. Only a command of the Barkeeper on a batch not yet routed calls it.
+   */
+  orderLabels?: (order: OrderIssue, signal?: AbortSignal) => Promise<readonly string[]>;
   /**
    * The numbers among `fix` of the `open` findings of batch `batchId`'s findings stop that are
    * about a test file its Gauger committed, read with git in the clone and the repository's test
