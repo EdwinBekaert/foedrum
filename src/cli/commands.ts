@@ -53,7 +53,7 @@ import {
   slotWaitText,
   waitingOrders,
 } from '../engine/limits.ts';
-import { NIP, type NipIssue, nipRefusal } from '../engine/nipper.ts';
+import { NIP, type NipIssue, nipRefusal, ONLY_NEW } from '../engine/nipper.ts';
 import { openingBatchOf } from '../engine/open-pull-requests-input.ts';
 import { ORDER_CHANGED_QUESTION, PROOF_CHANGED_QUESTION } from '../engine/order-changes.ts';
 import { ORDER_CLEANED_QUESTION, ORDER_SECRET_QUESTION } from '../engine/order-secrets.ts';
@@ -121,7 +121,7 @@ import { NonEmpty } from '../schemas/step-outcome.ts';
 import type { z } from '../schemas/zod.ts';
 import { brewerReport, formatBrewerReport, recipesRun } from './brewer-report.ts';
 import { columns } from './columns.ts';
-import { recordedChange, setConcurrency } from './concurrency-config.ts';
+import { counted, recordedChange, setConcurrency } from './concurrency-config.ts';
 import { diagnose, formatDiagnosis } from './doctor.ts';
 import { brewOwner } from './driver-owner.ts';
 import { findingsWords } from './findings-words.ts';
@@ -1046,9 +1046,7 @@ const orderNip = async (
     claim === undefined ? `^${issue}-\\d+$` : `^${claim.alias}-${issue}(-\\d+)?$`,
   );
   if ([...archived].some((id) => of.test(id))) {
-    return {
-      refused: `${name} had a batch, which rack archived: the Barkeeper orders only an issue that never had one`,
-    };
+    return { refused: `${name} had a batch, which rack archived: ${ONLY_NEW}` };
   }
   const config = claim?.config ?? context.config();
   const { brewery } = config;
@@ -1932,9 +1930,7 @@ export const commands: readonly RegisteredCommand[] = [
         concurrency: count,
         ...(checks === undefined ? {} : { checkConcurrency: checks }),
       };
-      const said = done(
-        `foedrum.jsonc: concurrency ${count}${checks === undefined ? '' : `, checkConcurrency ${checks}`}\n`,
-      );
+      const said = done(`foedrum.jsonc: ${counted(change)}\n`);
       if (!typedByBarkeeper(context.surface)) {
         const edited = setConcurrency(configFile.read(), change);
         if (edited.kind === 'refused') {

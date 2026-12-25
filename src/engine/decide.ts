@@ -64,6 +64,7 @@ import {
   keptText,
   needOf,
   ONCE_MAY,
+  type OnBatch,
   rightOf,
   standsAgainst,
 } from './barkeeper.ts';
@@ -822,10 +823,7 @@ function decisionOf(
  * The answers given, the recipe chosen or the step rewound to; nothing for any other command. The
  * findings are read from `events`, which write `all` out as numbers.
  */
-function answerOf(
-  command: Exclude<KindCommand, { kind: 'pause' | 'continue' | 'concurrency' }>,
-  events: readonly Event[],
-): string[] {
+function answerOf(command: OnBatch, events: readonly Event[]): string[] {
   switch (command.kind) {
     case 'answer': {
       const [findings] = events.flatMap((event) =>

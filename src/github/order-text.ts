@@ -1,12 +1,10 @@
 // The order's text, untrusted: the body of the batch's issue and the comments that reach its
 // brewers, its title and its labels (docs/design/recipes/how-a-brewer-runs.md).
 
-import { isMarkedComment } from '../engine/claim-effects.ts';
-import { same } from '../engine/issue-claims.ts';
-import { type Approval, approves, MAINTAINERS } from '../engine/order-changes.ts';
+import { type Approval, approves, isFoedrums, MAINTAINERS } from '../engine/order-changes.ts';
 import { GitHubActivityComment, GitHubIssue, GitHubOrderComment } from '../schemas/github.ts';
 import type { z } from '../schemas/zod.ts';
-import { checked, GitHubRefusal, refused, repoPath } from './answers.ts';
+import { checked, GitHubRefusal, labelNames, refused, repoPath } from './answers.ts';
 import { type GitHubReads, pageSize } from './reads.ts';
 
 /** An order's issue: a Brewery issue, or a claimed issue of the target repository `repo`. */
@@ -90,7 +88,7 @@ export const githubOrderComments =
         // Foedrum posts as gh's login, which reads as a maintainer; a marker alone proves nothing,
         // since anyone can write one.
         const by = comment.user?.login;
-        if (by !== undefined && same(by, login) && isMarkedComment(comment.body)) continue;
+        if (isFoedrums(by, comment.body, login)) continue;
         found.push({
           repo,
           issue,
@@ -117,10 +115,6 @@ export const githubOrderText =
   async (order: OrderIssue, signal?: AbortSignal): Promise<string> =>
     (await readIssue(reads, brewery, order, signal)).body ?? '';
 
-/** The names of the labels GitHub lists on an issue. */
-export const labelNames = ({ labels }: z.infer<typeof GitHubIssue>): string[] =>
-  labels.map((label) => (typeof label === 'string' ? label : label.name));
-
 /**
  * Reads the label names of an order's issue in its repository, or in `brewery` for a Brewery
  * issue: `foedrum brew` routes by them as the intake does.
@@ -128,4 +122,4 @@ export const labelNames = ({ labels }: z.infer<typeof GitHubIssue>): string[] =>
 export const githubOrderLabels =
   (reads: GitHubReads, brewery: string) =>
   async (order: OrderIssue, signal?: AbortSignal): Promise<string[]> =>
-    labelNames(await readIssue(reads, brewery, order, signal));
+    labelNames((await readIssue(reads, brewery, order, signal)).labels);

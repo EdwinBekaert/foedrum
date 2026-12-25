@@ -1,13 +1,15 @@
 // Whether the Barkeeper may have an issue with no batch ordered, by what GitHub says of it: its
 // kind, its labels and who wrote the text its brewers read (docs/design/security.md). Pure.
 
-import { isMarkedComment } from './claim-effects.ts';
 import { same } from './issue-claims.ts';
-import { MAINTAINERS, type OrderActivity } from './order-changes.ts';
+import { isFoedrums, MAINTAINERS, type OrderActivity } from './order-changes.ts';
 import { recipeLabels } from './recipe-labels.ts';
 
 /** The one recipe of an order the Barkeeper gives. */
 export const NIP = 'nip';
+
+/** Why an issue that had a batch gets no order from the Barkeeper. */
+export const ONLY_NEW = 'the Barkeeper orders only an issue that never had one';
 
 /** An issue with no batch, as GitHub has it. */
 export interface NipIssue extends OrderActivity {
@@ -40,7 +42,7 @@ export const nipRefusal = (
   if (pullRequest) return `${name} is a pull request: the Barkeeper orders issues alone`;
   // Its batches are under the claimed issue's ids, so the number finds none of them.
   if (archived.has(ORDER_OF.exec(body)?.[1] ?? '')) {
-    return `${name} is the order of a batch that rack archived: the Barkeeper orders only an issue that never had one`;
+    return `${name} is the order of a batch that rack archived: ${ONLY_NEW}`;
   }
   const other = recipeLabels(labels).find((recipe) => !same(recipe, NIP));
   if (other !== undefined) {
@@ -48,8 +50,7 @@ export const nipRefusal = (
   }
   const read = comments.filter(
     ({ by, body, association }) =>
-      !(by !== undefined && same(by, login) && isMarkedComment(body)) &&
-      (everyComment || MAINTAINERS.has(association)),
+      !isFoedrums(by, body, login) && (everyComment || MAINTAINERS.has(association)),
   );
   const wrote = [
     { did: 'opened', by: author },

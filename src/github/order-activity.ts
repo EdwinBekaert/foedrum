@@ -16,10 +16,10 @@ import {
   GitHubIssueEdits,
   GitHubIssueEvent,
 } from '../schemas/github.ts';
-import { checked, graphqlData, repoPath } from './answers.ts';
+import { checked, graphqlData, labelNames, repoPath } from './answers.ts';
 import type { GitHubClient } from './client.ts';
 import { githubLogin } from './login.ts';
-import { labelNames, type OrderIssue, readIssueAs } from './order-text.ts';
+import { type OrderIssue, readIssueAs } from './order-text.ts';
 import { type GitHubReads, pageSize } from './reads.ts';
 
 // A page of 100 edits, and the time of the latest, which counts by nobody known when no edit of the
@@ -137,7 +137,7 @@ export const githubNipIssue =
       ...(await githubOrderActivity(reads, client)(repo, issue, signal)),
       author: found.user?.login,
       pullRequest: found.pull_request !== undefined,
-      labels: labelNames(found),
+      labels: labelNames(found.labels),
       body: found.body ?? '',
       login: await githubLogin(client, signal),
     };

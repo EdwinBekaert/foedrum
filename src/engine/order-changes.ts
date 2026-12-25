@@ -51,6 +51,10 @@ export interface OrderChanges {
 /** How GitHub says the author of a comment who decides an order's scope stands to its repository. */
 export const MAINTAINERS: ReadonlySet<string> = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
+/** Whether a comment is Foedrum's own: marked, and by `login`, since anyone can write a marker. */
+export const isFoedrums = (by: string | undefined, body: string, login: string): boolean =>
+  by !== undefined && same(by, login) && isMarkedComment(body);
+
 /** The issue a claimed order brews, on GitHub, which every question about it links. */
 export const issueUrl = (repo: string, issue: number): string =>
   `https://github.com/${repo}/issues/${issue}`;
@@ -201,8 +205,6 @@ export const changesSince = (
 ): OrderChanges | undefined => {
   const after = ({ at }: { at: string }): boolean => !approves(approval, at);
   const byOf = (by: string | undefined) => (by === undefined ? {} : { by });
-  const foedrums = ({ by, body }: OrderActivity['comments'][number]): boolean =>
-    by !== undefined && same(by, login) && isMarkedComment(body);
   const changes: OrderChange[] = [
     ...activity.renamed
       .filter(after)
@@ -211,7 +213,7 @@ export const changesSince = (
       .filter(after)
       .map(({ by, at }) => ({ what: 'body' as const, ...byOf(by), at })),
     ...activity.comments
-      .filter((comment) => !foedrums(comment))
+      .filter(({ by, body }) => !isFoedrums(by, body, login))
       .map(({ id, by, updated }) => ({
         what: 'comment' as const,
         comment: id,

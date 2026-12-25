@@ -370,6 +370,15 @@ const pausedBy = (pause: { by: string; via: Surface } | undefined): Stand[] =>
 const ownStands = (state: State, batchId: string): readonly Stand[] =>
   state.standing?.get(batchId)?.stands ?? [];
 
+/** A person's wind-down, where nothing of the order `key` has `started`, and their pauses of it. */
+const heldBack = (state: State, key: string, started: boolean): Stand[] => [
+  ...(state.windDown !== undefined && !started
+    ? [{ row: 'wound down' as const, by: state.windDown.by }]
+    : []),
+  ...pausedBy(state.pauses.all),
+  ...pausedBy(state.pauses.orders.get(key)),
+];
+
 /** What stands on `batch`, its own decisions last and oldest first. */
 const standsOn = (state: State, batch: Batch, labelled = false): Stand[] => {
   const order = orderKey(orderOfBatch(state, batch));
@@ -383,11 +392,7 @@ const standsOn = (state: State, batch: Batch, labelled = false): Stand[] => {
     ...(state.orderStands?.get(order) ?? []),
     // A label counts as a person's before routing, when the fold has no choice to read yet.
     ...(labelled ? [LABEL_CHOICE] : []),
-    ...(state.windDown !== undefined && batch.steps.size === 0
-      ? [{ row: 'wound down' as const, by: state.windDown.by }]
-      : []),
-    ...pausedBy(state.pauses.all),
-    ...pausedBy(state.pauses.orders.get(order)),
+    ...heldBack(state, order, batch.steps.size > 0),
     ...own.filter((stand, at) => stand.row !== 'stopped' || !followedBy(own, at, MOVES_ON)),
   ];
 };
@@ -422,20 +427,13 @@ const orderWide = (state: State, column: 'pause' | 'continue', order?: OrderRef)
   ];
 };
 
-/** A command on one batch that there is. */
-type OnBatch = Exclude<KindCommand, { kind: 'pause' | 'continue' | 'concurrency' }>;
+/** A command on one batch. */
+export type OnBatch = Exclude<KindCommand, { kind: 'pause' | 'continue' | 'concurrency' }>;
 
 /** What stands against ordering the issue of `order`, which has no batch to decide on. */
 const standsOnOrder = (state: State, order: OrderRef): Stand[] => {
   const key = orderKey(order);
-  return [
-    ...(state.orderStands?.get(key) ?? []),
-    ...(state.windDown === undefined
-      ? []
-      : [{ row: 'wound down' as const, by: state.windDown.by }]),
-    ...pausedBy(state.pauses.all),
-    ...pausedBy(state.pauses.orders.get(key)),
-  ];
+  return [...(state.orderStands?.get(key) ?? []), ...heldBack(state, key, false)];
 };
 
 /** The columns of the table `command` falls in at the batch's `stop`, if it is at one. */
