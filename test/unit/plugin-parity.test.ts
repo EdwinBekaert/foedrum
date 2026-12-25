@@ -43,6 +43,7 @@ describe('the plugin and the terminal (ADR 0125)', () => {
       marked.map(({ name }) => name),
       [
         'doctor',
+        'notify',
         'replay',
         'retry',
         'skip',

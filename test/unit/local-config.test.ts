@@ -43,4 +43,36 @@ describe('LocalConfig', () => {
     assert.equal(LocalConfig.safeParse({ clones: { web: clone } }).success, false);
     assert.equal(LocalConfig.safeParse({ workroot: workRoot }).success, false);
   });
+
+  /** The paths of the problems of `fields`, each with dots between its parts. */
+  const refusedAt = (fields: Record<string, unknown>): string[] =>
+    LocalConfig.safeParse(fields).error?.issues.map(({ path }) => path.join('.')) ?? [];
+
+  it('reads a notify command, one line or a line for each platform', () => {
+    for (const notify of ['notify-send -a Foedrum', { run: 'send', windows: 'send.cmd' }]) {
+      assert.deepStrictEqual(LocalConfig.safeParse({ notify }).data, { clones: {}, notify });
+    }
+  });
+
+  it('refuses a notify command of more than one line', () => {
+    assert.deepStrictEqual(refusedAt({ notify: 'send' }), []);
+    assert.deepStrictEqual(refusedAt({ notify: 'send\nrm -rf /' }), ['notify']);
+    assert.deepStrictEqual(refusedAt({ notify: { run: 'send', windows: 'send.cmd' } }), []);
+    assert.deepStrictEqual(refusedAt({ notify: { run: 'send', windows: 'a\nb' } }), [
+      'notify.windows',
+    ]);
+  });
+
+  it('reads quiet hours from one local time to another', () => {
+    const quietHours = { from: '22:00', to: '07:00' };
+    assert.deepStrictEqual(LocalConfig.safeParse({ quietHours }).data, { clones: {}, quietHours });
+  });
+
+  it('refuses quiet hours without both ends, each a time of day', () => {
+    assert.deepStrictEqual(refusedAt({ quietHours: { from: '00:00', to: '23:59' } }), []);
+    assert.deepStrictEqual(refusedAt({ quietHours: { from: '24:00', to: '07:00' } }), [
+      'quietHours.from',
+    ]);
+    assert.deepStrictEqual(refusedAt({ quietHours: { from: '22:00' } }), ['quietHours.to']);
+  });
 });

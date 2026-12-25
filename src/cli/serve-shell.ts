@@ -71,6 +71,11 @@ export interface ServeShellOptions {
    * claude login and so is no sandbox; default `execProcess`.
    */
   comparison?: ExecProcess;
+  /**
+   * The process runner the notify command of .foedrum/local.jsonc runs through: the engineer's own
+   * command, so no sandbox; default `execProcess`.
+   */
+  notify?: ExecProcess;
 }
 
 /** Where a process listens for signals: `process` itself. */
@@ -112,6 +117,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     command = 'serve',
     checkout = () => codeCheckout(),
     comparison = execProcess,
+    notify = execProcess,
   } = options;
   const { workRoot } = setup;
   const code = checkout();
@@ -266,6 +272,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     setup: setupExec,
     gh: execProcess,
     git,
+    notify,
     // The script of the checkout runs on the machine's own claude login, so its process is no
     // sandboxed check.
     ...(code === undefined

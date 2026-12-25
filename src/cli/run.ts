@@ -45,6 +45,8 @@ export interface CliContext {
   /** The Brewery's root: the event store is `.foedrum/index.db` in it. */
   cwd: string;
   gatherDoctorFacts: () => Promise<DoctorFacts>;
+  /** `notify --test`: an example message through this machine's notify command. */
+  notifyTest?: () => Promise<CliResult>;
   /** Opens the event store at `path` for reading only, or `undefined` when there is none. */
   openStore: (path: string) => EventStore | undefined;
   /**
