@@ -1,6 +1,6 @@
 # 2263. No surface says to merge a pull request that is not ready
 
-Date: 2026-12-25 · Status: Accepted · Amends [0316](0316-a-brewery-issue-s-label-and-status-comment-name-the-person-s-next-action.md) (on tap with an open pull request is labelled `foedrum:awaiting-merge` only while one is ready to merge), [0350](0350-a-brewed-pull-request-is-a-draft-until-its-merge-brief-and-the-next-line-follows-the-brief.md) ("The label does not change", the `Next:` clause of a draft a person holds, and that pull request's line in the status comment), [0385](0385-a-person-reads-a-batch-as-one-of-four-states.md) (what a batch on tap with an open pull request waits for) and [1062](1062-serve-tells-what-waits-through-a-command-the-engineer-chooses.md) ("What waits": which pull request on tap is told)
+Date: 2026-12-25 · Status: Accepted · Amends [0225](0225-a-ready-pull-request-gets-a-merge-brief.md) (the status comment's line that says a pull request is ready to merge, of a draft a person holds), [0316](0316-a-brewery-issue-s-label-and-status-comment-name-the-person-s-next-action.md) (on tap with an open pull request is labelled `foedrum:awaiting-merge` only while one is ready to merge), [0350](0350-a-brewed-pull-request-is-a-draft-until-its-merge-brief-and-the-next-line-follows-the-brief.md) ("The label does not change", the `Next:` clause of a draft a person holds and of a pull request Foedrum follows no more that is not ready, and the held draft's line in the status comment), [0385](0385-a-person-reads-a-batch-as-one-of-four-states.md) (what a batch on tap with an open pull request waits for) and [1062](1062-serve-tells-what-waits-through-a-command-the-engineer-chooses.md) ("What waits": which pull request on tap is told)
 
 ## Context
 
@@ -39,6 +39,7 @@ The merge brief and the draft mark already said which pull request is ready (ADR
   Beside one to merge, `foedrum status` names the others after `not ready to merge yet:`.
 - **The status comment** shows the same words on its first line.
   Of a pull request that waits for `draft`, its `Next:` line says `mark <url> ready yourself, then merge it: it is a draft`.
+  Of one Foedrum follows no more that waits for anything else, it says `Foedrum follows <url> no more:` and that wait's words.
   Of a draft a person holds, a current merge brief's line says `is a draft a person holds, with a merge brief on <sha>` in place of `is ready to merge on <sha>`.
 - **The lane label is none** while no open pull request of the batch is ready, and `foedrum:awaiting-merge` once one is.
 - **The notify message** tells of a pull request only once it waits for nothing.
