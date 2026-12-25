@@ -417,6 +417,7 @@ describe('decisions of the Barkeeper that differ from the suggestion', () => {
 
   it('are marked, and one that agrees or had no suggestion is not', async () => {
     assert.match(await lineAfter(asking(), ['answer', '100', 'redis']), MARK);
+    assert.match(await lineAfter(asking(), ['cancel', '100']), MARK);
     assert.doesNotMatch(await lineAfter(asking(), ['answer', '100', 'sqlite']), MARK);
     assert.doesNotMatch(await lineAfter(failed(), ['retry', '100']), MARK);
     assert.match(await lineAfter(recommended('retry'), ['cancel', '100']), MARK);

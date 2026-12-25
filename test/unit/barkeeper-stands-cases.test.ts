@@ -8,6 +8,7 @@ import type { Command } from '../../src/engine/decide.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { MASH_OVERRIDE_REASON } from '../../src/engine/mash-in.ts';
 import { PROOF_CHANGED_QUESTION } from '../../src/engine/order-changes.ts';
+import type { Recipe } from '../../src/engine/recipes.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { append, eventsOf } from '../helpers/barkeeper.ts';
 import {
@@ -41,6 +42,7 @@ import {
   TIP,
 } from '../helpers/barkeeper-stands.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { firstHead, fixPullRequest, pushed } from '../helpers/open-pull-request.ts';
 
 const succeeded = (output: unknown = null) =>
@@ -111,6 +113,30 @@ describe('a question a person answered', () => {
     decisions.questionAnswered(store);
     asks(store, 'brew', 'Which queue should the job use?');
     await accepts(store, ['answer', '100', 'sqlite']);
+  });
+
+  it('stays refused after foedrum mash --override at a step that chooses no recipe', async () => {
+    // A Brewery's own mash-in may ask before the step that chooses the recipe.
+    const own = fakeRecipes({
+      all: recipes.find('all') as Recipe,
+      'mash-in': fakeRecipe({ steps: ['scout', 'innkeep'], chooses: ['innkeep'] }),
+    });
+    const store = storeOf();
+    decisions.questionAnswered(store);
+    fail(store, 'brew');
+    const override = createCommandLog({ store, recipes: own }).issue(
+      {
+        kind: 'recipe',
+        batchId: 'b1',
+        recipe: 'mash-in',
+        reason: MASH_OVERRIDE_REASON,
+        ...PERSON,
+      } as unknown as Command,
+      new Date(at),
+    );
+    assert.equal(override.kind, 'accepted');
+    asks(store, 'scout');
+    await refuses(store, ['answer', '100', 'redis'], /answer/i, { recipes: () => own });
   });
 
   it('is read by its text, so another step asking it is refused too', async () => {
@@ -200,6 +226,17 @@ describe('a retry of a person', () => {
     await refuses(store, ['pause', '100'], /retr|stop|paus|continu/i);
     await refuses(store, ['pause', '--all'], /retr|stop|paus|continu/i);
     await refuses(store, ['cancel', '100'], /retr|stop/i);
+  });
+
+  it('of a batch a person stopped refuses no pause once that batch has ended', async () => {
+    const store = storeOf();
+    decisions.stopped(store);
+    issue(store, { kind: 'retry', batchId: 'b1', ...PERSON });
+    fail(store, 'brew');
+    issue(store, { kind: 'cancel', batchId: 'b1', ...PERSON });
+    append(store, otherBatch('b2', 100));
+    await accepts(store, ['pause', '100']);
+    await accepts(store, ['pause', '--all']);
   });
 });
 
@@ -326,6 +363,7 @@ describe('a pause of a person', () => {
     };
     await refuses(await ownPause(), ['continue', '--all'], /paus/i);
     await accepts(await ownPause(), ['continue', '100']);
+    await accepts(await ownPause(), ['pause', '--all']);
   });
 
   it('of the whole Brewery refuses end, continue --all and a pause in its place', async () => {
@@ -352,6 +390,15 @@ describe('a continue or a rank of a person', () => {
       await accepts(store, ['cancel', '100']);
     });
   }
+
+  it('refuses the Barkeeper still while another batch of the order is live', async () => {
+    const store = storeOf();
+    decisions.continued(store);
+    append(store, otherBatch('b2', 100));
+    issue(store, { kind: 'cancel', batchId: 'b2', ...PERSON });
+    fail(store, 'brew');
+    await refuses(store, ['pause', '100'], /continu/i);
+  });
 
   it('with --all leaves an order first ordered later to be paused by name, never all', async () => {
     const store = storeOf();
