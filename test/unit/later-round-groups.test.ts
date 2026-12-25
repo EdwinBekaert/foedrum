@@ -268,20 +268,24 @@ const deeperGroups = [
   '  });',
   '});',
 ];
-const deeperVitest = (_root: string, survivorRun: boolean): ReportedTest[] =>
-  junitTests(
-    testsuite(
-      testFile,
-      testcase({
-        classname: testFile,
-        name: 'a > x',
-        ...(survivorRun
-          ? { failure: { message: 'expected -3 to be 3', type: 'AssertionError' } }
-          : {}),
-      }),
-      testcase({ classname: testFile, name: 'a > b > x' }),
-    ),
-  );
+/** vitest's JUnit of `deeperGroups`: the survivor fails the test named `killer`. */
+const deeperVitest =
+  (killer: 'a > x' | 'a > b > x') =>
+  (_root: string, survivorRun: boolean): ReportedTest[] =>
+    junitTests(
+      testsuite(
+        testFile,
+        ...['a > x', 'a > b > x'].map((name) =>
+          testcase({
+            classname: testFile,
+            name,
+            ...(survivorRun && name === killer
+              ? { failure: { message: 'expected -3 to be 3', type: 'AssertionError' } }
+              : {}),
+          }),
+        ),
+      ),
+    );
 
 /** Two tests of one name whose groups no line names. */
 const unnamedGroups = [
@@ -335,9 +339,18 @@ describe('the groups a removed line must stand under, when the file declares a n
     const end = await prove({
       lines: deeperGroups,
       to: { 3: stronger, 7: '      clamp(12);' },
-      report: deeperVitest,
+      report: deeperVitest('a > x'),
     });
     assert.deepEqual(end.ending, weakenedAt(testFile, 7));
+  });
+
+  it('refuses a line of a namesake that stands in fewer groups than the killing test', async () => {
+    const end = await prove({
+      lines: deeperGroups,
+      to: { 3: '    add(1, 2);', 7: '      assert.equal(clamp(-12), 0);' },
+      report: deeperVitest('a > b > x'),
+    });
+    assert.deepEqual(end.ending, weakenedAt(testFile, 3));
   });
 
   it("refuses a line when no line above either test names the killing test's group", async () => {

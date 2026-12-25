@@ -14,7 +14,6 @@ import type { EventStore } from '../../src/engine/event-store.ts';
 import { mutantsCapEffects } from '../../src/engine/mutants-cap.ts';
 import { pullRequestKey, pushKey } from '../../src/engine/pull-request.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import { survivorText } from '../../src/engine/survivors.ts';
 import type { ReportedTest } from '../../src/formats/test-report.ts';
 import type { MutantRecord } from '../../src/schemas/events.ts';
 import { eventBuilders } from '../helpers/events.ts';
@@ -29,6 +28,7 @@ import {
   testFile,
   worktreePath,
 } from '../helpers/later-round-proof.ts';
+import { noKill } from '../helpers/later-round-reports.ts';
 import { mutantsHost } from '../helpers/mutants-host.ts';
 import { blockedOn, clampSurvivor } from '../helpers/survivor-rounds.ts';
 
@@ -56,12 +56,6 @@ const prove = async (
     mutated: ({ path }) => mutated(path),
   });
   return end.ending;
-};
-
-const noKill = {
-  kind: 'failed',
-  retryable: false,
-  reason: `the red proof of step gauge failed: no new test fails on a surviving mutant: ${survivorText(addSurvivor)}`,
 };
 
 describe('the kills of a survivor round that added no test', () => {
