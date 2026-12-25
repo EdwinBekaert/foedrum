@@ -17,6 +17,7 @@ A later write to the closed terminal also fails as an `error` event on standard 
   `claude` has been reported to take 65 to 71 s to exit on a hang-up with long `SessionEnd` hooks, and the attempt's lease of 5 minutes outlasts the wait.
 - **It starts nothing after the stop**, the step the recorded end makes due included, also in a tick under way.
   A lauter run whose session has not opened opens none and is not recorded.
+  With a lauter session or without one, the tick under way at the stop begins no further start or effect.
 - **A valid out doc counts whatever `claude`'s exit code**, which varies after a hang-up.
   Without one the session ends as it would had brew not stopped.
 - **Only a lauter session is waited for.**
