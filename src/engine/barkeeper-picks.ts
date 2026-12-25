@@ -5,6 +5,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { Event } from '../schemas/events.ts';
 import { type Batch, foldedBatch, latestStopOrder, type State } from './fold.ts';
+import { counted } from './receipt.ts';
 import type { Recipes } from './recipes.ts';
 
 type Compared = Extract<Event, { type: 'barkeeper.compared' }>;
@@ -61,7 +62,6 @@ export const pickCounts = (events: readonly Event[]): string[] => {
   const compared = events.filter((event) => event.type === 'barkeeper.compared');
   return [...Map.groupBy(compared, ({ kind }) => kind)].map(([kind, all]) => {
     const latest = all.slice(-COUNTED);
-    const times = latest.length === 1 ? 'time' : 'times';
-    return `${kind}: same as yours ${latest.filter(agreed).length} of ${latest.length} ${times}`;
+    return `${kind}: same as yours ${latest.filter(agreed).length} of ${counted(latest.length, 'time')}`;
   });
 };
