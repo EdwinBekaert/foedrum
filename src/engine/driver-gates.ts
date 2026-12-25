@@ -10,9 +10,9 @@ import type { DriverOptions, RepositoryWorktrees } from './driver.ts';
 import type { Ledger } from './effects.ts';
 import type { EventStoreTransaction } from './event-store.ts';
 import { type Attempt, attemptRecipeOf, type Batch, type State } from './fold.ts';
-import { heardUpTo, type OrderCheck } from './order-changes.ts';
+import { heardUpTo } from './order-changes.ts';
 import { checkedPartsOf, cleanedShown, type OrderSecretGate } from './order-secrets.ts';
-import { PULL_REQUEST_RECIPE, type PullRequestHeadCheck } from './pull-request-claims.ts';
+import { PULL_REQUEST_RECIPE } from './pull-request-claims.ts';
 import { fixRoundEnded } from './pull-request-fix.ts';
 import { type Recipe, type RecipeAction, STOCKTAKING_GROUP } from './recipes.ts';
 import { commentsReadBefore, commentsReadBy } from './session-resume.ts';
@@ -66,6 +66,15 @@ type BeforeStart = 'start' | 'cancelled' | 'refused' | 'unrun' | 'held';
 
 /** The out doc of a step that ended without running. */
 const doneWith = (summary: string) => ({ status: 'done', summary, assumptions: [] });
+
+/** What `read` gives; one that fails throws `failure` with why. */
+const readOrThrow = async <T>(failure: string, read: () => Promise<T>): Promise<T> => {
+  try {
+    return await read();
+  } catch (error) {
+    throw new Error(`${failure}: ${messageOf(error)}`);
+  }
+};
 
 export const createStartGates = (options: StartGatesOptions) => {
   const {
@@ -207,14 +216,10 @@ export const createStartGates = (options: StartGatesOptions) => {
     const system = runsSystem?.(ref) === true;
     if (bumpCheck === undefined || !(system || brews(ref))) return false;
     if (attemptRecipeOf(currentState(), ref) !== PULL_REQUEST_RECIPE) return false;
-    let bump: boolean;
-    try {
-      bump = await bumpCheck(batch);
-    } catch (error) {
-      throw new Error(
-        `the pull request could not be checked for a Dependabot bump: ${messageOf(error)}`,
-      );
-    }
+    const bump = await readOrThrow(
+      'the pull request could not be checked for a Dependabot bump',
+      () => bumpCheck(batch),
+    );
     if (bump === system) return false;
     const when = system ? 'not a Dependabot bump' : 'dependabot';
     const output = system
@@ -263,14 +268,10 @@ export const createStartGates = (options: StartGatesOptions) => {
    */
   const changedOrder = async (batch: Batch, ref: AttemptRef): Promise<boolean> => {
     if (orderCheck === undefined || !readsIssue(batch, ref)) return false;
-    let changes: Awaited<ReturnType<OrderCheck>>;
-    try {
-      changes = await orderCheck(batch);
-    } catch (error) {
-      throw new Error(
-        `the order could not be checked for changes since its approval: ${messageOf(error)}`,
-      );
-    }
+    const changes = await readOrThrow(
+      'the order could not be checked for changes since its approval',
+      () => orderCheck(batch),
+    );
     if (changes === undefined) return false;
     issueHolding(batch.id, { kind: 'order_changed', ...ref, ...changes });
     return true;
@@ -284,14 +285,10 @@ export const createStartGates = (options: StartGatesOptions) => {
    */
   const movedHead = async (batch: Batch, ref: AttemptRef): Promise<boolean> => {
     if (headCheck === undefined) return false;
-    let moved: Awaited<ReturnType<PullRequestHeadCheck>>;
-    try {
-      moved = await headCheck(batch);
-    } catch (error) {
-      throw new Error(
-        `the head of the pull request could not be checked since its approval: ${messageOf(error)}`,
-      );
-    }
+    const moved = await readOrThrow(
+      'the head of the pull request could not be checked since its approval',
+      () => headCheck(batch),
+    );
     if (moved === undefined) return false;
     issueHolding(batch.id, { kind: 'head_moved', ...ref, ...moved });
     return true;
@@ -386,14 +383,10 @@ export const createStartGates = (options: StartGatesOptions) => {
       heardBefore: commentsReadBefore(source, from),
       approvedUpTo: attempt?.proofApproved?.upTo,
     };
-    let changes: Awaited<ReturnType<OrderCheck>>;
-    try {
-      changes = await orderCheck(source, undefined, reads);
-    } catch (error) {
-      throw new Error(
-        `the source of a proof could not be checked for changes since its approval: ${messageOf(error)}`,
-      );
-    }
+    const changes = await readOrThrow(
+      'the source of a proof could not be checked for changes since its approval',
+      () => orderCheck(source, undefined, reads),
+    );
     if (changes === undefined) return false;
     issueHolding(batch.id, {
       kind: 'proof_changed',
