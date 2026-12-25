@@ -1,6 +1,6 @@
 # 2277c. The intake records a person's draft of a pull request whose brief is current
 
-Date: 2026-12-25 · Status: Accepted · Amends [1818](1818-a-merged-tree-check-runs-no-coverage-and-a-draft-pull-request-waits-for-ready-before-its-whole-suite-run.md) (a person's hold is also found while no draft mark is due, and ends once the pull request is ready again) and [2263](2263-no-surface-says-to-merge-a-pull-request-that-is-not-ready.md) (a pull request a person makes a draft while its brief stays current is seen as one, and a recorded hold is taken back)
+Date: 2026-12-25 · Status: Accepted · Amends [0350](0350-a-brewed-pull-request-is-a-draft-until-its-merge-brief-and-the-next-line-follows-the-brief.md) (the intake also records a mark, with nothing to apply: a draft mark for a hold it finds, and a ready mark for one that ended, whether or not the brief is current), [1818](1818-a-merged-tree-check-runs-no-coverage-and-a-draft-pull-request-waits-for-ready-before-its-whole-suite-run.md) (a person's hold is also found while no draft mark is due, and ends once the pull request is ready again) and [2263](2263-no-surface-says-to-merge-a-pull-request-that-is-not-ready.md) (a pull request a person makes a draft while its brief stays current is seen as one, and a recorded hold is taken back)
 
 ## Context
 
