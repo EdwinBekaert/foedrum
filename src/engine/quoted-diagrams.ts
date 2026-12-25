@@ -100,7 +100,7 @@ const shape = (line: string, at: number): { text: string; end: number } | 'none'
   }
   const to = line.indexOf(close, from);
   if (to <= from) return undefined;
-  const slant = line[to - 1] ?? '';
+  const slant = line.charAt(to - 1);
   if (slanted && to - 1 > from && (slant === '/' || slant === '\\')) {
     return { text: `[${line[from]}${quoted(line.slice(from + 1, to - 1))}${slant}]`, end: to + 1 };
   }
@@ -123,7 +123,11 @@ const statement = (line: string): string | undefined => {
     pattern.lastIndex = at;
     return pattern.exec(line);
   };
-  const space = () => take(sticky(SPACE)?.[0] ?? '');
+  const space = () => {
+    SPACE.lastIndex = at;
+    SPACE.test(line);
+    take(line.slice(at, SPACE.lastIndex));
+  };
   const node = (): boolean => {
     const id = sticky(ID)?.[0];
     if (id === undefined) return false;
@@ -255,14 +259,14 @@ export const quotedDiagrams = (text: string): string => {
   const lines = text.split(NEWLINE);
   const out: string[] = [];
   for (let at = 0; at < lines.length; at += 1) {
-    const line = lines[at] ?? '';
+    const line = String(lines[at]);
     const opener = fenceOpened(line);
     if (opener === undefined) {
       out.push(line);
       continue;
     }
     let end = at + 1;
-    while (end < lines.length && !fenceCloses(opener.run, lines[end] ?? '')) end += 1;
+    while (end < lines.length && !fenceCloses(opener.run, String(lines[end]))) end += 1;
     const body = lines.slice(at + 1, end);
     const closer = lines.slice(end, end + 1);
     const diagram = /^[ \t]*mermaid(?:[ \t]|$)/i.test(opener.info) ? quotedDiagram(body) : body;
