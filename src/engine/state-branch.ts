@@ -54,6 +54,10 @@ export const batchOf = (event: Event): string | undefined => {
     // A right holds for the whole Brewery, so rack's archive never forgets it with a batch.
     case 'right.granted':
     case 'right.revoked':
+    // A decision names an order, so its record outlives the order's batches.
+    case 'barkeeper.decided':
+    // What it ends may be a rank or a continue, which name no batch either.
+    case 'order.ended':
       return undefined;
     // A refusal of a pause or a continue names no batch.
     case 'command.refused':

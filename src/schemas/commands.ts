@@ -119,6 +119,9 @@ export const HandoverCommand = z.strictObject({
 });
 export type HandoverCommand = z.infer<typeof HandoverCommand>;
 
+export const DecisionsCommand = z.strictObject({ command: z.literal('decisions') });
+export type DecisionsCommand = z.infer<typeof DecisionsCommand>;
+
 export const ReplayCommand = z.strictObject({ command: z.literal('replay'), issue: BatchOrIssue });
 export type ReplayCommand = z.infer<typeof ReplayCommand>;
 

@@ -25,6 +25,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import { schemaTakes } from '../helpers/barkeeper.ts';
 import {
   attemptReadEvent,
+  barkeeperDecidedEvent,
   commandRefusedEvent,
   eventBuilders,
   proofApprovedEvent,
@@ -117,11 +118,16 @@ describe('logPathOf', () => {
     'right.revoked': [rightRevokedEvent(), 'events.jsonl'],
     'command.refused': [commandRefusedEvent({ batchId: 'b1' }), 'batches/b1/events.jsonl'],
   };
+  // A decision of the Barkeeper is the Brewery's too, so that rack's archive of a batch leaves it.
+  const decidedPlaced: { 'barkeeper.decided': [Event, string] } = {
+    'barkeeper.decided': [barkeeperDecidedEvent(), 'events.jsonl'],
+  };
   const placed: Record<Exclude<Event['type'], Unbuilt>, [Event, string]> = {
     ...attemptReadPlaced,
     ...proofChosenPlaced,
     ...proofApprovedPlaced,
     ...rightsPlaced,
+    ...decidedPlaced,
     'batch.ordered': [orderedB1, 'batches/b1/events.jsonl'],
     'batch.recipe_chosen': [
       recipeChosenBy.label({ batchId: 'b2', recipe: 'pint', reason: 'label' }),
@@ -260,6 +266,7 @@ describe('logPathOf', () => {
       'batches/b1/events.jsonl',
     ],
     'order.paused': [eventBuilders['order.paused']({ by: 'ada', via: 'terminal' }), 'events.jsonl'],
+    'order.ended': [eventBuilders['order.ended'](), 'events.jsonl'],
     'order.ranked': [
       eventBuilders['order.ranked']({
         order: { issue: 7, repo: 'acme/web' },

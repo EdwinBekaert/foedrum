@@ -402,26 +402,20 @@ const repeatedReason = (batch: Batch, reason: Exhausted): string | undefined => 
 };
 
 /**
- * What Foedrum recommends from the facts it recorded, by a fixed list of rules that never asks a
- * model, or that it cannot tell which option is right, and what to read: `command` writes
- * a command or a link as the reader shows it, and `told` writes a failure reason as the reader
- * shows one. The rules, in order: retry is not recommended when the step's last two attempts failed
- * for the same reason, since it runs the same step on the same code; else the retry or rewind the
- * stop offers that most often resolved the stops of its fingerprint, from `remedies`.
+ * What the facts recorded say of a stop's options, by a fixed list of rules that never asks a
+ * model. The rules, in order: retry is not recommended when the step's last two attempts failed
+ * for the same reason (`repeated`), since it runs the same step on the same code; else the retry or
+ * rewind the stop offers that most often resolved the stops of its fingerprint (`best`), from
+ * `remedies`.
  */
-export const cannotTellText = (
+export const recommendationOf = (
   batch: Batch,
   reason: StuckReason,
-  called: string,
-  command: (text: string) => string,
-  told: (text: string, stepId: string) => string = oneLine,
-  remedies: readonly Remedy[] = [],
-): string => {
+  remedies: readonly Remedy[],
+): { repeated?: string; best?: Remedy } => {
   if (reason.kind === 'attempts_exhausted') {
     const repeated = repeatedReason(batch, reason);
-    if (repeated !== undefined) {
-      return `Foedrum does not recommend ${command(`foedrum retry ${called}`)}: the last two attempts of ${command(reason.stepId)} failed for the same reason (${told(plainReason(repeated), reason.stepId)}), and a retry runs the same step on the same code.`;
-    }
+    if (repeated !== undefined) return { repeated };
   }
   const offered = batch.lane.kind === 'stuck' ? batch.lane.options : [];
   // A stable sort: of equal counts, the remedy the log holds first stays first.
@@ -431,6 +425,27 @@ export const cannotTellText = (
         (name === 'retry' || name === 'rewind') && offered.includes(name) && worked > 0,
     )
     .sort((a, b) => b.worked - a.worked);
+  return best === undefined ? {} : { best };
+};
+
+/**
+ * What Foedrum recommends at a stop (`recommendationOf`), or that it cannot tell which option is
+ * right, and what to read: `command` writes a command or a link as the reader shows it, and
+ * `told` writes a failure reason as the reader shows one.
+ */
+export const cannotTellText = (
+  batch: Batch,
+  reason: StuckReason,
+  called: string,
+  command: (text: string) => string,
+  told: (text: string, stepId: string) => string = oneLine,
+  remedies: readonly Remedy[] = [],
+): string => {
+  const { repeated, best } = recommendationOf(batch, reason, remedies);
+  if (repeated !== undefined) {
+    const { stepId } = reason as Exhausted;
+    return `Foedrum does not recommend ${command(`foedrum retry ${called}`)}: the last two attempts of ${command(stepId)} failed for the same reason (${told(plainReason(repeated), stepId)}), and a retry runs the same step on the same code.`;
+  }
   if (best !== undefined) {
     // A rewind takes what its option line takes, with the step filled in, since a rewind with the step
     // alone is refused. The step is a person's word, possibly typed in a GitHub comment: it stays on one line.

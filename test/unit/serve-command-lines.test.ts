@@ -11,6 +11,7 @@ import { fold } from '../../src/engine/fold.ts';
 import { Event, Surface } from '../../src/schemas/events.ts';
 import { schemaTakes } from '../helpers/barkeeper.ts';
 import {
+  barkeeperDecidedEvent,
   commandRefusedEvent,
   eventBuilders,
   proofApprovedEvent,
@@ -288,6 +289,13 @@ const rows: Row[] = [
     line: /\brevok|\b(taken|took) back\b/i,
     includes: ['rewind'],
   },
+  {
+    covers: 'barkeeper.decided' as string as Event['type'],
+    name: 'a decision of the Barkeeper, with its reason',
+    events: [barkeeperDecidedEvent({ order: { issue: 12 }, reason: 'the runner was down' })],
+    line: /barkeeper|decid/i,
+    includes: ['#12', 'the runner was down'],
+  },
 ];
 
 /**
@@ -325,6 +333,12 @@ describe('commandLines', () => {
         }
       }
     });
+  });
+
+  it('says nothing of an order that is over: what ended it has its own line', () => {
+    const ended = eventBuilders['order.ended']({ order: { issue: 12 } });
+    schemaTakes([ended]);
+    assert.deepEqual(said([ended]), []);
   });
 
   describe('who (#1908)', () => {

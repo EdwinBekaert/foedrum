@@ -113,6 +113,8 @@ It holds no `ANTHROPIC_*` variable either, so a brewer's login is its agent's an
 
 An interactive step's attempt runs as a person's `claude` session in `foedrum brew`'s terminal instead, and ends by the out doc it wrote through the same `settleAttempt`: [interactive steps](interactive-steps.md).
 
+**Code, the runner's run:** `attemptRun` in `src/brewers/claude-runner.ts` holds the order of its steps, which share one `AttemptRun` that the stall clock reads too ([ADR 2244c](../../adr/2244c-the-mapped-red-proof-and-the-claude-runner-run-as-named-steps-and-one-function-reads-a-file-at-a-commit.md))
+
 **Code, checks before a brewer's end:** `sendBackLines`, `sendBackMessage` and `afterSendBack` in `src/brewers/send-back.ts`, run by `checkedBeforeEnd` in `src/brewers/claude-runner.ts`, after a round with commits and after a Cellarman's round with none; `redTestFiles` in `src/checks/red-tests.ts`, `changedPaths` in `src/workspace/attempt-commits-git.ts` ([ADR 0381](../../adr/0381-a-brewer-that-writes-code-runs-the-quick-checks-before-its-end-and-is-sent-back-once.md))
 
 **Code, lockfile refresh:** `lockfileRefreshes`/`refreshLockfiles` in `src/checks/lockfile.ts` (npm, Cargo found above, NuGet and a `Directory.Packages.props` walked below), run by `lockfilesRefreshed` in `src/brewers/claude-runner.ts`, committed by `openBranchCommit` in `src/workspace/merge-tree-git.ts` ([ADR 0412](../../adr/0412-foedrum-refreshes-and-commits-the-npm-lockfile-a-release-bump-leaves-behind.md), [ADR 0415](../../adr/0415-a-release-bump-also-refreshes-a-cargo-lock-and-a-nuget-packages-lock-json.md))

@@ -11,6 +11,7 @@ import { planOf } from '../../src/schemas/plan.ts';
 import {
   append,
   BARKEEPER,
+  because,
   eventsOf,
   grantsBut,
   grantsOf,
@@ -40,7 +41,7 @@ import { commandRefusedEvent, eventBuilders } from '../helpers/events.ts';
 import { planTouching } from '../helpers/sub-order-plan.ts';
 
 const now = new Date('2026-10-15T12:00:00.000Z');
-const who = { by: 'ada', via: BARKEEPER } as const;
+const who = { by: 'ada', via: BARKEEPER, ...because } as const;
 const of = { batchId: 'b1', ...who } as const;
 
 const logOf = (events: readonly Event[], grants: readonly Event[] = []) => {
@@ -187,7 +188,8 @@ describe('the kind a command takes by its name', () => {
   });
 
   it('takes the kind pause for continue', () => {
-    const paused = () => [eventBuilders['order.paused']({ by: 'ada', via: 'terminal' })];
+    // The Barkeeper's own pause: one of a person is not its to lift.
+    const paused = () => [eventBuilders['order.paused']({ by: 'ada', via: BARKEEPER })];
     needs('pause', paused, { kind: 'continue', ...who });
   });
 });
