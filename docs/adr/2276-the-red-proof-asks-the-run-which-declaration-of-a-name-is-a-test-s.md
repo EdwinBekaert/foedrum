@@ -1,0 +1,33 @@
+# 2276. The red proof asks the run which declaration of a name is a test's
+
+Date: 2026-12-25 · Status: Accepted · Amends [2222a](2222a-the-red-proof-tells-tests-apart-by-path-and-knows-pytest-xunit-and-node-assertions.md) (a removed line is matched to a test by what the run reports of its file before the groups decide, and a namesake in another test file is no longer taken for the killing test)
+
+## Context
+
+A round a mutant step sent back may take out a first-round line only inside a test that shows what the round is for.
+Which declaration that test is was read from the source and the groups alone, which failed both ways.
+A weakened namesake passed when the killing test was declared where no line shows its name, or stood in another file.
+A sound round was refused when the only test of its name stood under a group the source does not spell as the report does: an escaped quote, a template, a name on the next line, or `adds...` and `C++` beside a dotted classname.
+
+## Decision
+
+The rules in full are the [red proof](../design/checks/red-proof.md)'s.
+
+- **A removed line is asked only of its file's tests**: those the report or the classname places there, and those placed nowhere.
+- **Two tests of one path name no declaration**, unless the report places the killing one at a line that declares its name, which node's TAP does for a failing test.
+- **The one test of its name is its declaration's**: the file declares the name once and the run holds one test that declaration can make, so its groups are not compared.
+- **Else the groups decide**, as before.
+
+## Consequences
+
+- A batch under way needs no change, and a Brewery changes nothing by hand.
+- Refused, though sound: a line of a test whose path the run holds twice for its file, where its report gives no line that declares it, such as a loop's rows that share one name, a test two modules' runs both report, or, in JUnit without lines, a quoted test beside a hidden namesake.
+- Refused: a round that moves a killing test to another file and takes its lines out of the old one.
+- Still open: a killing test the report and the classname place nowhere may be taken for a namesake in another file, where their paths differ or the other is not reported.
+- Still open: a killing test declared where no line shows its name, under a group the file does not name, beside a namesake in another group.
+- Code: `lineOutsideTests`, `sightedIn` and `mayStandIn` in `src/checks/red-proof.ts`, `killedSurvivors` and `removedOutside` in `src/checks/mapped-proof.ts`.
+
+## Alternatives considered
+
+- **Read more forms of a group's name**, escapes and templates among them. Each new form needs its own rule, and none of them finds a test that no line declares.
+- **Count the tests of a path alone.** node's TAP places no passing test, so namesakes in two files would refuse the killing test's own lines.

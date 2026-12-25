@@ -140,14 +140,18 @@ The path is what the test stands in and then its name: for TAP its enclosing sub
 A runner may write the folder it ran in into a test's name, what it stands in or its `classname`, and a survivor's run has a folder of its own, so that folder is taken out of each before tests are told apart, in the worktree's run and in each survivor's.
 It is taken out by its path and by its real path, wherever a separator or the text's end follows it, with either separator and in either case, so a sibling folder whose name only starts with its name is left.
 `shownBy` and `killsNoMutant` still name each test as its report does, that folder left out.
-Which declaration of the name is the test's is read from the groups.
+Which declaration of the name is the test's is read from what the run reports of the line's file, and then from the groups ([ADR 2276](../../adr/2276-the-red-proof-asks-the-run-which-declaration-of-a-name-is-a-test-s.md)).
+A removed line is asked only of the tests that may stand in its file: those the report, or the classname, places there, at its path before or after the round, and those placed nowhere.
+Where the run holds two such tests of one path, one may be declared where no line shows its name, so neither is matched to a line, unless the line the report places the test at, in the file as the round left it, declares its name.
+Where the file declares the name once and the run holds one such test that declaration can make, the line lies in that test, however its groups are written.
+Else the groups decide.
 The report states them three ways: the suites or subtests, the parts of the classname split at `.` and `+` (a classname that is a file's path states none), and the parts of the name before its last ` > `.
 Each way keeps only the groups the file opens, with a `describe(`, `suite(`, `test(` or `it(` call that quotes the part, or with a `class`.
 When no way states such a group, a line lies in the test only when the file declares the name once.
-When a way states one, the groups opened above the declaration must hold each way's groups in its order, no group that no way states (a `describe` whose name is no literal included), and no group more often than a way states it, for a name declared once too: the test itself may be declared where no line shows its name.
+When a way states one, the groups opened above the declaration must hold each way's groups in its order, no group that no way states (a `describe` whose name is no literal included), and no group more often than a way states it, for a name declared once too: the run holds another test of it, which the declaration may be.
 The line then lies outside the test as well when a second declaration of the name stands in those groups, which cannot be told from the first.
 So it does when any declaration of the name stands under a `describe(`, `suite(`, `test(` or `it(` call whose first argument on that line is no whole string literal without a `${…}` hole (a variable, a table, a name on the next line), or under the line that closes a tagged template's table and opens its call: that group may be any the report states.
-What still passes, a namesake in another test file included, is listed in [ADR 2222a](../../adr/2222a-the-red-proof-tells-tests-apart-by-path-and-knows-pytest-xunit-and-node-assertions.md).
+What still passes is listed in [ADR 2276](../../adr/2276-the-red-proof-asks-the-run-which-declaration-of-a-name-is-a-test-s.md).
 The name is looked for in the file as it stood before the round, so a first-round test the round renamed is not found by its new name, and its removed lines lie in none: a renamed test cannot be told from one put in its place.
 A round that added a test and fails none on its code is the exception: its kill proves it whatever line it changed.
 A round that kills no survivor and fails no test is refused for no kill, as above, whatever it removed.
