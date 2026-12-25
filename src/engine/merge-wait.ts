@@ -3,8 +3,7 @@
 // merge one that is not ready (docs/design/humans/states.md). Pure.
 
 import { type Batch, type State, unendedPullRequests } from './fold.ts';
-import { briefNow, readyOf, reviewToFix } from './merge-brief.ts';
-import { checkPassed } from './pr-checks.ts';
+import { briefNow, everyCheckPassed, readyOf, reviewToFix } from './merge-brief.ts';
 import {
   headNotPushed,
   latestPush,
@@ -39,7 +38,7 @@ const theirHeadPassed = (state: State, batch: Batch, url: string): boolean => {
   ];
   return (
     found.every((head) => head === undefined || head === record.head) &&
-    record.checks.every(({ conclusion }) => checkPassed(conclusion))
+    everyCheckPassed(record.checks)
   );
 };
 

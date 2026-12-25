@@ -28,6 +28,13 @@ export interface ReadyRecord {
 }
 
 /**
+ * Whether every check of a finished record passed. A record keeps the failed checks first, so the
+ * ones it left out passed too.
+ */
+export const everyCheckPassed = (checks: readonly HeadCheck[]): boolean =>
+  checks.every(({ conclusion }) => checkPassed(conclusion));
+
+/**
  * Whether a recorded review of the open pull request of `batch` still has to start a fix round,
  * which a recipe with no way back never does. With no `recipes` to ask, its recipe has a way back,
  * as every default recipe does.
@@ -49,8 +56,7 @@ export const readyOf = (state: State, batch: Batch, recipes?: Recipes): ReadyRec
   // The latest record only, and only of the head the batch pushed.
   const latest = batch.pullRequestChecks?.[open.url];
   if (latest?.kind !== 'finished' || latest.head !== open.head) return undefined;
-  // A record keeps the failed checks first, so the ones it left out passed too.
-  if (!latest.checks.every(({ conclusion }) => checkPassed(conclusion))) return undefined;
+  if (!everyCheckPassed(latest.checks)) return undefined;
   // A conflict or a failing check on the merged tree of this head is open; a merged tree not
   // checked is not, nor an older head's.
   const base = baseChecksOn(batch, open.url, open.head).at(-1);
