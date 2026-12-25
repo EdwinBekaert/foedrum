@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { recordedChange } from '../../src/cli/concurrency-config.ts';
 import type { CliContext, CliResult } from '../../src/cli/run.ts';
 import { decide } from '../../src/engine/decide.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
@@ -12,11 +13,13 @@ import type { ClaimHost } from '../../src/engine/issue-claims.ts';
 import type { NipIssue } from '../../src/engine/nipper.ts';
 import { createGitHubClient } from '../../src/github/client.ts';
 import { githubNipIssue } from '../../src/github/order-activity.ts';
+import { githubOrderLabels } from '../../src/github/order-text.ts';
 import { createGitHubReads } from '../../src/github/reads.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import { append, BARKEEPER, eventsOf, grantsOf, REASON } from '../helpers/barkeeper.ts';
 import { fromBarkeeper, stopRecipes, storeAt } from '../helpers/barkeeper-stops.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { fakeFetch } from '../helpers/fake-fetch.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { config } from '../helpers/serve-brewery.ts';
@@ -155,6 +158,30 @@ describe('what nip reads of an issue on GitHub', () => {
     const read = githubNipIssue(createGitHubReads(client), client, 'acme/brewery');
     const { body, author, login } = await read({ issue: 7 });
     assert.deepEqual([body, author, login], ['', 'ann', 'brew-bot']);
+  });
+});
+
+describe('the labels of an issue', () => {
+  it('are read by name, whether GitHub lists each as a string or as an object', async () => {
+    const issue = {
+      number: 7,
+      state: 'open',
+      user: null,
+      labels: ['recipe:cellarman', { name: 'foedrum' }],
+    };
+    const { fetch } = fakeFetch([{ status: 200, body: issue }]);
+    const client = createGitHubClient({ exec: ghOver(fetch).exec });
+    const labels = githubOrderLabels(createGitHubReads(client), 'acme/brewery');
+    assert.deepEqual(await labels({ issue: 7 }), ['recipe:cellarman', 'foedrum']);
+  });
+});
+
+describe('a recorded change of the counts', () => {
+  it('says why where foedrum.jsonc would no longer pass its schema, and gives no text', () => {
+    const result = recordedChange(config(), { concurrency: 21 });
+    assert.equal(result.kind, 'refused');
+    assert.match(result.kind === 'refused' ? result.reason : '', /concurrency/);
+    assert.equal('text' in result, false);
   });
 });
 

@@ -232,7 +232,7 @@ export const cliFromCheckout = async (
       nipIssue: (config, order) => {
         const client = ghClient(config);
         const reads = createGitHubReads(client);
-        return githubNipIssue(reads, client, config.brewery ?? '')(order);
+        return githubNipIssue(reads, client, config.brewery)(order);
       },
       // What `pr` reads of a pull request, through the same login.
       pullRequests: (config) => githubPullRequestReads(createGitHubReads(ghClient(config))),

@@ -109,7 +109,7 @@ export interface CliContext {
    * What GitHub says of an issue with no batch, on the host `config` names, through gh's own login;
    * it rejects when any of it cannot be read. Only the Barkeeper's `recipe <issue> nip` calls it.
    */
-  nipIssue?: (config: BreweryConfig, order: OrderIssue) => Promise<NipIssue>;
+  nipIssue?: (config: BreweryConfig & { brewery: string }, order: OrderIssue) => Promise<NipIssue>;
   /**
    * The numbers among `fix` of the `open` findings of batch `batchId`'s findings stop that are
    * about a test file its Gauger committed, read with git in the clone and the repository's test

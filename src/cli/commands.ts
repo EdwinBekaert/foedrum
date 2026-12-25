@@ -1051,11 +1051,12 @@ const orderNip = async (
     };
   }
   const config = claim?.config ?? context.config();
-  if (config.brewery === undefined) return { refused: NAME_THE_BREWERY };
+  const { brewery } = config;
+  if (brewery === undefined) return { refused: NAME_THE_BREWERY };
   let found: NipIssue | undefined;
   try {
     const asked = claim === undefined ? { issue } : { issue, repo: claim.repo };
-    found = await context.nipIssue?.(config, asked);
+    found = await context.nipIssue?.({ ...config, brewery }, asked);
   } catch (error) {
     return {
       refused: `${name} is not ordered, since GitHub could not be read: ${messageOf(error)}`,
