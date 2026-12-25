@@ -13,7 +13,7 @@ A later write to the closed terminal also fails as an `error` event on standard 
 
 - **A stopped brew waits for its open lauter session and records its end**, then closes.
   The lauter step is the one the batch's recipe marks `chosenBy: "lauter"`, whichever command opened its session.
-- **It waits at most 2 minutes** after the stop.
+- **It waits at most 2 minutes**, counted once what brew was doing at the stop has ended.
   `claude` has been reported to take 65 to 71 s to exit on a hang-up with long `SessionEnd` hooks, and the attempt's lease of 5 minutes outlasts the wait.
 - **It starts nothing after the stop**, the step the recorded end makes due included, also in a tick under way.
   A lauter run whose session has not opened opens none and is not recorded.
@@ -23,13 +23,16 @@ A later write to the closed terminal also fails as an `error` event on standard 
   A pilot's panel files orders and sends the batch back with no review after it, so an answer written before the person agreed would act.
 - **The lost out doc is named.**
   When brew opens an interactive step again after its attempt was lost with its driver, a line names the out doc left in that attempt's folder, if there is one.
-  It is never recorded from there: nothing says it was finished.
+  Naming it records nothing: nothing says it was finished.
+  A session that continues the lost one in its worktree keeps that out doc, as a retry after a stopped driver does ([ADR 0529](0529-an-attempt-lost-because-its-driver-stopped-counts-against-no-attempt-and-the-next-serve-starts-it-again.md)), so it is recorded as that session's unless the session writes it again.
 - **Brew drops a line it cannot write**, to a closed terminal or a broken pipe.
-- **Every surface says to press Ctrl+D twice** to leave `claude`: with slash commands disabled, `/exit` is reported to answer `Unknown command`.
+- **The lines that open a session or a new window, the lauter prompts and the plugin's skills say to press Ctrl+D twice** to leave `claude`: with slash commands disabled, `/exit` is reported to answer `Unknown command`.
+  The panel prompts of `pilot-batch`, `stocktake` and `security-stocktake` still say Ctrl+C twice.
 
 ## Consequences
 
 - A lauter's plan may be recorded before the person was done with it: the batch is then Stuck as `plan_review`, and nothing is built until a person approves.
+- The recorded end reaches GitHub later: brew closes without another tick, so the state branch, the status comment and the plan comment follow with the next brew or serve that drives the batch.
 - A kill of foedrum that no signal handler sees (`SIGKILL`, a crash, a lost machine) still loses the session's end, and so does a session open past the 2 minutes.
   Its out doc stays in its folder, which the line above names.
 - After a stop that reaches brew alone (`kill`), `claude` goes on in the terminal while brew waits.
