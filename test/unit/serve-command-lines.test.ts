@@ -301,9 +301,17 @@ const rows: Row[] = [
   {
     covers: 'barkeeper.picked' as string as Event['type'],
     name: 'a pick of the Barkeeper, with its reason',
-    events: [barkeeperPickedEvent({ batchId: '12-1', reason: 'the runner was down' })],
+    events: [
+      barkeeperPickedEvent({
+        batchId: '12-1',
+        kind: 'recipe',
+        command: 'recipe',
+        answer: ['porter'],
+        reason: 'the runner was down',
+      }),
+    ],
     line: /\bpick/i,
-    includes: ['#12', 'retry', 'the runner was down'],
+    includes: ['#12', 'recipe porter', 'the runner was down'],
   },
 ];
 

@@ -35,6 +35,7 @@ import {
   START,
 } from '../helpers/barkeeper-stands.ts';
 import {
+  batchIn,
   failedStop,
   findingsStop,
   fromBarkeeper,
@@ -46,6 +47,7 @@ import {
 } from '../helpers/barkeeper-stops.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
 import { barkeeperComparedEvent, barkeeperPickedEvent, eventBuilders } from '../helpers/events.ts';
+import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { config } from '../helpers/serve-brewery.ts';
 
 /** The overrides of a command on a batch of `history`, whose commits git reads from a fake. */
@@ -152,6 +154,30 @@ describe('a pick and the engineer’s command', () => {
     assert.deepEqual(comparedIn(store), []);
     await engineer(store, ['retry', '100']);
     assert.equal(comparedIn(store).length, 1);
+  });
+
+  it('are compared by a command that ends the stop and leads straight to a new one', async () => {
+    // A claimed pull request's batch, whose only step a skip leaves at the stop for its brief.
+    const claimed = { head: 'a'.repeat(40), base: 'main', author: 'ann' };
+    const events = failedStop('nip', 'taste').map((event) =>
+      event.type === 'batch.ordered' ? { ...event, claimedPullRequest: claimed } : event,
+    );
+    const nip = fakeRecipe({ steps: ['taste'], pullRequests: [] });
+    const guest = { recipes: () => fakeRecipes({ nip }) };
+    const store = storeAt(events);
+    await picked(store, ['skip', '100'], guest);
+    await engineer(store, ['skip', '100'], guest);
+    const { lane } = batchIn(store);
+    assert.equal(lane.kind === 'stuck' ? lane.reason.kind : lane.kind, 'guest_brief');
+    assert.deepEqual(comparedIn(store), [
+      barkeeperComparedEvent({
+        kind: 'skip',
+        picked: { command: 'skip', answer: [], reason: REASON },
+        command: 'skip',
+        by: 'bea',
+        at: ANSWERED,
+      }),
+    ]);
   });
 
   it('are not compared when the engine ends the stop, as its pull request merges', async () => {
@@ -383,6 +409,11 @@ describe('foedrum picks', () => {
       'cancel: same as yours 1 of 1 times',
       'recipe: same as yours 18 of 20 times',
     ]);
+  });
+
+  it('says time, not times, for a single answer', async () => {
+    const lines = (await listed(holding([comparison('retry', true)]))).split('\n');
+    assert.ok(lines.includes('retry: same as yours 1 of 1 time'), lines.join('\n'));
   });
 
   it('counts the last 20 answers of each kind', async () => {
