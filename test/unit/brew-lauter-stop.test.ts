@@ -18,7 +18,7 @@ import { interactiveBrewerRunnerWith } from '../../src/brewers/interactive-runne
 import { type BrewRequest, runBrew } from '../../src/cli/brew.ts';
 import { brewShellOf, brewWriter } from '../../src/cli/brew-main.ts';
 import { foregroundGate } from '../../src/cli/foreground-gate.ts';
-import type { ServeShell } from '../../src/cli/serve.ts';
+import { INTERVAL_MS, type ServeShell } from '../../src/cli/serve.ts';
 import { type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
 import type { AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { readBreweryFiles } from '../../src/engine/brewery-files.ts';
@@ -36,6 +36,8 @@ import { brewer, local, serveInputs } from '../helpers/serve-brewery.ts';
 
 const t0 = Date.parse('2026-10-22T12:00:00.000Z');
 const MINUTE = 60_000;
+/** How long after a stop brew waits for a lauter session. */
+const LAUTER_DEADLINE = 2 * MINUTE;
 
 const Answer = z.object({
   summary: z.string(),
@@ -80,7 +82,14 @@ const fakeTime = () => {
     now = until;
     await settle();
   };
-  return { clock: () => new Date(now), elapsed: () => now - t0, wait, advance };
+  /** Moves the clock `ms` in one step and ends each wait then due once, so a long one costs no loop. */
+  const jump = async (ms: number): Promise<void> => {
+    await settle();
+    now += ms;
+    for (const timer of [...timers].filter(({ due }) => due <= now)) timer.end();
+    await settle();
+  };
+  return { clock: () => new Date(now), wait, advance, jump };
 };
 
 /** The person's `claude` in the foreground: open until the test closes it. */
@@ -334,8 +343,8 @@ describe('runBrew and a stop while a session is open (#616)', () => {
   };
 
   /** What the succeeded attempt of `stepId` answered; fails when it did not succeed. */
-  const answerOf = (stepId: string) => {
-    const outcome = outcomeOf(stepId);
+  const answerOf = (stepId: string, attempt = 1) => {
+    const outcome = outcomeOf(stepId, attempt);
     assert.equal(outcome?.kind, 'succeeded', f.lines.join('\n'));
     return Answer.parse(outcome.kind === 'succeeded' ? outcome.output : undefined);
   };
@@ -348,6 +357,23 @@ describe('runBrew and a stop while a session is open (#616)', () => {
     await returns(run);
     assert.equal(answerOf('lauter').summary, 'Corrected');
     assert.equal(f.lock.held, false);
+  });
+
+  it('records a lauter session that a plain brew opened and a stop then found open', async () => {
+    ordered('mash');
+    await returns(brew(shellOf(mashPlanned)));
+    // Asked for where no session opens, so the batch waits for one.
+    await returns(brew(shellOf({}), { ...request, lauter: '12-1', noSessions: 'claude-code' }));
+    const run = brew(shellOf({}));
+    await passUntil(() => sessions.length === 1 || run.returned);
+    const [session] = sessions;
+    assert.ok(session !== undefined, f.lines.join('\n'));
+    stop();
+    await settle();
+    leave(session, 'plan.md', correctedPlan, 129);
+    await returns(run);
+    // The attempt that waited for a session was the first.
+    assert.equal(answerOf('lauter', 2).summary, 'Corrected');
   });
 
   it('records a lauter session that ends 10 s after the stop, and leaves the batch Stuck as plan_review on its corrected plan', async () => {
@@ -406,15 +432,16 @@ describe('runBrew and a stop while a session is open (#616)', () => {
     assert.deepStrictEqual(headless, ['plan#1']);
   });
 
-  it('holds brew for a lauter session that never ends only until its deadline, then closes and lets its lock go', async () => {
+  it('holds brew for a lauter session that never ends until two minutes after the stop, then closes and lets its lock go', async () => {
     const { run } = await openLauter('mash');
     stop();
-    await time.advance(10_000);
+    await time.jump(LAUTER_DEADLINE - 1000);
     assert.equal(run.returned, false, f.lines.join('\n'));
     assert.equal(f.lock.held, true);
-    await passUntil(() => run.returned, 10 * 60);
+    // Past the deadline, and past one tick of a wait that looks at the clock each tick.
+    await time.jump(1000 + INTERVAL_MS);
+    await passUntil(() => run.returned, 2);
     assert.equal(run.thrown, undefined);
-    assert.ok(time.elapsed() < 15 * MINUTE);
     assert.equal(f.lock.held, false);
     assert.equal(attemptOf('lauter')?.phase, 'started');
   });
@@ -477,11 +504,15 @@ describe('runBrew and a stop while a session is open (#616)', () => {
     if (left !== undefined) writeFileSync(join(lost.cwd, 'brew.md'), left);
     stop();
     await returns(first);
+    const stoppedAt = f.lines.length;
     // Past the lease of the lost attempt, within the deadline of its step.
     await time.advance(6 * MINUTE);
     /** The files under the lost worktree that hold what it left, as the next session opens. */
     let holding: string[] = [];
+    /** What the later brews said up to then. */
+    let said: string[] = [];
     opening = () => {
+      said = f.lines.slice(stoppedAt);
       holding = readdirSync(lost.cwd, { recursive: true, withFileTypes: true })
         .filter((entry) => entry.isFile())
         .map((entry) => join(entry.parentPath, entry.name))
@@ -499,7 +530,7 @@ describe('runBrew and a stop while a session is open (#616)', () => {
     assert.equal(sessions.length, 2, f.lines.join('\n'));
     assert.equal(outcomeOf('panel')?.kind, 'failed', 'the first attempt was lost');
     const [, reopened] = sessions as [Session, Session];
-    return { lost, reopened, holding };
+    return { lost, reopened, holding, said };
   };
 
   // The same owner resumes the session in its worktree; another one starts it in a new worktree.
@@ -509,10 +540,10 @@ describe('runBrew and a stop while a session is open (#616)', () => {
   ] as const) {
     it(`names the out doc a lost attempt left when brew opens its step again in ${where}`, async () => {
       const left = outDoc({ status: 'done', summary: 'Half a plan' });
-      const { lost, reopened, holding } = await reopenAfterLoss(owner, left);
+      const { lost, reopened, holding, said } = await reopenAfterLoss(owner, left);
       assert.equal(reopened.cwd === lost.cwd, owner === 'ann');
       assert.ok(
-        holding.some((file) => f.lines.some((line) => line.includes(file))),
+        holding.some((file) => said.some((line) => line.includes(file))),
         `${holding.join(' ')}\n${f.lines.join('\n')}`,
       );
     });
@@ -525,25 +556,45 @@ describe('runBrew and a stop while a session is open (#616)', () => {
     assert.ok(!f.lines.some((line) => line.includes(file)), f.lines.join('\n'));
   });
 
-  it("records the session's end though the terminal's output emits EIO after the stop", async () => {
+  const eio = () => Object.assign(new Error('write EIO'), { code: 'EIO' });
+  /** A terminal's output as Node's stream: once closed, each write fails later, as an 'error'. */
+  const fakeTerminal = () => {
     const written: string[] = [];
     let closed = false;
-    const eio = () => Object.assign(new Error('write EIO'), { code: 'EIO' });
-    const terminal = Object.assign(new EventEmitter(), {
+    const stream = Object.assign(new EventEmitter(), {
       isTTY: true,
       columns: 200,
       cursorTo: () => true,
       moveCursor: () => true,
       clearLine: () => true,
       clearScreenDown: () => true,
-      // As Node's stream to a terminal that closed: each write fails later, as an 'error' event.
       write: (text: string) => {
         written.push(text);
-        if (closed) process.nextTick(() => terminal.emit('error', eio()));
+        if (closed) process.nextTick(() => stream.emit('error', eio()));
         return true;
       },
     });
-    const { print } = brewWriter(terminal, { TERM: 'xterm-256color' });
+    const close = (): void => {
+      closed = true;
+      stream.emit('error', eio());
+    };
+    return { stream, written, close };
+  };
+
+  it('writes its lines to a terminal that takes no live line, and survives its EIO', async () => {
+    const { stream, written, close } = fakeTerminal();
+    const { terminal, print } = brewWriter(stream, { TERM: 'dumb' });
+    assert.equal(terminal, undefined);
+    close();
+    print('after the close');
+    await settle();
+    assert.ok(written.includes('after the close\n'), written.join(''));
+  });
+
+  it("records the session's end though the terminal's output emits EIO after the stop", async () => {
+    const { stream, written, close } = fakeTerminal();
+    const { terminal, print } = brewWriter(stream, { TERM: 'xterm-256color' });
+    assert.notEqual(terminal, undefined);
     const printed = (line: string) => {
       f.lines.push(line);
       print(line);
@@ -554,8 +605,7 @@ describe('runBrew and a stop while a session is open (#616)', () => {
       written.join(''),
     );
     stop();
-    closed = true;
-    terminal.emit('error', eio());
+    close();
     await settle();
     leave(session, 'plan.md', correctedPlan, 129);
     await returns(run);

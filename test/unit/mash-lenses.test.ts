@@ -92,7 +92,10 @@ describe('the default recipes that plan (ADR 0321)', () => {
   for (const name of ['mash', 'deep-mash']) {
     it(`${name} has its lauter session tell the person to press Ctrl+D twice once the plan is written`, () => {
       const prompt = defaults().brewers.find(name, 'lauter')?.interactive?.prompt ?? '';
-      assert.match(prompt, /\btell\b[^.]*\bpress Ctrl\+D twice\b/i);
+      const told = prompt
+        .split(/(?<=[.!?])\s+/)
+        .find((each) => /\btell\b/i.test(each) && /\bpress Ctrl\+D twice\b/i.test(each));
+      assert.match(told ?? '', /\b(once|after|when)\b[^,;]*\b(written|wrote|write|writing)\b/i);
     });
   }
 
