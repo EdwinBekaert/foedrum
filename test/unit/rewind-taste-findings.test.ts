@@ -434,6 +434,27 @@ describe('a Cellarman gets the findings of a taste round only in the round a rew
   });
 });
 
+describe('a Cellarman the Barkeeper rewound after a taste round with findings', () => {
+  const rewound = (by: { by: string; via: string }): Event[] => [
+    ...STUCK_AFTER_TASTE,
+    { ...rewoundTo('implement', NOTE, sha(I2)), ...by } as Event,
+    ...running('implement', 3, I2),
+  ];
+
+  it('reads in the head of its findings that the Barkeeper rewound the batch', async () => {
+    const events = rewound({ by: 'ada', via: 'barkeeper' });
+    const text = inputText(await planRound(events, 'implement', 3), 'route');
+    assert.match(text, /Barkeeper rewound the batch to step implement/);
+    assert.doesNotMatch(text, /a person rewound/i);
+  });
+
+  it('reads that a person rewound the batch, as before: regression test', async () => {
+    const events = rewound({ by: 'bea', via: 'terminal' });
+    const text = inputText(await planRound(events, 'implement', 3), 'route');
+    assert.ok(text.startsWith('A person rewound the batch to step implement, after step taste'));
+  });
+});
+
 /** The recipe of `STUCK_AFTER_TASTE`, with a Taster of the plan before the code. */
 const withPlanTaster = {
   ...noFiles,

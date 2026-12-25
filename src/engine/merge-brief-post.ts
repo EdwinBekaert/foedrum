@@ -81,7 +81,7 @@ import {
   withheldFinding,
   withheldOfStep,
 } from './security-findings.ts';
-import { endedText, pastBySkip } from './skip-past.ts';
+import { endedText, leftOpenBy, pastBySkip, skipNamed } from './skip-past.ts';
 import { capped, checkOf, link, plain, readingText, shortSha } from './status-comment.ts';
 import {
   dismissedTexts,
@@ -91,6 +91,7 @@ import {
   survivorText,
   unjudgedTexts,
 } from './survivors.ts';
+import { decider } from './typed-by.ts';
 
 /** The pull request's comments and title on the code host, as the Brewery's own identity has them. */
 export interface MergeBriefHost {
@@ -356,8 +357,9 @@ export const notRunLines = (steps: Steps, proof: string | undefined, told: Told)
     if (latest === undefined) return [`- ${code(stepId)}: not run.`];
     if (latest.phase === 'finished' && latest.outcome.kind === 'succeeded') return [];
     if (latest.phase === 'finished' && onFindings(latest.outcome)) return [];
+    const past = skipNamed(steps.batch.skipVia?.get(stepId));
     return [
-      `- ${code(stepId)}: did not pass: its attempt ${latest.attempt} ${endedText(latest)}, and a person's skip went past it.`,
+      `- ${code(stepId)}: did not pass: its attempt ${latest.attempt} ${endedText(latest)}, and ${past} went past it.`,
     ];
   });
 
@@ -520,23 +522,20 @@ const skippedOpenLines = (
   withheld: (stepId: string, finding: KeptFinding) => boolean,
 ): string[] => {
   // A step blocked by its findings that a person answered with ignore was not skipped.
-  const skipped = new Set(pastBySkip(steps.batch).map(({ stepId }) => stepId));
+  const skipped = new Map(pastBySkip(steps.batch).map((past) => [past.stepId, past]));
   return steps.ids.flatMap((stepId) => {
-    const step = steps.batch.steps.get(stepId);
-    const latest = step && latestAttempt(step);
-    if (!skipped.has(stepId) || latest?.phase !== 'finished' || !onFindings(latest.outcome)) {
-      return [];
-    }
+    const past = skipped.get(stepId);
+    if (past?.attempt?.phase !== 'finished' || !onFindings(past.attempt.outcome)) return [];
     return [
-      `- ${code(stepId)}: left open by a skip: its attempt ${latest.attempt} was blocked by its findings`,
-      ...leftOpenLines(stepId, latest, told, mostFindings, withheld),
+      `- ${code(stepId)}: ${leftOpenBy(past.via)}: its attempt ${past.attempt.attempt} was blocked by its findings`,
+      ...leftOpenLines(past, told, mostFindings, withheld),
     ];
   });
 };
 
 /**
- * The findings a person ignored in their answers to findings stops, with who ignored each, as the
- * login names them: the first of each step, and a count of the rest.
+ * The findings ignored in answers to findings stops, with who ignored each, a person as the login
+ * names them: the first of each step, and a count of the rest.
  */
 const ignoredLines = (
   ignored: NonNullable<Steps['batch']['ignored']>,
@@ -548,8 +547,8 @@ const ignoredLines = (
       stepId,
       ignored.filter((each) => each.stepId === stepId),
       mostFindings,
-      ({ finding }) =>
-        `ignored by ${told(answerer(login), stepId)}: ${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`,
+      ({ finding, via }) =>
+        `ignored by ${decider(told(answerer(login), stepId), via)}: ${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`,
     ),
   );
 };

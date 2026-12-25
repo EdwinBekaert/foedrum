@@ -381,6 +381,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         sessionId: session.id,
         ...(testChanged === undefined ? {} : { testChanged }),
         ...(resumes === undefined ? {} : { resumes }),
+        answeredVia: step?.inputs.at(-1)?.via,
         ...(outDocFrom === undefined ? {} : { outDocFrom }),
         ...(laterRound === undefined ? {} : { laterRound }),
         ...(earlierFindings === undefined ? {} : { earlierFindings }),

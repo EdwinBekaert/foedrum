@@ -3,6 +3,7 @@
 // (docs/design/humans/states.md). The lanes stay the engine's; each surface writes its own few words after the
 // state's.
 
+import type { Surface } from '../schemas/events.ts';
 import type { InfectionVerdict } from '../schemas/step-outcome.ts';
 import { type Batch, runningAttempt } from './fold.ts';
 import type { SubOrderRow } from './order-end.ts';
@@ -28,8 +29,8 @@ export type WaitingFor =
 export type DoneHow =
   | { kind: 'pull_requests'; merged: readonly string[]; closed: readonly string[] }
   | { kind: 'sub_orders'; dropped?: readonly number[] }
-  | { kind: 'cancelled'; by: string; via: string }
-  | { kind: 'closed'; verdict: InfectionVerdict; by: string; via: string }
+  | { kind: 'cancelled'; by: string; via: Surface }
+  | { kind: 'closed'; verdict: InfectionVerdict; by: string; via: Surface }
   | { kind: 'no_pull_request' };
 
 /** How a split order ended, in words: the sub-orders a person dropped are named. */

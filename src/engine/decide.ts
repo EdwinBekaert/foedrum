@@ -63,6 +63,7 @@ import {
   type KindCommand,
   keptText,
   needOf,
+  ONCE_MAY,
   rightOf,
   standsAgainst,
 } from './barkeeper.ts';
@@ -153,6 +154,7 @@ import { mergedRefusal } from './sub-order-merged.ts';
 import { succeededIn } from './succeeded-attempt.ts';
 import { survivorsOf } from './survivors.ts';
 import { ranAfter } from './task-tree.ts';
+import { typedByBarkeeper } from './typed-by.ts';
 
 /** Who issued a human command, and from where. */
 interface Issuer {
@@ -648,7 +650,7 @@ export function decide(state: State, command: Command, context: Context): Decisi
     const draft = new Draft(state, context);
     const events = run(draft, command);
     recordEndedOrders(draft, state);
-    return 'via' in command && command.via === 'barkeeper'
+    return 'via' in command && typedByBarkeeper(command.via)
       ? ofBarkeeper(state, command, context, events)
       : { kind: 'accepted', events };
   } catch (error) {
@@ -677,7 +679,9 @@ function recordEndedOrders(draft: Draft, before: State): void {
 /**
  * What the Barkeeper gets of a command that would be accepted from anyone else, so any other
  * refusal is said first. A command the table does not class as of a kind is refused, and so is one
- * with no reason or against what a person decided; an accepted one is recorded.
+ * with no reason or against what a person decided; an accepted one is recorded. On the engineer's
+ * word (`once`) it needs no right, may answer what shows the engineer a list, a changed issue or
+ * outside facts, and may undo a person's decision.
  */
 function ofBarkeeper(
   state: State,
@@ -696,7 +700,8 @@ function ofBarkeeper(
   const asked = command as typeof command & KindCommand;
   const need = needOf(state, recipes, asked);
   const at = now.toISOString();
-  if ('kind' in need && rightOf(state, need.kind) === undefined) {
+  const once = command.via === 'once';
+  if (!once && 'kind' in need && rightOf(state, need.kind) === undefined) {
     return {
       kind: 'refused',
       reason: `the Barkeeper has no right ${need.kind}: the engineer hands it over with foedrum grant ${need.kind}`,
@@ -711,8 +716,10 @@ function ofBarkeeper(
       },
     };
   }
-  if (need.kept !== undefined) return refused(keptText(need.kept));
-  const stands = standsAgainst(state, recipes, asked);
+  if (need.kept !== undefined && !(once && ONCE_MAY.has(need.kept))) {
+    return refused(keptText(need.kept));
+  }
+  const stands = once ? undefined : standsAgainst(state, recipes, asked);
   if (stands !== undefined) return refused(stands);
   if (command.kind === 'rewind' && command.refusedCommit !== undefined) {
     return refused(command.refusedCommit);
@@ -723,12 +730,15 @@ function ofBarkeeper(
       ...events.map((event) => (event.type === 'batch.resumed' ? { ...event, at } : event)),
       {
         type: 'barkeeper.decided',
-        kind: need.kind,
+        // Only `once` gets here for what no kind names.
+        kind: 'kind' in need ? need.kind : command.kind === 'skip' ? 'skip' : 'questions',
         command: command.kind,
         ...decisionOf(state, asked, events),
         reason: because,
+        ...(once ? { engineerAsked: true as const } : {}),
         by: command.by,
-        via: command.via,
+        // The record is of what the Barkeeper typed; what the command recorded says it was `once`.
+        via: 'barkeeper',
         at,
       },
     ],

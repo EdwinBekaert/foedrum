@@ -12,6 +12,7 @@ import type { ClaimHost } from '../engine/issue-claims.ts';
 import type { PullRequestReads } from '../engine/pull-request-claims.ts';
 import type { Recipes } from '../engine/recipes.ts';
 import { answerForms } from '../engine/stuck-text.ts';
+import { barkeeperTail } from '../engine/typed-by.ts';
 import { findSecrets } from '../formats/secrets.ts';
 import type { OrderIssue } from '../github/order-text.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -376,12 +377,19 @@ const holdsSecret = (argv: readonly string[]): boolean => {
 };
 
 const runCommand = async (argv: readonly string[], context: CliContext): Promise<CliResult> => {
+  // Read as the first word only, so one permission rule of the session matches every use.
+  const once = argv[0] === 'once';
+  const words = once ? argv.slice(1) : argv;
   // First of all, so no later message repeats the word.
-  if (context.surface === 'barkeeper' && holdsSecret(argv)) {
+  if (context.surface === 'barkeeper' && holdsSecret(words)) {
     const line = 'foedrum: a word of this command looks like a secret, so nothing was recorded\n';
     return { exitCode: 1, stdout: '', stderr: line };
   }
-  const [name, ...rest] = argv;
+  if (once && context.surface !== 'barkeeper') {
+    const line = "foedrum once: only the Barkeeper's session types it, on the engineer's word\n";
+    return { exitCode: 1, stdout: '', stderr: line };
+  }
+  const [name, ...rest] = words;
   if (name === undefined) return usageError(`foedrum: no command given; ${SEE_HELP}`);
   if (HELP.has(name)) return usage();
   if (name === VERSION) {
@@ -433,7 +441,7 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
     }
   }
   const optionValues: Record<string, string | string[] | true> = {};
-  let surface = context.surface;
+  let surface: Surface = once ? 'once' : context.surface;
   let user = context.user;
   let barkeeperReason: string | undefined;
   for (const option of options) {
@@ -523,7 +531,11 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
   try {
     const issued = { ...context, surface, user, barkeeperReason };
     const result = await command.run({ command: name, ...input }, issued);
-    return 'invalid' in result ? invalid(prefix, input, result.invalid) : result;
+    if ('invalid' in result) return invalid(prefix, input, result.invalid);
+    // The reply to a change of the Barkeeper's ends by saying whose it was.
+    const by = saysWhy && result.exitCode === 0 ? barkeeperTail(user(), surface) : undefined;
+    if (by === undefined || result.stdout.endsWith(`${by}\n`)) return result;
+    return { ...result, stdout: `${result.stdout}${by.trimStart()}\n` };
   } catch (error) {
     // A store that cannot be read, for example: one line, escaped like every other output.
     const message = messageOf(error);

@@ -1,5 +1,5 @@
-// What a person gave the batch, as inputs of an attempt: the answers to its questions, the notes
-// of an answer or a rewind, and the decisions those answers and notes make.
+// What a person or the Barkeeper gave the batch, as inputs of an attempt: the answers to its
+// questions, the notes of an answer or a rewind, and the decisions those answers and notes make.
 
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import {
@@ -11,7 +11,9 @@ import {
   sinceRewind,
 } from '../engine/fold.ts';
 import { followsAnswer, followsResumedAnswer } from '../engine/session-resume.ts';
+import { barkeepersVia, promptDecider, typedByBarkeeper } from '../engine/typed-by.ts';
 import { findSecrets } from '../formats/secrets.ts';
+import type { Surface } from '../schemas/events.ts';
 import { bounded, MAX_ROUTE_INPUT_BYTES } from './input-text.ts';
 import type { PromptInput } from './prompt.ts';
 
@@ -37,7 +39,7 @@ export function startsAgainOf(batch: Batch, ref: AttemptRef): PromptInput | unde
 }
 
 /**
- * The answers a human gave to the questions of `stepId`, every round in order, as the in-doc of
+ * The answers given to the questions of `stepId`, every round in order, as the in-doc of
  * an attempt that starts a new session; or only the latest round's, for an attempt that resumes
  * the session that holds the rounds before. None when nobody answered. A round's note follows its
  * answers. With `before`, only the rounds that answered an attempt earlier than it. A round a
@@ -52,15 +54,29 @@ export function answersOf(
   const inputs = (batch.steps.get(stepId)?.inputs ?? []).filter(
     ({ attempt, cutAt }) => attempt < before && (cutAt === undefined || cutAt >= before),
   );
-  const blocks = (rounds === 'every' ? inputs : inputs.slice(-1)).flatMap(({ answers, note }) => [
-    ...answers.map(({ q, answer }) => `Q: ${q}\nA: ${answer}`),
-    ...(note === undefined
-      ? []
-      : [`A person's note with these answers:\n${noteText(note, 'answer note')}`]),
-  ]);
+  const taken = rounds === 'every' ? inputs : inputs.slice(-1);
+  const blocks = taken.flatMap(({ answers, note, via }) => {
+    const barkeepers = typedByBarkeeper(via);
+    return [
+      ...answers.map(
+        ({ q, answer }) => `Q: ${q}\nA: ${barkeepers ? brewersWords(answer) : answer}`,
+      ),
+      ...(note === undefined
+        ? []
+        : [`${noteHead(via)}:\n${noteText(barkeepers ? modelLines(note) : note, 'answer note')}`]),
+    ];
+  });
   if (blocks.length === 0) return undefined;
   return { name: 'answers', source: { kind: 'answers', step: stepId }, text: blocks.join('\n\n') };
 }
+
+/** What heads the note given with the answers of one round. */
+const noteHead = (via: Surface): string => {
+  if (via === 'barkeeper') return "The Barkeeper's note with these answers";
+  return via === 'once'
+    ? "The Barkeeper's note with these answers, typed on the engineer's word"
+    : "A person's note with these answers";
+};
 
 /**
  * A person's note read line by line for what looks like a secret, a commit hash being none in
@@ -103,27 +119,36 @@ export const fixedFor = (batch: Batch, ref: AttemptRef): Fixing | undefined => {
 export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
   const { stepId, attempt } = ref;
   const answered = fixedFor(batch, ref)?.note;
-  const rewound = sinceRewind(batch, stepId, attempt) ? batch.rewinds.at(-1)?.note : undefined;
-  const note = answered ?? rewound;
+  const rewind = sinceRewind(batch, stepId, attempt) ? batch.rewinds.at(-1) : undefined;
+  const note = answered ?? rewind?.note;
   if (note === undefined) return undefined;
   const later = answered === undefined && !inRewindRound(batch, stepId, attempt);
+  const via = answered === undefined ? rewind?.via : batch.fixing?.via;
   return {
     name: 'rewind',
-    source: { kind: 'rewind', step: stepId, ...(later ? { later: true } : {}) },
+    source: {
+      kind: 'rewind',
+      step: stepId,
+      ...(later ? { later: true } : {}),
+      ...barkeepersVia(via),
+    },
     text: noteText(note, 'rewind note'),
   };
 }
 
 /**
- * A brewer's words in a decision, read as `readNote` reads them: every line break a line feed, and
- * a further line that reads as the head or a part of an entry quoted, so that they forge no
- * person's words.
+ * A model's words in an input, read as `readNote` reads them: every line break a line feed, and a
+ * further line that reads as the head or a part of an entry or of a note quoted, so that they
+ * forge no person's words.
  */
 const brewersWords = (text: string): string =>
   readNote(text.replace(/\r\n?|[\u2028\u2029]/g, '\n')).text.replace(
-    /(?<=\n)(?=[^\S\n]*(?:Decision \d|Q:|Why it blocked:|A:))/g,
+    /(?<=\n)(?=[^\S\n]*(?:Decision \d|Q:|Why it blocked:|A:|A person['’]s note))/g,
     '> ',
   );
+
+/** As `brewersWords`, for words that start on a line of their own: the first line is quoted too. */
+const modelLines = (text: string): string => brewersWords(`\n${text}`).slice(1);
 
 /** An entry of the decisions list that takes a number: every one but a rewind with no note. */
 type Numbered = Exclude<Decision, { how: 'rewind' }>;
@@ -150,11 +175,18 @@ export const cameAs = (
   }
 };
 
-/** What an entry of the decisions list says, each line read as `readNote` does. */
-const saidIn = (entry: Numbered): string =>
-  entry.how === 'answer'
-    ? `Q: ${brewersWords(entry.q)}\nWhy it blocked: ${brewersWords(entry.whyBlocking)}\nA: ${readNote(entry.answer).text}`
-    : readNote(entry.note).text;
+/**
+ * What an entry of the decisions list says, each line read as `readNote` does; what the Barkeeper
+ * typed is a model's, so it forges nothing either.
+ */
+const saidIn = (entry: Numbered): string => {
+  const barkeepers = typedByBarkeeper(entry.via);
+  if (entry.how !== 'answer') {
+    return barkeepers ? modelLines(entry.note) : readNote(entry.note).text;
+  }
+  const answer = barkeepers ? brewersWords(entry.answer) : readNote(entry.answer).text;
+  return `Q: ${brewersWords(entry.q)}\nWhy it blocked: ${brewersWords(entry.whyBlocking)}\nA: ${answer}`;
+};
 
 /**
  * Every decision a person gave the batch, in the order given and numbered, the newest marked, with
@@ -169,7 +201,7 @@ export function decisionsOf(batch: Batch): PromptInput | undefined {
   const decisions = (batch.decisions ?? []).filter(isNumbered);
   const blocks = decisions.map((entry, at) => {
     const newest = at === decisions.length - 1 ? ', the newest' : '';
-    const how = cameAs(entry, entry.by, (stepId) => stepId, '#');
+    const how = cameAs(entry, promptDecider(entry.by, entry.via), (stepId) => stepId, '#');
     return `Decision ${at + 1}${newest}, ${how}:\n${saidIn(entry)}`;
   });
   if (blocks.length === 0) return undefined;
@@ -192,9 +224,10 @@ export function decisionsOf(batch: Batch): PromptInput | undefined {
         ]),
     ...shown,
   ].join('\n\n');
+  const barkeepers = decisions.some(({ via }) => via === 'barkeeper');
   return {
     name: 'decisions',
-    source: { kind: 'decisions' },
+    source: { kind: 'decisions', ...(barkeepers ? { barkeeper: true } : {}) },
     text: bounded(text, MAX_ROUTE_INPUT_BYTES, 'decisions'),
   };
 }
@@ -208,13 +241,13 @@ const DECISIONS_COUNT_BYTES = 120;
  * attempt, or when the answer had no note.
  */
 export function answerNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
-  const { note, for: after } = batch.answerNote ?? {};
+  const { note, via, for: after } = batch.answerNote ?? {};
   if (note === undefined || after?.stepId !== ref.stepId || after.attempt !== ref.attempt) {
     return undefined;
   }
   return {
     name: 'answer-note',
-    source: { kind: 'answer-note', step: ref.stepId },
+    source: { kind: 'answer-note', step: ref.stepId, ...barkeepersVia(via) },
     text: noteText(note, 'answer note'),
   };
 }

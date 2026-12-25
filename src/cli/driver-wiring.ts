@@ -236,6 +236,7 @@ export const learningPlan = (
     const changes = planLearningChanges({
       lessons: list.lessons,
       accepted: list.accepted,
+      via: list.via,
       state,
       today: clock().toISOString().slice(0, 10),
       brewery: files.get(brewery)?.(),

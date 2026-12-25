@@ -44,10 +44,11 @@ import { issueNumbers, refusedLines, sessionCommand, shortSha } from '../engine/
 import { oneLine, verdictAt } from '../engine/stuck-text.ts';
 import { plainReason } from '../engine/supervisor.ts';
 import { sameRepo } from '../engine/task-tree.ts';
+import { barkeeperTail } from '../engine/typed-by.ts';
 import { utcMinute } from '../engine/wall-clock.ts';
 import { windDownLine } from '../engine/wind-down.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
-import type { OrderRef, StuckReason, Usage, WaitCondition } from '../schemas/events.ts';
+import type { OrderRef, StuckReason, Surface, Usage, WaitCondition } from '../schemas/events.ts';
 import { addUsage, number } from './brewer-report.ts';
 import { columns } from './columns.ts';
 import { numberedFindings } from './finding-lines.ts';
@@ -174,9 +175,12 @@ const typedAs = (by: string): string | undefined => {
 
 /**
  * Who typed a command, as a line ends: ` by <name>` for a command typed with `--as <name>`, and
- * nothing without it, since a Brewery has one user. Never the user, never the surface.
+ * nothing without it, since a Brewery has one user. Never the user, never the surface. The
+ * Barkeeper's commands are another's than the user's own, so their lines say so.
  */
-export const byName = (by: string): string => {
+export const byName = (by: string, via?: Surface): string => {
+  const barkeepers = barkeeperTail(by, via);
+  if (barkeepers !== undefined) return barkeepers;
   const name = typedAs(by);
   return name === undefined ? '' : ` by ${name}`;
 };
@@ -341,11 +345,12 @@ export const describeLane = (
     case 'on_tap': {
       // A plan a person signed off is on tap with no pull request.
       const approval = planApproval(batch);
-      const approved = approval === undefined ? [] : [`plan approved${byName(approval.by)}`];
+      const approved =
+        approval === undefined ? [] : [`plan approved${byName(approval.by, approval.via)}`];
       return { lane: 'on tap', detail: [...lane.pullRequests, ...approved].join(' ') };
     }
     case 'cancelled':
-      return { lane: 'cancelled', detail: byName(lane.by).trimStart() };
+      return { lane: 'cancelled', detail: byName(lane.by, lane.via).trimStart() };
     default: {
       const unhandled: never = lane;
       throw new Error(`Unhandled lane ${JSON.stringify(unhandled)}`);
@@ -366,9 +371,9 @@ const doneText = (how: DoneHow): string => {
     case 'no_pull_request':
       return 'no pull request';
     case 'cancelled':
-      return `cancelled${byName(how.by)}`;
+      return `cancelled${byName(how.by, how.via)}`;
     case 'closed':
-      return `closed the report with the verdict ${how.verdict}${byName(how.by)}`;
+      return `closed the report with the verdict ${how.verdict}${byName(how.by, how.via)}`;
     default:
       return how satisfies never;
   }
@@ -479,13 +484,18 @@ export const describeState = (
 
 /**
  * Who paused a batch, by the name it was typed for when there is one, and why, and when what still
- * runs is stopped.
+ * runs is stopped. Who it was ends the line of the Barkeeper's pause.
  */
-export const pauseLine = ({ by, why, stopAt }: Pause): string =>
-  [
-    `by ${typedAs(by) ?? by}${why === undefined ? '' : `: ${why}`}`,
-    ...(stopAt === undefined ? [] : [`what still runs is stopped at ${stopAtText(stopAt)}`]),
-  ].join('; ');
+export const pauseLine = ({ by, via, why, stopAt }: Pause): string => {
+  const stops = stopAt === undefined ? [] : [`what still runs is stopped at ${stopAtText(stopAt)}`];
+  const barkeepers = barkeeperTail(by, via);
+  if (barkeepers === undefined) {
+    const said = `by ${typedAs(by) ?? by}${why === undefined ? '' : `: ${why}`}`;
+    return [said, ...stops].join('; ');
+  }
+  const reason = why === undefined ? [] : [`why: ${why}`];
+  return [...reason, ...stops, barkeepers.trimStart()].join('; ');
+};
 
 /** The issue a batch brews: `#<n>` in the Brewery, `<owner>/<name>#<n>` in a target repository. */
 export const issueOf = (batch: Batch): string => `${batch.repo ?? ''}#${batch.issue}`;

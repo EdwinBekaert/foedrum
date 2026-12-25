@@ -5,6 +5,7 @@ import { cameAs, isNumbered, readNote } from '../brewers/attempt-notes.ts';
 import { code, longest } from './comment-text.ts';
 import type { Batch, Decision } from './fold.ts';
 import { plainWithin } from './plain-within.ts';
+import { decider } from './typed-by.ts';
 
 /** How many entries the section shows, the newest; the older ones are counted. */
 const MOST_SHOWN = 20;
@@ -22,7 +23,7 @@ const answerWords = (q: string, answer: string): string => {
 
 /** The line of `entry`, which `number` names unless it is a rewind with no note. */
 const entryLine = (entry: Decision, number: number): string => {
-  const who = plainWithin(entry.by, longest);
+  const who = decider(plainWithin(entry.by, longest), entry.via);
   if (!isNumbered(entry)) return `- rewound to ${code(entry.toStepId)} by ${who}`;
   const words = entry.how === 'answer' ? answerWords(entry.q, entry.answer) : wordsOf(entry.note);
   return `- Decision ${number}, ${cameAs(entry, who, code, '\\#')}: ${words}`;

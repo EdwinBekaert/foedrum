@@ -244,6 +244,48 @@ describe('the pages of what the Barkeeper decided', () => {
   });
 });
 
+describe('the pages of foedrum once', () => {
+  /** Whether one block of the page at `path` holds each of `words`. */
+  const says = (path: readonly string[], words: readonly RegExp[]): boolean =>
+    blocks(read(...path)).some((block) => words.every((word) => word.test(block)));
+
+  it('commands.md says foedrum once runs a command as one the engineer asked for', () => {
+    const words = [/foedrum once\b/, /engineer/i, /Barkeeper/];
+    assert.ok(says(['docs', 'design', 'humans', 'commands.md'], words));
+  });
+
+  it('commands.md says how the lines about a command of the Barkeeper end', () => {
+    const page = read('docs', 'design', 'humans', 'commands.md');
+    assert.match(page, /\bby barkeeper\b/);
+    assert.match(page, /\btyped by barkeeper\b/);
+  });
+
+  it('github.md says who the comments name for what the Barkeeper typed', () => {
+    const page = ['docs', 'design', 'humans', 'github.md'];
+    assert.ok(says(page, [/Barkeeper/, /foedrum once|`once`/]));
+  });
+
+  it("brewers.md says a brewer reads whose a decision is, and that a person's wins", () => {
+    const words = [/Barkeeper/, /decision/i, /person/i, /\bwins\b/i];
+    assert.ok(says(['docs', 'design', 'recipes', 'brewers.md'], words));
+  });
+
+  it('security.md says what `the engineer asked` rests on, which Foedrum cannot check', () => {
+    const words = [/the engineer asked/i, /permission rule/i, /cannot check/i, /Barkeeper/];
+    assert.ok(says(['docs', 'design', 'security.md'], words));
+  });
+
+  it('one ADR numbered 2226c, titled with its number, records why', () => {
+    const found = readdirSync(join(root, 'docs', 'adr')).filter((name) =>
+      name.startsWith('2226c-'),
+    );
+    assert.equal(found.length, 1, `docs/adr/ holds ${found.length} records numbered 2226c`);
+    const text = read('docs', 'adr', found[0] ?? '');
+    assert.match(text.split('\n')[0] ?? '', /^# 2226c\. \S/);
+    assert.match(text, /foedrum once\b/);
+  });
+});
+
 describe('the ADR of the Barkeeper’s rights', () => {
   const record = () => {
     const found = readdirSync(join(root, 'docs', 'adr')).filter((name) =>

@@ -3,7 +3,8 @@
 // rule that says the tagged text is data. A mitigation, not the security boundary.
 
 import { randomBytes } from 'node:crypto';
-import type { OrderPart, PlanOrigin, ScheduleRoute } from '../schemas/events.ts';
+import { actorOf } from '../engine/typed-by.ts';
+import type { OrderPart, PlanOrigin, ScheduleRoute, Surface } from '../schemas/events.ts';
 
 /** Where an input's text came from; named in the tag's `source` attribute. */
 export type InputSource =
@@ -114,12 +115,18 @@ export type InputSource =
   | { kind: 'left-out'; step: string }
   /** The line of a check that failed once the brewer's session ended, and what it printed. */
   | { kind: 'send-back' }
-  /** What a person wants from a step they rewound the batch to, as the rewind recorded it. */
-  | { kind: 'rewind'; step: string; later?: true }
-  /** What a person wants from the step after their choice of proposals, as the answer recorded it. */
-  | { kind: 'answer-note'; step: string }
-  /** What a person decided for the batch with their answers and rewinds, in the order given. */
-  | { kind: 'decisions' }
+  /**
+   * What a person wants from a step they rewound the batch to, as the rewind recorded it; `via`
+   * when the Barkeeper typed the rewind.
+   */
+  | { kind: 'rewind'; step: string; later?: true; via?: Surface }
+  /** As `rewind`, from the step after a choice of proposals, as the answer recorded it. */
+  | { kind: 'answer-note'; step: string; via?: Surface }
+  /**
+   * What was decided for the batch with answers and rewinds, in the order given; `barkeeper` when
+   * one of them is the Barkeeper's own.
+   */
+  | { kind: 'decisions'; barkeeper?: true }
   /** That an answered attempt got no session to continue: it starts again from the task tree. */
   | { kind: 'starts-again'; step: string };
 
@@ -262,12 +269,25 @@ function describeSource(source: InputSource): string {
       return `the commits of the earlier attempts of step ${source.step} that a Gauger round left off its branch`;
     case 'send-back':
       return 'the line of the check that failed when your session ended, and the end of what it printed';
-    case 'rewind':
-      return `why step ${source.step} runs again: a person rewound the batch to it${source.later === true ? ' in an earlier round' : ''}, with this note`;
-    case 'answer-note':
-      return `a person's note with their choice of proposals, for step ${source.step}`;
-    case 'decisions':
-      return "a person's decisions on this batch, given with their answers and rewinds, newest last: a later one replaces an earlier one it contradicts; apply each where it concerns your step's work";
+    case 'rewind': {
+      const { who, word } = actorOf(source.via);
+      return `why step ${source.step} runs again: ${who} rewound the batch to it${word}${source.later === true ? ' in an earlier round' : ''}, with this note`;
+    }
+    case 'answer-note': {
+      if (source.via === 'barkeeper') {
+        return `the Barkeeper's note with its choice of proposals, for step ${source.step}`;
+      }
+      return source.via === 'once'
+        ? `the Barkeeper's note with a choice of proposals, typed on the engineer's word, for step ${source.step}`
+        : `a person's note with their choice of proposals, for step ${source.step}`;
+    }
+    case 'decisions': {
+      const whose = source.barkeeper
+        ? "the decisions on this batch, a person's and the Barkeeper's"
+        : "a person's decisions on this batch";
+      const wins = source.barkeeper ? ", but a person's wins over one of the Barkeeper's" : '';
+      return `${whose}, given with their answers and rewinds, newest last: a later one replaces an earlier one it contradicts${wins}; apply each where it concerns your step's work`;
+    }
     case 'starts-again':
       return `why step ${source.step} starts again: the session that asked could not be resumed`;
     default: {

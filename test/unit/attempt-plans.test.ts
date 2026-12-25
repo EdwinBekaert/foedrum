@@ -23,7 +23,7 @@ import { type ReadPaths, touchesChecked } from '../../src/engine/plan-touches.ts
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { worktreeClaims } from '../../src/engine/worktree-claims.ts';
-import type { Event, GravityReading } from '../../src/schemas/events.ts';
+import type { Event, GravityReading, Surface } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { baseMerge } from '../helpers/base-merge.ts';
@@ -2326,6 +2326,50 @@ describe('createAttemptPlans: plan', () => {
       );
       assert.doesNotMatch(plan.prompt, /Which file\?/);
       assert.equal(plan.outDocFrom, undefined, 'the needs_input it left goes (ADR 0118)');
+    });
+
+    /** brew#2 resumes brew#1, whose earlier round `earlier` answered and whose latest `latest`. */
+    const answeredThrough = (earlier: Surface, latest: Surface): Event[] => [
+      ...ordered,
+      eventBuilders['input.received']({
+        ...answering,
+        via: earlier,
+        answers: [{ q: 'Which file?', answer: 'cli.ts' }],
+      }),
+      started,
+      asked,
+      eventBuilders['input.received']({
+        ...answering,
+        via: latest,
+        answers: [{ q: 'Which flag?', answer: '--json' }],
+      }),
+      eventBuilders['step.scheduled']({ ...second, deadlineAt, answered: true }),
+      resumed,
+    ];
+
+    it("tells a resumed session that the Barkeeper answered, on the engineer's word, after an answer through foedrum once", async () => {
+      const { plans } = setup(answeredThrough('terminal', 'once'));
+      const { prompt } = await plans.plan({ ...start, ref: second });
+      assert.match(prompt, /A: --json/);
+      assert.match(prompt, /\bBarkeeper\b/);
+      assert.match(prompt, /engineer['’]s word/);
+      assert.doesNotMatch(prompt, /\ba (human|person)\b/i);
+    });
+
+    it('tells a resumed session that the Barkeeper answered, after an answer under its own right', async () => {
+      const { plans } = setup(answeredThrough('terminal', 'barkeeper'));
+      const { prompt } = await plans.plan({ ...start, ref: second });
+      assert.match(prompt, /A: --json/);
+      assert.match(prompt, /\bBarkeeper\b/);
+      assert.doesNotMatch(prompt, /engineer['’]s word/);
+      assert.doesNotMatch(prompt, /\ba (human|person)\b/i);
+    });
+
+    it('tells a resumed session that a human answered when the Barkeeper answered only an earlier round: regression test', async () => {
+      const { plans } = setup(answeredThrough('barkeeper', 'terminal'));
+      const { prompt } = await plans.plan({ ...start, ref: second });
+      assert.match(prompt, /^A human answered the questions the run before this one asked\./);
+      assert.doesNotMatch(prompt, /\bBarkeeper\b/);
     });
 
     describe("the note of a question's answer, given beside the answers", () => {

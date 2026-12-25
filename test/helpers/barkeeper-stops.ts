@@ -1,13 +1,20 @@
 // A batch `b1` of issue 100 at each kind of stop, with the recipes they run and the answers a
 // command gives there, for tests of what the Barkeeper may do at a stop. Plain events: no process.
 
+import assert from 'node:assert/strict';
+import { type CliContext, type CliResult, runCli } from '../../src/cli/run.ts';
+import type { EventStore } from '../../src/engine/event-store.ts';
+import { type Batch, fold } from '../../src/engine/fold.ts';
 import { GUEST_BRIEF_QUESTION } from '../../src/engine/guest-brief.ts';
 import { learningQuestion } from '../../src/engine/learning-list.ts';
 import { ORDER_CHANGED_QUESTION, PROOF_CHANGED_QUESTION } from '../../src/engine/order-changes.ts';
 import { ORDER_SECRET_QUESTION } from '../../src/engine/order-secrets.ts';
 import { PUSH_REFUSED_QUESTION } from '../../src/engine/push-refused.ts';
+import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Answer, Event, StuckOption, StuckReason } from '../../src/schemas/events.ts';
 import type { LearningProposal } from '../../src/schemas/learning-list.ts';
+import { append, BARKEEPER, eventsOf, REASON } from './barkeeper.ts';
+import { storeCliContext } from './cli-context.ts';
 import { attemptReadEvent, eventBuilders, proofChosenEvent, recipeChosenBy } from './events.ts';
 import { fakeRecipe, fakeRecipes } from './fake-recipes.ts';
 import { findingsStopEvents } from './findings-stop.ts';
@@ -265,6 +272,97 @@ export const scopeStop = (): Event[] =>
 /** The human gate of a batch, after the step that wrote `plan` when one is given. */
 export const gateStop = (plan?: unknown): Event[] =>
   reviewing('gated', 'gate', null, plan === undefined ? [] : succeeded('plan', plan));
+
+/** A batch whose step asks which of a learning list's one proposal to accept. */
+export const learningStop = (): Event[] => {
+  const crop = { batchId, stepId: 'crop', attempt: 1 };
+  const questions = [learningQuestion([rule])];
+  return [
+    eventBuilders['batch.ordered']({ batchId, order: { issue: 100 }, routeBy: at }),
+    recipeChosenBy.router({ batchId, recipe: 'ideas' }),
+    eventBuilders['step.scheduled'](crop),
+    eventBuilders['step.started']({ ...crop, at }),
+    eventBuilders['step.finished']({
+      ...crop,
+      at,
+      outcome: { kind: 'needs_input', questions },
+    }),
+    eventBuilders['batch.stuck']({
+      batchId,
+      reason: { kind: 'needs_input', stepId: 'crop', questions },
+      options: ['answer', 'cancel'],
+      at,
+    }),
+  ];
+};
+
+/**
+ * The learning list of `learningStop` with its one proposal accepted by an answer of the Barkeeper,
+ * with `note` when given, and the step after it scheduled. Seeded as events, since no command of
+ * the Barkeeper with a right of its own answers such a list.
+ */
+export const acceptedByBarkeeper = (note?: string): Event[] => {
+  const who = { batchId, by: 'ada', via: 'barkeeper' } as const;
+  const answers = [{ q: learningQuestion([rule]).q, answer: '1' }];
+  return [
+    ...learningStop(),
+    eventBuilders['input.received']({ ...who, stepId: 'crop', answers }),
+    eventBuilders['batch.resumed']({
+      ...who,
+      action: 'answer',
+      accepted: [1],
+      ...(note === undefined ? {} : { note }),
+    }),
+    eventBuilders['step.scheduled']({ batchId, stepId: 'act', attempt: 1 }),
+  ];
+};
+
+/** A plan whose one sub-order holds a fact read on the web. */
+export const planWithFact = () => {
+  const plan = planTouching(['src/a.ts']);
+  const facts = [
+    { fact: 'the API takes 100 calls a minute', sources: ['https://example.com/limits'] },
+  ];
+  return { ...plan, subOrders: plan.subOrders.map((subOrder) => ({ ...subOrder, facts })) };
+};
+
+/** A store in memory that holds `events` and then `grants`. */
+export const storeAt = (events: readonly Event[], grants: readonly Event[] = []): EventStore => {
+  const store = openSqliteEventStore(':memory:');
+  append(store, [...events, ...grants]);
+  return store;
+};
+
+/** `foedrum <argv> --reason <reason>` from the Barkeeper, over the stops' recipes. */
+export const fromBarkeeper = (
+  store: EventStore,
+  argv: readonly string[],
+  overrides: Partial<CliContext> = {},
+  reason = REASON,
+): Promise<CliResult> =>
+  runCli(
+    [...argv, '--reason', reason],
+    storeCliContext(store, stopRecipes, { surface: BARKEEPER, ...overrides }),
+  );
+
+/** The events the accepted `argv` of the Barkeeper added, and what it replied. */
+export const barkeeperAdds = async (
+  store: EventStore,
+  argv: readonly string[],
+  overrides: Partial<CliContext> = {},
+): Promise<{ added: Event[]; stdout: string }> => {
+  const before = eventsOf(store).length;
+  const { exitCode, stdout, stderr } = await fromBarkeeper(store, argv, overrides);
+  assert.equal(exitCode, 0, `${argv.join(' ')}: ${stderr}`);
+  return { added: eventsOf(store).slice(before), stdout };
+};
+
+/** The batch `b1` as `store` folds it. */
+export const batchIn = (store: EventStore): Batch => {
+  const batch = fold(eventsOf(store)).batches.get(batchId);
+  assert.ok(batch);
+  return batch;
+};
 
 /** What a command that answers a stop gives: the answers to its one question. */
 export const reply = (q: string, answer: string): { answers: Answer[] } => ({

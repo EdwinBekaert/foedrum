@@ -13,6 +13,7 @@ import type { BatchEffectKey } from '../schemas/store.ts';
 import type { Lane } from './fold.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWithin, withoutClosingKeywords } from './plain-within.ts';
+import { deciderBy } from './typed-by.ts';
 
 /** Which issues of a repository a Brewery brews: all of `labels`, and `milestone` when set. */
 export type { IntakeFilter };
@@ -571,7 +572,7 @@ export const claimEffectsDue = (
           body:
             release === 'merged' || release === 'closed'
               ? `Batch \`${batchId}\` ended with its pull request, which was ${release}, so this issue is closed.`
-              : `Batch \`${batchId}\` was cancelled by ${login} via ${lane.via}, so this issue is closed.`,
+              : `Batch \`${batchId}\` was cancelled by ${deciderBy(login, lane.via)}, so this issue is closed.`,
         }),
         closeOrder(order),
       );

@@ -9,7 +9,9 @@ import type { Env } from '../engine/brewer-env.ts';
 import type { AttemptLimits } from '../engine/brewer-runner.ts';
 import type { ProposalCheck } from '../engine/learning-list.ts';
 import type { BrewerOnStep } from '../engine/recipe-files.ts';
+import { promptDecider } from '../engine/typed-by.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
+import type { Surface } from '../schemas/events.ts';
 import { INFECTION_VERDICT, infectionVerdictOutDoc } from '../schemas/infection-verdict.ts';
 import { LEARNING_LIST, learningListOutDocOf, type Proposed } from '../schemas/learning-list.ts';
 import type { Agent, ClaudeEffort } from '../schemas/models.ts';
@@ -438,22 +440,30 @@ export type Resumed = 'retry' | 'answered' | 'turns' | 'stopped' | 'refused';
 
 /**
  * What a resumed attempt is told: to go on in the session that holds the rest, with the answers
- * below when a human answered its questions, and what the comments below are when some were made
- * since: a claimed issue's may be anyone's its approval approved, so each source says who wrote it.
+ * below when its questions were answered, naming who answered by `answeredVia`, and what the
+ * comments below are when some were made since: a claimed issue's may be anyone's its approval
+ * approved, so each source says who wrote it.
  */
-export function goOn(doc: string, why: Resumed, commentsNamed?: string): string {
-  const told = goOnWith(doc, why);
+export function goOn(
+  doc: string,
+  why: Resumed,
+  commentsNamed?: string,
+  answeredVia?: Surface,
+): string {
+  const told = goOnWith(doc, why, answeredVia);
   return commentsNamed === undefined
     ? told
     : `${told} The inputs named ${commentsNamed} below are comments made on the order's issue since this session last read them, each source saying who wrote it: they are part of the order.`;
 }
 
-function goOnWith(doc: string, why: Resumed): string {
+function goOnWith(doc: string, why: Resumed, answeredVia: Surface | undefined): string {
   switch (why) {
     case 'retry':
       return `The run before this one ended before the step was done. Go on with the step where it stopped, then write ${doc} as your instructions say.`;
-    case 'answered':
-      return `A human answered the questions the run before this one asked. Go on with the step where it stopped, with the answers below, then write ${doc} as your instructions say.`;
+    case 'answered': {
+      const who = promptDecider('a human', answeredVia);
+      return `${who.charAt(0).toUpperCase()}${who.slice(1)} answered the questions the run before this one asked. Go on with the step where it stopped, with the answers below, then write ${doc} as your instructions say.`;
+    }
     case 'turns':
       return `The run before this one ran out of turns. Finish what is left of the step, write ${doc} as your instructions say, and end.`;
     case 'stopped':

@@ -40,6 +40,7 @@ import { digestOf, findingText, knownCommits, quoted } from './pull-request.ts';
 import { scopeAt } from './scope-review.ts';
 import { outDocLink, outDocPlace } from './state-branch.ts';
 import { labelled, person, plain, planNextLine, type StatusComments } from './status-comment.ts';
+import { deciderVia } from './typed-by.ts';
 
 /** The start of a plan comment's first line, before its batch; a status comment's never has it. */
 export const PLAN_HEADING = '### Foedrum · plan of batch';
@@ -373,7 +374,7 @@ export const renderPlan = (
   const gate =
     approval !== undefined
       ? [
-          `Approved by ${person(login)} (${approval.via}) at ${approval.at}.`,
+          `Approved by ${deciderVia(person(login), approval.via)} at ${approval.at}.`,
           ...(opened.length === 0
             ? []
             : [

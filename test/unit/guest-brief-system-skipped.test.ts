@@ -47,6 +47,11 @@ describe('the guest brief of a bump whose system run a person skipped', () => {
     assert.doesNotMatch(body, /\bada\b/);
   });
 
+  it('says the Barkeeper skipped it, not the login, for a skip of the Barkeeper', async () => {
+    const body = await briefOf(skippedRun('ada', '', 'guest', 'barkeeper'), 'octocat');
+    assert.match(body, /\*\*Not ready\.\*\* the system run was skipped by the Barkeeper\./);
+  });
+
   it('says a person skipped it when the login is not known', async () => {
     const body = await briefOf(skippedRun('ada'));
     assert.match(body, /the system run was skipped by a person\./);

@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import type { IsCommit } from '../formats/secrets.ts';
 import { findingInClaudeFolder } from '../schemas/claude-folder.ts';
-import type { MutantRecord } from '../schemas/events.ts';
+import type { MutantRecord, Surface } from '../schemas/events.ts';
 import {
   type Disposition,
   dispositionsOf,
@@ -53,10 +53,12 @@ import {
 import {
   blockedByFindings,
   endedText,
+  leftOpenBy,
   type PastBySkip,
   pastBySkip,
   pastLine,
 } from './skip-past.ts';
+import { barkeepersVia, decider } from './typed-by.ts';
 
 /**
  * The effect that pushes the batch's task tree to its bottle branch in `round` of its pull request:
@@ -371,10 +373,16 @@ export interface StepReport {
   mutants?: readonly MutantRecord[];
   /** A text measuring's report: the defects found per version, lowest and highest run. */
   measurement?: string;
-  /** What a person's skip went past of this step, and its findings when they blocked it. */
-  past?: { line: string; findings: readonly KeptFinding[]; more: number; open: boolean };
-  /** The findings a person ignored in their answer to this step's findings stop, and who. */
-  ignored?: readonly { by: string; finding: KeptFinding }[];
+  /** What a skip went past of this step, and its findings when they blocked it. */
+  past?: {
+    line: string;
+    via?: Surface;
+    findings: readonly KeptFinding[];
+    more: number;
+    open: boolean;
+  };
+  /** The findings ignored in an answer to this step's findings stop, and who ignored each. */
+  ignored?: readonly { by: string; via?: Surface; finding: KeptFinding }[];
 }
 
 const MENTION = /(^|[^A-Za-z0-9])@(?=[A-Za-z0-9])/gu;
@@ -476,8 +484,8 @@ export const unlinked = (text: string): string => {
 };
 
 /**
- * What a report says of `one`, a step a person's skip went past; a finding `withheld` takes is
- * only counted.
+ * What a report says of `one`, a step a skip went past; a finding `withheld` takes is only
+ * counted.
  */
 const pastOf = (
   one: PastBySkip,
@@ -487,7 +495,13 @@ const pastOf = (
   const { kept = [], more = 0 } =
     (open && one.attempt?.phase === 'finished' && one.attempt.findings) || {};
   const findings = kept.filter((finding) => !withheld(one.stepId, finding));
-  return { line: pastLine(one), findings, more: more + kept.length - findings.length, open };
+  return {
+    line: pastLine(one),
+    ...barkeepersVia(one.via),
+    findings,
+    more: more + kept.length - findings.length,
+    open,
+  };
 };
 
 /** Why `attempt`, the latest of a step a skip went past, did not pass: its reason may quote a model. */
@@ -658,18 +672,17 @@ export const findingText = (finding: KeptFinding): string => {
 export const answerer = (login: string | undefined): string => login ?? 'a person';
 
 /**
- * The findings the round of `attempt`, of a step a person's skip went past, recorded, at
- * most `most`, and how many more: for the merge brief and the status comment alike, each text through
- * `told`, their filter; none unless they blocked it. One `withheld` takes is only counted.
+ * The findings the round of a step a skip went past recorded, at most `most`, and how many more:
+ * for the merge brief and the status comment alike, each text through `told`, their filter; none
+ * unless they blocked it. One `withheld` takes is only counted.
  */
 export const leftOpenLines = (
-  stepId: string,
-  attempt: Attempt | undefined,
+  { stepId, attempt, via }: PastBySkip,
   told: (text: string, stepId: string) => string,
   most: number,
   withheld: (stepId: string, finding: KeptFinding) => boolean = () => false,
 ): string[] => {
-  const left = `- \`${stepId}\`: left open by a skip`;
+  const left = `- \`${stepId}\`: ${leftOpenBy(via)}`;
   const { kept = [], more = 0 } =
     (blockedByFindings(attempt) && attempt?.phase === 'finished' && attempt.findings) || {};
   const shown = kept.filter((finding) => !withheld(stepId, finding)).slice(0, most);
@@ -1334,15 +1347,16 @@ export const pullRequestText = ({
     `${stepId}: ${what}: ${flat(findingText(found), stepId)}: ${flat(found.why, stepId)}`;
   const placed = (stepId: string, what: string, found: Dismissed | PreExisting) =>
     `${stepId}: ${what} at ${flat(placeOf(found), stepId)}: ${flat(found.why, stepId)}`;
-  // What a person ignored of the findings, and who, by the login: first, so the cut of a long list
-  // takes them last. A finding under `.claude/` no brewer could change is left for a person.
+  // What was ignored of the findings, and who ignored it, a person by the login: first, so the cut
+  // of a long list takes them last. A finding under `.claude/` no brewer could change is left for a
+  // person.
   const ignoring = reports.flatMap(({ stepId, ignored = [] }) =>
     ignored.map((each) =>
       finding(
         stepId,
         findingInClaudeFolder(each.finding)
           ? 'left for a person'
-          : `ignored by ${flat(answerer(login), stepId)}`,
+          : `ignored by ${decider(flat(answerer(login), stepId), each.via)}`,
         each.finding,
       ),
     ),
@@ -1369,10 +1383,10 @@ export const pullRequestText = ({
             ],
       ),
       // What a skip left open, by the words the merge brief lists it in.
-      ...(past?.findings ?? []).map((found) => finding(stepId, 'left open by a skip', found)),
+      ...(past?.findings ?? []).map((found) => finding(stepId, leftOpenBy(past?.via), found)),
       ...(past === undefined || past.more === 0
         ? []
-        : [`${stepId}: left open by a skip: and ${past.more} more`]),
+        : [`${stepId}: ${leftOpenBy(past.via)}: and ${past.more} more`]),
     ],
   );
   const lines = [...ignoring, ...left];

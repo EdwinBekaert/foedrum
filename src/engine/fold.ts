@@ -56,6 +56,7 @@ import { effectKey } from './effect-key.ts';
 import { MASH_IN, MASH_OVERRIDE_REASON } from './mash-in.ts';
 import { ranIn } from './ran-in.ts';
 import { stopFingerprint } from './stop-fingerprint.ts';
+import { barkeepersVia, typedByBarkeeper } from './typed-by.ts';
 
 /** Where a batch is: the board lanes (architecture §4.3), plus cancelled. */
 export type Lane =
@@ -583,6 +584,8 @@ export interface Fixing {
   findings: readonly OpenFinding[];
   later?: readonly OpenFinding[];
   note?: string;
+  /** Set when the Barkeeper gave the answer. */
+  via?: Surface;
   scheduled?: { stepId: string; attempt: number };
 }
 
@@ -590,6 +593,8 @@ export interface Fixing {
 export interface Ignored {
   stepId: string;
   by: string;
+  /** Set when the Barkeeper gave the answer. */
+  via?: Surface;
   finding: OpenFinding;
 }
 
@@ -689,9 +694,11 @@ export type Taught =
       recipe: string;
       suggested: string;
       questions: readonly Question[];
+      /** Set when the Barkeeper chose it. */
+      via?: Surface;
     }
-  /** A recipe command changed the recipe `was`. */
-  | { kind: 'recipe-command'; recipe: string; was: string }
+  /** A recipe command changed the recipe `was`; `via` is set when the Barkeeper typed it. */
+  | { kind: 'recipe-command'; recipe: string; was: string; via?: Surface }
   /** A findings route ran out of rounds with `open` findings. */
   | { kind: 'rounds-out'; stepId: string; open: readonly OpenFinding[] }
   /** An answer to the list of `proposals`, as the question numbered them, accepting `accepted`. */
@@ -704,6 +711,8 @@ export type Taught =
       accepted: readonly number[];
       /** How many batches the store held when the list was answered. */
       answeredAt: number;
+      /** Set when the Barkeeper answered it. */
+      via?: Surface;
     };
 
 /** The Stuck reason of a batch that waits for an answer to a step's questions; none otherwise. */
@@ -723,11 +732,12 @@ const choiceTaught = (
   recipe: string,
   askedBy: string | undefined,
   suggested: string | undefined,
+  via: Surface,
 ): Taught[] => {
   if (askedBy === undefined) {
     return before.recipe === undefined || before.recipe.name === recipe
       ? []
-      : [{ kind: 'recipe-command', recipe, was: before.recipe.name }];
+      : [{ kind: 'recipe-command', recipe, was: before.recipe.name, ...barkeepersVia(via) }];
   }
   if (suggested === undefined) {
     return [];
@@ -742,6 +752,7 @@ const choiceTaught = (
           recipe,
           suggested,
           questions: asking.questions,
+          ...barkeepersVia(via),
         },
       ];
 };
@@ -818,6 +829,8 @@ export interface Batch {
    * none when it never ran; absent while there were none.
    */
   skips?: ReadonlyMap<string, number | undefined>;
+  /** Of `skips`, those the Barkeeper's skip went past, with where that came from. */
+  skipVia?: ReadonlyMap<string, Surface>;
   /** Its status comment showed it ended, and a text that differs later is no reason to edit it. */
   endShown?: true;
   rewinds: readonly Rewind[];
@@ -944,12 +957,12 @@ export interface Batch {
    * The note of a person's choice among proposals: the next `step.scheduled` of the batch
    * binds it to its attempt, the one the note is for.
    */
-  answerNote?: { note: string; for?: { stepId: string; attempt: number } };
+  answerNote?: { note: string; via?: Surface; for?: { stepId: string; attempt: number } };
   /**
    * The answer that closed the bug report a check said does not stand: its verdict and
    * evidence, and who closed it, from where.
    */
-  closed?: { verdict: InfectionVerdict; evidence: readonly string[]; by: string; via: string };
+  closed?: { verdict: InfectionVerdict; evidence: readonly string[]; by: string; via: Surface };
   /** The person's sign-off of its plan; absent while none was given. */
   approval?: Approval;
 }
@@ -1494,7 +1507,14 @@ function apply(state: State, event: Event): State {
       return updateBatch(
         state,
         event.batchId,
-        ({ skipped: _, skipNotes: _notes, skips: _past, answered: _answered, ...batch }) => ({
+        ({
+          skipped: _,
+          skipNotes: _notes,
+          skips: _past,
+          skipVia: _pastVia,
+          answered: _answered,
+          ...batch
+        }) => ({
           ...batch,
           ...(batch.path === undefined ? {} : { runFrom: batch.path.length }),
           runStarts: runStartsOf(batch),
@@ -1506,7 +1526,7 @@ function apply(state: State, event: Event): State {
                   name,
                   (batch.humanChoices?.get(name) ?? 0) + 1,
                 ),
-                ...taughtMore(batch, choiceTaught(batch, name, own, event.suggested)),
+                ...taughtMore(batch, choiceTaught(batch, name, own, event.suggested, event.via)),
               }
             : {}),
           recipe:
@@ -1825,7 +1845,10 @@ function apply(state: State, event: Event): State {
       // The note of an answer of questions or of proposals waits for the attempt scheduled next.
       const resumed =
         event.action === 'answer' && findings === undefined && note !== undefined
-          ? updateBatch(lifted, event.batchId, (batch) => ({ ...batch, answerNote: { note } }))
+          ? updateBatch(lifted, event.batchId, (batch) => ({
+              ...batch,
+              answerNote: { note, ...barkeepersVia(via) },
+            }))
           : lifted;
       // A lauter's attempt is scheduled next, and carries who chose it.
       if (event.action === 'lauter') {
@@ -1853,6 +1876,7 @@ function apply(state: State, event: Event): State {
           lessons,
           accepted,
           answeredAt: state.batches.size,
+          ...barkeepersVia(via),
         };
         return updateBatch(resumed, event.batchId, (batch) => ({
           ...batch,
@@ -1869,7 +1893,7 @@ function apply(state: State, event: Event): State {
         const { stepId, roundsOut } = lane.reason;
         return updateBatch(resumed, event.batchId, (batch) =>
           withDecided(
-            withFindingsAnswer(batch, stepId, roundsOut.open, findings, note, event.by),
+            withFindingsAnswer(batch, stepId, roundsOut.open, findings, note, { by, via }),
             reason,
           ),
         );
@@ -1892,7 +1916,7 @@ function apply(state: State, event: Event): State {
       if (lane.reason.kind !== 'pull_request_failed') {
         const { reason } = lane;
         return updateBatch(resumed, event.batchId, (batch) =>
-          withDecided(withSkipsPast(batch, reason), reason),
+          withDecided(withSkipsPast(batch, reason, via), reason),
         );
       }
       const { pullRequest, head } = lane.reason;
@@ -2481,18 +2505,28 @@ const showsEnd = (batch: Batch, key: EffectKey, result: unknown): boolean => {
  * `batch` with what a skip from Stuck on `reason` went past: no step that passed, and none of a recipe
  * it left, whose attempts it keeps.
  */
-const withSkipsPast = (batch: Batch, reason: StuckReason): Batch => {
+const withSkipsPast = (batch: Batch, reason: StuckReason, via: Surface): Batch => {
   const skips = new Map(batch.skips);
+  const skipVia = new Map(batch.skipVia);
+  const past = (stepId: string, attempt: number | undefined): void => {
+    // A later skip goes on past what an earlier one left, which stays that one's.
+    if (skips.has(stepId) && skips.get(stepId) === attempt) return;
+    skips.set(stepId, attempt);
+    if (typedByBarkeeper(via)) skipVia.set(stepId, via);
+    else skipVia.delete(stepId);
+  };
   for (const step of batch.steps.values()) {
     const latest = latestAttempt(step);
     const passed = latest?.phase === 'finished' && latest.outcome.kind === 'succeeded';
     const left = latest?.recipe !== undefined && latest.recipe !== batch.recipe?.name;
     // A findings stop a person answered went on by the answer, not by this skip.
     const answered = batch.answered?.get(step.id) === latest?.attempt;
-    if (latest !== undefined && !passed && !left && !answered) skips.set(step.id, latest.attempt);
+    if (latest !== undefined && !passed && !left && !answered) past(step.id, latest.attempt);
   }
-  if ('stepId' in reason && !batch.steps.has(reason.stepId)) skips.set(reason.stepId, undefined);
-  return skips.size === 0 ? batch : { ...batch, skips };
+  if ('stepId' in reason && !batch.steps.has(reason.stepId)) past(reason.stepId, undefined);
+  if (skips.size === 0) return batch;
+  const { skipVia: _, ...rest } = batch;
+  return { ...rest, skips, ...(skipVia.size === 0 ? {} : { skipVia }) };
 };
 
 /** `batch` with the latest attempt of the step the stop `reason` names marked as decided by a person. */
@@ -2571,7 +2605,7 @@ const withFindingsAnswer = (
     words?: { [word in NonNullable<Fixed['word']>]?: readonly number[] | undefined } | undefined;
   },
   note: string | undefined,
-  by: string,
+  { by, via }: { by: string; via: Surface },
 ): Batch => {
   const marked = open.filter((_, at) => fix.includes(at + 1));
   const fixed = gauger === undefined ? marked : open.filter((_, at) => gauger.includes(at + 1));
@@ -2599,7 +2633,9 @@ const withFindingsAnswer = (
   for (const [at, finding] of open.entries()) {
     const found = raised.findIndex((each) => isDeepStrictEqual(each.finding, finding));
     const [taken] = found < 0 ? [] : raised.splice(found, 1);
-    if (ignore.includes(at + 1)) ignored.push({ stepId: taken?.stepId ?? stepId, by, finding });
+    if (ignore.includes(at + 1)) {
+      ignored.push({ stepId: taken?.stepId ?? stepId, by, ...barkeepersVia(via), finding });
+    }
     // A finding no attempt of the batch raised has no lens to count its word under.
     if (fix.includes(at + 1) && taken !== undefined) {
       const word = (['context', 'call', 'engine'] as const).find((each) =>
@@ -2626,6 +2662,7 @@ const withFindingsAnswer = (
             findings: fixed,
             ...(later === undefined ? {} : { later }),
             ...(note === undefined ? {} : { note }),
+            ...barkeepersVia(via),
           },
         }),
     ...(ignored.length === 0 ? {} : { ignored: [...(batch.ignored ?? []), ...ignored] }),
