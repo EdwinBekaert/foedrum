@@ -62,14 +62,20 @@ export const orderedAt = (state: State, repo: string, number: number, head: stri
 
 /**
  * Whether the archive holds a batch of the pull request `number`, named `<alias>-<number>` or
- * `<alias>-<number>-<k>`: the store forgot the heads it had, so none is ordered again.
+ * `<alias>-<number>-<k>`: the store forgot the heads it had, so none is ordered again. `folders`
+ * are the batches with a folder in the state worktree, where one the store still knows has one too.
  */
 export const archivedFor = (
-  archived: ReadonlySet<string>,
+  state: State,
+  folders: ReadonlySet<string>,
   alias: string,
   number: number,
 ): boolean =>
-  [...archived].some((id) => id === `${alias}-${number}` || id.startsWith(`${alias}-${number}-`));
+  [...folders].some(
+    (id) =>
+      !state.batches.has(id) &&
+      (id === `${alias}-${number}` || id.startsWith(`${alias}-${number}-`)),
+  );
 
 /**
  * The batch of the pull request that serve ordered and that stopped because its head moved. A

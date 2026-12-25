@@ -842,7 +842,10 @@ export const createIntake = (options: IntakeOptions): Intake => {
         // person's to approve, and a round of it that stopped at a moved head is theirs to end.
         const later = reviewed(before, repo, number);
         if (!(later ? startsByItself(found, authors) : openedByDependabot(found))) continue;
-        if (orderedAt(before, repo, number, head) || archivedFor(archived(), alias, number)) {
+        if (
+          orderedAt(before, repo, number, head) ||
+          archivedFor(before, archived(), alias, number)
+        ) {
           continue;
         }
         const pushed = later ? pushedAt(name, head, clock().getTime()) : 0;
