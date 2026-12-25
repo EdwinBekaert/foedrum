@@ -143,7 +143,7 @@ describe('the status comment on a decision through foedrum once', () => {
     assert.match(said, TYPED);
   });
 
-  it("keeps a skip the engineer's and adds that the Barkeeper typed it", async () => {
+  it('adds to a skip that the Barkeeper typed it', async () => {
     const text = comment(await afterOnce(failedStop(), SKIP), ['plan', 'brew']);
     const said = line(text, /^- `plan` did not/);
     assert.match(said, A_PERSONS_SKIP);
@@ -180,7 +180,7 @@ describe('the pull request on a decision of the Barkeeper', () => {
     assert.doesNotMatch(text, TYPED);
   });
 
-  it("keeps a skip the engineer's in the body and adds that the Barkeeper typed it", async () => {
+  it('adds in the body that the Barkeeper typed a skip through once', async () => {
     const text = body(await afterOnce(failedStop(), SKIP));
     const said = line(text, /^- `plan` did not/);
     assert.match(said, A_PERSONS_SKIP);

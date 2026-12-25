@@ -2585,7 +2585,7 @@ describe('the merge brief (ADR 0225)', () => {
       assert.doesNotMatch(said, TYPED);
     });
 
-    it("keeps a skip the engineer's in the merge brief and adds that the Barkeeper typed it", async () => {
+    it('adds in the merge brief that the Barkeeper typed a skip through once', async () => {
       const said = leftOpen(await briefAfter(['once', 'skip', '7']));
       // This line of a person's skip names no one: it must not turn into the Barkeeper's.
       assert.match(said, /left open by a skip\b/);
