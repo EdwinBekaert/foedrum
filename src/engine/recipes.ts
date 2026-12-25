@@ -195,3 +195,22 @@ export const recipeOf = (state: State, recipes: Recipes, ref: AttemptRef): Recip
 /** Whether `batch` skipped `stepId` by its `when`, so a route back to it has nothing to run. */
 export const skippedByWhen = (recipe: Recipe, batch: Batch, stepId: string): boolean =>
   batch.skipped?.has(stepId) === true && recipe.skip(batch, stepId) !== ONLY_WHEN_SENT;
+
+/**
+ * Where a findings round of `stepId` can go when `batch` skipped its route's step with test-first
+ * off: the first step after that one, before `stepId`, that the batch ran; undefined otherwise.
+ */
+export const ranPastTestFirst = (
+  recipe: Recipe,
+  batch: Batch,
+  stepId: string,
+): string | undefined => {
+  const goto = recipe.routesTo(stepId, 'findings');
+  if (goto === undefined || batch.skipped?.has(goto) !== true) return undefined;
+  if (recipe.skip(batch, goto) !== 'recipe.testFirst') return undefined;
+  for (let at = recipe.after(batch, goto); at.kind === 'step' && at.stepId !== stepId; ) {
+    if (batch.steps.has(at.stepId)) return at.stepId;
+    at = recipe.after(batch, at.stepId);
+  }
+  return undefined;
+};
