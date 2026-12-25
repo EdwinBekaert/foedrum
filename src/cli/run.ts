@@ -16,12 +16,13 @@ import { findSecrets } from '../formats/secrets.ts';
 import type { OrderIssue } from '../github/order-text.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
-import type {
-  BrewCommand,
-  InitCommand,
-  LauterCommand,
-  MashCommand,
-  ResumeInput,
+import {
+  type BrewCommand,
+  type InitCommand,
+  type LauterCommand,
+  type MashCommand,
+  RepoCommit,
+  type ResumeInput,
 } from '../schemas/commands.ts';
 import type { OpenFinding, Surface } from '../schemas/events.ts';
 import type { z } from '../schemas/zod.ts';
@@ -351,18 +352,28 @@ export const runCli = async (argv: readonly string[], context: CliContext): Prom
   return { exitCode, stdout: printable(stdout), stderr: printable(stderr) };
 };
 
+// The words of a rewind that are its commits: after its issue and step, and no option's value.
+const rewindCommitWords = ([name, ...rest]: readonly string[]): ReadonlySet<string> => {
+  if (name !== 'rewind') return new Set();
+  const { positionals } = parseArgs({
+    args: rest,
+    options: { note: { type: 'string' }, reason: { type: 'string' } },
+    allowPositionals: true,
+    strict: false,
+  });
+  return new Set(positionals.slice(2).filter((word) => RepoCommit.safeParse(word).success));
+};
+
 /**
- * Whether a word of the Barkeeper's command looks like a secret, which would reach the log. A
- * rewind's commits are none.
+ * Whether a word of the Barkeeper's command looks like a secret, which would reach the log. The
+ * hash in a commit of a rewind is none.
  */
-const holdsSecret = (argv: readonly string[]): boolean =>
-  argv.some(
-    (word) =>
-      findSecrets(
-        word,
-        (sha) => argv[0] === 'rewind' && argv.some((each) => each.endsWith(`=${sha}`)),
-      ).length > 0,
+const holdsSecret = (argv: readonly string[]): boolean => {
+  const commits = rewindCommitWords(argv);
+  return argv.some(
+    (word) => findSecrets(word, (sha) => commits.has(word) && word.endsWith(`=${sha}`)).length > 0,
   );
+};
 
 const runCommand = async (argv: readonly string[], context: CliContext): Promise<CliResult> => {
   // First of all, so no later message repeats the word.
