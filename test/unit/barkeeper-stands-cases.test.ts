@@ -7,6 +7,7 @@ import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { Command } from '../../src/engine/decide.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { MASH_OVERRIDE_REASON } from '../../src/engine/mash-in.ts';
+import { PROOF_CHANGED_QUESTION } from '../../src/engine/order-changes.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { append, eventsOf } from '../helpers/barkeeper.ts';
 import {
@@ -241,6 +242,42 @@ describe('what a person decided about a stop, at another one', () => {
     assert.equal(closed.kind, 'refused');
     assert.match(closed.kind === 'refused' ? closed.reason : '', /\bbea\b/);
     assert.equal(decided('brew').kind, 'accepted');
+  });
+
+  it('refuses end, another recipe and a rewind back once a person skipped a held proof', async () => {
+    const skipped = (): EventStore => {
+      const store = storeOf();
+      heldProof(store);
+      issue(store, {
+        kind: 'answer',
+        batchId: 'b1',
+        answers: [{ q: PROOF_CHANGED_QUESTION, answer: 'skip' }],
+        ...PERSON,
+      });
+      fail(store, 'tidy');
+      return store;
+    };
+    for (const args of [['cancel', '100'], ['recipe', '100', 'nip', 'smaller'], rewindTo('brew')]) {
+      await refuses(skipped(), args, /skip/i);
+    }
+  });
+
+  it('takes a retry and a skip elsewhere once a person moved on the batch they stopped', async () => {
+    const movesOn = {
+      retry: {},
+      skip: {},
+      rewind: { toStepId: 'brew', shas: { 'acme/api': TIP } },
+      recipe: { recipe: 'all', reason: 'the order wants it' },
+    };
+    for (const [kind, more] of Object.entries(movesOn)) {
+      for (const command of ['retry', 'skip']) {
+        const store = storeOf();
+        decisions.stopped(store);
+        issue(store, { kind, batchId: 'b1', ...more, ...PERSON });
+        fail(store, 'tidy');
+        await accepts(store, [command, '100']);
+      }
+    }
   });
 
   it('takes the skip of another proof that is held', async () => {
@@ -552,6 +589,20 @@ describe('a rewind after a decision whose row refuses going back', () => {
     };
     await refuses(retried(), rewindTo('tidy', BREW_TIP), /retr/i);
     await accepts(retried(), rewindTo('tidy', TIP));
+  });
+
+  it('measures from the commits a person rewound to', async () => {
+    const store = storeOf();
+    fail(store, 'brew');
+    issue(store, {
+      kind: 'rewind',
+      batchId: 'b1',
+      toStepId: 'brew',
+      shas: { 'acme/api': BREW_TIP },
+      ...PERSON,
+    });
+    fail(store, 'tidy');
+    await accepts(store, rewindTo('tidy', BREW_TIP));
   });
 
   it('measures from no later decision whose row takes going back', async () => {

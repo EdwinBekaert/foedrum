@@ -281,16 +281,33 @@ describe('a secret-shaped word typed to the Barkeeper', () => {
     ['a command that only reads', failed, ['replay', shaped]],
   ];
 
-  it('refuses the command without repeating it, wherever it stands', async () => {
-    for (const [place, setup, args] of places) {
+  /** Each command is refused as one that holds a secret, `word`, which no output repeats. */
+  const refusedUnrepeated = async (word: string, typedAt: typeof places): Promise<void> => {
+    for (const [place, setup, args] of typedAt) {
       const store = setup();
       const count = eventsOf(store).length;
       const result = await typed(store, args);
       assert.notEqual(result.exitCode, 0, place);
-      assert.ok(!`${result.stdout}${result.stderr}`.includes(shaped), `${place} repeats it`);
+      assert.ok(!`${result.stdout}${result.stderr}`.includes(word), `${place} repeats it`);
       assert.match(result.stderr, /secret/i, place);
       assert.equal(eventsOf(store).length, count, place);
     }
+  };
+
+  it('refuses the command without repeating it, wherever it stands', async () => {
+    await refusedUnrepeated(shaped, places);
+  });
+
+  it('is a long hex string too, where a rewind takes it as no commit', async () => {
+    // The shape of a commit hash, built at run time as the token above is.
+    const hexed = 'c0de'.repeat(10);
+    await refusedUnrepeated(hexed, [
+      ['an answer', asking, ['answer', '100', hexed, ...reason]],
+      ['--reason', failed, ['retry', '100', '--reason', hexed]],
+      ['--reason= of another command', failed, ['retry', '100', `--reason=${hexed}`]],
+      ['--note of a rewind', failed, [...rewindTo('plan'), '--note', hexed, ...reason]],
+      ['--reason of a rewind', failed, [...rewindTo('plan'), '--reason', hexed]],
+    ]);
   });
 
   it('is not seen in the commit hash of a rewind', async () => {
