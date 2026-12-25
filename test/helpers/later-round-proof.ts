@@ -7,6 +7,8 @@ import type { TestRunEnd } from '../../src/checks/check-runner.ts';
 import { createMappedProof } from '../../src/checks/mapped-proof.ts';
 import { readingOn } from '../../src/checks/setup.ts';
 import type { MapRead } from '../../src/checks/test-map.ts';
+import { baseMergeKey } from '../../src/engine/base-merge.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { ReportedTest } from '../../src/formats/test-report.ts';
 import type { MutantRecord } from '../../src/schemas/events.ts';
@@ -23,6 +25,30 @@ const start = 'a'.repeat(40);
 /** Where the code step ended and the round for the survivors started. */
 const coded = 'c'.repeat(40);
 const redStart = 'b'.repeat(40);
+/** The round's commit before a merge of the base midway, the merge, and the base it merged. */
+const beforeMerge = 'e'.repeat(40);
+const mergeCommit = 'f'.repeat(40);
+const mergedTip = '9'.repeat(40);
+
+/** A file's text by when it is read; none where the commit does not hold it. */
+interface FileTexts {
+  /** As the round's start holds it. */
+  before?: string;
+  /** As the merge of the base midway holds it. */
+  merged?: string;
+  /** As the merged base holds it, so only for a file the base has. */
+  base?: string;
+  /** As every later commit holds it. */
+  after: string;
+}
+
+const heldAt = (file: FileTexts, commit: string): string | undefined => {
+  if (commit === coded) return file.before;
+  // A file the merge brought is not there before it.
+  if (commit === beforeMerge) return file.base === undefined ? file.merged : file.before;
+  if (commit === mergeCommit) return file.merged;
+  return commit === mergedTip ? file.base : file.after;
+};
 
 export const testFile = 'test/add.test.mjs';
 
@@ -101,9 +127,14 @@ export interface SurvivorRound {
   unreadableAtStart?: string;
   /**
    * The text of files by path: `before` as the round's start holds it (none when the round adds the
-   * file), `after` as every later commit does.
+   * file), `after` as every later commit does, and with `merge` also `merged` and `base`.
    */
-  files?: Record<string, { before?: string; after: string }>;
+  files?: Record<string, FileTexts>;
+  /**
+   * A merge of the base the round made midway, which the ledger records: `before` is the round's
+   * change up to it, `brought` the merge's own, and `round` its change from the merge on.
+   */
+  merge?: { before: string; brought: string };
   /** The test map, else one module `api` whose tests are under `test/`. */
   map?: MapRead;
   /** The module whose report holds `onCode`; each other module's holds one passing test. */
@@ -125,6 +156,7 @@ export const proveSurvivorRound = async ({
   unreadable,
   unreadableAtStart,
   files = {},
+  merge,
   map = oneModuleMap,
   module: reported,
   // A link leads to the scratch trees, as to macOS's /tmp.
@@ -147,7 +179,16 @@ export const proveSurvivorRound = async ({
     }),
     ...attemptStartedAt('gauge', 2, coded, { route: { from: 'mutants', why: 'findings' } }),
     ...attemptStartedAt('red', 1, redStart).slice(0, 2),
+    ...(merge === undefined
+      ? []
+      : [
+          eventBuilders['effect.applied']({
+            key: effectKey.encode(baseMergeKey({ batchId: '12-1', stepId: 'gauge', attempt: 2 })),
+            result: { base: mergedTip, merged: mergeCommit },
+          }),
+        ]),
   ];
+  const state = fold(events);
 
   let roundReads = 0;
   const { git: reading } = fakeGit((_cwd, args) => {
@@ -159,7 +200,7 @@ export const proveSurvivorRound = async ({
       const at = spec.indexOf(':');
       const file = files[spec.slice(at + 1)];
       if (file !== undefined) {
-        const text = spec.slice(0, at) === coded ? file.before : file.after;
+        const text = heldAt(file, spec.slice(0, at));
         return text === undefined ? failed('fatal: path does not exist') : ok(text);
       }
     }
@@ -172,28 +213,52 @@ export const proveSurvivorRound = async ({
     if (args[0] === 'cat-file') return ok(source);
     if (args.includes('--diff-filter=D')) return ok('');
     if (args[0] === 'ls-tree') {
-      // A file the round adds is not there as it starts.
-      const added = (path: string): boolean =>
-        files[path] !== undefined && files[path].before === undefined;
-      const there = args.includes(coded) ? listed.filter((path) => !added(path)) : listed;
+      // A file the round adds is not there as it starts, nor one a merge brings before it.
+      const commit = [coded, beforeMerge, mergeCommit, mergedTip].find((each) =>
+        args.includes(each),
+      );
+      const there = listed.filter((path) => {
+        const file = files[path];
+        return commit === undefined || file === undefined || heldAt(file, commit) !== undefined;
+      });
       return ok(there.map((path) => `${path}\0`).join(''));
+    }
+    // The first-parent line of the gauge rounds: the second merged the base midway.
+    if (args[0] === 'rev-list') {
+      return ok(
+        args.includes(`${coded}..${tipOf(2)}`)
+          ? `${tipOf(2)} ${mergeCommit}\n${mergeCommit} ${beforeMerge} ${mergedTip}\n${beforeMerge} ${coded}\n`
+          : `${tipOf(1)} ${start}\n`,
+      );
     }
     const range = args
       .flatMap((arg) => arg.split(/\.{2,3}/))
       .filter((arg) => /^[0-9a-f]{40}$/.test(arg))
       .join('..');
+    if (merge !== undefined) {
+      const changes: Readonly<Record<string, string>> = {
+        [`${coded}..${beforeMerge}`]: merge.before,
+        [`${beforeMerge}..${mergeCommit}`]: merge.brought,
+        [`${coded}..${mergeCommit}`]: merge.before + merge.brought,
+        [`${mergeCommit}..${tipOf(2)}`]: round,
+      };
+      const change = changes[range];
+      if (change !== undefined) return ok(change);
+    }
     if (range !== `${coded}..${tipOf(2)}`) return ok(first);
     // The third read of the round's change is the one that looks for its removed lines.
     roundReads += 1;
     if (unreadable === 'change' && roundReads === 3) return failed('fatal: bad object');
     return ok(round);
   });
-  const { git } = gitOnHistory(lineOf(start, tipOf(1), coded, tipOf(2)), reading);
+  const history = lineOf(start, tipOf(1), coded, beforeMerge, mergeCommit, tipOf(2));
+  const { git } = gitOnHistory(history, reading);
 
   /** The text of each scratch tree that holds a survivor's edit, by its path. */
   const edited = new Map<string, string>();
   let trees = 0;
   const { proveRed } = createMappedProof({
+    state: () => state,
     git,
     clone: () => join('/work', 'acme.api', 'clone.git'),
     repositoryChecks: () => ({
@@ -248,7 +313,7 @@ export const proveSurvivorRound = async ({
       },
     },
   });
-  const batch = fold(events).batches.get('12-1');
+  const batch = state.batches.get('12-1');
   assert.ok(batch);
   return proveRed(
     batch,

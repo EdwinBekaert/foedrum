@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { learningPlan } from '../../src/cli/driver-wiring.ts';
+import { runCli } from '../../src/cli/run.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { fold, pauseOf } from '../../src/engine/fold.ts';
 import { renderPlan } from '../../src/engine/plan-comment.ts';
@@ -23,9 +24,11 @@ import {
   learningStop,
   planStop,
   questionsStop,
+  stopRecipes,
   storeAt,
   verdictStop,
 } from '../helpers/barkeeper-stops.ts';
+import { storeCliContext } from '../helpers/cli-context.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { planTouching } from '../helpers/sub-order-plan.ts';
 
@@ -181,6 +184,25 @@ describe('the status comment on a cancel, a pause and a plan approval of the Bar
     const said = line(text, /closed the report/);
     assert.match(said, /answered by the Barkeeper$/);
     assert.doesNotMatch(said, /\b(ada|octocat)\b/);
+  });
+});
+
+describe('foedrum status on a report the Barkeeper closed', () => {
+  it('names the Barkeeper for the verdict it closed it by: regression test', async () => {
+    // Seeded as events: only a claimed order's report can be closed by a command.
+    const store = storeAt([
+      ...verdictStop(),
+      eventBuilders['batch.resumed']({
+        batchId: 'b1',
+        by: 'ada',
+        via: 'barkeeper',
+        action: 'answer',
+        closed: { verdict: 'not_a_bug', evidence: ['Not a bug'] },
+      }),
+      eventBuilders['batch.on_tap']({ batchId: 'b1', pullRequests: [] }),
+    ]);
+    const { stdout } = await runCli(['status', '--all'], storeCliContext(store, stopRecipes));
+    assert.match(stdout, /closed the report with the verdict not_a_bug by barkeeper$/m);
   });
 });
 

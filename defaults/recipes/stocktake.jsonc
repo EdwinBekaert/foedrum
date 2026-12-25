@@ -84,7 +84,7 @@
       "model": "strong",
       "effort": "moderate",
       "interactive": true,
-      "prompt": "The person in this session takes the stocktake's open findings in {findings} through with you. Greet them, say how many findings are open, then go through them worst first, one by one: explain each in plain words, from the code, and propose fix, fold, leave or a question. Settle each with them, then end with the plan and a decision for every finding as your out doc. Once the out doc is written, tell the person to press Ctrl+C twice to end the session: slash commands are off, so /exit does nothing."
+      "prompt": "The person in this session takes the stocktake's open findings in {findings} through with you. Greet them, say how many findings are open, then go through them worst first, one by one: explain each in plain words, from the code, and propose fix, fold, leave or a question. Settle each with them, then end with the plan and a decision for every finding as your out doc. Once the out doc is written, tell the person to press Ctrl+D twice to end the session: slash commands are off, so /exit does nothing."
     }
   ]
 }
