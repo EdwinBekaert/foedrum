@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { modelOf } from '../../src/brewers/attempt-session.ts';
+import { checksEnv } from '../../src/checks/setup.ts';
 import { diagnose } from '../../src/cli/doctor.ts';
 import {
   attemptClone,
@@ -21,11 +22,15 @@ import { linux, loggedIn, macos, ran, windows } from '../helpers/doctor-facts.ts
 import { agentsFile } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import {
+  agentSetup,
+  anthropicNames,
+  brewerEnvOf,
   brewer as cellarman,
   clone,
   config,
   home,
   local,
+  MACHINE_ANTHROPIC_ENV,
   models,
   recipe,
   root,
@@ -410,6 +415,39 @@ describe('serveSetup', () => {
       inputs({ env: { PATH: '/usr/bin', GH_TOKEN: 'ghp_x', GITHUB_TOKEN: 'ghp_y' } }),
     );
     assert.deepStrictEqual(setup.brewerEnv.base, { PATH: '/usr/bin' });
+  });
+
+  describe("the machine's own claude variables", () => {
+    const machine = { PATH: '/usr/bin', HOME: home };
+
+    it("a key in the machine's environment does not reach a brewer", () => {
+      const env = brewerEnvOf(
+        agentSetup(undefined, { ...machine, ANTHROPIC_API_KEY: 'a key of the machine' }),
+      );
+      assert.deepStrictEqual(anthropicNames(env), []);
+      assert.equal(env.PATH, '/usr/bin');
+    });
+
+    it("a token, a profile and an address in the machine's environment do not reach a brewer", () => {
+      const { ANTHROPIC_API_KEY: _, ...others } = MACHINE_ANTHROPIC_ENV;
+      const env = brewerEnvOf(agentSetup(undefined, { ...machine, ...others }));
+      assert.deepStrictEqual(anthropicNames(env), []);
+      assert.equal(env.PATH, '/usr/bin');
+    });
+
+    it("gives check steps and a repository's setup no ANTHROPIC_* variable of the machine: regression test", () => {
+      const setup = agentSetup(undefined, { ...machine, ...MACHINE_ANTHROPIC_ENV });
+      const env = checksEnv(setup.brewerEnv, 'linux');
+      assert.deepStrictEqual(anthropicNames(env), []);
+      assert.equal(env.PATH, '/usr/bin');
+    });
+  });
+
+  // With it set, claude runs in the permission mode "default", which a background attempt cannot use.
+  it('forces no CLAUDE_CODE_SUBPROCESS_ENV_SCRUB for an agent with a login in its env', () => {
+    const { forced } = agentSetup({ env: { ANTHROPIC_API_KEY: 'a login of the agent' } }).brewerEnv;
+    assert.equal(forced.GIT_TERMINAL_PROMPT, '0');
+    assert.equal('CLAUDE_CODE_SUBPROCESS_ENV_SCRUB' in forced, false);
   });
 
   it('runs the intake for the allow-listed users, one batch at a time, polling every minute (ADR 0068)', () => {
@@ -982,6 +1020,38 @@ describe('serveSetup: the agent the Brewery names (ADR 1597)', () => {
       assert.equal(setup.agent, 'claude_sub');
       assert.deepStrictEqual(setup.models.models, mapped.models);
     });
+  });
+});
+
+describe('serveSetup: the notify command (#1062)', () => {
+  const given = (machine: Record<string, unknown>, more: Partial<ServeInputs> = {}) =>
+    inputs({ ...more, files: { ...inputs().files, local: local(machine) } });
+
+  it('takes the command and the quiet hours from .foedrum/local.jsonc', () => {
+    const quietHours = { from: '22:00', to: '07:00' };
+    assert.deepStrictEqual(ready(given({ notify: 'send', quietHours })).notify, {
+      command: 'send',
+      quietHours,
+    });
+  });
+
+  it('takes the command line of its platform, and `run` where it has none', () => {
+    const notify = { run: 'send', windows: 'send.cmd' };
+    const onWindows = { platform: 'win32', diagnosis: diagnose(windows) } as const;
+    assert.equal(ready(given({ notify }, onWindows)).notify?.command, 'send.cmd');
+    assert.equal(ready(given({ notify })).notify?.command, 'send');
+  });
+
+  it('the Barkeeper cannot change the command: only local.jsonc names it, never the committed foedrum.jsonc', () => {
+    assert.equal(ready(given({ notify: 'mine' })).notify?.command, 'mine');
+    const committed = inputs({
+      files: {
+        ...inputs().files,
+        config: config({ notify: 'theirs' }),
+        local: local({ notify: 'mine' }),
+      },
+    });
+    assert.match(refused(committed).join('\n'), /notify/);
   });
 });
 

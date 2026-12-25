@@ -133,6 +133,7 @@ Usage: foedrum <command> [arguments]
 Commands:
   serve                                                   Run the Cellar: brew the Brewery's batches until Ctrl+C
   doctor                                                  Check the tools Foedrum needs and the isolation level
+  notify [--test]                                         Send an example message through this machine's notify command (--test)
   init [--<question> <answer>]... [--no-input]            Set up a Brewery from a few questions, each answerable by its option, then run doctor
   status [<order>] [--watch] [--all]                      List the open batches and their lanes (--all: every batch), or an order's with its planning and brewing tokens
   stuck [--history]                                       List the Stuck batches with their options and questions (--history: every past stop too, by kind)

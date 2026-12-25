@@ -14,7 +14,8 @@ flowchart TD
   L["take the driver lock cellar"] --> S["catch up the store<br/>from the state branch"]
   S --> W["open each repository's attempt worktrees"]
   W --> D["open the driver with the real runner"]
-  D --> P{"pollEvery passed, no pass underway,<br/>no rate-limit pause?"}
+  D --> F["take over changed Brewery files,<br/>once quiet and free of mistakes"]
+  F --> P{"pollEvery passed, no pass underway,<br/>no rate-limit pause?"}
   P -->|"yes"| I["start an intake pass, not awaited<br/>order, claim, route"]
   P -->|"no"| R
   I --> R{"an hour since the last rack read,<br/>no rate-limit pause?"}
@@ -22,7 +23,7 @@ flowchart TD
   R -->|"no"| T
   K --> T["driver tick: leases, supervisor,<br/>effects, attempts, effects"]
   T --> Z{"stop signal?"}
-  Z -->|"no, wait 5 s"| P
+  Z -->|"no, wait 5 s"| F
   Z -->|"yes"| E["wait for the pass and the rack read underway,<br/>stop the runs, let the lock go"]
 ```
 
@@ -41,6 +42,7 @@ flowchart TD
   Once rack ran to its end, the engine closes its issue with the comment `Rack ran; Foedrum closes this cleanup.`, so the next one can open (`dueClose`, `src/engine/brewery-closes.ts`); an issue of another schedule stays open until a person closes it, and holds its entry off until then.
   The intake orders them as any Brewery issue, so only when gh's login is in `users`, as `foedrum init` puts it; `foedrum brew` opens none.
   Run in the Brewery's checkout, it reads `foedrum.jsonc` (with the Brewery's `brewery` name), `.foedrum/local.jsonc`, `models.jsonc` (optional: it merges entry by entry over Foedrum's `defaults/models.jsonc`, [ADR 0153](../../adr/0153-foedrum-s-defaults-map-their-own-model-aliases.md)) and the recipe files, checks `gh`'s login for the Brewery's GitHub host as doctor does, and refuses to start with one line per problem; then it takes the driver lock `cellar`, rebuilds or catches up its store from the state branch, opens each repository's attempt worktrees (making a managed clone first) and the driver with the real runner and the attempt plans, and ticks the driver every 5 seconds until a stop signal (Ctrl+C, a kill, a closed terminal, Ctrl+Break), which stops its runs and lets the lock go, or until a wind-down is in force and no batch brews, when it records the wind-down's end and stops by itself ([ADR 0472](../../adr/0472-foedrum-wind-down-holds-what-is-new-lets-what-brews-go-on-and-has-serve-stop-itself.md); `foedrum serve`, `src/cli/serve.ts` over the pure `serveSetup`; [ADR 0063](../../adr/0063-foedrum-serve-its-configuration-and-wiring.md)).
+  It reads these files again while it runs: a step starts with the settings in force then and finishes with them, and only a few settings need a restart ([configuration](../recipes/configuration.md#while-serve-runs), [ADR 2235](../../adr/2235-serve-takes-over-changed-brewery-files-while-it-runs.md)).
   The steps that write to a clone of their own, the `writeLearnings` action and the stocktake's findings file, write in learning clones that serve's shell gives (`ServeShell.learning`, `src/cli/serve-shell.ts`, [ADR 1906](../../adr/1906-serve-gives-the-brewery-a-managed-clone-and-each-learning-branch-a-worktree-of-its-own.md)): the Brewery's is a managed clone beside the target clones, made when its first learning branch opens (its base is `main`), and a repository's is the clone its attempt worktrees use.
   Each branch has a worktree of its own there (`openLearningWorktrees`, `src/workspace/learning-worktrees-git.ts`), detached at the tip the remote holds for the branch or else at the base's, built again on every open after a fetch of the clone's `origin`, and pushed from the same clone, whose secret scan reads every commit from the remote tip (the stocktake's) or the base (the action's); the layout is on the [worktrees](worktrees.md) page.
   Beside the ticks, never inside one, it runs the intake every `pollEvery` (default a minute, ADR 0052): a pass orders labelled Brewery issues, then claims target-repository issues, within `concurrency`, a recipe's `concurrency`, `openOrders` and the touches limit ([limits](../intake/limits.md)), and to its deadline of half a batch lease, and routes the Ordered batches by label (while the Brewery winds down it claims, orders and routes nothing, [ADR 0472](../../adr/0472-foedrum-wind-down-holds-what-is-new-lets-what-brews-go-on-and-has-serve-stop-itself.md)), after the end of the next tick that begins once it ordered, so that tick puts `foedrum:ordered` on the issue first ([ADR 0316](../../adr/0316-a-brewery-issue-s-label-and-status-comment-name-the-person-s-next-action.md)); it also records the end of each pull request a batch on tap opened or claimed, the checks on the head of the open ones once they finish, and checks the open ones the batch opened against their base when its tip moved ([open pull requests](../intake/open-pull-requests.md)); it starts no pass during GitHub's rate-limit pause, and a stop waits for the pass underway.
@@ -49,6 +51,19 @@ flowchart TD
 Serve times each loop and its parts (the three polls, the tick, and in the tick the state branch flush, the effects of each batch, the drive of each batch, and the ends a drive collects; the 5 s pause is no part).
 A loop of more than 60 s says one line on serve's terminal with its three slowest parts and records itself in the store for `foedrum status` and `foedrum doctor`; a quicker loop does neither ([ADR 1566](../../adr/1566-serve-says-and-records-a-loop-that-took-longer-than-60-seconds.md), [ADR 1661](../../adr/1661-serve-names-the-parts-of-a-slow-tick-and-its-live-line-says-what-the-driver-does.md)).
 The cleanup of an ended batch's worktrees runs beside the tick, one batch at a time, so it is no part of a loop: a cleanup of more than 60 s is a slow loop of its own, with the cleanup as its one part, said and recorded where it ended; serve's stop waits for the batch under way and leaves the others to the next start's repair ([ADR 1821](../../adr/1821-an-ended-batch-s-cleanup-runs-beside-the-tick-and-an-attempt-start-fetches-once.md)).
+
+Where `.foedrum/local.jsonc` names a `notify` command ([configuration](../recipes/configuration.md)), the Cellar also tells the engineer what waits on them, after each tick ([ADR 1062](../../adr/1062-serve-tells-what-waits-through-a-command-the-engineer-chooses.md)).
+What waits is each Stuck batch, and each pull request of a batch on tap that is ready to merge.
+The one Foedrum follows is ready once its merge brief is current ([GitHub](../humans/github.md)); any other with no recorded end, one someone else pushed to included, gets no brief and waits at once.
+What comes within a minute goes in one message, what comes in quiet hours goes together after them, and what no longer waits by then is dropped.
+A serve that a wind-down ends does not wait out the minute: it sends what it holds, unless quiet hours hold it, and waits for the command before it stops.
+Where the machine reports a time zone serve cannot read, quiet hours are off and serve says so.
+Each thing is recorded in the ledger once its message goes ([the event store](event-store.md)), so what is still held when serve stops is told by the next serve if it still waits, and what was sent is not told again.
+A stop's key holds the time of its reminder, so the reminder tells it again, and a pull request's key holds how many attempts its batch had, so it is told again once its batch brewed again and is back on tap.
+No tick waits for the command: one that fails, or still runs after 30 seconds and is stopped, is one line of serve's output, and the message is not sent again.
+`foedrum brew` sends nothing.
+
+**Code, notify:** `waitingIn` and `createNotifier` in `src/cli/notify.ts`, called after each tick by `runServe` (`src/cli/serve.ts`); `kindOfStop` (`src/engine/lane-labels.ts`) sorts a Stuck batch into a question, a plan to approve or a stop, as its lane label does ([ADR 1062](../../adr/1062-serve-tells-what-waits-through-a-command-the-engineer-chooses.md))
 
 A batch has one driver at a time, held as a batch lease that the driver renews on every tick; an expired lease frees the batch ([ADR 0044](../../adr/0044-batch-leases-held-by-the-driver-and-one-command-log.md)).
 A driver (`openDriver`, `src/engine/driver.ts`) takes its lock and runs `startDriver` before any work, takes a free batch only when told to (the Cellar every one, a session the batch it brews, `foedrum recipe`'s the batch it chose, which it applies the effects of with no tick and lets go at once, [ADR 0355](../../adr/0355-a-recipe-choice-and-a-brew-s-start-show-on-the-brewery-issue-at-once.md)) and holds it until the batch has ended with no attempt running and no effect due, unless its `holds` lets the batch go sooner, as resume's driver does once the attempt that continues the session has ended ([ADR 0127](../../adr/0127-foedrum-resume-takes-a-running-batch-over-and-continues-its-step-s-session.md)).
@@ -67,6 +82,7 @@ A throw for one batch in the supervisor, the pass over the runs, the drive or an
 A batch that threw gets no command from that tick's supervisor, and its lost attempt's expired lease stays for the next tick, as does one whose `lose` threw.
 It is set aside for the rest of a drive and does not count as moved, so the drive ends; the next drive tries it again.
 A run whose stop throws is stopped again on the next tick, and closing a driver stops every run and lets its lock go whichever stop throws.
+The start of an attempt is `createAttemptStarts` (`src/engine/driver-starts.ts`), which the driver gives its state and writes by name: an attempt's worktree or checkouts, or the session it resumes, the merge of the base, the start of an action, the limits an attempt runs with, and the end and tip it leaves ([ADR 2244a](../../adr/2244a-the-start-of-an-attempt-is-a-module-given-what-it-needs-by-name.md)).
 An attempt whose start, limits or runner start throw once its start is recorded ends at once as a run whose end rejects does: `blocked` + `environment`, `run_failed`, and its lease goes.
 A driver says nothing of a batch it does not take or another driver holds, except that its supervisor says what it acts on, the free batches too, and a driver says the failures of the runs it runs and of their ends whoever holds their batch.
 It says each batch and pass once, and again when the message changes, kept in its memory, and says when a pass goes over the batch clean (`batch_recovered`), for the drive only of a batch that still brews unpaused; an attempt's end whose reading throws is said each time.

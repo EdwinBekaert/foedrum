@@ -170,6 +170,27 @@ describe('gatherDoctorFacts', () => {
     assert.ok(!calls.some(({ file }) => file.includes('agent-browser')));
   });
 
+  /** Doctor's report where `.foedrum/local.jsonc` reads as `machine` does. */
+  const reportWith = async (machine: () => string): Promise<string> => {
+    const { shell } = fakeShell();
+    const path = join('/work/brewery', '.foedrum', 'local.jsonc');
+    const readFile = (read: string) => (read === path ? machine() : undefined);
+    return formatDiagnosis(diagnose(await gatherDoctorFacts({ ...shell, readFile })));
+  };
+
+  it('says whether .foedrum/local.jsonc has a notify command (#1062)', async () => {
+    const set = await reportWith(() => '// This machine.\n{ "notify": "send" }');
+    assert.match(set, /^Notify: set\b/m);
+    assert.match(await reportWith(() => '{}'), /^Notify: not set\b/m);
+  });
+
+  it('says it cannot tell of the notify command when local.jsonc cannot be read (#1062)', async () => {
+    const report = await reportWith(() => {
+      throw new Error('EACCES: permission denied');
+    });
+    assert.match(report, /^Notify: .*cannot be read/m);
+  });
+
   // Whether pasta can forward a setup's resolver.
   it("reads the host's /etc/resolv.conf on Linux, and nothing for it elsewhere", async () => {
     const { shell } = fakeShell();
@@ -541,13 +562,14 @@ describe('gatherDoctorFacts: the Brewery config', () => {
         return config;
       },
     });
-    // And on Linux the host's resolver's file and systemd-resolved's, for pasta, and the Brewery's
-    // models.jsonc, for its tasted list.
+    // And on Linux the host's resolver's file and systemd-resolved's, for pasta, the Brewery's
+    // models.jsonc, for its tasted list, and this machine's local.jsonc, for its notify command.
     assert.deepEqual(read, [
       join('/work/brewery', 'foedrum.jsonc'),
       '/etc/resolv.conf',
       '/run/systemd/resolve/resolv.conf',
       join('/work/brewery', 'models.jsonc'),
+      join('/work/brewery', '.foedrum', 'local.jsonc'),
     ]);
     assert.equal(facts.config, config);
   });
@@ -709,30 +731,105 @@ describe("gatherDoctorFacts: where brewers' model traffic goes (ADR 0063, ADR 00
   });
 });
 
-describe("gatherDoctorFacts: the address of brewers' model traffic (ADR 0063, ADR 0087)", () => {
-  it("records ANTHROPIC_BASE_URL from doctor's environment", async () => {
-    const env = { PATH: '/usr/bin', ANTHROPIC_BASE_URL: 'https://gateway.example.com/v1' };
-    const facts = await gatherDoctorFacts({ ...fakeShell().shell, env });
-    assert.equal(facts.modelBaseUrl, 'https://gateway.example.com/v1');
+describe("gatherDoctorFacts: the machine's ANTHROPIC_* variables, which brewers do not get", () => {
+  const diagnosisOf = async (shell: DoctorShell) => diagnose(await gatherDoctorFacts(shell));
+  const report = async (env: NodeJS.ProcessEnv) =>
+    formatDiagnosis(await diagnosisOf({ ...fakeShell().shell, env }));
+  /** The one line of `text` that names `name`, in any case; empty when not exactly one does. */
+  const lineNaming = (text: string, name: string): string => {
+    const lines = text.split('\n').filter((line) => line.toUpperCase().includes(name));
+    return lines.length === 1 ? (lines[0] ?? '') : '';
+  };
+  const set = {
+    PATH: '/usr/bin',
+    ANTHROPIC_API_KEY: 'key-of-the-machine',
+    ANTHROPIC_AUTH_TOKEN: 'bearer of the machine',
+  };
+
+  it('gives no Model traffic line for an ANTHROPIC_BASE_URL in the environment alone', async () => {
+    const text = await report({
+      PATH: '/usr/bin',
+      ANTHROPIC_BASE_URL: 'https://gateway.example.com/v1',
+    });
+    assert.match(text, /^Setup network: /m);
+    assert.doesNotMatch(text, /Model traffic|gateway\.example/);
   });
 
-  it('records it on Windows whatever the case of its name', async () => {
+  it('doctor names an ignored variable and never prints its value', async () => {
+    const text = await report({ ...set, MY_ANTHROPIC_KEY: 'a value of its own' });
+    assert.notEqual(lineNaming(text, 'ANTHROPIC_API_KEY'), '');
+    assert.notEqual(lineNaming(text, 'ANTHROPIC_AUTH_TOKEN'), '');
+    assert.doesNotMatch(text, /key-of-the-machine|bearer of the machine|MY_ANTHROPIC_KEY/);
+  });
+
+  it("says the variables are ignored and a login belongs in an apiKeyHelper in the agent's settings", async () => {
+    const line = lineNaming(await report(set), 'ANTHROPIC_API_KEY');
+    assert.match(line, /\bapiKeyHelper\b/);
+    assert.match(line, /\bignore[sd]?\b/i);
+    assert.match(line, /\bsettings\b/);
+    assert.match(line, /models\.jsonc/);
+  });
+
+  it("says ANTHROPIC_MODEL belongs in the agent's models", async () => {
+    const env = { PATH: '/usr/bin', ANTHROPIC_MODEL: 'a-model-of-the-machine' };
+    const text = await report(env);
+    assert.match(lineNaming(text, 'ANTHROPIC_MODEL'), /\bmodels\b(?!\.jsonc)/);
+    assert.doesNotMatch(text, /a-model-of-the-machine/);
+  });
+
+  it('does not name a variable set to nothing, beside one that is set', async () => {
+    const text = await report({ ...set, ANTHROPIC_API_KEY: '' });
+    assert.notEqual(lineNaming(text, 'ANTHROPIC_AUTH_TOKEN'), '');
+    assert.doesNotMatch(text, /ANTHROPIC_API_KEY/);
+  });
+
+  it('prints no line about ignored variables when none is set: regression test', async () => {
+    const text = await report({ PATH: '/usr/bin' });
+    assert.match(text, /^Isolation: /m);
+    assert.doesNotMatch(text, /ANTHROPIC_|\bignored\b/i);
+  });
+
+  it('prints no line about ignored variables when the only one is set to nothing: regression test', async () => {
+    const text = await report({ PATH: '/usr/bin', ANTHROPIC_API_KEY: '' });
+    assert.match(text, /^Isolation: /m);
+    assert.doesNotMatch(text, /ANTHROPIC_|\bignored\b/i);
+  });
+
+  it('changes neither ok nor the problems, with the line shown', async () => {
+    const without = await diagnosisOf({ ...fakeShell().shell, env: { PATH: '/usr/bin' } });
+    const given = await diagnosisOf({ ...fakeShell().shell, env: set });
+    assert.notEqual(lineNaming(formatDiagnosis(given), 'ANTHROPIC_API_KEY'), '');
+    assert.equal(given.ok, without.ok);
+    assert.deepStrictEqual(given.problems, without.problems);
+  });
+
+  it('names an ignored variable on Windows whatever the case of its name', async () => {
     const node: ExecResult = { exitCode: 0, stdout: '', stderr: '', output: '' };
     const { shell } = fakeShell({ onPath: {}, answers: { '/usr/bin/node': node } });
-    const env = { Path: 'C:\\Windows', anthropic_base_url: 'https://gateway.example.com/v1' };
-    const facts = await gatherDoctorFacts({ ...shell, platform: 'win32', env });
-    assert.equal(facts.modelBaseUrl, 'https://gateway.example.com/v1');
+    const env = { Path: 'C:\\Windows', anthropic_api_key: 'key-of-the-machine' };
+    const text = formatDiagnosis(await diagnosisOf({ ...shell, platform: 'win32', env }));
+    assert.notEqual(lineNaming(text, 'ANTHROPIC_API_KEY'), '');
+    assert.doesNotMatch(text, /key-of-the-machine/);
   });
 
-  it("records it from this process's environment when given none, as foedrum doctor runs", async () => {
-    const before = process.env.ANTHROPIC_BASE_URL;
-    process.env.ANTHROPIC_BASE_URL = 'https://process.example.com/v1';
+  it("says a lower-case anthropic_model on Windows belongs in the agent's models", async () => {
+    const node: ExecResult = { exitCode: 0, stdout: '', stderr: '', output: '' };
+    const { shell } = fakeShell({ onPath: {}, answers: { '/usr/bin/node': node } });
+    const env = { Path: 'C:\\Windows', anthropic_model: 'a-model-of-the-machine' };
+    const text = formatDiagnosis(await diagnosisOf({ ...shell, platform: 'win32', env }));
+    assert.match(lineNaming(text, 'ANTHROPIC_MODEL'), /\bmodels\b(?!\.jsonc)/);
+    assert.doesNotMatch(text, /a-model-of-the-machine/);
+  });
+
+  it("names an ignored variable of this process's environment when given none, as foedrum doctor runs", async () => {
+    const name = 'ANTHROPIC_MADE_UP_FOR_DOCTOR';
+    process.env[name] = 'a value of this process';
     try {
-      const facts = await gatherDoctorFacts(fakeShell().shell);
-      assert.equal(facts.modelBaseUrl, 'https://process.example.com/v1');
+      const text = formatDiagnosis(await diagnosisOf(fakeShell().shell));
+      assert.notEqual(lineNaming(text, name), '');
+      assert.doesNotMatch(text, /a value of this process/);
     } finally {
-      if (before === undefined) delete process.env.ANTHROPIC_BASE_URL;
-      else process.env.ANTHROPIC_BASE_URL = before;
+      delete process.env[name];
     }
   });
 });

@@ -43,12 +43,10 @@ const BASE_NAMES = [
   'CLAUDE_CODE_GIT_BASH_PATH',
 ];
 
-/** Whether `name` is one of the agent's own variables, which the base passes on to claude. */
-export const isAgentVariable = (name: string): boolean => /^ANTHROPIC_[A-Z0-9_]+$/.test(name);
-
 /**
  * The minimal base of `serve`'s brewers, from its own environment: what a process needs to start
- * and what claude needs to find its login, never a GitHub token.
+ * and what claude needs to find its login, never a GitHub token. No `ANTHROPIC_*` either: claude
+ * would take a key exported there over the login of the agent the Brewery names.
  */
 export function brewerBaseEnv(
   env: Readonly<Record<string, string | undefined>>,
@@ -56,11 +54,9 @@ export function brewerBaseEnv(
 ): Record<string, string> {
   // By key, as buildBrewerEnv merges: on Windows `Path` is `PATH`.
   const key = envNameKey(platform);
-  const kept = (name: string): boolean =>
-    BASE_NAMES.includes(key(name)) || isAgentVariable(key(name));
   return Object.fromEntries(
     Object.entries(env).flatMap(([name, value]) =>
-      value === undefined || !kept(name) ? [] : [[name, value]],
+      value === undefined || !BASE_NAMES.includes(key(name)) ? [] : [[name, value]],
     ),
   );
 }

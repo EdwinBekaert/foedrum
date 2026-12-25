@@ -45,6 +45,9 @@ const target = 'acme/web';
 const library = 'acme/lib';
 const web = 'https://github.com/acme/web/pull/31';
 const lib = 'https://github.com/acme/lib/pull/5';
+/** A repository whose owner and name are as long as GitHub takes them. */
+const farRepo = `${'o'.repeat(39)}/${'r'.repeat(100)}`;
+const far = `https://github.com/${farRepo}/pull/31`;
 /** The clock of the fake GitHub API too, so what it writes is newer than every batch's order. */
 const now = new Date('2026-12-20T09:00:00.000Z');
 /** When a batch is ordered: before every later command and every pass, which are at `now`. */
@@ -71,6 +74,7 @@ const recipes = fakeRecipes({
   styled: fakeRecipe({ ...lined, lenses: { review: ['diff/correctness'] } }),
   both: fakeRecipe({ ...lined, pullRequests: [web, lib] }),
   fined: fakeRecipe({ steps: ['implement', 'fine'], pullRequests: [web] }),
+  far: fakeRecipe({ steps: ['implement', 'fine'], pullRequests: [far] }),
 });
 
 /** A finding there before the change. */
@@ -495,6 +499,62 @@ describe('the leftovers issue', () => {
     assert.ok(keys.some((key) => body.includes(effectMarker(key))));
   });
 
+  it('opens an issue GitHub takes for a batch that fills its room to the last character: regression test', async () => {
+    // A long repository name and batch id, as they are in the text around the items too.
+    const words = (length: number): string => 'long words '.repeat(200).slice(0, length);
+    /** The body of the issue that batch `probe` opens, its last finding `length` characters long. */
+    const opened = async (probe: number, length: number): Promise<string> => {
+      const batchId = `12-${probe}-`.padEnd(60, 'x');
+      const full = Array.from({ length: 32 }, (_, at) => ({
+        file: `test/case${at + 10}.test.ts`,
+        why: words(1900),
+      }));
+      ordered(batchId, 'far');
+      // What never fits after the findings, so the section ends with a count.
+      const missing = [{ ...capability, capability: words(300) }];
+      run(batchId, 'implement', done(), { repo: farRepo, missing });
+      run(
+        batchId,
+        'fine',
+        {
+          kind: 'succeeded',
+          output: {
+            status: 'done',
+            summary: 'Fined',
+            assumptions: [],
+            unchanged: 'Already small',
+            testFindings: [...full, { file: 'test/last.test.ts', why: words(length) }],
+          },
+        },
+        { repo: farRepo },
+      );
+      merge(batchId, [far]);
+      const { github, effects } = hosts();
+      await pass(effects(), batchId);
+      const issues = github.api.issues[farRepo] ?? [];
+      assert.equal(issues.length, 1);
+      return bodyOf(issues[0]);
+    };
+    const holdsLast = (body: string): boolean => body.includes('test/last.test.ts');
+    let fits = 10;
+    let tooLong = 2000;
+    let fullest = await opened(1, fits);
+    assert.ok(holdsLast(fullest), 'a short last finding is listed');
+    assert.ok(!holdsLast(await opened(2, tooLong)), 'a long last finding is counted');
+    for (let probe = 3; tooLong - fits > 1; probe += 1) {
+      const length = Math.floor((fits + tooLong) / 2);
+      const body = await opened(probe, length);
+      if (holdsLast(body)) {
+        fits = length;
+        fullest = body;
+      } else {
+        tooLong = length;
+      }
+    }
+    assert.match(fullest, /^and 1 more, which did not fit in an issue\.$/m);
+    assert.ok(fullest.length <= 65_536, `${fullest.length} characters`);
+  });
+
   it('a finding the open leftovers issue already holds is not added again', async () => {
     const { github, effects } = hosts();
     shipped('12-1', { findings: [old] });
@@ -614,6 +674,42 @@ describe('the leftovers issue', () => {
     assert.match(body, /clamp past ten/);
     assert.equal(occurrences(body, 'clamp at ten'), 1, body);
   });
+
+  /** The body after a batch left `held`, and the next one `again` and another mutant of that line. */
+  const afterMutants = async (held: MutantRecord, again: MutantRecord): Promise<string> => {
+    const other = mutantRecord({
+      ...clamp,
+      replacement: 'if (n > 10) return 11;',
+      description: 'clamp past ten',
+    });
+    const { github, effects } = hosts();
+    shipped('12-1', { survivors: [held] });
+    await pass(effects(), '12-1');
+    shipped('13-1', { survivors: [again, other] });
+    await pass(effects(), '13-1');
+    assert.equal(github.issues().length, 1);
+    const body = bodyOf(github.issues()[0]);
+    assert.match(body, /clamp past ten/);
+    return body;
+  };
+
+  it('leaves out a held mutant whose bug the next batch words otherwise: regression test', async () => {
+    const body = await afterMutants(clamp, { ...clamp, description: 'ten is let through' });
+    assert.match(body, /clamp at ten/);
+    assert.doesNotMatch(body, /ten is let through/);
+  });
+
+  for (const [what, text] of [
+    ['a comment marker', '<!-- ten -->'],
+    ['a long run of backticks', '`'.repeat(20)],
+  ] as const) {
+    it(`leaves out a held mutant whose edit has ${what}, which the issue shows otherwise: regression test`, async () => {
+      const marked = { ...clamp, original: `if (n > 10) return '${text}';` };
+      const body = await afterMutants(marked, marked);
+      assert.ok(!body.includes(text), body);
+      assert.equal(occurrences(body, 'clamp at ten'), 1, body);
+    });
+  }
 
   it('counts a finding a later round raised again once', async () => {
     ordered('12-1');

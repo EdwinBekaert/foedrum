@@ -1,7 +1,9 @@
 // .foedrum/local.jsonc: what one machine says about a Brewery, git-ignored next to its event store.
 
 import { isAbsolute } from 'node:path';
+import { LocalTime } from './commands.ts';
 import { Repo } from './events.ts';
+import { Command } from './primitives.ts';
 import { z } from './zod.ts';
 
 /**
@@ -31,5 +33,13 @@ export const LocalConfig = z.strictObject({
     .describe(
       "Whether brew and serve keep this machine awake while an attempt runs; before foedrum.jsonc's, default true",
     ),
+  // Here alone: a command that runs on this machine never comes from a committed file.
+  notify: Command.optional().describe(
+    'The command serve runs when something waits on you, with a short message on its standard input',
+  ),
+  quietHours: z
+    .strictObject({ from: LocalTime, to: LocalTime })
+    .optional()
+    .describe('Local times between which serve sends no notify message'),
 });
 export type LocalConfig = z.infer<typeof LocalConfig>;

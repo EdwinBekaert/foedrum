@@ -7,11 +7,12 @@ import { join } from 'node:path';
 import type { BreweryFiles } from '../engine/recipe-files.ts';
 import { namesDnsHost, pastaUpstream } from '../platform/check-sandbox.ts';
 import type { DenylistState } from '../platform/denylist.ts';
-import { withoutGitHubTokens } from '../platform/env.ts';
+import { envNameKey, withoutGitHubTokens } from '../platform/env.ts';
 import { messageOf } from '../platform/errors.ts';
-import { environmentVariable } from '../platform/executables.ts';
 import { awakeMechanism } from '../platform/keep-awake.ts';
 import { type ExecProcess, whyKilled } from '../platform/processes.ts';
+import { LocalConfig } from '../schemas/local-config.ts';
+import { readJsonc } from '../schemas/read.ts';
 import {
   type CommandRun,
   type DenylistFact,
@@ -131,6 +132,17 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
   } catch (error) {
     modelsUnreadable = messageOf(error);
   }
+  // Whether this machine names a notify command: never a problem, and the command is not shown.
+  let notify: DoctorFacts['notify'];
+  try {
+    if (shell.readFile !== undefined) {
+      const text = shell.readFile(join(cwd, '.foedrum', 'local.jsonc'));
+      const read = readJsonc(text ?? '{}', LocalConfig);
+      notify = !read.valid ? 'unreadable' : read.value.notify === undefined ? 'not set' : 'set';
+    }
+  } catch {
+    notify = 'unreadable';
+  }
   const host = shell.githubHost ?? githubHostOfConfig(config);
   // A command doctor runs besides a version command: its exit code and what it printed, why the
   // runner killed it first. `undefined` when its program is not on PATH.
@@ -183,12 +195,11 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
   const systemMap = await shell.systemMap?.();
   const houseYeast = await shell.houseYeast?.();
   const restrictsUserns = shell.restrictsUserns?.();
-  // What every brewer of this terminal is given; doctor.ts cleans it.
-  const modelBaseUrl = environmentVariable(
-    shell.env ?? process.env,
-    'ANTHROPIC_BASE_URL',
-    shell.platform,
-  );
+  // What brewerBaseEnv leaves out. Names only, so no value can reach the report.
+  const key = envNameKey(shell.platform);
+  const ignoredVariables = Object.entries(shell.env ?? process.env)
+    .flatMap(([name, value]) => (value && key(name).startsWith('ANTHROPIC_') ? [name] : []))
+    .sort();
   const tasting = shell.tasting?.();
   return {
     platform: shell.platform,
@@ -213,6 +224,7 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
       env: shell.env ?? process.env,
       exists: shell.exists ?? existsSync,
     }),
+    ...(notify === undefined ? {} : { notify }),
     ...(jobObject === undefined ? {} : { jobObject }),
     ...(restrictsUserns === undefined ? {} : { restrictsUserns }),
     ...(resolvConf === undefined ? {} : { resolvConf }),
@@ -224,7 +236,7 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
     ...(shell.denylist === undefined ? {} : { denylist: denylistFact(shell.denylist()) }),
     ...(systemMap === undefined ? {} : { systemMap }),
     ...(houseYeast === undefined ? {} : { houseYeast }),
-    ...(modelBaseUrl === undefined ? {} : { modelBaseUrl }),
+    ...(ignoredVariables.length === 0 ? {} : { ignoredVariables }),
     ...(models === undefined ? {} : { models }),
     ...(modelsUnreadable === undefined ? {} : { modelsUnreadable }),
     ...(tasting === undefined ? {} : { tasting }),

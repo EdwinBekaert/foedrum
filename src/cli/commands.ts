@@ -78,6 +78,7 @@ import {
   LensesCommand,
   MashCommand,
   MergedCommand,
+  NotifyCommand,
   OrderCommand,
   type OrderTarget,
   PauseCommand,
@@ -199,9 +200,9 @@ const define = <S extends z.ZodType>({
   },
 });
 
-const done = (stdout: string): CliResult => ({ exitCode: 0, stdout, stderr: '' });
+export const done = (stdout: string): CliResult => ({ exitCode: 0, stdout, stderr: '' });
 
-const failed = (command: string, message: string): CliResult => ({
+export const failed = (command: string, message: string): CliResult => ({
   exitCode: 1,
   stdout: '',
   stderr: `foedrum ${command}: ${message}\n`,
@@ -930,6 +931,19 @@ export const commands: readonly RegisteredCommand[] = [
     handler: async (_input, { gatherDoctorFacts }) => {
       const diagnosis = diagnose(await gatherDoctorFacts());
       return { ...done(formatDiagnosis(diagnosis)), exitCode: diagnosis.ok ? 0 : 1 };
+    },
+  }),
+  define({
+    name: 'notify',
+    summary: "Send an example message through this machine's notify command (--test)",
+    changesState: false,
+    positionals: [],
+    flags: ['test'],
+    terminalOnly: "Runs a command of this machine's own, outside any session",
+    schema: NotifyCommand,
+    handler: async ({ test }, { notifyTest }) => {
+      if (test !== true) return failed('notify', 'give --test to send an example message');
+      return notifyTest?.() ?? failed('notify', 'nothing here can run the notify command');
     },
   }),
   define({

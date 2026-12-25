@@ -105,20 +105,26 @@ describe('attemptSettings', () => {
     assert.equal(Object.hasOwn(settings.sandbox ?? {}, 'credentials'), false);
   });
 
-  // A sandboxed command inherits claude's environment, so the agent keys Foedrum passes to claude
-  // are hidden from it by name; no file and no login place is named.
-  it('hides from sandboxed commands the agent keys the driver passes to claude', () => {
-    const agentKeys = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'];
-    const settings = attemptSettings({ allow: ['Read'], deny: [], sandbox: true, agentKeys });
+  // A sandboxed command inherits claude's environment, so the variables of the agent's env are
+  // hidden from it by name; no file and no login place is named.
+  it("hides from sandboxed commands the login variables of the agent's env", () => {
+    const names = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'];
+    const env = Object.fromEntries(names.map((name) => [name, 'a login of the agent']));
+    const settings = attemptSettings({
+      allow: ['Read'],
+      deny: [],
+      sandbox: true,
+      agentSettings: { env },
+    });
     assert.deepEqual((settings.sandbox as { credentials?: unknown } | undefined)?.credentials, {
       files: [],
-      envVars: agentKeys.map((name) => ({ name, mode: 'deny' })),
+      envVars: names.map((name) => ({ name, mode: 'deny' })),
     });
   });
 
   it('hides no agent key without a sandbox', () => {
-    const agentKeys = ['ANTHROPIC_API_KEY'];
-    const settings = attemptSettings({ allow: ['Read'], deny: [], sandbox: false, agentKeys });
+    const agentSettings = { env: { ANTHROPIC_API_KEY: 'a login of the agent' } };
+    const settings = attemptSettings({ allow: ['Read'], deny: [], sandbox: false, agentSettings });
     assert.equal(Object.hasOwn(settings, 'sandbox'), false);
   });
 
@@ -1172,11 +1178,10 @@ describe('attemptSettings: the extra settings of the agent in use (ADR 1597)', (
     assert.deepEqual(rest, plain);
   });
 
-  it('hides from sandboxed commands every variable the agent sets in its env, with the agent keys the driver passes', () => {
+  it('hides from sandboxed commands every variable the agent sets in its env, its address among them', () => {
     const settings = attemptSettings({
       ...base,
       sandbox: true,
-      agentKeys: ['ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY'],
       agentSettings: {
         env: { ANTHROPIC_API_KEY: 'placeholder', ANTHROPIC_BASE_URL: 'https://gateway.example' },
       },
@@ -1185,7 +1190,6 @@ describe('attemptSettings: the extra settings of the agent in use (ADR 1597)', (
       .credentials;
     assert.deepEqual(credentials?.envVars.map(({ name }) => name).toSorted(), [
       'ANTHROPIC_API_KEY',
-      'ANTHROPIC_AUTH_TOKEN',
       'ANTHROPIC_BASE_URL',
     ]);
   });
@@ -1310,6 +1314,19 @@ describe('attemptSettings: the extra settings of the agent in use (ADR 1597)', (
   it('refuses a name the runner sets beside the login variables, which alone are accepted', () => {
     const env = { ANTHROPIC_API_KEY: 'placeholder', TEMP: 'C:\\elsewhere' };
     assert.throws(() => attemptSettings({ ...base, agentSettings: { env } }), /at env\.TEMP\b/);
+  });
+
+  // With it set, claude runs in the permission mode "default" and every background step ends blocked.
+  it("refuses CLAUDE_CODE_SUBPROCESS_ENV_SCRUB in an agent's env, at the name: regression test", () => {
+    const env = { ANTHROPIC_API_KEY: 'placeholder' };
+    assert.equal(AgentSettings.safeParse({ env }).success, true);
+    const result = AgentSettings.safeParse({
+      env: { ...env, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1' },
+    });
+    assert.deepEqual(
+      result.error?.issues.map(({ path }) => path),
+      [['env', 'CLAUDE_CODE_SUBPROCESS_ENV_SCRUB']],
+    );
   });
 
   it('accepts names that only look like one the runner sets: regression test', () => {

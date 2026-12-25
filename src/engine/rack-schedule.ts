@@ -185,13 +185,14 @@ export interface RackSchedule {
 }
 
 export const createRackSchedule = (options: RackScheduleOptions): RackSchedule => {
-  const { issues, learning, rack, clock, signal } = options;
+  const { issues, learning, clock, signal } = options;
   let underway: Promise<void> | undefined;
   let next = Number.NEGATIVE_INFINITY;
   const check = async (): Promise<void> => {
     const racks = await issues.list(signal);
     if (rackDue(racks, await learning.list(signal), options.asked, clock())) {
-      const { title, body } = rackIssueText(rack);
+      // Read at each open: the recipe follows its file.
+      const { title, body } = rackIssueText(options.rack);
       options.opened(await issues.open(title, body, signal));
     }
   };

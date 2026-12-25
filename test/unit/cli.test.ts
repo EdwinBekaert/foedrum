@@ -1702,6 +1702,14 @@ describe('foedrum replay', () => {
   it("shows a sub-order batch's parent, a human's recipe choice, a rewind and an abandoned attempt", async (t) => {
     const result = await run(['replay', '14'], { openStore: () => storeWith(brewery) });
     assert.equal(result.exitCode, 0);
+    // Beside the snapshot, which an update rewrites whatever the lines say.
+    assert.match(result.stdout, /^ {2}parent {2}12-1$/m);
+    assert.match(
+      result.stdout,
+      /^ {2}recipe {2}bugfix, chosen by alice via terminal: a smaller fix will do$/m,
+    );
+    assert.match(result.stdout, /^ {2}rewinds\n {4}to plan by alice via plugin$/m);
+    assert.match(result.stdout, /^ {4}plan {2}#1 scheduled, abandoned$/m);
     snapshot(t, result.stdout);
   });
 

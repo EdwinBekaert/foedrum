@@ -464,6 +464,52 @@ describe('the fake GitHub API answers like GitHub', () => {
     assert.deepStrictEqual(await events(), [['foedrum', 'bob', T0]]);
   });
 
+  /** What the issue lists after `fields` were sent to it: its events, and the edits of its body. */
+  const changedBy = async (fields: { title?: string; body?: string }) => {
+    const created = T0;
+    const github = fakeGitHubApi({
+      login: 'ann',
+      issues: {
+        'acme/web': [{ number: 7, labels: [], author: 'bob', title: 'Old', body: 'Text', created }],
+      },
+      clock: () => new Date(T2),
+    });
+    await github.fetch(`${api}/repos/acme/web/issues/7`, {
+      method: 'PATCH',
+      body: JSON.stringify(fields),
+    });
+    const answer = await github.fetch(`${api}/repos/acme/web/issues/7/events`);
+    const since = `acme/web/issues?since=${T1}`;
+    return {
+      events: ((await answer.json()) as object[]).map((each) => ({ ...each, id: undefined })),
+      edited: github.issue('acme/web', 7)?.edited ?? [],
+      updated: (await listed(github, since)).length > 0,
+    };
+  };
+  const renamed = {
+    id: undefined,
+    event: 'renamed',
+    actor: { login: 'ann' },
+    rename: { from: 'Old', to: 'New' },
+    created_at: T2,
+  };
+
+  it('lists a renamed event for a changed title, and no edit of the body sent with it as it was', async () => {
+    assert.deepStrictEqual(await changedBy({ title: 'New', body: 'Text' }), {
+      events: [renamed],
+      edited: [],
+      updated: true,
+    });
+  });
+
+  it('lists an edit of the body for a changed body, and no event for the title sent with it as it was', async () => {
+    assert.deepStrictEqual(await changedBy({ title: 'Old', body: 'More text' }), {
+      events: [],
+      edited: [{ by: 'ann', at: T2 }],
+      updated: true,
+    });
+  });
+
   it('records no event for a label the issue already has', async () => {
     const github = fakeGitHubApi({
       login: 'ann',

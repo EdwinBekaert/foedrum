@@ -219,8 +219,6 @@ describe('brewerBaseEnv (ADR 0063)', () => {
       HOME: '/home/ann',
       TMPDIR: '/tmp/ann',
       CLAUDE_CONFIG_DIR: '/home/ann/.claude-work',
-      ANTHROPIC_API_KEY: 'sk-ant-x',
-      ANTHROPIC_BASE_URL: 'https://proxy.example',
     });
   });
 
@@ -261,12 +259,22 @@ describe('brewerBaseEnv (ADR 0063)', () => {
       'LOGNAME',
       'CLAUDE_CONFIG_DIR',
       'CLAUDE_CODE_GIT_BASH_PATH',
-      'ANTHROPIC_AUTH_TOKEN',
     ];
     const env = Object.fromEntries(names.map((name) => [name, `${name} value`]));
+    const given = { ...env, ANTHROPIC_AUTH_TOKEN: 'a bearer of the machine' };
     for (const platform of ['linux', 'win32'] as const) {
-      assert.deepEqual(brewerBaseEnv(env, platform), env, platform);
+      assert.deepEqual(brewerBaseEnv(given, platform), env, platform);
     }
+  });
+
+  it('leaves out an ANTHROPIC_* name in any case on Windows', () => {
+    const kept = { Path: 'C:\\Windows' };
+    const env = {
+      ...kept,
+      anthropic_api_key: 'a key of the machine',
+      Anthropic_Base_Url: 'https://machine.example',
+    };
+    assert.deepEqual(brewerBaseEnv(env, 'win32'), kept);
   });
 
   it('matches names in any case on Windows, keeping their spelling, and exactly elsewhere', () => {

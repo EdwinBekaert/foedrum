@@ -17,6 +17,7 @@ import { openTaskTreeReason } from '../workspace/attempt-worktrees.ts';
 import { number } from './brewer-report.ts';
 import { numberedFindings } from './finding-lines.ts';
 import { elapsed, runningAttempts } from './live-line.ts';
+import type { ServeSetup } from './serve-config.ts';
 import { byName, cutOneLine, markNewKind, stuckOn, stuckOneLine } from './status.ts';
 
 /**
@@ -530,3 +531,36 @@ export const readFailureLine = (
   live
     ? `the intake failed ${notice.what}; the next pass tries again`
     : `the intake failed ${notice.what}: ${messageOf(notice.error)}; the next pass tries again`;
+
+/**
+ * What of `setup` runs with no OS sandbox, a line each: on native Windows only, since elsewhere a
+ * check step, a setup and afterRules run in one of their own.
+ */
+export const outsideSandboxLines = ({
+  unsandboxedChecks,
+  checks,
+  repositories,
+}: Pick<ServeSetup, 'unsandboxedChecks' | 'checks' | 'repositories'>): string[] => {
+  if (!unsandboxedChecks) return [];
+  const where = 'outside an OS sandbox on native Windows';
+  const access = 'with network and home-folder access';
+  return [
+    ...(checks.any()
+      ? [`check steps run ${where}: their commands can run code a brewer wrote, ${access}`]
+      : []),
+    // A setup runs before brewer attempts too, so also where no recipe has a check step.
+    ...repositories
+      .filter(({ setup }) => setup !== undefined)
+      .map(
+        ({ repo }) =>
+          `${repo}'s setup runs ${where}, before brewer attempts and check steps: it can run code a brewer wrote, ${access}`,
+      ),
+    // Where the setup runs, with the same network.
+    ...repositories
+      .filter(({ afterRules }) => afterRules !== undefined)
+      .map(
+        ({ repo }) =>
+          `${repo}'s afterRules runs ${where}, after the accepted learnings are written to its clone: it can run code of the repository's, ${access}`,
+      ),
+  ];
+};

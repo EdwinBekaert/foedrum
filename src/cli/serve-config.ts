@@ -5,7 +5,7 @@
 
 import { join } from 'node:path';
 import type { RepositorySetup } from '../checks/check-runner.ts';
-import type { RepositoryChecks } from '../checks/gravity.ts';
+import { commandLine, type RepositoryChecks } from '../checks/gravity.ts';
 import { breweryMapPath } from '../checks/test-map.ts';
 import { brewerBaseEnv, brewerForcedEnv, type Env } from '../engine/brewer-env.ts';
 import { type IntakeRepository, intakeRepositories } from '../engine/intake.ts';
@@ -48,6 +48,7 @@ import { readJsonc } from '../schemas/read.ts';
 import type { z } from '../schemas/zod.ts';
 import { managedClonePath, repoFolder, stateWorktreePath } from '../workspace/attempt-worktrees.ts';
 import type { Diagnosis } from './doctor.ts';
+import type { QuietHours } from './notify.ts';
 
 /** What serve reads before it touches anything. */
 export interface ServeInputs {
@@ -155,6 +156,13 @@ export interface ServeIntake {
 }
 
 export interface ServeSetup {
+  /** The files the setup was made from, as they were read. */
+  files: ServeInputs['files'];
+  /**
+   * `serveSetup` of `files` with the machine's facts of this setup: a function, so the environment
+   * stays no part of the setup.
+   */
+  again: (files: ServeInputs['files']) => ServeSetupResult;
   /** The Brewery's owner/name, as foedrum.jsonc spells it. */
   brewery: string;
   intake: ServeIntake;
@@ -166,7 +174,7 @@ export interface ServeSetup {
   repositories: readonly ServeRepository[];
   /** The name of the agent every brewer step runs on: `agent` of foedrum.jsonc. */
   agent: string;
-  /** That agent as models.jsonc defines it, read once here: a restart is the switch. */
+  /** That agent as models.jsonc defines it. */
   models: Agent;
   recipes: Recipes;
   /** What `foedrum brew` runs for an issue with no recipe label: foedrum.jsonc's, else mash-in. */
@@ -195,6 +203,11 @@ export interface ServeSetup {
   brewerEnv: { base: Env; forced: Env };
   /** Whether the machine is kept awake while an attempt runs. */
   keepAwake: boolean;
+  /**
+   * What tells the engineer that something waits: this machine's command line for its platform,
+   * and its quiet hours; absent when .foedrum/local.jsonc names no command.
+   */
+  notify?: { command: string; quietHours?: QuietHours };
   /** How many check steps may run at once across the Brewery; no cap without it. */
   checkConcurrency?: number;
   /** How many distinct batches must cite a proposal of a learning list before a person sees it. */
@@ -206,6 +219,12 @@ export interface ServeSetup {
   /** The Brewery issues serve opens when they are due: `schedules` of foedrum.jsonc. */
   schedules: readonly Schedule[];
 }
+
+/** The repository of `setup` called `repo`, however it is cased. */
+export const repositoryIn = (
+  { repositories }: Pick<ServeSetup, 'repositories'>,
+  repo: string,
+): ServeRepository | undefined => repositories.find((each) => sameRepo(each.repo, repo));
 
 /** The Brewery's event store: `.foedrum/index.db` in its root. */
 export const storePath = (root: string): string => join(root, '.foedrum', 'index.db');
@@ -596,6 +615,8 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
   return {
     kind: 'ready',
     setup: {
+      files,
+      again: (next) => serveSetup({ ...inputs, files: next }),
       brewery,
       workRoot,
       store: storePath(root),
@@ -627,6 +648,14 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       },
       // This machine's word before the Brewery's.
       keepAwake: local?.keepAwake ?? config.keepAwake ?? true,
+      ...(local?.notify === undefined
+        ? {}
+        : {
+            notify: {
+              command: commandLine(local.notify, platform),
+              ...(local.quietHours === undefined ? {} : { quietHours: local.quietHours }),
+            },
+          }),
       lessonRepeats: config.lessonRepeats ?? DEFAULT_LESSON_REPEATS,
       subOrderLines: config.planning?.subOrderLines ?? DEFAULT_SUB_ORDER_LINES,
       subOrderMostLines: config.planning?.subOrderMostLines ?? DEFAULT_SUB_ORDER_MOST_LINES,
