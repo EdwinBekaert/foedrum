@@ -1,6 +1,6 @@
 # 2226b. The log keeps each decision of the Barkeeper, and what a person decided stands
 
-Date: 2026-12-25 · Status: Accepted · Amends [0030](0030-only-commands-that-change-state-are-recorded.md) (an accepted command of the Barkeeper records its decision too) and [2226a](2226a-the-engineer-hands-the-barkeeper-each-right-by-kind.md) (a right no longer lets the Barkeeper undo what a person decided)
+Date: 2026-12-25 · Status: Accepted · Amends [0030](0030-only-commands-that-change-state-are-recorded.md) (an accepted command of the Barkeeper records its decision too), [1680](1680-foedrum-serve-prints-a-lasting-line-for-each-command-a-person-types.md) (a command of the Barkeeper gets a line of serve's for its decision too) and [2226a](2226a-the-engineer-hands-the-barkeeper-each-right-by-kind.md) (a right no longer lets the Barkeeper undo what a person decided, which also narrows the commits its rewind takes)
 
 ## Context
 
@@ -12,9 +12,9 @@ Text of issues and brewers can steer it there.
 ## Decision
 
 - Every accepted command of the Barkeeper appends `barkeeper.decided` in its transaction: the command, the order, what was asked and suggested, the answer and the reason.
-- The Barkeeper gives that reason with `--reason`; without one the command is refused. A command with a secret-shaped word is refused before it runs, since its words reach the log and the state branch.
+- The Barkeeper gives that reason with `--reason`; without one the command is refused. A command of the Barkeeper with a secret-shaped word, the commit hashes of a rewind aside, is refused before it runs, since its words reach the log and the state branch.
 - The event names no batch, so the state branch keeps it in the file of batchless events, and rack's archive does not forget it.
-- `foedrum decisions` lists them.
+- `foedrum decisions` lists them, and `foedrum serve` prints a line for each, with its reason.
 - The fold keeps what a person decided on each batch and order. One table (`src/engine/barkeeper.ts`) says which commands of the Barkeeper each decision refuses afterwards, and `decide` reads it before it accepts one. A decision the Barkeeper made, or Foedrum signed itself, refuses nothing.
 
 [The commands page](../design/humans/commands.md#what-stands) shows the table.

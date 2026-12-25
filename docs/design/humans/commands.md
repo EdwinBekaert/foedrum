@@ -1,10 +1,10 @@
 # One command layer
 
-Every action (`brew`, `mash`, `status`, `stuck`, `answer`, `approve`, `lauter`, `retry`, `skip`, `rewind`, `cancel`, `merged`, `drop`, `order`, `pr`, `rank`, `takeover`, `pause`, `continue`, `wind-down`, `stop`, `concurrency`, `recipe`, `resume`, `doctor`, `notify`, `brewers`, `lenses`, `handover`, `replay`, `grant`, `revoke`, `init`) is one typed command with one schema and one handler in the command registry (`src/cli/commands.ts`).
+Every action (`brew`, `mash`, `status`, `stuck`, `answer`, `approve`, `lauter`, `retry`, `skip`, `rewind`, `cancel`, `merged`, `drop`, `order`, `pr`, `rank`, `takeover`, `pause`, `continue`, `wind-down`, `stop`, `concurrency`, `recipe`, `resume`, `doctor`, `notify`, `brewers`, `lenses`, `handover`, `decisions`, `replay`, `grant`, `revoke`, `init`) is one typed command with one schema and one handler in the command registry (`src/cli/commands.ts`).
 `bottle`, `refine` and `remember` are not built yet; ADR 0019's `session` step is gone, and triage and review discussions are to come as interactive steps ([ADR 0222](../../adr/0222-a-recipe-s-brewer-step-may-be-interactive.md)).
 Every command but `serve` takes `--via <plugin|terminal>`, the surface its events record, and `--as <name>` (one word of letters, digits, `-`, `_` and `.`, at most 40 characters, else refused with one line and exit code 2), the name of who typed it for the user, which records `by` as `<user> as <name>`, such as `ada as foedrum-consultant`; `brew`, `mash`, `lauter` and `takeover` keep their own `--as`, the driver's, and record `by` as the user alone ([ADR 1873](../../adr/1873-as-names-who-typed-a-command-for-the-user-and-by-records-it.md)); [the Barkeeper](#the-barkeeper) passes neither option.
 A command's reply, serve's lines and the lines of `foedrum status` for a stop, an approved plan, a cancelled batch and a closed report end with ` by <name>` for a command typed with `--as <name>`, and name nobody without it; a pause still names who paused, a stopped batch's `stopped by <who>` names the user when there was no `--as` ([pause](pause.md)), and the events keep `by` and `via` ([ADR 1947](../../adr/1947-command-replies-and-status-name-only-the-agent-and-the-text-foedrum-outputs-names-no-adr.md)).
-A command that changes state is recorded by its events, which carry who issued it and from where; read-only commands (`doctor`, `notify`, `status`, `stuck`, `brewers`, `lenses`, `handover` and `replay`) append nothing; `resume` changes state, since on a running batch it takes the batch over and records the attempt that continues its session, as a driver (ADR 0127), and on a finished attempt it appends nothing and holds only that attempt's lease while its session runs (ADR 0126); `rank` with no place only prints the order's place in the intake's queue and appends nothing ([ranking](../intake/ranking.md)) ([ADR 0030](../../adr/0030-only-commands-that-change-state-are-recorded.md)).
+A command that changes state is recorded by its events, which carry who issued it and from where; read-only commands (`doctor`, `notify`, `status`, `stuck`, `brewers`, `lenses`, `handover`, `decisions` and `replay`) append nothing; `resume` changes state, since on a running batch it takes the batch over and records the attempt that continues its session, as a driver (ADR 0127), and on a finished attempt it appends nothing and holds only that attempt's lease while its session runs (ADR 0126); `rank` with no place only prints the order's place in the intake's queue and appends nothing ([ranking](../intake/ranking.md)) ([ADR 0030](../../adr/0030-only-commands-that-change-state-are-recorded.md)).
 **One number per piece of work** ([ADR 0329](../../adr/0329-one-number-per-piece-of-work.md)): every command on a batch or an order takes the Brewery issue's number (`<n>` or `#<n>`), read from the fold by one resolver (`namedWork`, `src/engine/claim-orders.ts`), and a number means its issue's latest batch.
 A target issue's `<alias>#<n>` works until its Brewery issue is open, and is then refused with the number, unless a person deleted that issue.
 No command takes a batch id: it is refused with the number to use, `foedrum-1163 is Brewery issue #32; foedrum recipe 32`, or with `<alias>#<n>` while the Brewery issue is not open, by one resolver beside `namedWork` (`namedBatchId`), and no line Foedrum prints offers one, so an older batch of an issue is named by no command ([ADR 0450](../../adr/0450-no-command-takes-a-batch-id-and-no-line-offers-one.md)).
@@ -28,7 +28,8 @@ It also prints a lasting line for each change a person must know, found by compa
 The line of a blocking Brett attempt whose survivors the batch [only recorded](../recipes/tasting.md) says `mutants #2 went on, noted 2 survivors` in place of `mutants #2 failed` ([ADR 2241c](../../adr/2241c-a-brett-run-that-only-records-its-survivors-reads-as-gone-on.md)).
 The end of a claimed pull request, which the intake records in each of its rounds that is not cancelled ([target-repository issues](../intake/target-issues.md)), gets one line and not one per round, at the first tick a round records it: it leads with the latest round on tap that has recorded it by then, or with the latest round that has when none is on tap, and a round that records the same end at a later tick, after a restart of serve too, adds none (`saysEnd`, `src/cli/serve-lines.ts`).
 It prints one more for each command a person types while it runs (a rewind, retry, skip, answer, approval, cancel, pause, continue, wind-down, rank, recipe, merge, drop, grant or revoke), found from the events the command wrote and not from the states, within a few seconds of the command, also while a poll or a tick runs, by a timer beside the loop that reads them every 2 s with the same cursor as the end of each pass, so each line comes once: the batch, what was done, `by <name>` only when the command was typed with `--as <name>`, and the note or reason on one line and cut at 120 characters, for example `#254 (foedrum#1667)  mash-in  rewound to gauge: "<note>"` or `#367 (foedrum#1208)  brew     plan approved by foedrum-consultant` (the approval of a human gate, which has no plan, reads `go given at <step>`); a command typed before serve started, and what serve itself wrote, print nothing ([ADR 1680](../../adr/1680-foedrum-serve-prints-a-lasting-line-for-each-command-a-person-types.md), [ADR 1908](../../adr/1908-serve-s-live-lines-are-columns-and-its-command-lines-name-only-an-as.md), [ADR 1939](../../adr/1939-serve-prints-a-command-line-within-a-few-seconds-from-a-timer-beside-its-loop.md)).
-A command's line about one batch leads with the same two columns as a step's line, and a pause, continue or rank of one order leads with its latest batch ([ADR 2005](../../adr/2005-serve-s-command-lines-lead-as-step-lines-do-and-the-screen-groups-a-batch-s-lines.md)).
+An accepted command of [the Barkeeper](#the-barkeeper) gets one more such line, after any line for what it did, with the reason of its decision, for example `the Barkeeper's retry: <reason>` ([ADR 2226b](../../adr/2226b-the-log-keeps-each-decision-of-the-barkeeper-and-what-a-person-decided-stands.md)).
+A command's line about one batch leads with the same two columns as a step's line, and a pause, continue or rank of one order, or the Barkeeper's decision about one, leads with its latest batch ([ADR 2005](../../adr/2005-serve-s-command-lines-lead-as-step-lines-do-and-the-screen-groups-a-batch-s-lines.md)).
 A line about no batch, such as `paused all`, `wind-down started` or a rank of an order with no batch, has no such lead (ADR 2005).
 A notify command that fails or is stopped is such a line too, `the notify command failed with exit code 1` ([drivers](../engine/drivers.md), [ADR 1062](../../adr/1062-serve-tells-what-waits-through-a-command-the-engineer-chooses.md)).
 It prints one too, about no batch, for each change of the Brewery's files it takes over, such as `agent claude_sub -> claude_api`, for each change that needs a restart, and for each problem that keeps it on the last good settings ([while serve runs](../recipes/configuration.md#while-serve-runs), [ADR 2235](../../adr/2235-serve-takes-over-changed-brewery-files-while-it-runs.md)).
@@ -162,6 +163,7 @@ Where an attempt rewrote its branch so that the line to its tip no longer passes
 A proof's attempt does not count.
 Any other commit, such as one of another batch or one newer on the base, is refused and records nothing, as is one git cannot tell about.
 A person's rewind takes any commit.
+After a decision of a person, a commit can also be refused for lacking the work held then ([what stands](#what-stands)).
 
 A command of a kind that was not handed over is refused with one line, and the batch stays as it was.
 The log records `command.refused` with the kind, the command's name, the batch, `by`, `via` and `at`, and none of the typed words, once for each command, kind and batch until a right is granted or revoked.
@@ -174,10 +176,10 @@ What stays the engineer's is refused with why and records nothing, except that a
 
 Every command of a kind takes `--reason "<why>"` from the Barkeeper, on top of the reason `recipe` takes as an argument; without it, or with a blank one, it is refused and records nothing ([ADR 2226b](../../adr/2226b-the-log-keeps-each-decision-of-the-barkeeper-and-what-a-person-decided-stands.md)).
 From the terminal and the plugin `--reason` is an unknown option.
-A command of the Barkeeper with a secret-shaped word in any argument or option is refused before anything runs, without repeating the word; a rewind's commits pass.
+A command of the Barkeeper with a secret-shaped word in any argument or option is refused before anything runs, without repeating the word; the commit hash in a rewind's `owner/name=<commit>` passes.
 
-An accepted command records `barkeeper.decided` with it: the kind, the command, the order (or `all` for the whole Brewery), what was asked (the questions, or the kind of the stop and its step), what was suggested (each question's recommended option, or the `retry` or `rewind` Foedrum recommends), what was answered and the reason.
-A pause or a continue has nothing asked.
+An accepted command records `barkeeper.decided` with it: the kind, the command, the order (or `all` for the whole Brewery), what was asked (the questions, or the kind of the stop and its step), what was suggested (each question's recommended option, or the `retry` or `rewind` Foedrum recommends), what was answered (the answers given, the recipe chosen or the step rewound to) and the reason.
+A pause, a continue and a command on a batch that is not Stuck have nothing asked, and a stop where Foedrum recommends neither has no suggestion.
 
 `foedrum decisions` lists them, the newest first, one line each, and marks with `(differs)` one that did other than what was suggested; a rewind agrees with a suggested rewind when it goes to the same step, whatever its commits and note.
 It only reads, the Barkeeper needs no right for it, and it still lists a decision whose batch rack's archive forgot.
@@ -197,7 +199,7 @@ The columns are the Barkeeper's commands:
 - **same answer** is an answer to the same question, by its text.
 - **fix** and **ignore** are an answer that marks or ignores a finding, **pause** and **continue** those commands, and **proof skip** is `answer <issue> skip` at a held proof.
 
-An answer to a new question, `brew` at a verdict and `post` at a guest brief are in none.
+An answer to a new question and `post` at a guest brief are in none, and `brew` at a verdict is only in **same answer**.
 At a step means each stop there, also once its attempts are used up, and a parallel group counts as one step.
 
 | What a person decided | end | recipe | past | back | retry | approve | same answer | fix | ignore | pause | continue | proof skip |
@@ -234,13 +236,15 @@ Where a row holds, and how long:
 - **recipe chosen** is by command, answer or label of the issue; before the batch is routed, labels that cannot be read count as one.
 - **question answered**: past at that step; the same question is open again when `foedrum mash --override` asks the recipe choice anew.
 - **finding marked fix**: past at that step and the one it went back to; ignoring any finding at that step, reworded too, until the step approves; approving a plan or gate written before it, and retrying the review of the plan it went back to, until a person retries, rewinds or chooses a recipe.
-- **finding ignored**: past at that step, and marking any finding fix there.
+- **finding ignored**: past at that step, and ignoring or marking fix any finding there.
 - **plan, scope or gate approved**: end and recipe also on each sub-order of that plan.
-- **retried**: past at that step, and approving a plan or gate written before it; where a person had stopped the batch, pausing as in continued.
+- **retried**: past at that step, and approving a plan or gate written before it; where a person had stopped the batch, also pausing it, by name or with `--all`, until the batch ends.
+- **skipped** covers a person's `answer <issue> skip` at a held proof too.
 - **rewound**: past at the step it went to, and approving a plan or gate written before it.
-- **plan corrected with lauter**: as rewound, and retrying the review of that plan until a person retries, rewinds or chooses a recipe.
-- **refused push allowed** and **held proof continued**: past at that step; proof skip when the same proof is held again.
-- **paused** holds while that pause of the order or of all stands: it also refuses `continue --all` while any pause of a person stands.
+- **plan corrected with lauter**: past at the reviewed step and at the step `lauter` chose; approving a plan or gate written before it, and retrying the review of that plan, until a person retries, rewinds or chooses a recipe.
+- **refused push allowed** and **held proof continued**: past at that step; a continued proof also refuses proof skip when the same proof is held again.
+- **stopped** holds at every stop of the batch, against every rewind too, until a person retries, skips, rewinds or chooses a recipe.
+- **paused** holds while that pause of the order or of all stands, against its continue and a pause in its place, and against `continue --all` while any pause of a person stands.
 - **continued** and **ranked** hold until the order ended, against pausing it by name or with `--all`.
 - **continued with --all** holds as continued for each order not ended then, and against a pause of all from then on; an order first ordered later can be paused by name.
 - **review that asks for changes**, or a comment review of a login in `users`, from when Foedrum recorded it: past at every stop of the batch until the review sends it back, then at the review's own stop and at the step it went back to; back at the review's own stop, and to or before that step.
