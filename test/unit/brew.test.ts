@@ -622,11 +622,11 @@ describe('runBrew', () => {
 
   it("labels the order's issue with its batch's lane, made in the Brewery first (#406)", async () => {
     assert.equal(await runBrew(f.setup, shell(behave.succeed('Brewed')), request), 0);
-    assert.deepStrictEqual(f.api.issue('acme/brewery', 12)?.labels, [
-      'recipe:stout',
-      'foedrum:awaiting-merge',
-    ]);
-    assert.ok(f.api.labels.get('acme/brewery')?.has('foedrum:awaiting-merge'));
+    // The pull request has no merge brief yet, so the issue does not say it waits for a merge.
+    const labels = f.api.issue('acme/brewery', 12)?.labels ?? [];
+    assert.ok(labels.includes('recipe:stout'), labels.join(' '));
+    assert.ok(!labels.includes('foedrum:awaiting-merge'), labels.join(' '));
+    assert.ok(f.api.labels.get('acme/brewery')?.has('foedrum:brewing'));
   });
 
   it('prints the link to the status comment once it is made (#406)', async () => {

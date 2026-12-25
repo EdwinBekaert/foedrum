@@ -4,39 +4,31 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { sendExample, waitingIn } from '../../src/cli/notify.ts';
-import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
-import { briefKey, readyOf } from '../../src/engine/merge-brief.ts';
 import type { ExecResult } from '../../src/platform/processes.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { notifying, ran, recordingRunner, waiting } from '../helpers/notify.ts';
 import {
+  baseChecked,
+  baseTip,
+  briefed,
   checksFinished,
   checksPending,
   failedCheck,
   firstHead,
   fixPullRequest,
+  heldDraft,
   openedOnTap,
   passedCheck,
+  readyOnTap,
+  theirHead,
 } from '../helpers/open-pull-request.ts';
 
 const where = { brewery: 'acme/brewery', hostname: 'github.com' };
 const told = (events: readonly Event[]): string[] =>
   waitingIn(fold(events), where).map(({ url }) => url);
-
-/** `events`, then the merge brief of the record that makes the pull request ready. */
-const briefed = (events: readonly Event[]): Event[] => {
-  const state = fold(events);
-  const batch = state.batches.get('b1') ?? assert.fail('no batch b1');
-  const ready = readyOf(state, batch) ?? assert.fail('the pull request is not ready');
-  const { pullRequest, head, digest } = ready;
-  const posted = eventBuilders['effect.applied']({
-    key: effectKey.encode(briefKey('b1', 1)),
-    result: { comment: 5, pullRequest, head, digest },
-  });
-  return [...events, posted];
-};
 
 describe('a pull request that is told as ready to merge (#1062)', () => {
   const green = [...openedOnTap(), checksFinished('b1', firstHead, [passedCheck])];
@@ -54,8 +46,40 @@ describe('a pull request that is told as ready to merge (#1062)', () => {
   });
 
   it('tells of one whose head no push of the batch made, which gets no brief', () => {
-    const theirs = checksPending('b1', 'a'.repeat(40));
-    assert.deepStrictEqual(told([...openedOnTap(), theirs]), [fixPullRequest]);
+    const theirs = checksFinished('b1', theirHead, [passedCheck]);
+    assert.deepStrictEqual(told([...readyOnTap(), theirs]), [fixPullRequest]);
+  });
+
+  it('does not tell of one someone else pushed to while the checks of their head run', () => {
+    assert.deepStrictEqual(told([...readyOnTap(), checksPending('b1', theirHead)]), []);
+  });
+
+  it('does not tell of one someone else pushed to whose head fails its checks', () => {
+    const theirs = checksFinished('b1', theirHead, [failedCheck]);
+    assert.deepStrictEqual(told([...readyOnTap(), theirs]), []);
+  });
+
+  it('does not tell of one a base check found pushed to before the checks of that head are read', () => {
+    const moved = baseChecked('b1', firstHead, baseTip, { branchMoved: theirHead });
+    assert.deepStrictEqual(told([...readyOnTap(), moved]), []);
+  });
+
+  it('does not tell of one a person made a draft, although its brief is current', () => {
+    assert.deepStrictEqual(told(heldDraft()), []);
+  });
+
+  it('tells of one a review asks a fix of, which its recipe has no way back to brew', () => {
+    const review = eventBuilders['pull_request.reviews_read']({
+      batchId: 'b1',
+      pullRequest: fixPullRequest,
+      reviews: [{ id: 81, by: 'ann', body: 'Name the flag.', comments: [] }],
+    });
+    const recipes = fakeRecipes({ ale: fakeRecipe({ steps: ['plan'], pullRequests: [] }) });
+    const state = fold([...readyOnTap(), review]);
+    assert.deepStrictEqual(
+      waitingIn(state, { ...where, recipes }).map(({ url }) => url),
+      [fixPullRequest],
+    );
   });
 
   it('tells at once of one it does not follow, which gets no brief', () => {

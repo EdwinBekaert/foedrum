@@ -1,19 +1,43 @@
 # What a person reads a batch as
 
 A person reads one of five states for a batch, the same on every surface that shows one ([ADR 0385](../../adr/0385-a-person-reads-a-batch-as-one-of-four-states.md), [ADR 0429](../../adr/0429-a-brewing-batch-no-step-of-which-has-started-reads-as-ready-and-recipe-and-order-check-the-brewery-s-files-first.md)).
-One function works it out from the batch's lane and attempts, `batchState` in `src/engine/batch-state.ts`; the lanes stay the engine's, and the labels stay the lanes' ([on GitHub](github.md)): a Ready batch keeps `foedrum:brewing`.
+One function works it out from the batch's lane and attempts, `batchState` in `src/engine/batch-state.ts`; the lanes stay the engine's, and the labels stay the lanes' ([on GitHub](github.md)): a Ready batch keeps `foedrum:brewing`, and only a batch on tap with [no pull request ready to merge](#a-pull-request-that-is-not-ready-to-merge) has none for its lane.
 
 | State | When | The few words after it |
 |---|---|---|
 | **Ready** | it is Brewing, and none of its unfinished attempts has started: nothing runs it yet, for example after `foedrum recipe` or `foedrum retry` with no `foedrum serve` or `foedrum brew <n>` running | the attempt that waits, `gauge #2 is scheduled, not started yet` ([ADR 1210](../../adr/1210-a-batch-s-time-is-the-time-it-brewed-and-the-lines-name-the-batch-the-issues-and-the-attempt.md)), or, in `foedrum status` and the watch board under the Brewery's cap on check steps, `green #3 waits for a check slot (2 of 2 running)` ([the cap on check steps](../intake/limits.md#the-cap-on-check-steps)) |
 | **Running** | a brewer or a check works on it, it is Brewing between steps, or it is on tap with an approved plan whose sub-orders brew or are not opened yet | the steps under way, or `the sub-orders brew (#2, #3)` |
-| **Waiting for you** | it waits for a person | what for: `approve the plan`, `give your go` (a human gate, [ADR 0383](../../adr/0383-rack-archives-finished-batches-and-deletes-old-archive-folders-and-temporary-files.md)), `answer a question`, `open its session`, `stopped by <who> (retry or cancel)`, `look at a failure`, `merge a pull request` (and, under the Brewery's cap on check steps, `merged-tree check waits for a check slot (2 of 2 running)` after it, [ADR 0539](../../adr/0539-the-check-of-an-open-pull-request-s-merged-tree-takes-a-check-slot.md)), or `see to what keeps the order open` |
+| **Waiting for you** | it waits for a person | what for: `approve the plan`, `give your go` (a human gate, [ADR 0383](../../adr/0383-rack-archives-finished-batches-and-deletes-old-archive-folders-and-temporary-files.md)), `answer a question`, `open its session`, `stopped by <who> (retry or cancel)`, `look at a failure`, `merge a pull request`, or what [a pull request that is not ready](#a-pull-request-that-is-not-ready-to-merge) waits for (and, under the Brewery's cap on check steps, `merged-tree check waits for a check slot (2 of 2 running)` after it, [ADR 0539](../../adr/0539-the-check-of-an-open-pull-request-s-merged-tree-takes-a-check-slot.md)), or `see to what keeps the order open` |
 | **Queued** | ordered and not routed yet, or conditioning on a merge, a release or another batch | what it waits for |
 | **Done** | its pull requests all ended, every sub-order of its order merged or was dropped by a person, it was cancelled, or it ended on tap with no pull request, no approved plan and no sub-orders (a human gate's go approves no plan) | how: `merged`, `closed without merging`, `every sub-order merged`, `every sub-order merged or dropped (#<n>, …)`, `cancelled[ by <name>]`, `closed the report with the verdict <verdict>[ by <name>]` (` by <name>` only for a command typed with `--as <name>`), `no pull request` |
 
 A Stuck batch waits for you: a plan's review for its approval, a human gate for your go (`foedrum approve` or `foedrum cancel`), a question, a changed order, a proof whose source issue changed ([ADR 1192f](../../adr/1192f-a-proof-whose-source-issue-changed-asks-the-engineer-to-continue-or-skip.md)), a refused push ([ADR 0418](../../adr/0418-a-refused-push-waits-as-push-refused-with-each-finding-s-line-and-takes-stop.md)), a claimed issue's text that the secret scan or the sanitizer stopped at ([ADR 1727](../../adr/1727-a-claimed-issue-s-text-is-scanned-for-secrets-before-any-brewer-reads-it.md), [ADR 1729](../../adr/1729-the-sanitizer-cleans-a-claimed-issue-s-text-of-what-is-aimed-at-an-ai-agent-and-foedrum-edits-it.md)) or a guest brief ([ADR 1208c](../../adr/1208c-a-guest-tasting-ends-at-its-brief-and-a-person-says-whether-it-is-posted-on-the-pull-request.md)) for an answer, an interactive step for its session, a stop for a retry or a cancel, and every other reason for a look at the failure, whose reason follows.
 An on-tap batch with pull requests of its own waits for you while any of them has no recorded end, and is done once all have one.
 A pause changes no state: the surface shows the state underneath and who paused it ([pause](pause.md)).
+
+## A pull request that is not ready to merge
+
+No surface says to merge a pull request that is not ready: `foedrum status`, the status comment, the lane label and the notify message share one rule for what each open pull request on tap waits for, read from the log alone ([ADR 2263](../../adr/2263-no-surface-says-to-merge-a-pull-request-that-is-not-ready.md)).
+A person is to merge the pull request the batch's ledger opened once its merge brief is current ([GitHub](github.md)), unless they hold it as a draft.
+They are to merge it with no brief when no base check or round found someone else's push, the checks read last, if any, passed, its draft marks leave it no draft, and either someone else pushed its head and Foedrum still follows it, or no one else did and its latest push pushed nothing, so Foedrum follows it no more.
+A pull request the ledger did not open is one to merge whatever its draft state and checks.
+Any other waits for the first of these that holds, and these words take the place of `merge a pull request`:
+
+| It waits while | The words |
+|---|---|
+| someone else pushed to it, as a base check or a round found, or someone else pushed its head and its latest push pushed nothing | `look at a pull request someone else pushed to` |
+| no brief can come for it (someone else pushed its head, or its latest push pushed nothing) and the checks read last have not passed | `no merge yet, a pull request waits for green checks` |
+| no brief can come for it and its draft marks leave it a draft | `mark a draft pull request ready` |
+| a recorded review of it has to start a fix round | `no merge yet, a pull request waits for the fix round of its review` |
+| the checks on the head the batch pushed run, failed or are not read, or its merged tree has a conflict or a failed check | `no merge yet, a pull request waits for green checks` |
+| no current merge brief is posted yet | `no merge yet, a pull request waits for its merge brief` |
+| its merge brief is current and a draft mark recorded a person's hold, which is never taken back | `mark a draft pull request ready` |
+
+The batch stays Waiting for you, and its words change only while none of its open pull requests is ready, to what the first one waits for.
+It then has no lane label, and the notify message tells of no pull request of it.
+A draft state is read from the marks Foedrum recorded, so a pull request a person makes a draft while its brief stays current is not seen as one.
+
+**Code, merge wait:** `mergeWaits`, `unreadyOnTap` and `unreadyWords` in `src/engine/merge-wait.ts`
 
 ## Where it shows
 
@@ -30,7 +54,7 @@ A pause changes no state: the surface shows the state underneath and who paused 
 - **A Stuck batch on `foedrum status`, the watch board and serve's lasting line**: one line, what happened cut at 120 characters, then `(foedrum stuck)`, with no reminder: `#57  waiting for you  look at a failure: stopped at gauge: nothing to change: the behaviour is already built (foedrum stuck)`.
   Serve's line and the board's line under the row start the sentence with `new kind: ` when no earlier stop in the store, of any batch or of the same batch with a lower order, has this stop's fingerprint ([ADR 1308e](../../adr/1308e-a-stop-of-a-kind-never-seen-is-marked-new-kind-on-serve-s-line-and-the-watch-board.md)); the `foedrum status` row does not carry it.
 
-`foedrum brew`, `replay` and `resume` still name the lane, and every `Next:` line is as it was, but for a split order's, which says each pull request comes to you to merge.
+`foedrum brew`, `replay` and `resume` still name the lane, and a split order's `Next:` line says each pull request comes to you to merge.
 
 `foedrum recipe`, `retry`, `skip` and `answer` end with `nothing runs it until foedrum serve or foedrum brew <n>` when no driver runs the batch: serve's lock is not held, and no driver whose lock is held has the batch's lease (`driverRuns`, `src/engine/driver-lock.ts`).
 A `foedrum brew` of another batch runs nothing of it.

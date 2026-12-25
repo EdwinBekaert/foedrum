@@ -497,7 +497,11 @@ export const wireDriver = async (
     });
     const marks = githubIssueMarks({ client, reads, login });
     // Each Brewery issue's lane label, through the ledger as its status comment.
-    const labels = laneLabelEffects({ brewery: setup.brewery, host: marks });
+    const labels = laneLabelEffects({
+      brewery: setup.brewery,
+      host: marks,
+      recipes: setup.recipes,
+    });
     // The recipe an answer to the Innkeeper chose, as a label on the issue, once.
     const recipeLabels = recipeLabelEffects({ brewery: setup.brewery, host: marks });
     // A claimed batch the store has keeps its marks and release due, intake or not.

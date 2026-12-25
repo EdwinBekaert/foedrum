@@ -19,10 +19,20 @@ import {
 import { pullRequestKey } from '../../src/engine/pull-request.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import type { LaneLabelName } from '../../src/schemas/lane-label.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import {
+  checksFinished,
+  checksPending,
+  failedCheck,
+  firstHead,
+  heldDraft,
+  readyOnTap,
+  theirHead,
+} from '../helpers/open-pull-request.ts';
 
 const at = '2026-10-23T09:00:00.000Z';
 const brewery = 'alice/brewery';
@@ -228,6 +238,43 @@ describe('laneLabel', () => {
     // One still open: the sub-orders brew on.
     const open = [merged[0], { ...merged[1], state: 'open' }] as const;
     assert.equal(laneLabel(approved, open), 'foedrum:sub-orders');
+  });
+});
+
+describe('the lane label of a pull request that is not ready to merge (#2263)', () => {
+  /** The labels of the issue of `b1`, which had `before`, once the effects ran over `events`. */
+  const relabelled = async (events: readonly Event[], before: LaneLabelName): Promise<string[]> => {
+    const labels = fakeLabels();
+    labels.of(brewery, 100).push(before);
+    const effects = laneLabelEffects({ brewery, host: labels.host });
+    const recorded = eventBuilders['effect.applied']({
+      key: effectKey.encode({ batchId: 'b1', effect: 'label.1' }),
+      result: { label: before },
+    });
+    for (const key of effects.due(fold([...events, recorded]), 'b1')) {
+      await effects.target.apply(effectKey.encode(key));
+    }
+    return labels.of(brewery, 100);
+  };
+  const assertNoMergeLabel = async (events: readonly Event[]): Promise<void> => {
+    const labels = await relabelled(events, 'foedrum:awaiting-merge');
+    assert.ok(!labels.includes('foedrum:awaiting-merge'), labels.join(' '));
+  };
+
+  it('takes foedrum:awaiting-merge off once a re-run fails the checks of its head', async () => {
+    await assertNoMergeLabel([...readyOnTap(), checksFinished('b1', firstHead, [failedCheck])]);
+  });
+
+  it('takes foedrum:awaiting-merge off one a person made a draft', async () => {
+    await assertNoMergeLabel(heldDraft());
+  });
+
+  it('takes foedrum:awaiting-merge off while checks run on a head someone else pushed', async () => {
+    await assertNoMergeLabel([...readyOnTap(), checksPending('b1', theirHead)]);
+  });
+
+  it('labels a followed pull request whose merge brief is current foedrum:awaiting-merge', async () => {
+    assert.deepEqual(await relabelled(readyOnTap(), 'foedrum:brewing'), ['foedrum:awaiting-merge']);
   });
 });
 

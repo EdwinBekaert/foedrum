@@ -24,10 +24,7 @@ describe('runServe with a notify command and a pull request it follows (#1062)',
       clock: () => new Date(now),
       wait: async () => {
         now += 10_000;
-        // The fake host learns the head from the push, as GitHub does.
-        const pushed = f.pushes[0]?.split(' ')[1];
-        const [pull] = f.api.pulls;
-        if (pull !== undefined && pushed !== undefined) pull.sha = pushed;
+        f.headPushed();
         if (now - t0.getTime() >= 300_000) f.controller.abort();
       },
     });

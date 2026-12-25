@@ -17,6 +17,7 @@ import {
   type Attempt,
   type Batch,
   emptyState,
+  fold,
   type Lane,
   type State,
   type Step,
@@ -32,12 +33,19 @@ import {
   statusEffects,
 } from '../../src/engine/status-comment.ts';
 import { expiredLeaseReason, lostReason } from '../../src/engine/supervisor.ts';
-import type { GravityReading, MutantRecord, StuckReason } from '../../src/schemas/events.ts';
+import type { Event, GravityReading, MutantRecord, StuckReason } from '../../src/schemas/events.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { notCovered } from '../helpers/not-covered.ts';
+import {
+  checksPending,
+  firstHead,
+  heldDraft,
+  openedOnTap,
+  readyOnTap,
+} from '../helpers/open-pull-request.ts';
 import { renderStatusAs } from '../helpers/status-render.ts';
 
 const at = '2026-10-18T09:00:00.000Z';
@@ -4461,6 +4469,43 @@ describe('the Next line of a pull request follows its merge brief (#940)', () =>
       nextOf(render(several, briefOn(pr), { ...followed, url: other })),
       `Next: review and merge <${pr}>; Foedrum follows <${third}> no more: review and merge it without a merge brief, or mark it ready yourself; ${waits(other)}.`,
     );
+  });
+});
+
+describe('the status comment of a pull request that is not ready to merge (#2263)', () => {
+  /** The first and last line of the lane's block of the comment posted after `events`. */
+  const laneBlock = async (events: readonly Event[]) => {
+    const comments = fakeComments('alice');
+    const recipes = fakeRecipes({ ale: fakeRecipe({ steps: ['plan'], pullRequests: [] }) });
+    const clock = () => new Date(at);
+    const effects = statusEffects({ brewery, comments: comments.host, recipes, clock });
+    const [key] = effects.due(fold(events), 'b1');
+    assert.ok(key);
+    await effects.target.apply(effectKey.encode(key));
+    const lines = comments.comments[0]?.body.split('\n\n')[1]?.split('\n') ?? [];
+    return { head: lines[0] ?? '', next: lines.at(-1) ?? '' };
+  };
+
+  it('heads it with the wait for checks while they run, not with a merge', async () => {
+    const { head } = await laneBlock([...openedOnTap(), checksPending('b1', firstHead)]);
+    assert.doesNotMatch(head, /merge a pull request/);
+    assert.match(head, /check/i);
+  });
+
+  it('heads one a person made a draft as a draft, not with a merge', async () => {
+    const { head } = await laneBlock(heldDraft());
+    assert.doesNotMatch(head, /merge a pull request/);
+    assert.match(head, /draft/i);
+  });
+
+  it('says on the Next line that one a person made a draft is to be marked ready', async () => {
+    const { next } = await laneBlock(heldDraft());
+    assert.match(next, /^Next: .*(draft|mark it ready)/i);
+  });
+
+  it('heads one whose merge brief is current with the merge', async () => {
+    const { head } = await laneBlock(readyOnTap());
+    assert.match(head, /\*\*Waiting for you\*\*: merge a pull request$/);
   });
 });
 
