@@ -126,7 +126,7 @@ describe('foedrum pick', () => {
     const context = storeCliContext(store, stopRecipes, { surface: BARKEEPER });
     const result = await runCli(argv, context);
     assert.notEqual(result.exitCode, 0, result.stdout);
-    assert.match(result.stderr, /\bonce\b|Barkeeper/);
+    assert.match(result.stderr, /a pick is the Barkeeper's own/);
     assert.doesNotMatch(result.stderr, /unknown command "pick"/);
     assert.equal(eventsOf(store).length, count);
   });
@@ -136,8 +136,7 @@ describe('foedrum pick', () => {
     const count = eventsOf(granted).length;
     const result = await pick(granted, ['retry', '100']);
     assert.notEqual(result.exitCode, 0, result.stdout);
-    assert.match(result.stderr, /\bright\b|hand(ed)? /i);
-    assert.match(result.stderr, /\bretry\b/);
+    assert.match(result.stderr, /the Barkeeper has the right retry/);
     assert.equal(eventsOf(granted).length, count);
     // The right of another kind leaves the pick open.
     await picked(storeAt(failedStop(), grantsOf(['cancel'])), ['retry', '100']);
@@ -149,20 +148,24 @@ describe('foedrum pick', () => {
     const count = eventsOf(store).length;
     const result = await pick(store, ['cancel', '100'], { recipes: () => recipes });
     assert.notEqual(result.exitCode, 0, result.stdout);
-    assert.match(result.stderr, /stuck|brewing/i);
+    assert.match(result.stderr, /is brewing, not Stuck: nothing to pick for/);
     assert.equal(eventsOf(store).length, count);
   });
 
   it('of a command its stop does not offer is refused', async () => {
-    await refused(failedStop, ['approve', '100'], /approve|review/i);
+    await refused(
+      failedStop,
+      ['approve', '100'],
+      /is stuck on attempts exhausted, not on a plan to review/,
+    );
   });
 
   it('of a pause, which answers no stop, is refused', async () => {
-    await refused(failedStop, ['pause', '100'], /pause|stop/i);
+    await refused(failedStop, ['pause', '100'], /this pause answers no Stuck batch's stop/);
   });
 
   it('of a command that is never handed over, lauter, is refused', async () => {
-    await refused(planStop, ['lauter', '100'], /lauter/);
+    await refused(planStop, ['lauter', '100'], /cannot run lauter: no right hands it over/);
   });
 
   it('of an answer to a list of proposals, which stays the engineer’s, is refused', async () => {
@@ -177,7 +180,7 @@ describe('foedrum pick', () => {
       configFile: { read: () => '{}', write: (text) => writes.push(text) },
     });
     assert.notEqual(result.exitCode, 0, result.stdout);
-    assert.match(result.stderr, /settings|stop/i);
+    assert.match(result.stderr, /a change of settings answers no stop/);
     assert.doesNotMatch(result.stderr, /unknown command "pick"/);
     assert.deepEqual(writes, []);
     assert.equal(eventsOf(store).length, count);
@@ -187,7 +190,7 @@ describe('foedrum pick', () => {
     await refused(
       failedStop,
       ['recipe', '101', 'nip', 'a small fix'],
-      /nipper|stop|stuck|no batch/i,
+      /this recipe answers no Stuck batch's stop/,
     );
   });
 
