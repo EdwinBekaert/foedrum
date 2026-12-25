@@ -27,10 +27,13 @@ const rangeOf = (args: readonly string[]): readonly string[] =>
 describe('withMergeAdditions', () => {
   it("adds each merge's lines of the test files, read from the stretch before it", async () => {
     const { git, calls } = fakeGit((_cwd, args) => {
-      const line = args.includes(sha('c')) ? 'first' : 'second';
-      return ok(`${added('src/a.py', 'source')}${added('tests/test_a.py', line)}`);
+      // The first merge brought two lines into one file: each stays a line of its own.
+      const tests = args.includes(sha('c'))
+        ? 'diff --git a/tests/test_a.py b/tests/test_a.py\n--- a/tests/test_a.py\n+++ b/tests/test_a.py\n@@ -0,0 +1,2 @@\n+first\n+also first\n'
+        : added('tests/test_a.py', 'second');
+      return ok(`${added('src/a.py', 'source')}${tests}`);
     });
-    assert.deepStrictEqual(await read(git), { texts: ['before', 'first', 'second'] });
+    assert.deepStrictEqual(await read(git), { texts: ['before', 'first\nalso first', 'second'] });
     assert.deepStrictEqual(
       calls.map(([, ...args]) => rangeOf(args)),
       [
