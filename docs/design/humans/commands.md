@@ -121,7 +121,7 @@ The Barkeeper passes neither `--as` nor `--via` (one line, exit code 2).
 
 One table (`src/engine/barkeeper.ts`) reads each command as one of three:
 
-- **Reading**, which needs no right: `doctor`, `status`, `stuck`, `brewers`, `lenses`, `handover`, `decisions` and `replay`.
+- **Reading**, which needs no right: `doctor`, `status`, `stuck`, `brewers`, `lenses`, `handover`, `decisions`, `picks` and `replay`.
 - **Of a kind**, which needs the right of that kind: `answer`, `approve`, `cancel`, `concurrency`, `continue`, `pause`, `recipe`, `retry`, `rewind` and `skip`.
 - **Refused**, before it reads or writes anything, as is any command the table does not name: `init`, `resume`, `lauter`, `merged`, `drop`, `stop`, `wind-down`, `notify`, `order`, `pr`, `brew`, `mash`, `rank`, `takeover`, `serve`, `grant` and `revoke`.
 
@@ -239,6 +239,35 @@ A pause, a continue, `concurrency`, a `recipe` that orders an issue and a comman
 
 `foedrum decisions` lists them, the newest first, one line each, and marks with `(differs)` one that did other than what was suggested; a rewind agrees with a suggested rewind when it goes to the same step, whatever its commits and note.
 It only reads, the Barkeeper needs no right for it, and it still lists a decision whose batch rack's archive forgot.
+
+### What the Barkeeper would have done
+
+For a kind that was not handed over, `foedrum pick <command> --reason "<why>"` from the Barkeeper records the command it would give at a batch's present stop, and runs nothing ([ADR 2226e](../../adr/2226e-the-barkeeper-picks-before-the-engineer-answers-and-foedrum-counts-agreement.md)).
+`pick` is read only as the first word after `foedrum`, as `once` is.
+The command after it is read as `foedrum` reads it, and the batch stays Stuck as it was, with `barkeeper.picked` in its log.
+
+A pick is refused, saying why, and records nothing:
+
+- from the terminal or the plugin, or through `foedrum once`;
+- without `--reason`, or with a secret-shaped word;
+- for a batch that is not Stuck, or of a command its stop does not offer;
+- of a command of a kind the Barkeeper has the right of, or of one that stays the engineer's;
+- of a command that answers no stop: a reading or refused command, `pause`, `continue`, `concurrency` (`settings`) and the order of a new issue (`nipper`).
+
+What a person decided ([what stands](#what-stands)) refuses no pick, since it runs nothing.
+
+The pick belongs to the stop it was made at: a reminder keeps it, a new stop starts without one, and of two the last counts.
+When a command of the engineer's ends that stop, from any surface or through `foedrum once`, one `barkeeper.compared` records the pick beside that command, who gave it and when, in the transaction of the command's events.
+A command the Barkeeper gave on a right, and a stop the engine ends itself, compare nothing.
+
+`foedrum picks` counts, for each kind of pick, the latest 20 comparisons, one line each, as in `recipe: same as yours 18 of 20 times`; an answer with no pick before it takes no place among them.
+The count of the picks says how often they agreed, not who was right.
+Two are the same when the command and its choice are: the answers, the findings marked fix and ignored, the recipe, or the step rewound to, whatever the notes, reasons and commits.
+At a recipe question the recipe chosen is compared, whether `answer` or `recipe` gave it.
+The comparisons name an order and no batch, so the count stays when rack's archive forgets the batches.
+`foedrum replay <issue>` shows the pick when it was made and the comparison once there is one, and `foedrum serve` prints one line for a pick.
+
+**Code, picks:** `ofPick` (`src/engine/decide.ts`) and `src/engine/barkeeper-picks.ts`
 
 ### What stands
 

@@ -28,6 +28,8 @@ export interface CommandLogOptions {
   lessonRepeats?: number | undefined;
   /** Why the Barkeeper runs the commands this log issues; only a writer of its commands gives it. */
   barkeeperReason?: string | undefined;
+  /** The commands this log issues are picks of the Barkeeper, recorded and not run. */
+  pick?: boolean | undefined;
 }
 
 /**
@@ -85,8 +87,12 @@ export const createCommandLog = (options: CommandLogOptions): FoldingCommandLog 
   };
 
   const preview = (command: Command, now: Date): Decision => {
-    const { lessonRepeats, barkeeperReason } = options;
-    const asked = barkeeperReason === undefined ? command : { ...command, barkeeperReason };
+    const { lessonRepeats, barkeeperReason, pick } = options;
+    const asked = {
+      ...command,
+      ...(barkeeperReason === undefined ? {} : { barkeeperReason }),
+      ...(pick ? { pick } : {}),
+    };
     return decide(state(), asked, {
       now,
       recipes,

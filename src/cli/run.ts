@@ -193,6 +193,8 @@ export interface CliContext {
   env: Readonly<Record<string, string | undefined>>;
   /** What the Barkeeper gave with `--reason`; `runCli` sets it, on its commands alone. */
   barkeeperReason?: string | undefined;
+  /** The command follows `foedrum pick`, so it is recorded and not run; `runCli` sets it. */
+  picking?: boolean;
   /**
    * Opens a finished attempt's session in its worktree, or takes a running batch over and
    * continues the session of its step, recording who issued it and from where; claude has the
@@ -383,9 +385,10 @@ const holdsSecret = (argv: readonly string[]): boolean => {
 };
 
 const runCommand = async (argv: readonly string[], context: CliContext): Promise<CliResult> => {
-  // Read as the first word only, so one permission rule of the session matches every use.
+  // Each read as the first word only, so one permission rule of the session matches every use.
   const once = argv[0] === 'once';
-  const words = once ? argv.slice(1) : argv;
+  const picking = argv[0] === 'pick';
+  const words = once || picking ? argv.slice(1) : argv;
   // First of all, so no later message repeats the word.
   if (context.surface === 'barkeeper' && holdsSecret(words)) {
     const line = 'foedrum: a word of this command looks like a secret, so nothing was recorded\n';
@@ -393,6 +396,14 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
   }
   if (once && context.surface !== 'barkeeper') {
     const line = "foedrum once: only the Barkeeper's session types it, on the engineer's word\n";
+    return { exitCode: 1, stdout: '', stderr: line };
+  }
+  if (picking && context.surface !== 'barkeeper') {
+    const line = "foedrum pick: only the Barkeeper's session types it, to say what it would do\n";
+    return { exitCode: 1, stdout: '', stderr: line };
+  }
+  if (once && words[0] === 'pick') {
+    const line = "foedrum once: a pick is the Barkeeper's own, so type foedrum pick\n";
     return { exitCode: 1, stdout: '', stderr: line };
   }
   const [name, ...rest] = words;
@@ -443,6 +454,10 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
     const classed = barkeeperClass(name);
     if (classed !== 'reading' && classed !== 'kind') {
       const line = `${prefix}: the Barkeeper cannot run ${name}: no right hands it over\n`;
+      return { exitCode: 1, stdout: '', stderr: line };
+    }
+    if (picking && classed !== 'kind') {
+      const line = `foedrum pick: ${name} answers no stop, so it cannot be picked\n`;
       return { exitCode: 1, stdout: '', stderr: line };
     }
   }
@@ -535,9 +550,21 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
   });
   Object.assign(input, optionValues);
   try {
-    const issued = { ...context, surface, user, barkeeperReason };
-    const result = await command.run({ command: name, ...input }, issued);
-    if ('invalid' in result) return invalid(prefix, input, result.invalid);
+    const issued = {
+      ...context,
+      surface,
+      user,
+      barkeeperReason,
+      // A pick ran nothing, so there is no effect to apply.
+      ...(picking ? { picking, applyEffects: async () => [] } : {}),
+    };
+    const ran = await command.run({ command: name, ...input }, issued);
+    if ('invalid' in ran) return invalid(prefix, input, ran.invalid);
+    // What the command says of a change it made would be untrue of a pick.
+    const result =
+      picking && ran.exitCode === 0
+        ? { ...ran, stdout: 'the pick is recorded, nothing ran\n' }
+        : ran;
     // The reply to a change of the Barkeeper's ends by saying whose it was.
     const by = saysWhy && result.exitCode === 0 ? barkeeperTail(user(), surface) : undefined;
     if (by === undefined || result.stdout.endsWith(`${by}\n`)) return result;

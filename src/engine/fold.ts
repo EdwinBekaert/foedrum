@@ -793,6 +793,14 @@ export interface Batch {
   stoppedAt?: string;
   /** Every stop it made, in the order the fold met them, without reminders; absent before one. */
   stops?: readonly Stop[];
+  /**
+   * The Barkeeper's latest pick, for the stop whose `order` is `stop`, so a later stop of the batch
+   * has none; absent before the first.
+   */
+  pick?: Pick<
+    Extract<Event, { type: 'barkeeper.picked' }>,
+    'kind' | 'command' | 'answer' | 'reason'
+  > & { stop: number | undefined };
   /** Who ordered it by hand, which approves its issue as it was then. */
   orderedBy?: string;
   /** Up to when a person's "continue" approved its claimed issue; absent before one. */
@@ -1421,8 +1429,9 @@ class Rejection extends Error {}
  * skips; any other event of the batch ends the wait, so the note reaches no later attempt.
  */
 const withoutIdleNote = (state: State, event: Event): State => {
-  // A refused command did nothing to its batch.
-  if (event.type === 'command.refused' || !('batchId' in event)) return state;
+  // A refused command and a pick did nothing to their batch.
+  const nothing = event.type === 'command.refused' || event.type === 'barkeeper.picked';
+  if (nothing || !('batchId' in event)) return state;
   if (event.type === 'step.scheduled' || event.type === 'step.skipped') return state;
   const idle = state.batches.get(event.batchId)?.answerNote;
   if (idle === undefined || idle.for !== undefined) return state;
@@ -2301,9 +2310,17 @@ function apply(state: State, event: Event): State {
       if (event.batchId !== undefined) batchOf(state, event.batchId);
       return { ...state, refusals: put(state.refusals ?? new Map(), refusalKey(event), true) };
     }
-    // A record for the engineer: the command's other events say what it did.
+    // Records for the engineer: the command's other events say what it did.
     case 'barkeeper.decided':
+    case 'barkeeper.compared':
       return state;
+    case 'barkeeper.picked': {
+      const { batchId, kind, command, answer, reason } = event;
+      return updateBatch(state, batchId, (batch) => ({
+        ...batch,
+        pick: { stop: batch.stops?.at(-1)?.order, kind, command, answer, reason },
+      }));
+    }
     // What stood on the order stays over once the events that ended it are forgotten.
     case 'order.ended':
       return withoutOrderStands(state, orderKey(event.order));

@@ -56,11 +56,14 @@ export const batchOf = (event: Event): string | undefined => {
     case 'right.revoked':
     // A decision names an order, so its record outlives the order's batches.
     case 'barkeeper.decided':
+    // So does a pick's comparison, which the count reads; the pick itself goes with its batch.
+    case 'barkeeper.compared':
     // What it ends may be a rank or a continue, which name no batch either.
     case 'order.ended':
       return undefined;
     // A refused `pause`, `continue`, `concurrency` or `recipe` on an issue with no batch names none.
     case 'command.refused':
+    case 'barkeeper.picked':
     case 'batch.approved':
     case 'batch.ordered':
     case 'batch.recipe_chosen':
