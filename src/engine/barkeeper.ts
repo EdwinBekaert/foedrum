@@ -5,6 +5,7 @@
 import type { Event, OrderRef, RightKind, StuckReason, Surface } from '../schemas/events.ts';
 import {
   actedOn,
+  actedOnAt,
   type Batch,
   batchEnded,
   foldedBatch,
@@ -19,6 +20,7 @@ import {
   type Stand,
   type State,
   type Step,
+  stepOfReason,
 } from './fold.ts';
 import { MASH_OVERRIDE_REASON } from './mash-in.ts';
 import { latestPlan } from './plan-comment.ts';
@@ -437,7 +439,7 @@ const coversAt = (
   recipe: Recipe | undefined,
   command: KindCommand,
 ) => {
-  const at = stop !== undefined && 'stepId' in stop ? stop.stepId : undefined;
+  const at = stop && stepOfReason(stop);
   // A parallel group counts as one step.
   const grouped = (step: string) => recipe?.group(step) ?? step;
   const same = (step: string | undefined) =>
@@ -453,21 +455,11 @@ const coversAt = (
   const stepsWith = (of: (step: Step) => boolean) =>
     [...batch.steps.values()].filter(of).map(({ id }) => id);
   const ownStop = at !== undefined && recipe?.action(at) === 'openPullRequest';
-  const reviewedBack = ({ pullRequest, ids }: NonNullable<Stand['reviews']>) => {
-    const named = (reviews: readonly number[] = []) => reviews.some((id) => ids.includes(id));
-    return stepsWith(
-      (step) =>
-        [...step.attempts.values()].some(
-          ({ route }) =>
-            route?.why === 'pull_request' &&
-            route.pullRequest === pullRequest &&
-            named(route.reviews),
-        ) ||
-        [...(step.joined?.values() ?? [])].some(
-          (joined) => joined.pullRequest === pullRequest && named(joined.reviews),
-        ),
-    );
-  };
+  const reviewedBack = ({ pullRequest, ids }: NonNullable<Stand['reviews']>) =>
+    stepsWith((step) => {
+      const acted = actedOnAt(step, pullRequest);
+      return ids.some((id) => acted.has(id));
+    });
   // The steps the decision of `stand` is at: a stop at one of them is past it.
   const within = (stand: Stand): boolean => {
     if (stand.row === 'stopped') return true;

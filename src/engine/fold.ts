@@ -424,23 +424,25 @@ export const joinedAfter = (batch: Batch, at: number): number[] => {
   return ids;
 };
 
+/** The ids of the reviews of pull request `url` that the attempts of `step` took on. */
+export const actedOnAt = (step: Step, url: string): ReadonlySet<number> => {
+  const ids = new Set<number>();
+  for (const { route } of step.attempts.values()) {
+    if (route?.why !== 'pull_request' || route.pullRequest !== url) continue;
+    for (const id of route.reviews ?? []) ids.add(id);
+  }
+  for (const { pullRequest, reviews } of step.joined?.values() ?? []) {
+    if (pullRequest === url) for (const id of reviews) ids.add(id);
+  }
+  return ids;
+};
+
 /**
  * The ids of the reviews that have sent `batch` back from its pull request `url`, or that a retry,
  * an answer or a findings round of a review round took on.
  */
-export const actedOn = (batch: Batch, url: string): ReadonlySet<number> => {
-  const ids = new Set<number>();
-  for (const step of batch.steps.values()) {
-    for (const { route } of step.attempts.values()) {
-      if (route?.why !== 'pull_request' || route.pullRequest !== url) continue;
-      for (const id of route.reviews ?? []) ids.add(id);
-    }
-    for (const { pullRequest, reviews } of step.joined?.values() ?? []) {
-      if (pullRequest === url) for (const id of reviews) ids.add(id);
-    }
-  }
-  return ids;
-};
+export const actedOn = (batch: Batch, url: string): ReadonlySet<number> =>
+  new Set([...batch.steps.values()].flatMap((step) => [...actedOnAt(step, url)]));
 
 /**
  * The route of the review round `route` of `stepId` belongs to: its own, when it was sent
@@ -2731,7 +2733,8 @@ const NOT_THE_STEPS_WORK: ReadonlySet<StuckReason['kind']> = new Set([
   'guest_brief',
 ]);
 
-const stepOfReason = (reason: StuckReason): string | undefined =>
+/** The step the stop `reason` names, if it names one. */
+export const stepOfReason = (reason: StuckReason): string | undefined =>
   'stepId' in reason ? reason.stepId : undefined;
 
 /**
