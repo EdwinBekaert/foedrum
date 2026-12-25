@@ -25,6 +25,7 @@ const fakeProcess = (env: NodeJS.ProcessEnv, execArgv: string[] = []) => {
   );
   let synced = 0;
   const starts: ((test: StartedTest) => void)[] = [];
+  const drains: (() => void)[] = [];
   const exits: ((code: number) => void)[] = [];
   const errors: string[] = [];
   let failed = 0;
@@ -33,6 +34,7 @@ const fakeProcess = (env: NodeJS.ProcessEnv, execArgv: string[] = []) => {
     execArgv,
     cwd: CHECKOUT,
     beforeEach: (hook: (typeof starts)[number]) => starts.push(hook),
+    onBeforeExit: (listener: (typeof drains)[number]) => drains.push(listener),
     onExit: (listener: (typeof exits)[number]) => exits.push(listener),
     writeError: (text: string) => errors.push(text),
     fail: () => {
@@ -59,6 +61,10 @@ const fakeProcess = (env: NodeJS.ProcessEnv, execArgv: string[] = []) => {
     },
     endTests: () => {
       for (const hook of hooks) hook({ diagnostic: () => {} });
+    },
+    // Nothing is left to run: node emits beforeExit, which process.exit skips.
+    drain: () => {
+      for (const listener of drains) listener();
     },
     exit: (code: number) => {
       for (const listener of exits) listener(code);
@@ -131,7 +137,7 @@ describe('testProcessPreload, the end of a shard', () => {
     shard.startTest('b.test.ts', 'compare > brews a run');
     shard.exit(1);
     assert.deepEqual(shard.errors, [
-      'the shard ended with exit code 1 before its tests were done; the last test that started: test/unit/b.test.ts: compare > brews a run\n',
+      'the shard ended with exit code 1 before it was done; the last test that started: test/unit/b.test.ts: compare > brews a run\n',
     ]);
   });
 
@@ -143,12 +149,29 @@ describe('testProcessPreload, the end of a shard', () => {
     assert.equal(shard.failed(), 1);
   });
 
+  it('names the last test and fails a shard that code left running ends with code 0 after its tests', () => {
+    const shard = fakeProcess({}, IN_SHARD);
+    testProcessPreload(shard.options);
+    shard.startTest('a.test.ts', 'adds');
+    shard.endTests();
+    shard.exit(0);
+    assert.deepEqual(
+      [shard.errors, shard.failed()],
+      [
+        [
+          'the shard ended with exit code 0 before it was done; the last test that started: test/unit/a.test.ts: adds\n',
+        ],
+        1,
+      ],
+    );
+  });
+
   it('says that no test had started when a shard exits while it loads its files', () => {
     const shard = fakeProcess({}, IN_SHARD);
     testProcessPreload(shard.options);
     shard.exit(1);
     assert.deepEqual(shard.errors, [
-      'the shard ended with exit code 1 before its tests were done; no test had started\n',
+      'the shard ended with exit code 1 before it was done; no test had started\n',
     ]);
   });
 
@@ -157,6 +180,7 @@ describe('testProcessPreload, the end of a shard', () => {
     testProcessPreload(shard.options);
     shard.startTest('a.test.ts', 'adds');
     shard.endTests();
+    shard.drain();
     shard.exit(1);
     assert.deepEqual([shard.errors, shard.failed()], [[], 0]);
   });
