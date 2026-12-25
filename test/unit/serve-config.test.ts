@@ -15,9 +15,9 @@ import {
   serveSetup,
   setupFileProblems,
 } from '../../src/cli/serve-config.ts';
-import { brewerForcedEnv } from '../../src/engine/brewer-env.ts';
 import type { BreweryFile } from '../../src/engine/recipe-files.ts';
 import type { ModelLevel } from '../../src/schemas/models.ts';
+import { brewerForcedEnv } from '../../src/schemas/runner-env.ts';
 import { breweryConfig } from '../helpers/brewery-config.ts';
 import { linux, loggedIn, macos, ran, windows } from '../helpers/doctor-facts.ts';
 import { agentsFile } from '../helpers/models.ts';

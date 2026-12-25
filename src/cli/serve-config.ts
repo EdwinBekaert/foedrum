@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import type { RepositorySetup } from '../checks/check-runner.ts';
 import { commandLine, type RepositoryChecks } from '../checks/gravity.ts';
 import { breweryMapPath } from '../checks/test-map.ts';
-import { brewerBaseEnv, brewerForcedEnv, type Env } from '../engine/brewer-env.ts';
+import { brewerBaseEnv, type Env } from '../engine/brewer-env.ts';
 import { type IntakeRepository, intakeRepositories } from '../engine/intake.ts';
 import { DEFAULT_OPEN_ORDERS } from '../engine/limits.ts';
 import { MASH_IN } from '../engine/mash-in.ts';
@@ -45,6 +45,7 @@ import {
 } from '../schemas/models.ts';
 import { durationMs } from '../schemas/primitives.ts';
 import { readJsonc } from '../schemas/read.ts';
+import { brewerForcedEnv } from '../schemas/runner-env.ts';
 import type { z } from '../schemas/zod.ts';
 import { managedClonePath, repoFolder, stateWorktreePath } from '../workspace/attempt-worktrees.ts';
 import type { Diagnosis } from './doctor.ts';

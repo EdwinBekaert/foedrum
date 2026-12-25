@@ -10,12 +10,6 @@ import { takeFileLock } from '../platform/file-lock.ts';
 import { PathSafeId } from '../schemas/ids.ts';
 import type { AttemptRef } from './attempt-key.ts';
 
-/** The variable that gives a brewer's session the Brewery's folder, where its run finds the slots. */
-export const BREWERY_DIR_VAR = 'FOEDRUM_BREWERY_DIR';
-
-/** The variable that gives a brewer's session the owner its test run holds its slot under. */
-export const TEST_RUN_OWNER_VAR = 'FOEDRUM_TEST_RUN_OWNER';
-
 /** The owner of the test runs of attempt `ref`: one path segment, the attempt's three parts. */
 export const testRunOwner = (ref: AttemptRef): string =>
   `${ref.stepId}-${ref.batchId}-${ref.attempt}`;
