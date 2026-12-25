@@ -263,13 +263,13 @@ describe('what a person decided about a stop, at another one', () => {
   });
 
   it('takes a retry and a skip elsewhere once a person moved on the batch they stopped', async () => {
-    const movesOn = {
-      retry: {},
-      skip: {},
-      rewind: { toStepId: 'brew', shas: { 'acme/api': TIP } },
-      recipe: { recipe: 'all', reason: 'the order wants it' },
-    };
-    for (const [kind, more] of Object.entries(movesOn)) {
+    const movesOn = [
+      ['retry', {}],
+      ['skip', {}],
+      ['rewind', { toStepId: 'brew', shas: { 'acme/api': TIP } }],
+      ['recipe', { recipe: 'all', reason: 'the order wants it' }],
+    ] as const;
+    for (const [kind, more] of movesOn) {
       for (const command of ['retry', 'skip']) {
         const store = storeOf();
         decisions.stopped(store);
