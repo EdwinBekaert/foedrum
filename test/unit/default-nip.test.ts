@@ -180,7 +180,7 @@ describe('the recipe nip, brewed with the fake runner (#1877)', () => {
       },
     ];
     const events = await brewNip({ ...all, nip: [behave.succeedWith({ unfixed })] }, (stepId) =>
-      stepId === 'nip' ? attemptLimits(shippedBrewer('nipper').brewer) : defaultLimits,
+      stepId === 'nip' ? attemptLimits({ brewer: shippedBrewer('nipper').brewer }) : defaultLimits,
     );
     assert.equal(startedIn(events).at(-1), 'open-pull-request');
     const batch = fold(events).batches.get('b1');

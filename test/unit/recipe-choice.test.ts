@@ -302,7 +302,7 @@ describe("attemptLimits: a recipe choice's question (ADR 0232)", () => {
         deniedTools: [],
         turns: 3,
       },
-      attemptLimits(innkeeper(), undefined, false, undefined, ['nip', 'mash']),
+      attemptLimits({ brewer: innkeeper(), choices: ['nip', 'mash'] }),
     );
 
   it('ends needing input with the question, its suggestion and its reason', () => {
@@ -332,17 +332,11 @@ describe("attemptLimits: a verdict recipe in a recipe choice's question (ADR 199
         deniedTools: [],
         turns: 3,
       },
-      attemptLimits(
-        innkeeper(),
-        undefined,
-        false,
-        undefined,
-        ['nip', 'mash', 'infection-check'],
-        undefined,
-        [],
-        0,
+      attemptLimits({
+        brewer: innkeeper(),
+        choices: ['nip', 'mash', 'infection-check'],
         verdicts,
-      ),
+      }),
     );
 
   it('ends needing input with the verdict recipe added to the options the model gave', () => {
@@ -485,15 +479,13 @@ describe('inputsOf: the recipes a step may offer (ADR 0232)', () => {
       }),
     ]).batches.get('12-1');
     assert.ok(batch !== undefined);
-    const [, recipes] = inputsOf(
-      innkeeper().inputs,
+    const [, recipes] = inputsOf({
+      inputs: innkeeper().inputs,
       batch,
-      () => undefined,
-      'worktree',
-      new Map(),
-      undefined,
+      stepBrewer: () => undefined,
+      worktree: 'worktree',
       choices,
-    );
+    });
     assert.deepEqual(recipes, {
       name: 'recipes',
       source: { kind: 'recipes' },

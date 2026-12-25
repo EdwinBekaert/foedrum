@@ -78,7 +78,7 @@ const brew = async (scripts: Record<string, Behaviour[]>): Promise<Batch> => {
       recipes,
       limits: (stepId) => {
         const found = brewers.find('amber', stepId);
-        return found === undefined ? defaultLimits : attemptLimits(found.brewer, start);
+        return found === undefined ? defaultLimits : attemptLimits({ brewer: found.brewer, start });
       },
       clock: () => new Date('2026-10-24T12:00:00.000Z'),
     });

@@ -2,7 +2,7 @@
 // claimed orders of the same target repository, built from the fold and the live text of each
 // target issue that passed the sanitize check, with no model.
 
-import { bounded, indented } from '../brewers/input-text.ts';
+import { bounded, indented } from '../formats/input-text.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
 import { type Batch, batchEnded, type State } from './fold.ts';
 import { same } from './issue-claims.ts';

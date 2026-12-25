@@ -5,6 +5,7 @@ import type { AttemptRef } from '../engine/attempt-key.ts';
 import type { Batch, Step } from '../engine/fold.ts';
 import { ranIn } from '../engine/ran-in.ts';
 import { inCurrentRun } from '../engine/task-tree.ts';
+import { MAX_ROUTE_INPUT_BYTES } from '../formats/input-text.ts';
 import type { WorktreeRef } from '../schemas/events.ts';
 import { isCommitSha } from '../schemas/store.ts';
 import {
@@ -24,7 +25,6 @@ import {
 } from './attempt-rounds.ts';
 import type { GroupOf } from './attempt-routes.ts';
 import { type createCloneReads, endedFields, type GitAnswer } from './clone-reads.ts';
-import { MAX_ROUTE_INPUT_BYTES } from './input-text.ts';
 import type { PromptInput } from './prompt.ts';
 
 /** The most output of names git is read for: the list a brewer is given is cut well below it. */

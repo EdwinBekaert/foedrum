@@ -15,14 +15,10 @@ import {
   type TestRunGateDeps,
 } from '../../src/cli/test-run-gate.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import {
-  BREWERY_DIR_VAR,
-  lockTestRun,
-  TEST_RUN_OWNER_VAR,
-  testRunsHeld,
-} from '../../src/engine/test-run-slots.ts';
+import { lockTestRun, testRunsHeld } from '../../src/engine/test-run-slots.ts';
 import { removeTree } from '../../src/platform/remove.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { BREWERY_DIR_VAR, TEST_RUN_OWNER_VAR } from '../../src/schemas/runner-env.ts';
 import { deepBrewStep } from '../helpers/deep-brew.ts';
 import { config } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';

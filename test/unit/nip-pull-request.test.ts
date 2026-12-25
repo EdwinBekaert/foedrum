@@ -80,7 +80,7 @@ const sections = {
 };
 
 /** The out doc schema the shipped nipper names, which reads its out doc as the engine does. */
-const nipperSchema = () => attemptLimits(shippedBrewer('nipper').brewer).outDoc.schema;
+const nipperSchema = () => attemptLimits({ brewer: shippedBrewer('nipper').brewer }).outDoc.schema;
 const done = { status: 'done', summary: 'Nipped', assumptions: [] };
 
 describe("the nipper's out doc lists the findings it did not fix (#1877)", () => {

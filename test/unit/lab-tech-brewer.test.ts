@@ -47,7 +47,7 @@ describe('the default Lab tech (defaults/brewers/lab-tech.md)', () => {
     assert.equal(brewer.produces, 'report');
     // Compared by identity: a diff of two schemas would print their whole trees.
     assert.ok(
-      attemptLimits(brewer).outDoc.schema === LabTechOutDoc,
+      attemptLimits({ brewer }).outDoc.schema === LabTechOutDoc,
       'the attempt does not read the out doc with the labTech schema',
     );
   });

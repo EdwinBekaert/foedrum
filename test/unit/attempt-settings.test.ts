@@ -8,9 +8,9 @@ import {
   toolchainOf,
   writeAttemptSettings,
 } from '../../src/brewers/attempt-settings.ts';
-import { brewerForcedEnv } from '../../src/engine/brewer-env.ts';
 import { AgentSettings, AttemptSettings } from '../../src/schemas/attempt-settings.ts';
 import { withinCeiling } from '../../src/schemas/primitives.ts';
+import { brewerForcedEnv } from '../../src/schemas/runner-env.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 // The key the schema does not know yet, read without a type that has it.

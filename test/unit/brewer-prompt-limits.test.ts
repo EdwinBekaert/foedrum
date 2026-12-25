@@ -6,12 +6,12 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { FOEDRUM_DEFAULTS } from '../../src/engine/brewery-files.ts';
+import { learningListOutDocOf } from '../../src/engine/learning-list-doc.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import { MOST_TOUCHES } from '../../src/schemas/events.ts';
 import { INFECTION_VERDICT, infectionVerdictOutDoc } from '../../src/schemas/infection-verdict.ts';
 import {
   LEARNING_LIST,
-  learningListOutDocOf,
   MAX_PROPOSAL_LINE,
   MOST_PROPOSALS,
 } from '../../src/schemas/learning-list.ts';

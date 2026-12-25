@@ -67,15 +67,14 @@ const innkeeperRecipes = (loaded: Extract<LoadedRecipes, { valid: true }>): stri
     }),
   ]).batches.get('12-1');
   assert.ok(batch !== undefined);
-  const inputs = inputsOf(
-    step.brewer.inputs,
+  const inputs = inputsOf({
+    inputs: step.brewer.inputs,
     batch,
-    () => undefined,
-    'worktree',
-    new Map(),
-    { repositories: [{ repo: 'acme/web', base: 'main' }], own: 'acme/web' },
-    step.choices,
-  );
+    stepBrewer: () => undefined,
+    worktree: 'worktree',
+    brewery: { repositories: [{ repo: 'acme/web', base: 'main' }], own: 'acme/web' },
+    choices: step.choices,
+  });
   const recipes = inputs.find(({ name }) => name === 'recipes');
   assert.ok(recipes?.read.kind === 'text', JSON.stringify(recipes));
   return recipes.read.text;

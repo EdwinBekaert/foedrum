@@ -13,8 +13,8 @@ import {
   routeInput,
   routeOf,
 } from '../../src/brewers/attempt-routes.ts';
-import { MAX_ROUTE_INPUT_BYTES } from '../../src/brewers/input-text.ts';
 import type { Batch } from '../../src/engine/fold.ts';
+import { MAX_ROUTE_INPUT_BYTES } from '../../src/formats/input-text.ts';
 import type { Event, OpenFinding } from '../../src/schemas/events.ts';
 import {
   failedBrewerAttempt,

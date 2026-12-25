@@ -168,7 +168,7 @@ describe("attemptLimits: a check's question (ADR 1730)", () => {
         deniedTools: [],
         turns: 3,
       },
-      attemptLimits(inspector()),
+      attemptLimits({ brewer: inspector() }),
     );
 
   it('ends needing input with its question, which holds the verdict and the evidence', () => {

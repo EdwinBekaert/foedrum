@@ -8,12 +8,13 @@ import type { AttemptRef } from '../engine/attempt-key.ts';
 import type { Env } from '../engine/brewer-env.ts';
 import type { AttemptLimits } from '../engine/brewer-runner.ts';
 import type { ProposalCheck } from '../engine/learning-list.ts';
+import { learningListOutDocOf } from '../engine/learning-list-doc.ts';
 import type { BrewerOnStep } from '../engine/recipe-files.ts';
 import { promptDecider } from '../engine/typed-by.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import type { Surface } from '../schemas/events.ts';
 import { INFECTION_VERDICT, infectionVerdictOutDoc } from '../schemas/infection-verdict.ts';
-import { LEARNING_LIST, learningListOutDocOf, type Proposed } from '../schemas/learning-list.ts';
+import { LEARNING_LIST, type Proposed } from '../schemas/learning-list.ts';
 import type { Agent, ClaudeEffort } from '../schemas/models.ts';
 import {
   AUDIT,
@@ -63,96 +64,115 @@ import { SCOUTING, scoutingOutDocOf } from '../schemas/scouting.ts';
 import { attemptFolder } from '../workspace/attempt-worktrees.ts';
 import { type AttemptPermissions, toolchainOf } from './attempt-settings.ts';
 
-/**
- * The limits the runner enforces for an attempt of `brewer` in a worktree that started at
- * `start`: a brewer that produces commits needs one after it for a `done`. A Taster's out doc is
- * read with its findings and verdict, and on a `blocking` step, one with a findings route, a
- * `changes` verdict blocks it by findings. Each finding that names a lens names one of the step's
- * `lenses`. A recipe choice's question offers only the step's `choices`, with each of its `verdicts`
- * added when the question lacks it, a plan's sub-orders run
- * only with them, and so does each proposal of a learning list, which `check` also holds to the store,
- * and each rule of it to the Brewery or one of the `repositories`. A walk-through's plan decides each
- * of the `open` findings it was given, and a panel's answer keeps to its `panel` bounds. A pilot's
- * findings are each for a point of `approved`, the scope a person signed off, when there is one.
- * A recipe choice's outside questions keep to `outside`, and a Hop scout answers each of `questions`.
- */
-export function attemptLimits(
-  brewer: BrewerFrontmatter,
-  start?: string,
-  blocking = false,
-  lenses?: readonly string[],
-  choices: readonly string[] = [],
-  check?: (proposals: readonly Proposed[]) => ProposalCheck,
-  repositories: readonly string[] = [],
+/** What `attemptLimits` reads the limits of an attempt of `brewer` from. */
+export interface LimitsOptions {
+  brewer: BrewerFrontmatter;
+  /** Where the attempt's worktree started. */
+  start?: string | undefined;
+  /** Whether the step has a findings route, so a `changes` verdict blocks it by findings. */
+  blocking?: boolean | undefined;
+  /** The step's lenses, one of which each finding that names a lens names. */
+  lenses?: readonly string[] | undefined;
+  /** The step's recipes: what a question offers, and what a sub-order or a proposal runs with. */
+  choices?: readonly string[] | undefined;
+  /** Holds a learning list's proposals to the store. */
+  check?: ((proposals: readonly Proposed[]) => ProposalCheck) | undefined;
+  /** The Brewery's repositories, to one of which, or the Brewery, each rule is written. */
+  repositories?: readonly string[] | undefined;
+  /** How many findings a walk-through was given: its plan decides each. */
+  open?: number | undefined;
+  /** Added to a recipe choice's question when it lacks them. */
+  verdicts?: readonly string[] | undefined;
+  doneWhenChecks?: number | undefined;
+  /** The scope a person signed off, a point of which each of a pilot's findings is for. */
+  approved?: readonly ScopePoint[] | undefined;
+  panel?: PanelBounds | undefined;
+  /** The bounds of a recipe choice's outside questions. */
+  outside?: OutsideBounds | undefined;
+  /** The questions a Hop scout answers, each one. */
+  questions?: readonly string[] | undefined;
+}
+
+// Each out doc schema a brewer names is read with what it holds beyond the contract
+// (docs/design/recipes/out-doc.md); every other out doc against the contract's schema, with
+// `fields` checked against the declaration of its brewer file, when it has one.
+function outDocSchemaOf({
+  brewer,
+  lenses,
+  choices = [],
+  check,
+  repositories = [],
   open = 0,
-  verdicts: readonly string[] = [],
-  doneWhenChecks?: number,
-  approved?: readonly ScopePoint[],
-  panel: PanelBounds = { points: [], room: 0 },
-  outside?: OutsideBounds,
-  questions: readonly string[] = [],
-): AttemptLimits {
+  verdicts = [],
+  doneWhenChecks,
+  approved,
+  panel = { points: [], room: 0 },
+  outside,
+  questions = [],
+}: LimitsOptions): AttemptLimits['outDoc']['schema'] {
+  const { schema: name, fields } = brewer.output;
+  switch (name) {
+    case TASTING:
+      return lenses === undefined ? TastingOutDoc : tastingOutDocOf(lenses);
+    case PULL_REQUEST:
+      return PullRequestOutDoc;
+    case FINING:
+      return FiningOutDoc;
+    case POLISHING:
+      return PolishingOutDoc;
+    case NIP:
+      return NipOutDoc;
+    case GAUGE:
+      return GaugeOutDoc;
+    case PLAN:
+      return planOutDocOf(choices, doneWhenChecks);
+    case STOCKTAKE_PLAN:
+      return stocktakePlanOutDocOf(choices, open, doneWhenChecks);
+    case RECIPE_CHOICE:
+      return recipeChoiceOutDocOf(choices, verdicts, outside);
+    case LEARNING_LIST:
+      return learningListOutDocOf(choices, check, repositories);
+    case INFECTION_VERDICT:
+      return infectionVerdictOutDoc();
+    case SURVEY:
+      return SurveyOutDoc;
+    case MUTANTS:
+      return MutantsOutDoc;
+    case LAB_TECH:
+      return LabTechOutDoc;
+    case STOCKTAKING:
+      return StocktakingOutDoc;
+    case REFUTATION:
+      return RefutationOutDoc;
+    case SANITIZED:
+      return SanitizedOutDoc;
+    case PILOT_SCOPE:
+      return PilotScopeOutDoc;
+    case PILOT_FINDINGS:
+      return approved === undefined
+        ? PilotFindingsOutDoc
+        : pilotFindingsOutDocOf(approved.map(({ number }) => number));
+    case PILOT_PANEL:
+      return pilotPanelOutDocOf(choices, panel.points, panel.room);
+    case AUDIT:
+      return AuditOutDoc;
+    case SCOUTING:
+      return scoutingOutDocOf(questions);
+    default:
+      return fields === undefined ? OutDocFrontmatter : declaredOutDoc(fields);
+  }
+}
+
+/**
+ * The limits the runner enforces for an attempt: a brewer that produces commits needs one after
+ * `start` for a `done`, and its out doc is read with the schema it names.
+ */
+export function attemptLimits(options: LimitsOptions): AttemptLimits {
+  const { brewer, start, blocking = false } = options;
   const { maxTurns, maxDenials } = brewer;
-  // Each out doc schema a brewer names is read with what it holds beyond the contract
-  // (docs/design/recipes/out-doc.md); every other out doc against the contract's schema, with
-  // `fields` checked against the declaration of its brewer file, when it has one.
   const { schema: name } = brewer.output;
-  const schema =
-    name === TASTING
-      ? lenses === undefined
-        ? TastingOutDoc
-        : tastingOutDocOf(lenses)
-      : name === PULL_REQUEST
-        ? PullRequestOutDoc
-        : name === FINING
-          ? FiningOutDoc
-          : name === POLISHING
-            ? PolishingOutDoc
-            : name === NIP
-              ? NipOutDoc
-              : name === GAUGE
-                ? GaugeOutDoc
-                : name === PLAN
-                  ? planOutDocOf(choices, doneWhenChecks)
-                  : name === STOCKTAKE_PLAN
-                    ? stocktakePlanOutDocOf(choices, open, doneWhenChecks)
-                    : name === RECIPE_CHOICE
-                      ? recipeChoiceOutDocOf(choices, verdicts, outside)
-                      : name === LEARNING_LIST
-                        ? learningListOutDocOf(choices, check, repositories)
-                        : name === INFECTION_VERDICT
-                          ? infectionVerdictOutDoc()
-                          : name === SURVEY
-                            ? SurveyOutDoc
-                            : name === MUTANTS
-                              ? MutantsOutDoc
-                              : name === LAB_TECH
-                                ? LabTechOutDoc
-                                : name === STOCKTAKING
-                                  ? StocktakingOutDoc
-                                  : name === REFUTATION
-                                    ? RefutationOutDoc
-                                    : name === SANITIZED
-                                      ? SanitizedOutDoc
-                                      : name === PILOT_SCOPE
-                                        ? PilotScopeOutDoc
-                                        : name === PILOT_FINDINGS
-                                          ? approved === undefined
-                                            ? PilotFindingsOutDoc
-                                            : pilotFindingsOutDocOf(
-                                                approved.map(({ number }) => number),
-                                              )
-                                          : name === PILOT_PANEL
-                                            ? pilotPanelOutDocOf(choices, panel.points, panel.room)
-                                            : name === AUDIT
-                                              ? AuditOutDoc
-                                              : name === SCOUTING
-                                                ? scoutingOutDocOf(questions)
-                                                : brewer.output.fields === undefined
-                                                  ? OutDocFrontmatter
-                                                  : declaredOutDoc(brewer.output.fields);
   return {
-    outDoc: { file: brewer.output.doc, schema },
+    outDoc: { file: brewer.output.doc, schema: outDocSchemaOf(options) },
     ...(blocking ? { blocking } : {}),
     ...(name === PLAN || name === STOCKTAKE_PLAN ? { readableBody: true as const } : {}),
     ...(brewer.output.fields === undefined ? {} : { declaresFields: true as const }),

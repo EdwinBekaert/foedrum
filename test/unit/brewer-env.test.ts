@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { brewerBaseEnv, brewerForcedEnv, buildBrewerEnv } from '../../src/engine/brewer-env.ts';
+import { brewerBaseEnv, buildBrewerEnv } from '../../src/engine/brewer-env.ts';
+import { brewerForcedEnv } from '../../src/schemas/runner-env.ts';
 
 const forced = {
   PATH: '/usr/bin:/bin',

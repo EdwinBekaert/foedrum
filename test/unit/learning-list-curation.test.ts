@@ -14,10 +14,11 @@ import {
   type LessonFacts,
   learningQuestion,
 } from '../../src/engine/learning-list.ts';
+import { learningListOutDocOf } from '../../src/engine/learning-list-doc.ts';
 import { lessonFactsOf } from '../../src/engine/learnings.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import { type LearningProposal, learningListOutDocOf } from '../../src/schemas/learning-list.ts';
+import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import { Question } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import {

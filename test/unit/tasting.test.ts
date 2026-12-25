@@ -135,7 +135,11 @@ const brew = async (
         const found = brewers.find(recipe, stepId);
         return found === undefined
           ? defaultLimits
-          : attemptLimits(found.brewer, undefined, found.blocking && !advisory, found.together);
+          : attemptLimits({
+              brewer: found.brewer,
+              blocking: found.blocking && !advisory,
+              lenses: found.together,
+            });
       },
       clock: () => new Date('2026-10-23T12:00:00.000Z'),
     });
@@ -1433,7 +1437,7 @@ describe('the tasting room in one parallel group (#428, ADR 0168)', () => {
           recipes,
           limits: (stepId) => {
             const found = brewers.find('tasting-room', stepId);
-            return found === undefined ? defaultLimits : attemptLimits(found.brewer);
+            return found === undefined ? defaultLimits : attemptLimits({ brewer: found.brewer });
           },
           clock: () => now,
         });

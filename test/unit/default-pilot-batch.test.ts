@@ -312,12 +312,12 @@ describe('a walk of pilot-batch on the engine (#1981)', () => {
     const batch = fold(events).batches.get(BATCH) ?? assert.fail(`no batch ${BATCH}`);
     const { loaded } = pilotBatch();
     const trial = stepOf('trial').brewer;
-    const [input, ...rest] = inputsOf(
-      trial.inputs.filter(({ from }) => from === 'step:formulate'),
+    const [input, ...rest] = inputsOf({
+      inputs: trial.inputs.filter(({ from }) => from === 'step:formulate'),
       batch,
-      (id) => loaded.brewers.find(NAME, id),
-      '/work/trial',
-    );
+      stepBrewer: (id) => loaded.brewers.find(NAME, id),
+      worktree: '/work/trial',
+    });
     assert.deepEqual(rest, []);
     assert.equal(input?.source.kind, 'out-doc');
     assert.deepEqual(input?.read, {
@@ -343,12 +343,12 @@ describe('a walk of pilot-batch on the engine (#1981)', () => {
     const events = run(waiting, { kind: 'approve', batchId: BATCH, ...by });
     const batch = fold(events).batches.get(BATCH) ?? assert.fail(`no batch ${BATCH}`);
     const { loaded } = pilotBatch();
-    const [input] = inputsOf(
-      stepOf('trial').brewer.inputs.filter(({ from }) => from === 'step:formulate'),
+    const [input] = inputsOf({
+      inputs: stepOf('trial').brewer.inputs.filter(({ from }) => from === 'step:formulate'),
       batch,
-      (id) => loaded.brewers.find(NAME, id),
-      '/work/trial',
-    );
+      stepBrewer: (id) => loaded.brewers.find(NAME, id),
+      worktree: '/work/trial',
+    });
     assert.equal(input?.read.kind === 'file' ? input.read.root : undefined, '/work/second');
   });
 });

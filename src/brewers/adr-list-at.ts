@@ -3,9 +3,8 @@
 
 import { diffArgs, listAdrs } from '../checks/adr-list.ts';
 import { type AdrFile, isRecordName } from '../checks/adr-records.ts';
-import { messageOf } from '../platform/errors.ts';
 import type { Git } from '../workspace/git.ts';
-import { blobTexts } from '../workspace/git-blobs.ts';
+import { filesListed, readBlobs, type SizedBlob } from '../workspace/git-blobs.ts';
 import { createCloneReads } from './clone-reads.ts';
 
 const FOLDER = 'docs/adr/';
@@ -19,44 +18,12 @@ const PART_BYTES = 3 * 1024 * 1024;
 /** The most of the coloured diff git prints: the lines the change wrote that come after it are not seen. */
 const DIFF_BYTES = 8 * 1024 * 1024;
 
-interface Stored {
-  /** The record's file name in the folder. */
-  path: string;
-  blob: string;
-  size: number;
-}
-
-/** The records `git ls-tree -z -l` lists. */
-const recordsListed = (listed: string): Stored[] =>
-  listed.split('\0').flatMap((entry): Stored[] => {
-    const [, blob, size, path] =
-      /^100(?:644|755) blob ([0-9a-f]+) +(\d+)\t(.+)$/s.exec(entry) ?? [];
-    const name = path?.slice(FOLDER.length);
-    return blob !== undefined && size !== undefined && name !== undefined && isRecordName(name)
-      ? [{ path: name, blob, size: Number(size) }]
-      : [];
+/** The records `git ls-tree -z -l` lists, each with its file name in the folder as its path. */
+const recordsListed = (listed: string): SizedBlob[] =>
+  filesListed(listed).flatMap((file) => {
+    const name = file.path.slice(FOLDER.length);
+    return isRecordName(name) ? [{ ...file, path: name }] : [];
   });
-
-/** What `git cat-file --batch` prints around a record's bytes: its id and size line, and a newline. */
-const printed = ({ blob, size }: Stored): number =>
-  Buffer.byteLength(`${blob} blob ${size}\n`) + 1 + size;
-
-/** The records in parts that each print up to the cap. */
-const inParts = (records: readonly Stored[]): Stored[][] => {
-  const parts: Stored[][] = [];
-  let bytes = 0;
-  for (const record of records) {
-    const last = parts.at(-1);
-    if (last === undefined || bytes + printed(record) > PART_BYTES) {
-      parts.push([record]);
-      bytes = printed(record);
-    } else {
-      last.push(record);
-      bytes += printed(record);
-    }
-  }
-  return parts;
-};
 
 export interface AdrListSources {
   git: Git;
@@ -76,7 +43,7 @@ export const adrListReader = (sources: AdrListSources) => {
     // git was stopped for printing past its limit is kept.
     const ask = gitIn(repo, why);
     // Asked by path, so that a commit without the folder lists nothing and does not fail.
-    const listIn = async (rev: string): Promise<Stored[]> =>
+    const listIn = async (rev: string): Promise<SizedBlob[]> =>
       recordsListed(await ask(['ls-tree', '-z', '-l', '--full-tree', rev, '--', FOLDER]));
     const atBase = await listIn(since);
     const changed = (
@@ -98,20 +65,17 @@ export const adrListReader = (sources: AdrListSources) => {
     // start has not.
     const known = new Set(atBase.map(({ path }) => path));
     const added = (await listIn(head)).filter(({ path }) => !known.has(path));
-    const records: AdrFile[] = [];
-    for (const part of inParts([...atBase, ...added])) {
-      const batch = await ask(['cat-file', '--batch'], {
-        stdin: `${part.map(({ blob }) => blob).join('\n')}\n`,
-      });
-      try {
-        for (const file of blobTexts(part, batch)) {
-          if ('unreadable' in file) throw new Error(`${FOLDER}${file.path}: ${file.unreadable}`);
-          records.push({ name: file.path, text: file.text });
-        }
-      } catch (error) {
-        throw new Error(`${why}: ${messageOf(error)}`);
-      }
-    }
+    const texts = await readBlobs([...atBase, ...added], {
+      partBytes: PART_BYTES,
+      // `ask` throws on any failure, output past the limit too: a record is never left out.
+      print: async (stdin) => ({ stdout: await ask(['cat-file', '--batch'], { stdin }) }),
+      why,
+    });
+    const records = texts.map((file): AdrFile => {
+      if ('unreadable' in file)
+        throw new Error(`${why}: ${FOLDER}${file.path}: ${file.unreadable}`);
+      return { name: file.path, text: file.text };
+    });
     const diff = await ask(diffArgs(`${since}..${head}`), {
       maxOutputBytes: DIFF_BYTES,
       keepCut: true,

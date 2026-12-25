@@ -181,7 +181,7 @@ describe('the sanitizer run', () => {
     await sanitize(parts);
     const other: AttemptStart = {
       ref: { batchId: 'sanitizer-other', stepId: 'sanitizer', attempt: 1 },
-      limits: attemptLimits(brewer.brewer),
+      limits: attemptLimits({ brewer: brewer.brewer }),
     };
     await assert.rejects(ask(other), /no plan for the sanitizer run sanitizer-other/);
   });
@@ -304,10 +304,12 @@ describe('the out doc and the prompt of the sanitizer', () => {
 
   it('is the out doc of a brewer whose output schema is sanitized, and no other', () => {
     assert.equal(brewer.brewer.output.schema, 'sanitized');
-    const limits = attemptLimits(brewer.brewer);
+    const limits = attemptLimits({ brewer: brewer.brewer });
     const unlisted = { status: 'done', summary: 'x', assumptions: [], parts: answers };
     assert.ok(limits.outDoc.schema.safeParse(unlisted).success);
-    const other = attemptLimits({ ...brewer.brewer, output: { doc: 'x.md', schema: 'other' } });
+    const other = attemptLimits({
+      brewer: { ...brewer.brewer, output: { doc: 'x.md', schema: 'other' } },
+    });
     assert.ok(!other.outDoc.schema.safeParse(unlisted).success);
   });
 

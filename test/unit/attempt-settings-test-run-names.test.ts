@@ -4,8 +4,8 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { BREWERY_DIR_VAR, TEST_RUN_OWNER_VAR } from '../../src/engine/test-run-slots.ts';
 import { AgentSettings } from '../../src/schemas/attempt-settings.ts';
+import { BREWERY_DIR_VAR, TEST_RUN_OWNER_VAR } from '../../src/schemas/runner-env.ts';
 
 describe('an agent’s env and the variables of a test run’s slot (ADR 1788)', () => {
   for (const name of [BREWERY_DIR_VAR, TEST_RUN_OWNER_VAR]) {

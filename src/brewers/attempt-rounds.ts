@@ -16,6 +16,7 @@ import { ranIn } from '../engine/ran-in.ts';
 import { type ReviewAnswer, reviewAnswers } from '../engine/review-remarks.ts';
 import { inCurrentRun } from '../engine/task-tree.ts';
 import { actorOf, promptDecider, typedByBarkeeper } from '../engine/typed-by.ts';
+import { bounded, flatLine, MAX_ROUTE_INPUT_BYTES } from '../formats/input-text.ts';
 import type { OpenFinding, Surface } from '../schemas/events.ts';
 import {
   type Disposition,
@@ -26,7 +27,6 @@ import {
 } from '../schemas/out-doc.ts';
 import type { GroupOf } from './attempt-routes.ts';
 import { endedFields, type GitAnswer } from './clone-reads.ts';
-import { bounded, flatLine, MAX_ROUTE_INPUT_BYTES } from './input-text.ts';
 import type { PromptInput } from './prompt.ts';
 
 /**

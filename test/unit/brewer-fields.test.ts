@@ -69,7 +69,7 @@ const facts = (text: string): AttemptFacts => ({
 
 /** How an attempt of the brewer that declares `declared` ends with the out doc `doc`. */
 const endOf = (declared: unknown, doc: Record<string, unknown>): Ending =>
-  settleAttempt(facts(outDoc(doc)), attemptLimits(brewerOf(declared)));
+  settleAttempt(facts(outDoc(doc)), attemptLimits({ brewer: brewerOf(declared) }));
 
 const done = { status: 'done', summary: 'Surveyed the module', assumptions: [] };
 
@@ -279,7 +279,7 @@ describe("an attempt's out doc, checked against the declaration of its brewer (#
   });
 
   it('reads the out doc of a brewer that declares none as it did: regression test', () => {
-    const ending = settleAttempt(facts(outDoc(done)), attemptLimits(plainBrewer()));
+    const ending = settleAttempt(facts(outDoc(done)), attemptLimits({ brewer: plainBrewer() }));
     assert.deepEqual(ending, { kind: 'succeeded', output: done });
   });
 });

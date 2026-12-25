@@ -13,15 +13,10 @@ import { breweryRecipes, loadBrewery } from '../engine/brewery-files.ts';
 import { mayStartTestRun } from '../engine/check-slots.ts';
 import { driverRecordedCap } from '../engine/driver-lock.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
-import {
-  awaitTestRunSlot,
-  BREWERY_DIR_VAR,
-  lockTestRun,
-  TEST_RUN_OWNER_VAR,
-  testRunsHeld,
-} from '../engine/test-run-slots.ts';
+import { awaitTestRunSlot, lockTestRun, testRunsHeld } from '../engine/test-run-slots.ts';
 import { messageOf } from '../platform/errors.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
+import { BREWERY_DIR_VAR, TEST_RUN_OWNER_VAR } from '../schemas/runner-env.ts';
 import { readBreweryConfig, storePath, workRootOfFiles } from './serve-config.ts';
 import { boardSlots, boardState } from './status-watch-reads.ts';
 
