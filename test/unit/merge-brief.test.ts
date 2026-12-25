@@ -10,8 +10,10 @@ import type { Ending } from '../../src/engine/decide.ts';
 import type { DriverEffects } from '../../src/engine/driver.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
+import { createIntake, type IntakeNotice } from '../../src/engine/intake.ts';
 import { readyOf } from '../../src/engine/merge-brief.ts';
 import { type MergeBriefHost, mergeBriefEffects } from '../../src/engine/merge-brief-post.ts';
+import { mergeWaits } from '../../src/engine/merge-wait.ts';
 import {
   pullRequestKey,
   pullRequestText,
@@ -19,6 +21,7 @@ import {
   stepReports,
 } from '../../src/engine/pull-request.ts';
 import {
+  draftHeld,
   type PullRequestDrafts,
   readyForReviewEffects,
 } from '../../src/engine/ready-for-review.ts';
@@ -38,6 +41,7 @@ import type {
   SensitiveFiles,
 } from '../../src/schemas/store.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import {
   blocked,
@@ -3383,6 +3387,101 @@ describe('the merge brief (ADR 0225)', () => {
       });
       assert.deepStrictEqual(await post(readyForReviewEffects({ host: drafts })), []);
       assert.deepStrictEqual(asked, [`isDraft ${url}`, `markReady ${url}`]);
+    });
+
+    /** One intake pass over this log that reads draft states from `drafts`, with nothing to order. */
+    const poll = async (drafts: PullRequestDrafts): Promise<IntakeNotice[]> => {
+      const notices: IntakeNotice[] = [];
+      await createIntake({
+        log,
+        brewery: 'acme/brewery',
+        tracker: {
+          issues: async () => [],
+          pullRequest: async () => 'open',
+          labelsAdded: async () => [],
+          blockers: async () => [],
+        },
+        claims: fakeGitHub().host,
+        claimant: { brewery: 'acme/brewery', login: 'ann' },
+        authors: ['ann'],
+        repositories: [{ repo: 'acme/web', alias: 'web', filter: { labels: ['foedrum'] } }],
+        capacity: 1,
+        clock: () => now,
+        report: (notice) => notices.push(notice),
+        drafts,
+      }).poll();
+      return notices;
+    };
+    const held = (): boolean => draftHeld(log.state(), 'web-7');
+
+    it("records a person's hold of a ready pull request turned into a draft while its brief stays current, so no surface says to merge it", async () => {
+      nip();
+      const { drafts, asked, set } = fakeDrafts();
+      finished([passed('ci/test')]);
+      assert.deepStrictEqual(await both(drafts), ['brief.1', 'brief.1.ready.1']);
+      // Nothing else changes: no new head, check or review.
+      set(true);
+      await poll(drafts);
+      assert.equal(held(), true);
+      assert.equal(mergeWaits(log.state(), batch(), recipes).get(url), 'draft');
+      assert.deepStrictEqual(await both(drafts), []);
+      assert.deepStrictEqual(
+        asked.filter((line) => line.startsWith('mark')),
+        [`markReady ${url}`],
+      );
+    });
+
+    it('records no hold while the pull request it marked ready is still ready', async () => {
+      nip();
+      const { drafts } = fakeDrafts();
+      finished([passed('ci/test')]);
+      assert.deepStrictEqual(await both(drafts), ['brief.1', 'brief.1.ready.1']);
+      await poll(drafts);
+      assert.equal(held(), false);
+      assert.equal(mergeWaits(log.state(), batch(), recipes).get(url), undefined);
+    });
+
+    it('records no hold of the draft it opened, before it marks it ready', async () => {
+      nip();
+      const { drafts } = fakeDrafts();
+      finished([passed('ci/test')]);
+      assert.deepStrictEqual(await post(effectsOf(fakeHost().host)), ['brief.1']);
+      await poll(drafts);
+      assert.equal(held(), false);
+      assert.deepStrictEqual(await both(drafts), ['brief.1.ready.1']);
+    });
+
+    it('records no hold of the draft it turned the pull request back into, before it marks it ready again', async () => {
+      nip();
+      const { drafts } = fakeDrafts();
+      finished([passed('ci/test')]);
+      assert.deepStrictEqual(await both(drafts), ['brief.1', 'brief.1.ready.1']);
+      pending();
+      finished([failed('ci/test')]);
+      assert.deepStrictEqual(await both(drafts), ['brief.1.draft.1']);
+      pending();
+      finished([passed('ci/test')]);
+      await poll(drafts);
+      assert.equal(held(), false);
+      assert.deepStrictEqual(await both(drafts), ['brief.1.ready.2']);
+    });
+
+    it('reports a draft state the intake cannot read, and records no hold', async () => {
+      nip();
+      const { drafts } = fakeDrafts();
+      finished([passed('ci/test')]);
+      assert.deepStrictEqual(await both(drafts), ['brief.1', 'brief.1.ready.1']);
+      const notices = await poll({
+        ...drafts,
+        isDraft: async () => {
+          throw new Error('GitHub did not answer');
+        },
+      });
+      assert.ok(
+        notices.some((notice) => notice.kind === 'failed' && notice.what.includes(url)),
+        JSON.stringify(notices.map(({ kind }) => kind)),
+      );
+      assert.equal(held(), false);
     });
 
     it('records a draft it finds a draft already as held, without turning it', async () => {

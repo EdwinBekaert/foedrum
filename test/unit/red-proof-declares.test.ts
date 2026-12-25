@@ -126,6 +126,30 @@ describe('testsAddedBy: a test is added only by a net new line that opens a test
     assert.deepEqual(testsAddedBy(unplaced('sums two numbers'), diff, root, false, atStart), []);
   });
 
+  it("reads a test renamed to a name that holds ' > ', which only that edit declares whole, as no added test", () => {
+    const diff = [edit('test/a.test.ts', ["it('keeps a > b', () => {"], ["it('keeps', () => {"])];
+    const before = ["it('keeps', () => {});", "it('b', () => {});"];
+    // `b`, an older test, is the last part of the new name.
+    const reports = [...unplaced('b'), ...unplaced('keeps a > b')];
+    assert.deepEqual(testsAddedBy(reports, diff, root, false, before), []);
+  });
+
+  it("tells a new test from an older namesake by a group that only the round's added lines open", () => {
+    const added = ["describe('sums', () => {", "  it('adds two numbers', () => {});", '});'];
+    const diff: DiffFile[] = [{ newPath: 'test/b.test.ts', added, removed: [] }];
+    const older = unplaced('adds two numbers');
+    const reports: MappedReport[] = [
+      ...older,
+      ...older.map((report) => ({
+        ...report,
+        tests: report.tests.map((test) => ({ ...test, groups: ['sums'] })),
+      })),
+    ];
+    assert.deepEqual(testsAddedBy(reports, diff, root, false, atStart), [
+      'sums > adds two numbers',
+    ]);
+  });
+
   it('reads a placed test whose declaration the round renamed as no added test', () => {
     const diff = [
       edit(

@@ -5,9 +5,11 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { lineOutsideTests } from '../../src/checks/red-proof.ts';
-import { testFile } from '../helpers/later-round-proof.ts';
+import { lineOutsideTests, sightedIn } from '../../src/checks/red-proof.ts';
+import { patch, proveSurvivorRound, ran, testFile } from '../helpers/later-round-proof.ts';
 import {
+  fileText,
+  newFile,
   proveRewritten,
   type TapNode,
   tapTests,
@@ -146,6 +148,69 @@ describe('a line of a namesake of a killing test declared out of sight', () => {
     assert.deepEqual(end.ending, weakenedAt(testFile, 5));
   });
 
+  it('lies outside it once the round removed the namesake whole and no line declares the name', async () => {
+    const lines = [
+      "for (const name of ['works']) {",
+      '  it(name, () => {',
+      '    assert.equal(add(1, 2), 3);',
+      '  });',
+      '}',
+      "it('works', () => {",
+      '  assert.equal(clamp(12), 10);',
+      '});',
+    ];
+    const added = '    assert.equal(add(-1, -2), -3);';
+    const end = await proveSurvivorRound({
+      first: newFile(testFile, lines),
+      round: patch(
+        testFile,
+        `a/${testFile}`,
+        '@@ -3,0 +4 @@',
+        `+${added}`,
+        '@@ -6,3 +6,0 @@',
+        ...lines.slice(5).map((line) => `-${line}`),
+      ),
+      files: {
+        [testFile]: {
+          before: fileText(lines),
+          after: fileText([...lines.slice(0, 3), added, ...lines.slice(3, 5)]),
+        },
+      },
+      onCode: tapTests({ name: 'works' }),
+      mutated: ({ path }) =>
+        ran(tapTests({ name: 'works', failsAt: { file: join(path, testFile), line: 2 } })),
+    });
+    assert.deepEqual(end.ending, weakenedAt(testFile, 6));
+  });
+
+  it("lies outside it once the round renamed the namesake of the killing test's own group", async () => {
+    const end = await proveRewritten({
+      lines: [
+        "describe('addition', () => {",
+        "  for (const name of ['works']) {",
+        '    it(name, () => assert.equal(add(1, 2), 3));',
+        '  }',
+        "  it('works', () => {",
+        '    assert.equal(clamp(12), 10);',
+        '  });',
+        '});',
+      ],
+      to: { 5: "  it('clamps', () => {", 6: '    clamp(12);' },
+      report: (root, survivorRun) =>
+        tapTests({
+          name: 'addition',
+          of: [
+            {
+              name: 'works',
+              ...(survivorRun ? { failsAt: { file: join(root, testFile), line: 3 } } : {}),
+            },
+            { name: 'clamps' },
+          ],
+        }),
+    });
+    assert.deepEqual(end.ending, weakenedAt(testFile, 5));
+  });
+
   it("lies outside a killing test a subtest declares in the namesake's own group", async () => {
     const lines = [
       "describe('addition', () => {",
@@ -165,6 +230,81 @@ describe('a line of a namesake of a killing test declared out of sight', () => {
       { name: 'addition', of: [{ name: 'works', ...failing }] },
     ]);
     assert.deepEqual(end.ending, weakenedAt(testFile, 3));
+  });
+});
+
+describe('a removed line under headings the run read again', () => {
+  const works = { name: 'works', groups: ['addition'] };
+  /** The first line of `at` outside `works`, where the run read `after` of the file `before`. */
+  const outsideAfter = (
+    before: readonly string[],
+    after: readonly string[],
+    at: number,
+  ): number | undefined =>
+    lineOutsideTests(
+      before.join('\n'),
+      [at],
+      sightedIn(after.join('\n'), [{ ...works, result: 'failed', leaf: true, detail: '' }]),
+      [works],
+    );
+  /** `works` under a `describe` of `name`, written on the line after its bracket. */
+  const wrapped = (name: string): string[] => [
+    'describe(',
+    `  '${name}',`,
+    '  () => {',
+    "    it('works', () => {",
+    '      assert.equal(add(1, 2), 3);',
+    '    });',
+    '  },',
+    ');',
+  ];
+
+  it('is another test’s where only the name on the line after `describe(` differs', () => {
+    assert.equal(outsideAfter(wrapped('addition'), wrapped('addition'), 5), undefined);
+    assert.equal(outsideAfter(wrapped('clamping'), wrapped('addition'), 5), 5);
+  });
+
+  it('is the test’s where the file only indents its group further', () => {
+    const lines = [
+      "describe('addition', () => {",
+      "  it('works', () => {",
+      '    assert.equal(add(1, 2), 3);',
+      '  });',
+      '});',
+    ];
+    const indented = lines.map((line) => `  ${line}`);
+    assert.equal(outsideAfter(lines, indented, 3), undefined);
+  });
+
+  it('is judged by the groups where the name is declared twice, though one test can come from it', () => {
+    const lines = [
+      "describe('clamping', () => {",
+      "  it('works', () => {",
+      '    assert.equal(clamp(12), 10);',
+      '  });',
+      '});',
+      "describe('addition', () => {",
+      "  it('works', () => {",
+      '    assert.equal(add(1, 2), 3);',
+      '  });',
+      '});',
+    ];
+    assert.equal(outsideAfter(lines, lines, 8), undefined);
+    assert.equal(outsideAfter(lines, lines, 3), 3);
+  });
+});
+
+describe('a line under a group the source does not name, of a test reported under none', () => {
+  it('lies in it when it is the one reported test the line can make, and no file as run is given', () => {
+    const text = [
+      'describe(SUITE, () => {',
+      "  it('works', () => {",
+      '    assert.equal(add(1, 2), 3);',
+      '  });',
+      '});',
+    ].join('\n');
+    const works = { name: 'works' };
+    assert.equal(lineOutsideTests(text, [3], [works], [works]), undefined);
   });
 });
 

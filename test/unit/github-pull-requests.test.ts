@@ -130,7 +130,7 @@ describe('githubPullRequests: open', () => {
     assert.equal((requests[0]?.body as { draft?: boolean } | undefined)?.draft, true);
   });
 
-  it('opens it ready once GitHub says the repository cannot have a draft (ADR 0167)', async () => {
+  it('opens it ready once GitHub says the repository cannot have a draft, and says it is draftless (ADR 0167)', async () => {
     const refusal = {
       message: 'Validation Failed',
       errors: [
@@ -145,7 +145,10 @@ describe('githubPullRequests: open', () => {
       { status: 422, body: refusal },
       { status: 201, body: listedPullRequest() },
     ]);
-    assert.equal(await host.open('acme/api', { ...request, draft: true }), url);
+    assert.deepEqual(await host.open('acme/api', { ...request, draft: true }), {
+      url,
+      draftless: true,
+    });
     assert.deepEqual(
       requests.map(({ body }) => (body as { draft?: boolean }).draft),
       [true, false],

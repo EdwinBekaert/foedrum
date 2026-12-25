@@ -103,9 +103,12 @@ describe('the notify messages (#1062)', () => {
     t.notifier.add(waiting(1));
     t.passAfter(61);
     assert.equal(t.sent.length, 1);
-    t.at('2026-10-17T13:30:00.000Z');
+    // The pass comes in the first minute of the quiet hours.
+    t.at('2026-10-17T12:58:59.000Z');
     t.notifier.add(waiting(2));
     t.passAfter(61);
+    assert.equal(t.sent.length, 1);
+    t.passAt('2026-10-17T13:30:00.000Z');
     assert.equal(t.sent.length, 1);
     t.passAt('2026-10-17T14:00:00.000Z');
     assert.equal(t.sent.length, 2);

@@ -78,9 +78,24 @@ describe('the file a classname places a test in', () => {
     ]);
   });
 
+  it('places a test in a class pytest writes inside another', async () => {
+    const files = { 'tests/test_add.py': '' };
+    assert.deepEqual(await placesOf(files, ['tests.test_add.TestOuter.TestInner']), [
+      'tests/test_add.py',
+    ]);
+  });
+
+  it('knows a C# class written after two attributes on its line', async () => {
+    const files = {
+      'tests/OuterTests.cs': '[Collection("db")] [Trait("kind", "slow")] public class Outer\n',
+    };
+    assert.deepEqual(await placesOf(files, ['Calc.Outer']), ['tests/OuterTests.cs']);
+  });
+
   it('lists no file when every test has a place or no classname', async () => {
+    const placed = testcase({ classname: 'tests.test_add', name: 'y', file: 'tests/test_add.py' });
     const found = await classnameFiles(
-      [{ tests: junitTests(testsuite('s', testcase({ name: 'x' }))), other: '' }],
+      [{ tests: junitTests(testsuite('s', testcase({ name: 'x' }), placed)), other: '' }],
       {
         list: () => assert.fail('nothing to place'),
         read: () => assert.fail('nothing to place'),

@@ -89,6 +89,7 @@ import {
 import { sentBackFrom } from './pull-request-fix.ts';
 import { checkPairs } from './pull-request-pairs.ts';
 import { hasSubOrdersLeft, type QueuedOrder, rankQueue } from './ranks.ts';
+import type { PullRequestDrafts } from './ready-for-review.ts';
 import { mergedOf, readySubOrders } from './ready-set.ts';
 import { recipeLabels } from './recipe-labels.ts';
 import type { Recipe } from './recipes.ts';
@@ -201,6 +202,11 @@ export interface IntakeOptions {
    * someone in `authors` that ask for changes change; none by default.
    */
   reviews?: PullRequestReviewReader;
+  /**
+   * What reads whether an open pull request is a draft, by which each pass records a person's hold
+   * of one Foedrum marked ready; none by default.
+   */
+  drafts?: Pick<PullRequestDrafts, 'isDraft'>;
   /**
    * What reads the latest release of each repository a `release` blocker waits on, which each pass
    * records once it holds the blockers' merges; none by default.

@@ -10,7 +10,12 @@ import { type Context, decide } from '../../src/engine/decide.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold, type State } from '../../src/engine/fold.ts';
 import { withoutSecrets } from '../../src/engine/out-doc-text.ts';
-import { allowedPushKey, knownCommits, latestPush } from '../../src/engine/pull-request.ts';
+import {
+  allowedPushKey,
+  knownCommits,
+  latestPush,
+  openedPullRequest,
+} from '../../src/engine/pull-request.ts';
 import {
   type BranchPush,
   type FoundPullRequest,
@@ -20,6 +25,7 @@ import {
   pullRequestActions,
 } from '../../src/engine/pull-request-actions.ts';
 import type { ChangedFile } from '../../src/engine/read-first.ts';
+import { stillDraft } from '../../src/engine/ready-for-review.ts';
 import type { VisibilityOf } from '../../src/engine/sibling-pull-requests.ts';
 import { renderStatus, sensitiveLine } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
@@ -279,6 +285,35 @@ describe('pullRequestActions: what the action calls for', () => {
     const { actions } = actionsWith();
     const state = fold([ordered, brewed[0] as Event, ...opening]);
     assert.deepEqual(actions.due(state, action), []);
+  });
+});
+
+describe('pullRequestActions: what the ledger says of the draft it opened', () => {
+  /** The ledger's state once every effect the action calls for is applied against `code`. */
+  const applied = async ({ actions }: ReturnType<typeof actionsWith>): Promise<State> => {
+    const events: Event[] = [ordered, ...brewed, ...opening];
+    for (;;) {
+      const state = fold(events);
+      const next = keysOf(state, actions).find((key) => !state.effects.has(key));
+      if (next === undefined) return state;
+      const result = await actions.target.apply(next);
+      events.push(eventBuilders['effect.applied']({ key: next, result }));
+    }
+  };
+
+  it('is that it is a draft, when the host opened one', async () => {
+    const state = await applied(actionsWith());
+    assert.equal(openedPullRequest(state, '12-1'), url);
+    assert.equal(stillDraft(state, '12-1'), true);
+  });
+
+  it('is that it is no draft, when its repository cannot have drafts and it opened ready', async () => {
+    const code = actionsWith();
+    // What a host answers for a draft its repository refused.
+    code.host.open = async () => ({ url, draftless: true }) as unknown as string;
+    const state = await applied(code).catch((error: Error) => assert.fail(error.message));
+    assert.equal(openedPullRequest(state, '12-1'), url);
+    assert.equal(stillDraft(state, '12-1'), false);
   });
 });
 

@@ -13,16 +13,22 @@ import {
   patch,
   proveSurvivorRound,
   ran,
+  strengthened,
   testFile,
   worktreePath,
 } from '../helpers/later-round-proof.ts';
 import {
   fileText,
+  junitMap,
+  junitTests,
   newFile,
+  noKill,
   provenByKill,
   proveRewritten,
   rewritten,
   tapTests,
+  testcase,
+  testsuite,
   weakenedAt,
 } from '../helpers/later-round-reports.ts';
 
@@ -169,6 +175,131 @@ describe("a survivor round with a test of one name in each of two files, on node
         ),
     });
     provenByKill(end.ending, /works/);
+  });
+});
+
+describe("a survivor round that adds a test of the name of an older one in another file, on node's TAP", () => {
+  const older = ["it('works', () => {", '  assert.equal(clamp(12), 10);', '});'];
+  const newer = ["it('works', () => {", '  assert.equal(add(-1, -2), -3);', '});'];
+  const newerFile = 'test/sum.test.mjs';
+  const first = { name: 'adds two numbers' };
+
+  /** The proof of the round, where the survivor fails the `works` of `killedIn` alone. */
+  const prove = (killedIn: string) =>
+    proveSurvivorRound({
+      round: newFile(newerFile, newer),
+      files: {
+        [otherFile]: { before: fileText(older), after: fileText(older) },
+        [newerFile]: { after: fileText(newer) },
+      },
+      listed: ['src/add.mjs', testFile, otherFile, newerFile],
+      onCode: tapTests(first, { name: 'works' }, { name: 'works' }),
+      mutated: ({ path }) => ran(tapTests(first, failingIn(path, killedIn), { name: 'works' })),
+    });
+
+  it('counts no kill of the older one for the added one', async () => {
+    const end = await prove(otherFile);
+    assert.deepEqual(end.ending, noKill);
+  });
+
+  it('counts the kill of the added one, which fails in its own file', async () => {
+    const end = await prove(newerFile);
+    provenByKill(end.ending, /works/);
+  });
+});
+
+describe('a survivor round that renames a test file', () => {
+  const floors = ["it('floors', () => {", '  assert.equal(floor(1.5), 1);', '});'];
+  const floorFile = 'test/floor.test.mjs';
+  const start = "test('adds two numbers', () => {\n  assert.equal(add(1, 2), 3);\n});\n";
+  const deleted = [
+    `diff --git a/${otherFile} b/${otherFile}`,
+    'deleted file mode 100644',
+    `--- a/${otherFile}`,
+    '+++ /dev/null',
+    '@@ -1,3 +0,0 @@',
+    ...floors.map((line) => `-${line}`),
+    '',
+  ].join('\n');
+
+  it('judges the round when its change is read in stretches and a later one edits the renamed file', async () => {
+    // As git gives it once a merge splits the round: the rename in one diff, the edit in the next.
+    const edited = rewritten(floorFile, floors, { 2: '  assert.equal(floor(2.5), 2);' });
+    const end = await proveSurvivorRound({
+      round: strengthened + deleted + newFile(floorFile, floors) + edited.round,
+      files: {
+        [testFile]: { before: start, after: start.replace('add(1, 2), 3', 'add(-1, -2), -3') },
+        [otherFile]: { before: fileText(floors), after: '' },
+        [floorFile]: { after: edited.after },
+      },
+      listed: ['src/add.mjs', testFile, floorFile],
+      onCode: tapTests({ name: 'adds two numbers' }, { name: 'floors' }),
+      mutated: ({ path }) =>
+        ran(
+          tapTests(
+            { name: 'adds two numbers', failsAt: { file: join(path, testFile), line: 1 } },
+            { name: 'floors' },
+          ),
+        ),
+    });
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: { shownBy: ['adds two numbers'] } });
+  });
+});
+
+describe('a survivor round of two modules whose test files end in one path', () => {
+  const zero = ['def test_zero():', '    assert add(0, 0) == 0'];
+  const ours = 'api/tests/test_add.py';
+  const theirs = 'web/tests/test_add.py';
+  const stronger = '    assert add(0, 5) == 5';
+  /** `api`'s pytest JUnit, which names its file from the module's own folder. */
+  const report = (failing: boolean) =>
+    junitTests(
+      testsuite(
+        'pytest',
+        testcase({
+          classname: 'tests.test_add',
+          name: 'test_zero',
+          file: 'tests/test_add.py',
+          ...(failing ? { failure: { message: 'assert 0 == 5' } } : {}),
+        }),
+      ),
+    );
+
+  /** The proof of the round that wrote line 2 of each file `to` names, as `api`'s test kills. */
+  const prove = (to: Readonly<Record<string, string>>) => {
+    const changed = [ours, theirs].map((path) => {
+      const line = to[path];
+      const change =
+        line === undefined
+          ? { round: '', after: fileText(zero) }
+          : rewritten(path, zero, { 2: line });
+      return { path, ...change };
+    });
+    return proveSurvivorRound({
+      first: newFile(ours, zero) + newFile(theirs, zero),
+      round: changed.map(({ round }) => round).join(''),
+      files: Object.fromEntries(
+        changed.map(({ path, after }) => [path, { before: fileText(zero), after }]),
+      ),
+      listed: ['src/add.mjs', ours, theirs],
+      map: junitMap(
+        { name: 'api', tests: ['api/tests/**'] },
+        { name: 'web', tests: ['web/tests/**'] },
+      ),
+      module: 'api',
+      onCode: report(false),
+      mutated: () => ran(report(true), 'api'),
+    });
+  };
+
+  it("accepts a line of the killing test, which its module's report places by a relative path", async () => {
+    const end = await prove({ [ours]: stronger });
+    provenByKill(end.ending, /test_zero/);
+  });
+
+  it("refuses a line of the other module's namesake, whose file ends with that path", async () => {
+    const end = await prove({ [ours]: stronger, [theirs]: '    add(0, 0)' });
+    assert.deepEqual(end.ending, weakenedAt(theirs, 2));
   });
 });
 

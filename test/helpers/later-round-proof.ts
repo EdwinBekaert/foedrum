@@ -161,9 +161,17 @@ export const proveSurvivorRound = async ({
     if (args[0] === 'cat-file' && args.includes(`${coded}:${testFile}`)) {
       return unreadable === 'file' ? failed('fatal: bad object') : ok(startText);
     }
+    // As the run read it, a test file `files` says nothing of still declares what it declared.
+    if (args[0] === 'cat-file' && args.includes(`${redStart}:${testFile}`)) return ok(startText);
     if (args[0] === 'cat-file') return ok(source);
     if (args.includes('--diff-filter=D')) return ok('');
-    if (args[0] === 'ls-tree') return ok(listed.map((path) => `${path}\0`).join(''));
+    if (args[0] === 'ls-tree') {
+      // A file the round adds is not there as it starts.
+      const added = (path: string): boolean =>
+        files[path] !== undefined && files[path].before === undefined;
+      const there = args.includes(coded) ? listed.filter((path) => !added(path)) : listed;
+      return ok(there.map((path) => `${path}\0`).join(''));
+    }
     const range = args
       .flatMap((arg) => arg.split(/\.{2,3}/))
       .filter((arg) => /^[0-9a-f]{40}$/.test(arg))

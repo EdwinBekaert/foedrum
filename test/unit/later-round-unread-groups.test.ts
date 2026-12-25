@@ -69,6 +69,44 @@ describe('a line of a test whose namesake stands in a group the source names', (
   }
 });
 
+describe('a line of a test among namesakes the calls of its file group', () => {
+  /** A `works` of `addition` and one of `clamping`, each in a group `call` opens. */
+  const grouped = (call: string): string =>
+    ['addition', 'clamping']
+      .flatMap((group) => [
+        `${call}('${group}', () => {`,
+        "  it('works', () => {",
+        '    assert.ok(run());',
+        '  });',
+        '});',
+      ])
+      .join('\n');
+  const works = { name: 'works', groups: ['addition'] };
+
+  for (const [how, call] of [
+    ['a `suite`', 'suite'],
+    ['a `describe` with a modifier', 'describe.only'],
+  ] as const) {
+    it(`is told apart from its namesake's by ${how}`, () => {
+      // Line 3 is of \`addition\`, and line 8 of \`clamping\`.
+      assert.equal(lineOutsideTests(grouped(call), [3, 8], [works]), 8);
+    });
+  }
+
+  it('lies in no test reported under a group twice where the file opens it once', () => {
+    /** `lines` in a `describe` of `addition`, indented as its body. */
+    const inAddition = (lines: readonly string[]): string[] => [
+      "describe('addition', () => {",
+      ...lines.map((line) => `  ${line}`),
+      '});',
+    ];
+    const once = inAddition(["it('works', () => {", '  assert.ok(run());', '});']);
+    const twice = { name: 'works', groups: ['addition', 'addition'] };
+    assert.equal(lineOutsideTests(inAddition(once).join('\n'), [4], [twice]), undefined);
+    assert.equal(lineOutsideTests(once.join('\n'), [3], [twice]), 3);
+  });
+});
+
 /** A C# class of one test method of each name in `methods`. */
 const csharp = (type: string, ...methods: string[]): string =>
   [
