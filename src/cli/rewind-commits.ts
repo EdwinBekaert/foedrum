@@ -131,9 +131,9 @@ export const commitLacking = async (
 ): Promise<string | undefined> => {
   if (decided === undefined) return undefined;
   const stands = standsText(decided.said, 'rewind past it');
-  // `held` is keyed in lower case.
-  const named = new Set(commits.map(([repo]) => repo.toLowerCase()));
-  const left = Object.keys(decided.held).find((repo) => !named.has(repo));
+  const left = Object.keys(decided.held).find(
+    (repo) => !commits.some(([named]) => sameRepo(named, repo)),
+  );
   if (left !== undefined) {
     return `${left}: the rewind names no commit for the work the batch held there; ${stands}`;
   }
