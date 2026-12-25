@@ -440,6 +440,64 @@ describe('a survivor round that rewrites a line of the only test of its name', (
       provenByKill(end.ending, /works/);
     });
   }
+
+  /** A `works` under a group whose name stands on the next line, so no line that opens one names it. */
+  const unspelled = [
+    "describe('arithmetic', () => {",
+    '  describe(',
+    "    'addition',",
+    '    () => {',
+    "      it('works', () => {",
+    '        assert.equal(add(1, 2), 3);',
+    '      });',
+    '    },',
+    '  );',
+    '});',
+  ];
+
+  it('accepts a line of the only test of its name, beside a group of that name', async () => {
+    const lines = [...unspelled, "describe('works', () => {", "  it('clamps', () => {});", '});'];
+    const end = await strengthenOnly(lines, 5, (root, survivorRun) =>
+      tapTests(
+        {
+          name: 'arithmetic',
+          of: [
+            {
+              name: 'addition',
+              of: [
+                {
+                  name: 'works',
+                  ...(survivorRun ? { failsAt: { file: join(root, testFile), line: 5 } } : {}),
+                },
+              ],
+            },
+          ],
+        },
+        { name: 'works', of: [{ name: 'clamps' }] },
+      ),
+    );
+    provenByKill(end.ending, /works/);
+  });
+
+  it('accepts a line of the killing test in a test file whose name holds a capital', async () => {
+    const path = 'test/Add.test.mjs';
+    const end = await prove({
+      lines: twoDescribes.slice(0, 5),
+      to: { 3: stronger },
+      path,
+      report: (root, survivorRun) =>
+        tapTests({
+          name: 'addition',
+          of: [
+            {
+              name: 'works',
+              ...(survivorRun ? { failsAt: { file: join(root, path), line: 2 } } : {}),
+            },
+          ],
+        }),
+    });
+    provenByKill(end.ending, /works/);
+  });
 });
 
 describe('the groups a removed line must stand under, when the file declares a name twice', () => {

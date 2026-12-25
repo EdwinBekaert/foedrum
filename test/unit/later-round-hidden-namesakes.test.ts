@@ -188,4 +188,10 @@ describe('a line of a name declared twice in the groups the report states', () =
       );
     });
   }
+
+  it('lies outside the one test of the name the run still reports, under the other group', () => {
+    const lines = [...group(...first), "describe('clamping', () => {", ...second, '});'];
+    // The round removed the namesake, so the run of its code reports the killing test alone.
+    assert.equal(lineOutsideTests(lines.join('\n'), [7], [killer], [killer]), 7);
+  });
 });

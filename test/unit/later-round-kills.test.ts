@@ -248,6 +248,56 @@ describe('a survivor round with a test of one name in each of two test files', (
     const end = await proveZeroTests({ 'tests/test_add.py': '    assert add(-1, 1) == 0' });
     provenByKill(end.ending, /test_zero/);
   });
+
+  it('counts no namesake of another file against the only test of its name in a file', async () => {
+    const other = 'test/clamp.test.mjs';
+    // The inner group's name stands on the next line, so no line that opens a group spells it.
+    const unspelled = [
+      "describe('arithmetic', () => {",
+      '  describe(',
+      "    'addition',",
+      '    () => {',
+      "      it('works', () => {",
+      '        assert.equal(add(1, 2), 3);',
+      '      });',
+      '    },',
+      '  );',
+      '});',
+    ];
+    const clamping = ["test('works', () => {", '  assert.equal(clamp(12), 10);', '});'];
+    const { round, after } = rewritten(testFile, unspelled, {
+      6: '        assert.equal(add(-1, -2), -3);',
+    });
+    // node's JUnit: a file and no line on each test.
+    const report = (root: string, survivorRun: boolean): ReportedTest[] =>
+      junitTests(
+        testsuite(
+          'arithmetic',
+          testsuite(
+            'addition',
+            testcase({
+              name: 'works',
+              classname: 'arithmetic.addition',
+              file: join(root, testFile),
+              ...(survivorRun ? { failure: { message: 'boom', type: 'testCodeFailure' } } : {}),
+            }),
+          ),
+        ),
+        testcase({ name: 'works', classname: 'test', file: join(root, other) }),
+      );
+    const end = await proveSurvivorRound({
+      first: newFile(testFile, unspelled) + newFile(other, clamping),
+      round,
+      files: {
+        [testFile]: { before: fileText(unspelled), after },
+        [other]: { before: fileText(clamping), after: fileText(clamping) },
+      },
+      listed: ['src/add.mjs', testFile, other],
+      onCode: report(worktreePath, false),
+      mutated: ({ path }) => ran(report(path, true)),
+    });
+    provenByKill(end.ending, /works/);
+  });
 });
 
 describe('a survivor round that renamed a test file', () => {
