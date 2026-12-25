@@ -1,9 +1,18 @@
 // A removed line of a test that is only a namesake of the killing test: the killing test declared
-// where no line shows its name, or twice in the same groups. Pure; no process starts.
+// where no line shows its name, or twice in the same groups. Through lineOutsideTests, and through
+// createMappedProof on fakes where only the run's report tells the two apart; no process starts.
 
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { lineOutsideTests } from '../../src/checks/red-proof.ts';
+import { testFile } from '../helpers/later-round-proof.ts';
+import {
+  proveRewritten,
+  type TapNode,
+  tapTests,
+  weakenedAt,
+} from '../helpers/later-round-reports.ts';
 
 /** A test that `node --test` reports as `addition > works`. */
 const killer = { name: 'works', groups: ['addition'] };
@@ -65,6 +74,100 @@ describe('a line of the one test a line declares, reported under another group',
   });
 });
 
+/**
+ * The survivor round that weakens line `removed` of `lines`, a line of the namesake, on node's TAP:
+ * both tests are reported, and only the one the survivor fails is placed, at line `killedAt`.
+ */
+const weakenNamesake = (
+  lines: readonly string[],
+  removed: number,
+  killedAt: number,
+  report: (failing: Pick<TapNode, 'failsAt'>) => TapNode[],
+) =>
+  proveRewritten({
+    lines,
+    to: { [removed]: '    clamp(12);' },
+    report: (root, survivorRun) =>
+      tapTests(
+        ...report(survivorRun ? { failsAt: { file: join(root, testFile), line: killedAt } } : {}),
+      ),
+  });
+
+describe('a line of a namesake of a killing test declared out of sight', () => {
+  it('lies outside a top-level killing test named by a loop, beside a top-level namesake', async () => {
+    const lines = [
+      "for (const name of ['works']) {",
+      '  it(name, () => {',
+      '    assert.equal(add(1, 2), 3);',
+      '  });',
+      '}',
+      "it('works', () => {",
+      '  assert.equal(clamp(12), 10);',
+      '});',
+    ];
+    const end = await weakenNamesake(lines, 7, 2, (failing) => [
+      { name: 'works', ...failing },
+      { name: 'works' },
+    ]);
+    assert.deepEqual(end.ending, weakenedAt(testFile, 7));
+  });
+
+  /** `addition > works` twice, the killing one first. */
+  const inOneGroup = (failing: Pick<TapNode, 'failsAt'>): TapNode[] => [
+    { name: 'addition', of: [{ name: 'works', ...failing }, { name: 'works' }] },
+  ];
+
+  it("lies outside a killing test hidden in the namesake's own group", async () => {
+    const lines = [
+      "describe('addition', () => {",
+      "  for (const name of ['works']) {",
+      '    it(name, () => assert.equal(add(1, 2), 3));',
+      '  }',
+      "  it('works', () => {",
+      '    assert.equal(clamp(12), 10);',
+      '  });',
+      '});',
+    ];
+    const end = await weakenNamesake(lines, 6, 3, inOneGroup);
+    assert.deepEqual(end.ending, weakenedAt(testFile, 6));
+  });
+
+  it("lies outside a killing test a helper declares in the namesake's own group", async () => {
+    const lines = [
+      'const adds = (name) => it(name, () => assert.equal(add(1, 2), 3));',
+      "describe('addition', () => {",
+      "  adds('works');",
+      "  it('works', () => {",
+      '    assert.equal(clamp(12), 10);',
+      '  });',
+      '});',
+    ];
+    const end = await weakenNamesake(lines, 5, 1, inOneGroup);
+    assert.deepEqual(end.ending, weakenedAt(testFile, 5));
+  });
+
+  it("lies outside a killing test a subtest declares in the namesake's own group", async () => {
+    const lines = [
+      "describe('addition', () => {",
+      "  it('works', () => {",
+      '    assert.equal(clamp(12), 10);',
+      '  });',
+      '});',
+      "test('addition', async (t) => {",
+      "  await t.test('works', () => {",
+      '    assert.equal(add(1, 2), 3);',
+      '  });',
+      '});',
+    ];
+    // node reports the describe and the test of one name as two groups of that name.
+    const end = await weakenNamesake(lines, 3, 7, (failing) => [
+      { name: 'addition', of: [{ name: 'works' }] },
+      { name: 'addition', of: [{ name: 'works', ...failing }] },
+    ]);
+    assert.deepEqual(end.ending, weakenedAt(testFile, 3));
+  });
+});
+
 describe('a line of a name declared twice in the groups the report states', () => {
   const works = (value: string): string[] => [
     "  it('works', () => {",
@@ -85,4 +188,10 @@ describe('a line of a name declared twice in the groups the report states', () =
       );
     });
   }
+
+  it('lies outside the one test of the name the run still reports, under the other group', () => {
+    const lines = [...group(...first), "describe('clamping', () => {", ...second, '});'];
+    // The round removed the namesake, so the run of its code reports the killing test alone.
+    assert.equal(lineOutsideTests(lines.join('\n'), [7], [killer], [killer]), 7);
+  });
 });

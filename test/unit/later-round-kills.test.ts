@@ -28,7 +28,18 @@ import {
   testFile,
   worktreePath,
 } from '../helpers/later-round-proof.ts';
-import { noKill } from '../helpers/later-round-reports.ts';
+import {
+  fileText,
+  junitMap,
+  junitTests,
+  newFile,
+  noKill,
+  provenByKill,
+  rewritten,
+  testcase,
+  testsuite,
+  weakenedAt,
+} from '../helpers/later-round-reports.ts';
 import { mutantsHost } from '../helpers/mutants-host.ts';
 import { blockedOn, clampSurvivor } from '../helpers/survivor-rounds.ts';
 
@@ -128,6 +139,164 @@ describe('a survivor round whose own red test fails on its code', () => {
       }),
     });
     assert.deepEqual(end.survivorsLeft, [addSurvivor]);
+  });
+});
+
+/** A first round's two test files with a test of one name each, and their runner's JUnit. */
+interface Namesakes {
+  files: Record<string, string[]>;
+  /** The test map's pattern for the files. */
+  area: string;
+  /** What the run reports, where a survivor fails the test of the first file. */
+  report: (survivorRun: boolean) => ReportedTest[];
+}
+
+/** pytest's, which names a file by its dotted classname alone. */
+const pytestZeros: Namesakes = {
+  files: {
+    'tests/test_add.py': ['def test_zero():', '    assert add(0, 0) == 0'],
+    'tests/test_clamp.py': ['def test_zero():', '    assert clamp(0) == 0'],
+  },
+  area: 'tests/**',
+  report: (survivorRun) =>
+    junitTests(
+      testsuite(
+        'pytest',
+        testcase({
+          classname: 'tests.test_add',
+          name: 'test_zero',
+          ...(survivorRun ? { failure: { message: 'assert -1 == 0' } } : {}),
+        }),
+        testcase({ classname: 'tests.test_clamp', name: 'test_zero' }),
+      ),
+    ),
+};
+
+/** vitest's, which names a file by its path as the classname. */
+const vitestZeros: Namesakes = {
+  files: {
+    'test/add.test.mjs': ["test('zero', () => {", '  expect(add(0, 0)).toBe(0);', '});'],
+    'test/clamp.test.mjs': ["test('zero', () => {", '  expect(clamp(0)).toBe(0);', '});'],
+  },
+  area: 'test/**',
+  report: (survivorRun) =>
+    junitTests(
+      testsuite(
+        'test/add.test.mjs',
+        testcase({
+          classname: 'test/add.test.mjs',
+          name: 'zero',
+          ...(survivorRun
+            ? { failure: { message: 'expected -1 to be 0', type: 'AssertionError' } }
+            : {}),
+        }),
+      ),
+      testsuite(
+        'test/clamp.test.mjs',
+        testcase({ classname: 'test/clamp.test.mjs', name: 'zero' }),
+      ),
+    ),
+};
+
+/** The red proof of a survivor round that wrote line 2 of each file `to` names. */
+const proveZeroTests = (
+  to: Readonly<Record<string, string>>,
+  { files, area, report }: Namesakes = pytestZeros,
+) => {
+  const changed = Object.entries(files).map(([path, lines]) => {
+    const line = to[path];
+    const change =
+      line === undefined
+        ? { round: '', after: fileText(lines) }
+        : rewritten(path, lines, { 2: line });
+    return { path, lines, ...change };
+  });
+  return proveSurvivorRound({
+    first: changed.map(({ path, lines }) => newFile(path, lines)).join(''),
+    round: changed.map(({ round }) => round).join(''),
+    files: Object.fromEntries(
+      changed.map(({ path, lines, after }) => [path, { before: fileText(lines), after }]),
+    ),
+    listed: ['src/add.mjs', ...Object.keys(files)],
+    map: junitMap({ name: 'api', tests: [area] }),
+    onCode: report(false),
+    mutated: () => ran(report(true)),
+  });
+};
+
+describe('a survivor round with a test of one name in each of two test files', () => {
+  it('refuses a line of a namesake in another test file than the killing test', async () => {
+    const end = await proveZeroTests({
+      'tests/test_add.py': '    assert add(-1, 1) == 0',
+      'tests/test_clamp.py': '    clamp(0)',
+    });
+    assert.deepEqual(end.ending, weakenedAt('tests/test_clamp.py', 2));
+  });
+
+  it('refuses a line of a namesake in another test file, told apart by a path classname', async () => {
+    const end = await proveZeroTests(
+      {
+        'test/add.test.mjs': '  expect(add(-1, 1)).toBe(0);',
+        'test/clamp.test.mjs': '  clamp(0);',
+      },
+      vitestZeros,
+    );
+    assert.deepEqual(end.ending, weakenedAt('test/clamp.test.mjs', 2));
+  });
+
+  it('accepts a line of the killing test, whose namesake stands in another test file', async () => {
+    const end = await proveZeroTests({ 'tests/test_add.py': '    assert add(-1, 1) == 0' });
+    provenByKill(end.ending, /test_zero/);
+  });
+
+  it('counts no namesake of another file against the only test of its name in a file', async () => {
+    const other = 'test/clamp.test.mjs';
+    // The inner group's name stands on the next line, so no line that opens a group spells it.
+    const unspelled = [
+      "describe('arithmetic', () => {",
+      '  describe(',
+      "    'addition',",
+      '    () => {',
+      "      it('works', () => {",
+      '        assert.equal(add(1, 2), 3);',
+      '      });',
+      '    },',
+      '  );',
+      '});',
+    ];
+    const clamping = ["test('works', () => {", '  assert.equal(clamp(12), 10);', '});'];
+    const { round, after } = rewritten(testFile, unspelled, {
+      6: '        assert.equal(add(-1, -2), -3);',
+    });
+    // node's JUnit: a file and no line on each test.
+    const report = (root: string, survivorRun: boolean): ReportedTest[] =>
+      junitTests(
+        testsuite(
+          'arithmetic',
+          testsuite(
+            'addition',
+            testcase({
+              name: 'works',
+              classname: 'arithmetic.addition',
+              file: join(root, testFile),
+              ...(survivorRun ? { failure: { message: 'boom', type: 'testCodeFailure' } } : {}),
+            }),
+          ),
+        ),
+        testcase({ name: 'works', classname: 'test', file: join(root, other) }),
+      );
+    const end = await proveSurvivorRound({
+      first: newFile(testFile, unspelled) + newFile(other, clamping),
+      round,
+      files: {
+        [testFile]: { before: fileText(unspelled), after },
+        [other]: { before: fileText(clamping), after: fileText(clamping) },
+      },
+      listed: ['src/add.mjs', testFile, other],
+      onCode: report(worktreePath, false),
+      mutated: ({ path }) => ran(report(path, true)),
+    });
+    provenByKill(end.ending, /works/);
   });
 });
 
