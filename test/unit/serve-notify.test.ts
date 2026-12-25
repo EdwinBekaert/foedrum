@@ -88,6 +88,8 @@ describe('runServe with a notify command (#1062)', () => {
       clock: () => new Date(now),
       wait: async () => {
         now += 10 * SECOND;
+        // A pull request is ready to merge only on a head the batch pushed.
+        f.headPushed();
         each();
         if (sinceStart() >= until || ++waits > 500) f.controller.abort();
       },

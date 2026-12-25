@@ -42,6 +42,11 @@ export interface ServeFixture {
   api: FakeGitHubApi;
   // What the shell's pushes pushed, as `<repo> <commit> <branch>`.
   pushes: string[];
+  /**
+   * Gives the first pull request the commit of the first push as its head, as GitHub does: the fake
+   * host learns no head from a push by itself.
+   */
+  headPushed: () => void;
   // The waits that saw the batch on tap.
   onTapWaits: number;
   shell: (overrides?: Partial<ServeShell> & { fetch?: typeof globalThis.fetch }) => ServeShell;
@@ -101,6 +106,12 @@ export const serveFixture = (): ServeFixture => {
     );
   });
   afterEach(() => f.dir.remove());
+
+  f.headPushed = () => {
+    const pushed = f.pushes[0]?.split(' ')[1];
+    const [pull] = f.api.pulls;
+    if (pull !== undefined && pushed !== undefined) pull.sha = pushed;
+  };
 
   /**
    * A runner whose attempts ask for their plan, then end as `play` says or succeed, or fail when

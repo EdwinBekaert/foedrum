@@ -236,13 +236,10 @@ describe('npm run demo -- ladder', () => {
         'nothing to do; the sub-orders brew \\(#2, #3\\), and each pull request comes to you to merge\\.',
       ),
     );
+    // With no merge brief yet, the sub-order's issue does not say it waits for a merge.
     assert.match(
       stdout,
-      standing(
-        2,
-        'foedrum:awaiting-merge',
-        "wait for <https://github\\.com/demo/lib/pull/\\d+>'s merge brief: it comes once `foedrum serve` reads its checks passed on `[0-9a-f]{8}`\\.",
-      ),
+      /demo: demo\/brewery#2's labels and next step:\n +labels: (?![^\n]*foedrum:awaiting-merge)[^\n]*\n +Next: wait for <https:\/\/github\.com\/demo\/lib\/pull\/\d+>'s merge brief: it comes once `foedrum serve` reads its checks passed on `[0-9a-f]{8}`\./,
     );
     assert.doesNotMatch(stdout, /foedrum:on-tap/);
   });
