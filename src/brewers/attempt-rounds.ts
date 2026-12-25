@@ -296,8 +296,9 @@ export const earlierRoundsOfSteps = (
 function carriedBack(batch: Batch, stepId: string, attempt: number, groupOf: GroupOf): boolean {
   const group = groupOf(stepId, attempt)?.group;
   if (group === undefined) return false;
-  const after = (batch.path ?? [])
-    .slice(placeOnPath(batch, stepId, attempt) + 1)
+  // A batch with a round of a step has a path.
+  const after = batch.path
+    ?.slice(placeOnPath(batch, stepId, attempt) + 1)
     .find((ref) => groupOf(ref.stepId, ref.attempt)?.group !== group);
   if (after === undefined) return false;
   return batch.steps.get(after.stepId)?.attempts.get(after.attempt)?.route?.why === 'findings';
