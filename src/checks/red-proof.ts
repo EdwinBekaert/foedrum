@@ -904,17 +904,13 @@ const DISPLAY_NAME = /^(?:[\p{L}\p{N}_+]+\.)+([\p{L}\p{N}_]+)(?=\(|$)/u;
  * often than the run reports them, with what the round's renaming edits `gained` and `lost`
  * counted in. Tests of one name are counted together; when there are more than declarations, the
  * groups the files open (`opened` holds the lines that open them) say which are new, else all are.
- * Of `elsewhere`, test files nothing changed, only a line that declares a test counts: a name they
- * merely quote is no test of theirs.
  */
 const undeclaredTests = (
   unplaced: readonly ReportedTest[],
   atStart: readonly string[],
   { gained, lost, opened }: { gained: string; lost: string; opened: readonly string[] },
-  elsewhere: readonly string[],
 ): string[] => {
   const started = atStart.map(splitOnce);
-  const unchanged = elsewhere.map(splitOnce);
   const [added, dropped] = [splitOnce(gained), splitOnce(lost)];
   const quotedOf = (name: string): ((file: SplitText) => number) => {
     const inCode = codeDeclarationOf(name);
@@ -945,9 +941,9 @@ const undeclaredTests = (
     const count = whole(name) ? quotedOf(name) : openedOf(name);
     // `atStart` holds the edited files already: what their edit adds, less what it drops, gives the
     // declarations as the files hold them after the round.
-    const declared = unchanged.reduce(
-      (sum, file) => sum + openedOf(name)(file),
-      started.reduce((sum, file) => sum + count(file), count(added) - count(dropped)),
+    const declared = started.reduce(
+      (sum, file) => sum + count(file),
+      count(added) - count(dropped),
     );
     const claims = new Set(
       tests.map((test, at) => {
@@ -961,8 +957,7 @@ const undeclaredTests = (
     if (all.length === 1 || declared <= 0) return all.map(([path]) => path);
     const short = all.filter(([, namesakes]) => {
       const [test] = namesakes as [ReportedTest];
-      const files = [...started, ...unchanged];
-      return namesakes.length > declaredUnder(files, test, statedGroups(opened, test));
+      return namesakes.length > declaredUnder(started, test, statedGroups(opened, test));
     });
     return (short.length > 0 ? short : all).map(([path]) => path);
   });
@@ -1020,9 +1015,8 @@ function movedOpenings(
  * a removed line of that file quotes is an older test whose declaration the round edited. A test
  * placed at no line is an older one when the files of `atStart`, the files the round changed and the
  * test files of the step's change that the round did not add, as they were at the round's start and
- * with the round's edits counted, or the test files of `elsewhere` declare it (`undeclaredTests`):
- * a name built at run time by anything but a template literal is never quoted, so it counts as
- * added.
+ * with the round's edits counted, declare it (`undeclaredTests`): a name built at run time by
+ * anything but a template literal is never quoted, so it counts as added.
  */
 export function testsAddedBy(
   reports: readonly MappedReport[],
@@ -1032,7 +1026,6 @@ export function testsAddedBy(
   atStart: readonly string[],
   realRoot?: string,
   moduleOf?: (path: string) => string | undefined,
-  elsewhere: readonly string[] = [],
 ): string[] {
   const editing = editedTestFiles(diff);
   const editedPaths = new Set(editing.map(({ newPath }) => newPath));
@@ -1041,17 +1034,11 @@ export function testsAddedBy(
     '\n',
   );
   const lostText = editing.flatMap(({ removed }) => removed).join('\n');
-  const texts = [...atStart, ...elsewhere];
-  const undeclared = undeclaredTests(
-    unplacedTests(reports),
-    atStart,
-    {
-      gained: gainedText,
-      lost: lostText,
-      opened: [...texts.flatMap((text) => text.split('\n')), ...diff.flatMap(({ added }) => added)],
-    },
-    elsewhere,
-  );
+  const undeclared = undeclaredTests(unplacedTests(reports), atStart, {
+    gained: gainedText,
+    lost: lostText,
+    opened: [...atStart.flatMap((text) => text.split('\n')), ...diff.flatMap(({ added }) => added)],
+  });
   // The lines whose names a file held already: what it lost, and what moved into it.
   const heldBy = new Map(
     diff.flatMap(({ newPath, removed }) =>
@@ -1076,19 +1063,60 @@ export function testsAddedBy(
   return [...new Set([...undeclared, ...placed])];
 }
 
+/** Whether `line` may declare a test: a test call, or a method of Python or C#. */
+const mayDeclare = (line: string): boolean =>
+  TEST_OPENING.test(line) || /\bdef |\b(?:void|Task|ValueTask)\b/.test(line);
+
 /**
- * Whether a test of `added` that `reports` place at no line is declared by no line `diff` adds, so
- * a file nothing changed may hold it.
+ * The tests of `added` that `reports` place at no line and no line `diff` adds declares: a test
+ * file nothing changed may hold them.
  */
 export const addedByNoLine = (
   reports: readonly MappedReport[],
   diff: readonly DiffFile[],
   added: readonly string[],
-): boolean => {
-  const lines = diff.flatMap((file) => file.added);
-  return unplacedTests(reports).some(
-    (test) => added.includes(testPath(test)) && !lines.some(declarationOf(test.name)),
+): ReportedTest[] => {
+  const lines = diff.flatMap((file) => file.added).filter(mayDeclare);
+  const paths = new Set(added);
+  return unplacedTests(reports).filter(
+    (test) => paths.has(testPath(test)) && !lines.some(declarationOf(test.name)),
   );
+};
+
+/** What `line` can declare a test by: what stands between two quotes of a kind, or a word. */
+const keysIn = (line: string): string[] => [
+  ...QUOTES.flatMap((quote) => line.split(quote).slice(1, -1)),
+  ...line.split(/[^\p{L}\p{N}_]+/u),
+];
+
+/**
+ * The paths of those of `tests` that a line of `texts` declares. A name `texts` merely quote is no
+ * test of theirs. The lines are looked up by what they name: a run reports every test of the files
+ * nothing changed, too many to ask each line about each name.
+ */
+export const declaredIn = (
+  tests: readonly ReportedTest[],
+  texts: readonly string[],
+): ReadonlySet<string> => {
+  const lines = texts.flatMap((text) => text.split('\n')).filter(mayDeclare);
+  const named = Map.groupBy(
+    lines.flatMap((line) => keysIn(line).map((key) => ({ key, line }))),
+    ({ key }) => key,
+  );
+  // A template literal names no test as it is written, so each name is asked of its line.
+  const holed = lines.filter((line) => line.includes('${'));
+  const declared = tests.filter(({ name }) => {
+    // A declaration holds the name, with or without its groups, or a method's part of it.
+    const keys = [
+      name,
+      ownNameOf(name),
+      String(name.split('[', 1)),
+      String(name.split('(', 1)).split('.').at(-1),
+    ];
+    const found = keys.flatMap((key) => named.get(String(key))?.map(({ line }) => line) ?? []);
+    return [...found, ...holed].some(declarationOf(name));
+  });
+  return new Set(declared.map(testPath));
 };
 
 /** Why a skip in `reports` is the red proof's step's (`skipInAddedLines`): undefined when none is. */

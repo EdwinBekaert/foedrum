@@ -103,4 +103,32 @@ describe("recording a person's hold of a pull request marked ready", () => {
     const found = await look([...readyOnTap(), reviewed]);
     assert.deepStrictEqual(found, { asked: [], held: false });
   });
+
+  it('reports a hold refused because another writer took its key first', async () => {
+    const opened = judgedLog(readyOnTap());
+    store = opened.store;
+    const { log } = opened;
+    const event = eventBuilders['effect.applied']({
+      key: effectKey.encode({ batchId: 'b1', effect: 'brief.1.draft.1' }),
+      result: { draft: true },
+    });
+    const failures: string[] = [];
+    await recordDraftHolds(
+      {
+        log: {
+          state: log.state,
+          issue: (command, now) => {
+            log.issue({ kind: 'record', event }, now);
+            return log.issue(command, now);
+          },
+        },
+        drafts: { isDraft: async () => true },
+        clock: () => judgedNow,
+        failed: (what) => failures.push(what),
+      },
+      new AbortController().signal,
+    );
+    assert.deepStrictEqual(failures, [`recording the draft state of ${fixPullRequest}`]);
+    assert.equal(draftHeld(log.state(), 'b1'), false);
+  });
 });

@@ -52,6 +52,7 @@ import {
   addedByNoLine,
   addsToTest,
   changeAt,
+  declaredIn,
   declaresMoreTests,
   failuresOf,
   inTestAreas,
@@ -485,10 +486,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     return [...red].filter((path) => !other.has(path));
   };
 
-  /**
-   * The text of each of `paths` at `commit` of `repo`, empty for a file it does not hold, as one the
-   * round added or renamed; or why one cannot be read.
-   */
+  /** The text of each of `paths` at `commit` of `repo`, or why one cannot be read. */
   const textsAt = async (
     repo: string,
     commit: string,
@@ -497,7 +495,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   ): Promise<{ texts: string[] } | { why: string }> => {
     const texts: string[] = [];
     for (const path of paths) {
-      const read = await readFileIfHeld(git, clone(repo), commit, path, signal);
+      const read = await readFileAt(git, clone(repo), commit, path, signal);
       if ('error' in read) return { why: `${path} at ${commit} cannot be read: ${read.error}` };
       texts.push(read.text);
     }
@@ -688,10 +686,15 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const readAtStart = new Set<string>();
     const isTestFile = (path: string): boolean => areaOf(modules, path, foldCase)?.area === 'tests';
     if (sentBack !== undefined && unplacedTests(judged).length > 0) {
-      const newFiles = new Set(addedPaths(sentBack.diff));
-      for (const { oldPath } of sentBack.diff) if (oldPath !== undefined) readAtStart.add(oldPath);
+      // A file the round made is not there as it starts, though a later part of its change, read
+      // after a merge split the round, edits it.
+      const made = new Set<string>();
+      for (const { oldPath, newPath = '' } of sentBack.diff) {
+        if (oldPath === undefined) made.add(newPath);
+        else if (!made.has(oldPath)) readAtStart.add(oldPath);
+      }
       for (const path of keptPaths(diff)) {
-        if (!newFiles.has(path) && isTestFile(path)) readAtStart.add(path);
+        if (!made.has(path) && isTestFile(path)) readAtStart.add(path);
       }
       const read = await textsAt(worktree.repo, sentBack.from, readAtStart, signal);
       if ('why' in read) return stuck(read.why);
@@ -717,26 +720,28 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       ...keptPaths(diff),
       ...(sentBack?.diff ?? []).flatMap(({ oldPath, newPath }) => [oldPath, newPath]),
     ]);
-    const addedBy = (round: StartedRound, elsewhere: readonly string[]): string[] =>
-      testsAddedBy(
-        withoutOlder(judged, places, changed),
-        round.diff,
-        worktree.path,
-        foldCase,
-        atStart,
-        realRoot,
-        (path) => areaOf(modules, path, foldCase)?.module,
-        elsewhere,
-      );
-    let added = sentBack === undefined ? [] : addedBy(sentBack, []);
+    let added =
+      sentBack === undefined
+        ? []
+        : testsAddedBy(
+            withoutOlder(judged, places, changed),
+            sentBack.diff,
+            worktree.path,
+            foldCase,
+            atStart,
+            realRoot,
+            (path) => areaOf(modules, path, foldCase)?.module,
+          );
     // A test no added line declares may be one of a test file nothing changed: they are read then.
-    if (sentBack !== undefined && addedByNoLine(judged, sentBack.diff, added)) {
+    const unwritten = sentBack === undefined ? [] : addedByNoLine(judged, sentBack.diff, added);
+    if (sentBack !== undefined && unwritten.length > 0) {
       const others = sentBack.startFiles.filter(
         (path) => !readAtStart.has(path) && isTestFile(path),
       );
       const read = await textsAt(worktree.repo, sentBack.from, others, signal);
       if ('why' in read) return stuck(read.why);
-      added = addedBy(sentBack, read.texts);
+      const older = declaredIn(unwritten, read.texts);
+      added = added.filter((path) => !older.has(path));
     }
     let kills: RoundKills | undefined;
     // The survivors a round proven by its own red test leaves, which the follow-up takes.
