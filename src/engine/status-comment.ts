@@ -91,7 +91,6 @@ import {
   answerFormsOf,
   cannotTellText,
   decidesWhat,
-  FINDINGS_ANSWER,
   FOR_A_PERSON,
   findingsAnswer,
   latestFirst,
@@ -168,8 +167,6 @@ export const person = (login: string | undefined): string => plain(answerer(logi
  * until the analyse recipe can plan the order again itself.
  */
 export const STEP_BACK = 'Another round is unlikely to help: plan the order again, or split it.';
-
-export { FINDINGS_ANSWER };
 
 /**
  * What a person does with a plan that waits for its review: `command` writes a command
@@ -584,18 +581,6 @@ const baseCheckLine = (batch: Batch, url: string, open?: OpenPullRequest): strin
   return checks.some((check) => check.conflicts !== undefined)
     ? `- ${link(url)} merges cleanly with ${branch} again at ${tip}`
     : undefined;
-};
-
-/**
- * The check a reading is of, as a reason names it: the setup, a named check with its command, or a
- * literal command. Two readings of the same check name it the same.
- */
-export const checkOf = (reading: GravityReading): string => {
-  if (reading.result === 'skipped') return `the check "${reading.check}"`;
-  if (reading.setup === true) return `the setup "${reading.command}"`;
-  return reading.check === undefined
-    ? `the check "${reading.command}"`
-    : `the check "${reading.check}" (${reading.command})`;
 };
 
 /**
@@ -1759,6 +1744,46 @@ const leftBodyText: Record<LeftBody['left'], string> = {
   unmarked: 'its description has no Foedrum marker',
 };
 
+/** What the status comment shows of a batch beyond the batch itself; what is left out is not shown. */
+interface StatusOptions {
+  isCommit?: IsCommit | undefined;
+  paused?: Pause | undefined;
+  sensitive?: SensitiveFiles | undefined;
+  brief?: BriefLine | undefined;
+  left?: LeftBody | undefined;
+  /**
+   * The pull request `openOf` reads, with the commit of its latest push, whose checks and base
+   * checks the comment shows: no other is read any more.
+   */
+  open?: OpenPullRequest | undefined;
+  /** The other open pull requests its open pull request conflicts with. */
+  pairs?: readonly PairConflict[] | undefined;
+  /** The state branch on the code host, whose out docs the steps and Assumptions link. */
+  stateBranchUrl?: string | undefined;
+  /** The plan comment of the batch's order, which the lane and the Assumptions link. */
+  planComment?: string | undefined;
+  /** The sub-issues its approved plan opened, once all are, which the On tap line names. */
+  subIssues?: readonly number[] | undefined;
+  /** Its order's sub-orders, in merge order, once it is split. */
+  subOrderPulls?: readonly SubOrderRow[] | undefined;
+  /** The Brewery issue the comment is on, whose number its session line names; the batch's issue. */
+  order?: number | undefined;
+  /** How its `Next:` and handover lines name its work, which a batch that is not the latest does by id; `order`. */
+  called?: string | undefined;
+  /** The Brewery issues its security findings opened once its pull requests merged. */
+  filed?: readonly FiledIssue[] | undefined;
+  /** The GitHub login gh uses, which the lines of who answered, approved, paused, stopped, cancelled or allowed a push name; none says "a person". */
+  login?: string | undefined;
+  /** What resolved the stops that had the fingerprint of its stop, which a Stuck batch recommends from. */
+  remedies?: readonly Remedy[] | undefined;
+  /** The proof branch on the code host, whose folder a Lab tech's step links. */
+  proofUrl?: string | undefined;
+  /** The leftovers issues of target repositories that took a section of it. */
+  leftovers?: readonly FiledLeftovers[] | undefined;
+  /** Each open pull request that is not ready to merge (`mergeWaits`). */
+  waits?: ReadonlyMap<string, Unready> | undefined;
+}
+
 /**
  * The status comment's text for `batch`, without its marker: its lane, its recipe's `steps` (the
  * steps the batch has when the recipe is unknown), after the step whose answer chose the recipe,
@@ -1770,42 +1795,27 @@ const leftBodyText: Record<LeftBody['left'], string> = {
 export const renderStatus = (
   batch: Batch,
   steps?: readonly string[],
-  isCommit: IsCommit = () => false,
-  paused?: Pause,
-  sensitive?: SensitiveFiles,
-  brief?: BriefLine,
-  left?: LeftBody,
-  /**
-   * The pull request `openOf` reads, with the commit of its latest push, whose checks and base
-   * checks the comment shows: no other is read any more.
-   */
-  open?: OpenPullRequest,
-  /** The other open pull requests its open pull request conflicts with. */
-  pairs: readonly PairConflict[] = [],
-  /** The state branch on the code host, whose out docs the steps and Assumptions link. */
-  stateBranchUrl?: string,
-  /** The plan comment of the batch's order, which the lane and the Assumptions link. */
-  planComment?: string,
-  /** The sub-issues its approved plan opened, once all are, which the On tap line names. */
-  subIssues?: readonly number[],
-  /** Its order's sub-orders, in merge order, once it is split. */
-  subOrderPulls: readonly SubOrderRow[] = [],
-  /** The Brewery issue the comment is on, whose number its session line names. */
-  order: number = batch.issue,
-  /** How its `Next:` and handover lines name its work, which a batch that is not the latest does by id. */
-  called: string = String(order),
-  /** The Brewery issues its security findings opened once its pull requests merged. */
-  filed: readonly FiledIssue[] = [],
-  /** The GitHub login gh uses, which the lines of who answered, approved, paused, stopped, cancelled or allowed a push name; none says "a person". */
-  login?: string,
-  /** What resolved the stops that had the fingerprint of its stop, which a Stuck batch recommends from. */
-  remedies: readonly Remedy[] = [],
-  /** The proof branch on the code host, whose folder a Lab tech's step links. */
-  proofUrl?: string,
-  /** The leftovers issues of target repositories that took a section of it. */
-  leftovers: readonly FiledLeftovers[] = [],
-  /** Each open pull request that is not ready to merge (`mergeWaits`). */
-  waits: ReadonlyMap<string, Unready> = new Map(),
+  {
+    isCommit = () => false,
+    paused,
+    sensitive,
+    brief,
+    left,
+    open,
+    pairs = [],
+    stateBranchUrl,
+    planComment,
+    subIssues,
+    subOrderPulls = [],
+    order = batch.issue,
+    called = String(order),
+    filed = [],
+    login,
+    remedies = [],
+    proofUrl,
+    leftovers = [],
+    waits = new Map(),
+  }: StatusOptions = {},
 ): string => {
   // Only what can be shown is read, on one line: an out doc of 1 MiB would cost a second a pass.
   const told: Told = (text, stepId, most = longest, cut = (kept) => kept) => {
@@ -1987,29 +1997,27 @@ const statusDue = (
   // The latest push of the pull request recorded the sensitive files.
   const pushed = latestPush(state, batchId);
   const paused = shownPause(state, batch);
-  const text = renderStatus(
-    batch,
-    steps,
-    knownCommits(state, batchId),
+  const text = renderStatus(batch, steps, {
+    isCommit: knownCommits(state, batchId),
     paused,
-    pushed?.sensitive,
-    briefLine(state, batch, recipes),
-    leftBody(state, batch),
-    openOf(state, batch),
-    pairsOf(state, batch).conflicts,
+    sensitive: pushed?.sensitive,
+    brief: briefLine(state, batch, recipes),
+    left: leftBody(state, batch),
+    open: openOf(state, batch),
+    pairs: pairsOf(state, batch).conflicts,
     stateBranchUrl,
     planComment,
-    allSubIssues(state, batchId),
-    batchRows(state, batch),
-    issue,
-    calledAs(state, batch),
-    filedIssues(state, batchId),
+    subIssues: allSubIssues(state, batchId),
+    subOrderPulls: batchRows(state, batch),
+    order: issue,
+    called: calledAs(state, batch),
+    filed: filedIssues(state, batchId),
     login,
-    remediesFor(state, batch),
+    remedies: remediesFor(state, batch),
     proofUrl,
-    filedLeftovers(state, batch, recipes),
-    mergeWaits(state, batch, recipes),
-  );
+    leftovers: filedLeftovers(state, batch, recipes),
+    waits: mergeWaits(state, batch, recipes),
+  });
   const digest = digestOf(text);
   if (previous?.digest === digest) return undefined;
   const open = !batchEnded(batch);

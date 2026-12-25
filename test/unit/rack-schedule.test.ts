@@ -98,11 +98,6 @@ const setup = (
       if (issuesListed instanceof Error) throw issuesListed;
       return issuesListed;
     },
-    open: async (title, body, signal) => {
-      opens.push({ kind: 'learning', title, body, signal });
-      if (options.openError !== undefined) throw options.openError;
-      return 42;
-    },
   };
   // What the built-in 4-weekly timer read: the schedule of foedrum.jsonc opens the learning issue
   // now (#1893), so the rack schedule ignores these, and the tests below show it does.

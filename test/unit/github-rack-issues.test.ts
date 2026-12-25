@@ -103,46 +103,6 @@ describe('githubLearningIssues', () => {
       await assert.rejects(learning.list(AbortSignal.abort(stop)), stop);
     });
   });
-
-  describe('open', () => {
-    it('opens an issue with the title, the text and the recipe:repitch label alone, and gives its number', async () => {
-      const { github, learning } = learningOver([issue(3, { state: 'closed' })]);
-      const number = await learning.open('Learn from the batches', 'Every four weeks.');
-      assert.equal(number, 4);
-      assert.deepEqual(github.requests, ['POST /repos/acme/brewery/issues']);
-      const made = github.issue(brewery, 4);
-      assert.equal(made?.title, 'Learn from the batches');
-      assert.equal(made?.body, 'Every four weeks.');
-      assert.deepEqual(made?.labels, [LEARNING]);
-      assert.equal(made?.state, 'open');
-    });
-
-    it('is found open by the next list, with its number', async () => {
-      const { learning } = learningOver([]);
-      const number = await learning.open('Learn', 'text');
-      assert.deepEqual(
-        (await learning.list()).map(({ number: listed, state }) => ({ number: listed, state })),
-        [{ number, state: 'open' }],
-      );
-    });
-
-    it('refuses an answer that is not 201, naming the status and GitHub’s message', async () => {
-      const { learning } = learningOver([], (method) =>
-        method === 'POST' ? { status: 422, body: { message: 'Validation Failed' } } : undefined,
-      );
-      await assert.rejects(learning.open('Learn', 'text'), {
-        message:
-          'GitHub answered 422 to opening the learning issue in acme/brewery: Validation Failed',
-      });
-    });
-
-    it('stops when its signal aborts, before any request lands', async () => {
-      const { github, learning } = learningOver([]);
-      const stop = new Error('stop');
-      await assert.rejects(learning.open('Learn', 'text', AbortSignal.abort(stop)), stop);
-      assert.deepEqual(github.requests, []);
-    });
-  });
 });
 
 describe('githubRackIssues', () => {

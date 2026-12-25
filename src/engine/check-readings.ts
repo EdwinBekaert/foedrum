@@ -4,8 +4,9 @@
 
 import type { GravityReading } from '../schemas/events.ts';
 import { startMergeOf } from './base-merge.ts';
+import { checkOf } from './check-of.ts';
 import { type Attempt, attemptBefore, type Batch, latestAttempt, type State } from './fold.ts';
-import { checkOf, readingText } from './status-comment.ts';
+import { readingText } from './status-comment.ts';
 
 /** `readings` with the repository's setup left out: the run's, not the change's. */
 const ofTheChange = (readings: readonly GravityReading[]): readonly GravityReading[] =>

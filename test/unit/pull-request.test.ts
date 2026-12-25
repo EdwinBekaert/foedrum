@@ -12,10 +12,10 @@ import {
   latestBody,
   openedPullRequest,
   pullRequestText,
-  quotedDiagrams,
   stepReports,
   unlinked,
 } from '../../src/engine/pull-request.ts';
+import { quotedDiagrams } from '../../src/engine/quoted-diagrams.ts';
 import type { Event, MutantRecord } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';

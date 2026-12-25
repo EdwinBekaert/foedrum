@@ -46,7 +46,6 @@ import {
   openedOnTap,
   readyOnTap,
 } from '../helpers/open-pull-request.ts';
-import { renderStatusAs } from '../helpers/status-render.ts';
 
 const at = '2026-10-18T09:00:00.000Z';
 // Built at run time, so no scanner takes this file for one that holds a token.
@@ -120,14 +119,14 @@ describe('renderStatus', () => {
       why: 'end of the day',
       stopAt: { at: '2026-10-18T15:30:00.000Z', zone: 'Europe/Brussels' },
     } as const;
-    const lines = renderStatus(batch(), steps, undefined, pause).split('\n');
+    const lines = renderStatus(batch(), steps, { paused: pause }).split('\n');
     const lane = lines.indexOf('🍺 **Running**');
     assert.ok(lane > 0);
     assert.equal(
       lines[lane + 1],
       '⏸️ **Paused** by a person (terminal): end of the day. Nothing new starts; what runs ends at its next convenient point, and what still runs at 15:30 UTC (17:30 Europe/Brussels, 18 October) is stopped.',
     );
-    const plain = renderStatus(batch(), steps, undefined, { by: 'ada', via: 'plugin' });
+    const plain = renderStatus(batch(), steps, { paused: { by: 'ada', via: 'plugin' } });
     assert.match(
       plain,
       /⏸️ \*\*Paused\*\* by a person \(plugin\)\. Nothing new starts; what runs ends at its next convenient point\.\n/,
@@ -136,10 +135,8 @@ describe('renderStatus', () => {
   });
 
   it("escapes a pause's reason as any text an issue wrote (ADR 0202)", () => {
-    const text = renderStatus(batch(), steps, undefined, {
-      by: 'ada',
-      via: 'terminal',
-      why: '@team <b>stop</b>\nnow',
+    const text = renderStatus(batch(), steps, {
+      paused: { by: 'ada', via: 'terminal', why: '@team <b>stop</b>\nnow' },
     });
     assert.match(text, /: &#64;team &lt;b&gt;stop&lt;\/b&gt; now\. Nothing new starts/);
   });
@@ -459,7 +456,7 @@ describe('renderStatus', () => {
     };
 
     it("names the login on the step's line, not the user name the answer recorded", () => {
-      const text = renderStatusAs(answered('jdoe-mbp'), ['innkeep'], 'octocat');
+      const text = renderStatus(answered('jdoe-mbp'), ['innkeep'], { login: 'octocat' });
       assert.equal(
         lineOf(text, 'innkeep'),
         '- ❓ `innkeep`: attempt 1 asked for input, answered by octocat (terminal): mash',
@@ -468,7 +465,7 @@ describe('renderStatus', () => {
     });
 
     it('names the login on the path line, not the user name the answer recorded', () => {
-      const text = renderStatusAs(answered('jdoe-mbp'), ['innkeep'], 'octocat');
+      const text = renderStatus(answered('jdoe-mbp'), ['innkeep'], { login: 'octocat' });
       assert.equal(
         pathOf(text),
         'Steps run, in order (#n is the nth try of a step): `innkeep #1` ❓ → mash (by octocat via terminal)',
@@ -489,7 +486,7 @@ describe('renderStatus', () => {
 
     it('names the login on the Paused line, not the user name the pause recorded', () => {
       const pause = { by: recorded, via: 'terminal', why: 'end of the day' } as const;
-      const text = renderStatusAs(batch(), steps, 'octocat', pause);
+      const text = renderStatus(batch(), steps, { login: 'octocat', paused: pause });
       assert.ok(
         text
           .split('\n')
@@ -509,7 +506,7 @@ describe('renderStatus', () => {
       why: 'lunch',
     };
     const stoppedText = (): string =>
-      renderStatusAs(batch({ lane: stuck(stopped) }), steps, 'octocat');
+      renderStatus(batch({ lane: stuck(stopped) }), steps, { login: 'octocat' });
 
     it('names the login on the lane line of a stop, not the user name the stop recorded', () => {
       const text = stoppedText();
@@ -533,7 +530,7 @@ describe('renderStatus', () => {
 
     it('names the login on the Done line of a cancelled batch, not the user name the cancel recorded', () => {
       const cancelled = batch({ lane: { kind: 'cancelled', by: recorded, via: 'terminal' } });
-      const text = renderStatusAs(cancelled, steps, 'octocat');
+      const text = renderStatus(cancelled, steps, { login: 'octocat' });
       assert.ok(text.split('\n').includes('🚫 **Done**: cancelled by octocat (terminal)'), text);
       assert.doesNotMatch(text, /jdoe-mbp/);
     });
@@ -541,7 +538,7 @@ describe('renderStatus', () => {
     const marked = '@octo_cat';
 
     it('escapes the login on the lane line of a stop as any text, not as a mention or emphasis', () => {
-      const text = renderStatusAs(batch({ lane: stuck(stopped) }), steps, marked);
+      const text = renderStatus(batch({ lane: stuck(stopped) }), steps, { login: marked });
       const line = text.split('\n').find((each) => each.includes('**Waiting for you**'));
       assert.equal(
         line,
@@ -551,7 +548,7 @@ describe('renderStatus', () => {
 
     it('escapes the login on the Done line of a cancelled batch as any text, not as a mention or emphasis', () => {
       const cancelled = batch({ lane: { kind: 'cancelled', by: recorded, via: 'terminal' } });
-      const text = renderStatusAs(cancelled, steps, marked);
+      const text = renderStatus(cancelled, steps, { login: marked });
       assert.ok(
         text.split('\n').includes('🚫 **Done**: cancelled by &#64;octo\\_cat (terminal)'),
         text,
@@ -577,7 +574,7 @@ describe('renderStatus', () => {
         more: 0,
         cause: { kind: 'review', reviews: [{ id: 41, by: 'sam-reviewer' }], more: 0 },
       };
-      const text = renderStatusAs(batch({ lane: stuck(reviewed) }), steps, 'octocat');
+      const text = renderStatus(batch({ lane: stuck(reviewed) }), steps, { login: 'octocat' });
       assert.match(text, /changes asked for on `c{8}` after 2 rounds: review 41 by sam-reviewer/);
     });
   });
@@ -2290,7 +2287,9 @@ describe('renderStatus: out doc text that looks like a secret (#235)', () => {
       blockerKind: 'environment',
       summary: `the push stopped: commit ${sha}, GitHub token in notes.txt`,
     };
-    const known = renderStatus(batch({ lane: stuck(reason) }), steps, (word) => word === sha);
+    const known = renderStatus(batch({ lane: stuck(reason) }), steps, {
+      isCommit: (word) => word === sha,
+    });
     assert.match(known, new RegExp(`commit ${sha}, GitHub token in notes.txt`));
     const unknown = renderStatus(batch({ lane: stuck(reason) }), steps);
     assert.doesNotMatch(unknown, new RegExp(sha));
@@ -2506,23 +2505,7 @@ describe('statusEffects', () => {
       options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
       remindAt: at,
     };
-    const next = renderStatus(
-      batch({ lane }),
-      ['plan'],
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      [],
-      undefined,
-      undefined,
-      undefined,
-      [],
-      7,
-      '7-1',
-    )
+    const next = renderStatus(batch({ lane }), ['plan'], { order: 7, called: '7-1' })
       .split('\n')
       .find((line) => line.startsWith('Next:'));
     assert.equal(
@@ -3031,9 +3014,8 @@ describe('renderStatus: the sensitive paths the change touches (ADR 0201)', () =
       lane: { kind: 'on_tap', pullRequests: [pr] },
       steps: new Map([step('plan', done(1, ['Kept the flag']))]),
     });
-    const text = renderStatus(withAssumptions, steps, undefined, undefined, {
-      count: 2,
-      files: ['src/auth/login.ts', '.github/workflows/ci.yml'],
+    const text = renderStatus(withAssumptions, steps, {
+      sensitive: { count: 2, files: ['src/auth/login.ts', '.github/workflows/ci.yml'] },
     });
     assert.equal(
       sensitiveLine(text),
@@ -3050,9 +3032,7 @@ describe('renderStatus: the sensitive paths the change touches (ADR 0201)', () =
     const text = renderStatus(
       batch({ lane: { kind: 'on_tap', pullRequests: [pr] }, steps: new Map(many) }),
       undefined,
-      undefined,
-      undefined,
-      { count: 1, files: ['.github/workflows/ci.yml'] },
+      { sensitive: { count: 1, files: ['.github/workflows/ci.yml'] } },
     );
     assert.match(text, /the rest is cut/);
     assert.equal(sensitiveLine(text), 'Touches sensitive paths: .github/workflows/ci.yml');
@@ -3065,9 +3045,7 @@ describe('renderStatus: the sensitive paths the change touches (ADR 0201)', () =
 
   it('names the first ten and counts the rest, the ones the ledger left out too', () => {
     const files = Array.from({ length: 50 }, (_, n) => `src/auth/f${n}.ts`);
-    const line = sensitiveLine(
-      renderStatus(onTap, steps, undefined, undefined, { count: 60, files }),
-    );
+    const line = sensitiveLine(renderStatus(onTap, steps, { sensitive: { count: 60, files } }));
     assert.equal(line, `Touches sensitive paths: ${files.slice(0, 10).join(', ')} and 50 more`);
   });
 
@@ -3075,9 +3053,8 @@ describe('renderStatus: the sensitive paths the change touches (ADR 0201)', () =
     const long = `src/auth/${'a'.repeat(300)}.ts`;
     const line =
       sensitiveLine(
-        renderStatus(onTap, steps, undefined, undefined, {
-          count: 2,
-          files: ['src/auth/<b>@alice_*x*.ts', long],
+        renderStatus(onTap, steps, {
+          sensitive: { count: 2, files: ['src/auth/<b>@alice_*x*.ts', long] },
         }),
       ) ?? assert.fail('no line');
     assert.ok(line.includes('src/auth/&lt;b&gt;&#64;alice\\_\\*x\\*.ts, '), line);
@@ -3085,10 +3062,12 @@ describe('renderStatus: the sensitive paths the change touches (ADR 0201)', () =
     assert.match(line, /a…$/);
   });
   it('names the modules the batch adds with coverage none on the line after it (ADR 0274)', () => {
-    const text = renderStatus(onTap, steps, undefined, undefined, {
-      count: 1,
-      files: ['.foedrum/test-map.jsonc'],
-      unmeasured: ['engine', 'tools_*x*'],
+    const text = renderStatus(onTap, steps, {
+      sensitive: {
+        count: 1,
+        files: ['.foedrum/test-map.jsonc'],
+        unmeasured: ['engine', 'tools_*x*'],
+      },
     });
     const lines = text.split('\n');
     const at = lines.indexOf('Touches sensitive paths: .foedrum/test-map.jsonc');
@@ -3097,9 +3076,8 @@ describe('renderStatus: the sensitive paths the change touches (ADR 0201)', () =
       lines[at + 1],
       'Adds test map modules with coverage none: engine, tools\\_\\*x\\*',
     );
-    const without = renderStatus(onTap, steps, undefined, undefined, {
-      count: 1,
-      files: ['.foedrum/test-map.jsonc'],
+    const without = renderStatus(onTap, steps, {
+      sensitive: { count: 1, files: ['.foedrum/test-map.jsonc'] },
     });
     assert.doesNotMatch(without, /coverage none/);
   });
@@ -3165,9 +3143,7 @@ describe('renderStatus: an open pull request with no merge brief (ADR 0229)', ()
   const notReady = `- <${pr}> is not ready to merge yet: no merge brief`;
 
   it('says the open pull request has no merge brief', () => {
-    const text = renderStatus(onTap, steps, undefined, undefined, undefined, {
-      pullRequest: pr,
-    });
+    const text = renderStatus(onTap, steps, { brief: { pullRequest: pr } });
     assert.ok(text.split('\n').includes(notReady));
   });
 
@@ -3178,7 +3154,7 @@ describe('renderStatus: an open pull request with no merge brief (ADR 0229)', ()
       head: 'a'.repeat(40),
       digest: '0123456789abcdef',
     };
-    const text = renderStatus(onTap, steps, undefined, undefined, undefined, brief);
+    const text = renderStatus(onTap, steps, { brief });
     assert.ok(text.includes(`- <${pr}> is ready to merge on \`aaaaaaaa\`: <${pr}#issuecomment-9>`));
     assert.doesNotMatch(text, /not ready to merge/);
   });
@@ -3187,7 +3163,7 @@ describe('renderStatus: an open pull request with no merge brief (ADR 0229)', ()
 describe('renderStatus: a body the latest round left as it is (ADR 0227)', () => {
   const onTap = batch({ lane: { kind: 'on_tap', pullRequests: [pr] } });
   const render = (left?: { pullRequest: string; left: 'edited' | 'unmarked' }) =>
-    renderStatus(onTap, steps, undefined, undefined, undefined, undefined, left);
+    renderStatus(onTap, steps, { left });
 
   const lines = (text: string) => text.split('\n');
 
@@ -3216,7 +3192,7 @@ describe('renderStatus: a line per pull request, with all it says of it (#662)',
     text.slice(text.indexOf('**Pull requests**')).split('\n');
 
   it('names an open pull request with no merge brief once', () => {
-    const text = renderStatus(onTap, steps, undefined, undefined, undefined, { pullRequest: pr });
+    const text = renderStatus(onTap, steps, { brief: { pullRequest: pr } });
     assert.deepEqual(section(text), [
       '**Pull requests**',
       `- <${pr}> is not ready to merge yet: no merge brief`,
@@ -3225,9 +3201,9 @@ describe('renderStatus: a line per pull request, with all it says of it (#662)',
 
   it('joins its merge brief and the body left as it is on its one line', () => {
     const brief = { comment: 9, pullRequest: pr, head: 'a'.repeat(40), digest: '0123456789abcdef' };
-    const text = renderStatus(onTap, steps, undefined, undefined, undefined, brief, {
-      pullRequest: pr,
-      left: 'edited',
+    const text = renderStatus(onTap, steps, {
+      brief,
+      left: { pullRequest: pr, left: 'edited' },
     });
     assert.deepEqual(section(text), [
       '**Pull requests**',
@@ -3237,9 +3213,7 @@ describe('renderStatus: a line per pull request, with all it says of it (#662)',
 
   it('keeps a line of a pull request the lane does not list on its own, after the others (regression test)', () => {
     const other = 'https://github.com/alice/web/pull/9';
-    const text = renderStatus(onTap, steps, undefined, undefined, undefined, {
-      pullRequest: other,
-    });
+    const text = renderStatus(onTap, steps, { brief: { pullRequest: other } });
     assert.deepEqual(section(text), [
       '**Pull requests**',
       `- <${pr}>`,
@@ -3258,17 +3232,7 @@ describe('renderStatus: a line per pull request, with all it says of it (#662)',
       { pullRequest: pr, other: b, conflicts: ['src/app.ts'] },
       { pullRequest: pr, other: c, conflicts: ['lib.ts'] },
     ];
-    const text = renderStatus(
-      checking,
-      steps,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      { url: pr, head },
-      pairs,
-    );
+    const text = renderStatus(checking, steps, { open: { url: pr, head }, pairs });
     assert.deepEqual(section(text), [
       '**Pull requests**',
       `- <${pr}> conflicts with the open pull request <${b}> in src/app.ts; conflicts with the open pull request <${c}> in lib.ts; waits for its checks on \`aaaaaaaa\` since 2026-10-18 09:00 UTC`,
@@ -3525,18 +3489,7 @@ describe("renderStatus and statusEffects: a link to the plan's out doc (#659)", 
     return lines.slice(from, to < 0 ? undefined : to);
   };
   const rendered = (batched: Batch, branch?: string): string =>
-    renderStatus(
-      batched,
-      steps,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      [],
-      branch,
-    );
+    renderStatus(batched, steps, { stateBranchUrl: branch });
 
   it("ends the Assumptions with a link to the out doc of the plan's latest attempt that succeeded", () => {
     const text = rendered(
@@ -3669,19 +3622,7 @@ describe('renderStatus: a plan that waits for its review (#658)', () => {
   });
   const review = stuck({ kind: 'plan_review', stepId: 'plan', attempt: 2 });
   const rendered = (batched: Batch): string =>
-    renderStatus(
-      batched,
-      ['plan'],
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      [],
-      stateBranchUrl,
-      planComment,
-    );
+    renderStatus(batched, ['plan'], { stateBranchUrl, planComment });
   /** The step list's line of `id`, after its mark. */
   const stepOf = (text: string, id: string): string =>
     text
@@ -3749,7 +3690,7 @@ describe('renderStatus: a plan that waits for its review (#658)', () => {
         at,
       },
     });
-    const text = renderStatusAs(approved, ['plan'], 'octocat');
+    const text = renderStatus(approved, ['plan'], { login: 'octocat' });
     assert.ok(
       text
         .split('\n')
@@ -3772,7 +3713,7 @@ describe('renderStatus: a plan that waits for its review (#658)', () => {
         at,
       },
     });
-    const text = renderStatusAs(approved, ['plan'], '@octo_cat');
+    const text = renderStatus(approved, ['plan'], { login: '@octo_cat' });
     assert.ok(
       text
         .split('\n')
@@ -3797,20 +3738,7 @@ describe('renderStatus: a plan that waits for its review (#658)', () => {
       },
     });
     const withSubIssues = (subIssues?: readonly number[]): string =>
-      renderStatus(
-        approved,
-        ['plan'],
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        [],
-        stateBranchUrl,
-        planComment,
-        subIssues,
-      );
+      renderStatus(approved, ['plan'], { stateBranchUrl, planComment, subIssues });
     assert.ok(
       withSubIssues([8, 9, 10])
         .split('\n')
@@ -3847,14 +3775,7 @@ describe('renderStatus: a plan that waits for its review (#658)', () => {
     const text = renderStatus(
       batch({ lane: review, steps: new Map([step('plan', planned(2, ['Kept the flag.']))]) }),
       ['plan'],
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      [],
-      stateBranchUrl,
+      { stateBranchUrl },
     );
     assert.match(text, /^🔔 \*\*Waiting for you\*\*: approve the plan: `plan` #2$/m);
     assert.equal(
@@ -4165,22 +4086,7 @@ describe('the Next line of a status comment that waits on the person (#777)', ()
     rendered: Batch,
     subOrderPulls: readonly SubOrderRow[] = [],
     subIssues?: readonly number[],
-  ): string =>
-    renderStatus(
-      rendered,
-      steps,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      [],
-      undefined,
-      undefined,
-      subIssues,
-      subOrderPulls,
-    );
+  ): string => renderStatus(rendered, steps, { subIssues, subOrderPulls });
   /** The last line of the comment's first block, the lane's, which a cut never drops. */
   const nextOf = (text: string): string | undefined => text.split('\n\n')[1]?.split('\n').at(-1);
 
@@ -4421,10 +4327,9 @@ describe('the Next line of a pull request follows its merge brief (#940)', () =>
   });
   const render = (
     rendered: Batch,
-    brief?: Parameters<typeof renderStatus>[5],
-    open?: Parameters<typeof renderStatus>[7],
-  ): string =>
-    renderStatus(rendered, steps, undefined, undefined, undefined, brief, undefined, open);
+    brief?: NonNullable<Parameters<typeof renderStatus>[2]>['brief'],
+    open?: NonNullable<Parameters<typeof renderStatus>[2]>['open'],
+  ): string => renderStatus(rendered, steps, { brief, open });
   /** The last line of the comment's first block, the lane's, which a cut never drops. */
   const nextOf = (text: string): string | undefined => text.split('\n\n')[1]?.split('\n').at(-1);
   const waits = (url: string): string =>
@@ -5022,19 +4927,7 @@ describe('renderStatus: what follows a failed check, and a Stuck batch, in plain
           [pr]: { kind: 'pending', head: 'a'.repeat(40), since: '2026-11-19T13:11:21.291Z' },
         },
       });
-      const text = renderStatus(
-        waiting,
-        steps,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        {
-          url: pr,
-          head: 'a'.repeat(40),
-        },
-      );
+      const text = renderStatus(waiting, steps, { open: { url: pr, head: 'a'.repeat(40) } });
       assert.match(text, /waits for its checks on `aaaaaaaa` since 2026-11-19 13:11 UTC$/m);
     });
   });
@@ -5214,18 +5107,7 @@ describe('renderStatus: the order of the step lines, and the report a failed ste
   const brewing = (...attempts: Attempt[]): Batch =>
     batch({ steps: new Map([step('brew', ...attempts)]) });
   const showing = (shown: Batch, url?: string): string =>
-    renderStatus(
-      shown,
-      ['brew'],
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      [],
-      url,
-    );
+    renderStatus(shown, ['brew'], { stateBranchUrl: url });
 
   describe('the innkeep step, which runs before the recipe is chosen, is listed first', () => {
     it("lists innkeep before the recipe's steps, though the recipe does not list it", () => {

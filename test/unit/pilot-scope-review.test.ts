@@ -378,7 +378,9 @@ describe('what a person reads of a pilot scope that waits for its review (#1981)
       const events = run([...running().slice(0, -1), inWorktree], finish('formulate', 1, output));
       const state = fold(events);
       const text = {
-        comment: renderStatus(batchOf(events), undefined, knownCommits(state, 'b1')),
+        comment: renderStatus(batchOf(events), undefined, {
+          isCommit: knownCommits(state, 'b1'),
+        }),
         status: formatStatus(state),
         stuck: formatStuck(state),
       }[name];

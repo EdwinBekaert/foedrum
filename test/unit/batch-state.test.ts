@@ -37,23 +37,9 @@ const stateBlockOf = (
   rows: readonly SubOrderRow[] = [],
   subIssues?: readonly number[],
 ): string[] =>
-  (
-    renderStatus(
-      one,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      [],
-      undefined,
-      undefined,
-      subIssues,
-      rows,
-    ).split('\n\n')[1] ?? ''
-  ).split('\n');
+  (renderStatus(one, undefined, { subIssues, subOrderPulls: rows }).split('\n\n')[1] ?? '').split(
+    '\n',
+  );
 const scheduled = (attempt: number): Attempt => ({ phase: 'scheduled', attempt, deadlineAt: at });
 const started = (attempt: number): Attempt => ({
   phase: 'started',
