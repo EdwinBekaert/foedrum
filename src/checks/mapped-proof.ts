@@ -46,7 +46,7 @@ import {
   type ModuleReports,
   type ReportFiles,
 } from './module-reports.ts';
-import { DEADLINE_MARGIN_MS, lineEdit, readBlob, runInTree, unmutatedRuns } from './mutant-run.ts';
+import { DEADLINE_MARGIN_MS, lineEdit, READ_MS, runInTree, unmutatedRuns } from './mutant-run.ts';
 import { unreportedNames, unreportedRecord } from './named-tests.ts';
 import {
   addsToTest,
@@ -375,10 +375,10 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       const edit = lineEdit({ file, line, original, replacement });
       // The event keeps a survivor's edit squeezed and cut, so a line with runs of spaces or past the
       // cut no longer matches: that is no verdict of the tests, and no run is spent on it.
-      const text = await readBlob(git, clone(repo), commit, file, signal);
-      if ('content' in text) {
+      const text = await readFileAt(git, clone(repo), commit, file, { signal, timeoutMs: READ_MS });
+      if ('text' in text) {
         try {
-          edit.rewrite(text.content);
+          edit.rewrite(text.text);
         } catch (error) {
           left(`its edit cannot be applied again: ${messageOf(error)}`);
           continue;
@@ -465,13 +465,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       let own = change !== undefined && added.includes(path);
       const line = test.location?.line;
       if (change !== undefined && !own && line !== undefined) {
-        const read = await readFileAt(
-          git,
-          clone(worktree.repo),
-          worktree.commit,
-          change.path,
+        const read = await readFileAt(git, clone(worktree.repo), worktree.commit, change.path, {
           signal,
-        );
+        });
         if ('error' in read) {
           return { error: `${change.path} at ${worktree.commit} cannot be read: ${read.error}` };
         }
@@ -504,7 +500,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         const { oldPath } = file;
         const lines = removedOf(file, firstLines).map((at) => Number(file.removedAt?.[at]));
         if (oldPath === undefined || lines.length === 0) continue;
-        const before = await readFileAt(git, clone(repo), range.from, oldPath, signal);
+        const before = await readFileAt(git, clone(repo), range.from, oldPath, { signal });
         if ('error' in before) {
           return { error: `${oldPath} at ${range.from} cannot be read: ${before.error}` };
         }
@@ -646,7 +642,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     // Such a round is judged test by test, so a test its report gives no file is looked for one.
     const placed = await classnameFiles(owesKills ? judged : [], {
       list: () => readFilesAt(git, clone(worktree.repo), worktree.commit, signal),
-      read: (path) => readFileAt(git, clone(worktree.repo), worktree.commit, path, signal),
+      read: (path) => readFileAt(git, clone(worktree.repo), worktree.commit, path, { signal }),
       modules,
       foldCase,
     });
@@ -669,7 +665,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         ),
       ]);
       for (const path of paths) {
-        const text = await readFileAt(git, clone(worktree.repo), sentBack.from, path, signal);
+        const text = await readFileAt(git, clone(worktree.repo), sentBack.from, path, { signal });
         if ('error' in text) {
           return stuck(`${path} at ${sentBack.from} cannot be read: ${text.error}`);
         }

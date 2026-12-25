@@ -513,16 +513,20 @@ export const keptPaths = (diff: readonly DiffFile[]): string[] => {
   return [...kept];
 };
 
-/** The text of `path` at `commit`, read in `cwd`, the repository's clone; or why not. */
+/**
+ * The text of `path` at `commit`, read in `cwd`, the repository's clone; or why not. With no
+ * `timeoutMs`, git's own default ends the read.
+ */
 export async function readFileAt(
   git: Git,
   cwd: string,
   commit: string,
   path: string,
-  signal?: AbortSignal,
+  { signal, timeoutMs }: { signal?: AbortSignal | undefined; timeoutMs?: number } = {},
 ): Promise<{ text: string } | { error: string }> {
   const result = await git(cwd, ['cat-file', 'blob', `${commit}:${path}`], {
     maxOutputBytes: MAX_DIFF_BYTES,
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
     ...(signal === undefined ? {} : { signal }),
   });
   if (result.code !== 0) {
@@ -556,7 +560,7 @@ export async function readFileIfHeld(
   path: string,
   signal?: AbortSignal,
 ): Promise<{ text: string } | { error: string }> {
-  const read = await readFileAt(git, cwd, commit, path, signal);
+  const read = await readFileAt(git, cwd, commit, path, { signal });
   if ('text' in read) return read;
   const listed = await readFilesAt(git, cwd, commit, signal);
   return 'files' in listed && !listed.files.includes(path) ? { text: '' } : read;
