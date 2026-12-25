@@ -69,6 +69,16 @@ const planned = (): EventStore => {
   return store;
 };
 
+/** A batch of `history` whose order is in the target repository `web`. */
+const webOrder = { issue: 100, repo: 'acme/web' };
+
+/** The overrides of a command on `web#100`, whose alias the configuration names. */
+const inWeb = () => {
+  const web = { alias: 'web', intake: { labels: ['foedrum'] } };
+  const brewery = BreweryConfig.parse(JSON.parse(config({}, web)));
+  return { ...alongLine, config: () => brewery };
+};
+
 /** The engineer's command `argv`; lauter is what only brew's driver gives, so it is issued here. */
 const given = async (store: EventStore, argv: readonly string[]): Promise<void> => {
   if (argv[0] !== 'lauter') return engineer(store, argv);
@@ -146,12 +156,10 @@ describe('a pick and the engineer’s command', () => {
 
   it('are not compared when the engine ends the stop, as its pull request merges', async () => {
     const claimed = { head: 'a'.repeat(40), base: 'main', author: 'ann' };
-    const order = { issue: 100, repo: 'acme/web' };
-    const store = storeAt(history({ ordered: { order, claimedPullRequest: claimed } }));
+    const ordered = { order: webOrder, claimedPullRequest: claimed };
+    const store = storeAt(history({ ordered }));
     fail(store, 'brew');
-    const web = { alias: 'web', intake: { labels: ['foedrum'] } };
-    const brewery = BreweryConfig.parse(JSON.parse(config({}, web)));
-    await picked(store, ['retry', 'web#100'], { ...alongLine, config: () => brewery });
+    await picked(store, ['retry', 'web#100'], inWeb());
     const pullRequest = 'https://github.com/acme/web/pull/100';
     const ended = eventBuilders['pull_request.ended']({ pullRequest });
     issue(store, { kind: 'record', event: ended });
@@ -164,11 +172,38 @@ describe('a pick and the engineer’s command', () => {
   it('a reminder of the same stop keeps the pick', async () => {
     const store = storeAt(failedStop());
     await picked(store, ['retry', '100']);
-    const stop = eventsOf(store).findLast((event) => event.type === 'batch.stuck');
-    assert.ok(stop);
-    append(store, [stop]);
-    await engineer(store, ['retry', '100']);
+    // Past the time the stop's reminder is due.
+    const due = new Date('2026-10-18T09:00:00.000Z');
+    const log = createCommandLog({ store, recipes: stopRecipes });
+    const reminded = log.issue({ kind: 'remind', batchId: 'b1' }, due);
+    assert.equal(reminded.kind, 'accepted', reminded.kind === 'refused' ? reminded.reason : '');
+    await engineer(store, ['retry', '100'], { now: () => due });
     assert.equal(comparedIn(store).length, 1);
+  });
+
+  it('keeps the picks of two stopped batches apart', async () => {
+    const second = failedStop().map((event) => {
+      const moved = { ...event, batchId: 'b2' } as Event;
+      return moved.type === 'batch.ordered' ? { ...moved, order: { issue: 101 } } : moved;
+    });
+    const store = storeAt([...failedStop(), ...second]);
+    await picked(store, ['retry', '100'], {}, 'of the first batch');
+    await picked(store, ['skip', '101'], {}, 'of the second batch');
+    await engineer(store, ['skip', '101']);
+    await engineer(store, ['retry', '100']);
+    const same = (issue: number, command: string, reason: string) =>
+      barkeeperComparedEvent({
+        kind: command,
+        order: { issue },
+        picked: { command, answer: [], reason },
+        command,
+        by: 'bea',
+        at: ANSWERED,
+      });
+    assert.deepEqual(comparedIn(store), [
+      same(101, 'skip', 'of the second batch'),
+      same(100, 'retry', 'of the first batch'),
+    ]);
   });
 
   it('a new stop of the batch starts without one', async () => {
@@ -282,6 +317,19 @@ describe('what counts as the same as a pick', () => {
     ]);
   });
 
+  it('findings picked by their numbers are the same as the engineer’s all', async () => {
+    const pickArgv = ['answer', '100', 'fix', '1,2'];
+    assert.deepEqual(await after(findingsStop, pickArgv, ['answer', '100', 'fix', 'all']), [
+      'findings: same as yours 1 of 1 times',
+    ]);
+  });
+
+  it('an approval of a plan picked is the same as the engineer’s approval', async () => {
+    assert.deepEqual(await after(planStop, ['approve', '100'], ['approve', '100']), [
+      'plan: same as yours 1 of 1 times',
+    ]);
+  });
+
   /** A rewind to plan picked, then the engineer's `argv`. */
   const afterRewind = async (argv: readonly string[]): Promise<string[]> => {
     const store = worked();
@@ -365,6 +413,7 @@ describe('foedrum picks', () => {
   it('prints one line while no pick has had its answer', async () => {
     const store = storeAt([...failedStop(), barkeeperPickedEvent()]);
     assert.match(await listed(store), /^[^\n]+\n$/);
+    assert.deepEqual(await counted(store), []);
   });
 
   it('prints one line on a Brewery with no store yet', async () => {
@@ -438,5 +487,27 @@ describe('foedrum replay of a pick', () => {
     for (const part of [why, 'retry', 'skip', 'bea']) {
       assert.ok(compared[0]?.includes(part), `${part} in ${compared[0]}`);
     }
+  });
+
+  it('keeps the repository of an order in a target repository in the comparison', async () => {
+    const store = storeAt(history({ ordered: { order: webOrder } }));
+    fail(store, 'brew');
+    await picked(store, ['retry', 'web#100'], inWeb());
+    // A comparison of the Brewery's own issue of the same number.
+    const elsewhere = { command: 'retry', answer: [], reason: 'of the Brewery’s issue' };
+    append(store, [barkeeperComparedEvent({ picked: elsewhere })]);
+    await engineer(store, ['retry', 'web#100'], inWeb());
+    assert.deepEqual(
+      comparedIn(store).at(-1),
+      barkeeperComparedEvent({ order: webOrder, by: 'bea', at: ANSWERED }),
+    );
+    const context = storeCliContext(store, stopRecipes, inWeb());
+    const result = await runCli(['replay', 'web#100'], context);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const compared = result.stdout
+      .split('\n')
+      .filter((line) => line.includes('barkeeper.compared'));
+    assert.equal(compared.length, 1, result.stdout);
+    assert.ok(compared[0]?.includes('acme/web'), compared[0]);
   });
 });
