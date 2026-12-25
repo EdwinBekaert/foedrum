@@ -8,8 +8,8 @@ import { lostToStoppedDriver } from '../engine/lost-reason.ts';
 import { ranIn } from '../engine/ran-in.ts';
 import { retriedBy } from '../engine/session-resume.ts';
 import { ATTRIBUTION_KIND, ATTRIBUTION_ONLY } from '../formats/commit-scan.ts';
+import { bounded, MAX_ROUTE_INPUT_BYTES, unlessSecret } from '../formats/input-text.ts';
 import { OutDocSummary } from '../schemas/out-doc.ts';
-import { bounded, MAX_ROUTE_INPUT_BYTES, unlessSecret } from './input-text.ts';
 import type { PromptInput } from './prompt.ts';
 
 /** The attempt before `ref`, when `ref` is a retry of it and it failed. */

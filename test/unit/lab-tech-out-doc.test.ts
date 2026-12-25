@@ -59,7 +59,7 @@ describe('the Lab tech out doc (ADR 1879)', () => {
     assert.ok(read.valid, read.valid ? '' : read.reason);
     // Compared by identity: a diff of two schemas would print their whole trees.
     assert.ok(
-      attemptLimits(read.frontmatter).outDoc.schema === LabTechOutDoc,
+      attemptLimits({ brewer: read.frontmatter }).outDoc.schema === LabTechOutDoc,
       'the attempt does not read the out doc with the labTech schema',
     );
   });

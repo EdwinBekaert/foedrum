@@ -435,18 +435,11 @@ describe('loadRecipes: fails closed on what a brewer step cannot do yet (#151)',
     const result = loadRecipes({ recipes: [recipe('mash', steps)], brewers: [planner] });
     assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
     const found = result.brewers.find('mash', 'plan') ?? assert.fail('no plan step');
-    const { schema } = attemptLimits(
-      found.brewer,
-      undefined,
-      false,
-      undefined,
-      ['tdd'],
-      undefined,
-      [],
-      0,
-      [],
-      found.doneWhenChecks,
-    ).outDoc;
+    const { schema } = attemptLimits({
+      brewer: found.brewer,
+      choices: ['tdd'],
+      doneWhenChecks: found.doneWhenChecks,
+    }).outDoc;
     const plan = (doneWhen: string[]) => ({
       status: 'done',
       summary: 'One sub-order',

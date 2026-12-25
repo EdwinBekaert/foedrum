@@ -36,6 +36,7 @@ import { ranIn } from '../engine/ran-in.ts';
 import type { StepBrewer } from '../engine/recipe-files.ts';
 import { remarksOf, reviewsOfRoute } from '../engine/review-remarks.ts';
 import { actorOf } from '../engine/typed-by.ts';
+import { bounded, MAX_ROUTE_INPUT_BYTES, unlessSecret } from '../formats/input-text.ts';
 import { findingInClaudeFolder } from '../schemas/claude-folder.ts';
 import type { GravityReading, HeadCheck, OpenFinding, ScheduleRoute } from '../schemas/events.ts';
 import { type KeptFinding, tastingOf } from '../schemas/out-doc.ts';
@@ -44,7 +45,6 @@ import type { KeptFile, MergeResult } from '../schemas/store.ts';
 import { fixedFor } from './attempt-notes.ts';
 import { findingLine, type Reviewed } from './attempt-rounds.ts';
 import type { OutDocRead } from './claude-runner.ts';
-import { bounded, MAX_ROUTE_INPUT_BYTES, unlessSecret } from './input-text.ts';
 import type { InputSource, PromptInput } from './prompt.ts';
 
 /** A Taster's step in a parallel group, as a findings route reads it: its group and its lenses. */

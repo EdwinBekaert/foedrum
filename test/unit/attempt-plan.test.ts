@@ -135,7 +135,7 @@ const stepBrewer = (stepId: string): StepBrewer | undefined => stepBrewers[stepI
 
 describe('attemptLimits', () => {
   it("is the brewer's out doc, with the contract's schema, and its turn and denial limits", () => {
-    assert.deepEqual(attemptLimits(brewer({ maxTurns: 40, maxDenials: 3 })), {
+    assert.deepEqual(attemptLimits({ brewer: brewer({ maxTurns: 40, maxDenials: 3 }) }), {
       outDoc: { file: 'brew.md', schema: OutDocFrontmatter },
       maxTurns: 40,
       maxDenials: 3,
@@ -143,27 +143,27 @@ describe('attemptLimits', () => {
   });
 
   it('has no turn or denial limit when the brewer sets none', () => {
-    assert.deepEqual(attemptLimits(brewer()), {
+    assert.deepEqual(attemptLimits({ brewer: brewer() }), {
       outDoc: { file: 'brew.md', schema: OutDocFrontmatter },
     });
   });
 
   it('needs a commit after the start for a brewer that produces commits (ADR 0074)', () => {
     const committing = brewer({ access: 'write', produces: 'commits', git: { commit: true } });
-    assert.deepEqual(attemptLimits(committing, sha), {
+    assert.deepEqual(attemptLimits({ brewer: committing, start: sha }), {
       outDoc: { file: 'brew.md', schema: OutDocFrontmatter },
       commitsSince: sha,
     });
-    assert.deepEqual(attemptLimits(brewer(), sha), {
+    assert.deepEqual(attemptLimits({ brewer: brewer(), start: sha }), {
       outDoc: { file: 'brew.md', schema: OutDocFrontmatter },
     });
   });
 });
 
 describe("attemptLimits: a pullRequest brewer's sections (ADR 0167)", () => {
-  const { schema } = attemptLimits(
-    brewer({ name: 'cellarman', output: { doc: 'brew.md', schema: 'pullRequest' } }),
-  ).outDoc;
+  const { schema } = attemptLimits({
+    brewer: brewer({ name: 'cellarman', output: { doc: 'brew.md', schema: 'pullRequest' } }),
+  }).outDoc;
   const done = { status: 'done', summary: 'Added --json', assumptions: [] };
   const sections = { howItWorks: 'This touches the CLI.', seeIt: 'Run `status --json`' };
   const row = { case: 'status --json', before: 'refused', after: 'JSON' };
@@ -202,9 +202,9 @@ describe("attemptLimits: a pullRequest brewer's sections (ADR 0167)", () => {
 });
 
 describe("attemptLimits: a Gauger's tests (ADR 0170)", () => {
-  const { schema } = attemptLimits(
-    brewer({ name: 'gauger', output: { doc: 'gauge.md', schema: 'gauge' } }),
-  ).outDoc;
+  const { schema } = attemptLimits({
+    brewer: brewer({ name: 'gauger', output: { doc: 'gauge.md', schema: 'gauge' } }),
+  }).outDoc;
   const done = { status: 'done', summary: 'Tests for --json', assumptions: [] };
   const valid = (doc: Record<string, unknown>) => schema.safeParse(doc).success;
 
@@ -241,7 +241,7 @@ describe("attemptLimits: a plan's sub-orders (ADR 0233)", () => {
         turns: 3,
       },
       // The plan step is offered the Brewery's recipes of type brew.
-      attemptLimits(planner, undefined, false, undefined, ['tdd']),
+      attemptLimits({ brewer: planner, choices: ['tdd'] }),
     );
 
   it('fails a done plan without its sub-orders retryably, naming the field', () => {
@@ -275,7 +275,7 @@ describe("attemptLimits: a plan's sub-orders (ADR 0233)", () => {
         deniedTools: [],
         turns: 3,
       },
-      attemptLimits(by, undefined, false, undefined, ['tdd']),
+      attemptLimits({ brewer: by, choices: ['tdd'] }),
     );
   /** How a done plan of one sub-order with `assumptions` ends, its body `body`. */
   const written = (body: string, assumptions: string[] = ['Port 8080 is free.']) =>
@@ -392,7 +392,7 @@ describe("attemptLimits: a Stocktaker's findings and the sceptic's refutation", 
     );
 
   it("reads a Stocktaker's findings, and a blocker among them holds nothing up", () => {
-    assert.deepEqual(ended(attemptLimits(stocktaker), { findings: [finding] }), {
+    assert.deepEqual(ended(attemptLimits({ brewer: stocktaker }), { findings: [finding] }), {
       kind: 'succeeded',
       output: {
         status: 'done',
@@ -405,7 +405,7 @@ describe("attemptLimits: a Stocktaker's findings and the sceptic's refutation", 
 
   it("fails a Stocktaker's out doc with a finding that has no example, naming the out doc", () => {
     const { example: _, ...without } = finding;
-    const ending = ended(attemptLimits(stocktaker), { findings: [without] });
+    const ending = ended(attemptLimits({ brewer: stocktaker }), { findings: [without] });
     assert.equal(ending.kind, 'failed');
     const reason = ending.kind === 'failed' ? ending.reason : '';
     assert.match(reason, /the out doc stock\.md is invalid/);
@@ -413,21 +413,24 @@ describe("attemptLimits: a Stocktaker's findings and the sceptic's refutation", 
   });
 
   it("fails a Stocktaker's out doc with a Taster's verdict, which only a Taster gives", () => {
-    const ending = ended(attemptLimits(stocktaker), { verdict: 'changes', findings: [finding] });
+    const ending = ended(attemptLimits({ brewer: stocktaker }), {
+      verdict: 'changes',
+      findings: [finding],
+    });
     assert.equal(ending.kind, 'failed');
     assert.match(ending.kind === 'failed' ? ending.reason : '', /Unrecognized key: "verdict"/);
   });
 
   it("reads the sceptic's refutation of each finding, with refuted and reason", () => {
     const refuted = { ...finding, refuted: true, reason: 'The caller sets a deadline' };
-    assert.deepEqual(ended(attemptLimits(sceptic), { findings: [refuted] }), {
+    assert.deepEqual(ended(attemptLimits({ brewer: sceptic }), { findings: [refuted] }), {
       kind: 'succeeded',
       output: { status: 'done', summary: 'Stocktook', assumptions: [], findings: [refuted] },
     });
   });
 
   it("fails the sceptic's out doc with a finding that is not refuted either way", () => {
-    const ending = ended(attemptLimits(sceptic), { findings: [finding] });
+    const ending = ended(attemptLimits({ brewer: sceptic }), { findings: [finding] });
     assert.equal(ending.kind, 'failed');
     const reason = ending.kind === 'failed' ? ending.reason : '';
     assert.match(reason, /the out doc refute\.md is invalid/);
@@ -459,7 +462,7 @@ describe("attemptLimits: a Taster's verdict (ADR 0161)", () => {
         deniedTools: [],
         turns: 3,
       },
-      attemptLimits(taster, undefined, blocking),
+      attemptLimits({ brewer: taster, blocking }),
     );
 
   it('reads the findings and the verdict, which hold nothing up by default', () => {
@@ -549,7 +552,7 @@ describe("attemptLimits: a Taster's verdict (ADR 0161)", () => {
           deniedTools: [],
           turns: 3,
         },
-        attemptLimits(taster),
+        attemptLimits({ brewer: taster }),
       );
     for (const frontmatter of [
       { status: 'done', summary: 'Tasted', findings: [] },
@@ -604,7 +607,7 @@ describe("attemptLimits: a Taster's verdict (ADR 0161)", () => {
         turns: 3,
         commits: { kind: 'counted', count: 0 },
       },
-      { ...attemptLimits(taster, undefined, true), commitsSince: sha },
+      { ...attemptLimits({ brewer: taster, blocking: true }), commitsSince: sha },
     );
     assert.deepEqual(ending, {
       kind: 'blocked',
@@ -635,7 +638,7 @@ describe("attemptLimits: a Finer's changes, or why there was nothing to simplify
         turns: 3,
         commits: { kind: 'counted', count: commits },
       },
-      attemptLimits(finer, sha),
+      attemptLimits({ brewer: finer, start: sha }),
     );
   const invalid = (fields: Record<string, unknown>, commits = 1) => {
     const ending = ended(fields, commits);
@@ -699,7 +702,7 @@ describe("attemptLimits: a Finer's changes, or why there was nothing to simplify
           turns: 3,
           commits,
         },
-        attemptLimits(finer, sha),
+        attemptLimits({ brewer: finer, start: sha }),
       );
     assert.deepEqual(settled({ kind: 'rewritten' }), {
       kind: 'failed',
@@ -847,12 +850,22 @@ describe('inputsOf', () => {
   const planInput = brewer({ inputs: [{ name: 'plan', from: 'plan' }] }).inputs;
 
   it('leaves the plan input out on a step no choice schedules: regression test (#589)', () => {
-    assert.deepEqual(inputsOf(planInput, batch(), stepBrewer, brewWorktree), []);
+    assert.deepEqual(
+      inputsOf({ inputs: planInput, batch: batch(), stepBrewer, worktree: brewWorktree }),
+      [],
+    );
   });
 
   it('throws for the plan input of a chosen step when the batch has no plan yet: regression test (#589)', () => {
     assert.throws(
-      () => inputsOf(planInput, batch(), stepBrewer, brewWorktree, new Map(), undefined, [], true),
+      () =>
+        inputsOf({
+          inputs: planInput,
+          batch: batch(),
+          stepBrewer,
+          worktree: brewWorktree,
+          corrects: true,
+        }),
       /^Error: the input "plan" needs the batch's plan, which it has none of yet$/,
     );
   });
@@ -864,9 +877,13 @@ describe('inputsOf', () => {
   it('leaves the plan entry input out for a batch that is no sub-order (ADR 0290)', () => {
     const inputs = [{ name: 'order', from: 'order', trusted: false as const }, ...planEntryInput];
     assert.deepEqual(
-      inputsOf(inputs, batch(), stepBrewer, brewWorktree, new Map(), undefined, [], false, 'x').map(
-        ({ name }) => name,
-      ),
+      inputsOf({
+        inputs,
+        batch: batch(),
+        stepBrewer,
+        worktree: brewWorktree,
+        planEntry: 'x',
+      }).map(({ name }) => name),
       ['order'],
     );
   });
@@ -874,24 +891,26 @@ describe('inputsOf', () => {
   it("gives a sub-order's batch its plan entry as text, its source the entry of the parent's plan (ADR 0290)", () => {
     const text = '#### `api`: Build the API\n\n- Done when: a test passes';
     assert.deepEqual(
-      inputsOf(
-        planEntryInput,
-        subOrder(),
+      inputsOf({
+        inputs: planEntryInput,
+        batch: subOrder(),
         stepBrewer,
-        brewWorktree,
-        new Map(),
-        undefined,
-        [],
-        false,
-        text,
-      ),
+        worktree: brewWorktree,
+        planEntry: text,
+      }),
       [{ name: 'planEntry', source: { kind: 'plan-entry', origin }, read: { kind: 'text', text } }],
     );
   });
 
   it("throws for a sub-order's plan entry input when its text was not read (ADR 0290)", () => {
     assert.throws(
-      () => inputsOf(planEntryInput, subOrder(), stepBrewer, brewWorktree),
+      () =>
+        inputsOf({
+          inputs: planEntryInput,
+          batch: subOrder(),
+          stepBrewer,
+          worktree: brewWorktree,
+        }),
       /^Error: the input "planEntry" needs the plan entry api of batch 7-1, which was not read$/,
     );
   });
@@ -944,17 +963,14 @@ describe('inputsOf', () => {
       brewer: brewer({ name: 'brewmaster', output: { doc: 'plan.md', schema: 'plan' } }),
       instructions: 'Plan.',
     };
-    const [input] = inputsOf(
-      planInput,
-      { ...found, plan: origin },
-      (id) => (id === 'plan' ? planner : stepBrewer(id)),
-      brewWorktree,
-      new Map(),
-      undefined,
-      [],
-      true,
-      'the entry',
-    );
+    const [input] = inputsOf({
+      inputs: planInput,
+      batch: { ...found, plan: origin },
+      stepBrewer: (id) => (id === 'plan' ? planner : stepBrewer(id)),
+      worktree: brewWorktree,
+      corrects: true,
+      planEntry: 'the entry',
+    });
     assert.deepEqual(input, {
       name: 'plan',
       source: { kind: 'plan', step: 'plan', attempt: 1 },
@@ -1010,16 +1026,13 @@ describe('inputsOf', () => {
     });
     const byAttempt = (id: string, attempt?: number): StepBrewer | undefined =>
       id === 'plan' ? planner(attempt === 2 ? 'plan.md' : 'draft.md') : stepBrewer(id);
-    const [input] = inputsOf(
-      planInput,
-      found,
-      byAttempt,
-      brewWorktree,
-      new Map(),
-      undefined,
-      [],
-      true,
-    );
+    const [input] = inputsOf({
+      inputs: planInput,
+      batch: found,
+      stepBrewer: byAttempt,
+      worktree: brewWorktree,
+      corrects: true,
+    });
     assert.deepEqual(input?.read, {
       kind: 'file',
       path: join('/work', 'plan-2', 'plan.md'),
@@ -1035,7 +1048,7 @@ describe('inputsOf', () => {
         { name: 'guide', from: 'file:docs/guide.md' },
       ],
     }).inputs;
-    assert.deepEqual(inputsOf(inputs, batch(), stepBrewer, brewWorktree), [
+    assert.deepEqual(inputsOf({ inputs, batch: batch(), stepBrewer, worktree: brewWorktree }), [
       {
         name: 'order',
         source: { kind: 'issue-body', issue: 12 },
@@ -1061,12 +1074,12 @@ describe('inputsOf', () => {
 
   it('reads the order of a claimed issue in its repository', () => {
     const claimed = { ...batch(), repo: 'acme/api' };
-    const [order] = inputsOf(
-      [{ name: 'order', from: 'order', trusted: false }],
-      claimed,
+    const [order] = inputsOf({
+      inputs: [{ name: 'order', from: 'order', trusted: false }],
+      batch: claimed,
       stepBrewer,
-      brewWorktree,
-    );
+      worktree: brewWorktree,
+    });
     assert.deepEqual(order?.read, { kind: 'order', issue: 12, repo: 'acme/api' });
   });
 
@@ -1082,12 +1095,12 @@ describe('inputsOf', () => {
         { name: 'malt', from: 'step:malt' },
       ],
     }).inputs;
-    const planned = inputsOf(
+    const planned = inputsOf({
       inputs,
-      batch(),
-      (id) => (id === 'taste' ? tasting : stepBrewer(id)),
-      brewWorktree,
-    );
+      batch: batch(),
+      stepBrewer: (id) => (id === 'taste' ? tasting : stepBrewer(id)),
+      worktree: brewWorktree,
+    });
     assert.deepEqual(
       planned.map(({ name }) => name),
       ['malt'],
@@ -1098,13 +1111,13 @@ describe('inputsOf', () => {
     const security = { name: 'diff/security', path: 'lenses/diff/security.md', text: 'x' };
     assert.throws(
       () =>
-        inputsOf(
-          [{ name: 'lens', from: 'lens:diff/security,diff/glitter', trusted: false }],
-          batch(),
+        inputsOf({
+          inputs: [{ name: 'lens', from: 'lens:diff/security,diff/glitter', trusted: false }],
+          batch: batch(),
           stepBrewer,
-          brewWorktree,
-          new Map([[security.name, security]]),
-        ),
+          worktree: brewWorktree,
+          lenses: new Map([[security.name, security]]),
+        }),
       /^Error: the input "lens" has no lens:diff\/security,diff\/glitter$/,
     );
   });
@@ -1118,26 +1131,22 @@ describe('inputsOf', () => {
     }).inputs;
     const skipped = { ...batch(), skipped: new Set(['gauge']) };
     assert.deepEqual(
-      inputsOf(inputs, skipped, stepBrewer, brewWorktree).map(({ name }) => name),
+      inputsOf({ inputs, batch: skipped, stepBrewer, worktree: brewWorktree }).map(
+        ({ name }) => name,
+      ),
       ['malt'],
     );
   });
 
   /** inputsOf of `inputs` in a recipe whose steps are `steps`, every other argument as by default. */
   const inRecipe = (inputs: BrewerFrontmatter['inputs'], steps: readonly string[]) =>
-    inputsOf(
+    inputsOf({
       inputs,
-      batch(),
+      batch: batch(),
       stepBrewer,
-      brewWorktree,
-      undefined,
-      undefined,
-      [],
-      false,
-      undefined,
-      undefined,
-      (id) => steps.includes(id),
-    );
+      worktree: brewWorktree,
+      recipeHas: (id) => steps.includes(id),
+    });
 
   it('an input from a step the recipe does not have is left out, as a skipped step is', () => {
     const inputs = brewer({
@@ -1178,7 +1187,12 @@ describe('inputsOf: the out doc of an earlier step (review of #165)', () => {
       ],
     }).inputs;
     assert.deepEqual(
-      inputsOf(inputs, failedOnly, stepBrewer, join('/work', 'brew-1')).map(({ name }) => name),
+      inputsOf({
+        inputs,
+        batch: failedOnly,
+        stepBrewer,
+        worktree: join('/work', 'brew-1'),
+      }).map(({ name }) => name),
       ['order'],
     );
   });
@@ -1210,7 +1224,12 @@ describe('inputsOf: the out doc of an earlier step (review of #165)', () => {
         },
       }),
     ];
-    const [input] = inputsOf(malt, batchOf(again), stepBrewer, join('/work', 'brew-1'));
+    const [input] = inputsOf({
+      inputs: malt,
+      batch: batchOf(again),
+      stepBrewer,
+      worktree: join('/work', 'brew-1'),
+    });
     assert.deepEqual(input?.read, {
       kind: 'file',
       path: join('/work', 'malt-3', 'malt.md'),
@@ -1248,7 +1267,12 @@ describe('inputsOf: the out doc of an earlier step (review of #165)', () => {
         },
       }),
     ];
-    const [input] = inputsOf(malt, batchOf(resumed), stepBrewer, join('/work', 'brew-1'));
+    const [input] = inputsOf({
+      inputs: malt,
+      batch: batchOf(resumed),
+      stepBrewer,
+      worktree: join('/work', 'brew-1'),
+    });
     assert.deepEqual(input?.read, {
       kind: 'file',
       path: join('/work', 'malt-2', 'malt.md'),

@@ -5,12 +5,12 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { MAX_ROUTE_INPUT_BYTES } from '../../src/brewers/input-text.ts';
 import { noteWarning } from '../../src/brewers/note-warning.ts';
 import { type CliResult, runCli } from '../../src/cli/run.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { learningQuestion } from '../../src/engine/learning-list.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { MAX_ROUTE_INPUT_BYTES } from '../../src/formats/input-text.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';

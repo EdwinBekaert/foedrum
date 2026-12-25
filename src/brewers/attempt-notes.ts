@@ -12,9 +12,9 @@ import {
 } from '../engine/fold.ts';
 import { followsAnswer, followsResumedAnswer } from '../engine/session-resume.ts';
 import { barkeepersVia, promptDecider, typedByBarkeeper } from '../engine/typed-by.ts';
+import { bounded, MAX_ROUTE_INPUT_BYTES } from '../formats/input-text.ts';
 import { findSecrets } from '../formats/secrets.ts';
 import type { Surface } from '../schemas/events.ts';
-import { bounded, MAX_ROUTE_INPUT_BYTES } from './input-text.ts';
 import type { PromptInput } from './prompt.ts';
 
 /**

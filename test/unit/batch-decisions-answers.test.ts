@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { decisionsOf } from '../../src/brewers/attempt-notes.ts';
-import { MAX_ROUTE_INPUT_BYTES } from '../../src/brewers/input-text.ts';
+import { MAX_ROUTE_INPUT_BYTES } from '../../src/formats/input-text.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { answering, asking, cache, store } from '../helpers/decision-events.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';

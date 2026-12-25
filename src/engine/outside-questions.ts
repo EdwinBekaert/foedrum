@@ -1,6 +1,6 @@
 // The outside questions of a batch, which its Innkeeper named and its Hop scout looks up.
 
-import { flatLine } from '../brewers/input-text.ts';
+import { flatLine } from '../formats/input-text.ts';
 import { type Scouted, scoutedOf } from '../schemas/scouting.ts';
 import type { Batch } from './fold.ts';
 import { withoutSecrets } from './out-doc-text.ts';

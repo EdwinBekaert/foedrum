@@ -2,7 +2,7 @@
 // open pull requests of the order's target repository opened by a login in `users`, built from what
 // the host listed and the fold, with no model.
 
-import { bounded, indented } from '../brewers/input-text.ts';
+import { bounded, indented } from '../formats/input-text.ts';
 import { pullRequestOf } from '../schemas/events.ts';
 import { PathSafeId } from '../schemas/ids.ts';
 import { repoFolder } from '../workspace/attempt-worktrees.ts';

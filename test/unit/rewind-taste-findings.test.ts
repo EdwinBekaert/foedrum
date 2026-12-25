@@ -5,8 +5,8 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { MAX_ROUTE_INPUT_BYTES } from '../../src/brewers/input-text.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
+import { MAX_ROUTE_INPUT_BYTES } from '../../src/formats/input-text.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Disposition, TastingFinding } from '../../src/schemas/out-doc.ts';
 import { recipeText } from '../helpers/brewery-files.ts';

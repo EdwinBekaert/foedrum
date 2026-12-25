@@ -166,13 +166,11 @@ describe("a plan's sub-orders run with recipes of type brew (ADR 0365)", () => {
         deniedTools: [],
         turns: 3,
       },
-      attemptLimits(
-        step.brewer,
-        undefined,
-        step.blocking,
-        undefined,
-        step.choices?.map(({ name }) => name),
-      ),
+      attemptLimits({
+        brewer: step.brewer,
+        blocking: step.blocking,
+        choices: step.choices?.map(({ name }) => name),
+      }),
     );
   };
 

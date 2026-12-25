@@ -6,13 +6,13 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { answerNoteOf } from '../../src/brewers/attempt-notes.ts';
-import { MAX_ROUTE_INPUT_BYTES } from '../../src/brewers/input-text.ts';
 import { runCli } from '../../src/cli/run.ts';
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { learningQuestion } from '../../src/engine/learning-list.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { MAX_ROUTE_INPUT_BYTES } from '../../src/formats/input-text.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';

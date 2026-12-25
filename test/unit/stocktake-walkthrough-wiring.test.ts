@@ -93,30 +93,13 @@ describe('an input from the stocktake findings (ADR 1881b)', () => {
     return found;
   };
   const read = (walkThrough?: { commit: string; findings: string }) =>
-    inputsOf(
-      input,
-      batch(),
-      () => undefined,
-      '/work/walk-through',
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
+    inputsOf({
+      inputs: input,
+      batch: batch(),
+      stepBrewer: () => undefined,
+      worktree: '/work/walk-through',
       walkThrough,
-    );
+    });
 
   it('gives the engine’s text under the brewer’s name, and names the commit it was taken at', () => {
     const commit = ['f'.repeat(20), 'e'.repeat(20)].join('');
@@ -178,7 +161,7 @@ describe('the out doc of a walk-through attempt (ADR 1881b)', () => {
   };
 
   it('is read against none of the findings when the attempt is given no count, and says it is readable by a person', () => {
-    const limits = attemptLimits(walker().brewer, undefined, false, undefined, ['nip']);
+    const limits = attemptLimits({ brewer: walker().brewer, choices: ['nip'] });
     assert.equal(limits.readableBody, true);
     // No open finding: a decision for the first is one too many.
     const read = readOutDoc(decidingTo(1), limits.outDoc.schema);
@@ -187,16 +170,7 @@ describe('the out doc of a walk-through attempt (ADR 1881b)', () => {
   });
 
   it('is read against the count of findings it was given, the recipes of type brew and the plan body', () => {
-    const limits = attemptLimits(
-      walker().brewer,
-      undefined,
-      false,
-      undefined,
-      ['nip'],
-      undefined,
-      [],
-      2,
-    );
+    const limits = attemptLimits({ brewer: walker().brewer, choices: ['nip'], open: 2 });
     assert.equal(readOutDoc(decidingTo(2), limits.outDoc.schema).valid, true);
     assert.equal(readOutDoc(decidingTo(1), limits.outDoc.schema).valid, false);
     assert.equal(readOutDoc(decidingTo(3), limits.outDoc.schema).valid, false);

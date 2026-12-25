@@ -2,7 +2,6 @@
 // claude drops a file that fails its own validation silently, deny rules
 // included, so only the keys the runner uses exist here, strictly.
 
-import { isRunnerSetName } from '../engine/brewer-env.ts';
 import { isRunnerEnvName } from './brewer.ts';
 import {
   BrewerAllowedTool,
@@ -11,6 +10,7 @@ import {
   mayStartGitSubcommand,
   parseRule,
 } from './primitives.ts';
+import { isRunnerSetName } from './runner-env.ts';
 import { z } from './zod.ts';
 
 /** The shells whose `git push` every attempt denies. */

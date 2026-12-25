@@ -508,7 +508,7 @@ describe('recordOf', () => {
           turns: 1,
           commits: { kind: 'counted', count: 0 },
         },
-        attemptLimits(found.brewer, 'a'.repeat(40)),
+        attemptLimits({ brewer: found.brewer, start: 'a'.repeat(40) }),
       );
       assert.deepEqual(
         ending,

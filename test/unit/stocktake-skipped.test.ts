@@ -183,7 +183,7 @@ describe('the input hunters', () => {
     assert.ok(batch !== undefined);
     const inputs = [{ name: 'hunters', from: 'hunters', trusted: false as const }];
     assert.deepEqual(
-      inputsOf(inputs, batch, () => undefined, '/work'),
+      inputsOf({ inputs, batch, stepBrewer: () => undefined, worktree: '/work' }),
       [],
     );
   });

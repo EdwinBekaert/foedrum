@@ -22,11 +22,11 @@ import { outDocPath } from '../engine/state-branch.ts';
 import { succeededIn } from '../engine/succeeded-attempt.ts';
 import { cappedMap, type MappedRepository, mapLines, mapName } from '../engine/system-map.ts';
 import { sameRepo } from '../engine/task-tree.ts';
+import { bounded, flatLine } from '../formats/input-text.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import type { Command } from '../schemas/primitives.ts';
 import { MAX_CHANGE_INPUT_BYTES } from './attempt-rounds.ts';
 import { scoutFolderOf } from './attempt-session.ts';
-import { bounded, flatLine } from './input-text.ts';
 import type { InputSource } from './prompt.ts';
 
 /**
@@ -118,12 +118,16 @@ const repositoriesText = ({ repositories, map, own, checkouts }: BreweryReposito
   return [heading, ...cappedMap(blocks)].join('\n');
 };
 
-/** The input `name`: the Brewery's repositories, one line each. */
-const repositoriesInput = (name: string, brewery: BreweryRepositories): PlannedInput => ({
+/** The input `name` of the text `text`, which needs no file read. */
+const textInput = (name: string, source: InputSource, text: string): PlannedInput => ({
   name,
-  source: { kind: 'repositories' },
-  read: { kind: 'text', text: repositoriesText(brewery) },
+  source,
+  read: { kind: 'text', text },
 });
+
+/** The input `name`: the Brewery's repositories, one line each. */
+const repositoriesInput = (name: string, brewery: BreweryRepositories): PlannedInput =>
+  textInput(name, { kind: 'repositories' }, repositoriesText(brewery));
 
 /**
  * The input `name` of the batch's latest plan: the out doc of the plan
@@ -230,12 +234,11 @@ const testLineText = (command: Command): string =>
  * The recipes input `name`: a line per recipe, its name, type and description, and under it its
  * guidance, a line each.
  */
-const recipesInput = (name: string, choices: readonly RecipeChoice[]): PlannedInput => ({
-  name,
-  source: { kind: 'recipes' },
-  read: {
-    kind: 'text',
-    text: choices
+const recipesInput = (name: string, choices: readonly RecipeChoice[]): PlannedInput =>
+  textInput(
+    name,
+    { kind: 'recipes' },
+    choices
       .map(
         ({ name: recipe, type, description, guidance }) =>
           `- ${recipe} (${type}): ${description}\n` +
@@ -244,8 +247,7 @@ const recipesInput = (name: string, choices: readonly RecipeChoice[]): PlannedIn
           `  Best used: ${guidance.bestUsed}\n`,
       )
       .join(''),
-  },
-});
+  );
 
 /**
  * The input `name`: the changed lines a plan aims a sub-order at (`sub-order-lines`), or the most
@@ -255,11 +257,7 @@ const subOrderSizeInput = (
   name: string,
   kind: 'sub-order-lines' | 'sub-order-most-lines',
   lines: number,
-): PlannedInput => ({
-  name,
-  source: { kind },
-  read: { kind: 'text', text: `${lines.toLocaleString('en-US')} changed lines` },
-});
+): PlannedInput => textInput(name, { kind }, `${lines.toLocaleString('en-US')} changed lines`);
 
 /**
  * What the engine gives a step whose lenses review a plan, after its brewer's own inputs: the
@@ -287,53 +285,82 @@ export const planLensInputs = (
 ];
 
 /** The input of a Stocktaker whose step names its attack classes: those classes, one a line. */
-export const classesInput = (classes: readonly string[]): PlannedInput => ({
-  name: CLASSES_INPUT,
-  source: { kind: 'classes' },
-  read: { kind: 'text', text: classes.join('\n') },
-});
+export const classesInput = (classes: readonly string[]): PlannedInput =>
+  textInput(CLASSES_INPUT, { kind: 'classes' }, classes.join('\n'));
+
+/** What `inputsOf` plans the inputs of an attempt from. */
+export interface InputsOptions {
+  inputs: BrewerFrontmatter['inputs'];
+  batch: Batch;
+  /**
+   * A step's brewer in the recipe the attempt `attempt` of it was scheduled under, the attempt
+   * whose out doc an input reads; without one, in the planned attempt's.
+   */
+  stepBrewer: (stepId: string, attempt?: number) => StepBrewer | undefined;
+  worktree: string;
+  lenses?: ReadonlyMap<string, Lens> | undefined;
+  brewery?: BreweryRepositories | undefined;
+  choices?: readonly RecipeChoice[] | undefined;
+  /** Whether the step corrects the batch's plan. */
+  corrects?: boolean | undefined;
+  planEntry?: string | undefined;
+  release?: ReleaseInput | undefined;
+  recipeHas?: ((stepId: string) => boolean) | undefined;
+  checks?: ChecksInput | undefined;
+  /** The Brewery issue that is a claimed batch's order, which its order input's source names. */
+  breweryIssue?: number | undefined;
+  earlierSections?: EarlierSectionsInput | undefined;
+  testLine?: TestLineInput | undefined;
+  testChanged?: TestChangedInput | undefined;
+  learnings?: LearningsInput | undefined;
+  subOrderLines?: number | undefined;
+  subOrderMostLines?: number | undefined;
+  orders?: OrdersInput | undefined;
+  openPullRequests?: OpenPullRequestsInput | undefined;
+  recheck?: RecheckInputs | undefined;
+  walkThrough?: WalkThroughInput | undefined;
+  docsPart?: DocsPartInput | undefined;
+  hunters?: StepBrewer['hunters'] | undefined;
+  childrenOf?: StepBrewer['childrenOf'] | undefined;
+  outside?: OutsideTexts | undefined;
+}
 
 /**
  * Where each of `inputs` is read from, leaving out those of a step the batch skipped, that
  * `recipeHas` says its recipe does not have, or with no succeeded attempt yet; throws when a step
- * it names is no brewer's. `stepBrewer` finds a step's brewer in the recipe the attempt `attempt` of it was
- * scheduled under, the attempt whose out doc an input reads; without one, in the planned
- * attempt's. A lens input's text is in `lenses`, a repositories input's in `brewery`, the recipes
- * input's in `choices`, and each other input the engine fills in the parameter of its name, left
- * out when that is undefined. `breweryIssue` is the Brewery issue that is a claimed batch's order,
- * which its order input's source names. The inputs are docs/design/recipes/brewers.md's.
+ * it names is no brewer's. A lens input's text is in `lenses`, a repositories input's in
+ * `brewery`, the recipes input's in `choices`, and each other input the engine fills in the option
+ * of its name, left out when that is undefined. The inputs are docs/design/recipes/brewers.md's.
  */
-export function inputsOf(
-  inputs: BrewerFrontmatter['inputs'],
-  batch: Batch,
-  stepBrewer: (stepId: string, attempt?: number) => StepBrewer | undefined,
-  worktree: string,
-  lenses: ReadonlyMap<string, Lens> = new Map(),
-  brewery?: BreweryRepositories,
-  choices: readonly RecipeChoice[] = [],
+export function inputsOf({
+  inputs,
+  batch,
+  stepBrewer,
+  worktree,
+  lenses = new Map(),
+  brewery,
+  choices = [],
   corrects = false,
-  planEntry?: string,
-  release?: ReleaseInput,
-  recipeHas: (stepId: string) => boolean = () => true,
-  checks?: ChecksInput,
-  breweryIssue?: number,
-  earlierSections?: EarlierSectionsInput,
-  testLine?: TestLineInput,
-  testChanged?: TestChangedInput,
-  learnings?: LearningsInput,
-  subOrderLines?: number,
-  orders?: OrdersInput,
-  openPullRequests?: OpenPullRequestsInput,
-  recheck?: RecheckInputs,
-  walkThrough?: WalkThroughInput,
-  docsPart?: DocsPartInput,
-  hunters?: StepBrewer['hunters'],
-  subOrderMostLines?: number,
-  childrenOf: NonNullable<StepBrewer['childrenOf']> = () => undefined,
-  outside: OutsideTexts = {},
-): PlannedInput[] {
-  const isOutside = (from: string): from is keyof OutsideTexts =>
-    from === 'outside-questions' || from === 'outside-answers';
+  planEntry,
+  release,
+  recipeHas = () => true,
+  checks,
+  breweryIssue,
+  earlierSections,
+  testLine,
+  testChanged,
+  learnings,
+  subOrderLines,
+  subOrderMostLines,
+  orders,
+  openPullRequests,
+  recheck,
+  walkThrough,
+  docsPart,
+  hunters,
+  childrenOf = () => undefined,
+  outside = {},
+}: InputsOptions): PlannedInput[] {
   // A step the batch skipped, or one its recipe does not have, gives the input nothing.
   const stepLeftOut = (step: string): boolean =>
     (batch.skipped?.has(step) ?? false) || !recipeHas(step);
@@ -358,185 +385,155 @@ export function inputsOf(
       read: { kind: 'file', path: join(root, doc), root },
     };
   };
-  // A plan input is for a step that corrects the plan: one a person chose, or one a findings route
-  // sent back; left out elsewhere. A plan entry input is a sub-order's: left out of a batch that is
-  // none.
-  const skipped = (from: string): boolean =>
-    (from === 'plan' && !corrects) ||
-    (from === 'plan-entry' && batch.plan === undefined) ||
-    (from === 'release' && release === undefined) ||
-    (from === 'checks' && checks === undefined) ||
-    (from === 'earlier-sections' && earlierSections === undefined) ||
-    (from === 'test-line' && testLine === undefined) ||
-    (from === 'test-changed' && testChanged === undefined) ||
-    (from === 'learnings' && learnings === undefined) ||
-    (from === 'sub-order-lines' && subOrderLines === undefined) ||
-    (from === 'sub-order-most-lines' && subOrderMostLines === undefined) ||
-    (from === 'orders' && orders === undefined) ||
-    (from === 'open-pull-requests' && openPullRequests === undefined) ||
-    (from === 'earlier-findings' && recheck === undefined) ||
-    (from === 'changed-files' && recheck?.changedFiles === undefined) ||
-    (from === 'stocktake-findings' && walkThrough === undefined) ||
-    (from === 'docs-part' && docsPart === undefined) ||
-    (from === 'hunters' && hunters === undefined) ||
-    (isOutside(from) && outside[from] === undefined) ||
-    // Read after the out doc of the map it lists the tests of, so the caller adds it.
-    from === 'older-tests' ||
-    (from.startsWith('step:') && stepLeftOut(from.slice('step:'.length))) ||
-    (from.startsWith('group:') && stepLeftOut(from.slice('group:'.length)));
-  return inputs
-    .filter(({ from }) => !skipped(from))
-    .flatMap(({ name, from }): PlannedInput | PlannedInput[] => {
-      if (from === 'order') {
+  /** The input `name` of the out docs the steps of `group` wrote, one each. */
+  const groupInput = (name: string, group: string): PlannedInput[] => {
+    if (stepLeftOut(group)) return [];
+    const children = childrenOf(group);
+    if (children === undefined) {
+      throw new Error(`the input "${name}" names step ${group}, which is no parallel group`);
+    }
+    return children
+      .filter((child) => !stepLeftOut(child))
+      .flatMap((child) => outDocInput(name, child));
+  };
+  /** The input `name` of the lenses `from` names: a step's lenses together are one that names each. */
+  const lensInput = (name: string, from: string): PlannedInput => {
+    const named = from.slice('lens:'.length).split(',');
+    const each = named.flatMap((lens) => lenses.get(lens) ?? []);
+    const [first] = each;
+    // The loader refuses a brewer whose lens it did not find.
+    if (first === undefined || each.length < named.length) {
+      throw new Error(`the input "${name}" has no ${from}`);
+    }
+    if (each.length === 1) {
+      return textInput(name, { kind: 'lens', lens: first.name, path: first.path }, first.text);
+    }
+    const source: InputSource = {
+      kind: 'lenses',
+      lenses: each.map(({ name, path }) => ({ lens: name, path })),
+    };
+    // Each lens file as it is, a blank line apart.
+    const texts = each.map(({ text }) => (text.endsWith('\n') ? text : `${text}\n`));
+    return textInput(name, source, texts.join('\n'));
+  };
+  const planned = ({ name, from }: (typeof inputs)[number]): PlannedInput | PlannedInput[] => {
+    switch (from) {
+      case 'order': {
         const { issue, repo } = batch;
         const read: InputRead = { kind: 'order', issue, ...(repo === undefined ? {} : { repo }) };
         const claimed = breweryIssue === undefined ? {} : { breweryIssue };
         return { name, source: { kind: 'issue-body', issue, ...claimed }, read };
       }
-      if (from === 'repositories') {
+      case 'repositories':
         if (brewery === undefined) throw new Error(`the input "${name}" has no repositories`);
         return repositoriesInput(name, brewery);
+      case 'recipes':
+        return recipesInput(name, choices);
+      case 'outside-questions':
+      case 'outside-answers': {
+        const asked = outside[from];
+        return asked === undefined ? [] : textInput(name, { kind: from }, asked);
       }
-      if (from === 'recipes') return recipesInput(name, choices);
-      if (isOutside(from) && outside[from] !== undefined) {
-        return { name, source: { kind: from }, read: { kind: 'text', text: outside[from] } };
-      }
-      if (from === 'sub-order-lines' && subOrderLines !== undefined) {
-        return subOrderSizeInput(name, from, subOrderLines);
-      }
-      if (from === 'sub-order-most-lines' && subOrderMostLines !== undefined) {
-        return subOrderSizeInput(name, from, subOrderMostLines);
-      }
-      if (from === 'plan-entry' && batch.plan !== undefined) {
+      case 'sub-order-lines':
+        return subOrderLines === undefined ? [] : subOrderSizeInput(name, from, subOrderLines);
+      case 'sub-order-most-lines':
+        return subOrderMostLines === undefined
+          ? []
+          : subOrderSizeInput(name, from, subOrderMostLines);
+      // A plan entry is a sub-order's: left out of a batch that is none.
+      case 'plan-entry': {
         const origin = batch.plan;
+        if (origin === undefined) return [];
         if (planEntry === undefined) {
           throw new Error(
             `the input "${name}" needs the plan entry ${origin.entry} of batch ${origin.batchId}, which was not read`,
           );
         }
-        return {
-          name,
-          source: { kind: 'plan-entry', origin },
-          read: { kind: 'text', text: planEntry },
-        };
+        return textInput(name, { kind: 'plan-entry', origin }, planEntry);
       }
-      if (from === 'release' && release !== undefined) {
-        const source = { kind: 'release', issue: batch.issue, releases: release.releases } as const;
-        return { name, source, read: { kind: 'text', text: release.text } };
+      case 'release': {
+        if (release === undefined) return [];
+        const { releases, text } = release;
+        return textInput(name, { kind: 'release', issue: batch.issue, releases }, text);
       }
-      if (from === 'checks' && checks !== undefined) {
-        const source = { kind: 'checks', commit: checks.commit } as const;
-        return { name, source, read: { kind: 'text', text: checks.text } };
+      case 'checks':
+        return checks === undefined
+          ? []
+          : textInput(name, { kind: 'checks', commit: checks.commit }, checks.text);
+      case 'earlier-sections': {
+        if (earlierSections === undefined) return [];
+        const { attempt, text } = earlierSections;
+        return textInput(name, { kind: 'earlier-sections', attempt }, text);
       }
-      if (from === 'earlier-sections' && earlierSections !== undefined) {
-        const source = { kind: 'earlier-sections', attempt: earlierSections.attempt } as const;
-        return { name, source, read: { kind: 'text', text: earlierSections.text } };
-      }
-      if (from === 'docs-part' && docsPart !== undefined) {
+      case 'docs-part': {
+        if (docsPart === undefined) return [];
         const { repo, since, text } = docsPart;
-        return {
-          name,
-          source: { kind: 'docs-part', repo, since },
-          read: { kind: 'text', text },
-        };
+        return textInput(name, { kind: 'docs-part', repo, since }, text);
       }
-      if (from === 'test-line' && testLine !== undefined) {
-        const source = { kind: 'test-line', repo: testLine.repo } as const;
-        return { name, source, read: { kind: 'text', text: testLineText(testLine.command) } };
+      case 'test-line': {
+        if (testLine === undefined) return [];
+        const { repo, command } = testLine;
+        return textInput(name, { kind: 'test-line', repo }, testLineText(command));
       }
-      if (from === 'test-changed' && testChanged !== undefined) {
+      case 'test-changed': {
+        if (testChanged === undefined) return [];
         const { repo, base, line } = testChanged;
-        return {
-          name,
-          source: { kind: 'test-changed', repo, base },
-          read: { kind: 'text', text: line },
-        };
+        return textInput(name, { kind: 'test-changed', repo, base }, line);
       }
-      if (from === 'learnings' && learnings !== undefined) {
-        return {
-          name,
-          source: { kind: 'learnings' },
-          read: { kind: 'text', text: learnings.text },
-        };
+      case 'learnings':
+        return learnings === undefined
+          ? []
+          : textInput(name, { kind: 'learnings' }, learnings.text);
+      case 'orders':
+        return orders === undefined ? [] : textInput(name, { kind: 'orders' }, orders.text);
+      case 'open-pull-requests':
+        return openPullRequests === undefined
+          ? []
+          : textInput(name, { kind: 'open-pull-requests' }, openPullRequests.text);
+      case 'earlier-findings':
+        return recheck === undefined
+          ? []
+          : textInput(name, { kind: 'earlier-findings', commit: recheck.commit }, recheck.findings);
+      case 'changed-files': {
+        if (recheck?.changedFiles === undefined) return [];
+        const { commit: since, head: commit, changedFiles } = recheck;
+        return textInput(name, { kind: 'changed-files', since, commit }, changedFiles);
       }
-      if (from === 'orders' && orders !== undefined) {
-        return { name, source: { kind: 'orders' }, read: { kind: 'text', text: orders.text } };
+      case 'stocktake-findings': {
+        if (walkThrough === undefined) return [];
+        const { commit, findings } = walkThrough;
+        return textInput(name, { kind: 'stocktake-findings', commit }, findings);
       }
-      if (from === 'open-pull-requests' && openPullRequests !== undefined) {
-        const source = { kind: 'open-pull-requests' } as const;
-        return { name, source, read: { kind: 'text', text: openPullRequests.text } };
-      }
-      if (from === 'earlier-findings' && recheck !== undefined) {
-        const source = { kind: 'earlier-findings', commit: recheck.commit } as const;
-        return { name, source, read: { kind: 'text', text: recheck.findings } };
-      }
-      if (from === 'changed-files' && recheck?.changedFiles !== undefined) {
-        const source = {
-          kind: 'changed-files',
-          since: recheck.commit,
-          commit: recheck.head,
-        } as const;
-        return { name, source, read: { kind: 'text', text: recheck.changedFiles } };
-      }
-      if (from === 'stocktake-findings' && walkThrough !== undefined) {
-        const source = { kind: 'stocktake-findings', commit: walkThrough.commit } as const;
-        return { name, source, read: { kind: 'text', text: walkThrough.findings } };
-      }
-      if (from === 'hunters' && hunters !== undefined) {
-        const text = hunters
-          .map(({ field, lens, classes }) => {
-            const hunts = classes === undefined ? '' : `, classes: ${classes.join('; ')}`;
-            return `${field}: ${lens}${hunts}`;
-          })
-          .join('\n');
+      case 'hunters': {
+        if (hunters === undefined) return [];
+        const lines = hunters.map(({ field, lens, classes }) => {
+          const hunts = classes === undefined ? '' : `, classes: ${classes.join('; ')}`;
+          return `${field}: ${lens}${hunts}`;
+        });
         const classed = hunters.some(({ classes }) => classes !== undefined);
-        return { name, source: { kind: 'hunters', classed }, read: { kind: 'text', text } };
+        return textInput(name, { kind: 'hunters', classed }, lines.join('\n'));
       }
-      if (from === 'plan') return planInput(name, batch, stepBrewer);
-      if (from.startsWith('step:')) return outDocInput(name, from.slice('step:'.length));
-      if (from.startsWith('group:')) {
-        const group = from.slice('group:'.length);
-        const children = childrenOf(group);
-        if (children === undefined) {
-          throw new Error(`the input "${name}" names step ${group}, which is no parallel group`);
-        }
-        return children
-          .filter((child) => !stepLeftOut(child))
-          .flatMap((child) => outDocInput(name, child));
-      }
-      if (from.startsWith('lens:')) {
-        // A step's lenses together are one input that names each.
-        const named = from.slice('lens:'.length).split(',');
-        const each = named.flatMap((lens) => lenses.get(lens) ?? []);
-        const [first] = each;
-        // The loader refuses a brewer whose lens it did not find.
-        if (first === undefined || each.length < named.length) {
-          throw new Error(`the input "${name}" has no ${from}`);
-        }
-        if (each.length === 1) {
-          return {
-            name,
-            source: { kind: 'lens', lens: first.name, path: first.path },
-            read: { kind: 'text', text: first.text },
-          };
-        }
-        return {
-          name,
-          source: { kind: 'lenses', lenses: each.map(({ name, path }) => ({ lens: name, path })) },
-          // Each lens file as it is, a blank line apart.
-          read: {
-            kind: 'text',
-            text: each.map(({ text }) => (text.endsWith('\n') ? text : `${text}\n`)).join('\n'),
-          },
-        };
-      }
-      // `file:<path>`: a relative path with `/`, checked by the brewer's schema.
-      const path = from.slice('file:'.length);
-      const read: InputRead = {
-        kind: 'file',
-        path: join(worktree, ...path.split('/')),
-        root: worktree,
-      };
-      return { name, source: { kind: 'file', path }, read };
-    });
+      // For a step that corrects the plan: one a person chose, or one a findings route sent back.
+      case 'plan':
+        return corrects ? planInput(name, batch, stepBrewer) : [];
+      // Read after the out doc of the map it lists the tests of, so the caller adds it.
+      case 'older-tests':
+        return [];
+    }
+    if (from.startsWith('step:')) {
+      const step = from.slice('step:'.length);
+      return stepLeftOut(step) ? [] : outDocInput(name, step);
+    }
+    if (from.startsWith('group:')) return groupInput(name, from.slice('group:'.length));
+    if (from.startsWith('lens:')) return lensInput(name, from);
+    // `file:<path>`: a relative path with `/`, checked by the brewer's schema.
+    const path = from.slice('file:'.length);
+    const read: InputRead = {
+      kind: 'file',
+      path: join(worktree, ...path.split('/')),
+      root: worktree,
+    };
+    return { name, source: { kind: 'file', path }, read };
+  };
+  return inputs.flatMap(planned);
 }

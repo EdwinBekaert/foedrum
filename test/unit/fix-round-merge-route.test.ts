@@ -124,7 +124,7 @@ describe('the findings of a blocked end (#2124)', () => {
         deniedTools: [],
         turns: 1,
       },
-      attemptLimits(read.frontmatter),
+      attemptLimits({ brewer: read.frontmatter }),
     );
   };
   const asks = { status: 'blocked', summary: 'The audit asks for changes' };

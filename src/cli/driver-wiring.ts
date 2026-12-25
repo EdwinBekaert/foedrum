@@ -82,12 +82,7 @@ import { stepRunner } from '../engine/step-runner.ts';
 import { AUDITS_BRANCH, findingsPathOf, stocktakePlan } from '../engine/stocktake.ts';
 import { stocktakeActions } from '../engine/stocktake-actions.ts';
 import { sameRepo } from '../engine/task-tree.ts';
-import {
-  BREWERY_DIR_VAR,
-  TEST_RUN_OWNER_VAR,
-  testRunOwner,
-  testRunsHeld,
-} from '../engine/test-run-slots.ts';
+import { testRunOwner, testRunsHeld } from '../engine/test-run-slots.ts';
 import { githubChecksRerun } from '../github/checks.ts';
 import { githubClaimHost } from '../github/claims.ts';
 import { createGitHubClient, type GitHubClient } from '../github/client.ts';
@@ -115,6 +110,7 @@ import { messageOf } from '../platform/errors.ts';
 import { resolveExecutable } from '../platform/executables.ts';
 import type { AwakeHold } from '../platform/keep-awake.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
+import { BREWERY_DIR_VAR, TEST_RUN_OWNER_VAR } from '../schemas/runner-env.ts';
 import { worktreeClonePath } from '../workspace/attempt-worktrees-git.ts';
 import { openBranchRestore } from '../workspace/branch-restore-git.ts';
 import { cloneCommits } from '../workspace/clone-commits.ts';

@@ -31,33 +31,15 @@ const sized = (
   subOrderLines?: number,
   subOrderMostLines?: number,
 ) =>
-  inputsOf(
-    of,
-    batch(),
-    () => undefined,
-    '/work',
-    new Map(),
-    undefined,
-    [],
-    false,
-    undefined,
-    undefined,
-    () => true,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
+  inputsOf({
+    inputs: of,
+    batch: batch(),
+    stepBrewer: () => undefined,
+    worktree: '/work',
+    recipeHas: () => true,
     subOrderLines,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
     subOrderMostLines,
-  );
+  });
 
 /** inputsOf of the one input, with `subOrderLines` the Brewery's aim. */
 const read = (subOrderLines?: number) => sized(inputs, subOrderLines, 2500);

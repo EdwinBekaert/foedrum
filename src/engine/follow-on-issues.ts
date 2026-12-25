@@ -2,7 +2,7 @@
 // missing, and each capability a brewer reported missing. Each is an item of the batch's section in
 // that repository's leftovers issue (docs/design/recipes/follow-on-issues.md).
 
-import { flatLine } from '../brewers/input-text.ts';
+import { flatLine } from '../formats/input-text.ts';
 import { type KeptFinding, lensFirst, placeOf } from '../schemas/out-doc.ts';
 import { longest } from './comment-text.ts';
 import { cutFindingText, sameFinding } from './finding-text.ts';

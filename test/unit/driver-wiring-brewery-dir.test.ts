@@ -8,7 +8,7 @@ import { dirname } from 'node:path';
 import { describe, it } from 'node:test';
 import { wireDriver } from '../../src/cli/driver-wiring.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import { BREWERY_DIR_VAR, TEST_RUN_OWNER_VAR } from '../../src/engine/test-run-slots.ts';
+import { BREWERY_DIR_VAR, TEST_RUN_OWNER_VAR } from '../../src/schemas/runner-env.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { serveFixture } from '../helpers/serve-fixture.ts';
 
