@@ -6,9 +6,11 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { learningPlan } from '../../src/cli/driver-wiring.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
-import { fold } from '../../src/engine/fold.ts';
+import { fold, pauseOf } from '../../src/engine/fold.ts';
+import { renderPlan } from '../../src/engine/plan-comment.ts';
 import { pullRequestText, stepReports } from '../../src/engine/pull-request.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { planOf } from '../../src/schemas/plan.ts';
 import { eventsOf, grantsOf, KINDS } from '../helpers/barkeeper.ts';
 import { accepts, asks, fail, recipes, rewindTo, storeOf } from '../helpers/barkeeper-stands.ts';
 import {
@@ -18,10 +20,12 @@ import {
   failedStop,
   findingsStop,
   learningStop,
+  planStop,
   questionsStop,
   storeAt,
 } from '../helpers/barkeeper-stops.ts';
 import { renderStatusAs } from '../helpers/status-render.ts';
+import { planTouching } from '../helpers/sub-order-plan.ts';
 
 /** The words that say the Barkeeper typed what the engineer decided. */
 const TYPED = /typed by (the )?Barkeeper|(the )?Barkeeper typed/i;
@@ -134,6 +138,39 @@ describe('the status comment on a decision of the Barkeeper', () => {
     assert.match(line(text, /^Recipe /), /chosen by (the )?Barkeeper.*cy resolves/);
     assert.doesNotMatch(text, /@cy\b/);
     assert.doesNotMatch(text, /(?<!\\)#5\b/);
+  });
+});
+
+describe('the status comment on a cancel, a pause and a plan approval of the Barkeeper', () => {
+  it('names the Barkeeper for its cancel, not the login', async () => {
+    const text = comment(await after(failedStop(), ['cancel', '100']), ['plan', 'brew']);
+    assert.match(line(text, /^🚫 /), /cancelled by the Barkeeper$/);
+    assert.doesNotMatch(text, /\b(ada|octocat)\b/);
+  });
+
+  it('names the Barkeeper for its pause, not the login', async () => {
+    const store = await after(failedStop(), ['pause', '100']);
+    const batch = batchIn(store);
+    const pause = pauseOf(fold(eventsOf(store)), batch);
+    assert.ok(pause, 'the batch is not paused');
+    const text = renderStatusAs(batch, ['plan', 'brew'], 'octocat', pause);
+    assert.match(line(text, /\*\*Paused\*\*/), /\*\*Paused\*\* by the Barkeeper\./);
+  });
+
+  it('names the Barkeeper for the plan it approved, not the login', async () => {
+    const text = comment(await after(planStop(), ['approve', '100']), ['plan', 'brew']);
+    assert.match(text, /plan approved by the Barkeeper$/m);
+  });
+});
+
+describe('the plan comment on a plan the Barkeeper approved', () => {
+  it('says that the Barkeeper approved it, not the login', async () => {
+    const written = planTouching(['src/a.ts']);
+    const plan = planOf(written);
+    assert.ok(plan, 'the fixture is no plan');
+    const { approval } = batchIn(await after(planStop(written), ['approve', '100']));
+    const text = renderPlan('b1', 'plan', plan, { approval, login: 'octocat' });
+    assert.match(text, /^Approved by the Barkeeper at /m);
   });
 });
 

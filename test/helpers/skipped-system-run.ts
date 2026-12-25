@@ -2,7 +2,7 @@
 // brief a person answered post, which is due.
 
 import type { Ending } from '../../src/engine/decide.ts';
-import type { Event, GravityReading } from '../../src/schemas/events.ts';
+import type { Event, GravityReading, Surface } from '../../src/schemas/events.ts';
 import { eventBuilders, recipeChosenBy } from './events.ts';
 import { claimOrigin } from './pull-request-claim.ts';
 
@@ -45,10 +45,16 @@ const checksRan = (buildTail: string, recipe: string): Event[] => [
 ];
 
 /**
- * A bump whose run step failed at its first attempt and was skipped by `skipper`, as a person's skip
- * at a terminal records it, and whose brief a person answered post. Its steps are those of `recipe`.
+ * A bump whose run step failed at its first attempt and was skipped by `skipper`, from `via`, a
+ * person's terminal unless said, and whose brief a person answered post. Its steps are those of
+ * `recipe`.
  */
-export const skippedRun = (skipper: string, buildTail = '', recipe = 'guest'): Event[] => [
+export const skippedRun = (
+  skipper: string,
+  buildTail = '',
+  recipe = 'guest',
+  via: Surface = 'terminal',
+): Event[] => [
   ...checksRan(buildTail, recipe),
   eventBuilders['step.scheduled'](ref('run')),
   eventBuilders['step.started']({ ...ref('run'), at: startedAt }),
@@ -68,7 +74,7 @@ export const skippedRun = (skipper: string, buildTail = '', recipe = 'guest'): E
     remindAt: '2026-12-21T12:00:00.000Z',
     at: startedAt,
   }),
-  eventBuilders['batch.resumed']({ batchId, by: skipper, via: 'terminal', action: 'skip' }),
+  eventBuilders['batch.resumed']({ batchId, by: skipper, via, action: 'skip' }),
   eventBuilders['step.skipped']({ batchId, stepId: 'taste', when: 'dependabot' }),
   eventBuilders['step.scheduled'](ref('taste')),
   eventBuilders['step.started']({ ...ref('taste'), at: startedAt }),

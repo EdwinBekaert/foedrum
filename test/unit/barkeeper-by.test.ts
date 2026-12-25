@@ -9,7 +9,13 @@ import { commandLines } from '../../src/cli/serve-lines.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { eventsOf, grantsOf, KINDS } from '../helpers/barkeeper.ts';
-import { barkeeperAdds, failedStop, stopRecipes, storeAt } from '../helpers/barkeeper-stops.ts';
+import {
+  barkeeperAdds,
+  failedStop,
+  planStop,
+  stopRecipes,
+  storeAt,
+} from '../helpers/barkeeper-stops.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
 
 const RETRY = ['retry', '100'];
@@ -74,6 +80,20 @@ describe("serve's line of a command of the Barkeeper", () => {
   }
 });
 
+describe("serve's line of the record of a command of the Barkeeper", () => {
+  const RECORD = /the Barkeeper's retry/;
+
+  it('ends it with by barkeeper for a command under its own right', async () => {
+    const line = await served(given, RETRY, RECORD);
+    assert.match(line, / by barkeeper$/);
+    assert.doesNotMatch(line, ENGINEERS);
+  });
+
+  it('names the engineer on it for a command through once and ends with typed by barkeeper', async () => {
+    assert.match(await served(once, RETRY, RECORD), /\bada\b.*typed by barkeeper$/);
+  });
+});
+
 describe('foedrum status after a command of the Barkeeper', () => {
   it('ends what it says of a cancelled batch with by barkeeper', async () => {
     const { store } = await given(CANCEL);
@@ -100,6 +120,12 @@ describe('foedrum status after a command of the Barkeeper', () => {
 });
 
 describe('the reply to a command of the Barkeeper', () => {
+  it('says in the reply to an approve that the plan was approved by barkeeper', async () => {
+    const store = storeAt(planStop(), grantsOf(KINDS));
+    const { stdout } = await barkeeperAdds(store, ['approve', '100']);
+    assert.match(stdout, /\bplan approved by barkeeper$/m);
+  });
+
   for (const { name, argv } of LINES) {
     it(`ends the reply to ${name} with by barkeeper`, async () => {
       const { stdout } = await given(argv);
