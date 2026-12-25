@@ -143,6 +143,12 @@ const againOf = ({ file, line, description, original, replacement }: MutantRecor
     ? []
     : [{ file, line, description, original, replacement, tests: [] }];
 
+/** Each mutant there is to give a verdict on: those Brett proposed, then the survivors to run again. */
+const withAgain = (
+  proposed: readonly MutantEdit[],
+  sent: MutantRound | undefined,
+): MutantEdit[] => [...proposed, ...(sent?.mutants.flatMap(againOf) ?? [])];
+
 /** A mutant to judge; one that is a survivor run again, with the line it was recorded on. */
 type Checked = { mutant: MutantEdit; recordedAt?: number } & (
   | { unread: string }
@@ -402,7 +408,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     batchId: string,
     repo: string,
     commit: string,
-    mutants: readonly Pick<MutantEdit, 'file'>[],
+    mutants: readonly MutantEdit[],
     signal: AbortSignal,
     merged: string | undefined,
     since?: string,
@@ -586,8 +592,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     const proposed = mutantsOf(end.ending.output) ?? [];
     const earlier = mutantRoundBefore(state(), ref);
     const sent = survivorsToRunAgain(state(), ref);
-    // Each mutant there is to give a verdict on.
-    const all = [...proposed, ...(sent?.mutants.flatMap(againOf) ?? [])];
+    const all = withAgain(proposed, sent);
     if (all.length === 0 && earlier === undefined) return end;
     const step = state().batches.get(ref.batchId)?.steps.get(ref.stepId);
     const attempt = step?.attempts.get(ref.attempt);
@@ -850,10 +855,9 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       return recorded(await judge(start, end, signal, records, ranFor, baselines));
     } catch (error) {
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
-      const sent = survivorsToRunAgain(state(), start.ref);
       const proposed =
         end.ending.kind === 'succeeded'
-          ? [...(mutantsOf(end.ending.output) ?? []), ...(sent?.mutants.flatMap(againOf) ?? [])]
+          ? withAgain(mutantsOf(end.ending.output) ?? [], survivorsToRunAgain(state(), start.ref))
           : [];
       if (proposed.length === 0) return end;
       const why = notJudged(`the mutants could not be run: ${messageOf(error)}`);

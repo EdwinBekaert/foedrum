@@ -1264,27 +1264,24 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     survivorsSentBack(waiting, proof.proven, proof.red).length > 0;
   // A survivor round whose tests kill no survivor goes on, and its end says so.
   const wentOn = refusedForNoKill(outcome);
-  // So does the end of a blocking Brett step whose send-backs are used up: its survivors are only
-  // recorded, for the leftovers issue (mutants-cap.ts).
-  const survivorsNoted =
+  // A blocking Brett step's end on survivors. A step its recipe lost has no route to ask about:
+  // `leftRecipe` below stops the batch.
+  const onSurvivors =
     ending.kind === 'blocked' &&
     ending.blockerKind === 'findings' &&
     survivorsOf(mutants).length > 0 &&
-    // A step its recipe lost has no route to ask about: `leftRecipe` below stops the batch.
-    recipe?.has(stepId) === true &&
+    recipe?.has(stepId) === true;
+  // So does the end of a blocking Brett step whose send-backs are used up: its survivors are only
+  // recorded, for the leftovers issue (mutants-cap.ts).
+  const survivorsNoted =
+    onSurvivors &&
     recipe.group(stepId) === undefined &&
     recipe.rounds(waiting, stepId, 'findings') !== undefined &&
     recipe.loopBack(waiting, stepId, 'findings') === undefined &&
     !allInClaudeFolder(ending.findings ?? []);
   // Survivors whose round goes past a step the batch skipped with test-first off: no red proof
   // runs there, so the step's next attempt runs them again.
-  const past =
-    ending.kind === 'blocked' &&
-    ending.blockerKind === 'findings' &&
-    survivorsOf(mutants).length > 0 &&
-    recipe?.has(stepId) === true
-      ? ranPastTestFirst(recipe, waiting, stepId)
-      : undefined;
+  const past = onSurvivors ? ranPastTestFirst(recipe, waiting, stepId) : undefined;
   const survivorsSentPast = past !== undefined && !survivorsNoted;
   if (read !== undefined) {
     draft.push({ type: 'attempt.read', batchId, stepId, attempt, at: draft.after(0), ...read });
