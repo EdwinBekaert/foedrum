@@ -66,5 +66,4 @@ export interface TestReport {
 }
 
 export type ReadReport =
-  | { readable: true; report: TestReport }
-  | { readable: false; reason: string };
+  { readable: true; report: TestReport } | { readable: false; reason: string };

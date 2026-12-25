@@ -53,8 +53,7 @@ export type FlightValues = ReturnType<
 
 /** The command line a Flight script was given: its values, or the refusal that stops it with exit 2. */
 export type Args<Values> =
-  | { kind: 'values'; values: Values }
-  | { kind: 'refused'; message: string };
+  { kind: 'values'; values: Values } | { kind: 'refused'; message: string };
 
 /**
  * The messages `parseArgs` throws for a string option given no value: at the end of the command

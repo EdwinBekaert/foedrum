@@ -107,8 +107,7 @@ export const countCommits =
 
 /** The paths an attempt's commits changed and left, or why git could not list them. */
 export type PathsChanged =
-  | { kind: 'listed'; paths: string[] }
-  | { kind: 'unlisted'; reason: string };
+  { kind: 'listed'; paths: string[] } | { kind: 'unlisted'; reason: string };
 
 /**
  * Lists the paths the commits on `branch` in `clone` after `since` changed and did not delete;

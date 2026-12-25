@@ -4,7 +4,6 @@
 // calls it, and its fields hold the current test's state, so a test reads them through the object.
 // No process starts.
 
-import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach } from 'node:test';
