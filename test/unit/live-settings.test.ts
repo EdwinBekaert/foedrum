@@ -10,12 +10,15 @@ import { generations } from '../../src/cli/generations.ts';
 import { liveSettings, QUIET_MS } from '../../src/cli/live-settings.ts';
 import { type ServeInputs, serveSetup } from '../../src/cli/serve-config.ts';
 import { setupFilesIn } from '../../src/cli/setup-files.ts';
+import { attemptOf, isOver } from '../../src/engine/driver.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { keyOwners, UnreadSources } from '../../src/engine/effects.ts';
+import { fold } from '../../src/engine/fold.ts';
 import { removeTree } from '../../src/platform/remove.ts';
 import { repositoryChecks, repositoryConfig } from '../helpers/brewery-config.ts';
 import { fakeSettings } from '../helpers/fake-settings.ts';
 import { agentsFile } from '../helpers/models.ts';
+import { attemptOf as endedAttempt, orderedEvents } from '../helpers/rewind-events.ts';
 import {
   brewer,
   clone,
@@ -66,12 +69,16 @@ const following = (start: Files) => {
   const watched = fakeSettings(start);
   const live = liveSettings(started, watched.settings, () => new Date(now));
   live.watch();
-  const take = (next: Partial<Files>): string[] => {
-    watched.write(next);
-    now += QUIET_MS;
+  /** What serve says at a tick `ms` later. */
+  const tick = (ms: number): string[] => {
+    now += ms;
     return live.look();
   };
-  return { live, started, take };
+  const take = (next: Partial<Files>): string[] => {
+    watched.write(next);
+    return tick(QUIET_MS);
+  };
+  return { live, started, watched, tick, take };
 };
 
 describe('liveSettings: what only a restart changes', () => {
@@ -133,7 +140,11 @@ describe('liveSettings: what only a restart changes', () => {
       config: saved({ repositories }),
       local: local({ clones: { 'acme/web': `${clone}-moved` } }),
     });
-    assert.ok(lines.includes('repositories.acme/web.alias web -> www needs a restart'));
+    // Once, as what needs a restart: never also as taken over.
+    assert.deepStrictEqual(
+      lines.filter((line) => line.includes('.alias')),
+      ['repositories.acme/web.alias web -> www needs a restart'],
+    );
     assert.match(lines.join('\n'), /repositories\.acme\/web\.clone .*-moved needs a restart/);
     assert.ok(lines.includes('repositories.acme/web.checks.test npm test -> npm run all'));
     const now = serve.live.setup();
@@ -144,6 +155,36 @@ describe('liveSettings: what only a restart changes', () => {
     assert.deepStrictEqual(
       now.intake.repositories.map(({ alias }) => alias),
       ['web'],
+    );
+  });
+
+  it('keeps the GitHub host it started with when githubApi changes, and asks a restart', () => {
+    const serve = following(files());
+    const githubApi = 'https://ghe.example/api/v3';
+    assert.deepStrictEqual(serve.take({ config: saved({ githubApi }) }), [
+      `githubApi none -> ${githubApi} needs a restart`,
+    ]);
+    assert.deepStrictEqual(serve.live.setup().github, serve.started.github);
+  });
+
+  it("keeps Foedrum's own defaults as it started with them when it takes other files over", () => {
+    const withDefault = (lens: string, users: string[]): Partial<Files> => ({
+      config: saved({ users }),
+      brewery: {
+        ...serveInputs().files.brewery,
+        defaults: {
+          lenses: [{ path: 'defaults/lenses/diff/own-lens.md', text: `# Own\n\n${lens}` }],
+        },
+      },
+    });
+    const start = files(withDefault('One.', ['ann']));
+    const serve = following(start);
+    const lines = serve.take(withDefault('Two.', ['ann', 'bo']));
+    assert.deepStrictEqual(lines, ['users ann -> ann, bo']);
+    assert.deepStrictEqual(
+      serve.live.setup().files.brewery.defaults,
+      start.brewery.defaults,
+      'the defaults of another Foedrum were taken over',
     );
   });
 
@@ -197,6 +238,32 @@ describe('liveSettings: at a later takeover', () => {
     assert.match(serve.take(broken).join('\n'), named);
     assert.deepStrictEqual(serve.take({ config: saved() }), []);
     assert.match(serve.take(broken).join('\n'), named);
+  });
+
+  it('says again that the files cannot be read when that comes back after a read', () => {
+    const serve = following(files());
+    const busy = new Error('EBUSY: resource busy or locked');
+    serve.watched.fail(busy);
+    assert.match(serve.tick(QUIET_MS).join('\n'), /cannot be read: EBUSY/);
+    serve.watched.fail(undefined);
+    assert.deepStrictEqual(serve.tick(QUIET_MS), []);
+    serve.watched.fail(busy);
+    assert.match(serve.tick(QUIET_MS).join('\n'), /cannot be read: EBUSY/);
+  });
+
+  it('forgets an unreported change that was undone: made again, it is read twice before it counts', () => {
+    const serve = following(files());
+    const changed = { config: saved({ users: ['ann', 'bo'] }) };
+    assert.deepStrictEqual(serve.tick(0), []);
+    serve.watched.change(changed);
+    assert.deepStrictEqual(serve.tick(60_000), [], 'the slow check reads it first');
+    serve.watched.change({ config: saved() });
+    assert.deepStrictEqual(serve.tick(5000), []);
+    serve.watched.change(changed);
+    // The files are read by the slow check alone again, not at every tick.
+    assert.deepStrictEqual(serve.tick(5000), []);
+    assert.deepStrictEqual(serve.tick(60_000), []);
+    assert.deepStrictEqual(serve.tick(5000), ['users ann -> ann, bo']);
   });
 
   it('counts an unreported change at the next tick after the slow check first read it', () => {
@@ -344,13 +411,19 @@ describe('the parts a driver keeps of its settings', () => {
   it('lets go of what an attempt that is over began with, and keeps the rest', () => {
     const first = workRootSetup(resolve('work'));
     let setup = first;
+    const over = { batchId: '12-1', stepId: 'brew', attempt: 1 };
+    const running = { batchId: '12-1', stepId: 'taste', attempt: 1 };
+    // The log as the driver reads it: brew finished, and was never abandoned.
+    const state = fold([
+      ...orderedEvents,
+      ...endedAttempt('brew', 1),
+      ...endedAttempt('taste', 1).slice(0, -1),
+    ]);
     const built = generations(
       () => setup,
       (made) => made,
-      ({ batchId }) => batchId === '1-1',
+      (ref) => isOver(attemptOf(state, ref)),
     );
-    const over = { batchId: '1-1', stepId: 'brew', attempt: 1 };
-    const running = { batchId: '2-1', stepId: 'brew', attempt: 1 };
     built.begin(over);
     built.begin(running);
     setup = { ...first };

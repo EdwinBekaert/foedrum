@@ -174,6 +174,10 @@ describe('the kind a command takes by its name', () => {
     needs('skip', failedStop, { kind: 'skip', ...of });
   });
 
+  it('takes the kind skip for skip of a step that proposes and used up its attempts, with no list', () => {
+    needs('skip', () => failedStop('ideas', 'crop'), { kind: 'skip', ...of });
+  });
+
   it('takes the kind cancel for cancel', () => {
     needs('cancel', failedStop, { kind: 'cancel', ...of });
   });
@@ -315,6 +319,12 @@ describe("the Barkeeper's approve of a plan with facts", () => {
     assert.equal(planOf(plan)?.subOrders.length, 2, 'the fixture is no plan');
     const added = accepted(logOf(planStop(plan), grantsOf(['plan'])), { kind: 'approve', ...of });
     assert.ok(added.some(({ type }) => type === 'batch.approved'));
+  });
+
+  it('is accepted for a plan whose list of facts is empty with plan handed over', () => {
+    const plan = planOfTwo([]);
+    assert.deepEqual(planOf(plan)?.subOrders[1]?.facts, [], 'the fixture holds no empty list');
+    accepted(logOf(planStop(plan), grantsOf(['plan'])), { kind: 'approve', ...of });
   });
 });
 

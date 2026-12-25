@@ -51,11 +51,11 @@ const question = (q: string, options: string[]) => ({
 const answering = (recipe: string, reason: StuckReason): Event[] =>
   stuckAtEvents(recipe, reason, ['answer', 'cancel'], batchId);
 
-/** A stop where every option but answer and approve is offered. */
-export const failedStop = (recipe = 'asks'): Event[] =>
+/** A stop where every option but answer and approve is offered, once `stepId` used up its attempts. */
+export const failedStop = (recipe = 'asks', stepId = 'plan'): Event[] =>
   stuckAtEvents(
     recipe,
-    { kind: 'attempts_exhausted', stepId: 'plan', attempts: 2, lastReason: 'tests fail' },
+    { kind: 'attempts_exhausted', stepId, attempts: 2, lastReason: 'tests fail' },
     ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
     batchId,
   );
