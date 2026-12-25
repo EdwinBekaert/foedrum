@@ -86,6 +86,25 @@ describe('what a file declares of a reported test', () => {
     assert.equal(lineOutsideTests(text, [5], ['Calc.AddTests.Adds(a: 1)']), undefined);
   });
 
+  it('takes an enclosing line that opens no group, such as a loop, for none', () => {
+    const text = [
+      "describe('addition', () => {",
+      '  for (const n of [1, 2]) {',
+      "    it('works', () => {",
+      '      assert.ok(add(n, 0));',
+      '    });',
+      '  }',
+      '});',
+      "describe('clamping', () => {",
+      "  it('works', () => {",
+      '    assert.ok(clamp(1));',
+      '  });',
+      '});',
+    ].join('\n');
+    const test = { name: 'works', groups: ['addition'] };
+    assert.equal(lineOutsideTests(text, [4, 10], [test]), 10);
+  });
+
   it('counts every test of a name as added when two claim the one declaration', () => {
     const reports = unplacedReport('test_zero', 'test_zero').map((report) => ({
       ...report,

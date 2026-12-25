@@ -4,7 +4,12 @@
 
 import { posix } from 'node:path';
 import { isAbsolutePath, reportPath } from '../formats/coverage-report.ts';
-import { type ReportedTest, type TestReport, testPath } from '../formats/test-report.ts';
+import {
+  type NamedTest,
+  type ReportedTest,
+  type TestReport,
+  testPath,
+} from '../formats/test-report.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { inSupportFolder } from './gravity.ts';
@@ -297,17 +302,16 @@ const declaresInCode = (line: string, name: string): boolean => {
   );
 };
 
+/** A name without the groups a runner may report before it (`group > test`). */
+const ownNameOf = (name: string): string => String(name.split(' > ').at(-1));
+
 /**
- * Whether `line` declares the test `name`: a test call that quotes it, or a method of its name. A
- * runner may report the groups before a name (`group > test`), which the line does not hold.
+ * Whether `line` declares the test `name`: a test call that quotes it, with or without the groups
+ * before it, which the line does not hold, or a method of its name.
  */
-const declaresTest = (line: string, name: string): boolean => {
-  const ownName = String(name.split(' > ').at(-1));
-  return (
-    (TEST_OPENING.test(line) && (declares(line, name) || declares(line, ownName))) ||
-    declaresInCode(line, name)
-  );
-};
+const declaresTest = (line: string, name: string): boolean =>
+  (TEST_OPENING.test(line) && (declares(line, name) || declares(line, ownNameOf(name)))) ||
+  declaresInCode(line, name);
 
 /** The class a line of Python or C# declares, as its first capture. */
 export const CLASS_DECLARATION = /^\s*(?:\[[^\]]*\]\s*)*(?:\w+\s+)*class\s+([\p{L}\p{N}_]+)/u;
@@ -324,8 +328,11 @@ const groupOpenedBy = (line: string, parts: readonly string[]): string | undefin
   return parts.find((part) => declares(line, part)) ?? '';
 };
 
-/** A test as far as its name and the groups a report gives it say which it is. */
-type NamedTest = Pick<ReportedTest, 'name' | 'groups' | 'classname'>;
+/** A classname that is a file's path, as vitest writes it, rather than a dotted name. */
+export const PATH_CLASSNAME = /[/\\]/;
+
+/** What parts a dotted classname: .NET writes a nested class after a `+`. */
+export const CLASSNAME_SEPARATOR = /[.+]/;
 
 /**
  * For each way a report says what a test stands in (its suites or subtests, its classname's parts,
@@ -338,29 +345,33 @@ const statedGroups = (
 ): string[][] =>
   [
     groups,
-    /^$|[/\\]/.test(classname) ? [] : classname.split(/[.+]/),
+    classname === '' || PATH_CLASSNAME.test(classname) ? [] : classname.split(CLASSNAME_SEPARATOR),
     name.split(' > ').slice(0, -1),
   ].map((source) =>
     source.filter((part) => lines.some((line) => groupOpenedBy(line, [part]) === part)),
   );
 
-/** The groups of `parts` and every other opened above line `index` of `lines`, outermost first. */
-const openedAbove = (
-  lines: readonly string[],
-  index: number,
-  parts: readonly string[],
-): string[] => {
-  const opened: string[] = [];
-  let indent = indentOf(String(lines[index]));
-  for (let at = index - 1; at >= 0; at--) {
+/**
+ * The indexes, nearest first, of the lines of `lines` from index `from` up that each open something
+ * of their own, indented less than the one found before it, the first less than `indent`.
+ */
+const linesOver = (lines: readonly string[], from: number, indent = Number.POSITIVE_INFINITY) => {
+  const over: number[] = [];
+  let under = indent;
+  for (let at = from; at >= 0; at--) {
     const each = String(lines[at]);
-    if (!STARTS.test(each) || indentOf(each) >= indent) continue;
-    indent = indentOf(each);
-    const group = groupOpenedBy(each, parts);
-    if (group !== undefined) opened.unshift(group);
+    if (!STARTS.test(each) || indentOf(each) >= under) continue;
+    under = indentOf(each);
+    over.push(at);
   }
-  return opened;
+  return over;
 };
+
+/** The groups of `parts` and every other opened above line `index` of `lines`, outermost first. */
+const openedAbove = (lines: readonly string[], index: number, parts: readonly string[]): string[] =>
+  linesOver(lines, index - 1, indentOf(String(lines[index])))
+    .flatMap((at) => groupOpenedBy(String(lines[at]), parts) ?? [])
+    .reverse();
 
 const timesIn = (list: readonly string[], item: string): number =>
   list.filter((each) => each === item).length;
@@ -408,19 +419,15 @@ export function lineOutsideTests(
 ): number | undefined {
   const lines = text.split('\n');
   const named = tests.map((test) => (typeof test === 'string' ? { name: test } : test));
-  return at.find((line) => {
-    let indent = Number.POSITIVE_INFINITY;
-    for (let index = line - 1; index >= 0; index--) {
-      const each = String(lines[index]);
-      if (!STARTS.test(each) || indentOf(each) >= indent) continue;
-      const inside = named.some(
-        (test) => declaresTest(each, test.name) && isItsDeclaration(lines, index, test),
-      );
-      if (inside) return false;
-      indent = indentOf(each);
-    }
-    return true;
-  });
+  return at.find(
+    (line) =>
+      !linesOver(lines, line - 1).some((index) =>
+        named.some(
+          (test) =>
+            declaresTest(String(lines[index]), test.name) && isItsDeclaration(lines, index, test),
+        ),
+      ),
+  );
 }
 
 /**
@@ -759,9 +766,7 @@ const undeclaredTests = (
   // A runner may report a name after its groups, which no file quotes.
   const whole = (name: string): boolean =>
     !name.includes(' > ') || texts.some((text) => quoted(text, name) > 0);
-  const byName = Map.groupBy(unplaced, ({ name }) =>
-    whole(name) ? name : String(name.split(' > ').at(-1)),
-  );
+  const byName = Map.groupBy(unplaced, ({ name }) => (whole(name) ? name : ownNameOf(name)));
   return [...byName.values()].flatMap((tests) => {
     const [{ name }] = tests as [ReportedTest];
     const count = whole(name)

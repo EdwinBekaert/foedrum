@@ -33,12 +33,11 @@ export interface ReportedTest {
   ownAssertion?: true;
 }
 
+/** A test as far as its name and the groups a report gives it say which it is. */
+export type NamedTest = Pick<ReportedTest, 'name' | 'groups' | 'classname'>;
+
 /** A test's path, which tells it from a namesake: what it stands in, its classname and its name. */
-export const testPath = ({
-  groups = [],
-  classname,
-  name,
-}: Pick<ReportedTest, 'groups' | 'classname' | 'name'>): string =>
+export const testPath = ({ groups = [], classname, name }: NamedTest): string =>
   [...groups, ...(classname === undefined ? [] : [classname]), name].join(' > ');
 
 /** A test's place as its report writes it: the file of its declaration, and its line where given. */

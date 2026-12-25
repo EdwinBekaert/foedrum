@@ -3,12 +3,15 @@
 // compared with the files git lists and never made into a path or a pattern. The rules are
 // docs/design/checks/red-proof.md's.
 
+import type { ReportedTest } from '../formats/test-report.ts';
 import {
   CLASS_DECLARATION,
+  CLASSNAME_SEPARATOR,
   inModuleOf,
   inTestAreas,
   keyOf,
   type MappedReport,
+  PATH_CLASSNAME,
 } from './red-proof.ts';
 import { areaOf, type EffectiveModule } from './test-map.ts';
 
@@ -92,7 +95,7 @@ export async function classnameFiles(
   for (const [key, { module, classname }] of wanted) {
     const own = testFiles.filter(inModuleOf(moduleOf, module));
     let found = own.filter((path) =>
-      /[/\\]/.test(classname)
+      PATH_CLASSNAME.test(classname)
         ? fitsPath(path, classname, foldCase)
         : fitsPython(path, classname, foldCase),
     );
@@ -100,8 +103,7 @@ export async function classnameFiles(
       const classes = declared ?? (await classesOfFiles());
       if ('error' in classes) return classes;
       declared = classes;
-      // .NET writes a nested class after a `+`.
-      const type = String(classname.split(/[.+]/).at(-1));
+      const type = String(classname.split(CLASSNAME_SEPARATOR).at(-1));
       found = own.filter((path) => classes.get(path)?.has(type) === true);
     }
     const [file] = found;
@@ -109,6 +111,16 @@ export async function classnameFiles(
   }
   return { places };
 }
+
+/** The file `places` holds for a test of `module`'s report that has no location, if any. */
+const placeOf = (
+  { location, classname }: ReportedTest,
+  module: string | undefined,
+  places: Places,
+): string | undefined =>
+  location !== undefined || classname === undefined
+    ? undefined
+    : places.get(placeKey(module, classname));
 
 /** `reports` with each test that has no location placed in the file `places` holds for it. */
 export const placedByClassname = (
@@ -118,9 +130,7 @@ export const placedByClassname = (
   reports.map((report) => ({
     ...report,
     tests: report.tests.map((test) => {
-      const { location, classname } = test;
-      if (location !== undefined || classname === undefined) return test;
-      const file = places.get(placeKey(report.module, classname));
+      const file = placeOf(test, report.module, places);
       return file === undefined ? test : { ...test, location: { file } };
     }),
   }));
@@ -136,9 +146,8 @@ export const withoutOlder = (
 ): MappedReport[] =>
   reports.map((report) => ({
     ...report,
-    tests: report.tests.filter(({ location, classname }) => {
-      if (location !== undefined || classname === undefined) return true;
-      const file = places.get(placeKey(report.module, classname));
+    tests: report.tests.filter((test) => {
+      const file = placeOf(test, report.module, places);
       return file === undefined || changed.has(file);
     }),
   }));
