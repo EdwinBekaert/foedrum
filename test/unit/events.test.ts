@@ -344,6 +344,9 @@ const valid: Record<Exclude<Event['type'], Unbuilt>, Event> = {
     attempt: 2,
     deadlineAt: '2026-12-31T17:30:00.000Z',
   }),
+  'right.granted': eventBuilders['right.granted']({ kind: 'plan' }),
+  'right.revoked': eventBuilders['right.revoked']({ kind: 'plan' }),
+  'command.refused': eventBuilders['command.refused']({ batchId: 'b1' }),
 };
 
 const accepts = (

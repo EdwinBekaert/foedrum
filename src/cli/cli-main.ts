@@ -38,9 +38,10 @@ import { readKeptBranches } from './kept-branches-git.ts';
 import { lensSource } from './lens-report.ts';
 import { boardTerminal, liveTerminal, type TerminalStream } from './live-terminal.ts';
 import { sendExample } from './notify.ts';
-import { resolveRewindCommits } from './rewind-commits.ts';
+import { firstParentLine, resolveRewindCommits } from './rewind-commits.ts';
 import { type CliResult, runCli } from './run.ts';
 import {
+  attemptBase,
   attemptClone,
   githubHostname,
   readBreweryConfig,
@@ -68,8 +69,18 @@ export const cliFromCheckout = async (
     user?: () => string;
     /** The checkout whose lag behind origin's main status says; default the one Foedrum's code runs from. */
     checkout?: () => string | undefined;
+    /** The environment the command runs in; default the process's. */
+    env?: Readonly<Record<string, string | undefined>>;
   },
 ): Promise<CliResult> => {
+  const env = options?.env ?? process.env;
+  // Only the engineer's own surface may be left unsaid: any other word is refused, so a misspelt
+  // one never runs with every right.
+  const surface = env.FOEDRUM_SURFACE ?? '';
+  if (surface !== '' && surface !== 'barkeeper') {
+    const line = 'foedrum: FOEDRUM_SURFACE names no surface: set it to barkeeper, or unset it\n';
+    return { exitCode: 1, stdout: '', stderr: line };
+  }
   const readText = (...path: string[]): string | undefined => {
     const file = join(cwd, ...path);
     return existsSync(file) ? readFileSync(file, 'utf8') : undefined;
@@ -114,6 +125,10 @@ export const cliFromCheckout = async (
   // The checkout Foedrum's code runs from against origin/main as serve's last fetch left it, not the
   // Brewery's folder: `status` fetches nothing.
   const behind = () => readBehind(runGitWith(options?.exec), (options?.checkout ?? codeCheckout)());
+  // The clone of a repository as serve finds it.
+  const repoClone = (repo: string) => attemptClone(configFiles(), homedir(), repo);
+  // A rewind's commits are read there.
+  const rewindSources = { git: runGitWith(options?.exec), cloneOf: repoClone, exists: existsSync };
   // The client for the GitHub host `config` names, through the runner a test gives. The client reads
   // only its own keys of `options`: its runner, `exec`.
   const ghClient = (config: BreweryConfig) =>
@@ -137,32 +152,28 @@ export const cliFromCheckout = async (
       brewers: () => brewerSource(loadBrewery(cwd)),
       lenses: () => lensSource(loadBrewery(cwd)),
       user: options?.user ?? (() => userName(() => userInfo().username, process.env)),
-      surface: 'terminal',
+      surface: surface === '' ? 'terminal' : surface,
       now,
       zone,
       version: foedrumVersion,
       // Through the engine's git, in each repository's clone as serve finds it.
-      readKeptBranches: (state, unpushed) => {
-        const cloneOf = (repo: string) => attemptClone(configFiles(), homedir(), repo);
-        return readKeptBranches(state, unpushed, { git: runGitWith(options?.exec), cloneOf });
-      },
-      // A rewind's commits, in the clone of each repository as serve finds it.
-      resolveRewindCommits: (commits) =>
-        resolveRewindCommits(commits, {
-          git: runGitWith(options?.exec),
-          cloneOf: (repo) => attemptClone(configFiles(), homedir(), repo),
-          exists: existsSync,
+      readKeptBranches: (state, unpushed) =>
+        readKeptBranches(state, unpushed, { git: runGitWith(options?.exec), cloneOf: repoClone }),
+      resolveRewindCommits: (commits) => resolveRewindCommits(commits, rewindSources),
+      firstParentLine: (repo, from, to) =>
+        firstParentLine(repo, from, to, {
+          ...rewindSources,
+          baseOf: (named) => attemptBase(readText('foedrum.jsonc'), named),
         }),
       // The Gauger's test files, read in the clone of the batch's repository as serve finds it, with
       // the repository's test map where foedrum.jsonc says it is kept.
       gaugerFixes: (state, batchId, open, fix) => {
         const git = runGitWith(options?.exec);
-        const clone = (repo: string) => attemptClone(configFiles(), homedir(), repo);
         const { repositories } = readBreweryConfig(readText('foedrum.jsonc'), cwd);
         return gaugerFixes(state, batchId, open, fix, {
           git,
           recipes: breweryRecipes(cwd),
-          clone,
+          clone: repoClone,
           testMap: (cloneOf) =>
             testMaps({
               git,
@@ -327,7 +338,7 @@ export const cliFromCheckout = async (
       setupProblems: async () => (await import('./serve-main.ts')).setupProblemsIn(cwd),
       // Loaded only for init: the terminal's questions and the Brewery's files.
       init: async (input) => (await import('./init-main.ts')).initFromCheckout(cwd, options, input),
-      env: process.env,
+      env,
     });
   } catch (error) {
     const message = messageOf(error);

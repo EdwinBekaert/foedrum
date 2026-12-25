@@ -99,7 +99,7 @@ describe('foedrum merged applies the close effects through serve’s setup (ADR 
     const { exitCode, stdout, stderr } = await cliFromCheckout(
       ['merged', '144', pullRequest],
       brewery.path,
-      { exec: exec(), resolve: madeUpPath, denylist: noDenylist, user: () => 'ann' },
+      { exec: exec(), resolve: madeUpPath, denylist: noDenylist, user: () => 'ann', env: {} },
     );
     assert.equal(stderr, '');
     assert.equal(exitCode, 0);

@@ -386,6 +386,9 @@ export const lifeEndOf = (events: readonly { event: Event }[]): LifeEnd | undefi
       case 'push.allowed':
       case 'sub_order.merged':
       case 'sub_order.dropped':
+      case 'right.granted':
+      case 'right.revoked':
+      case 'command.refused':
         break;
       default:
         event satisfies never;

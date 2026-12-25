@@ -65,6 +65,7 @@ describe('foedrum status reads the check slots as the driver counts them (ADR 13
       exec: cannedGhLogin(startsNothing),
       resolve: madeUpPath,
       denylist: noDenylist,
+      env: {},
     });
   const status = async (): Promise<string> => {
     const { exitCode, stdout, stderr } = await run();
@@ -220,6 +221,7 @@ describe('foedrum status reads the check slots as the driver counts them (ADR 13
         resolve: madeUpPath,
         denylist: noDenylist,
         board: { stream, env: { TERM: 'xterm' } },
+        env: {},
       });
       assert.deepEqual(result, { exitCode: 0, stdout: '', stderr: '' });
       return writes.join('');

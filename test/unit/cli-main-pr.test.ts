@@ -81,6 +81,7 @@ describe('foedrum pr through the factory that wires its reads and its claim', ()
           resolve: madeUpPath,
           denylist: noDenylist,
           user: () => 'ann',
+          env: {},
         }),
     };
   };

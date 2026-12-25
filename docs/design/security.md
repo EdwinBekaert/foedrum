@@ -44,10 +44,24 @@ flowchart LR
 GitHub — the maintainer's `gh` login (`gh auth login`, kept in the OS keyring), for the API through `gh api` and for git pushes with `gh` as git's credential helper (`gh auth setup-git`); `foedrum doctor` checks both, and Foedrum never holds a token ([ADR 0073](../adr/0073-github-only-through-gh-s-own-login.md)).
 A GitHub App comes later, as a second kind of `gh` login.
 
+## The Barkeeper
+
+The Barkeeper is an assistant that runs `foedrum` with `FOEDRUM_SURFACE=barkeeper` set, with the rights the engineer hands it ([the Barkeeper](humans/commands.md#the-barkeeper), [ADR 2226a](../adr/2226a-the-engineer-hands-the-barkeeper-each-right-by-kind.md)).
+`decide` holds the rights inside the transaction that records a command, so a right taken back counts from the next command, and the command log records a refusal for want of a right.
+
+What the reading commands print holds text of issues and brewers, such as a question, a finding or a handover, which can steer the Barkeeper.
+What limits that steering is the rights: the Barkeeper runs only the kinds of command the engineer handed over, and some kinds are never handed over and cannot be, among them a refused push, a sanitize stop, a list of proposals, a changed issue, a plan with outside facts and the rights themselves.
+Within a right it was handed, steered text can still choose what the Barkeeper does.
+
+The variable only says whose command it is.
+A session of the Barkeeper in which `FOEDRUM_SURFACE` is unset is the terminal and has every right, and nothing in Foedrum detects it: whoever starts that session sets the variable, and a session that can change its own environment can clear it.
+Claude Code's permission rules are not a security boundary against that.
+
 ## What these rules don't cover
 
 The holes the table above and the [trust boundaries](../trust-boundaries.md) leave open, each where it is described:
 
+- A session of the Barkeeper with `FOEDRUM_SURFACE` unset has every right (the Barkeeper, above).
 - The refusal of an outside question reads names and secret shapes, not meaning: a company, a person, a name in the code or a description of private work passes it, and the Hop scout may then search for it or fetch any address with it (the web-search row, [ADR 0841b](../adr/0841b-only-the-hop-scout-reaches-the-web-and-it-is-given-the-outside-questions-alone.md)).
 - claude tells a session the signed-in account's email, the Hop scout's too, so a web page could get the scout to send it on ([trust boundaries](../trust-boundaries.md), [a session on another machine](recipes/sessions-elsewhere.md), [ADR 0841d](../adr/0841d-a-hop-scout-s-session-runs-in-a-folder-of-its-own-outside-every-repository.md)).
 - On the permissions-only level a brewer runs as the user, as the agent does in the user's own sessions; the agent's sandbox, the sandboxed level, is what keeps the user's home folder and the logins in it away from its commands, as its docs say, apart from what it re-opens, git's global configuration and the toolchain folders of serve's PATH among them; on the sandboxed level Foedrum hides from a brewer's commands the variables the agent's `env` sets, on the permissions-only level they can read a login there, and Foedrum names no login place (the secret-leakage row, [ADR 0688a](../adr/0688a-only-the-named-agent-s-login-reaches-a-brewer.md), [ADR 0010](../adr/0010-cross-platform-and-isolation-levels.md), [ADR 0160](../adr/0160-sandboxed-commands-read-only-inside-the-working-directories.md), [ADR 0162](../adr/0162-sandboxed-commands-read-the-toolchain-folders-of-the-driver-s-path.md), [ADR 0414](../adr/0414-attempt-settings-name-no-login-places-the-agent-s-sandbox-hides-the-person-s-logins.md)).

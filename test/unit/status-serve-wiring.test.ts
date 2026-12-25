@@ -58,6 +58,7 @@ describe("cliFromCheckout: foedrum status, the serve of its Brewery and the chec
       exec: cannedGhLogin(exec),
       resolve: madeUpPath,
       denylist: noDenylist,
+      env: {},
       ...(checkout === undefined ? {} : { checkout }),
     });
 
