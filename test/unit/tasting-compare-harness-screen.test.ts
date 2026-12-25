@@ -247,9 +247,12 @@ const porterMode = (orderFile: string, more: Partial<Mode<'porter'>> = {}): Mode
  * The fakes a run brews on: a git that answers every command, as the test check's look for a test
  * map and the scripted brewer's commit need, and serve's machine over fake worktrees, a test check
  * that passes, a fake push and an in-memory store. It records each git command with its folder,
- * and the options serve's machine was made with.
+ * and the options serve's machine was made with. The state branch takes `startTurns` turns of the
+ * event loop to start, as many as a slow machine needs for it.
  */
-const fakeTools = (): HarnessTools & {
+const fakeTools = (
+  startTurns = 0,
+): HarnessTools & {
   checks: string[];
   gits: [string, string][];
   machines: Parameters<HarnessTools['machine']>[1][];
@@ -285,7 +288,12 @@ const fakeTools = (): HarnessTools & {
         // runBrew closes its store when it ends, and the harness reads the run's events after.
         openStore: () => ({ ...store, close: () => {} }),
         stateBranch: () => ({
-          start: async () => ({ decision: 'ready' }),
+          start: async () => {
+            for (let turn = 0; turn < startTurns; turn++) {
+              await new Promise((resolve) => setImmediate(resolve));
+            }
+            return { decision: 'ready' };
+          },
           flush: async () => ({ kind: 'unchanged' }),
         }),
         worktrees: async () => fakeWorktrees({ root: join(serve.workRoot, 'attempts') }),
@@ -418,6 +426,19 @@ describe('compare: the lines of the runs the harness brews', () => {
     // standard output gets.
     assert.deepEqual(calls.slice(-3), ['cursorTo(0)', 'clearLine(0)', 'write("\\n")']);
     assert.equal(output.at(-1), 'table of 1 runs\n');
+  });
+
+  it('brews a run to its end on a terminal however many turns of the event loop its start takes', async () => {
+    const { stream, calls } = fakeStream();
+    const screen = harnessScreen(stream, {});
+    const tools = fakeTools(12_000);
+    await compare(porterMode(orderFile), { ...settings, folder, screen, tools });
+
+    assert.equal(tools.checks.length, 1);
+    assert.ok(
+      calls.some((call) => call.includes('porter-1 ended on_tap in ')),
+      calls.slice(-10).join('\n'),
+    );
   });
 
   it('a run that could not run rejects with its reason and does not end the process', async () => {
