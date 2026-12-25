@@ -117,7 +117,8 @@ Only what the report says of the failure shows that a test failed by its own: th
 - **pytest** (no type): a message that starts with `assert ` or `AssertionError`;
 - **xunit** (no type, `failure` as JunitXml.TestLogger writes it, or a type in `Xunit.Sdk`): a message that starts with `Assert.<name>() Failure`. A thrown exception's message starts with its type.
 
-A type that is none of these is judged by no text. An `<error>` (a pytest setup or teardown) is never one.
+A type that is none of these is judged by no text.
+An `<error>` (a pytest setup or teardown) is never one.
 A test the report places at no line counts as the round's only when the round added it, and a test whose lines the round only removed is not its own.
 Any other failing test refuses the round, named as a new test or an older one, and no survivor is run for it.
 A round proven red so still runs the survivors, and those that none of the tests that count (above) kills are kept on the red step's `step.finished` as `survivorsLeft` and go to the note on the pull request and, after the merge, to the leftovers issue ([ADR 2132](../../adr/2132-mutant-survivors-are-filed-at-the-merge-into-one-open-mutants-issue.md), [ADR 2214](../../adr/2214-a-merged-batch-s-leftovers-go-into-one-issue-per-target-repository.md), [tasting](../recipes/tasting.md)).

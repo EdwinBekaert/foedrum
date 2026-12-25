@@ -655,7 +655,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const changed = new Set([
       ...keptPaths(diff),
       ...(sentBack?.diff ?? []).flatMap(({ oldPath, newPath }) => [oldPath, newPath]),
-    ]) as ReadonlySet<string>;
+    ]);
     const added =
       sentBack === undefined
         ? []

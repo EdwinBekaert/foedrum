@@ -132,7 +132,7 @@ export const placedByClassname = (
 export const withoutOlder = (
   reports: readonly MappedReport[],
   places: Places,
-  changed: ReadonlySet<string>,
+  changed: ReadonlySet<string | undefined>,
 ): MappedReport[] =>
   reports.map((report) => ({
     ...report,
