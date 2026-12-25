@@ -209,9 +209,7 @@ export const ladderGitConfig = (scratch: string): string => {
 
 /** How a life of the Cellar stands, from its store's events. */
 export type LadderLifeEnd =
-  | { kind: 'brewing' }
-  | { kind: 'ended'; line: string }
-  | { kind: 'failed'; line: string };
+  { kind: 'brewing' } | { kind: 'ended'; line: string } | { kind: 'failed'; line: string };
 
 /** The sub-orders' batches of the planned order, in the order they were ordered. */
 const subOrderBatches = (batches: Iterable<Batch>): Batch[] =>

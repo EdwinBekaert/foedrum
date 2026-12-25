@@ -256,8 +256,7 @@ export const defaultRefusal = (setup: ServeSetup): string | undefined => {
 };
 
 export type ServeSetupResult =
-  | { kind: 'ready'; setup: ServeSetup }
-  | { kind: 'refused'; problems: string[] };
+  { kind: 'ready'; setup: ServeSetup } | { kind: 'refused'; problems: string[] };
 
 const DEFAULT_API = 'https://api.github.com';
 const DEFAULT_BASE = 'main';

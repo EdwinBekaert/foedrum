@@ -21,9 +21,7 @@ export const TEST_MAP_PATH = '.foedrum/test-map.jsonc';
 
 /** A test map as it was read: none, the map, or why it could not be. */
 export type MapRead =
-  | { kind: 'none' }
-  | { kind: 'map'; map: TestMap }
-  | { kind: 'unreadable'; reason: string };
+  { kind: 'none' } | { kind: 'map'; map: TestMap } | { kind: 'unreadable'; reason: string };
 
 /** Reads the text of a test map: a syntax or schema error is a reason, never no map. */
 export const readTestMap = (text: string): MapRead => {

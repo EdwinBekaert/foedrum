@@ -7,9 +7,7 @@ import type { MappedReport } from './red-proof.ts';
 
 /** What one mutant's run says, before a timeout or an invalid mutant is told apart. */
 export type RunVerdict =
-  | { kind: 'killed'; by: string }
-  | { kind: 'survived' }
-  | { kind: 'notJudged'; why: string };
+  { kind: 'killed'; by: string } | { kind: 'survived' } | { kind: 'notJudged'; why: string };
 
 interface Count {
   passed: number;

@@ -7,7 +7,7 @@ import type { WorktreeMerge } from '../engine/base-merge.ts';
 import { isCommitSha, type KeptFile, MAX_CONFLICTS, noCommitSha } from '../schemas/store.ts';
 import { worktreeStatus } from './attempt-worktrees.ts';
 import { aborts, fullSha, gitOutput } from './clone-git.ts';
-import { type Git, gitFailure } from './git.ts';
+import { gitFailure } from './git.ts';
 import { inWorktree, type WorktreeGitOptions } from './worktree-git.ts';
 
 /** What `git status --porcelain=v2` calls each kind of unmerged file, by its XY. */

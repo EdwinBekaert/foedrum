@@ -351,14 +351,7 @@ export const Step = z
 export type Step = z.infer<typeof Step>;
 
 export type StepKind =
-  | 'brewer'
-  | 'check'
-  | 'parallel'
-  | 'loop'
-  | 'gate'
-  | 'action'
-  | 'fanOut'
-  | 'prove';
+  'brewer' | 'check' | 'parallel' | 'loop' | 'gate' | 'action' | 'fanOut' | 'prove';
 
 /** The kind of a step: the one field that says what it does. */
 export function stepKind(step: Step): StepKind {
