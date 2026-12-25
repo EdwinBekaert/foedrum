@@ -1,6 +1,6 @@
 # 2222a. The red proof tells tests apart by path and knows pytest, xunit and node assertions
 
-Date: 2026-12-25 · Status: Accepted · Amends [2213](2213-a-later-gauger-round-on-code-may-strengthen-tidy-or-show-a-mistake.md) (a survivor round compares tests by their path, places a test whose report names no file, and knows a failed assertion of node's, pytest's and xunit's JUnit) and [1702](1702-a-test-the-report-places-at-no-line-is-an-older-one-when-a-changed-test-file-quoted-its-name-at-the-round-s-start.md) (Python's `def` and a C# method declare a name too, and namesakes may be told apart by their groups)
+Date: 2026-12-25 · Status: Accepted · Amends [2213](2213-a-later-gauger-round-on-code-may-strengthen-tidy-or-show-a-mistake.md) (a survivor round compares tests by their path, places a test whose report names no file, and knows a failed assertion of node's, pytest's and xunit's JUnit), [1702](1702-a-test-the-report-places-at-no-line-is-an-older-one-when-a-changed-test-file-quoted-its-name-at-the-round-s-start.md) (Python's `def` and a C# method declare a name too, and namesakes may be told apart by their groups) and [2091d](2091d-an-unplaced-test-s-name-counts-the-declarations-as-the-files-hold-them-after-the-round.md) (a name reported unplaced more times than it is declared no longer always adds every test of that name)
 
 ## Context
 
@@ -17,6 +17,7 @@ The rules in full are the [red proof](../design/checks/red-proof.md)'s.
 - **Groups in the source count only for a name declared twice.** A removed line then lies in a killing test only when the groups opened above it are those the report states, and lies outside when the report states none the file opens.
 - **A test with no file is placed by its classname** among the test files of its module that git lists: a file's path, a Python module's dotted path, or the one C# file that declares the class. No single file means no place.
 - **Older tests are known** by Python's `def` and C#'s methods too, counted by path, in every round the red proof reads the added tests of. A test a classname places in a file that neither the round nor the step changed is older.
+- **The groups say which namesakes are new.** When a name is reported unplaced more times than it is declared, the added tests are the paths whose groups the files declare too few times, and all of the name's paths where the groups cannot tell.
 - **A second mark, for the round's own red test only.** pytest's and xunit's by how the message starts, where the type says nothing; node's by the code of the error the test threw. The load-error search of [0535](0535-the-red-proof-leaves-a-failed-assertion-s-text-out-of-its-load-error-search.md) does not read it, so a text the code under test writes leaves nothing out of that search.
 
 The classname and the failure's text are written by the code under test.
