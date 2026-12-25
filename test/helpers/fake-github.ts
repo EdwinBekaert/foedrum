@@ -14,6 +14,8 @@ export interface FakeIssue {
   title?: string;
   /** Absent: open. `gone`: a person deleted it, and GitHub answers 410 for it. */
   state?: 'open' | 'closed' | 'gone';
+  /** Whether the number is a pull request's; absent: an issue's. */
+  pullRequest?: boolean;
   /** Set on an issue `openIssue` opened (its labels are `labels`), with the login that opened it. */
   body?: string;
   author?: string;
@@ -159,6 +161,10 @@ export const fakeGitHub = (options: FakeGitHubOptions = {}): FakeGitHub => {
       refs.delete(key);
       shas.delete(key);
       return true;
+    },
+    isPullRequest: async (repo, number) => {
+      count('isPullRequest');
+      return issues.get(refKey(repo, number))?.pullRequest === true;
     },
   };
 

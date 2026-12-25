@@ -25,7 +25,7 @@ import { notedSurvivors } from '../../src/engine/survivors.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { TastingFinding } from '../../src/schemas/out-doc.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
-import { eventBuilders } from '../helpers/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { done } from '../helpers/follow-on-endings.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
@@ -146,6 +146,16 @@ describe("an earlier approval's notes in the merge brief", () => {
     assert.equal(filedOf(listed).length, 9);
     assert.equal(listed.at(-1), '- `acceptance`: and 7 more');
     assert.equal(listed.length, 11);
+  });
+
+  it('takes none of the room for the others with the filed findings listed before them', () => {
+    const listed = lines([
+      ...attemptOf('acceptance', 1, {}, tasted('approve', numbered('old', 9, false))),
+      ...attemptOf('acceptance', 2, {}, tasted('approve', numbered('new', 1, true))),
+      ...attemptOf('acceptance', 3, {}, tasted('approve', [])),
+    ]);
+    assert.equal(filedOf(listed).length, 9);
+    assert.deepStrictEqual(listed.slice(9), [line('src/new1.ts:3', 'Odd name')]);
   });
 
   for (const [round, after] of [
@@ -278,7 +288,9 @@ describe("an approval's finding in a group (#2241)", () => {
     assert.equal(said(events, 'review'), '  noted');
   });
 
-  const taster = (id: string) => brewerStep(id, 'taster', { lens: `diff/${id}` });
+  const taster = (id: string, more: Record<string, unknown> = {}) =>
+    brewerStep(id, 'taster', { lens: `diff/${id}`, ...more });
+  const onFindings = { goto: 'implement', maxRounds: 3 };
   const files = {
     ...readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')),
     recipes: [
@@ -291,8 +303,22 @@ describe("an approval's finding in a group (#2241)", () => {
             {
               id: 'tasting',
               parallel: [taster('correctness'), taster('acceptance')],
-              onFindings: { goto: 'implement', maxRounds: 3 },
+              onFindings,
             },
+            { action: 'openPullRequest' },
+          ],
+          { testFirst: false },
+        ),
+      },
+      {
+        // The same Tasters, in no group.
+        path: 'recipes/solo.jsonc',
+        text: recipeText(
+          'solo',
+          [
+            brewerStep('implement', 'cellarman'),
+            taster('correctness', { onFindings }),
+            taster('acceptance', { onFindings }),
             { action: 'openPullRequest' },
           ],
           { testFirst: false },
@@ -331,6 +357,15 @@ describe("an approval's finding in a group (#2241)", () => {
     const events = [...together, ...attemptOf('implement', 2, from('correctness'))];
     assert.equal(await prompted(events), '  open');
     assert.equal(await prompted(approval), '  noted');
+  });
+
+  it("is open in the next round's prompt by the group of the recipe its round ran under, not of the one chosen since", async () => {
+    const events = [
+      ...together,
+      ...attemptOf('implement', 2, from('correctness')),
+      recipeChosenBy.human({ batchId: '12-1', recipe: 'solo' }),
+    ];
+    assert.equal(await prompted(events), '  open');
   });
 });
 

@@ -980,7 +980,15 @@ export const orderIssue = async (
       refused: `${name} is a claimed pull request; foedrum pr ${name} orders it again at the head you approve`,
     };
   }
-  const outcome = await claimIssue(claims(), { repo, issue, brewery, now: now.toISOString() });
+  const host = claims();
+  // As an issue it would be brewed by a recipe that builds from what its author wrote.
+  if (claimedPullRequest === undefined && (await host.isPullRequest(repo, issue))) {
+    const name = `${alias}#${issue}`;
+    return {
+      refused: `${name} is a pull request; foedrum pr ${name} orders a guest tasting of it`,
+    };
+  }
+  const outcome = await claimIssue(host, { repo, issue, brewery, now: now.toISOString() });
   if (outcome.kind === 'taken') {
     const by = outcome.by ?? 'a ref whose record cannot be read';
     return { refused: `${repo}#${issue} is claimed by ${by}` };

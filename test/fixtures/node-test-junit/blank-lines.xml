@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+	<testcase name="throws an error whose message starts with blank lines" time="0.000433" classname="test" file="/work/app/test/blank.test.mjs" failure="&#10;&#10;    at add {&#10;  code: 'ERR_ASSERTION'">
+		<failure type="testCodeFailure" message="at add {&#10;  code: 'ERR_ASSERTION'">
+[Error [ERR_TEST_FAILURE]:
+
+    at add {
+  code: 'ERR_ASSERTION'] {
+  code: 'ERR_TEST_FAILURE',
+  failureType: 'testCodeFailure',
+  cause: Error:
+
+      at add {
+    code: 'ERR_ASSERTION'
+      at TestContext.&lt;anonymous> (file:///work/app/test/blank.test.mjs:4:9)
+      at Test.runInAsyncScope (node:internal/test_runner/test:882:14)
+      at Test.run (node:internal/test_runner/test:1432:25)
+      at Test.start (node:internal/test_runner/test:1292:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)
+}
+		</failure>
+	</testcase>
+	<!-- tests 1 -->
+	<!-- suites 0 -->
+	<!-- pass 0 -->
+	<!-- fail 1 -->
+	<!-- cancelled 0 -->
+	<!-- skipped 0 -->
+	<!-- todo 0 -->
+	<!-- duration_ms 39.423084 -->
+</testsuites>

@@ -24,6 +24,7 @@ import { listenWhileServing, serveShell } from '../../src/cli/serve-shell.ts';
 import type { AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
+import { messageOf } from '../../src/platform/errors.ts';
 import { removeTree } from '../../src/platform/remove.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { type Git, runGit } from '../../src/workspace/git.ts';
@@ -161,7 +162,10 @@ interface CompareSettings {
   tools?: HarnessTools;
 }
 
-/** Brews every run of `mode` that has no record yet, and prints its one table. */
+/**
+ * Brews every run of `mode` that has no record yet, and prints its one table. Rejects with the
+ * reason when a run could not run; ending the process is the script's, whose top-level await does.
+ */
 export const compare = async <Setup extends string, Run extends RunRecord<Setup>>(
   mode: Mode<Setup, Run>,
   {
@@ -342,8 +346,9 @@ export const compare = async <Setup extends string, Run extends RunRecord<Setup>
     } catch (error) {
       // A run the harness could not brew is no measurement: stop, and say why.
       screen.clear();
-      process.stderr.write(`tasting-compare: ${name} could not run: ${(error as Error).message}\n`);
-      process.exit(1);
+      throw new Error(`tasting-compare: ${name} could not run: ${messageOf(error)}`, {
+        cause: error,
+      });
     }
     appendFileSync(resultsFile, `${JSON.stringify(record)}\n`);
     say(`tasting-compare: ${name} ended ${record.ended} in ${Math.round(record.wallMs / 1000)} s`);

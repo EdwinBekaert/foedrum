@@ -432,7 +432,8 @@ describe('foedrum order through cliFromCheckout (ADR 0105)', () => {
       }
     });
     writer.close();
-    const api = fakeGitHubApi({ login: 'ann', issues: {} });
+    const issues = { 'acme/web': [{ number: 7, labels: ['foedrum'], author: 'ann' }] };
+    const api = fakeGitHubApi({ login: 'ann', issues });
     const gh = ghOver(api.fetch);
 
     const { exitCode, stdout, stderr } = await order(gh.exec);

@@ -97,7 +97,7 @@ export const GitHubIssueEvent = z.object({
 /** GraphQL's answer to the edits of an issue's body, newest first. */
 export const GitHubIssueEdits = z.object({
   repository: z.object({
-    issue: z.object({
+    issueOrPullRequest: z.object({
       lastEditedAt: z.iso.datetime({ offset: true }).nullable(),
       userContentEdits: z.object({
         pageInfo: z.object({ hasNextPage: z.boolean() }),

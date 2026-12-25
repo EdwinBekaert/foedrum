@@ -15,6 +15,7 @@ import type { Ending } from '../../src/engine/decide.ts';
 import { type Driver, type DriverOptions, openDriver } from '../../src/engine/driver.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import {
+  approvedAt,
   createOrderCheck,
   ORDER_CHANGED_QUESTION,
   type OrderActivity,
@@ -24,6 +25,7 @@ import { defaultLimits } from '../helpers/brewing.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { claimOrigin } from '../helpers/pull-request-claim.ts';
 
 const t0 = new Date('2026-11-10T12:00:00.000Z');
 const recipes = fakeRecipes({
@@ -375,6 +377,88 @@ describe('an order whose issue changed after its approval (ADR 0368)', () => {
     const driver = await open(runner);
     await driver.tick();
     assert.deepStrictEqual(started, [{ batchId: 'app-8', stepId: 'plan', attempt: 1 }]);
+  });
+
+  /** Serve's own order of the pull request acme/app#8 at t0, which names nobody, routed to pint. */
+  const serveOrders = () => {
+    log.issue({ kind: 'cancel', batchId, ...by }, t0);
+    const order = { issue: 8, repo: 'acme/app' };
+    const claimed = { kind: 'order', batchId: 'app-8', order, claimedPullRequest: claimOrigin() };
+    assert.equal(log.issue({ ...claimed, kind: 'order' }, t0).kind, 'accepted');
+    const route = { kind: 'route', batchId: 'app-8', recipe: 'pint', reason: 'label' } as const;
+    assert.equal(log.issue({ ...route, source: 'label' }, t0).kind, 'accepted');
+  };
+
+  it("serve's own order of a pull request asks about nothing older than it", async () => {
+    serveOrders();
+    // The bot that opened it edits its body, someone comments, and a person labels it in between.
+    activity = {
+      ...approved(),
+      labelled: [{ label: 'foedrum:brew', by: 'maintainer', at: before }],
+      edited: [{ by: 'dependabot[bot]', at: after }],
+    };
+    const { runner, started } = handRunner();
+    const driver = await open(runner);
+    await driver.tick();
+    assert.deepStrictEqual(started, [{ batchId: 'app-8', stepId: 'plan', attempt: 1 }]);
+  });
+
+  it("an edit after serve's own order of a pull request asks, and continue approves it", async () => {
+    serveOrders();
+    activity = { ...approved(), labelled: [], edited: [{ by: 'stranger', at: later }] };
+    const { runner, started } = handRunner();
+    const driver = await open(runner);
+    await driver.tick();
+    assert.deepStrictEqual(started, []);
+    const found = driver.state().batches.get('app-8')?.lane;
+    assert.ok(found?.kind === 'stuck' && found.reason.kind === 'order_changed');
+    assert.deepStrictEqual(found.reason.changes, [
+      { what: 'comment', comment: 1, by: 'stranger', at: before },
+      { what: 'body', by: 'stranger', at: later },
+    ]);
+    const answers = [{ q: ORDER_CHANGED_QUESTION, answer: 'continue' }];
+    log.issue({ kind: 'answer', batchId: 'app-8', ...by, answers }, t0);
+    await driver.tick();
+    assert.deepStrictEqual(started, [{ batchId: 'app-8', stepId: 'plan', attempt: 2 }]);
+  });
+
+  it('the question about a pull request serve ordered names each comment older than the order that its label does not approve', async () => {
+    serveOrders();
+    const [approvedOne] = approved().comments;
+    assert.ok(approvedOne !== undefined);
+    activity = {
+      ...approved(),
+      edited: [{ by: 'author', at: later }],
+      comments: [approvedOne, { ...approvedOne, id: 2, created: after, updated: after }],
+    };
+    const { runner, started } = handRunner();
+    const driver = await open(runner);
+    await driver.tick();
+    assert.deepStrictEqual(started, []);
+    const found = driver.state().batches.get('app-8')?.lane;
+    assert.ok(found?.kind === 'stuck' && found.reason.kind === 'order_changed');
+    assert.deepStrictEqual(found.reason.changes, [
+      { what: 'comment', comment: 2, by: 'stranger', at: after },
+      { what: 'body', by: 'author', at: later },
+    ]);
+    assert.equal(found.reason.upTo, later);
+  });
+
+  it("serve's own order of a pull request approves no comment for its brewers", () => {
+    serveOrders();
+    const batch = log.state().batches.get('app-8');
+    assert.ok(batch !== undefined);
+    assert.equal(approvedAt(batch, { labelled: [] }, filter, users), undefined);
+  });
+
+  it("a label someone in users put on a pull request before serve's order approves its comments up to the label", () => {
+    serveOrders();
+    const batch = log.state().batches.get('app-8');
+    assert.ok(batch !== undefined);
+    assert.deepStrictEqual(approvedAt(batch, approved(), filter, users), {
+      at: labelled,
+      continued: false,
+    });
   });
 
   it("an edit after a person's order asks", async () => {
