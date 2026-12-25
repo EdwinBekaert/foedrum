@@ -14,8 +14,9 @@ A sound round was refused when the only test of its name stood under a group the
 The rules in full are the [red proof](../design/checks/red-proof.md)'s.
 
 - **A removed line is asked only of its file's tests**: those the report or the classname places there, and those placed nowhere.
+- **A test counts only where it was seen to fail**: tests of one path in two files each count, and a passing namesake never stands in for a failing one.
 - **Two tests of one path name no declaration**, unless the report places the killing one at a line that declares its name, which node's TAP does for a failing test.
-- **The one test of its name is its declaration's**: the file declares the name once and the run holds one test that declaration can make, so its groups are not compared.
+- **The one test of its name is its declaration's**: the file declares the name once, still declares it as the round left it, and the run holds one test that declaration can make, so its groups are not compared.
 - **Else the groups decide**, as before.
 
 ## Consequences
@@ -23,10 +24,11 @@ The rules in full are the [red proof](../design/checks/red-proof.md)'s.
 - A batch under way needs no change, and a Brewery changes nothing by hand.
 - Refused, though sound: a line of a test whose path the run holds twice for its file, where its report gives no line that declares it, such as a loop's rows that share one name, a test two modules' runs both report, or, in JUnit without lines, a quoted test beside a hidden namesake.
 - Refused: a round that moves a killing test to another file and takes its lines out of the old one.
+- Refused: a removed line that only a survivor run ended by its time limit would cover, since that run names no test.
+- A file that a later part of the round deleted is judged as empty.
 - Still open: a killing test the report and the classname place nowhere may be taken for a namesake in another file, where their paths differ or the other is not reported.
 - Still open: a killing test declared where no line shows its name, under a group the file does not name, beside a namesake in another group.
-- Passes now, though the groups alone refused it: a round removes or renames a namesake whole, so the run holds only the killing test declared out of sight, and the namesake's lines, the file's one declaration of the name, are taken for that test's.
-- Code: `lineOutsideTests`, `sightedIn` and `mayStandIn` in `src/checks/red-proof.ts`, `killedSurvivors` and `removedOutside` in `src/checks/mapped-proof.ts`.
+- Code: `lineOutsideTests`, `sightedIn` and `mayStandIn` in `src/checks/red-proof.ts`, `killedSurvivors` and `removedOutside` in `src/checks/mapped-proof.ts`, `readFileIfHeld` in `src/checks/step-commits.ts`.
 
 ## Alternatives considered
 

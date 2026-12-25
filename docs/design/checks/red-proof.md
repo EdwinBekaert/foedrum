@@ -141,9 +141,10 @@ A runner may write the folder it ran in into a test's name, what it stands in or
 It is taken out by its path and by its real path, wherever a separator or the text's end follows it, with either separator and in either case, so a sibling folder whose name only starts with its name is left.
 `shownBy` and `killsNoMutant` still name each test as its report does, that folder left out.
 Which declaration of the name is the test's is read from what the run reports of the line's file, and then from the groups ([ADR 2276](../../adr/2276-the-red-proof-asks-the-run-which-declaration-of-a-name-is-a-test-s.md)).
-A removed line is asked only of the tests that may stand in its file: those the report, or the classname, places there, at its path before or after the round, and those placed nowhere.
+A removed line is asked only of the tests that may stand in its file: those the report, or the classname, places there, and those placed nowhere.
+The tests that count are those seen to fail, each in its own file, so tests of one path in two files both count and a passing namesake never stands in for a failing one; a survivor run ended by its time limit names no test, so it covers no removed line.
 Where the run holds two such tests of one path, one may be declared where no line shows its name, so neither is matched to a line, unless the line the report places the test at, in the file as the round left it, declares its name.
-Where the file declares the name once and the run holds one such test that declaration can make, the line lies in that test, however its groups are written.
+Where the file declares the name once, still declares it as the round left it, and the run holds one such test that declaration can make, the line lies in that test, however its groups are written.
 Else the groups decide.
 The report states them three ways: the suites or subtests, the parts of the classname split at `.` and `+` (a classname that is a file's path states none), and the parts of the name before its last ` > `.
 Each way keeps only the groups the file opens, with a `describe(`, `suite(`, `test(` or `it(` call that quotes the part, or with a `class`.

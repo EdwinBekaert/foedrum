@@ -547,3 +547,17 @@ export async function readFilesAt(
   }
   return { files: result.stdout.split('\0').filter((path) => path !== '') };
 }
+
+/** `readFileAt`, with empty text for a file the commit does not hold. */
+export async function readFileIfHeld(
+  git: Git,
+  cwd: string,
+  commit: string,
+  path: string,
+  signal?: AbortSignal,
+): Promise<{ text: string } | { error: string }> {
+  const read = await readFileAt(git, cwd, commit, path, signal);
+  if ('text' in read) return read;
+  const listed = await readFilesAt(git, cwd, commit, signal);
+  return 'files' in listed && !listed.files.includes(path) ? { text: '' } : read;
+}

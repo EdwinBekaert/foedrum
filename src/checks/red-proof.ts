@@ -233,18 +233,17 @@ const placedIn = (
 };
 
 /**
- * Whether `test` may stand in the file at one of `paths`: its report places it there, from either of
+ * Whether `test` may stand in the file at `path`: its report places it there, from either of
  * `roots`, or places it nowhere.
  */
 export const mayStandIn = (
   test: ReportedTest,
-  paths: readonly string[],
+  path: string,
   roots: readonly string[],
   foldCase: boolean,
-): boolean => {
-  const keys = new Set(paths.map((path) => keyOf(path, foldCase)));
-  return test.location === undefined || placedIn(test, keys, roots, foldCase) !== undefined;
-};
+): boolean =>
+  test.location === undefined ||
+  placedIn(test, new Set([keyOf(path, foldCase)]), roots, foldCase) !== undefined;
 
 /** Whether a changed file's key is in `module`'s areas: any file when the report names none. */
 export const inModuleOf =
@@ -465,28 +464,30 @@ const standsIn = (
   );
 };
 
-/** A test a removed line may lie in, `inSight` when the run places it at a line that quotes it. */
-type SoughtTest = NamedTest & { inSight?: boolean };
-
 /**
- * `tests` with whether each is in sight: `text`, its file as the run read it, declares it at the line
- * its report places it.
+ * A test a removed line may lie in: `inSight` when the run places it at a line that quotes it,
+ * `gone` when the file as the run read it declares its name nowhere.
  */
+type SoughtTest = NamedTest & { inSight?: boolean; gone?: boolean };
+
+/** `tests` with what `text`, their file as the run read it, shows of each. */
 export const sightedIn = (text: string, tests: readonly ReportedTest[]): SoughtTest[] => {
   const lines = text.split('\n');
-  return tests.map((test) => ({
-    ...test,
-    inSight: declarationOf(test.name)(String(lines[Number(test.location?.line) - 1])),
-  }));
+  return tests.map((test) => {
+    const declaredBy = declarationOf(test.name);
+    const inSight = declaredBy(String(lines[Number(test.location?.line) - 1]));
+    return { ...test, inSight, gone: !lines.some(declaredBy) };
+  });
 };
 
 /**
  * Whether line `index` of `lines`, which declares a test of the name of `test`, is the declaration
  * of `test`, among the tests the run reports for the file (`reported`). Of two of one path, one may
  * be declared where no line shows its name, so only a test in sight is matched to a line. The one
- * reported test a line declared once can make is that line's, however its groups are written. Else
- * the groups decide: a report that states a group the file opens holds even a name declared once to
- * it, two declarations in the same groups cannot be told apart, nor can one under a group the source
+ * reported test a line declared once can make is that line's, however its groups are written, unless
+ * the file no longer declares its name: the line may then be a namesake's, removed whole. Else the
+ * groups decide: a report that states a group the file opens holds even a name declared once to it,
+ * two declarations in the same groups cannot be told apart, nor can one under a group the source
  * does not name.
  */
 const isItsDeclaration = (
@@ -499,7 +500,7 @@ const isItsDeclaration = (
   const declaredBy = declarationOf(test.name);
   const declaring = lines.flatMap((line, at) => (declaredBy(line) ? [at] : []));
   const made = () => reported.filter((each) => declarationOf(each.name)(String(lines[index])));
-  if (declaring.length === 1 && made().length === 1) return true;
+  if (!test.gone && declaring.length === 1 && made().length === 1) return true;
   const stated = statedGroups(lines, test);
   if (!stated.some((source) => source.length > 0)) return declaring.length < 2;
   const unread = declaring.some((each) =>

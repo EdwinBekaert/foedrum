@@ -75,6 +75,7 @@ import {
   type Rounds,
   readDiff,
   readFileAt,
+  readFileIfHeld,
   readFilesAt,
   sentBackRound,
   sentFromCellarman,
@@ -312,12 +313,13 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   /**
    * The paths of the tests that `counts` takes and that fail when a survivor's edit is applied in a
    * scratch tree of the worktree's commit, over all `survivors`, with the survivors no run could
-   * judge and those none of the tests killed. Each test found is kept in `seen` by its path, and a
-   * run's report is placed by `places`. A survivor recorded with no edit kills nothing. A run
-   * ends by its own limit, three times an unmutated run in a scratch tree of the same commit, making
-   * the tree included, as a mutant's does in Brett's: it kills, and no report says which test hung,
-   * so it kills every new test. A run that ended any other way than exiting (unstarted, signaled,
-   * too much output) leaves its survivor unjudged. Nothing is run once the attempt is stopped.
+   * judge and those none of the tests killed. Each test found is kept in `caught` by its path and
+   * place, so namesakes in two files are both kept, and a run's report is placed by `places`. A
+   * survivor recorded with no edit kills nothing. A run ends by its own limit, three times an
+   * unmutated run in a scratch tree of the same commit, making the tree included, as a mutant's does
+   * in Brett's: it kills, and no report says which test hung, so it kills every new test. A run that
+   * ended any other way than exiting (unstarted, signaled, too much output) leaves its survivor
+   * unjudged. Nothing is run once the attempt is stopped.
    */
   const killedSurvivors = async (
     survivors: readonly MutantRecord[],
@@ -330,13 +332,13 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       testFiles,
       signal,
       places,
-      seen,
+      caught,
     }: {
       deadlineAt: string;
       testFiles: readonly string[];
       signal: AbortSignal;
       places: Places;
-      seen: Map<string, ReportedTest>;
+      caught: Map<string, ReportedTest>;
     },
   ): Promise<{ killing: string[]; unjudged: string[]; left: MutantRecord[] }> => {
     const killing = new Set<string>();
@@ -411,7 +413,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         // The scratch tree is gone by the time the file is compared, so it is kept without it.
         const file = testFileOf(test, roots);
         const kept = file === undefined ? test : { ...test, location: { ...test.location, file } };
-        seen.set(testPath(test), kept);
+        caught.set(JSON.stringify([testPath(test), kept.location]), kept);
         killed.add(survivor);
       }
     }
@@ -468,7 +470,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   /**
    * The first line the round removed of those the first round added that lies in none of `tests`, as
    * `path:line` in the file before the commits that removed it. Each file is asked only of the tests,
-   * and the `reported` ones, that may stand in it.
+   * and the `reported` ones, that may stand in it. A diff names no rename, so a file keeps its path.
    */
   const removedOutside = async (
     { ranges, firstLines }: StartedRound,
@@ -484,24 +486,20 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         return { error: `the change since ${range.from} cannot be read: ${read.error}` };
       }
       for (const file of read.files) {
-        const { oldPath, newPath } = file;
+        const { oldPath } = file;
         const lines = removedOf(file, firstLines).map((at) => Number(file.removedAt?.[at]));
         if (oldPath === undefined || lines.length === 0) continue;
         const before = await readFileAt(git, clone(repo), range.from, oldPath, signal);
         if ('error' in before) {
           return { error: `${oldPath} at ${range.from} cannot be read: ${before.error}` };
         }
-        // A report places a test of a renamed file at its new path.
-        const paths = newPath === undefined ? [oldPath] : [oldPath, newPath];
         const inFile = (test: ReportedTest): boolean =>
-          mayStandIn(test, paths, roots, foldsCase(platform));
-        // The run read the file as the round left it, so a report's lines are read there.
-        const after =
-          newPath === undefined
-            ? { text: '' }
-            : await readFileAt(git, clone(repo), commit, newPath, signal);
+          mayStandIn(test, oldPath, roots, foldsCase(platform));
+        // The run read the file as the round left it, so a report's lines are read there. This
+        // range's end may still hold a file the round's tip does not.
+        const after = await readFileIfHeld(git, clone(repo), commit, oldPath, signal);
         if ('error' in after) {
-          return { error: `${newPath} at ${commit} cannot be read: ${after.error}` };
+          return { error: `${oldPath} at ${commit} cannot be read: ${after.error}` };
         }
         const line = lineOutsideTests(
           before.text,
@@ -709,9 +707,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       if (added.length > 0 || (testsOnly && paths.some(inTests))) {
         const located = placedByClassname(judged, places);
         const failing = failuresOf(located).filter(({ leaf }) => leaf);
-        // Each test by its path, which the lines a round removed are looked for by.
         const reported = located.flatMap(({ tests }) => tests);
-        const seen = new Map<string, ReportedTest>(reported.map((test) => [testPath(test), test]));
+        const caught = new Map<string, ReportedTest>();
         const own = testsOnly
           ? await redTests(failing, sentBack, added, worktree, modules, roots, signal)
           : [];
@@ -733,7 +730,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
               testFiles,
               signal,
               places,
-              seen,
+              caught,
             })
           : { killing: [], unjudged: [], left: [] };
         // A stop during the runs leaves them unjudged, which is no verdict of the tests.
@@ -749,8 +746,12 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         // A first round's line may go only from a test that shows what the round is for. A round
         // that added a test and is proven by its kill alone may tighten any line.
         const guarded = own.length > 0 || (added.length === 0 && found.killing.length > 0);
-        const counted = new Set([...own, ...found.killing]);
-        const tests = [...seen].flatMap(([path, test]) => (counted.has(path) ? [test] : []));
+        // Each is a test seen to fail, in its own file: a passing namesake never stands in for it,
+        // and a run its time limit ended names none.
+        const tests = [
+          ...failing.filter((test) => own.includes(testPath(test))),
+          ...caught.values(),
+        ];
         const outside =
           guarded && sentBack.rewrites
             ? await removedOutside(
@@ -766,7 +767,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         kills = {
           added,
           killing: found.killing,
-          names: new Map([...seen].map(([path, test]) => [path, test.name])),
+          names: new Map(
+            [...reported, ...caught.values()].map((test) => [testPath(test), test.name]),
+          ),
           red: own,
           ...(outside.at === undefined ? {} : { weakened: outside.at }),
           survivors: survivors.slice(0, MOST_NAMED_SURVIVORS).map((each) => survivorText(each)),
