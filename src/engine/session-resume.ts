@@ -58,6 +58,20 @@ export const retriedBy = (step: Step | undefined, n: number): Attempt | undefine
   return step?.attempts.get(start)?.retry === true ? attemptBefore(step, start) : undefined;
 };
 
+/**
+ * The folder the latest session of `step` before attempt `n` ran in, when its attempt was lost with
+ * its driver: what that session wrote and no end recorded is still there.
+ */
+export const lostSessionFolder = (step: Step, n: number): string | undefined => {
+  // Past the attempts between that opened none, as one that waited for a session.
+  const ran = [...step.attempts.values()].findLast(
+    (each) => each.attempt < n && each.phase !== 'scheduled' && each.session !== undefined,
+  );
+  return ran?.phase === 'finished' && lostToStoppedDriver(ran.outcome)
+    ? ran.session?.worktree
+    : undefined;
+};
+
 /** The attempt of `step` that made the checkouts session `id` runs in, and those. */
 export function checkoutsOf(
   step: Step,

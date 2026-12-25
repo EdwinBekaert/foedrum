@@ -353,6 +353,17 @@ export interface Driver {
    * every ended batch.
    */
   cleaning(leaveRest?: boolean): Promise<void>;
+  /**
+   * For a driver that is stopping: stops its lauter run, which leaves an open session to the person
+   * and keeps one not yet open from opening.
+   */
+  stopLauter(): void;
+  /**
+   * For a driver about to close: `stopLauter`, then waits until `deadline` for that session's end
+   * and records it, starting nothing after it. `deadline` is asked for only with a session to wait
+   * for.
+   */
+  endLauter(deadline: () => Promise<void>): Promise<void>;
   /** Stops the runs it still has and lets its lock go; its batch leases expire on their own. */
   close(): void;
 }
@@ -709,9 +720,15 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       !startedHere.has(lease.attemptKey),
   });
 
-  const runs = new Map<string, { ref: AttemptRef; run: RunningAttempt }>();
+  // `settled` resolves once the run's end is in `ended`.
+  const runs = new Map<
+    string,
+    { ref: AttemptRef; run: RunningAttempt; settled: Promise<unknown> }
+  >();
   // The runs it stopped as their batch's pause reached its stopAt, by key, until they end.
   const stoppedByPause = new Set<string>();
+  // The runs `stopLauter` stopped, by key.
+  const stoppedToClose = new Set<string>();
   // The runs that ended, with the error of each whose end rejected.
   const ended: { ref: AttemptRef; end: AttemptEnd; rejected?: { error: unknown } }[] = [];
   const lose = (batchId: string, holder: BatchLease): void => {
@@ -1062,9 +1079,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         ended.push(brokenEnd(ref, error));
         continue;
       }
-      runs.set(key, { ref, run });
       startedHere.add(key);
-      run.ended
+      const settled = run.ended
         .then((end) => attempts.concluded(ref, end))
         .then(
           (end) => ended.push({ ref, end }),
@@ -1077,8 +1093,64 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
             } catch {}
           },
         );
+      runs.set(key, { ref, run, settled });
     }
     return moved;
+  };
+
+  /**
+   * The step boundary: an attempt that ended is recorded, also in a batch another driver took
+   * meanwhile, and lets its lease go, also when Stuck abandoned it and its finish is refused (I2).
+   * An end whose reading or record throws keeps its lease until it expires, and the supervisor
+   * loses the attempt; a throw from the read after it is reported the same way.
+   */
+  const recordEnd = async ({ ref, end, rejected }: (typeof ended)[number]): Promise<void> => {
+    const key = attemptKey.encode(ref);
+    // Cancelled before its session opened: left unrecorded, as every run a closing driver stops,
+    // since a recorded cancel spends a retry.
+    if (stoppedToClose.has(key) && end.ending.kind === 'cancelled') return;
+    runs.delete(key);
+    const paused = stoppedByPause.delete(key);
+    let command: EngineCommand | undefined;
+    try {
+      const read = await attempts.tipOf(ref, end);
+      command = finishOf(ref, read.end, paused, read.tip);
+      if (!issue(command, (tx) => tx.releaseLease(key))) releaseAttempt(key);
+      noteReach(ref);
+      cleaning.attemptEnded(ref.batchId);
+    } catch (error) {
+      // Said each time, unlike a pass's: each end is its own, and comes once.
+      report(
+        command === undefined
+          ? { kind: 'batch_failed', batchId: ref.batchId, pass: 'drive', error }
+          : { kind: 'command_failed', command, error },
+      );
+    }
+    if (rejected !== undefined) report({ kind: 'run_failed', ref, error: rejected.error });
+  };
+
+  const lauterRuns = () => {
+    const state = log.state();
+    return [...runs.values()].filter(
+      ({ ref }) => recipeWith(state, recipes, ref)?.chosen('lauter') === ref.stepId,
+    );
+  };
+  const stopLauter = (): void => {
+    for (const { ref, run } of lauterRuns()) {
+      stoppedToClose.add(attemptKey.encode(ref));
+      run.stop();
+    }
+  };
+
+  const endLauter = async (deadline: () => Promise<void>): Promise<void> => {
+    // Again: a tick under way at the stop may have started the run since.
+    stopLauter();
+    for (const { ref, settled } of lauterRuns()) {
+      await Promise.race([settled, deadline()]);
+      const came = ended.find((each) => each.ref === ref);
+      // Still open at the deadline: not recorded.
+      if (came !== undefined) await recordEnd(came);
+    }
   };
 
   const driveNow = async (): Promise<void> => {
@@ -1119,31 +1191,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       const endsDone = timing('drive ends');
       // One end at a time off the queue, so none is dropped when the handling of another throws.
       for (let next = ended.shift(); next !== undefined; next = ended.shift()) {
-        const { ref, end, rejected } = next;
-        const key = attemptKey.encode(ref);
-        runs.delete(key);
-        // The step boundary: an attempt that ended is recorded, also in a batch another driver
-        // took meanwhile, and lets its lease go, also when Stuck abandoned it and its finish is
-        // refused (I2). An end whose reading or record throws keeps its lease until it expires, and
-        // the supervisor loses the attempt; a throw from the read after it is reported the same way.
-        // Either way the other ends of the pass go on.
-        const paused = stoppedByPause.delete(key);
-        let command: EngineCommand | undefined;
-        try {
-          const read = await attempts.tipOf(ref, end);
-          command = finishOf(ref, read.end, paused, read.tip);
-          if (!issue(command, (tx) => tx.releaseLease(key))) releaseAttempt(key);
-          noteReach(ref);
-          cleaning.attemptEnded(ref.batchId);
-        } catch (error) {
-          // Said each time, unlike a pass's: each end is its own, and comes once.
-          report(
-            command === undefined
-              ? { kind: 'batch_failed', batchId: ref.batchId, pass: 'drive', error }
-              : { kind: 'command_failed', command, error },
-          );
-        }
-        if (rejected !== undefined) report({ kind: 'run_failed', ref, error: rejected.error });
+        await recordEnd(next);
         moved = true;
       }
       endsDone();
@@ -1445,6 +1493,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       if (leaveRest) cleaning.stop();
       await cleaning.settled();
     },
+    stopLauter,
+    endLauter,
     close: () => {
       cleaning.stop();
       // Their ends are not recorded: the next start of this owner loses them.

@@ -143,6 +143,11 @@ export interface ClaudeAttemptPlan {
    */
   outDocFrom?: string;
   /**
+   * An interactive step's, once the session before it was lost with its driver: the folder that
+   * session ran in, whose out doc the runner names to the person.
+   */
+  lostIn?: string;
+  /**
    * For a run that resumes a session: the tokens the attempts before it recorded on that session,
    * which the result's `modelUsage` covers too.
    */

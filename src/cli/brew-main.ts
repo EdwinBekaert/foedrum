@@ -218,7 +218,7 @@ export const brewInNewWindow = async (
   const opened = await openInNewWindow(deps, line, deps.exec);
   if (opened.kind === 'opened') {
     // The launcher returned: the window shows whether it opened.
-    const said = `foedrum brew: asked for a new window that runs ${shown}; exit its claude session there when the step is done, then check the batch with foedrum status. If no window opened, run that command in a terminal`;
+    const said = `foedrum brew: asked for a new window that runs ${shown}; leave its claude session there with Ctrl+D twice when the step is done, then check the batch with foedrum status. If no window opened, run that command in a terminal`;
     return { exitCode: 0, stdout: `${said}\n`, stderr: '' };
   }
   const said = `foedrum brew: no new window can open here (${opened.why}); run ${shown} in a terminal`;
@@ -227,12 +227,18 @@ export const brewInNewWindow = async (
 
 /** The writer of brew's lasting lines to `stream`: over its live line where it takes one. */
 export const brewWriter = (
-  _stream: TerminalStream & {
+  stream: TerminalStream & {
     on(event: 'error', handler: (error: Error) => void): unknown;
   },
-  _env: Readonly<Record<string, string | undefined>>,
+  env: Readonly<Record<string, string | undefined>>,
 ): { terminal: StdoutTerminal | undefined; print: (line: string) => void } => {
-  throw new Error('not implemented');
+  // A closed terminal or pipe fails each later write as an 'error' event, which unheard ends node
+  // before a stopped brew records its lauter session. A line nobody can read is dropped.
+  stream.on('error', () => {});
+  const terminal = liveTerminal(stream, env);
+  // On a terminal every lasting line, the state branch's too, goes over the live line.
+  const print = terminal?.print ?? ((line: string) => void stream.write(`${line}\n`));
+  return { terminal, print };
 };
 
 /**
@@ -261,9 +267,7 @@ export const brewFromCheckout = async (
   // The stop signals are listened for while brew runs, and no longer once it returns.
   const listening = listenWhileServing(process);
   try {
-    const terminal = liveTerminal(process.stdout, env);
-    // On a terminal every lasting line, the state branch's too, goes over the live line.
-    const print = terminal?.print ?? ((line: string) => process.stdout.write(`${line}\n`));
+    const { terminal, print } = brewWriter(process.stdout, env);
     // While claude has the terminal, brew's lines wait, its live line is not drawn, and Ctrl+C is
     // claude's, as for resume.
     const gate = foregroundGate(print, listening.listen);

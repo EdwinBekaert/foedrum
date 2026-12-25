@@ -613,4 +613,85 @@ describe('runBrew and a stop while a session is open (#616)', () => {
     await settle();
     assert.equal(outcomeOf('lauter')?.kind, 'succeeded', f.lines.join('\n'));
   });
+
+  /** `shell`, whose state branch runs `before` ahead of each flush, which every tick makes. */
+  const flushing = (shell: ServeShell, before: () => Promise<void> | undefined): ServeShell => ({
+    ...shell,
+    stateBranch: (store, say) => {
+      const branch = shell.stateBranch(store, say);
+      return {
+        ...branch,
+        flush: async () => {
+          await before();
+          return branch.flush();
+        },
+      };
+    },
+  });
+
+  it('records a lauter session whose claude exits while a tick is still under way at the stop', async () => {
+    ordered('mash');
+    await returns(brew(shellOf(mashPlanned)));
+    let held: Promise<void> | undefined;
+    let blocked = false;
+    const shell = flushing(shellOf({}), () => {
+      blocked ||= held !== undefined;
+      return held;
+    });
+    const run = brew(shell, { ...request, lauter: '12-1' });
+    await passUntil(() => sessions.length === 1 || run.returned);
+    const [session] = sessions;
+    assert.ok(session !== undefined, f.lines.join('\n'));
+    let release = () => {};
+    held = new Promise((resolve) => {
+      release = resolve;
+    });
+    await passUntil(() => blocked);
+    stop();
+    leave(session, 'plan.md', correctedPlan, 129);
+    await settle();
+    release();
+    await returns(run);
+    assert.equal(answerOf('lauter').summary, 'Corrected');
+  });
+
+  it('opens no session and records no end for a lauter stopped while its plan is made', async () => {
+    ordered('mash');
+    await returns(brew(shellOf(mashPlanned)));
+    const shell = shellOf({});
+    const runner: ServeShell['runner'] = (claude, plan) =>
+      shell.runner(claude, async (attempt) => {
+        const made = await plan(attempt);
+        stop();
+        return made;
+      });
+    await returns(brew({ ...shell, runner }, { ...request, lauter: '12-1' }));
+    assert.deepStrictEqual(sessions, []);
+    assert.equal(attemptOf('lauter')?.phase, 'started', f.lines.join('\n'));
+    assert.equal(f.lock.held, false);
+  });
+
+  it('starts nothing more in the tick that was under way when the stop came', async () => {
+    ordered('stout');
+    const shell = flushing(shellOf({ brew: [behave.succeed('Brewed')] }), () => {
+      stop();
+      return undefined;
+    });
+    await returns(brew(shell));
+    assert.equal(attemptOf('brew')?.phase, 'scheduled', f.lines.join('\n'));
+    assert.deepStrictEqual(headless, []);
+  });
+
+  it("keeps claude's exit code as the reason of a stopped lauter whose out doc is invalid", async () => {
+    const { run, session } = await openLauter('mash');
+    stop();
+    await settle();
+    leave(session, 'plan.md', 'no frontmatter', 129);
+    await returns(run);
+    assert.deepStrictEqual(outcomeOf('lauter'), {
+      kind: 'failed',
+      retryable: true,
+      reason: 'the brewer process exited with code 129',
+    });
+  });
 });

@@ -35,6 +35,12 @@ flowchart LR
   The status lines name `foedrum brew <issue> --take`, to run in a terminal.
 - A session closed without a valid out doc, or an attempt lost when foedrum died, makes the batch wait for a session again, never a headless retry; with no attempt left the batch is Stuck `attempts_exhausted`.
   An attempt a Stuck abandoned before it started counts against no retry, for every step.
+- A person leaves `claude` by pressing Ctrl+D twice, which brew's lines, the lauter prompts and the plugin's skills say.
+- A stop of `foedrum brew` (a closed terminal, a kill, Ctrl+C outside a session) does not end an open lauter session, that of the step the recipe marks `chosenBy: "lauter"`: brew waits up to 2 minutes for it, records its end and starts nothing after it ([ADR 2256a](../../adr/2256a-a-stopped-brew-records-its-lauter-session-s-end-before-it-closes.md)).
+  A valid out doc then counts whatever `claude`'s exit code; without one the session ends as one brew did not stop.
+  Any other interactive step's session is not waited for.
+  Lost with the driver are the ends of those sessions, of a lauter session still open after the 2 minutes, and of every session when foedrum is killed with no signal it can handle.
+- When brew opens an interactive step again after its attempt was lost with its driver, a line names the out doc left in that attempt's folder, if there is one; it is not recorded from there.
 - When the session exited and its out doc was missing or invalid, the retry continues that session in its worktree, whatever the brewer's `retryMode`, so what the person settled in it is kept ([ADR 1977](../../adr/1977-the-retry-of-an-interactive-session-whose-out-doc-was-refused-continues-that-session.md)).
   The attempt's reason (`the out doc <file> is missing`, `is invalid: <reason>`) says it, and only the attempt right before the retry counts.
   The session opens with `claude --resume <the recorded id> "<first message>"`, the first message a line that says the out doc was refused and points at the prompt file, which holds the words for a refused out doc and the exact reason.
