@@ -181,7 +181,7 @@ describe('the inputs on words given through foedrum once', () => {
 });
 
 describe("the notes of the Barkeeper are not called a person's", () => {
-  it('in the answers input', async () => {
+  it("does not call the Barkeeper's note a person's in the answers input", async () => {
     const store = storeOf();
     asks(store, 'brew');
     await accepts(store, ['answer', '100', 'sqlite', '--note', NOTE]);
@@ -191,14 +191,14 @@ describe("the notes of the Barkeeper are not called a person's", () => {
     assert.match(prompt, BARKEEPER_NAMED);
   });
 
-  it('in the input of a choice of proposals', () => {
+  it("does not call the Barkeeper's note a person's in the input of a choice of proposals", () => {
     const store = storeAt(acceptedByBarkeeper(NOTE));
     const prompt = promptWith(answerNoteOf(batchIn(store), lastScheduled(store)));
     assert.doesNotMatch(prompt, A_PERSONS_NOTE);
     assert.match(prompt, BARKEEPER_NAMED);
   });
 
-  it('in the rewind input', async () => {
+  it("does not call the Barkeeper's note a person's in the rewind input", async () => {
     const store = storeOf();
     fail(store, 'brew');
     await accepts(store, [...rewindTo('brew'), '--note', NOTE]);
