@@ -15,6 +15,7 @@ import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
 import { type Batch, orderKey, type State } from './fold.ts';
+import { groupedLabel, same } from './issue-claims.ts';
 import { openedTickets } from './issue-ledger.ts';
 import { batchRows, subOrderRows } from './order-end.ts';
 import { droppedOf, orderEnd } from './order-end-rows.ts';
@@ -22,7 +23,9 @@ import { answerer } from './pull-request.ts';
 import { plain } from './status-comment.ts';
 
 export interface BreweryClosesOptions {
-  marks: Pick<IssueMarks, 'findComment' | 'comment' | 'issueState' | 'setIssueState'>;
+  /** Without `labels`, no original of a ticket is closed: nothing says the ticket still holds it. */
+  marks: Pick<IssueMarks, 'findComment' | 'comment' | 'issueState' | 'setIssueState'> &
+    Partial<Pick<IssueMarks, 'labels'>>;
   /** The Brewery repository, `owner/name`. */
   brewery: string;
   /** The GitHub login gh uses, which a close names for who recorded a merge; none says "a person". */
@@ -38,6 +41,8 @@ interface DueClose {
   repo?: string | undefined;
   issue: number;
   body: string;
+  /** An original of a ticket, which a person frees by taking its label off. */
+  original?: boolean;
 }
 
 /** `pullRequests` as `owner/name#<n>`. */
@@ -169,7 +174,10 @@ const originalCloses = (
   const merged = ticketWork(state, batch);
   if (merged.length === 0) return [];
   const body = `Merged as ${namesOf(merged).join(', ')} with #${issue}, which took this issue over; Foedrum closes it.`;
-  return originals.map((original) => closeOf(batch, 'original', original, body, repo));
+  return originals.map((original) => {
+    const { keys, close } = closeOf(batch, 'original', original, body, repo);
+    return { keys, close: { ...close, original: true } };
+  });
 };
 
 /**
@@ -204,6 +212,13 @@ export const breweryCloseEffects = (options: BreweryClosesOptions): DriverEffect
     if (found === undefined) throw new Error(`No Brewery issue close ${key} is due`);
     return found;
   };
+  // Read at each effect, not when it fell due: a person may free an original at any time.
+  const freed = async (key: string, signal?: AbortSignal): Promise<boolean> => {
+    const { repo = brewery, issue, original } = dueFor(key);
+    if (original !== true) return false;
+    const on = (await marks.labels?.(repo, issue, signal)) ?? [];
+    return !on.some((label) => same(label, groupedLabel));
+  };
   const comment: EffectTarget = {
     find: async (key, signal) => {
       const { repo = brewery, issue } = dueFor(key);
@@ -212,7 +227,8 @@ export const breweryCloseEffects = (options: BreweryClosesOptions): DriverEffect
       const id = await marks.findComment(repo, issue, effectMarker(key), signal);
       if (id !== undefined) return { result: commentId(id) };
       // Closed already, whoever closed it: nothing is said again.
-      return state === 'closed' ? { result: 'closed' } : undefined;
+      if (state === 'closed') return { result: 'closed' };
+      return (await freed(key, signal)) ? { result: 'freed' } : undefined;
     },
     apply: async (key, signal) => {
       const { repo = brewery, issue, body } = dueFor(key);
@@ -224,7 +240,8 @@ export const breweryCloseEffects = (options: BreweryClosesOptions): DriverEffect
       const { repo = brewery, issue } = dueFor(key);
       const state = await marks.issueState(repo, issue, signal);
       if (state === 'gone') return { result: 'gone' };
-      return state === 'closed' ? { result: null } : undefined;
+      if (state === 'closed') return { result: null };
+      return (await freed(key, signal)) ? { result: 'freed' } : undefined;
     },
     apply: async (key, signal) => {
       const { repo = brewery, issue } = dueFor(key);

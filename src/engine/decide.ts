@@ -1078,8 +1078,12 @@ function sendBack(draft: Draft, { batchId, pullRequest, note, by, via }: SendBac
   const { name } = batch.recipe as NonNullable<Batch['recipe']>;
   // A recipe that does not load runs nothing until it does, as for a review left on GitHub.
   const recipe = draft.context.recipes.find(name);
-  if (recipe !== undefined && pullRequestRoute(recipe) === undefined) {
-    throw new Refusal(`recipe ${name} has no onPullRequestFail: nothing takes a note back`);
+  if (recipe !== undefined) {
+    // A note takes a review's route, so a route back for a conflict alone takes none.
+    const from = pullRequestRoute(recipe);
+    if (from === undefined || recipe.routesTo(from, 'pull_request') === undefined) {
+      throw new Refusal(`recipe ${name} has no onPullRequestFail: nothing takes a note back`);
+    }
   }
   const left = batch.pullRequestLeft;
   if (left?.pullRequest === pullRequest && left.head === open.head) {
