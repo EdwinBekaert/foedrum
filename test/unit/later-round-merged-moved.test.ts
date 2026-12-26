@@ -124,6 +124,42 @@ describe('a round with testFiles whose new file inherits a test its midway merge
     });
   }
 
+  it('takes the inherited test for no added one, the class in a language no list of code files names', async () => {
+    const base = 'tests/BaseTest.cfc';
+    const newTest = 'tests/NewTest.cfc';
+    const shared = [
+      'component extends="testbox.system.BaseSpec" {',
+      '  function run() {',
+      '    it("adds one and one", function() { expect(add(1, 1)).toBe(2); });',
+      '  }',
+      '}',
+    ];
+    const written = ['component extends="BaseTest" {', '}'];
+    const end = await proveSurvivorRound({
+      from: 'implement',
+      first: newFile(addFile, zero),
+      merge: { before: commented.round, brought: newFile(base, shared) },
+      round: newFile(newTest, written),
+      files: {
+        [addFile]: { before: fileText(zero), merged: commented.after, after: commented.after },
+        [base]: { merged: fileText(shared), base: fileText(shared), after: fileText(shared) },
+        [newTest]: { after: fileText(written) },
+      },
+      listed: ['src/add.mjs', addFile, base, newTest],
+      atBase: ['src/add.mjs'],
+      testFiles: 'testbox {files}',
+      map: junitMap({ name: 'api', tests: ['tests/**'] }),
+      onCode: junitTests(
+        testsuite(
+          'testbox',
+          testcase({ classname: 'tests.test_add', name: 'test_zero' }),
+          testcase({ classname: 'tests.NewTest', name: 'adds one and one' }),
+        ),
+      ),
+    });
+    assert.deepEqual(end.ending, noNewTest);
+  });
+
   it('blocks on the environment when a file the run can load cannot be read', async () => {
     const end = await proveSurvivorRound({
       from: 'implement',
