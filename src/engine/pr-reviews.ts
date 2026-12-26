@@ -96,6 +96,27 @@ export const askedOf = (
 };
 
 /**
+ * The record of the reviews `all` of a pull request, as many as one keeps, and how many more:
+ * those it cuts and the `over` not in `all`.
+ */
+export const reviewsRecord = (
+  batchId: string,
+  pullRequest: string,
+  all: readonly AskedReview[],
+  over: number,
+) => {
+  const reviews = all.slice(0, MOST_REVIEWS);
+  const more = over + all.length - reviews.length;
+  return {
+    type: 'pull_request.reviews_read',
+    batchId,
+    pullRequest,
+    reviews,
+    ...(more > 0 ? { more } : {}),
+  } as const;
+};
+
+/**
  * Whether `reviews` and `more` say nothing new against `latest`, the batch's latest record of a
  * pull request's reviews that ask for changes: with no record, when they name none.
  */
@@ -176,18 +197,8 @@ export const recordReviews = async (
     }
     if (signal.aborted) return;
     /** The record of what was listed, behind the notes that wait on `of`. */
-    const recordOn = (of: Batch) => {
-      const all = [...notesOf(of), ...listed];
-      const reviews = all.slice(0, MOST_REVIEWS);
-      const more = over + all.length - reviews.length;
-      return {
-        type: 'pull_request.reviews_read',
-        batchId,
-        pullRequest: open.url,
-        reviews,
-        ...(more > 0 ? { more } : {}),
-      } as const;
-    };
+    const recordOn = (of: Batch) =>
+      reviewsRecord(batchId, open.url, [...notesOf(of), ...listed], over);
     const seen = recordOn(batch);
     if (sameReviews(latest, seen.reviews, seen.more ?? 0)) continue;
     // A note can be sent while GitHub is read: the waiting ones are read where the record is written.

@@ -159,11 +159,11 @@ export const namedWork = (
   command: string,
 ): NamedWork | { refused: string } => {
   if (alias === undefined) {
-    const own = latestBatch(state.batches.values(), issue, undefined);
-    const claimed = own === undefined ? claimOfOrder(state, issue) : undefined;
+    const batch = batchReached(state, { issue });
+    // Only a claimed order's batch is of a repository.
     const order: NamedWork['order'] =
-      claimed?.repo === undefined ? { issue } : { issue: claimed.issue, repo: claimed.repo };
-    return { order, batch: own ?? claimed, name: `#${issue}` };
+      batch?.repo === undefined ? { issue } : { issue: batch.issue, repo: batch.repo };
+    return { order, batch, name: `#${issue}` };
   }
   const repo = repoOf(alias);
   if (repo === undefined) {

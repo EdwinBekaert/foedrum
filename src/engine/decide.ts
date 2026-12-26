@@ -124,7 +124,7 @@ import {
 } from './order-changes.ts';
 import { ORDER_CLEANED_QUESTION, ORDER_SECRET_QUESTION } from './order-secrets.ts';
 import { latestPlan } from './plan-comment.ts';
-import { askedOf } from './pr-reviews.ts';
+import { askedOf, reviewsRecord } from './pr-reviews.ts';
 import { brewingOf, openedPullRequest, openOf } from './pull-request.ts';
 import { claimedPullRequestsOf } from './pull-request-claims.ts';
 import {
@@ -1101,15 +1101,7 @@ function sendBack(draft: Draft, { batchId, pullRequest, note, by, via }: SendBac
     { id: SEND_BACK_IDS + sent.length + 1, by, body: note, comments: [], via },
     ...waiting.filter((review) => review.via === undefined),
   ];
-  const reviews = all.slice(0, MOST_REVIEWS);
-  const more = leftOut + all.length - reviews.length;
-  draft.push({
-    type: 'pull_request.reviews_read',
-    batchId,
-    pullRequest,
-    reviews,
-    ...(more > 0 ? { more } : {}),
-  });
+  draft.push(reviewsRecord(batchId, pullRequest, all, leftOut));
 }
 
 function run(draft: Draft, command: Command): Event[] {

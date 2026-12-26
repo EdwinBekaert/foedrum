@@ -639,15 +639,13 @@ export const standsAgainst = (
     return undefined;
   }
   if (command.kind === 'group' || command.kind === 'close') {
-    const orders = command.kind === 'group' ? command.orders : [command.order];
-    return orders
-      .flatMap(({ issue, repo }) => {
-        const batch = batchReached(state, { issue, repo });
-        const stands = batch ? standsOn(state, batch) : standsOnOrder(state, { issue, repo });
-        const held = stands.findLast(({ row }) => refuses(row, command.kind));
-        return held ? [told(held)] : [];
-      })
-      .at(0);
+    for (const order of command.kind === 'group' ? command.orders : [command.order]) {
+      const batch = batchReached(state, order);
+      const stands = batch ? standsOn(state, batch) : standsOnOrder(state, order);
+      const held = stands.findLast(({ row }) => refuses(row, command.kind));
+      if (held !== undefined) return told(held);
+    }
+    return undefined;
   }
   if (command.kind === 'recipe' && command.orders !== undefined) {
     const held = standsOnOrder(state, command.orders).findLast(({ row }) => refuses(row, 'nip'));
