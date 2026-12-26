@@ -15,6 +15,7 @@ import {
   modelsFileOf,
   type RunRecord,
   recordsIn,
+  scoreAttempts,
   settingNameOf,
   tokensOf,
 } from './core.ts';
@@ -186,19 +187,15 @@ export const escapedRunOf = (
     if (source === undefined) throw noCase(name, room);
     return source;
   };
-  const firstOf = new Map<string, string>();
-  const keys: Record<string, Key> = {};
-  for (const [name, source] of sources) {
-    const change =
-      mode.text === undefined && !('patches' in source) ? `${source.start} ${source.head}` : name;
-    const first = firstOf.get(change) ?? name;
-    firstOf.set(change, first);
-    const before = keys[first];
-    keys[first] =
-      before === undefined
-        ? source.key
-        : { ...before, defects: [...before.defects, ...source.key.defects] };
-  }
+  const byChange = Map.groupBy(sources, ([name, source]) =>
+    mode.text === undefined && !('patches' in source) ? `${source.start} ${source.head}` : name,
+  );
+  const keys: Record<string, Key> = Object.fromEntries(
+    [...byChange.values()].map((group) => {
+      const [[name, { key }]] = group as [(typeof group)[number]];
+      return [name, { ...key, defects: group.flatMap(([, source]) => source.key.defects) }];
+    }),
+  );
   const names = Object.keys(keys);
   const { taster } = mode;
   const setting = taster === undefined ? [] : [settingNameOf(taster)];
@@ -330,10 +327,8 @@ export const historyLinesOf = ({
       tasted: inRun.get(name)?.attempts ?? [],
     }));
     const foundIds = tastings.flatMap(({ key, tasted }) => foundIn(tasted, key));
-    const others = tastings.flatMap(({ key, tasted }) =>
-      tasted
-        .flatMap(({ findings }) => findings)
-        .filter((finding) => !key.defects.some((defect) => onDefect(finding, defect))),
+    const others = tastings.flatMap(
+      ({ key, tasted }) => scoreAttempts(tasted, key.defects, onDefect).others,
     ).length;
     const wallMs = [...inRun.values()].reduce((sum, record) => sum + record.wallMs, 0);
     return JSON.stringify({
