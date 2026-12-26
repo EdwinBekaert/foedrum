@@ -14,18 +14,19 @@ The command ends with claude's exit code, and with 130 when a signal stops it be
 
 The prompt is the text of the brewer file `brewers/barkeeper.md`, the Brewery's own in place of Foedrum's default, with the list of the checkouts after it.
 The tools and rules of that file are not read: the session's limits below are Foedrum's own.
+[`turnedOff`](../recipes/configuration.md#turning-a-file-off) accepts the brewer `barkeeper` and does not stop the session, which opens with that file all the same.
 It runs on the agent, model level and effort of the [`barkeeper` key of foedrum.jsonc](../recipes/configuration.md), with that agent's login `settings` of models.jsonc.
 
 ## What it runs
 
 The shell runs one plain `foedrum` command and nothing else, which a hook holds before each call.
-The hook lets a command pass when it is `foedrum`, one space, a word of letters and hyphens, then words of plain characters, single quotes and double quotes without `$` or a backtick, all on one line.
+The hook lets a command pass when it is `foedrum`, one space, a word of letters and hyphens, then words of plain characters, single quotes and double quotes without `$` or a backtick, none starting with `=`, all on one line.
 Any other command is refused, a joined, piped, redirected or substituted one among them, and so is `foedrum` started through `npx`, `node` or a path.
 It never allows a call: a command it lets pass is then decided by the settings' rules, which allow `foedrum` and ask the engineer before each `foedrum once`.
 The hook refuses when it cannot read the call or passes its own time limit, and `onFailure: block` makes claude refuse when the hook does not start, crashes or passes claude's limit.
 
 The session has the shell, the read and search tools and, unless `webAccess` is false, web search and web fetch, each of which asks the engineer every time.
-It has no tool that edits a file, starts an agent or runs a skill, and loads no MCP server, setting file or bundled skill.
+It has no tool that edits a file, starts an agent or runs a skill, and loads no MCP server, bundled skill or user, project or local settings file.
 It runs in permission mode `default`, never `auto`, and without `--safe-mode`, which would turn the hook off.
 
 ## What it reads
