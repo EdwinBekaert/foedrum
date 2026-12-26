@@ -1,9 +1,9 @@
 // What the ledger keeps of the commands on issues, under a batch id of its own. Pure.
 
 import { createHash } from 'node:crypto';
-import { z } from 'zod';
 import { OrderRef } from '../schemas/events.ts';
 import { type BatchEffectKey, ISSUE_LEDGER } from '../schemas/store.ts';
+import { z } from '../schemas/zod.ts';
 import { orderKey, type State } from './fold.ts';
 
 /** An issue a command opened, with the issues grouped into it: none for a filed one. */
