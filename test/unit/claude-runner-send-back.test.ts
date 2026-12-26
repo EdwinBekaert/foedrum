@@ -109,6 +109,8 @@ const setup = (
     onStart?: (starts: number) => void;
     /** Why the second start of claude throws, if it does. */
     resumeThrows?: string;
+    /** Why the settings of the run that sends it back cannot be written, if they cannot. */
+    resumeUnwritten?: string;
     /** What git says of the commits after the start; default one. */
     commits?: CommitsSeen;
   } = {},
@@ -138,7 +140,12 @@ const setup = (
       return clean;
     },
     files: {
-      writeSettings: () => {},
+      writeSettings: () => {
+        // The first run's settings are written before claude starts.
+        if (starts.length === 1 && options.resumeUnwritten !== undefined) {
+          throw new Error(options.resumeUnwritten);
+        }
+      },
       writeSystemPrompt: () => {},
       readOutDoc: () => ({
         kind: 'text',
@@ -512,6 +519,16 @@ describe('brewerRunner: the checks before the end (ADR 0381)', () => {
     const { checked, runner } = setup({ plan: uncounted, failing: () => true });
     await runner.start(attempt).ended;
     assert.deepEqual(checked, []);
+  });
+
+  it("keeps the first end when the send-back's settings cannot be written", async () => {
+    const { starts, runner } = setup({ failing: () => true, resumeUnwritten: 'ENOSPC' });
+    const end = await runner.start(attempt).ended;
+    assert.equal(starts.length, 1);
+    assert.deepEqual(end.ending, {
+      kind: 'succeeded',
+      output: { status: 'done', summary: 'Implemented', assumptions: [] },
+    });
   });
 
   it('keeps the first end when the resume cannot start', async () => {

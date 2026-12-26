@@ -25,7 +25,7 @@ const replayOf = (...reported: Reported[]): string => {
         at: '2026-10-15T12:00:00.000Z',
         ...at(index + 1),
         outcome: { kind: 'succeeded', output: null },
-        ...(model === undefined ? {} : { claude: { version: '2.1.301', model } }),
+        ...(model === undefined ? {} : { program: { version: '2.1.301', model } }),
       }),
     ]),
   ].map((event) => Event.parse(event));

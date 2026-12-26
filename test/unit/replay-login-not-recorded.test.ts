@@ -21,7 +21,7 @@ const replayOf = (claude: { version: string; model: string; apiKeySource?: strin
       at: '2026-10-15T12:00:00.000Z',
       ...at,
       outcome: { kind: 'succeeded', output: null },
-      claude,
+      program: claude,
     }),
   ].map((event) => Event.parse(event));
   const batch = fold(events).batches.get('1-1');

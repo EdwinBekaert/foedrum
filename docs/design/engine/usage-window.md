@@ -5,16 +5,19 @@ The engine holds no other batch, waits for no reset and reads none.
 
 ```mermaid
 flowchart LR
-  L["an attempt ends:<br/>You've hit your Opus limit · resets 3:45pm"] --> B["blocked on the environment,<br/>step.finished with the summary"]
+  L["an attempt ends:<br/>You've hit your Opus limit · resets 3:45pm"] --> B["blocked on the environment,<br/>step.finished with the summary and outOfTokens"]
   B --> S["batch.stuck: the step waits for a person"]
   S -->|"switch the agent in foedrum.jsonc,<br/>foedrum retry once serve said it"| R["a new attempt on the new agent"]
   S -->|"wait for the reset, foedrum retry"| R
 ```
 
-- The runner reads the three weekly limits (`weekly`, `Opus`, `Sonnet`) into the blocked ending's `usageLimit` ([how a brewer runs](../recipes/how-a-brewer-runs.md), [ADR 0091](../../adr/0091-a-run-out-usage-window-blocks-on-the-environment.md), [ADR 2118](../../adr/2118-foedrum-looks-only-for-weekly-usage-windows.md)).
-  Its summary names the limit and its reset as claude wrote it, and what the engineer does: `claude hit its <limit> limit, which resets <reset>: no request goes through until then, so switch the agent or wait, then retry the step`.
+- An agent's object says a run-out limit or balance as one typed fact, out of tokens: a usage `window` with its reset, a `spend` limit or `credit`, and the models it holds for ([ADR 1600b](../../adr/1600b-a-step-whose-model-differs-from-the-one-asked-for-stops.md)).
+  claude's Opus and Sonnet limits hold for that model family (`models: "opus"` or `"sonnet"`); its weekly limit, a spend limit and a low credit balance name none, and hold for every model.
+- claude's reader takes the three weekly limits (`weekly`, `Opus`, `Sonnet`) as a `window` ([how a brewer runs](../recipes/how-a-brewer-runs.md), [ADR 0091](../../adr/0091-a-run-out-usage-window-blocks-on-the-environment.md), [ADR 2118](../../adr/2118-foedrum-looks-only-for-weekly-usage-windows.md)).
+  The summary names the limit and its reset as claude wrote it, and what the engineer does: `claude hit its <limit> limit, which resets <reset>: no request goes through until then, so switch the agent or wait, then retry the step`; another agent's names its own program.
+- `step.finished` records the fact as `outOfTokens`, beside the blocked outcome; nothing reads it back to hold or wait.
 - The 5-hour window is not read, by either name claude gives it (`session limit`, `5-hour limit`): its attempt fails as any other, and the step's retries apply.
-- `finish` records an end blocked on the environment as it does for a spend limit ([ADR 0129](../../adr/0129-a-spend-limit-or-a-too-low-credit-balance-blocks-on-the-environment.md)): `step.finished` with the blocked outcome, then `batch.stuck`.
+- `finish` records an end blocked on the environment as it does for a spend limit ([ADR 0129](../../adr/0129-a-spend-limit-or-a-too-low-credit-balance-blocks-on-the-environment.md)): `step.finished` with the blocked outcome and `outOfTokens`, then `batch.stuck`.
   The Stuck options are the usual ones for a blocked batch: `retry`, `skip`, `recipe`, `rewind` and `cancel`.
 - Nothing is held: another batch's brewer starts at once, also on the same limit, and meets it itself.
   A check step, an action step, an effect and the intake never waited for one.

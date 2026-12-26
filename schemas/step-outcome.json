@@ -36,6 +36,10 @@
           "type": "string",
           "const": "turns"
         },
+        "lostSession": {
+          "type": "boolean",
+          "const": true
+        },
         "secrets": {
           "type": "boolean",
           "const": true

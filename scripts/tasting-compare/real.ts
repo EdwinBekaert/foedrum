@@ -5,6 +5,7 @@
 
 import { createHmac } from 'node:crypto';
 import { join, resolve } from 'node:path';
+import { fenceAround } from '../../src/engine/code-fence.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { withoutSecrets } from '../../src/engine/out-doc-text.ts';
 import { planEntryText } from '../../src/engine/plan-comment.ts';
@@ -1760,10 +1761,6 @@ export const nextBrewerRun = (
   setups: readonly BrewerSetup[],
 ) => nextRunOf(setups, records, runs, brewerFailure);
 
-/** A fence longer than any run of backticks in `text`, so no line of it closes the block. */
-const fenceOf = (text: string): string =>
-  '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map(([run]) => run.length + 1)));
-
 /** The setups records hold, in the order they first came. */
 const setupsIn = <Setup extends string>(records: readonly { setup: Setup }[]): Setup[] => [
   ...new Set(records.map(({ setup }) => setup)),
@@ -1830,7 +1827,7 @@ export const brewerBlinded = (
       '',
       ...scored.flatMap(({ code, record }) => {
         const diff = (record.brewer.diff ?? '').trimEnd();
-        const fence = fenceOf(diff);
+        const fence = fenceAround(diff);
         return [`## Run ${code}`, '', `${fence}diff`, diff, fence, ''];
       }),
     ]

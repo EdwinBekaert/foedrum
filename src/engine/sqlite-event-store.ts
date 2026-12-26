@@ -9,7 +9,7 @@ import {
 } from 'node:sqlite';
 import { parseJson } from '../formats/json.ts';
 import { sqliteErrorCode } from '../platform/errors.ts';
-import { Event } from '../schemas/events.ts';
+import { Event, fromStored } from '../schemas/events.ts';
 import { BatchLease, KeptOutDoc, Lease, LoopParts, PushedThrough } from '../schemas/store.ts';
 import { attemptKey } from './attempt-key.ts';
 import { effectKey } from './effect-key.ts';
@@ -184,7 +184,7 @@ const isThenable = (value: unknown): value is PromiseLike<unknown> =>
 
 // A body that is not JSON fails the schema like any other invalid event.
 const parseStored = (id: number, body: string): Event => {
-  const parsed = Event.safeParse(parseJson(body));
+  const parsed = Event.safeParse(fromStored(parseJson(body)));
   if (!parsed.success) throw new Error(`Stored event ${id} is invalid: ${parsed.error}`);
   return parsed.data;
 };
@@ -653,7 +653,7 @@ export const openSqliteEventStore = (
         if (selectAnyEvent.get() !== undefined) throw new Error('replay needs an empty store');
         log.forEach((event, i) => {
           try {
-            append(event as Event);
+            append(fromStored(event) as Event);
           } catch (error) {
             throw new ReplayError(i, error);
           }

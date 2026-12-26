@@ -155,10 +155,9 @@ describe('readClaudeStream over the captured streams', () => {
       sessionId: session(68),
       tools: ['Read'],
     });
-    assert.match(
-      facts.environment ?? '',
-      /^claude failed before the model replied: model_not_found: There's an issue with the selected model \(claude-nope-9-9\)/,
-    );
+    // It is the refused model fact, which settleAttempt blocks on the environment.
+    assert.equal(facts.refusedModel, true);
+    assert.equal(facts.environment, undefined);
   });
 
   it('makes a result before the session started an environment failure', () => {
@@ -242,7 +241,19 @@ describe('readClaudeStream', () => {
   // of an error result, before the model replied or after; any other text stays a stream error.
   it('reads a usage limit from an error result only in a documented form', () => {
     const expected = new Map<string, unknown>([
-      ...documentedUsageLimits.map(({ text, limit, resets }) => [text, { limit, resets }] as const),
+      // An Opus or Sonnet limit holds for that model family only, a weekly one for every model.
+      ...documentedUsageLimits.map(
+        ({ text, limit, resets }) =>
+          [
+            text,
+            {
+              kind: 'window',
+              limit,
+              resets,
+              ...(limit === 'weekly' ? {} : { models: limit.toLowerCase() }),
+            },
+          ] as const,
+      ),
       ...otherLimitTexts.map((text) => [text, undefined] as const),
     ]);
     const quotaError = assistant('msg_0', [{ type: 'text', text: 'limit' }], {
@@ -256,7 +267,9 @@ describe('readClaudeStream', () => {
           [reply, rejectedRateLimit],
         ]) {
           const { facts } = readAll([init(), ...before, end], asked);
-          assert.deepEqual(facts.usageLimit, usageLimit, `${text} after ${before[0]}`);
+          // Some of these are spend limits: out of tokens, but of no usage window.
+          const window = facts.outOfTokens?.kind === 'window' ? facts.outOfTokens : undefined;
+          assert.deepEqual(window, usageLimit, `${text} after ${before[0]}`);
           assert.equal(facts.environment, undefined);
           assert.notEqual(facts.streamError, undefined);
         }
@@ -269,7 +282,7 @@ describe('readClaudeStream', () => {
     for (const text of shortWindowTexts) {
       for (const end of limitResults(text)) {
         const { facts } = readAll([init(), end], asked);
-        assert.equal(facts.usageLimit, undefined, text);
+        assert.equal(facts.outOfTokens, undefined, text);
         assert.equal(facts.environment, undefined, text);
         assert.notEqual(facts.streamError, undefined, text);
       }
@@ -281,11 +294,19 @@ describe('readClaudeStream', () => {
     const padded = limitResults("  You've hit your weekly limit · resets Mon 12:00am\n");
     for (const end of padded) {
       const { facts } = readAll([init(), end], asked);
-      assert.deepEqual(facts.usageLimit, { limit: 'weekly', resets: 'Mon 12:00am' });
+      assert.deepEqual(facts.outOfTokens, {
+        kind: 'window',
+        limit: 'weekly',
+        resets: 'Mon 12:00am',
+      });
     }
     for (const end of limitResults(`You've hit your weekly limit · resets ${'x'.repeat(5000)}`)) {
       const { facts } = readAll([init(), end], asked);
-      assert.deepEqual(facts.usageLimit, { limit: 'weekly', resets: `${'x'.repeat(200)}…` });
+      assert.deepEqual(facts.outOfTokens, {
+        kind: 'window',
+        limit: 'weekly',
+        resets: `${'x'.repeat(200)}…`,
+      });
     }
   });
 
@@ -295,7 +316,7 @@ describe('readClaudeStream', () => {
       for (const end of limitResults(text, false)) {
         const said = assistant('msg_1', [{ type: 'text', text }]);
         const { facts } = readAll([init(), said, end], asked);
-        assert.equal(facts.usageLimit, undefined);
+        assert.equal(facts.outOfTokens, undefined);
       }
     }
   });
@@ -313,7 +334,9 @@ describe('readClaudeStream', () => {
       for (const end of limitResults(text)) {
         for (const before of [[], [reply, rejectedRateLimit]]) {
           const { facts } = readAll([init(), ...before, end], asked);
-          assert.deepEqual(facts.spendLimit, spendLimit, `${text} after ${before[0]}`);
+          // Some of these are usage windows: out of tokens, but of no spend limit.
+          const spent = facts.outOfTokens?.kind === 'window' ? undefined : facts.outOfTokens;
+          assert.deepEqual(spent, spendLimit, `${text} after ${before[0]}`);
           assert.equal(facts.environment, undefined);
           assert.notEqual(facts.streamError, undefined);
         }
@@ -321,7 +344,7 @@ describe('readClaudeStream', () => {
     }
     for (const end of limitResults("  You've hit your individual usage limit\n")) {
       const { facts } = readAll([init(), end], asked);
-      assert.deepEqual(facts.spendLimit, { kind: 'spend', limit: 'individual usage limit' });
+      assert.deepEqual(facts.outOfTokens, { kind: 'spend', limit: 'individual usage limit' });
     }
   });
 
@@ -330,7 +353,7 @@ describe('readClaudeStream', () => {
       for (const end of limitResults(text, false)) {
         const said = assistant('msg_1', [{ type: 'text', text }]);
         const { facts } = readAll([init(), said, end], asked);
-        assert.equal(facts.spendLimit, undefined);
+        assert.equal(facts.outOfTokens, undefined);
         assert.equal(facts.streamError, undefined);
       }
     }
@@ -355,12 +378,20 @@ describe('readClaudeStream', () => {
         ],
         asked,
       );
+      // A refused key and a refused model are facts of their own, never an environment text.
+      const typed = error === 'authentication_failed' || error === 'model_not_found';
       assert.equal(
         facts.environment,
-        lasting ? `claude failed before the model replied: ${error}: It failed.` : undefined,
+        lasting && !typed
+          ? `claude failed before the model replied: ${error}: It failed.`
+          : undefined,
         error,
       );
-      assert.equal(facts.streamError, 'api_error: It failed.', error);
+      assert.equal(facts.refusedKey, error === 'authentication_failed' ? true : undefined, error);
+      assert.equal(facts.refusedModel, error === 'model_not_found' ? true : undefined, error);
+      if (error !== 'authentication_failed') {
+        assert.equal(facts.streamError, 'api_error: It failed.', error);
+      }
     }
   });
 

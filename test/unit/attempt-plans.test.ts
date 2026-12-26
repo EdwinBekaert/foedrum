@@ -1718,7 +1718,7 @@ describe('createAttemptPlans: plan', () => {
     const failed: Event = eventBuilders['step.finished']({
       ...ref,
       outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-      claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
+      program: { version: '2.1.301', model: 'claude-sonnet-5-5' },
     });
     const resumed: Event = eventBuilders['step.started']({
       ...second,
@@ -2149,7 +2149,7 @@ describe('createAttemptPlans: plan', () => {
     const asked: Event = eventBuilders['step.finished']({
       ...ref,
       outcome: { kind: 'needs_input', questions: [{ q: 'Which flag?', ...question }] },
-      claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
+      program: { version: '2.1.301', model: 'claude-sonnet-5-5' },
     });
 
     it('gives a resumed retry after an answered round no answers: its session holds them (ADR 0118)', async () => {
@@ -2168,7 +2168,7 @@ describe('createAttemptPlans: plan', () => {
         eventBuilders['step.finished']({
           ...second,
           outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-          claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
+          program: { version: '2.1.301', model: 'claude-sonnet-5-5' },
         }),
         eventBuilders['step.scheduled']({ ...third, deadlineAt, retry: true }),
         eventBuilders['step.started']({
@@ -2434,7 +2434,7 @@ describe('createAttemptPlans: plan', () => {
           eventBuilders['step.finished']({
             ...second,
             outcome: { kind: 'needs_input', questions: [{ q: 'Which file?', ...question }] },
-            claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
+            program: { version: '2.1.301', model: 'claude-sonnet-5-5' },
           }),
           eventBuilders['input.received']({
             ...answering,
@@ -2936,7 +2936,7 @@ describe('createAttemptPlans: limits', () => {
       eventBuilders['step.finished']({
         ...ref,
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-        claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
+        program: { version: '2.1.301', model: 'claude-sonnet-5-5' },
       }),
       eventBuilders['step.scheduled']({
         ...second,
@@ -5151,7 +5151,7 @@ describe("createAttemptPlans through openDriver: one step from the Brewery's fil
       branch: `foedrum/${batchId}/brew/1`,
       commit,
     });
-    assert.deepEqual(finished?.type === 'step.finished' && finished.claude, {
+    assert.deepEqual(finished?.type === 'step.finished' && finished.program, {
       model: 'claude-haiku-5-5',
       version: '2.1.301',
     });

@@ -274,7 +274,6 @@ describe('an issue with a Foedrum marker on a line of its own', () => {
         nipRefusal('#12', written({ body }), {
           users: ['ann'],
           everyComment: false,
-          archived: new Set(),
         }) ?? '',
         /Foedrum/,
         body,

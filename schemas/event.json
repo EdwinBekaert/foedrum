@@ -633,6 +633,10 @@
                   "type": "string",
                   "const": "turns"
                 },
+                "lostSession": {
+                  "type": "boolean",
+                  "const": true
+                },
                 "secrets": {
                   "type": "boolean",
                   "const": true
@@ -1514,7 +1518,7 @@
             ]
           }
         },
-        "claude": {
+        "program": {
           "type": "object",
           "properties": {
             "version": {
@@ -1531,6 +1535,74 @@
             "model"
           ],
           "additionalProperties": false
+        },
+        "outOfTokens": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "window"
+                },
+                "limit": {
+                  "type": "string"
+                },
+                "resets": {
+                  "type": "string"
+                },
+                "models": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "limit",
+                "resets"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "spend"
+                },
+                "limit": {
+                  "type": "string"
+                },
+                "models": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "limit"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "credit"
+                },
+                "models": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "refusedKey": {
+          "type": "boolean",
+          "const": true
         },
         "receipt": {
           "type": "object",

@@ -858,7 +858,6 @@ describe('the leftovers issue', () => {
       const refusal = nipRefusal('#7', written({ body }), {
         users: ['ann'],
         everyComment: false,
-        archived: new Set(),
       });
       assert.match(refusal ?? '', /Foedrum/, body);
     }

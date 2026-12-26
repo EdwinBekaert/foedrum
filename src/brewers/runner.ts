@@ -14,6 +14,7 @@ import {
   type AttemptFacts,
   type AttemptLimits,
   type AttemptStart,
+  agentText,
   type BrewerRunner,
   type CommitsScanned,
   type CommitsSeen,
@@ -38,6 +39,7 @@ import {
   type Timers,
 } from '../platform/processes.ts';
 import { type ReplaceFileSyncOptions, replaceFileSync } from '../platform/replace-file.ts';
+import { agentEnv } from '../schemas/attempt-settings.ts';
 import type { GravityReading, Receipt, Usage } from '../schemas/events.ts';
 import {
   type ChangedPaths,
@@ -54,7 +56,7 @@ import { type BranchCommit, openBranchCommit } from '../workspace/merge-tree-git
 import { readPathsAt } from '../workspace/plan-paths-git.ts';
 import type { AgentProgram, AgentRun, AttemptPlan, OutputReader } from './agent.ts';
 import { outDocCopyOf } from './attempt-session.ts';
-import { cut, type StreamFacts } from './claude-stream.ts';
+import type { StreamFacts } from './claude-stream.ts';
 import { afterSendBack, type Ran, sendBackLines, sendBackMessage } from './send-back.ts';
 
 /** An out doc as the runner found it. */
@@ -232,7 +234,7 @@ const exitOf = (result: StreamResult): ProcessExit => {
       if (result.exitCode !== null) return { kind: 'exited', code: result.exitCode };
       // A crash or the OOM killer on macOS and Linux: it ran, so it is retried.
       if (result.signal !== undefined) return { kind: 'killed', signal: result.signal };
-      return { kind: 'unstartable', reason: cut(result.stderr.trim()) };
+      return { kind: 'unstartable', reason: agentText(result.stderr.trim()) };
     case 'stopped':
     case 'timed-out':
       return { kind: 'stopped' };
@@ -262,11 +264,11 @@ const environmentOf = (
   // Past 255 it is a Windows crash status (NTSTATUS), which no agent exits with: a crash.
   if (exit.code > 255) return undefined;
   // stderr is the CLI's, but it may quote what the brewer wrote: a reason quotes one line of it,
-  // cut as the stream's are.
+  // shortened as the stream's are.
   const said = lastLine(stderr);
   return said === undefined
     ? `${name} refused to start with exit code ${exit.code}`
-    : `${name} refused to start: ${cut(said)}`;
+    : `${name} refused to start: ${agentText(said)}`;
 };
 
 /** Resolves after `ms`, or at once when `signal` aborts or had aborted. */
@@ -533,6 +535,9 @@ const startAgent = async (
       resumes,
       earlier,
       worktree: cwd,
+      model: plan.call.model,
+      // The agent's settings apply their variables over the process's own.
+      env: { ...made.env, ...agentEnv(plan.permissions.agentSettings) },
     },
     from,
   );
@@ -613,15 +618,25 @@ const settle = async (
   };
   // A stop while counting kills git: the attempt was stopped, git did not fail.
   if (!stopped && stopping.signal.aborted) return { end: { ...cancelled(run), ...reported } };
+  const environment = environmentOf(deps.agent.name, seen, exit, ran.stderr);
+  // Its stderr refusal of a key is that fact too.
+  const keyRefused =
+    seen.refusedKey === true ||
+    (environment !== undefined && deps.agent.refusedKey?.(ran.stderr) === true);
   const facts: AttemptFacts = {
-    environment: environmentOf(deps.agent.name, seen, exit, ran.stderr),
+    program: deps.agent.name,
+    environment,
     unresumed: seen.unresumed,
     exit,
     outDoc: out.kind === 'text' ? out.text : undefined,
     outDocUnread: out.kind === 'unread' ? out.reason : undefined,
     streamError: seen.streamError,
-    usageLimit: seen.usageLimit,
-    spendLimit: seen.spendLimit,
+    outOfTokens: seen.outOfTokens,
+    ...(keyRefused ? { refusedKey: true } : {}),
+    refusedModel: seen.refusedModel,
+    switchedModel: seen.switchedModel,
+    outOfTurns: seen.outOfTurns,
+    ...(plan.asked === undefined ? {} : { asked: { ...plan.asked, model: plan.call.model } }),
     ...(seen.garbage === undefined ? {} : { garbage: seen.garbage }),
     denials: seen.denials,
     deniedTools: seen.deniedTools,

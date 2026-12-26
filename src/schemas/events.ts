@@ -279,14 +279,44 @@ export const AttemptReads = z.strictObject({
 export type AttemptReads = z.infer<typeof AttemptReads>;
 
 /**
- * What claude reported in its init event: its version and the model it ran, for diagnosis. A run
- * that ended before the init has none.
+ * What the agent's program reported as its session started: its version and the model it ran, for
+ * diagnosis. A run that ended before that report has none.
  */
-export const ClaudeReport = z.strictObject({
+export const ProgramReport = z.strictObject({
   version: NonEmpty,
   model: NonEmpty,
 });
-export type ClaudeReport = z.infer<typeof ClaudeReport>;
+export type ProgramReport = z.infer<typeof ProgramReport>;
+
+const ReportAsClaude = z.looseObject({ type: z.literal('step.finished'), claude: ProgramReport });
+
+/**
+ * A stored event as `Event` takes it. A log can hold a step.finished whose report is under `claude`,
+ * so every reading of a stored event goes through this; a new event is written as `program` alone.
+ */
+export const fromStored = (event: unknown): unknown => {
+  const old = ReportAsClaude.safeParse(event);
+  if (!old.success || 'program' in old.data) return event;
+  const { claude, ...rest } = old.data;
+  return { ...rest, program: claude };
+};
+
+/** The model family a limit holds for; left out, it holds for every model. */
+const limitHolds = { models: z.string().optional() };
+
+/** A limit or balance that refuses every request of an agent until it resets or a person acts. */
+export const OutOfTokens = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('window'),
+    limit: z.string(),
+    // As the agent wrote it: `3:45pm`, `Mon 12:00am`.
+    resets: z.string(),
+    ...limitHolds,
+  }),
+  z.strictObject({ kind: z.literal('spend'), limit: z.string(), ...limitHolds }),
+  z.strictObject({ kind: z.literal('credit'), ...limitHolds }),
+]);
+export type OutOfTokens = z.infer<typeof OutOfTokens>;
 
 /**
  * The worktree an attempt was given: in which repository, where, on which branch and at which
@@ -1177,7 +1207,7 @@ export const Event = z.discriminatedUnion('type', [
     interactiveSince: Timestamp.optional(),
   }),
   // `readings`: a check step's, one per check it read, in order, or a brewer's, its repository's
-  // setup's. `claude`: a brewer's, once claude's init came.
+  // setup's. `program`: a brewer's, once its agent's session started.
   z.strictObject({
     type: z.literal('step.finished'),
     ...step,
@@ -1189,7 +1219,10 @@ export const Event = z.discriminatedUnion('type', [
     tip: CommitSha.optional(),
     usage: Usage.optional(),
     readings: z.array(GravityReading).min(1).optional(),
-    claude: ClaudeReport.optional(),
+    program: ProgramReport.optional(),
+    // A brewer's: the limit that refused its run, or that its provider refused its login key.
+    outOfTokens: OutOfTokens.optional(),
+    refusedKey: z.literal(true).optional(),
     // What a brewer's attempt took, once its stream was read.
     receipt: Receipt.optional(),
     // The house-yeast rules a brewer's plan selected for it.

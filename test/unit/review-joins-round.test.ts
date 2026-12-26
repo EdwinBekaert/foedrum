@@ -369,7 +369,7 @@ describe('a review recorded while a review round brews goes to the round (#1378,
           stepId: 'gauge',
           attempt: 1,
           outcome: { kind: 'succeeded', output: null },
-          claude,
+          program: claude,
         }),
       ];
       const events = [

@@ -1011,6 +1011,20 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
     });
     afterEach(() => dir.remove());
 
+    // The real runner reaches its checks only after claude and git ran, so the factory is given
+    // the builder of the runner.
+    it('hands the runner it builds the process runner of the checks before its end', () => {
+      const unused: ExecProcess = async () => assert.fail('nothing runs');
+      const checks: ExecProcess = async () => assert.fail('no check runs');
+      const handed: (ExecProcess | undefined)[] = [];
+      headlessRunner('/opt/claude/bin/claude', unused, checks, (options) => {
+        handed.push(options.checks);
+        return { start: () => assert.fail('no attempt starts'), progress: () => undefined };
+      })(async () => assert.fail('no plan is made'));
+      assert.equal(handed.length, 1);
+      assert.equal(handed[0], checks);
+    });
+
     it("runs the fresh attempt's setup through the given process runner, before claude", async () => {
       const started: string[] = [];
       const failing: ExecProcess = async (file) => {

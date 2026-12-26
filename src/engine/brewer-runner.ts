@@ -12,12 +12,14 @@ import type {
   HeardComments,
   MutantPlace,
   MutantRecord,
+  OutOfTokens,
   Receipt,
   StaleMap,
   UnreportedTests,
   Usage,
 } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
+import type { ModelLevel } from '../schemas/models.ts';
 import {
   auditFindingsOf,
   type Disposition,
@@ -35,6 +37,7 @@ import type { AttemptRef } from './attempt-key.ts';
 import type { Ending } from './decide.ts';
 import { ASKS_CHANGES } from './fold.ts';
 import type { MissingCapability } from './handover.ts';
+import { withoutSecrets } from './out-doc-text.ts';
 import type { ProgressSource } from './supervisor.ts';
 import type { SurvivorAnswer } from './survivors.ts';
 
@@ -214,31 +217,24 @@ export type CommitsScanned =
   /** git could not answer. */
   | { kind: 'unscanned'; reason: string };
 
-/**
- * A weekly usage window of claude's subscription that ran out, as claude named it: which limit, and its
- * reset as claude wrote it (`3:45pm`, `Mon 12:00am`).
- */
-export interface UsageLimit {
-  limit: 'weekly' | 'Opus' | 'Sonnet';
-  resets: string;
-}
+/** How much of an agent's text a reason or a record quotes. */
+export const AGENT_TEXT = 200;
+
+const LINE_BREAKS = /[\r\n\v\f\u0085\u2028\u2029]+/g;
+
+/** What an agent wrote is untrusted and may be huge: what a reason quotes of it is cut short. */
+export const cut = (text: string): string =>
+  text.length > AGENT_TEXT ? `${text.slice(0, AGENT_TEXT)}…` : text;
 
 /**
- * A spend limit or a credit balance that refuses every request until a human acts: which spend
- * limit claude named, or a credit balance that is too low.
+ * What an agent wrote, as a reason or a record may quote it: on one line and short. It is read for
+ * a secret before it is cut, since a cut would leave a part of one that no later reading knows.
  */
-export type SpendLimit =
-  | {
-      kind: 'spend';
-      limit:
-        | 'monthly spend limit'
-        | 'individual spend limit'
-        | "org's monthly spend limit"
-        | "channel's monthly spend limit"
-        | "team's shared budget"
-        | 'individual usage limit';
-    }
-  | { kind: 'credit' };
+export const agentText = (text: string): string => {
+  // A secret that starts within the cut is known from far less than what is read here.
+  const read = text.replace(LINE_BREAKS, ' ').slice(0, 4 * AGENT_TEXT);
+  return cut(withoutSecrets(read, '', () => false));
+};
 
 /** One input of a prompt and its size in characters. */
 export interface InputSize {
@@ -256,11 +252,15 @@ export interface PromptTooLong {
   inputs: readonly InputSize[];
 }
 
+const unresumedReason = (program: string): string => `${program} could not resume the session: `;
+
 /** How the failure of an attempt that claude could not resume begins. */
-export const UNRESUMED_REASON = 'claude could not resume the session: ';
+export const UNRESUMED_REASON = unresumedReason('claude');
 
 /** What the runner saw of one attempt. */
 export interface AttemptFacts {
+  /** The name of the agent's program, which a reason says; claude's when none is named. */
+  program?: string | undefined;
   /**
    * Why claude did not set up the session the runner asked for: its init event (tools, permission
    * mode, MCP servers, skills; the runner stops the attempt when it sees it), a result before
@@ -268,8 +268,8 @@ export interface AttemptFacts {
    */
   environment?: string | undefined;
   /**
-   * Why claude could not resume the session the runner asked it to: a result before init when it
-   * resumes one, as when the transcript is gone. The next attempt starts fresh.
+   * Why the session the runner asked the agent to resume is lost: a result before its start, as
+   * when the transcript is gone. The next attempt starts fresh.
    */
   unresumed?: string | undefined;
   exit: ProcessExit;
@@ -277,10 +277,18 @@ export interface AttemptFacts {
   outDoc: string | undefined;
   /** Why the result event reported an error (`is_error`), when it did. */
   streamError?: string | undefined;
-  /** The usage window the error result said ran out, in one of the documented messages. */
-  usageLimit?: UsageLimit | undefined;
-  /** The spend limit or credit balance the error result said refused it, as documented. */
-  spendLimit?: SpendLimit | undefined;
+  /** The limit or balance that refused the run, as its agent's reader typed it. */
+  outOfTokens?: OutOfTokens | undefined;
+  /** The provider refused the agent's login key. */
+  refusedKey?: true | undefined;
+  /** The provider refused the model asked for. */
+  refusedModel?: true | undefined;
+  /** A main-thread message named another model than the one asked for. */
+  switchedModel?: { ran: string } | undefined;
+  /** The agent stopped the run at its turn limit. */
+  outOfTurns?: true | undefined;
+  /** The model the run asked for, its level and the name of the agent that names it. */
+  asked?: { model: string; level: ModelLevel; agent: string } | undefined;
   /** Why the runner did not read the out doc it found (larger than its limit, not a file). */
   outDocUnread?: string | undefined;
   /** The first line of the event stream that was not a stream-json event. */
@@ -410,22 +418,44 @@ function doneWithCommits(
   }
 }
 
+/** `spent` with its agent's texts fit to show and record. */
+function shownLimit(spent: OutOfTokens): OutOfTokens {
+  const models = spent.models === undefined ? {} : { models: agentText(spent.models) };
+  if (spent.kind === 'credit') return { ...spent, ...models };
+  const limit = agentText(spent.limit);
+  if (spent.kind === 'spend') return { ...spent, limit, ...models };
+  return { ...spent, limit, resets: agentText(spent.resets), ...models };
+}
+
 /** Why no request goes through, and what a human does before a retry. */
-function spendSummary(spendLimit: SpendLimit): string {
-  switch (spendLimit.kind) {
+function limitSummary(program: string, spent: OutOfTokens): string {
+  // No default: the return type makes a kind with no case a compile error.
+  switch (spent.kind) {
+    case 'window':
+      return `${program} hit its ${spent.limit} limit, which resets ${spent.resets}: no request goes through until then, so switch the agent or wait, then retry the step`;
     case 'spend':
-      return `claude hit its ${spendLimit.limit}: no request goes through until the limit is raised, then retry the step`;
+      return `${program} hit its ${spent.limit}: no request goes through until the limit is raised, then retry the step`;
     case 'credit':
-      return "claude's credit balance is too low: no request goes through until credits are added, then retry the step";
-    default: {
-      const unhandled: never = spendLimit;
-      throw new Error(`Unhandled spend limit ${JSON.stringify(unhandled)}`);
-    }
+      return `${program}'s credit balance is too low: no request goes through until credits are added, then retry the step`;
   }
 }
 
-/** How a stream error starts when claude stopped at its `--max-turns`: its terminal reason or subtype. */
-const MAX_TURNS_ERROR = /^(?:error_)?max_turns(?:: |$)/;
+/** Why the model stops the step: the provider refused the one asked for, or another one ran. */
+function modelStop({ refusedModel, switchedModel, asked }: AttemptFacts): string | undefined {
+  if (refusedModel === true) {
+    const model =
+      asked === undefined
+        ? 'asked for'
+        : `${asked.model}, which ${asked.level} of ${asked.agent} names`;
+    return `the provider refused the model ${model}: name another in models.jsonc or give the agent access to it, then retry the step`;
+  }
+  if (switchedModel === undefined) return undefined;
+  const wanted =
+    asked === undefined
+      ? 'the step asks for another model'
+      : `${asked.level} of ${asked.agent} asks for ${asked.model}`;
+  return `${wanted}, but ${agentText(switchedModel.ran)} ran: see why the model changed, or name one the agent runs in models.jsonc, then retry the step`;
+}
 
 /**
  * The outcome of an attempt from what the runner saw, the first rule that applies winning: a
@@ -433,11 +463,17 @@ const MAX_TURNS_ERROR = /^(?:error_)?max_turns(?:: |$)/;
  * (docs/design/engine/step-outcome.md). A missing or invalid out doc is a failure, never success.
  */
 export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Ending {
-  const { exit, denials } = facts;
+  const { exit, denials, program = 'claude' } = facts;
   const { maxDenials, outDoc } = limits;
+  // First, with words of its own only: what the agent said of the key may quote a part of it.
+  if (facts.refusedKey === true) {
+    const summary = `${program}'s login key was refused by its provider: give the agent a key that works or log in again, then retry the step`;
+    return { kind: 'blocked', blockerKind: 'environment', summary, refusedKey: true };
+  }
   // Another attempt would meet the same environment; a human must fix it.
   if (facts.environment !== undefined) {
-    const summary = `claude did not set up the session the runner asked for: ${facts.environment}`;
+    const said = facts.environment.replace(LINE_BREAKS, ' ');
+    const summary = `${program} did not set up the session the runner asked for: ${said}`;
     return { kind: 'blocked', blockerKind: 'environment', summary };
   }
   // The same prompt is refused again, so a retry fails the same way: a human shortens an input.
@@ -447,22 +483,21 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
     const summary = `the API refused the prompt of step ${step} as too long: ${chars} characters${sizes === '' ? '' : ` (${sizes})`}; shorten the longest input, then retry the step`;
     return { kind: 'blocked', blockerKind: 'environment', summary };
   }
-  // claude refuses every request until the window resets: another attempt now would be refused
-  // too, so the engineer decides, as for a spend limit.
-  if (facts.usageLimit !== undefined) {
-    const { limit, resets } = facts.usageLimit;
-    const summary = `claude hit its ${limit} limit, which resets ${resets}: no request goes through until then, so switch the agent or wait, then retry the step`;
-    return { kind: 'blocked', blockerKind: 'environment', summary, usageLimit: facts.usageLimit };
-  }
-  // Nothing resets by itself: no request goes through until a human acts.
-  if (facts.spendLimit !== undefined) {
-    const summary = spendSummary(facts.spendLimit);
-    return { kind: 'blocked', blockerKind: 'environment', summary };
+  // The level's model is what the engineer chose: a run on another is not the run asked for.
+  const model = modelStop(facts);
+  if (model !== undefined) return { kind: 'blocked', blockerKind: 'environment', summary: model };
+  // Every request is refused until the window resets or a person acts: another attempt now would
+  // be refused too, so the engineer decides.
+  if (facts.outOfTokens !== undefined) {
+    const outOfTokens = shownLimit(facts.outOfTokens);
+    const summary = limitSummary(program, outOfTokens);
+    return { kind: 'blocked', blockerKind: 'environment', summary, outOfTokens };
   }
   // The session it resumes is gone: the next attempt starts a fresh one. After the limits, which
   // a fresh attempt would meet too.
   if (facts.unresumed !== undefined) {
-    return failed(true, `${UNRESUMED_REASON}${facts.unresumed}`);
+    const reason = `${unresumedReason(program)}${agentText(facts.unresumed)}`;
+    return { kind: 'failed', retryable: true, reason, lostSession: true };
   }
   if (exit.kind === 'unstartable') {
     const reason = `the brewer could not start: ${exit.reason}`;
@@ -487,10 +522,10 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
     case 'exited':
       // is_error decides, not the exit code: an API error can end with a clean exit.
       if (facts.streamError !== undefined) {
-        const reason = `claude reported an error: ${facts.streamError}`;
-        // A fresh attempt would meet --max-turns again; one that resumes the session starts with
-        // the work done, so the stop is retryable when the session can be resumed.
-        if (!MAX_TURNS_ERROR.test(facts.streamError)) return failed(true, reason);
+        const reason = `${program} reported an error: ${agentText(facts.streamError)}`;
+        // A fresh attempt would meet the turn limit again; one that resumes the session starts
+        // with the work done, so the stop is retryable when the session can be resumed.
+        if (facts.outOfTurns !== true) return failed(true, reason);
         return limits.resumable === true && facts.sessionStarted === true
           ? { kind: 'failed', retryable: true, reason, overran: 'turns' }
           : failed(false, reason);

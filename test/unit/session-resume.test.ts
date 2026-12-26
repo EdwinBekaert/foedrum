@@ -239,7 +239,7 @@ describe('resumeOf', () => {
     const cutOff = (n: number, outcome: StepOutcome = stopped): Event[] =>
       fresh(n, outcome, n > 1).map((event) => {
         if (event.type !== 'step.finished') return event;
-        const { claude: _report, ...bare } = event;
+        const { program: _report, ...bare } = event;
         return bare;
       });
 
@@ -350,7 +350,7 @@ describe('resumeOf', () => {
         ...plan(1),
         session: { id: id(1), agent: 'claude_sub', resumes: id(1), worktree: 'w' },
       }),
-      eventBuilders['step.finished']({ ...plan(1), outcome: crashed, claude }),
+      eventBuilders['step.finished']({ ...plan(1), outcome: crashed, program: claude }),
       scheduled(2),
     ];
     assert.deepStrictEqual(resumeOf(batchOf(resumedOnly), plan(2)), {

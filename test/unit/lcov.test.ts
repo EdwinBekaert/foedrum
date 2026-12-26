@@ -193,6 +193,25 @@ describe('parseLcov', () => {
     }
   });
 
+  it('counts a branch of a line as taken when any record of its file took it', () => {
+    // Four branches, in the report's order: the first copy took the first and the last, the second
+    // the second and the last, and neither the third.
+    const record = (file: string, ...taken: number[]) => [
+      `SF:${file}`,
+      'DA:1,1',
+      ...taken.map((hits, at) => `BRDA:1,0,${at},${hits}`),
+      'end_of_record',
+    ];
+    const report = read(
+      [...record('a.ts', 1, 0, 0, 1), ...record('b.ts', 0), ...record('a.ts', 0, 1, 0, 1)].join(
+        '\n',
+      ),
+      '/repo',
+    );
+    assert.deepEqual(report.get('a.ts')?.get(1), { hits: 1, branches: { taken: 3, total: 4 } });
+    assert.deepEqual(report.get('b.ts')?.get(1), { hits: 1, branches: { taken: 0, total: 1 } });
+  });
+
   it('keeps the branches a later record gives a line that had none', () => {
     const report = read(
       'SF:a.ts\nDA:1,1\nend_of_record\nSF:a.ts\nDA:1,1\nBRDA:1,0,0,1\nBRDA:1,0,1,0\nend_of_record\n',
