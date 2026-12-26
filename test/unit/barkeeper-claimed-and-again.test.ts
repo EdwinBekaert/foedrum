@@ -104,6 +104,15 @@ describe('group run again after its ticket', () => {
 
     assert.equal(github.opened(BREWERY).length, 1);
   });
+
+  it('is refused once a person freed only the last of the originals', async () => {
+    const { github, store } = await grouped();
+    github.issue(BREWERY, 5).labels.length = 0;
+
+    refused(await typed(store, github, group), /#3 is labelled foedrum:grouped/);
+
+    assert.equal(github.opened(BREWERY).length, 1);
+  });
 });
 
 describe('file run again after its issue', () => {

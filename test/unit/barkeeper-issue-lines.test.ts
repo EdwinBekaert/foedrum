@@ -9,7 +9,9 @@ import { type CliContext, type CliResult, runCli } from '../../src/cli/run.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openedTickets } from '../../src/engine/issue-ledger.ts';
+import { MAX_BODY } from '../../src/engine/pull-request.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
+import { MAX_REVIEW_TEXT_LENGTH } from '../../src/schemas/events.ts';
 import { append, BARKEEPER, eventsOf } from '../helpers/barkeeper.ts';
 import {
   BREWERY,
@@ -140,6 +142,19 @@ describe('a command on issues that is refused', () => {
     assert.deepEqual(github.opened(BREWERY), []);
   });
 
+  it('files a text that makes the body exactly as long as GitHub takes', async () => {
+    const github = fakeGitHub();
+    const store = storeWithRights([]);
+    const file = (text: string) => person(store, github, ['file', 'A title', text]);
+    // What the command adds around a text, read off the issue of a text of one character.
+    succeeds(await file('x'));
+    const around = (github.opened(BREWERY)[0]?.body.length ?? 0) - 1;
+
+    succeeds(await file(`${'long '.repeat(14_000).slice(0, MAX_BODY - around - 1)}.`));
+
+    assert.equal(github.opened(BREWERY)[1]?.body.length, MAX_BODY);
+  });
+
   it('neither labels nor closes a deleted issue', async () => {
     const github = githubWith(BREWERY, [3]);
     github.issue(BREWERY, 3).state = 'gone';
@@ -193,19 +208,70 @@ describe('a command on issues run again once it was done', () => {
     assert.deepEqual(github.issue(BREWERY, 3).labels, ['bug']);
     assert.equal(commentsOn(github, BREWERY, 3).filter((body) => body.includes(WHY)).length, 2);
   });
+
+  it('adds the labels again once only one of them was taken off', async () => {
+    const github = githubWith(BREWERY, [3]);
+    const store = storeWithRights(['label']);
+    const label = ['label', '3', 'bug', 'docs'];
+    succeeds(await typed(store, github, label));
+    github.issue(BREWERY, 3).labels = ['bug'];
+
+    succeeds(await typed(store, github, label));
+
+    assert.deepEqual(github.issue(BREWERY, 3).labels, ['bug', 'docs']);
+  });
+
+  it('takes the same labels in another order for the same command', async () => {
+    const github = githubWith(BREWERY, [3]);
+    const store = storeWithRights(['label']);
+    succeeds(await typed(store, github, ['label', '3', 'docs', 'bug']));
+
+    const again = await typed(store, github, ['label', '3', 'bug', 'docs']);
+
+    assert.match(again.stdout, /carries bug, docs already/);
+    assert.equal(commentsOn(github, BREWERY, 3).filter((body) => body.includes(WHY)).length, 1);
+  });
 });
 
 describe('the tickets the log holds', () => {
   it('are what file and group opened alone, not what was labelled or closed', async () => {
-    const github = githubWith(BREWERY, [3, 5]);
-    const store = storeWithRights(['file', 'label', 'close']);
-    succeeds(await typed(store, github, ['label', '3', 'bug']));
-    succeeds(await typed(store, github, ['close', '5']));
+    const github = githubWith(BREWERY, [3, 5, 7, 9]);
+    const store = storeWithRights(['group', 'file', 'label', 'close']);
+    succeeds(await typed(store, github, ['label', '7', 'bug']));
+    succeeds(await typed(store, github, ['close', '9']));
+    succeeds(await typed(store, github, group));
     succeeds(await typed(store, github, ['file', 'A title', 'A text.']));
 
     const log = createCommandLog({ store, recipes: sendBackRecipes() });
-    assert.equal(openedTickets(log.state()).size, 1);
+    // The group's ticket with its originals, then the filed one with none.
+    assert.deepEqual([...openedTickets(log.state()).values()], [[3, 5], []]);
   });
+});
+
+describe("a person's command on issues", () => {
+  const commands: Record<string, readonly string[]> = {
+    group,
+    file: ['file', 'A title', 'A text.'],
+    label: ['label', '7', 'bug'],
+    close: ['close', '9'],
+  };
+
+  for (const [name, argv] of Object.entries(commands)) {
+    it(`records who gave ${name} and from where`, async () => {
+      const github = githubWith(BREWERY, [3, 5, 7, 9]);
+      const store = storeWithRights([]);
+
+      succeeds(await person(store, github, [...argv, '--via', 'plugin'], { user: () => 'bea' }));
+
+      // Each event of the command that names a giver or a surface, the same pair on all of them.
+      const given = eventsOf(store).flatMap((event) =>
+        'by' in event || 'via' in event
+          ? [`${'by' in event ? event.by : '?'} via ${'via' in event ? event.via : '?'}`]
+          : [],
+      );
+      assert.deepEqual([...new Set(given)], ['bea via plugin']);
+    });
+  }
 });
 
 describe('what is posted', () => {
@@ -243,6 +309,35 @@ describe('what is posted', () => {
     }
   });
 
+  it('leaves a title that looks like a key out of the issue it files', async () => {
+    const github = fakeGitHub();
+
+    succeeds(await person(storeWithRights([]), github, ['file', `Seen ${KEY}`, 'A text.']));
+
+    assert.match(github.opened(BREWERY)[0]?.title ?? '', /^\[left out[^\n]*\]$/);
+  });
+
+  it('quotes a Foedrum marker in the title of the issue it files', async () => {
+    const github = fakeGitHub();
+    const title = 'About <!-- foedrum:["b9","order.issue"] -->';
+
+    succeeds(await person(storeWithRights([]), github, ['file', title, 'A text.']));
+
+    assert.equal(
+      github.opened(BREWERY)[0]?.title,
+      'About <!-- foedrum-quoted:["b9","order.issue"] -->',
+    );
+  });
+
+  it('keeps a line that names a full commit hash', async () => {
+    const github = fakeGitHub();
+    const line = `Broken since ${'a1b2c3d4'.repeat(5)}.`;
+
+    succeeds(await person(storeWithRights([]), github, ['file', 'A title', line]));
+
+    assert.equal(github.opened(BREWERY)[0]?.body.split('\n')[0], line);
+  });
+
   it('gives no reason for a person, who types none', async () => {
     const github = githubWith(BREWERY, [3, 5, 7, 9]);
     const store = storeWithRights([]);
@@ -277,6 +372,25 @@ describe('a send-back that is refused or cut', () => {
     refused(own, /says nothing/);
     refused(await sendBack(store, 'word '.repeat(900)), /longer than/);
     assert.equal(recordedReviews(store), undefined);
+  });
+
+  it('takes a note of exactly the longest length a review keeps', async () => {
+    const store = onTap();
+    const note = `${'word '.repeat(799)}words`;
+    assert.equal(note.length, MAX_REVIEW_TEXT_LENGTH);
+
+    succeeds(await sendBack(store, note));
+
+    assert.equal(recordedReviews(store)?.reviews[0]?.body, note);
+  });
+
+  it('sends back through the latest batch that opened the pull request', async () => {
+    const store = onTap();
+    append(store, [eventBuilders['batch.cancelled']({ batchId: 'b1' }), ...openedOnTap('b2')]);
+
+    succeeds(await sendBack(store, 'A note.'));
+
+    assert.equal(recordedReviews(store)?.batchId, 'b2');
   });
 
   it('takes the same note once, and no more notes than a record keeps', async () => {

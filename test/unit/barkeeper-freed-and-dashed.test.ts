@@ -221,6 +221,16 @@ describe('a text that starts with a dash', () => {
     assert.ok(issue?.body.includes('Filed because: - both reports ask for the help'));
   });
 
+  it('is a text where it starts with two dashes and its equals sign follows a space', async () => {
+    const github = githubWith(BREWERY, []);
+    const title = '--force x=1 is ignored';
+    const argv = ['file', title, 'A text.', '--reason', WHY];
+
+    succeeds(await barkeeper(storeWithRights(['file']), github, argv));
+
+    assert.equal(github.opened(BREWERY)[0]?.title, title);
+  });
+
   it('is still the value of the option it is written into', async () => {
     const github = githubWith(BREWERY, []);
     const argv = ['file', 'A title', 'A text.', '--reason=two reports ask for the help'];
