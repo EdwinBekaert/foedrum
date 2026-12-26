@@ -63,27 +63,24 @@ const blocks = (id: string, model: string) => ({
 });
 
 describe('the default recipes that plan (ADR 0321)', () => {
-  it("mash tastes its plan through coverage, sizing and naive reader side by side, every lens's findings sent back (ADR 0354)", () => {
-    assert.deepStrictEqual(lensesOf('mash'), [
-      blocks('coverage', 'strong'),
-      blocks('sizing', 'standard'),
-      blocks('naive-reader', 'standard'),
-    ]);
-    const mash = defaults().recipes.find('mash');
-    assert.deepStrictEqual(mash?.steps, ['plan', 'coverage', 'sizing', 'naive-reader', 'lauter']);
-    assert.equal(mash?.chosen('lauter'), 'lauter');
-  });
-
-  it('deep-mash tastes its plan through all seven plan lenses', () => {
+  it('deep-mash reviews a plan through five lenses and mash through two', () => {
     assert.deepStrictEqual(lensesOf('deep-mash'), [
       blocks('coverage', 'strong'),
       blocks('sizing', 'standard'),
-      blocks('naive-reader', 'standard'),
       blocks('order-and-overlap', 'standard'),
       blocks('testability', 'standard'),
-      blocks('recipe-fit', 'standard'),
       blocks('security', 'strong'),
     ]);
+    assert.deepStrictEqual(lensesOf('mash'), [
+      blocks('coverage', 'strong'),
+      blocks('sizing', 'standard'),
+    ]);
+  });
+
+  it('mash and deep-mash start with their first step and have a lauter step', () => {
+    const mash = defaults().recipes.find('mash');
+    assert.deepStrictEqual(mash?.steps, ['plan', 'coverage', 'sizing', 'lauter']);
+    assert.equal(mash?.chosen('lauter'), 'lauter');
     const deepMash = defaults().recipes.find('deep-mash');
     assert.equal(deepMash?.firstStep, 'scout');
     assert.equal(deepMash?.chosen('lauter'), 'lauter');
@@ -595,12 +592,10 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       plan: [planned],
       coverage: [approves],
       sizing: [approves],
-      'naive-reader': [approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     assert.equal(models.get('coverage#1'), 'opus');
     assert.equal(models.get('sizing#1'), 'sonnet');
-    assert.equal(models.get('naive-reader#1'), 'sonnet');
   });
 
   describe('the sub-order size the Brewery sets (#1802)', () => {
@@ -608,7 +603,6 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       plan: [planned],
       coverage: [approves],
       sizing: [approves],
-      'naive-reader': [approves],
     });
     /** The setup of a Brewery whose foedrum.jsonc sets `planning`, or none. */
     const sizedBy = (planning?: Record<string, number>): ServeSetup => {
@@ -663,12 +657,11 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       plan: [planned],
       coverage: [approves],
       sizing: [approves],
-      'naive-reader': [approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     const recipes = (key: string) =>
       /source="[^"]*" name="recipes">\n([^<]*)</.exec(prompts.get(key) ?? '')?.[1] ?? '';
-    for (const key of ['coverage#1', 'sizing#1', 'naive-reader#1']) {
+    for (const key of ['coverage#1', 'sizing#1']) {
       assert.match(recipes(key), /^- pint \(brew\): /m, key);
       assert.doesNotMatch(recipes(key), /^- deep-mash /m, key);
     }
@@ -688,14 +681,12 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       plan: [planned, corrected],
       coverage: [asksChanges(guide), approves],
       sizing: [approves, approves],
-      'naive-reader': [approves, approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     // Only coverage, whose findings sent the plan back, reads the corrected plan.
     assert.deepStrictEqual([...started].sort(), [
       'coverage#1',
       'coverage#2',
-      'naive-reader#1',
       'plan#1',
       'plan#2',
       'sizing#1',
@@ -721,7 +712,6 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       plan: [planned, replanned(), replanned()],
       coverage: [asksChanges(guide), approves, approves],
       sizing: [asksChanges(big), asksChanges(big), approves],
-      'naive-reader': [approves, approves, approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     const attempts = log().state().batches.get('12-1')?.steps.get('plan')?.attempts;
@@ -740,7 +730,6 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       plan: [planned, replanned(), replanned()],
       coverage: [asksChanges(guide), approves],
       sizing: [asksChanges(big), asksChanges(big), asksChanges(big)],
-      'naive-reader': [approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     // Coverage's round, then sizing's alone: sizing asks again on the third plan, and the group's
@@ -760,7 +749,6 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       coverage: [asksChanges(guide), approves],
       // Findings in round 1, so sizing runs again in round 2.
       sizing: [asksChanges(big), behave.fail(true), approves],
-      'naive-reader': [approves, approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     assert.ok(started.includes('sizing#3'), started.join(' '));
@@ -772,7 +760,6 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       plan: [planned, replanned()],
       coverage: [asksChanges(guide), behave.fail(true), approves],
       sizing: [approves, approves],
-      'naive-reader': [approves, approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     assert.ok(started.includes('coverage#3'), started.join(' '));
@@ -785,7 +772,6 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       coverage: [asksChanges(guide), approves],
       // Findings in round 1, so sizing runs again in round 2.
       sizing: [asksChanges(big), behave.fail(true), behave.fail(true)],
-      'naive-reader': [approves, approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     assert.ok(started.includes('sizing#3'), started.join(' '));
@@ -798,7 +784,6 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       plan: [planned, replanned(), replanned()],
       coverage: [asksChanges(guide), asksChanges(guide), asksChanges(guide)],
       sizing: [approves, approves, approves],
-      'naive-reader': [approves, approves, approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     assert.ok(started.includes('coverage#3'), started.join(' '));
@@ -815,7 +800,6 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       plan: [planned, replanned(), replanned()],
       coverage: [asksChanges(guide), asksChanges(guide), asksChanges(guide)],
       sizing: [approves, approves, approves],
-      'naive-reader': [approves, approves, approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     assert.equal(stuckReason().kind, 'blocked');
@@ -830,7 +814,6 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       plan: [planned],
       coverage: [approves],
       sizing: [approves],
-      'naive-reader': [approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     const before = started.length;
@@ -850,19 +833,13 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       plan: [planned, planned],
       coverage: [approves, approves],
       sizing: [approves, approves],
-      'naive-reader': [approves, approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     const at = new Date('2026-11-05T12:00:00.000Z');
     const retried = log().issue({ kind: 'retry', batchId: '12-1', by: 'ann', via: 'terminal' }, at);
     assert.equal(retried.kind, 'accepted', JSON.stringify(retried));
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
-    assert.deepStrictEqual(started.slice(4).sort(), [
-      'coverage#2',
-      'naive-reader#2',
-      'plan#2',
-      'sizing#2',
-    ]);
+    assert.deepStrictEqual(started.slice(3).sort(), ['coverage#2', 'plan#2', 'sizing#2']);
     assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 2 });
   });
 
@@ -871,7 +848,6 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       plan: [planned, replanned(), replanned(), planned],
       coverage: [asksChanges(guide), asksChanges(guide), approves, asksChanges(guide)],
       sizing: [approves, approves, approves, approves],
-      'naive-reader': [approves, approves, approves, approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 3 });
@@ -884,17 +860,9 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     assert.equal(stuckReason().kind, 'blocked');
   });
 
-  it('deep-mash runs its seven lenses after the plan, and the plan waits for its review', async () => {
+  it('deep-mash runs its five lenses after the plan, and the plan waits for its review', async () => {
     api = fakeGitHubApi({ login: 'ann', issues: { 'acme/brewery': [issue('deep-mash')] } });
-    const lenses = [
-      'coverage',
-      'sizing',
-      'naive-reader',
-      'order-and-overlap',
-      'testability',
-      'recipe-fit',
-      'security',
-    ];
+    const lenses = ['coverage', 'sizing', 'order-and-overlap', 'testability', 'security'];
     const script = {
       plan: [planned],
       ...Object.fromEntries(lenses.map((lens) => [lens, [approves]])),
@@ -907,25 +875,17 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 1 });
   });
 
-  it("a recipe's guidance reaches recipe-fit's recipes input", async () => {
+  it("a recipe's guidance reaches a plan lens's recipes input", async () => {
     api = fakeGitHubApi({ login: 'ann', issues: { 'acme/brewery': [issue('deep-mash')] } });
-    const lenses = [
-      'coverage',
-      'sizing',
-      'naive-reader',
-      'order-and-overlap',
-      'testability',
-      'recipe-fit',
-      'security',
-    ];
+    const lenses = ['coverage', 'sizing', 'order-and-overlap', 'testability', 'security'];
     const script = {
       plan: [planned],
       ...Object.fromEntries(lenses.map((lens) => [lens, [approves]])),
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     const recipes =
-      /source="[^"]*" name="recipes">\n([^<]*)</.exec(prompts.get('recipe-fit#1') ?? '')?.[1] ?? '';
-    const offered = defaults().brewers.find('deep-mash', 'recipe-fit')?.choices ?? [];
+      /source="[^"]*" name="recipes">\n([^<]*)</.exec(prompts.get('sizing#1') ?? '')?.[1] ?? '';
+    const offered = defaults().brewers.find('deep-mash', 'sizing')?.choices ?? [];
     assert.deepEqual(
       offered.map(({ name }) => name),
       ['deep-brew', 'dry-hop', 'infection-check', 'nip', 'pint', 'split-batch'],

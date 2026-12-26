@@ -112,7 +112,7 @@ describe('what a step is offered, by type (ADR 0365)', () => {
       'pint',
       'split-batch',
     ]);
-    assert.deepEqual(names('deep-mash', 'recipe-fit'), [
+    assert.deepEqual(names('deep-mash', 'sizing'), [
       'deep-brew',
       'dry-hop',
       'infection-check',

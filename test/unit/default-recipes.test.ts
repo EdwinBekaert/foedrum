@@ -120,7 +120,7 @@ describe('deep-mash (ADR 0372)', () => {
     assert.ok(files.includes('deep-mash.jsonc'), files.join(', '));
     const deepMash = loaded.recipes.find('deep-mash');
     assert.equal(deepMash?.type, 'mash');
-    assert.equal(deepMash?.children('taste')?.length, 7);
+    assert.equal(deepMash?.children('taste')?.length, 5);
   });
 });
 
@@ -284,19 +284,8 @@ describe("the default recipes' Tasters, every finding routed (ADR 0354)", () => 
   });
 
   for (const [name, children] of [
-    ['mash', ['coverage', 'sizing', 'naive-reader']],
-    [
-      'deep-mash',
-      [
-        'coverage',
-        'sizing',
-        'naive-reader',
-        'order-and-overlap',
-        'testability',
-        'recipe-fit',
-        'security',
-      ],
-    ],
+    ['mash', ['coverage', 'sizing']],
+    ['deep-mash', ['coverage', 'sizing', 'order-and-overlap', 'testability', 'security']],
   ] as const) {
     it(`${name} sends every plan lens's findings back to the plan, twice at most in all`, () => {
       assert.ok(loaded.valid);
