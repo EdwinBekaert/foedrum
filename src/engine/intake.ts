@@ -243,7 +243,7 @@ export interface IntakeOptions {
   bumps?: {
     reads: BumpOrderReads;
     repositories: readonly IntakeRepository[];
-    /** The guest-tasting recipe, which sets how long a push must be quiet. */
+    /** The recipe pullRequestRecipe names, which sets how long a push must be quiet. */
     guest?: Recipe | undefined;
   };
 }

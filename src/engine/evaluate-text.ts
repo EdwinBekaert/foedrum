@@ -117,6 +117,15 @@ const listed = (files: readonly string[]): string => {
 
 const named = (files: readonly string[]): string => `${files.length} files: ${listed(files)}`;
 
+/** The first question's text before and after the name of the recipe. */
+const aroundRecipe = (
+  textFiles: readonly string[],
+  needing: readonly string[],
+): [string, string] => [
+  `Evaluate the text a model reads in this change (${named(textFiles)})? Foedrum takes it off this branch and hands it to its own issue of the recipe `,
+  `, which measures it and makes it better.${needing.length > 0 ? ` It needs the code of this change in ${listed(needing)}, so that issue could not merge before this order.` : ''}`,
+];
+
 // With `needing` files, no evaluation is recommended and the order never waits for one: an issue
 // for text that needs this change's code could merge only after this order.
 const questionsOf = (
@@ -127,7 +136,7 @@ const questionsOf = (
   const needs = needing.length > 0;
   return [
     {
-      q: `Evaluate the text a model reads in this change (${named(textFiles)})? Foedrum takes it off this branch and hands it to its own issue of the recipe ${recipe}, which measures it and makes it better.${needs ? ` It needs the code of this change in ${listed(needing)}, so that issue could not merge before this order.` : ''}`,
+      q: aroundRecipe(textFiles, needing).join(recipe),
       options: ['evaluate', 'no'],
       recommended: needs ? 'no' : 'evaluate',
       whyBlocking: `The change holds text a model reads and also code: the recipe ${recipe} measures such text and this recipe does not.`,
@@ -159,11 +168,15 @@ export const evaluateStep = (
     return { kind: 'proceed' };
   }
   // Only a file that would be handed over can keep its issue from merging first.
-  const questions = questionsOf(textFiles, needing.filter(isMeasured), recipe);
-  const [evaluate, wait] = questions;
-  const answered = (question: Question) => answers?.findLast(({ q }) => q === question.q)?.answer;
-  const choice = answered(evaluate);
-  const waits = answered(wait);
+  const needed = needing.filter(isMeasured);
+  const questions = questionsOf(textFiles, needed, recipe);
+  const [, wait] = questions;
+  const answered = (matches: (q: string) => boolean) =>
+    answers?.findLast(({ q }) => matches(q))?.answer;
+  // An answer counts whatever recipe its question named: evaluationRecipe may have changed since.
+  const [before, after] = aroundRecipe(textFiles, needed);
+  const choice = answered((q) => q.startsWith(before) && q.endsWith(after));
+  const waits = answered((q) => q === wait.q);
   if (choice === 'no') return { kind: 'proceed' };
   if (choice === 'evaluate' && (waits === 'yes' || waits === 'no')) {
     return { kind: 'evaluate', wait: waits === 'yes', textFiles };

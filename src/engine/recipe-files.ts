@@ -2287,8 +2287,8 @@ export function defaultRecipeProblem(
 
 /**
  * Why each role setting foedrum.jsonc writes down, other than `defaultRecipe`, names something that
- * cannot fill it, as doctor's problems. A setting left out is not checked here but where it is used,
- * so a Brewery that replaced a default it never uses still serves.
+ * cannot fill it, as doctor's problems. A setting left out is not checked, so a Brewery that
+ * replaced a default it never uses still serves.
  */
 export function roleProblems(
   settings: RoleSettings,

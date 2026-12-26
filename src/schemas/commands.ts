@@ -342,7 +342,8 @@ export type BrewCommand = z.infer<typeof BrewCommand>;
 
 /**
  * `foedrum mash <issue> [--as <name>] [--take]`: a Brewery issue, a claimed issue's
- * order included, routed to mash-in and brewed as `brew` does until its question.
+ * order included, routed to the recipe defaultRecipe names and brewed as `brew` does until its
+ * question.
  */
 export const MashCommand = z.strictObject({
   command: z.literal('mash'),

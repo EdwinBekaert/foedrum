@@ -20,7 +20,8 @@ A Brewery could replace those files but not name others, could turn none of them
 | `sanitizerBrewer` | `sanitizer` | a brewer whose `output.schema` is `sanitized` |
 
 - A setting written down that names nothing, or what cannot fill its role, is refused when the file is loaded, in one line with its fix, by `serve`, `brew`, `recipe`, `order` and `doctor`.
-  A setting left out is checked where it is used, so a Brewery that replaced a default with something else is not stopped by a role it never uses.
+  What a setting left out names is not checked against its role, so a Brewery that replaced a default with something else is not stopped by a role it never uses.
+  Such a replacement is used as it is: where the role is used, only a missing name is told, as `foedrum pr` refuses a Brewery with no recipe of the name.
 - `foedrum mash` needs a default recipe that asks which recipe brews, and refuses one that does not, naming the setting.
   A recipe that asks which recipe brews is never written on an issue as its label.
   `foedrum mash --override` cuts the answers given before it to the default recipe it restarts on, and to `mash-in`, so a store written before the settings folds to the same state.

@@ -154,7 +154,8 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   | `sanitizerBrewer` | `sanitizer` | the check of a claimed issue's text | a brewer whose `output.schema` is `sanitized` |
 
   A Brewery keeps a default's name and replaces its file, or points the setting at another.
-  A setting written down that names nothing, or what cannot fill its role, is refused when the file is loaded, one line with its fix, by `foedrum serve`, `brew`, `recipe`, `order` and `doctor`; one left out is checked where it is used.
+  A setting written down that names nothing, or what cannot fill its role, is refused when the file is loaded, one line with its fix, by `foedrum serve`, `brew`, `recipe`, `order` and `doctor`.
+  What a setting left out names is not checked against its role, so a default replaced by a file that cannot fill the role is used as it is; where the role is used, only a missing name is told, as `foedrum pr` refuses a Brewery with no recipe of the name.
   A changed setting counts for new work in a running serve, and a batch goes on with its own recipe.
 - Durations (`timeout`, `deadline`) are a whole number with `s`, `m`, `h` or `d`: `"90s"`, `"30m"`, `"3d"`.
 - `turnedOff` (optional) [turns off](#turning-a-file-off) recipes, brewers and lenses by name.

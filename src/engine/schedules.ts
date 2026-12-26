@@ -178,6 +178,20 @@ const entriesBefore = (schedules: readonly Schedule[]): (number | undefined)[] =
     return found === -1 ? undefined : found;
   });
 
+/** The entries with their places, each after the entry it runs after. */
+const inTurn = (schedules: readonly Schedule[]): [number, Schedule][] => {
+  const before = entriesBefore(schedules);
+  const entries = [...schedules.entries()];
+  const taken = new Set<number>();
+  const take = ([index, schedule]: [number, Schedule]): [number, Schedule][] => {
+    if (taken.has(index)) return [];
+    taken.add(index);
+    const at = before[index];
+    return [...entries.filter(([other]) => other === at).flatMap(take), [index, schedule]];
+  };
+  return entries.flatMap(take);
+};
+
 /**
  * What each entry still waits for from the entry it runs after, in words, or undefined. A newer issue
  * there than the entry's own is a cycle under way: the entry opens once that issue's batch has asked,
@@ -340,7 +354,7 @@ export const createSchedules = (options: SchedulesOptions): HourlyPoller => {
     const lasts = await lastIssues(schedules, issues, signal);
     const now = clock();
     const held = holds(schedules, lasts, now, options.asked);
-    for (const [index, schedule] of schedules.entries()) {
+    for (const [index, schedule] of inTurn(schedules)) {
       const last = lasts[index];
       // An open issue holds the entry off, however long ago its time passed.
       if (last?.state === 'open' || dueAt(schedule, last, now, zone).getTime() > now.getTime()) {
@@ -348,7 +362,10 @@ export const createSchedules = (options: SchedulesOptions): HourlyPoller => {
       }
       if (held(index) !== undefined) continue;
       const { title, body } = scheduleText(schedule);
-      options.opened(schedule, await issues.open(labelOf(schedule), title, body, signal));
+      const number = await issues.open(labelOf(schedule), title, body, signal);
+      // The entry that runs after this one waits for this issue, not for the one before it.
+      lasts[index] = { number, title, state: 'open', created: now.toISOString() };
+      options.opened(schedule, number);
     }
   };
   return createHourlyPoller({ check, clock, signal, failed });
