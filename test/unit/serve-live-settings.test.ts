@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { QUIET_MS } from '../../src/cli/live-settings.ts';
 import { runServe } from '../../src/cli/serve.ts';
 import { type ServeInputs, serveSetup } from '../../src/cli/serve-config.ts';
@@ -80,7 +80,7 @@ const order = (number: number, more: Partial<FakeApiIssue> = {}): FakeApiIssue =
 /** An attempt the fake runner started, which the test plans and ends. */
 interface Attempt {
   start: AttemptStart;
-  plan: () => Promise<ClaudeAttemptPlan>;
+  plan: () => Promise<AttemptPlan>;
   succeed: () => void;
   stopped: boolean;
 }
@@ -146,7 +146,7 @@ describe('runServe: the settings taken over while serve runs', () => {
     let arrived = (): void => {};
     const arrival = () => new Promise<void>((resolve) => (arrived = resolve));
     const first = arrival();
-    const runner = (plan: (start: AttemptStart) => Promise<ClaudeAttemptPlan>): BrewerRunner => ({
+    const runner = (plan: (start: AttemptStart) => Promise<AttemptPlan>): BrewerRunner => ({
       start: (begun) => {
         let end: (result: AttemptEnd) => void = () => {};
         const attempt: Attempt = {

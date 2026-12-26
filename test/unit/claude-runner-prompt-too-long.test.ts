@@ -3,12 +3,10 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import {
-  type ClaudeAttemptPlan,
-  type ClaudeRunnerDeps,
-  claudeBrewerRunnerWith,
-} from '../../src/brewers/claude-runner.ts';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
+import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
+import { brewerRunnerWith, type RunnerDeps } from '../../src/brewers/runner.ts';
 import type { AttemptStart } from '../../src/engine/brewer-runner.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { assistantLine, initLine, resultLine } from '../helpers/claude-stream-lines.ts';
@@ -22,7 +20,7 @@ const attempt: AttemptStart = {
   limits: { outDoc: { file: 'crop.md', schema: OutDocFrontmatter } },
 };
 
-const plan: ClaudeAttemptPlan = {
+const plan: AttemptPlan = {
   cwd: '/work/tree',
   env: { PATH: '/usr/bin' },
   prompt,
@@ -36,7 +34,7 @@ const plan: ClaudeAttemptPlan = {
   settingsFile: '/work/attempt/settings.json',
 };
 
-describe('claudeBrewerRunner: a prompt the API refused as too long, with no input sizes', () => {
+describe('brewerRunner: a prompt the API refused as too long, with no input sizes', () => {
   it('blocks, naming the step and the size of the whole prompt, and starts claude once', async () => {
     const text = 'Prompt is too long';
     const lines = [
@@ -45,8 +43,9 @@ describe('claudeBrewerRunner: a prompt the API refused as too long, with no inpu
       resultLine({ is_error: true, terminal_reason: 'api_error', result: text }),
     ];
     let starts = 0;
-    const deps: ClaudeRunnerDeps = {
-      claude: '/opt/claude/bin/claude',
+    const deps: RunnerDeps = {
+      agent: claudeAgent,
+      program: '/opt/claude/bin/claude',
       plan: async () => plan,
       stream: async (_file, _args, options) => {
         starts += 1;
@@ -67,7 +66,7 @@ describe('claudeBrewerRunner: a prompt the API refused as too long, with no inpu
       scan: async () => ({ kind: 'scanned', findings: [] }),
       touches: async (_clone, _commit, paths) => ({ kind: 'read', present: new Set(paths) }),
     };
-    const end = await claudeBrewerRunnerWith(deps).start(attempt).ended;
+    const end = await brewerRunnerWith(deps).start(attempt).ended;
     assert.equal(end.ending.kind, 'blocked');
     const summary = end.ending.kind === 'blocked' ? end.ending.summary : '';
     assert.match(summary, /too long/);

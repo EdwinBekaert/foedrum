@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { attemptLimits } from '../../src/brewers/attempt-session.ts';
-import type { OutDocRead } from '../../src/brewers/claude-runner.ts';
+import type { OutDocRead } from '../../src/brewers/runner.ts';
 import { type AttemptFacts, settleAttempt } from '../../src/engine/brewer-runner.ts';
 import type { Ending } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';

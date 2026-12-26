@@ -5,7 +5,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { claudeBrewerRunner } from '../brewers/claude-runner.ts';
+import { headlessRunner } from '../brewers/interactive-runner.ts';
 import { nodeFiles, textMeasureOf } from '../checks/text-comparison.ts';
 import { lockDriver } from '../engine/driver-lock.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
@@ -56,6 +56,11 @@ export interface ServeShellOptions {
    * setup runs in the same sandbox with the network kept.
    */
   checks?: Partial<SandboxedChecksOptions>;
+  /**
+   * What builds a brewer's headless runner from claude's program and the process runners of its
+   * setup and of its checks before its end; default `headlessRunner`.
+   */
+  headless?: typeof headlessRunner;
   /**
    * How this machine is kept awake while an attempt runs, and the process the helper watches;
    * absent, nothing holds it. The helper starts through `exec`, default `execProcess`.
@@ -118,6 +123,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     checkout = () => codeCheckout(),
     comparison = execProcess,
     notify = execProcess,
+    headless = headlessRunner,
   } = options;
   const { workRoot } = setup;
   const code = checkout();
@@ -266,8 +272,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
       openWorktreeMerge({ git, clone: worktreeClonePath(workRoot, repository) }),
     // A brewer attempt's setup runs before claude, in the setup's sandbox, and its checks before
     // its end in the checks'.
-    runner: (claude, plan) =>
-      claudeBrewerRunner({ claude, plan, setup: setupExec, checks: checksExec }),
+    runner: (claude, plan) => headless(claude, setupExec, checksExec)(plan),
     exec: checksExec,
     setup: setupExec,
     gh: execProcess,

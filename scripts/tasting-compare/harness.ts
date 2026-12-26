@@ -14,7 +14,7 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { runBrew } from '../../src/cli/brew.ts';
 import { liveTerminal, type TerminalStream } from '../../src/cli/live-terminal.ts';
 import { claudeConfigDir } from '../../src/cli/resume.ts';
@@ -273,7 +273,7 @@ export const compare = async <Setup extends string, Run extends RunRecord<Setup>
       gh: ghOver(api.fetch).exec,
       runner: (claudePath, plan): BrewerRunner => {
         // What the runner's command line is made of, so a run shows the effort no transcript records.
-        const shownPlan = async (start: AttemptStart): Promise<ClaudeAttemptPlan> => {
+        const shownPlan = async (start: AttemptStart): Promise<AttemptPlan> => {
           const made = await plan(start);
           const { model, effort, session } = made.call;
           if (start.ref.stepId !== mode.scriptedStep) {

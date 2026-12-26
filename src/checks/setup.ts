@@ -2,6 +2,7 @@
 // in the brewers' environment without claude's login. The sandbox is
 // docs/design/checks/sandbox.md's.
 
+import { CLAUDE_LOGIN } from '../brewers/claude/login.ts';
 import { buildBrewerEnv, type Env } from '../engine/brewer-env.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import { envNameKey } from '../platform/env.ts';
@@ -28,9 +29,8 @@ export const SAFE_PATH = /^[A-Za-z0-9_.][A-Za-z0-9_.@+ /-]*$/;
  * them, whatever base it is handed.
  */
 const forClaude = (key: string): boolean =>
-  key.startsWith('ANTHROPIC_') ||
-  key === 'CLAUDE_CONFIG_DIR' ||
-  key === 'CLAUDE_CODE_GIT_BASH_PATH';
+  CLAUDE_LOGIN.names.includes(key) ||
+  CLAUDE_LOGIN.prefixes.some((prefix) => key.startsWith(prefix));
 
 /**
  * The environment of a check or a setup: nothing a brewer does not get, and not claude's login

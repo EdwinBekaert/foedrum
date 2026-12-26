@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { OutDocRead } from '../../src/brewers/claude-runner.ts';
+import type { OutDocRead } from '../../src/brewers/runner.ts';
 import { createCheckRunner } from '../../src/checks/check-runner.ts';
 import type { MapRead } from '../../src/checks/test-map.ts';
 import { fold } from '../../src/engine/fold.ts';

@@ -50,8 +50,8 @@ import { PilotPanelOutDoc } from '../schemas/pilot-panel.ts';
 import type { KeptFile, MergeResult } from '../schemas/store.ts';
 import { fixedFor } from './attempt-notes.ts';
 import { findingLine, type Reviewed } from './attempt-rounds.ts';
-import type { OutDocRead } from './claude-runner.ts';
 import type { InputSource, PromptInput } from './prompt.ts';
+import type { OutDocRead } from './runner.ts';
 
 /** A Taster's step in a parallel group, as a findings route reads it: its group and its lenses. */
 export interface GroupedTaster {

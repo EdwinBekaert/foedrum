@@ -4,7 +4,7 @@
 // rules are docs/design/engine/drivers.md's.
 
 import { dirname } from 'node:path';
-import type { ClaudeAttemptPlan } from '../brewers/claude-runner.ts';
+import type { AttemptPlan } from '../brewers/agent.ts';
 import type { TextMeasure } from '../checks/check-runner.ts';
 import type { BaseCheckRepository } from '../engine/base-check.ts';
 import type { WorktreeMerge } from '../engine/base-merge.ts';
@@ -196,11 +196,8 @@ export interface ServeShell {
    * directory of Foedrum's own with the clone's objects; absent, no mutant runs.
    */
   commitTree?: (repository: ServeRepository) => CommitTree;
-  /** The brewer runner: `claudeBrewerRunner` with `claude` and the plans. */
-  runner: (
-    claude: string,
-    plan: (start: AttemptStart) => Promise<ClaudeAttemptPlan>,
-  ) => BrewerRunner;
+  /** The brewer runner: `brewerRunner` with claude's object, `claude` and the plans. */
+  runner: (claude: string, plan: (start: AttemptStart) => Promise<AttemptPlan>) => BrewerRunner;
   /**
    * The sanitizer that runs over the parts of a claimed issue the secret scan passed;
    * absent, the sanitizer brewer runs on `runner`.

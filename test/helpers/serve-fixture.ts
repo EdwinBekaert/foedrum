@@ -7,7 +7,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach } from 'node:test';
-import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import type { ServeShell } from '../../src/cli/serve.ts';
 import type { ServeSetup } from '../../src/cli/serve-config.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
@@ -37,7 +37,7 @@ export interface ServeFixture {
   logged: string[];
   controller: AbortController;
   lock: ReturnType<typeof fakeLock>;
-  plans: ClaudeAttemptPlan[];
+  plans: AttemptPlan[];
   /** The Brewery's issue 12 with its text, where the status comment goes too. */
   api: FakeGitHubApi;
   // What the shell's pushes pushed, as `<repo> <commit> <branch>`.
@@ -55,7 +55,7 @@ export interface ServeFixture {
    * starts, then ends as `play` says, or succeeds.
    */
   planningRunner: (
-    plan: (start: AttemptStart) => Promise<ClaudeAttemptPlan>,
+    plan: (start: AttemptStart) => Promise<AttemptPlan>,
     play?: (start: AttemptStart) => Promise<AttemptEnd>,
   ) => BrewerRunner;
   /** The types of the events so far, without effect.applied. */

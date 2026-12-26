@@ -9,6 +9,7 @@ import { beforeEach, describe, it } from 'node:test';
 import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
 import { type ServeRepository, type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
 import { listenWhileServing, serveShell } from '../../src/cli/serve-shell.ts';
+import type { BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
@@ -245,6 +246,50 @@ describe('serveShell', () => {
       blockerKind: 'environment',
       summary: 'the setup "npm ci" failed with exit code 1',
     });
+  });
+
+  // The real runner reaches its checks only after claude and git ran, so the shell is given a
+  // headless runner factory that keeps the process runner it is handed for them.
+  it('hands the brewer runner the OS sandbox of the checks, for those before its end', async () => {
+    const started: string[][] = [];
+    const handed: (ExecProcess | undefined)[] = [];
+    const built: BrewerRunner = {
+      start: () => assert.fail('no attempt starts'),
+      progress: () => undefined,
+    };
+    const shell = serveShell(setup, {
+      root: 'brewery',
+      git: fakeGit().git,
+      out: () => {},
+      listen: () => {},
+      checks: {
+        exec: async (file: string, args: readonly string[]) => {
+          started.push([file, ...args]);
+          return { exitCode: 0, stdout: '', stderr: '', output: '' };
+        },
+        platform: 'linux' as const,
+        findBwrap: () => '/usr/bin/bwrap',
+        realPath: (path: string) => path,
+        gitDirOf: () => undefined,
+        home: '/home/brewer',
+      },
+      headless: (_claude, _setup, checks) => {
+        handed.push(checks);
+        return () => built;
+      },
+    });
+    const runner = shell.runner('/opt/claude/bin/claude', async () =>
+      assert.fail('no plan is made'),
+    );
+    assert.equal(runner, built);
+    const [checks] = handed;
+    assert.ok(checks !== undefined, 'the runner got no process runner for its checks');
+    await checks('tsc', [], { cwd: '/work/wt', shell: true });
+    assert.equal(started[0]?.[0], '/usr/bin/bwrap');
+    assert.deepStrictEqual(started[0]?.slice(-3), ['/bin/sh', '-c', 'tsc']);
+    // The checks' sandbox has no network: only a setup's gets a user-mode network stack.
+    assert.ok(started[0]?.includes('--unshare-net'));
+    assert.ok(!started[0]?.includes('--info-fd'));
   });
 
   const managed = () => join(workRoot, 'acme.web', 'clone.git');

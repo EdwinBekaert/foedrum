@@ -30,11 +30,12 @@ import {
 } from '../workspace/attempt-commits-git.ts';
 import { runGit } from '../workspace/git.ts';
 import { readPathsAt } from '../workspace/plan-paths-git.ts';
+import type { AttemptPlan } from './agent.ts';
 import { attemptSettings, writeAttemptSettings } from './attempt-settings.ts';
+import { claudeAgent } from './claude/agent.ts';
 import { interactiveArgs, resumeArgs } from './claude-command.ts';
 import {
-  type ClaudeAttemptPlan,
-  claudeBrewerRunner,
+  brewerRunner,
   clearOutDocFile,
   commitsOf,
   type OutDocRead,
@@ -44,7 +45,7 @@ import {
   setAsideOutDocFile,
   setUpFor,
   writeSystemPromptFile,
-} from './claude-runner.ts';
+} from './runner.ts';
 
 export interface InteractiveRunnerDeps {
   /** The `claude` program to start. */
@@ -54,14 +55,14 @@ export interface InteractiveRunnerDeps {
    * default; `foedrum brew`'s runs it headless and opens only interactive steps.
    */
   opensResumed?: boolean;
-  plan: (attempt: AttemptStart) => Promise<ClaudeAttemptPlan>;
+  plan: (attempt: AttemptStart) => Promise<AttemptPlan>;
   /**
    * The process runner a resumed session's setup runs through before claude opens: the check
    * sandbox, network kept.
    */
   setup?: ExecProcess;
   /** The headless runner of an attempt that starts fresh, given its plan. */
-  headless: (plan: (attempt: AttemptStart) => Promise<ClaudeAttemptPlan>) => BrewerRunner;
+  headless: (plan: (attempt: AttemptStart) => Promise<AttemptPlan>) => BrewerRunner;
   /** Runs `program` in the foreground with the terminal's stdio; its exit code. */
   foreground: (
     program: string,
@@ -130,7 +131,7 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
     // engineer's.
     const settingUp = new AbortController();
     // What a session's plan gave it, which its end records however it ends.
-    let given: Pick<ClaudeAttemptPlan, 'houseYeast' | 'commentsHeard'> = {};
+    let given: Pick<AttemptPlan, 'houseYeast' | 'commentsHeard'> = {};
     const unstartable = (error: unknown): AttemptEnd => {
       const exit = { kind: 'unstartable', reason: messageOf(error) } as const;
       return { ending: settleAttempt(factsOf(exit, undefined), limits) };
@@ -142,7 +143,7 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
     });
 
     const run = async (): Promise<AttemptEnd> => {
-      let plan: ClaudeAttemptPlan;
+      let plan: AttemptPlan;
       let args: string[];
       try {
         plan = await deps.plan(attempt);
@@ -312,11 +313,20 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
   };
 }
 
-/** The headless runner of a fresh attempt on the real machine, its setup run through `setup`. */
+/**
+ * claude's headless runner on the real machine, its setup run through `setup`: serve's, and here a
+ * fresh attempt's.
+ */
 export const headlessRunner =
   (claude: string, setup: ExecProcess, checks?: ExecProcess) =>
-  (plan: (attempt: AttemptStart) => Promise<ClaudeAttemptPlan>): BrewerRunner =>
-    claudeBrewerRunner({ claude, plan, setup, ...(checks === undefined ? {} : { checks }) });
+  (plan: (attempt: AttemptStart) => Promise<AttemptPlan>): BrewerRunner =>
+    brewerRunner({
+      agent: claudeAgent,
+      program: claude,
+      plan,
+      setup,
+      checks,
+    });
 
 /** The runner on the real machine: files, git and the headless runner of a fresh attempt. */
 export function interactiveBrewerRunner(

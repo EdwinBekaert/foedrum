@@ -16,9 +16,9 @@ import type { OrderPart } from '../schemas/events.ts';
 import type { Agent } from '../schemas/models.ts';
 import { durationMs } from '../schemas/primitives.ts';
 import { SanitizedOutDoc } from '../schemas/sanitized.ts';
+import type { AttemptPlan } from './agent.ts';
 import { planAttempt } from './attempt-plan.ts';
 import { attemptLimits, settingsFileOf } from './attempt-session.ts';
-import type { ClaudeAttemptPlan } from './claude-runner.ts';
 import type { PromptInput } from './prompt.ts';
 
 /** How long after a failed run the sanitizer is not run again. */
@@ -48,11 +48,8 @@ export interface SanitizerRunOptions {
   env: { base: Env; forced: Env };
   workRoot: string;
   claude: string;
-  /** The shell's brewer runner: the claude runner over the plans it asks for. */
-  runner: (
-    claude: string,
-    plan: (start: AttemptStart) => Promise<ClaudeAttemptPlan>,
-  ) => BrewerRunner;
+  /** The shell's brewer runner: claude's runner over the plans it asks for. */
+  runner: (claude: string, plan: (start: AttemptStart) => Promise<AttemptPlan>) => BrewerRunner;
   clock: () => Date;
   files?: SanitizerFiles;
   newId?: () => string;
@@ -79,7 +76,7 @@ export const brewerSanitizer = (options: SanitizerRunOptions): OrderSanitizer =>
   const { files = realFiles, newId = randomUUID, platform = process.platform } = options;
   const deadlineMs = options.deadlineMs ?? durationMs(brewer.deadline);
   // The plan each running attempt asks the runner for, by its key.
-  const planned = new Map<string, ClaudeAttemptPlan>();
+  const planned = new Map<string, AttemptPlan>();
   // Made at the first run: a driver that never sanitizes starts no runner.
   let runner: BrewerRunner | undefined;
   let failedAt: number | undefined;

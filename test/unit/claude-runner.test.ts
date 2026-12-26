@@ -5,20 +5,21 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { outDocCopyOf } from '../../src/brewers/attempt-session.ts';
 import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
+import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import { claudeArgs } from '../../src/brewers/claude-command.ts';
+import { assembleBrewerPrompt, type BrewerPrompt } from '../../src/brewers/prompt.ts';
 import {
-  type ClaudeAttemptPlan,
-  type ClaudeRunnerDeps,
-  claudeBrewerRunnerWith,
+  brewerRunnerWith,
   clearOutDocFile,
+  type RunnerDeps,
   realRunnerDeps,
   restoreOutDocFile,
   waitFor,
   writeSystemPromptFile,
-} from '../../src/brewers/claude-runner.ts';
-import { assembleBrewerPrompt, type BrewerPrompt } from '../../src/brewers/prompt.ts';
+} from '../../src/brewers/runner.ts';
 import type { ServeSetup } from '../../src/cli/serve-config.ts';
 import type {
   AttemptLimits,
@@ -29,7 +30,6 @@ import type {
 import type { FilesRead } from '../../src/engine/finding-places.ts';
 import type { PathsRead, PlanRepository } from '../../src/engine/plan-touches.ts';
 import type { StreamOptions, StreamResult } from '../../src/platform/processes.ts';
-import type { AttemptSettings } from '../../src/schemas/attempt-settings.ts';
 import { FiningOutDoc, OutDocFrontmatter, TastingOutDoc } from '../../src/schemas/out-doc.ts';
 import { PlanOutDoc } from '../../src/schemas/plan.ts';
 import type { BaseMerge } from '../../src/workspace/attempt-commits-git.ts';
@@ -66,7 +66,7 @@ const limits: AttemptLimits = {
 };
 const attempt: AttemptStart = { ref: { batchId: '21-1', stepId: 'plan', attempt: 1 }, limits };
 
-const plan = (id = 1, tools = ['Read']): ClaudeAttemptPlan => ({
+const plan = (id = 1, tools = ['Read']): AttemptPlan => ({
   cwd: '/work/tree',
   env: { PATH: '/usr/bin' },
   prompt,
@@ -103,7 +103,7 @@ const at = (seconds: number): Date => new Date(Date.UTC(2026, 9, 16, 12, 0, seco
 const setup = (
   plays: Play | readonly Play[],
   more: {
-    plan?: () => Promise<ClaudeAttemptPlan>;
+    plan?: () => Promise<AttemptPlan>;
     outDoc?: string | undefined | { unread: string };
     /** A wait that never ends, so the attempt can be stopped while it waits. */
     waitForever?: boolean;
@@ -158,7 +158,7 @@ const setup = (
   const queue = Array.isArray(plays) ? [...plays] : [plays];
   const calls: Call[] = [];
   const waits: number[] = [];
-  const written: { file: string; settings: AttemptSettings }[] = [];
+  const written: { file: string; settings: object }[] = [];
   /** Each system prompt file written, with how many starts of claude came before it. */
   const prompted: { file: string; text: string; starts: number }[] = [];
   const read: { file: string; maxBytes: number; root: string }[] = [];
@@ -169,8 +169,9 @@ const setup = (
   /** Each copy of an out doc kept as an attempt ended. */
   const copied: { file: string; text: string }[] = [];
   let clock = 0;
-  const deps: ClaudeRunnerDeps = {
-    claude: '/opt/claude/bin/claude',
+  const deps: RunnerDeps = {
+    agent: claudeAgent,
+    program: '/opt/claude/bin/claude',
     plan: more.plan ?? (async () => plan()),
     stream: async (file, args, options) => {
       calls.push({ file, args, options });
@@ -259,13 +260,13 @@ const setup = (
     scans,
     pathReads,
     fileReads,
-    runner: claudeBrewerRunnerWith(deps),
+    runner: brewerRunnerWith(deps),
   };
 };
 
 const exited = (code: number, stderr = ''): StreamResult => ({ exitCode: code, stderr });
 
-describe('claudeBrewerRunner', () => {
+describe('brewerRunner', () => {
   it("starts claude with the attempt's command line, its prompt on stdin, in a Job Object", async () => {
     const { calls, written, runner } = setup({
       lines: fixture('success.jsonl'),
@@ -290,7 +291,7 @@ describe('claudeBrewerRunner', () => {
   /** A background session of serve's `setup`: its brewers' environment and agent's settings. */
   const startedFor = async (served: ServeSetup) => {
     const { settings: agentSettings } = served.models;
-    const planned: ClaudeAttemptPlan = {
+    const planned: AttemptPlan = {
       ...plan(),
       env: brewerEnvOf(served),
       permissions: {
@@ -339,7 +340,7 @@ describe('claudeBrewerRunner', () => {
 
   it('fails retryably when claude finds no session to resume, so the next attempt starts fresh (ADR 0117)', async () => {
     const resuming = plan();
-    const resume: ClaudeAttemptPlan = {
+    const resume: AttemptPlan = {
       ...resuming,
       call: { ...resuming.call, session: { kind: 'resume', id: session(1) } },
     };
@@ -360,7 +361,7 @@ describe('claudeBrewerRunner', () => {
   // run before left, such as its needs_input, and ask its questions again.
   it('removes the out doc a run before left before claude resumes its session, and only then (ADR 0118)', async () => {
     const resuming = plan();
-    const resume: ClaudeAttemptPlan = {
+    const resume: AttemptPlan = {
       ...resuming,
       call: { ...resuming.call, session: { kind: 'resume', id: session(1) } },
     };
@@ -382,7 +383,7 @@ describe('claudeBrewerRunner', () => {
   it('keeps the out doc a run that ran out of turns left, putting its copy back, instead of removing it', async () => {
     const resuming = plan();
     const outDocFrom = join('/work', 'attempt', '1.out.md');
-    const resume: ClaudeAttemptPlan = {
+    const resume: AttemptPlan = {
       ...resuming,
       call: { ...resuming.call, session: { kind: 'resume', id: session(1) } },
       outDocFrom,
@@ -400,7 +401,7 @@ describe('claudeBrewerRunner', () => {
 
   it('does not start claude when the copy of the out doc cannot be put back (review of #496)', async () => {
     const resuming = plan();
-    const resume: ClaudeAttemptPlan = {
+    const resume: AttemptPlan = {
       ...resuming,
       call: { ...resuming.call, session: { kind: 'resume', id: session(1) } },
       outDocFrom: join('/work', 'attempt', '1.out.md'),
@@ -492,7 +493,7 @@ describe('claudeBrewerRunner', () => {
 
   it('does not start claude when the out doc a run before left cannot be removed (ADR 0118)', async () => {
     const resuming = plan();
-    const resume: ClaudeAttemptPlan = {
+    const resume: AttemptPlan = {
       ...resuming,
       call: { ...resuming.call, session: { kind: 'resume', id: session(1) } },
     };
@@ -565,7 +566,7 @@ describe('claudeBrewerRunner', () => {
 
   it('ends with the house-yeast rules its plan gave the brewer, however it ends (ADR 0169)', async () => {
     const houseYeast = { selected: ['cents'], cut: ['deadline'], invalid: ['house-yeast/x.md'] };
-    const given = async (): Promise<ClaudeAttemptPlan> => ({ ...plan(), houseYeast });
+    const given = async (): Promise<AttemptPlan> => ({ ...plan(), houseYeast });
     const clean = setup({ lines: fixture('success.jsonl'), result: exited(0) }, { plan: given });
     assert.deepEqual((await clean.runner.start(attempt).ended).houseYeast, houseYeast);
     const unstarted = setup({ throws: new Error('ENOENT') }, { plan: given });
@@ -576,7 +577,7 @@ describe('claudeBrewerRunner', () => {
 
   it('ends with the comments its plan told the brewer, however it ends (ADR 0338)', async () => {
     const commentsHeard = [{ repo: 'acme/brewery', issue: 12, id: 502 }];
-    const given = async (): Promise<ClaudeAttemptPlan> => ({ ...plan(), commentsHeard });
+    const given = async (): Promise<AttemptPlan> => ({ ...plan(), commentsHeard });
     const clean = setup({ lines: fixture('success.jsonl'), result: exited(0) }, { plan: given });
     assert.deepEqual((await clean.runner.start(attempt).ended).commentsHeard, commentsHeard);
     const unstarted = setup({ throws: new Error('ENOENT') }, { plan: given });
@@ -594,7 +595,7 @@ describe('claudeBrewerRunner', () => {
     };
     const digests: object = { read };
     const readOf = (end: object): unknown => new Map(Object.entries(end)).get('read');
-    const given = async (): Promise<ClaudeAttemptPlan> => ({ ...plan(), ...digests });
+    const given = async (): Promise<AttemptPlan> => ({ ...plan(), ...digests });
     const clean = setup({ lines: fixture('success.jsonl'), result: exited(0) }, { plan: given });
     assert.deepEqual(readOf(await clean.runner.start(attempt).ended), read);
     const unstarted = setup({ throws: new Error('ENOENT') }, { plan: given });
@@ -608,7 +609,7 @@ describe('claudeBrewerRunner', () => {
     const committing: AttemptStart = { ...attempt, limits: { ...limits, commitsSince: start } };
     // Where the attempt's commits are: its branch in the clone, never what its worktree says.
     const inClone = { clone: '/work/clone.git', branch: 'foedrum/21-1/plan/1', baseMerges: [] };
-    const counting = async (): Promise<ClaudeAttemptPlan> => ({ ...plan(), commits: inClone });
+    const counting = async (): Promise<AttemptPlan> => ({ ...plan(), commits: inClone });
     const clean = { lines: fixture('success.jsonl'), result: exited(0) };
 
     it("counts the commits after the start on the attempt's branch in the clone once claude ended, and succeeds on one", async () => {
@@ -1176,7 +1177,7 @@ describe('claudeBrewerRunner', () => {
   it('cancels an attempt stopped while its plan is still being prepared', async () => {
     const { calls, runner } = setup(
       { lines: fixture('success.jsonl'), result: exited(0) },
-      { plan: () => new Promise<ClaudeAttemptPlan>(() => {}) },
+      { plan: () => new Promise<AttemptPlan>(() => {}) },
     );
     const running = runner.start(attempt);
     running.stop();
@@ -1458,7 +1459,7 @@ describe('claudeBrewerRunner', () => {
   });
 });
 
-describe("claudeBrewerRunner: the touches check of a plan's done (ADR 0233)", () => {
+describe("brewerRunner: the touches check of a plan's done (ADR 0233)", () => {
   const commit = 'c'.repeat(40);
   const repositories: PlanRepository[] = [{ repo: 'acme/api', clone: '/work/api.git', commit }];
   const planning: AttemptStart = {
@@ -1529,7 +1530,7 @@ describe("claudeBrewerRunner: the touches check of a plan's done (ADR 0233)", ()
   });
 });
 
-describe("claudeBrewerRunner: a Taster's findings at the head it reviewed (ADR 0421)", () => {
+describe("brewerRunner: a Taster's findings at the head it reviewed (ADR 0421)", () => {
   const commit = 'e'.repeat(40);
   const reviewing = async () => ({ ...plan(), reviewed: { clone: '/work/api.git', commit } });
   const tasting: AttemptStart = {
@@ -1605,7 +1606,10 @@ describe("realRunnerDeps: the real runner's dependencies (ADR 0421)", () => {
       const stdout = args[0] === 'ls-tree' ? `100644 blob ${object}\tsrc/a.ts\0` : 'one\n';
       return { code: 0, stdout, stderr: '' };
     };
-    const { places } = realRunnerDeps({ claude: 'claude', plan: async () => plan() }, git);
+    const { places } = realRunnerDeps(
+      { agent: claudeAgent, program: 'claude', plan: async () => plan() },
+      git,
+    );
     assert.ok(places !== undefined, 'the real runner reads no cited file');
     const read = await places('/work/api.git', commit, ['src/a.ts']);
     assert.deepEqual(read, { kind: 'read', files: new Map([['src/a.ts', 'one\n']]) });
@@ -1765,13 +1769,13 @@ describe('waitFor', () => {
   });
 });
 
-describe('claudeBrewerRunner: the system prompt file (ADR 0183)', () => {
+describe('brewerRunner: the system prompt file (ADR 0183)', () => {
   const settingsFile = '/work/attempt/settings.json';
   const systemPrompt = {
     file: '/work/attempt/settings.system.md',
     text: '# Rules of this session\n',
   };
-  const withRules = (kind: 'new' | 'resume'): ClaudeAttemptPlan => {
+  const withRules = (kind: 'new' | 'resume'): AttemptPlan => {
     const planned = plan();
     return {
       ...planned,

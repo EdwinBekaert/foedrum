@@ -11,8 +11,8 @@ import { LEFT_OUT, outDocPath } from '../engine/state-branch.ts';
 import { storedFieldsOf } from '../engine/succeeded-attempt.ts';
 import { keptOutDocOf, type PlannedInput } from './attempt-inputs.ts';
 import type { AttemptPlansOptions } from './attempt-plans-options.ts';
-import type { OutDocRead } from './claude-runner.ts';
 import type { PromptInput } from './prompt.ts';
+import type { OutDocRead } from './runner.ts';
 
 export function createInputTexts(
   options: Pick<AttemptPlansOptions, 'state' | 'orderText' | 'orderComments' | 'approval'>,

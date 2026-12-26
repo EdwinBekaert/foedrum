@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import type { OutDocRead } from '../../src/brewers/claude-runner.ts';
+import type { OutDocRead } from '../../src/brewers/runner.ts';
 import { createCheckRunner } from '../../src/checks/check-runner.ts';
 import { refusedForNoKill } from '../../src/checks/red-proof.ts';
 import type { MapRead } from '../../src/checks/test-map.ts';

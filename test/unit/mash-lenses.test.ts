@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { type BrewRequest, runBrew } from '../../src/cli/brew.ts';
 import type { ServeShell } from '../../src/cli/serve.ts';
 import { type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
@@ -501,7 +501,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
   /** serve's shell whose runner plans each attempt and plays its step's script. */
   const shell = (script: Readonly<Record<string, readonly Behaviour[]>>): ServeShell => {
     let ticks = 0;
-    const runnerOf = (plan: (start: AttemptStart) => Promise<ClaudeAttemptPlan>): BrewerRunner => {
+    const runnerOf = (plan: (start: AttemptStart) => Promise<AttemptPlan>): BrewerRunner => {
       const inner = fakeBrewerRunner(script);
       return {
         start: (start) => {
