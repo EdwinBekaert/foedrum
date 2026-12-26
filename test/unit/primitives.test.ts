@@ -152,6 +152,7 @@ describe('ToolRule', () => {
     ["claude's Read, a word in another case", 'Read'],
     ['runner(npm test), a word that only starts like run', 'runner(npm test)'],
     ['fetch, a word that only ends like web-fetch', 'fetch'],
+    ['an MCP tool, which has no word', 'mcp__github__create_issue'],
   ] as const) {
     it(`refuses ${what}, naming the words it may use`, () => {
       const result = ToolRule.safeParse(rule);

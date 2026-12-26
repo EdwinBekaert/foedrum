@@ -104,6 +104,9 @@ describe('neverGiven: the tools the runner never gives a brewer', () => {
   });
 });
 
+// The rule words have none for `Skill` or an MCP tool. In an allow list the refusal still knows
+// these names, only to say why the runner never gives them: it lists no word, so it names no tool
+// the brewer may use.
 describe('a brewer file that allows a tool the runner never gives', () => {
   it('is refused for Skill, naming the brewer, the tool and that skills are off', () => {
     const reason = refusal('tallyman', ['read', 'search', 'Skill']);
@@ -204,10 +207,22 @@ describe('regression: the tools the runner can give stay allowed', () => {
   it('loads a Brewery whose brewer allows only tools the runner can give', () => {
     assert.deepEqual(problemsOf(['read', 'search', 'find', 'edit(audit.md)']), []);
   });
+});
 
-  it('accepts Skill in the deny list, which removes nothing the runner gives', () => {
-    const text = brewerText('tallyman', { tools: { allow: ['read'], deny: ['Skill'] } });
-    const read = readDoc(text, BrewerFrontmatter);
-    assert.equal(read.valid, true, read.valid ? '' : read.reason);
+// In a deny list `Skill` and an MCP tool are words Foedrum does not know, like any other.
+describe('a brewer file that denies a tool the runner never gives', () => {
+  it('refuses Skill and an MCP tool in the deny list, naming the words it may use', () => {
+    const denying = (deny: string[]) =>
+      readDoc(brewerText('tallyman', { tools: { allow: ['read'], deny } }), BrewerFrontmatter);
+    assert.equal(denying(['web-fetch']).valid, true);
+
+    const read = denying(['Skill', 'mcp__github__create_issue']);
+    assert.equal(read.valid, false, 'a brewer that denies Skill was accepted');
+    const reason = read.valid ? '' : read.reason;
+    assert.match(reason, /tools\.deny\[0\]/);
+    assert.match(reason, /tools\.deny\[1\]/);
+    for (const word of ['read', 'search', 'find', 'edit', 'write', 'run', 'helpers']) {
+      assert.match(reason, new RegExp(`(?<![\\w.-])${word}(?![\\w-])`), word);
+    }
   });
 });

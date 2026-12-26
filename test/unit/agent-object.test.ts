@@ -63,26 +63,6 @@ const HELPER = { apiKeyHelper: '/home/ann/bin/key-helper' };
 /** The repository's tool as `foedrum.jsonc` writes it, and as claude gets it. */
 const REPO_TOOL = 'run(npm test*)';
 const CLAUDE_REPO_TOOL = 'Bash(npm test*)';
-/** claude's tool for each word a brewer file writes. */
-const CLAUDE_TOOLS: Readonly<Record<string, string>> = {
-  read: 'Read',
-  search: 'Grep',
-  find: 'Glob',
-  edit: 'Edit',
-  write: 'Write',
-  run: 'Bash',
-  powershell: 'PowerShell',
-  'web-search': 'WebSearch',
-  'web-fetch': 'WebFetch',
-  helpers: 'Task',
-};
-
-/** claude's spelling of a brewer file's rule; fails on a rule that is not written in the words. */
-const claudeRule = (rule: string): string => {
-  const word = rule.split('(')[0] ?? '';
-  const tool = CLAUDE_TOOLS[word] ?? assert.fail(`${rule} is not written in Foedrum's words`);
-  return `${tool}${rule.slice(word.length)}`;
-};
 /** The out docs of the brewers that are given no repository's commands. */
 const OWN_TOOLS_ONLY = ['pilotScope', 'pilotFindings', 'pilotPanel', 'scouting'];
 const BASE = { PATH: '/home/ann/.volta/bin:/usr/bin', HOME: '/home/ann' };
@@ -131,13 +111,93 @@ const SCOPED: Readonly<Record<string, string>> = {
   Write: 'Edit(./**)',
 };
 
+// What claude got from each default brewer file while the files were written in claude's own words.
+// It is written out here and never read from the files, so a rule a file loses, gains or swaps
+// changes one side only.
+const LOOK = ['Read', 'Grep', 'Glob'];
+const CHANGE = ['Read', 'Edit', 'Write', 'Grep', 'Glob'];
+const WEB = ['WebFetch', 'WebSearch'];
+const looking = (...more: string[]) => ({ allow: [...LOOK, ...more], deny: WEB });
+const changing = (...more: string[]) => ({ allow: [...CHANGE, ...more], deny: WEB });
+const LAB_BROWSER = [
+  'open',
+  'snapshot',
+  'click',
+  'fill',
+  'type',
+  'press',
+  'hover',
+  'scroll',
+  'wait',
+  'get',
+  'back',
+  'reload',
+  'screenshot',
+  'record',
+  'close',
+].map((verb) => `Bash(agent-browser ${verb}*)`);
+const LAB_DENIED_OPTIONS = [
+  'profile',
+  'cdp',
+  'auto-connect',
+  'state',
+  'executable-path',
+  'extension',
+  'user-data-dir',
+].map((option) => `Bash(agent-browser * --${option}*)`);
+const BEFORE: Readonly<Record<string, { allow: string[]; deny: string[] }>> = {
+  blender: changing(),
+  brett: looking('Edit(mutants.md)'),
+  brewmaster: looking('Edit(plan.md)'),
+  cellarman: changing(),
+  cropper: looking('Edit(crop.md)'),
+  'finer-fine': changing(),
+  'finer-polish': changing(),
+  gauger: changing(),
+  'hop-scout': { allow: ['WebSearch', 'WebFetch', 'Edit(hop-scout.md)'], deny: [] },
+  innkeeper: looking('Edit(mash-in.md)'),
+  'lab-tech': {
+    allow: [
+      ...CHANGE,
+      ...LAB_BROWSER,
+      'Bash(git worktree add *)',
+      'Bash(npm ci*)',
+      'Bash(npm run *)',
+      'Bash(npm start*)',
+      'Bash(node *)',
+    ],
+    deny: [...WEB, ...LAB_DENIED_OPTIONS],
+  },
+  'maltster-map': looking('Edit(map.md)'),
+  'maltster-survey': changing(),
+  'microbiologist-reproduce': changing(),
+  'microbiologist-validate': looking('Edit(validate.md)'),
+  nipper: changing('Task'),
+  panelist: looking('Edit(panel.md)'),
+  'pilot-formulate': looking('Task', 'Edit(scope.md)'),
+  'pilot-trial': looking('Task', 'Edit(findings.md)'),
+  sanitizer: { allow: ['Edit(sanitized.md)'], deny: WEB },
+  'scrivener-docs': changing(),
+  scrivener: changing(),
+  'stocktaker-hunter': looking('Edit(stocktaking.md)'),
+  'stocktaker-refute': looking('Edit(refutation.md)'),
+  'stocktaker-walkthrough': looking('Edit(plan.md)'),
+  stocktaker: looking('Edit(stocktaking.md)'),
+  tallyman: looking('Edit(audit.md)'),
+  taster: looking('Edit(taste.md)'),
+  watchman: looking('Edit(threat-model.md)'),
+};
+const beforeOf = (name: string) =>
+  BEFORE[name] ?? assert.fail(`no rules are written down for the brewer ${name}`);
+
 /** What claude is started with for one default brewer step, written out. */
 const expectedOf = (found: StepBrewer, interactive: boolean) => {
   const { brewer } = found;
+  const before = beforeOf(brewer.name);
   const committing = brewer.access === 'write' && brewer.git.commit;
   const rules = [
     ...new Set([
-      ...brewer.tools.allow.map(claudeRule),
+      ...before.allow,
       ...(committing ? GIT_RULES : []),
       ...(OWN_TOOLS_ONLY.includes(brewer.output.schema) ? [] : [CLAUDE_REPO_TOOL]),
     ]),
@@ -184,7 +244,7 @@ const expectedOf = (found: StepBrewer, interactive: boolean) => {
       allow: [...new Set(rules.map((rule) => SCOPED[rule] ?? rule))],
       deny: [
         ...new Set([
-          ...brewer.tools.deny.map(claudeRule),
+          ...before.deny,
           'AskUserQuestion',
           ...(tools.includes('Bash') ? ['Bash(git push *)'] : []),
           ...(committing ? COMMIT_DENIES : []),
@@ -413,6 +473,23 @@ describe("claude's agent object", () => {
         assert.deepEqual(run.env, want.env, step.name);
         assert.equal(run.stdin, stdin, step.name);
       }
+    }
+  });
+
+  // No default recipe has a step of these two, so the walk over the recipes never reaches them.
+  it("gives claude the rules it had before from the lab-tech's and the sanitizer's brewer files", () => {
+    for (const name of ['lab-tech', 'sanitizer']) {
+      const before = beforeOf(name);
+      const shell = before.allow.some((rule) => rule.startsWith('Bash('));
+      assert.deepEqual(
+        claudeAgent.permissions(shippedBrewer(name).brewer.tools),
+        {
+          allow: [...new Set(before.allow.map((rule) => SCOPED[rule] ?? rule))],
+          deny: [...before.deny, 'AskUserQuestion', ...(shell ? ['Bash(git push *)'] : [])],
+          tools: [...new Set(before.allow.map((rule) => rule.split('(')[0] ?? ''))],
+        },
+        name,
+      );
     }
   });
 

@@ -72,8 +72,22 @@ describe("decision record 1600d, the rules in Foedrum's words", () => {
 
   it('names the lines of foedrum.jsonc and of a brewer file to rewrite', () => {
     const text = record();
-    for (const line of ['foedrum.jsonc', 'permissionCeiling', 'tools', 'allow', 'deny']) {
-      assert.ok(text.includes(line), line);
+    assert.ok(text.includes('foedrum.jsonc'), 'foedrum.jsonc');
+    const old = 'Read|Grep|Glob|Edit|Write|Bash|PowerShell|Task|WebSearch|WebFetch';
+    const words = 'read|search|find|edit|write|run|powershell|helpers|web-search|web-fetch';
+    // The ceiling and the repository's tools of foedrum.jsonc, and a brewer file's two lists, each
+    // written out as a line in the old form and in the new one.
+    for (const key of ['permissionCeiling', 'tools', 'allow', 'deny']) {
+      for (const [form, names] of [
+        ['old', old],
+        ['new', words],
+      ] as const) {
+        assert.match(
+          text,
+          new RegExp(`"${key}":\\s*\\[[^\\]]*"(?:${names})["(]`),
+          `no "${key}" line in the ${form} form`,
+        );
+      }
     }
   });
 });
