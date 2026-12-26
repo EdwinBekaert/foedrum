@@ -8,9 +8,10 @@ import { runServe } from '../../src/cli/serve.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import type { Command } from '../../src/engine/decide.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
+import { fold, foldedBatch, hasRunningAttempt } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { brewingCount, windDownLine } from '../../src/engine/wind-down.ts';
-import { eventBuilders } from '../helpers/events.ts';
+import { eventBuilders, proofChosenEvent, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { continueCommand, pauseCommand } from '../helpers/pause-commands.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
@@ -69,6 +70,31 @@ describe('what keeps a wind-down going, beside a pause (ADR 0472)', () => {
     startPlan();
     accept({ kind: 'pause', order: { issue: 12 }, ...who });
     assert.equal(brewingCount(log.state()), 1);
+  });
+
+  it('counts a paused batch whose earlier prove attempt runs after a later one ended (ADR 1192e)', () => {
+    const at = t0.toISOString();
+    const prove = (attempt: number) => ({ batchId: 'b12', stepId: 'prove', attempt });
+    const proof = (attempt: number, proposal: string) => [
+      eventBuilders['step.scheduled'](prove(attempt)),
+      proofChosenEvent({
+        ...prove(attempt),
+        proposal,
+        source: { batch: '9-1', step: 'plan', attempt: 1 },
+      }),
+      eventBuilders['step.started']({ ...prove(attempt), at }),
+    ];
+    const batch = foldedBatch(
+      fold([
+        eventBuilders['batch.ordered']({ batchId: 'b12', order: { issue: 12 } }),
+        recipeChosenBy.label({ batchId: 'b12', recipe: 'pint', reason: 'label' }),
+        ...proof(1, 'first-rule'),
+        ...proof(2, 'second-rule'),
+        eventBuilders['step.finished']({ ...prove(2), at }),
+      ]),
+      'b12',
+    );
+    assert.equal(hasRunningAttempt(batch), true);
   });
 
   it('says on its line that none brews while a pause holds the only batch', () => {
