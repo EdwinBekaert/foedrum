@@ -10,8 +10,8 @@ const DEFAULT_QUIET_MS = 15 * 60_000;
 
 /**
  * How long the newest push to a reviewed pull request must have been quiet before serve starts the
- * later round, in milliseconds: the guest-tasting recipe's `laterRoundAfter`, 15 minutes when it
- * has none or the Brewery has no such recipe.
+ * later round, in milliseconds: the `laterRoundAfter` of the recipe pullRequestRecipe names, 15
+ * minutes when it has none or the Brewery has no such recipe.
  */
 export const quietPeriodMs = (recipe: Recipe | undefined): number =>
   recipe?.laterRoundAfterMs ?? DEFAULT_QUIET_MS;

@@ -12,8 +12,10 @@ import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { DriverNotice } from '../../src/engine/driver.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
+import { local } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 import { CORRECTNESS } from '../helpers/text-comparison.ts';
+import { defaultInputs, ownCopy, readySetup } from '../helpers/turned-off.ts';
 
 const CODE = 'src/engine/route.ts';
 const BREWERY = 'acme/brewery';
@@ -151,6 +153,28 @@ describe('wireDriver with a batch whose change holds text a model reads and code
     const [first] = stuck.reason.questions;
     assert.ok(first?.q.includes(CORRECTNESS) && !first.q.includes(CODE), first?.q);
     assert.deepEqual(f.pushes, []);
+  });
+
+  it('the evaluation issue carries the label of evaluationRecipe', async () => {
+    const inputs = defaultInputs(
+      { evaluationRecipe: 'house-split' },
+      { recipes: [ownCopy('recipes', 'split-batch', 'house-split')] },
+    );
+    const files = { ...inputs.files, local: local({ workRoot: f.dir.path }) };
+    f.setup = readySetup({ ...inputs, files });
+    const run = await wired();
+    await run.until(() => run.lane()?.kind === 'stuck');
+    const stuck = run.lane();
+    assert.ok(stuck?.kind === 'stuck' && stuck.reason.kind === 'needs_input');
+    const asked = JSON.stringify(stuck.reason.questions);
+    assert.ok(asked.includes('house-split') && !asked.includes('split-batch'), asked);
+    await answerEvaluate(run);
+    const labels = () => (f.api.issues[BREWERY] ?? []).flatMap((issue) => issue.labels);
+    await run.until(() => labels().some((label) => label.startsWith('recipe:')));
+    assert.deepEqual(
+      labels().filter((label) => label.startsWith('recipe:')),
+      ['recipe:house-split'],
+    );
   });
 
   it('on evaluate and wait opens the issue and the block, puts the files back, and pushes once the issue is closed', async () => {

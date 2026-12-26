@@ -297,6 +297,7 @@ export const textMeasureOf =
     signal: AbortSignal,
     base: string | undefined,
     batch: string,
+    recipe?: string,
   ): Promise<TextMeasureEnd> => {
     const git = gitOf(worktree.repo);
     const own = { exec, git, checkout, batch, files, worktree: worktree.path, base, signal };
@@ -308,6 +309,6 @@ export const textMeasureOf =
         compare: textComparisonOf(own),
         runs: TEXT_RUNS,
       },
-      before === undefined ? {} : { before },
+      { recipe, ...(before === undefined ? {} : { before }) },
     );
   };

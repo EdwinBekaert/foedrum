@@ -6,6 +6,7 @@
 import { dirname } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { isObject } from '../checks/citations.ts';
+import { rolesOf } from '../engine/roles.ts';
 import { findSecrets } from '../formats/secrets.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import type { Agent } from '../schemas/models.ts';
@@ -78,7 +79,7 @@ const takenOver = (setup: ServeSetup, repos: readonly string[]) => {
   return {
     ...rest,
     agent: setup.agent,
-    defaultRecipe: setup.defaultRecipe,
+    ...rolesOf(rest),
     webAccess: setup.webAccess,
     openOrders: setup.intake.openOrders,
     lessonRepeats: setup.lessonRepeats,

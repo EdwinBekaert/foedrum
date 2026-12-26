@@ -27,7 +27,9 @@ const recipes = fakeRecipes({
   one: fakeRecipe({ steps: ['plan'], pullRequests: [web] }),
   two: fakeRecipe({ steps: ['plan'], pullRequests: [web, lib] }),
   none: fakeRecipe({ steps: ['plan'], pullRequests: [] }),
-  rack: fakeRecipe({ steps: ['plan'], pullRequests: [] }),
+  // Cleanup recipes: each has an archive step.
+  rack: fakeRecipe({ steps: ['plan'], actions: { plan: 'archive' }, pullRequests: [] }),
+  sweep: fakeRecipe({ steps: ['plan'], actions: { plan: 'archive' }, pullRequests: [] }),
 });
 const succeeded: Ending = {
   kind: 'succeeded',
@@ -52,7 +54,10 @@ describe('breweryCloseEffects', () => {
     store.close();
   });
 
-  const open = async (marks: IssueMarks = github.marks('alice')): Promise<Driver> => {
+  const open = async (
+    marks: IssueMarks = github.marks('alice'),
+    closing = recipes,
+  ): Promise<Driver> => {
     const driver = await openDriver({
       store,
       runner: { start: () => assert.fail('no attempt starts'), progress: () => undefined },
@@ -62,7 +67,7 @@ describe('breweryCloseEffects', () => {
       takes: () => true,
       stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
       limits: () => defaultLimits,
-      effects: breweryCloseEffects({ marks, brewery, login: 'alice' }),
+      effects: breweryCloseEffects({ marks, brewery, login: 'alice', recipes: closing }),
       report: (notice) => notices.push(notice),
     });
     drivers.push(driver);
@@ -74,7 +79,7 @@ describe('breweryCloseEffects', () => {
   };
   /** Orders the Brewery issue #12 as batch 12-1 and brews it on tap with `recipe`. */
   const onTap = (
-    recipe: 'one' | 'two' | 'none' | 'rack',
+    recipe: 'one' | 'two' | 'none' | 'rack' | 'sweep',
     batchId = '12-1',
     ordered: { issue: number; repo?: string } = { issue: 12 },
   ): void => {
@@ -248,6 +253,24 @@ describe('breweryCloseEffects', () => {
     assert.match(order().comments[0]?.body ?? '', /^Rack ran; Foedrum closes this cleanup\./);
     assert.deepStrictEqual(ledger('close.issue'), { result: null });
     assert.deepStrictEqual(notices, []);
+  });
+
+  it('closes the issue of a cleanup recipe with another name', async () => {
+    onTap('sweep');
+    const driver = await open();
+    await driver.tick();
+    assert.equal(order().state, 'closed');
+    assert.equal(order().comments.length, 1);
+    assert.deepStrictEqual(ledger('close.issue'), { result: null });
+  });
+
+  it('leaves open the issue of a recipe named rack that has no archive step', async () => {
+    onTap('rack');
+    const uncleaning = fakeRecipes({ rack: fakeRecipe({ steps: ['plan'], pullRequests: [] }) });
+    const driver = await open(github.marks('alice'), uncleaning);
+    await driver.tick();
+    assert.equal(order().state, undefined);
+    assert.equal(order().comments.length, 0);
   });
 
   it('closes a split order’s sub-issue once its batch’s pull request merged (ADR 0285)', async () => {

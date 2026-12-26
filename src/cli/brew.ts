@@ -31,9 +31,8 @@ import {
 } from '../engine/fold.ts';
 import { DEFAULT_REASON, type PullRequestEnded, recordEndsOf } from '../engine/intake.ts';
 import { slotWaitText, waitsForOpenSlot } from '../engine/limits.ts';
-import { MASH_IN, MASH_OVERRIDE_REASON } from '../engine/mash-in.ts';
+import { MASH_OVERRIDE_REASON } from '../engine/mash-in.ts';
 import { planCommentOf } from '../engine/plan-comment.ts';
-import { PULL_REQUEST_RECIPE } from '../engine/pull-request-claims.ts';
 import { recipeLabels } from '../engine/recipe-labels.ts';
 import { archivedIds } from '../engine/state-branch-git.ts';
 import { statusCommentOf } from '../engine/status-comment.ts';
@@ -68,7 +67,7 @@ export interface BrewRequest {
   via: Surface;
   /** `--take`: take the batch over from the driver that holds it, instead of refusing it. */
   take?: true;
-  /** `foedrum mash`: route the batch to mash-in and drive it to its question. */
+  /** `foedrum mash`: route the batch to the Brewery's default recipe and drive it to its question. */
   mash?: true;
   /** `foedrum mash --override`: ask the Innkeeper again for a batch with a recipe. */
   override?: true;
@@ -113,9 +112,9 @@ const questionLines = (state: State, stepId: string, batch: Batch): string[] => 
 };
 
 /**
- * Why `foedrum mash` cannot route the issue's batch to mash-in, or undefined: the batch already
- * started a recipe, unless `--override` asks again, the Brewery has no mash-in,
- * or fewer than two recipes for it to offer.
+ * Why `foedrum mash` cannot route the issue's batch to the Brewery's default recipe, or undefined:
+ * the batch already started a recipe, unless `--override` asks again, the Brewery has no recipe of
+ * that name, it does not ask which recipe brews an order, or it has fewer than two to offer.
  */
 const mashRefusal = (
   setup: ServeSetup,
@@ -127,14 +126,18 @@ const mashRefusal = (
   if (latest?.recipe !== undefined && !override) {
     return `${named} already brews the recipe ${latest.recipe.name}; foedrum mash ${called} --override asks the Innkeeper again, or foedrum recipe ${called} <recipe> <reason> brews it with another`;
   }
-  const mashIn = setup.recipes.find(MASH_IN);
-  if (mashIn === undefined) return `the Brewery has no recipe ${MASH_IN}`;
-  const choices = offered(setup, MASH_IN, mashIn.firstStep);
+  const name = setup.defaultRecipe;
+  const asking = setup.recipes.find(name);
+  if (asking === undefined) return `the Brewery has no recipe ${name}`;
+  if (!asking.choosesRecipe(asking.firstStep)) {
+    return `the recipe ${name} does not ask which recipe brews an order: name one that does as defaultRecipe in foedrum.jsonc`;
+  }
+  const choices = offered(setup, name, asking.firstStep);
   // A question needs two options.
   if (choices.length >= 2) return undefined;
   const [only] = choices;
   return only === undefined
-    ? `the Brewery has no recipe to offer but ${MASH_IN}`
+    ? `the Brewery has no recipe to offer but ${name}`
     : `the Brewery has one recipe to offer, ${only.name}: label ${named} recipe:${only.name} to brew it`;
 };
 
@@ -348,7 +351,7 @@ export const runBrew = async (
       latest !== undefined &&
       (unendedPullRequests(latest).length > 0 ||
         standing === 'releasing' ||
-        closeStillDue(log.state(), latest))
+        closeStillDue(log.state(), latest, setup.recipes))
         ? latest
         : undefined;
     // A re-mash plans the order again, which would leave its plan's unfinished sub-orders with no
@@ -448,7 +451,7 @@ export const runBrew = async (
       latest.lane.kind === 'ordered'
     ) {
       return refuse(
-        `${named} is a claimed pull request, which only ${PULL_REQUEST_RECIPE} may brew; serve routes it there, or choose it with foedrum recipe ${called(log.state())} ${PULL_REQUEST_RECIPE} "<reason>"`,
+        `${named} is a claimed pull request, which only ${setup.pullRequestRecipe} may brew; serve routes it there, or choose it with foedrum recipe ${called(log.state())} ${setup.pullRequestRecipe} "<reason>"`,
       );
     }
     // An issue with no batch, or an Ordered one, is routed by its one recipe label, or with none to
@@ -599,20 +602,20 @@ export const runBrew = async (
         byDefault = true;
       }
     }
-    // A re-mash restarts a batch that has a recipe on mash-in's first step, a Stuck one resumed,
-    // as foedrum recipe does.
+    // A re-mash restarts a batch that has a recipe on the default recipe's first step, a Stuck one
+    // resumed, as foedrum recipe does.
     if (request.mash === true && (batch.recipe === undefined || override)) {
-      const mashIn = {
+      const asking = {
         kind: 'recipe',
         batchId,
-        recipe: MASH_IN,
+        recipe: setup.defaultRecipe,
         reason: override ? MASH_OVERRIDE_REASON : 'the engineer ran foedrum mash',
         by,
         via,
       } as const;
-      const decision = log.issue(mashIn, clock());
+      const decision = log.issue(asking, clock());
       if (decision.kind === 'refused') return refuse(decision.reason);
-      say(`routed ${saidAs(log.state(), batch)} to the recipe ${MASH_IN}`);
+      say(`routed ${saidAs(log.state(), batch)} to the recipe ${setup.defaultRecipe}`);
     }
     if (recipe !== undefined && batch.lane.kind === 'ordered') {
       // The default is the router's choice, which labels nothing.
@@ -647,7 +650,7 @@ export const runBrew = async (
     };
     // A batch that waits for a session when a brew that opens one starts: the person runs it now,
     // once; within the run the batch never retries by itself. Read after a re-mash's choice, which
-    // resumes a Stuck batch on mash-in.
+    // resumes a Stuck batch on the default recipe.
     const { lane: found } = foldedBatch(log.state(), batchId);
     if (
       request.noSessions === undefined &&

@@ -677,8 +677,16 @@ export const runInit = async (ports: InitPorts, given: InitAnswers = {}): Promis
       brewery,
       users: base.users ?? [login],
       concurrency: base.concurrency ?? 1,
-      // A new file asks for the learning issue every 4 weeks; no built-in timer opens it.
-      ...(config.kind === 'read' ? {} : { schedules: [{ recipe: 'repitch', every: '28d' }] }),
+      // A new file asks for the learning issue every 4 weeks, and the cleanup after it; no built-in
+      // timer opens either.
+      ...(config.kind === 'read'
+        ? {}
+        : {
+            schedules: [
+              { recipe: 'repitch', every: '28d' },
+              { recipe: 'rack', every: '28d', after: 'repitch' },
+            ],
+          }),
       ...(ceiling.length === 0 ? {} : { permissionCeiling: ceiling }),
       repositories,
     };

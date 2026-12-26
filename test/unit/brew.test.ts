@@ -47,6 +47,7 @@ import { fakeLock } from '../helpers/fake-lock.ts';
 import { aborted, fakeScreen } from '../helpers/fake-screen.ts';
 import { brewer, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
+import { defaultInputs, readySetup } from '../helpers/turned-off.ts';
 
 describe('BrewCommand', () => {
   it('takes an issue as foedrum order does, and the name of its driver', () => {
@@ -549,6 +550,22 @@ describe('runBrew', () => {
     assert.equal(await runBrew(f.setup, stopping, request), 1);
     const url = `https://github.com/acme/web/pull/${f.api.pulls[0]?.number}`;
     assert.equal(f.lines.at(-1), `foedrum brew: stopped; #12 on tap: ${url}`);
+  });
+
+  it('closes the Brewery issue of a cleanup batch on tap whose close is still due', async () => {
+    f.setup = {
+      ...readySetup(defaultInputs()),
+      workRoot: f.setup.workRoot,
+      stateWorktree: f.setup.stateWorktree,
+    };
+    log().issue({ kind: 'order', batchId: '12-1', order: { issue: 12 } }, t0);
+    const route = { kind: 'route', batchId: '12-1', recipe: 'rack' } as const;
+    log().issue({ ...route, reason: 'label', source: 'label' }, t0);
+    f.store.withTransaction((tx) => {
+      tx.append(eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [] }));
+    });
+    assert.equal(await runBrew(f.setup, shell(behave.succeed()), request), 0, f.lines.join('\n'));
+    assert.equal(f.api.issue('acme/brewery', 12)?.state, 'closed', f.lines.join('\n'));
   });
 
   it("opens the pull request on the code host in Foedrum's layout, as a draft with no Taster (ADR 0167)", async () => {

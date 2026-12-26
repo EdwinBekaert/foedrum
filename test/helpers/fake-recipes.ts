@@ -23,6 +23,8 @@ export interface FakeRecipe {
   steps: readonly string[];
   /** What kind of work it does; default brew. */
   type?: RecipeType;
+  /** Whether it reviews a pull request someone else wrote; default no. */
+  guest?: boolean;
   /** The stall limit of every step; default none. */
   stall?: Stall;
   /**
@@ -79,6 +81,7 @@ export const hour = 3_600_000;
 export const fakeRecipe = ({
   steps,
   type = 'brew',
+  guest = false,
   stall,
   maxAttempts = 2,
   skips = {},
@@ -144,6 +147,7 @@ export const fakeRecipe = ({
   };
   return {
     type,
+    ...(guest ? { guest: true as const } : {}),
     firstStep,
     steps: line,
     has: (stepId) => steps.includes(stepId) || groupOf(stepId) !== undefined,

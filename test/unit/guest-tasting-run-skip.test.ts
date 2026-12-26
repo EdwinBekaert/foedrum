@@ -26,6 +26,7 @@ const recipes = fakeRecipes({
   [PULL_REQUEST_RECIPE]: fakeRecipe({
     steps: ['checks', 'run', 'taste'],
     checks: ['checks', 'run'],
+    guest: true,
   }),
 });
 
