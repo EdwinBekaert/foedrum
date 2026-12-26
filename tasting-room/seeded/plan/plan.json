@@ -36,9 +36,12 @@
       "id": "past-date",
       "title": "Flag an item added with a date already past",
       "repo": "demo/web",
-      "size": { "lines": 50, "mechanism": "the grace rule in addItem, and the mark in list" },
+      "size": {
+        "lines": 50,
+        "mechanism": "flagged: true in addItem for a date before today, and the mark in list"
+      },
       "doneWhen": [
-        "test/pantry.test.mjs shows addItem marking an item past the grace rule with flagged: true, and leaving a later one unmarked"
+        "test/pantry.test.mjs shows addItem marking an item best before today with flagged: true, and leaving a later one unmarked"
       ],
       "touches": [
         { "path": "src/pantry.mjs" },
@@ -119,8 +122,8 @@
         { "path": "test/pantry.test.mjs" }
       ],
       "dependencies": [{ "on": "remove", "kind": "code" }],
-      "recipe": "prose",
-      "why": "a small change, quick to write and to read",
+      "recipe": "pint",
+      "why": "a small change to code, with a test first",
       "ready": true
     },
     {

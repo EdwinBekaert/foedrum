@@ -15,6 +15,7 @@ import {
   type SandboxedChecksOptions,
   sandboxedChecks,
 } from '../platform/check-sandbox.ts';
+import { firstLineOf, messageOf } from '../platform/errors.ts';
 import { type AwakeMechanism, awakeCommand, keepAwake } from '../platform/keep-awake.ts';
 import { samePath } from '../platform/paths.ts';
 import {
@@ -38,6 +39,7 @@ import type { Git } from '../workspace/git.ts';
 import { openLearningWorktrees } from '../workspace/learning-worktrees-git.ts';
 import { openCommitTree, openMergedTree, openMergeTree } from '../workspace/merge-tree-git.ts';
 import { inWorktree } from '../workspace/worktree-git.ts';
+import { fetchPackageBehind, packageCommit } from './package-behind.ts';
 import type { ServeShell } from './serve.ts';
 import { repositoryIn, type ServeRepository, type ServeSetup } from './serve-config.ts';
 import { setupFilesIn, watchSetupFiles } from './setup-files.ts';
@@ -71,6 +73,13 @@ export interface ServeShellOptions {
    * checkout Foedrum's own code runs from (`codeCheckout`), never the Brewery's folder.
    */
   checkout?: () => string | undefined;
+  /**
+   * The URL of a module in the installed package whose commit file serve reads, and asks GitHub how
+   * far main is past it; default the module of Foedrum's own code that reads it (`packageCommit`).
+   */
+  packageModule?: string;
+  /** The process runner gh runs through, for GitHub; default `execProcess`. */
+  gh?: ExecProcess;
   /**
    * The process runner the tasting comparison's script runs through, which needs the machine's
    * claude login and so is no sandbox; default `execProcess`.
@@ -124,6 +133,8 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     comparison = execProcess,
     notify = execProcess,
     headless = headlessRunner,
+    packageModule,
+    gh = execProcess,
   } = options;
   const { workRoot } = setup;
   const code = checkout();
@@ -193,8 +204,17 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
       watch: (changed) => watchSetupFiles(root, changed),
     },
     // In the checkout Foedrum's code runs from, not the Brewery's folder, whose origin is the Brewery's
-    // repository.
-    behind: (stop) => fetchBehind(git, checkout(), stop),
+    // repository. An installed package has no checkout, and asks GitHub for its own commit.
+    behind: async (stop, store) => {
+      const at = checkout();
+      if (at !== undefined || store === undefined) return fetchBehind(git, at, stop);
+      try {
+        const commit = packageCommit(packageModule);
+        return await fetchPackageBehind({ exec: gh, commit, store, signal: stop });
+      } catch (error) {
+        return `could not read the commit of this installed package: ${firstLineOf(messageOf(error))}`;
+      }
+    },
     openStore: (path) => {
       mkdirSync(dirname(path), { recursive: true });
       return openSqliteEventStore(path);
@@ -275,7 +295,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     runner: (claude, plan) => headless(claude, setupExec, checksExec)(plan),
     exec: checksExec,
     setup: setupExec,
-    gh: execProcess,
+    gh,
     git,
     notify,
     // The script of the checkout runs on the machine's own claude login, so its process is no

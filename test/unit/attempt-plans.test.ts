@@ -965,6 +965,124 @@ describe('createAttemptPlans: plan', () => {
       );
     });
 
+    describe('the rest of the plan, and the notes on a part', () => {
+      const token = ['ghp', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'].join('_');
+      const whole = {
+        ...plan('GET /api answers 200'),
+        subOrders: [
+          ...plan('GET /api answers 200').subOrders,
+          {
+            ...plan('the page shows the answer').subOrders[0],
+            id: 'web',
+            title: 'Show the <b>answer</b>',
+            touches: [{ path: 'src/web.ts' }],
+            dependencies: [{ on: 'api', kind: 'code' }],
+            why: `a test can pin it, with ${token}`,
+          },
+        ],
+      };
+      const note = (why: string) => ({
+        severity: 'minor',
+        why,
+        introduced: true,
+        confidence: 0.6,
+      });
+      /** The parent's plan of two parts, approved by a lens with `findings`. */
+      const reviewed = (entry: string, ...findings: ReturnType<typeof note>[]): Event[] => {
+        const lens = { batchId: '7-1', stepId: 'coverage', attempt: 1 };
+        const events = subOrder(entry).map((event) =>
+          event.type === 'step.finished' && event.stepId === 'plan' && event.attempt === 2
+            ? { ...event, outcome: { kind: 'succeeded' as const, output: whole } }
+            : event,
+        );
+        return [
+          ...events.slice(0, parent.length),
+          eventBuilders['step.scheduled']({ ...lens, deadlineAt: '2026-10-17T13:00:00.000Z' }),
+          eventBuilders['step.started']({
+            ...lens,
+            worktree: {
+              repo: 'acme/brewery',
+              path: join('/work', 'coverage-1'),
+              branch: 'foedrum/7-1/coverage/1',
+              commit: 'd'.repeat(40),
+            },
+          }),
+          eventBuilders['step.finished']({
+            ...lens,
+            outcome: {
+              kind: 'succeeded',
+              output: {
+                status: 'done',
+                summary: 'Approved',
+                assumptions: [],
+                verdict: 'approve',
+                findings,
+              },
+            },
+          }),
+          ...events.slice(parent.length),
+        ];
+      };
+      const promptFor = async (events: Event[]): Promise<string> => {
+        assert.ok(entering.valid);
+        const { plans } = setup(events, {}, undefined, entering.brewers);
+        return (await plans.plan(start)).prompt;
+      };
+      /** The text of the input `name`, or none. */
+      const inputOf = (prompt: string, name: string): string | undefined =>
+        new RegExp(`name="${name}">\\n([^]*?)\\n</untrusted-input-`).exec(prompt)?.[1];
+
+      it('a brewer of a sub-order gets the rest of the plan as background', async () => {
+        const prompt = await promptFor(reviewed('api'));
+        const rest = inputOf(prompt, 'restOfPlan') ?? '';
+        assert.match(
+          prompt,
+          /source="the other sub-orders of the plan of batch 7-1, step plan#2" name="restOfPlan">/,
+        );
+        assert.match(rest, /^#### `web`: Show the &lt;b&gt;answer/);
+        assert.match(rest, /\n- Done when: the page shows the answer\n/);
+        assert.match(rest, /\n- Depends on: `api` \(code\)\n/);
+        assert.match(rest, /\n- src\/web\.ts\n/);
+        assert.doesNotMatch(rest, /GET \/api answers 200/);
+        assert.ok(!prompt.includes(token), prompt);
+        // Its own part stays the only thing it builds or judges.
+        assert.match(
+          prompt.split('## Untrusted input')[0] ?? '',
+          /\{restOfPlan\}[^\n]*background[^\n]*never scope/,
+        );
+        assert.doesNotMatch(prompt, /\{planNotes\}/);
+      });
+
+      it('a plan of one part has no rest: regression test', async () => {
+        const prompt = await promptFor(subOrder('api'));
+        assert.doesNotMatch(prompt, /restOfPlan|planNotes/);
+      });
+
+      it('a note on a part reaches the brewers of that part', async () => {
+        const findings = [
+          note('api: name the <i>status</i> of an empty answer'),
+          note('web: the page could say more'),
+          note('api-docs: names no part'),
+          note('the order says little of errors'),
+          note(`\`api\`: the token ${token} is in no file`),
+        ];
+        const prompt = await promptFor(reviewed('api', ...findings));
+        assert.match(
+          prompt,
+          /source="the notes of the review of the plan of batch 7-1 on its entry api" name="planNotes">/,
+        );
+        const notes = (inputOf(prompt, 'planNotes') ?? '').split('\n');
+        assert.equal(notes.length, 2, notes.join('\n'));
+        assert.match(notes[0] ?? '', /^- `coverage`: api: name the &lt;i&gt;status/);
+        assert.ok(!prompt.includes(token), prompt);
+        assert.match(prompt.split('## Untrusted input')[0] ?? '', /\{planNotes\}[^\n]*never scope/);
+        const web = inputOf(await promptFor(reviewed('web', ...findings)), 'planNotes');
+        assert.equal(web, '- `coverage`: web: the page could say more');
+        // The entry holds none of them.
+        assert.doesNotMatch(inputOf(prompt, 'planEntry') ?? '', /coverage/);
+      });
+    });
+
     it("never reads the parent's plan for a sub-order's brewer that does not ask for its entry: regression test", async () => {
       // The parent's plan holds no entry web: reading it would fail the plan.
       const { plans } = setup(subOrder('web'), {}, undefined, loaded.brewers);
@@ -3542,7 +3660,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
           [
             brewerStep('plan', 'brewmaster'),
             brewerStep('taste', 'taster', {
-              lens: 'plan/naive-reader',
+              lens: 'plan/stands-alone',
               onFindings: { goto: 'plan', maxRounds: 1 },
             }),
           ],
@@ -3550,7 +3668,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
         ),
       },
     ],
-    lenses: [{ path: 'lenses/plan/naive-reader.md', text: 'Read each sub-order alone.\n' }],
+    lenses: [{ path: 'lenses/plan/stands-alone.md', text: 'Read each sub-order alone.\n' }],
   });
   assert.ok(tasting.valid, tasting.valid ? '' : tasting.problems.join('\n'));
   const deadlineAt = '2026-10-17T13:00:00.000Z';
@@ -3666,7 +3784,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
             [
               brewerStep('plan', 'brewmaster'),
               brewerStep('taste', 'taster', {
-                lenses: ['plan/naive-reader', 'plan/sizing'],
+                lenses: ['plan/stands-alone', 'plan/sizing'],
                 onFindings: { goto: 'plan', maxRounds: 1 },
               }),
             ],
@@ -3675,7 +3793,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
         },
       ],
       lenses: [
-        { path: 'lenses/plan/naive-reader.md', text: 'Read each sub-order alone.\n' },
+        { path: 'lenses/plan/stands-alone.md', text: 'Read each sub-order alone.\n' },
         { path: 'lenses/plan/sizing.md', text: 'Weigh each sub-order.\n' },
       ],
     });
@@ -3767,7 +3885,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
             [
               brewerStep('plan', 'brewmaster'),
               brewerStep('taste', 'taster', {
-                lenses: ['plan/naive-reader', 'plan/sizing'],
+                lenses: ['plan/stands-alone', 'plan/sizing'],
                 onFindings: { goto: 'plan', maxRounds: 1 },
               }),
             ],
@@ -3776,7 +3894,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
         },
       ],
       lenses: [
-        { path: 'lenses/plan/naive-reader.md', text: 'Read each sub-order alone.\n' },
+        { path: 'lenses/plan/stands-alone.md', text: 'Read each sub-order alone.\n' },
         { path: 'lenses/plan/sizing.md', text: 'Weigh each sub-order.\n' },
       ],
     });
@@ -3803,7 +3921,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
             [
               brewerStep('plan', 'brewmaster'),
               brewerStep('taste', 'taster', {
-                lenses: ['plan/naive-reader', 'plan/sizing'],
+                lenses: ['plan/stands-alone', 'plan/sizing'],
                 onFindings: { goto: 'plan', maxRounds: 1 },
               }),
             ],
@@ -3812,7 +3930,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
         },
       ],
       lenses: [
-        { path: 'lenses/plan/naive-reader.md', text: 'Read each sub-order alone.\n' },
+        { path: 'lenses/plan/stands-alone.md', text: 'Read each sub-order alone.\n' },
         { path: 'lenses/plan/sizing.md', text: 'Weigh each sub-order.\n' },
       ],
     });
@@ -3826,7 +3944,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
     assert.doesNotMatch(text, /Review the change/);
     assert.match(
       text,
-      /\{ "lens": "plan\/naive-reader", "severity": …, "why": "<the sub-order's id>: …", "introduced": …, "confidence": … \}/,
+      /\{ "lens": "plan\/stands-alone", "severity": …, "why": "<the sub-order's id>: …", "introduced": …, "confidence": … \}/,
     );
     assert.doesNotMatch(text.slice(0, text.indexOf('When you finish')), /"file": …/);
   });

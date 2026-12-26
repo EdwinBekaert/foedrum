@@ -39,6 +39,10 @@ export type InputSource =
   | { kind: 'adr-list'; repo: string; since: string }
   /** The entry of the approved plan a sub-order was ordered from. */
   | { kind: 'plan-entry'; origin: PlanOrigin }
+  /** The other sub-orders of that plan, as background. */
+  | { kind: 'plan-rest'; origin: PlanOrigin }
+  /** The notes the review of that plan left on the entry. */
+  | { kind: 'plan-notes'; origin: PlanOrigin }
   /** The releases a sub-order waited for, each tag as written. */
   | { kind: 'release'; issue: number; releases: readonly { repo: string; version: string }[] }
   /** The checks that ran on the commit an attempt starts at, how each ended. */
@@ -57,6 +61,8 @@ export type InputSource =
   | { kind: 'sub-order-lines' }
   /** The most changed lines a sub-order holds, from the Brewery's `planning.subOrderMostLines`. */
   | { kind: 'sub-order-most-lines' }
+  /** The changed lines of the first plan of the batch, its sub-orders together. */
+  | { kind: 'first-plan-lines' }
   /** The docs part of the test map where the batch started, with the pages the change matched. */
   | { kind: 'docs-part'; repo: string; since: string }
   /** The test line `foedrum.jsonc` gives the attempt's repository. */
@@ -177,12 +183,22 @@ function describeSource(source: InputSource): string {
       const { batchId, stepId, attempt, entry } = source.origin;
       return `entry ${entry} of the plan of batch ${batchId}, step ${stepId}#${attempt}`;
     }
+    case 'plan-rest': {
+      const { batchId, stepId, attempt } = source.origin;
+      return `the other sub-orders of the plan of batch ${batchId}, step ${stepId}#${attempt}`;
+    }
+    case 'plan-notes': {
+      const { batchId, entry } = source.origin;
+      return `the notes of the review of the plan of batch ${batchId} on its entry ${entry}`;
+    }
     case 'release': {
       const released = source.releases.map(({ repo, version }) => `${repo} ${version}`);
       return `the releases sub-order #${source.issue} waited for: ${released.join(', ')}`;
     }
     case 'checks':
       return `the checks that ran on commit ${source.commit}`;
+    case 'first-plan-lines':
+      return "the size of this batch's first plan";
     case 'docs-part':
       return `the docs part of the test map of ${source.repo} where the batch started, with the pages the change since commit ${source.since} matched`;
     case 'test-line':

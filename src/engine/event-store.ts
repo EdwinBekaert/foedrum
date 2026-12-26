@@ -53,6 +53,12 @@ export interface SlowLoop {
   slowest: readonly LoopPart[];
 }
 
+/** How many commits main has beyond the commit an installed package was built from. */
+export interface PackageBehind {
+  commit: string;
+  behind: number;
+}
+
 /** The writes of one transaction; usable only inside the `withTransaction` callback. */
 export interface EventStoreTransaction {
   /** Validates and appends an event; returns its id. */
@@ -75,6 +81,8 @@ export interface EventStoreTransaction {
   putServeSeen(at: Date): void;
   /** Records the last serve loop that took long, replacing the one recorded before. */
   putSlowLoop(loop: SlowLoop): void;
+  /** Records how far an installed package is behind main, replacing what was recorded before. */
+  putPackageBehind(recorded: PackageBehind): void;
   /** Records an applied side effect; throws `DuplicateEffectError` when the key is already recorded. */
   recordEffect(key: EffectKey, result: unknown): void;
   /**
@@ -111,6 +119,8 @@ export interface EventStore {
   serveSeen(): Date | undefined;
   /** The last serve loop that took long, or `undefined` when none did. */
   slowLoop(): SlowLoop | undefined;
+  /** The count recorded for an installed package, or `undefined` when none ever was. */
+  packageBehind(): PackageBehind | undefined;
   /**
    * Rebuilds an empty store from a log, since the state branch is the durable record, in one
    * transaction. Throws `ReplayError` naming the first event that cannot be appended.

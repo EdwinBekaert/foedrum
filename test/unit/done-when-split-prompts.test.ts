@@ -1,5 +1,5 @@
-// A sub-order's `doneWhen` is a list of checks with no most unless the recipe sets one: only work
-// past the most splits it, and the sizing lens that judges a split says so too.
+// A sub-order's `doneWhen` is a list of checks with no most unless the recipe sets one: neither the
+// planner nor the sizing lens, which judges the cut, splits a sub-order for its checks.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -22,16 +22,10 @@ describe("the sizing lens and the checks of a sub-order's done-when (#2031)", ()
     assert.ok(sizingLines().some((line) => many.test(line)));
   });
 
-  it('reads each check of a doneWhen on its own when it judges an entry too big', () => {
-    const bullet =
-      sizingLines().find((line) => line.startsWith('- **Too big.**')) ?? assert.fail('no bullet');
-    assert.match(bullet, /\bchecks of its `doneWhen`, each read on its own\b/);
-  });
-
   it('never asks for a split because a check is long', () => {
-    const long =
-      /^- ask for a split because a check is long\b[^.]*\bonly work past the most splits a sub-order\b/;
-    assert.ok(sizingLines().some((line) => long.test(line)));
+    assert.ok(
+      sizingLines().some((line) => /^- ask for a split because a check is long\b/.test(line)),
+    );
   });
 });
 

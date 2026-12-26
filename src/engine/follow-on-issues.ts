@@ -7,7 +7,7 @@ import { type KeptFinding, lensFirst, placeOf } from '../schemas/out-doc.ts';
 import { longest } from './comment-text.ts';
 import { cutFindingText, sameFinding } from './finding-text.ts';
 import type { Batch, Step } from './fold.ts';
-import { type LensRound, lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
+import { answeredFindings, type LensRound, lensRounds, roundFindings } from './lens-rounds.ts';
 import { ranIn } from './ran-in.ts';
 
 /** The most follow-ons for the unmet items of one step, and for the capabilities of one batch. */
@@ -76,22 +76,20 @@ const unmetItems = (batch: Batch, step: Step): FollowOn[] => {
   const raised = rounds.map(({ ran }) => roundFindings(ran).map(itemOf));
   const ignored = ignoredIn(batch, stepId, rounds);
   return rounds
-    .flatMap(({ ran, dispositions }, nth) => {
-      const repo = ranIn(step, ran)?.worktree.repo;
+    .flatMap((round, nth) => {
+      const repo = ranIn(step, round.ran)?.worktree.repo;
       if (repo === undefined) return [];
       const latest = nth === rounds.length - 1;
-      return withDispositions(roundFindings(ran), dispositions).flatMap(
-        ({ finding, disposition }): FollowOn[] => {
-          const { unmet, why, file, line, severity } = finding;
-          if (unmet === undefined || ignored(nth, finding)) return [];
-          const left = disposition?.disposition;
-          const stands = latest
-            ? left !== 'fixed' && left !== 'dismissed'
-            : left === 'pre-existing' &&
-              !raised.slice(nth + 1).some((later) => later.includes(itemOf(finding)));
-          return stands ? [{ repo, stepId, asked: why, file, line, unmet, severity }] : [];
-        },
-      );
+      return answeredFindings(round).flatMap(({ finding, disposition }): FollowOn[] => {
+        const { unmet, why, file, line, severity } = finding;
+        if (unmet === undefined || ignored(nth, finding)) return [];
+        const left = disposition?.disposition;
+        const stands = latest
+          ? left !== 'fixed' && left !== 'dismissed'
+          : left === 'pre-existing' &&
+            !raised.slice(nth + 1).some((later) => later.includes(itemOf(finding)));
+        return stands ? [{ repo, stepId, asked: why, file, line, unmet, severity }] : [];
+      });
     })
     .slice(0, MOST_ITEMS_PER_STEP);
 };

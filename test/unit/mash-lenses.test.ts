@@ -58,32 +58,32 @@ const blocks = (id: string, model: string) => ({
   lens: `plan/${id}`,
   blocking: true,
   goto: 'plan',
-  maxRounds: 2,
+  maxRounds: 1,
   model,
 });
 
-describe('the default recipes that plan (ADR 0321)', () => {
-  it("mash tastes its plan through coverage, sizing and naive reader side by side, every lens's findings sent back (ADR 0354)", () => {
-    assert.deepStrictEqual(lensesOf('mash'), [
-      blocks('coverage', 'strong'),
-      blocks('sizing', 'standard'),
-      blocks('naive-reader', 'standard'),
-    ]);
-    const mash = defaults().recipes.find('mash');
-    assert.deepStrictEqual(mash?.steps, ['plan', 'coverage', 'sizing', 'naive-reader', 'lauter']);
-    assert.equal(mash?.chosen('lauter'), 'lauter');
-  });
+/** The plan lenses, in the order deep-mash runs them. */
+const PLAN_LENSES = ['coverage', 'sizing', 'order-and-overlap', 'testability', 'security'];
 
-  it('deep-mash tastes its plan through all seven plan lenses', () => {
+describe('the default recipes that plan (ADR 0321)', () => {
+  it('deep-mash reviews a plan through five lenses and mash through two', () => {
     assert.deepStrictEqual(lensesOf('deep-mash'), [
       blocks('coverage', 'strong'),
       blocks('sizing', 'standard'),
-      blocks('naive-reader', 'standard'),
       blocks('order-and-overlap', 'standard'),
       blocks('testability', 'standard'),
-      blocks('recipe-fit', 'standard'),
       blocks('security', 'strong'),
     ]);
+    assert.deepStrictEqual(lensesOf('mash'), [
+      blocks('coverage', 'strong'),
+      blocks('sizing', 'standard'),
+    ]);
+  });
+
+  it('mash and deep-mash start with their first step and have a lauter step', () => {
+    const mash = defaults().recipes.find('mash');
+    assert.deepStrictEqual(mash?.steps, ['plan', 'coverage', 'sizing', 'lauter']);
+    assert.equal(mash?.chosen('lauter'), 'lauter');
     const deepMash = defaults().recipes.find('deep-mash');
     assert.equal(deepMash?.firstStep, 'scout');
     assert.equal(deepMash?.chosen('lauter'), 'lauter');
@@ -101,12 +101,10 @@ describe('the default recipes that plan (ADR 0321)', () => {
 
   it('each default plan lens loads under plan/ and names its question', () => {
     const questions: Record<string, string> = {
-      coverage: 'builds what the order asks',
-      sizing: 'within the most changed lines the Brewery lets a sub-order hold',
-      'naive-reader': 'as the brewer that builds it',
+      coverage: 'together build everything the order asks',
+      sizing: 'cut in sensible places',
       'order-and-overlap': 'touch the same files',
-      testability: 'a test or a run can show',
-      'recipe-fit': 'the recipe each sub-order names',
+      testability: 'claims to deliver can be tested',
       security: 'lets outside input reach something that acts on it',
     };
     const { lenses } = defaults().catalog;
@@ -212,98 +210,60 @@ describe('the default recipes that plan (ADR 0321)', () => {
     });
   });
 
-  describe("the testability plan lens and the checks of a sub-order's done-when (#2031)", () => {
-    const lensText = (): string =>
-      defaults().catalog.lenses.find(({ name }) => name === 'plan/testability')?.text ??
-      assert.fail('no plan/testability');
-    /** The first of `parts` that matches every pattern, or a failure naming them. */
-    const partWith = (parts: string[], patterns: RegExp[]): string =>
-      parts.find((part) => patterns.every((pattern) => pattern.test(part))) ??
-      assert.fail(`nothing in the lens matches ${patterns.join(' and ')}`);
-    /** A paragraph or bullet of the lens is one line of its file. */
-    const paragraphWith = (...patterns: RegExp[]): string =>
-      partWith(lensText().split('\n'), patterns);
-    const sentenceWith = (...patterns: RegExp[]): string =>
-      partWith(lensText().split(/\n+|(?<=[.!?])\s+(?=[A-Z`*])/), patterns);
+  describe('what each plan lens asks, and what it holds a plan back for', () => {
+    const lensText = (name: string): string =>
+      defaults().catalog.lenses.find((lens) => lens.name === `plan/${name}`)?.text ??
+      assert.fail(`no plan/${name}`);
+    const reportingOf = (name: string): string =>
+      lensText(name).split(/^## Reporting$/m)[1] ?? assert.fail(`no ## Reporting in ${name}`);
 
-    it('says a `doneWhen` is a list of checks, and reads each check on its own', () => {
-      sentenceWith(/`doneWhen`/, /\bis a list of checks\b/i);
-      sentenceWith(/\beach check on its own\b/i);
-    });
+    for (const name of PLAN_LENSES) {
+      it(`${name} reports a missing name, file, wording or edge case never as major`, () => {
+        assert.match(
+          reportingOf(name),
+          /\bmissing name, file, wording or edge case is never `major`/,
+        );
+        assert.match(reportingOf(name), /`major` only when the plan itself must change: /);
+        assert.doesNotMatch(lensText(name), /naive reader|recipe fit/);
+      });
+    }
 
-    it('asks for a missing check as an entry of its own', () => {
-      paragraphWith(/\bmissing\b/i, /\bentry of its own\b/i);
-    });
-
-    it("names an earlier round's check that is gone as dropped, and asks for it back", () => {
-      paragraphWith(/\bearlier round\b/i, /\bas dropped\b/i, /\bask for it back\b/i);
-    });
-
-    it('asks for a split only for too much work or too many checks, never for a long check', () => {
-      paragraphWith(
-        /\bsplit only when\b[^.]*\btoo much work\b/i,
-        /\bmore checks than a `doneWhen` may list\b/i,
-        /\bnever because a check is long\b/i,
-      );
-    });
-  });
-
-  describe("the sizing plan lens and the Brewery's sub-order size (#1802)", () => {
-    const lensText = (): string =>
-      defaults().catalog.lenses.find(({ name }) => name === 'plan/sizing')?.text ??
-      assert.fail('no plan/sizing');
-    /** The "Look for" bullet that starts with the bold `label`, its continuation lines joined. */
-    const bulletOf = (label: string): string =>
-      lensText()
-        .split(/^- /m)
-        .find((bullet) => bullet.startsWith(`**${label}.**`)) ?? assert.fail(`no bullet ${label}`);
-
-    it('names no fixed number of lines: the Brewery gives it', () => {
-      assert.doesNotMatch(lensText(), /1,000|1,500|\b1000\b|\b1500\b/);
-      assert.match(bulletOf('Too big'), /^\*\*Too big\.\*\* An entry past the most\b/);
-    });
-
-    it('reports no finding for a sub-order that holds several mechanisms while it stays under the most', () => {
-      assert.doesNotMatch(lensText(), /^- \*\*Two mechanisms\.\*\*/m);
+    it('coverage reads the code for a place the change must reach that the order does not name', () => {
+      const text = lensText('coverage');
+      assert.match(text, /^- \*\*Forgotten\.\*\*[^\n]*\bcheckout\b/m);
       assert.match(
-        lensText(),
-        /^- report an entry under the most because it holds several mechanisms\b/m,
+        text,
+        /\bJudge what a sub-order takes on, not whether its checks list every detail\b/,
       );
     });
 
-    it('calls independent entries that together fit under the most cut too fine, whether they chain or could be built side by side', () => {
-      const bullet = bulletOf('Cut too fine');
-      assert.match(bullet, /\btogether fit under the most\b/);
-      assert.match(bullet, /\bside by side\b/);
-    });
-
-    it('reports a sub-order past the most, and a plan cut too fine, as major', () => {
+    it('coverage says what a finding about work no sub-order takes on starts with', () => {
+      assert.doesNotMatch(reportingOf('coverage'), /starts with neither/);
       assert.match(
-        lensText(),
-        /`major` when a sub-order is past the most\b[^.]*\bor when entries are cut too fine\b/,
+        reportingOf('coverage'),
+        /\bno entry takes on starts with the words of the order, or the place in the code\b/,
       );
     });
 
-    it('calls a chain of entries on the same files that together fit under the most cut too fine, and proposes the merge', () => {
-      const bullet = bulletOf('Cut too fine');
-      assert.match(bullet, /\bchain\b/i);
-      assert.match(bullet, /\bsame files\b/i);
-      assert.match(bullet, /\bunder\b/i);
-      assert.match(bullet, /\bmerge\b/i);
+    it('sizing reports parts that only make sense together, and one that holds nearly everything past the most', () => {
+      const text = lensText('sizing');
+      assert.match(text, /^- \*\*Only sensible together\.\*\*/m);
+      assert.match(text, /^- \*\*Nearly everything in one\.\*\*[^\n]*\bpast `subOrderMostLines`/m);
+      assert.match(text, /\bAn order under it is rightly one sub-order\b/);
     });
 
-    it('still tells a plan cut too fine by a function and its only caller in the next entry: regression test', () => {
-      assert.match(
-        bulletOf('Cut too fine'),
-        /a function in one and its only caller in the next, with nothing to show in between/,
-      );
+    it('sizing counts no lines against a minimum or a maximum, and names no fixed number', () => {
+      const text = lensText('sizing');
+      assert.doesNotMatch(text, /Too big|Cut too fine|near the aim/);
+      assert.match(text, /^- count the lines of a sub-order against a least or a most\b/m);
+      assert.doesNotMatch(text, /1,000|1,500|\b1000\b|\b1500\b/);
     });
 
-    it('still judges the work a person reviews, not a raw count: regression test', () => {
-      assert.match(
-        lensText(),
-        /A tool's generated output and a fixture count for less than code: judge the work a person reviews, not a raw count\./,
-      );
+    it('testability asks whether a claim can be tested, and for no extra check', () => {
+      const text = lensText('testability');
+      assert.match(text, /"Checkout shows the discount"[^\n]*"checkout works well"/);
+      assert.match(text, /^- ask for another check or an edge case\b/m);
+      assert.doesNotMatch(text, /\bdropped\b|earlier round|\bmissing as an entry\b/);
     });
   });
 
@@ -372,6 +332,49 @@ describe('the default recipes that plan (ADR 0321)', () => {
       assert.match(bullet, /\babout 1\.8 times low\b/);
     });
 
+    it("the Brewmaster is told to ask when a plan passes twice its order's size", () => {
+      const section =
+        brewmaster()
+          .split(/^## /m)
+          .find((part) => part.startsWith('When the plan outgrows its order\n')) ??
+        assert.fail('no "## When the plan outgrows its order"');
+      assert.match(section, /\btogether pass twice the size the order states\b/);
+      assert.match(section, /\btwice \{firstPlanLines\}/);
+      assert.match(section, /\bend with `needs_input` and ask what to cut\b/);
+      assert.match(section, /\bbiggest sub-orders\b[^.]*\bwhat leaving each out would mean\b/);
+      assert.match(section, /\bNever cut the order on your own\b/);
+      assert.match(section, /\border that states no size is held only to \{firstPlanLines\}/);
+      assert.match(section, /\bis final\b[^.]*\bdo not ask again for the same size\b/);
+    });
+
+    it('says plainly that no size holds the first plan of an order that states none', () => {
+      assert.doesNotMatch(brewmaster(), /its first plan to nothing/);
+      assert.match(brewmaster(), /\bno size holds its first plan\b/);
+    });
+
+    it('checks the whole of a new plan, and of a corrected one only what the correction reaches', () => {
+      const section =
+        brewmaster()
+          .split(/^## /m)
+          .find((part) => part.startsWith('Before you hand the plan over\n')) ??
+        assert.fail('no "## Before you hand the plan over"');
+      assert.match(section, /\bnew plan\b[^.]*\bthe whole plan\b/);
+      assert.match(
+        section,
+        /\bcorrect a plan\b[^.]*\bonly of the sub-orders you changed and those that depend on them\b/,
+      );
+    });
+
+    it('asks for a few checks that say what must work, and what each sub-order takes and hands on', () => {
+      const text = brewmaster();
+      assert.doesNotMatch(text, /List every check|never drop an earlier check/);
+      assert.match(text, /\ba few checks\b[^.]*\bwhat must work\b/);
+      assert.match(text, /\bThe Gauger works out the cases\b/);
+      assert.match(text, /`takes`[^.]*\bfrom other sub-orders\b/);
+      assert.match(text, /`handsOn`/);
+      assert.match(text, /\{planLenses\}/);
+    });
+
     it('asks for each sub-order in exactly one repository, and for a small, clear order as one sub-order: regression test', () => {
       const bullet = sizeBullet();
       assert.match(bullet, /\bexactly one repository of \{repositories\}/);
@@ -414,7 +417,7 @@ describe('the default recipes that plan (ADR 0321)', () => {
       brewerStep('read', 'taster', {
         model: 'standard',
         effort: 'moderate',
-        lenses: ['plan/naive-reader', 'plan/sizing'],
+        lenses: ['plan/coverage', 'plan/sizing'],
         onFindings: { goto: 'plan', maxRounds: 1 },
       }),
     ];
@@ -595,12 +598,10 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       plan: [planned],
       coverage: [approves],
       sizing: [approves],
-      'naive-reader': [approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     assert.equal(models.get('coverage#1'), 'opus');
     assert.equal(models.get('sizing#1'), 'sonnet');
-    assert.equal(models.get('naive-reader#1'), 'sonnet');
   });
 
   describe('the sub-order size the Brewery sets (#1802)', () => {
@@ -608,7 +609,6 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       plan: [planned],
       coverage: [approves],
       sizing: [approves],
-      'naive-reader': [approves],
     });
     /** The setup of a Brewery whose foedrum.jsonc sets `planning`, or none. */
     const sizedBy = (planning?: Record<string, number>): ServeSetup => {
@@ -663,12 +663,11 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       plan: [planned],
       coverage: [approves],
       sizing: [approves],
-      'naive-reader': [approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     const recipes = (key: string) =>
       /source="[^"]*" name="recipes">\n([^<]*)</.exec(prompts.get(key) ?? '')?.[1] ?? '';
-    for (const key of ['coverage#1', 'sizing#1', 'naive-reader#1']) {
+    for (const key of ['coverage#1', 'sizing#1']) {
       assert.match(recipes(key), /^- pint \(brew\): /m, key);
       assert.doesNotMatch(recipes(key), /^- deep-mash /m, key);
     }
@@ -688,14 +687,12 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       plan: [planned, corrected],
       coverage: [asksChanges(guide), approves],
       sizing: [approves, approves],
-      'naive-reader': [approves, approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     // Only coverage, whose findings sent the plan back, reads the corrected plan.
     assert.deepStrictEqual([...started].sort(), [
       'coverage#1',
       'coverage#2',
-      'naive-reader#1',
       'plan#1',
       'plan#2',
       'sizing#1',
@@ -716,41 +713,138 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     );
   });
 
-  it('when coverage and sizing both block, the plan goes back for coverage first and sizing next', async () => {
+  it('when coverage and sizing both block, the plan goes back once, for both of them', async () => {
     const script = {
-      plan: [planned, replanned(), replanned()],
-      coverage: [asksChanges(guide), approves, approves],
-      sizing: [asksChanges(big), asksChanges(big), approves],
-      'naive-reader': [approves, approves, approves],
+      plan: [planned, replanned()],
+      coverage: [asksChanges(guide), approves],
+      sizing: [asksChanges(big), approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     const attempts = log().state().batches.get('12-1')?.steps.get('plan')?.attempts;
     assert.equal(attempts?.get(2)?.route?.from, 'coverage');
-    assert.equal(attempts?.get(3)?.route?.from, 'sizing');
-    assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 3 });
-    // Sizing's findings wait a round: the first route carries only coverage's.
-    const route = (key: string) => /name="route">([^<]*)</.exec(prompts.get(key) ?? '')?.[1] ?? '';
-    assert.ok(route('plan#2').includes(JSON.stringify(guide.why)), route('plan#2'));
-    assert.ok(!route('plan#2').includes(JSON.stringify(big.why)), route('plan#2'));
-    assert.ok(route('plan#3').includes(JSON.stringify(big.why)), route('plan#3'));
+    assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 2 });
   });
 
-  it("coverage and sizing share the group's two rounds: three plans at most (ADR 0354)", async () => {
+  it("coverage and sizing share the group's one round: two plans at most (ADR 0354)", async () => {
     const script = {
-      plan: [planned, replanned(), replanned()],
+      plan: [planned, replanned()],
       coverage: [asksChanges(guide), approves],
-      sizing: [asksChanges(big), asksChanges(big), asksChanges(big)],
-      'naive-reader': [approves],
+      sizing: [asksChanges(big), asksChanges(big)],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
-    // Coverage's round, then sizing's alone: sizing asks again on the third plan, and the group's
-    // route has no round left.
-    assert.ok(started.includes('plan#3'), started.join(' '));
-    assert.ok(!started.includes('plan#4'), started.join(' '));
-    assert.equal(stuckReason().kind, 'blocked');
+    assert.ok(started.includes('plan#2'), started.join(' '));
+    assert.ok(!started.includes('plan#3'), started.join(' '));
+    assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 2 });
     assert.ok(
-      review().includes(`- ${code('sizing')} #3: major, open: ${plain(big.why)}`),
+      review().includes(`- ${code('sizing')} #2: major, open: ${plain(big.why)}`),
       review(),
+    );
+  });
+
+  describe('the correction round', () => {
+    const minor = (why: string) => ({
+      severity: 'minor',
+      why,
+      introduced: true,
+      confidence: 0.6,
+    });
+    const lowLines = minor('schema: its lines are a little low');
+    const wording = minor('writer: its title could be clearer');
+    const both = (...findings: Record<string, unknown>[]): Behaviour =>
+      behave.succeedWith({ verdict: 'changes', findings }, 'Changes asked for');
+    /** The text of input `name` in the prompt of attempt `key`, or none. */
+    const inputOf = (key: string, name: string): string =>
+      new RegExp(`name="${name}">([^<]*)<`).exec(prompts.get(key) ?? '')?.[1]?.trim() ?? '';
+
+    it('the planner reads the plan lenses of its recipe, and from the second plan on the size of the first', async () => {
+      const script = {
+        plan: [planned, replanned()],
+        coverage: [both(guide), approves],
+        sizing: [approves],
+      };
+      assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
+      const first = prompts.get('plan#1') ?? '';
+      const lensesIn = (prompt: string) => [...prompt.matchAll(/^# Lens: .*$/gm)].map(([l]) => l);
+      const own = defaults().catalog.lenses.filter(({ name }) =>
+        ['plan/coverage', 'plan/sizing'].includes(name),
+      );
+      assert.match(
+        first,
+        /source="lenses plan\/coverage \(file [^)]*\), plan\/sizing \(file [^)]*\)" name="planLenses">/,
+      );
+      assert.deepEqual(lensesIn(first).sort(), own.map(({ text }) => text.split('\n')[0]).sort());
+      assert.equal(inputOf('plan#1', 'firstPlanLines'), '');
+      assert.match(inputOf('plan#2', 'firstPlanLines'), /^[\d,]+ changed lines$/);
+      // A Taster reads its own lens alone.
+      assert.equal(lensesIn(prompts.get('coverage#1') ?? '').length, 1);
+    });
+
+    it('only the major findings of a plan review reach the planner', async () => {
+      const script = {
+        plan: [planned, replanned()],
+        coverage: [both(wording, guide), approves],
+        sizing: [both(big, lowLines), approves],
+      };
+      assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
+      const route = inputOf('plan#2', 'route');
+      assert.match(route, /- major in the plan as a whole: writer: the guide the order asks for/);
+      // The other lens of the round too, under its step, which the disposition names.
+      assert.match(route, /Of step sizing.*\n- major in the plan as a whole: schema: its entry/);
+      const told = prompts.get('plan#2') ?? '';
+      for (const { why } of [lowLines, wording]) assert.ok(!told.includes(why), told);
+      // Both stay in the Review.
+      for (const { why } of [lowLines, wording]) assert.ok(review().includes(plain(why)), review());
+    });
+
+    it('a reviewer of the corrected plan reads only its own major findings, and raises no new ones', async () => {
+      const script = {
+        plan: [planned, replanned()],
+        coverage: [both(wording, guide), approves],
+        sizing: [both(big, lowLines), approves],
+      };
+      assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
+      assert.equal(
+        inputOf('coverage#2', 'earlierFindings'),
+        ['Round coverage#1:', `- major in the plan as a whole: ${guide.why}`, '  fixed'].join('\n'),
+      );
+      assert.match(prompts.get('coverage#2') ?? '', /^- Raise no new finding\b/m);
+      assert.doesNotMatch(prompts.get('coverage#1') ?? '', /Raise no new finding/);
+    });
+
+    it("a full review after a person's retry gives a lens no earlier findings", async () => {
+      const script = {
+        plan: [planned, replanned(), planned],
+        coverage: [both(guide), both(guide), approves],
+        sizing: [approves, approves],
+      };
+      assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
+      const at = new Date('2026-11-05T12:00:00.000Z');
+      log().issue({ kind: 'retry', batchId: '12-1', by: 'ann', via: 'terminal' }, at);
+      assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
+      assert.equal(inputOf('coverage#3', 'earlierFindings'), '');
+      assert.doesNotMatch(prompts.get('coverage#3') ?? '', /Raise no new finding/);
+    });
+  });
+
+  it('a lens with no major finding does not run again after the correction', async () => {
+    const note = {
+      severity: 'minor',
+      why: 'schema: its lines are a little low',
+      introduced: true,
+      confidence: 0.6,
+    };
+    const script = {
+      plan: [planned, replanned()],
+      coverage: [asksChanges(guide), approves],
+      sizing: [behave.succeedWith({ verdict: 'approve', findings: [note] }, 'One note'), approves],
+    };
+    assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
+    assert.deepStrictEqual(started.slice(3), ['plan#2', 'coverage#2']);
+    assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 2 });
+    // Its note stays in the plan's Review.
+    assert.equal(
+      review(),
+      ['**Review**', '', `- ${code('sizing')} #1: minor, advisory: ${plain(note.why)}`].join('\n'),
     );
   });
 
@@ -760,7 +854,6 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       coverage: [asksChanges(guide), approves],
       // Findings in round 1, so sizing runs again in round 2.
       sizing: [asksChanges(big), behave.fail(true), approves],
-      'naive-reader': [approves, approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     assert.ok(started.includes('sizing#3'), started.join(' '));
@@ -772,7 +865,6 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       plan: [planned, replanned()],
       coverage: [asksChanges(guide), behave.fail(true), approves],
       sizing: [approves, approves],
-      'naive-reader': [approves, approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     assert.ok(started.includes('coverage#3'), started.join(' '));
@@ -785,7 +877,6 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       coverage: [asksChanges(guide), approves],
       // Findings in round 1, so sizing runs again in round 2.
       sizing: [asksChanges(big), behave.fail(true), behave.fail(true)],
-      'naive-reader': [approves, approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     assert.ok(started.includes('sizing#3'), started.join(' '));
@@ -793,36 +884,26 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     assert.equal(stuckReason().kind, 'attempts_exhausted');
   });
 
-  it('a blocking plan lens that runs out of its rounds leaves the batch Stuck with its finding open: regression test', async () => {
+  it('a plan with findings left after its one correction round waits for its review with them listed', async () => {
     const script = {
-      plan: [planned, replanned(), replanned()],
-      coverage: [asksChanges(guide), asksChanges(guide), asksChanges(guide)],
-      sizing: [approves, approves, approves],
-      'naive-reader': [approves, approves, approves],
+      plan: [planned, replanned()],
+      coverage: [asksChanges(guide), asksChanges(guide)],
+      sizing: [approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
-    assert.ok(started.includes('coverage#3'), started.join(' '));
-    assert.ok(!started.includes('plan#4'), started.join(' '));
-    assert.equal(stuckReason().kind, 'blocked');
+    assert.ok(started.includes('coverage#2'), started.join(' '));
+    assert.ok(!started.includes('plan#3'), started.join(' '));
+    assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 2 });
     assert.ok(
-      review().includes(`- ${code('coverage')} #3: major, open: ${plain(guide.why)}`),
+      review().includes(`- ${code('coverage')} #2: major, open: ${plain(guide.why)}`),
       review(),
     );
-  });
-
-  it("a plan whose findings outlast the rounds is Stuck, and a person's skip brings it to its review (ADR 0354): regression test", async () => {
-    const script = {
-      plan: [planned, replanned(), replanned()],
-      coverage: [asksChanges(guide), asksChanges(guide), asksChanges(guide)],
-      sizing: [approves, approves, approves],
-      'naive-reader': [approves, approves, approves],
-    };
-    assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
-    assert.equal(stuckReason().kind, 'blocked');
     const at = new Date('2026-11-08T12:00:00.000Z');
-    const skipped = log().issue({ kind: 'skip', batchId: '12-1', by: 'ann', via: 'terminal' }, at);
-    assert.equal(skipped.kind, 'accepted', JSON.stringify(skipped));
-    assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 3 });
+    const approved = log().issue(
+      { kind: 'approve', batchId: '12-1', by: 'ann', via: 'terminal' },
+      at,
+    );
+    assert.equal(approved.kind, 'accepted', JSON.stringify(approved));
   });
 
   it("a person's lauter on the default mash opens its session and tastes nothing again: regression test", async () => {
@@ -830,7 +911,6 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       plan: [planned],
       coverage: [approves],
       sizing: [approves],
-      'naive-reader': [approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     const before = started.length;
@@ -850,82 +930,64 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       plan: [planned, planned],
       coverage: [approves, approves],
       sizing: [approves, approves],
-      'naive-reader': [approves, approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     const at = new Date('2026-11-05T12:00:00.000Z');
     const retried = log().issue({ kind: 'retry', batchId: '12-1', by: 'ann', via: 'terminal' }, at);
     assert.equal(retried.kind, 'accepted', JSON.stringify(retried));
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
-    assert.deepStrictEqual(started.slice(4).sort(), [
-      'coverage#2',
-      'naive-reader#2',
-      'plan#2',
-      'sizing#2',
-    ]);
+    assert.deepStrictEqual(started.slice(3).sort(), ['coverage#2', 'plan#2', 'sizing#2']);
     assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 2 });
   });
 
-  it("after a person's retry, a lens that used both its rounds and blocks the new plan leaves the batch Stuck: regression test", async () => {
+  it("a person's retry at the review starts a full review, with a correction round of its own", async () => {
     const script = {
-      plan: [planned, replanned(), replanned(), planned],
-      coverage: [asksChanges(guide), asksChanges(guide), approves, asksChanges(guide)],
-      sizing: [approves, approves, approves, approves],
-      'naive-reader': [approves, approves, approves, approves],
+      plan: [planned, replanned(), planned, replanned()],
+      coverage: [asksChanges(guide), asksChanges(guide), asksChanges(guide), approves],
+      sizing: [approves, approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
-    assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 3 });
+    assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 2 });
+    const before = started.length;
     const at = new Date('2026-11-05T12:00:00.000Z');
     const retried = log().issue({ kind: 'retry', batchId: '12-1', by: 'ann', via: 'terminal' }, at);
     assert.equal(retried.kind, 'accepted', JSON.stringify(retried));
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
-    assert.ok(started.includes('coverage#4'), started.join(' '));
-    assert.ok(!started.includes('plan#5'), started.join(' '));
-    assert.equal(stuckReason().kind, 'blocked');
+    // Every lens reads the new plan, also sizing, which approved the first.
+    assert.deepStrictEqual(started.slice(before).sort(), [
+      'coverage#3',
+      'coverage#4',
+      'plan#3',
+      'plan#4',
+      'sizing#2',
+    ]);
+    assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 4 });
   });
 
-  it('deep-mash runs its seven lenses after the plan, and the plan waits for its review', async () => {
+  it('deep-mash runs its five lenses after the plan, and the plan waits for its review', async () => {
     api = fakeGitHubApi({ login: 'ann', issues: { 'acme/brewery': [issue('deep-mash')] } });
-    const lenses = [
-      'coverage',
-      'sizing',
-      'naive-reader',
-      'order-and-overlap',
-      'testability',
-      'recipe-fit',
-      'security',
-    ];
     const script = {
       plan: [planned],
-      ...Object.fromEntries(lenses.map((lens) => [lens, [approves]])),
+      ...Object.fromEntries(PLAN_LENSES.map((lens) => [lens, [approves]])),
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     assert.deepStrictEqual(
       [...started].sort(),
-      ['plan', ...lenses].map((step) => `${step}#1`).sort(),
+      ['plan', ...PLAN_LENSES].map((step) => `${step}#1`).sort(),
     );
     assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 1 });
   });
 
-  it("a recipe's guidance reaches recipe-fit's recipes input", async () => {
+  it("a recipe's guidance reaches a plan lens's recipes input", async () => {
     api = fakeGitHubApi({ login: 'ann', issues: { 'acme/brewery': [issue('deep-mash')] } });
-    const lenses = [
-      'coverage',
-      'sizing',
-      'naive-reader',
-      'order-and-overlap',
-      'testability',
-      'recipe-fit',
-      'security',
-    ];
     const script = {
       plan: [planned],
-      ...Object.fromEntries(lenses.map((lens) => [lens, [approves]])),
+      ...Object.fromEntries(PLAN_LENSES.map((lens) => [lens, [approves]])),
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     const recipes =
-      /source="[^"]*" name="recipes">\n([^<]*)</.exec(prompts.get('recipe-fit#1') ?? '')?.[1] ?? '';
-    const offered = defaults().brewers.find('deep-mash', 'recipe-fit')?.choices ?? [];
+      /source="[^"]*" name="recipes">\n([^<]*)</.exec(prompts.get('sizing#1') ?? '')?.[1] ?? '';
+    const offered = defaults().brewers.find('deep-mash', 'sizing')?.choices ?? [];
     assert.deepEqual(
       offered.map(({ name }) => name),
       ['deep-brew', 'dry-hop', 'infection-check', 'nip', 'pint', 'split-batch'],
@@ -941,15 +1003,15 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     }
   });
 
-  it('a Brewery recipe of plan then a single plan/naive-reader still runs: regression test', async () => {
+  it('a Brewery recipe of plan then a single plan/testability still runs: regression test', async () => {
     const files = serveInputs().files;
     const brewery = readBreweryFiles(dir.path);
     const steps = [
       brewerStep('plan', 'brewmaster', { model: 'strong', effort: 'larger' }),
-      brewerStep('naive', 'taster', {
+      brewerStep('claims', 'taster', {
         model: 'standard',
         effort: 'moderate',
-        lens: 'plan/naive-reader',
+        lens: 'plan/testability',
         onFindings: { goto: 'plan', maxRounds: 1 },
       }),
     ];
@@ -969,10 +1031,10 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     );
     setup = result.kind === 'ready' ? result.setup : assert.fail(JSON.stringify(result));
     api = fakeGitHubApi({ login: 'ann', issues: { 'acme/brewery': [issue('kettle')] } });
-    const script = { plan: [planned], naive: [approves] };
+    const script = { plan: [planned], claims: [approves] };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
-    assert.deepStrictEqual(started, ['plan#1', 'naive#1']);
-    assert.equal(models.get('naive#1'), 'sonnet');
+    assert.deepStrictEqual(started, ['plan#1', 'claims#1']);
+    assert.equal(models.get('claims#1'), 'sonnet');
     assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 1 });
   });
 
@@ -987,9 +1049,9 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
         {
           id: 'taste',
           parallel: [
-            brewerStep('naive', 'taster', {
+            brewerStep('claims', 'taster', {
               effort: 'moderate',
-              lens: 'plan/naive-reader',
+              lens: 'plan/testability',
               model: 'strong',
             }),
           ],
@@ -1016,7 +1078,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     assert.ok(result.kind === 'refused', result.kind);
     assert.ok(
       result.problems.includes(
-        'recipes/kettle.jsonc: step "naive" of the brewer "taster" names the level "strong", which the agent "claude_sub" in models.jsonc has no model for',
+        'recipes/kettle.jsonc: step "claims" of the brewer "taster" names the level "strong", which the agent "claude_sub" in models.jsonc has no model for',
       ),
       result.problems.join('\n'),
     );

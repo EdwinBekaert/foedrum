@@ -258,7 +258,7 @@ export const FIX_MESSAGE = 'Greet a visitor whose name is only spaces as a stran
 export const QUESTION_LINE = 'foedrum mash: #3 needs input at innkeep:';
 /**
  * The start of foedrum brew's last line once the Brewmaster's plan waits for its review: its second,
- * after the naive reader's note sent the first back.
+ * after the coverage lens's finding sent the first back.
  */
 export const PLAN_REVIEW_LINE =
   'foedrum brew: #3 is stuck: the plan of plan #2 is ready for your review';

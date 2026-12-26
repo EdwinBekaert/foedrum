@@ -23,7 +23,7 @@ import {
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { plain, planNextStep, type StatusComments } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import type { PlannedSubOrder, PlanReport } from '../../src/schemas/plan.ts';
+import { type PlannedSubOrder, type PlanReport, planOf } from '../../src/schemas/plan.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
@@ -831,6 +831,33 @@ const digest = (text: string): string =>
   createHash('sha256').update(text).digest('hex').slice(0, 16);
 const marker = (revision: number, batchId = '7-1'): string =>
   effectMarker(effectKey.encode({ batchId, effect: `plan.${revision}` }));
+describe('what a sub-order takes and hands on', () => {
+  const whole = {
+    status: 'done',
+    summary: 'Planned',
+    assumptions: [],
+    subOrders: [
+      {
+        ...subOrder('ui', {}),
+        takes: 'the <b>discount</b> the api part returns',
+        handsOn: 'nothing: it is the last part',
+      },
+    ],
+  };
+
+  it('is on the plan comment, a line each', () => {
+    const plan = planOf(whole) ?? assert.fail('no plan');
+    const text = renderPlan('7-1', 'plan', plan);
+    assert.match(text, /\n- Takes: the &lt;b&gt;discount/);
+    assert.match(text, /\n- Hands on: nothing: it is the last part\n/);
+  });
+
+  it('is left out of a plan that says neither: regression test', () => {
+    const plan = planOf({ ...whole, subOrders: [subOrder('ui', {})] }) ?? assert.fail('no plan');
+    assert.doesNotMatch(renderPlan('7-1', 'plan', plan), /- (?:Takes|Hands on): /);
+  });
+});
+
 describe('planEntryText (ADR 0290)', () => {
   const alternatives = {
     considered: [{ cut: 'one pull request', whyNot: 'over 2,000 lines' }],
