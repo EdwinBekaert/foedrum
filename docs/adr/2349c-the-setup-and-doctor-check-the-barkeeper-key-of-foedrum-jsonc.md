@@ -14,6 +14,7 @@ The `barkeeper` key of `foedrum.jsonc` names the agent, model level and effort o
   An agent `models.jsonc` does not define is one line, left out where it is the Brewery's agent, which already has a line of its own.
   A level or an effort that the agent does not translate is one line each.
 - A Brewery without the key is not checked: one that never opens the session need not map `strong` and `moderate`.
+- Nor is the key of a Brewery whose `turnedOff` names the brewer `barkeeper`, whose session never opens ([2349b](2349b-turning-off-the-brewer-barkeeper-stops-its-session.md)).
 
 ## Consequences
 

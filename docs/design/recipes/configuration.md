@@ -147,6 +147,8 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   [The Barkeeper's session](../humans/barkeeper.md) has no web tool either when it is false.
 - `barkeeper`, at the top level, is optional and says what [the Barkeeper's session](../humans/barkeeper.md) runs as: `agent` (default the Brewery's `agent`), `model` (a level, default `strong`) and `effort` (default `moderate`), which `models.jsonc` translates as it does a step's ([ADR 1211a](../../adr/1211a-foedrum-barkeeper-opens-a-session-that-runs-only-foedrum-s-commands.md)).
   `foedrum barkeeper` refuses an agent, level or effort that `models.jsonc` does not define with one line, and opens nothing.
+  Where the Brewery has the key, `foedrum serve`, `brew`, `resume` and `doctor` check it too, the defaults for what it leaves out included: serve, brew and resume refuse to start, doctor reports it, and [a running serve](#while-serve-runs) takes over no changed file until it is fixed.
+  A Brewery whose [`turnedOff`](#turning-a-file-off) names the brewer `barkeeper` gets no session, and `serve`, `brew`, `resume` and `doctor` leave its key unchecked ([ADR 2349b](../../adr/2349b-turning-off-the-brewer-barkeeper-stops-its-session.md), [ADR 2349c](../../adr/2349c-the-setup-and-doctor-check-the-barkeeper-key-of-foedrum-jsonc.md)).
 - Five settings, all optional, name what fills a role ([ADR 2339](../../adr/2339-each-role-is-a-setting-and-rack-is-a-schedule.md)):
 
   | Setting | Default | Role | What fills it |

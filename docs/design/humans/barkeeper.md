@@ -17,7 +17,7 @@ The prompt is the text of the brewer file `brewers/barkeeper.md`, the Brewery's 
 The tools and rules of that file are not read: the session's limits below are Foedrum's own.
 A Brewery whose [`turnedOff`](../recipes/configuration.md#turning-a-file-off) names the brewer `barkeeper` gets no session: `foedrum barkeeper` says so and exits 1, though the load accepts the name ([ADR 2349b](../../adr/2349b-turning-off-the-brewer-barkeeper-stops-its-session.md)).
 It runs on the agent, model level and effort of the [`barkeeper` key of foedrum.jsonc](../recipes/configuration.md), with that agent's login `settings` of models.jsonc.
-Where the Brewery has that key, `foedrum serve`, `brew`, `resume` and `doctor` check it too, and refuse or report what `models.jsonc` does not define, the session's default level and effort included ([ADR 2349c](../../adr/2349c-the-setup-and-doctor-check-the-barkeeper-key-of-foedrum-jsonc.md)).
+Where the Brewery has that key and does not turn the brewer `barkeeper` off, `foedrum serve`, `brew`, `resume` and `doctor` check it too, and refuse or report what `models.jsonc` does not define, the session's default level and effort included ([ADR 2349c](../../adr/2349c-the-setup-and-doctor-check-the-barkeeper-key-of-foedrum-jsonc.md)).
 
 ## What it runs
 

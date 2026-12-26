@@ -13,7 +13,7 @@ On an older one, a command the hook fails on goes on to the permission rules, wh
 
 - Before it opens the session, `foedrum barkeeper` runs `claude --version` on the claude it found, in the session's environment, with ten seconds.
 - On a version older than 2.1.295 it says which it found and which it needs, opens nothing and exits 1.
-- It refuses the same way where the call does not exit 0, is stopped at its limit, or prints no version at its start: an unknown version is not taken for a new one.
+- It refuses the same way where the call does not exit 0, is stopped at its limit, or prints no dotted version number on standard output: an unknown version is not taken for a new one.
 - Versions compare as numbers part by part, so 2.1.1000 is later than 2.1.295.
 
 This check belongs to the "Untrusted text steering a model" row of [trust boundaries](../trust-boundaries.md), whose owner for this session is the hook: the check makes the hook's refusal hold, and no other layer read the version.
