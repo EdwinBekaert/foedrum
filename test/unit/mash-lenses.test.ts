@@ -237,6 +237,14 @@ describe('the default recipes that plan (ADR 0321)', () => {
       );
     });
 
+    it('coverage says what a finding about work no sub-order takes on starts with', () => {
+      assert.doesNotMatch(reportingOf('coverage'), /starts with neither/);
+      assert.match(
+        reportingOf('coverage'),
+        /\bno entry takes on starts with the words of the order, or the place in the code\b/,
+      );
+    });
+
     it('sizing reports parts that only make sense together, and one that holds nearly everything past the most', () => {
       const text = lensText('sizing');
       assert.match(text, /^- \*\*Only sensible together\.\*\*/m);
@@ -337,6 +345,24 @@ describe('the default recipes that plan (ADR 0321)', () => {
       assert.match(section, /\bNever cut the order on your own\b/);
       assert.match(section, /\border that states no size is held only to \{firstPlanLines\}/);
       assert.match(section, /\bis final\b[^.]*\bdo not ask again for the same size\b/);
+    });
+
+    it('says plainly that no size holds the first plan of an order that states none', () => {
+      assert.doesNotMatch(brewmaster(), /its first plan to nothing/);
+      assert.match(brewmaster(), /\bno size holds its first plan\b/);
+    });
+
+    it('checks the whole of a new plan, and of a corrected one only what the correction reaches', () => {
+      const section =
+        brewmaster()
+          .split(/^## /m)
+          .find((part) => part.startsWith('Before you hand the plan over\n')) ??
+        assert.fail('no "## Before you hand the plan over"');
+      assert.match(section, /\bnew plan\b[^.]*\bthe whole plan\b/);
+      assert.match(
+        section,
+        /\bcorrect a plan\b[^.]*\bonly of the sub-orders you changed and those that depend on them\b/,
+      );
     });
 
     it('asks for a few checks that say what must work, and what each sub-order takes and hands on', () => {
