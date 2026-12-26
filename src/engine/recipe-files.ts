@@ -65,6 +65,7 @@ import {
   type Recipes,
   type RouteWhy,
   ranPastTestFirst,
+  reviewsPlan,
   STOCKTAKING_GROUP,
   type Stall,
 } from './recipes.ts';
@@ -891,8 +892,9 @@ function unproven(recipe: RecipeFile, commits: (step: Step) => boolean): string[
 
 /**
  * A route as its rounds are counted: where it goes back to, why, and whether per pass or over the
- * batch's life; and the other steps a round of the route may go to instead, which count as rounds
- * of the route too.
+ * batch's life; the other steps a round of the route may go to instead, which count as rounds
+ * of the route too; and whether only the rounds since its goto step last started afresh count, as a
+ * plan's review does.
  */
 export interface CountedRoute {
   why: RouteWhy;
@@ -900,6 +902,7 @@ export interface CountedRoute {
   perPass: boolean;
   life?: true;
   alsoGoto?: readonly string[];
+  sinceFresh?: true;
 }
 
 // Where on the batch's path attempt `attempt` of `stepId` started; an attempt that has not
@@ -941,7 +944,8 @@ const passStart = (batch: Batch, line: readonly string[], id: string): number =>
  * from the steps `from`. An onFindings, onBlocked or onFail route counts only those of the batch's
  * latest run from a recipe choice or a rewind, numbered from the goto step's first attempt in that
  * run; an onPullRequestFail route counts over the batch's life, since its rounds are the one pull
- * request's; so does a route marked `life`, a Brett step's; an onConflict route counts as the
+ * request's; a plan lens step's counts only those since its goto step last started with no route,
+ * retry or answer, so a plan a person has made again gets its own; so does a route marked `life`, a Brett step's; an onConflict route counts as the
  * route beside it does, over its own goto step's attempts. A route counted per pass counts only those of its current pass, since a
  * later step's route last brought the batch back through its step, so every pass has its own
  * rounds. A round is its routed attempt and the retries and answers of it, counted once and placed
@@ -961,6 +965,10 @@ export const routeRounds = (
     0,
   );
 
+/** Whether no route, retry or answer scheduled the attempt. */
+const startsAfresh = ({ route, retry, answered }: Attempt): boolean =>
+  route === undefined && retry !== true && answered !== true;
+
 /** The rounds of `route` that went to its `goto` step, as `routeRounds` counts them. */
 const roundsTo = (
   batch: Batch,
@@ -975,6 +983,7 @@ const roundsTo = (
   const first = why === 'pull_request' || route.life ? 0 : (batch.runStarts?.[route.goto] ?? 0);
   const since = route.perPass ? passStart(batch, line, id) : -1;
   const attempts = [...goto.attempts.values()];
+  const fresh = route.sinceFresh ? (attempts.findLast(startsAfresh)?.attempt ?? 0) : 0;
   return attempts.filter((start) => {
     if (roundStartOf(goto, start.attempt) !== start.attempt) return false;
     const round = attempts.filter(({ attempt }) => roundStartOf(goto, attempt) === start.attempt);
@@ -982,7 +991,7 @@ const roundsTo = (
       start.route !== undefined &&
       from.includes(start.route.from) &&
       start.route.why === why &&
-      start.attempt >= first &&
+      start.attempt >= Math.max(first, fresh) &&
       // In a pass or a `life` count, a round a Stuck abandoned before any of it started is no
       // round. A per-run count and the pull request's keep it. The phase check only narrows the
       // type: a finished attempt has no `abandoned`.
@@ -1069,7 +1078,8 @@ function lineRecipe(
             other === undefined || other === route.goto ? [] : [other],
           )
         : [];
-    return routeRounds(batch, line, id, { ...route, alsoGoto }, from);
+    const sinceFresh = reviewsPlan(recipe, id) ? { sinceFresh: true as const } : {};
+    return routeRounds(batch, line, id, { ...route, alsoGoto, ...sinceFresh }, from);
   };
   const recipe: Recipe = {
     type,

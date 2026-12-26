@@ -146,7 +146,13 @@ import {
 import { PUSH_REFUSED_QUESTION, type PushRefusal, pushRefusedReason } from './push-refused.ts';
 import { ranIn } from './ran-in.ts';
 import { rankRefusal } from './ranks.ts';
-import { type Recipe, type Recipes, ranPastTestFirst, skippedByWhen } from './recipes.ts';
+import {
+  type Recipe,
+  type Recipes,
+  ranPastTestFirst,
+  reviewsPlan,
+  skippedByWhen,
+} from './recipes.ts';
 import { atScope, scopeAt } from './scope-review.ts';
 import { unreached, unresumedAfterDriverStop } from './session-resume.ts';
 import { remediesFor } from './stop-history.ts';
@@ -1854,7 +1860,10 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
           // A routed child's findings wait for its group, which goes back or is Stuck as one.
           if (group !== undefined && recipe.routesTo(stepId, 'findings') !== undefined) {
             settle(draft, batchId, group);
-          } else if (allInClaudeFolder(found)) {
+          } else if (back === undefined && reviewsLastPlan(batch, recipe, stepId)) {
+            // The plan goes to its review with its findings open.
+            continueAfter(draft, batchId, stepId);
+          } else if (allInClaudeFolder(found) && !reviewsPlan(recipe, stepId)) {
             // Every finding is under `.claude/`, which no brewer may change: a person decides, with
             // the route's rounds whatever they are.
             const rounds = recipe.rounds(batch, stepId, 'findings') ?? 0;
@@ -3745,9 +3754,15 @@ function blockedChild(
  * after a round back for findings, which a child blocked by them since the batch's
  * latest recipe choice or rewind shows, each child without `everyRound` whose latest attempt
  * succeeded with no finding; one that approved with minor findings runs again, as the round
- * answered them; none on any other entry.
+ * answered them; none on any other entry. A plan's review keeps none either once a person had it
+ * planned again.
  */
 function keptChildren(batch: Batch, recipe: Recipe, children: readonly string[]): Set<string> {
+  if (
+    children.some((child) => reviewsPlan(recipe, child)) &&
+    plannedAfresh(batch, recipe, children)
+  )
+    return new Set();
   const path = batch.path ?? [];
   const from = batch.runFrom ?? 0;
   const sentBack = children.some((child) => {
@@ -3759,6 +3774,16 @@ function keptChildren(batch: Batch, recipe: Recipe, children: readonly string[])
   return new Set(
     children.filter((child) => !recipe.everyRound(child) && foundNothing(batch, child)),
   );
+}
+
+/** Whether no findings route of `children` scheduled the latest round of the step it goes back to. */
+function plannedAfresh(batch: Batch, recipe: Recipe, children: readonly string[]): boolean {
+  return children.every((child) => {
+    const goto = recipe.routesTo(child, 'findings');
+    const step = goto === undefined ? undefined : batch.steps.get(goto);
+    const latest = step && latestAttempt(step);
+    return !step || !latest || roundRouteOf(step, latest.attempt)?.why !== 'findings';
+  });
 }
 
 /** Whether the latest attempt of `stepId` succeeded with no finding in its out doc. */
@@ -3790,10 +3815,29 @@ function ended(batch: Batch, recipe: Recipe, stepId: string): boolean {
 }
 
 /**
+ * Whether the plan lens step or group `stepId` reviews the batch's latest plan and nothing comes
+ * after it: the plan then goes to its review by a person, whatever findings are left once the
+ * rounds are used up.
+ */
+function reviewsLastPlan(batch: Batch, recipe: Recipe, stepId: string): boolean {
+  const [first = stepId] = recipe.children(stepId) ?? [];
+  if (!reviewsPlan(recipe, first)) return false;
+  const next = recipe.after(batch, stepId);
+  const plan = latestPlan(batch);
+  return (
+    next.kind === 'done' &&
+    next.opens === undefined &&
+    next.pullRequests.length === 0 &&
+    plan !== undefined &&
+    recipe.has(plan.stepId)
+  );
+}
+
+/**
  * Ends the parallel group `group` once every child of it has ended: back once along
  * the route its children share when any of them was blocked by findings, from the first in the
- * recipe; Stuck with every such child's findings open when its rounds are used up; else on to the
- * step after the group.
+ * recipe; Stuck with every such child's findings open when its rounds are used up, but on to a
+ * person's review when they are of a plan (`reviewsLastPlan`); else on to the step after the group.
  */
 function settle(draft: Draft, batchId: string, group: string): void {
   const batch = draft.batch(batchId);
@@ -3844,7 +3888,8 @@ function settle(draft: Draft, batchId: string, group: string): void {
   // Every finding of the round is under `.claude/`, which no brewer may change: a person decides,
   // with the route's rounds whatever they are, as a lone step's findings do. A finding the
   // event did not record has no path to read, so a round that left one out goes back.
-  if (unrecorded === 0 && allInClaudeFolder(open)) {
+  // A plan's planner can act on one, since it changes no file.
+  if (unrecorded === 0 && allInClaudeFolder(open) && !reviewsPlan(recipe, first.child)) {
     stick(draft, batchId, stuck(everyUnderClaude(summary)));
     return;
   }
@@ -3854,6 +3899,10 @@ function settle(draft: Draft, batchId: string, group: string): void {
     const docs = docsStepFor(recipe, first.child, findings);
     if (docs === undefined) goBack(draft, batchId, back, route);
     else schedule(draft, batchId, docs, { route });
+    return;
+  }
+  if (reviewsLastPlan(batch, recipe, group)) {
+    continueAfter(draft, batchId, group);
     return;
   }
   stick(draft, batchId, stuck(summary));

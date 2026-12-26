@@ -22,7 +22,8 @@
       "houseYeast": "everywhere"
     },
     {
-      // The findings go back to the Brewmaster only once every lens has ended.
+      // The findings go back to the Brewmaster once, when every lens has ended; what is still open
+      // after that is listed for the person who reviews the plan.
       "id": "taste",
       "parallel": [
         {
@@ -41,7 +42,7 @@
           "lens": "plan/sizing"
         }
       ],
-      "onFindings": { "goto": "plan", "maxRounds": 2 }
+      "onFindings": { "goto": "plan", "maxRounds": 1 }
     },
     {
       "id": "lauter",
