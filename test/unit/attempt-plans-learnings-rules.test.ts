@@ -51,7 +51,7 @@ const plansOf = (inputs: { name: string; from: string }[], given = true) => {
         path: 'brewers/brewmaster.md',
         text: brewerText('brewmaster', {
           output: { doc: 'brew.md', schema: 'outDoc' },
-          tools: { allow: ['Read', 'Write'] },
+          tools: { allow: ['read', 'write'] },
           inputs,
         }),
       },

@@ -46,7 +46,7 @@ const taster = `---
   "inputs": [{ "name": "order", "from": "order" }],
   "output": { "doc": "taste.md", "schema": "tasting" },
   "produces": "report",
-  "tools": { "allow": ["Read"] },
+  "tools": { "allow": ["read"] },
   "access": "read",
   "tree": "task",
   "deadline": "10m",

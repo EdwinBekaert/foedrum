@@ -148,7 +148,7 @@ describe('the sanitizer run', () => {
     ]) {
       assert.ok(prompt.includes(wanted), `${wanted} is not in the prompt`);
     }
-    assert.deepStrictEqual(plan.permissions.allow, ['Edit(sanitized.md)']);
+    assert.deepStrictEqual(plan.permissions.allow, ['edit(sanitized.md)']);
     assert.equal(plan.call.model, 'claude-sonnet-5-5');
     assert.equal(plan.call.effort, 'low');
   });

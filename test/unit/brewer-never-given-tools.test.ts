@@ -106,7 +106,7 @@ describe('neverGiven: the tools the runner never gives a brewer', () => {
 
 describe('a brewer file that allows a tool the runner never gives', () => {
   it('is refused for Skill, naming the brewer, the tool and that skills are off', () => {
-    const reason = refusal('tallyman', ['Read', 'Grep', 'Skill']);
+    const reason = refusal('tallyman', ['read', 'search', 'Skill']);
     assert.ok(reason !== undefined, 'a brewer that allows Skill was accepted');
     assert.match(reason, /tallyman/);
     assert.match(reason, /Skill/);
@@ -114,14 +114,14 @@ describe('a brewer file that allows a tool the runner never gives', () => {
   });
 
   it('is refused for Skill with a specifier, naming the rule', () => {
-    const reason = refusal('tallyman', ['Read', 'Skill(audit)']);
+    const reason = refusal('tallyman', ['read', 'Skill(audit)']);
     assert.ok(reason !== undefined, 'a brewer that allows Skill(audit) was accepted');
     assert.match(reason, /tallyman/);
     assert.match(reason, /Skill\(audit\)/);
   });
 
   it('is refused for an MCP tool, naming the brewer, the tool and that no MCP server loads', () => {
-    const reason = refusal('innkeeper', ['Read', 'mcp__github__create_issue']);
+    const reason = refusal('innkeeper', ['read', 'mcp__github__create_issue']);
     assert.ok(reason !== undefined, 'a brewer that allows an MCP tool was accepted');
     assert.match(reason, /innkeeper/);
     assert.match(reason, /mcp__github__create_issue/);
@@ -135,28 +135,28 @@ describe('a brewer file that allows a tool the runner never gives', () => {
   });
 
   it('is refused when it writes, too', () => {
-    const { text } = writerFile('cooper', { tools: { allow: ['Read', 'Edit', 'Skill'] } });
+    const { text } = writerFile('cooper', { tools: { allow: ['read', 'edit', 'Skill'] } });
     const read = readDoc(text, BrewerFrontmatter);
     assert.equal(read.valid, false, 'a writing brewer that allows Skill was accepted');
     assert.match(read.valid ? '' : read.reason, /cooper/);
   });
 
   it('is refused whatever place the tool has in the list', () => {
-    for (const allow of [['Skill'], ['Skill', 'Read'], ['Read', 'Skill', 'Grep']]) {
+    for (const allow of [['Skill'], ['Skill', 'read'], ['read', 'Skill', 'search']]) {
       assert.ok(refusal('tallyman', allow) !== undefined, allow.join(','));
     }
   });
 
   // The issue's path says which rule is wrong: the reason prints it as `tools.allow[<index>]`.
   it('points at the rule that is refused, not at the first rule of the list', () => {
-    const reason = refusal('tallyman', ['Read', 'Grep', 'Skill', 'Glob']);
+    const reason = refusal('tallyman', ['read', 'search', 'Skill', 'find']);
     assert.ok(reason !== undefined, 'a brewer that allows Skill was accepted');
     assert.match(reason, /tools\.allow\[2\]/);
     assert.doesNotMatch(reason, /tools\.allow\[[013]\]/);
   });
 
   it('points at each refused rule by its own place when two are refused', () => {
-    const reason = refusal('tallyman', ['Read', 'Skill', 'Grep', 'mcp__github__create_issue']);
+    const reason = refusal('tallyman', ['read', 'Skill', 'search', 'mcp__github__create_issue']);
     assert.ok(reason !== undefined, 'a brewer with two such tools was accepted');
     assert.match(reason, /tools\.allow\[1\]/);
     assert.match(reason, /tools\.allow\[3\]/);
@@ -164,17 +164,17 @@ describe('a brewer file that allows a tool the runner never gives', () => {
   });
 
   it('names every tool it asks for that the runner never gives, and none it can give', () => {
-    const reason = refusal('tallyman', ['Read', 'Skill', 'mcp__github__create_issue', 'Grep']);
+    const reason = refusal('tallyman', ['read', 'Skill', 'mcp__github__create_issue', 'search']);
     assert.ok(reason !== undefined, 'a brewer with two such tools was accepted');
     assert.match(reason, /Skill/);
     assert.match(reason, /mcp__github__create_issue/);
-    assert.doesNotMatch(reason, /Grep/);
+    assert.doesNotMatch(reason, /search/);
   });
 });
 
 describe('loading the brewers of a Brewery that has one asking for a tool the runner never gives', () => {
   it('reports one line of the brewer file that names the brewer, the tool and why', () => {
-    const problems = problemsOf(['Read', 'Grep', 'Skill']);
+    const problems = problemsOf(['read', 'search', 'Skill']);
     assert.equal(problems.length, 1, problems.join('\n'));
     const [line = ''] = problems;
     assert.match(line, /^brewers\/tallyman\.md: /);
@@ -185,7 +185,7 @@ describe('loading the brewers of a Brewery that has one asking for a tool the ru
   });
 
   it('reports an MCP tool the same way', () => {
-    const problems = problemsOf(['Read', 'mcp__github__create_issue']);
+    const problems = problemsOf(['read', 'mcp__github__create_issue']);
     assert.equal(problems.length, 1, problems.join('\n'));
     const [line = ''] = problems;
     assert.match(line, /^brewers\/tallyman\.md: /);
@@ -197,16 +197,16 @@ describe('loading the brewers of a Brewery that has one asking for a tool the ru
 // Regression: what the check leaves as it is. Each passes before the change.
 describe('regression: the tools the runner can give stay allowed', () => {
   it('accepts a brewer that allows file tools, a path rule and a fixed git command', () => {
-    const allow = ['Read', 'Grep', 'Glob', 'Edit(audit.md)', 'Bash(git diff*)'];
+    const allow = ['read', 'search', 'find', 'edit(audit.md)', 'run(git diff*)'];
     assert.equal(refusal('tallyman', allow), undefined);
   });
 
   it('loads a Brewery whose brewer allows only tools the runner can give', () => {
-    assert.deepEqual(problemsOf(['Read', 'Grep', 'Glob', 'Edit(audit.md)']), []);
+    assert.deepEqual(problemsOf(['read', 'search', 'find', 'edit(audit.md)']), []);
   });
 
   it('accepts Skill in the deny list, which removes nothing the runner gives', () => {
-    const text = brewerText('tallyman', { tools: { allow: ['Read'], deny: ['Skill'] } });
+    const text = brewerText('tallyman', { tools: { allow: ['read'], deny: ['Skill'] } });
     const read = readDoc(text, BrewerFrontmatter);
     assert.equal(read.valid, true, read.valid ? '' : read.reason);
   });

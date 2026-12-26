@@ -10,7 +10,7 @@ import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { toolsOf } from '../../src/schemas/primitives.ts';
 
 const root = join(import.meta.dirname, '..', '..');
-const REPO_TOOLS = ['Bash(npm test*)', 'PowerShell(npm test*)'];
+const REPO_TOOLS = ['run(npm test*)', 'powershell(npm test*)'];
 
 /** The rules of the attempt of a default recipe's step, in a repository that names commands. */
 const allowed = (recipe: string, step: string): readonly string[] => {
@@ -24,20 +24,20 @@ describe("a pilot's permissions in a repository that names commands", () => {
   for (const step of ['formulate', 'trial']) {
     it(`gives ${step}'s attempt no shell`, () => {
       assert.deepEqual(toolsOf(allowed('pilot-batch', step)).sort(), [
-        'Edit',
-        'Glob',
-        'Grep',
-        'Read',
-        'Task',
+        'edit',
+        'find',
+        'helpers',
+        'read',
+        'search',
       ]);
     });
   }
 
   it("gives the panel's attempt no command of the repository, whose text reaches it too", () => {
     const allow = allowed('pilot-batch', 'panel');
-    assert.ok(allow.includes('Read'), allow.join(', '));
+    assert.ok(allow.includes('read'), allow.join(', '));
     assert.deepEqual(
-      toolsOf(allow).filter((tool) => tool === 'Bash' || tool === 'PowerShell'),
+      toolsOf(allow).filter((tool) => tool === 'run' || tool === 'powershell'),
       [],
     );
   });

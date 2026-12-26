@@ -366,16 +366,16 @@ describe('foedrum init (ADR 0199)', () => {
     });
     // The shapes the default Cellarman runs: lint with --write on a path, one test file.
     const rules = [
-      'Bash(npm run build)',
-      'Bash(npm run lint)',
-      'Bash(npm run lint -- --write *)',
-      'Bash(npm run test)',
-      'Bash(node --test *)',
+      'run(npm run build)',
+      'run(npm run lint)',
+      'run(npm run lint -- --write *)',
+      'run(npm run test)',
+      'run(node --test *)',
     ];
     assert.deepStrictEqual(web.tools, rules);
     assert.deepStrictEqual(config.permissionCeiling, rules);
     for (const rule of rules) {
-      assert.ok(withinCeiling(rule, ['Bash(npm run *)', 'Bash(node --test *)']), rule);
+      assert.ok(withinCeiling(rule, ['run(npm run *)', 'run(node --test *)']), rule);
     }
   });
 
@@ -389,7 +389,7 @@ describe('foedrum init (ADR 0199)', () => {
       '  format: none',
       `  test: node --test ${NODE_REPORTS}`,
       '  setup: npm ci',
-      '  tools: Bash(npm run build), Bash(npm run lint), Bash(npm run lint -- --write *), Bash(npm run test), Bash(node --test *)',
+      '  tools: run(npm run build), run(npm run lint), run(npm run lint -- --write *), run(npm run test), run(node --test *)',
     ]);
   });
 
@@ -603,7 +603,7 @@ describe('foedrum init (ADR 0199)', () => {
       brewery: 'acme/brewery',
       users: ['octocat', 'hubot'],
       pollEvery: '5m',
-      permissionCeiling: ['Bash(make *)'],
+      permissionCeiling: ['run(make *)'],
       repositories: {},
     };
     const clone: Clone = { files: new Map([['foedrum.jsonc', JSON.stringify(was)]]) };
@@ -611,7 +611,7 @@ describe('foedrum init (ADR 0199)', () => {
     const config = parsed(clone, 'foedrum.jsonc', BreweryConfig);
     assert.deepStrictEqual(config.users, ['octocat', 'hubot']);
     assert.equal(config.pollEvery, '5m');
-    assert.deepStrictEqual(config.permissionCeiling, ['Bash(make *)']);
+    assert.deepStrictEqual(config.permissionCeiling, ['run(make *)']);
     assert.ok(config.repositories['acme/api'] !== undefined);
   });
 

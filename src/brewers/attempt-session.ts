@@ -62,6 +62,7 @@ import {
 import { SANITIZED, SanitizedOutDoc } from '../schemas/sanitized.ts';
 import { SCOUTING, scoutingOutDocOf } from '../schemas/scouting.ts';
 import { attemptFolder } from '../workspace/attempt-worktrees.ts';
+import type { AgentProgram } from './agent.ts';
 import { type AttemptPermissions, toolchainOf } from './attempt-settings.ts';
 
 /** What `attemptLimits` reads the limits of an attempt of `brewer` from. */
@@ -368,7 +369,10 @@ export function attemptSystemPrompt(
   brewer: BrewerFrontmatter,
   allow: readonly string[],
   settingsFile: string,
+  /** The agent whose object names the tools the rules mention. */
+  agent?: Pick<AgentProgram, 'permissions'>,
 ): AttemptSystemPrompt {
+  if (agent !== undefined) throw new Error('not implemented');
   const committing = commits(brewer);
   const commands = shellCommandsOf(allow);
   const tools = toolsOf(allow);

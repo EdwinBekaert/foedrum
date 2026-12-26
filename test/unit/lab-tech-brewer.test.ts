@@ -59,21 +59,18 @@ describe('the default Lab tech (defaults/brewers/lab-tech.md)', () => {
 
   it('may start agent-browser, with no rule that lets any shell command run', () => {
     const { brewer } = labTech();
-    const rules = brewer.tools.allow.filter((rule) => rule.startsWith('Bash'));
+    const rules = brewer.tools.allow.filter((rule) => /^run\b/.test(rule));
     assert.ok(
-      rules.some((rule) => /^Bash\(agent-browser\b/.test(rule)),
+      rules.some((rule) => /^run\(agent-browser\b/.test(rule)),
       rules.join(', '),
     );
-    assert.ok(
-      !rules.some((rule) => rule === 'Bash' || /^Bash\(\*\)$/.test(rule)),
-      rules.join(', '),
-    );
+    assert.ok(!rules.some((rule) => rule === 'run' || /^run\(\*\)$/.test(rule)), rules.join(', '));
   });
 
   it('never gets the person’s browser: a deny rule keeps agent-browser off a profile', () => {
     const { brewer } = labTech();
     assert.ok(
-      brewer.tools.deny.some((rule) => /^Bash\(agent-browser\b.*profile/.test(rule)),
+      brewer.tools.deny.some((rule) => /^run\(agent-browser\b.*profile/.test(rule)),
       brewer.tools.deny.join(', '),
     );
   });

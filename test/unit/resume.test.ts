@@ -74,7 +74,7 @@ const loaded = loadRecipes({
       path: 'brewers/coder.md',
       text: brewerText('coder', {
         access: 'write',
-        tools: { allow: ['Read', 'Edit'], deny: ['WebFetch'] },
+        tools: { allow: ['read', 'edit'], deny: ['web-fetch'] },
         env: { FOEDRUM_MODE: 'coder' },
       }),
     },
@@ -87,7 +87,7 @@ const repository = {
   source: 'local',
   base: 'origin/main',
   clone: join(sep, 'clones', 'api'),
-  tools: ['Bash(npm test *)'],
+  tools: ['run(npm test *)'],
 } as unknown as ServeRepository;
 const setup: ResumeSetup = {
   workRoot,
@@ -382,7 +382,7 @@ describe('foedrum resume (ADR 0126)', () => {
       'heartbeat stopped',
     ]);
     const file = settingsFileOf(workRoot, implement);
-    const permissions = { allow: ['Read', 'Edit', 'Bash(npm test *)'], deny: ['WebFetch'] };
+    const permissions = { allow: ['read', 'edit', 'run(npm test *)'], deny: ['web-fetch'] };
     assert.deepEqual(settings, [
       { file, settings: attemptSettings({ ...permissions, sandbox: true }) },
     ]);
@@ -443,7 +443,7 @@ describe('foedrum resume (ADR 0126)', () => {
     assert.equal(args[args.indexOf('--tools') + 1], 'Read,WebSearch');
     assert.ok(asked().length > 0);
     for (const seen of asked()) {
-      assert.deepEqual(seen, [['Read', 'Edit', 'Bash(npm test *)'], ['WebFetch']]);
+      assert.deepEqual(seen, [['read', 'edit', 'run(npm test *)'], ['web-fetch']]);
     }
   });
 

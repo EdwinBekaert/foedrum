@@ -39,7 +39,7 @@ describe('wireDriver: a Taster’s findings in a Brewery of two repositories', (
     assert.ok(read.kind === 'map');
     const listed = repositoryConfig({
       checks: repositoryChecks({ test: 'npm test' }),
-      tools: ['Bash(npm test*)'],
+      tools: ['run(npm test*)'],
       testMap: 'brewery',
     });
     const result = serveSetup(

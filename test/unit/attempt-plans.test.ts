@@ -54,7 +54,7 @@ const loaded = loadRecipes({
       path: 'brewers/brewmaster.md',
       text: brewerText('brewmaster', {
         output: { doc: 'brew.md', schema: 'outDoc' },
-        tools: { allow: ['Read', 'Write'] },
+        tools: { allow: ['read', 'write'] },
         maxTurns: 30,
         inputs: [
           { name: 'order', from: 'order' },
@@ -102,7 +102,7 @@ const setup = (
     state: () => fold(events),
     brewers,
     models: claudeModels({ standard: 'claude-sonnet-5-5' }),
-    repoTools: (repo) => (repo === 'acme/api' ? ['Bash(npm test)'] : []),
+    repoTools: (repo) => (repo === 'acme/api' ? ['run(npm test)'] : []),
     clone: (repo) => join('/clones', repo),
     sandbox: false,
     workRoot,
@@ -453,7 +453,7 @@ describe('createAttemptPlans: plan', () => {
     assert.equal(plan.cwd, worktree);
     assert.deepEqual(plan.call.session, { kind: 'new', id: sessionId });
     assert.equal(plan.call.model, 'claude-sonnet-5-5');
-    assert.deepEqual(plan.permissions.allow, ['Read', 'Write', 'Bash(npm test)']);
+    assert.deepEqual(plan.permissions.allow, ['read', 'write', 'run(npm test)']);
     assert.deepEqual(plan.env, { PATH: '/usr/bin', npm_config_ignore_scripts: 'true' });
   });
 
@@ -531,7 +531,7 @@ describe('createAttemptPlans: plan', () => {
           path: 'brewers/brewmaster.md',
           text: brewerText('brewmaster', {
             output: { doc: 'brew.md', schema: 'outDoc' },
-            tools: { allow: ['Read', 'Write'] },
+            tools: { allow: ['read', 'write'] },
             inputs: [{ name: 'order', from: 'order' }],
           }),
         },
@@ -608,7 +608,7 @@ describe('createAttemptPlans: plan', () => {
           path: 'brewers/kettle.md',
           text: brewerText('kettle', {
             output: { doc: 'brew.md', schema: 'outDoc' },
-            tools: { allow: ['Read', 'Write'] },
+            tools: { allow: ['read', 'write'] },
             produces: 'commits',
             access: 'write',
             git: { commit: true },
@@ -710,7 +710,7 @@ describe('createAttemptPlans: plan', () => {
           path: 'brewers/kettle.md',
           text: brewerText('kettle', {
             output: { doc: 'brew.md', schema: 'outDoc' },
-            tools: { allow: ['Read', 'Write'] },
+            tools: { allow: ['read', 'write'] },
             produces: 'commits',
             access: 'write',
             git: { commit: true },
@@ -866,7 +866,7 @@ describe('createAttemptPlans: plan', () => {
           path: 'brewers/brewmaster.md',
           text: brewerText('brewmaster', {
             output: { doc: 'brew.md', schema: 'outDoc' },
-            tools: { allow: ['Read', 'Write'] },
+            tools: { allow: ['read', 'write'] },
             inputs: [
               { name: 'order', from: 'order' },
               { name: 'planEntry', from: 'plan-entry' },
@@ -987,7 +987,7 @@ describe('createAttemptPlans: plan', () => {
           path: 'brewers/gauger.md',
           text: brewerText('gauger', {
             output: { doc: 'brew.md', schema: 'outDoc' },
-            tools: { allow: ['Read', 'Write'] },
+            tools: { allow: ['read', 'write'] },
             inputs: [
               { name: 'order', from: 'order' },
               { name: 'release', from: 'release' },
@@ -1066,7 +1066,7 @@ describe('createAttemptPlans: plan', () => {
           path: 'brewers/taster.md',
           text: brewerText('taster', {
             output: { doc: 'brew.md', schema: 'outDoc' },
-            tools: { allow: ['Read', 'Write'] },
+            tools: { allow: ['read', 'write'] },
             inputs: [
               { name: 'order', from: 'order' },
               { name: 'checks', from: 'checks' },
@@ -1208,7 +1208,7 @@ describe('createAttemptPlans: plan', () => {
           path: 'brewers/cellarman.md',
           text: brewerText('cellarman', {
             output: { doc: 'brew.md', schema: 'pullRequest' },
-            tools: { allow: ['Read', 'Write'] },
+            tools: { allow: ['read', 'write'] },
             inputs: [
               { name: 'order', from: 'order' },
               { name: 'earlierSections', from: 'earlier-sections' },
@@ -1744,7 +1744,7 @@ describe('createAttemptPlans: plan', () => {
       assert.equal(plan.cwd, recreated);
       assert.deepEqual(plan.call.session, { kind: 'resume', id: sessionId });
       assert.equal(plan.call.model, 'claude-sonnet-5-5');
-      assert.deepEqual(plan.permissions.allow, ['Read', 'Write', 'Bash(npm test)']);
+      assert.deepEqual(plan.permissions.allow, ['read', 'write', 'run(npm test)']);
       assert.deepEqual(reads, [], 'the session holds its inputs');
       assert.deepEqual(orders, []);
       assert.match(
@@ -2610,7 +2610,7 @@ describe('createAttemptPlans: plan', () => {
             path: 'brewers/brewmaster.md',
             text: brewerText('brewmaster', {
               output: { doc: 'plan.md', schema: 'plan' },
-              tools: { allow: ['Read'] },
+              tools: { allow: ['read'] },
               ...more,
             }),
           },
@@ -2796,11 +2796,11 @@ describe('createAttemptPlans: plan', () => {
       const planned = await plans.plan(start);
       // acme/api's own rule, which its worktree's attempt gets.
       assert.ok(
-        !planned.permissions.allow.includes('Bash(npm test)'),
+        !planned.permissions.allow.includes('run(npm test)'),
         JSON.stringify(planned.permissions),
       );
       const own = await planning(() => at).plans.plan(start);
-      assert.ok(own.permissions.allow.includes('Bash(npm test)'), JSON.stringify(own.permissions));
+      assert.ok(own.permissions.allow.includes('run(npm test)'), JSON.stringify(own.permissions));
     });
 
     it('keeps where the commits of a plan brewer that commits are counted', async () => {
@@ -2808,7 +2808,7 @@ describe('createAttemptPlans: plan', () => {
         produces: 'commits',
         access: 'write',
         git: { commit: true },
-        tools: { allow: ['Read', 'Write'] },
+        tools: { allow: ['read', 'write'] },
       });
       const planned = await plans.plan(start);
       assert.deepEqual(planned.commits, {
@@ -2892,7 +2892,7 @@ describe('createAttemptPlans: limits', () => {
             produces: 'commits',
             access: 'write',
             git: { commit: true },
-            tools: { allow: ['Read', 'Write'] },
+            tools: { allow: ['read', 'write'] },
           }),
         },
       ],
@@ -2980,7 +2980,7 @@ describe('createAttemptPlans: limits', () => {
             produces: 'commits',
             access: 'write',
             git: { commit: true },
-            tools: { allow: ['Read', 'Write'] },
+            tools: { allow: ['read', 'write'] },
           }),
         },
       ],
@@ -3078,7 +3078,7 @@ describe('createAttemptPlans: limits', () => {
         produces: 'commits',
         access: 'write',
         git: { commit: true },
-        tools: { allow: ['Read', 'Write'] },
+        tools: { allow: ['read', 'write'] },
       }),
     };
     const deadlineAt = '2026-10-17T13:00:00.000Z';
@@ -3235,7 +3235,7 @@ describe('createAttemptPlans: limits', () => {
           path: 'brewers/innkeeper.md',
           text: brewerText('innkeeper', {
             output: { doc: 'mash-in.md', schema: 'outDoc' },
-            tools: { allow: ['Read', 'Write'] },
+            tools: { allow: ['read', 'write'] },
             maxTurns: 30,
             inputs: [{ name: 'order', from: 'order' }],
           }),
@@ -3244,7 +3244,7 @@ describe('createAttemptPlans: limits', () => {
           path: 'brewers/brewmaster.md',
           text: brewerText('brewmaster', {
             output: { doc: 'brew.md', schema: 'outDoc' },
-            tools: { allow: ['Read', 'Write'] },
+            tools: { allow: ['read', 'write'] },
             maxTurns: 30,
             inputs: [{ name: 'order', from: 'order' }],
           }),
@@ -4159,7 +4159,7 @@ describe("the repository's testChanged line for the Gauger and the Cellarman (AD
   const withLine = { ...checks, testChanged: changedLine };
   const { testChanged: _, ...withoutLine } = checks;
   const ruleAt = (commit: string) =>
-    `Bash(node scripts/test-changed.ts --base ${commit} --merged ${commit})`;
+    `run(node scripts/test-changed.ts --base ${commit} --merged ${commit})`;
   type RepoChecks = NonNullable<ReturnType<NonNullable<AttemptPlansOptions['repoChecks']>>>;
   const planOf = (brewer: string, repoChecks: RepoChecks, options = {}, from = events) =>
     setup(from, {}, undefined, brewedBy(brewer), {
@@ -4182,13 +4182,15 @@ describe("the repository's testChanged line for the Gauger and the Cellarman (AD
 
   it('allows the exact line: no star, no node rule beside it (#1957)', async () => {
     const { permissions } = await planOf('gauger', withLine);
-    const node = permissions.allow.filter((entry) => /^Bash\(node\b/.test(entry));
+    const node = permissions.allow.filter((entry) => /^run\(node\b/.test(entry));
     assert.deepEqual(node, [ruleAt(batchStart)]);
   });
 
   it('writes the rule into the settings file of the attempt (#1957)', async () => {
     const { permissions } = await planOf('gauger', withLine);
-    assert.ok(attemptSettings(permissions).permissions.allow.includes(ruleAt(batchStart)));
+    // The settings hold it as claude's rule.
+    const rule = ruleAt(batchStart).replace(/^run/, 'Bash');
+    assert.ok(attemptSettings(permissions).permissions.allow.includes(rule));
   });
 
   it('lists the line among the commands the shell runs in the session rules (#1957)', async () => {
@@ -4208,7 +4210,7 @@ describe("the repository's testChanged line for the Gauger and the Cellarman (AD
     const { permissions, prompt } = await planOf('gauger', withLine);
     const input = /name="testChanged">\n([^\n]*)\n<\//.exec(prompt)?.[1];
     assert.equal(input, `node scripts/test-changed.ts --base ${batchStart} --merged ${batchStart}`);
-    assert.ok(permissions.allow.includes(`Bash(${input})`), JSON.stringify(permissions.allow));
+    assert.ok(permissions.allow.includes(`run(${input})`), JSON.stringify(permissions.allow));
   });
 
   it('allows the line from the base the batch merged, as the input holds it (#1957)', async () => {
@@ -4244,7 +4246,7 @@ describe("the repository's testChanged line for the Gauger and the Cellarman (AD
         { platform },
       );
       const rules = permissions.allow.filter((entry) => entry.includes('test-changed'));
-      assert.deepEqual(rules, [`Bash(${line} --base ${batchStart})`], platform);
+      assert.deepEqual(rules, [`run(${line} --base ${batchStart})`], platform);
     }
   });
 
@@ -5013,7 +5015,7 @@ describe("createAttemptPlans through openDriver: one step from the Brewery's fil
       writerFile('cellarman', {
         inputs: [{ name: 'order', from: 'order' }],
         output: { doc: 'brew.md', schema: 'outDoc' },
-        tools: { allow: ['Read', 'Write'] },
+        tools: { allow: ['read', 'write'] },
         maxAttempts: 1,
       }),
     ],

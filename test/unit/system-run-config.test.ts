@@ -15,7 +15,7 @@ const checks = repositoryChecks({ lint: 'npm run lint', test: 'npm test' });
 
 const config = (repository: Record<string, unknown>) =>
   breweryConfig({
-    permissionCeiling: ['Bash(npm *)'],
+    permissionCeiling: ['run(npm *)'],
     repositories: { 'acme/web': repositoryConfig({ checks, ...repository }) },
   });
 

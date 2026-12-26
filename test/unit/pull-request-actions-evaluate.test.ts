@@ -250,7 +250,7 @@ const brewerFile = (inputs: readonly { name: string; from: string }[]): string =
       inputs,
       output: { doc: 'stocktaking.md', schema: 'stocktaking' },
       produces: 'report',
-      tools: { allow: ['Read', 'Grep', 'Glob'], deny: ['WebFetch'] },
+      tools: { allow: ['read', 'search', 'find'], deny: ['web-fetch'] },
       access: 'read',
       tree: 'task',
       deadline: '60m',

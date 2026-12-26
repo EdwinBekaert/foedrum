@@ -113,7 +113,7 @@ describe('the next docs attempt after a round that mixed docs findings with othe
         path: 'brewers/brewmaster.md',
         text: brewerText('brewmaster', {
           output: { doc: 'brew.md', schema: 'outDoc' },
-          tools: { allow: ['Read', 'Write'] },
+          tools: { allow: ['read', 'write'] },
           maxTurns: 30,
           inputs: [{ name: 'order', from: 'order' }],
         }),
@@ -122,7 +122,7 @@ describe('the next docs attempt after a round that mixed docs findings with othe
         path: 'brewers/docswriter.md',
         text: brewerText('docswriter', {
           output: { doc: 'brew.md', schema: 'outDoc' },
-          tools: { allow: ['Read', 'Write'] },
+          tools: { allow: ['read', 'write'] },
           maxTurns: 30,
           guards: ['requiresOutDoc', 'docsOnly'],
           inputs: [{ name: 'order', from: 'order' }],

@@ -26,7 +26,7 @@ describe('the default sanitizer brewer', () => {
 
   it('has no tool but the edit of its own out doc, so it reads and runs nothing', () => {
     const { allow } = sanitizer().frontmatter.tools;
-    assert.deepStrictEqual(allow, [`Edit(${sanitizer().frontmatter.output.doc})`]);
+    assert.deepStrictEqual(allow, [`edit(${sanitizer().frontmatter.output.doc})`]);
   });
 
   it('works in a scratch tree, and is given no repository to read', () => {

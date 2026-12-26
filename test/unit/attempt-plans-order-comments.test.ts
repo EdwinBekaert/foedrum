@@ -57,7 +57,7 @@ const loadedWith = (retryMode: 'fresh' | 'resume', input = 'order') => {
         path: 'brewers/brewmaster.md',
         text: brewerText('brewmaster', {
           output: { doc: 'brew.md', schema: 'outDoc' },
-          tools: { allow: ['Read', 'Write'] },
+          tools: { allow: ['read', 'write'] },
           inputs: [{ name: input, from: 'order' }],
           retryMode,
         }),
@@ -992,7 +992,7 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
           path: 'brewers/brewmaster.md',
           text: brewerText('brewmaster', {
             output: { doc: 'brew.md', schema: 'outDoc' },
-            tools: { allow: ['Read', 'Write'] },
+            tools: { allow: ['read', 'write'] },
             inputs: [],
             retryMode: 'resume',
           }),

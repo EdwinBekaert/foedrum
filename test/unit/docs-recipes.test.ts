@@ -123,8 +123,8 @@ describe('the brewer scrivener-docs', () => {
 
   it('reads, searches and edits, with no shell and no web', () => {
     const { tools } = scrivenerDocs().brewer;
-    assert.deepEqual([...tools.allow].sort(), ['Edit', 'Glob', 'Grep', 'Read', 'Write']);
-    assert.deepEqual([...tools.deny].sort(), ['WebFetch', 'WebSearch']);
+    assert.deepEqual([...tools.allow].sort(), ['edit', 'find', 'read', 'search', 'write']);
+    assert.deepEqual([...tools.deny].sort(), ['web-fetch', 'web-search']);
   });
 
   it("writes no pull request sections, so the Cellarman's or the nipper's stay", () => {

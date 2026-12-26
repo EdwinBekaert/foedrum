@@ -87,18 +87,72 @@ const refusedAt = (settings: unknown): string[] => {
 };
 
 describe("claude's permission rules", () => {
+  it('turns each file word into its claude tool: read Read, search Grep, find Glob, edit Edit, write Write', () => {
+    const words = ['read', 'search', 'find', 'edit', 'write'];
+    assert.deepEqual(claudeAgent.permissions({ allow: words, deny: words }), {
+      allow: ['Read(./**)', 'Edit(./**)'],
+      deny: ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'AskUserQuestion'],
+      tools: ['Read', 'Grep', 'Glob', 'Edit', 'Write'],
+    });
+  });
+
+  it('turns run into Bash, powershell into PowerShell, helpers into Task and the web words into WebSearch and WebFetch', () => {
+    const rights = {
+      allow: [
+        'run(npm test)',
+        'powershell(npm test)',
+        'helpers',
+        'web-search',
+        'web-fetch(domain:example.com)',
+      ],
+      deny: ['run', 'powershell(git reset *)', 'helpers', 'web-search', 'web-fetch'],
+    };
+    assert.deepEqual(claudeAgent.permissions(rights), {
+      allow: [
+        'Bash(npm test)',
+        'PowerShell(npm test)',
+        'Task',
+        'WebSearch',
+        'WebFetch(domain:example.com)',
+      ],
+      deny: [
+        'Bash',
+        'PowerShell(git reset *)',
+        'Task',
+        'WebSearch',
+        'WebFetch',
+        'AskUserQuestion',
+        'Bash(git push *)',
+        'PowerShell(git push *)',
+      ],
+      tools: ['Bash', 'PowerShell', 'Task', 'WebSearch', 'WebFetch'],
+    });
+  });
+
+  it('keeps the path of a read or edit rule, allowed or denied', () => {
+    const rights = {
+      allow: ['read(src/**)', 'edit(plan.md)'],
+      deny: ['read(.env)', 'edit(/.npmrc)'],
+    };
+    assert.deepEqual(claudeAgent.permissions(rights), {
+      allow: ['Read(src/**)', 'Edit(plan.md)'],
+      deny: ['Read(.env)', 'Edit(/.npmrc)', 'AskUserQuestion'],
+      tools: ['Read', 'Edit'],
+    });
+  });
+
   it("gives claude's allow, deny and tool list for a brewer's rules", () => {
     const rights = {
       allow: [
-        'Read',
-        'Grep',
-        'Write',
-        'Read(docs/**)',
-        'Bash(npm test)',
-        'PowerShell(npm test)',
-        'Bash(git commit *)',
+        'read',
+        'search',
+        'write',
+        'read(docs/**)',
+        'run(npm test)',
+        'powershell(npm test)',
+        'run(git commit *)',
       ],
-      deny: ['WebFetch', 'AskUserQuestion'],
+      deny: ['web-fetch'],
     };
     const flags = ['a', 'e', 'i', 'n', 'o', 'p', 'q', 's', 'v', 'z'];
     const messageFile = [
@@ -138,7 +192,7 @@ describe("claude's permission rules", () => {
 
   it('writes the rules of permissions(rights) in the settings of a run that starts or resumes', (t) => {
     const asked = answeringGiven(t);
-    const rights = { allow: ['Read', 'Bash(npm test)'], deny: ['WebFetch'] };
+    const rights = { allow: ['read', 'run(npm test)'], deny: ['web-fetch'] };
     const attempt = plan({ permissions: { ...rights, sandbox: false } });
     for (const run of [claudeAgent.runTask(attempt), claudeAgent.continueTask(attempt, prompt)]) {
       const { permissions } = run.settings.content as { permissions?: unknown };
@@ -150,18 +204,18 @@ describe("claude's permission rules", () => {
 
   it("names in an attempt's plan the tools of permissions(rights)", (t) => {
     const asked = answeringGiven(t);
-    const made = planned('Bash(npm test)');
+    const made = planned('run(npm test)');
     assert.deepEqual(made.call.tools, given.tools);
     const { allow, deny } = made.permissions;
-    assert.ok(allow.includes('Bash(npm test)'), allow.join(', '));
+    assert.ok(allow.includes('run(npm test)'), allow.join(', '));
     assert.ok(asked().length > 0);
     for (const seen of asked()) assert.deepEqual(seen, [allow, deny]);
   });
 
   it("regression test: builds no run for a repository's tool that reaches a push or gh", () => {
     for (const [rule, reason] of [
-      ['Bash(git -C . push)', /git with no fixed subcommand/],
-      ['Bash(env gh api user)', /only the engine talks to GitHub/],
+      ['run(git -C . push)', /git with no fixed subcommand/],
+      ['run(env gh api user)', /only the engine talks to GitHub/],
     ] as const) {
       assert.throws(() => claudeAgent.runTask(planned(rule)), reason, rule);
     }

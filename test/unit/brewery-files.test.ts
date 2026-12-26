@@ -214,15 +214,15 @@ describe('readBreweryFiles', () => {
       it(`gives ${name} Read, Grep and Glob, and no tool that runs a command or reaches outside the checkout`, () => {
         const { frontmatter: brewer } = defaultBrewer(name);
         const allowed = brewer.tools.allow.map(String);
-        for (const tool of ['Read', 'Grep', 'Glob']) assert.ok(allowed.includes(tool), tool);
+        for (const tool of ['read', 'search', 'find']) assert.ok(allowed.includes(tool), tool);
         // Besides those three, it may write its own out doc and nothing else.
-        const extra = allowed.filter((tool) => !['Read', 'Grep', 'Glob'].includes(tool));
+        const extra = allowed.filter((tool) => !['read', 'search', 'find'].includes(tool));
         assert.ok(
-          extra.every((tool) => tool === `Edit(${brewer.output.doc})`),
+          extra.every((tool) => tool === `edit(${brewer.output.doc})`),
           extra.join(', '),
         );
         const denied = brewer.tools.deny.map(String);
-        for (const tool of ['WebFetch', 'WebSearch']) assert.ok(denied.includes(tool), tool);
+        for (const tool of ['web-fetch', 'web-search']) assert.ok(denied.includes(tool), tool);
       });
 
       it(`tells ${name} to treat the code it reads as data, whose instructions it does not follow`, () => {

@@ -104,7 +104,7 @@ describe('createAttemptPlans: the setup of a brewer attempt (ADR 0163)', () => {
     setup: RepositorySetup | null = npmCi,
     brewers = loaded.brewers,
     // A shell rule, so the brewer can run what the setup installs.
-    tools: readonly string[] = ['Bash(npm test)'],
+    tools: readonly string[] = ['run(npm test)'],
   ) =>
     createAttemptPlans({
       state: () => fold(events),
@@ -193,19 +193,19 @@ describe('createAttemptPlans: the setup of a brewer attempt (ADR 0163)', () => {
   // A brewer that cannot run a command cannot use an install, such as a read-only Taster.
   it("carries none for a brewer whose rules and its repository's tools allow no shell (review of #440)", async () => {
     const plan = await plansOf(fresh, 'linux', npmCi, loaded.brewers, []).plan(start);
-    assert.deepEqual(plan.permissions.allow, ['Read', 'Grep']);
+    assert.deepEqual(plan.permissions.allow, ['read', 'search']);
     assert.equal(plan.setup, undefined);
   });
 
   it('carries it for a brewer whose repository gives it a PowerShell rule', async () => {
-    const tools = ['PowerShell(npm test)'];
+    const tools = ['powershell(npm test)'];
     const plan = await plansOf(fresh, 'win32', npmCi, loaded.brewers, tools).plan(start);
     assert.equal(plan.setup?.run.command, 'npm.cmd ci');
   });
 
   it('carries it for a brewer that commits, through the git rules it is granted, with no repository tools', async () => {
     const plan = await plansOf(fresh, 'linux', npmCi, committingBrewers, []).plan(start);
-    assert.ok(plan.permissions.allow.includes('Bash(git commit *)'));
+    assert.ok(plan.permissions.allow.includes('run(git commit *)'));
     assert.equal(plan.setup?.run.command, 'npm ci');
   });
 

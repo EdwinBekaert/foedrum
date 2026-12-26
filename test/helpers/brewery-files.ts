@@ -10,7 +10,7 @@ export const brewerText = (name: string, fields: Record<string, unknown> = {}): 
       version: 1,
       output: { doc: 'out.md', schema: 'outDoc' },
       produces: 'report',
-      tools: { allow: ['Read', 'Grep'] },
+      tools: { allow: ['read', 'search'] },
       access: 'read',
       tree: 'task',
       deadline: '30m',

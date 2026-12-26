@@ -405,6 +405,11 @@ describe('attemptSettings and the file tools', () => {
   }
 });
 
+// A shell rule in Foedrum's words, from claude's spelling of it. The tests below are named by
+// claude's spelling and hand over the rule in words.
+const inWords = (rule: string): string =>
+  rule.replace(/^Bash\b/, 'run').replace(/^PowerShell\b/, 'powershell');
+
 // claude matches a deny rule against the command as written, so `git -C . push` gets past
 // `Bash(git push *)`, and `git p''ush` past any pattern. A push is denied only when no allow rule
 // matches it, so the settings never allow git with no fixed subcommand.
@@ -479,7 +484,7 @@ describe('attemptSettings and git with options before the subcommand', () => {
     ]) {
       it(`refuses to allow ${rule}, which reaches a push`, () => {
         assert.throws(
-          () => attemptSettings({ allow: ['Read', rule], deny: [], sandbox: false }),
+          () => attemptSettings({ allow: ['read', inWords(rule)], deny: [], sandbox: false }),
           /git with no fixed subcommand/,
         );
       });
@@ -494,7 +499,7 @@ describe('attemptSettings and git with options before the subcommand', () => {
       const rule = `${shell}(${wrapper} *)`;
       it(`refuses to allow ${rule}, a wrapper that runs any command`, () => {
         assert.throws(
-          () => attemptSettings({ allow: ['Read', rule], deny: [], sandbox: false }),
+          () => attemptSettings({ allow: ['read', inWords(rule)], deny: [], sandbox: false }),
           /git with no fixed subcommand/,
         );
       });
@@ -518,7 +523,8 @@ describe('attemptSettings and git with options before the subcommand', () => {
       ...(shell === 'PowerShell' ? ['PowerShell(C:\\tools\\gradlew.bat *)'] : []),
     ]) {
       it(`allows ${rule}, which reaches none of the pushes`, () => {
-        const settings = attemptSettings({ allow: [rule], deny: [], sandbox: false });
+        const settings = attemptSettings({ allow: [inWords(rule)], deny: [], sandbox: false });
+        assert.deepEqual(settings.permissions.allow, [rule]);
         for (const push of pushes) {
           assert.equal(withinCeiling(`${shell}(${push})`, settings.permissions.allow), false, push);
         }
@@ -582,7 +588,7 @@ describe('attemptSettings and gh', () => {
     ]) {
       it(`refuses to allow ${rule}, which starts gh`, () => {
         assert.throws(
-          () => attemptSettings({ allow: ['Read', rule], deny: [], sandbox: false }),
+          () => attemptSettings({ allow: ['read', inWords(rule)], deny: [], sandbox: false }),
           /only the engine talks to GitHub/,
         );
       });
@@ -602,7 +608,8 @@ describe('attemptSettings and gh', () => {
       `${shell}(timeout 60 npm test)`,
     ]) {
       it(`allows ${rule}, which starts no gh`, () => {
-        const settings = attemptSettings({ allow: [rule], deny: [], sandbox: false });
+        const settings = attemptSettings({ allow: [inWords(rule)], deny: [], sandbox: false });
+        assert.deepEqual(settings.permissions.allow, [rule]);
         for (const call of ghCalls) {
           assert.equal(withinCeiling(`${shell}(${call})`, settings.permissions.allow), false, call);
         }
@@ -619,7 +626,7 @@ describe('attemptSettings and the runners of a package manager (ADR 0165)', () =
   const ghReason = /only the engine talks to GitHub/;
 
   const allowing = (rule: string) => (): AttemptSettings =>
-    attemptSettings({ allow: ['Read', rule], deny: [], sandbox: false });
+    attemptSettings({ allow: ['read', inWords(rule)], deny: [], sandbox: false });
 
   // Refused for every reason given (a wrapper with a star is both a git and a gh risk).
   const refuses = (rule: string, ...reasons: RegExp[]): void => {
@@ -638,7 +645,7 @@ describe('attemptSettings and the runners of a package manager (ADR 0165)', () =
     );
   };
   const keeps = (rule: string): void => {
-    const settings = attemptSettings({ allow: [rule], deny: [], sandbox: false });
+    const settings = attemptSettings({ allow: [inWords(rule)], deny: [], sandbox: false });
     assert.ok(settings.permissions.allow.includes(rule), rule);
   };
 

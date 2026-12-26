@@ -105,7 +105,7 @@ const promptWith = async (guards: readonly string[]): Promise<string> => {
         path: 'brewers/kettle.md',
         text: brewerText('kettle', {
           output: { doc: 'brew.md', schema: 'outDoc' },
-          tools: { allow: ['Read', 'Write'] },
+          tools: { allow: ['read', 'write'] },
           produces: 'commits',
           access: 'write',
           git: { commit: true },

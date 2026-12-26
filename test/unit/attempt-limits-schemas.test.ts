@@ -33,7 +33,7 @@ const brewer = (schema: string) => ({
     version: 1,
     output: { doc: 'brew.md', schema },
     produces: 'report',
-    tools: { allow: ['Read'], deny: [] },
+    tools: { allow: ['read'], deny: [] },
     access: 'read',
     tree: 'task',
     deadline: '30m',

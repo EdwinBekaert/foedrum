@@ -35,7 +35,7 @@ const plainBrewer = () =>
     version: 1,
     output: { doc: 'plain.md', schema: 'outDoc' },
     produces: 'report',
-    tools: { allow: ['Read'] },
+    tools: { allow: ['read'] },
     access: 'read',
     tree: 'task',
     deadline: '30m',

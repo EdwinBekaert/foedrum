@@ -18,7 +18,7 @@ const plan = (inputs: Parameters<typeof planAttempt>[0]['inputs']) =>
         version: 1,
         output: { doc: 'brew.md', schema: 'outDoc' },
         produces: 'report',
-        tools: { allow: ['Read'], deny: [] },
+        tools: { allow: ['read'], deny: [] },
         access: 'read',
         tree: 'task',
         deadline: '30m',

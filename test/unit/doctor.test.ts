@@ -1841,7 +1841,7 @@ describe('diagnose: which test the check step runs and what the full gate is (AD
   const config = JSON.stringify(
     breweryConfig({
       // The testChanged line is a command the brewers' shell may run: the ceiling covers it (#1957).
-      permissionCeiling: ['Bash(vitest run *)'],
+      permissionCeiling: ['run(vitest run *)'],
       repositories: {
         'acme/web': repositoryConfig({
           checks: repositoryChecks({

@@ -48,7 +48,7 @@ describe('wireDriver: a Taster’s findings about docs', () => {
             repositories: {
               'acme/api': repositoryConfig({
                 checks: repositoryChecks({ test: 'npm test' }),
-                tools: ['Bash(npm test*)'],
+                tools: ['run(npm test*)'],
                 testMap: 'brewery',
               }),
             },
