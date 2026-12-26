@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, it } from 'node:test';
-import { ownRemote } from '../../src/workspace/attempt-worktrees.ts';
 import { openLearningWorktrees } from '../../src/workspace/learning-worktrees-git.ts';
 import { suiteFolders } from '../helpers/attempt-worktrees.ts';
 import { callsOf, learningGit, MAIN } from '../helpers/learning-git.ts';
@@ -28,7 +27,6 @@ describe('openLearningWorktrees, opened again and written below a link', () => {
       workRoot,
       repo: 'acme/web',
       clone: join(workRoot, 'acme.web', 'clone.git'),
-      own: ownRemote(workRoot, 'acme/web'),
       base: 'origin/main',
     });
     return { ...made, worktrees };

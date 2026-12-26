@@ -4,6 +4,7 @@
 
 import type { MutantRecord, pullRequestOf } from '../schemas/events.ts';
 import { placeOf } from '../schemas/out-doc.ts';
+import { fenceAround } from './code-fence.ts';
 import { code, longest } from './comment-text.ts';
 import type { Batch } from './fold.ts';
 import { type FollowOn, followOnsOf } from './follow-on-issues.ts';
@@ -15,7 +16,7 @@ import {
   type PreExisting,
   preExistingOf,
 } from './pre-existing-issues.ts';
-import { fenceAround, shortRuns } from './pull-request.ts';
+import { shortRuns } from './pull-request.ts';
 import { ranIn } from './ran-in.ts';
 import { dispositionKey, type StepLenses, securityDispositions } from './security-findings.ts';
 import { survivorText } from './survivors.ts';

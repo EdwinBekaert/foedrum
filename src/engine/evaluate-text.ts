@@ -6,6 +6,7 @@
 
 import { isMeasured, isOfTextChange } from '../checks/text-measure.ts';
 import type { Question } from '../schemas/step-outcome.ts';
+import { fenceAround, longestBacktickRun } from './code-fence.ts';
 import type { CommandLog } from './command-log.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { oneLine } from './stuck-text.ts';
@@ -169,18 +170,15 @@ export const evaluateStep = (
   return { kind: 'ask', questions };
 };
 
-const longestRun = (text: string): number =>
-  [...text.matchAll(/`+/g)].reduce((most, [run]) => Math.max(most, run.length), 0);
-
 /** `text` in a block of its own that no fence inside it can end. */
 const fenced = (text: string): string => {
-  const fence = '`'.repeat(Math.max(3, longestRun(text) + 1));
+  const fence = fenceAround(text);
   return `${fence}\n${text}\n${fence}`;
 };
 
 /** A path as inline code, whatever backticks it holds. */
 const spanOf = (path: string): string => {
-  const mark = '`'.repeat(longestRun(path) + 1);
+  const mark = '`'.repeat(longestBacktickRun(path) + 1);
   return `${mark} ${path} ${mark}`;
 };
 

@@ -760,10 +760,12 @@ export const formatOrderStatus = (
   interactive: ReadonlyMap<string, string>,
   /** The Brewery's recipes, which say whether a fix round can start at all. */
   recipes?: () => Recipes,
+  /** The time a `since` is counted from, as `(4 min)` after it. */
+  now?: Date,
+  /** The Brewery's cap on check steps, whose waiting checks it names. */
+  slots?: CheckSlots,
 ): string => {
-  const rows = batches.map((batch) =>
-    statusRow(state, batch, interactive, undefined, undefined, recipes),
-  );
+  const rows = batches.map((batch) => statusRow(state, batch, interactive, now, slots, recipes));
   const count = `${batches.length} ${batches.length === 1 ? 'batch' : 'batches'}`;
   const { planning, brewing } = orderTokens(state, batches);
   const byHand = mergedByHandLines(state, batches);

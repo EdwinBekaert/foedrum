@@ -4,7 +4,7 @@
 import { type Approval, approves, isFoedrums, MAINTAINERS } from '../engine/order-changes.ts';
 import { GitHubActivityComment, GitHubIssue, GitHubOrderComment } from '../schemas/github.ts';
 import type { z } from '../schemas/zod.ts';
-import { checked, GitHubRefusal, labelNames, refused, repoPath } from './answers.ts';
+import { checked, GitHubRefusal, issuePath, labelNames, refused } from './answers.ts';
 import { type GitHubReads, pageSize } from './reads.ts';
 
 /** An order's issue: a Brewery issue, or a claimed issue of the target repository `repo`. */
@@ -27,7 +27,7 @@ export const readIssueAs = async <T extends { number: number }>(
   signal?: AbortSignal,
 ): Promise<T> => {
   const what = `the issue ${repo}#${issue}`;
-  const answer = await reads.get(`/repos/${repoPath(repo)}/issues/${issue}`, signal);
+  const answer = await reads.get(issuePath(repo, issue), signal);
   if (answer.status !== 200) throw refused(answer.status, answer.body, what);
   const found = checked(schema, answer.body, what);
   if (found.number !== issue) throw new Error(`GitHub answered issue #${found.number} to ${what}`);
@@ -67,7 +67,7 @@ export const githubOrderComments =
     const found: OrderComment[] = [];
     for (const { issue, repo = brewery, approved } of issues) {
       const what = `the comments of ${repo}#${issue}`;
-      const path = `/repos/${repoPath(repo)}/issues/${issue}/comments?per_page=${pageSize}`;
+      const path = `${issuePath(repo, issue)}/comments?per_page=${pageSize}`;
       let items: unknown[];
       try {
         items = await reads.pages(path, what, signal);

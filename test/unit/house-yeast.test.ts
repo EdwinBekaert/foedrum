@@ -52,6 +52,23 @@ describe('HouseYeastRule', () => {
     }
   });
 
+  // A rule file's globs have no length and line limit, unlike those a lesson's scope takes.
+  it('accepts a glob of 301 characters, and one with a line break', () => {
+    for (const glob of ['x'.repeat(301), 'src/a\nb']) {
+      assert.equal(accepted({ ...rule, scope: { globs: [glob] } }), true, JSON.stringify(glob));
+    }
+  });
+
+  it('refuses a blank glob, at that glob', () => {
+    assert.deepEqual(refusedAt({ ...rule, scope: { globs: [' '] } }), [['scope', 'globs', 0]]);
+  });
+
+  it('accepts a lens by its name, and by its folder and name', () => {
+    for (const lens of ['security', 'diff/security', 'plan/security']) {
+      assert.equal(accepted({ ...rule, scope: { lens } }), true, lens);
+    }
+  });
+
   const invalid: [string, unknown][] = [
     ['an unknown field', { ...rule, selected: 3 }],
     ['an id that is not path-safe', { ...rule, id: 'No Swallowed Errors' }],

@@ -569,6 +569,18 @@ describe('foedrum init (ADR 0199)', () => {
     assert.deepStrictEqual(written, []);
   });
 
+  it('refuses with the whole reason on one line, joined by one space: regression test', async () => {
+    const broken = JSON.stringify({ repositories: {}, openOrders: 0 });
+    const { result } = await init([], {
+      files: new Map([['foedrum.jsonc', broken]]),
+      repositories: [''],
+    });
+    assert.equal(
+      result.stderr,
+      'foedrum init: the foedrum.jsonc here does not pass its schema: ✖ Too small: expected number to be >=1 → at openOrders\n',
+    );
+  });
+
   it('lets a new repository take the alias of one it no longer lists', async () => {
     const clone: Clone = { files: new Map() };
     await init(['', 'acme/web', '', ''], clone);

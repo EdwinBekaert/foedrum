@@ -7,7 +7,6 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
 import { beforeEach, describe, it } from 'node:test';
-import { ownRemote } from '../../src/workspace/attempt-worktrees.ts';
 import { openLearningWorktrees } from '../../src/workspace/learning-worktrees-git.ts';
 import { suiteFolders } from '../helpers/attempt-worktrees.ts';
 import {
@@ -39,7 +38,6 @@ describe('openLearningWorktrees', () => {
       workRoot,
       repo: 'acme/web',
       clone,
-      own: ownRemote(workRoot, 'acme/web'),
       base,
     });
     return { ...made, worktrees };

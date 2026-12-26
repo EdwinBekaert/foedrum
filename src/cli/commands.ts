@@ -869,6 +869,10 @@ const interactiveOwners = (store: EventStore, { now }: CliContext): Map<string, 
       .map(({ batchId, owner }) => [batchId, owner]),
   );
 
+/** The batches a driver, `serve`'s or an interactive one, holds with a live lease. */
+export const leasedBatches = (store: EventStore, { now }: Pick<CliContext, 'now'>): Set<string> =>
+  new Set(store.batchLeases(now()).map(({ batchId }) => batchId));
+
 /**
  * What `foedrum status <order>` prints: the order's batches and its sub-orders', and what its
  * planning and its brewing took.
@@ -888,7 +892,8 @@ const orderStatus = async (target: OrderTarget, context: CliContext): Promise<Cl
       );
       if (batches.length === 0) return none;
       const owners = interactiveOwners(store, context);
-      return done(formatOrderStatus(state, batches, owners, context.recipes));
+      const slots = breweryCheckSlots(context, { state, leased: leasedBatches(store, context) });
+      return done(formatOrderStatus(state, batches, owners, context.recipes, context.now(), slots));
     },
     none,
   );
@@ -1353,7 +1358,7 @@ export const commands: readonly RegisteredCommand[] = [
           const slowLoop = store.slowLoop();
           const slots = breweryCheckSlots(context, {
             state,
-            leased: new Set(store.batchLeases(context.now()).map(({ batchId }) => batchId)),
+            leased: leasedBatches(store, context),
           });
           const served = context.servedConcurrency?.();
           const above = [

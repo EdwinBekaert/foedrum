@@ -3,11 +3,11 @@
 // comment counts only when `login` made it, since markers are predictable. And a merge brief
 // hidden as outdated through GraphQL's `minimizeComment`, by the comment's node id.
 
-import { claimRef, same } from '../engine/issue-claims.ts';
+import { same } from '../engine/issue-claims.ts';
 import type { MergeBriefHost } from '../engine/merge-brief-post.ts';
 import type { StatusComments } from '../engine/status-comment.ts';
 import { CommentMinimized, GitHubComment, MinimizedComment } from '../schemas/github.ts';
-import { checked, graphqlData, refused, repoPath } from './answers.ts';
+import { checked, checkedCommentId, graphqlData, issuePath, refused, repoPath } from './answers.ts';
 import type { GitHubClient } from './client.ts';
 import { type GitHubReads, pageSize } from './reads.ts';
 
@@ -20,10 +20,8 @@ export interface GitHubStatusCommentsOptions {
 
 // The API path of a comment by its id, checked before it becomes part of a URL.
 const commentPath = (repo: string, comment: number): string => {
-  if (!Number.isSafeInteger(comment) || comment < 1) {
-    throw new Error(`A comment id must be a positive integer, got ${comment}`);
-  }
-  return `/repos/${repoPath(repo)}/issues/comments/${comment}`;
+  const id = checkedCommentId(comment);
+  return `/repos/${repoPath(repo)}/issues/comments/${id}`;
 };
 
 const IS_MINIMIZED = `query($id: ID!) {
@@ -33,11 +31,6 @@ const IS_MINIMIZED = `query($id: ID!) {
 const MINIMIZE = `mutation($input: MinimizeCommentInput!) {
   minimizeComment(input: $input) { minimizedComment { isMinimized } }
 }`;
-
-const issuePath = (repo: string, issue: number): string => {
-  claimRef(issue);
-  return `/repos/${repoPath(repo)}/issues/${issue}`;
-};
 
 /** The Brewery's own comments that a merge brief hides as outdated. */
 export type HiddenComments = Pick<MergeBriefHost, 'hidden' | 'hide'>;

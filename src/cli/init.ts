@@ -22,6 +22,7 @@ import type { z } from '../schemas/zod.ts';
 import { type GitResult, gitFailure } from '../workspace/git.ts';
 import { offerShim, type ShimPorts, shimChoice } from './init-shim.ts';
 import type { CliResult } from './run.ts';
+import { joinedLines } from './serve-config.ts';
 
 export interface InitPorts {
   /** Asks one question; `undefined` when standard input has ended. */
@@ -346,11 +347,7 @@ const configProblem = (config: Existing, text: string | undefined): string | und
   if (config.kind !== 'read') return undefined;
   const checked = readJsonc(text ?? '', BreweryConfig);
   if (checked.valid) return undefined;
-  const reason = checked.reason
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .join(' ');
-  return `the foedrum.jsonc here does not pass its schema: ${reason}`;
+  return `the foedrum.jsonc here does not pass its schema: ${joinedLines(checked.reason)}`;
 };
 
 /**

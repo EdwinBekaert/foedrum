@@ -3,7 +3,7 @@
 // them. Reads are conditional; a comment counts only when `login` made it.
 
 import type { IssueMarks } from '../engine/claim-effects.ts';
-import { claimRef, same } from '../engine/issue-claims.ts';
+import { same } from '../engine/issue-claims.ts';
 import type { LaneLabelHost } from '../engine/lane-labels.ts';
 import type { MutantsIssueHost } from '../engine/mutants-cap.ts';
 import {
@@ -12,7 +12,15 @@ import {
   GitHubIssue,
   GitHubValidationError,
 } from '../schemas/github.ts';
-import { assigneeLogins, checked, labelNames, refused, repoPath, saysDeleted } from './answers.ts';
+import {
+  assigneeLogins,
+  checked,
+  expect,
+  issuePath,
+  labelNames,
+  repoPath,
+  saysDeleted,
+} from './answers.ts';
 import { LABEL_COLOR } from './brewery-repository.ts';
 import type { GitHubAnswer, GitHubClient } from './client.ts';
 import { openedIssuesQuery } from './opened-issues.ts';
@@ -24,18 +32,6 @@ export interface GitHubIssueMarksOptions {
   /** The GitHub login gh uses. */
   login: string;
 }
-
-// The API path of the issue, checked before it becomes part of a URL.
-const issuePath = (repo: string, issue: number): string => {
-  claimRef(issue);
-  return `/repos/${repoPath(repo)}/issues/${issue}`;
-};
-
-// The answer when its status is `status`, else the refusal naming `what`.
-const expect = (answer: GitHubAnswer, status: number, what: string): GitHubAnswer => {
-  if (answer.status !== status) throw refused(answer.status, answer.body, what);
-  return answer;
-};
 
 const alreadyExists = ({ code }: { code: string }): boolean => code === 'already_exists';
 

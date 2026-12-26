@@ -10,7 +10,7 @@ import { removeTree } from '../platform/remove.ts';
 import { repoFolder } from './attempt-worktrees.ts';
 import { CLONE_FETCH_ARGS, FETCH_TIMEOUT_MS, REMOTE } from './attempt-worktrees-git.ts';
 import { foedrumBranch } from './branch-push-git.ts';
-import { aborts, fullSha, gitOutput, inClone, type OwnRemote } from './clone-git.ts';
+import { aborts, fullSha, gitOutput, inClone } from './clone-git.ts';
 import { type Git, gitFailure } from './git.ts';
 
 export interface LearningWorktreesOptions {
@@ -21,8 +21,6 @@ export interface LearningWorktreesOptions {
   repo: string;
   /** The clone the worktrees are added to: the user's, or the managed one. */
   clone: string;
-  /** The remote as Foedrum names it. */
-  own: OwnRemote;
   /** The base a branch starts at while the remote has none of its own: `origin/<branch>`. */
   base: string;
 }
