@@ -57,6 +57,11 @@ export interface ServeShellOptions {
    */
   checks?: Partial<SandboxedChecksOptions>;
   /**
+   * What builds a brewer's headless runner from claude's program and the process runners of its
+   * setup and of its checks before its end; default `headlessRunner`.
+   */
+  headless?: typeof headlessRunner;
+  /**
    * How this machine is kept awake while an attempt runs, and the process the helper watches;
    * absent, nothing holds it. The helper starts through `exec`, default `execProcess`.
    */
@@ -266,7 +271,10 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
       openWorktreeMerge({ git, clone: worktreeClonePath(workRoot, repository) }),
     // A brewer attempt's setup runs before claude, in the setup's sandbox, and its checks before
     // its end in the checks'.
-    runner: (claude, plan) => headlessRunner(claude, setupExec, checksExec)(plan),
+    runner: (claude, plan) => {
+      if (options.headless !== undefined) throw new Error('not implemented');
+      return headlessRunner(claude, setupExec, checksExec)(plan);
+    },
     exec: checksExec,
     setup: setupExec,
     gh: execProcess,

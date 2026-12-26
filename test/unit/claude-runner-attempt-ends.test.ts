@@ -158,7 +158,7 @@ const runnerWith = (fakes: Fakes = {}) => {
 
 const later = new Date('2026-10-16T12:45:00.000Z');
 
-describe('claudeBrewerRunner: how an attempt ends at a stall and at a deadline', () => {
+describe('brewerRunner: how an attempt ends at a stall and at a deadline', () => {
   it('a silent claude ages on the stall clock, and the stop that follows cancels the attempt (regression test)', async () => {
     const { order, clock, runner } = runnerWith({ hang: true });
     const running = runner.start(attempt);
@@ -189,7 +189,7 @@ describe('claudeBrewerRunner: how an attempt ends at a stall and at a deadline',
   });
 });
 
-describe('claudeBrewerRunner: a stop between its steps, and a run that lacks a part', () => {
+describe('brewerRunner: a stop between its steps, and a run that lacks a part', () => {
   it('starts no claude when stopped while its settings are written (regression test)', async () => {
     let stop = () => {};
     const { order, runner } = runnerWith({ whileWritingSettings: () => stop() });
@@ -235,7 +235,7 @@ describe('claudeBrewerRunner: a stop between its steps, and a run that lacks a p
   });
 });
 
-describe('claudeBrewerRunner: around the checks and the lockfile refresh', () => {
+describe('brewerRunner: around the checks and the lockfile refresh', () => {
   it('reports progress while git commits a refreshed lockfile (regression test)', async () => {
     let seen: AttemptProgress | undefined;
     const made = runnerWith({

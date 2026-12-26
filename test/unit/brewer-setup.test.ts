@@ -235,7 +235,7 @@ describe('createAttemptPlans: the setup of a brewer attempt (ADR 0163)', () => {
   });
 });
 
-describe('claudeBrewerRunner: the setup before claude (ADR 0163)', () => {
+describe('brewerRunner: the setup before claude (ADR 0163)', () => {
   const success = readFileSync(
     join(import.meta.dirname, '..', 'fixtures', 'claude-stream', 'success.jsonl'),
     'utf8',

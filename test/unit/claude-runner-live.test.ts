@@ -136,7 +136,7 @@ const runnerOf = (lines: readonly string[], withSetup: boolean, setupPasses = fa
   return { runner, setupRuns, claudeWrote };
 };
 
-describe('claudeBrewerRunner progress for the live line', () => {
+describe('brewerRunner progress for the live line', () => {
   it('says it sets up while the setup of the repository runs, with no turn and no tool yet', async () => {
     const { runner, setupRuns } = runnerOf([init, reads('a.ts')], true);
     const running = runner.start(attempt);

@@ -4,12 +4,12 @@
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
 import { dirname, join, resolve, sep } from 'node:path';
 import { beforeEach, describe, it } from 'node:test';
 import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
 import { type ServeRepository, type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
 import { listenWhileServing, serveShell } from '../../src/cli/serve-shell.ts';
+import type { BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
@@ -248,33 +248,16 @@ describe('serveShell', () => {
     });
   });
 
-  // The real runner reaches its checks only after claude and git ran, so this shell is a copy of its
-  // own whose `brewerRunner` answers with what it was handed.
-  it('hands the brewer runner the OS sandbox of the checks, for those before its end', async (t) => {
-    const mark = '?recording-runner';
-    const source = (path: string) => new URL(`../../src/${path}`, import.meta.url).href;
-    const recording = `data:text/javascript,${encodeURIComponent(
-      [
-        `export * from ${JSON.stringify(source('brewers/runner.ts'))};`,
-        'export const brewerRunner = (handed) => ({ handed });',
-      ].join('\n'),
-    )}`;
-    const hooks = registerHooks({
-      resolve: (specifier, context, nextResolve) => {
-        const resolved = nextResolve(specifier, context);
-        if (!context.parentURL?.endsWith(mark)) return resolved;
-        if (resolved.url === source('brewers/runner.ts')) return { ...resolved, url: recording };
-        return resolved.url === source('brewers/interactive-runner.ts')
-          ? { ...resolved, url: `${resolved.url}${mark}` }
-          : resolved;
-      },
-    });
-    t.after(() => hooks.deregister());
-    const copy: typeof import('../../src/cli/serve-shell.ts') = await import(
-      `${source('cli/serve-shell.ts')}${mark}`
-    );
+  // The real runner reaches its checks only after claude and git ran, so the shell is given a
+  // headless runner factory that keeps the process runner it is handed for them.
+  it('hands the brewer runner the OS sandbox of the checks, for those before its end', async () => {
     const started: string[][] = [];
-    const shell = copy.serveShell(setup, {
+    const handed: (ExecProcess | undefined)[] = [];
+    const built: BrewerRunner = {
+      start: () => assert.fail('no attempt starts'),
+      progress: () => undefined,
+    };
+    const shell = serveShell(setup, {
       root: 'brewery',
       git: fakeGit().git,
       out: () => {},
@@ -290,13 +273,18 @@ describe('serveShell', () => {
         gitDirOf: () => undefined,
         home: '/home/brewer',
       },
+      headless: (_claude, _setup, checks) => {
+        handed.push(checks);
+        return () => built;
+      },
     });
     const runner = shell.runner('/opt/claude/bin/claude', async () =>
       assert.fail('no plan is made'),
     );
-    const { handed } = runner as unknown as { handed: { checks?: ExecProcess } };
-    assert.ok(handed.checks !== undefined, 'the runner got no process runner for its checks');
-    await handed.checks('tsc', [], { cwd: '/work/wt', shell: true });
+    assert.equal(runner, built);
+    const [checks] = handed;
+    assert.ok(checks !== undefined, 'the runner got no process runner for its checks');
+    await checks('tsc', [], { cwd: '/work/wt', shell: true });
     assert.equal(started[0]?.[0], '/usr/bin/bwrap');
     assert.deepStrictEqual(started[0]?.slice(-3), ['/bin/sh', '-c', 'tsc']);
     // The checks' sandbox has no network: only a setup's gets a user-mode network stack.

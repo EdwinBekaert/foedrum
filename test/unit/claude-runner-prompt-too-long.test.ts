@@ -34,7 +34,7 @@ const plan: AttemptPlan = {
   settingsFile: '/work/attempt/settings.json',
 };
 
-describe('claudeBrewerRunner: a prompt the API refused as too long, with no input sizes', () => {
+describe('brewerRunner: a prompt the API refused as too long, with no input sizes', () => {
   it('blocks, naming the step and the size of the whole prompt, and starts claude once', async () => {
     const text = 'Prompt is too long';
     const lines = [

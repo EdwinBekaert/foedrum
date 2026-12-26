@@ -185,7 +185,7 @@ const setup = (
   return { starts, checked, runner: brewerRunnerWith(deps) };
 };
 
-describe('claudeBrewerRunner: the checks before the end (ADR 0381)', () => {
+describe('brewerRunner: the checks before the end (ADR 0381)', () => {
   it('a failing check sends the brewer back once in the same session', async () => {
     const fixed = outDoc({ status: 'done', summary: 'Fixed the lint' });
     const { starts, checked, runner } = setup({
@@ -529,7 +529,7 @@ describe('claudeBrewerRunner: the checks before the end (ADR 0381)', () => {
 // A Cellarman's round that commits nothing runs his quick checks on the tip of his branch, and a
 // failure there is left to the batch's check step on that tree to judge; the limits are the real
 // ones the plan gives a round of the default deep-brew recipe.
-describe('claudeBrewerRunner: a Cellarman round that made no commit', () => {
+describe('brewerRunner: a Cellarman round that made no commit', () => {
   const BASE = 'a'.repeat(40);
   const TESTS = 'b'.repeat(40);
   const FIRST = 'c'.repeat(40);

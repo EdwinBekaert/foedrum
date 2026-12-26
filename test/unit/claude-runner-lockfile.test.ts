@@ -200,7 +200,7 @@ const reading = {
   tail: '',
 };
 
-describe('claudeBrewerRunner: the lockfile refresh after a release bump (ADR 0412)', () => {
+describe('brewerRunner: the lockfile refresh after a release bump (ADR 0412)', () => {
   it('refreshes the lockfile beside the manifest its commits changed, in a scratch tree of its branch, and commits it', async () => {
     const { refreshed, opened, runner } = setup();
     const end = await runner.start(attempt).ended;
@@ -373,7 +373,7 @@ describe('claudeBrewerRunner: the lockfile refresh after a release bump (ADR 041
 // paths and the scratch tree of the attempt's branch, on git's answers recorded once in
 // test/fixtures/git/lockfile-refresh/. Only claude's stream, the attempt's files and
 // npm are fakes.
-describe("claudeBrewerRunner: the lockfile refresh on git's recorded answers (ADR 1614)", () => {
+describe("brewerRunner: the lockfile refresh on git's recorded answers (ADR 1614)", () => {
   it("commits the refreshed lockfile on the brewer's bump through the runner's own scratch tree", async () => {
     const recorded = gitOnRecording('lockfile-refresh/release-bump', nextFolder());
     const { start: since = '', bumped = '', refreshed = '' } = recorded.commits;

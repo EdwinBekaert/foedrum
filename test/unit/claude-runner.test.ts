@@ -266,7 +266,7 @@ const setup = (
 
 const exited = (code: number, stderr = ''): StreamResult => ({ exitCode: code, stderr });
 
-describe('claudeBrewerRunner', () => {
+describe('brewerRunner', () => {
   it("starts claude with the attempt's command line, its prompt on stdin, in a Job Object", async () => {
     const { calls, written, runner } = setup({
       lines: fixture('success.jsonl'),
@@ -1459,7 +1459,7 @@ describe('claudeBrewerRunner', () => {
   });
 });
 
-describe("claudeBrewerRunner: the touches check of a plan's done (ADR 0233)", () => {
+describe("brewerRunner: the touches check of a plan's done (ADR 0233)", () => {
   const commit = 'c'.repeat(40);
   const repositories: PlanRepository[] = [{ repo: 'acme/api', clone: '/work/api.git', commit }];
   const planning: AttemptStart = {
@@ -1530,7 +1530,7 @@ describe("claudeBrewerRunner: the touches check of a plan's done (ADR 0233)", ()
   });
 });
 
-describe("claudeBrewerRunner: a Taster's findings at the head it reviewed (ADR 0421)", () => {
+describe("brewerRunner: a Taster's findings at the head it reviewed (ADR 0421)", () => {
   const commit = 'e'.repeat(40);
   const reviewing = async () => ({ ...plan(), reviewed: { clone: '/work/api.git', commit } });
   const tasting: AttemptStart = {
@@ -1769,7 +1769,7 @@ describe('waitFor', () => {
   });
 });
 
-describe('claudeBrewerRunner: the system prompt file (ADR 0183)', () => {
+describe('brewerRunner: the system prompt file (ADR 0183)', () => {
   const settingsFile = '/work/attempt/settings.json';
   const systemPrompt = {
     file: '/work/attempt/settings.system.md',
