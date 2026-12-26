@@ -12,6 +12,7 @@ import {
 import { fold } from '../../src/engine/fold.ts';
 import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
 import { eventBuilders, proofChosenEvent, recipeChosenBy } from '../helpers/events.ts';
+import { assertAllAsked, type Lookup, recordedRecipes } from '../helpers/shelf.ts';
 
 const at = (minute: number): string => new Date(Date.UTC(2026, 11, 3, 12, minute)).toISOString();
 const green = (batchId: string) => ({ batchId, stepId: 'green', attempt: 1 });
@@ -30,6 +31,17 @@ describe('check slots', () => {
       ...stepBatch('b4', { deadlineAt: at(32), startedAt: at(1) }),
     ]);
     assert.equal(runningChecks(state, slots), 2);
+  });
+
+  it("asks for the recipe of a Brewery order's check with the one repository of its Brewery", () => {
+    const lookups: Lookup[] = [];
+    const recipes = recordedRecipes(checkRecipes, lookups);
+    const only = [{ repo: 'acme/api' }];
+    const slots =
+      checkSlots(recipes, 1, undefined, undefined, undefined, only) ?? assert.fail('a cap of 1');
+    const state = fold(stepBatch('b1', { deadlineAt: at(30), startedAt: at(0) }));
+    assert.equal(runningChecks(state, slots), 1);
+    assertAllAsked(lookups, { repo: 'acme/api' });
   });
 
   it('counts a check by the recipe its attempt was scheduled under, after the batch chose another', () => {

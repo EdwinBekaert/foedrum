@@ -119,6 +119,30 @@ describe('createAttemptPlans: what it asks the shelf with', () => {
     assertAllAsked(await lookupsOf(events), { repo: 'acme/api', commit: HEAD });
   });
 
+  it("asks whether the recipe has the step a brewer's input names with the batch's repository and commit", async () => {
+    const planner = {
+      path: 'brewers/planner.md',
+      text: brewerText('planner', {
+        inputs: [
+          { name: 'order', from: 'order' },
+          { name: 'draft', from: 'step:draft' },
+        ],
+      }),
+    };
+    const brewers = [writerFile('brewmaster'), planner, tasterFile];
+    const lookups: Lookup[] = [];
+    const shelf = shelfOf(loadedFrom({ ...files, brewers }));
+    const events = startedAs('plan', {
+      order: { issue: 7, repo: 'acme/api' },
+      claimedPullRequest: { head: HEAD, base: 'main', author: 'ada' },
+    });
+    const plans = plansOver(events, recordedBrewers(shelf.brewers, lookups));
+    const ref = attemptOf('plan');
+    await plans.plan({ ref, limits: plans.limits(ref) });
+    assert.ok(lookups.some(({ of, name }) => of === 'has' && name === 'pale draft'));
+    assertAllAsked(lookups, { repo: 'acme/api', commit: HEAD });
+  });
+
   it('asks a planning step of a Brewery order with the one repository of its Brewery', async () => {
     const events = startedAs('plan', { order: { issue: 12 } });
     const only = [{ repo: 'acme/api', base: 'origin/main' }];

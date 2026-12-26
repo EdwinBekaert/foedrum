@@ -20,6 +20,7 @@ import {
   limitsOf,
   mayHold,
   openOrders,
+  startTally,
   waitingOrders,
 } from '../../src/engine/limits.ts';
 import { hasSubOrdersLeft } from '../../src/engine/ranks.ts';
@@ -31,6 +32,7 @@ import { createdOf } from '../helpers/fake-github-api.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { addedByAuthor } from '../helpers/labels-added.ts';
 import { continueCommand, pauseCommand } from '../helpers/pause-commands.ts';
+import { assertAllAsked, type Lookup, recordedRecipes } from '../helpers/shelf.ts';
 
 const brewery = 'alice/brewery';
 const web = 'acme/web';
@@ -174,6 +176,28 @@ describe('the limits of a pass (ADR 0217)', () => {
       const listed = { [brewery]: [issue(12, ['recipe:nip']), issue(13, ['recipe:nip'])] };
       await intake(listed).poll();
       assert.deepStrictEqual(lanes(), ['12-1 brewing nip']);
+    });
+
+    it("asks for the recipe limit of a sub-order with the sub-order's own repository", () => {
+      brewing(1, 'half');
+      accept({
+        kind: 'record',
+        event: eventBuilders['order.decomposed']({
+          batchId: '1-1',
+          subOrders: [{ issue: 10, repo: 'acme/api' }],
+          dependencies: [],
+        }),
+      });
+      const lookups: Lookup[] = [];
+      const two = [{ repo: web }, { repo: 'acme/api' }];
+      const limits = limitsOf(20, recordedRecipes(recipes, lookups), two);
+      startTally(log.state(), [issue(10, ['recipe:nip'])], limits).hold({
+        order: { issue: 1 },
+        created: createdOf(10),
+        source: 0,
+        subOrder: { issue: 10, parentBatchId: '1-1' },
+      });
+      assertAllAsked(lookups, { repo: 'acme/api' });
     });
 
     it('counts an Ordered batch the pass will route to the recipe', async () => {
