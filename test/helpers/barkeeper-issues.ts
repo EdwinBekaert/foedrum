@@ -8,15 +8,15 @@ import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
-import type { OrderRef } from '../../src/schemas/events.ts';
-import { append, BARKEEPER, grantsOf, type Kind } from './barkeeper.ts';
+import type { Event, OrderRef } from '../../src/schemas/events.ts';
+import { append, BARKEEPER, eventsOf, grantsOf, type Kind } from './barkeeper.ts';
 import { stopRecipes } from './barkeeper-stops.ts';
 import { breweryConfig, repositoryConfig } from './brewery-config.ts';
 import { storeCliContext } from './cli-context.ts';
 import { eventBuilders } from './events.ts';
 import { type FakeGitHub, type FakeIssue, fakeGitHub } from './fake-github.ts';
 import { fakeRecipe, fakeRecipes } from './fake-recipes.ts';
-import { OPEN } from './open-pull-request.ts';
+import { failedCheck, firstHead, fixPullRequest, OPEN, openedOnTap } from './open-pull-request.ts';
 
 export const BREWERY = 'alice/brewery';
 export const WEB = 'acme/web';
@@ -89,6 +89,48 @@ export const storeWithRights = (kinds: readonly Kind[]): EventStore => {
   append(store, grantsOf(kinds));
   return store;
 };
+
+/** A store that holds `events`, by default b1 on tap with acme/api#12, and the rights `kinds`. */
+export const onTap = (
+  kinds: readonly Kind[] = ['send-back'],
+  events: readonly Event[] = openedOnTap(),
+): EventStore => {
+  const store = storeWithRights(kinds);
+  append(store, events);
+  return store;
+};
+
+/** The stop of `batchId` once a failed check of its pull request is past its rounds. */
+export const stuckOnChecks = (
+  batchId = 'b1',
+  options: Extract<Event, { type: 'batch.stuck' }>['options'] = [
+    'retry',
+    'skip',
+    'recipe',
+    'rewind',
+    'cancel',
+  ],
+): Event =>
+  eventBuilders['batch.stuck']({
+    batchId,
+    reason: {
+      kind: 'pull_request_failed',
+      stepId: OPEN,
+      pullRequest: fixPullRequest,
+      head: firstHead,
+      rounds: 1,
+      failed: [{ name: failedCheck.name, conclusion: failedCheck.conclusion }],
+      more: 0,
+    },
+    options,
+    at: '2026-10-15T12:00:00.000Z',
+  });
+
+/** The latest record of a pull request's requests for changes. */
+export const recordedReviews = (store: EventStore) =>
+  eventsOf(store)
+    .flatMap((event) => (event.type === 'pull_request.reviews_read' ? [event] : []))
+    .at(-1);
 
 /** `foedrum <argv> --reason <WHY>` from the Barkeeper. */
 export const typed = (

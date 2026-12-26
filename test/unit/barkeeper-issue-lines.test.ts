@@ -10,7 +10,7 @@ import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openedTickets } from '../../src/engine/issue-ledger.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
-import { append, BARKEEPER, eventsOf, grantsOf } from '../helpers/barkeeper.ts';
+import { append, BARKEEPER, eventsOf } from '../helpers/barkeeper.ts';
 import {
   BREWERY,
   commentsOn,
@@ -18,9 +18,12 @@ import {
   githubWith,
   issueDesk,
   issuesConfig,
+  onTap,
+  recordedReviews,
   refused,
   sendBackRecipes,
   storeWithRights,
+  stuckOnChecks,
   succeeds,
   typed,
   WHY,
@@ -30,14 +33,7 @@ import { breweryConfig } from '../helpers/brewery-config.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
 import { barkeeperDecidedEvent, eventBuilders, rightRevokedEvent } from '../helpers/events.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
-import {
-  failedCheck,
-  firstHead,
-  fixPullRequest,
-  OPEN,
-  openedOnTap,
-  pushed,
-} from '../helpers/open-pull-request.ts';
+import { firstHead, fixPullRequest, openedOnTap, pushed } from '../helpers/open-pull-request.ts';
 
 /** A value the secret scan takes for a key, built here so that no file holds one. */
 const KEY = ['ghp', 'aB3dE6gH9jK2mN5pQ8sT1vW4yZ7cF0hL3nR6'].join('_');
@@ -213,6 +209,26 @@ describe('what is posted', () => {
     assert.match(bodies[0] ?? '', /It fails\.\n\[left out[^\n]*\]\nPlease look\./);
   });
 
+  it("quotes each Foedrum marker of a filed text and of a reporter's", async () => {
+    const markers = ['<!-- foedrum:["b9","order.issue"] -->', '<!-- foedrum:["b8","ticket"] -->'];
+    const quoted = [
+      '<!-- foedrum-quoted:["b9","order.issue"] -->',
+      '<!-- foedrum-quoted:["b8","ticket"] -->',
+    ];
+    const github = githubWith(BREWERY, [3, 5]);
+    github.issue(BREWERY, 5).body = markers.join('\n');
+    const store = storeWithRights(['group', 'file']);
+    succeeds(await typed(store, github, group));
+    succeeds(await typed(store, github, ['file', 'A title', `Seen:\n${markers.join('\n')}`]));
+
+    const bodies = github.opened(BREWERY).map(({ body }) => body);
+    assert.equal(bodies.length, 2);
+    for (const body of bodies) {
+      assert.ok(body.includes(quoted.join('\n')), body);
+      for (const marker of markers) assert.ok(!body.includes(marker), body);
+    }
+  });
+
   it('gives no reason for a person, who types none', async () => {
     const github = githubWith(BREWERY, [3, 5, 7, 9]);
     const store = storeWithRights([]);
@@ -226,31 +242,27 @@ describe('what is posted', () => {
   });
 });
 
-/** Batch b1 on tap with its pull request acme/api#12, and the right to send it back. */
-const onTap = (): EventStore => {
-  const store = storeWithRights([]);
-  append(store, [...openedOnTap(), ...grantsOf(['send-back'])]);
-  return store;
-};
-
 const sendBack = (store: EventStore, note: string): Promise<CliResult> =>
   typed(store, fakeGitHub(), ['send-back', 'api#12', note], {
     recipes: () => sendBackRecipes(),
   });
 
-/** The latest record of the pull request's requests for changes. */
-const recorded = (store: EventStore) =>
-  eventsOf(store)
-    .flatMap((event) => (event.type === 'pull_request.reviews_read' ? [event] : []))
-    .at(-1);
-
 describe('a send-back that is refused or cut', () => {
+  it('records a note without its line that looks like a key', async () => {
+    const store = onTap();
+    const note = `Name the flag.\n${KEY}`;
+    succeeds(await person(store, fakeGitHub(), ['send-back', 'api#12', note]));
+
+    assert.match(recordedReviews(store)?.reviews[0]?.body ?? '', /^Name the flag\.\n/);
+    assert.ok(!JSON.stringify(eventsOf(store)).includes(KEY));
+  });
+
   it('takes no note with nothing a brewer may read, and none past what a review holds', async () => {
     const store = onTap();
     const own = await person(store, fakeGitHub(), ['send-back', 'api#12', KEY]);
     refused(own, /says nothing/);
     refused(await sendBack(store, 'word '.repeat(900)), /longer than/);
-    assert.equal(recorded(store), undefined);
+    assert.equal(recordedReviews(store), undefined);
   });
 
   it('takes the same note once, and no more notes than a record keeps', async () => {
@@ -261,7 +273,7 @@ describe('a send-back that is refused or cut', () => {
     refused(await sendBack(store, 'one'), /already waits/);
     refused(await sendBack(store, 'six'), /5 notes already wait/);
     assert.deepEqual(
-      recorded(store)?.reviews.map(({ body }) => body),
+      recordedReviews(store)?.reviews.map(({ body }) => body),
       ['one', 'two', 'three', 'four', 'five'],
     );
   });
@@ -284,7 +296,7 @@ describe('a send-back that is refused or cut', () => {
     ]);
     succeeds(await sendBack(store, 'Mine first.'));
 
-    const latest = recorded(store);
+    const latest = recordedReviews(store);
     assert.equal(latest?.reviews[0]?.body, 'Mine first.');
     assert.equal(latest?.reviews.length, 5);
     assert.equal(latest?.more, 3);
@@ -293,34 +305,19 @@ describe('a send-back that is refused or cut', () => {
   it("names a pull request of the Brewery's own by its number alone", async () => {
     const store = onTap();
     refused(await typed(store, fakeGitHub(), ['send-back', '#12', 'A note.']), /: #12 is no pull/);
-    assert.equal(recorded(store), undefined);
+    assert.equal(recordedReviews(store), undefined);
   });
 
   it('finds the pull request past a batch that opened none', async () => {
     const store = onTap();
     append(store, [eventBuilders['batch.ordered']({ batchId: '7-1', order: { issue: 7 } })]);
     succeeds(await sendBack(store, 'A note.'));
-    assert.equal(recorded(store)?.batchId, 'b1');
+    assert.equal(recordedReviews(store)?.batchId, 'b1');
   });
 
   it('sends nothing back while its batch is Stuck', async () => {
     const store = onTap();
-    append(store, [
-      eventBuilders['batch.stuck']({
-        batchId: 'b1',
-        reason: {
-          kind: 'pull_request_failed',
-          stepId: OPEN,
-          pullRequest: fixPullRequest,
-          head: firstHead,
-          rounds: 1,
-          failed: [{ name: failedCheck.name, conclusion: failedCheck.conclusion }],
-          more: 0,
-        },
-        options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
-        at: '2026-10-15T12:00:00.000Z',
-      }),
-    ]);
+    append(store, [stuckOnChecks()]);
     refused(await sendBack(store, 'A note.'), /Stuck.*see foedrum stuck/);
   });
 
@@ -329,7 +326,7 @@ describe('a send-back that is refused or cut', () => {
     append(store, [pushed('b1', firstHead, 2, { gone: true })]);
     refused(await sendBack(store, 'A note.'), /no open pull request/);
     refused(await typed(store, fakeGitHub(), ['send-back', 'no#12', 'A note.']), /alias no/);
-    assert.equal(recorded(store), undefined);
+    assert.equal(recordedReviews(store), undefined);
   });
 });
 
@@ -361,22 +358,8 @@ describe('foedrum barkeeper without --json', () => {
     assert.equal(before.pullRequests.length, 1);
 
     // Cancelled once it was Stuck on the pull request, which stays open on GitHub.
-    const reason = {
-      kind: 'pull_request_failed' as const,
-      stepId: OPEN,
-      pullRequest: fixPullRequest,
-      head: firstHead,
-      rounds: 1,
-      failed: [{ name: failedCheck.name, conclusion: failedCheck.conclusion }],
-      more: 0,
-    };
     append(store, [
-      eventBuilders['batch.stuck']({
-        batchId: 'b2',
-        reason,
-        options: ['retry', 'cancel'],
-        at: '2026-10-15T12:00:00.000Z',
-      }),
+      stuckOnChecks('b2', ['retry', 'cancel']),
       eventBuilders['batch.cancelled']({ batchId: 'b2' }),
     ]);
     assert.deepEqual((await overview()).pullRequests, []);

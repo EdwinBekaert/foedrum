@@ -4,12 +4,14 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { describeLane } from '../../src/cli/status.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { type MergeBriefHost, mergeBriefEffects } from '../../src/engine/merge-brief-post.ts';
 import { pullRequestKey, pushKey } from '../../src/engine/pull-request.ts';
 import { reviewReplyEffects } from '../../src/engine/review-reply.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { renderStatus } from '../../src/engine/status-comment.ts';
 import { SEND_BACK_IDS } from '../../src/schemas/events.ts';
 import { append } from '../helpers/barkeeper.ts';
 import { sendBackRecipes } from '../helpers/barkeeper-issues.ts';
@@ -167,11 +169,15 @@ describe('the texts of a round a note of the Barkeeper sent back', () => {
     const command = { batchId: 'b1', pullRequest: fixPullRequest, head: secondHead, cause };
     log.issue({ kind: 'fix_pull_request', ...command }, now);
 
-    const lane = log.state().batches.get('b1')?.lane;
-    assert.ok(lane?.kind === 'stuck' && lane.reason.kind === 'pull_request_failed');
+    const batch = log.state().batches.get('b1');
+    const lane = batch?.lane;
+    assert.ok(batch && lane?.kind === 'stuck' && lane.reason.kind === 'pull_request_failed');
     assert.equal(lane.reason.cause?.kind, 'review');
     assert.deepEqual(lane.reason.cause?.kind === 'review' && lane.reason.cause.reviews, [
       { id: SEND_BACK_IDS + 2, by: 'ada, typed by the Barkeeper' },
     ]);
+    const named = /after 1 round: send-back note 2 by ada, typed by the Barkeeper/;
+    assert.match(describeLane(batch, '100').detail, named);
+    assert.match(renderStatus(batch), named);
   });
 });

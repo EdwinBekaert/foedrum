@@ -11,17 +11,22 @@ import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { Command } from '../../src/engine/decide.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { type ReadReview, recordReviews } from '../../src/engine/pr-reviews.ts';
-import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { planTick } from '../../src/engine/supervisor.ts';
-import type { Event } from '../../src/schemas/events.ts';
-import { append, BARKEEPER, eventsOf, grantsOf, REASON } from '../helpers/barkeeper.ts';
-import { issuesConfig, refused, sendBackRecipes, succeeds } from '../helpers/barkeeper-issues.ts';
+import { type Event, SEND_BACK_IDS } from '../../src/schemas/events.ts';
+import { append, BARKEEPER, eventsOf, REASON } from '../helpers/barkeeper.ts';
+import {
+  issuesConfig,
+  onTap,
+  recordedReviews,
+  refused,
+  sendBackRecipes,
+  stuckOnChecks,
+  succeeds,
+} from '../helpers/barkeeper-issues.ts';
 import { personReview, reviewsRead } from '../helpers/barkeeper-stands.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
-import { eventBuilders } from '../helpers/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import {
-  failedCheck,
-  firstHead,
   fixPullRequest,
   OPEN,
   openedOnTap,
@@ -35,13 +40,6 @@ const NOTE = 'Call the flag --as-json, as the order says.';
 const SECOND_NOTE = 'Name the flag in the help, too.';
 
 const recipes = sendBackRecipes();
-
-/** Batch b1 on tap with its pull request acme/api#12, and the right to send it back. */
-const onTap = (): EventStore => {
-  const store = openSqliteEventStore(':memory:');
-  append(store, [...openedOnTap(), ...grantsOf(['send-back'])]);
-  return store;
-};
 
 const sendBack = (
   store: EventStore,
@@ -309,25 +307,118 @@ describe('a pull request the Barkeeper sends back', () => {
 
   it('is refused where a person skipped what was wrong with it, so no note waits unread', async () => {
     const store = onTap();
-    append(store, [
-      eventBuilders['batch.stuck']({
-        batchId: 'b1',
-        reason: {
-          kind: 'pull_request_failed',
-          stepId: OPEN,
-          pullRequest: fixPullRequest,
-          head: firstHead,
-          rounds: 1,
-          failed: [{ name: failedCheck.name, conclusion: failedCheck.conclusion }],
-          more: 0,
-        },
-        options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
-        at: now.toISOString(),
-      }),
-    ]);
+    append(store, [stuckOnChecks()]);
     person(store, { kind: 'skip', batchId: 'b1' });
     assert.equal(lane(store)?.kind, 'on_tap');
 
     await notSentBack(store, /skip|left/i);
+  });
+});
+
+describe("a send-back note in its round's prompt", () => {
+  it('is headed as sent back by the Barkeeper, as send-back note 1', async () => {
+    const store = onTap();
+    succeeds(await sendBack(store));
+
+    assert.match(
+      roundText(store),
+      /^- the Barkeeper sent it back with this note \(send-back note 1\):$/m,
+    );
+  });
+
+  it('is headed with the person who typed it', () => {
+    const store = onTap();
+    person(store, {
+      kind: 'send-back',
+      batchId: 'b1',
+      pullRequest: fixPullRequest,
+      note: NOTE,
+    });
+
+    assert.match(roundText(store), /^- bea sent it back with this note \(send-back note 1\):$/m);
+  });
+});
+
+/** b1 on tap with a recipe the router chose, so that only a note can stand against a cancel. */
+const onTapRouted = (): EventStore =>
+  onTap(
+    ['send-back', 'cancel'],
+    openedOnTap().map((event) =>
+      event.type === 'batch.recipe_chosen'
+        ? recipeChosenBy.router({ batchId: 'b1', recipe: 'ale' })
+        : event,
+    ),
+  );
+
+/** `foedrum cancel 100` from the Barkeeper, once the note's round runs, so the batch takes one. */
+const cancels = (store: EventStore): Promise<CliResult> => {
+  goesBack(store);
+  return runCli(
+    ['cancel', '100', '--reason', REASON],
+    storeCliContext(store, recipes, { surface: BARKEEPER, config: () => issuesConfig }),
+  );
+};
+
+describe('a send-back note against the Barkeeper', () => {
+  it('does not refuse its cancel when the Barkeeper typed it', async () => {
+    const store = onTapRouted();
+    succeeds(await sendBack(store));
+
+    succeeds(await cancels(store));
+
+    assert.equal(lane(store)?.kind, 'cancelled');
+  });
+
+  it('refuses its cancel when a person typed it at the terminal', async () => {
+    const store = onTapRouted();
+    const context = storeCliContext(store, recipes, { config: () => issuesConfig });
+    succeeds(await runCli(['send-back', 'api#12', NOTE], context));
+
+    refused(await cancels(store), /\bada\b.*asked for changes/);
+  });
+
+  it("refuses its cancel when it was typed through once, on a person's word", async () => {
+    const store = onTapRouted();
+    const context = storeCliContext(store, recipes, {
+      surface: BARKEEPER,
+      config: () => issuesConfig,
+    });
+    succeeds(await runCli(['once', 'send-back', 'api#12', NOTE, '--reason', REASON], context));
+
+    refused(await cancels(store), /\bada\b.*asked for changes/);
+  });
+});
+
+/** A review of `bea` submitted with "Comment", each of which sends the batch back. */
+const remark = (id: number) => ({ id, by: personReview.by, body: `Remark ${id}`, comments: [] });
+const asRead = (ids: readonly number[]): ReadReview[] =>
+  ids.map((id) => ({ ...remark(id), state: 'COMMENTED' }));
+
+describe("GitHub's reviews read again beside a send-back note", () => {
+  const latest = (store: EventStore) => {
+    const record = recordedReviews(store);
+    return { ids: record?.reviews.map(({ id }) => id), more: record?.more };
+  };
+
+  it('keeps a full record at its size when an earlier review turns up', async () => {
+    const store = onTap();
+    reviewsRead(store, [82, 83, 84, 85, 86].map(remark));
+    succeeds(await sendBack(store));
+
+    // A review left pending keeps the id it was given, so it can turn up below the ones recorded.
+    await readsReviews(store, asRead([81, 82, 83, 84, 85, 86]));
+
+    assert.deepEqual(latest(store), { ids: [SEND_BACK_IDS + 1, 81, 82, 83, 84], more: 2 });
+  });
+
+  it('gives the room of a note a round took on to the new reviews', async () => {
+    const store = onTap();
+    succeeds(await sendBack(store));
+    goesBack(store);
+    roundEnds(store);
+
+    await readsReviews(store, asRead([81, 82, 83, 84, 85]));
+
+    assert.deepEqual(latest(store), { ids: [81, 82, 83, 84, 85], more: undefined });
   });
 });

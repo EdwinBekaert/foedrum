@@ -4,10 +4,11 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import { breweryCloseEffects } from '../../src/engine/brewery-closes.ts';
+import { breweryCloseEffects, closeStillDue } from '../../src/engine/brewery-closes.ts';
 import { type Driver, openDriver } from '../../src/engine/driver.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
+import { fold } from '../../src/engine/fold.ts';
 import { pullRequestKey } from '../../src/engine/pull-request.ts';
 import { findSecrets } from '../../src/formats/secrets.ts';
 import { append, eventsOf } from '../helpers/barkeeper.ts';
@@ -52,7 +53,11 @@ describe('grouping issues', () => {
   });
 
   /** A driver over `store` that closes what merged, ticked once. */
-  const tick = async (store: EventStore, github: FakeGitHub): Promise<void> => {
+  const tick = async (
+    store: EventStore,
+    github: FakeGitHub,
+    marks = issueDesk(github),
+  ): Promise<void> => {
     for (const driver of drivers.splice(0)) driver.close();
     const driver = await openDriver({
       store,
@@ -63,7 +68,7 @@ describe('grouping issues', () => {
       takes: () => true,
       stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
       limits: () => defaultLimits,
-      effects: breweryCloseEffects({ marks: issueDesk(github), brewery: BREWERY, login: LOGIN }),
+      effects: breweryCloseEffects({ marks, brewery: BREWERY, login: LOGIN }),
       report: () => {},
     });
     drivers.push(driver);
@@ -132,6 +137,34 @@ describe('grouping issues', () => {
       assert.equal(stateOf(github, BREWERY, number), 'closed');
       assert.equal(naming(github, BREWERY, number).length, 1);
     }
+  });
+
+  it("a close stays due on the ticket's batch while an original is not closed", async () => {
+    const github = githubWith(BREWERY, [3, 5]);
+    const store = storeWithRights(['group']);
+    succeeds(await typed(store, github, group));
+    brewed(store, '6-1', { issue: 6 }, 'merged');
+    const stillDue = (): boolean => {
+      const state = fold(eventsOf(store));
+      return closeStillDue(state, state.batches.get('6-1') ?? assert.fail('no batch 6-1'));
+    };
+    const desk = issueDesk(github);
+
+    // The ticket's own issue closes, and GitHub takes no close of an original.
+    await tick(store, github, {
+      ...desk,
+      setIssueState: async (repo, number, state, signal) => {
+        if (number !== 6) throw new Error('GitHub is unreachable');
+        await desk.setIssueState(repo, number, state, signal);
+      },
+    });
+    assert.equal(stateOf(github, BREWERY, 6), 'closed');
+    assert.equal(stateOf(github, BREWERY, 3), 'open');
+    assert.equal(stillDue(), true);
+
+    await tick(store, github);
+    for (const number of [3, 5]) assert.equal(stateOf(github, BREWERY, number), 'closed');
+    assert.equal(stillDue(), false);
   });
 
   it('the originals stay open until every pull request of the ticket merged', async () => {
