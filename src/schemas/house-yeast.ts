@@ -1,7 +1,7 @@
 // House-yeast rule frontmatter: one learned rule per file (docs/design/house-yeast.md).
 
-import { LensName, PathSafeId } from './ids.ts';
-import { Because } from './lesson.ts';
+import { PathSafeId } from './ids.ts';
+import { Because, RuleKind, RuleScope } from './lesson.ts';
 import { NonEmpty } from './step-outcome.ts';
 import { z } from './zod.ts';
 
@@ -15,15 +15,13 @@ export const HouseYeastRule = z.strictObject({
   id: PathSafeId,
   // The repository is not part of the scope: it follows from where the rule is stored.
   scope: z.strictObject({
+    // A rule file's own globs: unlike a proposal's, they have no length or line limit.
     globs: z.array(NonEmpty).min(1).optional(),
-    language: z
-      .string()
-      .regex(/^[a-z0-9][a-z0-9+#.-]*$/, 'Must be a lower-case language name')
-      .optional(),
+    language: RuleScope.shape.language,
     // A lens by its name, in either folder, or by its folder and name.
-    lens: z.union([PathSafeId, LensName]).optional(),
+    lens: RuleScope.shape.lens,
   }),
-  kind: z.enum(['structural', 'semantic']),
+  kind: RuleKind,
   source: NonEmpty.describe('The review or comment that produced the rule'),
   because: Because.describe('Why the rule exists, in one sentence'),
   // The case is what taught the exception, so a person can judge whether it still holds.
