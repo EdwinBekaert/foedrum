@@ -775,7 +775,7 @@ describe('diagnose: the Brewery config (ADR 0043)', () => {
     assert.doesNotMatch(problem?.fix ?? '', /\n/, 'one line in the report');
   });
 
-  it('says why on one line, the lines of the reason joined by one space: regression test', () => {
+  it('says why foedrum.jsonc is not valid on one line, joined by one space: regression test', () => {
     const broken = JSON.stringify({ ...breweryConfig({ repositories: {} }), openOrders: 0 });
     const problem = diagnose({ ...linux(), config: broken }).problems.find(({ what }) =>
       what.startsWith('foedrum.jsonc'),

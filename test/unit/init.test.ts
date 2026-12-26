@@ -569,7 +569,7 @@ describe('foedrum init (ADR 0199)', () => {
     assert.deepStrictEqual(written, []);
   });
 
-  it('says why on one line, the lines of the reason joined by one space: regression test', async () => {
+  it('refuses with the whole reason on one line, joined by one space: regression test', async () => {
     const broken = JSON.stringify({ repositories: {}, openOrders: 0 });
     const { result } = await init([], {
       files: new Map([['foedrum.jsonc', broken]]),
