@@ -6,12 +6,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import {
-  type ClaudeAttemptPlan,
-  type ClaudeRunnerDeps,
-  claudeBrewerRunnerWith,
-} from '../../src/brewers/claude-runner.ts';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
+import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
+import { brewerRunnerWith, type RunnerDeps } from '../../src/brewers/runner.ts';
 import type { AttemptLimits, AttemptStart } from '../../src/engine/brewer-runner.ts';
 import type { AttemptProgress } from '../../src/engine/supervisor.ts';
 import type { ExecResult, StreamResult } from '../../src/platform/processes.ts';
@@ -36,7 +34,7 @@ const limits: AttemptLimits = {
 const attempt: AttemptStart = { ref: { batchId: '21-1', stepId: 'implement', attempt: 1 }, limits };
 const deadlineAt = '2026-10-16T13:00:00.000Z';
 
-const plan = (more: Partial<ClaudeAttemptPlan> = {}): ClaudeAttemptPlan => ({
+const plan = (more: Partial<AttemptPlan> = {}): AttemptPlan => ({
   cwd: '/work/tree',
   env: { PATH: '/usr/bin' },
   prompt: assembled.prompt,
@@ -77,7 +75,7 @@ const exec = (exitCode: number | null, more: Partial<ExecResult> = {}): ExecResu
 });
 
 interface Fakes {
-  plan?: ClaudeAttemptPlan;
+  plan?: AttemptPlan;
   /** claude's first start writes two lines and runs until it is stopped. */
   hang?: boolean;
   /** Whether the first check before the end fails. */
@@ -99,8 +97,9 @@ const runnerWith = (fakes: Fakes = {}) => {
   const clock = { now: new Date('2026-10-16T12:00:00.000Z') };
   let starts = 0;
   let checks = 0;
-  const deps: ClaudeRunnerDeps = {
-    claude: '/opt/claude/bin/claude',
+  const deps: RunnerDeps = {
+    agent: claudeAgent,
+    program: '/opt/claude/bin/claude',
     plan: async () => fakes.plan ?? plan(),
     stream: async (_file, _args, options): Promise<StreamResult> => {
       starts += 1;
@@ -154,7 +153,7 @@ const runnerWith = (fakes: Fakes = {}) => {
     scan: async () => ({ kind: 'scanned', findings: [] }),
     touches: async (_clone, _commit, paths) => ({ kind: 'read', present: new Set(paths) }),
   };
-  return { order, clock, runner: claudeBrewerRunnerWith(deps) };
+  return { order, clock, runner: brewerRunnerWith(deps) };
 };
 
 const later = new Date('2026-10-16T12:45:00.000Z');

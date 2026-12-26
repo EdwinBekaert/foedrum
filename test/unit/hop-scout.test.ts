@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { toolsOf } from '../../src/brewers/attempt-session.ts';
-import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
 import { type BrewRequest, runBrew } from '../../src/cli/brew.ts';
 import type { ServeShell } from '../../src/cli/serve.ts';
 import { type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
@@ -111,7 +111,7 @@ describe('the outside questions of an order, brewed with the default recipes', (
   /** `<step>#<attempt>` of each attempt, in the order it started. */
   let started: string[];
   /** By `<step>#<attempt>`: what each attempt was planned with, and its out doc's file. */
-  let made: Map<string, ClaudeAttemptPlan & { doc: string }>;
+  let made: Map<string, AttemptPlan & { doc: string }>;
 
   const issue = (recipe: string): FakeGitHubApi =>
     fakeGitHubApi({
@@ -175,7 +175,7 @@ describe('the outside questions of an order, brewed with the default recipes', (
       (['innkeep', 'scout', 'plan'].includes(ref.stepId)
         ? behave.blocked('environment', 'not scripted')
         : approves);
-    const runnerOf = (plan: (start: AttemptStart) => Promise<ClaudeAttemptPlan>): BrewerRunner => {
+    const runnerOf = (plan: (start: AttemptStart) => Promise<AttemptPlan>): BrewerRunner => {
       const inner = fakeBrewerRunner(scripted);
       return {
         start: (start) => {

@@ -9,12 +9,9 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, it } from 'node:test';
 import { z } from 'zod';
-import {
-  type ClaudeAttemptPlan,
-  clearOutDocFile,
-  restoreOutDocFile,
-} from '../../src/brewers/claude-runner.ts';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { interactiveBrewerRunnerWith } from '../../src/brewers/interactive-runner.ts';
+import { clearOutDocFile, restoreOutDocFile } from '../../src/brewers/runner.ts';
 import { type BrewRequest, runBrew } from '../../src/cli/brew.ts';
 import { brewShellOf, brewWriter } from '../../src/cli/brew-main.ts';
 import { foregroundGate } from '../../src/cli/foreground-gate.ts';
@@ -227,9 +224,7 @@ describe('runBrew and a stop while a session is open (#616)', () => {
     signals = new Map();
     const gate = foregroundGate(print, (name, handler) => signals.set(name, handler));
     const inner = fakeBrewerRunner(scripts);
-    const scripted = (
-      plan: (attempt: AttemptStart) => Promise<ClaudeAttemptPlan>,
-    ): BrewerRunner => ({
+    const scripted = (plan: (attempt: AttemptStart) => Promise<AttemptPlan>): BrewerRunner => ({
       start: (attempt) => {
         headless.push(`${attempt.ref.stepId}#${attempt.ref.attempt}`);
         let stopRun = () => {};

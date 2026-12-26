@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, it, type TestContext } from 'node:test';
-import { setAsideOutDocFile } from '../../src/brewers/claude-runner.ts';
 import { interactiveBrewerRunnerWith } from '../../src/brewers/interactive-runner.ts';
 import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
+import { setAsideOutDocFile } from '../../src/brewers/runner.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 

@@ -6,13 +6,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
+import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import { claudeArgs } from '../../src/brewers/claude-command.ts';
-import {
-  type ClaudeAttemptPlan,
-  type ClaudeRunnerDeps,
-  claudeBrewerRunnerWith,
-} from '../../src/brewers/claude-runner.ts';
 import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
+import { brewerRunnerWith, type RunnerDeps } from '../../src/brewers/runner.ts';
 import type { SendBackPlan } from '../../src/brewers/send-back.ts';
 import type { AttemptLimits, AttemptStart, CommitsSeen } from '../../src/engine/brewer-runner.ts';
 import type {
@@ -68,7 +66,7 @@ const sendBack: SendBackPlan = {
   unsandboxed: false,
 };
 
-const plan = (more: Partial<ClaudeAttemptPlan> = {}): ClaudeAttemptPlan => ({
+const plan = (more: Partial<AttemptPlan> = {}): AttemptPlan => ({
   cwd: '/work/tree',
   env: { PATH: '/usr/bin', ANTHROPIC_API_KEY: 'sk-test' },
   prompt: assembled.prompt,
@@ -92,7 +90,7 @@ const plays = [fixture('success.jsonl'), fixture('resumed.jsonl')];
 /** A runner whose claude plays success.jsonl, then resumed.jsonl, and whose checks answer `failing`. */
 const setup = (
   options: {
-    plan?: ClaudeAttemptPlan;
+    plan?: AttemptPlan;
     /** The check commands that fail, by their first word or two; default none. */
     failing?: (command: string) => boolean;
     changed?: PathsChanged;
@@ -119,8 +117,9 @@ const setup = (
   const checked: { command: string; options: ExecOptions | undefined }[] = [];
   const failing = options.failing ?? (() => false);
   const docs = options.outDocs ?? [outDoc({ status: 'done', summary: 'Implemented' })];
-  const deps: ClaudeRunnerDeps = {
-    claude: '/opt/claude/bin/claude',
+  const deps: RunnerDeps = {
+    agent: claudeAgent,
+    program: '/opt/claude/bin/claude',
     plan: async () => options.plan ?? plan(),
     stream: async (_file, args, streamOptions) => {
       starts.push({ args, options: streamOptions });
@@ -183,7 +182,7 @@ const setup = (
         }),
     changed: async () => options.changed ?? { kind: 'listed', paths: ['src/a.ts'] },
   };
-  return { starts, checked, runner: claudeBrewerRunnerWith(deps) };
+  return { starts, checked, runner: brewerRunnerWith(deps) };
 };
 
 describe('claudeBrewerRunner: the checks before the end (ADR 0381)', () => {

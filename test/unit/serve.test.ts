@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import {
   formatIntakeNotice,
   formatNotice,
@@ -1145,10 +1145,7 @@ Plan the order in {order}.
         ready: true,
       },
     ];
-    const runner = (
-      _claude: string,
-      plan: (start: AttemptStart) => Promise<ClaudeAttemptPlan>,
-    ) => ({
+    const runner = (_claude: string, plan: (start: AttemptStart) => Promise<AttemptPlan>) => ({
       start: (start: AttemptStart) => ({
         ended: plan(start).then((made) => {
           f.plans.push(made);

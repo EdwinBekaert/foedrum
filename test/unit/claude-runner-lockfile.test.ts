@@ -7,13 +7,10 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import {
-  type ClaudeAttemptPlan,
-  type ClaudeRunnerDeps,
-  claudeBrewerRunnerWith,
-  realRunnerDeps,
-} from '../../src/brewers/claude-runner.ts';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
+import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
+import { brewerRunnerWith, type RunnerDeps, realRunnerDeps } from '../../src/brewers/runner.ts';
 import { CARGO_REFRESH, NPM_REFRESH } from '../../src/checks/lockfile.ts';
 import type { AttemptLimits, AttemptStart } from '../../src/engine/brewer-runner.ts';
 import type { ExecOptions, ExecResult, StreamResult } from '../../src/platform/processes.ts';
@@ -56,7 +53,7 @@ const refresh = {
   unsandboxed: false,
 };
 
-const plan = (more: Partial<ClaudeAttemptPlan> = {}): ClaudeAttemptPlan => ({
+const plan = (more: Partial<AttemptPlan> = {}): AttemptPlan => ({
   cwd: '/work/tree',
   env: { PATH: '/usr/bin' },
   prompt: assembled.prompt,
@@ -79,7 +76,7 @@ const clean: StreamResult = { exitCode: 0, stderr: '' };
 /** A runner whose claude plays success.jsonl and whose scratch tree holds `tree`'s files. */
 const setup = (
   options: {
-    plan?: ClaudeAttemptPlan;
+    plan?: AttemptPlan;
     /** The files of the branch's tip, by relative path; default a lockfile in web/. */
     tree?: Record<string, string>;
     /** What the refresh writes over the lockfile in its folder; default a new version. */
@@ -125,8 +122,9 @@ const setup = (
       opened.push({ clone, own: remote, branch, message, files });
       return files.length === 0 ? { value } : { value, commit: made };
     };
-  const deps: ClaudeRunnerDeps = {
-    claude: '/opt/claude/bin/claude',
+  const deps: RunnerDeps = {
+    agent: claudeAgent,
+    program: '/opt/claude/bin/claude',
     plan: async () => options.plan ?? plan(),
     stream: async (_file, _args, streamOptions) => {
       for (const line of success) streamOptions.onLine(line);
@@ -177,7 +175,7 @@ const setup = (
         }),
     ...(options.branchCommit === false ? {} : { branchCommit }),
   };
-  const runner = claudeBrewerRunnerWith(deps);
+  const runner = brewerRunnerWith(deps);
   let stop = () => {};
   return {
     refreshed,
@@ -407,9 +405,14 @@ describe("claudeBrewerRunner: the lockfile refresh on git's recorded answers (AD
       if (args.includes('commit-tree')) authors.push(gitOptions?.env?.GIT_AUTHOR_NAME);
       return recorded.git(cwd, args, gitOptions);
     };
-    const runner = claudeBrewerRunnerWith({
+    const runner = brewerRunnerWith({
       ...realRunnerDeps(
-        { claude: '/opt/claude/bin/claude', plan: async () => recordedPlan, setup: npm },
+        {
+          agent: claudeAgent,
+          program: '/opt/claude/bin/claude',
+          plan: async () => recordedPlan,
+          setup: npm,
+        },
         git,
       ),
       stream: async (_file, _args, streamOptions) => {

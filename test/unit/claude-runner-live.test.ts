@@ -6,8 +6,10 @@
 import assert from 'node:assert/strict';
 import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
-import { type ClaudeAttemptPlan, claudeBrewerRunnerWith } from '../../src/brewers/claude-runner.ts';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
+import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
+import { brewerRunnerWith } from '../../src/brewers/runner.ts';
 import type { AttemptLimits, AttemptStart } from '../../src/engine/brewer-runner.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
@@ -24,7 +26,7 @@ const limits: AttemptLimits = {
 };
 const attempt: AttemptStart = { ref: { batchId: '21-1', stepId: 'plan', attempt: 1 }, limits };
 
-const plan = (withSetup: boolean): ClaudeAttemptPlan => ({
+const plan = (withSetup: boolean): AttemptPlan => ({
   cwd: worktree,
   env: { PATH: '/usr/bin' },
   prompt: assembled.prompt,
@@ -103,8 +105,9 @@ const runnerOf = (lines: readonly string[], withSetup: boolean, setupPasses = fa
   const claudeWrote = new Promise<void>((started) => {
     claudeStarted = started;
   });
-  const runner = claudeBrewerRunnerWith({
-    claude: '/opt/claude/bin/claude',
+  const runner = brewerRunnerWith({
+    agent: claudeAgent,
+    program: '/opt/claude/bin/claude',
     plan: async () => plan(withSetup),
     stream: async (_file, _args, options) => {
       for (const line of lines) options.onLine(line);

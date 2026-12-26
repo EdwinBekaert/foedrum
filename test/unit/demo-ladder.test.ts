@@ -33,7 +33,7 @@ import {
 } from '../../scripts/demo/ladder-brewers.ts';
 import { stepLines } from '../../scripts/demo/walkthrough.ts';
 import type { ProcessOutcome } from '../../scripts/process-runner.ts';
-import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { serveSetup } from '../../src/cli/serve-config.ts';
 import type { AttemptStart } from '../../src/engine/brewer-runner.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
@@ -524,7 +524,7 @@ describe('ladderBrewers', () => {
       return { code, stdout: '', stderr: code === 0 ? '' : 'fatal: no identity' };
     };
     const runner = ladderBrewers({
-      plan: async () => ({ cwd, prompt }) as unknown as ClaudeAttemptPlan,
+      plan: async () => ({ cwd, prompt }) as unknown as AttemptPlan,
       git,
       read: (path) => files[path],
       write: (path) => log.push(`write ${path}`),

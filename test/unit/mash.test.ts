@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { afterEach, before, beforeEach, describe, it } from 'node:test';
-import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { type BrewRequest, runBrew } from '../../src/cli/brew.ts';
 import type { ServeShell } from '../../src/cli/serve.ts';
 import { type ServeInputs, type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
@@ -249,7 +249,7 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
   const shell = (script: readonly Behaviour[]): ServeShell => {
     let ticks = 0;
     const queue = [...script];
-    const runnerOf = (plan: (start: AttemptStart) => Promise<ClaudeAttemptPlan>): BrewerRunner => {
+    const runnerOf = (plan: (start: AttemptStart) => Promise<AttemptPlan>): BrewerRunner => {
       const inner = fakeBrewerRunner(
         () => queue.shift(),
         // claude's init, so a retry and an answer can resume the session.

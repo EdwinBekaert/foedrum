@@ -7,9 +7,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
 import { interactiveArgs, resumeArgs } from '../../src/brewers/claude-command.ts';
-import type { ClaudeAttemptPlan, OutDocRead } from '../../src/brewers/claude-runner.ts';
 import {
   headlessRunner,
   type InteractiveRunnerDeps,
@@ -17,6 +17,7 @@ import {
   interactiveBrewerRunnerWith,
 } from '../../src/brewers/interactive-runner.ts';
 import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
+import type { OutDocRead } from '../../src/brewers/runner.ts';
 import { terminalEnv } from '../../src/cli/resume.ts';
 import type { AttemptLimits, AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
@@ -43,7 +44,7 @@ const limits: AttemptLimits = {
   commitsSince: 'a'.repeat(40),
 };
 const attempt: AttemptStart = { ref: { batchId: '12-1', stepId: 'brew', attempt: 2 }, limits };
-const plan = (kind: 'new' | 'resume'): ClaudeAttemptPlan => ({
+const plan = (kind: 'new' | 'resume'): AttemptPlan => ({
   cwd: resolve('work', 'tree'),
   env: { PATH: '/usr/bin', GIT_TERMINAL_PROMPT: '0' },
   prompt: assembled.prompt,
@@ -62,7 +63,7 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
   let calls: string[];
   let foreground: { program: string; args: readonly string[]; cwd: string; env: object }[];
   let written: OutDocRead;
-  let headlessPlans: ClaudeAttemptPlan[];
+  let headlessPlans: AttemptPlan[];
   /** The headless runs that were stopped; with `hangs`, a headless run ends only when stopped. */
   let headlessStops: number;
   let hangs: boolean;
@@ -383,7 +384,7 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
   });
 
   it("gives the brewer's own variables before the terminal's, by name as the platform reads them", async () => {
-    const brewerLang = (name: string): ClaudeAttemptPlan => ({
+    const brewerLang = (name: string): AttemptPlan => ({
       ...plan('resume'),
       env: { PATH: '/usr/bin', [name]: 'C.UTF-8' },
     });
@@ -455,7 +456,7 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
 
   it('stops a fresh attempt stopped before its plan came, once its headless run starts', async () => {
     hangs = true;
-    let planned: (value: ClaudeAttemptPlan) => void = () => {};
+    let planned: (value: AttemptPlan) => void = () => {};
     const slow = runner('new', {
       plan: () =>
         new Promise((settle) => {
@@ -480,7 +481,7 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
     const promptFile = resolve('work', 'settings.prompt.md');
     const systemPrompt = { file: resolve('work', 'settings.system.md'), text: '- Do not push.\n' };
     const firstMessage = `Read ${promptFile}: it is your task in this session.`;
-    const interactive = (): ClaudeAttemptPlan => ({
+    const interactive = (): AttemptPlan => ({
       ...plan('new'),
       systemPrompt,
       interactive: { file: promptFile, firstMessage },
@@ -549,7 +550,7 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
     // file the first message names, and the settings written before claude opens hold the folder.
     describe("an interactive session's prompt folder", () => {
       const promptFolder = resolve('work', 'settings.prompt');
-      const inFolder = (kind: 'new' | 'resume'): ClaudeAttemptPlan => {
+      const inFolder = (kind: 'new' | 'resume'): AttemptPlan => {
         const planned = { ...plan(kind), systemPrompt };
         return {
           ...planned,
@@ -591,7 +592,7 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
     // the id, and a first message of the engine's, in the foreground, as for a new session.
     describe('a session resumed after its out doc was refused (#1977)', () => {
       const refusedMessage = `Read ${promptFile}: the out doc brew.md was refused.`;
-      const resumedPlan = (): ClaudeAttemptPlan => ({
+      const resumedPlan = (): AttemptPlan => ({
         ...plan('resume'),
         systemPrompt,
         interactive: { file: promptFile, firstMessage: refusedMessage },
@@ -651,7 +652,7 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
     describe('its end carries what its plan gave the session, as a headless one does', () => {
       const houseYeast = { selected: ['cents'], cut: ['deadline'], invalid: ['house-yeast/x.md'] };
       const commentsHeard = [{ repo: 'acme/brewery', issue: 12, id: 502 }];
-      const given = async (): Promise<ClaudeAttemptPlan> => ({
+      const given = async (): Promise<AttemptPlan> => ({
         ...interactive(),
         houseYeast,
         commentsHeard,
@@ -754,7 +755,7 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
 
   // The worktree of a resumed session may have been re-added without its install.
   describe("a resumed session's setup (ADR 0163)", () => {
-    const withSetup = async (): Promise<ClaudeAttemptPlan> => ({
+    const withSetup = async (): Promise<AttemptPlan> => ({
       ...plan('resume'),
       setup: {
         run: { command: 'npm ci', timeoutMs: 600_000, unsandboxed: false },
@@ -881,11 +882,11 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
   // An attempt the engine stopped opens no session in the person's terminal: what they did there
   // would never be read.
   describe('a stop before the session opens', () => {
-    const interactive = (): ClaudeAttemptPlan => ({
+    const interactive = (): AttemptPlan => ({
       ...plan('new'),
       interactive: { file: resolve('work', 'settings.prompt.md'), firstMessage: 'Read it.' },
     });
-    const withSetup = (): ClaudeAttemptPlan => ({
+    const withSetup = (): AttemptPlan => ({
       ...plan('resume'),
       setup: {
         run: { command: 'npm ci', timeoutMs: 600_000, unsandboxed: false },
@@ -1017,7 +1018,7 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
         // A setup that fails, so claude never starts.
         return { exitCode: 1, stdout: '', stderr: '', output: 'npm ERR!' };
       };
-      const fresh = async (): Promise<ClaudeAttemptPlan> => ({
+      const fresh = async (): Promise<AttemptPlan> => ({
         ...plan('new'),
         settingsFile: join(dir.path, 'settings.json'),
         setup: {
