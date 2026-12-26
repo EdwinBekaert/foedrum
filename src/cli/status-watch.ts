@@ -46,8 +46,8 @@ export interface WatchShell {
    */
   serveSeen?: () => Date | undefined;
   /**
-   * The line that says how far the checkout of Foedrum's code is behind origin's main, from the last fetch
-   * serve made; read once, before the first board. Absent, the board says nothing of it.
+   * The line that says how far Foedrum's own code is behind main, from what serve last fetched or
+   * recorded; read once, before the first board. Absent, the board says nothing of it.
    */
   behind?: () => Promise<string | undefined>;
 }
@@ -149,7 +149,7 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
   const { terminal, state, signal, clock, wait } = shell;
   if (terminal === undefined) return { exitCode: 1, stdout: '', stderr: `${refusal}\n` };
   const names = shell.names?.();
-  // Read once: serve's fetch is the last one made, and a board redrawn each second runs no git.
+  // Read once: it changes only when serve starts, and a board redrawn each second runs no git.
   const behind = await behindOrNothing(shell.behind);
   // When this board first saw each running attempt run, as `brew` counts `seenAt`.
   let seenAt = new Map<string, number>();
