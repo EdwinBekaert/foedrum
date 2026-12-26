@@ -121,7 +121,11 @@ describe("the login and the environment of the Barkeeper's session", () => {
     const settings = barkeeperSettings({
       webAccess: false,
       checkouts: [],
-      agentSettings: { apiKeyHelper: 'print-login', env: { ANTHROPIC_BASE_URL: 'https://a.test' } },
+      // An empty surface is the terminal's, with every right: the agent's must not take its place.
+      agentSettings: {
+        apiKeyHelper: 'print-login',
+        env: { ANTHROPIC_BASE_URL: 'https://a.test', FOEDRUM_SURFACE: '' },
+      },
     });
     assert.equal(settings.apiKeyHelper, 'print-login');
     const env: Record<string, string> = settings.env;

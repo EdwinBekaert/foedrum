@@ -61,6 +61,7 @@ describe('which shell commands the hook lets pass', () => {
       "foedrum retry 1211 --reason 'the check is flaky'",
       'foedrum once retry 1211 --reason "the engineer asked"',
       'foedrum answer web#12 pale --reason "is it small?"',
+      'foedrum retry 12 --reason=flaky',
     ]);
   });
 
@@ -120,7 +121,22 @@ describe('which shell commands the hook lets pass', () => {
   });
 
   it('refuses a second line', async () => {
-    await refused(['foedrum status\nls', 'foedrum status\r\nls', 'foedrum retry 12 # why\nls']);
+    await refused([
+      'foedrum status\nls',
+      'foedrum status\r\nls',
+      'foedrum retry 12 # why\nls',
+      // A line break inside quotes, or behind a backslash in them.
+      "foedrum retry 12 --reason 'a\nb'",
+      "foedrum retry 12 --reason 'a\rb'",
+      'foedrum retry 12 --reason "a\nb"',
+      'foedrum retry 12 --reason "a\rb"',
+      'foedrum retry 12 --reason "a\\\nb"',
+      'foedrum retry 12 --reason "a\\\rb"',
+    ]);
+  });
+
+  it("refuses a word that starts with =, which zsh expands to a program's path", async () => {
+    await refused(['foedrum status =ls', 'foedrum retry 12 --reason =ls']);
   });
 
   it('refuses a quote that an escape or its absence closes before a joined command', async () => {

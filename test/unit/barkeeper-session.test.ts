@@ -3,7 +3,7 @@
 // fakes: no process starts.
 
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { FOEDRUM_DEFAULTS } from '../../src/engine/brewery-files.ts';
@@ -131,6 +131,12 @@ describe("the Barkeeper session's rules on the shell and the web", () => {
     }
   });
 
+  // --strict-mcp-config limits which servers load; the rule refuses a tool that is there anyway.
+  it('denies every MCP tool by a rule', async () => {
+    const deny = denyOf(await session().open());
+    assert.ok(deny.includes('mcp__*'), deny.join(' '));
+  });
+
   it('has neither web tool in its tool list where webAccess is false', async () => {
     const tools = toolsOf(await session({ webAccess: false }).open());
     assert.ok(tools.includes('Read'), tools.join(','));
@@ -177,6 +183,11 @@ describe('the folders the Barkeeper session may read', () => {
       named.filter((folder) => !may.includes(folder)),
       [],
     );
+  });
+
+  it('refuses a read outside them rather than asking about it', async () => {
+    const { settings } = await session().open();
+    assert.equal(settings.permissions?.blockReadsOutsideWorkingDirectories, true);
   });
 
   // Claude Code applies a Read rule to Grep and Glob too.
@@ -226,6 +237,52 @@ describe("the Barkeeper session's environment and prompt", () => {
     const body = doc.body.trim();
     assert.notEqual(body, '');
     assert.ok(prompt.includes(body), prompt);
+  });
+
+  it("takes the prompt from the Brewery's own barkeeper.md in place of the shipped one", async () => {
+    const barkeeper = session();
+    const shipped = readFileSync(join(FOEDRUM_DEFAULTS, 'brewers', 'barkeeper.md'), 'utf8');
+    const frontmatter = /^---\r?\n[\s\S]*?\r?\n---\r?\n/.exec(shipped)?.[0];
+    const doc = readDoc(shipped, BrewerFrontmatter);
+    assert.ok(frontmatter !== undefined && doc.valid, 'barkeeper.md does not read');
+    const own = 'Answer with what this one Brewery calls each thing.';
+    mkdirSync(join(barkeeper.brewery, 'brewers'));
+    writeFileSync(join(barkeeper.brewery, 'brewers', 'barkeeper.md'), `${frontmatter}${own}\n`);
+    const { prompt } = await barkeeper.open();
+    assert.ok(prompt.includes(own), prompt);
+    assert.ok(!prompt.includes(doc.body.trim()), prompt);
+  });
+
+  it('tells the assistant where the checkout of each repository is', async () => {
+    const { prompt, checkouts } = await session().open();
+    assert.equal(checkouts.length, 2);
+    const lines = prompt.split('\n');
+    assert.deepEqual(
+      checkouts.filter(
+        ({ repo, path }) => !lines.some((line) => line.includes(repo) && line.includes(path)),
+      ),
+      [],
+      prompt,
+    );
+  });
+
+  it('writes the settings file, which may hold the login of the agent, for its owner alone', async () => {
+    const barkeeper = session();
+    let mode: number | undefined;
+    // With no umask, only the mode the file is written with keeps others out.
+    const umask = process.umask(0);
+    try {
+      await barkeeper.open({
+        during: ({ args, cwd }) => {
+          mode = statSync(resolve(cwd, flagValue(args, '--settings') ?? '')).mode;
+        },
+      });
+    } finally {
+      process.umask(umask);
+    }
+    assert.ok(mode !== undefined, 'claude ran with no settings file');
+    // Windows has no file modes.
+    if (process.platform !== 'win32') assert.equal(mode & 0o077, 0, (mode & 0o777).toString(8));
   });
 
   it('says before claude opens that Claude Code may ask whether the folder is trusted and that No ends the session', async () => {

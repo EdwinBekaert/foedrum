@@ -36,6 +36,7 @@ export interface SessionSettings {
     ask?: string[];
     deny?: string[];
     additionalDirectories?: string[];
+    blockReadsOutsideWorkingDirectories?: boolean;
     defaultMode?: string;
   };
   hooks?: { PreToolUse?: { matcher?: string; hooks?: HookEntry[] }[] };
