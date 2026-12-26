@@ -15,7 +15,7 @@ import { z } from '../../src/schemas/zod.ts';
 import { parseJobs } from '../ci-ok/core.ts';
 import type { RunProcess } from '../process-runner.ts';
 
-export interface InstallOptions {
+interface InstallOptions {
   run: RunProcess;
   out: (line: string) => void;
   /** The checkout the script runs from; its downloads go under `.foedrum/tmp/`. */
