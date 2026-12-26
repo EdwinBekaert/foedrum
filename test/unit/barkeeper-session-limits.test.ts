@@ -106,6 +106,84 @@ describe("what the Barkeeper's session does not open over", () => {
   });
 });
 
+describe("the claude the Barkeeper's session needs", () => {
+  const runOn = async (claudeVersion: string) => {
+    const barkeeper = barkeeperSession({}, { claudeVersion });
+    opened.push(barkeeper);
+    const result = await barkeeper.run();
+    return { barkeeper, result };
+  };
+
+  for (const [what, printed] of [
+    ['claude 2.1.294, the release before 2.1.295', '2.1.294 (Claude Code)\n'],
+    ['claude 2.0.999, an older minor with a higher last number', '2.0.999 (Claude Code)\n'],
+    ['a claude whose version it cannot read', 'claude: no version here\n'],
+  ] as const) {
+    it(`does not open on ${what}, and names the version it needs`, async () => {
+      const { barkeeper, result } = await runOn(printed);
+      assert.equal(result.exitCode, 1, result.stderr);
+      assert.match([...barkeeper.said, result.stderr].join('\n'), /2\.1\.295/);
+      assert.equal(barkeeper.starts.length, 0);
+    });
+  }
+
+  for (const version of ['2.1.295', '2.1.1000', '3.0.0']) {
+    it(`opens on claude ${version}`, async () => {
+      const { barkeeper, result } = await runOn(`${version} (Claude Code)\n`);
+      assert.equal(barkeeper.starts.length, 1, result.stderr);
+    });
+  }
+});
+
+describe("the Barkeeper's session of a Brewery that turns a brewer off", () => {
+  const runWith = async (turnedOff: Record<string, string[]>) => {
+    const barkeeper = barkeeperSession({ turnedOff });
+    opened.push(barkeeper);
+    const result = await barkeeper.run();
+    return { barkeeper, result };
+  };
+
+  it('does not open where turnedOff names the brewer barkeeper, and says turnedOff does', async () => {
+    const { barkeeper, result } = await runWith({ brewers: ['barkeeper'] });
+    assert.notEqual(result.exitCode, 0, result.stdout);
+    assert.match([...barkeeper.said, result.stderr].join('\n'), /turnedOff/);
+    assert.equal(barkeeper.starts.length, 0);
+  });
+
+  it('opens where turnedOff names another brewer', async () => {
+    const { barkeeper, result } = await runWith({
+      recipes: ['dry-hop', 'deep-mash'],
+      brewers: ['lab-tech'],
+    });
+    assert.equal(barkeeper.starts.length, 1, result.stderr);
+  });
+});
+
+describe("how the Barkeeper's session ends where claude does not open", () => {
+  it('ends with 130 when an interrupt stops it before claude opens', async () => {
+    const barkeeper = session();
+    barkeeper.hooks.onAdd = () => barkeeper.signals.emit('SIGINT');
+    const result = await barkeeper.run();
+    assert.equal(result.exitCode, 130, result.stderr);
+    assert.equal(barkeeper.starts.length, 0);
+  });
+
+  for (const [where, options, reason] of [
+    ['without a terminal', { tty: false }, /standard input is no terminal/],
+    [
+      'inside a Claude Code session',
+      { env: { CLAUDE_CODE_CHILD_SESSION: '1' } },
+      /this is a Claude Code session/,
+    ],
+  ] as const) {
+    it(`gives its own reason ${where}`, async () => {
+      const barkeeper = session();
+      const result = await barkeeper.run(options);
+      assert.match(result.stderr, reason);
+    });
+  }
+});
+
 describe('the line for an agent that is not defined', () => {
   it('says no agent is defined where the merged files define none', () => {
     assert.equal(
@@ -124,6 +202,26 @@ describe("this machine's terminal, for the Barkeeper's session", () => {
       write.mock.calls.map((call) => call.arguments[0]),
       ['a line\n'],
     );
+  });
+
+  /** `thisShell().tty` where standard input says `isTTY`, which a pipe leaves unset. */
+  const ttyWhere = (isTTY: true | undefined): boolean => {
+    const own = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY');
+    Object.defineProperty(process.stdin, 'isTTY', { value: isTTY, configurable: true });
+    try {
+      return thisShell().tty;
+    } finally {
+      if (own === undefined) Reflect.deleteProperty(process.stdin, 'isTTY');
+      else Object.defineProperty(process.stdin, 'isTTY', own);
+    }
+  };
+
+  it('takes a standard input that is a terminal for one', () => {
+    assert.equal(ttyWhere(true), true);
+  });
+
+  it('takes a piped standard input for no terminal', () => {
+    assert.equal(ttyWhere(undefined), false);
   });
 });
 
@@ -164,6 +262,19 @@ describe("the login and the environment of the Barkeeper's session", () => {
     );
     assert.equal(env.KEPT, 'yes');
   });
+
+  it("keeps a variable whose name only contains ANTHROPIC_ or only ends in a mode's name", () => {
+    const given = {
+      MY_ANTHROPIC_ENDPOINT: 'first',
+      NOT_CLAUDE_CODE_SAFE_MODE: 'second',
+      MY_CLAUDE_CODE_SIMPLE: 'third',
+    };
+    const env = barkeeperEnv(given, 'linux');
+    assert.deepEqual(
+      Object.fromEntries(Object.keys(given).map((name) => [name, env[name]])),
+      given,
+    );
+  });
 });
 
 describe("a checkout of the Barkeeper's session", () => {
@@ -184,6 +295,31 @@ describe("a checkout of the Barkeeper's session", () => {
       ['fetch', FETCH_TIMEOUT_MS],
       ['add', FETCH_TIMEOUT_MS],
     ]);
+  });
+
+  it('gives its fetch and its worktree add the signal that stops them, so an interrupt ends a running one', async () => {
+    const dir = makeTempDir('barkeeper-checkout');
+    opened.push(dir);
+    const given: [string, AbortSignal | undefined][] = [];
+    const exec: ExecProcess = async (_file, args, options) => {
+      const call = args.find((arg) => arg === 'fetch' || arg === 'add');
+      if (call !== undefined) given.push([call, options.signal]);
+      return { exitCode: 0, stdout: '', stderr: '', output: '' };
+    };
+    const folder = await openSessionFolder(runGitWith(exec), dir.path, [
+      { repo: 'acme/web', clone: dir.path, base: 'refs/remotes/origin/main' },
+    ]);
+    const interrupt = new AbortController();
+    await folder.addCheckouts(interrupt.signal, assert.fail);
+    await folder.remove();
+    interrupt.abort();
+    assert.deepEqual(
+      given.map(([call, signal]) => [call, signal?.aborted]),
+      [
+        ['fetch', true],
+        ['add', true],
+      ],
+    );
   });
 
   it('writes a symbolic link of the repository as a plain file, so none leads out of it', async () => {

@@ -30,6 +30,8 @@ const recipes = fakeRecipes({
   // Cleanup recipes: each has an archive step.
   rack: fakeRecipe({ steps: ['plan'], actions: { plan: 'archive' }, pullRequests: [] }),
   sweep: fakeRecipe({ steps: ['plan'], actions: { plan: 'archive' }, pullRequests: [] }),
+  // A cleanup recipe whose batch also opens a pull request.
+  tidy: fakeRecipe({ steps: ['plan'], actions: { plan: 'archive' }, pullRequests: [web] }),
   // Learning recipes: each has a step that chooses proposals.
   repitch: fakeRecipe({ steps: ['plan'], proposes: ['plan'], pullRequests: [] }),
   relearn: fakeRecipe({ steps: ['plan'], proposes: ['plan'], pullRequests: [] }),
@@ -82,7 +84,7 @@ describe('breweryCloseEffects', () => {
   };
   /** Orders the Brewery issue #12 as batch 12-1 and brews it on tap with `recipe`. */
   const onTap = (
-    recipe: 'one' | 'two' | 'none' | 'rack' | 'sweep' | 'repitch' | 'relearn',
+    recipe: 'one' | 'two' | 'none' | 'rack' | 'sweep' | 'tidy' | 'repitch' | 'relearn',
     batchId = '12-1',
     ordered: { issue: number; repo?: string } = { issue: 12 },
     ending: Ending = succeeded,
@@ -309,6 +311,14 @@ describe('breweryCloseEffects', () => {
     assert.equal(order().state, 'closed');
     assert.equal(order().comments.length, 1);
     assert.deepStrictEqual(ledger('close.issue'), { result: null });
+  });
+
+  it("leaves a cleanup's issue open while its pull request is", async () => {
+    onTap('tidy');
+    const driver = await open();
+    await driver.tick();
+    assert.equal(order().state, undefined);
+    assert.equal(order().comments.length, 0);
   });
 
   it('leaves open the issue of a recipe named rack that has no archive step', async () => {

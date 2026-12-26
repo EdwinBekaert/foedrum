@@ -1039,6 +1039,51 @@ describe('serveSetup: the agent the Brewery names (ADR 1597)', () => {
   });
 });
 
+// The `barkeeper` key of foedrum.jsonc names what the session of `foedrum barkeeper` runs as: its
+// agent, default the Brewery's, its level, default strong, and its effort, default moderate.
+describe('serveSetup: what the barkeeper key of foedrum.jsonc names', () => {
+  /** What the recipes of the helper Brewery name, and no more. */
+  const steps = { models: { light: 'claude-haiku-5-5' }, efforts: { small: 'low' } };
+  const all = {
+    models: {
+      light: 'claude-haiku-5-5',
+      strong: 'claude-opus-5-5',
+      extreme: 'claude-opus-5-6',
+    },
+    efforts: { small: 'low', moderate: 'medium', full: 'max' },
+  };
+  const agents = agentsFile({ claude_sub: all, team: steps, other: all });
+  const given = (fields: Record<string, unknown>) =>
+    inputs({ files: { ...inputs().files, config: config(fields), models: agents } });
+
+  it('refuses a barkeeper agent models.jsonc does not define, in one line that names it', () => {
+    const problems = refused(given({ barkeeper: { agent: 'nobody' } }));
+    assert.equal(problems.length, 1, problems.join('\n'));
+    assert.match(problems[0] ?? '', /^foedrum\.jsonc: .*"nobody"/);
+  });
+
+  it("refuses a barkeeper level and effort the Brewery's agent has no translation for, a line each", () => {
+    const barkeeper = { model: 'extreme', effort: 'full' };
+    const problems = refused(given({ agent: 'team', barkeeper }));
+    assert.equal(problems.length, 2, problems.join('\n'));
+    for (const named of [/\bextreme\b/, /\bfull\b/]) {
+      assertLine(problems, /^foedrum\.jsonc: /, /\bbarkeeper\b/, /\bteam\b/, named);
+    }
+  });
+
+  it("refuses a barkeeper agent with no translation for the session's own level and effort", () => {
+    const problems = refused(given({ barkeeper: { agent: 'team' } }));
+    assert.equal(problems.length, 2, problems.join('\n'));
+    for (const named of [/\bstrong\b/, /\bmoderate\b/]) {
+      assertLine(problems, /^foedrum\.jsonc: /, /\bbarkeeper\b/, /\bteam\b/, named);
+    }
+  });
+
+  it("is ready where the barkeeper's own agent has the level and effort the Brewery's agent lacks", () => {
+    assert.equal(ready(given({ agent: 'team', barkeeper: { agent: 'other' } })).agent, 'team');
+  });
+});
+
 describe('serveSetup: the notify command (#1062)', () => {
   const given = (machine: Record<string, unknown>, more: Partial<ServeInputs> = {}) =>
     inputs({ ...more, files: { ...inputs().files, local: local(machine) } });
