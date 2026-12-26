@@ -14,7 +14,7 @@ import { TASTING_DAYS } from './tasting-suggestions.ts';
 export const RACK_LABEL = 'recipe:rack';
 
 /** The recipe that learns from the batches, and the label of its issues, which a schedule opens. */
-const LEARNING_RECIPE = 'repitch';
+export const LEARNING_RECIPE = 'repitch';
 export const LEARNING_LABEL = `recipe:${LEARNING_RECIPE}`;
 
 /** 4 weeks, fixed: how old an unanswered learning issue gets before it no longer holds the rack issue off. */

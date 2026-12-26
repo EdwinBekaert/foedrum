@@ -20,7 +20,8 @@ import { openedTickets } from './issue-ledger.ts';
 import { batchRows, subOrderRows } from './order-end.ts';
 import { droppedOf, orderEnd } from './order-end-rows.ts';
 import { answerer } from './pull-request.ts';
-import { plain } from './status-comment.ts';
+import { LEARNING_RECIPE } from './rack-schedule.ts';
+import { learnedPullRequests, plain } from './status-comment.ts';
 
 export interface BreweryClosesOptions {
   /** Without `labels`, no original of a ticket is closed: nothing says the ticket still holds it. */
@@ -93,6 +94,16 @@ const dueClose = (state: State, batch: Batch): DueClose | undefined => {
   const { lane } = batch;
   if (batch.recipe?.name === 'rack' && lane.kind === 'on_tap' && lane.pullRequests.length === 0) {
     return { issue, body: 'Rack ran; Foedrum closes this cleanup.' };
+  }
+  // A learning batch that ended with no pull request, its write step skipped or with nothing to
+  // write, leaves a person nothing to merge: its issue is closed, so its schedule opens the next.
+  if (
+    batch.recipe?.name === LEARNING_RECIPE &&
+    lane.kind === 'on_tap' &&
+    lane.pullRequests.length === 0 &&
+    learnedPullRequests(batch).length === 0
+  ) {
+    return { issue, body: 'Repitch ended; Foedrum closes this learning issue.' };
   }
   const merged = mergedWork(batch);
   if (merged.length === 0) return undefined;

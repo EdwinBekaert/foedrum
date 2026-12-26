@@ -208,7 +208,8 @@ export const learningDestinations = (
 /**
  * The changes the answered learning list of the batch of an attempt makes, over the files the
  * destinations hold at their bases; the list is the batch's latest, whose lessons the answer's
- * numbers pick from. An attempt is planned once, as the bases and the day were at its first plan:
+ * numbers pick from. A batch that asked no list, as one whose every proposal was left out, changes
+ * nothing. An attempt is planned once, as the bases and the day were at its first plan:
  * the action plans it again at every pass and at its ending, and a base that holds a pushed rule by
  * then would drop that pull request from the ending.
  */
@@ -227,7 +228,7 @@ export const learningPlan = (
       ?.taught?.findLast(
         (taught): taught is Extract<Taught, { kind: 'list' }> => taught.kind === 'list',
       );
-    if (list === undefined) throw new Error(`batch ${ref.batchId} has no answered learning list`);
+    if (list === undefined) return { changes: [], leftOut: [] };
     const { brewery, repositories, files } = destinations;
     const changes = planLearningChanges({
       lessons: list.lessons,
