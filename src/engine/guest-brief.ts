@@ -260,17 +260,12 @@ interface DueBrief {
  * files. The brief of a proven Dependabot bump opens with its verdict and shows the system.
  */
 const renderOf =
-  (
-    state: State,
-    batch: Batch,
-    repo: string,
-    head: string,
-    options: GuestBriefEffectsOptions,
-    asked: Asked,
-  ) =>
+  (state: State, batch: Batch, repo: string, head: string, options: GuestBriefEffectsOptions) =>
   (title: string, files: readonly ChangedFile[]): string => {
+    const asked = askedOf(state, batch.id, options.repositories);
+    const recipes = recipesFor(options.recipes, state, batch.id, options.repositories);
     const { told, toldClaim } = toldFrame(state, batch, withoutClosingKeywords);
-    const { steps, onHead } = stepsOf(state, batch, options.recipes);
+    const { steps, onHead } = stepsOf(state, batch, recipes);
     const size = sizeOf(files);
     const does = doesLines(steps, told);
     // The run step has its own section, so it is no line of the checks.
@@ -279,7 +274,7 @@ const renderOf =
       ...checkLines(steps, told, systemStep),
       ...notRunLines(steps, systemStep, told),
     ];
-    const lensesOf = stepLensesOf(batch, options.recipes);
+    const lensesOf = stepLensesOf(batch, recipes);
     const withheld = withheldFinding(batch, lensesOf);
     // What the brief does not name, the merge brief would not either.
     let leftOut = false;
@@ -374,11 +369,11 @@ export const guestBriefEffects = (options: GuestBriefEffectsOptions): DriverEffe
       const text = effectKey.encode(key);
       if (state.effects.has(text)) return [];
       const { repo, number } = pullRequestOf(claimed.url);
-      const { recipes, repositories } = options;
-      const asked = askedOf(state, batchId, repositories);
-      const bound = { ...options, recipes: recipesFor(recipes, state, batchId, repositories) };
-      const render = renderOf(state, batch, repo, claimed.head, bound, asked);
-      briefs.set(text, { repo, number, render });
+      briefs.set(text, {
+        repo,
+        number,
+        render: renderOf(state, batch, repo, claimed.head, options),
+      });
       // Before the brief, so the pull request never shows two at once.
       const earlier = earlierBriefComments(state, batch).flatMap((comment) => {
         const hideKey = guestBriefHiddenKey(batchId, comment);
