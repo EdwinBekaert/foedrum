@@ -170,6 +170,7 @@ jobs:
     uses: ./.github/workflows/package.yml
     with:
       macos: ${{ github.event_name != 'pull_request' }}
+      upload: ${{ github.event_name == 'push' }}
 
   # The pull request's author has signed CLA.md in .github/cla-signatures.md at the pull request's
   # head; the repository owner and Dependabot are exempt (ADR 0391). Only node runs: no npm ci, no
@@ -239,3 +240,28 @@ jobs:
           EVENT: ${{ github.event_name }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci-ok.ts
+
+  # Keeps the package of a commit of main that passed, for npm run install:package
+  # (docs/design/delivery.md). It asks for ci-ok's own result: the run is no success when a macOS
+  # job got no runner, and without always() such a job would skip this one.
+  keep-package:
+    name: keep the package
+    needs: ci-ok
+    if: ${{ always() && github.event_name == 'push' && needs.ci-ok.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: foedrum-${{ github.sha }}
+          path: ${{ runner.temp }}/package
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: foedrum-${{ github.sha }}
+          path: ${{ runner.temp }}/package/*.tgz
+          if-no-files-found: error
+          retention-days: 90
+          overwrite: true

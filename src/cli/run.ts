@@ -221,9 +221,8 @@ export interface CliContext {
    */
   driverRuns: (owner?: string) => boolean;
   /**
-   * The line that says how far the checkout of Foedrum's code is behind origin's main, read from the last
-   * fetch serve made and never fetching; none when it is not behind or nothing says. Absent
-   * where no checkout is known.
+   * The line that says how far Foedrum's own code is behind main, from what serve last fetched or
+   * recorded, never asking anyone; none when it is not behind or nothing says.
    */
   behind?: () => Promise<string | undefined>;
   /**
