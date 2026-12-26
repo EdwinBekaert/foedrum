@@ -147,7 +147,7 @@ An input that names a check, an action or a group of the recipe is a mistake in 
 
 **Escalation:** a brewer may set `"escalate": "<recipe>"` in its out doc; the batch re-routes (for example Pint → Deep-brew).
 
-**Code, finding by name:** `shelfOf` in `src/engine/shelf.ts` gives the recipes, brewers and lenses `loadRecipes` (`src/engine/recipe-files.ts`) loads; `askedOf` says which repository and commit a batch asks with ([ADR 2269b](../../adr/2269b-one-object-answers-for-recipes-brewers-and-lenses.md))
+**Code, finding by name:** `shelfOf` in `src/engine/shelf.ts`, built by `serveSetup` (`src/cli/serve-config.ts`) over what `loadRecipes` (`src/engine/recipe-files.ts`) loads; `askedOf`, `askedOfOrder` and `askedFor` there say which repository and commit are asked with; a command that reads the files for itself asks `loadBrewery` (`src/engine/brewery-files.ts`) ([ADR 2269b](../../adr/2269b-one-object-answers-for-recipes-brewers-and-lenses.md))
 
 **Code, recipe type:** `RecipeType` in `src/schemas/recipe.ts`; what each step is offered by type in `loadRecipes` (`src/engine/recipe-files.ts`); a plan's sub-orders checked by `planOutDocOf` (`src/schemas/plan.ts`); `recipeType` on `batch.recipe_chosen`, read by status through `attemptRecipeTypeOf` ([ADR 0365](../../adr/0365-a-recipe-has-a-type-mash-or-brew.md))
 
