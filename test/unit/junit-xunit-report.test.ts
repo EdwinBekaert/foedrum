@@ -23,6 +23,7 @@ describe("which suite of a JUnit report is xUnit's", () => {
     for (const line of [
       'log: [xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v2.8.2',
       '[xUnit.net later] xUnit.net VSTest Adapter v2.8.2',
+      '[xUnit.net ] xUnit.net VSTest Adapter v2.8.2',
       '[xUnit.net 00:00:00.00] xUnit.net VSTest Adapters',
       '',
     ]) {

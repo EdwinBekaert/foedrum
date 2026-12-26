@@ -29,6 +29,18 @@ describe('the own-assertion mark of a JUnit failure', () => {
     );
   });
 
+  it('is not given when an element after the first failure shows no assertion', () => {
+    const asserted = '<failure message="assert 1"/>';
+    assert.deepEqual(
+      marked(
+        `${asserted}${asserted}`,
+        `${asserted}<failure message="boom"/>`,
+        `${asserted}<error message="boom"/>`,
+      ),
+      [true, false, false],
+    );
+  });
+
   it("is not given to node's failure that prints no cause, or no property of it", () => {
     const code = "    code: 'ERR_ASSERTION',";
     const node = (body: string[]) => `<failure type="testCodeFailure">${body.join('\n')}</failure>`;
