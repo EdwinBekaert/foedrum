@@ -4,7 +4,6 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import { parseJson } from '../formats/json.ts';
-import { findSecrets } from '../formats/secrets.ts';
 import { Event, fromStored } from '../schemas/events.ts';
 import { PathSafeId } from '../schemas/ids.ts';
 import { readOutDoc, StoredTastingOutDoc } from '../schemas/out-doc.ts';
@@ -18,7 +17,7 @@ import {
 import { effectKey } from './effect-key.ts';
 import type { LoggedEvent, StoredEvent } from './event-store.ts';
 import type { State } from './fold.ts';
-import { withoutSecrets } from './out-doc-text.ts';
+import { withoutSecretLines, withoutSecrets } from './out-doc-text.ts';
 import { findingText } from './pull-request.ts';
 
 /** The engine must stop: the state branch and this engine's store disagree. */
@@ -263,30 +262,6 @@ export const mergeLogs = (files: readonly BranchFile[]): LoggedEvent[] => {
  */
 const namedCommit = (): boolean => true;
 
-// A private key's block, PEM's or PGP's: its body lines need not look like a secret one by one.
-const KEY_BEGINS = /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/;
-const KEY_ENDS = /-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/;
-
-/**
- * `text` with each line that looks like a secret replaced where it stood by a fixed line naming
- * the attempt, its line end kept: never the line, nor `findSecrets`' excerpt of it. Every line of
- * a private key's block goes, through its end line or, without one, to the end.
- */
-const withoutSecretLines = (text: string, stepId: string, attempt: number): string => {
-  let inKey = false;
-  return text
-    .split(/(?<=\n)/)
-    .map((line) => {
-      const end = line.endsWith('\r\n') ? '\r\n' : line.endsWith('\n') ? '\n' : '';
-      const content = line.slice(0, line.length - end.length);
-      const keyLine = inKey || KEY_BEGINS.test(content);
-      inKey = keyLine && !KEY_ENDS.test(content);
-      if (!keyLine && findSecrets(content, namedCommit).length === 0) return line;
-      return `[left out: a line of ${stepId}#${attempt} that looks like a secret]${end}`;
-    })
-    .join('');
-};
-
 /**
  * The findings of a Taster's out doc `text` as bullet lines, in the out doc's order: each item is one
  * line, with a text that looks like a secret left out in its place. Never numbered: `foedrum answer`
@@ -313,7 +288,8 @@ const outDocFile = (doc: KeptOutDoc): BranchFile => {
   const path = outDocPath(doc);
   const bytes = Buffer.byteLength(doc.text, 'utf8');
   if (bytes <= MAX_BRANCH_OUT_DOC_BYTES) {
-    const kept = withoutSecretLines(doc.text, doc.stepId, doc.attempt);
+    const left = `[left out: a line of ${doc.stepId}#${doc.attempt} that looks like a secret]`;
+    const kept = withoutSecretLines(doc.text, left, namedCommit);
     const list = findingsList(doc.text, doc.stepId);
     return { path, text: list === '' ? kept : `${kept}${kept.endsWith('\n') ? '' : '\n'}${list}` };
   }

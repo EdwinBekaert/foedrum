@@ -19,6 +19,7 @@ import {
   MOST_FAILED_CHECKS,
   MOST_OPEN_FINDINGS,
   MOST_RECORDED_FINDINGS,
+  MOST_REVIEWS,
   type MutantPlace,
   type MutantRecord,
   type OrderRef,
@@ -32,6 +33,7 @@ import {
   type RightKind,
   type RoundsOut,
   type ScheduleRoute,
+  SEND_BACK_IDS,
   type StaleMap,
   type StuckOption,
   type StuckReason,
@@ -48,6 +50,7 @@ import { panelOf } from '../schemas/pilot-panel.ts';
 import { scopeOf } from '../schemas/pilot-scope.ts';
 import { ChosenBy } from '../schemas/recipe.ts';
 import type { InfectionVerdict, Question, StepOutcome } from '../schemas/step-outcome.ts';
+import type { BatchEffectKey } from '../schemas/store.ts';
 import {
   check,
   type Decision,
@@ -82,6 +85,7 @@ import {
   liveOrderOf,
   orderSaid,
 } from './claim-orders.ts';
+import { effectKey } from './effect-key.ts';
 import { cutFindingText } from './finding-text.ts';
 import {
   type Attempt,
@@ -120,7 +124,8 @@ import {
 } from './order-changes.ts';
 import { ORDER_CLEANED_QUESTION, ORDER_SECRET_QUESTION } from './order-secrets.ts';
 import { latestPlan } from './plan-comment.ts';
-import { openedPullRequest } from './pull-request.ts';
+import { askedOf, reviewsRecord, waitingNotes } from './pr-reviews.ts';
+import { brewingOf, openedPullRequest, openOf } from './pull-request.ts';
 import { claimedPullRequestsOf } from './pull-request-claims.ts';
 import {
   causeOf,
@@ -581,9 +586,36 @@ interface FromBarkeeper {
   pick?: true;
 }
 
+/**
+ * A command on issues. `effect` is what its writes on the code host did, kept in the ledger; without
+ * it the command records nothing, so it only asks whether it may be given.
+ */
+export type IssueCommand = {
+  by: string;
+  via: Surface;
+  effect?: { key: BatchEffectKey; result: unknown };
+} & (
+  | { kind: 'group'; orders: readonly OrderRef[]; ticket?: OrderRef }
+  | { kind: 'file'; order?: OrderRef }
+  | { kind: 'label'; order: OrderRef; labels: readonly string[] }
+  | { kind: 'close'; order: OrderRef }
+);
+
+/** A note on a pull request the Brewery opened, which sends it back to its brewers. */
+export interface SendBack {
+  kind: 'send-back';
+  batchId: string;
+  pullRequest: string;
+  note: string;
+  by: string;
+  via: Surface;
+}
+
 export type Command = FromBarkeeper &
   (
     | HumanCommand
+    | IssueCommand
+    | SendBack
     | RightChange
     | ChangeSettings
     | PauseOrContinue
@@ -876,6 +908,15 @@ function decisionOf(
   if (command.kind === 'recipe' && command.orders !== undefined) {
     return { order: command.orders, answer: answerOf(command, events) };
   }
+  if (command.kind === 'group' || command.kind === 'file') {
+    const asked = command as typeof command & Extract<IssueCommand, { kind: 'group' | 'file' }>;
+    if (asked.kind === 'file') return { order: asked.order ?? 'all', answer: [] };
+    return { order: asked.ticket ?? 'all', answer: asked.orders.map(({ issue }) => `#${issue}`) };
+  }
+  if (command.kind === 'label' || command.kind === 'close') {
+    const asked = command as typeof command & Extract<IssueCommand, { kind: 'label' | 'close' }>;
+    return { order: asked.order, answer: asked.kind === 'label' ? [...asked.labels] : [] };
+  }
   const batch = foldedBatch(state, command.batchId);
   const { issue, repo } = batch;
   const order = { issue, ...(repo === undefined ? {} : { repo }) };
@@ -1018,6 +1059,57 @@ function goOnFromPanel(
   goBack(draft, batchId, back, { from: stepId, why: 'panel' });
 }
 
+/**
+ * Records the note as one more review that asks for changes, ahead of GitHub's, so it sends the
+ * batch back as they do.
+ */
+function sendBack(draft: Draft, { batchId, pullRequest, note, by, via }: SendBack): void {
+  const batch = draft.batch(batchId);
+  if (batch.pullRequestEnds?.[pullRequest] !== undefined) {
+    throw new Refusal(`pull request ${pullRequest} has ended: nothing is sent back`);
+  }
+  if (batch.lane.kind === 'stuck') {
+    const { reason } = batch.lane;
+    const why = reason.kind === 'stopped' ? `${reason.by} stopped it` : 'see foedrum stuck';
+    throw new Refusal(`batch ${batchId} is Stuck, so nothing sends it back: ${why}`);
+  }
+  const open = openOf(draft.state, batch) ?? brewingOf(draft.state, batch);
+  if (open?.url !== pullRequest) {
+    throw new Refusal(`batch ${batchId} has no open pull request ${pullRequest} of its own`);
+  }
+  const { name } = batch.recipe as NonNullable<Batch['recipe']>;
+  // A recipe that does not load runs nothing until it does, as for a review left on GitHub.
+  const recipe = draft.context.recipes.find(name);
+  if (recipe !== undefined) {
+    // A note takes a review's route, so a route back for a conflict alone takes none.
+    const from = pullRequestRoute(recipe);
+    if (from === undefined || recipe.routesTo(from, 'pull_request') === undefined) {
+      throw new Refusal(`recipe ${name} has no onPullRequestFail: nothing takes a note back`);
+    }
+  }
+  const left = batch.pullRequestLeft;
+  if (left?.pullRequest === pullRequest && left.head === open.head) {
+    throw new Refusal(
+      `a person skipped what was wrong with ${pullRequest}: a note would wait unread until a new push`,
+    );
+  }
+  const { reviews: waiting, more: leftOut } = askedOf(batch, pullRequest);
+  const notes = waitingNotes(batch, pullRequest);
+  if (notes.some(({ body }) => body === note)) {
+    throw new Refusal('that note already waits for its round');
+  }
+  if (notes.length >= MOST_REVIEWS) {
+    throw new Refusal(`${MOST_REVIEWS} notes already wait for a round: a new one would be dropped`);
+  }
+  const sent = (batch.reviewsKept?.[pullRequest] ?? []).filter(({ via }) => via !== undefined);
+  const all = [
+    ...notes,
+    { id: SEND_BACK_IDS + sent.length + 1, by, body: note, comments: [], via },
+    ...waiting.filter((review) => review.via === undefined),
+  ];
+  draft.push(reviewsRecord(batchId, pullRequest, all, leftOut));
+}
+
 function run(draft: Draft, command: Command): Event[] {
   switch (command.kind) {
     case 'grant':
@@ -1028,6 +1120,18 @@ function run(draft: Draft, command: Command): Event[] {
       break;
     }
     case 'concurrency':
+      break;
+    case 'group':
+    case 'file':
+    case 'label':
+    case 'close': {
+      if (command.effect === undefined) break;
+      const { key, result } = command.effect;
+      draft.push({ type: 'effect.applied', key: effectKey.encode(key), result });
+      break;
+    }
+    case 'send-back':
+      sendBack(draft, command);
       break;
     case 'record':
       draft.push(command.event);
@@ -2398,7 +2502,12 @@ function stuckChecks(
     return { failed: [], more: 0, cause: { kind: 'conflict', branch, tip, files: [...conflicts] } };
   }
   if (problem.kind === 'review') {
-    const reviews = problem.reviews.map(({ id, by }) => ({ id, by }));
+    // A send-back's note keeps how it was typed: the texts of a Stuck batch name its typist by it.
+    const reviews = problem.reviews.map(({ id, by, via }) => ({
+      id,
+      by,
+      ...(via === undefined ? {} : { via }),
+    }));
     return { failed: [], more: 0, cause: { kind: 'review', reviews, more: problem.more } };
   }
   if (problem.kind === 'merged_check') {

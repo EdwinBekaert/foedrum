@@ -22,8 +22,9 @@ describe('the Barkeeper’s table of commands', () => {
     }
   });
 
-  it('classes only doctor, status, stuck, brewers, lenses, handover, replay, decisions and picks as reading, none of which changes state', () => {
+  it('classes only doctor, status, stuck, brewers, lenses, handover, replay, decisions, picks and barkeeper as reading, none of which changes state', () => {
     const reading = [
+      'barkeeper',
       'brewers',
       'decisions',
       'doctor',
@@ -47,12 +48,17 @@ describe('the Barkeeper’s table of commands', () => {
       'answer',
       'approve',
       'cancel',
+      'close',
       'concurrency',
       'continue',
+      'file',
+      'group',
+      'label',
       'pause',
       'recipe',
       'retry',
       'rewind',
+      'send-back',
       'skip',
     ]);
   });

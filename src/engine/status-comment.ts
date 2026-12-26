@@ -10,6 +10,7 @@ import {
   type GravityReading,
   PullRequestUrl,
   type RoundsOut,
+  reviewName,
   type StuckOption,
   type StuckReason,
   type Surface,
@@ -163,6 +164,15 @@ export const plain = (text: string): string => plainWithin(text, longest);
 export const person = (login: string | undefined): string => plain(answerer(login));
 
 /**
+ * Who a public text names for a review: GitHub's own login, and for a send-back's note, whose `by`
+ * is the terminal's user name, the login gh uses.
+ */
+export const reviewer = (
+  { by, via }: { by: string; via?: Surface | undefined },
+  login: string | undefined,
+): string => (via === undefined ? plain(by) : decider(person(login), via));
+
+/**
  * What the status comment and `foedrum stuck` recommend when a findings route ran out of rounds,
  * until the analyse recipe can plan the order again itself.
  */
@@ -313,6 +323,7 @@ const stuckText = (
   told: Told,
   called: string,
   batch: Batch,
+  login: string | undefined,
   planComment?: string,
 ): string => {
   const { repo, issue } = batch;
@@ -352,10 +363,11 @@ const stuckText = (
           const { branch, tip, files } = reason.cause;
           return `${code(reason.stepId)}: ${link(reason.pullRequest)} conflicts with ${code(branch)} at ${code(shortSha(tip))} ${after}: ${files.map(plain).join(', ')}`;
         }
-        // A reviewer's login is GitHub's, shown as plain text.
         if (reason.cause.kind === 'review') {
           const { reviews, more } = reason.cause;
-          const asked = reviews.map(({ id, by }) => `review ${id} by ${plain(by)}`);
+          const asked = reviews.map(
+            (review) => `${reviewName(review.id)} by ${reviewer(review, login)}`,
+          );
           const rest = more > 0 ? [`and ${more} more`] : [];
           return `${code(reason.stepId)}: ${link(reason.pullRequest)} got changes asked for on ${code(shortSha(reason.head))} ${after}: ${[...asked, ...rest].join(', ')}`;
         }
@@ -461,7 +473,7 @@ const happenedText = (
       return `stopped at ${code(reason.stepId)} by ${person(login)} from the ${reason.via}${why}`;
     }
     default:
-      return stuckText(reason, told, called, batch, planComment);
+      return stuckText(reason, told, called, batch, login, planComment);
   }
 };
 
@@ -793,7 +805,7 @@ const laneText = (
       const questions = reason.kind === 'needs_input' ? questionLines(reason, told) : [];
       const what = state.kind === 'waiting' ? waitingWords(state.for, () => person(login)) : '';
       return [
-        `🔔 ${head}: ${what}: ${stuckText(reason, told, called, batch, planComment)}`,
+        `🔔 ${head}: ${what}: ${stuckText(reason, told, called, batch, login, planComment)}`,
         ...(reason.kind === 'attempts_exhausted' ? passedLines(batch, reason.stepId, told) : []),
         ...questions,
         ...verdictLines(reason, told),

@@ -167,6 +167,12 @@ Commands:
   takeover <issue> [--as <name>]                          Hand a batch from the driver that holds it to another: --as, else this session, else terminal
   grant [<kind>]                                          Hand the Barkeeper a right of a kind; without one, list every kind and who handed it over
   revoke <kind>                                           Take a right back from the Barkeeper, from its next command
+  group <title> <issues>...                               Open one ticket from several issues, which close once its work merged
+  file <title> <body> [--repo <alias>]                    Open an issue in the Brewery, or in a repository it names
+  label <issue> <labels>...                               Add labels to an issue
+  close <issue>                                           Close an issue
+  send-back <pull-request> <note>                         Send a pull request the Brewery opened back to its brewers with a note
+  barkeeper [--json]                                      Give what waits on you, what was decided, what brews and the rights
 
 init takes:
   [--create <y|n>]
