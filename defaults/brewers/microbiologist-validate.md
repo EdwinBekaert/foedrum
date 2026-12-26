@@ -12,8 +12,8 @@
   "output": { "doc": "validate.md", "schema": "infectionVerdict" },
   "produces": "report",
   "tools": {
-    "allow": ["Read", "Grep", "Glob", "Edit(validate.md)"],
-    "deny": ["WebFetch", "WebSearch"]
+    "allow": ["read", "search", "find", "edit(validate.md)"],
+    "deny": ["web-fetch", "web-search"]
   },
   "access": "read",
   "tree": "task",

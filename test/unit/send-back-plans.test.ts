@@ -139,7 +139,7 @@ const plansOf = (
     state: () => fold(events),
     brewers: loaded.brewers,
     models: claudeModels({ standard: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' }),
-    repoTools: () => ['Bash(npm test)'],
+    repoTools: () => ['run(npm test)'],
     // null: foedrum.jsonc gives the repository no checks.
     repoChecks: (repo) =>
       repo !== 'acme/api' || readers.repoChecks === null

@@ -305,7 +305,7 @@ const planOf = async (
     state: () => fold(events),
     brewers: options.brewers ?? setup.brewers,
     models: options.models ?? setup.models,
-    repoTools: () => ['Bash(npm test)'],
+    repoTools: () => ['run(npm test)'],
     clone: (repo) => join('/clones', repo),
     sandbox: false,
     workRoot: join('/root'),
@@ -360,10 +360,11 @@ describe("the map step's attempt and the brewers that read its map (ADR 0395)", 
 
   it('gives the map step no tool that writes a file but the edit of its own out doc', async () => {
     const { allow } = (await planOf('map')).permissions;
-    for (const tool of ['Read', 'Grep', 'Glob']) assert.ok(allow.includes(tool), allow.join(', '));
-    const writes = allow.filter((rule) => /^(?:Edit|Write|MultiEdit|NotebookEdit)\b/.test(rule));
+    for (const tool of ['read', 'search', 'find'])
+      assert.ok(allow.includes(tool), allow.join(', '));
+    const writes = allow.filter((rule) => /^(?:edit|write)\b/.test(rule));
     assert.equal(writes.length, 1, allow.join(', '));
-    assert.match(writes[0] ?? '', /^Edit\([^)]*map\.md\)$/);
+    assert.match(writes[0] ?? '', /^edit\([^)]*map\.md\)$/);
   });
 
   it("puts the map step on another model when the Brewery's models.jsonc maps light to it", async () => {

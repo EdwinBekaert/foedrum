@@ -263,7 +263,7 @@ describe('the plan of a retry after a try that could not reach GitHub (#2131)', 
           path: 'brewers/brewmaster.md',
           text: brewerText('brewmaster', {
             output: { doc: 'brew.md', schema: 'outDoc' },
-            tools: { allow: ['Read', 'Write'] },
+            tools: { allow: ['read', 'write'] },
             maxTurns: 30,
             inputs: [{ name: 'order', from: 'order' }],
           }),

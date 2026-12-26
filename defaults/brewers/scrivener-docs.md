@@ -12,8 +12,8 @@
   "output": { "doc": "docs.md", "schema": "docs" },
   "produces": "commits",
   "tools": {
-    "allow": ["Read", "Edit", "Write", "Grep", "Glob"],
-    "deny": ["WebFetch", "WebSearch"]
+    "allow": ["read", "edit", "write", "search", "find"],
+    "deny": ["web-fetch", "web-search"]
   },
   "access": "write",
   "tree": "task",

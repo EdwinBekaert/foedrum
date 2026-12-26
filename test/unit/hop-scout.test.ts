@@ -146,7 +146,7 @@ describe('the outside questions of an order, brewed with the default recipes', (
               [repo]: repositoryConfig({
                 alias,
                 checks: repositoryChecks({ test: 'npm test' }),
-                tools: ['Bash(npm test*)'],
+                tools: ['run(npm test*)'],
               }),
             },
             ...fields,
@@ -291,15 +291,18 @@ describe('the outside questions of an order, brewed with the default recipes', (
       assert.equal(setup.brewers.find('deep-mash', 'scout')?.brewer.houseYeast, false);
 
       // Neither a file tool nor the repository's own commands, which its other brewers are given.
-      const tools = ['Edit', 'WebFetch', 'WebSearch'];
-      assert.deepStrictEqual(toolsOf(scout.permissions.allow).sort(), tools);
-      assert.deepStrictEqual([...scout.call.tools].sort(), tools);
+      assert.deepStrictEqual(toolsOf(scout.permissions.allow).sort(), [
+        'edit',
+        'web-fetch',
+        'web-search',
+      ]);
+      assert.deepStrictEqual([...scout.call.tools].sort(), ['Edit', 'WebFetch', 'WebSearch']);
       assert.deepStrictEqual(
-        scout.permissions.allow.filter((rule) => rule.startsWith('Edit')),
-        [`Edit(${scout.doc})`],
+        scout.permissions.allow.filter((rule) => rule.startsWith('edit')),
+        [`edit(${scout.doc})`],
       );
       assert.deepStrictEqual(
-        scout.permissions.deny.filter((rule) => rule.startsWith('Web')),
+        scout.permissions.deny.filter((rule) => rule.startsWith('web')),
         [],
       );
     });
@@ -539,7 +542,7 @@ describe('the default brewers and web access', () => {
     const web = loaded()
       .filter(({ name }) => name !== 'hop-scout')
       .filter(({ brewer }) =>
-        toolsOf(brewer.tools.allow).some((tool) => tool === 'WebFetch' || tool === 'WebSearch'),
+        toolsOf(brewer.tools.allow).some((tool) => tool === 'web-fetch' || tool === 'web-search'),
       )
       .map(({ name }) => name);
     assert.deepStrictEqual(web, []);

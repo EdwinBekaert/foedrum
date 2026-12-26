@@ -133,7 +133,7 @@ describe('runServe over a continued order that waits for a slot, while the Brewe
     const log = () => createCommandLog({ store: f.store, recipes: f.setup.recipes });
     const accept = (command: Command): void =>
       assert.equal(log().issue(command, t0).kind, 'accepted', JSON.stringify(command));
-    // 12-1 asks a question: it is Stuck, and keeps the one slot.
+    // 12-1 asks a question: it is Stuck, and brews nothing.
     accept({
       kind: 'record',
       event: eventBuilders['step.started']({
@@ -155,6 +155,8 @@ describe('runServe over a continued order that waits for a slot, while the Brewe
         ],
       },
     });
+    // 14-1 is Ordered and never routed: it keeps the one slot, and a wind-down counts no such batch.
+    accept({ kind: 'order', batchId: '14-1', order: { issue: 14 } });
     // 13-1 was paused, and its continue finds the limit full.
     accept({ kind: 'order', batchId: '13-1', order: { issue: 13 } });
     accept({ kind: 'route', batchId: '13-1', recipe: 'stout', reason: 'label', source: 'label' });
@@ -170,6 +172,7 @@ describe('runServe over a continued order that waits for a slot, while the Brewe
     assert.equal(ran, 0, f.lines.join('\n'));
     assert.equal(f.controller.signal.aborted, false, 'serve stopped itself, not Ctrl+C');
     assert.equal(log().state().batches.get('13-1')?.lane.kind, 'brewing');
+    assert.equal(log().state().batches.get('14-1')?.lane.kind, 'ordered');
     const started = f.store
       .eventsAfter(0)
       .filter(({ event }) => event.type === 'step.started' && event.batchId === '13-1');

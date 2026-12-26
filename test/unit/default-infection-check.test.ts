@@ -154,7 +154,7 @@ describe("the Microbiologist's two brewers", () => {
     assert.equal(brewer.access, 'read');
     assert.equal(brewer.produces, 'report');
     assert.equal(brewer.output.schema, 'infectionVerdict');
-    assert.deepEqual(brewer.tools?.allow, ['Read', 'Grep', 'Glob', `Edit(${brewer.output.doc})`]);
+    assert.deepEqual(brewer.tools?.allow, ['read', 'search', 'find', `edit(${brewer.output.doc})`]);
   });
 
   it("reads the order and the Maltster's map", () => {

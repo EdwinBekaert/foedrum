@@ -57,7 +57,7 @@ const loadedWith = (inputs: { name: string; from: string }[]) => {
         path: 'brewers/brewmaster.md',
         text: brewerText('brewmaster', {
           output: { doc: 'brew.md', schema: 'outDoc' },
-          tools: { allow: ['Read', 'Write'] },
+          tools: { allow: ['read', 'write'] },
           inputs,
         }),
       },

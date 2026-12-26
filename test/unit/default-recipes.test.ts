@@ -63,7 +63,7 @@ describe('mash-in and the Innkeeper (ADR 0232)', () => {
         name: 'innkeeper',
         model: 'standard',
         access: 'read',
-        allow: ['Read', 'Grep', 'Glob', 'Edit(mash-in.md)'],
+        allow: ['read', 'search', 'find', 'edit(mash-in.md)'],
         schema: 'recipeChoice',
       },
     );

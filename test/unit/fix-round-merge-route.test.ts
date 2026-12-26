@@ -107,7 +107,7 @@ describe('the findings of a blocked end (#2124)', () => {
         inputs: [],
         output: { doc: 'audit.md', schema: 'audit' },
         produces: 'report',
-        tools: { allow: ['Read'], deny: [] },
+        tools: { allow: ['read'], deny: [] },
         access: 'read',
         tree: 'task',
         deadline: '20m',

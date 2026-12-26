@@ -1191,8 +1191,8 @@ export interface Pauses {
   orders: ReadonlyMap<string, Pause>;
   /**
    * The orders (by `orderKey`) a continue lifted the pause of while nothing of them ran, and of
-   * which no attempt has started since, in the order they continued: each waits for a slot of the
-   * open-order limit, or takes one at once. Absent while none does.
+   * which no attempt has started since, in the order they continued: each with work to start
+   * waits for a slot of the open-order limit, or takes one at once. Absent while none does.
    */
   continued?: readonly string[];
 }

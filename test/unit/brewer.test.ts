@@ -13,7 +13,7 @@ const taster = {
   version: 1,
   output: { doc: 'review.md', schema: 'review' },
   produces: 'report',
-  tools: { allow: ['Read', 'Grep', 'Bash(git diff*)'] },
+  tools: { allow: ['read', 'search', 'run(git diff*)'] },
   access: 'read',
   tree: 'task',
   deadline: '20m',
@@ -242,8 +242,8 @@ describe('BrewerFrontmatter', () => {
     ],
     ['an unknown product', { ...taster, produces: 'pullRequest' }],
     ['AskUserQuestion in the allowlist', { ...taster, tools: { allow: ['AskUserQuestion'] } }],
-    ['an invalid allowlist rule', { ...taster, tools: { allow: ['Bash(git diff*'] } }],
-    ['no allowlist', { ...taster, tools: { deny: ['WebFetch'] } }],
+    ['an invalid allowlist rule', { ...taster, tools: { allow: ['run(git diff*'] } }],
+    ['no allowlist', { ...taster, tools: { deny: ['web-fetch'] } }],
     ['an unknown context', { ...taster, context: 'full' }],
     ['an unknown access', { ...taster, access: 'admin' }],
     ['an unknown tree', { ...taster, tree: 'main' }],
@@ -323,24 +323,21 @@ describe('BrewerFrontmatter', () => {
     // A push with git's options before it gets past every deny rule.
     [
       'a shell rule that reaches git with no fixed subcommand',
-      { ...taster, tools: { allow: ['Read', 'Bash(git *)'] } },
+      { ...taster, tools: { allow: ['read', 'run(git *)'] } },
     ],
-    ['a whole shell', { ...taster, tools: { allow: ['Read', 'PowerShell'] } }],
+    ['a whole shell', { ...taster, tools: { allow: ['read', 'powershell'] } }],
     // gh answers from the maintainer's login in the OS keyring.
-    [
-      'a shell rule that starts gh',
-      { ...taster, tools: { allow: ['Read', 'Bash(gh pr view *)'] } },
-    ],
+    ['a shell rule that starts gh', { ...taster, tools: { allow: ['read', 'run(gh pr view *)'] } }],
     [
       'gh after a wrapper',
-      { ...taster, tools: { allow: ['Read', 'PowerShell(env gh api user)'] } },
+      { ...taster, tools: { allow: ['read', 'powershell(env gh api user)'] } },
     ],
     // Claude Code never consults a path rule for these tools.
-    ['a Write path rule', { ...taster, tools: { allow: ['Read', 'Write(docs/**)'] } }],
-    ['a MultiEdit path rule', { ...taster, tools: { allow: ['Read', 'MultiEdit(docs/**)'] } }],
+    ['a Write path rule', { ...taster, tools: { allow: ['read', 'write(docs/**)'] } }],
+    ['a MultiEdit path rule', { ...taster, tools: { allow: ['read', 'MultiEdit(docs/**)'] } }],
     ['a NotebookEdit path rule', { ...taster, tools: { allow: ['NotebookEdit(a.ipynb)'] } }],
-    ['a Glob path rule', { ...taster, tools: { allow: ['Glob(src/**)'] } }],
-    ['a Write path rule in deny', { ...taster, tools: { allow: ['Read'], deny: ['Write(x)'] } }],
+    ['a Glob path rule', { ...taster, tools: { allow: ['find(src/**)'] } }],
+    ['a Write path rule in deny', { ...taster, tools: { allow: ['read'], deny: ['write(x)'] } }],
     [
       'two inputs with the same name',
       {
@@ -362,7 +359,10 @@ describe('BrewerFrontmatter', () => {
 // A package manager's runner is `npx` under another name, and its other subcommands are read as
 // the program they run. The brewer file is refused when it loads.
 describe('BrewerFrontmatter shell rules and the runners of a package manager (ADR 0165)', () => {
-  const allowing = (rule: string) => ({ ...taster, tools: { allow: ['Read', rule] } });
+  // Each test is named by claude's spelling of the rule the brewer file writes in Foedrum's words.
+  const inWords = (rule: string): string =>
+    rule.replace(/^Bash\b/, 'run').replace(/^PowerShell\b/, 'powershell');
+  const allowing = (rule: string) => ({ ...taster, tools: { allow: ['read', inWords(rule)] } });
 
   it('rejects a brewer file that allows Bash(npm exec *)', () => {
     assert.equal(accepted(allowing('Bash(npm exec *)')), false);
@@ -450,8 +450,8 @@ describe('BrewerFrontmatter shell rules and the runners of a package manager (AD
 // The brewer file says what to write instead, when it loads.
 describe('BrewerFrontmatter file-tool path rules', () => {
   for (const [rule, instead] of [
-    ['Write(docs/**)', 'Edit(docs/**)'],
-    ['Glob(src/**)', 'Read(src/**)'],
+    ['write(docs/**)', 'edit(docs/**)'],
+    ['find(src/**)', 'read(src/**)'],
   ] as const) {
     it(`refuses ${rule}, naming ${instead}`, () => {
       const result = BrewerFrontmatter.safeParse({ ...taster, tools: { allow: [rule] } });
@@ -459,6 +459,57 @@ describe('BrewerFrontmatter file-tool path rules', () => {
       assert.match(result.error?.message ?? '', new RegExp(instead.replace(/[()*]/g, '\\$&')));
     });
   }
+});
+
+describe("BrewerFrontmatter rules in Foedrum's words", () => {
+  const withTools = (allow: string[], deny: string[] = []) => ({
+    ...taster,
+    tools: { allow, deny },
+  });
+
+  it('accepts every word in a brewer file, allowed or denied', () => {
+    const allow = [
+      'read',
+      'search',
+      'find',
+      'edit(plan.md)',
+      'write',
+      'run(npm test)',
+      'powershell(npm test)',
+      'web-search',
+      'web-fetch(domain:example.com)',
+      'helpers',
+    ];
+    const deny = [
+      'read(.env)',
+      'write',
+      'find',
+      'run(git push *)',
+      'web-search',
+      'web-fetch',
+      'helpers',
+    ];
+    assert.deepEqual(issuesOf(withTools(allow, deny)), []);
+  });
+
+  it("refuses claude's old words in allow and in deny, each at its rule, with the words it may use", () => {
+    const value = withTools(['read', 'Bash(npm test)'], ['WebFetch']);
+    assert.deepEqual(
+      issuesOf(value).map(({ path }) => path),
+      ['tools.allow.1', 'tools.deny.0'],
+    );
+    const messages = BrewerFrontmatter.safeParse(value).error?.issues.map((i) => i.message);
+    for (const message of messages ?? []) assert.match(message, /web-fetch/);
+  });
+
+  // A backslash quotes in Bash, so g\it runs git there; in PowerShell it separates folders.
+  it('reads run as Bash, where a backslash quotes, and powershell as PowerShell', () => {
+    assert.deepEqual(issuesOf(withTools(['read', 'powershell(C:\\tools\\gradlew.bat *)'])), []);
+    assert.deepEqual(
+      issuesOf(withTools(['read', 'run(C:\\tools\\gradlew.bat *)'])).map(({ path }) => path),
+      ['tools.allow.1'],
+    );
+  });
 });
 
 describe('BrewerFrontmatter env', () => {

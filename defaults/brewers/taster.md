@@ -13,8 +13,8 @@
   "output": { "doc": "taste.md", "schema": "tasting" },
   "produces": "report",
   "tools": {
-    "allow": ["Read", "Grep", "Glob", "Edit(taste.md)"],
-    "deny": ["WebFetch", "WebSearch"]
+    "allow": ["read", "search", "find", "edit(taste.md)"],
+    "deny": ["web-fetch", "web-search"]
   },
   "access": "read",
   "tree": "task",

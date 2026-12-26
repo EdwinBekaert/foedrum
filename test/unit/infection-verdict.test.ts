@@ -150,7 +150,7 @@ describe("attemptLimits: a check's question (ADR 1730)", () => {
       inputs: [{ name: 'order', from: 'order' }],
       output: { doc: 'check.md', schema: 'infectionVerdict' },
       produces: 'report',
-      tools: { allow: ['Read', 'Grep', 'Glob', 'Edit(check.md)'] },
+      tools: { allow: ['read', 'search', 'find', 'edit(check.md)'] },
       access: 'read',
       tree: 'task',
       deadline: '10m',

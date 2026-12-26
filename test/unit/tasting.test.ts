@@ -430,7 +430,7 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
     assert.equal(brewer.produces, 'report');
     assert.equal(brewer.output.schema, 'tasting');
     // No Bash: git diff --output and --no-index reach any file outside a sandbox.
-    assert.deepEqual(brewer.tools.allow, ['Read', 'Grep', 'Glob', `Edit(${brewer.output.doc})`]);
+    assert.deepEqual(brewer.tools.allow, ['read', 'search', 'find', `edit(${brewer.output.doc})`]);
   });
 
   it("asks in its Out doc section for the risk left, in the lens's terms, and for nothing when there is none (ADR 0214)", () => {

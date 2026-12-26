@@ -2,7 +2,7 @@
 {
   "$schema": "../../../schemas/foedrum.json",
   // The most any repository may add to its brewers' allowlists.
-  "permissionCeiling": ["Bash(npm *)", "Bash(npx tsc*)", "Bash(dotnet *)"],
+  "permissionCeiling": ["run(npm *)", "run(npx tsc*)", "run(dotnet *)"],
   "repositories": {
     "acme/web": {
       "checks": {
@@ -14,7 +14,7 @@
       },
       "testReport": { "format": "tap" },
       "setup": { "command": "npm ci", "timeout": "10m" },
-      "tools": ["Bash(npm test*)", "Bash(npm run lint*)", "Bash(npx tsc*)"],
+      "tools": ["run(npm test*)", "run(npm run lint*)", "run(npx tsc*)"],
       // Claim and brew its open issues labelled foedrum, as batches web-<issue>.
       "alias": "web",
       "intake": { "labels": ["foedrum"] }
@@ -32,7 +32,7 @@
       },
       "testReport": { "format": "junit", "path": "tests/TestResults/results.xml" },
       "setup": { "command": { "run": "dotnet restore" }, "timeout": "15m" },
-      "tools": ["Bash(dotnet test*)", "Bash(dotnet build*)"],
+      "tools": ["run(dotnet test*)", "run(dotnet build*)"],
       "houseYeast": "brewery"
     }
   }

@@ -7,7 +7,7 @@
   "output": { "doc": "barkeeper.md", "schema": "barkeeper" },
   "produces": "none",
   "tools": {
-    "allow": ["Bash(foedrum *)"]
+    "allow": ["run(foedrum *)"]
   },
   "access": "read",
   "tree": "checkout",

@@ -5,6 +5,7 @@
 
 import { createHmac } from 'node:crypto';
 import { join, resolve } from 'node:path';
+import { TOOL_OF } from '../../src/brewers/claude/permissions.ts';
 import { fenceAround } from '../../src/engine/code-fence.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { withoutSecrets } from '../../src/engine/out-doc-text.ts';
@@ -383,12 +384,19 @@ const withLevels = (
   return Array.isArray(parallel) ? { ...taste, parallel: parallel.map(levels) } : levels(taste);
 };
 
+/** The word of a rule for each claude tool: a pinned Taster's rules are in claude's words. */
+const WORD_OF = new Map(Object.entries(TOOL_OF).map(([word, tool]) => [tool, word]));
+
 /**
- * A pinned Taster's text without the `model` and `effort` lines of its frontmatter, which a brewer
- * file may not have: its step names both.
+ * A pinned Taster's text as a brewer file loads: without the `model` and `effort` lines of its
+ * frontmatter, since its step names both, and with its rules in Foedrum's words.
  */
 export const withoutLevels = (text: string): string =>
-  text.replace(/^ {2}"(?:model|effort)": "[a-z]+",\r?\n/gm, '');
+  text
+    .replace(/^ {2}"(?:model|effort)": "[a-z]+",\r?\n/gm, '')
+    .replace(/"(?:allow|deny)": \[[^\]]*\]/g, (rules) =>
+      rules.replace(/(?<=")[A-Za-z]+(?=["(])/g, (name) => WORD_OF.get(name) ?? name),
+    );
 
 /**
  * What the `-bare` Taster leaves out of the reading Taster's text, each once: the first bullet,

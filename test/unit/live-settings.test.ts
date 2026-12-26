@@ -36,7 +36,7 @@ const webChecks = repositoryChecks({ test: 'npm test' });
 const web = (fields: Record<string, unknown> = {}) =>
   repositoryConfig({
     checks: webChecks,
-    tools: ['Bash(npm test*)'],
+    tools: ['run(npm test*)'],
     alias: 'web',
     intake: { labels: ['foedrum'] },
     ...fields,

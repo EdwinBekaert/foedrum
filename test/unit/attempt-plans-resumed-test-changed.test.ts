@@ -33,7 +33,7 @@ const checks = {
   test: 'npm test',
   testChanged: 'node scripts/test-changed.ts --base {base} --merged {merged}',
 };
-const rule = `Bash(node scripts/test-changed.ts --base ${'c'.repeat(40)} --merged ${'c'.repeat(40)})`;
+const rule = `run(node scripts/test-changed.ts --base ${'c'.repeat(40)} --merged ${'c'.repeat(40)})`;
 
 const resumedEvents = (): Event[] => [
   eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
@@ -77,7 +77,7 @@ const planOf = (
     brewers: [
       {
         path: 'brewers/cellarman.md',
-        text: brewerText('cellarman', { inputs, tools: { allow: ['Read', 'Bash(npm test)'] } }),
+        text: brewerText('cellarman', { inputs, tools: { allow: ['read', 'run(npm test)'] } }),
       },
     ],
   });
@@ -109,23 +109,23 @@ describe('the shell of a resumed attempt (#1957)', () => {
     const plan = await planOf(asksLine, checks, second);
     assert.equal(plan.call.session.kind, 'resume');
     assert.doesNotMatch(plan.prompt, /name="testChanged"/);
-    assert.deepEqual(plan.permissions.allow, ['Read', 'Bash(npm test)', rule]);
+    assert.deepEqual(plan.permissions.allow, ['read', 'run(npm test)', rule]);
   });
 
   it('is allowed the same line the first attempt of the session was', async () => {
     const plan = await planOf(asksLine, checks, ref, resumedEvents().slice(0, 4));
     assert.equal(plan.call.session.kind, 'new');
-    assert.deepEqual(plan.permissions.allow, ['Read', 'Bash(npm test)', rule]);
+    assert.deepEqual(plan.permissions.allow, ['read', 'run(npm test)', rule]);
   });
 
   it('gets no such rule when the brewer does not take the testChanged input', async () => {
     const plan = await planOf([{ name: 'order', from: 'order' }], checks, second);
-    assert.deepEqual(plan.permissions.allow, ['Read', 'Bash(npm test)']);
+    assert.deepEqual(plan.permissions.allow, ['read', 'run(npm test)']);
   });
 
   it('gets no such rule when the repository has no testChanged line', async () => {
     const { testChanged: _, ...without } = checks;
     const plan = await planOf(asksLine, without, second);
-    assert.deepEqual(plan.permissions.allow, ['Read', 'Bash(npm test)']);
+    assert.deepEqual(plan.permissions.allow, ['read', 'run(npm test)']);
   });
 });

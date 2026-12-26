@@ -14,8 +14,8 @@
   "produces": "commits",
   "context": "repo",
   "tools": {
-    "allow": ["Read", "Edit", "Write", "Grep", "Glob", "Bash(git add*)", "Bash(git commit*)", "Bash(git diff*)"],
-    "deny": ["AskUserQuestion", "Bash(git push*)", "WebFetch"]
+    "allow": ["read", "edit", "write", "search", "find", "run(git add*)", "run(git commit*)", "run(git diff*)"],
+    "deny": ["run(git push*)", "web-fetch"]
   },
   "access": "write",
   "tree": "task",

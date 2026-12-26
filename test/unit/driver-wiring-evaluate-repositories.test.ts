@@ -73,7 +73,7 @@ describe('wireDriver with the batch of an evaluation issue', () => {
     const root = f.dir.path;
     const listed = repositoryConfig({
       checks: repositoryChecks({ test: 'npm test' }),
-      tools: ['Bash(npm test*)'],
+      tools: ['run(npm test*)'],
     });
     const result = serveSetup(
       serveInputs({

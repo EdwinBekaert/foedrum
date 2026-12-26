@@ -34,8 +34,8 @@ const denyReadOf = (settings: AttemptSettings): unknown =>
 describe('attemptSettings', () => {
   it("keeps the brewer's rules and always denies AskUserQuestion and git push in each shell", () => {
     const settings = attemptSettings({
-      allow: ['Read', 'Bash(npm test)', 'PowerShell(npm test)'],
-      deny: ['WebFetch'],
+      allow: ['read', 'run(npm test)', 'powershell(npm test)'],
+      deny: ['web-fetch'],
       sandbox: false,
     });
     assert.deepEqual(settings, {
@@ -62,8 +62,8 @@ describe('attemptSettings', () => {
 
   it('hides the attribution whatever rules the brewer has', () => {
     const settings = attemptSettings({
-      allow: ['Read', 'Edit', 'Bash(git commit *)', 'PowerShell(npm test)'],
-      deny: ['WebFetch'],
+      allow: ['read', 'edit', 'run(git commit *)', 'powershell(npm test)'],
+      deny: ['web-fetch'],
       sandbox: false,
     });
     assert.deepEqual(attributionOf(settings), { commit: '', pr: '', sessionUrl: false });
@@ -76,7 +76,7 @@ describe('attemptSettings', () => {
 
   it('denies git push only in the shells the brewer has, and each rule once', () => {
     const settings = attemptSettings({
-      allow: ['Read', 'Bash(npm test)'],
+      allow: ['read', 'run(npm test)'],
       deny: ['AskUserQuestion'],
       sandbox: false,
     });
@@ -344,23 +344,34 @@ describe('attemptSettings', () => {
 // permissions against Edit(path) and Read(path) rules only, and Edit rules apply to every tool
 // that edits files, so the worktree is Read(./**) and Edit(./**), never Write(./**).
 describe('attemptSettings and the file tools', () => {
-  for (const tool of ['Read', 'Grep', 'Glob']) {
+  // Each test is named by claude's tool and hands over the word for it; MultiEdit and NotebookEdit
+  // have no word.
+  for (const [tool, word] of [
+    ['Read', 'read'],
+    ['Grep', 'search'],
+    ['Glob', 'find'],
+  ] as const) {
     it(`scopes a bare ${tool} to the worktree as Read(./**)`, () => {
-      const settings = attemptSettings({ allow: [tool], deny: [], sandbox: false });
+      const settings = attemptSettings({ allow: [word], deny: [], sandbox: false });
       assert.deepEqual(settings.permissions.allow, ['Read(./**)']);
     });
   }
 
-  for (const tool of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']) {
+  for (const [tool, word] of [
+    ['Edit', 'edit'],
+    ['Write', 'write'],
+    ['MultiEdit', 'MultiEdit'],
+    ['NotebookEdit', 'NotebookEdit'],
+  ] as const) {
     it(`scopes a bare ${tool} to the worktree as Edit(./**)`, () => {
-      const settings = attemptSettings({ allow: [tool], deny: [], sandbox: false });
+      const settings = attemptSettings({ allow: [word], deny: [], sandbox: false });
       assert.deepEqual(settings.permissions.allow, ['Edit(./**)']);
     });
   }
 
   it('names each scoped rule once, where the first of its tools stood', () => {
     const settings = attemptSettings({
-      allow: ['Bash(npm test)', 'Write', 'Read', 'Edit', 'Grep', 'Glob', 'Read(src/**)'],
+      allow: ['run(npm test)', 'write', 'read', 'edit', 'search', 'find', 'read(src/**)'],
       deny: [],
       sandbox: false,
     });
@@ -374,8 +385,8 @@ describe('attemptSettings and the file tools', () => {
 
   it('keeps Read and Edit path rules, and bare file tools in deny, as they are', () => {
     const settings = attemptSettings({
-      allow: ['Read(src/**)', 'Edit(docs/**)'],
-      deny: ['Write', 'NotebookEdit', 'Read(.env)'],
+      allow: ['read(src/**)', 'edit(docs/**)'],
+      deny: ['write', 'NotebookEdit', 'read(.env)'],
       sandbox: false,
     });
     assert.deepEqual(settings.permissions, {
@@ -384,26 +395,32 @@ describe('attemptSettings and the file tools', () => {
     });
   });
 
-  for (const [rule, instead] of [
-    ['Write(brew.md)', 'Edit(brew.md)'],
-    ['MultiEdit(src/**)', 'Edit(src/**)'],
-    ['NotebookEdit(./**)', 'Edit(./**)'],
-    ['Glob(src/**)', 'Read(src/**)'],
+  // The rule to write instead is matched in any case: claude's spelling and the word's both do.
+  for (const [rule, written, instead] of [
+    ['Write(brew.md)', 'write(brew.md)', 'Edit(brew.md)'],
+    ['MultiEdit(src/**)', 'MultiEdit(src/**)', 'Edit(src/**)'],
+    ['NotebookEdit(./**)', 'NotebookEdit(./**)', 'Edit(./**)'],
+    ['Glob(src/**)', 'find(src/**)', 'Read(src/**)'],
   ] as const) {
     it(`refuses ${rule}, which Claude Code never consults, naming ${instead}`, () => {
       for (const permissions of [
-        { allow: [rule], deny: [] },
-        { allow: [], deny: [rule] },
+        { allow: [written], deny: [] },
+        { allow: [], deny: [written] },
       ]) {
         assert.throws(
           () => attemptSettings({ ...permissions, sandbox: false }),
-          (error: Error) => error.message.includes(instead),
+          (error: Error) => error.message.toLowerCase().includes(instead.toLowerCase()),
           JSON.stringify(permissions),
         );
       }
     });
   }
 });
+
+// A shell rule in Foedrum's words, from claude's spelling of it. The tests below are named by
+// claude's spelling and hand over the rule in words.
+const inWords = (rule: string): string =>
+  rule.replace(/^Bash\b/, 'run').replace(/^PowerShell\b/, 'powershell');
 
 // claude matches a deny rule against the command as written, so `git -C . push` gets past
 // `Bash(git push *)`, and `git p''ush` past any pattern. A push is denied only when no allow rule
@@ -479,7 +496,7 @@ describe('attemptSettings and git with options before the subcommand', () => {
     ]) {
       it(`refuses to allow ${rule}, which reaches a push`, () => {
         assert.throws(
-          () => attemptSettings({ allow: ['Read', rule], deny: [], sandbox: false }),
+          () => attemptSettings({ allow: ['read', inWords(rule)], deny: [], sandbox: false }),
           /git with no fixed subcommand/,
         );
       });
@@ -494,7 +511,7 @@ describe('attemptSettings and git with options before the subcommand', () => {
       const rule = `${shell}(${wrapper} *)`;
       it(`refuses to allow ${rule}, a wrapper that runs any command`, () => {
         assert.throws(
-          () => attemptSettings({ allow: ['Read', rule], deny: [], sandbox: false }),
+          () => attemptSettings({ allow: ['read', inWords(rule)], deny: [], sandbox: false }),
           /git with no fixed subcommand/,
         );
       });
@@ -518,7 +535,8 @@ describe('attemptSettings and git with options before the subcommand', () => {
       ...(shell === 'PowerShell' ? ['PowerShell(C:\\tools\\gradlew.bat *)'] : []),
     ]) {
       it(`allows ${rule}, which reaches none of the pushes`, () => {
-        const settings = attemptSettings({ allow: [rule], deny: [], sandbox: false });
+        const settings = attemptSettings({ allow: [inWords(rule)], deny: [], sandbox: false });
+        assert.deepEqual(settings.permissions.allow, [rule]);
         for (const push of pushes) {
           assert.equal(withinCeiling(`${shell}(${push})`, settings.permissions.allow), false, push);
         }
@@ -582,7 +600,7 @@ describe('attemptSettings and gh', () => {
     ]) {
       it(`refuses to allow ${rule}, which starts gh`, () => {
         assert.throws(
-          () => attemptSettings({ allow: ['Read', rule], deny: [], sandbox: false }),
+          () => attemptSettings({ allow: ['read', inWords(rule)], deny: [], sandbox: false }),
           /only the engine talks to GitHub/,
         );
       });
@@ -602,7 +620,8 @@ describe('attemptSettings and gh', () => {
       `${shell}(timeout 60 npm test)`,
     ]) {
       it(`allows ${rule}, which starts no gh`, () => {
-        const settings = attemptSettings({ allow: [rule], deny: [], sandbox: false });
+        const settings = attemptSettings({ allow: [inWords(rule)], deny: [], sandbox: false });
+        assert.deepEqual(settings.permissions.allow, [rule]);
         for (const call of ghCalls) {
           assert.equal(withinCeiling(`${shell}(${call})`, settings.permissions.allow), false, call);
         }
@@ -619,7 +638,7 @@ describe('attemptSettings and the runners of a package manager (ADR 0165)', () =
   const ghReason = /only the engine talks to GitHub/;
 
   const allowing = (rule: string) => (): AttemptSettings =>
-    attemptSettings({ allow: ['Read', rule], deny: [], sandbox: false });
+    attemptSettings({ allow: ['read', inWords(rule)], deny: [], sandbox: false });
 
   // Refused for every reason given (a wrapper with a star is both a git and a gh risk).
   const refuses = (rule: string, ...reasons: RegExp[]): void => {
@@ -638,7 +657,7 @@ describe('attemptSettings and the runners of a package manager (ADR 0165)', () =
     );
   };
   const keeps = (rule: string): void => {
-    const settings = attemptSettings({ allow: [rule], deny: [], sandbox: false });
+    const settings = attemptSettings({ allow: [inWords(rule)], deny: [], sandbox: false });
     assert.ok(settings.permissions.allow.includes(rule), rule);
   };
 

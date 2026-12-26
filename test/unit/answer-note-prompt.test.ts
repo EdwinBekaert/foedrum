@@ -37,7 +37,7 @@ const loaded = loadRecipes({
       path: 'brewers/brewmaster.md',
       text: brewerText('brewmaster', {
         output: { doc: 'brew.md', schema: 'outDoc' },
-        tools: { allow: ['Read', 'Write'] },
+        tools: { allow: ['read', 'write'] },
         maxTurns: 30,
         inputs: [{ name: 'order', from: 'order' }],
       }),

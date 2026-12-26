@@ -80,7 +80,7 @@ const promptAfter = async (events: Event[]): Promise<string> => {
       path: `brewers/${name}.md`,
       text: brewerText(name, {
         output: { doc: 'brew.md', schema: 'outDoc' },
-        tools: { allow: ['Read', 'Write'] },
+        tools: { allow: ['read', 'write'] },
         produces: 'commits',
         access: 'write',
         git: { commit: true },

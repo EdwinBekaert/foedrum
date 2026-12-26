@@ -47,7 +47,7 @@ const brewer = (fields: Record<string, unknown> = {}): BrewerOnStep => {
       version: 1,
       output: { doc: 'brew.md', schema: 'outDoc' },
       produces: 'report',
-      tools: { allow: ['Read', 'Edit(brew.md)', 'Bash(git diff*)'], deny: ['Read(.env)'] },
+      tools: { allow: ['read', 'edit(brew.md)', 'run(git diff*)'], deny: ['read(.env)'] },
       access: 'read',
       tree: 'task',
       deadline: '30m',
@@ -787,11 +787,11 @@ describe('gitRulesOf (ADR 0074)', () => {
   it('grants git status, add, rm, commit and restore in Bash to a brewer with git.commit (#1181, #1269)', () => {
     const committing = brewer({ access: 'write', produces: 'commits', git: { commit: true } });
     assert.deepEqual(gitRulesOf(committing), [
-      'Bash(git status *)',
-      'Bash(git add *)',
-      'Bash(git rm *)',
-      'Bash(git commit *)',
-      'Bash(git restore *)',
+      'run(git status *)',
+      'run(git add *)',
+      'run(git rm *)',
+      'run(git commit *)',
+      'run(git restore *)',
     ]);
   });
 
@@ -801,10 +801,10 @@ describe('gitRulesOf (ADR 0074)', () => {
   });
 
   it('grants no git restore to a brewer that does not commit (#1269)', () => {
-    assert.ok(!gitRulesOf(brewer()).includes('Bash(git restore *)'));
+    assert.ok(!gitRulesOf(brewer()).includes('run(git restore *)'));
     assert.ok(
       !gitRulesOf(brewer({ access: 'write', git: { commit: false } })).includes(
-        'Bash(git restore *)',
+        'run(git restore *)',
       ),
     );
   });
@@ -1605,7 +1605,7 @@ describe('planAttempt', () => {
     worktree,
     inputs: [{ name: 'malt', source: { kind: 'out-doc', step: 'malt' }, text: '# Malt' }] as const,
     models,
-    repoTools: ['Bash(npm test)'],
+    repoTools: ['run(npm test)'],
     sandbox: true,
     settingsFile: join('/root', 'attempt-settings', '12-1', 'brew', '1.json'),
     sessionId: '0f8fad5b-d9cb-469f-a165-70867728950e',
@@ -1633,8 +1633,8 @@ describe('planAttempt', () => {
       session: { kind: 'new', id: '0f8fad5b-d9cb-469f-a165-70867728950e' },
     });
     assert.deepEqual(plan.permissions, {
-      allow: ['Read', 'Edit(brew.md)', 'Bash(git diff*)', 'Bash(npm test)'],
-      deny: ['Read(.env)'],
+      allow: ['read', 'edit(brew.md)', 'run(git diff*)', 'run(npm test)'],
+      deny: ['read(.env)'],
       sandbox: true,
       toolchain: { PATH: '/usr/bin' },
     });
@@ -1708,7 +1708,7 @@ describe('planAttempt', () => {
     it('hands the attempt settings the agent’s extra settings as written, beside its other permissions', () => {
       const plan = planAttempt({ ...facts(), models: { ...models, settings: extra } });
       assert.deepEqual(plan.permissions.agentSettings, extra);
-      assert.deepEqual(plan.permissions.deny, ['Read(.env)']);
+      assert.deepEqual(plan.permissions.deny, ['read(.env)']);
       assert.equal(plan.permissions.sandbox, true);
     });
 
@@ -1859,35 +1859,35 @@ describe('planAttempt', () => {
       });
 
     it("allows the fixed git rules after its own and before the repository's, with the Bash tool", () => {
-      const plan = planAttempt(committing(['Read', 'Write']));
+      const plan = planAttempt(committing(['read', 'write']));
       assert.deepEqual(plan.permissions.allow, [
-        'Read',
-        'Write',
-        'Bash(git status *)',
-        'Bash(git add *)',
-        'Bash(git rm *)',
-        'Bash(git commit *)',
-        'Bash(git restore *)',
-        'Bash(npm test)',
+        'read',
+        'write',
+        'run(git status *)',
+        'run(git add *)',
+        'run(git rm *)',
+        'run(git commit *)',
+        'run(git restore *)',
+        'run(npm test)',
       ]);
       assert.deepEqual(plan.call.tools, ['Read', 'Write', 'Bash']);
     });
 
     it('allows each rule once when the brewer lists one itself', () => {
-      const plan = planAttempt(committing(['Read', 'Bash(git add *)']));
+      const plan = planAttempt(committing(['read', 'run(git add *)']));
       assert.deepEqual(plan.permissions.allow, [
-        'Read',
-        'Bash(git add *)',
-        'Bash(git status *)',
-        'Bash(git rm *)',
-        'Bash(git commit *)',
-        'Bash(git restore *)',
-        'Bash(npm test)',
+        'read',
+        'run(git add *)',
+        'run(git status *)',
+        'run(git rm *)',
+        'run(git commit *)',
+        'run(git restore *)',
+        'run(npm test)',
       ]);
     });
 
     it('tells it to commit in the out doc contract', () => {
-      const { prompt } = planAttempt(committing(['Read', 'Write']));
+      const { prompt } = planAttempt(committing(['read', 'write']));
       assert.ok(
         prompt.startsWith(`Brew the plan in {malt}.\n\n${outDocContract('brew.md', true)}`),
       );
@@ -1895,11 +1895,11 @@ describe('planAttempt', () => {
     });
 
     it('keeps its keys to the prompt’s own in the out doc contract as well (#1281)', () => {
-      assertKeysRule(planAttempt(committing(['Read', 'Write'])).prompt, 'committing prompt');
+      assertKeysRule(planAttempt(committing(['read', 'write'])).prompt, 'committing prompt');
     });
 
     it('names git status, git add, git rm, git commit and git restore as its only shell commands, in its system prompt (#222, ADR 0183, #1181, #1269)', () => {
-      const plan = planAttempt({ ...committing(['Read', 'Write']), repoTools: [] });
+      const plan = planAttempt({ ...committing(['read', 'write']), repoTools: [] });
       assert.match(
         rulesOf(plan),
         /\n- Your shell runs only these commands: git status, git add, git rm, git commit, git restore\. Every other command is refused, read-only ones too, such as git log, git diff and git show\.\n/,
@@ -1910,7 +1910,7 @@ describe('planAttempt', () => {
     // A brewer that does not know its rules joins its commit to a git log no rule allows, and
     // the whole line is denied.
     it('gives it the engine’s fixed rules in a system prompt file beside its settings', () => {
-      const plan = planAttempt({ ...committing(['Read', 'Write']), repoTools: [] });
+      const plan = planAttempt({ ...committing(['read', 'write']), repoTools: [] });
       assert.deepEqual(plan.systemPrompt, {
         file: join('/root', 'attempt-settings', '12-1', 'brew', '1.system.md'),
         text: [
@@ -1931,8 +1931,8 @@ describe('planAttempt', () => {
     });
 
     it('gives a resumed attempt the same system prompt (ADR 0183)', () => {
-      const fresh = planAttempt(committing(['Read', 'Write']));
-      const resumed = planAttempt({ ...committing(['Read', 'Write']), resumes: 'retry' });
+      const fresh = planAttempt(committing(['read', 'write']));
+      const resumed = planAttempt({ ...committing(['read', 'write']), resumes: 'retry' });
       assert.equal(resumed.call.session.kind, 'resume');
       assert.deepEqual(resumed.systemPrompt, fresh.systemPrompt);
       assert.ok(fresh.systemPrompt !== undefined);
@@ -1940,13 +1940,13 @@ describe('planAttempt', () => {
 
     it("names its own commands, then git.commit's, then the repository's", () => {
       const plan = planAttempt({
-        ...committing(['Read', 'Bash(ls *)']),
-        repoTools: ['Bash(npm test)'],
+        ...committing(['read', 'run(ls *)']),
+        repoTools: ['run(npm test)'],
       });
       // In the order of the plan's allow rules, each without its star.
       const bash = plan.permissions.allow
-        .filter((rule) => rule.startsWith('Bash('))
-        .map((rule) => rule.slice('Bash('.length, -1).replace(/ \*$/, ''));
+        .filter((rule) => rule.startsWith('run('))
+        .map((rule) => rule.slice('run('.length, -1).replace(/ \*$/, ''));
       assert.deepEqual(bash, [
         'ls',
         'git status',
@@ -1964,7 +1964,7 @@ describe('planAttempt', () => {
     it('keeps the contract with the commit lines within 1,800 characters', () => {
       // Without the repository's rules, which differ per repository: the limit holds the fixed text.
       const { prompt } = planAttempt({
-        ...committing(['Read', 'Write']),
+        ...committing(['read', 'write']),
         inputs: [],
         repoTools: [],
       });
@@ -1974,17 +1974,19 @@ describe('planAttempt', () => {
     });
 
     it('writes settings the attempt settings schema accepts, with the git rules in them', () => {
-      const plan = planAttempt(committing(['Read', 'Write']));
+      const plan = planAttempt(committing(['read', 'write']));
       const settings = attemptSettings(plan.permissions);
       assert.ok(
         settings.permissions.allow.includes('Bash(git commit *)'),
         settings.permissions.allow.join(', '),
       );
       // All three: without git add the brewer could not stage its change.
-      const brewerOf = committing(['Read', 'Write']).brewer;
+      const brewerOf = committing(['read', 'write']).brewer;
+      // The settings hold them as claude's rules.
+      const gitRules = gitRulesOf(brewerOf).map((rule) => rule.replace(/^run/, 'Bash'));
       assert.deepEqual(
-        settings.permissions.allow.filter((rule) => gitRulesOf(brewerOf).includes(rule)),
-        gitRulesOf(brewerOf),
+        settings.permissions.allow.filter((rule) => gitRules.includes(rule)),
+        gitRules,
       );
     });
 
@@ -2003,7 +2005,7 @@ describe('planAttempt', () => {
           return new RegExp(`^${pattern}$`).test(command);
         });
       const settingsOf = () =>
-        attemptSettings(planAttempt(committing(['Read', 'Write'])).permissions);
+        attemptSettings(planAttempt(committing(['read', 'write'])).permissions);
 
       const assertDenied = (command: string) =>
         assert.ok(denied(settingsOf().permissions.deny, command), command);
@@ -2083,10 +2085,10 @@ describe('planAttempt', () => {
       });
 
       it("keeps the brewer's own deny rules and the push rule in the settings of a committing brewer", () => {
-        const { brewer: own, ...rest } = committing(['Read', 'Write']);
+        const { brewer: own, ...rest } = committing(['read', 'write']);
         const plan = planAttempt({
           ...rest,
-          brewer: { ...own, tools: { allow: ['Read', 'Write'], deny: ['Read(.env)'] } },
+          brewer: { ...own, tools: { allow: ['read', 'write'], deny: ['read(.env)'] } },
         });
         const { deny } = attemptSettings(plan.permissions).permissions;
         assert.ok(deny.includes('Read(.env)'), deny.join(', '));
@@ -2125,8 +2127,8 @@ describe('planAttempt', () => {
   });
 
   it("names the shell commands of the plan's own rules, the repository's too, in their order (#222)", () => {
-    const tools = { allow: ['Read', 'Bash(git diff*)', 'Bash(ls *)'], deny: [] };
-    const plan = planAttempt({ ...facts({ tools }), repoTools: ['Bash(npm test)'] });
+    const tools = { allow: ['read', 'run(git diff*)', 'run(ls *)'], deny: [] };
+    const plan = planAttempt({ ...facts({ tools }), repoTools: ['run(npm test)'] });
     assert.match(
       rulesOf(plan),
       /\n- Your shell runs only these commands: git diff, ls, npm test\. Every other command/,
@@ -2134,7 +2136,7 @@ describe('planAttempt', () => {
   });
 
   it('names a command once when two rules differ only in their star (review of #231)', () => {
-    const tools = { allow: ['Bash(git diff*)', 'Bash(git diff *)', 'Bash(git diff:*)'], deny: [] };
+    const tools = { allow: ['run(git diff*)', 'run(git diff *)', 'run(git diff:*)'], deny: [] };
     const plan = planAttempt({ ...facts({ tools }), repoTools: [] });
     assert.match(rulesOf(plan), /\n- Your shell runs only these commands: git diff\. Every/);
   });
@@ -2160,7 +2162,7 @@ describe('planAttempt', () => {
   });
 
   it('names no refused example when its rules allow git log, git diff and git show', () => {
-    const tools = { allow: ['Bash(git log *)', 'Bash(git diff *)', 'Bash(git show *)'], deny: [] };
+    const tools = { allow: ['run(git log *)', 'run(git diff *)', 'run(git show *)'], deny: [] };
     const plan = planAttempt({ ...facts({ tools }), repoTools: [] });
     assert.match(
       rulesOf(plan),
@@ -2170,7 +2172,7 @@ describe('planAttempt', () => {
 
   // Only the example's own command allows it, never one that starts it.
   it('still names an example that a command starts only part of a word of', () => {
-    const tools = { allow: ['Bash(git sh*)', 'Bash(git lo*)'], deny: [] };
+    const tools = { allow: ['run(git sh*)', 'run(git lo*)'], deny: [] };
     const plan = planAttempt({ ...facts({ tools }), repoTools: [] });
     assert.match(
       rulesOf(plan),
@@ -2179,14 +2181,14 @@ describe('planAttempt', () => {
   });
 
   it('gives a brewer with a shell and no Edit or Write no file-tools rule', () => {
-    const tools = { allow: ['Read', 'Bash(npm test)'], deny: [] };
+    const tools = { allow: ['read', 'run(npm test)'], deny: [] };
     const plan = planAttempt({ ...facts({ tools }), repoTools: [] });
     assert.match(rulesOf(plan), /Your shell runs only these commands: npm test\./);
     assert.doesNotMatch(rulesOf(plan), /through the shell|Write and change files/);
   });
 
   it('tells a read-only brewer without a shell only not to push', () => {
-    const tools = { allow: ['Read', 'Grep'], deny: [] };
+    const tools = { allow: ['read', 'search'], deny: [] };
     const plan = planAttempt({ ...facts({ tools, access: 'read' }), repoTools: [] });
     assert.equal(
       rulesOf(plan),
@@ -2195,16 +2197,16 @@ describe('planAttempt', () => {
   });
 
   it("leaves out PowerShell rules, since the runner's sessions have no PowerShell tool (ADR 0074)", () => {
-    const tools = { allow: ['Read', 'PowerShell(Get-ChildItem *)'], deny: [] };
-    const plan = planAttempt({ ...facts({ tools }), repoTools: ['Bash(npm test)'] });
+    const tools = { allow: ['read', 'powershell(Get-ChildItem *)'], deny: [] };
+    const plan = planAttempt({ ...facts({ tools }), repoTools: ['run(npm test)'] });
     assert.match(rulesOf(plan), /\n- Your shell runs only these commands: npm test\. Every/);
     const alone = planAttempt({ ...facts({ tools }), repoTools: [] });
     assert.doesNotMatch(rulesOf(alone), /Your shell|refused/);
   });
 
   it('names no shell commands when one rule allows any command, so it never says "only" wrongly', () => {
-    // A repository's tools may hold `Bash(*)`; the attempt settings refuse it later.
-    for (const rule of ['Bash(*)', 'Bash', 'Bash(:*)']) {
+    // A repository's tools may hold `run(*)`; the attempt settings refuse it later.
+    for (const rule of ['run(*)', 'run', 'run(:*)']) {
       const plan = planAttempt({ ...facts(), repoTools: [rule] });
       assert.doesNotMatch(rulesOf(plan), /Your shell|refused/, rule);
       assert.match(rulesOf(plan), /- Do not push\./, rule);
@@ -2213,14 +2215,14 @@ describe('planAttempt', () => {
 
   it('names no shell commands when a rule starts with a star, which allows any program', () => {
     // A star stripped from the end leaves one where the program would be.
-    for (const rule of ['Bash(**)', 'Bash(*:*)', 'Bash(*foo)']) {
+    for (const rule of ['run(**)', 'run(*:*)', 'run(*foo)']) {
       const plan = planAttempt({ ...facts(), repoTools: [rule] });
       assert.doesNotMatch(rulesOf(plan), /Your shell|refused/, rule);
     }
   });
 
   it('names no shell commands when the plan has no shell rules', () => {
-    const tools = { allow: ['Read', 'Edit(brew.md)'], deny: [] };
+    const tools = { allow: ['read', 'edit(brew.md)'], deny: [] };
     const plan = planAttempt({ ...facts({ tools }), repoTools: [] });
     assert.doesNotMatch(rulesOf(plan), /Your shell|refused|through the shell/);
   });

@@ -7,7 +7,7 @@
   "output": { "doc": "hop-scout.md", "schema": "scouting" },
   "produces": "report",
   "tools": {
-    "allow": ["WebSearch", "WebFetch", "Edit(hop-scout.md)"],
+    "allow": ["web-search", "web-fetch", "edit(hop-scout.md)"],
     "deny": []
   },
   "access": "read",

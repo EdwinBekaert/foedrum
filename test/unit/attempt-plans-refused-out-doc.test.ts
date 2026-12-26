@@ -45,7 +45,7 @@ const loadedWith = (interactive: boolean, retryMode: 'fresh' | 'resume') => {
         path: 'brewers/brewmaster.md',
         text: brewerText('brewmaster', {
           output: { doc: 'brew.md', schema: 'outDoc' },
-          tools: { allow: ['Read', 'Write'] },
+          tools: { allow: ['read', 'write'] },
           inputs: [{ name: 'order', from: 'order' }],
           retryMode,
         }),

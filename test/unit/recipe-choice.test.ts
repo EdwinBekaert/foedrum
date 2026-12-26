@@ -42,7 +42,7 @@ const innkeeperFields = {
   ],
   output: { doc: 'mash-in.md', schema: 'recipeChoice' },
   produces: 'report',
-  tools: { allow: ['Read', 'Grep', 'Glob', 'Edit(mash-in.md)'] },
+  tools: { allow: ['read', 'search', 'find', 'edit(mash-in.md)'] },
   access: 'read',
   tree: 'task',
   deadline: '10m',

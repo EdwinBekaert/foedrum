@@ -129,7 +129,7 @@ describe('wireDriver: the scratch tree maker', () => {
               repositories: {
                 'acme/api': repositoryConfig({
                   checks: repositoryChecks({ test: 'npm test' }),
-                  tools: ['Bash(npm test*)'],
+                  tools: ['run(npm test*)'],
                   testMap: 'brewery',
                 }),
               },

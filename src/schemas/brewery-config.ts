@@ -452,7 +452,7 @@ export const BreweryConfig = z
       .max(20)
       .optional()
       .describe(
-        'How many orders may be in progress at once: a new order waits while that many are open; default 3',
+        'How many orders may be planned or built at once: a new order waits while that many are open; an order that only waits (for a person, another batch, a merge, a release or an evaluation issue) is not open; default 3',
       ),
     pollEvery: PollEvery.optional().describe(
       'How often the intake polls GitHub, from "30s" to "1h"; default "60s"',
@@ -546,7 +546,7 @@ export const BreweryConfig = z
       }
       // The brewers' shell is allowed this line, so it stays within the ceiling like a tool does.
       for (const line of linesOf(repository.checks.testChanged)) {
-        if (!withinCeiling(`Bash(${withCommit(line)})`, config.permissionCeiling)) {
+        if (!withinCeiling(`run(${withCommit(line)})`, config.permissionCeiling)) {
           ctx.addIssue({
             code: 'custom',
             message: `${line} is outside the permission ceiling`,

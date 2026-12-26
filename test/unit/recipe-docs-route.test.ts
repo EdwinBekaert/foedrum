@@ -18,7 +18,7 @@ const brewer = (name: string, guards: string[] = ['requiresOutDoc']) => ({
   path: `brewers/${name}.md`,
   text: brewerText(name, {
     output: { doc: 'brew.md', schema: 'outDoc' },
-    tools: { allow: ['Read', 'Write'] },
+    tools: { allow: ['read', 'write'] },
     maxTurns: 30,
     guards,
     inputs: [{ name: 'order', from: 'order' }],

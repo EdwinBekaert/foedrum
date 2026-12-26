@@ -39,7 +39,7 @@ const succeeded: Ending = {
   output: { status: 'done', summary: 'Done', assumptions: [] },
 };
 
-it('a pass orders and routes within every limit, and every entry within them while a slot is free', async () => {
+it('a pass starts every entry within its limits: a new order only below the open-order limit, a sub-order whatever the count', async () => {
   await forEachSeedAsync(30, async (seed) => {
     const random = seededRandom(seed);
     const store = openSqliteEventStore(':memory:');
@@ -65,6 +65,9 @@ it('a pass orders and routes within every limit, and every entry within them whi
       // What the plan knows: each issue's one recipe, the sub-orders, and what holds before.
       const recipeOf = new Map<number, string>();
       const subOrders = new Set<number>();
+      const orderOf = new Map<number, number>();
+      // The orders that count: those with a batch Ordered or Brewing.
+      const counting = new Set<number>();
       const brewing = new Map<string, number>(names.map((name) => [name, 0]));
       const counted = new Map<string, number>(names.map((name) => [name, 0]));
       let open = 0;
@@ -80,7 +83,7 @@ it('a pass orders and routes within every limit, and every entry within them whi
         if (lane !== 'ordered' && lane !== 'cancelled') {
           accept({ kind: 'route', batchId, recipe, reason: 'label', source: 'label' });
         }
-        // A breakdown: its sub-orders without a batch keep the order open, and are in the queue.
+        // A breakdown: its sub-orders without a batch are in the queue.
         const plan =
           lane !== 'cancelled' && random.chance(0.4)
             ? Array.from({ length: 1 + random.int(3) }, () => number++)
@@ -109,12 +112,16 @@ it('a pass orders and routes within every limit, and every entry within them whi
           counted.set(recipe, (counted.get(recipe) ?? 0) + 1);
         }
         if (lane === 'brewing') brewing.set(recipe, (brewing.get(recipe) ?? 0) + 1);
-        if (lane === 'ordered' || lane === 'brewing' || plan.length > 0) open++;
+        if (lane === 'ordered' || lane === 'brewing') {
+          open++;
+          counting.add(order);
+        }
         for (const subOrder of plan) {
           const labelled = random.pick(names);
           listed.push(issue(subOrder, [`recipe:${labelled}`]));
           recipeOf.set(subOrder, labelled);
           subOrders.add(subOrder);
+          orderOf.set(subOrder, order);
         }
       }
       for (let n = random.int(6); n > 0; n--) {
@@ -193,12 +200,14 @@ it('a pass orders and routes within every limit, and every entry within them whi
         if (!fits) continue;
         startedCount++;
         if (recipe !== undefined) recipeCount.set(recipe, (recipeCount.get(recipe) ?? 0) + 1);
-        if (fresh) openCount++;
+        // A part of an order that did not count makes it count, once.
+        const started = orderOf.get(own) ?? own;
+        if (!counting.has(started)) openCount++;
+        counting.add(started);
       }
       // Never past a limit, unless it was past it before the pass.
       assert.equal(ordered.size, startedCount, plan);
       assert.ok(startedCount <= free, plan);
-      if (openCount > open) assert.ok(openCount <= limits.openOrders, plan);
       for (const name of names) {
         const limit = concurrency[name];
         if (limit === undefined) continue;

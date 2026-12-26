@@ -94,9 +94,9 @@ describe('pilot-batch from defaults/ (#1981)', () => {
       const { tools, output } = stepOf(id).brewer;
       assert.deepEqual(
         [...tools.allow].sort(),
-        ['Edit(' + output.doc + ')', 'Glob', 'Grep', 'Read', 'Task'].sort(),
+        ['edit(' + output.doc + ')', 'find', 'search', 'read', 'helpers'].sort(),
       );
-      assert.deepEqual([...tools.deny].sort(), ['WebFetch', 'WebSearch']);
+      assert.deepEqual([...tools.deny].sort(), ['web-fetch', 'web-search']);
     });
 
     it(`has ${id}'s brewer commit nothing`, () => {
@@ -162,14 +162,14 @@ describe("pilot-batch's panel from defaults/ (#1982)", () => {
     const { brewer } = stepOf('panel');
     assert.equal(brewer.access, 'read');
     assert.notEqual(brewer.produces, 'commits');
-    for (const rule of ['Read', 'Grep', 'Glob', `Edit(${brewer.output.doc})`]) {
+    for (const rule of ['read', 'search', 'find', `edit(${brewer.output.doc})`]) {
       assert.ok(brewer.tools.allow.includes(rule), `${rule} is not allowed`);
     }
     const reaching = brewer.tools.allow.filter((rule) =>
-      /^(?:Bash|PowerShell|Write|Web)/.test(rule),
+      /^(?:run|powershell|write|web)/.test(rule),
     );
     assert.deepEqual(reaching, []);
-    assert.deepEqual([...brewer.tools.deny].sort(), ['WebFetch', 'WebSearch']);
+    assert.deepEqual([...brewer.tools.deny].sort(), ['web-fetch', 'web-search']);
   });
 
   it("tells the trial what to do with the panel's answer, which its route input holds", () => {

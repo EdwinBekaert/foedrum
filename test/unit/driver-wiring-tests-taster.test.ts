@@ -118,7 +118,7 @@ describe('wireDriver: the Taster of the tests in the red proof', () => {
             repositories: {
               'acme/api': repositoryConfig({
                 checks: repositoryChecks({ test: 'npm test' }),
-                tools: ['Bash(npm test*)'],
+                tools: ['run(npm test*)'],
                 testMap: 'brewery',
               }),
             },

@@ -68,7 +68,7 @@ describe('serveSetup', () => {
         source: 'local',
         base: 'origin/main',
         clone,
-        tools: ['Bash(npm test*)'],
+        tools: ['run(npm test*)'],
         checks: webChecks,
       },
     ]);
@@ -116,7 +116,7 @@ describe('serveSetup', () => {
         source: 'managed',
         base: 'origin/develop',
         clone,
-        tools: ['Bash(npm test*)'],
+        tools: ['run(npm test*)'],
         checks: webChecks,
       },
     ]);
@@ -266,7 +266,7 @@ describe('serveSetup', () => {
         repo: 'acme/web',
         source: 'managed',
         base: 'origin/main',
-        tools: ['Bash(npm test*)'],
+        tools: ['run(npm test*)'],
         checks: webChecks,
       },
     ]);

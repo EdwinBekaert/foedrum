@@ -10,8 +10,8 @@
   "output": { "doc": "findings.md", "schema": "pilotFindings" },
   "produces": "report",
   "tools": {
-    "allow": ["Read", "Grep", "Glob", "Task", "Edit(findings.md)"],
-    "deny": ["WebFetch", "WebSearch"]
+    "allow": ["read", "search", "find", "helpers", "edit(findings.md)"],
+    "deny": ["web-fetch", "web-search"]
   },
   "access": "read",
   "tree": "task",

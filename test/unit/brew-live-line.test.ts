@@ -376,7 +376,7 @@ describe('runBrew', () => {
       const taster = brewer
         .replace('"name": "cellarman"', '"name": "taster"')
         .replace('"doc": "brew.md", "schema": "outDoc"', '"doc": "taste.md", "schema": "tasting"')
-        .replace('"allow": ["Read", "Write"]', '"allow": ["Read"]')
+        .replace('"allow": ["read", "write"]', '"allow": ["read"]')
         .replace('"produces": "commits"', '"produces": "report"')
         .replace('"access": "write"', '"access": "read"')
         .replace('"git": { "commit": true },', '');

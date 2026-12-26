@@ -18,8 +18,8 @@
   "output": { "doc": "nip.md", "schema": "nip" },
   "produces": "commits",
   "tools": {
-    "allow": ["Read", "Edit", "Write", "Grep", "Glob", "Task"],
-    "deny": ["WebFetch", "WebSearch"]
+    "allow": ["read", "edit", "write", "search", "find", "helpers"],
+    "deny": ["web-fetch", "web-search"]
   },
   "access": "write",
   "tree": "task",
