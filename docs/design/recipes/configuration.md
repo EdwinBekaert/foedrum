@@ -132,6 +132,30 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   It switches nothing else off: a brewer of the Brewery's own that allows a web tool keeps it ([ADR 0841b](../../adr/0841b-only-the-hop-scout-reaches-the-web-and-it-is-given-the-outside-questions-alone.md)).
 - `defaultRecipe` (optional, default `mash-in`) names the recipe `foedrum brew` runs for an issue with no recipe label, and the recipe `foedrum serve` routes a claimed order's Brewery issue with none to; it must be a recipe of the Brewery of type `mash`, or `foedrum serve`, `foedrum brew` and `foedrum doctor` refuse it in one line ([ADR 0370](../../adr/0370-foedrum-brew-runs-the-brewery-s-default-recipe-on-an-issue-with-no-recipe-label.md), [ADR 0449](../../adr/0449-foedrum-serve-routes-a-claimed-order-with-no-recipe-label-to-the-default-recipe.md)).
 - Durations (`timeout`, `deadline`) are a whole number with `s`, `m`, `h` or `d`: `"90s"`, `"30m"`, `"3d"`.
+- `turnedOff` (optional) [turns off](#turning-a-file-off) recipes, brewers and lenses by name.
+
+## Turning a file off
+
+A Brewery turns off a recipe, brewer or lens, its own or one of Foedrum's [defaults](defaults.md), without removing or replacing its file ([ADR 2269a](../../adr/2269a-a-brewery-can-turn-off-a-recipe-brewer-or-lens-in-foedrum-jsonc.md)):
+
+```jsonc
+"turnedOff": {
+  "recipes": ["dry-hop", "deep-mash"],
+  "brewers": ["lab-tech"],
+  "lenses": ["plan/security"]
+}
+```
+
+- Every file still loads, so a batch already on a recipe turned off goes on with it, and with its brewers and lenses, after a restart too.
+- A recipe turned off is offered to nobody: the Innkeeper, a plan, a walk-through and a pilot's panel cannot name it.
+  Its label, `foedrum recipe` and an answer at the recipe question are refused with one reason, and an issue that carries its label waits unrouted.
+- The load refuses, one line for each name:
+  - a name that neither the Brewery nor the defaults have;
+  - a brewer or lens that a recipe not turned off, or a brewer such a recipe runs, still needs: turn off what needs it too;
+  - what Foedrum starts by its name: the recipes `rack`, `repitch`, `mash-in`, `guest-tasting`, `nip` and `split-batch`, and the brewer `sanitizer`, with the lenses it reads;
+  - the recipe `defaultRecipe` names, and a recipe of `schedules`.
+- `foedrum doctor` lists what is turned off, and prints each refusal with its fix.
+- An existing Brewery need do nothing: without `turnedOff`, nothing is turned off.
 
 ## While serve runs
 

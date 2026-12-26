@@ -429,7 +429,7 @@ export const stateWorktreeOf = (
 /**
  * The Brewery-file checks serve, brew and resume refuse by and `foedrum doctor` reports, with the
  * same line, added to `problems` all at once: models.jsonc, what foedrum.jsonc must
- * name, the default recipe and each step's level and effort. `config` is foedrum.jsonc as it was
+ * name, the default recipe, what it turns off and each step's level and effort. `config` is foedrum.jsonc as it was
  * read, undefined when it did not pass, which is its reader's problem to say. Returns the agent
  * foedrum.jsonc names with its name, undefined when a models file did not pass or none defines it.
  */
@@ -478,6 +478,11 @@ export const breweryFileProblems = (
           `foedrum.jsonc: schedules[${index}] names the recipe "${recipe}", which the Brewery does not have`,
         );
       }
+      if (config.turnedOff?.recipes?.includes(recipe)) {
+        problems.push(
+          `foedrum.jsonc: schedules[${index}] names the recipe "${recipe}", which turnedOff names: take the entry out of schedules, or ${recipe} out of turnedOff`,
+        );
+      }
       if (
         repository !== undefined &&
         !Object.keys(config.repositories).some((repo) => sameRepo(repo, repository))
@@ -493,6 +498,13 @@ export const breweryFileProblems = (
     ? defaultRecipeProblem(config?.defaultRecipe, loaded.recipes)
     : undefined;
   if (defaulted !== undefined) problems.push(`${defaulted.what}: ${defaulted.fix}`);
+  const fallback = config?.defaultRecipe;
+  if (fallback !== undefined && config?.turnedOff?.recipes?.includes(fallback)) {
+    problems.push(
+      `foedrum.jsonc's defaultRecipe names ${fallback}, which turnedOff names: name another recipe, or take ${fallback} out of turnedOff`,
+    );
+  }
+  if (loaded.valid) problems.push(...loaded.turnedOffProblems);
   // Every step's level and effort has a translation, so no attempt finds out only when it starts.
   if (agent !== undefined) {
     for (const step of loaded.valid ? loaded.catalog.stepLevels : []) {
@@ -522,7 +534,7 @@ const readSetupFiles = ({ root, files }: Pick<ServeInputs, 'root' | 'files'>) =>
   );
   // Without the file, every default applies.
   const local = read('.foedrum/local.jsonc', files.local ?? '{}', LocalConfig, undefined, problems);
-  const loaded = loadRecipes(files.brewery);
+  const loaded = loadRecipes(files.brewery, config?.turnedOff);
   const resolved = breweryFileProblems(config, files, loaded, problems);
   if (!loaded.valid) problems.push(invalidRecipes(loaded.problems));
 

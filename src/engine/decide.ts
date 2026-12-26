@@ -1188,6 +1188,7 @@ function run(draft: Draft, command: Command): Event[] {
     case 'route': {
       requireLane(draft.batch(command.batchId), 'route', ['ordered', 'conditioning']);
       const { batchId, recipe, reason, source } = command;
+      requireTurnedOn(draft, recipe);
       const { type: recipeType, firstStep } = find(draft, recipe);
       draft.push({ type: 'batch.recipe_chosen', batchId, recipe, recipeType, reason, source });
       enter(draft, batchId, firstStep);
@@ -1201,6 +1202,7 @@ function run(draft: Draft, command: Command): Event[] {
       const batch = draft.batch(batchId);
       requireLane(batch, 'recipe', ['ordered', 'conditioning', 'stuck']);
       requireOffer(batch, 'recipe');
+      requireTurnedOn(draft, recipe);
       const { type: recipeType, firstStep } = find(draft, recipe);
       draft.push({
         type: 'batch.recipe_chosen',
@@ -3322,6 +3324,8 @@ function chooseRecipe(
       `step ${stepId} chooses the recipe: answer one of the options: ${options.join(', ')}`,
     );
   }
+  // The question may have been asked before the recipe was turned off.
+  requireTurnedOn(draft, recipe);
   const { type: recipeType, firstStep } = find(draft, recipe);
   // As the router holds a route at the recipe's limit: an answer is no way past it.
   const held = routeHold(
@@ -3971,6 +3975,12 @@ function find(draft: Draft, name: string): Recipe {
   const recipe = draft.context.recipes.find(name);
   if (recipe === undefined) throw new Refusal(`the Brewery has no recipe ${name}`);
   return recipe;
+}
+
+/** Refuses to start a batch on a recipe the Brewery turned off; a batch already on it goes on. */
+function requireTurnedOn(draft: Draft, name: string): void {
+  const off = draft.context.recipes.turnedOff?.(name);
+  if (off !== undefined) throw new Refusal(off);
 }
 
 /** Refuses a step the batch's recipe does not have: its file changed under the batch. */
