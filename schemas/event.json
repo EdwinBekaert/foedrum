@@ -3558,6 +3558,17 @@
                               "by": {
                                 "type": "string",
                                 "pattern": "\\S"
+                              },
+                              "via": {
+                                "type": "string",
+                                "enum": [
+                                  "plugin",
+                                  "terminal",
+                                  "comment",
+                                  "dashboard",
+                                  "barkeeper",
+                                  "once"
+                                ]
                               }
                             },
                             "required": [
