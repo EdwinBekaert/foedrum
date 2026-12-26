@@ -58,7 +58,7 @@ const blocks = (id: string, model: string) => ({
   lens: `plan/${id}`,
   blocking: true,
   goto: 'plan',
-  maxRounds: 2,
+  maxRounds: 1,
   model,
 });
 
@@ -707,38 +707,30 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     );
   });
 
-  it('when coverage and sizing both block, the plan goes back for coverage first and sizing next', async () => {
+  it('when coverage and sizing both block, the plan goes back once, for both of them', async () => {
     const script = {
-      plan: [planned, replanned(), replanned()],
-      coverage: [asksChanges(guide), approves, approves],
-      sizing: [asksChanges(big), asksChanges(big), approves],
+      plan: [planned, replanned()],
+      coverage: [asksChanges(guide), approves],
+      sizing: [asksChanges(big), approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     const attempts = log().state().batches.get('12-1')?.steps.get('plan')?.attempts;
     assert.equal(attempts?.get(2)?.route?.from, 'coverage');
-    assert.equal(attempts?.get(3)?.route?.from, 'sizing');
-    assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 3 });
-    // Sizing's findings wait a round: the first route carries only coverage's.
-    const route = (key: string) => /name="route">([^<]*)</.exec(prompts.get(key) ?? '')?.[1] ?? '';
-    assert.ok(route('plan#2').includes(JSON.stringify(guide.why)), route('plan#2'));
-    assert.ok(!route('plan#2').includes(JSON.stringify(big.why)), route('plan#2'));
-    assert.ok(route('plan#3').includes(JSON.stringify(big.why)), route('plan#3'));
+    assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 2 });
   });
 
-  it("coverage and sizing share the group's two rounds: three plans at most (ADR 0354)", async () => {
+  it("coverage and sizing share the group's one round: two plans at most (ADR 0354)", async () => {
     const script = {
-      plan: [planned, replanned(), replanned()],
+      plan: [planned, replanned()],
       coverage: [asksChanges(guide), approves],
-      sizing: [asksChanges(big), asksChanges(big), asksChanges(big)],
+      sizing: [asksChanges(big), asksChanges(big)],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
-    // Coverage's round, then sizing's alone: sizing asks again on the third plan, and the group's
-    // route has no round left.
-    assert.ok(started.includes('plan#3'), started.join(' '));
-    assert.ok(!started.includes('plan#4'), started.join(' '));
-    assert.equal(stuckReason().kind, 'blocked');
+    assert.ok(started.includes('plan#2'), started.join(' '));
+    assert.ok(!started.includes('plan#3'), started.join(' '));
+    assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 2 });
     assert.ok(
-      review().includes(`- ${code('sizing')} #3: major, open: ${plain(big.why)}`),
+      review().includes(`- ${code('sizing')} #2: major, open: ${plain(big.why)}`),
       review(),
     );
   });
@@ -779,34 +771,26 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     assert.equal(stuckReason().kind, 'attempts_exhausted');
   });
 
-  it('a blocking plan lens that runs out of its rounds leaves the batch Stuck with its finding open: regression test', async () => {
+  it('a plan with findings left after its one correction round waits for its review with them listed', async () => {
     const script = {
-      plan: [planned, replanned(), replanned()],
-      coverage: [asksChanges(guide), asksChanges(guide), asksChanges(guide)],
-      sizing: [approves, approves, approves],
+      plan: [planned, replanned()],
+      coverage: [asksChanges(guide), asksChanges(guide)],
+      sizing: [approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
-    assert.ok(started.includes('coverage#3'), started.join(' '));
-    assert.ok(!started.includes('plan#4'), started.join(' '));
-    assert.equal(stuckReason().kind, 'blocked');
+    assert.ok(started.includes('coverage#2'), started.join(' '));
+    assert.ok(!started.includes('plan#3'), started.join(' '));
+    assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 2 });
     assert.ok(
-      review().includes(`- ${code('coverage')} #3: major, open: ${plain(guide.why)}`),
+      review().includes(`- ${code('coverage')} #2: major, open: ${plain(guide.why)}`),
       review(),
     );
-  });
-
-  it("a plan whose findings outlast the rounds is Stuck, and a person's skip brings it to its review (ADR 0354): regression test", async () => {
-    const script = {
-      plan: [planned, replanned(), replanned()],
-      coverage: [asksChanges(guide), asksChanges(guide), asksChanges(guide)],
-      sizing: [approves, approves, approves],
-    };
-    assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
-    assert.equal(stuckReason().kind, 'blocked');
     const at = new Date('2026-11-08T12:00:00.000Z');
-    const skipped = log().issue({ kind: 'skip', batchId: '12-1', by: 'ann', via: 'terminal' }, at);
-    assert.equal(skipped.kind, 'accepted', JSON.stringify(skipped));
-    assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 3 });
+    const approved = log().issue(
+      { kind: 'approve', batchId: '12-1', by: 'ann', via: 'terminal' },
+      at,
+    );
+    assert.equal(approved.kind, 'accepted', JSON.stringify(approved));
   });
 
   it("a person's lauter on the default mash opens its session and tastes nothing again: regression test", async () => {
@@ -843,21 +827,28 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 2 });
   });
 
-  it("after a person's retry, a lens that used both its rounds and blocks the new plan leaves the batch Stuck: regression test", async () => {
+  it("a person's retry at the review starts a full review, with a correction round of its own", async () => {
     const script = {
-      plan: [planned, replanned(), replanned(), planned],
-      coverage: [asksChanges(guide), asksChanges(guide), approves, asksChanges(guide)],
-      sizing: [approves, approves, approves, approves],
+      plan: [planned, replanned(), planned, replanned()],
+      coverage: [asksChanges(guide), asksChanges(guide), asksChanges(guide), approves],
+      sizing: [approves, approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
-    assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 3 });
+    assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 2 });
+    const before = started.length;
     const at = new Date('2026-11-05T12:00:00.000Z');
     const retried = log().issue({ kind: 'retry', batchId: '12-1', by: 'ann', via: 'terminal' }, at);
     assert.equal(retried.kind, 'accepted', JSON.stringify(retried));
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
-    assert.ok(started.includes('coverage#4'), started.join(' '));
-    assert.ok(!started.includes('plan#5'), started.join(' '));
-    assert.equal(stuckReason().kind, 'blocked');
+    // Every lens reads the new plan, also sizing, which approved the first.
+    assert.deepStrictEqual(started.slice(before).sort(), [
+      'coverage#3',
+      'coverage#4',
+      'plan#3',
+      'plan#4',
+      'sizing#2',
+    ]);
+    assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 4 });
   });
 
   it('deep-mash runs its five lenses after the plan, and the plan waits for its review', async () => {

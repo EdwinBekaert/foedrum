@@ -287,13 +287,13 @@ describe("the default recipes' Tasters, every finding routed (ADR 0354)", () => 
     ['mash', ['coverage', 'sizing']],
     ['deep-mash', ['coverage', 'sizing', 'order-and-overlap', 'testability', 'security']],
   ] as const) {
-    it(`${name} sends every plan lens's findings back to the plan, twice at most in all`, () => {
+    it(`${name} sends every plan lens's findings back to the plan, once at most in all`, () => {
       assert.ok(loaded.valid);
       const recipe = loaded.recipes.find(name);
       assert.deepEqual(recipe?.children('taste'), [...children]);
       for (const child of children) {
         assert.equal(recipe.routesTo(child, 'findings'), 'plan', child);
-        assert.equal(recipe.maxRounds(child, 'findings'), 2, child);
+        assert.equal(recipe.maxRounds(child, 'findings'), 1, child);
       }
     });
   }

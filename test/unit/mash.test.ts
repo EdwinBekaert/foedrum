@@ -610,9 +610,9 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
       );
       assert.doesNotMatch(prompts[1] ?? '', /name="change"/);
       const { lane } = log().state().batches.get('12-1') ?? assert.fail('no batch 12-1');
-      assert.equal(lane.kind === 'stuck' ? lane.reason.kind : lane.kind, 'blocked');
-      const status = comments().find(({ body }) => body.includes('Foedrum · batch'))?.body ?? '';
-      assert.ok(status.includes(finding.why), status);
+      assert.equal(lane.kind === 'stuck' ? lane.reason.kind : lane.kind, 'plan_review');
+      const shown = planComment() ?? assert.fail(JSON.stringify(comments()));
+      assert.ok(shown.includes(`- ${code('naive')} #2: major, open: ${plain(finding.why)}`), shown);
     });
   });
 
@@ -786,7 +786,7 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
       const script = [planned, blocks, replanned, stillBlocks, replanned, stillBlocks];
       assert.equal(await runBrew(setup, tasting(script), request), 3, lines.join('\n'));
       const { lane } = log().state().batches.get('12-1') ?? assert.fail('no batch 12-1');
-      assert.equal(lane.kind === 'stuck' ? lane.reason.kind : lane.kind, 'blocked');
+      assert.equal(lane.kind === 'stuck' ? lane.reason.kind : lane.kind, 'plan_review');
       const last = started.filter((ref) => ref.startsWith('naive#')).length;
       const shown = planComment() ?? assert.fail(JSON.stringify(comments()));
       const review = shown.slice(shown.indexOf('**Review**'), shown.indexOf('**Gate**')).trim();
