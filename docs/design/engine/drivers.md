@@ -36,7 +36,7 @@ flowchart TD
   The default `foedrum.jsonc` carries the learning and the cleanup, each every 4 weeks, the cleanup `after` the learning; no built-in timer opens either.
   An entry with `after` opens only once the other entry's last issue is newer than its own last and that issue's batch has asked its list of proposals (it was Stuck with it, though a person may have answered since) or ended without one (no proposal kept, or cancelled); it does not wait for the answer.
   An issue that is closed, or 28 days old, with its batch never having asked does not hold the entry off: it opens then (`learningAsked`, `src/engine/schedules.ts`).
-  A person can still start a learning run at any time with a Brewery issue labelled `recipe:repitch`.
+  A person can still start a learning run at any time with a Brewery issue labelled `recipe:repitch`; without the entry's title it is none of the entry's issues, so it releases no cleanup.
   A read or an open that fails opens nothing and says so in one line, and the next read an hour later tries again.
   Once a cleanup recipe, one with an `archive` step, ran to its end, the engine closes its issue with a comment such as `Rack ran; Foedrum closes this cleanup.`, so the next one can open (`dueClose`, `src/engine/brewery-closes.ts`); an issue of another schedule stays open until a person closes it, and holds its entry off until then.
   The intake orders them as any Brewery issue, so only when gh's login is in `users`, as `foedrum init` puts it; `foedrum brew` opens none.

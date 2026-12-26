@@ -179,7 +179,7 @@ The counts are read and written in the transaction that records them, so a write
 The Barkeeper's `concurrency` needs an event store; a person's does not, and records nothing.
 
 The right `nipper` covers `foedrum recipe <issue> nip <reason>`, of the Brewery (`#<n>`) or of a target repository (`<alias>#<n>`, claimed as the engineer's command claims it), and only on an issue that never had a batch and that nobody outside `users` wrote in where a brewer reads it ([ADR 2226d](../../adr/2226d-the-barkeeper-changes-the-counts-and-gives-the-nipper-small-work.md)).
-`nip` there is the default of `foedrum.jsonc`'s `barkeeperRecipe`: when the setting names another recipe, the right covers that one and `nip` no longer ([ADR 2339](../../adr/2339-each-role-is-a-setting-and-rack-is-a-schedule.md)).
+`nip` there, and wherever these pages write the Barkeeper's `recipe <issue> nip`, is the default of `foedrum.jsonc`'s `barkeeperRecipe`: when the setting names another recipe, the right covers that one and `nip` no longer ([ADR 2339](../../adr/2339-each-role-is-a-setting-and-rack-is-a-schedule.md)).
 Before anything is claimed or ordered it reads the issue from GitHub, and refuses it when any of this holds:
 
 - it, or what says who wrote it, cannot be read;
