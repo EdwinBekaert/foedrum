@@ -27,6 +27,7 @@ import { agentOf, DEFAULT_AGENT } from '../schemas/models.ts';
 import { openSessionFolder } from '../workspace/barkeeper-checkouts.ts';
 import { runGitWith } from '../workspace/git.ts';
 import { noSessionsOf, outsideSession, thisMachine } from './brew-main.ts';
+import { done, failed } from './commands.ts';
 import type { CliResult } from './run.ts';
 import {
   attemptClone,
@@ -80,9 +81,8 @@ const TRUST =
   'foedrum barkeeper: Claude Code may ask whether you trust this folder, your Brewery; answering No ends the session';
 
 const said = (exitCode: number, line: string): CliResult => ({
+  ...failed('barkeeper', line),
   exitCode,
-  stdout: '',
-  stderr: `foedrum barkeeper: ${line}\n`,
 });
 
 const openWindow = async (
@@ -102,7 +102,7 @@ const openWindow = async (
   if (opened.kind === 'opened') {
     const asked =
       'foedrum barkeeper: asked for a new window that runs foedrum barkeeper; if no window opened, run that command in a terminal';
-    return { exitCode: 0, stdout: `${asked}\n`, stderr: '' };
+    return done(`${asked}\n`);
   }
   return said(
     5,
