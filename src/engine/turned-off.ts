@@ -3,30 +3,12 @@
 // off, and what still needs a name refuses it (docs/design/recipes/configuration.md).
 
 import type { TurnedOff } from '../schemas/brewery-config.ts';
-import { MASH_IN } from './mash-in.ts';
-import { NIP } from './nipper.ts';
-import { PULL_REQUEST_RECIPE } from './pull-request-claims.ts';
 import type { ShelvedBrewer, StepBrewer } from './recipe-files.ts';
+import { type Roles, rolesOf } from './roles.ts';
 
 /** Why no batch is started on the recipe `name`, which the Brewery turned off. */
 export const turnedOffReason = (name: string): string =>
   `the Brewery turned the recipe ${name} off: take it out of "turnedOff" in foedrum.jsonc to use it again`;
-
-/** The brewer Foedrum runs by its name, outside every recipe. */
-export const SANITIZER = 'sanitizer';
-
-/** What Foedrum starts by its name, which turning off would leave with nothing to run. */
-const startedByName = () => ({
-  recipes: new Map([
-    ['rack', 'foedrum serve starts by that name'],
-    ['repitch', 'foedrum serve reads by that name to time the rack issue'],
-    [MASH_IN, 'foedrum mash starts'],
-    [PULL_REQUEST_RECIPE, 'foedrum pr starts for a pull request'],
-    [NIP, 'the Barkeeper orders with'],
-    ['split-batch', "Foedrum's issue to evaluate a change of text is labelled with"],
-  ]),
-  brewers: new Map([[SANITIZER, 'Foedrum runs to clean the text of an issue it claims']]),
-});
 
 /** The loaded files, by name. */
 interface LoadedNames {
@@ -41,7 +23,11 @@ const add = (needs: Map<string, Set<string>>, name: string, user: string): void 
 };
 
 /** What the recipes that are not turned off need, by brewer and by lens. */
-const neededBy = (off: readonly string[], { recipes, brewers }: LoadedNames) => {
+const neededBy = (
+  off: readonly string[],
+  { recipes, brewers }: LoadedNames,
+  { sanitizerBrewer }: Roles,
+) => {
   const neededBrewers = new Map<string, Set<string>>();
   const neededLenses = new Map<string, Set<string>>();
   const reads = (brewer: string): void => {
@@ -60,36 +46,51 @@ const neededBy = (off: readonly string[], { recipes, brewers }: LoadedNames) => 
       reads(brewer.name);
     }
   }
-  reads(SANITIZER);
+  reads(sanitizerBrewer);
   return { brewers: neededBrewers, lenses: neededLenses };
 };
 
+/** The setting that names each role's recipe or brewer, by the name it has. */
+const namedBy = (roles: Roles) => {
+  const recipes = new Map<string, Set<string>>();
+  const brewers = new Map<string, Set<string>>();
+  for (const [setting, name] of Object.entries(roles)) {
+    add(setting === 'sanitizerBrewer' ? brewers : recipes, name, setting);
+  }
+  return { recipes, brewers };
+};
+
 /**
- * One line, `<what>: <fix>`, for each name turned off that cannot be: Foedrum starts it by that
- * name, no file has it, or a recipe or brewer in use needs it.
+ * One line, `<what>: <fix>`, for each name turned off that cannot be: a setting names it, no file
+ * has it, or a recipe or brewer in use needs it.
  */
 export function turnedOffProblems(
   { recipes = [], brewers = [], lenses = [] }: TurnedOff,
   loaded: LoadedNames,
+  roles: Roles = rolesOf(),
 ): string[] {
-  const started = startedByName();
-  const needed = neededBy(recipes, loaded);
+  const settings = namedBy(roles);
+  const needed = neededBy(recipes, loaded, roles);
   const kinds = [
-    { kind: 'recipe', names: recipes, has: loaded.recipes, started: started.recipes },
+    { kind: 'recipe', names: recipes, has: loaded.recipes, set: settings.recipes },
     {
       kind: 'brewer',
       names: brewers,
       has: loaded.brewers,
-      started: started.brewers,
+      set: settings.brewers,
       needed: needed.brewers,
     },
     { kind: 'lens', names: lenses, has: loaded.lenses, needed: needed.lenses },
   ];
-  return kinds.flatMap(({ kind, names, has, started, needed }) =>
+  return kinds.flatMap(({ kind, names, has, set, needed }) =>
     names.flatMap((name) => {
       const named = `foedrum.jsonc's turnedOff names the ${kind} ${name}, which`;
-      const starter = started?.get(name);
-      if (starter !== undefined) return [`${named} ${starter}: take it out of turnedOff`];
+      const by = set?.get(name);
+      if (by !== undefined) {
+        return [
+          `${named} ${[...by].join(' and ')} names: name another ${kind} there, or take ${name} out of turnedOff`,
+        ];
+      }
       if (!has.has(name)) {
         return [
           `${named} neither the Brewery nor Foedrum's defaults have: correct the name or take it out of turnedOff`,

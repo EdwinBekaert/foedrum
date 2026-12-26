@@ -16,7 +16,9 @@ import { APPROVED_HEAD, claimOrigin, MOVED_HEAD } from '../helpers/pull-request-
 const t0 = new Date('2026-12-18T12:00:00.000Z');
 const batchId = 'web-7';
 // The Taster's step alone, so the head is read first at the attempt a proven bump skips.
-const recipes = fakeRecipes({ [PULL_REQUEST_RECIPE]: fakeRecipe({ steps: ['taste'] }) });
+const recipes = fakeRecipes({
+  [PULL_REQUEST_RECIPE]: fakeRecipe({ steps: ['taste'], guest: true }),
+});
 
 describe('the gates before a start', () => {
   it('holds a proven bump whose head moved for a person, and neither reads its proof nor tries to skip it', async (t) => {

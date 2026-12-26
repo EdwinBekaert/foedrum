@@ -38,7 +38,7 @@ import {
   root,
   serveInputs,
 } from '../helpers/serve-brewery.ts';
-import { assertLine, defaultInputs, type OwnFiles } from '../helpers/turned-off.ts';
+import { assertLine, defaultInputs, type OwnFiles, ownCopy } from '../helpers/turned-off.ts';
 
 const inputs = serveInputs;
 // What the helper's foedrum.jsonc maps acme/web's checks to.
@@ -1178,24 +1178,92 @@ describe('serveSetup: what foedrum.jsonc turns off', () => {
     );
   });
 
-  it('refuses turning off each recipe and brewer Foedrum starts by its name, naming what starts it', () => {
-    const started: [string, RegExp][] = [
-      ['rack', /\bserve\b/],
-      ['repitch', /\bserve\b|\bschedules?\b|learning/i],
-      ['mash-in', /foedrum mash\b(?!-)/],
-      ['guest-tasting', /foedrum pr\b/],
-      ['nip', /foedrum nip\b|Barkeeper/],
-      ['split-batch', /evaluat/i],
-      ['sanitizer', /claim/i],
+  it('refuses to turn off what a setting names, and names the setting', () => {
+    // Left out, each setting names its default.
+    const defaults: [string, string][] = [
+      ['defaultRecipe', 'mash-in'],
+      ['pullRequestRecipe', 'guest-tasting'],
+      ['barkeeperRecipe', 'nip'],
+      ['evaluationRecipe', 'split-batch'],
+      ['sanitizerBrewer', 'sanitizer'],
     ];
-    const problems = refused(
-      turningOff({
-        recipes: started.map(([name]) => name).filter((name) => name !== 'sanitizer'),
-        brewers: ['sanitizer'],
-      }),
+    const written: [string, string][] = [
+      ['pullRequestRecipe', 'house-guest'],
+      ['barkeeperRecipe', 'house-nip'],
+      ['evaluationRecipe', 'house-split'],
+      ['sanitizerBrewer', 'house-sanitizer'],
+    ];
+    const own = {
+      recipes: [
+        ownCopy('recipes', 'guest-tasting', 'house-guest'),
+        ownCopy('recipes', 'nip', 'house-nip'),
+        ownCopy('recipes', 'split-batch', 'house-split'),
+      ],
+      brewers: [ownCopy('brewers', 'sanitizer', 'house-sanitizer')],
+    };
+    for (const [settings, named] of [
+      [{}, defaults],
+      [Object.fromEntries(written), written],
+    ] as const) {
+      const off = (brewer: boolean) =>
+        named.map(([, name]) => name).filter((name) => name.endsWith('sanitizer') === brewer);
+      const problems = refused(
+        defaultInputs({ ...settings, turnedOff: { recipes: off(false), brewers: off(true) } }, own),
+      );
+      for (const [setting, name] of named) {
+        assertLine(problems, new RegExp(`\\b${setting}\\b`), new RegExp(`\\b${name}\\b`));
+      }
+    }
+  });
+
+  it('turns mash-in off once defaultRecipe names another recipe', () => {
+    const own = { recipes: [ownCopy('recipes', 'mash-in', 'house-mash')] };
+    const fields = { defaultRecipe: 'house-mash', turnedOff: { recipes: ['mash-in'] } };
+    const given = defaultInputs(fields, own);
+    ready(given);
+    // doctor checks what is turned off against the roles the file names, as serve does.
+    const { config: file, models: agents, brewery } = given.files;
+    const { problems } = diagnose({ ...linux(), config: file, models: agents, brewery });
+    assert.deepEqual(
+      problems.filter(({ required }) => required),
+      [],
     );
-    for (const [name, starter] of started) {
-      assertLine(problems, new RegExp(`\\b${name}\\b`), starter);
+  });
+
+  it("turns off each other role's default once its setting names another", () => {
+    const own = {
+      recipes: [
+        ownCopy('recipes', 'guest-tasting', 'house-guest'),
+        ownCopy('recipes', 'nip', 'house-nip'),
+        ownCopy('recipes', 'split-batch', 'house-split'),
+      ],
+      brewers: [ownCopy('brewers', 'sanitizer', 'house-sanitizer')],
+    };
+    ready(
+      defaultInputs(
+        {
+          pullRequestRecipe: 'house-guest',
+          barkeeperRecipe: 'house-nip',
+          evaluationRecipe: 'house-split',
+          sanitizerBrewer: 'house-sanitizer',
+          turnedOff: {
+            recipes: ['guest-tasting', 'nip', 'split-batch'],
+            brewers: ['sanitizer'],
+          },
+        },
+        own,
+      ),
+    );
+  });
+
+  it('repitch can be turned off once its schedules entry is gone', () => {
+    const turnedOff = { recipes: ['repitch', 'rack'] };
+    ready(defaultInputs({ turnedOff }));
+    for (const recipe of turnedOff.recipes) {
+      const schedules = [{ recipe, every: '28d' }];
+      const problems = refused(defaultInputs({ schedules, turnedOff: { recipes: [recipe] } }));
+      assert.equal(problems.length, 1, problems.join('\n'));
+      assertLine(problems, /\bschedules\b/, /\bentry\b/, new RegExp(`\\b${recipe}\\b`));
     }
   });
 
@@ -1210,5 +1278,223 @@ describe('serveSetup: what foedrum.jsonc turns off', () => {
     const schedules = [{ recipe: 'stout', every: '7d' }];
     const problems = refused(defaultInputs({ schedules, turnedOff: { recipes: ['stout'] } }));
     assertLine(problems, /\bschedules\b/, /\bstout\b/);
+  });
+});
+
+describe('serveSetup: the schedules entry another entry runs after', () => {
+  const entry = (recipe: string, after?: string, more: Record<string, unknown> = {}) => ({
+    recipe,
+    every: '28d',
+    ...(after === undefined ? {} : { after }),
+    ...more,
+  });
+  /** The setup's line that matches `patterns`, which recipe, order and doctor give too. */
+  const lineEverywhere = (given: ServeInputs, ...patterns: RegExp[]): string => {
+    const line = refused(given).find((each) => patterns.every((pattern) => pattern.test(each)));
+    assert.ok(line !== undefined, `no line matches ${patterns.join(' and ')}`);
+    assert.ok(setupFileProblems(given).includes(line), 'recipe and order do not give the line');
+    const { config: file, models: agents, brewery } = given.files;
+    const printed = diagnose({ ...linux(), config: file, models: agents, brewery })
+      .problems.filter(({ required }) => required)
+      .map(({ what, fix }) => `${what}: ${fix}`);
+    assert.ok(printed.includes(line), `doctor does not print the line:\n${printed.join('\n')}`);
+    return line;
+  };
+  const renamed = {
+    recipes: [ownCopy('recipes', 'repitch', 'learn'), ownCopy('recipes', 'rack', 'sweep')],
+  };
+
+  it('serve and doctor refuse a cleanup entry that does not run after the learning entry', () => {
+    for (const schedules of [
+      [entry('repitch'), entry('rack')],
+      [entry('repitch'), entry('stout'), entry('rack', 'stout')],
+      [entry('rack')],
+    ]) {
+      lineEverywhere(defaultInputs({ schedules }), /\brack\b/, /\bafter\b/, /\brepitch\b/);
+    }
+    // Cleanup and learning by their steps, whatever their names.
+    const turnedOff = { recipes: ['repitch', 'rack'] };
+    const schedules = [entry('learn'), entry('sweep')];
+    lineEverywhere(
+      defaultInputs({ schedules, turnedOff }, renamed),
+      /\bsweep\b/,
+      /\bafter\b/,
+      /\blearn\b/,
+    );
+    ready(
+      defaultInputs({ schedules: [entry('learn'), entry('sweep', 'learn')], turnedOff }, renamed),
+    );
+  });
+
+  it('refuses entries that wait for each other', () => {
+    lineEverywhere(
+      defaultInputs({ schedules: [entry('repitch', 'rack'), entry('rack', 'repitch')] }),
+      /\brepitch\b/,
+      /\brack\b/,
+      /\bafter\b/,
+    );
+    lineEverywhere(
+      defaultInputs({
+        schedules: [entry('stout', 'porter'), entry('porter', 'pint'), entry('pint', 'stout')],
+      }),
+      /\bafter\b/,
+      /circle|each other/i,
+    );
+    // An entry that only leads into a circle is not in it, and the walk from it still ends.
+    const into = defaultInputs({
+      schedules: [entry('stout', 'porter'), entry('porter', 'pint'), entry('pint', 'porter')],
+    });
+    lineEverywhere(into, /\bporter, pint\b/, /circle|each other/i);
+    assert.equal(refused(into).length, 1, refused(into).join('\n'));
+  });
+
+  it('refuses an after that names no other entry of the same repository, a line for each', () => {
+    // No entry of that recipe, and its own entry.
+    const two = defaultInputs({
+      schedules: [entry('stout', 'pint'), entry('porter', 'porter')],
+    });
+    lineEverywhere(two, /\bstout\b/, /\bafter\b/, /\bpint\b/);
+    lineEverywhere(two, /\bporter\b/, /\bafter\b/);
+    assert.equal(refused(two).length, 2, refused(two).join('\n'));
+    const elsewhere = [
+      entry('porter', undefined, { repository: 'acme/web' }),
+      entry('stout', 'porter'),
+    ];
+    lineEverywhere(defaultInputs({ schedules: elsewhere }), /\bstout\b/, /\bafter\b/, /\bporter\b/);
+  });
+
+  it('takes an after whose entry spells the same repository in another case', () => {
+    const schedules = [
+      entry('porter', undefined, { repository: 'acme/web' }),
+      entry('stout', 'porter', { repository: 'Acme/Web' }),
+    ];
+    ready(defaultInputs({ schedules }));
+  });
+
+  it('takes a cleanup entry with no after once the learning recipe is turned off', () => {
+    ready(defaultInputs({ schedules: [entry('rack')], turnedOff: { recipes: ['repitch'] } }));
+  });
+
+  it('takes a cleanup entry after the learning entry, and one with no after where nothing learns: regression test', () => {
+    ready(defaultInputs({ schedules: [entry('repitch'), entry('rack', 'repitch')] }));
+    const { files } = inputs();
+    ready(
+      inputs({
+        files: {
+          ...files,
+          config: config({ schedules: [entry('sweep')] }),
+          brewery: {
+            ...files.brewery,
+            recipes: [...files.brewery.recipes, ownCopy('recipes', 'rack', 'sweep')],
+          },
+        },
+      }),
+    );
+  });
+});
+
+describe('serveSetup: the recipe or brewer foedrum.jsonc gives each role', () => {
+  /** `name` as a whole word, which `mash-in` is not of `mash`. */
+  const word = (name: string): RegExp => new RegExp(`(?<![\\w-])${name}(?![\\w-])`);
+
+  it('refuses a pullRequestRecipe that is no guest recipe', () => {
+    for (const name of ['stout', 'phantom']) {
+      const problems = refused(defaultInputs({ pullRequestRecipe: name }));
+      assertLine(problems, /\bpullRequestRecipe\b/, word(name), /"guest"|\bguest\b/i);
+    }
+  });
+
+  it('refuses a barkeeperRecipe, an evaluationRecipe and a sanitizerBrewer that cannot do the role', () => {
+    // Each setting with what it names, and what its line asks of the name.
+    const cases: [string, string, RegExp][] = [
+      ['barkeeperRecipe', 'mash', /pull request|openPullRequest/i],
+      // Of type brew and no guest's, and it opens no pull request.
+      ['barkeeperRecipe', 'rack', /pull request|openPullRequest/i],
+      ['barkeeperRecipe', 'guest-tasting', /pull request|openPullRequest|guest/i],
+      ['barkeeperRecipe', 'phantom', /pull request|openPullRequest/i],
+      ['evaluationRecipe', 'mash', /measureText/],
+      ['evaluationRecipe', 'stout', /measureText/],
+      ['evaluationRecipe', 'phantom', /measureText/],
+      ['sanitizerBrewer', 'cellarman', /\bsanitized\b/],
+      ['sanitizerBrewer', 'phantom', /\bsanitized\b/],
+    ];
+    for (const [setting, name, asked] of cases) {
+      const problems = refused(defaultInputs({ [setting]: name }));
+      assertLine(problems, new RegExp(`\\b${setting}\\b`), word(name), asked);
+    }
+    // All three at once, as recipe and order check them too.
+    const wrong = defaultInputs({
+      barkeeperRecipe: 'rack',
+      evaluationRecipe: 'stout',
+      sanitizerBrewer: 'cellarman',
+    });
+    for (const problems of [refused(wrong), setupFileProblems(wrong)]) {
+      assertLine(problems, /\bbarkeeperRecipe\b/, word('rack'));
+      assertLine(problems, /\bevaluationRecipe\b/, word('stout'));
+      assertLine(problems, /\bsanitizerBrewer\b/, word('cellarman'));
+    }
+    // One fault alone: a copy that could do the role but for being a guest's, or for its type.
+    const copy = (name: string, as: string, field: string) => {
+      const { path, text } = ownCopy('recipes', name, as);
+      return { path, text: text.replace('"type": "brew",', field) };
+    };
+    const guest = '"type": "brew",\n  "guest": true,';
+    const mashType = '"type": "mash",';
+    const nearMisses: [string, ReturnType<typeof copy>, string, RegExp][] = [
+      ['barkeeperRecipe', copy('nip', 'visitor-nip', guest), 'visitor-nip', /\bguest\b/i],
+      ['barkeeperRecipe', copy('nip', 'planning-nip', mashType), 'planning-nip', /\bbrew\b/],
+      [
+        'evaluationRecipe',
+        copy('split-batch', 'visitor-split', guest),
+        'visitor-split',
+        /\bguest\b/i,
+      ],
+      [
+        'evaluationRecipe',
+        copy('split-batch', 'planning-split', mashType),
+        'planning-split',
+        /\bbrew\b/,
+      ],
+    ];
+    for (const [setting, recipe, name, asked] of nearMisses) {
+      const own = { recipes: [recipe] };
+      // The Brewery loads with the file: only naming it for the role is refused.
+      ready(defaultInputs({}, own));
+      const problems = refused(defaultInputs({ [setting]: name }, own));
+      assertLine(problems, new RegExp(`\\b${setting}\\b`), word(name), asked);
+    }
+  });
+
+  it('a claimed issue is cleaned by the brewer sanitizerBrewer names', () => {
+    const { path, text } = ownCopy('brewers', 'sanitizer', 'house-sanitizer');
+    const own = { brewers: [{ path, text: `${text}\nKeep the house style.\n` }] };
+    const { sanitizer } = ready(defaultInputs({ sanitizerBrewer: 'house-sanitizer' }, own));
+    assert.equal(sanitizer?.brewer.name, 'house-sanitizer');
+    assert.match(sanitizer?.instructions ?? '', /Keep the house style\./);
+  });
+
+  it("takes each role setting that names the Brewery's own copy of the default: regression test", () => {
+    const own = {
+      recipes: [
+        ownCopy('recipes', 'guest-tasting', 'house-guest'),
+        ownCopy('recipes', 'nip', 'house-nip'),
+        ownCopy('recipes', 'split-batch', 'house-split'),
+      ],
+      brewers: [ownCopy('brewers', 'sanitizer', 'house-sanitizer')],
+    };
+    const fields = {
+      pullRequestRecipe: 'house-guest',
+      barkeeperRecipe: 'house-nip',
+      evaluationRecipe: 'house-split',
+      sanitizerBrewer: 'house-sanitizer',
+    };
+    ready(defaultInputs(fields, own));
+  });
+
+  it("loads a Brewery whose own file under a left-out setting's name cannot do the role: regression test", () => {
+    const own = {
+      recipes: [ownCopy('recipes', 'mash-in', 'nip'), ownCopy('recipes', 'mash-in', 'split-batch')],
+    };
+    ready(defaultInputs({}, own));
   });
 });

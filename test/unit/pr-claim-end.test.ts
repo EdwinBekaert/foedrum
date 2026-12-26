@@ -321,13 +321,13 @@ describe('foedrum pr without the recipe that reviews a pull request', () => {
       },
     }),
   );
-  const run = (recipes: ReturnType<typeof fakeRecipes>) => {
+  const run = (recipes: ReturnType<typeof fakeRecipes>, brewery = config) => {
     const github = fakeGitHub();
     const read: number[] = [];
     const result = runCli(
       ['pr', 'web#7'],
       storeCliContext(store, recipes, {
-        config: () => config,
+        config: () => brewery,
         claims: () => github.host,
         pullRequests: () => ({
           read: async (_repo, number) => {
@@ -353,6 +353,17 @@ describe('foedrum pr without the recipe that reviews a pull request', () => {
     assert.deepStrictEqual(read, []);
     assert.equal(github.refs.size, 0);
     assert.equal(store.lastEventId(), before);
+  });
+
+  it('foedrum pr routes a pull request to pullRequestRecipe, and names it when the Brewery has none', async () => {
+    const brewery = { ...config, pullRequestRecipe: 'house-guest' };
+    const without = await run(fakeRecipes({ pint, 'guest-tasting': pint }), brewery).result;
+    assert.equal(without.exitCode, 1, without.stdout);
+    assert.match(without.stderr, /^foedrum pr: the Brewery has no recipe house-guest\b/);
+    const { github, result } = run(fakeRecipes({ pint, 'house-guest': pint }), brewery);
+    const claimed = await result;
+    assert.equal(claimed.exitCode, 0, claimed.stderr);
+    assert.deepStrictEqual([...github.refs.keys()], ['acme/web#7']);
   });
 
   it('leaves foedrum order of an issue alone, which needs no such recipe', async () => {

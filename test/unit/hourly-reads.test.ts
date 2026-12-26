@@ -1,11 +1,9 @@
-// What serve's two hourly reads, the schedules' and the rack issue's, count their hour from: when
-// the last read began. A read is held by a promise the test settles, and the clock is a variable.
+// What serve's hourly read of the schedules counts its hour from: when the last read began. A read is
+// held by a promise the test settles, and the clock is a variable.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createRackSchedule } from '../../src/engine/rack-schedule.ts';
 import { createSchedules } from '../../src/engine/schedules.ts';
-import { fakeRecipe } from '../helpers/fake-recipes.ts';
 
 const HOUR = 3_600_000;
 
@@ -54,22 +52,6 @@ describe('the hourly read counts its hour from when the last read began', () => 
         issues: { list, open: async () => 1 },
         clock,
         zone: 'UTC',
-        signal: new AbortController().signal,
-        opened: () => {},
-        failed: (error) => assert.fail(String(error)),
-      }),
-    );
-    assert.equal(reads, 2);
-  });
-
-  it('reads the rack issues at the next poll after a read that took over an hour: regression test', async () => {
-    const reads = await afterASlowRead((list, clock) =>
-      createRackSchedule({
-        issues: { list, open: async () => 1 },
-        learning: { list: async () => [] },
-        asked: () => false,
-        rack: fakeRecipe({ steps: ['archive'], actions: { archive: 'archive' } }),
-        clock,
         signal: new AbortController().signal,
         opened: () => {},
         failed: (error) => assert.fail(String(error)),

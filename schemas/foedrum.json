@@ -66,6 +66,38 @@
       "type": "string",
       "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
     },
+    "barkeeper": {
+      "description": "What the session of foedrum barkeeper runs as",
+      "type": "object",
+      "properties": {
+        "agent": {
+          "description": "The agent of models.jsonc; default the Brewery's",
+          "type": "string",
+          "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+        },
+        "model": {
+          "description": "The model level; default strong",
+          "type": "string",
+          "enum": [
+            "light",
+            "standard",
+            "strong",
+            "extreme"
+          ]
+        },
+        "effort": {
+          "description": "The effort; default moderate",
+          "type": "string",
+          "enum": [
+            "small",
+            "moderate",
+            "larger",
+            "full"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "openOrders": {
       "description": "How many orders may be planned or built at once: a new order waits while that many are open; an order that only waits (for a person, another batch, a merge, a release or an evaluation issue) is not open; default 3",
       "type": "integer",
@@ -109,7 +141,27 @@
       }
     },
     "defaultRecipe": {
-      "description": "The recipe foedrum brew runs for an issue with no recipe:<name> label, of type mash; default mash-in",
+      "description": "The recipe foedrum brew runs for an issue with no recipe:<name> label and foedrum mash starts, of type mash; default mash-in",
+      "type": "string",
+      "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+    },
+    "pullRequestRecipe": {
+      "description": "The recipe that reviews a claimed pull request, with \"guest\": true; default guest-tasting",
+      "type": "string",
+      "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+    },
+    "barkeeperRecipe": {
+      "description": "The one recipe the Barkeeper orders, of type brew, which opens a pull request and is no guest's; default nip",
+      "type": "string",
+      "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+    },
+    "evaluationRecipe": {
+      "description": "The recipe of the issue that evaluates a change to text a model reads, of type brew with a measureText check and no guest's; default split-batch",
+      "type": "string",
+      "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+    },
+    "sanitizerBrewer": {
+      "description": "The brewer that cleans the text of a claimed issue, whose output.schema is sanitized; default sanitizer",
       "type": "string",
       "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
     },
@@ -149,7 +201,7 @@
       "type": "boolean"
     },
     "schedules": {
-      "description": "The Brewery issues serve opens when they are due, each for one recipe; foedrum init writes the repitch entry every 28d",
+      "description": "The Brewery issues serve opens when they are due, each for one recipe; foedrum init writes the repitch entry every 28d and the rack entry every 28d after it",
       "type": "array",
       "items": {
         "type": "object",
@@ -190,6 +242,11 @@
           "body": {
             "description": "The text of the issue after the repository line, such as \"lenses: design-conformance\"",
             "type": "string"
+          },
+          "after": {
+            "description": "The recipe of another entry with the same repository: this entry waits until that entry has an issue newer than its own last one, whose batch asked its list or ended, or which is closed or 28 days old; an entry of a recipe that cleans up names one of a recipe that learns",
+            "type": "string",
+            "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
           }
         },
         "required": [

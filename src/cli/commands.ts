@@ -71,11 +71,12 @@ import { ORDER_CHANGED_QUESTION, PROOF_CHANGED_QUESTION } from '../engine/order-
 import { ORDER_CLEANED_QUESTION, ORDER_SECRET_QUESTION } from '../engine/order-secrets.ts';
 import { stopAtText } from '../engine/pauses.ts';
 import { openedPullRequest } from '../engine/pull-request.ts';
-import { PULL_REQUEST_RECIPE, type PullRequestFacts } from '../engine/pull-request-claims.ts';
+import type { PullRequestFacts } from '../engine/pull-request-claims.ts';
 import { shownPause } from '../engine/pull-request-fix.ts';
 import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import { onePerOrder, placeAt, rankQueue, rankRefusal } from '../engine/ranks.ts';
 import { recipeLabels } from '../engine/recipe-labels.ts';
+import { rolesOf } from '../engine/roles.ts';
 import { batchOf } from '../engine/state-branch.ts';
 import { answerForms, answerFormsOf, typedAnswers } from '../engine/stuck-text.ts';
 import { sameRepo } from '../engine/task-tree.ts';
@@ -150,7 +151,7 @@ import { brewOwner } from './driver-owner.ts';
 import { findingsWords } from './findings-words.ts';
 import { keptBranchLines } from './kept-branches.ts';
 import { formatLensModels, formatLensReport, lensModels, lensReport } from './lens-report.ts';
-import { newestDecisions, overviewOf, overviewText } from './overview.ts';
+import { newestDecisions, overviewOf } from './overview.ts';
 import { stopInstant } from './pause-time.ts';
 import { formatReplay } from './replay.ts';
 import { commitLacking, commitOffBatch } from './rewind-commits.ts';
@@ -1138,6 +1139,10 @@ export const orderIssue = async (
   };
 };
 
+/** Why the Barkeeper's `recipe` orders nothing: it names one recipe, barkeeperRecipe's `nip`. */
+const onlyNip = (nip: string, name: string): string =>
+  `the Barkeeper orders only an issue that never had a batch, with the recipe ${nip} alone; ${name} is not ordered`;
+
 /**
  * `recipe <issue> nip` from the Barkeeper on an issue with no batch: the batch ordered and its
  * recipe chosen in one, or why not. The right and what a person decided come first, and who wrote
@@ -1147,6 +1152,7 @@ export const orderIssue = async (
 const orderNip = async (
   log: FoldingCommandLog,
   { order, name, claim }: Ordering,
+  recipe: string,
   reason: string,
   context: CliContext,
 ): Promise<{ batchId: string } | { refused: string }> => {
@@ -1161,7 +1167,7 @@ const orderNip = async (
         ? nextBatchId(log.state(), issue, archived)
         : targetBatchId(log.state(), claim.alias, issue, archived),
     ),
-    recipe: NIP,
+    recipe,
     reason,
     orders: order,
   } as const;
@@ -1185,6 +1191,8 @@ const orderNip = async (
     return { refused: `${name} had a batch, which rack archived: ${ONLY_NEW}` };
   }
   const config = claim?.config ?? context.config();
+  const nip = rolesOf(config).barkeeperRecipe;
+  if (recipe !== nip) return { refused: onlyNip(nip, name) };
   const { brewery } = config;
   if (brewery === undefined) return { refused: NAME_THE_BREWERY };
   let found: NipIssue | undefined;
@@ -1200,6 +1208,7 @@ const orderNip = async (
   const why = nipRefusal(name, found, {
     users: config.users ?? [],
     everyComment: claim !== undefined,
+    recipe: nip,
   });
   if (why !== undefined) return { refused: why };
   const ordered = await orderIssue(log.state, order, claim, {
@@ -1360,7 +1369,7 @@ export const commands: readonly RegisteredCommand[] = [
             uncappedLine(slots),
             slowLoop === undefined ? undefined : lastSlowLoopLine(slowLoop),
             await behindOrNothing(context.behind),
-            ...(await scheduleLinesOrNothing(context.schedules)),
+            ...(await scheduleLinesOrNothing(context.schedules, state)),
           ].filter((line) => line !== undefined);
           const text = formatStatus(
             state,
@@ -1745,14 +1754,15 @@ export const commands: readonly RegisteredCommand[] = [
             latest.lane.kind === 'cancelled'
           ) {
             if (typedByBarkeeper(context.surface)) {
-              // Before the claim.
+              // Before the claim. The default name on an issue with no batch reads no
+              // foedrum.jsonc here, so a dry run of it needs none: orderNip holds it to the setting.
               if (latest !== undefined || recipe !== NIP) {
-                return failed(
-                  'recipe',
-                  `the Barkeeper orders only an issue that never had a batch, with the recipe ${NIP} alone; ${name} is not ordered`,
-                );
+                const nip = rolesOf(claim?.config ?? context.config()).barkeeperRecipe;
+                if (latest !== undefined || recipe !== nip) {
+                  return failed('recipe', onlyNip(nip, name));
+                }
               }
-              const nipped = await orderNip(log, ordering, reason, context);
+              const nipped = await orderNip(log, ordering, recipe, reason, context);
               if ('refused' in nipped) return failed('recipe', nipped.refused);
               lines.push(`ordered ${name}`);
               return chose(nipped.batchId);
@@ -2167,10 +2177,11 @@ export const commands: readonly RegisteredCommand[] = [
       if (unready !== undefined) return unready;
       const { repo } = claim;
       const named = `${repo}#${issue}`;
-      if (context.recipes().find(PULL_REQUEST_RECIPE) === undefined) {
+      const guest = rolesOf(context.config()).pullRequestRecipe;
+      if (context.recipes().find(guest) === undefined) {
         return failed(
           'pr',
-          `the Brewery has no recipe ${PULL_REQUEST_RECIPE}, which reviews a pull request: ${named} is not claimed`,
+          `the Brewery has no recipe ${guest}, which reviews a pull request: ${named} is not claimed`,
         );
       }
       const { pullRequests } = context;
@@ -2226,7 +2237,7 @@ export const commands: readonly RegisteredCommand[] = [
     options: { as: 'name' },
     flags: ['take', 'override'],
     schema: MashCommand,
-    // brew's driver, routed to mash-in first, until the Innkeeper's question; with --override
+    // brew's driver, routed to the default recipe first, until the Innkeeper's question; with --override
     // also a batch that has a recipe.
     handler: async (input, context) =>
       context.brew(input, { by: context.user(), via: context.surface }),
@@ -2419,18 +2430,26 @@ export const commands: readonly RegisteredCommand[] = [
   }),
   define({
     name: 'barkeeper',
-    summary: 'Give what waits on you, what was decided, what brews and the rights',
+    summary: "Open the Barkeeper's session; with --json give the overview",
     changesState: false,
     positionals: [],
-    flags: ['json'],
-    terminalOnly: 'The side view and the dashboard read it, outside any session',
+    flags: ['json', 'new-window'],
     schema: BarkeeperCommand,
-    handler: async ({ json }, context) => {
-      const show = (events: readonly StoredEvent[], state: State) => {
-        const overview = overviewOf(events, state);
-        return done(json ? `${JSON.stringify(overview)}\n` : overviewText(overview));
-      };
-      return readBrewery('barkeeper', context, show, show([], emptyState));
+    handler: async ({ json, 'new-window': newWindow }, context) => {
+      if (json) {
+        const show = (events: readonly StoredEvent[], state: State) =>
+          done(`${JSON.stringify(overviewOf(events, state))}\n`);
+        return readBrewery('barkeeper', context, show, show([], emptyState));
+      }
+      if (typedByBarkeeper(context.surface)) {
+        return failed(
+          'barkeeper',
+          'the Barkeeper cannot open its own session: it reads the overview with --json',
+        );
+      }
+      return (
+        context.barkeeper?.(newWindow === true) ?? failed('barkeeper', 'no session can open here')
+      );
     },
   }),
 ];

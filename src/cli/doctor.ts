@@ -15,6 +15,8 @@ import {
   loadRecipes,
   replacedDefaults,
 } from '../engine/recipe-files.ts';
+import { rolesOf } from '../engine/roles.ts';
+import { missingSchedules } from '../engine/schedules.ts';
 import { mapLines } from '../engine/system-map.ts';
 import {
   isRecent,
@@ -774,7 +776,8 @@ const recipesOf = ({
 } => {
   if (brewery === undefined) return { problems: [] };
   const read = config === undefined ? undefined : readJsonc(config, BreweryConfig);
-  const loaded = loadRecipes(brewery, read?.valid ? read.value.turnedOff : undefined);
+  const settings = read?.valid ? read.value : undefined;
+  const loaded = loadRecipes(brewery, settings?.turnedOff, rolesOf(settings));
   const replacements = replacedDefaults(brewery).map(({ own, replaced }) =>
     replacementNotice(own, replaced),
   );
@@ -792,19 +795,13 @@ const recipesOf = ({
     const lines = read?.valid
       ? testLinesOf(read.value, loaded.testFirst, platform)
       : { problems: [], notices: [] };
-    // No built-in timer opens the learning issue, nor so the rack issue after it: an entry does.
-    const unscheduled: Problem[] =
-      read?.valid &&
-      loaded.recipes.find('repitch') !== undefined &&
-      !(read.value.schedules ?? []).some(({ recipe }) => recipe === 'repitch')
-        ? [
-            {
-              required: false,
-              what: 'foedrum.jsonc has no schedule for the repitch recipe',
-              fix: 'add { "recipe": "repitch", "every": "28d" } under "schedules": no learning issue opens without it, and no rack issue after it',
-            },
-          ]
-        : [];
+    // No built-in timer opens a learning or a cleanup issue: a schedules entry does.
+    const unscheduled: Problem[] = read?.valid
+      ? missingSchedules(read.value.schedules ?? [], loaded.duties).map((missing) => ({
+          required: false,
+          ...missing,
+        }))
+      : [];
     return {
       problems: [...files, ...lines.problems, ...unscheduled],
       defaults: [...loaded.defaults],

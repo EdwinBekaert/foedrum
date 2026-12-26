@@ -2,6 +2,7 @@
 // serveInputs' files with Foedrum's own defaults under them.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { attemptLimits, type LimitsOptions } from '../../src/brewers/attempt-session.ts';
 import { type ServeInputs, type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
@@ -41,6 +42,20 @@ export const defaultInputs = (
       },
     },
   });
+};
+
+/** Foedrum's default recipe or brewer `name`, as a file of the Brewery's own named `as`. */
+export const ownCopy = (
+  kind: 'recipes' | 'brewers',
+  name: string,
+  as: string,
+): { path: string; text: string } => {
+  const ext = kind === 'recipes' ? 'jsonc' : 'md';
+  const text = readFileSync(join(FOEDRUM_DEFAULTS, kind, `${name}.${ext}`), 'utf8');
+  return {
+    path: `${kind}/${as}.${ext}`,
+    text: text.replace(`"name": "${name}"`, `"name": "${as}"`),
+  };
 };
 
 /** serve's setup of `inputs`, which it accepts. */

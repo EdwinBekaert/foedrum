@@ -12,6 +12,7 @@ import { PULL_REQUEST_RECIPE } from '../../src/engine/pull-request-claims.ts';
 import { DEPENDABOT } from '../helpers/bump-facts.ts';
 import { CLAIM_REF, dependabotServe, MOVED, WEB } from '../helpers/serve-dependabot.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
+import { ownCopy } from '../helpers/turned-off.ts';
 
 describe('serve orders a proven Dependabot bump', () => {
   const f = serveFixture();
@@ -29,6 +30,17 @@ describe('serve orders a proven Dependabot bump', () => {
       author: DEPENDABOT,
     });
     assert.equal(batch?.recipe?.name, PULL_REQUEST_RECIPE);
+  });
+
+  it('the intake routes a claimed pull request to pullRequestRecipe', async () => {
+    const github = d.fresh();
+    d.open(github, 7);
+    await d.serve(github, {
+      fields: { pullRequestRecipe: 'house-guest' },
+      recipes: [ownCopy('recipes', 'guest-tasting', 'house-guest')],
+      until: () => d.batchOf('web-7')?.recipe !== undefined,
+    });
+    assert.equal(d.batchOf('web-7')?.recipe?.name, 'house-guest');
   });
 
   it('orders it at the head its facts were read at when the head moved between the listing and that read', async () => {

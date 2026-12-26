@@ -9,7 +9,7 @@ import { breweryRecipes, loadBrewery } from '../engine/brewery-files.ts';
 import { driverConcurrency, driverRecordedCap, driverRuns } from '../engine/driver-lock.ts';
 import type { EventStore } from '../engine/event-store.ts';
 import { emptyState, type State } from '../engine/fold.ts';
-import { scheduleLines } from '../engine/schedules.ts';
+import { learningAsked, scheduleLines } from '../engine/schedules.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { archivedIds } from '../engine/state-branch-git.ts';
 import { sameRepo } from '../engine/task-tree.ts';
@@ -33,6 +33,7 @@ import { CELLAR_OWNER } from '../schemas/commands.ts';
 import { codeCheckout, readBehind } from '../workspace/checkout-behind.ts';
 import { runGitWith } from '../workspace/git.ts';
 import { mutatesIn } from './attempt-brewers.ts';
+import type { BarkeeperShell } from './barkeeper-main.ts';
 import { brewerSource } from './brewer-report.ts';
 import { leasedBatches } from './commands.ts';
 import type { DoctorShell } from './doctor-facts.ts';
@@ -79,6 +80,8 @@ export const cliFromCheckout = async (
     packageModule?: string;
     /** The environment the command runs in; default the process's. */
     env?: Readonly<Record<string, string | undefined>>;
+    /** What the Barkeeper's session opens on; default this process's terminal and runners. */
+    barkeeper?: Partial<BarkeeperShell>;
   },
 ): Promise<CliResult> => {
   const env = options?.env ?? process.env;
@@ -267,12 +270,15 @@ export const cliFromCheckout = async (
       },
       behind,
       // The next time of each schedule, from the Brewery's issues as serve reads them.
-      schedules: async () => {
+      schedules: async (state) => {
         const config = readConfig();
         if (config.brewery === undefined) return [];
         const client = ghClient(config);
         const issues = githubScheduleIssues(createGitHubReads(client), client, config.brewery);
-        return scheduleLines(config.schedules ?? [], issues, now(), zone());
+        const entries = config.schedules ?? [];
+        return scheduleLines(entries, issues, now(), zone(), undefined, (issue, recipe) =>
+          learningAsked(state, issue, recipe),
+        );
       },
       // Loaded only for serve: it brings the runner, git and the state branch.
       serve: async () => (await import('./serve-main.ts')).serveFromCheckout(cwd, options),
@@ -365,6 +371,13 @@ export const cliFromCheckout = async (
           listening.stop();
         }
       },
+      // Loaded only for the bare barkeeper: it brings serve's reading of the files and git.
+      barkeeper: async (newWindow) =>
+        (await import('./barkeeper-main.ts')).barkeeperFromCheckout(cwd, {
+          ...options,
+          env,
+          newWindow,
+        }),
       // Loaded only for resume: it brings serve's setup and the worktrees.
       resume: async (input, issued) =>
         (await import('./resume-main.ts')).resumeFromCheckout(cwd, input, issued, options, mark),

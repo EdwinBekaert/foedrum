@@ -4,7 +4,6 @@
 // clock, and ends each attempt itself.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import type { AttemptPlan } from '../../src/brewers/agent.ts';
@@ -13,17 +12,20 @@ import { runServe } from '../../src/cli/serve.ts';
 import { type ServeInputs, serveSetup } from '../../src/cli/serve-config.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { repositoryChecks } from '../helpers/brewery-config.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { type FakeApiIssue, fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeSettings } from '../helpers/fake-settings.ts';
 import { agentsFile } from '../helpers/models.ts';
+import { claimOrigin } from '../helpers/pull-request-claim.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { ruleText } from '../helpers/rule-file.ts';
 import { brewer, config, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
-import { TURNED_OFF } from '../helpers/turned-off.ts';
+import { ownCopy, TURNED_OFF } from '../helpers/turned-off.ts';
 
 type Files = ServeInputs['files'];
 
@@ -476,23 +478,68 @@ describe('runServe: the settings taken over while serve runs', () => {
       await serve.until('the issue', () => lines(/opened the stout issue/).length > 0, 20 * 60_000);
     });
 
-    it('opens the rack issue once a rack recipe is added while serve runs', async () => {
-      const rack = {
-        path: 'recipes/rack.jsonc',
-        text: readFileSync(
-          join(import.meta.dirname, '..', '..', 'defaults', 'recipes', 'rack.jsonc'),
-          'utf8',
-        ),
-      };
-      // A learning issue closed: the rack issue is due as soon as there is a rack recipe.
+    it('opens the rack issue once a rack entry is added while serve runs, not with its recipe alone', async () => {
+      // A learning issue closed: an engine that times rack by its name would open one at once.
       const learning = order(20, { labels: ['recipe:repitch'], state: 'closed' });
       const serve = await serving(files(), [order(12), learning]);
-      await serve.ticks(3);
-      assert.deepStrictEqual(lines(/opened the rack issue/), []);
       serve.watched.write({
-        brewery: { recipes: [stout(), rack], brewers: [cellarman('Brew the order in')] },
+        brewery: {
+          recipes: [stout(), ownCopy('recipes', 'rack', 'rack')],
+          brewers: [cellarman('Brew the order in')],
+        },
       });
-      await serve.matching(/opened the rack issue/);
+      await serve.matching(/recipe rack added/);
+      // Past the hour after which serve reads again.
+      await serve.ticks(5, 20 * 60_000);
+      assert.deepStrictEqual(lines(/opened the rack issue/), []);
+      serve.watched.write({ config: saved({ schedules: [{ recipe: 'rack', every: '28d' }] }) });
+      // The schedules are read once an hour.
+      await serve.until(
+        'the rack issue',
+        () => lines(/opened the rack issue/).length > 0,
+        20 * 60_000,
+      );
+    });
+
+    it('routes a pull request claimed after pullRequestRecipe changed to the recipe it names now', async () => {
+      /** A guest recipe of one check step, under `name`. */
+      const guest = (name: string) => ({
+        path: `recipes/${name}.jsonc`,
+        text: recipeText(name, [checkStep('checks', 'test')], {
+          guest: true,
+          guidance: undefined,
+        }),
+      });
+      const web = { alias: 'web', intake: { labels: ['foedrum'] } };
+      const brewery = {
+        recipes: [stout(), guest('guest-tasting'), guest('house-guest')],
+        brewers: [cellarman('Brew the order in')],
+      };
+      const start = files({}, { config: saved({ concurrency: 5 }, web), brewery });
+      const claimedIssue = order(30, { labels: [], body: 'web#7' });
+      const serve = await serving(start, [order(12), claimedIssue]);
+      serve.watched.write({
+        config: saved({ concurrency: 5, pullRequestRecipe: 'house-guest' }, web),
+      });
+      await serve.until('the setting taken over', () => lines(/pullRequestRecipe/).length > 0);
+      const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
+      const key = effectKey.encode({ batchId: 'web-7', effect: 'order.issue' });
+      for (const command of [
+        {
+          kind: 'order_again',
+          batchId: 'web-7',
+          order: { issue: 7, repo: 'acme/web' },
+          by: 'ann',
+          via: 'terminal',
+          claimedPullRequest: claimOrigin(),
+        },
+        { kind: 'record', event: eventBuilders['effect.applied']({ key, result: 30 }) },
+      ] as const) {
+        const decision = log.issue(command, t0);
+        assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+      }
+      await serve.until('the route', () => state().batches.get('web-7')?.recipe !== undefined);
+      assert.equal(state().batches.get('web-7')?.recipe?.name, 'house-guest');
     });
   });
 

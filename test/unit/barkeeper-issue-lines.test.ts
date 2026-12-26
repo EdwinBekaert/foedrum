@@ -344,15 +344,19 @@ describe('a send-back that is refused or cut', () => {
   });
 });
 
-describe('foedrum barkeeper without --json', () => {
-  it('counts each list and gives a line for each of its entries', async () => {
+describe("foedrum barkeeper --json, the overview's lists", () => {
+  it('gives an entry for each stop and each right, and empty lists for the rest', async () => {
     const store = storeWithRights(['retry']);
     append(store, failedStop());
-    const result = await runCli(['barkeeper'], storeCliContext(store, sendBackRecipes()));
+    const context = storeCliContext(store, sendBackRecipes());
+    const result = await runCli(['barkeeper', '--json'], context);
     succeeds(result);
-    assert.match(result.stdout, /^Waits on you: 1\n {2}b1 .*attempts_exhausted.*\n/);
-    assert.match(result.stdout, /\nRights handed over: 1\n {2}retry .*\n$/);
-    assert.match(result.stdout, /\nDecided by the Barkeeper: 0\nBrewing: 0\n/);
+    const overview = JSON.parse(result.stdout) as Overview;
+    assert.equal(overview.waits.length, 1);
+    assert.match(JSON.stringify(overview.waits[0]), /b1.*attempts_exhausted/);
+    assert.equal(overview.rights.length, 1);
+    assert.match(JSON.stringify(overview.rights[0]), /retry/);
+    assert.deepEqual([overview.decided, overview.brewing], [[], []]);
   });
 
   it('gives the questions of a stop, a decision on everything and no cancelled batch', async () => {
@@ -381,10 +385,10 @@ describe('foedrum barkeeper without --json', () => {
 
   it('counts nothing where there is no event store', async () => {
     const result = await runCli(
-      ['barkeeper'],
+      ['barkeeper', '--json'],
       storeCliContext(storeWithRights([]), sendBackRecipes(), { openStore: () => undefined }),
     );
     succeeds(result);
-    assert.match(result.stdout, /^Waits on you: 0\n/);
+    assert.deepEqual((JSON.parse(result.stdout) as Overview).waits, []);
   });
 });

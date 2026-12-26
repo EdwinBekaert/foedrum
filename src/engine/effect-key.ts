@@ -13,6 +13,10 @@ import type { State } from './fold.ts';
 
 const invalid = (detail: string): Error => new Error(`Invalid effect key: ${detail}`);
 
+// The texts found valid: each command folds the whole log, which encodes the same keys over and over,
+// and a check costs far more than a text. Only a valid key's text is kept, so the rest fail each time.
+const valid = new Set<string>();
+
 const encode = (key: EffectKey): string => {
   // Only the key's own parts: a key built by spreading a larger object may carry other fields.
   // A key with either of a step and an attempt is an attempt's, so one without the other fails.
@@ -22,8 +26,11 @@ const encode = (key: EffectKey): string => {
     stepId === undefined && attempt === undefined
       ? [batchId, effect]
       : [batchId, stepId, attempt, effect];
+  const text = JSON.stringify(parts);
+  if (valid.has(text)) return text;
   if (!EffectKeyParts.safeParse(parts).success) throw invalid(JSON.stringify(key));
-  return JSON.stringify(parts);
+  valid.add(text);
+  return text;
 };
 
 const decode = (text: string): EffectKey => {
