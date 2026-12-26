@@ -515,10 +515,7 @@ const githubProblems = ({ tools, github }: DoctorFacts): Problem[] => {
   const credentials = github?.credentials;
   // git exits 1 when nothing matches: no helper at all. Any other failure says nothing of them.
   if (credentials !== undefined && credentials.exitCode !== 0 && credentials.exitCode !== 1) {
-    const first = credentials.output
-      .split('\n')
-      .map((line) => line.trim())
-      .find((line) => line !== '');
+    const first = firstLine(credentials);
     problems.push({
       required: false,
       what: `git config did not list its credential helpers${first === undefined ? '' : ` (${first})`}`,
