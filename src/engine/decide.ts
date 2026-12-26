@@ -1134,8 +1134,9 @@ function run(draft: Draft, command: Command): Event[] {
     case 'label':
     case 'close': {
       if (command.effect === undefined) break;
-      const { key, result } = command.effect;
-      draft.push({ type: 'effect.applied', key: effectKey.encode(key), result });
+      const { by, via, effect } = command;
+      const key = effectKey.encode(effect.key);
+      draft.push({ type: 'effect.applied', key, result: effect.result, by, via });
       break;
     }
     case 'send-back':
