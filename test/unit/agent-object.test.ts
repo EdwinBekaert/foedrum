@@ -630,6 +630,18 @@ describe('a second agent, made for the test', () => {
       assert.ok(text.includes(letter.repeat(180)), text);
       assert.ok(!text.includes(letter.repeat(200)), text);
     }
+
+    // A spend limit names no reset, only its limit.
+    const spent = await endingOf({
+      outOfTokens: { kind: 'spend', limit: `team\nbudget\u2028${'s'.repeat(400)}` },
+    });
+    assert.ok(spent.kind === 'blocked', JSON.stringify(spent));
+    assert.ok(spent.outOfTokens?.kind === 'spend', JSON.stringify(spent));
+    for (const text of [spent.summary, spent.outOfTokens.limit]) {
+      assert.match(text, ONE_LINE);
+      assert.ok(text.includes('s'.repeat(180)), text);
+      assert.ok(!text.includes('s'.repeat(200)), text);
+    }
   });
 
   it('has an error it reports cut at 200 characters and kept on one line in the reason', async () => {

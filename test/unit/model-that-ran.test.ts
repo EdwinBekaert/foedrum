@@ -189,6 +189,15 @@ describe('the model a claude step ran on (ADR 1600b)', () => {
     assert.equal((await endingOn(planned, 'claude-opus-5-5')).kind, 'blocked');
   });
 
+  it('expects the model the agent’s settings name for an alias over the one the environment of the run names', async () => {
+    const planned = planFor('opus', {
+      env: { PATH: '/usr/bin', ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-opus-4-1' },
+      permissions: agentEnv({ ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-opus-4-5' }),
+    });
+    assert.equal((await endingOn(planned, 'claude-opus-4-5')).kind, 'succeeded');
+    assert.equal((await endingOn(planned, 'claude-opus-4-1')).kind, 'blocked');
+  });
+
   it('expects any model of its family for sonnet where only the default opus model is set', async () => {
     const env = { ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-opus-4-1' };
     const planned = planFor('sonnet', { permissions: agentEnv(env) });

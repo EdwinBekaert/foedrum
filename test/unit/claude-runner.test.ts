@@ -1916,6 +1916,8 @@ describe('brewerRunner: what a claude attempt records of a limit, a key and a se
       [[initLine(['Read']), reply, resultLine()], exited(0)],
       [[initLine(['Read']), reply, overloaded], exited(1)],
       [[initLine(['Read', 'Bash']), reply], exited(0)],
+      // A run that wrote its stream is no refused key for what its stderr mentions.
+      [[initLine(['Read']), reply, overloaded], exited(1, 'MCP server: Invalid API key\n')],
     ];
     for (const [lines, result] of ends) {
       const { ending } = await endingOf(lines, result);

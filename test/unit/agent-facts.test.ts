@@ -50,7 +50,11 @@ describe('the names a model goes by', () => {
   });
 
   it('reads a full id through a provider’s prefix and version, a date after @ and latest', () => {
-    for (const ran of ['us.anthropic.claude-opus-4-1-20250805-v1:0', 'claude-opus-4-1@20250805']) {
+    for (const ran of [
+      'us.anthropic.claude-opus-4-1-20250805-v1:0',
+      'anthropic.claude-opus-4-1-20250805-v1:0',
+      'claude-opus-4-1@20250805',
+    ]) {
       assert.equal(isAskedModel('claude-opus-4-1', {}, ran), true, ran);
       assert.equal(isAskedModel('claude-opus-4', {}, ran), false, ran);
     }

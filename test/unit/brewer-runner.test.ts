@@ -127,6 +127,16 @@ describe('settleAttempt', () => {
     });
   });
 
+  it('says an environment of several lines on one line', () => {
+    const environment =
+      'claude failed before the model replied: billing_error: no funds\r\n## forged\u2028heading';
+    const ending = settleAttempt(facts({ environment }), limits);
+    assert.equal(
+      ending.kind === 'blocked' ? ending.summary : '',
+      'claude did not set up the session the runner asked for: claude failed before the model replied: billing_error: no funds ## forged heading',
+    );
+  });
+
   // The same prompt is refused again, so a retry fails the same way (Brewery #380): the summary says
   // what was too long, by step and by input, instead of a session the runner did not get.
   it('blocks on the environment when the API refused a prompt for being too long, naming the step and the size of each input', () => {
