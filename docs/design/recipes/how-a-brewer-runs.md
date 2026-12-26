@@ -98,6 +98,7 @@ claude --print --verbose --output-format stream-json
 
 What the runner knows of an agent program is one object, `AgentProgram` (`src/brewers/agent.ts`); `claude`'s is `claudeAgent` (`src/brewers/claude/agent.ts`), and the runner drives any object the same way ([ADR 1600a](../../adr/1600a-each-agent-is-one-object-and-claude-is-the-first.md)).
 The program is this code; the named agent is a block of `models.jsonc`, whose models, efforts and login settings reach the object in the attempt's plan.
+Nothing picks an object by the block's `kind` yet: `claude` is the only kind, and the headless runner is always given `claudeAgent` (`headlessRunner`, `src/brewers/interactive-runner.ts`).
 
 - `name` is the program's, as a refusal to start names it.
 - `login` names the variables its login needs, by name and by the start of a name.

@@ -1,6 +1,6 @@
 # 1600a. Each agent program is one object, and claude's is the first
 
-Date: 2026-12-26 · Status: Accepted
+Date: 2026-12-26 · Status: Accepted · Amends [0046](0046-only-the-runners-settings-the-init-check-and-a-line-by-line-stream.md) (the headless runner's settings are validated as they are built, and not again as they are written)
 
 ## Context
 The headless brewer runner held everything it knew about `claude`: its command line, its settings file, its login, the words of a refusal to start and its stream. Another agent program would have needed a second runner, with its own copy of the setup, the retry, the commit count, the secret scan, the quick checks and the lockfile refresh. [ADR 1597](1597-an-agent-is-named-in-models-jsonc-the-brewery-names-the-one-its-brewers-run-on-and-a-usage-limit-waits-for-the-engineer.md) already names an agent in `models.jsonc`, and each block there has a `kind`.
@@ -15,6 +15,7 @@ One runner drives any object (`src/brewers/runner.ts`). Setup, the retry after a
 
 ## Consequences
 - A second agent is a new object and a new `kind`, with no second runner.
+- Nothing picks an object by `kind` yet: `claude` is the only kind, and the headless runner is always given its object.
 - The plan an attempt is given still holds `claude`'s call (model, effort word, tools, session), and `foedrum resume`, interactive steps and `foedrum doctor` still know only `claude`.
 - A run's settings are written as its object built them. The runner holds them to no shape, so an object validates its own: `claude`'s are still held to `AttemptSettings` as they are built.
 - A send-back writes the settings and system prompt files again before it starts.
