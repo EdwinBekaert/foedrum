@@ -95,8 +95,9 @@ const kept = (
   return decision.kind === 'refused' ? { refused: decision.reason } : { said };
 };
 
-const ledgerHas = ({ log }: IssueContext, key: BatchEffectKey): unknown =>
-  log.state().effects.get(effectKey.encode(key));
+/** The issue a run of the command `key` names opened, as the ledger keeps it. */
+const openedBefore = ({ log }: IssueContext, key: BatchEffectKey) =>
+  OpenedTicket.safeParse(log.state().effects.get(effectKey.encode(key))).data;
 
 const markerOf = (key: BatchEffectKey): string => effectMarker(effectKey.encode(key));
 
@@ -173,10 +174,10 @@ export const groupIssues = async (
   const why = barred(context, command);
   if (why !== undefined) return { refused: why };
   const key = issueKey('group', place.host, originals, title);
-  const before = OpenedTicket.safeParse(ledgerHas(context, key));
+  const before = openedBefore(context, key);
   const all = list(originals.map((issue) => named(place, issue)));
-  if (before.success) {
-    return { said: `${all} are in ${named(place, before.data.ticket.issue)} already` };
+  if (before !== undefined) {
+    return { said: `${all} are in ${named(place, before.ticket.issue)} already` };
   }
   const desk = await context.desk();
   const number = await openOnce(desk, place, key, title, async () => {
@@ -209,9 +210,9 @@ export const fileIssue = async (
   const why = barred(context, command);
   if (why !== undefined) return { refused: why };
   const key = issueKey('file', place.host, title, text);
-  const before = OpenedTicket.safeParse(ledgerHas(context, key));
-  if (before.success) {
-    return { said: `filed already as ${named(place, before.data.ticket.issue)}` };
+  const before = openedBefore(context, key);
+  if (before !== undefined) {
+    return { said: `filed already as ${named(place, before.ticket.issue)}` };
   }
   const number = await openOnce(await context.desk(), place, key, title, async () =>
     [posted(text), ...because(context, 'Filed')].join('\n\n'),

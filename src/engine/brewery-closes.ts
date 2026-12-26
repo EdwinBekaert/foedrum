@@ -35,7 +35,7 @@ const closeEffects = { comment: 'close.comment', issue: 'close.issue' } as const
 /** A close that is due: the issue, and the comment that names what merged. */
 interface DueClose {
   /** `owner/name`, where it is not the Brewery's issue. */
-  repo?: string;
+  repo?: string | undefined;
   issue: number;
   body: string;
 }
@@ -94,18 +94,22 @@ const dueClose = (state: State, batch: Batch): DueClose | undefined => {
   return { issue, body: `Merged as ${namesOf(merged).join(', ')}; Foedrum closes this issue.` };
 };
 
-/** The comment and the close of sub-order `issue`'s Brewery issue on `batch`, keyed by what the person recorded. */
-const byHandClose = (
+/**
+ * The comment and the close of `issue` on `batch`, keyed by why they are due: a sub-order a person
+ * recorded merged or dropped, or an original of the ticket `batch` brews, in `repo`.
+ */
+const closeOf = (
   batch: Batch,
-  recorded: 'merged' | 'dropped',
+  why: 'merged' | 'dropped' | 'original',
   issue: number,
   body: string,
+  repo?: string,
 ): { keys: BatchEffectKey[]; close: DueClose } => ({
   keys: ['comment', 'issue'].map((part) => ({
     batchId: batch.id,
-    effect: `${recorded}.${issue}.${part}`,
+    effect: `${why}.${issue}.${part}`,
   })),
-  close: { issue, body },
+  close: { repo, issue, body },
 });
 
 /**
@@ -124,7 +128,7 @@ const mergedByHandCloses = (
     const [name] = namesOf([merged.pullRequest]);
     const who = `${answerer(login)} via ${merged.via}`;
     const body = `Merged as ${name}, recorded by ${who}; Foedrum closes this issue.`;
-    return [byHandClose(batch, 'merged', issue, body)];
+    return [closeOf(batch, 'merged', issue, body)];
   });
 
 /**
@@ -141,7 +145,7 @@ const droppedCloses = (
     if (dropped === undefined || dropped.closeOn !== batch.id) return [];
     const who = `${answerer(login)} via ${dropped.via}`;
     const body = `Dropped, not built: ${plain(dropped.reason)}; recorded by ${who}; Foedrum closes this issue.`;
-    return [byHandClose(batch, 'dropped', issue, body)];
+    return [closeOf(batch, 'dropped', issue, body)];
   });
 
 /** The merged pull requests of `batch`'s work, or none while any of it is left. */
@@ -165,13 +169,7 @@ const originalCloses = (
   const merged = ticketWork(state, batch);
   if (merged.length === 0) return [];
   const body = `Merged as ${namesOf(merged).join(', ')} with #${issue}, which took this issue over; Foedrum closes it.`;
-  return originals.map((original) => ({
-    keys: ['comment', 'issue'].map((part) => ({
-      batchId: batch.id,
-      effect: `original.${original}.${part}`,
-    })),
-    close: { ...(repo === undefined ? {} : { repo }), issue: original, body },
-  }));
+  return originals.map((original) => closeOf(batch, 'original', original, body, repo));
 };
 
 /**
