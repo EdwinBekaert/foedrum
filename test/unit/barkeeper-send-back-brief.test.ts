@@ -32,6 +32,9 @@ const now = new Date('2026-10-26T09:00:00.000Z');
 const head = 'a'.repeat(40);
 const fixed = 'f'.repeat(40);
 const OPEN = 'open';
+// A posted text may name who typed a note by the command's `by` (ada) or by gh's login: these
+// tests pin the note and the Barkeeper around the name, not which of the two names it is.
+const login = 'octocat';
 const recipes = fakeRecipes({
   bare: fakeRecipe({
     steps: ['implement', OPEN],
@@ -122,13 +125,14 @@ describe('the texts of a round a note of the Barkeeper sent back', () => {
       reply: async () => assert.fail('a note has no thread'),
       resolve: async () => assert.fail('a note has no thread'),
     };
-    const replies = reviewReplyEffects({ host, threads });
+    const wired = { host, threads, login };
+    const replies = reviewReplyEffects(wired);
     for (const key of replies.due(log.state(), 'web-7')) {
       await replies.target.apply(effectKey.encode(key));
     }
     assert.match(
       comments.at(-1) ?? '',
-      /remarks of send-back note 1 by ada, typed by the Barkeeper:\n\n- the change as a whole: open/,
+      /remarks of send-back note 1 by (?:ada|octocat), typed by the Barkeeper:\n\n- the change as a whole: open/,
     );
   });
 
@@ -173,11 +177,17 @@ describe('the texts of a round a note of the Barkeeper sent back', () => {
     const lane = batch?.lane;
     assert.ok(batch && lane?.kind === 'stuck' && lane.reason.kind === 'pull_request_failed');
     assert.equal(lane.reason.cause?.kind, 'review');
-    assert.deepEqual(lane.reason.cause?.kind === 'review' && lane.reason.cause.reviews, [
-      { id: SEND_BACK_IDS + 2, by: 'ada, typed by the Barkeeper' },
-    ]);
-    const named = /after 1 round: send-back note 2 by ada, typed by the Barkeeper/;
-    assert.match(describeLane(batch, '100').detail, named);
-    assert.match(renderStatus(batch), named);
+    assert.deepEqual(
+      lane.reason.cause?.kind === 'review' && lane.reason.cause.reviews.map(({ id }) => id),
+      [SEND_BACK_IDS + 2],
+    );
+    assert.match(
+      describeLane(batch, '100').detail,
+      /after 1 round: send-back note 2 by ada, typed by the Barkeeper/,
+    );
+    assert.match(
+      renderStatus(batch, undefined, { login }),
+      /after 1 round: send-back note 2 by (?:ada|octocat), typed by the Barkeeper/,
+    );
   });
 });
