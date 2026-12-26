@@ -11,9 +11,9 @@ import { batchReached } from './claim-orders.ts';
 import type { FoldingCommandLog } from './command-log.ts';
 import type { IssueCommand } from './decide.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
-import { batchEnded } from './fold.ts';
+import { batchEnded, orderKey } from './fold.ts';
 import { groupedLabel, same } from './issue-claims.ts';
-import { issueKey, OnIssue, OpenedTicket } from './issue-ledger.ts';
+import { issueKey, OnIssue, OpenedTicket, openedTickets } from './issue-ledger.ts';
 import type { LaneLabelHost } from './lane-labels.ts';
 import type { MutantsIssueHost } from './mutants-cap.ts';
 import { withoutSecretLines } from './out-doc-text.ts';
@@ -193,10 +193,16 @@ export const groupIssues = async (
   const { key, last } = nextKey(context, base, OpenedTicket);
   const all = list(originals.map((issue) => named(place, issue)));
   const desk = await context.desk();
-  // A person frees an original by taking its label off, and it may be grouped again.
-  if (last !== undefined && (await isOpen(desk, place, last.ticket))) {
+  // A person frees an original by taking its label off, and it may be grouped again. A run of that
+  // which stopped before its record left a ticket under this run's marker, which comes first.
+  if (
+    last !== undefined &&
+    (await desk.findIssue(place.host, markerOf(key))) === undefined &&
+    (await isOpen(desk, place, last.ticket))
+  ) {
+    const holds = openedTickets(context.log.state()).get(orderKey(last.ticket));
     const held = await Promise.all(originals.map((issue) => isGrouped(desk, place, issue)));
-    if (held.every(Boolean)) {
+    if (held.every(Boolean) && originals.every((issue) => holds?.includes(issue))) {
       return { said: `${all} are in ${named(place, last.ticket.issue)} already` };
     }
   }
@@ -287,7 +293,11 @@ export const labelIssue = async (
   const name = named(place, issue);
   const base = issueKey('label', place.host, issue, labels.toSorted());
   const { key, last } = nextKey(context, base, OnIssue);
-  if (last !== undefined) {
+  // A reason posted under this run's marker is a run of it that stopped before its record.
+  if (
+    last !== undefined &&
+    (await desk.findComment(place.host, issue, markerOf(key))) === undefined
+  ) {
     const on = await desk.labels(place.host, issue);
     if (labels.every((label) => on.some((each) => same(each, label)))) {
       return { said: `${name} carries ${list(labels)} already` };

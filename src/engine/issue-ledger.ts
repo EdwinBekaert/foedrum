@@ -23,12 +23,26 @@ export const issueKey = (kind: string, ...of: readonly unknown[]): BatchEffectKe
 
 const OF_ISSUES = `["${ISSUE_LEDGER}",`;
 
-/** The issues the commands opened, by `orderKey`, each with the issues grouped into it. */
-export const openedTickets = (state: State): ReadonlyMap<string, readonly number[]> =>
-  new Map(
-    [...state.effects].flatMap(([key, result]) => {
-      if (!key.startsWith(OF_ISSUES)) return [];
-      const opened = OpenedTicket.safeParse(result);
-      return opened.success ? [[orderKey(opened.data.ticket), opened.data.originals] as const] : [];
-    }),
+/**
+ * The issues the commands opened, by `orderKey`, each with the issues grouped into it that no later
+ * ticket took over.
+ */
+export const openedTickets = (state: State): ReadonlyMap<string, readonly number[]> => {
+  const opened = [...state.effects].flatMap(([key, result]) => {
+    if (!key.startsWith(OF_ISSUES)) return [];
+    const found = OpenedTicket.safeParse(result);
+    return found.success ? [found.data] : [];
+  });
+  // The ledger holds the tickets in the order they were kept, so the latest to name an issue wins.
+  const holders = new Map(
+    opened.flatMap(({ ticket, originals }) =>
+      originals.map((issue) => [orderKey({ ...ticket, issue }), ticket.issue] as const),
+    ),
   );
+  return new Map(
+    opened.map(({ ticket, originals }) => [
+      orderKey(ticket),
+      originals.filter((issue) => holders.get(orderKey({ ...ticket, issue })) === ticket.issue),
+    ]),
+  );
+};
