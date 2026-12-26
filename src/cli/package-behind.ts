@@ -4,6 +4,7 @@
 
 import { readFileSync } from 'node:fs';
 import type { EventStore, PackageBehind } from '../engine/event-store.ts';
+import { counted } from '../engine/receipt.ts';
 import { parseJson } from '../formats/json.ts';
 import { createGitHubClient } from '../github/client.ts';
 import { errorCode, firstLineOf, messageOf } from '../platform/errors.ts';
@@ -39,7 +40,7 @@ export const packageCommit = (moduleUrl: string = import.meta.url): string | und
 
 const behindLine = (commits: number): string | undefined =>
   commits > 0
-    ? `this installed package is ${commits} ${commits === 1 ? 'commit' : 'commits'} behind main: install the newest package and restart serve`
+    ? `this installed package is ${counted(commits, 'commit')} behind main: install the newest package and restart serve`
     : undefined;
 
 // The second page of one commit: the first lists every changed file, which can pass the client's
