@@ -43,6 +43,15 @@ describe('withMergeAdditions', () => {
     );
   });
 
+  it("hands the signal to the first read of each merge's change, which a stop ends", async () => {
+    const { git, options } = fakeGit(() => ok(added('tests/test_a.py', 'brought')));
+    await read(git);
+    assert.deepEqual(
+      options.map((given) => given?.signal === signal),
+      [true, true],
+    );
+  });
+
   it('reads the test files alone of a merge it cannot read whole', async () => {
     const { git, calls } = fakeGit((_cwd, args) => {
       if (args[0] === 'ls-tree') return ok('src/a.py\0tests/test_a.py\0');
@@ -113,6 +122,16 @@ describe('withMergeAdditions, of the files whose text was read', () => {
     });
     assert.deepStrictEqual(await readHeld(git, [gone]), { texts: ['before'], removed: ['gone'] });
     assert.equal(calls[2]?.at(-1), `:(literal)${gone}`);
+  });
+
+  it('names a test file once that it holds and the merge still lists', async () => {
+    const { git, calls } = fakeGit((_cwd, args) => {
+      if (args[0] === 'ls-tree') return ok('tests/test_a.py\0');
+      return args.at(-1) === '--' ? failed('fatal: too large\n') : ok('');
+    });
+    await readHeld(git, ['tests/test_a.py']);
+    const second = calls[2]?.slice(1) ?? [];
+    assert.deepEqual(second.slice(second.indexOf('--') + 1), [':(literal)tests/test_a.py']);
   });
 
   it('reads no file of a merge it cannot read whole that has no test file', async () => {

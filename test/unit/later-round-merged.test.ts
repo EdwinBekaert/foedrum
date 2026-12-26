@@ -156,6 +156,74 @@ describe('a survivor round that merges the base midway and leaves a test file it
   });
 });
 
+describe('a round on the Cellarman’s code that merges a base with a namesake of the test it writes', () => {
+  const more = ['def test_more():', '    assert add(1, 1) == 2'];
+  const newTestFile = 'tests/test_new.py';
+  const tests = [
+    { name: 'test_zero', file: addFile, line: 1 },
+    { name: 'test_more', file: newTestFile, line: 1 },
+  ];
+
+  /**
+   * The proof of the round, which writes `test_more` into a file of its own, after a merge that
+   * brought one into `brought`; the run, with no line numbers, reports only the round's files and
+   * every test passes on the code, so the round is proven only as one that added a test.
+   */
+  const prove = (brought: string, testFiles?: string) =>
+    proveSurvivorRound({
+      from: 'implement',
+      first: newFile(addFile, zero),
+      merge: { before: commented.round, brought: newFile(brought, more) },
+      round: newFile(newTestFile, more),
+      files: {
+        [addFile]: { before: fileText(zero), merged: commented.after, after: commented.after },
+        [brought]: { merged: fileText(more), base: fileText(more), after: fileText(more) },
+        [newTestFile]: { after: fileText(more) },
+      },
+      listed: ['src/add.mjs', addFile, brought, newTestFile],
+      atBase: ['src/add.mjs'],
+      ...(testFiles === undefined ? {} : { testFiles }),
+      map,
+      onCode: pytest(tests),
+    });
+
+  it('counts its test as added when the merge brought the namesake into a test file testFiles never runs', async () => {
+    const end = await prove(farFile, 'pytest {files}');
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+  });
+
+  it('counts its test as added when the merge brought the namesake into a file that is no test', async () => {
+    const end = await prove('src/more.py');
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+  });
+});
+
+describe('a survivor round with testFiles that merges the base midway and edits a test file the merge brought', () => {
+  it('takes an older test of that file, which the run covers, for no added one', async () => {
+    const added = appended(farFile, far, ['', 'def test_more():', '    assert add(1, 1) == 2']);
+    const tests = [
+      { name: 'test_zero', file: addFile, line: 1 },
+      { name: 'test_far', file: farFile, line: 1 },
+      { name: 'test_more', file: farFile, line: 4 },
+    ];
+    const end = await proveSurvivorRound({
+      first: newFile(addFile, zero),
+      merge: { before: commented.round, brought: newFile(farFile, far) },
+      round: added.round,
+      files: {
+        [addFile]: { before: fileText(zero), merged: commented.after, after: commented.after },
+        [farFile]: { merged: fileText(far), base: fileText(far), after: added.after },
+      },
+      listed: ['src/add.mjs', addFile, farFile],
+      testFiles: 'pytest {files}',
+      map,
+      onCode: pytest(tests),
+      mutated: () => ran(pytest(tests, 'test_far')),
+    });
+    assert.deepEqual(end.ending, noKill);
+  });
+});
+
 describe('a survivor round that writes a test file before it merges the base and after', () => {
   const written = ['def test_new():', '    assert add(1, 1) == 2'];
   const newTestFile = 'tests/test_new.py';

@@ -318,15 +318,23 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
  * fresh attempt's.
  */
 export const headlessRunner =
-  (claude: string, setup: ExecProcess, checks?: ExecProcess) =>
-  (plan: (attempt: AttemptStart) => Promise<AttemptPlan>): BrewerRunner =>
-    brewerRunner({
+  (
+    claude: string,
+    setup: ExecProcess,
+    checks?: ExecProcess,
+    /** Builds the runner from what this factory chooses; default `brewerRunner`. */
+    build?: typeof brewerRunner,
+  ) =>
+  (plan: (attempt: AttemptStart) => Promise<AttemptPlan>): BrewerRunner => {
+    if (build !== undefined) throw new Error('not implemented');
+    return brewerRunner({
       agent: claudeAgent,
       program: claude,
       plan,
       setup,
       checks,
     });
+  };
 
 /** The runner on the real machine: files, git and the headless runner of a fresh attempt. */
 export function interactiveBrewerRunner(

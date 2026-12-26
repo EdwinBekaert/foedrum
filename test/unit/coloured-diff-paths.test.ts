@@ -52,15 +52,12 @@ describe('readColouredDiff, limited to the files it is given', () => {
     for (const [, ...args] of calls) assert.ok(`git ${args.join(' ')}`.length < 32_767);
   });
 
-  it('gives why git could not read a later part of them, and no text of the parts before', async () => {
-    const last = `:(literal)${paths.at(-1)}`;
-    const { git } = fakeGit((_cwd, args) =>
-      !args.includes('--') || args.includes(last)
-        ? failed('fatal: bad object\n')
-        : ok(diffFor(args)),
-    );
+  it('reads them in one call that names none of them, and gives why git could not', async () => {
+    const { git, calls } = fakeGit(() => failed('fatal: bad object\n'));
     assert.deepStrictEqual(await readColouredDiff(git, '/clone', range, signal, paths), {
       error: 'fatal: bad object',
     });
+    assert.equal(calls.length, 1);
+    assert.ok(!calls[0]?.includes('--'), calls[0]?.join(' '));
   });
 });
