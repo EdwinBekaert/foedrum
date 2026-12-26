@@ -25,7 +25,13 @@ import {
 } from '../helpers/proof-store.ts';
 import { local, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
-import { assertAllAsked, type Lookup, recordedBrewers, recordedRecipes } from '../helpers/shelf.ts';
+import {
+  assertAllAsked,
+  type Lookup,
+  recordedBrewers,
+  recordedChecks,
+  recordedRecipes,
+} from '../helpers/shelf.ts';
 import { ACCEPTANCE, CORRECTNESS, fake, IMPROVED, KEYS } from '../helpers/text-comparison.ts';
 
 describe('wireDriver: settings taken over while the driver runs', () => {
@@ -194,7 +200,7 @@ describe('wireDriver: settings taken over while the driver runs', () => {
     assert.deepStrictEqual(mark()?.result, { draft: true });
   });
 
-  it("asks every lookup of an order's recipe and brewer with the one repository of its Brewery", async () => {
+  it("asks every lookup of an order's recipe, brewer and checks with the one repository of its Brewery", async () => {
     const lookups: Lookup[] = [];
     const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
     log.issue({ kind: 'order', batchId: '13-1', order: { issue: 13 } }, t0);
@@ -209,6 +215,7 @@ describe('wireDriver: settings taken over while the driver runs', () => {
         ...f.setup,
         recipes: recordedRecipes(f.setup.recipes, lookups),
         brewers: recordedBrewers(f.setup.brewers, lookups),
+        checks: recordedChecks(f.setup.checks, lookups),
       },
       { exec: async () => passing },
     );
@@ -223,6 +230,7 @@ describe('wireDriver: settings taken over while the driver runs', () => {
     assert.ok(onTap(), f.lines.join('\n'));
     assert.ok(lookups.some(({ of }) => of === 'recipe'));
     assert.ok(lookups.some(({ of, name }) => of === 'brewer' && name === 'porter green'));
+    assert.ok(lookups.some(({ of, name }) => of === 'check' && name === 'porter green'));
     assertAllAsked(lookups, { repo: 'acme/web' });
   });
 

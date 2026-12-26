@@ -1,5 +1,5 @@
-// The shelf's tests: a Brewery of two recipes whose files load from text, and recipes and brewers
-// that record what each lookup was asked with.
+// The shelf's tests: a Brewery of two recipes whose files load from text, and recipes, brewers and
+// checks that record what each lookup was asked with.
 
 import assert from 'node:assert/strict';
 import {
@@ -7,6 +7,7 @@ import {
   type LoadedRecipes,
   loadRecipes,
   type StepBrewers,
+  type StepChecks,
 } from '../../src/engine/recipe-files.ts';
 import type { Asked, Recipes } from '../../src/engine/recipes.ts';
 import type { TurnedOff } from '../../src/schemas/brewery-config.ts';
@@ -67,7 +68,7 @@ export const loadedFrom = (
 
 /** One lookup by name, with what it was asked with. */
 export interface Lookup {
-  of: 'recipe' | 'turnedOff' | 'brewer' | 'has' | 'lens';
+  of: 'recipe' | 'turnedOff' | 'brewer' | 'has' | 'lens' | 'check';
   name: string;
   asked: Asked | undefined;
 }
@@ -97,6 +98,44 @@ export const recordedBrewers = (brewers: StepBrewers, lookups: Lookup[]): StepBr
     return brewers.lens?.(name, asked);
   },
 });
+
+/** `checks`, recording every lookup by a recipe's name. */
+export const recordedChecks = (checks: StepChecks, lookups: Lookup[]): StepChecks => {
+  const record = (name: string, asked: Asked | undefined): void => {
+    lookups.push({ of: 'check', name, asked });
+  };
+  return {
+    any: () => checks.any(),
+    find: (recipe, stepId, asked) => {
+      record(`${recipe} ${stepId}`, asked);
+      return checks.find(recipe, stepId, asked);
+    },
+    proves: (recipe, stepId, asked) => {
+      record(`${recipe} ${stepId}`, asked);
+      return checks.proves(recipe, stepId, asked);
+    },
+    redProof: (recipe, asked) => {
+      record(recipe, asked);
+      return checks.redProof(recipe, asked);
+    },
+    surveys: (recipe, stepId, asked) => {
+      record(`${recipe} ${stepId}`, asked);
+      return checks.surveys?.(recipe, stepId, asked);
+    },
+    surveyCheck: (recipe, asked) => {
+      record(recipe, asked);
+      return checks.surveyCheck?.(recipe, asked);
+    },
+    measures: (recipe, stepId, asked) => {
+      record(`${recipe} ${stepId}`, asked);
+      return checks.measures?.(recipe, stepId, asked) === true;
+    },
+    runsSystem: (recipe, stepId, asked) => {
+      record(`${recipe} ${stepId}`, asked);
+      return checks.runsSystem?.(recipe, stepId, asked) === true;
+    },
+  };
+};
 
 /** Fails unless every lookup of `lookups`, of which there is at least one, was asked with `asked`. */
 export const assertAllAsked = (lookups: readonly Lookup[], asked: Asked): void => {

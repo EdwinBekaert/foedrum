@@ -32,6 +32,7 @@ import { answeringGiven, given } from '../helpers/given-permissions.ts';
 import { CLAUDE_EFFORTS, claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { agentSetup, anthropicNames, MACHINE_ANTHROPIC_ENV } from '../helpers/serve-brewery.ts';
+import { assertAllAsked, type Lookup, recordedBrewers } from '../helpers/shelf.ts';
 
 const cwd = join(sep, 'brewery');
 const workRoot = join(sep, 'work-root');
@@ -307,6 +308,58 @@ describe('foedrum resume (ADR 0126)', () => {
     );
     // A Brewery order's folder is no repository's: acme/api's toolchain rule stays out.
     assert.doesNotMatch(JSON.stringify(settings[0]?.settings), /npm test/);
+  });
+
+  it("asks for the brewer of a claimed issue's attempt with that issue's repository", async () => {
+    const log = createCommandLog({ store, recipes });
+    const path = pathOf({ batchId: 'web-7', stepId: 'plan', attempt: 1 });
+    for (const command of [
+      { kind: 'order', batchId: 'web-7', order: { issue: 7, repo: 'acme/web' } },
+      { kind: 'route', batchId: 'web-7', recipe: 'pint', reason: 'label', source: 'label' },
+      {
+        kind: 'record',
+        event: eventBuilders['step.started']({
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: 'web-7',
+          stepId: 'plan',
+          attempt: 1,
+          session: { id: S1, agent: 'claude_sub', worktree: path },
+          worktree: {
+            repo: 'acme/web',
+            path,
+            branch: 'foedrum/web-7/plan/1',
+            commit: commit('8'),
+          },
+        }),
+      },
+      {
+        kind: 'finish',
+        batchId: 'web-7',
+        stepId: 'plan',
+        attempt: 1,
+        ending: { kind: 'failed', retryable: false, reason: 'tests fail' },
+      },
+    ] as const) {
+      assert.equal(log.issue(command, t0).kind, 'accepted', JSON.stringify(command));
+    }
+    // The issue's repository is the second of the Brewery, so the first cannot answer for it.
+    const web = { ...repository, repo: 'acme/web', alias: 'web' } as ServeRepository;
+    const lookups: Lookup[] = [];
+    const two = {
+      ...setup,
+      repositories: [repository, web],
+      brewers: recordedBrewers(loaded.brewers, lookups),
+    };
+    const result = await resumeOf('web-7', undefined, {
+      setup: async () => ({ kind: 'ready', setup: two }),
+      worktrees: async () => ({
+        recreate: async (_ref, at) => ({ path, branch: 'foedrum/web-7/plan/1', commit: at }),
+        checkout: () => assert.fail('no Brewery order is resumed here'),
+      }),
+    });
+    assert.deepEqual(result, { exitCode: 0, stdout: '', stderr: '' });
+    assert.ok(lookups.some(({ of, name }) => of === 'brewer' && name === 'pint plan'));
+    assertAllAsked(lookups, { repo: 'acme/web' });
   });
 
   it("writes the settings again hiding the variables of the agent's env, and none of serve's base", async () => {

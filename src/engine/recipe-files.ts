@@ -229,24 +229,28 @@ export interface StepBrewers {
 /** The checks of the loaded recipes' check steps. */
 export interface StepChecks {
   /** The checks of step `stepId` of recipe `recipe`, or `undefined` when it is no check step. */
-  find(recipe: string, stepId: string): readonly CheckRef[] | undefined;
+  find(recipe: string, stepId: string, asked?: Asked): readonly CheckRef[] | undefined;
   /** Whether any recipe has a check step. */
   any(): boolean;
   /** The step whose tests step `stepId` of recipe `recipe` proves red, when it is a red proof. */
-  proves(recipe: string, stepId: string): string | undefined;
+  proves(recipe: string, stepId: string, asked?: Asked): string | undefined;
   /** The first red proof of recipe `recipe` and the step it proves, when it has one. */
-  redProof(recipe: string): { id: string; of: string } | undefined;
+  redProof(recipe: string, asked?: Asked): { id: string; of: string } | undefined;
   /**
    * The survey whose map step `stepId` of recipe `recipe` reads against one run, with the rounds
    * its onFail route sends back to it, when it is a survey's check.
    */
-  surveys?(recipe: string, stepId: string): { of: string; maxRounds: number } | undefined;
+  surveys?(
+    recipe: string,
+    stepId: string,
+    asked?: Asked,
+  ): { of: string; maxRounds: number } | undefined;
   /** The check of recipe `recipe` that reads a survey's map, when it has one. */
-  surveyCheck?(recipe: string): { id: string; of: string } | undefined;
+  surveyCheck?(recipe: string, asked?: Asked): { id: string; of: string } | undefined;
   /** Whether step `stepId` of recipe `recipe` measures the batch's change to text. */
-  measures?(recipe: string, stepId: string): boolean;
+  measures?(recipe: string, stepId: string, asked?: Asked): boolean;
   /** Whether step `stepId` of recipe `recipe` runs the system of a proven Dependabot bump. */
-  runsSystem?(recipe: string, stepId: string): boolean;
+  runsSystem?(recipe: string, stepId: string, asked?: Asked): boolean;
 }
 
 /**
