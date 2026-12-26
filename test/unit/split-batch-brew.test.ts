@@ -5,8 +5,10 @@
 // runner; no process starts.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { textMeasureOf } from '../../src/checks/text-comparison.ts';
 import { runTextMeasure } from '../../src/checks/text-measure.ts';
 import { runBrew } from '../../src/cli/brew.ts';
 import type { ServeShell } from '../../src/cli/serve.ts';
@@ -24,6 +26,7 @@ import {
   KEYS,
   type Script,
 } from '../helpers/text-comparison.ts';
+import { defaultInputs, ownCopy, readySetup } from '../helpers/turned-off.ts';
 
 describe('runBrew of the recipe split-batch', () => {
   const f = brewFixture();
@@ -211,6 +214,56 @@ describe('runBrew of the recipe split-batch', () => {
         `${body}\n${f.lines.join('\n')}`,
       );
     }
+  });
+
+  it('names the recipe evaluationRecipe names in the stop of a change that holds code', async () => {
+    const inputs = defaultInputs(
+      { evaluationRecipe: 'house-split' },
+      { recipes: [ownCopy('recipes', 'split-batch', 'house-split')] },
+    );
+    const files = { ...inputs.files, local: local({ workRoot: f.dir.path }) };
+    f.setup = readySetup({ ...inputs, files });
+    f.api = fakeGitHubApi({
+      login: 'ann',
+      issues: {
+        'acme/brewery': [
+          {
+            number: 12,
+            labels: ['recipe:house-split'],
+            author: 'ann',
+            title: 'Better lens',
+            body: 'Change the correctness lens, evaluate and improve.',
+          },
+        ],
+      },
+    });
+    // The real measuring step over a fake git and no files: it stops before it reads a case.
+    const changed = `${CORRECTNESS}\0src/engine/route.ts\0`;
+    const shell: ServeShell = {
+      ...f.shell(behave.succeed()),
+      textMeasure: textMeasureOf({
+        exec: () => Promise.reject(new Error('nothing is measured')),
+        gitOf: () => async (_cwd, args) => ({
+          code: 0,
+          stdout: args[0] === 'diff' ? changed : `${'a'.repeat(40)}\n`,
+          stderr: '',
+        }),
+        checkout: join(f.dir.path, 'checkout'),
+        files: {
+          folders: () => [],
+          read: (path) => readFileSync(join(f.dir.path, 'no-files', path), 'utf8'),
+          write: () => assert.fail('nothing is written'),
+          remove: () => {},
+        },
+      }),
+    };
+    assert.notEqual(await runBrew(f.setup, shell, request), 0, f.lines.join('\n'));
+    const lane = f.log().state().batches.get('12-1')?.lane;
+    assert.ok(lane?.kind === 'stuck', f.lines.join('\n'));
+    const said = JSON.stringify(lane.reason);
+    assert.match(said, /no text a model reads.*src\/engine\/route\.ts/);
+    assert.match(said, /\bhouse-split\b/);
+    assert.doesNotMatch(said, /split-batch/);
   });
 
   it('stops before the pull request when the batch changed code, and measures nothing', async () => {

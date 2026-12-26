@@ -132,15 +132,27 @@ describe('runBrew', () => {
     });
 
     it('gives a batch on mash-in no recipe label once defaultRecipe names another: regression test', async () => {
-      log().issue({ kind: 'order', batchId: '13-1', order: { issue: 13 } }, t0);
-      log().issue(
-        { kind: 'route', batchId: '13-1', recipe: 'mash-in', reason: 'label', source: 'label' },
+      const brewing = houseMash();
+      const own = createCommandLog({ store: f.store, recipes: brewing.recipes });
+      own.issue({ kind: 'order', batchId: '13-1', order: { issue: 13 } }, t0);
+      // As foedrum mash recorded it: a person's choice, which is what gets a recipe label.
+      const chosen = own.issue(
+        {
+          kind: 'recipe',
+          batchId: '13-1',
+          recipe: 'mash-in',
+          reason: 'the engineer ran foedrum mash',
+          by: 'ann',
+          via: 'terminal',
+        },
         t0,
       );
+      assert.equal(chosen.kind, 'accepted', JSON.stringify(chosen));
       const asks = shell(behave.needInput([which(13)]));
-      const code = await runBrew(houseMash(), asks, { ...request, target: { issue: 13 } });
+      const code = await runBrew(brewing, asks, { ...request, target: { issue: 13 } });
       assert.equal(code, 4, f.lines.join('\n'));
       assert.deepStrictEqual(f.started, ['innkeep#1']);
+      assert.equal(log().state().batches.get('13-1')?.recipe?.source, 'human');
       assert.deepStrictEqual(labelled(13), []);
     });
 

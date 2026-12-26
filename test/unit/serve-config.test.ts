@@ -1410,6 +1410,36 @@ describe('serveSetup: the recipe or brewer foedrum.jsonc gives each role', () =>
       assertLine(problems, /\bevaluationRecipe\b/, word('stout'));
       assertLine(problems, /\bsanitizerBrewer\b/, word('cellarman'));
     }
+    // One fault alone: a copy that could do the role but for being a guest's, or for its type.
+    const copy = (name: string, as: string, field: string) => {
+      const { path, text } = ownCopy('recipes', name, as);
+      return { path, text: text.replace('"type": "brew",', field) };
+    };
+    const guest = '"type": "brew",\n  "guest": true,';
+    const mashType = '"type": "mash",';
+    const nearMisses: [string, ReturnType<typeof copy>, string, RegExp][] = [
+      ['barkeeperRecipe', copy('nip', 'visitor-nip', guest), 'visitor-nip', /\bguest\b/i],
+      ['barkeeperRecipe', copy('nip', 'planning-nip', mashType), 'planning-nip', /\bbrew\b/],
+      [
+        'evaluationRecipe',
+        copy('split-batch', 'visitor-split', guest),
+        'visitor-split',
+        /\bguest\b/i,
+      ],
+      [
+        'evaluationRecipe',
+        copy('split-batch', 'planning-split', mashType),
+        'planning-split',
+        /\bbrew\b/,
+      ],
+    ];
+    for (const [setting, recipe, name, asked] of nearMisses) {
+      const own = { recipes: [recipe] };
+      // The Brewery loads with the file: only naming it for the role is refused.
+      ready(defaultInputs({}, own));
+      const problems = refused(defaultInputs({ [setting]: name }, own));
+      assertLine(problems, new RegExp(`\\b${setting}\\b`), word(name), asked);
+    }
   });
 
   it('a claimed issue is cleaned by the brewer sanitizerBrewer names', () => {
