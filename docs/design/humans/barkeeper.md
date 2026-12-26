@@ -9,7 +9,7 @@ It needs a terminal: with no terminal on standard input, or inside a Claude Code
 `foedrum barkeeper --new-window`, which the plugin's [`/foedrum:barkeeper`](plugin.md) runs, opens a new terminal window that runs it, outside that Claude Code session, and where none can open it says the line to run and exits 5.
 The Barkeeper itself can run neither.
 Before claude opens, Foedrum says that Claude Code may ask whether the folder is trusted and that answering No ends the session; Foedrum never answers that question.
-It opens nothing either where `claude` is not on the PATH, where `foedrum.jsonc`, `models.jsonc`, `.foedrum/local.jsonc` or the Brewery's recipes, brewers and lenses do not load, or where the [configured agent, level or effort](../recipes/configuration.md) is not defined.
+It opens nothing either where `claude` is not on the PATH, where `foedrum.jsonc` names no `brewery`, where `foedrum.jsonc`, `models.jsonc`, `.foedrum/local.jsonc` or the Brewery's recipes, brewers and lenses do not load, or where the [configured agent, level or effort](../recipes/configuration.md) is not defined.
 The command ends with claude's exit code, and with 130 when a signal stops it before claude opens.
 
 The prompt is the text of the brewer file `brewers/barkeeper.md`, the Brewery's own in place of Foedrum's default, with the list of the checkouts after it.
@@ -46,7 +46,8 @@ Each session has a folder of its own under `<workRoot>/barkeeper/`, which holds 
 A checkout is a detached worktree in the repository's clone, the one [attempt worktrees](../engine/worktrees.md) are added to, at the commit its base points at after a fetch.
 A link in the repository is checked out as a file that holds its target, so no checkout leads out of itself.
 A repository with no clone, or whose fetch or checkout fails, is named in one line, and the session opens without it.
-The folder is removed when the session ends, a hangup or an interrupt included, and the next start removes what a killed Foedrum left.
+The folder is removed when the session ends, a hangup or an interrupt included, and the next `foedrum barkeeper` removes what a killed Foedrum left.
+A folder left behind that cannot be removed, as when another process holds a file in it, is named in one line and stays for a later start.
 
 ## Limits
 
