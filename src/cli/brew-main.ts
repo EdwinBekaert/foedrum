@@ -11,6 +11,7 @@ import { namedBatchId, namedWork } from '../engine/claim-orders.ts';
 import { emptyState, type State } from '../engine/fold.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { sameRepo } from '../engine/task-tree.ts';
+import { envNameKey } from '../platform/env.ts';
 import { environmentVariable, resolveExecutable } from '../platform/executables.ts';
 import { openInNewWindow, type WindowFacts } from '../platform/new-window.ts';
 import { foregroundProcess, type LaunchProcess, launchProcess } from '../platform/processes.ts';
@@ -170,9 +171,9 @@ export const outsideSession = (
   env: Readonly<Record<string, string | undefined>>,
   platform: NodeJS.Platform,
 ): Record<string, string | undefined> => {
-  const named = (name: string) => (platform === 'win32' ? name.toUpperCase() : name);
+  const key = envNameKey(platform);
   return Object.fromEntries(
-    Object.entries(env).filter(([name]) => !SESSION_VARIABLES.includes(named(name))),
+    Object.entries(env).filter(([name]) => !SESSION_VARIABLES.includes(key(name))),
   );
 };
 
