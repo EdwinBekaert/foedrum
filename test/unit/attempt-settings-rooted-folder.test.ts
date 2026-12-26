@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { AttemptSettings } from '../../src/schemas/attempt-settings.ts';
+import { AttemptSettings } from '../../src/brewers/claude/permissions.ts';
 
 const filed = (folder: string) => ({
   permissions: {

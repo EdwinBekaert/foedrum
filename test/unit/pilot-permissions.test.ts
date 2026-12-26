@@ -4,9 +4,10 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { attemptPermissions, toolsOf } from '../../src/brewers/attempt-session.ts';
+import { attemptPermissions } from '../../src/brewers/attempt-session.ts';
 import { readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
+import { toolsOf } from '../../src/schemas/primitives.ts';
 
 const root = join(import.meta.dirname, '..', '..');
 const REPO_TOOLS = ['Bash(npm test*)', 'PowerShell(npm test*)'];
