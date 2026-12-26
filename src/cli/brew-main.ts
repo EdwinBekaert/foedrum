@@ -8,7 +8,7 @@ import { interactiveBrewerRunner } from '../brewers/interactive-runner.ts';
 import type { BrewerRunner } from '../engine/brewer-runner.ts';
 import { breweryIssueOf } from '../engine/claim-order-of.ts';
 import { namedBatchId, namedWork } from '../engine/claim-orders.ts';
-import { emptyState, fold, type State } from '../engine/fold.ts';
+import { emptyState, type State } from '../engine/fold.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { environmentVariable, resolveExecutable } from '../platform/executables.ts';
@@ -133,25 +133,10 @@ export const lauterTarget = (
     : { batchId, target: { alias, issue } };
 };
 
-/** The state of the Brewery's event store at `path`, read only; none yet is no batch. */
-const readState = (path: string): State => {
-  if (!existsSync(path)) return emptyState;
-  const store = openSqliteEventStore(path, { readOnly: true });
-  try {
-    return fold(store.eventsAfter(0).map(({ event }) => event));
-  } finally {
-    store.close();
-  }
-};
-
-/** `lauterTarget` of the Brewery's event store at `storePath`, read only. */
-export const lauterTargetIn = (
-  storePath: string,
-  named: BatchOrIssue,
-  repositories: readonly { alias: string; repo: string }[],
-): ReturnType<typeof lauterTarget> => lauterTarget(readState(storePath), named, repositories);
-
-/** `lauterTargetIn`, its store read and folded under `mark`. */
+/**
+ * `lauterTarget` of the Brewery's event store at `storePath`, read only and folded under `mark`;
+ * none yet is no batch.
+ */
 export const lauterTargetUnder = async (
   mark: WaitMark | undefined,
   storePath: string,
