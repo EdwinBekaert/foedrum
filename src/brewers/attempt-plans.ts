@@ -47,6 +47,7 @@ import { ORDER_SCHEMAS, PILOT_PANEL } from '../schemas/pilot-panel.ts';
 import { STOCKTAKE_PLAN } from '../schemas/plan.ts';
 import { parseRule } from '../schemas/primitives.ts';
 import { attemptBranch, ownRemote, stateWorktreePath } from '../workspace/attempt-worktrees.ts';
+import type { AttemptPlan } from './agent.ts';
 import { createChangeReads } from './attempt-changes.ts';
 import { createHouseYeastReads } from './attempt-house-yeast.ts';
 import { createInputsFor } from './attempt-input-list.ts';
@@ -77,7 +78,6 @@ import {
   scoutFolderOf,
   settingsFileOf,
 } from './attempt-session.ts';
-import type { ClaudeAttemptPlan } from './claude-runner.ts';
 import { createCloneReads } from './clone-reads.ts';
 import { breweryLayers } from './house-yeast.ts';
 import type { PromptInput } from './prompt.ts';
@@ -85,7 +85,7 @@ import { sendBackChecks } from './send-back.ts';
 
 export interface AttemptPlans {
   /** The plan of an attempt the driver started; rejects when it cannot be made. */
-  plan(attempt: AttemptStart): Promise<ClaudeAttemptPlan>;
+  plan(attempt: AttemptStart): Promise<AttemptPlan>;
   /** The limits of an attempt, from the brewer of its step in the recipe it was scheduled under. */
   limits(ref: AttemptRef): AttemptLimits;
   /**

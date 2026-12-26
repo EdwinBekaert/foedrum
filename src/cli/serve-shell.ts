@@ -5,7 +5,8 @@
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { claudeBrewerRunner } from '../brewers/claude-runner.ts';
+import { claudeAgent } from '../brewers/claude/agent.ts';
+import { brewerRunner } from '../brewers/runner.ts';
 import { nodeFiles, textMeasureOf } from '../checks/text-comparison.ts';
 import { lockDriver } from '../engine/driver-lock.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
@@ -267,7 +268,13 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     // A brewer attempt's setup runs before claude, in the setup's sandbox, and its checks before
     // its end in the checks'.
     runner: (claude, plan) =>
-      claudeBrewerRunner({ claude, plan, setup: setupExec, checks: checksExec }),
+      brewerRunner({
+        agent: claudeAgent,
+        program: claude,
+        plan,
+        setup: setupExec,
+        checks: checksExec,
+      }),
     exec: checksExec,
     setup: setupExec,
     gh: execProcess,

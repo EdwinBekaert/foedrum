@@ -2,12 +2,101 @@
 // what a run is started with and reads what the program writes; the runner does the rest. The rules
 // are docs/design/recipes/how-a-brewer-runs.md's.
 
-import type { ClaudeAttemptPlan } from './claude-runner.ts';
+import type { SetupRun } from '../checks/setup.ts';
+import type { Env } from '../engine/brewer-env.ts';
+import type { InputSize } from '../engine/brewer-runner.ts';
+import type { ReviewedTree } from '../engine/finding-places.ts';
+import type { PlanRepository } from '../engine/plan-touches.ts';
+import type { AttemptReads, HeardComments, Usage } from '../schemas/events.ts';
+import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
+import type { BaseMerge } from '../workspace/attempt-commits-git.ts';
+import type { OwnRemote } from '../workspace/clone-git.ts';
+import type { AttemptSystemPrompt } from './attempt-session.ts';
+import type { AttemptPermissions } from './attempt-settings.ts';
+import type { ClaudeCall } from './claude-command.ts';
 import type { StreamAsk, StreamReader } from './claude-stream.ts';
 import type { BrewerPrompt } from './prompt.ts';
+import type { SendBackPlan } from './send-back.ts';
 
 /** Everything one attempt needs, prepared by the engine (its worktree, prompt and session). */
-export type AttemptPlan = ClaudeAttemptPlan;
+export interface AttemptPlan {
+  /** The attempt's worktree; the out doc's path is relative to it. */
+  cwd: string;
+  /** The brewer's environment (buildBrewerEnv). */
+  env: NodeJS.ProcessEnv;
+  /** Only a prompt from assembleBrewerPrompt; it goes on stdin. */
+  prompt: BrewerPrompt;
+  /** Each input of the prompt and its size in characters, in the prompt's order. */
+  inputSizes?: readonly InputSize[];
+  call: Omit<ClaudeCall, 'settingsFile'>;
+  permissions: AttemptPermissions;
+  /** Where the runner writes the attempt's settings file. */
+  settingsFile: string;
+  /**
+   * The engine's fixed rules, which the runner writes to their file for the agent's program to
+   * append to its own; every plan `planAttempt` makes has them.
+   */
+  systemPrompt?: AttemptSystemPrompt;
+  /**
+   * For a brewer that produces commits: the clone its worktree was added to and the attempt's
+   * branch, where its commits are counted, never what its worktree says; and the merges of the
+   * base the ledger recorded for the batch, which the count leaves out.
+   */
+  commits?: { clone: string; branch: string; baseMerges: readonly BaseMerge[] };
+  /**
+   * The repository's setup: the runner runs it in the worktree before the agent starts, in the
+   * checks' environment, killed before the attempt's deadline.
+   */
+  setup?: { run: SetupRun; deadlineAt: string; env: Env };
+  /**
+   * For a brewer with checks before its end: the repository's quick checks, run once
+   * its session ended done with commits, and a failure sent back to that session once.
+   */
+  sendBack?: SendBackPlan;
+  /**
+   * For a brewer that produces commits in a batch that waited for a release: its repository as
+   * Foedrum's own git directories reach it, and the setup's environment and the attempt's
+   * deadline, under which the lockfiles its commits left behind are refreshed and committed
+   * once it ends succeeded.
+   */
+  refresh?: { own: OwnRemote; deadlineAt: string; env: Env; unsandboxed: boolean };
+  /** The house-yeast rules the plan gave the brewer, which its end records. */
+  houseYeast?: HouseYeastSelection;
+  /** The highest comment id per issue the prompt holds, which its end records. */
+  commentsHeard?: readonly HeardComments[];
+  /** The digests of what the plan had the brewer read, which its end records. */
+  read?: AttemptReads;
+  /**
+   * For a brewer whose out doc is a plan: each repository of the Brewery, its clone and the commit
+   * the plan's paths in it are checked at once it is done.
+   */
+  touches?: readonly PlanRepository[];
+  /**
+   * For a Taster of a change: its repository's clone and the commit its worktree started at, the
+   * head it reviewed, where each finding's file and line are checked once it ends.
+   */
+  reviewed?: ReviewedTree;
+  /**
+   * For a resumed run after a turn overrun or a limit stop: the copy of the out doc the run before
+   * left. The runner keeps the out doc in the worktree, or puts this copy back there.
+   */
+  outDocFrom?: string;
+  /**
+   * An interactive step's, once the session before it was lost with its driver: the folder that
+   * session ran in, whose out doc the runner names to the person.
+   */
+  lostIn?: string;
+  /**
+   * For a run that resumes a session: the tokens the attempts before it recorded on that session,
+   * which the result's `modelUsage` covers too.
+   */
+  earlier?: Usage;
+  /**
+   * An interactive step's: the file the runner writes the prompt to, and claude's first
+   * message, which points the session at it.
+   */
+  interactive?: { file: string; firstMessage: string };
+}
 
 /** What the runner asks of one run's output, and when its reader stops the run. */
 export type OutputAsk = StreamAsk;
