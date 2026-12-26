@@ -8,6 +8,7 @@ import { join, sep } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { settingsFileOf } from '../../src/brewers/attempt-session.ts';
 import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
+import type { AttemptSettings } from '../../src/brewers/claude/permissions.ts';
 import {
   claudeConfigDir,
   type ResumeSetup,
@@ -23,11 +24,11 @@ import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { worktreeClaims } from '../../src/engine/worktree-claims.ts';
-import type { AttemptSettings } from '../../src/schemas/attempt-settings.ts';
 import type { AttemptRef } from '../../src/workspace/attempt-worktrees.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { answeringGiven, given } from '../helpers/given-permissions.ts';
 import { CLAUDE_EFFORTS, claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { agentSetup, anthropicNames, MACHINE_ANTHROPIC_ENV } from '../helpers/serve-brewery.ts';
@@ -431,6 +432,19 @@ describe('foedrum resume (ADR 0126)', () => {
         },
       },
     ]);
+  });
+
+  it("writes the settings again and names the tools as claude's permissions(rights) gives them", async (t) => {
+    const asked = answeringGiven(t);
+    await resume();
+    const written = settings[0]?.settings.permissions;
+    assert.deepEqual([written?.allow, written?.deny], [given.allow, given.deny]);
+    const args = started[0]?.args ?? [];
+    assert.equal(args[args.indexOf('--tools') + 1], 'Read,WebSearch');
+    assert.ok(asked().length > 0);
+    for (const seen of asked()) {
+      assert.deepEqual(seen, [['Read', 'Edit', 'Bash(npm test *)'], ['WebFetch']]);
+    }
   });
 
   it("opens the latest attempt of a named step, or the attempt named, and refuses one it doesn't have", async () => {

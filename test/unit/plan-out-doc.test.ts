@@ -9,6 +9,7 @@ import {
   planOutDocOf,
   stocktakePlanOutDocOf,
 } from '../../src/schemas/plan.ts';
+import { defaultInputs, outDocOfStep, readySetup } from '../helpers/turned-off.ts';
 
 const outDoc = (frontmatter: unknown): string =>
   `---\n${JSON.stringify(frontmatter, null, 2)}\n---\n# Plan\n`;
@@ -43,6 +44,29 @@ const refused = (
   const read = readOutDoc(outDoc(frontmatter), schema);
   return read.valid ? undefined : read.reason;
 };
+
+describe('the out doc of a plan and of a walk-through: a recipe the Brewery turned off', () => {
+  const read = (recipe: string, step: string, frontmatter: unknown) => {
+    const setup = readySetup(defaultInputs({ turnedOff: { recipes: ['dry-hop'] } }));
+    return refused(frontmatter, outDocOfStep(setup, recipe, step, { open: 1 }));
+  };
+  const atRecipe = /\bdry-hop\b[\s\S]*→ at subOrders\[0\]\.recipe$/m;
+
+  it('refuses a plan whose sub-order runs with a recipe turned off', () => {
+    const planned = (recipe: string) => done([subOrder('api', { recipe })]);
+    assert.equal(read('mash', 'plan', planned('pint')), undefined);
+    assert.match(read('mash', 'plan', planned('dry-hop')) ?? '', atRecipe);
+  });
+
+  it("refuses a walk-through's plan whose order runs with a recipe turned off", () => {
+    const walked = (recipe: string) =>
+      done([subOrder('api', { recipe })], {
+        decisions: [{ finding: 1, action: 'fix', order: 'api', why: 'worth it' }],
+      });
+    assert.equal(read('stocktake', 'walk-through', walked('pint')), undefined);
+    assert.match(read('stocktake', 'walk-through', walked('dry-hop')) ?? '', atRecipe);
+  });
+});
 
 describe('PlanOutDoc (ADR 0233)', () => {
   it('reads a done plan with every field, and its alternatives', () => {

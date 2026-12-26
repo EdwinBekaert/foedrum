@@ -27,8 +27,9 @@ export interface ReportedTest {
   assertion?: true;
   /**
    * Set, and only on a failed JUnit test, when the report shows it failed on an assertion of its
-   * own, by a type or by how an untyped failure starts. It never leaves a text out of the
-   * load-error search, which only `assertion` does.
+   * own: by a type, by how an untyped failure starts, or, in an xUnit suite, by a message that names
+   * no exception type. It never leaves a text out of the load-error search, which only `assertion`
+   * does.
    */
   ownAssertion?: true;
 }

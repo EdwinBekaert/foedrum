@@ -12,9 +12,10 @@ import {
   modelOf,
   scoutFolderOf,
   settingsFileOf,
-  toolsOf,
 } from '../brewers/attempt-session.ts';
 import { attemptSettings } from '../brewers/attempt-settings.ts';
+import { claudeAgent } from '../brewers/claude/agent.ts';
+import type { AttemptSettings } from '../brewers/claude/permissions.ts';
 import { isSessionId, resumeArgs } from '../brewers/claude-command.ts';
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { defaultLeaseMs } from '../engine/batch-leases.ts';
@@ -36,7 +37,6 @@ import { sessionCommand } from '../engine/status-comment.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { envNameKey } from '../platform/env.ts';
 import { messageOf } from '../platform/errors.ts';
-import type { AttemptSettings } from '../schemas/attempt-settings.ts';
 import type { ResumeInput } from '../schemas/commands.ts';
 import type { CheckoutRef, SessionRef, WorktreeRef } from '../schemas/events.ts';
 import { checkoutName } from '../workspace/attempt-worktrees.ts';
@@ -498,7 +498,7 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
         model: modelOf(setup.models, found.brewer),
         effort: effortOf(setup.models, found.brewer),
         settingsFile,
-        tools: toolsOf(permissions.allow),
+        tools: claudeAgent.permissions(permissions).tools,
         sessionId: session,
         appendSystemPromptFile: systemPrompt.file,
       });

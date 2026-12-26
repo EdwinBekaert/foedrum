@@ -51,7 +51,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
 - `schedules`, at the top level, is a list of entries that `foedrum serve` runs: when an entry is due it opens a Brewery issue titled for the entry, labelled `recipe:<recipe>`, with the entry's `repository` on its first line and its `body` after it, and none while the entry's last issue is open ([the Cellar](../engine/drivers.md), [ADR 1893](../../adr/1893-foedrum-jsonc-schedules-are-run-by-serve.md)).
   An entry has a `recipe` (one of the Brewery's), `every` (a whole number of days from `1d` to `9999d`, counted from when the entry's last issue was opened) and, all optional, `on` (`mon` to `sun`), `at` (a local time `HH:MM` on a 24-hour clock, in the machine's time zone), `repository` (one of the Brewery's `owner/name`) and `body` (the text of the issue, such as `lenses: design-conformance`).
   With `on` or `at`, the next time is the first such weekday on or after the day `every` days after the last issue, at that time of day (midnight without `at`); an entry never opened is due at once, at serve's next read of the schedules ([the Cellar](../engine/drivers.md)).
-  A recipe or repository the Brewery does not have, and an entry for a recipe and repository an earlier entry has, are refused when the file is loaded, one line each.
+  A recipe or repository the Brewery does not have, a recipe it [turned off](#turning-a-file-off), and an entry for a recipe and repository an earlier entry has, are refused when the file is loaded, one line each.
   `foedrum init` writes `{ "recipe": "repitch", "every": "28d" }` into a new file, the learning issue every 4 weeks; `foedrum doctor` names a Brewery that has the repitch recipe and no entry for it; `foedrum status` lists each entry with its next time, read from the Brewery's issues.
 - `planning.subOrderLines`, at the top level, is a whole number of 1 or more, default 1500: the changed lines a plan aims each sub-order at when it splits an order, read as the input `subOrderLines` ([work breakdown](../intake/work-breakdown.md), [ADR 1802](../../adr/1802-a-plan-makes-fewer-bigger-sub-orders-and-the-brewery-sets-their-size.md)).
 - `planning.subOrderMostLines` is a whole number of 1 or more, default 2500: the most changed lines a sub-order holds, so an order under it is built whole, read as the input `subOrderMostLines`; it is refused below `planning.subOrderLines`, each read with its default, so an aim alone past 2500 is refused too ([work breakdown](../intake/work-breakdown.md), [ADR 2116](../../adr/2116-a-plan-aims-at-the-brewery-s-sub-order-size-and-keeps-an-order-whole-up-to-its-most.md)).
@@ -109,7 +109,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
 - Repository keys are `owner/name`, unique regardless of case.
 - `intake` (`labels`, at least one, and an optional `milestone`) makes the intake claim and brew the repository's open issues that pass it (ADR 0043).
   It needs an `alias`: a lower-case letter, then letters and digits, at most 20, unique in the Brewery; the batch of a claimed issue is `<alias>-<issue>` ([ADR 0050](../../adr/0050-the-intake-of-target-repository-issues.md)).
-  `foedrum doctor` reports a `foedrum.jsonc` that does not pass the schema, and, with a `foedrum.jsonc` there, every Brewery file the setup of serve, brew and resume refuses, in the setup's words: `models.jsonc`, what `foedrum.jsonc` must hold, a default recipe that is not of type `mash`, and a step's level or effort `models.jsonc` does not map ([ADR 0438](../../adr/0438-doctor-reports-the-brewery-files-the-brew-setup-refuses-and-reads-an-older-event-log-as-what-it-is.md)).
+  `foedrum doctor` reports a `foedrum.jsonc` that does not pass the schema, and, with a `foedrum.jsonc` there, every Brewery file the setup of serve, brew and resume refuses, in the setup's words: `models.jsonc`, what `foedrum.jsonc` must hold, a default recipe that is not of type `mash`, what [`turnedOff` cannot turn off](#turning-a-file-off), and a step's level or effort `models.jsonc` does not map ([ADR 0438](../../adr/0438-doctor-reports-the-brewery-files-the-brew-setup-refuses-and-reads-an-older-event-log-as-what-it-is.md)).
 - `sensitivePaths` lists path globs, relative to the repository with `/` between folders, as `posix.matchesGlob` reads them, case and all, except that a wildcard also matches a name that starts with a dot (`src/auth/**` covers `src/auth/.env`, though not after a dot written inside braces or a class, `{.github,ci}/**`: write `.github/**`); there are no defaults besides the test map, below ([ADR 0201](../../adr/0201-a-repository-names-its-sensitive-paths-and-a-batch-that-touches-one-says-so.md)).
   A glob that is blank, starts at `/` or `!`, holds a `\` or has a `.` or `..` segment is refused.
   When a batch's pull request is pushed, the files its change adds, alters or deletes (a rename at both paths), from where its change starts to the commit pushed, are matched once, and the push's ledger result keeps how many matched and the first 50 ([openPullRequest](open-pull-request.md)).
@@ -135,6 +135,30 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   `foedrum barkeeper` refuses an agent, level or effort that `models.jsonc` does not define with one line, and opens nothing.
 - `defaultRecipe` (optional, default `mash-in`) names the recipe `foedrum brew` runs for an issue with no recipe label, and the recipe `foedrum serve` routes a claimed order's Brewery issue with none to; it must be a recipe of the Brewery of type `mash`, or `foedrum serve`, `foedrum brew` and `foedrum doctor` refuse it in one line ([ADR 0370](../../adr/0370-foedrum-brew-runs-the-brewery-s-default-recipe-on-an-issue-with-no-recipe-label.md), [ADR 0449](../../adr/0449-foedrum-serve-routes-a-claimed-order-with-no-recipe-label-to-the-default-recipe.md)).
 - Durations (`timeout`, `deadline`) are a whole number with `s`, `m`, `h` or `d`: `"90s"`, `"30m"`, `"3d"`.
+- `turnedOff` (optional) [turns off](#turning-a-file-off) recipes, brewers and lenses by name.
+
+## Turning a file off
+
+A Brewery turns off a recipe, brewer or lens, its own or one of Foedrum's [defaults](defaults.md), without removing or replacing its file ([ADR 2269a](../../adr/2269a-a-brewery-can-turn-off-a-recipe-brewer-or-lens-in-foedrum-jsonc.md)):
+
+```jsonc
+"turnedOff": {
+  "recipes": ["dry-hop", "deep-mash"],
+  "brewers": ["lab-tech"],
+  "lenses": ["plan/security"]
+}
+```
+
+- Every file still loads, so a batch already on a recipe turned off goes on with it, and with its brewers and lenses, after a restart too.
+- A recipe turned off is offered to nobody: the Innkeeper, a plan, a walk-through and a pilot's panel cannot name it.
+  Its label, `foedrum recipe` and an answer at the recipe question are refused with one reason, and an issue that carries its label waits unrouted.
+- The load refuses, one line for each name:
+  - a name that neither the Brewery nor the defaults have;
+  - a brewer or lens that a recipe not turned off, or a brewer such a recipe runs, still needs: turn off what needs it too;
+  - what Foedrum starts by its name: the recipes `rack`, `repitch`, `mash-in`, `guest-tasting`, `nip` and `split-batch`, and the brewer `sanitizer`, with the lenses it reads;
+  - the recipe `defaultRecipe` names, and a recipe of `schedules`.
+- `foedrum doctor` lists what is turned off, and prints each refusal with its fix.
+- An existing Brewery need do nothing: without `turnedOff`, nothing is turned off.
 
 ## While serve runs
 

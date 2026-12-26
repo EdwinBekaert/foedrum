@@ -1710,7 +1710,10 @@ export const commands: readonly RegisteredCommand[] = [
           const { now } = context;
           const issued = issuedBy(context);
           // Before anything is ordered or claimed; decide checks it again.
-          if (context.recipes().find(recipe) === undefined) {
+          const recipes = context.recipes();
+          const off = recipes.turnedOff?.(recipe);
+          if (off !== undefined) return failed('recipe', off);
+          if (recipes.find(recipe) === undefined) {
             return failed('recipe', `the Brewery has no recipe ${recipe}`);
           }
           const ordering = orderingOf(log.state(), target, aliased, 'recipe', context);

@@ -415,7 +415,10 @@ export const wireDriver = async (
   );
   await visibilities.read(signal);
   // What the state machine decides by: the recipes of the setup of the moment.
-  const recipes: Recipes = { find: (name) => live().recipes.find(name) };
+  const recipes: Recipes = {
+    find: (name) => live().recipes.find(name),
+    turnedOff: (name) => live().recipes.turnedOff?.(name),
+  };
   const orderText = githubOrderText(reads, setup.brewery);
   // The stocktake's read of the last findings file and its report's commit share the audits
   // branch's worktree, which every open builds again: one for every setup.

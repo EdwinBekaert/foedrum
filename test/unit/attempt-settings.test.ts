@@ -8,7 +8,8 @@ import {
   toolchainOf,
   writeAttemptSettings,
 } from '../../src/brewers/attempt-settings.ts';
-import { AgentSettings, AttemptSettings } from '../../src/schemas/attempt-settings.ts';
+import { AttemptSettings } from '../../src/brewers/claude/permissions.ts';
+import { AgentSettings } from '../../src/schemas/attempt-settings.ts';
 import { withinCeiling } from '../../src/schemas/primitives.ts';
 import { brewerForcedEnv } from '../../src/schemas/runner-env.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';

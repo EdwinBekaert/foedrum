@@ -1,0 +1,58 @@
+<testsuites>
+  <testsuite name="Calc.dll" tests="4" skipped="0" failures="4" errors="0" time="0.0253175" timestamp="2026-12-26T15:36:07" hostname="host" id="0" package="Calc.dll">
+    <properties />
+    <testcase classname="UnknownNamespace.UnknownType" name="CalcTests.FailWithMessage" time="0.0218818">
+      <failure type="failure" message="why">at CalcTests.FailWithMessage() in /work/Tests.cs:line 13
+   at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)</failure>
+    </testcase>
+    <testcase classname="UnknownNamespace.UnknownType" name="CalcTests.FalseWithMessage" time="0.0014953">
+      <failure type="failure" message="why">at CalcTests.FalseWithMessage() in /work/Tests.cs:line 10
+   at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)</failure>
+    </testcase>
+    <testcase classname="UnknownNamespace.UnknownType" name="CalcTests.ThrownException" time="0.0006141">
+      <failure type="failure" message="System.InvalidOperationException : boom">at CalcTests.ThrownException() in /work/Tests.cs:line 16
+   at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)</failure>
+    </testcase>
+    <testcase classname="UnknownNamespace.UnknownType" name="CalcTests.TrueWithMessage" time="0.0013263">
+      <failure type="failure" message="why">at CalcTests.TrueWithMessage() in /work/Tests.cs:line 7
+   at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)</failure>
+    </testcase>
+    <system-out>
+Test Framework Informational Messages:
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v2.8.2+699d445a1a (64-bit .NET 9.0.23)
+[xUnit.net 00:00:00.38]   Discovering: Calc
+[xUnit.net 00:00:00.53]   Discovered:  Calc
+[xUnit.net 00:00:00.54]   Starting:    Calc
+[xUnit.net 00:00:00.76]       why
+[xUnit.net 00:00:00.77]       Stack Trace:
+[xUnit.net 00:00:00.78]         /work/Tests.cs(13,0): at CalcTests.FailWithMessage()
+[xUnit.net 00:00:00.78]            at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+[xUnit.net 00:00:00.78]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:00.80]       why
+[xUnit.net 00:00:00.80]       Stack Trace:
+[xUnit.net 00:00:00.80]         /work/Tests.cs(10,0): at CalcTests.FalseWithMessage()
+[xUnit.net 00:00:00.80]            at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+[xUnit.net 00:00:00.80]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:00.80]       System.InvalidOperationException : boom
+[xUnit.net 00:00:00.80]       Stack Trace:
+[xUnit.net 00:00:00.80]         /work/Tests.cs(16,0): at CalcTests.ThrownException()
+[xUnit.net 00:00:00.80]            at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+[xUnit.net 00:00:00.80]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:00.80]       why
+[xUnit.net 00:00:00.80]       Stack Trace:
+[xUnit.net 00:00:00.80]         /work/Tests.cs(7,0): at CalcTests.TrueWithMessage()
+[xUnit.net 00:00:00.80]            at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+[xUnit.net 00:00:00.80]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:00.81]   Finished:    Calc
+</system-out>
+    <system-err>Error - [xUnit.net 00:00:00.75]     CalcTests.FailWithMessage [FAIL]
+Error - [xUnit.net 00:00:00.80]     CalcTests.FalseWithMessage [FAIL]
+Error - [xUnit.net 00:00:00.80]     CalcTests.ThrownException [FAIL]
+Error - [xUnit.net 00:00:00.80]     CalcTests.TrueWithMessage [FAIL]
+</system-err>
+  </testsuite>
+</testsuites>

@@ -1188,7 +1188,7 @@ function run(draft: Draft, command: Command): Event[] {
     case 'route': {
       requireLane(draft.batch(command.batchId), 'route', ['ordered', 'conditioning']);
       const { batchId, recipe, reason, source } = command;
-      const { type: recipeType, firstStep } = find(draft, recipe);
+      const { type: recipeType, firstStep } = findToStart(draft, recipe);
       draft.push({ type: 'batch.recipe_chosen', batchId, recipe, recipeType, reason, source });
       enter(draft, batchId, firstStep);
       break;
@@ -1201,7 +1201,7 @@ function run(draft: Draft, command: Command): Event[] {
       const batch = draft.batch(batchId);
       requireLane(batch, 'recipe', ['ordered', 'conditioning', 'stuck']);
       requireOffer(batch, 'recipe');
-      const { type: recipeType, firstStep } = find(draft, recipe);
+      const { type: recipeType, firstStep } = findToStart(draft, recipe);
       draft.push({
         type: 'batch.recipe_chosen',
         batchId,
@@ -3322,7 +3322,8 @@ function chooseRecipe(
       `step ${stepId} chooses the recipe: answer one of the options: ${options.join(', ')}`,
     );
   }
-  const { type: recipeType, firstStep } = find(draft, recipe);
+  // The question may have been asked before the recipe was turned off.
+  const { type: recipeType, firstStep } = findToStart(draft, recipe);
   // As the router holds a route at the recipe's limit: an answer is no way past it.
   const held = routeHold(
     draft.state,
@@ -3971,6 +3972,13 @@ function find(draft: Draft, name: string): Recipe {
   const recipe = draft.context.recipes.find(name);
   if (recipe === undefined) throw new Refusal(`the Brewery has no recipe ${name}`);
   return recipe;
+}
+
+/** `find` to start a batch: refuses a recipe the Brewery turned off; a batch already on it goes on. */
+function findToStart(draft: Draft, name: string): Recipe {
+  const off = draft.context.recipes.turnedOff?.(name);
+  if (off !== undefined) throw new Refusal(off);
+  return find(draft, name);
 }
 
 /** Refuses a step the batch's recipe does not have: its file changed under the batch. */

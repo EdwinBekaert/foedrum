@@ -120,9 +120,24 @@ export interface AgentRun {
   systemPrompt?: AttemptSystemPrompt | undefined;
 }
 
+/** What an attempt may do, as its brewer's rules say it. */
+export interface AgentRights {
+  allow: readonly string[];
+  deny: readonly string[];
+}
+
+/** The program's own rules for an attempt's rights, and the tools its session has. */
+export interface AgentPermissions {
+  allow: readonly string[];
+  deny: readonly string[];
+  tools: readonly string[];
+}
+
 export interface AgentProgram {
   /** The program's name, as a refusal to start names it. */
   readonly name: string;
+  /** The program's rules and tool list for `rights`. */
+  permissions(rights: AgentRights): AgentPermissions;
   /** The variables the program's login needs: by name, and by the start of a name. */
   readonly login: { names: readonly string[]; prefixes: readonly string[] };
   /** Whether what the program said on stderr is a refusal its next start would meet again. */

@@ -2,7 +2,7 @@
 // (docs/design/recipes/configuration.md).
 
 import { Repo } from './events.ts';
-import { PathSafeId, RepositoryAlias } from './ids.ts';
+import { LensName, PathSafeId, RepositoryAlias } from './ids.ts';
 import { Effort, ModelLevel } from './models.ts';
 import {
   CeilingTool,
@@ -348,6 +348,23 @@ export const Schedule = z.strictObject({
 });
 export type Schedule = z.infer<typeof Schedule>;
 
+/**
+ * The recipes, brewers and lenses a Brewery turns off, by name; which of them exist, and what still
+ * needs them, is checked where the files are loaded (docs/design/recipes/configuration.md).
+ */
+export const TurnedOff = z.strictObject({
+  recipes: z
+    .array(PathSafeId)
+    .optional()
+    .describe('Recipes no order is offered or started with; a batch already on one goes on'),
+  brewers: z.array(PathSafeId).optional().describe('Brewers no recipe in use names'),
+  lenses: z
+    .array(LensName)
+    .optional()
+    .describe('Lenses no recipe or brewer in use reads, as diff/<name> or plan/<name>'),
+});
+export type TurnedOff = z.infer<typeof TurnedOff>;
+
 export const BreweryConfig = z
   .strictObject({
     $schema: z.string().optional().describe('The JSON Schema of this file, for editors'),
@@ -457,6 +474,9 @@ export const BreweryConfig = z
       .describe('The most any repository may add to its brewers; a rule covers narrower ones'),
     defaultRecipe: PathSafeId.optional().describe(
       'The recipe foedrum brew runs for an issue with no recipe:<name> label, of type mash; default mash-in',
+    ),
+    turnedOff: TurnedOff.optional().describe(
+      "Names of the Brewery's and Foedrum's recipes, brewers and lenses to turn off",
     ),
     webAccess: z
       .boolean()
