@@ -19,6 +19,7 @@ This is #652, a sub-order of #646.
 ## Consequences
 - An existing Brewery need change nothing: no setting, file or recipe is new.
 - The event store's schema is at one version more.
+- The package the release publishes to npm is packed by another job, which writes no commit file, so it says nothing of main.
 - A package CI keeps runs as `foedrum` on the maintainer's machine, so whoever may push to `main` may change what it runs, as for a checkout.
 - The count is as old as serve's last start, as a checkout's is.
 - After 90 days a package is gone, and going back further means a checkout.

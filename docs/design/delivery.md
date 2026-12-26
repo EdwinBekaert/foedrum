@@ -29,11 +29,11 @@ The release calls the package job without asking for the upload, and the tarball
 A person installs one from a checkout of Foedrum, with `gh` logged in to github.com, `npm` and `tar`:
 
 - Stop `foedrum serve` first, since the install replaces the files a running serve loads.
-- `npm run install:package` installs the package of the newest commit of `main` that passed, and names each newer one it passed over with why.
+- `npm run install:package` installs the package of the newest commit of `main` that passed and whose package is still kept, looking through the newest 30 CI runs of pushes to `main`, and names each newer one it passed over with why.
 - `npm run install:package -- <commit>` installs the package of the commit named, by 7 to 40 hex characters, also an older one: that is how to go back.
 
 The script takes a package only from a run of a push to `main` of `EdwinBekaert/foedrum` on github.com whose own `ci-ok` job succeeded, whatever the run's result.
-It reads the commit in the downloaded tarball before npm runs, installs it with `npm install --global --ignore-scripts`, and reads the installed commit afterwards, since every such package has the same version.
+It installs nothing when the commit inside the downloaded tarball is not the run's, installs with `npm install --global --ignore-scripts`, and fails when the installed package then names another commit, which it reads since every such package has the same version.
 The `foedrum` command that `foedrum init` offers from a checkout is a shim in a folder on the PATH, and it can hide the installed `foedrum`: remove the shim, or call the installed one by its path, under the folder `npm prefix --global` names (in its `bin/` outside Windows).
 
 At its start, `foedrum serve` of such a package asks GitHub how many commits `main` has beyond the package's commit, records the count, and says to install the newest package and restart serve when it is not 0.
