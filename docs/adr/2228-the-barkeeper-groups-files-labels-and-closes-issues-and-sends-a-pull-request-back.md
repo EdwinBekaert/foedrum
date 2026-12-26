@@ -12,7 +12,8 @@ Without it the engineer gathers reports into a ticket, files what is missing and
 - `group`, `file`, `label`, `close` and `send-back` are commands, each a kind the engineer hands over, and a person's from a terminal. `barkeeper` is a reading command.
 - A write on an issue asks whether it may be given before it reaches GitHub, keeps what it did in the ledger under the batch id `issues`, and marks what it writes, so a run again after a stop halfway finds it. No new event type records it.
 - They act on the Brewery and the repositories foedrum.jsonc names, and no other. The Barkeeper's reason is posted with a write on an issue, not with a note. A line that looks like a secret is left out of what is posted.
-- A grouped original is labelled `foedrum:grouped`, which neither intake picks, and keeps its title and text. Serve closes it once every pull request of the ticket's work merged, naming them.
+- A grouped original is labelled `foedrum:grouped`, which neither intake picks as an order of its own, and keeps its title and text. Serve closes it once every pull request of the ticket's work merged, naming them.
+- An original that a later ticket took over is closed by that later ticket alone.
 - A ticket that would pass what GitHub takes is refused: a reporter's text is never cut.
 - `label` adds no label that orders an issue.
 - What `file` or `group` opened carries the engineer's login, though a model wrote or gathered its text, so `nipper` refuses it.
@@ -23,6 +24,7 @@ Without it the engineer gathers reports into a ticket, files what is missing and
 ## Consequences
 
 - A grouped issue stays open, and is grouped again only once a person takes the label off.
+- The start of a ready sub-order does not read the label, so a sub-order grouped before it started is still started.
 - A ticket closed with no merge leaves its originals open and labelled, for a person to close or to take the label off.
 - A batch on tap or brewing alone takes a note; a Stuck batch waits for its stop to be answered.
 - Editing a ticket's text, size and milestone, and changing settings beyond the counts, have no command yet.

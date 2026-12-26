@@ -220,9 +220,10 @@ The Barkeeper's `--reason` is posted with what those four do; a person gives non
 A line that looks like a secret is left out of what they post, and of the note `send-back` records.
 
 - `foedrum group <title> <issues>...` opens one ticket from two or more open issues of one repository, in that repository, with each issue's title and text under its number.
-  It labels each original `foedrum:grouped`, which neither intake takes, and leaves it open; a command that orders an issue does not read the label.
+  It labels each original `foedrum:grouped`, which neither intake takes as an order of its own, and leaves it open; a command that orders an issue does not read the label, and neither does the start of a ready sub-order.
   It refuses a pull request, a closed or deleted issue, one with that label and one whose batch has not ended, and a ticket whose text would pass what GitHub takes, since no reporter's text is cut.
   Once every pull request of the ticket's work merged, serve comments on each original, naming them, and closes it.
+  An original that a later ticket took over is closed by that later ticket alone.
   Run again with the same title and issues, it does nothing while that ticket is open and every original is still labelled, and opens a new ticket once a person took the label off each of them; in between, as with that ticket closed and the labels left on, it is refused.
   The number of a claimed order's Brewery issue reaches that order's batch and what a person decided on it, for `group` and for `close`.
 - `foedrum file <title> <body> [--repo <alias>]` opens an issue with no label.
@@ -233,7 +234,7 @@ A line that looks like a secret is left out of what they post, and of the note `
   A person's `close` posts nothing to be found by, so one that stopped after closing the issue is refused as closed already when run again.
 - `foedrum send-back <pull-request> <note>` sends a pull request the Brewery opened back to its brewers: the note is recorded as one more review that asks for changes, so a round runs as after a review on GitHub ([ADR 0382](../../adr/0382-a-review-that-asks-for-changes-sends-a-batch-back-along-its-pull-request-route.md)).
   It takes a batch on tap, or one brewing a round for that pull request, which takes the note on as it does a review submitted while it brews ([open pull requests](../intake/open-pull-requests.md)).
-  It is refused for a pull request that ended or whose branch someone else pushed to or deleted, a Stuck batch, a recipe with no `onPullRequestFail`, a head a person skipped, a note that already waits, a sixth waiting note, and a note longer than 4,000 characters or with nothing left once its secret lines are out.
+  It is refused for a pull request that ended, whose branch someone else pushed to or deleted, or whose batch's latest push pushed nothing, and for a Stuck batch, a recipe with no `onPullRequestFail`, a head a person skipped, a note that already waits, a sixth waiting note, and a note longer than 4,000 characters or with nothing left once its secret lines are out.
   It writes nothing on GitHub, and the Barkeeper's `--reason` is recorded with its decision and not posted.
   For who typed a note, the reply on the pull request and the status comment name the GitHub login gh uses, never the terminal's user name ([ADR 0497](../../adr/0497-public-text-names-the-github-login-of-who-answered-never-the-terminal-user-name.md)); the Barkeeper's note is named `the Barkeeper`'s, and one typed through [`foedrum once`](#foedrum-once) by that login, `typed by the Barkeeper`.
 
