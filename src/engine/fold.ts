@@ -375,6 +375,21 @@ export const runningAttempt = (step: Step): Exclude<Attempt, { phase: 'finished'
     : latest;
 };
 
+/**
+ * The attempts of `step` under way, in their order: its running attempt, and each prove attempt
+ * neither finished nor abandoned, since those run side by side.
+ */
+export const attemptsUnderWay = (step: Step): Exclude<Attempt, { phase: 'finished' }>[] => {
+  const latest = runningAttempt(step);
+  return [...step.attempts.values()].flatMap((each) =>
+    each.phase !== 'finished' &&
+    each.abandoned !== true &&
+    (each === latest || each.proof !== undefined)
+      ? [each]
+      : [],
+  );
+};
+
 /** The attempt of `step` with the highest number below `n`, if any: the one attempt `n` follows. */
 export const attemptBefore = (step: Step, n: number): Attempt | undefined =>
   step.attempts.get(Math.max(...[...step.attempts.keys()].filter((each) => each < n)));
@@ -1336,7 +1351,9 @@ export const pauseOf = (state: State, batch: Batch, claims?: Claims): Pause | un
 
 /** Whether an attempt of `batch` has started and not ended. */
 export const hasRunningAttempt = (batch: Batch): boolean =>
-  [...batch.steps.values()].some((step) => runningAttempt(step)?.phase === 'started');
+  [...batch.steps.values()].some((step) =>
+    attemptsUnderWay(step).some(({ phase }) => phase === 'started'),
+  );
 
 /** `pauses` with `continued` as given, and with none while it is empty. */
 const withContinued = (pauses: Pauses, continued: readonly string[]): Pauses => {

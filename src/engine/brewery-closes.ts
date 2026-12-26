@@ -20,8 +20,8 @@ import { openedTickets } from './issue-ledger.ts';
 import { batchRows, subOrderRows } from './order-end.ts';
 import { droppedOf, orderEnd } from './order-end-rows.ts';
 import { answerer } from './pull-request.ts';
-import { cleansUp, type Recipes } from './recipes.ts';
-import { plain } from './status-comment.ts';
+import { cleansUp, learns, type Recipes } from './recipes.ts';
+import { learnedPullRequests, plain } from './status-comment.ts';
 
 export interface BreweryClosesOptions {
   /** Without `labels`, no original of a ticket is closed: nothing says the ticket still holds it. */
@@ -31,7 +31,7 @@ export interface BreweryClosesOptions {
   brewery: string;
   /** The GitHub login gh uses, which a close names for who recorded a merge; none says "a person". */
   login: string | undefined;
-  /** The Brewery's recipes, which say which batch cleaned up: one on a recipe with an archive step. */
+  /** The Brewery's recipes, which say which batch cleaned up or learned (`cleansUp`, `learns`). */
   recipes?: Recipes;
 }
 
@@ -95,6 +95,7 @@ const dueClose = (state: State, batch: Batch, recipes?: Recipes): DueClose | und
   // A cleanup ran to its end, with no pull request: its issue is closed, so the next opens.
   const { lane } = batch;
   const name = batch.recipe?.name ?? '';
+  const titled = name.charAt(0).toUpperCase() + name.slice(1);
   const recipe = recipes?.find(name);
   if (
     recipe !== undefined &&
@@ -102,8 +103,18 @@ const dueClose = (state: State, batch: Batch, recipes?: Recipes): DueClose | und
     lane.kind === 'on_tap' &&
     lane.pullRequests.length === 0
   ) {
-    const titled = name.charAt(0).toUpperCase() + name.slice(1);
     return { issue, body: `${titled} ran; Foedrum closes this cleanup.` };
+  }
+  // A learning batch that ended with no pull request, its write step skipped or with nothing to
+  // write, leaves a person nothing to merge: its issue is closed, so its schedule opens the next.
+  if (
+    recipe !== undefined &&
+    learns(recipe) &&
+    lane.kind === 'on_tap' &&
+    lane.pullRequests.length === 0 &&
+    learnedPullRequests(batch).length === 0
+  ) {
+    return { issue, body: `${titled} ended; Foedrum closes this learning issue.` };
   }
   const merged = mergedWork(batch);
   if (merged.length === 0) return undefined;
@@ -191,7 +202,7 @@ const originalCloses = (
 /**
  * Whether the close of `batch`'s Brewery issue, of a sub-order merged or dropped by hand it
  * carries, or of an issue grouped into it, is due and not all applied: rack keeps the batch until
- * it is. Without `recipes` no batch counts as a cleanup.
+ * it is. Without `recipes` no batch counts as a cleanup or as learning.
  */
 export const closeStillDue = (state: State, batch: Batch, recipes?: Recipes): boolean => {
   const applied = (effect: string) =>

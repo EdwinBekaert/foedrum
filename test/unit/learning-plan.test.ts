@@ -161,8 +161,8 @@ describe('learningPlan', () => {
     assert.ok(otherPlan.changes[0]?.files[0]?.text.includes('"created": "2026-12-25"'));
   });
 
-  it('refuses a batch that has no answered list, with its name', () => {
-    assert.throws(() => wired()(stateOf([]), ref), /batch 9-1 has no answered learning list/);
+  it('writes nothing for a batch that asked no list, as one whose every proposal was left out', () => {
+    assert.deepStrictEqual(wired()(stateOf([]), ref), { changes: [], leftOut: [] });
   });
 });
 

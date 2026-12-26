@@ -30,6 +30,9 @@ const recipes = fakeRecipes({
   // Cleanup recipes: each has an archive step.
   rack: fakeRecipe({ steps: ['plan'], actions: { plan: 'archive' }, pullRequests: [] }),
   sweep: fakeRecipe({ steps: ['plan'], actions: { plan: 'archive' }, pullRequests: [] }),
+  // Learning recipes: each has a step that chooses proposals.
+  repitch: fakeRecipe({ steps: ['plan'], proposes: ['plan'], pullRequests: [] }),
+  relearn: fakeRecipe({ steps: ['plan'], proposes: ['plan'], pullRequests: [] }),
 });
 const succeeded: Ending = {
   kind: 'succeeded',
@@ -79,15 +82,16 @@ describe('breweryCloseEffects', () => {
   };
   /** Orders the Brewery issue #12 as batch 12-1 and brews it on tap with `recipe`. */
   const onTap = (
-    recipe: 'one' | 'two' | 'none' | 'rack' | 'sweep',
+    recipe: 'one' | 'two' | 'none' | 'rack' | 'sweep' | 'repitch' | 'relearn',
     batchId = '12-1',
     ordered: { issue: number; repo?: string } = { issue: 12 },
+    ending: Ending = succeeded,
   ): void => {
     issue({ kind: 'order', batchId, order: ordered });
     issue({ kind: 'route', batchId, recipe, reason: 'label', source: 'label' });
     const ref = { batchId, stepId: 'plan', attempt: 1 };
     issue({ kind: 'record', event: eventBuilders['step.started'](ref) });
-    issue({ kind: 'finish', ...ref, ending: succeeded });
+    issue({ kind: 'finish', ...ref, ending });
   };
   /** Records that `pullRequest` of `batchId` ended as `state`. */
   const ended = (pullRequest: string, state: 'merged' | 'closed', batchId = '12-1'): void =>
@@ -253,6 +257,49 @@ describe('breweryCloseEffects', () => {
     assert.match(order().comments[0]?.body ?? '', /^Rack ran; Foedrum closes this cleanup\./);
     assert.deepStrictEqual(ledger('close.issue'), { result: null });
     assert.deepStrictEqual(notices, []);
+  });
+
+  it("closes a learning batch's issue once a person skipped its failed last step (#2351)", async () => {
+    const failed: Ending = { kind: 'failed', retryable: false, reason: 'nothing to write' };
+    onTap('repitch', '12-1', { issue: 12 }, failed);
+    const driver = await open();
+    await driver.tick();
+    assert.equal(order().state, undefined, 'open while the batch is Stuck');
+    issue({ kind: 'skip', batchId: '12-1', by: 'ada', via: 'terminal' });
+    await driver.tick();
+    assert.equal(order().state, 'closed');
+    assert.equal(order().comments.length, 1);
+    assert.match(
+      order().comments[0]?.body ?? '',
+      /^Repitch ended; Foedrum closes this learning issue\./,
+    );
+    assert.deepStrictEqual(ledger('close.issue'), { result: null });
+    assert.deepStrictEqual(notices, []);
+  });
+
+  it("closes a learning batch's issue once it ended with nothing written (#2351)", async () => {
+    const output = { pullRequests: [] };
+    onTap('repitch', '12-1', { issue: 12 }, { kind: 'succeeded', output });
+    const driver = await open();
+    await driver.tick();
+    assert.equal(order().state, 'closed');
+  });
+
+  it('leaves the issue of a learning batch open when its write step opened a pull request', async () => {
+    const output = { pullRequests: [web] };
+    onTap('repitch', '12-1', { issue: 12 }, { kind: 'succeeded', output });
+    const driver = await open();
+    await driver.tick();
+    assert.equal(ledger('close.issue'), undefined);
+    assert.equal(order().state, undefined);
+  });
+
+  it('closes the issue of a learning recipe with another name', async () => {
+    onTap('relearn', '12-1', { issue: 12 }, { kind: 'succeeded', output: { pullRequests: [] } });
+    const driver = await open();
+    await driver.tick();
+    assert.equal(order().state, 'closed');
+    assert.match(order().comments[0]?.body ?? '', /^Relearn ended; Foedrum closes this learning/);
   });
 
   it('closes the issue of a cleanup recipe with another name', async () => {

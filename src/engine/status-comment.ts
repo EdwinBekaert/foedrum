@@ -1437,7 +1437,7 @@ const LearnedPullRequests = z.object({ pullRequests: z.array(PullRequestUrl) });
  * The pull requests the writeLearnings step opened, as its output lists them: a learning batch goes
  * on tap with none to follow.
  */
-const learnedPullRequests = (batch: Batch): string[] =>
+export const learnedPullRequests = (batch: Batch): string[] =>
   [...batch.steps.keys()].flatMap((stepId) => {
     const read = LearnedPullRequests.safeParse(latestSucceeded(batch, stepId)?.output);
     return read.success ? read.data.pullRequests : [];
