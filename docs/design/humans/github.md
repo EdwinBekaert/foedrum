@@ -103,4 +103,5 @@ On GitHub, for the autonomous driver and asynchronous teammates:
 - **Grouped issues:** `foedrum group` labels each issue it takes into a ticket `foedrum:grouped`, which neither intake takes as an order of its own, and leaves it open with its title and text as they are.
   Once every pull request of the ticket's work merged, Foedrum comments on it, naming them, and closes it, through the ledger (`original.<n>.comment` and `original.<n>.issue` of the ticket's latest batch), never before ([ADR 2228](../../adr/2228-the-barkeeper-groups-files-labels-and-closes-issues-and-sends-a-pull-request-back.md)).
   An issue that a later ticket took over is closed by that later ticket alone.
+  One a person took the label off stays open: the label is read before the comment and again before the close, and the ledger records what it then left out, so a label put back afterwards brings neither.
 - **Commands** in comments, from allow-listed users only, processed exactly once (the comment id is the idempotency key) and acknowledged with a reaction: 👀 received, 🚀 done, 😕 rejected with the reason in the status comment.
