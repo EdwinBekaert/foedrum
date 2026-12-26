@@ -325,7 +325,7 @@ export const headlessRunner =
       program: claude,
       plan,
       setup,
-      ...(checks === undefined ? {} : { checks }),
+      checks,
     });
 
 /** The runner on the real machine: files, git and the headless runner of a fresh attempt. */

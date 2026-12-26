@@ -111,7 +111,7 @@ export interface RunnerDeps {
    * The process runner the checks before a brewer's end run through: the check sandbox, as green's.
    * Without it, no checks run before the end.
    */
-  checks?: ExecProcess;
+  checks?: ExecProcess | undefined;
   /** The paths an attempt's commits changed, for the checks before its end. */
   changed?: ChangedPaths;
   /**
