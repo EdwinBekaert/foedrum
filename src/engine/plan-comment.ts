@@ -240,7 +240,7 @@ const mostReviewNotes = 10;
  * Where on the batch's path the review that the plan `stepId#attempt` is in began: at the plan its
  * lenses' findings sent back, or at the plan itself when none did, as after a person's retry.
  */
-const reviewStart = (batch: Batch, stepId: string, attempt: number): number => {
+export const reviewStart = (batch: Batch, stepId: string, attempt: number): number => {
   const step = batch.steps.get(stepId);
   if (step === undefined) return -1;
   let at = attempt;

@@ -48,6 +48,7 @@ import {
   STOCKTAKING,
   TASTING,
 } from '../schemas/out-doc.ts';
+import { PLAN } from '../schemas/plan.ts';
 import { SCOUTING } from '../schemas/scouting.ts';
 import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import type { createChangeReads } from './attempt-changes.ts';
@@ -85,6 +86,7 @@ import {
   type GroupOf,
   groupOfStep,
   joinedRouteOf,
+  planRouteOf,
   routeInput,
   routeOf,
 } from './attempt-routes.ts';
@@ -671,9 +673,13 @@ export function createInputsFor(
     if (again !== undefined) inputs.push(again);
     const answers = answersOf(batch, ref.stepId);
     if (answers !== undefined) inputs.push(answers);
+    // A plan's findings come from the record alone: only the major ones, of every lens of the round.
+    const planRoute =
+      found.brewer.output.schema === PLAN && !scouting ? planRouteOf(batch, ref) : undefined;
     const route = scouting
       ? undefined
-      : routeOf(
+      : (planRoute ??
+        routeOf(
           batch,
           ref,
           (id, attempt) => stepBrewer(id, attempt)?.brewer.output.doc,
@@ -687,7 +693,7 @@ export function createInputsFor(
           docsTakeOf(found),
           (id, { attempt, session }) =>
             session && scoutFolderOf(stepBrewer(id, attempt)?.brewer.output.schema, session.id),
-        );
+        ));
     if (route !== undefined) {
       const { outDoc } = route;
       const read =
