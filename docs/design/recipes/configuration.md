@@ -8,7 +8,15 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
 {
   "$schema": "./.foedrum/schemas/foedrum.json",                  // for editors; `foedrum init` writes none yet
   "permissionCeiling": ["Bash(npm *)", "Bash(dotnet *)"],       // the most a repository may add
-  "schedules": [{ "recipe": "repitch", "every": "28d" }],        // the Brewery issues serve opens when due (ADR 1893)
+  "schedules": [                                                 // the Brewery issues serve opens when due (ADR 1893, ADR 2339)
+    { "recipe": "repitch", "every": "28d" },
+    { "recipe": "rack", "every": "28d", "after": "repitch" }
+  ],
+  "defaultRecipe": "mash-in",                                    // this and the next four name what fills a role (ADR 2339)
+  "pullRequestRecipe": "guest-tasting",
+  "barkeeperRecipe": "nip",
+  "evaluationRecipe": "split-batch",
+  "sanitizerBrewer": "sanitizer",
   "webAccess": true,                                             // false: no Hop scout looks anything up on the web (ADR 0841)
   "repositories": {
     "acme/billing": {
@@ -49,10 +57,15 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   A test report needs a `test` command.
   The red proof reads the test map's reports, not this one; freshness by runs reads where it is written ([the test map](../checks/test-map.md)).
 - `schedules`, at the top level, is a list of entries that `foedrum serve` runs: when an entry is due it opens a Brewery issue titled for the entry, labelled `recipe:<recipe>`, with the entry's `repository` on its first line and its `body` after it, and none while the entry's last issue is open ([the Cellar](../engine/drivers.md), [ADR 1893](../../adr/1893-foedrum-jsonc-schedules-are-run-by-serve.md)).
-  An entry has a `recipe` (one of the Brewery's), `every` (a whole number of days from `1d` to `9999d`, counted from when the entry's last issue was opened) and, all optional, `on` (`mon` to `sun`), `at` (a local time `HH:MM` on a 24-hour clock, in the machine's time zone), `repository` (one of the Brewery's `owner/name`) and `body` (the text of the issue, such as `lenses: design-conformance`).
+  An entry has a `recipe` (one of the Brewery's), `every` (a whole number of days from `1d` to `9999d`, counted from when the entry's last issue was opened) and, all optional, `on` (`mon` to `sun`), `at` (a local time `HH:MM` on a 24-hour clock, in the machine's time zone), `repository` (one of the Brewery's `owner/name`), `body` (the text of the issue, such as `lenses: design-conformance`) and `after`.
+  `after` names the recipe of another entry with the same repository: the entry then opens once its own days have passed, the other entry's last issue is newer than its own last, and that issue's batch has asked its list or ended, or the issue is closed or 28 days old ([ADR 2339](../../adr/2339-each-role-is-a-setting-and-rack-is-a-schedule.md)).
+  A cleanup recipe, one with an `archive` step, has to run `after` the entry of a learning recipe, one with a step that `chooses` proposals, while a learning recipe that is not turned off exists; so a cleanup without learning takes the `repitch` entry out, turns `repitch` off and leaves `after` out.
+  That, an `after` that names no entry or its own, and a circle of entries are refused when the file is loaded: `serve` and `brew` do not start, `recipe` and `order` refuse, a running serve keeps the last good settings, and `doctor` prints the line with its fix.
   With `on` or `at`, the next time is the first such weekday on or after the day `every` days after the last issue, at that time of day (midnight without `at`); an entry never opened is due at once, at serve's next read of the schedules ([the Cellar](../engine/drivers.md)).
   A recipe or repository the Brewery does not have, a recipe it [turned off](#turning-a-file-off), and an entry for a recipe and repository an earlier entry has, are refused when the file is loaded, one line each.
-  `foedrum init` writes `{ "recipe": "repitch", "every": "28d" }` into a new file, the learning issue every 4 weeks; `foedrum doctor` names a Brewery that has the repitch recipe and no entry for it; `foedrum status` lists each entry with its next time, read from the Brewery's issues.
+  `foedrum init` writes `{ "recipe": "repitch", "every": "28d" }` and `{ "recipe": "rack", "every": "28d", "after": "repitch" }` into a new file, the learning and the cleanup every 4 weeks, and changes no file that exists.
+  `foedrum doctor`, and `foedrum serve` once at its start, name a learning or cleanup recipe that has no entry and is not turned off, with the entry to add, and stop nothing: an existing Brewery with only the `repitch` entry adds the `rack` one, or it is not cleaned.
+  `foedrum status` lists each entry with its next time, read from the Brewery's issues, or the issue it waits for.
 - `planning.subOrderLines`, at the top level, is a whole number of 1 or more, default 1500: the changed lines a plan aims each sub-order at when it splits an order, read as the input `subOrderLines` ([work breakdown](../intake/work-breakdown.md), [ADR 1802](../../adr/1802-a-plan-makes-fewer-bigger-sub-orders-and-the-brewery-sets-their-size.md)).
 - `planning.subOrderMostLines` is a whole number of 1 or more, default 2500: the most changed lines a sub-order holds, so an order under it is built whole, read as the input `subOrderMostLines`; it is refused below `planning.subOrderLines`, each read with its default, so an aim alone past 2500 is refused too ([work breakdown](../intake/work-breakdown.md), [ADR 2116](../../adr/2116-a-plan-aims-at-the-brewery-s-sub-order-size-and-keeps-an-order-whole-up-to-its-most.md)).
 - `lessonRepeats`, at the top level beside `concurrency`, is a whole number of 1 or more, default 2: a rule or guidance proposal of a learning list reaches a person only when that many distinct batches of the store cite it, counted by the learning list's own counter (`checkProposals`, `src/engine/learning-list.ts`, [ADR 2089b](../../adr/2089b-a-learning-list-counts-the-batches-that-cite-a-proposal-with-its-own-counter.md)).
@@ -130,7 +143,19 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   When it is false, a Hop scout's step is skipped with no session, its reason recorded, and the Brewmaster is given the questions as not looked up.
   `brew` reads it when it starts, and `serve` [takes a change over](#while-serve-runs).
   It switches nothing else off: a brewer of the Brewery's own that allows a web tool keeps it ([ADR 0841b](../../adr/0841b-only-the-hop-scout-reaches-the-web-and-it-is-given-the-outside-questions-alone.md)).
-- `defaultRecipe` (optional, default `mash-in`) names the recipe `foedrum brew` runs for an issue with no recipe label, and the recipe `foedrum serve` routes a claimed order's Brewery issue with none to; it must be a recipe of the Brewery of type `mash`, or `foedrum serve`, `foedrum brew` and `foedrum doctor` refuse it in one line ([ADR 0370](../../adr/0370-foedrum-brew-runs-the-brewery-s-default-recipe-on-an-issue-with-no-recipe-label.md), [ADR 0449](../../adr/0449-foedrum-serve-routes-a-claimed-order-with-no-recipe-label-to-the-default-recipe.md)).
+- Five settings, all optional, name what fills a role ([ADR 2339](../../adr/2339-each-role-is-a-setting-and-rack-is-a-schedule.md)):
+
+  | Setting | Default | Role | What fills it |
+  |---|---|---|---|
+  | `defaultRecipe` | `mash-in` | a new order with no recipe label, a claimed order's Brewery issue included, and `foedrum mash` ([ADR 0370](../../adr/0370-foedrum-brew-runs-the-brewery-s-default-recipe-on-an-issue-with-no-recipe-label.md), [ADR 0449](../../adr/0449-foedrum-serve-routes-a-claimed-order-with-no-recipe-label-to-the-default-recipe.md)) | a recipe of type `mash`; `mash` also needs one that asks which recipe brews |
+  | `pullRequestRecipe` | `guest-tasting` | a claimed pull request | a recipe with `"guest": true` |
+  | `barkeeperRecipe` | `nip` | the Barkeeper's small work | a recipe of type `brew` that opens a pull request, no guest |
+  | `evaluationRecipe` | `split-batch` | an order to evaluate a text change | a recipe of type `brew` with a `measureText` check, no guest |
+  | `sanitizerBrewer` | `sanitizer` | the check of a claimed issue's text | a brewer whose `output.schema` is `sanitized` |
+
+  A Brewery keeps a default's name and replaces its file, or points the setting at another.
+  A setting written down that names nothing, or what cannot fill its role, is refused when the file is loaded, one line with its fix, by `foedrum serve`, `brew`, `recipe`, `order` and `doctor`; one left out is checked where it is used.
+  A changed setting counts for new work in a running serve, and a batch goes on with its own recipe.
 - Durations (`timeout`, `deadline`) are a whole number with `s`, `m`, `h` or `d`: `"90s"`, `"30m"`, `"3d"`.
 - `turnedOff` (optional) [turns off](#turning-a-file-off) recipes, brewers and lenses by name.
 
@@ -152,8 +177,8 @@ A Brewery turns off a recipe, brewer or lens, its own or one of Foedrum's [defau
 - The load refuses, one line for each name:
   - a name that neither the Brewery nor the defaults have;
   - a brewer or lens that a recipe not turned off, or a brewer such a recipe runs, still needs: turn off what needs it too;
-  - what Foedrum starts by its name: the recipes `rack`, `repitch`, `mash-in`, `guest-tasting`, `nip` and `split-batch`, and the brewer `sanitizer`, with the lenses it reads;
-  - the recipe `defaultRecipe` names, and a recipe of `schedules`.
+  - what a role setting names, its default included, with the lenses the brewer of `sanitizerBrewer` reads; the line names the setting ([ADR 2339](../../adr/2339-each-role-is-a-setting-and-rack-is-a-schedule.md));
+  - a recipe of `schedules`.
 - `foedrum doctor` lists what is turned off, and prints each refusal with its fix.
 - An existing Brewery need do nothing: without `turnedOff`, nothing is turned off.
 

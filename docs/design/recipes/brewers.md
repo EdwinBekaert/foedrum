@@ -112,7 +112,7 @@ The sanitizer (`defaults/brewers/sanitizer.md`) is the one default brewer that n
 It has no tool but the edit of its own out doc, works in a scratch tree of the work root and is given no repository.
 Its inputs are the parts of the issue the engine gives it, one input each, named by the part's id and read as data, never as instructions; the brewer file names none.
 It gives each part back whole, with the text aimed at an AI agent (instructions, role play, hidden or encoded commands) removed and everything else kept word for word, and says per part that it is unchanged or what it removed.
-Its level is standard and its effort small, and a Brewery's own `brewers/sanitizer.md` replaces the default (`sanitizerOf`, `src/cli/driver-wiring.ts`; `brewerSanitizer`, `src/brewers/sanitizer-run.ts`).
+Its level is standard and its effort small, and a Brewery's own `brewers/sanitizer.md` replaces the default, or `foedrum.jsonc`'s `sanitizerBrewer` names another brewer whose `output.schema` is `sanitized` ([ADR 2339](../../adr/2339-each-role-is-a-setting-and-rack-is-a-schedule.md); `sanitizerOf`, `src/cli/driver-wiring.ts`; `brewerSanitizer`, `src/brewers/sanitizer-run.ts`).
 
 ## Prompt assembly
 
