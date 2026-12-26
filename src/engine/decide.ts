@@ -89,6 +89,7 @@ import { effectKey } from './effect-key.ts';
 import { cutFindingText } from './finding-text.ts';
 import {
   type Attempt,
+  attemptsUnderWay,
   type Batch,
   blockedBy,
   foldedBatch,
@@ -4153,14 +4154,14 @@ function batchesOf(draft: Draft, order: OrderRef, verb: 'pause' | 'stop'): Batch
 
 /**
  * A person's stop of an order: each of its brewing batches goes Stuck at the first step
- * whose latest attempt had not finished, so its attempts are abandoned and the driver stops their
+ * with an attempt under way, so its attempts are abandoned and the driver stops their
  * runs, and a retry schedules that step again; in a parallel group it resumes the other children.
  */
 function stop(draft: Draft, command: Stop): void {
   const { order, by, via, why } = command;
   const stops = batchesOf(draft, order, 'stop').flatMap((batch) => {
     if (batch.lane.kind !== 'brewing') return [];
-    const stepId = [...batch.steps.values()].find((step) => runningAttempt(step) !== undefined)?.id;
+    const stepId = [...batch.steps.values()].find((step) => attemptsUnderWay(step).length > 0)?.id;
     return stepId === undefined ? [] : [{ batchId: batch.id, stepId }];
   });
   if (stops.length === 0) {
@@ -4229,10 +4230,8 @@ function rescheduleWaiting(draft: Draft, batchId: string, delayMs = 0): void {
         : recipe.children(group)?.[0];
     if (timed === undefined) continue;
     // The step's latest attempt, and each prove attempt, which run side by side.
-    const latest = runningAttempt(step);
-    for (const each of step.attempts.values()) {
-      if (each.phase !== 'scheduled' || each.abandoned === true) continue;
-      if (each !== latest && each.proof === undefined) continue;
+    for (const each of attemptsUnderWay(step)) {
+      if (each.phase !== 'scheduled') continue;
       draft.push({
         type: 'step.rescheduled',
         batchId,

@@ -5,7 +5,7 @@
 // (docs/design/intake/limits.md).
 
 import type { AttemptRef } from './attempt-key.ts';
-import { type Batch, pauseOf, runningAttempt, type State } from './fold.ts';
+import { attemptsUnderWay, type Batch, pauseOf, runningAttempt, type State } from './fold.ts';
 import { waitsForOpenSlot } from './limits.ts';
 import type { Recipes } from './recipes.ts';
 
@@ -14,8 +14,11 @@ export interface CheckSlots {
   cap: number;
   /** The Brewery's open-order limit: an order that waits for one of its slots starts no check. */
   openOrders: number;
-  /** Whether `stepId` of `batch` is a check step under the recipe its attempt runs. */
-  isCheck: (batch: Batch, stepId: string) => boolean;
+  /**
+   * Whether `stepId` of `batch` is a check step under the recipe its attempt runs: the running one,
+   * or `attempt`, as each prove attempt of a step has the brewer of the attempt it proves.
+   */
+  isCheck: (batch: Batch, stepId: string, attempt?: number) => boolean;
   /** The time, where a record of a merged tree's check may lapse at its deadline. */
   now?: () => Date;
   /**
@@ -57,9 +60,9 @@ export const checkSlots = (
     cap,
     openOrders,
     ...(now === undefined ? {} : { now }),
-    isCheck: (batch, stepId) => {
+    isCheck: (batch, stepId, n) => {
       const step = batch.steps.get(stepId);
-      const attempt = step === undefined ? undefined : runningAttempt(step);
+      const attempt = n === undefined ? step && runningAttempt(step) : step?.attempts.get(n);
       // The recipe the attempt was scheduled under, which a later choice does not change.
       const name = attempt?.recipe ?? batch.recipe?.name;
       const recipe = name === undefined ? undefined : recipes.find(name);
@@ -125,18 +128,16 @@ const stepChecksIn = (
     ) {
       return [];
     }
-    return [...batch.steps.values()].flatMap((step) => {
-      const attempt = runningAttempt(step);
-      if (attempt?.phase !== phase || !slots.isCheck(batch, step.id)) return [];
-      return [
-        {
+    return [...batch.steps.values()].flatMap((step) =>
+      attemptsUnderWay(step)
+        .filter((each) => each.phase === phase && slots.isCheck(batch, step.id, each.attempt))
+        .map(({ attempt, deadlineAt }) => ({
           batchId: batch.id,
           stepId: step.id,
-          attempt: attempt.attempt,
-          deadlineAt: attempt.deadlineAt,
-        },
-      ];
-    });
+          attempt,
+          deadlineAt,
+        })),
+    );
   });
 
 /** The checks in `phase`, check steps and merged trees alike. */
