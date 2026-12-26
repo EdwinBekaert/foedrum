@@ -942,6 +942,9 @@ describe('brewerRunner', () => {
     const end = await runner.start(attempt).ended;
     assert.equal(end.ending.kind, 'blocked');
     assert.equal(end.ending.kind === 'blocked' && end.ending.blockerKind, 'environment');
+    const summary = end.ending.kind === 'blocked' ? end.ending.summary : '';
+    assert.match(summary, /\brefus/i);
+    assert.match(summary, /\bmodel\b/i);
   });
 
   // The same prompt is refused again (Brewery #380): the end names the step and what each input
@@ -1846,8 +1849,8 @@ describe('brewerRunner: what a claude attempt records of a limit, a key and a se
       { lines, result },
       { plan: async () => planned, outDoc: undefined },
     );
-    const { ending } = await runner.start(attempt).ended;
-    return { ending, calls };
+    const { ending, session: reported } = await runner.start(attempt).ended;
+    return { ending, reported, calls };
   };
 
   /** What `step.finished` and the Stuck batch hold of a refused key: the fact, and none of its text. */
@@ -1960,12 +1963,20 @@ describe('brewerRunner: what a claude attempt records of a limit, a key and a se
       ...resuming,
       call: { ...resuming.call, session: { kind: 'resume', id: session(1) } },
     };
-    const { ending } = await endingOf(fixture('resume-not-found.jsonl'), exited(1), resume);
+    const { ending, reported } = await endingOf(
+      fixture('resume-not-found.jsonl'),
+      exited(1),
+      resume,
+    );
     assert.ok(ending.kind === 'failed' && ending.retryable, JSON.stringify(ending));
     assert.equal((ending as { lostSession?: unknown }).lostSession, true);
-    const { batch } = finishedBatch(ending);
-    const next = resumeOf(batch, { batchId: 'b1', stepId: 'plan', attempt: 2 });
-    assert.equal(next?.kind, 'fresh');
+    const second = { batchId: 'b1', stepId: 'plan', attempt: 2 };
+    assert.equal(resumeOf(finishedBatch(ending, reported).batch, second)?.kind, 'fresh');
+    // The same batch resumes after a failure whose run reported its program, so the fresh start
+    // above comes from what the runner gave.
+    const overloaded = { kind: 'failed', retryable: true, reason: 'overloaded' } as const;
+    const started = { sessionId: session(1), model: 'claude-haiku-5-5', claudeVersion: '2.1.301' };
+    assert.equal(resumeOf(finishedBatch(overloaded, started).batch, second)?.kind, 'resume');
   });
 });
 

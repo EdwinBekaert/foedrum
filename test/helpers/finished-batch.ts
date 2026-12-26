@@ -2,6 +2,7 @@
 // store in memory: the events it recorded and the batch they fold to.
 
 import assert from 'node:assert/strict';
+import type { AttemptEnd } from '../../src/engine/brewer-runner.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { Command, Ending } from '../../src/engine/decide.ts';
 import type { Batch } from '../../src/engine/fold.ts';
@@ -22,8 +23,11 @@ export interface FinishedBatch {
   batch: Batch;
 }
 
-/** Batch `b1` of issue 1, its plan step started in a session and finished with `ending`. */
-export const finishedBatch = (ending: Ending): FinishedBatch => {
+/**
+ * Batch `b1` of issue 1, its plan step started in a session and a worktree and finished with
+ * `ending`; `session` is what the runner reported of it, which the finish carries as the driver's.
+ */
+export const finishedBatch = (ending: Ending, session?: AttemptEnd['session']): FinishedBatch => {
   const store = openSqliteEventStore(':memory:');
   try {
     const log = createCommandLog({ store, recipes });
@@ -46,9 +50,23 @@ export const finishedBatch = (ending: Ending): FinishedBatch => {
           agent: 'claude_sub',
           worktree: 'work/b1/plan/1',
         },
+        worktree: {
+          repo: 'acme/api',
+          path: 'work/b1/plan/1',
+          branch: 'foedrum/1/plan/1',
+          commit: 'c'.repeat(40),
+        },
       }),
     });
-    accept({ kind: 'finish', batchId: 'b1', stepId: 'plan', attempt: 1, ending });
+    const claude = session && { version: session.claudeVersion, model: session.model };
+    accept({
+      kind: 'finish',
+      batchId: 'b1',
+      stepId: 'plan',
+      attempt: 1,
+      ending,
+      ...(claude === undefined ? {} : { claude }),
+    });
     const events = store.eventsAfter(0).map(({ event }) => event);
     const finished = events.find(
       (event): event is Extract<Event, { type: 'step.finished' }> => event.type === 'step.finished',

@@ -18,29 +18,29 @@ const resumable: AttemptLimits = {
   maxTurns: 100,
   resumable: true,
 };
-/** What the reader makes of an error result that says `error`: its terminal reason, then words. */
-const read = (error: string) => {
-  const [reason = '', said] = error.split(': ', 2);
+/** What the reader makes of an error result that holds `fields`. */
+const readResult = (fields: Record<string, unknown>) => {
   const reader = readClaudeStream({ sessionId: streamSession(1), tools: ['Read'] }, new Date(0));
-  const result = resultLine({
-    is_error: true,
-    terminal_reason: reason,
-    result: said ?? '',
-  });
+  const result = resultLine({ is_error: true, ...fields });
   for (const line of [initLine(['Read']), result]) reader.read(line, new Date(0));
   return reader.facts();
 };
-const stopped = (error: string): AttemptFacts => ({
-  ...read(error),
+const exited = (read: ReturnType<typeof readResult>): AttemptFacts => ({
+  ...read,
   exit: { kind: 'exited', code: 1 },
   outDoc: undefined,
   sessionStarted: true,
 });
-const marked = (error: string): boolean => {
-  const facts = stopped(error);
+/** The facts of a run whose error result says `error`: its terminal reason, then words. */
+const stopped = (error: string): AttemptFacts => {
+  const [reason = '', said] = error.split(': ', 2);
+  return exited(readResult({ terminal_reason: reason, result: said ?? '' }));
+};
+const isMarked = (facts: AttemptFacts): boolean => {
   const ending = settleAttempt(facts, resumable);
   return facts.outOfTurns === true && ending.kind === 'failed' && ending.overran === 'turns';
 };
+const marked = (error: string): boolean => isMarked(stopped(error));
 
 describe('settleAttempt: the forms of claude’s stop at --max-turns (ADR 0457)', () => {
   it('marks a stop whose terminal reason is max_turns, with or without what claude said', () => {
@@ -49,8 +49,10 @@ describe('settleAttempt: the forms of claude’s stop at --max-turns (ADR 0457)'
   });
 
   it('marks a stop that has no terminal reason, by its subtype', () => {
-    assert.equal(marked('error_max_turns: Reached maximum number of turns (1)'), true);
-    assert.equal(marked('error_max_turns'), true);
+    for (const result of ['Reached maximum number of turns (1)', undefined]) {
+      const facts = exited(readResult({ subtype: 'error_max_turns', result }));
+      assert.equal(isMarked(facts), true, result);
+    }
   });
 
   it('marks no other error, though it mentions max_turns or starts like it', () => {

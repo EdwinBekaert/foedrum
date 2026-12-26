@@ -128,6 +128,8 @@ describe('the model a claude step ran on (ADR 1600b)', () => {
     const families = [
       ['opus', ['claude-opus-5-5', 'claude-opus-4-1-20250805', 'claude-opus-5-5[1m]']],
       ['sonnet[1m]', ['claude-sonnet-5-5', 'claude-3-7-sonnet-20250219', 'claude-sonnet-5-5[1m]']],
+      ['haiku', ['claude-haiku-5-5']],
+      ['fable', ['claude-fable-5-2']],
     ] as const;
     for (const [alias, models] of families) {
       for (const model of models) {
