@@ -1,4 +1,4 @@
-// node scripts/tasting-compare.ts [--plan | --real ... | --escaped [--cases <names> --texts <folder> --folder <name>] [--room <folder>]] [--runs <n>] [--dry-run]: brews the
+// node scripts/tasting-compare.ts [--plan | --real ... | --escaped [--model <level or id> --effort <effort>] [--cases <names> --texts <folder> --folder <name>] [--room <folder>]] [--runs <n>] [--dry-run]: brews the
 // tasting room's seeded change, seeded plan, real heads or escaped-defect cases in a scratch Brewery per run, with the
 // Tasters or brewers on the real claude, and writes each mode's table or blinded lists. By hand
 // only: it needs claude's login. Each mode, its options and its output: docs/design/evaluation.md.
@@ -34,7 +34,8 @@ import {
   appendHistory,
   escapedRunOf,
   historyLinesOf,
-  SHIPPED_SETUP,
+  historyPathOf,
+  historyTableOf,
   targetOf,
 } from './tasting-compare/escaped.ts';
 import {
@@ -426,14 +427,15 @@ const gitHere = async (args: string[]): Promise<string> => {
 
 /**
  * The escaped-defect set: each case's head as it was brewed before its fix, scored against the
- * case's key. By hand it tastes as `pint` ships and each new run adds a line to the history, its
- * records kept per commit of the lenses and the Taster's prompt, so a changed lens is tasted again;
- * a changed text's run also has a Taster of each other lens its cases name.
+ * case's key. By hand it tastes as `pint` ships, or on the model and effort given, and each new run
+ * adds a line to the history, its records kept per commit of the lenses and the Taster's prompt, so
+ * a changed lens is tasted again; a changed text's run also has a Taster of each other lens its
+ * cases name.
  */
 const escapedRun = async (chosenMode: ModeOf<'escaped'>): Promise<void> => {
   const { text } = chosenMode;
   const run = escapedRunOf(chosenMode, root);
-  const { names, keys } = run;
+  const { names } = run;
   for (const commit of run.commits) await commitIn(commit);
   const tasters = ['defaults/lenses', 'defaults/brewers/taster.md'];
   // A text run tastes with the lens files of its folder, so the checkout's own lenses are not its text.
@@ -442,14 +444,9 @@ const escapedRun = async (chosenMode: ModeOf<'escaped'>): Promise<void> => {
   }
   const commit =
     text === undefined ? await gitHere(['log', '-1', '--format=%H', '--', ...tasters]) : 'text';
-  const input = {
-    date: new Date().toISOString().slice(0, 10),
-    commit,
-    setup: 'nip',
-    keys,
-  };
+  const input = run.historyInput(new Date().toISOString().slice(0, 10), commit);
   const mode: Mode<string> = {
-    folders: text === undefined ? ['escaped', commit.slice(0, 12)] : ['escaped-text', text.folder],
+    folders: run.folders(commit),
     setups: names,
     order: run.order,
     recipeOf: () => run.recipe,
@@ -463,7 +460,7 @@ const escapedRun = async (chosenMode: ModeOf<'escaped'>): Promise<void> => {
         dryRun ? scriptedTranscript(worktree, planned.get(id) ?? 'no plan') : transcriptOf(id),
       ),
     table: (records) => `${historyLinesOf({ ...input, records }).join('\n')}\n`,
-    stop: (record) => comparisonStop({ ...record, setup: SHIPPED_SETUP }),
+    stop: run.stop,
   };
   const folder = modeFolder(mode.folders);
   const before = historyLinesOf({ ...input, records: readRecordsIn<string>(folder) });
@@ -474,6 +471,7 @@ const escapedRun = async (chosenMode: ModeOf<'escaped'>): Promise<void> => {
     (line) => !before.includes(line),
   );
   appendHistory(root, dryRun, added);
+  process.stdout.write(`\n${historyTableOf(readFileSync(historyPathOf(root, dryRun), 'utf8'))}`);
 };
 
 switch (chosen.kind) {

@@ -15,6 +15,10 @@ It has a folder per kind of material, and [its README](../../tasting-room/README
 - `escaped/`: one folder per defect that shipped past the brewers and the Tasters and was fixed by hand, with the order, the commits and a key, and the history of the score;
 - `lenses/`: planted-defect samples, each a change whose expected findings its README lists.
 
+Which set says which of two Taster levels is better ([Claude 5.6](claude-5-6.md) has the measurement):
+- `seeded/` shows that a level is worse, when it misses a planted defect, and says nothing between levels that find them all;
+- `escaped/` tells good levels apart.
+
 How the parts fit:
 
 ```mermaid

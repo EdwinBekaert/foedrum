@@ -77,14 +77,14 @@ export const tasterModelOf = (model: string, effort: string): { model: string; e
 /** A run's scratch folder name: a setup's name with what Windows refuses in a folder's name replaced. */
 export const scratchNameOf = (name: string): string => name.replace(/[^A-Za-z0-9._-]/g, '_');
 
-/** The Tasters' model, a level or a model id, and effort, which a seeded run is given. */
+/** The Tasters' model, a level or a model id, and effort, which a seeded or escaped run is given. */
 export interface SeededTaster {
   model: string;
   effort: Effort;
 }
 
 /**
- * The seeded mode's `--model` and `--effort`, or undefined without them, and with `--real` or
+ * The seeded and escaped modes' `--model` and `--effort`, or undefined without them, and with `--real` or
  * `--brewer`, whose runs read them; throws on a wrong combination.
  */
 export const seededTasterOf = (given: {
