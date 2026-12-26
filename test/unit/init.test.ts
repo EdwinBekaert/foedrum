@@ -330,11 +330,14 @@ describe('foedrum init (ADR 0199)', () => {
     assert.deepStrictEqual(clone.files.get('.gitignore'), '.foedrum/\n');
   });
 
-  it('writes the default schedule of the repitch recipe every 28 days into a new foedrum.jsonc (#1893)', async () => {
+  it('init writes the repitch entry and the rack entry after it', async () => {
     const clone: Clone = { files: new Map() };
     await init(['', 'acme/web', '', ''], clone);
     const config = parsed(clone, 'foedrum.jsonc', BreweryConfig) as { schedules?: unknown };
-    assert.deepStrictEqual(config.schedules, [{ recipe: 'repitch', every: '28d' }]);
+    assert.deepStrictEqual(config.schedules, [
+      { recipe: 'repitch', every: '28d' },
+      { recipe: 'rack', every: '28d', after: 'repitch' },
+    ]);
   });
 
   it('keeps the schedules of a foedrum.jsonc it does not ask about (#1893)', async () => {

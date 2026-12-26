@@ -20,6 +20,7 @@ import { openedTickets } from './issue-ledger.ts';
 import { batchRows, subOrderRows } from './order-end.ts';
 import { droppedOf, orderEnd } from './order-end-rows.ts';
 import { answerer } from './pull-request.ts';
+import type { Recipes } from './recipes.ts';
 import { plain } from './status-comment.ts';
 
 export interface BreweryClosesOptions {
@@ -30,6 +31,8 @@ export interface BreweryClosesOptions {
   brewery: string;
   /** The GitHub login gh uses, which a close names for who recorded a merge; none says "a person". */
   login: string | undefined;
+  /** The Brewery's recipes, which say which batch cleaned up: one on a recipe with an archive step. */
+  recipes?: Recipes;
 }
 
 /** The effects of a close, by the name its key carries: the comment first, then the close. */

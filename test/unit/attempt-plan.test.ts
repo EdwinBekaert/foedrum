@@ -1448,8 +1448,8 @@ describe('answersOf (ADR 0006, ADR 0118)', () => {
   const chosen = (recipe: string, reason: string): Event =>
     recipeChosenBy.human({ ...person, recipe, reason });
   /** A mash run of the Innkeeper's, its attempt `attempt`, as `foedrum mash` records it. */
-  const mashed = (attempt: number, reason: string): Event[] => [
-    chosen('mash-in', reason),
+  const mashed = (attempt: number, reason: string, recipe = 'mash-in'): Event[] => [
+    chosen(recipe, reason),
     eventBuilders['step.scheduled']({ ...ref, attempt, deadlineAt }),
   ];
   const mash = 'the engineer ran foedrum mash';
@@ -1475,6 +1475,26 @@ describe('answersOf (ADR 0006, ADR 0118)', () => {
       answered('new'),
     );
     assert.equal(text, 'Q: Which new?\nA: new');
+  });
+
+  it('leaves out the answers from before a mash override on a default with another name', () => {
+    const text = given(
+      ...mashed(1, mash, 'house-mash'),
+      answered('old'),
+      ...mashed(2, override, 'house-mash'),
+      answered('new'),
+    );
+    assert.equal(text, 'Q: Which new?\nA: new');
+  });
+
+  it('folds an override onto mash-in of a batch on a renamed default as it did: regression test', () => {
+    const text = given(
+      ...mashed(1, 'the default', 'house-mash'),
+      answered('old'),
+      ...mashed(2, override),
+      answered('new'),
+    );
+    assert.equal(text, 'Q: Which old?\nA: old\n\nQ: Which new?\nA: new');
   });
 
   it('leaves out the answers between two mash overrides', () => {

@@ -4,6 +4,7 @@
 // stopped opens one issue, since the next time counts from the last issue's opening.
 
 import type { Schedule } from '../schemas/brewery-config.ts';
+import type { State } from './fold.ts';
 import { createHourlyPoller, type HourlyPoller } from './hourly-poller.ts';
 import { newestOf } from './rack-schedule.ts';
 import { fromWallClock, utcMinute, wallClock } from './wall-clock.ts';
@@ -130,6 +131,14 @@ const dueAt = (
   zone: string,
 ): Date => nextTime(schedule, last === undefined ? undefined : new Date(last.created), now, zone);
 
+/**
+ * Whether the batch of Brewery issue `issue` on the recipe `recipe`, one that learns, has asked its
+ * list or ended.
+ */
+export const learningAsked = (_state: State, _issue: number, _recipe: string): boolean => {
+  throw new Error('not implemented');
+};
+
 /** One line for each entry, in their order: reads the issues of each label once. */
 export const scheduleLines = async (
   schedules: readonly Schedule[],
@@ -137,6 +146,7 @@ export const scheduleLines = async (
   now: Date,
   zone: string,
   signal?: AbortSignal,
+  _asked?: SchedulesOptions['asked'],
 ): Promise<string[]> => {
   const lasts = await lastIssues(schedules, issues, signal);
   return schedules.map((schedule, index) => {
@@ -156,6 +166,11 @@ export interface SchedulesOptions {
   zone: string;
   /** Stops a read or an open underway. */
   signal: AbortSignal;
+  /**
+   * Whether the batch of Brewery issue `issue` on the recipe `recipe` has asked its list or ended,
+   * which an entry that runs after that recipe's waits for.
+   */
+  asked?: (issue: number, recipe: string) => boolean;
   /** The issue it opened for an entry. */
   opened: (schedule: Schedule, issue: number) => void;
   /** A read or an open that failed: nothing opens, and the next read tries again. */

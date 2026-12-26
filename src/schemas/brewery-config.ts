@@ -344,6 +344,7 @@ export const Schedule = z.strictObject({
     .describe(
       'The text of the issue after the repository line, such as "lenses: design-conformance"',
     ),
+  after: PathSafeId.optional(),
 });
 export type Schedule = z.infer<typeof Schedule>;
 
@@ -466,6 +467,10 @@ export const BreweryConfig = z
     defaultRecipe: PathSafeId.optional().describe(
       'The recipe foedrum brew runs for an issue with no recipe:<name> label, of type mash; default mash-in',
     ),
+    pullRequestRecipe: PathSafeId.optional(),
+    barkeeperRecipe: PathSafeId.optional(),
+    evaluationRecipe: PathSafeId.optional(),
+    sanitizerBrewer: PathSafeId.optional(),
     turnedOff: TurnedOff.optional().describe(
       "Names of the Brewery's and Foedrum's recipes, brewers and lenses to turn off",
     ),

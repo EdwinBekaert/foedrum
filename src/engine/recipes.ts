@@ -59,6 +59,8 @@ export interface Stall {
 export interface Recipe {
   /** What kind of work it does: `mash` chooses a recipe or makes a plan, `brew` builds. */
   readonly type: RecipeType;
+  /** Set on a recipe with `"guest": true`, which reviews a pull request someone else wrote. */
+  readonly guest?: true;
   /** How many of its batches may brew at once; absent when it has no limit of its own. */
   readonly concurrency?: number;
   /** Its `laterRoundAfter` in milliseconds; absent when the recipe sets none (`quietPeriodMs`). */

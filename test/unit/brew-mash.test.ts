@@ -12,6 +12,7 @@ import { readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStoreTransaction as Transaction } from '../../src/engine/event-store.ts';
+import type { BreweryFile } from '../../src/engine/recipe-files.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
 import { brewFixture, request, t0 } from '../helpers/brew-fixture.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
@@ -19,6 +20,7 @@ import { type Behaviour, behave, fakeBrewerRunner } from '../helpers/fake-brewer
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { config, local, recipe, serveInputs } from '../helpers/serve-brewery.ts';
+import { ownCopy } from '../helpers/turned-off.ts';
 
 describe('runBrew', () => {
   const f = brewFixture();
@@ -32,7 +34,7 @@ describe('runBrew', () => {
      * `only`, the Brewery's recipes are that one, and Foedrum's are mash-in alone.
      */
     const mashSetup = (
-      fields: { config?: string; only?: string; keep?: string } = {},
+      fields: { config?: string; only?: string; keep?: string; more?: BreweryFile[] } = {},
     ): ServeSetup => {
       // With `only`, the one default recipe kept: mash-in, unless `keep` names another.
       const kept = `/${fields.keep ?? 'mash-in'}.jsonc`;
@@ -41,6 +43,7 @@ describe('runBrew', () => {
       const own = [
         ...(inputs.files.brewery.recipes ?? []),
         { path: 'recipes/mild.jsonc', text: mild },
+        ...(fields.more ?? []),
       ];
       const result = serveSetup(
         serveInputs({
@@ -94,6 +97,51 @@ describe('runBrew', () => {
         'foedrum mash:      why it blocks: The recipe decides what runs next',
         'foedrum mash: answer them in order with foedrum answer 13 <answer 1>, then brew again',
       ]);
+    });
+
+    /** The test Brewery with a copy of mash-in as its own, which defaultRecipe names. */
+    const houseMash = (): ServeSetup =>
+      mashSetup({
+        config: config({ defaultRecipe: 'house-mash' }),
+        more: [ownCopy('recipes', 'mash-in', 'house-mash')],
+      });
+    const labelled = (issue: number): string[] =>
+      (f.api.issue('acme/brewery', issue)?.labels ?? []).filter((label) =>
+        label.startsWith('recipe:'),
+      );
+
+    it('foedrum mash starts the recipe defaultRecipe names', async () => {
+      const brewing = houseMash();
+      const asks = shell(behave.needInput([which(13)]));
+      assert.equal(await runBrew(brewing, asks, mash(13)), 4, f.lines.join('\n'));
+      assert.equal(log().state().batches.get('13-1')?.recipe?.name, 'house-mash');
+      // As with mash-in: nobody labels an issue with the recipe that asks.
+      assert.deepStrictEqual(labelled(13), []);
+      const again = shell(behave.needInput([which(13)]), { lock: () => fakeLock('ann') });
+      const override = { ...mash(13), override: true as const };
+      assert.equal(await runBrew(brewing, again, override), 4, f.lines.join('\n'));
+      assert.equal(log().state().batches.get('13-1')?.recipe?.name, 'house-mash');
+    });
+
+    it('foedrum mash is refused naming defaultRecipe when that recipe asks for no recipe', async () => {
+      const planning = mashSetup({ config: config({ defaultRecipe: 'mash' }) });
+      const code = await runBrew(planning, shell(behave.succeed()), mash(13));
+      assert.equal(code, 5, f.lines.join('\n'));
+      assert.equal(log().state().batches.size, 0);
+      assert.match(f.lines.at(-1) ?? '', /^foedrum mash: .*\bdefaultRecipe\b/);
+    });
+
+    it('gives a batch on mash-in no recipe label once defaultRecipe names another: regression test', async () => {
+      log().issue({ kind: 'order', batchId: '13-1', order: { issue: 13 } }, t0);
+      log().issue(
+        { kind: 'route', batchId: '13-1', recipe: 'mash-in', reason: 'label', source: 'label' },
+        t0,
+      );
+      const asks = shell(behave.needInput([which(13)]));
+      const code = await runBrew(houseMash(), asks, { ...request, target: { issue: 13 } });
+      assert.equal(code, 4, f.lines.join('\n'));
+      assert.deepStrictEqual(f.started, ['innkeep#1']);
+      assert.deepStrictEqual(labelled(13), []);
     });
 
     for (const choice of ['stout', 'mild']) {
