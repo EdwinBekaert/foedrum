@@ -5,9 +5,10 @@
 // requests (I4).
 
 import { win32 } from 'node:path';
+import { tailOf, withoutSecrets } from '../checks/gravity.ts';
 import { runAfterRules } from '../checks/setup.ts';
 import { messageOf } from '../platform/errors.ts';
-import type { ExecProcess } from '../platform/processes.ts';
+import type { ExecProcess, ExecResult } from '../platform/processes.ts';
 import type { RepositorySetup } from '../schemas/brewery-config.ts';
 import { PullRequestUrl } from '../schemas/events.ts';
 import type { AttemptEffectKey } from '../schemas/store.ts';
@@ -61,8 +62,21 @@ export interface LearningDestination {
   base: string;
   worktree: LearningWorktree;
   push: BranchPush;
+  /**
+   * The repository's setup, which installs what afterRules needs: it runs in the new worktree before
+   * the files are written, and only where there is an afterRules.
+   */
+  setup?: RepositorySetup;
   /** The command line that runs in the worktree after the files are written; none runs without it. */
   afterRules?: RepositorySetup;
+}
+
+/** The files the destinations hold at their bases, read before an attempt is planned over them. */
+export interface LearningBases {
+  /** Whether `ref` is planned over files this process has not read yet. */
+  unread: (state: State, ref: AttemptRef) => boolean;
+  /** Reads them for `ref`, after which they are no longer unread. */
+  read: (ref: AttemptRef, signal?: AbortSignal) => Promise<void>;
 }
 
 export interface LearningPullRequestsOptions {
@@ -71,14 +85,16 @@ export interface LearningPullRequestsOptions {
   /** The target repositories, which a change names by their `owner/name`. */
   repositories: readonly LearningDestination[];
   host: PullRequestHost;
-  /** What starts afterRules; a fake one in unit tests. */
+  /** What starts a setup and afterRules; a fake one in unit tests. */
   exec: ExecProcess;
   platform: NodeJS.Platform;
-  /** The environment afterRules runs in. */
+  /** The environment a setup and afterRules run in. */
   env: Env;
   now: () => Date;
   /** The changes the answered list of the attempt `ref`'s batch makes, over the bases it reads. */
   plan: (state: State, ref: AttemptRef) => LearningChanges;
+  /** What `plan` reads first; absent where it needs nothing read. */
+  bases?: LearningBases;
 }
 
 /** One destination's change, and the branch it is pushed to. */
@@ -90,13 +106,23 @@ interface Job {
 
 /** What one of the action's effects does, as `due` worked it out. */
 type LearningEffect =
+  | { kind: 'bases'; ref: AttemptRef; read: LearningBases['read'] }
   | { kind: 'commit'; job: Job; deadlineAt: string }
   | { kind: 'push'; job: Job; commit: string }
   | { kind: 'open'; job: Job; commit: string };
 
-type Plan = { kind: 'run'; jobs: Job[]; deadlineAt: string } | { kind: 'fail'; reason: string };
+type Plan =
+  | { kind: 'run'; jobs: Job[]; deadlineAt: string; leftOut: LearningChanges['leftOut'] }
+  | { kind: 'unread'; read: LearningBases['read'] }
+  | { kind: 'fail'; reason: string };
 
 const COMMIT_MESSAGE = 'Write the learnings a person accepted';
+
+/** The `count`th read of the bases for `ref`. */
+const basesKey = (ref: AttemptRef, count: number): AttemptEffectKey => ({
+  ...ref,
+  effect: `bases:${count}`,
+});
 
 /** The findings the blocked summary names; it counts the rest. */
 const NAMED_FINDINGS = 3;
@@ -122,9 +148,23 @@ const keyOf = (ref: AttemptRef, stage: string, repo: string): AttemptEffectKey =
   effect: `${stage}:${repo}`,
 });
 
+/** Throws unless `end`, of the command line `what`, is a clean exit, with the end of what it printed. */
+const mustPass = (what: string, end: ExecResult): void => {
+  if (end.exitCode === 0) return;
+  const how =
+    end.killed === undefined
+      ? `ended with ${end.signal === undefined ? `exit code ${end.exitCode}` : `signal ${end.signal}`}`
+      : `was killed (${end.killed})`;
+  // It runs code of the repository's, so what it prints is untrusted.
+  const printed = tailOf(withoutSecrets(end.output)).trim();
+  throw new Error(
+    `${what} ${how}, so nothing was committed${printed === '' ? '' : `; it printed:\n${printed}`}`,
+  );
+};
+
 /** The writeLearnings action's effects and ending, for the driver. */
 export const learningPullRequestActions = (options: LearningPullRequestsOptions): DriverActions => {
-  const { brewery, repositories, host, exec, platform, env, now } = options;
+  const { brewery, repositories, host, exec, platform, env, now, bases } = options;
 
   /** Every change checked before any is written: a refused one refuses them all. */
   const plan = (state: State, ref: AttemptRef): Plan => {
@@ -135,7 +175,9 @@ export const learningPullRequestActions = (options: LearningPullRequestsOptions)
         ?.steps.get(stepId)
         ?.attempts.get(attempt)?.deadlineAt;
       if (deadlineAt === undefined) throw new Error(`no attempt ${attempt} of step ${stepId}`);
-      const jobs = options.plan(state, ref).changes.map((change): Job => {
+      if (bases?.unread(state, ref) === true) return { kind: 'unread', read: bases.read };
+      const { changes, leftOut } = options.plan(state, ref);
+      const jobs = changes.map((change): Job => {
         const destination =
           change.repo === 'brewery'
             ? brewery
@@ -157,7 +199,7 @@ export const learningPullRequestActions = (options: LearningPullRequestsOptions)
           branch: remoteBranch(brewery.repo, bottleBranch(batchId, destination.repo)),
         };
       });
-      return { kind: 'run', jobs, deadlineAt };
+      return { kind: 'run', jobs, deadlineAt, leftOut };
     } catch (error) {
       return { kind: 'fail', reason: messageOf(error) };
     }
@@ -173,30 +215,39 @@ export const learningPullRequestActions = (options: LearningPullRequestsOptions)
 
   const targetOf = (effect: LearningEffect): EffectTarget => {
     switch (effect.kind) {
+      case 'bases':
+        return {
+          find: async () => undefined,
+          // The files stay in memory: the ledger only holds that they were read.
+          apply: async (_key, signal) => {
+            await effect.read(effect.ref, signal);
+            return 'read';
+          },
+        };
       case 'commit': {
         const { job, deadlineAt } = effect;
         const { destination, change, branch } = job;
-        const { worktree, afterRules } = destination;
+        const { worktree, setup, afterRules } = destination;
         return {
           // Nothing of a commit is found: its worktree holds it, and the push finds the branch.
           find: async () => undefined,
           apply: async (_key, signal) => {
             const path = await worktree.open(branch, signal);
+            const run = {
+              platform,
+              cwd: path,
+              env,
+              deadlineAt,
+              now,
+              signal: signal ?? new AbortController().signal,
+            };
+            if (setup !== undefined && afterRules !== undefined) {
+              mustPass(`setup of ${destination.repo}`, await runAfterRules(exec, setup, run));
+            }
             await worktree.write(path, change.files, signal);
             if (afterRules !== undefined) {
-              const end = await runAfterRules(exec, afterRules, {
-                platform,
-                cwd: path,
-                env,
-                deadlineAt,
-                now,
-                signal: signal ?? new AbortController().signal,
-              });
-              if (end.exitCode !== 0) {
-                throw new Error(
-                  `afterRules of ${destination.repo} ended with exit code ${end.exitCode}, so nothing was committed`,
-                );
-              }
+              const end = await runAfterRules(exec, afterRules, run);
+              mustPass(`afterRules of ${destination.repo}`, end);
             }
             return worktree.commit(path, COMMIT_MESSAGE, signal);
           },
@@ -257,6 +308,14 @@ export const learningPullRequestActions = (options: LearningPullRequestsOptions)
     due: (state, ref) => {
       const planned = plan(state, ref);
       if (planned.kind === 'fail') return [];
+      if (planned.kind === 'unread') {
+        // A read the ledger holds was another process's, whose memory is gone: this one's is new.
+        let count = 1;
+        while (state.effects.has(effectKey.encode(basesKey(ref, count)))) count++;
+        const key = basesKey(ref, count);
+        effects.set(effectKey.encode(key), { kind: 'bases', ref, read: planned.read });
+        return [key];
+      }
       return planned.jobs.flatMap((job) => {
         const { repo } = job.destination;
         const commitKey = keyOf(ref, 'commit', repo);
@@ -292,6 +351,9 @@ export const learningPullRequestActions = (options: LearningPullRequestsOptions)
       const planned = plan(state, ref);
       if (planned.kind === 'fail') {
         return { kind: 'failed', retryable: false, reason: planned.reason };
+      }
+      if (planned.kind === 'unread') {
+        return { kind: 'failed', retryable: true, reason: 'the files at the bases were not read' };
       }
       const pullRequests: string[] = [];
       for (const { destination } of planned.jobs) {
@@ -332,7 +394,9 @@ export const learningPullRequestActions = (options: LearningPullRequestsOptions)
         }
         pullRequests.push(url);
       }
-      return { kind: 'succeeded', output: { pullRequests } };
+      const { leftOut } = planned;
+      const output = { pullRequests, ...(leftOut.length === 0 ? {} : { leftOut }) };
+      return { kind: 'succeeded', output };
     },
   };
 };

@@ -51,10 +51,16 @@ import { createBumpCheck } from '../engine/guest-tasting.ts';
 import { type Claimant, type ClaimHost, same } from '../engine/issue-claims.ts';
 import { keepOutDocs, markOutDocs } from '../engine/kept-out-docs.ts';
 import { laneLabelEffects } from '../engine/lane-labels.ts';
-import { type LearningChanges, planLearningChanges } from '../engine/learning-changes.ts';
 import {
+  type BaseFiles,
+  type LearningChanges,
+  planLearningChanges,
+} from '../engine/learning-changes.ts';
+import {
+  type LearningBases,
   type LearningDestination,
   learningPullRequestActions,
+  shown,
 } from '../engine/learning-pull-requests.ts';
 import { mergeBriefEffects } from '../engine/merge-brief-post.ts';
 import { mutantsCapEffects } from '../engine/mutants-cap.ts';
@@ -191,12 +197,13 @@ export const learningDestinations = (
   if (breweryFiles !== undefined) files.set(brewery, breweryFiles);
   const repositories = setup.repositories.map((repository) => {
     const { files: read, worktree, push } = learning.repository(repository);
-    const { repo, base, afterRules } = repository;
+    const { repo, base, setup: installs, afterRules } = repository;
     const destination: LearningDestination = {
       repo,
       base: branchOf(base),
       worktree,
       push,
+      ...(installs === undefined ? {} : { setup: installs }),
       ...(afterRules === undefined ? {} : { afterRules }),
     };
     if (read !== undefined) files.set(destination, read);
@@ -211,41 +218,66 @@ export const learningDestinations = (
  * numbers pick from. A batch that asked no list, as one whose every proposal was left out, changes
  * nothing. An attempt is planned once, as the bases and the day were at its first plan:
  * the action plans it again at every pass and at its ending, and a base that holds a pushed rule by
- * then would drop that pull request from the ending.
+ * then would drop that pull request from the ending. `bases` reads those files before the plan,
+ * which is synchronous; `say` is told each accepted proposal the plan leaves out.
  */
 export const learningPlan = (
   setup: ServeSetup,
   destinations: LearningDestinations,
   clock: () => Date,
+  say: (line: string) => void,
 ) => {
+  const { brewery, repositories, files } = destinations;
   const planned = new Map<string, LearningChanges>();
-  return (state: State, ref: AttemptRef): LearningChanges => {
-    const key = attemptKey.encode(ref);
-    const kept = planned.get(key);
-    if (kept !== undefined) return kept;
-    const list = state.batches
-      .get(ref.batchId)
+  // What the clones held at their bases, by the attempt that is planned over it.
+  const read = new Map<string, ReadonlyMap<LearningDestination, BaseFiles>>();
+  const listOf = (state: State, { batchId }: AttemptRef) =>
+    state.batches
+      .get(batchId)
       ?.taught?.findLast(
         (taught): taught is Extract<Taught, { kind: 'list' }> => taught.kind === 'list',
       );
+  const bases: LearningBases = {
+    unread: (state, ref) => {
+      const key = attemptKey.encode(ref);
+      if (files.size === 0 || planned.has(key) || read.has(key)) return false;
+      return (listOf(state, ref)?.accepted.length ?? 0) > 0;
+    },
+    read: async (ref, signal) => {
+      const held = await Promise.all(
+        [...files].map(async ([destination, from]) => [destination, await from(signal)] as const),
+      );
+      read.set(attemptKey.encode(ref), new Map(held));
+    },
+  };
+  const plan = (state: State, ref: AttemptRef): LearningChanges => {
+    const key = attemptKey.encode(ref);
+    const kept = planned.get(key);
+    if (kept !== undefined) return kept;
+    const list = listOf(state, ref);
     if (list === undefined) return { changes: [], leftOut: [] };
-    const { brewery, repositories, files } = destinations;
+    const held = read.get(key);
     const changes = planLearningChanges({
       lessons: list.lessons,
       accepted: list.accepted,
       via: list.via,
       state,
       today: clock().toISOString().slice(0, 10),
-      brewery: files.get(brewery)?.(),
+      brewery: held?.get(brewery),
       repositories: repositories.map((destination) => ({
         repo: destination.repo,
         houseYeast: repositoryIn(setup, destination.repo)?.houseYeast ?? 'repo',
-        files: files.get(destination)?.(),
+        files: held?.get(destination),
       })),
     });
     planned.set(key, changes);
+    read.delete(key);
+    for (const { id, why } of changes.leftOut) {
+      say(`batch ${ref.batchId} leaves out the accepted proposal ${shown(id)}: ${shown(why)}`);
+    }
     return changes;
   };
+  return { plan, bases };
 };
 
 /**
@@ -669,7 +701,7 @@ export const wireDriver = async (
             // As a setup runs: the brewers' environment, without a token variable.
             env: checksEnv(setup.brewerEnv, process.platform),
             now: clock,
-            plan: learningPlan(setup, learning, clock),
+            ...learningPlan(setup, learning, clock, say),
           });
     // The writeReport action: the comment always, and the findings file where the shell has the
     // Brewery's clone to commit it in.

@@ -12,6 +12,7 @@ import { CLONE_FETCH_ARGS, FETCH_TIMEOUT_MS, REMOTE } from './attempt-worktrees-
 import { foedrumBranch } from './branch-push-git.ts';
 import { aborts, fullSha, gitOutput, inClone } from './clone-git.ts';
 import { type Git, gitFailure } from './git.ts';
+import { filesListed, readBlobs } from './git-blobs.ts';
 
 export interface LearningWorktreesOptions {
   git: Git;
@@ -24,6 +25,21 @@ export interface LearningWorktreesOptions {
   /** The base a branch starts at while the remote has none of its own: `origin/<branch>`. */
   base: string;
 }
+
+/** The worktrees of a clone's learning branches, and the files its base holds. */
+export interface LearningClone extends LearningWorktree {
+  /**
+   * The rules and recipes the clone holds at the tip of its base, by their path, after a fetch; a
+   * file that is no text is an empty one, so its path still counts as taken.
+   */
+  files(signal?: AbortSignal): Promise<Record<string, string>>;
+}
+
+/** The folders a learning list's proposals are planned over (src/engine/learning-changes.ts). */
+const PLANNED_FOLDERS = ['.foedrum/house-yeast/', 'house-yeast/', 'recipes/', 'defaults/recipes/'];
+
+/** The most one git call prints of those files. */
+const FILES_BYTES = 16 * 1024 * 1024;
 
 // What is not there is no failure; any other one, such as a file where a folder should be, is the
 // system's own error.
@@ -58,7 +74,7 @@ const checked = async (path: string, file: string, done: 'read' | 'written'): Pr
 };
 
 /** The worktrees of the learning branches of `options.repo`, each branch with its own. */
-export const openLearningWorktrees = (options: LearningWorktreesOptions): LearningWorktree => {
+export const openLearningWorktrees = (options: LearningWorktreesOptions): LearningClone => {
   const { workRoot, repo, clone, base } = options;
   const git = inClone(options.git);
   // Outside the attempts folder, whose cleanup removes every worktree no attempt claims. A branch
@@ -104,6 +120,27 @@ export const openLearningWorktrees = (options: LearningWorktreesOptions): Learni
 
   const opening = new Map<string, Promise<string>>();
   return {
+    async files(signal) {
+      await fetchSerially(signal);
+      const at = await commitOf(base, signal);
+      if (at === undefined) throw new Error(`The base ${base} is no commit in ${clone}`);
+      const read = { ...aborts(signal), timeoutMs: FETCH_TIMEOUT_MS, maxOutputBytes: FILES_BYTES };
+      const listed = await gitOutput(
+        git,
+        clone,
+        ['ls-tree', '-r', '-l', '-z', '--full-tree', at, '--', ...PLANNED_FOLDERS],
+        read,
+      );
+      const texts = await readBlobs(filesListed(listed), {
+        partBytes: FILES_BYTES,
+        // Any failure throws, output past the limit too: a file is never left out unsaid.
+        print: async (stdin) => ({
+          stdout: await gitOutput(git, clone, ['cat-file', '--batch'], { ...read, stdin }),
+        }),
+        why: `the rules and recipes of ${repo} were not read`,
+      });
+      return Object.fromEntries(texts.map((file) => [file.path, 'text' in file ? file.text : '']));
+    },
     async open(branch, signal) {
       foedrumBranch(branch);
       let running = opening.get(branch);

@@ -290,8 +290,9 @@ const beside = (
     (key) => (effects.test(effectKey.decode(key).effect) ? own.target : others.target),
   );
 
-// The learning action's effects name their repository (`push:<repo>`); no other action's does.
-const LEARNING_EFFECT = /^(?:commit|push|pull_request):/;
+// The learning action's effects name their repository (`push:<repo>`), or count their read of the
+// bases (`bases:1`); no other action's does.
+const LEARNING_EFFECT = /^(?:bases|commit|push|pull_request):/;
 
 /** The writeLearnings action beside `others`, the actions the driver had before it. */
 export const withLearning = (

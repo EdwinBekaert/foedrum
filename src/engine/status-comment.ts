@@ -76,6 +76,7 @@ import {
   openedPullRequest,
   openOf,
   testFirstOffText,
+  unlinked,
 } from './pull-request.ts';
 import { claimedPullRequestUrl } from './pull-request-claims.ts';
 import { shownPause } from './pull-request-fix.ts';
@@ -1443,6 +1444,21 @@ export const learnedPullRequests = (batch: Batch): string[] =>
     return read.success ? read.data.pullRequests : [];
   });
 
+const LearnedLeftOut = z.object({
+  leftOut: z.array(z.object({ id: z.string(), why: z.string() })),
+});
+
+/** A line for each proposal a person accepted that the writeLearnings step wrote nowhere. */
+const learningsLeftOut = (batch: Batch): string[] =>
+  [...batch.steps.keys()].flatMap((stepId) => {
+    const read = LearnedLeftOut.safeParse(latestSucceeded(batch, stepId)?.output);
+    if (!read.success) return [];
+    return read.data.leftOut.map(({ id, why }) => {
+      const said = withoutSecrets(why, stepId, () => false).replace(/\s+/g, ' ');
+      return `- ${code(id)}: ${unlinked(said)}`;
+    });
+  });
+
 /** The assumptions of the latest out doc of `stepId` that succeeded. */
 const assumptionsOf = (batch: Batch, stepId: string, told: Told): string[] => {
   const done = latestSucceeded(batch, stepId);
@@ -1938,6 +1954,8 @@ export const renderStatus = (
   if (simplifications.length > 0) sections.push(['**Simplifications**', ...simplifications]);
   const receipts = receiptLines(batch, told);
   if (receipts.length > 0) sections.push(['**Receipts**', ...receipts]);
+  const leftOut = learningsLeftOut(batch);
+  if (leftOut.length > 0) sections.push(['**Accepted, but left out**', ...leftOut]);
   if (batch.lane.kind === 'on_tap') {
     const followed = batch.lane.pullRequests;
     const pullRequests = followed.length > 0 ? followed : learnedPullRequests(batch);
