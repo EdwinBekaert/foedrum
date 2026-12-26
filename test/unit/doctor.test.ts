@@ -28,6 +28,7 @@ import { modelUsed } from '../helpers/model-used.ts';
 import { agentsFile } from '../helpers/models.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { config, models, serveInputs } from '../helpers/serve-brewery.ts';
+import { assertLine, defaultInputs } from '../helpers/turned-off.ts';
 
 const required = (facts: DoctorFacts) =>
   diagnose(facts)
@@ -842,6 +843,35 @@ describe('diagnose: the Brewery files the brew setup refuses (#1163)', () => {
     assert.equal(diagnosis.ok, true);
     assert.deepEqual(doctorLines(factsOf(brewery())), []);
     assert.match(formatDiagnosis(diagnosis), /Foedrum has everything it needs\./);
+  });
+
+  it('lists what the Brewery turned off, and has no such line when it turned nothing off', () => {
+    const report = (turnedOff?: Record<string, string[]>) =>
+      formatDiagnosis(
+        diagnose(factsOf(defaultInputs(turnedOff === undefined ? {} : { turnedOff }).files)),
+      );
+    const listed = report({
+      recipes: ['dry-hop', 'deep-mash'],
+      brewers: ['lab-tech'],
+      lenses: ['plan/security'],
+    });
+    for (const name of ['dry-hop', 'deep-mash', 'lab-tech', 'plan/security']) {
+      assert.match(listed, new RegExp(`^Turned off\\b.*\\b${name}\\b`, 'im'));
+    }
+    assert.doesNotMatch(report(), /^Turned off\b/im);
+  });
+
+  it('prints the refusal of a brewer turned off while in use, with its fix, in the setup’s words', () => {
+    const { files } = defaultInputs({ turnedOff: { brewers: ['cellarman'] } });
+    const lines = setupLines(files);
+    assertLine(lines, /\bcellarman\b/, /\bstout\b/, /\bturnedOff\b/);
+    assert.deepEqual(doctorLines(factsOf(files)), lines);
+    const diagnosis = diagnose(factsOf(files));
+    assert.equal(diagnosis.ok, false);
+    const report = formatDiagnosis(diagnosis);
+    for (const { what, fix } of diagnosis.problems.filter(({ required }) => required)) {
+      assert.ok(report.includes(what) && report.includes(fix), report);
+    }
   });
 
   it('reports a models.jsonc of the old form with the setup’s line, and does not end well', () => {

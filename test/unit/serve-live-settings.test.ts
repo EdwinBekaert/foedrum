@@ -23,6 +23,7 @@ import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { ruleText } from '../helpers/rule-file.ts';
 import { brewer, config, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
+import { TURNED_OFF } from '../helpers/turned-off.ts';
 
 type Files = ServeInputs['files'];
 
@@ -126,13 +127,21 @@ describe('runServe: the settings taken over while serve runs', () => {
     start: Files,
     issues: FakeApiIssue[] = [order(12)],
     platform: NodeJS.Platform = 'linux',
+    routedOver: Files = start,
   ) => {
-    const result = serveSetup(serveInputs({ files: start, platform }));
-    assert.equal(result.kind, 'ready', result.kind === 'refused' ? result.problems.join('\n') : '');
-    f.setup = result.kind === 'ready' ? result.setup : assert.fail();
+    const setupOf = (given: Files) => {
+      const result = serveSetup(serveInputs({ files: given, platform }));
+      assert.equal(
+        result.kind,
+        'ready',
+        result.kind === 'refused' ? result.problems.join('\n') : '',
+      );
+      return result.kind === 'ready' ? result.setup : assert.fail();
+    };
+    f.setup = setupOf(start);
     // A store of its own: the fixture's holds an order routed to the fixture's recipe.
     f.store = { ...openSqliteEventStore(':memory:'), close: () => void f.closed++ };
-    const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
+    const log = createCommandLog({ store: f.store, recipes: setupOf(routedOver).recipes });
     log.issue({ kind: 'order', batchId: '12-1', order: { issue: 12 } }, t0);
     log.issue(
       { kind: 'route', batchId: '12-1', recipe: 'stout', reason: 'label', source: 'label' },
@@ -359,6 +368,73 @@ describe('runServe: the settings taken over while serve runs', () => {
       await serve.until('the check', () => serve.commands.length > 0);
       assert.match(serve.commands.join('\n'), /npm run test:all/);
       assert.doesNotMatch(serve.commands.join('\n'), /npm test/);
+    });
+  });
+
+  describe('what the Brewery turns off', () => {
+    /** The cellarman, who reads the lens diff/house too. */
+    const housed = (words: string) => ({
+      path: 'brewers/cellarman.md',
+      text: cellarman(words)
+        .text.replace(
+          '{ "name": "order", "from": "order" }',
+          '{ "name": "order", "from": "order" }, { "name": "house", "from": "lens:diff/house" }',
+        )
+        .replace('{houseYeast}', '{houseYeast}\n{house}'),
+    });
+    const brewery = {
+      recipes: [stout()],
+      brewers: [housed('Brew the order in')],
+      lenses: [{ path: 'lenses/diff/house.md', text: 'Mind the malt.\n' }],
+    };
+    const all = { recipes: ['stout'], brewers: ['cellarman'], lenses: ['diff/house'] };
+
+    it('a batch that chose a recipe before it was turned off runs its next step with it', async () => {
+      const serve = await serving(files());
+      const first = await serve.attempt(0);
+      serve.watched.write({ config: saved({ turnedOff: { recipes: ['stout'] } }) });
+      await serve.matching(/turnedOff/);
+      assert.deepStrictEqual(lines(/keeping the last good settings/), []);
+      first.succeed();
+      assert.equal((await serve.attempt(1)).start.ref.stepId, 'second');
+    });
+
+    it('such a batch keeps the brewers and lenses of its recipe when they are turned off with it', async () => {
+      const serve = await serving(files({}, { brewery }));
+      const first = await serve.attempt(0);
+      serve.watched.write({ config: saved({ turnedOff: all }) });
+      await serve.matching(/turnedOff/);
+      assert.deepStrictEqual(lines(/keeping the last good settings/), []);
+      first.succeed();
+      const { prompt } = await (await serve.attempt(1)).plan();
+      assert.match(prompt, /Brew the order in/);
+      assert.match(prompt, /Mind the malt\./);
+    });
+
+    it("after a restart with all three turned off, the batch's next session still gets the brewer's prompt and the lens's text", async () => {
+      const serve = await serving(
+        files({ turnedOff: all }, { brewery }),
+        [order(12)],
+        'linux',
+        files({}, { brewery }),
+      );
+      const { prompt } = await (await serve.attempt(0)).plan();
+      assert.match(prompt, /Brew the order in/);
+      assert.match(prompt, /Mind the malt\./);
+    });
+
+    it('an order with the label of a recipe turned off is not routed, and the reason says the Brewery turned it off', async () => {
+      const recipes = [stout(), recipeFile('pale', [step('first')])];
+      const start = files(
+        { concurrency: 5, turnedOff: { recipes: ['pale'] } },
+        { brewery: { recipes, brewers: [cellarman('Brew the order in')] } },
+      );
+      const serve = await serving(start, [order(12), order(13, { labels: ['recipe:pale'] })]);
+      await serve.matching(TURNED_OFF);
+      assert.match(lines(TURNED_OFF).join('\n'), /\b13\b/);
+      const batch = state().batches.get('13-1');
+      assert.equal(batch?.lane.kind, 'ordered');
+      assert.equal(batch?.recipe, undefined);
     });
   });
 
