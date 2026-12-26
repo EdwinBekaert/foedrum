@@ -7,7 +7,7 @@
 // (docs/design/testing/end-to-end.md).
 
 import { join } from 'node:path';
-import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { TEST_MAP_PATH } from '../../src/checks/test-map.ts';
 import { attemptKey } from '../../src/engine/attempt-key.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
@@ -240,7 +240,7 @@ export const nipBreweryFiles = (options: {
 
 export interface ScriptedNipOptions {
   /** The attempt's plan, serve's own: its worktree and its prompt. */
-  plan: (start: AttemptStart) => Promise<ClaudeAttemptPlan>;
+  plan: (start: AttemptStart) => Promise<AttemptPlan>;
   git: Git;
   /** The git configuration of the brewer's commits: who commits, no signing, no hooks. */
   config: NonNullable<GitOptions['config']>;

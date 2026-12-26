@@ -1,0 +1,52 @@
+// claude as an agent object: its command line, settings file, login and stream. The rules are
+// docs/design/recipes/how-a-brewer-runs.md's.
+
+import type { AgentProgram, AgentRun, AttemptPlan } from '../agent.ts';
+import { attemptSettings } from '../attempt-settings.ts';
+import { type ClaudeSession, claudeArgs } from '../claude-command.ts';
+import { readClaudeStream } from '../claude-stream.ts';
+import type { BrewerPrompt } from '../prompt.ts';
+import { CLAUDE_LOGIN } from './login.ts';
+
+/**
+ * What claude says on stderr when it refuses for a cause the next start meets again: its
+ * arguments, its session id, its login.
+ */
+const LASTING_REFUSALS = [
+  /\bunknown option\b/i,
+  /\bargument missing\b/i,
+  /\bmissing required argument\b/i,
+  /\brequires --/i,
+  /\binvalid session id\b/i,
+  // A session id a start that wrote its stream has taken (claude 2.1.301).
+  /\bsession id\b.*\balready in use\b/i,
+  /\bnot logged in\b/i,
+  /\binvalid api key\b/i,
+  /\/login\b/,
+];
+
+const runOf = (plan: AttemptPlan, session: ClaudeSession, stdin: BrewerPrompt): AgentRun => {
+  const { settingsFile, systemPrompt } = plan;
+  return {
+    settings: { file: settingsFile, content: attemptSettings(plan.permissions) },
+    args: claudeArgs({
+      ...plan.call,
+      session,
+      settingsFile,
+      appendSystemPromptFile: systemPrompt?.file,
+    }),
+    env: plan.env,
+    stdin,
+    systemPrompt,
+  };
+};
+
+export const claudeAgent: AgentProgram = {
+  name: 'claude',
+  login: CLAUDE_LOGIN,
+  lastingRefusal: (stderr) => LASTING_REFUSALS.some((refusal) => refusal.test(stderr)),
+  runTask: (plan) => runOf(plan, plan.call.session, plan.prompt),
+  continueTask: (plan, message) =>
+    runOf(plan, { kind: 'resume', id: plan.call.session.id }, message),
+  read: readClaudeStream,
+};

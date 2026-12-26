@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, mock } from 'node:test';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { attemptLimits } from '../../src/brewers/attempt-session.ts';
-import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
 import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
 import { brewerSanitizer, COOLDOWN_MS } from '../../src/brewers/sanitizer-run.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
@@ -56,11 +56,11 @@ const harness = (
 ) => {
   const made: string[] = [];
   const started: AttemptStart[] = [];
-  const plans: ClaudeAttemptPlan[] = [];
+  const plans: AttemptPlan[] = [];
   const folders: string[] = [];
   const removed: string[] = [];
   const stops: number[] = [];
-  let ask: (start: AttemptStart) => Promise<ClaudeAttemptPlan> = () => Promise.reject(new Error());
+  let ask: (start: AttemptStart) => Promise<AttemptPlan> = () => Promise.reject(new Error());
   const runner = (claude: string, plan: typeof ask): BrewerRunner => {
     made.push(claude);
     ask = plan;

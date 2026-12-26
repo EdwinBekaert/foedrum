@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
-import type { OutDocRead } from '../../src/brewers/claude-runner.ts';
+import type { OutDocRead } from '../../src/brewers/runner.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { orderEffects } from '../../src/engine/issue-claims.ts';

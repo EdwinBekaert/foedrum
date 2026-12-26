@@ -1,4 +1,4 @@
-// The attempt plan's core: the plan the claude runner takes, put together from what the session
+// The attempt plan's core: the plan the brewer runner takes, put together from what the session
 // is given (attempt-session.ts), the fixed texts of a later round (attempt-rounds.ts) and the
 // inputs, which attempt-input-list.ts builds with attempt-inputs.ts, attempt-notes.ts,
 // attempt-rounds.ts, attempt-retries.ts and attempt-routes.ts. Pure: attempt-plans.ts and the
@@ -10,6 +10,7 @@ import { buildBrewerEnv, type Env } from '../engine/brewer-env.ts';
 import type { BrewerOnStep } from '../engine/recipe-files.ts';
 import type { Surface } from '../schemas/events.ts';
 import type { Agent } from '../schemas/models.ts';
+import type { AttemptPlan } from './agent.ts';
 import {
   earlierFindingsText,
   type LaterRound,
@@ -30,7 +31,6 @@ import {
   type Resumed,
   toolsOf,
 } from './attempt-session.ts';
-import type { ClaudeAttemptPlan } from './claude-runner.ts';
 import { assembleBrewerPrompt, type PromptInput, type RandomBytes } from './prompt.ts';
 
 /** What one attempt's plan is made from. */
@@ -90,7 +90,7 @@ export interface PlanFacts {
 }
 
 /** The plan of one attempt; throws when its prompt cannot be assembled. */
-export function planAttempt(facts: PlanFacts): ClaudeAttemptPlan {
+export function planAttempt(facts: PlanFacts): AttemptPlan {
   const { brewer, worktree, models, env, sessionId, resumes, outDocFrom } = facts;
   const granted = attemptPermissions(
     brewer,

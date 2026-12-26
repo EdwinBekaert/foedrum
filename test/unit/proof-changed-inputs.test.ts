@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
-import type { OutDocRead } from '../../src/brewers/claude-runner.ts';
+import type { OutDocRead } from '../../src/brewers/runner.ts';
 import { openDriver } from '../../src/engine/driver.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { learningQuestion, withProofMarks } from '../../src/engine/learning-list.ts';

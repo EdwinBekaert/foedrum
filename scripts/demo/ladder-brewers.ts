@@ -6,7 +6,7 @@
 // sub-order's Cellarman bumps the library to the tag its prompt's `release` input names.
 
 import { join } from 'node:path';
-import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { attemptKey } from '../../src/engine/attempt-key.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import type { Git } from '../../src/workspace/git.ts';
@@ -174,7 +174,7 @@ export const turnOf = (
 
 export interface LadderBrewersOptions {
   /** The attempt's plan, serve's own: its working directory and its prompt. */
-  plan: (start: AttemptStart) => Promise<ClaudeAttemptPlan>;
+  plan: (start: AttemptStart) => Promise<AttemptPlan>;
   git: Git;
   read: (path: string) => string | undefined;
   write: (path: string, text: string) => void;

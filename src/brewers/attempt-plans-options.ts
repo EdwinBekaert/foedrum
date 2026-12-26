@@ -15,9 +15,9 @@ import type { Agent } from '../schemas/models.ts';
 import type { Command } from '../schemas/primitives.ts';
 import type { Git } from '../workspace/git.ts';
 import type { InputRead } from './attempt-inputs.ts';
-import type { OutDocRead } from './claude-runner.ts';
 import type { RuleSource } from './house-yeast.ts';
 import type { RandomBytes } from './prompt.ts';
+import type { OutDocRead } from './runner.ts';
 
 export interface AttemptPlansOptions {
   /** The folded state: the driver's, which has recorded the attempt's start and worktree. */

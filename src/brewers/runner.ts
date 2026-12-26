@@ -1,15 +1,14 @@
-// The real brewer runner: runs an attempt as one `claude` process with the runner's own settings
-// file, its prompt on stdin, inside a Job Object on Windows, and reads its stream line by line. What
-// it saw goes through settleAttempt, as with the fake. The rules are
-// docs/design/recipes/how-a-brewer-runs.md's.
+// The real brewer runner for any agent: runs an attempt as the processes its agent object builds,
+// each with its settings file written first and its prompt on stdin, inside a Job Object on
+// Windows, and reads what the program writes line by line. What it saw goes through settleAttempt,
+// as with the fake. The rules are docs/design/recipes/how-a-brewer-runs.md's.
 
 import { lstatSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { passed, settleReadings } from '../checks/gravity.ts';
 import { lockfileRefreshes, refreshLockfiles } from '../checks/lockfile.ts';
-import { readingOn, runLine, runSetup, type SetupRun } from '../checks/setup.ts';
+import { readingOn, runLine, runSetup } from '../checks/setup.ts';
 import { attemptKey } from '../engine/attempt-key.ts';
-import type { Env } from '../engine/brewer-env.ts';
 import {
   type AttemptEnd,
   type AttemptFacts,
@@ -18,14 +17,13 @@ import {
   type BrewerRunner,
   type CommitsScanned,
   type CommitsSeen,
-  type InputSize,
   type ProcessExit,
   scannedEnding,
   settleAttempt,
 } from '../engine/brewer-runner.ts';
 import type { Ending } from '../engine/decide.ts';
-import { placesChecked, type ReadFiles, type ReviewedTree } from '../engine/finding-places.ts';
-import { type PlanRepository, type ReadPaths, touchesChecked } from '../engine/plan-touches.ts';
+import { placesChecked, type ReadFiles } from '../engine/finding-places.ts';
+import { type ReadPaths, touchesChecked } from '../engine/plan-touches.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
 import { addUsage, NO_USAGE } from '../engine/usage.ts';
 import { type BoundedRead, readOutDocFile } from '../platform/bounded-read.ts';
@@ -40,17 +38,8 @@ import {
   type Timers,
 } from '../platform/processes.ts';
 import { type ReplaceFileSyncOptions, replaceFileSync } from '../platform/replace-file.ts';
-import type { AttemptSettings } from '../schemas/attempt-settings.ts';
-import type {
-  AttemptReads,
-  GravityReading,
-  HeardComments,
-  Receipt,
-  Usage,
-} from '../schemas/events.ts';
-import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
+import type { GravityReading, Receipt, Usage } from '../schemas/events.ts';
 import {
-  type BaseMerge,
   type ChangedPaths,
   type CountCommits,
   changedPaths,
@@ -63,110 +52,20 @@ import { readFilesAt } from '../workspace/finding-files-git.ts';
 import { type Git, runGit } from '../workspace/git.ts';
 import { type BranchCommit, openBranchCommit } from '../workspace/merge-tree-git.ts';
 import { readPathsAt } from '../workspace/plan-paths-git.ts';
-import { type AttemptSystemPrompt, outDocCopyOf } from './attempt-session.ts';
-import {
-  type AttemptPermissions,
-  attemptSettings,
-  writeAttemptSettings,
-} from './attempt-settings.ts';
-import { type ClaudeCall, claudeArgs } from './claude-command.ts';
-import { cut, readClaudeStream, type StreamFacts, type StreamReader } from './claude-stream.ts';
-import type { BrewerPrompt } from './prompt.ts';
-import {
-  afterSendBack,
-  type Ran,
-  type SendBackPlan,
-  sendBackLines,
-  sendBackMessage,
-} from './send-back.ts';
-
-/** Everything one attempt needs, prepared by the engine (its worktree, prompt and session). */
-export interface ClaudeAttemptPlan {
-  /** The attempt's worktree; the out doc's path is relative to it. */
-  cwd: string;
-  /** The brewer's environment (buildBrewerEnv). */
-  env: NodeJS.ProcessEnv;
-  /** Only a prompt from assembleBrewerPrompt; it goes on stdin. */
-  prompt: BrewerPrompt;
-  /** Each input of the prompt and its size in characters, in the prompt's order. */
-  inputSizes?: readonly InputSize[];
-  call: Omit<ClaudeCall, 'settingsFile'>;
-  permissions: AttemptPermissions;
-  /** Where the runner writes the attempt's settings file. */
-  settingsFile: string;
-  /**
-   * The engine's fixed rules, which the runner writes to their file and passes with
-   * `--append-system-prompt-file`; every plan `planAttempt` makes has them.
-   */
-  systemPrompt?: AttemptSystemPrompt;
-  /**
-   * For a brewer that produces commits: the clone its worktree was added to and the attempt's
-   * branch, where its commits are counted, never what its worktree says; and the merges of the
-   * base the ledger recorded for the batch, which the count leaves out.
-   */
-  commits?: { clone: string; branch: string; baseMerges: readonly BaseMerge[] };
-  /**
-   * The repository's setup: the runner runs it in the worktree before claude starts, in the checks'
-   * environment, killed before the attempt's deadline.
-   */
-  setup?: { run: SetupRun; deadlineAt: string; env: Env };
-  /**
-   * For a brewer with checks before its end: the repository's quick checks, run once
-   * its session ended done with commits, and a failure sent back to that session once.
-   */
-  sendBack?: SendBackPlan;
-  /**
-   * For a brewer that produces commits in a batch that waited for a release: its repository as
-   * Foedrum's own git directories reach it, and the setup's environment and the attempt's
-   * deadline, under which the lockfiles its commits left behind are refreshed and committed
-   * once it ends succeeded.
-   */
-  refresh?: { own: OwnRemote; deadlineAt: string; env: Env; unsandboxed: boolean };
-  /** The house-yeast rules the plan gave the brewer, which its end records. */
-  houseYeast?: HouseYeastSelection;
-  /** The highest comment id per issue the prompt holds, which its end records. */
-  commentsHeard?: readonly HeardComments[];
-  /** The digests of what the plan had the brewer read, which its end records. */
-  read?: AttemptReads;
-  /**
-   * For a brewer whose out doc is a plan: each repository of the Brewery, its clone and the commit
-   * the plan's paths in it are checked at once it is done.
-   */
-  touches?: readonly PlanRepository[];
-  /**
-   * For a Taster of a change: its repository's clone and the commit its worktree started at, the
-   * head it reviewed, where each finding's file and line are checked once it ends.
-   */
-  reviewed?: ReviewedTree;
-  /**
-   * For a resumed run after a turn overrun or a limit stop: the copy of the out doc the run before
-   * left. The runner keeps the out doc in the worktree, or puts this copy back there.
-   */
-  outDocFrom?: string;
-  /**
-   * An interactive step's, once the session before it was lost with its driver: the folder that
-   * session ran in, whose out doc the runner names to the person.
-   */
-  lostIn?: string;
-  /**
-   * For a run that resumes a session: the tokens the attempts before it recorded on that session,
-   * which the result's `modelUsage` covers too.
-   */
-  earlier?: Usage;
-  /**
-   * An interactive step's: the file the runner writes the prompt to, and claude's first
-   * message, which points the session at it.
-   */
-  interactive?: { file: string; firstMessage: string };
-}
+import type { AgentProgram, AgentRun, AttemptPlan, OutputReader } from './agent.ts';
+import { outDocCopyOf } from './attempt-session.ts';
+import { cut, type StreamFacts } from './claude-stream.ts';
+import { afterSendBack, type Ran, sendBackLines, sendBackMessage } from './send-back.ts';
 
 /** An out doc as the runner found it. */
 export type OutDocRead = BoundedRead;
 
-export interface ClaudeRunnerDeps {
-  /** The `claude` program to start. */
-  claude: string;
-  plan: (attempt: AttemptStart) => Promise<ClaudeAttemptPlan>;
+export interface RunnerDeps {
+  /** The object of the agent whose program the runner starts. */
+  agent: AgentProgram;
+  /** The program to start. */
+  program: string;
+  plan: (attempt: AttemptStart) => Promise<AttemptPlan>;
   stream: StreamProcess;
   /**
    * The process runner a repository's setup runs through: the check sandbox, network kept. A plan
@@ -180,7 +79,8 @@ export interface ClaudeRunnerDeps {
    */
   branchCommit?: (clone: string, own: OwnRemote) => BranchCommit;
   files: {
-    writeSettings: (file: string, settings: AttemptSettings) => void;
+    /** Writes a run's settings, in the shape its agent built them. */
+    writeSettings: (file: string, settings: object) => void;
     /** Writes the attempt's system prompt file. */
     writeSystemPrompt: (file: string, text: string) => void;
     /** Reads the out doc only inside `root`, the worktree. */
@@ -211,7 +111,7 @@ export interface ClaudeRunnerDeps {
    * The process runner the checks before a brewer's end run through: the check sandbox, as green's.
    * Without it, no checks run before the end.
    */
-  checks?: ExecProcess;
+  checks?: ExecProcess | undefined;
   /** The paths an attempt's commits changed, for the checks before its end. */
   changed?: ChangedPaths;
   /**
@@ -237,7 +137,7 @@ export async function scannedIfDone(
   scan: ScanCommits,
   facts: AttemptFacts,
   limits: AttemptLimits,
-  plan: Pick<ClaudeAttemptPlan, 'commits'>,
+  plan: Pick<AttemptPlan, 'commits'>,
   signal: AbortSignal,
 ): Promise<Ending> {
   const ending = settleAttempt(facts, limits);
@@ -257,6 +157,11 @@ export async function scannedIfDone(
 export function writeSystemPromptFile(file: string, text: string): void {
   writeFileSync(file, text);
 }
+
+// The agent object built the content and held it to its program's own shape.
+const writeSettingsFile = (file: string, settings: object): void => {
+  writeFileSync(file, `${JSON.stringify(settings, null, 2)}\n`);
+};
 
 /**
  * The real path of the out doc `file` in `root`, the worktree: a link in its place stays itself,
@@ -343,24 +248,25 @@ const exitOf = (result: StreamResult): ProcessExit => {
 };
 
 /**
- * Why the session is not what was asked: the stream's reason, or arguments claude refused, which
- * it says on stderr before it writes any event.
+ * Why the session is not what was asked: the stream's reason, or arguments the program `name`
+ * refused, which it says on stderr before it writes any event.
  */
 const environmentOf = (
+  name: string,
   seen: StreamFacts,
   exit: ProcessExit,
   stderr: string,
 ): string | undefined => {
   if (seen.environment !== undefined) return seen.environment;
   if (exit.kind !== 'exited' || exit.code === 0 || seen.lines > 0) return undefined;
-  // Past 255 it is a Windows crash status (NTSTATUS), which claude never exits with: a crash.
+  // Past 255 it is a Windows crash status (NTSTATUS), which no agent exits with: a crash.
   if (exit.code > 255) return undefined;
   // stderr is the CLI's, but it may quote what the brewer wrote: a reason quotes one line of it,
   // cut as the stream's are.
   const said = lastLine(stderr);
   return said === undefined
-    ? `claude refused to start with exit code ${exit.code}`
-    : `claude refused to start: ${cut(said)}`;
+    ? `${name} refused to start with exit code ${exit.code}`
+    : `${name} refused to start: ${cut(said)}`;
 };
 
 /** Resolves after `ms`, or at once when `signal` aborts or had aborted. */
@@ -387,32 +293,19 @@ export function waitFor(
   });
 }
 
-/** How long the runner waits before it starts claude once more after a passing failure. */
+/** How long the runner waits before it starts the agent once more after a passing failure. */
 const RETRY_MS = 5000;
 
-/**
- * What claude says on stderr when it refuses for a cause the next start meets again: its
- * arguments, its session id, its login.
- */
-const LASTING_REFUSALS = [
-  /\bunknown option\b/i,
-  /\bargument missing\b/i,
-  /\bmissing required argument\b/i,
-  /\brequires --/i,
-  /\binvalid session id\b/i,
-  // A session id a start that wrote its stream has taken (claude 2.1.301).
-  /\bsession id\b.*\balready in use\b/i,
-  /\bnot logged in\b/i,
-  /\binvalid api key\b/i,
-  /\/login\b/,
-];
-
-/** Whether claude failed before its first line for a cause it does not name as lasting. */
-const passingPreStreamFailure = (seen: StreamFacts, result: StreamResult): boolean => {
+/** Whether `agent` failed before its first line for a cause it does not name as lasting. */
+const passingPreStreamFailure = (
+  agent: AgentProgram,
+  seen: StreamFacts,
+  result: StreamResult,
+): boolean => {
   const exit = exitOf(result);
   if (seen.environment !== undefined) return false;
-  if (environmentOf(seen, exit, result.stderr) === undefined) return false;
-  return !LASTING_REFUSALS.some((refusal) => refusal.test(result.stderr));
+  if (environmentOf(agent.name, seen, exit, result.stderr) === undefined) return false;
+  return !agent.lastingRefusal(result.stderr);
 };
 
 /** The facts of a process that never ran. */
@@ -429,7 +322,7 @@ const noFacts = (exit: ProcessExit): AttemptFacts => ({
  * the runner has no process runner for it.
  */
 export function setUpFor(
-  setup: NonNullable<ClaudeAttemptPlan['setup']>,
+  setup: NonNullable<AttemptPlan['setup']>,
   cwd: string,
   through: ExecProcess | undefined,
   { now, signal }: { now: () => Date; signal: AbortSignal },
@@ -455,7 +348,7 @@ export function setUpFor(
  */
 export async function commitsOf(
   count: CountCommits,
-  plan: Pick<ClaudeAttemptPlan, 'commits'>,
+  plan: Pick<AttemptPlan, 'commits'>,
   since: string | undefined,
   signal: AbortSignal,
 ): Promise<CommitsSeen | undefined> {
@@ -476,8 +369,8 @@ export async function commitsOf(
  * since it is the work the session finishes.
  */
 export function outDocBefore(
-  files: Pick<ClaudeRunnerDeps['files'], 'clearOutDoc' | 'restoreOutDoc'>,
-  plan: Pick<ClaudeAttemptPlan, 'cwd' | 'outDocFrom'>,
+  files: Pick<RunnerDeps['files'], 'clearOutDoc' | 'restoreOutDoc'>,
+  plan: Pick<AttemptPlan, 'cwd' | 'outDocFrom'>,
   outDoc: string,
 ): void {
   const file = resolve(plan.cwd, outDoc);
@@ -487,58 +380,57 @@ export function outDocBefore(
 
 /** What the steps of one attempt's run share; its stall clock reads it too. */
 interface AttemptRun {
-  readonly deps: ClaudeRunnerDeps;
+  readonly deps: RunnerDeps;
   readonly attempt: AttemptStart;
   /** Aborted by a stop, from outside or by a line of the stream. */
   readonly stopping: AbortController;
   /** The attempt's plan, once it has one. */
-  plan: ClaudeAttemptPlan | undefined;
-  /** The reader of the latest start of claude. */
-  reader: StreamReader | undefined;
-  // The stall limit judges claude, so the repository's setup is progress while it runs, and
-  // claude's clock starts when it ends.
+  plan: AttemptPlan | undefined;
+  /** The reader of the latest start of the agent. */
+  reader: OutputReader | undefined;
+  // The stall limit judges the agent, so the repository's setup is progress while it runs, and
+  // the agent's clock starts when it ends.
   settingUp: boolean;
   /** The checks before a brewer's end are progress while they run, as the setup is. */
   checking: boolean;
-  claudeFrom: Date;
+  agentFrom: Date;
   /** The setup's reading. */
   before: GravityReading[];
   /**
-   * The readings of what ran after claude: a lockfile's refresh, and a check that failed before
+   * The readings of what ran after the agent: a lockfile's refresh, and a check that failed before
    * the end of a round with no commit.
    */
   readonly after: GravityReading[];
 }
 
-/** How a settled run of claude ends, with the facts it was settled by. */
+/** How a settled run of the agent ends, with the facts it was settled by. */
 interface Settled {
   end: AttemptEnd;
   facts?: AttemptFacts;
 }
 
-/** One start of claude: what it is started with, and what its reader takes over. */
-interface ClaudeStart {
-  line: readonly string[];
-  stdin: BrewerPrompt;
+/** One start of the agent: what it is started with, and what its reader takes over. */
+interface AgentStart {
+  made: AgentRun;
   resumes: boolean;
-  /** When the stall clock starts: claude's first start, or a send-back's resume. */
+  /** When the stall clock starts: the agent's first start, or a send-back's resume. */
   from: Date;
-  /** What the session already recorded, which a resumed run's modelUsage covers too. */
+  /** What the session already recorded, which a resumed run's usage covers too. */
   earlier: Usage | undefined;
 }
 
-/** What one start of claude gave: the reader of its stream and how its process ended. */
+/** What one start of the agent gave: the reader of its stream and how its process ended. */
 interface Played {
-  stream: StreamReader;
+  stream: OutputReader;
   result: StreamResult;
 }
 
 const progressOf = (run: AttemptRun): AttemptProgress => {
-  const { deps, reader, settingUp, checking, claudeFrom } = run;
+  const { deps, reader, settingUp, checking, agentFrom } = run;
   if (checking) return { lastProgressAt: deps.now(), turnsWithoutProgress: 0 };
   if (reader !== undefined) return reader.progress();
   return {
-    lastProgressAt: settingUp ? deps.now() : claudeFrom,
+    lastProgressAt: settingUp ? deps.now() : agentFrom,
     turnsWithoutProgress: 0,
     ...(settingUp ? { settingUp } : {}),
   };
@@ -552,54 +444,59 @@ const cancelled = ({ attempt }: AttemptRun): AttemptEnd => ({
   ending: settleAttempt(noFacts({ kind: 'stopped' }), attempt.limits),
 });
 
-/** `end` with the readings of what ran before and after claude. */
+/** `end` with the readings of what ran before and after the agent. */
 const withReadings = ({ before, after }: AttemptRun, end: AttemptEnd): AttemptEnd => {
   const readings = [...before, ...after];
   return readings.length === 0 ? end : { ...end, readings };
 };
 
+/** `made` once its settings and system prompt files are written. */
+const written = ({ deps }: AttemptRun, made: AgentRun): AgentRun => {
+  deps.files.writeSettings(made.settings.file, made.settings.content);
+  const { systemPrompt } = made;
+  if (systemPrompt !== undefined)
+    deps.files.writeSystemPrompt(systemPrompt.file, systemPrompt.text);
+  return made;
+};
+
 /**
- * The attempt's plan and claude's command line, its settings and system prompt written and its out
- * doc readied; or how the attempt ends without them.
+ * The attempt's plan and the agent's first run, its files written and its out doc readied; or how
+ * the attempt ends without them.
  */
 const planned = async (
   run: AttemptRun,
-): Promise<{ plan: ClaudeAttemptPlan; args: string[] } | AttemptEnd> => {
+): Promise<{ plan: AttemptPlan; made: AgentRun } | AttemptEnd> => {
   const { deps, attempt, stopping } = run;
   const { limits } = attempt;
   // A stop does not wait for a plan that may never come.
   const aborted = new Promise<undefined>((settle) => {
     stopping.signal.addEventListener('abort', () => settle(undefined), { once: true });
   });
-  let plan: ClaudeAttemptPlan;
-  let args: string[];
+  let plan: AttemptPlan;
+  let made: AgentRun;
   try {
     const prepared = await Promise.race([deps.plan(attempt), aborted]);
     if (prepared === undefined) return cancelled(run);
     plan = prepared;
     run.plan = plan;
-    deps.files.writeSettings(plan.settingsFile, attemptSettings(plan.permissions));
-    const { systemPrompt } = plan;
-    if (systemPrompt !== undefined)
-      deps.files.writeSystemPrompt(systemPrompt.file, systemPrompt.text);
+    const resumes = plan.call.session.kind === 'resume';
+    made = written(
+      run,
+      resumes ? deps.agent.continueTask(plan, plan.prompt) : deps.agent.runTask(plan),
+    );
     // A run that starts a fresh session has no out doc before it.
-    if (plan.call.session.kind === 'resume') outDocBefore(deps.files, plan, limits.outDoc.file);
-    args = claudeArgs({
-      ...plan.call,
-      settingsFile: plan.settingsFile,
-      appendSystemPromptFile: systemPrompt?.file,
-    });
+    if (resumes) outDocBefore(deps.files, plan, limits.outDoc.file);
   } catch (error) {
     return unstartable(run, error);
   }
-  return stopping.signal.aborted ? cancelled(run) : { plan, args };
+  return stopping.signal.aborted ? cancelled(run) : { plan, made };
 };
 
 /**
  * Runs the repository's setup first, so the brewer finds its dependencies; one that does not pass
- * ends the attempt before claude spends a token.
+ * ends the attempt before the agent spends a token.
  */
-const setUp = async (run: AttemptRun, plan: ClaudeAttemptPlan): Promise<AttemptEnd | undefined> => {
+const setUp = async (run: AttemptRun, plan: AttemptPlan): Promise<AttemptEnd | undefined> => {
   const { deps, stopping } = run;
   run.settingUp = true;
   const before =
@@ -613,22 +510,22 @@ const setUp = async (run: AttemptRun, plan: ClaudeAttemptPlan): Promise<AttemptE
         ];
   run.settingUp = false;
   if (!before.every(passed)) return { ending: settleReadings(before), readings: before };
-  if (before.length > 0) run.claudeFrom = deps.now();
+  if (before.length > 0) run.agentFrom = deps.now();
   run.before = before;
   return undefined;
 };
 
-/** One start of claude, read by a reader of its own: the attempt's, or one that resumes it. */
-const startClaude = async (
+/** One start of the agent, read by a reader of its own: the attempt's, or one that resumes it. */
+const startAgent = async (
   run: AttemptRun,
-  plan: ClaudeAttemptPlan,
-  { line, stdin, resumes, from, earlier }: ClaudeStart,
+  plan: AttemptPlan,
+  { made, resumes, from, earlier }: AgentStart,
 ): Promise<Played> => {
   const { deps, stopping } = run;
   const { limits } = run.attempt;
   const { session, tools } = plan.call;
-  const { cwd, env } = plan;
-  const stream = readClaudeStream(
+  const { cwd } = plan;
+  const stream = deps.agent.read(
     {
       sessionId: session.id,
       tools,
@@ -640,10 +537,10 @@ const startClaude = async (
     from,
   );
   run.reader = stream;
-  const result = await deps.stream(deps.claude, line, {
+  const result = await deps.stream(deps.program, made.args, {
     cwd,
-    env,
-    stdin,
+    env: made.env,
+    stdin: made.stdin,
     // On Windows the tree must not outlive a kill; ignored elsewhere.
     jobObject: true,
     signal: stopping.signal,
@@ -656,26 +553,25 @@ const startClaude = async (
   return { stream, result };
 };
 
-/** The attempt's own run of claude, started once more after a passing failure; or how it ends. */
+/** The attempt's own run of the agent, started once more after a passing failure; or how it ends. */
 const playedOnce = async (
   run: AttemptRun,
-  plan: ClaudeAttemptPlan,
-  args: readonly string[],
+  plan: AttemptPlan,
+  made: AgentRun,
 ): Promise<Played | AttemptEnd> => {
   const { deps, stopping } = run;
   const once = (): Promise<Played> =>
-    startClaude(run, plan, {
-      line: args,
-      stdin: plan.prompt,
+    startAgent(run, plan, {
+      made,
       resumes: plan.call.session.kind === 'resume',
-      from: run.claudeFrom,
+      from: run.agentFrom,
       earlier: plan.earlier,
     });
   try {
     const first = await once();
     // A failure before the first line that names no lasting cause may pass: start
-    // claude once more, and call it the environment only when that fails too.
-    if (!passingPreStreamFailure(first.stream.facts(), first.result)) return first;
+    // the agent once more, and call it the environment only when that fails too.
+    if (!passingPreStreamFailure(deps.agent, first.stream.facts(), first.result)) return first;
     await deps.wait(RETRY_MS, stopping.signal);
     if (stopping.signal.aborted) return withReadings(run, cancelled(run));
     return await once();
@@ -687,7 +583,7 @@ const playedOnce = async (
 /** How a run ended, from what its stream showed and took; or the stop that came meanwhile. */
 const settle = async (
   run: AttemptRun,
-  plan: ClaudeAttemptPlan,
+  plan: AttemptPlan,
   seen: StreamFacts,
   receipt: Receipt,
   ran: StreamResult,
@@ -711,14 +607,14 @@ const settle = async (
   // What the stream reported stays with the attempt however it ends from here.
   const reported = {
     ...(seen.usage === undefined ? {} : { usage: seen.usage }),
-    // A claude that never started took nothing.
+    // A program that never started took nothing.
     ...(exit.kind === 'unstartable' ? {} : { receipt }),
     ...(seen.session === undefined ? {} : { session: seen.session }),
   };
   // A stop while counting kills git: the attempt was stopped, git did not fail.
   if (!stopped && stopping.signal.aborted) return { end: { ...cancelled(run), ...reported } };
   const facts: AttemptFacts = {
-    environment: environmentOf(seen, exit, ran.stderr),
+    environment: environmentOf(deps.agent.name, seen, exit, ran.stderr),
     unresumed: seen.unresumed,
     exit,
     outDoc: out.kind === 'text' ? out.text : undefined,
@@ -772,7 +668,7 @@ const settle = async (
  */
 const checkedBeforeEnd = async (
   run: AttemptRun,
-  plan: ClaudeAttemptPlan,
+  plan: AttemptPlan,
   { end, facts }: Settled,
 ): Promise<Ran | 'stopped' | undefined> => {
   const { deps, stopping, after } = run;
@@ -817,30 +713,25 @@ const checkedBeforeEnd = async (
  */
 const sentBackOnce = async (
   run: AttemptRun,
-  plan: ClaudeAttemptPlan,
+  plan: AttemptPlan,
   first: { facts: StreamFacts; receipt: Receipt },
   settled: Settled,
   failure: Ran,
 ): Promise<Settled> => {
   const { deps, stopping } = run;
-  const resume = claudeArgs({
-    ...plan.call,
-    // The session the first run had: a stream that names another ends blocked, and is not sent back.
-    session: { kind: 'resume', id: plan.call.session.id },
-    settingsFile: plan.settingsFile,
-    appendSystemPromptFile: plan.systemPrompt?.file,
-  });
   // The session now holds what the attempts before it and its first run recorded.
   const sofar = [plan.earlier, first.facts.usage]
     .filter((recorded) => recorded !== undefined)
     .reduce(addUsage, NO_USAGE);
-  const again = await startClaude(run, plan, {
-    line: resume,
-    stdin: sendBackMessage(failure),
-    resumes: true,
-    from: deps.now(),
-    earlier: sofar,
-  }).catch(() => undefined);
+  // The session the first run had: a stream that names another ends blocked, and is not sent back.
+  const resumed = async (): Promise<Played> =>
+    startAgent(run, plan, {
+      made: written(run, deps.agent.continueTask(plan, sendBackMessage(failure))),
+      resumes: true,
+      from: deps.now(),
+      earlier: sofar,
+    });
+  const again = await resumed().catch(() => undefined);
   const second = again === undefined ? undefined : again.stream.facts();
   // A resume that set up no session changed nothing: the first end stands.
   if (again !== undefined && second?.session !== undefined) {
@@ -862,7 +753,7 @@ const stoppedNow = (run: AttemptRun, { end }: Settled): Settled => ({
  */
 const lockfilesRefreshed = async (
   run: AttemptRun,
-  plan: ClaudeAttemptPlan,
+  plan: AttemptPlan,
   { end }: Settled,
 ): Promise<{ readings: GravityReading[]; ending?: Ending }> => {
   const { deps, stopping } = run;
@@ -927,11 +818,7 @@ const lockfilesRefreshed = async (
  * Keeps a copy of the out doc of an attempt that ran out of turns or was stopped: its retry
  * resumes in a worktree that may have to be recreated without it.
  */
-const keepOutDoc = (
-  { deps }: AttemptRun,
-  plan: ClaudeAttemptPlan,
-  { end, facts }: Settled,
-): void => {
+const keepOutDoc = ({ deps }: AttemptRun, plan: AttemptPlan, { end, facts }: Settled): void => {
   const { ending } = end;
   const limited =
     ending.kind === 'cancelled' || (ending.kind === 'failed' && ending.overran === 'turns');
@@ -948,10 +835,10 @@ const keepOutDoc = (
 const attemptRun = async (run: AttemptRun): Promise<AttemptEnd> => {
   const ready = await planned(run);
   if ('ending' in ready) return ready;
-  const { plan, args } = ready;
+  const { plan, made } = ready;
   const unready = await setUp(run, plan);
   if (unready !== undefined) return unready;
-  const played = await playedOnce(run, plan, args);
+  const played = await playedOnce(run, plan, made);
   if ('ending' in played) return played;
   const { stream, result } = played;
   const first = { facts: stream.facts(), receipt: stream.receipt() };
@@ -985,8 +872,8 @@ const withPlanned = ({ plan }: AttemptRun, end: AttemptEnd): AttemptEnd => ({
   ...(plan?.read === undefined ? {} : { read: plan.read }),
 });
 
-/** A brewer runner over the given stream process and files; unit tests pass fakes. */
-export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
+/** A brewer runner over the given agent, stream process and files; unit tests pass fakes. */
+export function brewerRunnerWith(deps: RunnerDeps): BrewerRunner {
   const running = new Map<string, () => AttemptProgress>();
 
   const start = (attempt: AttemptStart) => {
@@ -994,7 +881,7 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
     const run: AttemptRun = {
       deps,
       attempt,
-      claudeFrom: deps.now(),
+      agentFrom: deps.now(),
       stopping: new AbortController(),
       plan: undefined,
       reader: undefined,
@@ -1016,16 +903,16 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
   };
 }
 
+/** What a caller of the real runner chooses; the rest is the machine's. */
+type RunnerOptions = Pick<RunnerDeps, 'agent' | 'program' | 'plan' | 'setup' | 'checks'>;
+
 /** The runner's real process runner, files and clock, with git run through `git`. */
-export function realRunnerDeps(
-  options: Pick<ClaudeRunnerDeps, 'claude' | 'plan' | 'setup' | 'checks'>,
-  git: Git = runGit,
-): ClaudeRunnerDeps {
+export function realRunnerDeps(options: RunnerOptions, git: Git = runGit): RunnerDeps {
   return {
     ...options,
     stream: streamProcess,
     files: {
-      writeSettings: writeAttemptSettings,
+      writeSettings: writeSettingsFile,
       writeSystemPrompt: writeSystemPromptFile,
       readOutDoc: readOutDocFile,
       clearOutDoc: clearOutDocFile,
@@ -1045,8 +932,6 @@ export function realRunnerDeps(
 }
 
 /** The runner with the real process runner, files and clock. */
-export function claudeBrewerRunner(
-  options: Pick<ClaudeRunnerDeps, 'claude' | 'plan' | 'setup' | 'checks'>,
-): BrewerRunner {
-  return claudeBrewerRunnerWith(realRunnerDeps(options));
+export function brewerRunner(options: RunnerOptions): BrewerRunner {
+  return brewerRunnerWith(realRunnerDeps(options));
 }

@@ -7,9 +7,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
-import { type ClaudeAttemptPlan, claudeBrewerRunnerWith } from '../../src/brewers/claude-runner.ts';
+import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
+import { brewerRunnerWith } from '../../src/brewers/runner.ts';
 import type { SetupRun } from '../../src/checks/setup.ts';
 import type { AttemptStart } from '../../src/engine/brewer-runner.ts';
 import { fold } from '../../src/engine/fold.ts';
@@ -233,7 +235,7 @@ describe('createAttemptPlans: the setup of a brewer attempt (ADR 0163)', () => {
   });
 });
 
-describe('claudeBrewerRunner: the setup before claude (ADR 0163)', () => {
+describe('brewerRunner: the setup before claude (ADR 0163)', () => {
   const success = readFileSync(
     join(import.meta.dirname, '..', 'fixtures', 'claude-stream', 'success.jsonl'),
     'utf8',
@@ -246,7 +248,7 @@ describe('claudeBrewerRunner: the setup before claude (ADR 0163)', () => {
   const attempt: AttemptStart = { ref: { batchId: '21-1', stepId: 'plan', attempt: 1 }, limits };
   const run: SetupRun = { command: 'npm ci', timeoutMs: 600_000, unsandboxed: false };
   const setupEnv = { PATH: '/usr/bin', npm_config_ignore_scripts: 'true' };
-  const planWith = (setup?: SetupRun): ClaudeAttemptPlan => ({
+  const planWith = (setup?: SetupRun): AttemptPlan => ({
     cwd: '/work/tree',
     env: { PATH: '/usr/bin', ANTHROPIC_API_KEY: 'sk-test' },
     prompt: assembled.prompt,
@@ -303,8 +305,9 @@ describe('claudeBrewerRunner: the setup before claude (ADR 0163)', () => {
       if ('until' in script) return script.until.then(() => result);
       return Promise.resolve({ ...result, ...script });
     };
-    const runner = claudeBrewerRunnerWith({
-      claude: '/opt/claude/bin/claude',
+    const runner = brewerRunnerWith({
+      agent: claudeAgent,
+      program: '/opt/claude/bin/claude',
       plan: async () => planWith(setup),
       stream: async (_file, _args, options) => {
         order.push('claude');

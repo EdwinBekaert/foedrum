@@ -5,7 +5,7 @@
 // attempt has committed, before that attempt ends.
 
 import { devNull } from 'node:os';
-import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { attemptKey } from '../../src/engine/attempt-key.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import type { Git } from '../../src/workspace/git.ts';
@@ -19,7 +19,7 @@ import { FIX_MESSAGE, IDENTITY, type Life, MASH_ORDER, RECIPE, TARGET } from './
 
 export interface DemoBrewersOptions {
   /** The attempt's plan, serve's own: its worktree and its prompt. */
-  plan: (start: AttemptStart) => Promise<ClaudeAttemptPlan>;
+  plan: (start: AttemptStart) => Promise<AttemptPlan>;
   git: Git;
   write: (path: string, text: string) => void;
   life: Life;

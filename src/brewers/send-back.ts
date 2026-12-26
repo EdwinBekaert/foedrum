@@ -1,5 +1,5 @@
 // The checks before a brewer's end, the core: which lines run, the message that sends the session
-// back once, and what the two runs took together. Pure; claude-runner.ts runs them. The rules are
+// back once, and what the two runs took together. Pure; runner.ts runs them. The rules are
 // docs/design/recipes/how-a-brewer-runs.md's.
 
 import { randomBytes } from 'node:crypto';

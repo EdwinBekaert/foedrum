@@ -8,7 +8,7 @@ import {
   demoBrewers,
 } from '../../scripts/demo/brewer.ts';
 import type { Life } from '../../scripts/demo/core.ts';
-import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import type { AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import {
   FiningOutDoc,
@@ -26,7 +26,7 @@ const startOf = (stepId: string, attempt: number): AttemptStart => ({
   limits: { outDoc: { file: 'gauge.md', schema: OutDocFrontmatter } },
 });
 const start = startOf('gauge', 1);
-const plan = async () => ({ cwd, prompt: 'Gauge the order' }) as unknown as ClaudeAttemptPlan;
+const plan = async () => ({ cwd, prompt: 'Gauge the order' }) as unknown as AttemptPlan;
 
 /** The brewers with a git that answers `code` and records every call and write in `log`. */
 const brewers = (life: Life, options: Partial<DemoBrewersOptions> = {}, code = 0) => {
