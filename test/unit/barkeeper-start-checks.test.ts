@@ -35,6 +35,7 @@ describe("reading the version of the claude the Barkeeper's session needs", () =
       barkeeper: {
         tty: true,
         home: barkeeper.home,
+        signals: barkeeper.signals,
         claude: async () => {
           started += 1;
           return 0;
@@ -43,8 +44,6 @@ describe("reading the version of the claude the Barkeeper's session needs", () =
     });
     return { barkeeper, result, started };
   };
-
-  const unread = 'claude --version gave no version, and foedrum barkeeper needs 2.1.295 or later';
 
   it('gives it ten seconds, and does not open where it was stopped by then', async () => {
     const asked: ExecOptions[] = [];
@@ -62,7 +61,7 @@ describe("reading the version of the claude the Barkeeper's session needs", () =
       [10_000],
     );
     assert.equal(result.exitCode, 1);
-    assert.equal(result.stderr, `foedrum barkeeper: ${unread}\n`);
+    assert.match(result.stderr, /gave no version \(timed out after 10 s\), and .* 2\.1\.295/);
     assert.equal(started, 0);
   });
 
@@ -71,8 +70,55 @@ describe("reading the version of the claude the Barkeeper's session needs", () =
     const missing = join(import.meta.dirname, 'no-such-folder', 'claude');
     // No repository: the same runner would otherwise start git for a checkout.
     const { result, started } = await runWith(missing, undefined, { repositories: {} });
-    assert.equal(result.stderr, `foedrum barkeeper: ${unread}\n`);
+    assert.match(result.stderr, /gave no version \(.*ENOENT.*\), and .* 2\.1\.295/);
     assert.equal(started, 0);
+  });
+
+  for (const [what, answer, reason] of [
+    [
+      'the exit code and each line of what it wrote on standard error',
+      { exitCode: 1, stderr: 'cannot find module\nat \u001b[2J\n' },
+      ' (exit code 1: cannot find module\\u000aat \\u001b[2J)',
+    ],
+    ['the signal that ended it', { exitCode: null, signal: 'SIGSEGV' }, ' (ended by SIGSEGV)'],
+    ['nothing more where it ended well', { exitCode: 0, stderr: 'a warning\n' }, ''],
+  ] as const) {
+    it(`says, of a claude that gave no version, ${what}`, async () => {
+      const { result } = await runWith('/made-up/bin/claude', async () => ({
+        stdout: '',
+        stderr: '',
+        output: '',
+        ...answer,
+      }));
+      assert.equal(
+        result.stderr,
+        `foedrum barkeeper: claude --version gave no version${reason}, and foedrum barkeeper needs 2.1.295 or later\n`,
+      );
+    });
+  }
+
+  it('stops reading it on an interrupt, ends with 130 and leaves no listener', async () => {
+    const barkeeper = barkeeperSession();
+    opened.push(barkeeper);
+    const aborted: boolean[] = [];
+    const ran: string[] = [];
+    const result = await barkeeperFromCheckout(barkeeper.brewery, {
+      env: {},
+      newWindow: false,
+      resolve: () => '/made-up/bin/claude',
+      // Answers as the runner does for a process its signal stopped.
+      exec: async (file, _args, { signal }) => {
+        ran.push(file);
+        barkeeper.signals.emit('SIGINT');
+        aborted.push(signal?.aborted === true);
+        return { exitCode: null, stdout: '', stderr: '', output: '', killed: 'stopped' };
+      },
+      barkeeper: { tty: true, home: barkeeper.home, signals: barkeeper.signals },
+    });
+    assert.deepEqual(aborted, [true]);
+    assert.equal(result.exitCode, 130, result.stderr);
+    assert.deepEqual(ran, ['/made-up/bin/claude']);
+    assert.equal(barkeeper.signals.listening('SIGINT'), 0);
   });
 });
 
@@ -93,6 +139,17 @@ describe('the barkeeper key where another problem already stands', () => {
     const problems = problemsOf({ agent: 'nobody', barkeeper: {} }, agentsFile({}));
     assert.equal(about(problems, /"nobody"/).length, 1, problems.join('\n'));
   });
+
+  for (const [brewer, lines] of [
+    ['barkeeper', 0],
+    ['lab-tech', 1],
+  ] as const) {
+    it(`says ${lines} lines of an undefined agent in the key where turnedOff names ${brewer}`, () => {
+      const fields = { barkeeper: { agent: 'nobody' }, turnedOff: { brewers: [brewer] } };
+      const problems = problemsOf(fields, agentsFile({}));
+      assert.equal(about(problems, /"nobody"/).length, lines, problems.join('\n'));
+    });
+  }
 
   it('says nothing of the key where models.jsonc does not read', () => {
     const problems = problemsOf({ barkeeper: { agent: 'nobody' } }, '{');
