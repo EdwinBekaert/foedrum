@@ -45,13 +45,13 @@ const NOT_TAKEN = [
 const SOURCES = join(import.meta.dirname, '..', '..', 'src');
 
 /**
- * What `file`, under src/, imports or re-exports from the schemas and may not: a name of
- * `NOT_TAKEN`, or every name of a module at once.
+ * What `source`, the text of `file`, imports or re-exports and may not: a name of `NOT_TAKEN`, or
+ * every name at once of a schema module or a sibling one.
  */
-const takenBy = (file: string): string[] =>
+const takenBy = (file: string, source: string): string[] =>
   [
-    ...readFileSync(join(SOURCES, file), 'utf8').matchAll(
-      /^(?:import|export)\s+(?:type\s+)?(\{[^}]*\}|\*[^'{]*)from\s+'([^']+)';/gm,
+    ...source.matchAll(
+      /^(?:import|export)\s+(?:type\s+)?(\{[^}]*\}|\*[^'{]*)\s*from\s+'([^']+)';/gm,
     ),
   ].flatMap(([, clause = '', from = '']) => {
     const names = clause.startsWith('*')
@@ -172,6 +172,22 @@ describe("the check of claude's settings file", () => {
   it("judges claude's own words and does not import the rule types of brewer files", () => {
     const words = fileOf(['Edit(docs/**)', 'Bash(npm test)', 'WebFetch'], ['Write', 'Read(.env)']);
     assert.deepEqual(refusedAt(words), []);
+    // The scan reports each form it must, so an empty report below means something.
+    const forbidding = [
+      "import { consultedFor, parseRule } from '../../schemas/primitives.ts';",
+      'import {',
+      '  toolsOf,',
+      '  type AllowedTool as Rule,',
+      "} from '../../schemas/primitives.ts';",
+      "export type { BrewerDeniedTool } from './primitives.ts';",
+      "export * from './primitives.ts';",
+    ].join('\n');
+    assert.deepEqual(takenBy('a.ts', forbidding), [
+      'a.ts: consultedFor from ../../schemas/primitives.ts',
+      'a.ts: AllowedTool from ../../schemas/primitives.ts',
+      'a.ts: BrewerDeniedTool from ./primitives.ts',
+      'a.ts: * from ./primitives.ts',
+    ]);
     const sources = [
       ...readdirSync(join(SOURCES, 'brewers', 'claude'), { recursive: true, encoding: 'utf8' })
         .filter((file) => file.endsWith('.ts'))
@@ -179,7 +195,10 @@ describe("the check of claude's settings file", () => {
       // What stays of the old module, which a re-export of the check would go through.
       join('schemas', 'attempt-settings.ts'),
     ];
-    assert.deepEqual(sources.flatMap(takenBy), []);
+    const taken = sources.flatMap((file) =>
+      takenBy(file, readFileSync(join(SOURCES, file), 'utf8')),
+    );
+    assert.deepEqual(taken, []);
   });
 
   it('refuses an allow rule of AskUserQuestion with a specifier', () => {
