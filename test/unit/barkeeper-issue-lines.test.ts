@@ -107,6 +107,18 @@ describe('a command on issues that is refused', () => {
     refused(await typed(store, github, group), /5-1.*cancel it first/);
   });
 
+  it('opens a ticket over an issue whose batch has ended', async () => {
+    const github = githubWith(BREWERY, [3, 5]);
+    const store = storeWithRights(['group']);
+    append(store, [
+      eventBuilders['batch.ordered']({ batchId: '5-1', order: { issue: 5 } }),
+      eventBuilders['batch.cancelled']({ batchId: '5-1' }),
+    ]);
+    succeeds(await typed(store, github, group));
+    assert.equal(github.opened(BREWERY).length, 1);
+    assert.ok(github.issue(BREWERY, 5).labels.includes(GROUPED));
+  });
+
   it('adds no label that looks like a key', async () => {
     const github = githubWith(BREWERY, [3]);
     refused(await person(storeWithRights([]), github, ['label', '3', KEY]), /label looks like/);
@@ -162,7 +174,9 @@ describe('a command on issues run again once it was done', () => {
     for (const argv of [group, file]) succeeds(await typed(store, github, argv));
     const opened = github.opened(BREWERY).length;
 
-    assert.match((await typed(store, github, group)).stdout, /are in #\d+ already/);
+    // The same issues, named in another order, are the same ticket.
+    const reordered = ['group', 'One ticket', '5', '3'];
+    assert.match((await typed(store, github, reordered)).stdout, /are in #\d+ already/);
     assert.match((await typed(store, github, file)).stdout, /filed already as #\d+/);
     assert.equal(github.opened(BREWERY).length, opened);
   });

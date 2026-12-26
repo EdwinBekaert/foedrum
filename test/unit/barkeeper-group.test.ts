@@ -255,6 +255,81 @@ describe('grouping issues', () => {
     }
   });
 
+  it('the originals of a split ticket stay open while its own batch is not on tap', async () => {
+    const github = githubWith(BREWERY, [3, 5]);
+    const store = storeWithRights(['group']);
+    succeeds(await typed(store, github, group));
+    const url = 'https://github.com/acme/web/pull/31';
+    append(store, [
+      eventBuilders['batch.ordered']({ batchId: '6-1', order: { issue: 6 } }),
+      eventBuilders['order.decomposed']({
+        batchId: '6-1',
+        subOrders: [{ issue: 12, repo: WEB }],
+        dependencies: [],
+      }),
+      eventBuilders['batch.ordered']({
+        batchId: '12-1',
+        order: { issue: 12 },
+        parentBatchId: '6-1',
+      }),
+      eventBuilders['effect.applied']({
+        key: effectKey.encode(pullRequestKey('12-1')),
+        result: url,
+      }),
+      eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [url] }),
+      eventBuilders['pull_request.ended']({
+        batchId: '12-1',
+        pullRequest: url,
+        state: 'merged',
+      }),
+    ]);
+    await tick(store, github);
+    assert.equal(stateOf(github, BREWERY, 12), 'closed');
+    for (const number of [3, 5]) {
+      assert.equal(stateOf(github, BREWERY, number), 'open', 'closed before the ticket was on tap');
+      assert.deepEqual(commentsOn(github, BREWERY, number), []);
+    }
+
+    append(store, [eventBuilders['batch.on_tap']({ batchId: '6-1', pullRequests: [] })]);
+    await tick(store, github);
+    for (const number of [3, 5]) {
+      assert.equal(stateOf(github, BREWERY, number), 'closed');
+      assert.equal(naming(github, BREWERY, number).length, 1);
+    }
+  });
+
+  it("only the ticket's latest batch closes the originals, not an earlier one that merged", async () => {
+    const github = githubWith(BREWERY, [3, 5]);
+    const store = storeWithRights(['group']);
+    succeeds(await typed(store, github, group));
+
+    // The ticket is ordered again before the driver sees that its first batch merged.
+    brewed(store, '6-1', { issue: 6 }, 'merged');
+    append(store, [eventBuilders['batch.ordered']({ batchId: '6-2', order: { issue: 6 } })]);
+    await tick(store, github);
+    for (const number of [3, 5]) {
+      assert.equal(stateOf(github, BREWERY, number), 'open', 'closed by the earlier batch');
+      assert.deepEqual(commentsOn(github, BREWERY, number), []);
+    }
+
+    const url = 'https://github.com/acme/web/pull/33';
+    append(store, [
+      eventBuilders['effect.applied']({
+        key: effectKey.encode(pullRequestKey('6-2')),
+        result: url,
+      }),
+      eventBuilders['batch.on_tap']({ batchId: '6-2', pullRequests: [url] }),
+      eventBuilders['pull_request.ended']({ batchId: '6-2', pullRequest: url, state: 'merged' }),
+    ]);
+    await tick(store, github);
+    for (const number of [3, 5]) {
+      assert.equal(stateOf(github, BREWERY, number), 'closed');
+      const comments = commentsOn(github, BREWERY, number);
+      assert.equal(comments.length, 1);
+      assert.match(comments[0] ?? '', /acme\/web#33\b/);
+    }
+  });
+
   it("the originals of a target repository close with its ticket, not with the Brewery's issue of the same number", async () => {
     const github = githubWith(WEB, [3, 5]);
     const store = storeWithRights(['group']);
