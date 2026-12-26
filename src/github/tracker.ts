@@ -12,7 +12,7 @@ import {
   GitHubListedIssue,
   GitHubPullRequest,
 } from '../schemas/github.ts';
-import { assigneeLogins, checked, labelNames, refused, repoPath } from './answers.ts';
+import { assigneeLogins, checked, issuePath, labelNames, refused, repoPath } from './answers.ts';
 import { type GitHubReads, pageSize } from './reads.ts';
 import { SUB_ISSUES_API_VERSION } from './sub-issues.ts';
 
@@ -67,7 +67,7 @@ export const githubTargetTracker = (reads: GitHubReads): TargetTracker => ({
     const what = `the events of ${repo}#${issue}`;
     // An event has no body anyone writes, so a page of 100 stays far under the answer limit, and
     // most issues take one conditional read.
-    const path = `/repos/${repoPath(repo)}/issues/${issue}/events?per_page=100`;
+    const path = `${issuePath(repo, issue)}/events?per_page=100`;
     const events = (await reads.pages(path, what, signal)).map((item) =>
       checked(GitHubIssueEvent, item, what),
     );
@@ -83,7 +83,7 @@ export const githubTargetTracker = (reads: GitHubReads): TargetTracker => ({
   blockers: async (repo, issue, signal) => {
     const what = `the blockers of ${repo}#${issue}`;
     // Each link is an issue as long as any: pages of the listing's size stay under the answer limit.
-    const path = `/repos/${repoPath(repo)}/issues/${issue}/dependencies/blocked_by?per_page=${pageSize}`;
+    const path = `${issuePath(repo, issue)}/dependencies/blocked_by?per_page=${pageSize}`;
     // A dependency call, so under the version these were tried under, as the Brewery's.
     const version = { 'x-github-api-version': SUB_ISSUES_API_VERSION };
     return (await reads.pages(path, what, signal, undefined, version)).map((item) => {

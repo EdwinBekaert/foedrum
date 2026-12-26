@@ -4,7 +4,7 @@
 import type { OrderEdit, OrderEditResult } from '../engine/order-secrets.ts';
 import { GitHubComment, GitHubIssue } from '../schemas/github.ts';
 import { z } from '../schemas/zod.ts';
-import { checked, refused, repoPath } from './answers.ts';
+import { checked, issuePath, refused, repoPath } from './answers.ts';
 import type { GitHubClient } from './client.ts';
 
 const updated = { updated_at: z.iso.datetime({ offset: true }) };
@@ -49,5 +49,5 @@ export const githubOrderEdit =
         ? { title: text, body: '' }
         : { title: text.slice(0, lineBreak), body: text.slice(lineBreak + 1) };
     const what = `editing the issue ${repo}#${issue}`;
-    return patch(`${where}/${issue}`, request, what, EditedIssue);
+    return patch(issuePath(repo, issue), request, what, EditedIssue);
   };

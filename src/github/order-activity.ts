@@ -18,7 +18,7 @@ import {
   GitHubIssueEvent,
 } from '../schemas/github.ts';
 import type { z } from '../schemas/zod.ts';
-import { checked, graphqlData, labelNames, repoPath } from './answers.ts';
+import { checked, graphqlData, issuePath, labelNames } from './answers.ts';
 import type { GitHubClient } from './client.ts';
 import { githubLogin } from './login.ts';
 import { type OrderIssue, readIssueAs } from './order-text.ts';
@@ -67,7 +67,7 @@ export const githubOrderEvents =
     issue: number,
     signal?: AbortSignal,
   ): Promise<Pick<OrderActivity, 'labelled' | 'renamed'>> => {
-    const path = `/repos/${repoPath(repo)}/issues/${issue}`;
+    const path = issuePath(repo, issue);
     const happened = `the events of ${repo}#${issue}`;
     const events = (await reads.pages(`${path}/events?per_page=100`, happened, signal))
       .map((item) => checked(GitHubIssueEvent, item, happened))
@@ -111,7 +111,7 @@ const readActivity =
     issue: number,
     signal?: AbortSignal,
   ): Promise<{ activity: OrderActivity; nodes: ReadonlyMap<number, string> }> => {
-    const path = `/repos/${repoPath(repo)}/issues/${issue}`;
+    const path = issuePath(repo, issue);
     const { labelled, renamed } = await githubOrderEvents(reads)(repo, issue, signal);
 
     const editing = `the edits of ${repo}#${issue}`;
