@@ -1,5 +1,4 @@
-// The seeded plan's second recipe that builds (ADR 0323): recipe fit has nothing to judge while a
-// Brewery has one, so the plan's rename entry names this one, and its readme entry fits it.
+// The seeded plan's second recipe that builds (ADR 0323), which its readme entry names.
 {
   "name": "prose",
   "type": "brew",

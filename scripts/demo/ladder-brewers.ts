@@ -1,5 +1,5 @@
 // npm run demo -- ladder's brewers: the Brewmaster that plans the order from the folder of
-// checkouts it runs in, the three Tasters of that plan, and the Cellarman of each sub-order, in
+// checkouts it runs in, the two Tasters of that plan, and the Cellarman of each sub-order, in
 // serve's runner seam, so each attempt reads and commits in its own worktree and no model is asked.
 // The Tasters approve; the others decide from what they read, never from a fixed answer: the
 // Brewmaster from the two manifests, the Cellarman from its worktree's manifest, and the second
@@ -127,7 +127,7 @@ export const inputLines = (prompt: string, name: string): string[] => {
 export const releaseLines = (prompt: string): string[] => inputLines(prompt, 'release');
 
 /** The lens steps of the default mash's group. */
-const PLAN_LENSES: readonly string[] = ['coverage', 'sizing', 'naive-reader'];
+const PLAN_LENSES: readonly string[] = ['coverage', 'sizing'];
 
 /**
  * What an attempt commits, from what it reads: the plan from the folder of checkouts, the

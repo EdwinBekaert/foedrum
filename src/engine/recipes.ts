@@ -205,6 +205,10 @@ export interface Recipes {
   turnedOff?(name: string): string | undefined;
 }
 
+/** Whether the Taster at `stepId` reviews a plan, not a diff: its lenses are plan lenses. */
+export const reviewsPlan = (recipe: Pick<Recipe, 'lenses'>, stepId: string): boolean =>
+  recipe.lenses(stepId)[0]?.startsWith('plan/') === true;
+
 /** The recipe the attempt `ref` was scheduled under, which defines its step. */
 export const recipeOf = (state: State, recipes: Recipes, ref: AttemptRef): Recipe | undefined => {
   const batch = state.batches.get(ref.batchId);

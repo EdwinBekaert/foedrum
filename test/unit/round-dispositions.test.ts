@@ -690,7 +690,7 @@ describe("an approval's note in a later round (#2241)", () => {
     );
   });
 
-  for (const reviewing of ['change', 'plan', 'audit'] as const) {
+  for (const reviewing of ['change', 'audit'] as const) {
     it(`tells a later round of the ${reviewing} never to raise a noted finding again unless a later change made it worse`, () => {
       assert.match(
         earlierFindingsText(reviewing),
@@ -698,6 +698,10 @@ describe("an approval's note in a later round (#2241)", () => {
       );
     });
   }
+
+  it('tells the check of a corrected plan, which reads no notes, to raise no new finding at all', () => {
+    assert.match(earlierFindingsText('plan'), /^- Raise no new finding\b/m);
+  });
 });
 
 describe('earlierFindingsInput: a step of several lenses together (#560, ADR 0220)', () => {

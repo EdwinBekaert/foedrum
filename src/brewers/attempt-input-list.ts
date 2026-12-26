@@ -28,7 +28,13 @@ import {
 import type { OrderPartText } from '../engine/order-secrets.ts';
 import { type OrdersInput, ordersInput, ordersListed } from '../engine/orders-input.ts';
 import { outsideTexts } from '../engine/outside-questions.ts';
-import { planEntryPaths, planEntryText } from '../engine/plan-comment.ts';
+import {
+  firstPlanLines,
+  planEntryPaths,
+  planEntryText,
+  planNotesText,
+  planRestText,
+} from '../engine/plan-comment.ts';
 import { changedFilesText, earlierFindingsText } from '../engine/recheck-input.ts';
 import { inputLensesOf, MAX_INPUT_BYTES, type StepBrewer } from '../engine/recipe-files.ts';
 import { releaseInput } from '../engine/release-input.ts';
@@ -36,6 +42,7 @@ import { stocktakePlan } from '../engine/stocktake.ts';
 import { walkThroughText } from '../engine/stocktake-decisions.ts';
 import { earlierRecorded, recordedStocktake } from '../engine/stocktake-record.ts';
 import { sameRepo } from '../engine/task-tree.ts';
+import { bounded, MAX_ROUTE_INPUT_BYTES } from '../formats/input-text.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import type { CheckoutRef, WorktreeRef } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
@@ -48,6 +55,7 @@ import {
   STOCKTAKING,
   TASTING,
 } from '../schemas/out-doc.ts';
+import { PLAN } from '../schemas/plan.ts';
 import { SCOUTING } from '../schemas/scouting.ts';
 import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import type { createChangeReads } from './attempt-changes.ts';
@@ -85,6 +93,7 @@ import {
   type GroupOf,
   groupOfStep,
   joinedRouteOf,
+  planRouteOf,
   routeInput,
   routeOf,
 } from './attempt-routes.ts';
@@ -467,6 +476,8 @@ export function createInputsFor(
             ),
       subOrderLines: options.subOrderLines,
       subOrderMostLines: options.subOrderMostLines,
+      planLenses: found.planLenses,
+      firstPlanLines: firstPlanLines(batch),
       orders: lists?.orders,
       openPullRequests: lists?.pulls,
       recheck,
@@ -517,6 +528,27 @@ export function createInputsFor(
             ? { body: text }
             : { body: text, until: rebuilding.until, before: rebuilding.heardBefore };
         inputs.push(...(await orderCommentsFor(input.name, batch, comments)));
+      }
+    }
+    // Every brewer that reads its plan entry gets what is around it, each input apart from the entry,
+    // which alone is its scope.
+    if (entry !== undefined && batch.plan !== undefined) {
+      const origin = batch.plan;
+      const rest = planRestText(state(), origin);
+      const notes = planNotesText(state(), origin);
+      if (rest !== undefined) {
+        inputs.push({
+          name: 'restOfPlan',
+          source: { kind: 'plan-rest', origin },
+          text: bounded(rest, MAX_ROUTE_INPUT_BYTES, 'rest of the plan'),
+        });
+      }
+      if (notes !== undefined) {
+        inputs.push({
+          name: 'planNotes',
+          source: { kind: 'plan-notes', origin },
+          text: bounded(notes, MAX_ROUTE_INPUT_BYTES, 'plan notes'),
+        });
       }
     }
     // The paths the order is expected to touch: the map's, else a sub-order's plan entry's.
@@ -671,9 +703,13 @@ export function createInputsFor(
     if (again !== undefined) inputs.push(again);
     const answers = answersOf(batch, ref.stepId);
     if (answers !== undefined) inputs.push(answers);
+    // A plan's findings come from the record alone: only the major ones, of every lens of the round.
+    const planRoute =
+      found.brewer.output.schema === PLAN && !scouting ? planRouteOf(batch, ref) : undefined;
     const route = scouting
       ? undefined
-      : routeOf(
+      : (planRoute ??
+        routeOf(
           batch,
           ref,
           (id, attempt) => stepBrewer(id, attempt)?.brewer.output.doc,
@@ -687,7 +723,7 @@ export function createInputsFor(
           docsTakeOf(found),
           (id, { attempt, session }) =>
             session && scoutFolderOf(stepBrewer(id, attempt)?.brewer.output.schema, session.id),
-        );
+        ));
     if (route !== undefined) {
       const { outDoc } = route;
       const read =

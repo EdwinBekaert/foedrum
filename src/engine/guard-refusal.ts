@@ -47,7 +47,9 @@ export function handOnOf(
 ): { from: string; back: string } | undefined {
   const step = batch.steps.get(stepId);
   const route = step === undefined ? undefined : roundRouteOf(step, attempt);
-  if (route?.why !== 'findings' || gaugerOf(recipe, route.from) !== stepId) return undefined;
+  // A sender the recipe no longer has, whose file changed under the batch, has no route.
+  if (route?.why !== 'findings' || !recipe.has(route.from)) return undefined;
+  if (gaugerOf(recipe, route.from) !== stepId) return undefined;
   if (inFixRound(batch, stepId, attempt)) return undefined;
   const taster = batch.steps.get(route.from);
   const latest = taster === undefined ? undefined : latestAttempt(taster);

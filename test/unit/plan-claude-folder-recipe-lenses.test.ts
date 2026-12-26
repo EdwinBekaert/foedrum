@@ -1,5 +1,5 @@
 // The plan lens that tells a reviewer a change under `.claude/` is a person's entry is one that every
-// planning recipe runs: Mash's three lenses as well as Deep-mash's seven.
+// planning recipe runs: Mash's two lenses as well as Deep-mash's five.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -23,7 +23,7 @@ describe('the plan lenses of a planning recipe on a change under .claude/ (#1266
   for (const recipe of ['mash', 'deep-mash']) {
     it(`has a lens of ${recipe} that reports a brewed sub-order under .claude/`, () => {
       const names = lensesOf(recipe);
-      assert.ok(names.length >= 3, `${recipe} names ${names.length} plan lenses`);
+      assert.ok(names.length >= 2, `${recipe} names ${names.length} plan lenses`);
       assert.ok(names.some(tellsOfClaudeFolder), `no plan lens of ${recipe} names .claude/`);
     });
   }

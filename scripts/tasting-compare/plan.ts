@@ -28,37 +28,35 @@ import {
   tableOf,
 } from './core.ts';
 
-/** The seven default plan lenses, in the order the apart setup's group runs them. */
-const SEVEN = [
+/** The five default plan lenses, in the order the apart setup's group runs them. */
+const FIVE = [
   'plan/coverage',
-  'plan/naive-reader',
   'plan/order-and-overlap',
-  'plan/recipe-fit',
   'plan/security',
   'plan/sizing',
   'plan/testability',
 ] as const;
 
-/** `mash`'s three lenses. */
-const MASH = ['plan/coverage', 'plan/sizing', 'plan/naive-reader'] as const;
+/** `mash`'s two lenses. */
+const MASH = ['plan/coverage', 'plan/sizing'] as const;
 
 /** The lenses `deep-mash` runs on `strong`; the others are on `standard`, as the other plan lens steps. */
 const ON_STRONG: readonly string[] = ['plan/coverage', 'plan/security'];
 
 /** The setups that run, and their lenses. */
 export const PLAN_SETUPS = {
-  'plan-apart-7': { lenses: SEVEN as readonly string[] },
-  'plan-together-7': { lenses: SEVEN as readonly string[] },
+  'plan-apart-5': { lenses: FIVE as readonly string[] },
+  'plan-together-5': { lenses: FIVE as readonly string[] },
   'plan-together-mash': { lenses: MASH as readonly string[] },
 } as const;
 export type PlanSetupName = keyof typeof PLAN_SETUPS;
 const SETUP_NAMES = Object.keys(PLAN_SETUPS) as PlanSetupName[];
 export type PlanRunRecord = RunRecord<PlanSetupName>;
 
-/** A setup as the table shows it: the three that run, and `mash`'s three apart read from the seven. */
+/** A setup as the table shows it: the three that run, and `mash`'s two apart read from the five. */
 type PlanShown = PlanSetupName | 'plan-apart-mash';
 const READ: PlanShown = 'plan-apart-mash';
-const SHOWN: readonly PlanShown[] = ['plan-apart-7', 'plan-together-7', READ, 'plan-together-mash'];
+const SHOWN: readonly PlanShown[] = ['plan-apart-5', 'plan-together-5', READ, 'plan-together-mash'];
 
 /** The step the scripted plan is written by: the default Brewmaster's, with no model. */
 export const PLAN_STEP = 'plan';
@@ -66,7 +64,7 @@ export const PLAN_STEP = 'plan';
 /** The lenses each Taster step of `setup` reviews through, by step id. */
 const tasterSteps = (setup: PlanSetupName): Map<string, readonly string[]> => {
   const { lenses } = PLAN_SETUPS[setup];
-  return setup === 'plan-apart-7'
+  return setup === 'plan-apart-5'
     ? new Map(lenses.map((lens) => [stepIdOf(lens), [lens]]))
     : new Map([[TASTE, lenses]]);
 };
@@ -79,7 +77,7 @@ const tasterSteps = (setup: PlanSetupName): Map<string, readonly string[]> => {
  */
 export const planRecipeText = (setup: PlanSetupName): string => {
   const { lenses } = PLAN_SETUPS[setup];
-  const apart = setup === 'plan-apart-7';
+  const apart = setup === 'plan-apart-5';
   const taste = apart
     ? {
         id: TASTE,
@@ -202,8 +200,8 @@ export const scorePlanRun = (record: PlanRunRecord, key: PlanKey): RunScore =>
   scoreAttempts(record.attempts, mistakesOf(key, PLAN_SETUPS[record.setup].lenses), onMistake);
 
 /**
- * Each shown setup over its runs. `mash`'s three apart are the seven's coverage, sizing and naive
- * reader attempts, side by side, with no wall time of their own, as the diff mode reads Nip's.
+ * Each shown setup over its runs. `mash`'s two apart are the five's coverage and sizing attempts,
+ * side by side, with no wall time of their own, as the diff mode reads Nip's.
  */
 export const summarizePlan = (
   records: readonly PlanRunRecord[],
@@ -212,7 +210,7 @@ export const summarizePlan = (
   SHOWN.map((setup) => {
     const { scored, failed } = runsOfSetup(
       records,
-      setup === READ ? 'plan-apart-7' : setup,
+      setup === READ ? 'plan-apart-5' : setup,
       planRunFailure,
     );
     const planted = mistakesOf(key, setup === READ ? MASH : PLAN_SETUPS[setup].lenses);
@@ -241,7 +239,7 @@ export const planTableMarkdown = (
       ? ['- A dry run measures nothing: its Tasters are scripted, so it makes no choice.']
       : [
           `- Mash: ${said(READ, 'plan-together-mash')}`,
-          `- Seven lenses: ${said('plan-apart-7', 'plan-together-7')}`,
+          `- Five lenses: ${said('plan-apart-5', 'plan-together-5')}`,
         ],
     readFromAnother: READ,
   });
