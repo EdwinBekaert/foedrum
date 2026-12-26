@@ -8,7 +8,7 @@ import { breweryMapPath, testMaps } from '../checks/test-map.ts';
 import { breweryRecipes, loadBrewery } from '../engine/brewery-files.ts';
 import { driverConcurrency, driverRecordedCap, driverRuns } from '../engine/driver-lock.ts';
 import type { EventStore } from '../engine/event-store.ts';
-import { emptyState, fold, type State } from '../engine/fold.ts';
+import { emptyState, type State } from '../engine/fold.ts';
 import { learningAsked, scheduleLines } from '../engine/schedules.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { archivedIds } from '../engine/state-branch-git.ts';
@@ -267,24 +267,15 @@ export const cliFromCheckout = async (
       },
       behind,
       // The next time of each schedule, from the Brewery's issues as serve reads them.
-      schedules: async () => {
+      schedules: async (state) => {
         const config = readConfig();
         if (config.brewery === undefined) return [];
         const client = ghClient(config);
         const issues = githubScheduleIssues(createGitHubReads(client), client, config.brewery);
-        // Read only when an entry waits on a batch: most status runs ask nothing.
-        const asked = (issue: number, recipe: string): boolean => {
-          // status asks only once it has read the store, so there is one to open.
-          const store = openSqliteEventStore(storePath(cwd), { readOnly: true });
-          try {
-            const events = store.eventsAfter(0).map(({ event }) => event);
-            return learningAsked(fold(events), issue, recipe);
-          } finally {
-            store.close();
-          }
-        };
         const entries = config.schedules ?? [];
-        return scheduleLines(entries, issues, now(), zone(), undefined, asked);
+        return scheduleLines(entries, issues, now(), zone(), undefined, (issue, recipe) =>
+          learningAsked(state, issue, recipe),
+        );
       },
       // Loaded only for serve: it brings the runner, git and the state branch.
       serve: async () => (await import('./serve-main.ts')).serveFromCheckout(cwd, options),

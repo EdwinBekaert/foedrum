@@ -1369,7 +1369,7 @@ export const commands: readonly RegisteredCommand[] = [
             uncappedLine(slots),
             slowLoop === undefined ? undefined : lastSlowLoopLine(slowLoop),
             await behindOrNothing(context.behind),
-            ...(await scheduleLinesOrNothing(context.schedules)),
+            ...(await scheduleLinesOrNothing(context.schedules, state)),
           ].filter((line) => line !== undefined);
           const text = formatStatus(
             state,
