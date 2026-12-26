@@ -15,6 +15,11 @@ import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 /** Only a guard against a hang: a report comes as soon as the operating system tells of a change. */
 const HANG_MS = 30_000;
+/**
+ * How long a save waits for its report before it is made again: on macOS a watch starts a moment
+ * after `fs.watch` has returned, and a save made before that is never reported.
+ */
+const SAVE_AGAIN_MS = 500;
 
 const WATCHED = [
   'foedrum.jsonc',
@@ -53,20 +58,23 @@ describe("serve's shell watches the Brewery's files", () => {
     return shell.settings ?? assert.fail('the shell gives serve no files to watch');
   };
 
-  /** The reports of one watch: `after` does `act` and ends at the next report. */
+  /** The reports of one watch: `after` does `act`, again and again until a report comes. */
   const watching = () => {
     let heard = (): void => {};
     const stop = settings().watch(() => heard());
     const after = async (what: string, act: () => void): Promise<void> => {
       let timer: NodeJS.Timeout | undefined;
+      let again: NodeJS.Timeout | undefined;
       const report = new Promise<void>((resolve, reject) => {
         heard = resolve;
         timer = setTimeout(() => reject(new Error(`no change reported for ${what}`)), HANG_MS);
       });
       try {
         act();
+        again = setInterval(act, SAVE_AGAIN_MS);
         await report;
       } finally {
+        clearInterval(again);
         clearTimeout(timer);
       }
     };
