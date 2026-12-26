@@ -65,6 +65,8 @@ describe('putting files back as the base has them on an attempt branch', () => {
     assert.deepEqual(commit?.args, ['commit-tree', NEW_TREE, '-p', TIP, '-m', MESSAGE]);
     assert.equal(commit?.options?.env?.GIT_AUTHOR_NAME, 'Foedrum');
     assert.equal(commit?.options?.env?.GIT_COMMITTER_NAME, 'Foedrum');
+    assert.equal(commit?.options?.env?.GIT_AUTHOR_EMAIL, 'foedrum@localhost');
+    assert.equal(commit?.options?.env?.GIT_COMMITTER_EMAIL, 'foedrum@localhost');
     // The branch moves from the tip the tree was made from, to the new commit.
     assert.deepEqual(named('update-ref')[0]?.args, ['update-ref', REVISION, COMMIT, TIP]);
   });

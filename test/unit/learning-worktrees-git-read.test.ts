@@ -8,7 +8,6 @@ import assert from 'node:assert/strict';
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, it } from 'node:test';
-import { ownRemote } from '../../src/workspace/attempt-worktrees.ts';
 import { openLearningWorktrees } from '../../src/workspace/learning-worktrees-git.ts';
 import { suiteFolders } from '../helpers/attempt-worktrees.ts';
 import { learningGit } from '../helpers/learning-git.ts';
@@ -29,7 +28,6 @@ describe('openLearningWorktrees: read (ADR 1881a)', () => {
       workRoot,
       repo: 'acme/brewery',
       clone: join(workRoot, 'acme.brewery', 'clone.git'),
-      own: ownRemote(workRoot, 'acme/brewery'),
       base: 'origin/main',
     });
     return { worktrees, path: await worktrees.open(BRANCH) };

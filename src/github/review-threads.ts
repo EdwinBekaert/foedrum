@@ -5,7 +5,7 @@
 import { same } from '../engine/issue-claims.ts';
 import type { ReviewThread, ReviewThreads } from '../engine/review-reply.ts';
 import { GitHubComment, ResolvedThread, ReviewThreadsPage } from '../schemas/github.ts';
-import { checked, graphqlData, refused, repoPath } from './answers.ts';
+import { checked, checkedCommentId, graphqlData, refused, repoPath } from './answers.ts';
 import type { GitHubClient } from './client.ts';
 
 export interface GitHubReviewThreadsOptions {
@@ -35,10 +35,8 @@ const RESOLVE = `mutation($input: ResolveReviewThreadInput!) {
 
 // The API path of the replies to a review comment by its id, checked before it becomes part of a URL.
 const repliesPath = (repo: string, number: number, comment: number): string => {
-  if (!Number.isSafeInteger(comment) || comment < 1) {
-    throw new Error(`A comment id must be a positive integer, got ${comment}`);
-  }
-  return `/repos/${repoPath(repo)}/pulls/${number}/comments/${comment}/replies`;
+  const id = checkedCommentId(comment);
+  return `/repos/${repoPath(repo)}/pulls/${number}/comments/${id}/replies`;
 };
 
 export const githubReviewThreads = (options: GitHubReviewThreadsOptions): ReviewThreads => {

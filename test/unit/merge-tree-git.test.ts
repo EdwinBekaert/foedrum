@@ -253,6 +253,8 @@ describe('openMergedTree', () => {
     // Foedrum's own name: the user's configuration need not name one.
     assert.equal(commit?.options?.env?.GIT_AUTHOR_NAME, 'Foedrum');
     assert.equal(commit?.options?.env?.GIT_COMMITTER_NAME, 'Foedrum');
+    assert.equal(commit?.options?.env?.GIT_AUTHOR_EMAIL, 'foedrum@localhost');
+    assert.equal(commit?.options?.env?.GIT_COMMITTER_EMAIL, 'foedrum@localhost');
     const add = call(calls, 'worktree');
     assert.match(add?.args[0] ?? '', /^--git-dir=.*one\.git$/);
     assert.deepStrictEqual(add?.args.slice(1), [

@@ -13,7 +13,6 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, it } from 'node:test';
-import { ownRemote } from '../../src/workspace/attempt-worktrees.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { openLearningWorktrees } from '../../src/workspace/learning-worktrees-git.ts';
 import { failed, suiteFolders } from '../helpers/attempt-worktrees.ts';
@@ -34,7 +33,6 @@ describe('openLearningWorktrees in the way of something', () => {
       workRoot,
       repo: 'acme/web',
       clone: join(workRoot, 'acme.web', 'clone.git'),
-      own: ownRemote(workRoot, 'acme/web'),
       base,
     });
 

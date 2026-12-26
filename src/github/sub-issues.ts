@@ -6,8 +6,8 @@
 import { same } from '../engine/issue-claims.ts';
 import type { BreweryIssue, SubIssues } from '../engine/sub-issues.ts';
 import { GitHubIssueWithId } from '../schemas/github.ts';
-import { checked, refused, repoPath } from './answers.ts';
-import type { GitHubAnswer, GitHubClient } from './client.ts';
+import { checked, expect, issuePath, repoPath } from './answers.ts';
+import type { GitHubClient } from './client.ts';
 import { openedIssuesQuery } from './opened-issues.ts';
 import { createGitHubReads, pageSize } from './reads.ts';
 
@@ -21,12 +21,6 @@ export interface GitHubSubIssuesOptions {
   /** The GitHub login gh uses: only the issues it opened are found. */
   login: string;
 }
-
-// The answer when its status is `status`, else the refusal naming `what`.
-const expect = (answer: GitHubAnswer, status: number, what: string): GitHubAnswer => {
-  if (answer.status !== status) throw refused(answer.status, answer.body, what);
-  return answer;
-};
 
 const breweryIssue = (body: unknown, what: string): BreweryIssue => {
   const { number, id } = checked(GitHubIssueWithId, body, what);
@@ -46,12 +40,6 @@ export const githubSubIssues = (options: GitHubSubIssuesOptions): SubIssues => {
   };
   const reads = createGitHubReads(client);
   const root = `/repos/${repoPath(brewery)}/issues`;
-  const issuePath = (issue: number): string => {
-    if (!Number.isSafeInteger(issue) || issue < 1) {
-      throw new Error(`An issue number is a positive integer, got ${issue}`);
-    }
-    return `${root}/${issue}`;
-  };
   const list = async (path: string, what: string, signal?: AbortSignal) =>
     (await reads.pages(`${path}?per_page=${pageSize}`, what, signal)).map((item) =>
       breweryIssue(item, what),
@@ -79,23 +67,27 @@ export const githubSubIssues = (options: GitHubSubIssuesOptions): SubIssues => {
       return breweryIssue(expect(answer, 201, what).body, what);
     },
     subIssues: async (parent, signal) =>
-      list(`${issuePath(parent)}/sub_issues`, `the sub-issues of ${brewery}#${parent}`, signal),
+      list(
+        `${issuePath(brewery, parent)}/sub_issues`,
+        `the sub-issues of ${brewery}#${parent}`,
+        signal,
+      ),
     addSubIssue: async (parent, childId, signal) =>
       add(
-        `${issuePath(parent)}/sub_issues`,
+        `${issuePath(brewery, parent)}/sub_issues`,
         { sub_issue_id: childId },
         `adding the issue with id ${childId} as a sub-issue of ${brewery}#${parent}`,
         signal,
       ),
     blockedBy: async (issue, signal) =>
       list(
-        `${issuePath(issue)}/dependencies/blocked_by`,
+        `${issuePath(brewery, issue)}/dependencies/blocked_by`,
         `the issues ${brewery}#${issue} is blocked by`,
         signal,
       ),
     addBlockedBy: async (issue, blockerId, signal) =>
       add(
-        `${issuePath(issue)}/dependencies/blocked_by`,
+        `${issuePath(brewery, issue)}/dependencies/blocked_by`,
         { issue_id: blockerId },
         `marking ${brewery}#${issue} blocked by the issue with id ${blockerId}`,
         signal,

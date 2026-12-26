@@ -2,15 +2,37 @@
 // checked before it becomes part of a URL, an answer checked against the fields it uses, and a
 // refusal named by its status and GitHub's message, never by a credential.
 
+import { claimRef } from '../engine/issue-claims.ts';
 import { Repo } from '../schemas/events.ts';
 import { GitHubError, type GitHubIssue } from '../schemas/github.ts';
 import type { z } from '../schemas/zod.ts';
+import type { GitHubAnswer } from './client.ts';
 
 /** `owner/name` as path segments; checked first, since it becomes part of a URL. */
 export const repoPath = (repo: string): string => {
   if (!Repo.safeParse(repo).success)
     throw new Error(`The repository must be owner/name, got ${repo}`);
   return repo.split('/').map(encodeURIComponent).join('/');
+};
+
+/** The API path of the issue, checked before it becomes part of a URL. */
+export const issuePath = (repo: string, issue: number): string => {
+  claimRef(issue);
+  return `/repos/${repoPath(repo)}/issues/${issue}`;
+};
+
+/** `comment`, checked before it becomes part of a URL. */
+export const checkedCommentId = (comment: number): number => {
+  if (!Number.isSafeInteger(comment) || comment < 1) {
+    throw new Error(`A comment id must be a positive integer, got ${comment}`);
+  }
+  return comment;
+};
+
+/** `answer` when its status is `status`, else the refusal naming `what`. */
+export const expect = (answer: GitHubAnswer, status: number, what: string): GitHubAnswer => {
+  if (answer.status !== status) throw refused(answer.status, answer.body, what);
+  return answer;
 };
 
 /** `body` as `schema` says it is, or an error that names `what`. */

@@ -4,7 +4,7 @@
 import type { OrderEdit, OrderEditResult } from '../engine/order-secrets.ts';
 import { GitHubComment, GitHubIssue } from '../schemas/github.ts';
 import { z } from '../schemas/zod.ts';
-import { checked, refused, repoPath } from './answers.ts';
+import { checked, issuePath, refused, repoPath } from './answers.ts';
 import type { GitHubClient } from './client.ts';
 
 const updated = { updated_at: z.iso.datetime({ offset: true }) };
@@ -24,7 +24,6 @@ export const githubOrderEdit =
   async (batch, part, text, signal) => {
     const { repo, issue } = batch;
     if (repo === undefined) throw new Error(`batch ${batch.id} has no target repository to edit`);
-    const where = `/repos/${repoPath(repo)}/issues`;
     const patch = async (
       path: string,
       request: object,
@@ -40,7 +39,8 @@ export const githubOrderEdit =
     };
     if (part.what === 'comment') {
       const what = `editing the comment ${part.comment} of ${repo}`;
-      return patch(`${where}/comments/${part.comment}`, { body: text }, what, EditedComment);
+      const path = `/repos/${repoPath(repo)}/issues/comments/${part.comment}`;
+      return patch(path, { body: text }, what, EditedComment);
     }
     // The part is the title, a line break and the body: the title has no line break.
     const lineBreak = text.indexOf('\n');
@@ -49,5 +49,5 @@ export const githubOrderEdit =
         ? { title: text, body: '' }
         : { title: text.slice(0, lineBreak), body: text.slice(lineBreak + 1) };
     const what = `editing the issue ${repo}#${issue}`;
-    return patch(`${where}/${issue}`, request, what, EditedIssue);
+    return patch(issuePath(repo, issue), request, what, EditedIssue);
   };
