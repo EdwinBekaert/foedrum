@@ -15,10 +15,10 @@ const now = new Date('2026-11-01T09:00:00.000Z');
 describe('breweryCloseEffects.due', () => {
   it('has no close due for a batch the state does not hold, beside the due closes of one it does', () => {
     const store = openSqliteEventStore(':memory:');
-    const intake = createCommandLog({
-      store,
-      recipes: fakeRecipes({ rack: fakeRecipe({ steps: ['plan'], pullRequests: [] }) }),
+    const recipes = fakeRecipes({
+      rack: fakeRecipe({ steps: ['plan'], actions: { plan: 'archive' }, pullRequests: [] }),
     });
+    const intake = createCommandLog({ store, recipes });
     const ref = { batchId: '12-1', stepId: 'plan', attempt: 1 };
     const commands: Parameters<CommandLog['issue']>[0][] = [
       { kind: 'order', batchId: '12-1', order: { issue: 12 } },
@@ -35,6 +35,7 @@ describe('breweryCloseEffects.due', () => {
       marks: fakeGitHub().marks('alice'),
       brewery: 'alice/brewery',
       login: 'alice',
+      recipes,
     });
     assert.equal(effects.due(intake.state(), '12-1').length, 2);
     assert.deepStrictEqual(effects.due(intake.state(), '99-1'), []);

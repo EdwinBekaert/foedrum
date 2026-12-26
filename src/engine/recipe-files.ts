@@ -60,9 +60,12 @@ import {
 import { MASH_IN } from './mash-in.ts';
 import {
   type Asked,
+  cleansUp,
+  learns,
   ONLY_WHEN_SENT,
   type Recipe,
   type RecipeAction,
+  type RecipeDuties,
   type Recipes,
   type RouteWhy,
   ranPastTestFirst,
@@ -71,6 +74,7 @@ import {
   type Stall,
 } from './recipes.ts';
 import { resolveRecipe } from './resolve-recipe.ts';
+import { type RoleSettings, type Roles, rolesOf } from './roles.ts';
 import { REFUTE_STEP } from './stocktake-record.ts';
 import { storedFieldsOf } from './succeeded-attempt.ts';
 import { turnedOffProblems, turnedOffReason } from './turned-off.ts';
@@ -283,6 +287,8 @@ export type LoadedRecipes =
       catalog: Catalog;
       /** The recipes that prove their tests red, by name: `foedrum doctor` reads their test lines. */
       testFirst: readonly string[];
+      /** The recipes not turned off that need a schedules entry. */
+      duties: RecipeDuties;
       /** One line for each name turned off that cannot be, as `turnedOffProblems` words it. */
       turnedOffProblems: readonly string[];
     }
@@ -2030,7 +2036,11 @@ function watching(found: StepBrewer, id: string, steps: readonly LoadedStep[]): 
  * The recipes of `files`, or every problem they have; never some of them. What `turnedOff` names
  * loads too, and only the recipes it names are offered to nobody.
  */
-export function loadRecipes(breweryFiles: BreweryFiles, turnedOff: TurnedOff = {}): LoadedRecipes {
+export function loadRecipes(
+  breweryFiles: BreweryFiles,
+  turnedOff: TurnedOff = {},
+  roles: Roles = rolesOf(),
+): LoadedRecipes {
   const off = new Set(turnedOff.recipes);
   const files = filesInUse(breweryFiles);
   const { lenses, unreported, problems: lensProblems } = readLenses(files.lenses);
@@ -2057,15 +2067,14 @@ export function loadRecipes(breweryFiles: BreweryFiles, turnedOff: TurnedOff = {
   const stepChecks = new Map<string, ReadonlyMap<string, StepCheck>>();
   const redProofs = new Map<string, { id: string; of: string }>();
   const testFirstRecipes: string[] = [];
-  // Each loaded recipe's type, description and guidance, in the order read, with the file it was
-  // read from, and the steps that choose a recipe, by recipe: what those steps may offer is known
-  // once every recipe loaded.
+  // Each loaded recipe's type, description and guidance, but a guest's, in the order read, with the
+  // file it was read from, and the steps that choose a recipe, by recipe: what those steps may offer
+  // is known once every recipe loaded.
   const offered = new Map<
     string,
     Omit<RecipeChoice, 'guidance'> & { guidance: RecipeGuidance | undefined; path: string }
   >();
   const choosingSteps = new Map<string, readonly string[]>();
-  const guests = new Set<string>();
   const verdictRecipes = new Set<string>();
   for (const { path, value } of readAll(
     files.recipes,
@@ -2145,10 +2154,11 @@ export function loadRecipes(breweryFiles: BreweryFiles, turnedOff: TurnedOff = {
       ...(value.laterRoundAfter === undefined
         ? {}
         : { laterRoundAfterMs: durationMs(value.laterRoundAfter) }),
+      ...(value.guest === true ? { guest: true as const } : {}),
     });
     const { name, type, description, guidance } = value;
-    offered.set(name, { name, type, description, guidance, path });
-    if (value.guest === true) guests.add(name);
+    // A guest's recipe, which `foedrum pr` chooses, is never a model's choice.
+    if (value.guest !== true) offered.set(name, { name, type, description, guidance, path });
     if (steps.some(({ line }) => line.chooses === 'verdict')) verdictRecipes.add(name);
     // A verdict step offers no recipe, and its recipe is one a person may choose to brew.
     const choosing = steps.flatMap(({ line }) =>
@@ -2194,9 +2204,8 @@ export function loadRecipes(breweryFiles: BreweryFiles, turnedOff: TurnedOff = {
   const scoping = new Set<string>();
   for (const { path, guidance, ...choice } of offered.values()) {
     if (choosingSteps.has(choice.name) || off.has(choice.name)) continue;
-    // A recipe with no brewer, as rack, one that takes stock, as stocktake, or a guest's, which
-    // `foedrum pr` chooses, is a person's to start, never a model's choice.
-    if (guests.has(choice.name)) continue;
+    // A recipe with no brewer, as rack, or one that takes stock, as stocktake, is a person's to
+    // start, never a model's choice.
     const brewing = [...(stepBrewers.get(choice.name)?.values() ?? [])];
     if (
       brewing.length === 0 ||
@@ -2211,6 +2220,9 @@ export function loadRecipes(breweryFiles: BreweryFiles, turnedOff: TurnedOff = {
     else choices.push({ ...choice, guidance });
   }
   if (problems.length > 0) return { valid: false, problems };
+  const offering = [...recipes].filter(([name]) => !off.has(name));
+  const named = (has: (recipe: Recipe) => boolean): string[] =>
+    offering.filter(([, recipe]) => has(recipe)).map(([name]) => name);
   const building = choices.filter(({ name, type }) => type === 'brew' && !scoping.has(name));
   const verdicts = choices.map(({ name }) => name).filter((name) => verdictRecipes.has(name));
   for (const [recipe, steps] of stepBrewers) {
@@ -2258,7 +2270,12 @@ export function loadRecipes(breweryFiles: BreweryFiles, turnedOff: TurnedOff = {
     },
     recipeNames: [...recipes.keys()],
     testFirst: testFirstRecipes,
-    turnedOffProblems: turnedOffProblems(turnedOff, { recipes: stepBrewers, brewers, lenses }),
+    duties: { cleanup: named(cleansUp), learning: named(learns) },
+    turnedOffProblems: turnedOffProblems(
+      turnedOff,
+      { recipes: stepBrewers, brewers, lenses },
+      roles,
+    ),
     brewers: {
       find: (recipe, id) => stepBrewers.get(recipe)?.get(id),
       has: (recipe, id) => recipes.get(recipe)?.has(id) ?? false,
@@ -2304,4 +2321,56 @@ export function defaultRecipeProblem(
   const found = recipes.find(defaultRecipe);
   if (found === undefined) return { what: `${named}, which is no recipe of this Brewery`, fix };
   return found.type === 'mash' ? undefined : { what: `${named}, of type ${found.type}`, fix };
+}
+
+/**
+ * Why each role setting foedrum.jsonc writes down, other than `defaultRecipe`, names something that
+ * cannot fill it, as doctor's problems. A setting left out is not checked, so a Brewery that
+ * replaced a default it never uses still serves.
+ */
+export function roleProblems(
+  settings: RoleSettings,
+  { recipes, checks, catalog }: Extract<LoadedRecipes, { valid: true }>,
+): { what: string; fix: string }[] {
+  // A recipe Foedrum brews to build something: never a guest's, which reviews a pull request.
+  const builds = (name: string, has: (stepId: string, recipe: Recipe) => boolean): boolean => {
+    const recipe = recipes.find(name);
+    if (recipe === undefined || recipe.type !== 'brew' || recipe.guest === true) return false;
+    return recipe.steps.some((stepId) => has(stepId, recipe));
+  };
+  const roles = [
+    {
+      setting: 'pullRequestRecipe',
+      fills: (name: string) => recipes.find(name)?.guest === true,
+      unfit: 'no guest recipe',
+      wanted: 'a recipe with "guest": true',
+    },
+    {
+      setting: 'barkeeperRecipe',
+      fills: (name: string) =>
+        builds(name, (stepId, recipe) => recipe.action(stepId) === 'openPullRequest'),
+      unfit: "no recipe of type brew that opens a pull request and is no guest's",
+      wanted: 'such a recipe',
+    },
+    {
+      setting: 'evaluationRecipe',
+      fills: (name: string) => builds(name, (stepId) => checks.measures?.(name, stepId) === true),
+      unfit: "no recipe of type brew with a measureText check that is no guest's",
+      wanted: 'such a recipe',
+    },
+    {
+      setting: 'sanitizerBrewer',
+      fills: (name: string) =>
+        catalog.brewers.find((brewer) => brewer.name === name)?.brewer.output.schema === SANITIZED,
+      unfit: `no brewer whose output.schema is ${SANITIZED}`,
+      wanted: 'such a brewer',
+    },
+  ] as const;
+  const left = rolesOf();
+  return roles.flatMap(({ setting, fills, unfit, wanted }) => {
+    const name = settings[setting];
+    if (name === undefined || fills(name)) return [];
+    const what = `foedrum.jsonc's ${setting} names ${name}, which is ${unfit}`;
+    return [{ what, fix: `name ${wanted}, or leave it out for ${left[setting]}` }];
+  });
 }

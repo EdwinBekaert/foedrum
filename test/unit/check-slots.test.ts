@@ -11,7 +11,7 @@ import {
 } from '../../src/engine/check-slots.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { eventBuilders, proofChosenEvent, recipeChosenBy } from '../helpers/events.ts';
 
 const at = (minute: number): string => new Date(Date.UTC(2026, 11, 3, 12, minute)).toISOString();
 const green = (batchId: string) => ({ batchId, stepId: 'green', attempt: 1 });
@@ -39,6 +39,31 @@ describe('check slots', () => {
       recipeChosenBy.label({ recipe: 'planned', reason: 'label' }),
     ]);
     assert.equal(runningChecks(state, slots), 1);
+  });
+
+  it('counts each prove attempt of a step that takes a slot, as they run side by side (ADR 1192e)', () => {
+    const slots = checkSlots(checkRecipes, 2, undefined, ({ attempt }) => attempt !== 3);
+    assert.ok(slots);
+    const prove = (attempt: number) => ({ batchId: 'b1', stepId: 'prove', attempt });
+    const proof = (attempt: number) => [
+      eventBuilders['step.scheduled']({ ...prove(attempt), deadlineAt: at(30) }),
+      proofChosenEvent({
+        ...prove(attempt),
+        proposal: `rule-${attempt}`,
+        source: { batch: '9-1', step: 'brett', attempt: 1 },
+      }),
+    ];
+    const start = (attempt: number) =>
+      eventBuilders['step.started']({ ...prove(attempt), at: at(0) });
+    const ordered = [
+      eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 100 } }),
+      recipeChosenBy.label({ batchId: 'b1', recipe: 'planned', reason: 'label' }),
+    ];
+    const proofs = [...ordered, ...proof(1), ...proof(2), ...proof(3), ...proof(4)];
+    const state = fold([...proofs, start(1), start(2), start(3)]);
+    assert.equal(runningChecks(state, slots), 2);
+    assert.equal(waitsForSlot(state, slots, prove(4)), true);
+    assert.equal(waitsForSlot(fold([...proofs, start(1)]), slots, prove(2)), false);
   });
 
   it('holds a scheduled check while the cap is full', () => {

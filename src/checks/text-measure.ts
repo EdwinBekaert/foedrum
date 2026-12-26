@@ -7,6 +7,7 @@
 
 import { posix } from 'node:path';
 import type { Ending } from '../engine/decide.ts';
+import { EVALUATION_RECIPE } from '../engine/roles.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { Usage } from '../schemas/events.ts';
 import type { KeptFinding } from '../schemas/out-doc.ts';
@@ -367,7 +368,7 @@ const MOST_NAMED = 5;
 const MAX_NAME = 200;
 
 /** The step's end for a batch that changed more than text: it has no route, so it stops the batch. */
-const stoppedEnd = (outside: readonly string[]): Ending => {
+const stoppedEnd = (outside: readonly string[], recipe: string): Ending => {
   const named = outside
     .slice(0, MOST_NAMED)
     .map((file) => file.replace(/\s+/g, ' ').slice(0, MAX_NAME))
@@ -376,7 +377,7 @@ const stoppedEnd = (outside: readonly string[]): Ending => {
   return {
     kind: 'blocked',
     blockerKind: 'divergence',
-    summary: `the batch changed ${outside.length} files that are no text a model reads, which the recipe split-batch is not for: ${named}${more > 0 ? ` and ${more} more` : ''}`,
+    summary: `the batch changed ${outside.length} files that are no text a model reads, which the recipe ${recipe} is not for: ${named}${more > 0 ? ` and ${more} more` : ''}`,
   };
 };
 
@@ -386,7 +387,10 @@ const stoppedEnd = (outside: readonly string[]): Ending => {
  */
 export const runTextMeasure = async (
   deps: TextMeasureDeps,
-  { before }: { before?: MeasuredText } = {},
+  {
+    before,
+    recipe = EVALUATION_RECIPE,
+  }: { before?: MeasuredText; recipe?: string | undefined } = {},
 ): Promise<TextMeasureEnd> => {
   let measuring: TextMeasuring;
   try {
@@ -401,7 +405,9 @@ export const runTextMeasure = async (
     // The text is not at fault: the step is tried again, and the brewer is not asked to change it.
     return { ending: { kind: 'failed', retryable: true, reason: messageOf(error) } };
   }
-  if (measuring.kind === 'stopped') return { ending: stoppedEnd(measuring.outside), measuring };
+  if (measuring.kind === 'stopped') {
+    return { ending: stoppedEnd(measuring.outside, recipe), measuring };
+  }
   // The first measuring that misses a case goes back to the brewer once; the second ends the step
   // as it is, for the pull request to say what was still missed.
   if (measuring.kind === 'measured' && measuring.missed.length > 0 && before === undefined) {

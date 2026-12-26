@@ -3,6 +3,7 @@
 
 import { Repo } from './events.ts';
 import { LensName, PathSafeId, RepositoryAlias } from './ids.ts';
+import { Effort, ModelLevel } from './models.ts';
 import {
   CeilingTool,
   Command,
@@ -344,6 +345,9 @@ export const Schedule = z.strictObject({
     .describe(
       'The text of the issue after the repository line, such as "lenses: design-conformance"',
     ),
+  after: PathSafeId.optional().describe(
+    'The recipe of another entry with the same repository: this entry waits until that entry has an issue newer than its own last one, whose batch asked its list or ended, or which is closed or 28 days old; an entry of a recipe that cleans up names one of a recipe that learns',
+  ),
 });
 export type Schedule = z.infer<typeof Schedule>;
 
@@ -434,6 +438,14 @@ export const BreweryConfig = z
     agent: PathSafeId.optional().describe(
       'The agent of models.jsonc every brewer step runs on; default claude_sub. Changing it is the switch: a running serve takes it over',
     ),
+    barkeeper: z
+      .strictObject({
+        agent: PathSafeId.optional().describe("The agent of models.jsonc; default the Brewery's"),
+        model: ModelLevel.optional().describe('The model level; default strong'),
+        effort: Effort.optional().describe('The effort; default moderate'),
+      })
+      .optional()
+      .describe('What the session of foedrum barkeeper runs as'),
     openOrders: z
       .int()
       .min(1)
@@ -464,7 +476,19 @@ export const BreweryConfig = z
       .default([])
       .describe('The most any repository may add to its brewers; a rule covers narrower ones'),
     defaultRecipe: PathSafeId.optional().describe(
-      'The recipe foedrum brew runs for an issue with no recipe:<name> label, of type mash; default mash-in',
+      'The recipe foedrum brew runs for an issue with no recipe:<name> label and foedrum mash starts, of type mash; default mash-in',
+    ),
+    pullRequestRecipe: PathSafeId.optional().describe(
+      'The recipe that reviews a claimed pull request, with "guest": true; default guest-tasting',
+    ),
+    barkeeperRecipe: PathSafeId.optional().describe(
+      "The one recipe the Barkeeper orders, of type brew, which opens a pull request and is no guest's; default nip",
+    ),
+    evaluationRecipe: PathSafeId.optional().describe(
+      "The recipe of the issue that evaluates a change to text a model reads, of type brew with a measureText check and no guest's; default split-batch",
+    ),
+    sanitizerBrewer: PathSafeId.optional().describe(
+      'The brewer that cleans the text of a claimed issue, whose output.schema is sanitized; default sanitizer',
     ),
     turnedOff: TurnedOff.optional().describe(
       "Names of the Brewery's and Foedrum's recipes, brewers and lenses to turn off",
@@ -479,7 +503,7 @@ export const BreweryConfig = z
       .array(Schedule)
       .optional()
       .describe(
-        'The Brewery issues serve opens when they are due, each for one recipe; foedrum init writes the repitch entry every 28d',
+        'The Brewery issues serve opens when they are due, each for one recipe; foedrum init writes the repitch entry every 28d and the rack entry every 28d after it',
       ),
     repositories: z
       .record(Repo, RepositoryConfig)

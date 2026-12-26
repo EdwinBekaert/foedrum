@@ -10,21 +10,22 @@ import { breweryMapPath } from '../checks/test-map.ts';
 import { brewerBaseEnv, type Env } from '../engine/brewer-env.ts';
 import { type IntakeRepository, intakeRepositories } from '../engine/intake.ts';
 import { DEFAULT_OPEN_ORDERS } from '../engine/limits.ts';
-import { MASH_IN } from '../engine/mash-in.ts';
 import {
   type BreweryFile,
   type BreweryFiles,
   defaultRecipeProblem,
   invalidRecipes,
   loadRecipes,
+  roleProblems,
   type ShelvedBrewer,
   type StepBrewers,
   type StepChecks,
 } from '../engine/recipe-files.ts';
-import type { Asked, Recipes } from '../engine/recipes.ts';
+import type { Asked, RecipeDuties, Recipes } from '../engine/recipes.ts';
+import { rolesOf } from '../engine/roles.ts';
+import { missingSchedules, scheduleOrderProblems } from '../engine/schedules.ts';
 import { askedFor, shelfOf } from '../engine/shelf.ts';
 import { sameRepo } from '../engine/task-tree.ts';
-import { SANITIZER } from '../engine/turned-off.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import {
   BreweryConfig,
@@ -182,6 +183,12 @@ export interface ServeSetup {
   recipes: Recipes;
   /** What `foedrum brew` runs for an issue with no recipe label: foedrum.jsonc's, else mash-in. */
   defaultRecipe: string;
+  /** The recipe a claimed pull request is brewed with: foedrum.jsonc's, else guest-tasting. */
+  pullRequestRecipe: string;
+  /** The recipe of an order to evaluate a text change: foedrum.jsonc's, else split-batch. */
+  evaluationRecipe: string;
+  /** The schedules entries the Brewery's cleanup and learning recipes lack, which stop nothing. */
+  unscheduled: readonly { what: string; fix: string }[];
   /** Whether a Hop scout may look outside questions up on the web: foedrum.jsonc's, else yes. */
   webAccess: boolean;
   brewers: StepBrewers;
@@ -268,6 +275,9 @@ export const defaultRefusal = (
 export type ServeSetupResult =
   { kind: 'ready'; setup: ServeSetup } | { kind: 'refused'; problems: string[] };
 
+/** What recipes that did not load need of the schedules: nothing, their problems are said. */
+const NO_DUTIES: RecipeDuties = { cleanup: [], learning: [] };
+
 const DEFAULT_API = 'https://api.github.com';
 const DEFAULT_BASE = 'main';
 export const DEFAULT_CONCURRENCY = 1;
@@ -352,6 +362,12 @@ export const mergedModels = (
   return { ...mine, ...Object.fromEntries(merged) };
 };
 
+/** What a command says of an agent that none of the merged `agents` is. */
+export const undefinedAgent = (agents: Agents, name: string): string => {
+  const defined = Object.keys(agents).sort().join(', ');
+  return `the agent "${name}" is not defined: models.jsonc defines ${defined === '' ? 'no agent' : defined}`;
+};
+
 /** What a command that needs the Brewery's name says when foedrum.jsonc has none. */
 export const NAME_THE_BREWERY = 'foedrum.jsonc: name the Brewery with "brewery": "<owner>/<name>"';
 
@@ -398,6 +414,10 @@ export const attemptClone = (
   return managedClonePath(workRootOf(local, home, config.brewery), repo);
 };
 
+/** The ref of a repository's base in a clone of it. */
+export const baseRef = ({ base }: { base?: string | undefined }): string =>
+  `refs/remotes/origin/${base ?? DEFAULT_BASE}`;
+
 /**
  * The ref of `repo`'s base in the clone its attempt worktrees are added to, from the text of
  * foedrum.jsonc. Undefined when the file does not name the repository or does not read.
@@ -405,7 +425,7 @@ export const attemptClone = (
 export const attemptBase = (text: string | undefined, repo: string): string | undefined => {
   const config = read('foedrum.jsonc', text, BreweryConfig, undefined, []);
   const named = Object.entries(config?.repositories ?? {}).find(([name]) => sameRepo(name, repo));
-  return named && `refs/remotes/origin/${named[1].base ?? DEFAULT_BASE}`;
+  return named && baseRef(named[1]);
 };
 
 /**
@@ -452,10 +472,7 @@ export const breweryFileProblems = (
   const name = config?.agent ?? DEFAULT_AGENT;
   const agent = agents === undefined ? undefined : agentOf(agents, name);
   if (config !== undefined && agents !== undefined && agent === undefined) {
-    const defined = Object.keys(agents).sort().join(', ');
-    problems.push(
-      `foedrum.jsonc: the agent "${name}" is not defined: models.jsonc defines ${defined === '' ? 'no agent' : defined}`,
-    );
+    problems.push(`foedrum.jsonc: ${undefinedAgent(agents, name)}`);
   }
   if (config !== undefined && Object.keys(config.repositories).length === 0) {
     problems.push(
@@ -502,18 +519,20 @@ export const breweryFileProblems = (
       }
     }
   }
-  // A default that would build an issue nobody chose a recipe for stops the Brewery.
-  const defaulted = loaded.valid
-    ? defaultRecipeProblem(config?.defaultRecipe, loaded.recipes)
-    : undefined;
-  if (defaulted !== undefined) problems.push(`${defaulted.what}: ${defaulted.fix}`);
-  const fallback = config?.defaultRecipe;
-  if (fallback !== undefined && config?.turnedOff?.recipes?.includes(fallback)) {
-    problems.push(
-      `foedrum.jsonc's defaultRecipe names ${fallback}, which turnedOff names: name another recipe, or take ${fallback} out of turnedOff`,
-    );
+  problems.push(
+    ...scheduleOrderProblems(config?.schedules ?? [], loaded.valid ? loaded.duties : NO_DUTIES),
+  );
+  if (loaded.valid) {
+    // A default that would build an issue nobody chose a recipe for stops the Brewery, and so does
+    // any other setting that names what cannot fill its role.
+    const defaulted = defaultRecipeProblem(config?.defaultRecipe, loaded.recipes);
+    const unfit = [
+      ...(defaulted === undefined ? [] : [defaulted]),
+      ...roleProblems(config ?? {}, loaded),
+    ];
+    problems.push(...unfit.map(({ what, fix }) => `${what}: ${fix}`));
+    problems.push(...loaded.turnedOffProblems);
   }
-  if (loaded.valid) problems.push(...loaded.turnedOffProblems);
   // Every step's level and effort has a translation, so no attempt finds out only when it starts.
   if (agent !== undefined) {
     for (const step of loaded.valid ? loaded.catalog.stepLevels : []) {
@@ -543,7 +562,7 @@ const readSetupFiles = ({ root, files }: Pick<ServeInputs, 'root' | 'files'>) =>
   );
   // Without the file, every default applies.
   const local = read('.foedrum/local.jsonc', files.local ?? '{}', LocalConfig, undefined, problems);
-  const loaded = loadRecipes(files.brewery, config?.turnedOff);
+  const loaded = loadRecipes(files.brewery, config?.turnedOff, rolesOf(config));
   const resolved = breweryFileProblems(config, files, loaded, problems);
   if (!loaded.valid) problems.push(invalidRecipes(loaded.problems));
 
@@ -643,8 +662,9 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
   const { brewery } = config;
   const workRoot = workRootOf(local, home, brewery);
   const shelf = shelfOf(loaded, config.turnedOff);
+  const roles = rolesOf(config);
   // The sanitizer runs outside every batch, so no batch gives its repository.
-  const sanitizer = shelf.brewer(SANITIZER, askedFor(repositories));
+  const sanitizer = shelf.brewer(roles.sanitizerBrewer, askedFor(repositories));
   return {
     kind: 'ready',
     setup: {
@@ -658,7 +678,10 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       agent: resolved.name,
       models: resolved.agent,
       recipes: shelf.recipes,
-      defaultRecipe: config.defaultRecipe ?? MASH_IN,
+      defaultRecipe: roles.defaultRecipe,
+      pullRequestRecipe: roles.pullRequestRecipe,
+      evaluationRecipe: roles.evaluationRecipe,
+      unscheduled: missingSchedules(config.schedules ?? [], loaded.duties),
       webAccess: config.webAccess ?? true,
       brewers: shelf.brewers,
       ...(sanitizer === undefined ? {} : { sanitizer }),

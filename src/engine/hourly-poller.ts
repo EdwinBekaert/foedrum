@@ -1,5 +1,5 @@
-// serve's hourly reads of the code host, the schedules' and the rack issue's: polled on every pass,
-// one runs at a time and the next begins an hour or more after the last began.
+// serve's hourly read of the code host for the schedules: polled on every pass, one runs at a time
+// and the next begins an hour or more after the last began.
 
 const EVERY_MS = 3_600_000;
 

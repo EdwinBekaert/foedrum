@@ -67,6 +67,22 @@ describe('writeJsonSchemas', () => {
     }
   });
 
+  it("describes the setting of each role and a schedule's after in foedrum.jsonc", () => {
+    type Described = Record<string, { description?: string }>;
+    const json = JSON.parse(generated['foedrum.json'] ?? '{}') as {
+      properties?: Described & { schedules?: { items?: { properties?: Described } } };
+    };
+    for (const field of [
+      'pullRequestRecipe',
+      'barkeeperRecipe',
+      'evaluationRecipe',
+      'sanitizerBrewer',
+    ]) {
+      assert.ok(json.properties?.[field]?.description, field);
+    }
+    assert.ok(json.properties?.schedules?.items?.properties?.after?.description, 'after');
+  });
+
   it("describes a repository's afterRules, which a repository may leave out (ADR 1190b)", () => {
     const json = JSON.parse(generated['foedrum.json'] ?? '{}') as {
       properties?: {

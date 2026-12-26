@@ -67,28 +67,43 @@ export const claimOrderOf = (state: State, batchId: string): ClaimOrder => {
   };
 };
 
-/** The latest claimed batch whose order is the Brewery issue `issue`, or undefined. */
-export const claimOfOrder = (state: State, issue: number): Batch | undefined => {
+/** The latest claimed batch of each Brewery issue that is a claimed issue's order. */
+export type Claims = ReadonlyMap<number, Batch>;
+
+/**
+ * Every claim of `state`, in one pass over its batches: a caller that asks for many orders reads it
+ * once and passes it on. The fold writes a state's maps in place, so it holds until the next event.
+ */
+export const claimsByOrder = (state: State): Claims => {
   // The Brewery issue each claimed issue has so far, by `<repo in lower case>#<issue>`: one pass.
   const orders = new Map<string, number | undefined>();
-  let found: Batch | undefined;
+  const claims = new Map<number, Batch>();
   for (const batch of state.batches.values()) {
     if (batch.repo === undefined) continue;
     const key = `${batch.repo.toLowerCase()}#${batch.issue}`;
     const earlier = orders.get(key);
-    if (ownOrder(state, batch.id, earlier) === issue) found = batch;
+    const own = ownOrder(state, batch.id, earlier);
+    if (own !== undefined) claims.set(own, batch);
     orders.set(key, leftBy(state, batch.id, earlier));
   }
-  return found;
+  return claims;
 };
+
+/** The latest claimed batch whose order is the Brewery issue `issue`, or undefined. */
+export const claimOfOrder = (state: State, issue: number): Batch | undefined =>
+  claimsByOrder(state).get(issue);
 
 /**
  * The order the Brewery issue `issue` stands for: the claimed target issue whose order it is, or its
  * own number. A pause, a rank and the open-order limit know an order by it, the breakdown by its
- * Brewery issue's number.
+ * Brewery issue's number. `claims` are the state's, for a caller that asks for many.
  */
-export const orderRefOf = (state: State, issue: number): OrderRef => {
-  const claimed = claimOfOrder(state, issue);
+export const orderRefOf = (
+  state: State,
+  issue: number,
+  claims: Claims = claimsByOrder(state),
+): OrderRef => {
+  const claimed = claims.get(issue);
   return claimed?.repo === undefined ? { issue } : { issue: claimed.issue, repo: claimed.repo };
 };
 

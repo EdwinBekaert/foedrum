@@ -1,4 +1,4 @@
-// The guest-tasting recipe's one decision of its own: whether a claimed pull request is a proven
+// The one decision a guest recipe has of its own: whether a claimed pull request is a proven
 // same-repository Dependabot bump, the only pull request whose Tasters are skipped. The facts are
 // GitHub's, never the pull request's title or body: whoever opens a pull request writes those.
 

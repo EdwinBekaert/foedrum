@@ -70,10 +70,12 @@ export interface EvaluationHostOptions {
     signal?: AbortSignal,
   ) => Promise<void>;
   now: () => Date;
+  /** The recipe of the evaluation issue: foedrum.jsonc's evaluationRecipe, else split-batch. */
+  recipe?: string;
 }
 
 export const evaluationHost = (options: EvaluationHostOptions): EvaluationHost => {
-  const { repositories, brewery, issues, log, blockers, restore, now } = options;
+  const { repositories, brewery, issues, log, blockers, restore, now, recipe } = options;
   /** What `batchId` brewed and which Brewery issue its order is. */
   const of = (batchId: string) => {
     const state = options.state();
@@ -124,6 +126,7 @@ export const evaluationHost = (options: EvaluationHostOptions): EvaluationHost =
           changes,
           wait,
           repo: repository.repo,
+          recipe,
         },
         signal,
       );

@@ -5,7 +5,7 @@
 
 import type { Surface } from '../schemas/events.ts';
 import type { InfectionVerdict } from '../schemas/step-outcome.ts';
-import { type Batch, runningAttempt } from './fold.ts';
+import { attemptsUnderWay, type Batch } from './fold.ts';
 import type { SubOrderRow } from './order-end.ts';
 import { droppedOf, orderEnd } from './order-end-rows.ts';
 import { atGate, planApproval } from './plan-applied.ts';
@@ -61,10 +61,9 @@ export const stateWords: Record<BatchState['kind'], string> = {
  * brewing place, for serve or for their start.
  */
 export const readyWords = (batch: Batch): string => {
-  const waiting = [...batch.steps.values()].flatMap((step) => {
-    const attempt = runningAttempt(step);
-    return attempt === undefined ? [] : [`${step.id} #${attempt.attempt}`];
-  });
+  const waiting = [...batch.steps.values()].flatMap((step) =>
+    attemptsUnderWay(step).map(({ attempt }) => `${step.id} #${attempt}`),
+  );
   return `${waiting.join(', ')} ${waiting.length === 1 ? 'is' : 'are'} scheduled, not started yet`;
 };
 
@@ -77,7 +76,7 @@ export const batchState = (batch: Batch, rows: readonly SubOrderRow[] = []): Bat
       return { kind: 'queued' };
     case 'brewing': {
       // Between steps, with no attempt under way, a batch still runs.
-      const underWay = [...batch.steps.values()].flatMap((step) => runningAttempt(step) ?? []);
+      const underWay = [...batch.steps.values()].flatMap(attemptsUnderWay);
       const unstarted = underWay.every(({ phase }) => phase === 'scheduled');
       return underWay.length > 0 && unstarted ? { kind: 'ready' } : { kind: 'running' };
     }

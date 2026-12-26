@@ -238,7 +238,13 @@ describe('githubBumpReads: what the Dependabot skip reads of a pull request', ()
 
 describe('the driver and the Dependabot skip', () => {
   const recipes = fakeRecipes({
-    [PULL_REQUEST_RECIPE]: fakeRecipe({ steps: ['checks', 'taste'], checks: ['checks'] }),
+    [PULL_REQUEST_RECIPE]: fakeRecipe({
+      steps: ['checks', 'taste'],
+      checks: ['checks'],
+      guest: true,
+    }),
+    // The guest recipe a batch keeps after pullRequestRecipe names another.
+    'house-guest': fakeRecipe({ steps: ['checks', 'taste'], checks: ['checks'], guest: true }),
     pint: fakeRecipe({ steps: ['checks', 'taste'], checks: ['checks'] }),
   });
   const by = { by: 'ada', via: 'terminal' } as const;
@@ -353,6 +359,27 @@ describe('the driver and the Dependabot skip', () => {
   it('runs the Taster of a pull request that is no proven bump', async () => {
     const { runner, started } = instantRunner();
     const driver = await open(runner, { bumpCheck: async () => false });
+    await tickUntil(driver, () => started.includes('taste'));
+    assert.deepEqual(started, ['checks', 'taste']);
+    assert.equal(driver.state().batches.get(batchId)?.skipped, undefined);
+  });
+
+  it('a claimed pull request keeps its Dependabot skip after pullRequestRecipe changed', async () => {
+    const { runner, started } = instantRunner();
+    const driver = await open(runner, { bumpCheck: async () => true }, 'house-guest');
+    await tickUntil(driver, () => taste(driver).some(({ phase }) => phase === 'finished'));
+    assert.deepEqual(started, ['checks']);
+    assert.equal(driver.state().batches.get(batchId)?.skipped?.has('taste'), true);
+  });
+
+  it('runs the Taster of a claimed batch whose recipe is no guest, though it is called guest-tasting', async () => {
+    const { runner, started } = instantRunner();
+    const driver = await open(runner, {
+      bumpCheck: async () => true,
+      recipes: fakeRecipes({
+        [PULL_REQUEST_RECIPE]: fakeRecipe({ steps: ['checks', 'taste'], checks: ['checks'] }),
+      }),
+    });
     await tickUntil(driver, () => started.includes('taste'));
     assert.deepEqual(started, ['checks', 'taste']);
     assert.equal(driver.state().batches.get(batchId)?.skipped, undefined);

@@ -13,6 +13,7 @@ import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import type { Batch } from '../../src/engine/fold.ts';
 import { GUEST_BRIEF_QUESTION } from '../../src/engine/guest-brief.ts';
+import type { BreweryFile } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import type { Event } from '../../src/schemas/events.ts';
@@ -56,6 +57,10 @@ export interface Run {
   tickMs?: number;
   /** The guest-tasting recipe's `laterRoundAfter`, set in a recipe of the Brewery's own. */
   laterRoundAfter?: string;
+  /** More of foedrum.jsonc's top-level settings. */
+  fields?: Record<string, unknown>;
+  /** More recipes of the Brewery's own. */
+  recipes?: readonly BreweryFile[];
 }
 
 export const dependabotServe = (f: ServeFixture) => {
@@ -77,24 +82,22 @@ export const dependabotServe = (f: ServeFixture) => {
     };
   };
 
-  const webSetup = (
-    web: Record<string, unknown> = {},
-    intake: Partial<ServeSetup['intake']> = {},
-    laterRoundAfter?: string,
-  ): ServeSetup => {
+  const webSetup = ({ web, intake, laterRoundAfter, fields, recipes = [] }: Run): ServeSetup => {
     const files = serveInputs().files;
     const result = serveSetup(
       serveInputs({
         files: {
           ...files,
-          config: config({}, { alias: 'web', intake: { labels: ['foedrum'] }, ...web }),
+          config: config(fields, { alias: 'web', intake: { labels: ['foedrum'] }, ...web }),
           local: local({ workRoot: f.dir.path }),
           brewery: {
             ...files.brewery,
             ...(defaults === undefined ? {} : { defaults }),
-            ...(laterRoundAfter === undefined
-              ? {}
-              : { recipes: [...files.brewery.recipes, guestRecipeAfter(laterRoundAfter)] }),
+            recipes: [
+              ...files.brewery.recipes,
+              ...recipes,
+              ...(laterRoundAfter === undefined ? [] : [guestRecipeAfter(laterRoundAfter)]),
+            ],
           },
         },
       }),
@@ -197,7 +200,7 @@ export const dependabotServe = (f: ServeFixture) => {
     const empty = openSqliteEventStore(':memory:');
     const store: EventStore = { ...empty, close: () => {} };
     f.store = store;
-    f.setup = webSetup(run.web, run.intake, run.laterRoundAfter);
+    f.setup = webSetup(run);
     for (const folder of run.archived ?? []) {
       mkdirSync(join(f.setup.stateWorktree, 'archive', folder), { recursive: true });
     }

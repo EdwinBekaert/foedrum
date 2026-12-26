@@ -342,7 +342,8 @@ export type BrewCommand = z.infer<typeof BrewCommand>;
 
 /**
  * `foedrum mash <issue> [--as <name>] [--take]`: a Brewery issue, a claimed issue's
- * order included, routed to mash-in and brewed as `brew` does until its question.
+ * order included, routed to the recipe defaultRecipe names and brewed as `brew` does until its
+ * question.
  */
 export const MashCommand = z.strictObject({
   command: z.literal('mash'),
@@ -470,10 +471,11 @@ export const SendBackCommand = z.strictObject({
 });
 export type SendBackCommand = z.infer<typeof SendBackCommand>;
 
-/** `foedrum barkeeper [--json]`: the Brewery's overview, as lines or as JSON. */
+/** `foedrum barkeeper`: the Barkeeper's session; with `--json` the Brewery's overview. */
 export const BarkeeperCommand = z.strictObject({
   command: z.literal('barkeeper'),
   json: z.literal(true).optional(),
+  'new-window': z.literal(true).optional(),
 });
 export type BarkeeperCommand = z.infer<typeof BarkeeperCommand>;
 

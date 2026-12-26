@@ -13,7 +13,7 @@ import { linux } from '../helpers/doctor-facts.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { brewer, config, recipe } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
-import { assertLine, defaultInputs, type OwnFiles } from '../helpers/turned-off.ts';
+import { assertLine, defaultInputs, type OwnFiles, ownCopy } from '../helpers/turned-off.ts';
 
 const lens = (name: string) => ({
   path: `lenses/diff/${name}.md`,
@@ -39,6 +39,40 @@ describe('serveSetup: a lens turned off that is read outside a single-lens step'
       { brewers: [sanitizer], lenses: [lens('hops')] },
     );
     assertLine(problems, /\bdiff\/hops\b/, /\bsanitizer\b/);
+  });
+
+  it('counts the lenses of the brewer sanitizerBrewer names as needed, and not those of another', () => {
+    /** The default sanitizer as the Brewery's `name`, reading the lens `read`. */
+    const reading = (name: string, read: string) => {
+      const { path, text } = ownCopy('brewers', 'sanitizer', name);
+      return {
+        path,
+        text: text
+          .replace('"inputs": []', `"inputs": [{ "name": "rules", "from": "lens:diff/${read}" }]`)
+          .replace('# Sanitizer', '# Sanitizer\n\n{rules}'),
+      };
+    };
+    const own = {
+      brewers: [reading('sanitizer', 'malt'), reading('house-sanitizer', 'hops')],
+      lenses: [lens('malt'), lens('hops')],
+    };
+    const settings = { sanitizerBrewer: 'house-sanitizer' };
+    const needed = serveSetup(
+      defaultInputs({ ...settings, turnedOff: { lenses: ['diff/hops'] } }, own),
+    );
+    assert.equal(needed.kind, 'refused');
+    assertLine(
+      needed.kind === 'refused' ? needed.problems : [],
+      /\bdiff\/hops\b/,
+      /\bhouse-sanitizer\b/,
+    );
+    const unused = serveSetup(
+      defaultInputs(
+        { ...settings, turnedOff: { lenses: ['diff/malt'], brewers: ['sanitizer'] } },
+        own,
+      ),
+    );
+    assert.equal(unused.kind, 'ready', unused.kind === 'refused' ? unused.problems.join('\n') : '');
   });
 
   it('refuses turning off a lens a step reads together with another', () => {

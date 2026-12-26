@@ -9,13 +9,18 @@ import type { Ending, EngineCommand, RecordedEvent } from './decide.ts';
 import type { DriverOptions, RepositoryWorktrees } from './driver.ts';
 import type { Ledger } from './effects.ts';
 import type { EventStoreTransaction } from './event-store.ts';
-import { type Attempt, attemptRecipeOf, type Batch, type State } from './fold.ts';
+import type { Attempt, Batch, State } from './fold.ts';
 import { heardUpTo } from './order-changes.ts';
 import { checkedPartsOf, cleanedShown, type OrderSecretGate } from './order-secrets.ts';
-import { PULL_REQUEST_RECIPE } from './pull-request-claims.ts';
 import { fixRoundEnded } from './pull-request-fix.ts';
-import { type Recipe, type RecipeAction, STOCKTAKING_GROUP } from './recipes.ts';
+import {
+  type Recipe,
+  type RecipeAction,
+  STOCKTAKING_GROUP,
+  recipeOf as scheduledRecipeOf,
+} from './recipes.ts';
 import { commentsReadBefore, commentsReadBy } from './session-resume.ts';
+import { askedOf } from './shelf.ts';
 import { earlierStocktake, readStocktakeOrder, type StocktakeSource } from './stocktake.ts';
 import { recordedKey, recordedStocktake, StocktakeRecorded } from './stocktake-record.ts';
 
@@ -34,6 +39,8 @@ export interface StartGatesOptions {
   worktrees: readonly RepositoryWorktrees[];
   brews: (attempt: AttemptRef) => boolean;
   attemptOf: (state: State, ref: AttemptRef) => Attempt | undefined;
+  recipes: DriverOptions['recipes'];
+  repositories?: DriverOptions['repositories'];
   /** The recipe of `ref`'s batch, when it has `ref`'s step. */
   recipeOf: (ref: AttemptRef) => Recipe | undefined;
   /** The action `ref`'s step is in its batch's recipe, or `undefined` for any other step. */
@@ -91,6 +98,7 @@ export const createStartGates = (options: StartGatesOptions) => {
     scoutSkip,
     orderSecrets,
     attemptOf,
+    recipes,
     recipeOf,
     actionOf,
     held,
@@ -215,7 +223,8 @@ export const createStartGates = (options: StartGatesOptions) => {
   const bumpSkips = async (batch: Batch, ref: AttemptRef, key: string): Promise<boolean> => {
     const system = runsSystem?.(ref) === true;
     if (bumpCheck === undefined || !(system || brews(ref))) return false;
-    if (attemptRecipeOf(currentState(), ref) !== PULL_REQUEST_RECIPE) return false;
+    const asked = askedOf(currentState(), ref.batchId, options.repositories);
+    if (scheduledRecipeOf(currentState(), recipes, ref, asked)?.guest !== true) return false;
     const bump = await readOrThrow(
       'the pull request could not be checked for a Dependabot bump',
       () => bumpCheck(batch),

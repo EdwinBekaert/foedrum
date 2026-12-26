@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { AttemptRef } from '../../src/engine/attempt-key.ts';
 import { attemptKey } from '../../src/engine/attempt-key.ts';
 import type { AttemptEnd, BrewerRunner } from '../../src/engine/brewer-runner.ts';
+import { createCommandLog } from '../../src/engine/command-log.ts';
 import { type Driver, type DriverOptions, openDriver } from '../../src/engine/driver.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
@@ -181,6 +182,88 @@ describe('a prove attempt starts in a worktree of the commit its source started 
       started.filter((ref) => ref.batchId === 'b1'),
       [proveRef(1)],
     );
+  });
+
+  describe('with a second rule of the list to prove', () => {
+    const secondProof = (proposal = 'name-every-constant', attempt = 2): Event[] => [
+      eventBuilders['step.scheduled'](proveRef(attempt)),
+      proofChosenEvent({ ...proveRef(attempt), proposal, source }),
+    ];
+    const provesStarted = (started: readonly AttemptRef[]) =>
+      started.filter((ref) => ref.batchId === 'b1').map(({ attempt }) => attempt);
+
+    it('starts every prove attempt of the step, side by side (ADR 1192e)', async () => {
+      seed(secondProof());
+      const { runner, started } = handRunner();
+      await (await open(runner)).tick();
+      assert.deepStrictEqual(provesStarted(started), [1, 2]);
+    });
+
+    it('starts a prove attempt while the attempt of another rule runs from an earlier tick', async () => {
+      const { runner, started } = handRunner();
+      const driver = await open(runner);
+      await driver.tick();
+      assert.deepStrictEqual(provesStarted(started), [1]);
+      seed(secondProof());
+      await driver.tick();
+      assert.deepStrictEqual(provesStarted(started), [1, 2]);
+    });
+
+    it('starts an earlier prove attempt whose deadline passed while no driver ran, after a later one ended', async () => {
+      const at = t0.toISOString();
+      const past = '2026-11-10T11:00:00.000Z';
+      store.close();
+      store = openSqliteEventStore(':memory:');
+      const [ordered, chosen, , proof] = proveEvents();
+      assert.ok(ordered && chosen && proof);
+      seed([
+        ...sourceEvents(),
+        ordered,
+        chosen,
+        eventBuilders['step.scheduled']({ ...proveRef(1), deadlineAt: past }),
+        proof,
+        ...secondProof(),
+        eventBuilders['step.started']({ ...proveRef(2), at }),
+        eventBuilders['step.finished']({ ...proveRef(2), at }),
+      ]);
+      const { runner, started } = handRunner();
+      await (await open(runner)).tick();
+      assert.deepStrictEqual(provesStarted(started), [1]);
+    });
+
+    it("goes Stuck at a person's stop while an earlier one runs, after the latest ended", () => {
+      const at = t0.toISOString();
+      seed([
+        ...secondProof(),
+        eventBuilders['step.started']({ ...proveRef(1), at }),
+        eventBuilders['step.started']({ ...proveRef(2), at }),
+        eventBuilders['step.finished']({ ...proveRef(2), at }),
+      ]);
+      const log = createCommandLog({ store, recipes });
+      const stopped = log.issue(
+        { kind: 'stop', order: { issue: 100 }, by: 'ada', via: 'terminal', why: 'enough' },
+        t0,
+      );
+      assert.equal(stopped.kind, 'accepted', JSON.stringify(stopped));
+      const batch = log.state().batches.get('b1');
+      assert.equal(batch?.lane.kind, 'stuck');
+      const first = batch?.steps.get('prove')?.attempts.get(1);
+      assert.ok(first !== undefined && first.phase !== 'finished' && first.abandoned === true);
+    });
+
+    it('holds a prove attempt while an attempt of the same rule still has its lease (I2)', async () => {
+      seed(secondProof('poll-needs-a-deadline'));
+      store.withTransaction((tx) =>
+        tx.putLease({
+          attemptKey: attemptKey.encode(proveRef(1)),
+          owner: 'another-driver',
+          expiresAt: new Date(t0.getTime() + 60_000),
+        }),
+      );
+      const { runner, started } = handRunner();
+      await (await open(runner)).tick();
+      assert.deepStrictEqual(provesStarted(started), []);
+    });
   });
 
   it('starts the brewer of an attempt that proves nothing in a worktree made by create, as before (regression test)', async () => {

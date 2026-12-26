@@ -6,7 +6,7 @@ import { type AttemptRef, attemptKey } from './attempt-key.ts';
 import { type CheckSlots, queuedForSlot, type Starts } from './check-slots.ts';
 import type { EngineCommand } from './decide.ts';
 import type { DueBatch, Lease } from './event-store.ts';
-import { type Batch, deadlineHeld, pauseOf, runningAttempt, type State } from './fold.ts';
+import { attemptsUnderWay, type Batch, deadlineHeld, pauseOf, type State } from './fold.ts';
 import { waitsForOpenSlot } from './limits.ts';
 import { lostBecause, lostReason } from './lost-reason.ts';
 import {
@@ -108,7 +108,10 @@ export const planTick = (input: TickInput): TickPlan => {
   // A check that waits for a slot, until its driver gives it the slot and its deadline.
   const waitsForCheck = (batch: Batch, ref: AttemptRef): boolean => {
     if (checkSlots === undefined) return false;
-    if (!checkSlots.isCheck(batch, ref.stepId, state) || input.slotGiven?.(ref) === true) {
+    if (
+      !checkSlots.isCheck(batch, ref.stepId, ref.attempt, state) ||
+      input.slotGiven?.(ref) === true
+    ) {
       return false;
     }
     // A check no driver would start has nobody to give it the slot: its deadline holds.
@@ -319,10 +322,7 @@ function running(batch: Batch): Running[] {
   if (batch.lane.kind !== 'brewing') return [];
   const result: Running[] = [];
   for (const [stepId, step] of batch.steps) {
-    const latest = runningAttempt(step);
-    for (const each of step.attempts.values()) {
-      if (each.phase === 'finished' || each.abandoned === true) continue;
-      if (each !== latest && each.proof === undefined) continue;
+    for (const each of attemptsUnderWay(step)) {
       const { phase, attempt, deadlineAt } = each;
       const held = deadlineHeld(each);
       result.push({ batchId: batch.id, stepId, attempt, phase, deadlineAt, held });

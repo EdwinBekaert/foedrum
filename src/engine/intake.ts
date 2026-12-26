@@ -177,6 +177,8 @@ export interface IntakeOptions {
    * and is said once. None by default: such a batch waits for its label.
    */
   defaultRecipe?: { name: string; refusal?: string };
+  /** The recipe a claimed pull request with no recipe label is routed to; guest-tasting by default. */
+  pullRequestRecipe?: string;
   clock: () => Date;
   report?: (notice: IntakeNotice) => void;
   /**
@@ -244,7 +246,7 @@ export interface IntakeOptions {
   bumps?: {
     reads: BumpOrderReads;
     repositories: readonly IntakeRepository[];
-    /** The guest-tasting recipe, which sets how long a push must be quiet. */
+    /** The recipe pullRequestRecipe names, which sets how long a push must be quiet. */
     guest?: Recipe | undefined;
   };
 }
@@ -566,7 +568,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
     releases,
     limits = NO_LIMITS,
   } = options;
-  const { defaultRecipe, bumps } = options;
+  const { defaultRecipe, bumps, pullRequestRecipe = PULL_REQUEST_RECIPE } = options;
   const { archived = () => new Set<string>() } = options;
   if (!Number.isSafeInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > most) {
     throw new RangeError(
@@ -1010,7 +1012,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
         notRouted(batch.id, defaultRecipe.refusal);
         continue;
       }
-      const fallback = pullRequest ? PULL_REQUEST_RECIPE : defaultRecipe?.name;
+      const fallback = pullRequest ? pullRequestRecipe : defaultRecipe?.name;
       const fallbackReason = pullRequest ? PULL_REQUEST_REASON : DEFAULT_REASON;
       const recipe = label ?? fallback;
       if (recipe === undefined) continue;
