@@ -37,6 +37,7 @@ import {
 } from './fold.ts';
 import { ignoredIn } from './follow-on-issues.ts';
 import {
+  answeredFindings,
   MOST_FINDINGS_LISTED,
   markedFindings,
   roundFindings,
@@ -427,11 +428,10 @@ const dispositionLines = (steps: Steps, told: Told, secret: ReadonlySet<string>)
   const lines = tastingSteps(steps).flatMap((stepId) => {
     const { rounds, filed: marked } = markedFindings(steps.batch, stepId);
     const ignored = ignoredIn(steps.batch, stepId, rounds);
-    return rounds.flatMap(({ ran, dispositions }, nth) => {
-      const left = [...roundFindings(ran)];
-      return dispositions.flatMap((found) => {
-        const at = left.findIndex(({ file, line }) => file === found.file && line === found.line);
-        const [finding] = at < 0 ? [] : left.splice(at, 1);
+    return rounds.flatMap((round, nth) => {
+      const answered = answeredFindings(round);
+      return round.dispositions.flatMap((found) => {
+        const finding = answered.find(({ disposition }) => disposition === found)?.finding;
         // A security finding left as pre-existing is named nowhere outside the Brewery.
         if (found.disposition === 'pre-existing' && secret.has(dispositionKey(found))) return [];
         const lens = finding === undefined ? '' : lensFirst(finding);

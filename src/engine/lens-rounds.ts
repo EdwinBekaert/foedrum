@@ -10,7 +10,9 @@ import {
   placeOf,
   tastingOf,
 } from '../schemas/out-doc.ts';
+import { planOf } from '../schemas/plan.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
+import { cutFindingText, sameFinding } from './finding-text.ts';
 import {
   type Attempt,
   type Batch,
@@ -71,7 +73,25 @@ export interface LensRound {
   dispositions: readonly Disposition[];
   /** The step that wrote them, once it did. */
   by?: string;
+  /**
+   * The places among the round's findings of those its planner was given, once it answered: the ones
+   * that ask for a change of the plan, or those a person marked fix. Absent for a round no planner
+   * answered, whose brewer was given every finding.
+   */
+  given?: readonly number[];
 }
+
+/** The places among the findings of the round `ran` of `stepId` of those its planner was given. */
+const givenPlanner = (batch: Batch, stepId: string, { attempt, ran }: LensRound): number[] => {
+  const marked = (batch.fixed ?? []).filter(
+    (each) => each.stepId === stepId && each.attempt === attempt,
+  );
+  const given = (finding: KeptFinding): boolean =>
+    marked.length === 0
+      ? changesPlan(finding)
+      : marked.some((each) => sameFinding(each.finding, finding));
+  return roundFindings(ran).flatMap((finding, at) => (given(finding) ? [at] : []));
+};
 
 /**
  * The rounds of `stepId` in `batch`, in the order they started, up to attempt `before` when given:
@@ -129,6 +149,9 @@ export function lensRounds(batch: Batch, stepId: string, before?: number): LensR
       if (from === stepId || (since && own.length > 0)) {
         round.dispositions = [...round.dispositions, ...own];
         round.by = on;
+        if (planOf(ran.outcome.output) !== undefined) {
+          round.given = givenPlanner(batch, stepId, round);
+        }
       }
     } else if (route === undefined && latest !== undefined) {
       // Its answers add to what the round holds: the docs step's about its findings about docs,
@@ -235,9 +258,13 @@ export function findingsSince(
   return { froms, named };
 }
 
+const fileOf = (file: string | undefined): string | undefined =>
+  file === undefined ? undefined : cutFindingText(file);
+
 /**
  * Each of `findings` with the first of `dispositions` at its place not already taken, or none, as
- * the merge brief pairs a disposition with its finding.
+ * the merge brief pairs a disposition with its finding. A blocked round's event keeps a finding's file
+ * cut, so both are read as cut.
  */
 export const withDispositions = <
   F extends { file?: string | undefined; line?: number | undefined },
@@ -247,20 +274,39 @@ export const withDispositions = <
 ): { finding: F; disposition?: Disposition }[] => {
   const left = [...dispositions];
   return findings.map((finding) => {
-    const at = left.findIndex(({ file, line }) => file === finding.file && line === finding.line);
+    const at = left.findIndex(
+      ({ file, line }) => fileOf(file) === fileOf(finding.file) && line === finding.line,
+    );
     const [disposition] = at < 0 ? [] : left.splice(at, 1);
     return disposition === undefined ? { finding } : { finding, disposition };
   });
 };
 
 /**
- * The places among the findings of `round` that a disposition answered, as the merge brief pairs a
- * disposition with its finding.
+ * Each finding of `round`, in its order, with the disposition that answered it, or none
+ * (`withDispositions`). A planner answers only the findings it was given, so its dispositions are
+ * paired with those alone. Everything that says what became of a round's findings reads it here.
  */
-export const answeredAt = ({ ran, dispositions }: LensRound): number[] =>
-  withDispositions(roundFindings(ran), dispositions).flatMap(({ disposition }, at) =>
-    disposition === undefined ? [] : [at],
+export const answeredFindings = ({
+  ran,
+  dispositions,
+  given,
+}: Pick<LensRound, 'ran' | 'dispositions' | 'given'>): {
+  finding: KeptFinding;
+  disposition?: Disposition;
+}[] => {
+  const findings = roundFindings(ran);
+  if (given === undefined) return withDispositions(findings, dispositions);
+  const answered = withDispositions(
+    given.flatMap((at) => findings[at] ?? []),
+    dispositions,
   );
+  return findings.map((finding, at) => answered[given.indexOf(at)] ?? { finding });
+};
+
+/** The places among the findings of `round` that a disposition answered (`answeredFindings`). */
+export const answeredAt = (round: LensRound): number[] =>
+  answeredFindings(round).flatMap(({ disposition }, at) => (disposition === undefined ? [] : [at]));
 
 /**
  * How many findings of one step the merge brief lists, and so the most that an approval's mark
@@ -334,9 +380,9 @@ export const settledLater = (
   if (finding.file === undefined) return false;
   const same = (each: KeptFinding): boolean => spotOf(each) === spotOf(finding);
   const last = rounds.findLastIndex(({ ran }) => roundFindings(ran).some(same));
-  return rounds.slice(nth + 1).some(({ ran, dispositions }, after) => {
+  return rounds.slice(nth + 1).some((later, after) => {
     const round = nth + 1 + after;
-    return withDispositions(roundFindings(ran), dispositions).some(
+    return answeredFindings(later).some(
       ({ finding: each, disposition }, at) =>
         same(each) &&
         (disposition?.disposition === 'pre-existing' ||

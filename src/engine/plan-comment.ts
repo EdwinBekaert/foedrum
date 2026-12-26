@@ -32,7 +32,7 @@ import {
   roundStartOf,
   type State,
 } from './fold.ts';
-import { changesPlan, lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
+import { answeredFindings, changesPlan, lensRounds } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWhole } from './plain-within.ts';
 import {
@@ -324,13 +324,13 @@ export const reviewNotes = (
       (round) => placeOnPath(batch, step, round.attempt) > start,
     );
     for (const round of rounds) {
-      const { attempt: n, ran, dispositions } = round;
+      const { attempt: n, ran } = round;
       const last = round === rounds.at(-1);
       const read = placeOnPath(batch, step, n) > planned;
       if (last && (read || ran.outcome.kind === 'succeeded')) reviewed = true;
-      const findings = roundFindings(ran);
-      const majors = findings.filter(changesPlan);
-      for (const { finding, disposition } of withDispositions(majors, dispositions)) {
+      const findings = answeredFindings(round);
+      for (const { finding, disposition } of findings) {
+        if (!changesPlan(finding)) continue;
         const note = { stepId: step, attempt: n, finding };
         if (disposition === undefined) {
           if (last) notes.push({ ...note, left: 'open' });
@@ -338,7 +338,7 @@ export const reviewNotes = (
           notes.push({ ...note, left: disposition.disposition, why: disposition.why });
         }
       }
-      for (const finding of findings) {
+      for (const { finding } of findings) {
         if (!changesPlan(finding)) {
           notes.push({ stepId: step, attempt: n, finding, left: 'advisory' });
         }

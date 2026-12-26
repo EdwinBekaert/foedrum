@@ -5,6 +5,7 @@ import type { AttemptRef } from '../engine/attempt-key.ts';
 import { sameFinding } from '../engine/finding-text.ts';
 import { attemptBefore, type Batch, placeOnPath, roundRouteOf } from '../engine/fold.ts';
 import {
+  answeredFindings,
   approved,
   changesPlan,
   type LensRound,
@@ -296,10 +297,17 @@ export function correctedRoundsOf(batch: Batch, ref: AttemptRef): EarlierRound[]
   const inReview = new Set(
     path.slice(start + 1).map(({ stepId, attempt }) => `${stepId}#${attempt}`),
   );
+  const reviews = new Map(
+    lensRounds(batch, ref.stepId, ref.attempt).map((round) => [
+      `${ref.stepId}#${round.attempt}`,
+      answeredFindings(round).filter(({ finding }) => changesPlan(finding)),
+    ]),
+  );
   return earlierRoundsOf(batch, ref).flatMap((round) => {
-    if (!inReview.has(round.step) || !('findings' in round)) return [];
-    const findings = round.findings.filter(changesPlan);
-    return findings.length === 0 ? [] : [{ ...round, findings }];
+    const majors = reviews.get(round.step) ?? [];
+    if (!inReview.has(round.step) || !('findings' in round) || majors.length === 0) return [];
+    const findings = majors.map(({ finding }) => finding);
+    return [{ ...round, findings, dispositions: majors.flatMap((each) => each.disposition ?? []) }];
   });
 }
 

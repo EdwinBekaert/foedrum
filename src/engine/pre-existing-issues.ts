@@ -21,7 +21,7 @@ import type { DriverEffects } from './driver.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
 import { ignoredIn } from './follow-on-issues.ts';
-import { markedFindings, roundFindings, settledLater, withDispositions } from './lens-rounds.ts';
+import { answeredFindings, markedFindings, settledLater } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWithin } from './plain-within.ts';
 import { OpenedIssue, openedIssue } from './plan-applied.ts';
@@ -174,29 +174,27 @@ export const preExistingOf = (batch: Batch, lensesOf: StepLenses): PreExisting[]
     const { rounds, filed } = markedFindings(batch, stepId);
     const ignored = ignoredIn(batch, stepId, rounds);
     const tasted = rounds.flatMap((round, nth) => {
-      const { attempt, ran, dispositions, by: leftBy = stepId } = round;
-      return withDispositions(roundFindings(ran), dispositions).flatMap(
-        ({ finding, disposition }, at): PreExisting[] => {
-          // An unmet item is listed as still missing, however it was left.
-          if (finding.unmet !== undefined || ignored(nth, finding)) return [];
-          if (settledLater(rounds, nth, finding, filed)) return [];
-          const disposed = disposition?.disposition === 'pre-existing' ? disposition : undefined;
-          const security = securityFinding(finding, lensesOf(stepId, attempt));
-          const marked = filed[nth]?.[at] === true ? 'marked' : undefined;
-          const left: Left | undefined =
-            disposed !== undefined
-              ? { why: disposed.why, by: leftBy }
-              : (marked ??
-                (security &&
-                disposition === undefined &&
-                unnamedAnswer(batch, path, stepId, attempt, finding)
-                  ? 'unnamed'
-                  : undefined));
-          if (left === undefined) return [];
-          const key = keyOf(batch, stepId, attempt, at);
-          return [{ by: 'taster', key, stepId, attempt, finding, left, security }];
-        },
-      );
+      const { attempt, by: leftBy = stepId } = round;
+      return answeredFindings(round).flatMap(({ finding, disposition }, at): PreExisting[] => {
+        // An unmet item is listed as still missing, however it was left.
+        if (finding.unmet !== undefined || ignored(nth, finding)) return [];
+        if (settledLater(rounds, nth, finding, filed)) return [];
+        const disposed = disposition?.disposition === 'pre-existing' ? disposition : undefined;
+        const security = securityFinding(finding, lensesOf(stepId, attempt));
+        const marked = filed[nth]?.[at] === true ? 'marked' : undefined;
+        const left: Left | undefined =
+          disposed !== undefined
+            ? { why: disposed.why, by: leftBy }
+            : (marked ??
+              (security &&
+              disposition === undefined &&
+              unnamedAnswer(batch, path, stepId, attempt, finding)
+                ? 'unnamed'
+                : undefined));
+        if (left === undefined) return [];
+        const key = keyOf(batch, stepId, attempt, at);
+        return [{ by: 'taster', key, stepId, attempt, finding, left, security }];
+      });
     });
     return [...tasted, ...testFindingsIn(batch, stepId)];
   });

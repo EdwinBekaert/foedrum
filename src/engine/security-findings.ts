@@ -4,7 +4,7 @@
 
 import { dispositionsOf, type KeptFinding, placeOf } from '../schemas/out-doc.ts';
 import type { Batch } from './fold.ts';
-import { lensRounds, roundFindings, spotOf, withDispositions } from './lens-rounds.ts';
+import { answeredFindings, lensRounds, roundFindings, spotOf } from './lens-rounds.ts';
 import type { Recipes } from './recipes.ts';
 
 /** The lenses of the step an attempt ran; `undefined` when its recipe is not to be had. */
@@ -59,15 +59,16 @@ export const dispositionKey = (found: {
  */
 export const securityDispositions = (batch: Batch, lensesOf: StepLenses): Set<string> => {
   const rounds = [...batch.steps.keys()].flatMap((stepId) =>
-    lensRounds(batch, stepId).map(({ attempt, ran, dispositions }) => ({
-      findings: roundFindings(ran),
-      dispositions,
-      lenses: lensesOf(stepId, attempt),
+    lensRounds(batch, stepId).map((round) => ({
+      findings: roundFindings(round.ran),
+      dispositions: round.dispositions,
+      answered: answeredFindings(round),
+      lenses: lensesOf(stepId, round.attempt),
     })),
   );
-  const held = rounds.flatMap(({ findings, dispositions, lenses }) => {
+  const held = rounds.flatMap(({ answered, dispositions, lenses }) => {
     const answering = new Map(
-      withDispositions(findings, dispositions).flatMap(({ finding, disposition }) =>
+      answered.flatMap(({ finding, disposition }) =>
         disposition === undefined ? [] : [[dispositionKey(disposition), finding] as const],
       ),
     );
@@ -116,8 +117,8 @@ const leftAnswered = (
   const wordsOf = (stepId: string, { why }: KeptFinding) => JSON.stringify([stepId, why]);
   const paired = new Set(
     [...batch.steps.keys()].flatMap((stepId) =>
-      lensRounds(batch, stepId).flatMap(({ ran, dispositions }) =>
-        withDispositions(roundFindings(ran), dispositions).flatMap(({ finding, disposition }) =>
+      lensRounds(batch, stepId).flatMap((round) =>
+        answeredFindings(round).flatMap(({ finding, disposition }) =>
           finding.file === undefined && disposition?.disposition === 'pre-existing'
             ? [wordsOf(stepId, finding)]
             : [],
@@ -146,7 +147,7 @@ const leftAnswered = (
     return (
       answeredAfter(attempt) ||
       lensRounds(batch, stepId, attempt).some((round) =>
-        withDispositions(roundFindings(round.ran), round.dispositions).some(
+        answeredFindings(round).some(
           ({ finding: earlier, disposition }) =>
             spotOf(earlier) === spotOf(finding) &&
             (disposition === undefined
