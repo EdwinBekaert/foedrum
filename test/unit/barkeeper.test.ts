@@ -22,13 +22,14 @@ describe('the Barkeeper’s table of commands', () => {
     }
   });
 
-  it('classes only doctor, status, stuck, brewers, lenses, handover, replay and decisions as reading, none of which changes state', () => {
+  it('classes only doctor, status, stuck, brewers, lenses, handover, replay, decisions and picks as reading, none of which changes state', () => {
     const reading = [
       'brewers',
       'decisions',
       'doctor',
       'handover',
       'lenses',
+      'picks',
       'replay',
       'status',
       'stuck',

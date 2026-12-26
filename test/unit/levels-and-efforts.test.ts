@@ -30,7 +30,7 @@ const DEFAULT_STEPS: readonly (readonly [string, string, string, string])[] = [
   ['deep-brew/implement', 'cellarman', 'sonnet', 'high'],
   ['deep-brew/fine', 'finer-fine', 'sonnet', 'high'],
   ['deep-brew/mutants', 'brett', 'sonnet', 'medium'],
-  ['deep-brew/taste', 'taster', 'opus', 'medium'],
+  ['deep-brew/taste', 'taster', 'opus', 'low'],
   ['deep-mash/plan', 'brewmaster', 'opus', 'medium'],
   ['deep-mash/coverage', 'taster', 'opus', 'medium'],
   ['deep-mash/sizing', 'taster', 'sonnet', 'medium'],
@@ -55,7 +55,7 @@ const DEFAULT_STEPS: readonly (readonly [string, string, string, string])[] = [
   ['infection-check/blend', 'blender', 'opus', 'medium'],
   ['infection-check/correctness', 'taster', 'sonnet', 'high'],
   ['infection-check/acceptance', 'taster', 'sonnet', 'high'],
-  ['infection-check/security', 'taster', 'sonnet', 'high'],
+  ['infection-check/security', 'taster', 'sonnet', 'medium'],
   ['infection-check/design-conformance', 'taster', 'sonnet', 'medium'],
   ['mash-in/innkeep', 'innkeeper', 'sonnet', 'low'],
   ['mash/plan', 'brewmaster', 'opus', 'medium'],
@@ -72,7 +72,7 @@ const DEFAULT_STEPS: readonly (readonly [string, string, string, string])[] = [
   ['pint/fine', 'finer-fine', 'sonnet', 'high'],
   ['pint/correctness', 'taster', 'sonnet', 'high'],
   ['pint/acceptance', 'taster', 'sonnet', 'high'],
-  ['pint/security', 'taster', 'sonnet', 'high'],
+  ['pint/security', 'taster', 'sonnet', 'medium'],
   ['pint/design-conformance', 'taster', 'sonnet', 'medium'],
 ];
 
@@ -127,7 +127,7 @@ describe('model levels and efforts of Foedrum’s own (#1058, ADR 0397)', () => 
     }
   });
 
-  it('runs every strong step of every default recipe at moderate effort (ADR 1517)', () => {
+  it('runs every strong step of every default recipe at moderate effort, but the Taster of all seven diff lenses at small', () => {
     const setup = ready(defaultsBrewery(undefined));
     const recipes = readdirSync(join(FOEDRUM_DEFAULTS, 'recipes'))
       .filter((file) => file.endsWith('.jsonc'))
@@ -139,7 +139,16 @@ describe('model levels and efforts of Foedrum’s own (#1058, ADR 0397)', () => 
       }),
     );
     assert.ok(strong.length > 0, 'no default step is strong');
-    for (const [step, effort] of strong) assert.equal(effort, 'moderate', step);
+    const small = ['deep-brew/taste', 'guest-tasting/taste'];
+    for (const [step, effort] of strong) {
+      assert.equal(effort, small.includes(step) ? 'small' : 'moderate', step);
+    }
+    for (const step of small) {
+      assert.ok(
+        strong.some(([name]) => name === step),
+        step,
+      );
+    }
   });
 
   it('the default claude_sub agent maps extreme to the fable family, and no default brewer or step names extreme', () => {

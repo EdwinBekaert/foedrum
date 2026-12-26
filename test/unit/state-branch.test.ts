@@ -25,7 +25,9 @@ import type { Event } from '../../src/schemas/events.ts';
 import { schemaTakes } from '../helpers/barkeeper.ts';
 import {
   attemptReadEvent,
+  barkeeperComparedEvent,
   barkeeperDecidedEvent,
+  barkeeperPickedEvent,
   commandRefusedEvent,
   eventBuilders,
   proofApprovedEvent,
@@ -122,7 +124,16 @@ describe('logPathOf', () => {
   const decidedPlaced: { 'barkeeper.decided': [Event, string] } = {
     'barkeeper.decided': [barkeeperDecidedEvent(), 'events.jsonl'],
   };
+  // A pick goes with its batch; its comparison names an order, so it stays as a decision does.
+  const picksPlaced: {
+    'barkeeper.picked': [Event, string];
+    'barkeeper.compared': [Event, string];
+  } = {
+    'barkeeper.picked': [barkeeperPickedEvent({ batchId: 'b1' }), 'batches/b1/events.jsonl'],
+    'barkeeper.compared': [barkeeperComparedEvent(), 'events.jsonl'],
+  };
   const placed: Record<Exclude<Event['type'], Unbuilt>, [Event, string]> = {
+    ...picksPlaced,
     ...attemptReadPlaced,
     ...proofChosenPlaced,
     ...proofApprovedPlaced,

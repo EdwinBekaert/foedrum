@@ -191,7 +191,7 @@ const TOGETHER = {
 const SHIPPED_NIP_TASTERS = [
   { ...LENS_TASTERS[0], effort: 'larger', everyRound: true },
   { ...LENS_TASTERS[1], effort: 'larger' },
-  { ...LENS_TASTERS[2], effort: 'larger' },
+  LENS_TASTERS[2],
   LENS_TASTERS[3],
 ] as const;
 /**
@@ -202,6 +202,7 @@ const DEEP = {
   id: 'deep',
   brewer: 'taster',
   model: 'strong',
+  effort: 'small',
   lenses: [
     'diff/correctness',
     'diff/acceptance',

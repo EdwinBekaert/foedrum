@@ -244,6 +244,44 @@ describe('the pages of what the Barkeeper decided', () => {
   });
 });
 
+describe('the pages of the Barkeeper’s picks', () => {
+  /** What the count means: how often the two agreed, which says nothing of who was right. */
+  const agreementOnly = [/\bpicks?\b/i, /how often they agreed/i, /not who (was|is) right/i];
+  const says = (text: string, words: readonly RegExp[]): boolean =>
+    blocks(text).some((block) => words.every((word) => word.test(block)));
+
+  it('commands.md names pick and picks, and says the count is how often they agreed', () => {
+    const page = read('docs', 'design', 'humans', 'commands.md');
+    for (const said of ['foedrum pick ', 'foedrum picks']) {
+      assert.ok(page.includes(said), `commands.md does not say ${said}`);
+    }
+    assert.ok(says(page, agreementOnly), 'commands.md does not say what the count means');
+  });
+
+  it('events.md has a row for a pick and for its comparison, and says what the count means', () => {
+    const page = read('docs', 'design', 'engine', 'events.md');
+    for (const type of ['barkeeper.picked', 'barkeeper.compared']) {
+      assert.ok(
+        page.split('\n').some((line) => line.startsWith(`| \`${type}\` |`)),
+        `events.md has no row for ${type}`,
+      );
+    }
+    assert.ok(says(page, agreementOnly), 'events.md does not say what the count means');
+  });
+
+  it('one ADR numbered 2226e, titled with its number, records why', () => {
+    const found = readdirSync(join(root, 'docs', 'adr')).filter((name) =>
+      name.startsWith('2226e-'),
+    );
+    assert.equal(found.length, 1, `docs/adr/ holds ${found.length} records numbered 2226e`);
+    const text = read('docs', 'adr', found[0] ?? '');
+    assert.match(text.split('\n')[0] ?? '', /^# 2226e\. \S/);
+    assert.match(text, /\bpicks?\b/i);
+    assert.match(text, /\bagree/i);
+    assert.match(text, /not who (was|is) right/i);
+  });
+});
+
 describe('the pages of foedrum once', () => {
   /** Whether one block of the page at `path` holds each of `words`. */
   const says = (path: readonly string[], words: readonly RegExp[]): boolean =>

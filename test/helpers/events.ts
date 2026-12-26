@@ -179,6 +179,51 @@ export const barkeeperDecidedEvent = (
 
 const decidedBuilder = { 'barkeeper.decided': barkeeperDecidedEvent };
 
+/**
+ * A barkeeper.picked event: the command the Barkeeper would have given at the present stop of a
+ * batch, which ran nothing. Typed as it is, so the typecheck passes before and after the union holds
+ * the event.
+ */
+export const barkeeperPickedEvent = (
+  overrides: Record<string, unknown> = {},
+): EventNamed<'barkeeper.picked'> =>
+  ({
+    type: 'barkeeper.picked',
+    batchId: 'b1',
+    kind: 'retry',
+    command: 'retry',
+    answer: [],
+    reason: 'the check is flaky',
+    by: 'ada',
+    via: 'barkeeper',
+    at,
+    ...overrides,
+  }) as unknown as EventNamed<'barkeeper.picked'>;
+
+/**
+ * A barkeeper.compared event: the Barkeeper's pick beside the engineer's command that ended the
+ * stop, with who gave that command and when. `kind` is the pick's.
+ */
+export const barkeeperComparedEvent = (
+  overrides: Record<string, unknown> = {},
+): EventNamed<'barkeeper.compared'> =>
+  ({
+    type: 'barkeeper.compared',
+    kind: 'retry',
+    order: { issue: 100 },
+    picked: { command: 'retry', answer: [], reason: 'the check is flaky' },
+    command: 'retry',
+    answer: [],
+    ...who,
+    at,
+    ...overrides,
+  }) as unknown as EventNamed<'barkeeper.compared'>;
+
+const pickBuilders = {
+  'barkeeper.picked': barkeeperPickedEvent,
+  'barkeeper.compared': barkeeperComparedEvent,
+};
+
 // Each builder makes its objects and arrays anew, so a test that changes one leaves the next.
 export const eventBuilders: EventBuilders = {
   ...attemptReadBuilder,
@@ -186,6 +231,7 @@ export const eventBuilders: EventBuilders = {
   ...proofApprovedBuilder,
   ...rightBuilders,
   ...decidedBuilder,
+  ...pickBuilders,
   'batch.ordered': (overrides) => ({
     type: 'batch.ordered',
     batchId: 'b1',

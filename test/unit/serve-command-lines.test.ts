@@ -11,7 +11,9 @@ import { fold } from '../../src/engine/fold.ts';
 import { Event, Surface } from '../../src/schemas/events.ts';
 import { schemaTakes } from '../helpers/barkeeper.ts';
 import {
+  barkeeperComparedEvent,
   barkeeperDecidedEvent,
+  barkeeperPickedEvent,
   commandRefusedEvent,
   eventBuilders,
   proofApprovedEvent,
@@ -296,15 +298,31 @@ const rows: Row[] = [
     line: /barkeeper|decid/i,
     includes: ['#12', 'the runner was down'],
   },
+  {
+    covers: 'barkeeper.picked' as string as Event['type'],
+    name: 'a pick of the Barkeeper, with its reason',
+    events: [
+      barkeeperPickedEvent({
+        batchId: '12-1',
+        kind: 'recipe',
+        command: 'recipe',
+        answer: ['porter'],
+        reason: 'the runner was down',
+      }),
+    ],
+    line: /\bpick/i,
+    includes: ['#12', 'recipe porter', 'the runner was down'],
+  },
 ];
 
 /**
  * The event types a person can cause: those whose events take `by` and `via`, but the record of a
- * refused command, which did nothing and gets no line.
+ * refused command, which did nothing, and the comparison with the Barkeeper's pick, which the
+ * engineer's command already says. Neither gets a line.
  */
 const commandTypes = (Object.keys(eventBuilders) as (keyof typeof eventBuilders)[]).filter(
   (type) => {
-    if (String(type) === 'command.refused') return false;
+    if (['command.refused', 'barkeeper.compared'].includes(String(type))) return false;
     const built: object =
       type === 'batch.recipe_chosen' ? recipeChosenBy.human() : eventBuilders[type]();
     return Event.safeParse({ ...built, by: 'ada', via: 'terminal' }).success;
@@ -312,6 +330,12 @@ const commandTypes = (Object.keys(eventBuilders) as (keyof typeof eventBuilders)
 );
 
 describe('commandLines', () => {
+  it('prints no line of its own for the comparison of a pick with the command beside it', () => {
+    const typed = [resumed({}), barkeeperComparedEvent({ order: { issue: 12 } })];
+    schemaTakes(typed);
+    assert.deepEqual(said(typed), said([resumed({})]));
+  });
+
   describe('a line for each command a person can cause (#1680)', () => {
     for (const row of rows) {
       it(`says ${row.name} as one line`, () => {

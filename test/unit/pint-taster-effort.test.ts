@@ -1,5 +1,6 @@
-// Pint's correctness, acceptance and security Tasters run at high effort, and without the default
-// Taster's read of the instruction file; design conformance asks for the rules through its lens.
+// Pint's correctness and acceptance Tasters run at high effort and its security Taster at medium,
+// all three without the default Taster's read of the instruction file; design conformance asks for
+// the rules through its lens.
 // A step's effort overrides its brewer's as its model does. Planned with
 // createAttemptPlans.
 
@@ -28,11 +29,11 @@ const valid = (result: LoadedRecipes) => {
   return result;
 };
 
-/** Pint's three Tasters that run at high effort. */
-const HIGH = new Set(['pint/correctness', 'pint/acceptance', 'pint/security']);
+/** Pint's two Tasters that run at high effort. */
+const HIGH = new Set(['pint/correctness', 'pint/acceptance']);
 
 describe("the default recipes' Taster steps (#935)", () => {
-  it("every Taster step of the default recipes but pint's three keeps its brewer's moderate effort: regression test", () => {
+  it("every Taster step of the default recipes but pint's correctness and acceptance runs at moderate effort", () => {
     const { recipes, brewers } = valid(loadRecipes(noFiles));
     const others: string[] = [];
     for (const name of ['pint', 'mash', 'deep-mash', 'mash-in']) {
@@ -44,7 +45,8 @@ describe("the default recipes' Taster steps (#935)", () => {
         assert.equal(found.brewer.effort, 'moderate', `${name}/${stepId}`);
       }
     }
-    // The plan Tasters of mash and deep-mash, and pint's design conformance, are among them.
+    // The plan Tasters of mash and deep-mash, and pint's other two, are among them.
+    assert.ok(others.includes('pint/security'), others.join(', '));
     assert.ok(others.includes('pint/design-conformance'), others.join(', '));
     assert.ok(others.includes('mash/coverage'), others.join(', '));
     assert.ok(others.includes('deep-mash/security'), others.join(', '));
@@ -53,7 +55,7 @@ describe("the default recipes' Taster steps (#935)", () => {
 
 /** The text only the design-conformance lens writes into a Taster's prompt. */
 const FIRST_READ = /Your first tool call reads the repository's instruction file/;
-/** The read of the instruction file in any case, which the three high-effort Tasters lack. */
+/** The read of the instruction file in any case, which pint's Tasters but design conformance lack. */
 const TASTER_READ = /your first tool call reads the repository's instruction file/i;
 
 /** Batch 12-1 brewing `recipe` with `stepId`'s first attempt started in its worktree. */
@@ -118,11 +120,15 @@ const planOf = async (
   return { prompt, call };
 };
 
-describe("pint's Tasters at high effort, without the Taster's read of the rules (#935, ADR 0352)", () => {
-  it("a pint brew's correctness, acceptance and security sessions start at high effort and are not told to read the instruction file first; design conformance's still is", async () => {
-    for (const stepId of ['correctness', 'acceptance', 'security']) {
+describe("pint's Tasters' efforts, without the Taster's read of the rules", () => {
+  it("a pint brew's correctness and acceptance sessions start at high effort and security's at medium, none told to read the instruction file first; design conformance's still is", async () => {
+    for (const [stepId, effort] of [
+      ['correctness', 'high'],
+      ['acceptance', 'high'],
+      ['security', 'medium'],
+    ] as const) {
       const { prompt, call } = await planOf(stepId);
-      assert.equal(call.effort, 'high', stepId);
+      assert.equal(call.effort, effort, stepId);
       assert.equal(call.model, 'claude-sonnet-5-5', stepId);
       assert.doesNotMatch(prompt, TASTER_READ, stepId);
       assert.doesNotMatch(

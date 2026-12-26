@@ -137,8 +137,8 @@ describe('the default deep-brew', () => {
     const taste = brewers.find('deep-brew', 'taste') ?? assert.fail('no taste step');
     assert.equal(taste.brewer.name, 'taster');
     assert.equal(taste.brewer.model, 'strong');
-    // The Taster's own effort, as three lenses together were measured.
-    assert.equal(taste.brewer.effort, 'moderate');
+    // The effort at which one Taster of all seven lenses found as many known defects for less.
+    assert.equal(taste.brewer.effort, 'small');
     const diffLenses = readdirSync(join(FOEDRUM_DEFAULTS, 'lenses', 'diff'))
       .filter((file) => file.endsWith('.md'))
       .map((file) => `diff/${file.replace(/\.md$/, '')}`);
