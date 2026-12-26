@@ -5,26 +5,27 @@
 // restart holds the same. An issue "blocked by" an open issue on GitHub is a hold too, but the
 // intake reads its links.
 
-import type { OrderRef } from '../schemas/events.ts';
-import { breweryIssueOf } from './claim-order-of.ts';
+import { breweryIssueOf, orderRefOf } from './claim-order-of.ts';
 import { orderName } from './claim-orders.ts';
 import {
   type Batch,
+  deadlineHeld,
   hasRunningAttempt,
   orderKey,
   orderOfBatch,
   pauseOf,
+  runningAttempt,
   type State,
   type SubOrder,
 } from './fold.ts';
 import type { TargetIssue } from './issue-claims.ts';
-import { hasSubOrdersLeft, type QueuedOrder } from './ranks.ts';
-import { readySubOrders } from './ready-set.ts';
+import type { QueuedOrder } from './ranks.ts';
+import { mergedOf, readySubOrders } from './ready-set.ts';
 import { recipeLabels } from './recipe-labels.ts';
 import type { Recipes } from './recipes.ts';
 import { sameRepo } from './task-tree.ts';
 
-/** Three orders in progress at once, by default (decided by the maintainer, 2026-10-26). */
+/** Three orders planned or built at once, by default (decided by the maintainer, 2026-10-26). */
 export const DEFAULT_OPEN_ORDERS = 3;
 
 /** What holds what the intake starts, besides the Brewery's free capacity. */
@@ -56,26 +57,51 @@ export const limitsOf = (openOrders: number, recipes: Recipes): Limits => ({
   recipe: (name) => recipes.find(name)?.concurrency,
 });
 
-const LIVE: ReadonlySet<Batch['lane']['kind']> = new Set([
-  'ordered',
-  'brewing',
-  'conditioning',
-  'stuck',
-]);
+const orderedOrBrewing = ({ lane }: Batch): boolean =>
+  lane.kind === 'ordered' || lane.kind === 'brewing';
 
 /**
- * Whether a limit can hold now: some order is open, which every batch Ordered, Brewing,
- * Conditioning or Stuck makes its own.
+ * Whether `batch` is being planned or built, which waiting for an evaluation issue is not. The lane
+ * is asked first: a cancelled batch keeps its started attempt in the fold.
  */
-export const mayHold = (state: State): boolean => openOrders(state).size > 0;
+const plannedOrBuilt = (batch: Batch): boolean => {
+  if (!orderedOrBrewing(batch)) return false;
+  const started = [...batch.steps.values()]
+    .map(runningAttempt)
+    .filter((attempt) => attempt?.phase === 'started');
+  return started.length === 0 || !started.every(deadlineHeld);
+};
+
+/**
+ * The orders, by `orderKey`, with a part that has no batch yet and could start by its plan's
+ * dependencies and the merges and releases recorded.
+ */
+const withPartToStart = (state: State): Set<string> =>
+  new Set(
+    readySubOrders(state)
+      // The ready set has checked the releases, not the `code` dependencies.
+      .filter(
+        ({ order, issue }) =>
+          !state.orders
+            .get(order)
+            ?.dependencies.some(
+              ({ subOrder, blockedBy }) =>
+                subOrder === issue && mergedOf(state, blockedBy).length === 0,
+            ),
+      )
+      .map(({ order }) => orderKey(orderRefOf(state, order))),
+  );
+
+/** Whether a limit can hold now: a recipe's and the touches limit hold by Ordered and Brewing batches. */
+export const mayHold = (state: State): boolean =>
+  [...state.batches.values()].some(orderedOrBrewing) || openOrders(state).size > 0;
 
 /**
  * The orders that keep a slot of the open-order limit `limit`, and those that wait for one
- * by `orderKey`, each with its name as `foedrum status` gives it. An order
- * keeps one while a batch of it, its own or a sub-order's, is Ordered, Brewing, Conditioning or
- * Stuck, or a sub-order of its latest breakdown has no batch yet while its latest batch is not
- * cancelled; unless a person's pause holds it and nothing of it runs. An order that continued
- * since, with nothing started yet, takes a slot only while the others leave one, in the order the
+ * by `orderKey`, each with its name as `foedrum status` gives it. An order keeps one while a batch
+ * of it, its own or a sub-order's, is planned or built, unless a person's pause holds it and
+ * nothing of it runs. An order that continued since, with nothing started yet, wants one also
+ * while a part of it could start, and takes it only while the others leave one, in the order the
  * orders continued: the fold's, so a restart reads the same.
  */
 const slots = (
@@ -83,30 +109,23 @@ const slots = (
   limit: number,
 ): { open: Map<string, string>; waiting: Map<string, string> } => {
   const keeping = new Map<string, string>();
-  // A sub-order's batch is named by its order, a claimed batch as status names it.
-  const nameOf = (order: OrderRef, batch: Batch): string =>
-    order.repo === undefined ? `#${order.issue}` : orderName(state, batch);
+  const continued = state.pauses.continued ?? [];
+  const toStart = withPartToStart(state);
+  const names = new Map<string, string>();
+  // A claimed order holds the one slot its target issue's key names, never its Brewery issue's
+  // number.
   for (const batch of state.batches.values()) {
-    if (!LIVE.has(batch.lane.kind)) continue;
-    if (pauseOf(state, batch) !== undefined && !hasRunningAttempt(batch)) continue;
     const order = orderOfBatch(state, batch);
     const key = orderKey(order);
-    if (keeping.has(key)) continue;
-    keeping.set(key, nameOf(order, batch));
+    // The order's first batch names it: a claimed order's is the claim's own, never a part's. A
+    // sub-order's batch is named by its order, a claimed batch as status names it.
+    const name =
+      names.get(key) ?? (order.repo === undefined ? `#${order.issue}` : orderName(state, batch));
+    names.set(key, name);
+    const held = pauseOf(state, batch) !== undefined && !hasRunningAttempt(batch);
+    const wants = continued.includes(key) && toStart.has(key);
+    if (wants || (plannedOrBuilt(batch) && !held)) keeping.set(key, name);
   }
-  // A claimed order's latest batch is among the order's, and holds the one slot its target issue's
-  // key names, never its Brewery issue's number.
-  for (const { batchIds } of state.orders.values()) {
-    const latest = state.batches.get(batchIds.at(-1) ?? '');
-    if (latest === undefined || latest.lane.kind === 'cancelled') continue;
-    const order = orderOfBatch(state, latest);
-    const key = orderKey(order);
-    const paused = state.pauses.all !== undefined || state.pauses.orders.has(key);
-    if (!keeping.has(key) && !paused && hasSubOrdersLeft(state, order)) {
-      keeping.set(key, nameOf(order, latest));
-    }
-  }
-  const continued = state.pauses.continued ?? [];
   const open = new Map([...keeping].filter(([key]) => !continued.includes(key)));
   const waiting = new Map<string, string>();
   for (const key of continued) {
@@ -164,8 +183,8 @@ const overlap = (one: SubOrder, other: SubOrder): boolean =>
 const activeSubOrders = (state: State): { subOrder: SubOrder; batchId: string }[] =>
   [...state.subOrders.values()].flatMap((subOrder) => {
     const batchId = subOrder.batchIds.find((id) => {
-      const kind = state.batches.get(id)?.lane.kind;
-      return kind === 'ordered' || kind === 'brewing';
+      const batch = state.batches.get(id);
+      return batch !== undefined && orderedOrBrewing(batch);
     });
     return batchId === undefined ? [] : [{ subOrder, batchId }];
   });
@@ -214,8 +233,8 @@ export const startTally = (
     const name = recipeOf(breweryIssueOf(state, batch));
     if (name !== undefined) counts.set(name, (counts.get(name) ?? 0) + 1);
   }
-  const { open: holding, waiting } = slots(state, limits.openOrders);
-  let open = holding.size;
+  const counted = new Set(openOrders(state, limits.openOrders).keys());
+  const continued = state.pauses.continued ?? [];
   // The sub-orders that are Ordered or Brewing, or that this walk started.
   const active = activeSubOrders(state).map(({ subOrder }) => subOrder);
   const subOrderOf = ({ subOrder }: QueuedOrder): SubOrder | undefined =>
@@ -233,13 +252,13 @@ export const startTally = (
       if (name !== undefined && limit !== undefined && (counts.get(name) ?? 0) >= limit) {
         return { kind: 'recipe', recipe: name, limit };
       }
-      // A new order waits at the limit. A sub-order is of an order already open, which it helps
-      // finish, unless that order itself waits for a slot.
-      const waits =
-        entry.subOrder === undefined
-          ? open >= limits.openOrders
-          : waiting.has(orderKey(entry.order));
-      if (waits) return { kind: 'open_orders', limit: limits.openOrders };
+      // A new order waits at the limit. A part of an order helps finish it and does not, unless a
+      // person continued that order and it has no slot.
+      const key = orderKey(entry.order);
+      const queues = entry.subOrder === undefined || continued.includes(key);
+      if (queues && !counted.has(key) && counted.size >= limits.openOrders) {
+        return { kind: 'open_orders', limit: limits.openOrders };
+      }
       const own = subOrderOf(entry);
       const holder = own === undefined ? undefined : active.find((other) => overlap(own, other));
       return holder === undefined ? undefined : { kind: 'touches', holder: holder.issue };
@@ -247,7 +266,7 @@ export const startTally = (
     start: (entry) => {
       const name = entryRecipe(entry);
       if (name !== undefined) counts.set(name, (counts.get(name) ?? 0) + 1);
-      if (entry.subOrder === undefined) open++;
+      counted.add(orderKey(entry.order));
       const own = subOrderOf(entry);
       if (own !== undefined) active.push(own);
     },

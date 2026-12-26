@@ -341,19 +341,25 @@ describe('the open-order slot of an order with a sub-order dropped (ADR 1570)', 
     ended('147-1', batchPull, 'merged'),
   ];
 
-  it('keeps the slot while a sub-order has no batch yet (regression test)', () => {
+  /** A person paused and continued every order: #136 keeps its place while a part can start. */
+  const continued: Event[] = [
+    eventBuilders['order.paused']({}),
+    eventBuilders['order.continued']({}),
+  ];
+
+  it('holds no slot while a sub-order has no batch yet', () => {
     const folded = fold(open);
-    assert.deepEqual([...openOrders(folded).keys()], ['#136']);
     assert.equal(hasSubOrdersLeft(folded, { issue: 136 }), true);
+    assert.deepEqual([...openOrders(folded).keys()], []);
   });
 
-  it('frees the slot once the sub-order with no batch is dropped', () => {
-    const folded = fold([...open, subOrderDropped(148, why, '136-1')]);
+  it('frees the slot of a continued order once the sub-order with no batch is dropped', () => {
+    const folded = fold([...open, ...continued, subOrderDropped(148, why, '136-1')]);
     assert.deepEqual([...openOrders(folded).keys()], []);
     assert.equal(hasSubOrdersLeft(folded, { issue: 136 }), false);
   });
 
-  it('keeps the slot while another sub-order with no batch is left', () => {
+  it('keeps the slot of a continued order while another sub-order with no batch is left', () => {
     const folded = fold([
       ...open.slice(0, 1),
       eventBuilders['order.decomposed']({
@@ -366,6 +372,7 @@ describe('the open-order slot of an order with a sub-order dropped (ADR 1570)', 
         dependencies: [],
       }),
       ...open.slice(2),
+      ...continued,
       subOrderDropped(148, why, '136-1'),
     ]);
     assert.deepEqual([...openOrders(folded).keys()], ['#136']);

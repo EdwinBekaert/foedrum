@@ -254,8 +254,8 @@ describe("a claimed order's slot of the open-order limit (ADR 0545)", () => {
     blockedBy: 0,
   });
 
-  it('is one, whether a sub-order brews or is still to start', () => {
-    assert.deepStrictEqual([...openOrders(fold(base)).keys()], [`${web}#3`]);
+  it('is one while a sub-order brews, and none while its sub-orders are only to start', () => {
+    assert.deepStrictEqual([...openOrders(fold(base)).keys()], []);
     assert.deepStrictEqual([...openOrders(fold([...base, ...brewing21])).keys()], [`${web}#3`]);
   });
 
