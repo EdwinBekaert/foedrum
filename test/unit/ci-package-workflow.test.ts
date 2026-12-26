@@ -106,9 +106,13 @@ describe('package.yml and the commit of the package', () => {
     const at = indexOf('foedrum/dist/commit.json');
     assert.ok(at >= indexOf('npm install --no-audit'), 'no step reads the installed commit file');
     const step = steps()[at] ?? '';
-    assert.match(step, /GITHUB_SHA|github\.sha/);
-    assert.match(step, /\btest\b|exit|assert/);
-    assert.doesNotMatch(step, /continue-on-error|\|\| true/);
+    // The whole line: the commit read from the installed file must equal the run's, and nothing
+    // may stand before or after the comparison that would turn its failure into success.
+    assert.match(
+      step,
+      /^ *(?:run: *)?test "\$\(node [^\n]*node_modules\/foedrum\/dist\/commit\.json'\)\.commit"\)" = "\$GITHUB_SHA"$/m,
+    );
+    assert.doesNotMatch(step, /continue-on-error/);
   });
 
   it('uploads the tarball after its install steps', () => {
