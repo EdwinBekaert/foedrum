@@ -389,7 +389,7 @@ export const historyTableOf = (history: string): string => {
   );
   const rows = [...settings.values()].map((runs) => {
     const [{ model, effort, defects }] = runs as [(typeof runs)[number]];
-    const kept = runs.flatMap((line) => ('others' in line ? [line] : []));
+    const kept = runs.filter((line) => 'others' in line);
     /** The mean of what the runs kept of `value`, or `-` when none did. */
     const meanOf = (value: (line: (typeof kept)[number]) => number, digits: number, unit = '') =>
       kept.length === 0
