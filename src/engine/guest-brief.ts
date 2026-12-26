@@ -98,13 +98,17 @@ const INTRO =
 const SYSTEM_RUN_STEP = 'run';
 
 /** The step of the batch's recipe that runs the system of a proven Dependabot bump, when it has one. */
-const systemStepOf = (steps: Steps, options: GuestBriefEffectsOptions): string | undefined => {
+const systemStepOf = (
+  steps: Steps,
+  options: GuestBriefEffectsOptions,
+  asked: Asked,
+): string | undefined => {
   const name = steps.batch.recipe?.name;
   const runs =
     options.runsSystem ?? ((_recipe: string, stepId: string) => stepId === SYSTEM_RUN_STEP);
   return name === undefined
     ? undefined
-    : steps.ids.find((stepId) => steps.recipe?.has(stepId) === true && runs(name, stepId));
+    : steps.ids.find((stepId) => steps.recipe?.has(stepId) === true && runs(name, stepId, asked));
 };
 
 /** The most characters of the log of the system run, and of the build's output, a brief shows. */
@@ -256,14 +260,21 @@ interface DueBrief {
  * files. The brief of a proven Dependabot bump opens with its verdict and shows the system.
  */
 const renderOf =
-  (state: State, batch: Batch, repo: string, head: string, options: GuestBriefEffectsOptions) =>
+  (
+    state: State,
+    batch: Batch,
+    repo: string,
+    head: string,
+    options: GuestBriefEffectsOptions,
+    asked: Asked,
+  ) =>
   (title: string, files: readonly ChangedFile[]): string => {
     const { told, toldClaim } = toldFrame(state, batch, withoutClosingKeywords);
     const { steps, onHead } = stepsOf(state, batch, options.recipes);
     const size = sizeOf(files);
     const does = doesLines(steps, told);
     // The run step has its own section, so it is no line of the checks.
-    const systemStep = systemStepOf(steps, options);
+    const systemStep = systemStepOf(steps, options, asked);
     const checks = [
       ...checkLines(steps, told, systemStep),
       ...notRunLines(steps, systemStep, told),
@@ -363,16 +374,11 @@ export const guestBriefEffects = (options: GuestBriefEffectsOptions): DriverEffe
       const text = effectKey.encode(key);
       if (state.effects.has(text)) return [];
       const { repo, number } = pullRequestOf(claimed.url);
-      const { recipes, repositories, runsSystem } = options;
+      const { recipes, repositories } = options;
       const asked = askedOf(state, batchId, repositories);
-      const bound = {
-        ...options,
-        recipes: recipesFor(recipes, state, batchId, repositories),
-        ...(runsSystem === undefined
-          ? {}
-          : { runsSystem: (name: string, stepId: string) => runsSystem(name, stepId, asked) }),
-      };
-      briefs.set(text, { repo, number, render: renderOf(state, batch, repo, claimed.head, bound) });
+      const bound = { ...options, recipes: recipesFor(recipes, state, batchId, repositories) };
+      const render = renderOf(state, batch, repo, claimed.head, bound, asked);
+      briefs.set(text, { repo, number, render });
       // Before the brief, so the pull request never shows two at once.
       const earlier = earlierBriefComments(state, batch).flatMap((comment) => {
         const hideKey = guestBriefHiddenKey(batchId, comment);
