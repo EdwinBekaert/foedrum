@@ -7,6 +7,7 @@ import { type ClaudeSession, claudeArgs } from '../claude-command.ts';
 import { readClaudeStream } from '../claude-stream.ts';
 import type { BrewerPrompt } from '../prompt.ts';
 import { CLAUDE_LOGIN } from './login.ts';
+import { claudePermissions } from './permissions.ts';
 
 /** A login key the provider refused, as claude says it on stderr. */
 const INVALID_KEY = /\binvalid api key\b/i;
@@ -46,9 +47,7 @@ const runOf = (plan: AttemptPlan, session: ClaudeSession, stdin: BrewerPrompt): 
 
 export const claudeAgent: AgentProgram = {
   name: 'claude',
-  permissions: () => {
-    throw new Error('not implemented');
-  },
+  permissions: claudePermissions,
   login: CLAUDE_LOGIN,
   lastingRefusal: (stderr) => LASTING_REFUSALS.some((refusal) => refusal.test(stderr)),
   refusedKey: (stderr) => INVALID_KEY.test(stderr),

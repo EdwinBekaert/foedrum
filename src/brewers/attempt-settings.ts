@@ -4,13 +4,10 @@
 
 import { writeFileSync } from 'node:fs';
 import { posix } from 'node:path';
-import {
-  AgentSettings,
-  AttemptSettings,
-  alwaysDenied,
-  scopedRule,
-} from '../schemas/attempt-settings.ts';
+import { AgentSettings } from '../schemas/attempt-settings.ts';
 import { z } from '../schemas/zod.ts';
+import { claudeAgent } from './claude/agent.ts';
+import { AttemptSettings } from './claude/permissions.ts';
 
 export interface AttemptPermissions {
   /** The brewer's tools.allow with the repository's toolchain commands. */
@@ -108,8 +105,8 @@ const valid = <T extends z.ZodType>(schema: T, settings: unknown): z.infer<T> =>
 };
 
 /**
- * The settings of an attempt: its rules, each bare file tool scoped to the worktree,
- * the rules every attempt denies, and the sandbox. `--tools` still decides which tools exist.
+ * The settings of an attempt: claude's rules for its brewer's (`claudeAgent.permissions`), and the
+ * sandbox. `--tools` still decides which tools exist.
  */
 export function attemptSettings({
   allow,
@@ -123,11 +120,12 @@ export function attemptSettings({
   // Parsed apart, so an agent's key never takes the place of one the runner writes.
   const login = valid(AgentSettings, agentSettings);
   const hidden = Object.keys(login.env ?? {});
+  const rules = claudeAgent.permissions({ allow, deny });
   return valid(AttemptSettings, {
     ...login,
     permissions: {
-      allow: [...new Set(allow.map(scopedRule))],
-      deny: [...new Set([...deny, ...alwaysDenied(allow)])],
+      allow: [...rules.allow],
+      deny: [...rules.deny],
       // Sandboxed commands lose the home directory and the other user roots.
       ...(sandbox ? { blockReadsOutsideWorkingDirectories: true } : {}),
       ...(additionalDirectories === undefined

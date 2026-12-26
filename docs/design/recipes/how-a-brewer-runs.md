@@ -17,6 +17,9 @@ claude --print --verbose --output-format stream-json
                                                       # the prompt on stdin, no prompt argument
 ```
 
+- `claude`'s permission rules are made and checked in one place, `src/brewers/claude/permissions.ts`.
+  `permissions(rights)` of its agent object makes the allow rules, the deny rules and the tool list from a brewer's rules, and every caller takes them from the object: the settings file of a headless, interactive or resumed run, and `--tools`.
+  The check of the settings file judges those words by a grammar of its own, apart from the rules of brewer files; the two share only the reading of rules and of git and gh commands (`src/schemas/primitives.ts`).
 - The settings file is written from a strict schema (`AttemptSettings`): `claude` silently drops a settings file that fails its validation, deny rules included.
   It always denies `AskUserQuestion` and `git push` in each shell the brewer has, and the `--pathspec-from-file` of `git add`, `git rm`, `git commit` and `git restore` in each shell with a rule that may start one of them ([ADR 0487](../../adr/0487-a-committing-brewer-may-git-restore-and-its-pathspec-from-file-is-denied.md)), the `--file` and `--template` of `git commit` in each shell with a rule that may start it ([ADR 0498](../../adr/0498-git-commit-reads-its-message-from-no-file.md)), and refuses an allow rule that reaches git with no fixed subcommand, the toolchain's included (ADR 0062).
   A bare tool name in `deny` removes the tool, a scoped rule denies matching calls.
@@ -112,6 +115,7 @@ The program is this code; the named agent is a block of `models.jsonc`, whose mo
 Nothing picks an object by the block's `kind` yet: `claude` is the only kind, and the headless runner is always given `claudeAgent` (`headlessRunner`, `src/brewers/interactive-runner.ts`).
 
 - `name` is the program's, as a refusal to start and the summaries and reasons of `settleAttempt` name it.
+- `permissions` gives the program's allow rules, deny rules and tool list for an attempt's rights, its brewer's rules.
 - `login` names the variables its login needs, by name and by the start of a name.
   `claude`'s are `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_GIT_BASH_PATH` and every `ANTHROPIC_*` name, and a check's and a setup's environment hold none of them.
 - `lastingRefusal` says whether what the program wrote on stderr is a refusal its next start would meet again.
@@ -145,7 +149,7 @@ It holds no `ANTHROPIC_*` variable either, so a brewer's login is its agent's an
 
 An interactive step's attempt runs as a person's `claude` session in `foedrum brew`'s terminal instead, and ends by the out doc it wrote through the same `settleAttempt`: [interactive steps](interactive-steps.md).
 
-**Code, the agent object:** `AgentProgram`, `AgentRun` and `AttemptPlan` in `src/brewers/agent.ts`; `claudeAgent` in `src/brewers/claude/agent.ts`, its login in `src/brewers/claude/login.ts`, over `claudeArgs` (`src/brewers/claude-command.ts`), `attemptSettings` (`src/brewers/attempt-settings.ts`), `readClaudeStream` (`src/brewers/claude-stream.ts`) and `isAskedModel` (`src/brewers/claude/model.ts`)
+**Code, the agent object:** `AgentProgram`, `AgentRun` and `AttemptPlan` in `src/brewers/agent.ts`; `claudeAgent` in `src/brewers/claude/agent.ts`, its login in `src/brewers/claude/login.ts`, its rules and the check of its settings file in `src/brewers/claude/permissions.ts`, over `claudeArgs` (`src/brewers/claude-command.ts`), `attemptSettings` (`src/brewers/attempt-settings.ts`), `readClaudeStream` (`src/brewers/claude-stream.ts`) and `isAskedModel` (`src/brewers/claude/model.ts`)
 
 **Code, the runner's run:** `attemptRun` in `src/brewers/runner.ts` holds the order of its steps, which share one `AttemptRun` that the stall clock reads too ([ADR 2244c](../../adr/2244c-the-mapped-red-proof-and-the-claude-runner-run-as-named-steps-and-one-function-reads-a-file-at-a-commit.md))
 

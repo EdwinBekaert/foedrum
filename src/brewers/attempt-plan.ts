@@ -29,8 +29,8 @@ import {
   outDocContract,
   promptFileOf,
   type Resumed,
-  toolsOf,
 } from './attempt-session.ts';
+import { claudeAgent } from './claude/agent.ts';
 import { assembleBrewerPrompt, type PromptInput, type RandomBytes } from './prompt.ts';
 
 /** What one attempt's plan is made from. */
@@ -147,7 +147,7 @@ export function planAttempt(facts: PlanFacts): AttemptPlan {
       model: modelOf(models, brewer),
       effort: effortOf(models, brewer),
       ...(maxTurns === undefined ? {} : { maxTurns }),
-      tools: toolsOf(allow),
+      tools: claudeAgent.permissions(permissions).tools,
       session: { kind: resumes === undefined ? 'new' : 'resume', id: sessionId },
     },
     permissions,

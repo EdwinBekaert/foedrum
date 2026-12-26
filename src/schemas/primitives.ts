@@ -65,27 +65,23 @@ export const ToolRule = z
   .string()
   .regex(/^[A-Za-z][\w-]*(?:\([^\r\n]+\))?$/, 'Must be a tool name, optionally with "(specifier)"');
 
-// Claude Code checks file permissions against Read(path) and Edit(path) rules only: Edit rules
-// cover every tool that edits files, and Read rules, best-effort, Grep and Glob. It never consults
-// a path rule for Write, MultiEdit, NotebookEdit or Glob.
-export const consultedFor: Readonly<Record<string, 'Read' | 'Edit'>> = {
-  Read: 'Read',
-  Grep: 'Read',
-  Glob: 'Read',
-  Edit: 'Edit',
-  Write: 'Edit',
-  MultiEdit: 'Edit',
-  NotebookEdit: 'Edit',
-};
-const unconsultedPathTools = new Set(['Write', 'MultiEdit', 'NotebookEdit', 'Glob']);
+// Claude Code never consults a path rule of these tools: each with the tool whose rule to write
+// instead.
+const unconsultedPathTools = new Map([
+  ['Write', 'Edit'],
+  ['MultiEdit', 'Edit'],
+  ['NotebookEdit', 'Edit'],
+  ['Glob', 'Read'],
+]);
 
 /** Why Claude Code would never consult a path rule, naming the rule to write instead. */
 const unconsultedPathRule = (rule: string, ctx: z.RefinementCtx): void => {
   const { tool, specifier } = parseRule(rule);
-  if (specifier === undefined || !unconsultedPathTools.has(tool)) return;
+  const instead = unconsultedPathTools.get(tool);
+  if (specifier === undefined || instead === undefined) return;
   ctx.addIssue({
     code: 'custom',
-    message: `Claude Code never consults a ${tool} path rule such as "${rule}": write "${consultedFor[tool]}(${specifier})"`,
+    message: `Claude Code never consults a ${tool} path rule such as "${rule}": write "${instead}(${specifier})"`,
   });
 };
 
@@ -99,7 +95,7 @@ export const AllowedTool = ToolRule.refine(
 );
 
 /**
- * A rule a brewer's attempt may allow: never one that reaches git with no fixed subcommand. claude
+ * A rule a brewer file may allow: never one that reaches git with no fixed subcommand. claude
  * matches a deny rule against the command as written, so `git -C . push` gets past
  * `Bash(git push *)`; a push is denied only when no allow rule matches it.
  */
@@ -116,7 +112,7 @@ export const BrewerAllowedTool = AllowedTool.refine(
 /**
  * A rule of the permission ceiling or of a repository's tools: never one that names gh. These are
  * not allowlists, so a broad rule such as `Bash(*)` stays; what reaches an attempt is checked by
- * `BrewerAllowedTool`.
+ * the check of the agent's own settings.
  */
 export const CeilingTool = AllowedTool.refine(
   (rule) => !namesGh(rule),
@@ -232,7 +228,7 @@ function readProgram(tool: string, word: string, rest: string, star: boolean): S
  * a quote or a star where the subcommand would be, or with a subcommand that pushes or that a
  * star could make into one.
  */
-function reachesAnyGitCommand(rule: string): boolean {
+export function reachesAnyGitCommand(rule: string): boolean {
   const program = shellProgramOf(rule);
   if (program.kind !== 'program') return program.kind === 'any';
   const { name, rest, star, unreadable } = program;
@@ -262,7 +258,7 @@ function mayBeSubcommandOf(
 /**
  * Whether a shell rule may start `git <subcommand>`, in any spelling of the rule: git by name or
  * path, with that subcommand, or with a star right after a start of it (`git re*`). A wrapper is not
- * read: `BrewerAllowedTool` refuses the ones that reach git.
+ * read: an allow rule that reaches git through one is refused (`reachesAnyGitCommand`).
  */
 export function mayStartGitSubcommand(rule: string, subcommand: string): boolean {
   const program = shellProgramOf(rule);
@@ -284,7 +280,7 @@ function namesGh(rule: string): boolean {
  * a rule that names gh with any arguments, a wrapper with a star or with what follows it
  * unreadable, or git asking its credential helper for the login.
  */
-function reachesGh(rule: string): boolean {
+export function reachesGh(rule: string): boolean {
   const program = shellProgramOf(rule);
   if (program.kind !== 'program') return program.kind === 'any';
   if (namesGh(rule)) return true;
@@ -352,6 +348,11 @@ export const parseRule = (rule: string): { tool: string; specifier?: string } =>
     ? { tool: rule }
     : { tool: rule.slice(0, open), specifier: rule.slice(open + 1, -1) };
 };
+
+/** The tool of each rule, once each, in the order first named. */
+export const toolsOf = (rules: readonly string[]): string[] => [
+  ...new Set(rules.map((rule) => parseRule(rule).tool)),
+];
 
 // The two flags of a brewer's `claude` command line that take tools away; `neverGiven` names what
 // each one removes, so a change to a flag and to that list happens in one place.

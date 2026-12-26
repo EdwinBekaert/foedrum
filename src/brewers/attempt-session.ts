@@ -53,7 +53,7 @@ import {
 import { type PanelBounds, PILOT_PANEL, pilotPanelOutDocOf } from '../schemas/pilot-panel.ts';
 import { PILOT_SCOPE, PilotScopeOutDoc, type ScopePoint } from '../schemas/pilot-scope.ts';
 import { PLAN, planOutDocOf, STOCKTAKE_PLAN, stocktakePlanOutDocOf } from '../schemas/plan.ts';
-import { parseRule } from '../schemas/primitives.ts';
+import { parseRule, toolsOf } from '../schemas/primitives.ts';
 import {
   type OutsideBounds,
   RECIPE_CHOICE,
@@ -63,6 +63,8 @@ import { SANITIZED, SanitizedOutDoc } from '../schemas/sanitized.ts';
 import { SCOUTING, scoutingOutDocOf } from '../schemas/scouting.ts';
 import { attemptFolder } from '../workspace/attempt-worktrees.ts';
 import { type AttemptPermissions, toolchainOf } from './attempt-settings.ts';
+
+export { toolsOf };
 
 /** What `attemptLimits` reads the limits of an attempt of `brewer` from. */
 export interface LimitsOptions {
@@ -250,11 +252,6 @@ function shellCommandsOf(rules: readonly string[]): string[] {
   });
   const anyProgram = commands.some((command) => command === '' || command.startsWith('*'));
   return anyProgram ? [] : [...new Set(commands)];
-}
-
-/** The tool of each rule, once each, in the order first named. */
-export function toolsOf(rules: readonly string[]): string[] {
-  return [...new Set(rules.map((rule) => parseRule(rule).tool))];
 }
 
 /** One example out doc of the contract: the keys every status shares, then the status's own key. */
