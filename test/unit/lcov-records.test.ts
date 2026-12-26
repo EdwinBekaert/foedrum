@@ -41,8 +41,8 @@ describe('parseLcov, several records of one file', () => {
   });
 
   it('takes no branch of a line no record ran', () => {
-    const record = 'SF:a.ts\nBRDA:3,0,0,-\nDA:3,0\nend_of_record\n';
-    assert.deepEqual(branchesOf(record + record, 'a.ts'), [[3, 0, 1]]);
+    const record = 'SF:a.ts\nBRDA:3,0,0,-\nBRDA:3,0,1,-\nDA:3,0\nend_of_record\n';
+    assert.deepEqual(branchesOf(record + record, 'a.ts'), [[3, 0, 2]]);
   });
 
   it('takes no left-out branch from a record that never called a function of the line', () => {

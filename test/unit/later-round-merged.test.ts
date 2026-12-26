@@ -224,6 +224,41 @@ describe('a survivor round with testFiles that merges the base midway and edits 
   });
 });
 
+describe('a survivor round with testFiles that merges the base midway and leaves a file of the step alone', () => {
+  it('takes a test the merge added to it for no added one', async () => {
+    // The first round wrote the file, so the run covers it; the round for the survivors does not.
+    const based = appended(addFile, zero, ['', ...far]);
+    const written = ['def test_new():', '    assert add(1, 1) == 2'];
+    const newTestFile = 'tests/test_new.py';
+    const stronger = appended(newTestFile, written, ['    assert add(2, 2) == 4']);
+    const tests = [
+      { name: 'test_zero', file: addFile, line: 1 },
+      { name: 'test_far', file: addFile, line: 4 },
+      { name: 'test_new', file: newTestFile, line: 1 },
+    ];
+    const end = await proveSurvivorRound({
+      first: newFile(addFile, zero),
+      merge: { before: newFile(newTestFile, written), brought: based.round },
+      round: stronger.round,
+      files: {
+        [addFile]: {
+          before: fileText(zero),
+          merged: based.after,
+          base: based.after,
+          after: based.after,
+        },
+        [newTestFile]: { merged: fileText(written), after: stronger.after },
+      },
+      listed: ['src/add.mjs', addFile, newTestFile],
+      testFiles: 'pytest {files}',
+      map,
+      onCode: pytest(tests),
+      mutated: () => ran(pytest(tests, 'test_far')),
+    });
+    assert.deepEqual(end.ending, noKill);
+  });
+});
+
 describe('a survivor round that writes a test file before it merges the base and after', () => {
   const written = ['def test_new():', '    assert add(1, 1) == 2'];
   const newTestFile = 'tests/test_new.py';
