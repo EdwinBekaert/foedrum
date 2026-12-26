@@ -2,30 +2,12 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { claudeAgent } from '../../src/brewers/claude/agent.ts';
-import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
 import { brewerRunnerWith, realRunnerDeps } from '../../src/brewers/runner.ts';
 import type { AttemptStart } from '../../src/engine/brewer-runner.ts';
 import type { StreamResult } from '../../src/platform/processes.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
-
-const assembled = assembleBrewerPrompt('Make the tests pass.', []);
-if (assembled.kind !== 'assembled') throw new Error('the test prompt was refused');
-
-const plan: AttemptPlan = {
-  cwd: '/work/tree',
-  env: { PATH: '/usr/bin' },
-  prompt: assembled.prompt,
-  call: {
-    model: 'claude-haiku-5-5',
-    effort: 'low',
-    tools: ['Read'],
-    session: { kind: 'new', id: '00000000-0000-4000-8000-000000000001' },
-  },
-  permissions: { allow: ['Read'], deny: [], sandbox: false },
-  settingsFile: '/work/attempt/settings.json',
-};
+import { attemptPlan } from '../helpers/attempt-plan.ts';
 
 const attempt: AttemptStart = {
   ref: { batchId: '21-1', stepId: 'implement', attempt: 1 },
@@ -35,7 +17,7 @@ const attempt: AttemptStart = {
 describe('the runner for any agent', () => {
   it('fails the attempt on a kill the stream process names and the runner does not know', async () => {
     const deps = realRunnerDeps(
-      { agent: claudeAgent, program: '/opt/claude/bin/claude', plan: async () => plan },
+      { agent: claudeAgent, program: '/opt/claude/bin/claude', plan: async () => attemptPlan() },
       async () => assert.fail('git was run'),
     );
     const answer = { exitCode: null, stderr: '', killed: 'unplugged' };

@@ -123,6 +123,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     checkout = () => codeCheckout(),
     comparison = execProcess,
     notify = execProcess,
+    headless = headlessRunner,
   } = options;
   const { workRoot } = setup;
   const code = checkout();
@@ -271,10 +272,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
       openWorktreeMerge({ git, clone: worktreeClonePath(workRoot, repository) }),
     // A brewer attempt's setup runs before claude, in the setup's sandbox, and its checks before
     // its end in the checks'.
-    runner: (claude, plan) => {
-      if (options.headless !== undefined) throw new Error('not implemented');
-      return headlessRunner(claude, setupExec, checksExec)(plan);
-    },
+    runner: (claude, plan) => headless(claude, setupExec, checksExec)(plan),
     exec: checksExec,
     setup: setupExec,
     gh: execProcess,
