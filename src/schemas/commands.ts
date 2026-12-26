@@ -50,6 +50,9 @@ export interface OrderTarget {
   issue: number;
 }
 
+/** An order as a person wrote it: `<alias>#<n>` or `#<n>`. */
+export const givenName = ({ alias, issue }: OrderTarget): string => `${alias ?? ''}#${issue}`;
+
 // `<alias>#<n>`, `#<n>` or `<n>`; `undefined` when it is none of them. `#` starts a comment in
 // bash and PowerShell, so a Brewery issue may go without it.
 const splitIssue = (text: string): OrderTarget | undefined => {
@@ -422,6 +425,57 @@ export type GrantCommand = z.infer<typeof GrantCommand>;
 /** `foedrum revoke <kind>`: takes the right of a kind back from the Barkeeper. */
 export const RevokeCommand = z.strictObject({ command: z.literal('revoke'), kind: z.string() });
 export type RevokeCommand = z.infer<typeof RevokeCommand>;
+
+/** The title of an issue, as long as GitHub takes one. */
+const IssueTitle = NonEmpty.max(256);
+
+/** `foedrum group <title> <issues>...`: one ticket from several issues of one repository. */
+export const GroupCommand = z.strictObject({
+  command: z.literal('group'),
+  title: IssueTitle,
+  issues: z.array(IssueTarget),
+});
+export type GroupCommand = z.infer<typeof GroupCommand>;
+
+/** `foedrum file <title> <body> [--repo <alias>]`: an issue of that repository, else the Brewery. */
+export const FileCommand = z.strictObject({
+  command: z.literal('file'),
+  title: IssueTitle,
+  body: NonEmpty,
+  repo: RepositoryAlias.optional(),
+});
+export type FileCommand = z.infer<typeof FileCommand>;
+
+/** `foedrum label <issue> <labels>...`: adds the labels to the issue. */
+export const LabelCommand = z.strictObject({
+  command: z.literal('label'),
+  issue: IssueTarget,
+  // As long as GitHub takes a label's name.
+  labels: z.array(NonEmpty.max(50)),
+});
+export type LabelCommand = z.infer<typeof LabelCommand>;
+
+/** `foedrum close <issue>`: closes the issue. */
+export const CloseCommand = z.strictObject({ command: z.literal('close'), issue: IssueTarget });
+export type CloseCommand = z.infer<typeof CloseCommand>;
+
+/**
+ * `foedrum send-back <pull-request> <note>`: sends a pull request the Brewery opened, `<alias>#<n>`,
+ * back to its brewers with the note.
+ */
+export const SendBackCommand = z.strictObject({
+  command: z.literal('send-back'),
+  'pull-request': IssueTarget,
+  note: NonEmpty,
+});
+export type SendBackCommand = z.infer<typeof SendBackCommand>;
+
+/** `foedrum barkeeper [--json]`: the Brewery's overview, as lines or as JSON. */
+export const BarkeeperCommand = z.strictObject({
+  command: z.literal('barkeeper'),
+  json: z.literal(true).optional(),
+});
+export type BarkeeperCommand = z.infer<typeof BarkeeperCommand>;
 
 /**
  * `foedrum wind-down`: serve takes no new order and starts no Ordered batch, the batches that brew

@@ -5,6 +5,7 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import type { Event, OrderRef, RightKind, StuckReason, Surface } from '../schemas/events.ts';
+import { batchReached } from './claim-orders.ts';
 import {
   actedOn,
   actedOnAt,
@@ -35,8 +36,12 @@ const classed = (of: BarkeeperClass, names: string) =>
 
 // A Map, so a name like `constructor` finds nothing.
 const TABLE: ReadonlyMap<string, BarkeeperClass> = new Map([
-  ...classed('reading', 'doctor status stuck brewers lenses handover decisions picks replay'),
+  ...classed(
+    'reading',
+    'doctor status stuck brewers lenses handover decisions picks replay barkeeper',
+  ),
   ...classed('kind', 'answer approve cancel concurrency continue pause recipe retry rewind skip'),
+  ...classed('kind', 'group file label close send-back'),
   ...classed(
     'refused',
     'init resume lauter merged drop stop wind-down notify order pr brew mash rank takeover serve grant revoke',
@@ -76,6 +81,12 @@ const COLUMNS = {
   nip: ['recipe nip'],
   // A count of foedrum.jsonc is set on no batch or order, so no row refuses it.
   concurrency: ['concurrency'],
+  // The commands on GitHub. A new issue and a label undo no decision, so no row refuses those.
+  group: ['group'],
+  file: ['file'],
+  label: ['label'],
+  close: ['close'],
+  'send-back': ['send-back'],
 } as const;
 
 type Column = keyof typeof COLUMNS;
@@ -89,7 +100,13 @@ const row = <const D extends string>(
   events: readonly Event['type'][],
   refused: readonly Column[],
   did: string,
-) => ({ decision, events, refused, did });
+) => ({
+  decision,
+  events,
+  did,
+  // What may not end an order may not close its issue either, or group it away.
+  refused: refused.includes('end') ? [...refused, 'group' as const, 'close' as const] : refused,
+});
 
 /** The one table of what stands, which decide reads and the docs show. */
 const ROWS = [
@@ -159,7 +176,7 @@ const ROWS = [
   row(
     'stopped',
     ['batch.stuck'],
-    ['end', 'recipe', 'past', 'ignore', 'back', 'retry'],
+    ['end', 'recipe', 'past', 'ignore', 'back', 'retry', 'send-back'],
     'stopped the batch',
   ),
   row('paused', ['order.paused'], ['end', 'pause', 'continue', 'nip'], 'paused it'),
@@ -167,7 +184,7 @@ const ROWS = [
   row('continued with --all', ['order.continued'], ['end', 'pause'], 'continued every order'),
   row('ranked', ['order.ranked'], ['end', 'pause', 'nip'], 'ranked the order'),
   row('ordered by hand', ['batch.ordered'], ['end'], 'ordered it by hand'),
-  row('taken over', ['batch.taken_over'], ['end'], 'took it over'),
+  row('taken over', ['batch.taken_over'], ['end', 'send-back'], 'took it over'),
   row(
     'sub-order merged or dropped',
     ['sub_order.merged', 'sub_order.dropped'],
@@ -287,6 +304,11 @@ export type KindCommand =
       orders?: OrderRef | undefined;
     }
   | { kind: 'concurrency' }
+  | { kind: 'group'; orders: readonly OrderRef[] }
+  | { kind: 'file' }
+  | { kind: 'label' }
+  | { kind: 'close'; order: OrderRef }
+  | { kind: 'send-back'; batchId: string }
   // Apart, so a check of both kinds narrows the rest to commands of a batch.
   | { kind: 'pause'; order?: OrderRef | undefined }
   | { kind: 'continue'; order?: OrderRef | undefined };
@@ -314,6 +336,11 @@ export const needOf = (state: State, recipes: Recipes, command: KindCommand): Ne
     case 'rewind':
     case 'cancel':
     case 'pause':
+    case 'group':
+    case 'file':
+    case 'label':
+    case 'close':
+    case 'send-back':
       return { kind: command.kind };
     case 'continue':
       return { kind: 'pause' };
@@ -433,7 +460,10 @@ const orderWide = (state: State, column: 'pause' | 'continue', order?: OrderRef)
 };
 
 /** A command on one batch. */
-export type OnBatch = Exclude<KindCommand, { kind: 'pause' | 'continue' | 'concurrency' }>;
+export type OnBatch = Exclude<
+  KindCommand,
+  { kind: 'pause' | 'continue' | 'concurrency' | 'group' | 'file' | 'label' | 'close' }
+>;
 
 /** What stands against ordering the issue of `order`, which has no batch to decide on. */
 const standsOnOrder = (state: State, order: OrderRef): Stand[] => {
@@ -457,6 +487,7 @@ const columnsOf = (
     case 'recipe':
     case 'retry':
     case 'approve':
+    case 'send-back':
       return [command.kind];
     case 'answer': {
       const { findings, answers } = command;
@@ -603,7 +634,19 @@ export const standsAgainst = (
     );
     return held && told(held);
   }
-  if (command.kind === 'concurrency') return undefined;
+  // No row refuses these: see the columns.
+  if (command.kind === 'concurrency' || command.kind === 'file' || command.kind === 'label') {
+    return undefined;
+  }
+  if (command.kind === 'group' || command.kind === 'close') {
+    for (const order of command.kind === 'group' ? command.orders : [command.order]) {
+      const batch = batchReached(state, order);
+      const stands = batch ? standsOn(state, batch) : standsOnOrder(state, order);
+      const held = stands.findLast(({ row }) => refuses(row, command.kind));
+      if (held !== undefined) return told(held);
+    }
+    return undefined;
+  }
   if (command.kind === 'recipe' && command.orders !== undefined) {
     const held = standsOnOrder(state, command.orders).findLast(({ row }) => refuses(row, 'nip'));
     return held && told(held);

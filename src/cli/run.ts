@@ -9,6 +9,7 @@ import type { EventStore } from '../engine/event-store.ts';
 import type { State } from '../engine/fold.ts';
 import type { TargetTracker } from '../engine/intake.ts';
 import type { ClaimHost } from '../engine/issue-claims.ts';
+import type { Desk } from '../engine/issue-commands.ts';
 import type { NipIssue } from '../engine/nipper.ts';
 import type { PullRequestReads } from '../engine/pull-request-claims.ts';
 import type { Recipes } from '../engine/recipes.ts';
@@ -107,6 +108,12 @@ export interface CliContext {
    * it rejects when any of it cannot be read. Only the Barkeeper's `recipe <issue> nip` calls it.
    */
   nipIssue?: (config: BreweryConfig & { brewery: string }, order: OrderIssue) => Promise<NipIssue>;
+  /**
+   * The issues of the repositories on the GitHub host `config` names, read and written through gh's
+   * own login. Only `group`, `file`, `label` and `close` call it; a context without it reaches
+   * none.
+   */
+  issueMarks?: (config: BreweryConfig) => Desk | Promise<Desk>;
   /**
    * The numbers among `fix` of the `open` findings of batch `batchId`'s findings stop that are
    * about a test file its Gauger committed, read with git in the clone and the repository's test
@@ -244,6 +251,12 @@ export interface CliResult {
 }
 
 const HELP = new Set(['-h', '--help']);
+// A text may start with a dash, as a list does, and parseArgs would read it as short options, one a
+// character. So a word with a space in it is hidden from parseArgs, unless it is `--name=value`.
+const DASHED_TEXT = /^-(?!-[^\s=]*=).*\s/s;
+const HIDDEN = '\0';
+const hidden = (word: string): string => (DASHED_TEXT.test(word) ? `${HIDDEN}${word}` : word);
+const shown = (word: string): string => (word.startsWith(HIDDEN) ? word.slice(1) : word);
 const VERSION = '--version';
 const SEE_HELP = 'run foedrum --help for the commands';
 
@@ -423,7 +436,7 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
   const saysWhy = context.surface === 'barkeeper' && barkeeperClass(name) === 'kind';
   // Not strict, so an unknown option is a token this can name instead of parseArgs' message.
   const { tokens } = parseArgs({
-    args: rest,
+    args: rest.map(hidden),
     options: {
       help: { type: 'boolean', short: 'h' },
       ...(command === undefined ? {} : { via: { type: 'string' } as const }),
@@ -436,8 +449,16 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
     strict: false,
     tokens: true,
   });
-  const options = tokens.filter((token) => token.kind === 'option');
-  if (options.some((option) => option.name === 'help')) return usage();
+  const options = tokens
+    .filter((token) => token.kind === 'option')
+    .map((option) => ({
+      ...option,
+      value: option.value === undefined ? undefined : shown(option.value),
+    }));
+  // Only as typed: an `h` among the characters of another word asks for nothing.
+  if (options.some(({ name, index }) => name === 'help' && HELP.has(String(rest[index])))) {
+    return usage();
+  }
   // Before any argument is read further, so a refused command reads and writes nothing.
   if (context.surface === 'barkeeper') {
     // Either would record the command as someone else's.
@@ -503,7 +524,9 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
       optionValues[option.name] = [...(Array.isArray(values) ? values : []), option.value];
     } else optionValues[option.name] = option.value;
   }
-  const values = tokens.flatMap((token) => (token.kind === 'positional' ? [token.value] : []));
+  const values = tokens.flatMap((token) =>
+    token.kind === 'positional' ? [shown(token.value)] : [],
+  );
   if (command === undefined) {
     const [extra] = values;
     if (extra !== undefined) return usageError(`${prefix}: unexpected argument "${extra}"`);

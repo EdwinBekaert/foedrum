@@ -54,6 +54,12 @@ describe('the plugin and the terminal (ADR 0125)', () => {
         'takeover',
         'grant',
         'revoke',
+        'group',
+        'file',
+        'label',
+        'close',
+        'send-back',
+        'barkeeper',
       ],
     );
     for (const name of ['order', 'recipe']) assert.ok(existsSync(skillFile(name)), name);

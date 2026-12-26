@@ -52,16 +52,31 @@ const COLUMNS = {
   'proof skip': ['answer skip'],
   nip: ['recipe nip'],
   concurrency: ['concurrency'],
+  group: ['group'],
+  file: ['file'],
+  label: ['label'],
+  close: ['close'],
+  'send-back': ['send-back'],
 } as const;
 const columns = Object.keys(COLUMNS) as (keyof typeof COLUMNS)[];
+/** The columns of the commands on an issue or a pull request, whose cells are the table's own. */
+type OfGitHub = 'group' | 'file' | 'label' | 'close' | 'send-back';
+const OF_GITHUB: ReadonlySet<string> = new Set<OfGitHub>([
+  'group',
+  'file',
+  'label',
+  'close',
+  'send-back',
+]);
 /**
  * The columns with a cell to run on the batch here. A nip is typed on an issue with no batch and
  * reads GitHub, which barkeeper-nipper.test.ts runs; concurrency names no batch and no order, so
  * one test of its own runs it after every row.
  */
-type Column = Exclude<keyof typeof COLUMNS, 'nip' | 'concurrency'>;
+type Column = Exclude<keyof typeof COLUMNS, 'nip' | 'concurrency' | OfGitHub>;
 const ofBatch = columns.filter(
-  (column): column is Column => column !== 'nip' && column !== 'concurrency',
+  (column): column is Column =>
+    column !== 'nip' && column !== 'concurrency' && !OF_GITHUB.has(column),
 );
 /** The rows that refuse a nip: what stands against every new order, or names the issue. */
 const HOLDS_NIP: ReadonlySet<string> = new Set(['paused', 'wound down', 'ranked']);
@@ -347,7 +362,9 @@ describe('the table of what stands', () => {
     for (const { decision, cells } of table.rows) {
       assert.deepEqual(Object.keys(cells).sort(), [...columns].sort(), decision);
       // Whether another row refuses a nip is the table's own: an issue with a batch gets none.
-      const pinned = columns.filter((column) => column !== 'nip' || HOLDS_NIP.has(decision));
+      const pinned = columns.filter(
+        (column) => !OF_GITHUB.has(column) && (column !== 'nip' || HOLDS_NIP.has(decision)),
+      );
       const refused = pinned.filter((column) => 'refused' in (cells[column] ?? {}));
       const expected: string[] = [
         ...(decision === 'wound down' ? ['recipe'] : (ROWS[decision]?.refused ?? [])),
@@ -364,6 +381,20 @@ describe('the table of what stands', () => {
       }
     }
     for (const decision of Object.keys(ROWS)) assert.ok(found.has(decision), `no row ${decision}`);
+    // The cells of the commands on an issue or a pull request that a command's test runs.
+    const refuses = (column: OfGitHub, decision: string): boolean =>
+      'refused' in (found.get(decision)?.cells[column] ?? {});
+    for (const column of ['group', 'close'] as const) {
+      for (const decision of ['ordered by hand', 'ranked']) {
+        assert.ok(refuses(column, decision), `${decision}, ${column}`);
+      }
+    }
+    for (const decision of ['stopped', 'taken over']) {
+      assert.ok(refuses('send-back', decision), `${decision}, send-back`);
+    }
+    for (const decision of ['paused', 'review that asks for changes']) {
+      assert.ok(!refuses('send-back', decision), `${decision}, send-back`);
+    }
   });
 
   it('has a column for each command and answer word of the Barkeeper', () => {

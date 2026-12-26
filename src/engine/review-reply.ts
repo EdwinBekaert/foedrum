@@ -5,7 +5,7 @@
 // (docs/design/intake/open-pull-requests.md).
 
 import { findSecrets, type IsCommit } from '../formats/secrets.ts';
-import { pullRequestOf } from '../schemas/events.ts';
+import { pullRequestOf, reviewName } from '../schemas/events.ts';
 import type { Disposition } from '../schemas/out-doc.ts';
 import { type EffectKey, PushResult } from '../schemas/store.ts';
 import { commentId, effectMarker, type MarkedComment, markedComment } from './claim-effects.ts';
@@ -16,7 +16,7 @@ import type { MergeBriefHost } from './merge-brief-post.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { knownCommits, recordedPushes, unlinked } from './pull-request.ts';
 import { type ReviewAnswer, reviewAnswers } from './review-remarks.ts';
-import { plain } from './status-comment.ts';
+import { plain, reviewer } from './status-comment.ts';
 
 /** The code host side of a reply: the Brewery's own comments on a pull request. */
 export type ReviewReplyHost = Pick<MergeBriefHost, 'find' | 'create'>;
@@ -57,6 +57,8 @@ export interface ReviewThreads {
 export interface ReviewReplyEffectsOptions {
   host: ReviewReplyHost;
   threads: ReviewThreads;
+  /** The GitHub login gh uses, which the reply names for who typed a send-back note. */
+  login?: string;
 }
 
 /** How much of a brewer's why is read for secrets: what `plain` shows, and room past it. */
@@ -126,8 +128,11 @@ const said = (disposition: Disposition, isCommit: IsCommit): string =>
 const replyText = (
   { reviews, remarks }: Pick<ReviewAnswer, 'reviews' | 'remarks'>,
   isCommit: IsCommit,
+  login: string | undefined,
 ): string => {
-  const names = reviews.map(({ id, by }) => `review ${id} by ${plain(by)}`).join(', ');
+  const names = reviews
+    .map((review) => `${reviewName(review.id)} by ${reviewer(review, login)}`)
+    .join(', ');
   const lines = remarks.map(({ remark, disposition }) => {
     const where =
       remark.file === undefined
@@ -151,7 +156,7 @@ const replyText = (
  * resolves the thread of a fixed one. Each is due once and found again after a kill.
  */
 export const reviewReplyEffects = (options: ReviewReplyEffectsOptions): DriverEffects => {
-  const { host, threads } = options;
+  const { host, threads, login } = options;
   // The reply behind each key `due` gave; the driver asks `due` before it applies a key.
   const replies = new Map<string, DueReply>();
   const threadReplies = new Map<string, DueThreadReply>();
@@ -194,7 +199,7 @@ export const reviewReplyEffects = (options: ReviewReplyEffectsOptions): DriverEf
           replies.set(effectKey.encode(summary), {
             repo,
             number,
-            text: replyText(answer, isCommit),
+            text: replyText(answer, isCommit, login),
           });
         }
         const inThreads = answer.remarks.flatMap(({ remark, disposition }) => {

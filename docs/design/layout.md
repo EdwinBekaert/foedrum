@@ -53,3 +53,4 @@ foedrum/<owner>.<name>/<rest>        branches, prefixed with the Brewery that pu
 ```
 
 On a claimed issue it also gets the Brewery's assignee, the `foedrum:claimed` label until the claim is released, and claim and release comments ([target-repository issues](intake/target-issues.md)).
+Its issues are also opened, labelled, commented on and closed by [`foedrum group`, `file`, `label` and `close`](humans/commands.md#issues-and-pull-requests), which a person types, or the Barkeeper with the right of each.
