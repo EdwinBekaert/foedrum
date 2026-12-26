@@ -8,7 +8,6 @@ import { type CoveredLine, type ReadCoverage, reportPath } from './coverage-repo
 const DA = /^DA:(\d+),(\d+)(?:,[^,]*)?$/;
 const BRDA = /^BRDA:(\d+),[^,]+,[^,]+,(\d+|-)$/;
 
-/** The lines of an LCOV report, its paths relative to `root`, or why it is not one. */
 /** What every record of one file says of it. */
 interface FileRecords {
   hits: Map<number, number>;
@@ -65,7 +64,7 @@ export function parseLcov(text: string, root: string): ReadCoverage {
       const place = record.listed.get(at) ?? 0;
       record.listed.set(at, place + 1);
       const branches = record.of.branches.get(at) ?? [];
-      branches[place] = branches[place] === true || (taken !== '-' && Number(taken) > 0);
+      branches[place] ||= taken !== '-' && Number(taken) > 0;
       record.of.branches.set(at, branches);
     }
   }
