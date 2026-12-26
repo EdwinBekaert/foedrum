@@ -60,7 +60,7 @@ export type CommandObject = z.infer<typeof CommandObject>;
 export const Command = z.union([CommandLine, CommandObject]);
 export type Command = z.infer<typeof Command>;
 
-/** The words a rule may use. What tool each stands for is each agent's own to say (ADR 1600d). */
+/** The words a rule may use. What tool each stands for is each agent's own to say. */
 const RULE_WORDS = [
   'read',
   'search',
