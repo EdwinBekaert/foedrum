@@ -201,7 +201,8 @@ Each starts with `--dry-run`, which shows what will run before any token is spen
 | 7 | Which effort does deep-brew's final Taster need? | The escaped defects with one Taster through its seven lenses, on `strong` at `small` and `moderate` | `small` finds as many defects |
 
 A recipe can change on the results of tests 1 to 5 and 7 without waiting for test 6, which is about 45 full brews.
-`--escaped` takes no model or effort yet, so tests 1 to 5 and 7 ran on a changed copy of the script; #2284 adds both.
+`--escaped` takes `--model` and `--effort` ([ADR 2284](../adr/2284-the-escaped-set-is-tasted-on-any-model-and-effort-and-tells-good-levels-apart.md)); tests 1 to 5 and 7 ran before it did, on a changed copy of the script.
+It tastes through `pint`'s four Tasters, so test 7's one Taster is not among its options.
 What a subscription counts per model is not published, so each test also notes the share of the usage window it used, where that can be read.
 
 ## What the tests showed
