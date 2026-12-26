@@ -16,6 +16,7 @@ import { resolveExecutable } from '../platform/executables.ts';
 import { openInNewWindow } from '../platform/new-window.ts';
 import {
   type ExecProcess,
+  execProcess,
   type ForegroundProcess,
   foregroundProcess,
   type LaunchProcess,
@@ -23,7 +24,7 @@ import {
   stopOnSignals,
 } from '../platform/processes.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
-import { agentOf, DEFAULT_AGENT } from '../schemas/models.ts';
+import { agentOf } from '../schemas/models.ts';
 import { openSessionFolder } from '../workspace/barkeeper-checkouts.ts';
 import { runGitWith } from '../workspace/git.ts';
 import { noSessionsOf, outsideSession, thisMachine } from './brew-main.ts';
@@ -31,6 +32,7 @@ import { done, failed } from './commands.ts';
 import type { CliResult } from './run.ts';
 import {
   attemptClone,
+  barkeeperChoice,
   baseRef,
   mergedModels,
   readBreweryConfig,
@@ -110,24 +112,40 @@ const openWindow = async (
   );
 };
 
-// The `barkeeper` key of foedrum.jsonc, then the Brewery's agent and the session's own defaults.
 const modelAndEffort = (cwd: string, config: BreweryConfig, models: string | undefined) => {
   const problems: string[] = [];
   const agents = mergedModels(models, readBreweryFiles(cwd).defaults?.models, problems);
   if (agents === undefined) throw new Error(problems.join(' '));
-  const name = config.barkeeper?.agent ?? config.agent ?? DEFAULT_AGENT;
+  const { agent: name, brewer } = barkeeperChoice(config);
   const agent = agentOf(agents, name);
   if (agent === undefined) throw new Error(undefinedAgent(agents, name));
-  const brewer = {
-    name: 'barkeeper',
-    model: config.barkeeper?.model ?? 'strong',
-    effort: config.barkeeper?.effort ?? 'moderate',
-  } as const;
   return {
     model: modelOf(agent, brewer),
     effort: effortOf(agent, brewer),
     agentSettings: agent.settings,
   };
+};
+
+// Before it, a call the session's hook fails on goes on to the permission rules
+// (docs/design/humans/barkeeper.md, Limits).
+const CLAUDE_NEEDED = '2.1.295';
+const VERSION_TIMEOUT_MS = 10_000;
+
+/** Why the session cannot open on the `claude` found, or undefined when it can. */
+const claudeRefusal = async (
+  claude: string,
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  exec: ExecProcess,
+): Promise<string | undefined> => {
+  const options = { cwd, env, timeoutMs: VERSION_TIMEOUT_MS };
+  const { exitCode, stdout } = await exec(claude, ['--version'], options);
+  const found = exitCode === 0 ? /^\d+\.\d+\.\d+/.exec(stdout)?.[0] : undefined;
+  if (found === undefined) {
+    return `claude --version gave no version, and foedrum barkeeper needs ${CLAUDE_NEEDED} or later`;
+  }
+  if (found.localeCompare(CLAUDE_NEEDED, 'en', { numeric: true }) >= 0) return undefined;
+  return `claude ${found} is older than ${CLAUDE_NEEDED}, which foedrum barkeeper needs; update Claude Code`;
 };
 
 /**
@@ -157,6 +175,12 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
     local: readText('.foedrum', 'local.jsonc'),
   };
   const config = readBreweryConfig(files.config, cwd);
+  if (config.turnedOff?.brewers?.includes('barkeeper')) {
+    return said(
+      1,
+      'foedrum.jsonc: turnedOff names the brewer barkeeper, so no session opens; take it out of turnedOff to open one',
+    );
+  }
   const { model, effort, agentSettings } = modelAndEffort(cwd, config, readText('models.jsonc'));
   const workRoot = workRootOfFiles(files, shell.home);
   if (workRoot === undefined) {
@@ -164,6 +188,9 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
   }
   const claude = resolve('claude');
   if (claude === undefined) return said(1, 'claude is not on the PATH');
+  const env = barkeeperEnv(run.env, shell.platform);
+  const refusal = await claudeRefusal(claude, cwd, env, run.exec ?? execProcess);
+  if (refusal !== undefined) return said(1, refusal);
   const instructions = loadBrewery(cwd)
     .catalog.brewers.filter(({ name }) => name === 'barkeeper')
     .map((brewer) => brewer.instructions.trim())
@@ -200,7 +227,7 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
       shell.say(TRUST);
       const tools = barkeeperTools(webAccess);
       const args = barkeeperArgs({ model, effort, tools, settingsFile, promptFile });
-      const exitCode = await shell.claude(claude, args, cwd, barkeeperEnv(run.env, shell.platform));
+      const exitCode = await shell.claude(claude, args, cwd, env);
       return { exitCode, stdout: '', stderr: '' };
     } finally {
       await folder.remove();
