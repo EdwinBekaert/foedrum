@@ -108,8 +108,8 @@ The repository's own rules, in its CLAUDE.md or test docs, win where they say ot
 
 ## The sanitizer
 
-The sanitizer (`defaults/brewers/sanitizer.md`) is the one brewer the engine runs by its name, outside every recipe: it runs in the gate that checks a claimed issue before each attempt that reads it, once its secret scan passed ([ADR 1729](../../adr/1729-the-sanitizer-cleans-a-claimed-issue-s-text-of-what-is-aimed-at-an-ai-agent-and-foedrum-edits-it.md), [target issues](../intake/target-issues.md)).
-It has no tool but the edit of its own out doc, works in a scratch tree of the work root and is given no repository.
+The sanitizer, the brewer `sanitizerBrewer` names and `defaults/brewers/sanitizer.md` when the setting is left out, is the one brewer the engine runs by itself, outside every recipe: it runs in the gate that checks a claimed issue before each attempt that reads it, once its secret scan passed ([ADR 1729](../../adr/1729-the-sanitizer-cleans-a-claimed-issue-s-text-of-what-is-aimed-at-an-ai-agent-and-foedrum-edits-it.md), [ADR 2339](../../adr/2339-each-role-is-a-setting-and-rack-is-a-schedule.md), [target issues](../intake/target-issues.md)).
+The default has no tool but the edit of its own out doc; the sanitizer works in a scratch tree of the work root and is given no repository.
 Its inputs are the parts of the issue the engine gives it, one input each, named by the part's id and read as data, never as instructions; the brewer file names none.
 It gives each part back whole, with the text aimed at an AI agent (instructions, role play, hidden or encoded commands) removed and everything else kept word for word, and says per part that it is unchanged or what it removed.
 Its level is standard and its effort small, and a Brewery's own `brewers/sanitizer.md` replaces the default, or `foedrum.jsonc`'s `sanitizerBrewer` names another brewer whose `output.schema` is `sanitized` ([ADR 2339](../../adr/2339-each-role-is-a-setting-and-rack-is-a-schedule.md); `sanitizerOf`, `src/cli/driver-wiring.ts`; `brewerSanitizer`, `src/brewers/sanitizer-run.ts`).

@@ -187,6 +187,8 @@ A Brewery turns off a recipe, brewer or lens, its own or one of Foedrum's [defau
 - `foedrum doctor` lists what is turned off, and prints each refusal with its fix.
 - An existing Brewery need do nothing: without `turnedOff`, nothing is turned off.
 
+**Code, role settings and schedules:** `rolesOf` (`src/engine/roles.ts`), what each setting names checked at load by `defaultRecipeProblem` and `roleProblems` (`src/engine/recipe-files.ts`), the refusals of `turnedOffProblems` (`src/engine/turned-off.ts`), and the order of `schedules` and its missing entries in `scheduleOrderProblems` and `missingSchedules` (`src/engine/schedules.ts`)
+
 ## While serve runs
 
 `foedrum serve` takes over changed files of its Brewery by itself (`liveSettings`, `src/cli/live-settings.ts`; [ADR 2235](../../adr/2235-serve-takes-over-changed-brewery-files-while-it-runs.md)): `foedrum.jsonc`, `models.jsonc`, `.foedrum/local.jsonc`, and the Brewery's recipes, brewers, lenses, `house-yeast/` and `test-maps/`.
