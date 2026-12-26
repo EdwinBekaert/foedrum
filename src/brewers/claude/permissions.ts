@@ -103,7 +103,7 @@ const scopedRule = (rule: string): string => {
 };
 
 /** claude's tool for each word of a rule. */
-const TOOL_OF: Readonly<Record<RuleWord, string>> = {
+export const TOOL_OF: Readonly<Record<RuleWord, string>> = {
   read: 'Read',
   search: 'Grep',
   find: 'Glob',
