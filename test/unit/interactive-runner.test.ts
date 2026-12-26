@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
+import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import { interactiveArgs, resumeArgs } from '../../src/brewers/claude-command.ts';
 import {
   headlessRunner,
@@ -167,6 +168,34 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
     ]);
     assert.equal(ending.kind, 'succeeded');
     assert.equal(text, (written as { text: string }).text);
+  });
+
+  it("writes a session's settings with the rules claude's permissions(rights) gives", async (t) => {
+    const given = {
+      allow: ['Read(given/**)'],
+      deny: ['AskUserQuestion', 'WebSearch'],
+      tools: ['Read', 'WebSearch'],
+    };
+    const asked = t.mock.method(claudeAgent, 'permissions', () => given).mock;
+    const written: unknown[] = [];
+    const files: InteractiveRunnerDeps['files'] = {
+      writeSettings: (_file, settings) => {
+        written.push(settings.permissions);
+      },
+      writeSystemPrompt: () => {},
+      writePrompt: () => {},
+      readOutDoc: () => ({ kind: 'missing' }),
+      clearOutDoc: () => {},
+      restoreOutDoc: () => {},
+    };
+    await runner('resume', { files }).start(attempt).ended;
+    assert.deepEqual(written, [{ allow: given.allow, deny: given.deny }]);
+    assert.ok(asked.calls.length > 0);
+    for (const {
+      arguments: [rights],
+    } of asked.calls) {
+      assert.deepEqual([rights?.allow, rights?.deny], [['Read', 'Write'], []]);
+    }
   });
 
   // The takeover keeps the engine's rules, for the requests after a compaction too.

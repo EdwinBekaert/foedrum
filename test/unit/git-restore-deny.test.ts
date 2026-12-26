@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { AttemptSettings, alwaysDenied } from '../../src/schemas/attempt-settings.ts';
+import { AttemptSettings, alwaysDenied } from '../../src/brewers/claude/permissions.ts';
 import { mayStartGitSubcommand } from '../../src/schemas/primitives.ts';
 
 // The deny of `git restore --pathspec-from-file` follows the allow rule's meaning, not its

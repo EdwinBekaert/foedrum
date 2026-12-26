@@ -46,6 +46,9 @@ const runOf = (plan: AttemptPlan, session: ClaudeSession, stdin: BrewerPrompt): 
 
 export const claudeAgent: AgentProgram = {
   name: 'claude',
+  permissions: () => {
+    throw new Error('not implemented');
+  },
   login: CLAUDE_LOGIN,
   lastingRefusal: (stderr) => LASTING_REFUSALS.some((refusal) => refusal.test(stderr)),
   refusedKey: (stderr) => INVALID_KEY.test(stderr),

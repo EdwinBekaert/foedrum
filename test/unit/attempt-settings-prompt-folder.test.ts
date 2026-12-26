@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { attemptSettings, writeAttemptSettings } from '../../src/brewers/attempt-settings.ts';
-import { AttemptSettings } from '../../src/schemas/attempt-settings.ts';
+import { AttemptSettings } from '../../src/brewers/claude/permissions.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 const promptFolder = '/root/attempt-settings/12-1/brew/1.prompt';
