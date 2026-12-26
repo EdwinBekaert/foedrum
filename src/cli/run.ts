@@ -185,6 +185,11 @@ export interface CliContext {
    */
   watch: () => Promise<CliResult>;
   /**
+   * Opens the Barkeeper's session in this terminal, or in a new window, for `foedrum barkeeper`;
+   * a context without it opens none.
+   */
+  barkeeper?: (newWindow: boolean) => Promise<CliResult>;
+  /**
    * Draws a moving mark on standard error for the length of a call, on a terminal only: a command
    * that reads or changes the Brewery's store runs its read and fold in one. A context without it
    * draws none.

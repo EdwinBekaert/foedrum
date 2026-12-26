@@ -471,10 +471,11 @@ export const SendBackCommand = z.strictObject({
 });
 export type SendBackCommand = z.infer<typeof SendBackCommand>;
 
-/** `foedrum barkeeper [--json]`: the Brewery's overview, as lines or as JSON. */
+/** `foedrum barkeeper`: the Barkeeper's session; with `--json` the Brewery's overview. */
 export const BarkeeperCommand = z.strictObject({
   command: z.literal('barkeeper'),
   json: z.literal(true).optional(),
+  'new-window': z.literal(true).optional(),
 });
 export type BarkeeperCommand = z.infer<typeof BarkeeperCommand>;
 

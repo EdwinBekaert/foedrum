@@ -1,0 +1,144 @@
+// The read-only checkouts of the Barkeeper's session (docs/design/humans/barkeeper.md): each
+// session has a folder of its own in the work root with a worktree of each target repository at its
+// base, and holds that folder's lock while it lives, so the next start removes what a killed one
+// left.
+
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { nodeFiles } from '../checks/text-comparison.ts';
+import { firstLineOf, messageOf } from '../platform/errors.ts';
+import { type FileLock, takeFileLock } from '../platform/file-lock.ts';
+import { removeTree } from '../platform/remove.ts';
+import { repoFolder } from './attempt-worktrees.ts';
+import { CLONE_FETCH_ARGS, FETCH_TIMEOUT_MS, REMOTE } from './attempt-worktrees-git.ts';
+import { aborts, gitOutput, inClone } from './clone-git.ts';
+import type { Git } from './git.ts';
+
+/** A target repository a session reads. */
+export interface CheckoutSource {
+  repo: string;
+  /** The clone its checkout is added to; undefined where none is named. */
+  clone: string | undefined;
+  /** The ref of its base in that clone. */
+  base: string;
+}
+
+export interface Checkout {
+  repo: string;
+  path: string;
+}
+
+/** One session's folder, its lock held. */
+export interface SessionFolder {
+  path: string;
+  /**
+   * Adds a checkout of each source until `signal` aborts. A failed one, and a folder of an earlier
+   * session that could not be removed, is told to `failed`.
+   */
+  addCheckouts(signal: AbortSignal, failed: (line: string) => void): Promise<Checkout[]>;
+  /** Removes the checkouts and the folder, and lets the lock go. */
+  remove(): Promise<void>;
+}
+
+// No link of a repository's own, which could point anywhere on disk: each is checked out as a file
+// that holds its target.
+const CHECKOUT_CONFIG = { 'core.symlinks': 'false' };
+
+const removeFolder = async (
+  git: Git,
+  folder: string,
+  sources: readonly CheckoutSource[],
+): Promise<void> => {
+  for (const { repo, clone } of sources) {
+    const path = join(folder, repoFolder(repo));
+    if (clone === undefined || !existsSync(path)) continue;
+    // A removal git refuses still loses the folder below, and git prunes its record in time.
+    await inClone(git)(clone, ['worktree', 'remove', '--force', path]);
+  }
+  await removeTree(folder);
+};
+
+/**
+ * Removes what sessions whose process is gone left in `root`: their locks are free. Gives a line for
+ * each folder that stays.
+ */
+const sweep = async (
+  git: Git,
+  root: string,
+  sources: readonly CheckoutSource[],
+): Promise<string[]> => {
+  const stayed: string[] = [];
+  for (const name of nodeFiles.folders(root)) {
+    const lockFile = join(root, `${name}.lock`);
+    const lock = takeFileLock(lockFile, 0);
+    if (lock === undefined) continue;
+    const folder = join(root, name);
+    try {
+      await removeFolder(git, folder, sources);
+    } catch (error) {
+      // Another process may hold a file in it, which must not keep a new session from opening.
+      stayed.push(
+        `cannot remove ${folder}, left by an earlier session: ${firstLineOf(messageOf(error))}`,
+      );
+    } finally {
+      lock.release();
+    }
+    rmSync(lockFile, { force: true });
+  }
+  return stayed;
+};
+
+/** A new session's folder under `<workRoot>/barkeeper`, after the sweep of those left behind. */
+export const openSessionFolder = async (
+  git: Git,
+  workRoot: string,
+  sources: readonly CheckoutSource[],
+): Promise<SessionFolder> => {
+  const root = join(workRoot, 'barkeeper');
+  const stayed = await sweep(git, root, sources);
+  mkdirSync(root, { recursive: true });
+  const id = randomUUID();
+  const path = join(root, id);
+  const lockFile = `${path}.lock`;
+  // Held before the folder is there, so no other start takes it for one left behind. A new id's
+  // lock is nobody else's.
+  const lock = takeFileLock(lockFile, 0) as FileLock;
+  mkdirSync(path);
+
+  const add = async (source: CheckoutSource, signal: AbortSignal): Promise<Checkout> => {
+    const { repo, clone, base } = source;
+    if (clone === undefined) throw new Error('.foedrum/local.jsonc names no clone of it');
+    const checkout = join(path, repoFolder(repo));
+    const options = { ...aborts(signal), timeoutMs: FETCH_TIMEOUT_MS };
+    await gitOutput(inClone(git), clone, [...CLONE_FETCH_ARGS, REMOTE], options);
+    const args = ['worktree', 'add', '--force', '--detach', '--', checkout, base];
+    await gitOutput(inClone(git), clone, args, { ...options, config: CHECKOUT_CONFIG });
+    return { repo, path: checkout };
+  };
+
+  return {
+    path,
+    async addCheckouts(signal, failed) {
+      for (const line of stayed) failed(line);
+      const made: Checkout[] = [];
+      for (const source of sources) {
+        if (signal.aborted) break;
+        try {
+          made.push(await add(source, signal));
+        } catch (error) {
+          failed(`no checkout of ${source.repo}: ${firstLineOf(messageOf(error))}`);
+        }
+      }
+      return made;
+    },
+    async remove() {
+      try {
+        await removeFolder(git, path, sources);
+      } finally {
+        lock.release();
+        rmSync(lockFile, { force: true });
+      }
+    },
+  };
+};

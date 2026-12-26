@@ -51,7 +51,13 @@ import type { SystemMapEntry } from '../schemas/system-map.ts';
 import { approvedPlan } from './approved-plan.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import type { DecisionRow } from './barkeeper.ts';
-import { breweryIssueOf, claimOrderOf, orderRefOf } from './claim-order-of.ts';
+import {
+  breweryIssueOf,
+  type Claims,
+  claimOrderOf,
+  claimsByOrder,
+  orderRefOf,
+} from './claim-order-of.ts';
 import { effectKey } from './effect-key.ts';
 import { MASH_IN, MASH_OVERRIDE_REASON } from './mash-in.ts';
 import { ranIn } from './ran-in.ts';
@@ -1289,24 +1295,26 @@ export const latestStopOrder = ({ stops }: Batch): number | undefined => stops?.
 
 /**
  * The order a batch of `issue` in `repo` brews for: its own issue, or for a sub-order's batch its
- * order's, a claimed target issue when the order is that one's Brewery issue.
+ * order's, a claimed target issue when the order is that one's Brewery issue. `claims` are the
+ * state's, for a caller that asks for many batches.
  */
 export const orderOfBatch = (
   state: State,
   { issue, repo }: { issue: number; repo?: string | undefined },
+  claims?: Claims,
 ): OrderRef => {
   if (repo !== undefined) return { issue, repo };
   const order = state.subOrders.get(issue)?.order;
-  return order === undefined ? { issue } : orderRefOf(state, order);
+  return order === undefined ? { issue } : orderRefOf(state, order, claims);
 };
 
 /**
  * The pause of the order of `batch` or of the whole Brewery, if any, whatever its lane: `--all`,
  * else its order's (a sub-order's batch is held by its order's), with the earlier stopAt of the two.
  */
-export const pauseOn = (state: State, batch: Batch): Pause | undefined => {
+export const pauseOn = (state: State, batch: Batch, claims?: Claims): Pause | undefined => {
   const { all } = state.pauses;
-  const own = state.pauses.orders.get(orderKey(orderOfBatch(state, batch)));
+  const own = state.pauses.orders.get(orderKey(orderOfBatch(state, batch, claims)));
   if (all === undefined || own?.stopAt === undefined) return all ?? own;
   // Under --all an order's own --by still stops it, when it comes first.
   const { stopAt: _, ...rest } = all;
@@ -1321,10 +1329,10 @@ export const pauseOn = (state: State, batch: Batch): Pause | undefined => {
  * The pause that holds what `batch` runs, if any: none for a batch on tap or cancelled, which runs
  * nothing.
  */
-export const pauseOf = (state: State, batch: Batch): Pause | undefined =>
+export const pauseOf = (state: State, batch: Batch, claims?: Claims): Pause | undefined =>
   batch.lane.kind === 'on_tap' || batch.lane.kind === 'cancelled'
     ? undefined
-    : pauseOn(state, batch);
+    : pauseOn(state, batch, claims);
 
 /** Whether an attempt of `batch` has started and not ended. */
 export const hasRunningAttempt = (batch: Batch): boolean =>
@@ -1337,13 +1345,13 @@ const withContinued = (pauses: Pauses, continued: readonly string[]): Pauses => 
 };
 
 /** The orders of `batches` that nothing runs of, by `orderKey`, in the order of their first batch. */
-const idleOrders = (state: State, batches: readonly Batch[]): string[] => {
+const idleOrders = (state: State, batches: readonly Batch[], claims: Claims): string[] => {
   const running = new Set(
     [...state.batches.values()]
       .filter(hasRunningAttempt)
-      .map((batch) => orderKey(orderOfBatch(state, batch))),
+      .map((batch) => orderKey(orderOfBatch(state, batch, claims))),
   );
-  const keys = batches.map((batch) => orderKey(orderOfBatch(state, batch)));
+  const keys = batches.map((batch) => orderKey(orderOfBatch(state, batch, claims)));
   return [...new Set(keys)].filter((key) => !running.has(key));
 };
 
@@ -2270,6 +2278,7 @@ function apply(state: State, event: Event): State {
       const { order } = event;
       const { pauses } = state;
       const { continued = [] } = pauses;
+      const claims = claimsByOrder(state);
       // The batches a pause holds from starting their next attempt, Ordered, Brewing, Conditioning
       // or Stuck (its retry starts one): the orders they are for wait for a slot once the pause
       // lifts, in the order their batches were ordered, behind those that continued before. So do
@@ -2280,23 +2289,24 @@ function apply(state: State, event: Event): State {
         const breakdown = brewery === undefined ? undefined : state.orders.get(brewery);
         return (
           (['ordered', 'brewing', 'conditioning', 'stuck'].includes(batch.lane.kind) &&
-            pauseOf(state, batch) !== undefined) ||
+            pauseOf(state, batch, claims) !== undefined) ||
           (batch.lane.kind !== 'cancelled' &&
             breakdown?.batchIds.at(-1) === batch.id &&
-            (pauses.all !== undefined || pauses.orders.has(orderKey(orderOfBatch(state, batch)))) &&
+            (pauses.all !== undefined ||
+              pauses.orders.has(orderKey(orderOfBatch(state, batch, claims)))) &&
             breakdown.subOrders.some((issue) => state.subOrders.get(issue)?.batchIds.length === 0))
         );
       });
       if (order === undefined) {
         if (pauses.all === undefined && pauses.orders.size === 0) throw reject('nothing is paused');
-        const waits = idleOrders(state, held);
+        const waits = idleOrders(state, held, claims);
         return { ...state, pauses: withContinued({ orders: new Map() }, [...continued, ...waits]) };
       }
       const key = orderKey(order);
       if (!pauses.orders.has(key)) throw reject(`order ${key} is not paused`);
       const orders = new Map(pauses.orders);
       orders.delete(key);
-      const waits = idleOrders(state, held).filter((each) => each === key);
+      const waits = idleOrders(state, held, claims).filter((each) => each === key);
       return { ...state, pauses: withContinued({ ...pauses, orders }, [...continued, ...waits]) };
     }
     case 'wind_down.started': {
@@ -2979,8 +2989,12 @@ function withStanding(after: State, event: Event, batch: Batch | undefined): Sta
         // No later event of an order that is over would end the stand.
         return orderOver(after, key) ? after : withOrderStand(after, key, { row: 'continued', by });
       }
-      const keys = [...after.batches.values()].map((batch) => orderKey(orderOfBatch(after, batch)));
-      const open = [...new Set(keys)].filter((key) => !orderOver(after, key));
+      const claims = claimsByOrder(after);
+      const live = liveOrders(after, claims);
+      const keys = [...after.batches.values()].map((batch) =>
+        orderKey(orderOfBatch(after, batch, claims)),
+      );
+      const open = [...new Set(keys)].filter((key) => live.has(key));
       return open.reduce<State>(
         (state, key) => withOrderStand(state, key, { row: 'continued with --all', by }),
         { ...after, continuedAll: by },
@@ -3044,20 +3058,26 @@ const brewedOut = (batch: Batch): boolean =>
     (batch.decomposed === true || approvedPlan(batch) === undefined));
 
 /**
- * Whether nothing of the order `key` is left to do: none of its batches brews on, and a split
- * order, unless cancelled, has no sub-order left to start.
+ * The orders with something left to do, by `orderKey`: one of its batches brews on, or it is split,
+ * not cancelled, and has a sub-order left to start.
  */
-export const orderOver = (state: State, key: string): boolean =>
-  [...state.batches.values()].every(
-    (batch) => brewedOut(batch) || orderKey(orderOfBatch(state, batch)) !== key,
-  ) &&
-  ![...state.orders.values()].some(
-    ({ issue, batchIds, subOrders }) =>
-      orderKey(orderRefOf(state, issue)) === key &&
+const liveOrders = (state: State, claims: Claims): ReadonlySet<string> => {
+  const brewing = [...state.batches.values()].filter((batch) => !brewedOut(batch));
+  const starting = [...state.orders.values()].filter(
+    ({ batchIds, subOrders }) =>
       subOrders.some((each) => toStart(state.subOrders.get(each))) &&
       // Only a batch splits an order, so one with a sub-order to start has its batch.
       foldedBatch(state, batchIds.at(-1) as string).lane.kind !== 'cancelled',
   );
+  return new Set([
+    ...brewing.map((batch) => orderKey(orderOfBatch(state, batch, claims))),
+    ...starting.map(({ issue }) => orderKey(orderRefOf(state, issue, claims))),
+  ]);
+};
+
+/** Whether nothing of the order `key` is left to do. */
+export const orderOver = (state: State, key: string): boolean =>
+  !liveOrders(state, claimsByOrder(state)).has(key);
 
 /** Whether a batch is still to come for `subOrder`: a person's entry never gets one. */
 const toStart = (subOrder: SubOrder | undefined): boolean =>

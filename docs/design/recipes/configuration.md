@@ -17,7 +17,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   "barkeeperRecipe": "nip",
   "evaluationRecipe": "split-batch",
   "sanitizerBrewer": "sanitizer",
-  "webAccess": true,                                             // false: no Hop scout looks anything up on the web (ADR 0841)
+  "webAccess": true,                                             // false: no Hop scout or Barkeeper's session reaches the web (ADR 0841, ADR 1211a)
   "repositories": {
     "acme/billing": {
       "checks": {                                                // all five, a command or null
@@ -143,6 +143,9 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   When it is false, a Hop scout's step is skipped with no session, its reason recorded, and the Brewmaster is given the questions as not looked up.
   `brew` reads it when it starts, and `serve` [takes a change over](#while-serve-runs).
   It switches nothing else off: a brewer of the Brewery's own that allows a web tool keeps it ([ADR 0841b](../../adr/0841b-only-the-hop-scout-reaches-the-web-and-it-is-given-the-outside-questions-alone.md)).
+  [The Barkeeper's session](../humans/barkeeper.md) has no web tool either when it is false.
+- `barkeeper`, at the top level, is optional and says what [the Barkeeper's session](../humans/barkeeper.md) runs as: `agent` (default the Brewery's `agent`), `model` (a level, default `strong`) and `effort` (default `moderate`), which `models.jsonc` translates as it does a step's ([ADR 1211a](../../adr/1211a-foedrum-barkeeper-opens-a-session-that-runs-only-foedrum-s-commands.md)).
+  `foedrum barkeeper` refuses an agent, level or effort that `models.jsonc` does not define with one line, and opens nothing.
 - Five settings, all optional, name what fills a role ([ADR 2339](../../adr/2339-each-role-is-a-setting-and-rack-is-a-schedule.md)):
 
   | Setting | Default | Role | What fills it |
@@ -217,6 +220,7 @@ An agent names its `kind`, `claude` the only one for now, and holds its own full
 A headless run is held to that model: a main-thread message from another one stops the step for the engineer ([how a brewer runs](how-a-brewer-runs.md), which says what an alias and a full id match, [ADR 1600b](../../adr/1600b-a-step-whose-model-differs-from-the-one-asked-for-stops.md)).
 An agent may also name `settings`, which the runner adds to every attempt's own settings as written: an `apiKeyHelper` (the command line of the engineer's script) and an `env`, of variables the brewer's runner neither forces nor sets (no `PATH`, no `TEMP`, no `DISABLE_AUTOUPDATER`, no GitHub token, no `ANTHROPIC_MODEL`, [how a brewer runs](how-a-brewer-runs.md)).
 Foedrum stores no key, reads none and checks nothing about billing.
+[The Barkeeper's session](../humans/barkeeper.md) takes the `settings` of its agent into its own settings file too.
 An agent with no `settings` runs on claude's own login, and `settings` are how a Brewery gives its brewers another login or a gateway: the `ANTHROPIC_*` variables of the machine are ignored, and `foedrum doctor` names them ([ADR 0688a](../../adr/0688a-only-the-named-agent-s-login-reaches-a-brewer.md)).
 An `apiKeyHelper` is the recommended login, since its key is no variable of claude's environment and stands in no file Foedrum writes.
 A login in an agent's `env` stays readable by its brewers' commands where no sandbox hides it, and is committed with models.jsonc, so `foedrum doctor` warns of it and points to an `apiKeyHelper`.
