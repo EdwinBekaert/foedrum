@@ -74,8 +74,8 @@ export const cliFromCheckout = async (
     user?: () => string;
     /** The checkout whose lag behind origin's main status says; default the one Foedrum's code runs from. */
     checkout?: () => string | undefined;
-    /** The commit of the installed package whose recorded lag status says; default the running package's. */
-    packageCommit?: () => string | undefined;
+    /** The URL of a module in the installed package whose recorded lag status says; default the running one's. */
+    packageModule?: string;
     /** The environment the command runs in; default the process's. */
     env?: Readonly<Record<string, string | undefined>>;
   },

@@ -72,10 +72,10 @@ export interface ServeShellOptions {
    */
   checkout?: () => string | undefined;
   /**
-   * The commit an installed package was built from, whose lag behind main serve asks GitHub for,
-   * none when there is none; default the commit file of the package Foedrum's own code runs from.
+   * The URL of a module in the installed package whose commit file serve reads, and asks GitHub how
+   * far main is past it; default the module of Foedrum's own code that reads it (`packageCommit`).
    */
-  packageCommit?: () => string | undefined;
+  packageModule?: string;
   /** The process runner gh runs through, for GitHub; default `execProcess`. */
   gh?: ExecProcess;
   /**

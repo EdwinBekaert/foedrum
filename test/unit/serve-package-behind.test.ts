@@ -4,12 +4,10 @@
 // branch, the worktrees and the brewers are those of serve's other tests.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { pathToFileURL } from 'node:url';
 import { cliFromCheckout } from '../../src/cli/cli-main.ts';
-import { packageCommit } from '../../src/cli/package-behind.ts';
 import { runServe, type ServeShell } from '../../src/cli/serve.ts';
 import { serveSetup } from '../../src/cli/serve-config.ts';
 import { serveShell } from '../../src/cli/serve-shell.ts';
@@ -18,6 +16,7 @@ import { fakeGit } from '../helpers/attempt-worktrees.ts';
 import { cannedGhLogin, MADE_UP_GH, noDenylist } from '../helpers/canned-gh.ts';
 import { flagValue, ghOver } from '../helpers/fake-gh.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
+import { installedPackage } from '../helpers/installed-package.ts';
 import { unchangedSanitizer } from '../helpers/order-secrets.ts';
 import { config, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
@@ -32,22 +31,17 @@ type Init = Parameters<typeof globalThis.fetch>[1];
 describe('foedrum serve of an installed package', () => {
   const f = serveFixture();
   let brewery: TempDir;
+  /**
+   * Where the installed package's reader lies: the factories get only this place, so the read of the
+   * commit there is their own.
+   */
+  let packageModule: string;
   beforeEach(() => {
     brewery = makeTempDir('serve-package');
     mkdirSync(join(brewery.path, '.foedrum'));
-    mkdirSync(join(brewery.path, 'package', 'dist', 'cli'), { recursive: true });
-    writeFileSync(
-      join(brewery.path, 'package', 'dist', 'commit.json'),
-      JSON.stringify({ commit: COMMIT }),
-    );
+    packageModule = installedPackage(join(brewery.path, 'package'), COMMIT);
   });
   afterEach(() => removeTree(brewery.path));
-
-  /** The commit of the installed package, read from where its emitted reader lies. */
-  const installed = () =>
-    packageCommit(
-      pathToFileURL(join(brewery.path, 'package', 'dist', 'cli', 'package-behind.js')).href,
-    );
 
   interface Served {
     code: number;
@@ -96,7 +90,7 @@ describe('foedrum serve of an installed package', () => {
       out: (line) => lines.push(line),
       listen: (name, handler) => signals.set(name, handler),
       checkout: () => undefined,
-      packageCommit: installed,
+      packageModule,
       gh: gh.exec,
     });
     const fakes = f.shell();
@@ -153,7 +147,7 @@ describe('foedrum serve of an installed package', () => {
       denylist: noDenylist,
       env: {},
       checkout: () => undefined,
-      packageCommit: installed,
+      packageModule,
     });
     assert.equal(stderr, '');
     assert.match(stdout, /\b41 commits behind\b.*install the newest package and restart serve/);

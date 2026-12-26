@@ -50,6 +50,7 @@ describe('the delivery page and a kept package', () => {
   });
 
   it('says what to do then, and what moving the database aside can lose', () => {
+    assertSays(page(), /\binstall\b/i, /\bnewer\b/i, /\bagain\b/i);
     assertSays(page(), /\baside\b/);
     assertSays(page(), /\bstate branch\b/);
     assertSays(page(), /\b(lose|loses|lost)\b/);

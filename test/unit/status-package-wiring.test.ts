@@ -12,6 +12,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import { removeTree } from '../../src/platform/remove.ts';
 import { cannedGhLogin, MADE_UP_GH, noDenylist } from '../helpers/canned-gh.ts';
+import { installedPackage } from '../helpers/installed-package.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 const COMMIT = 'a1'.repeat(20);
@@ -58,7 +59,8 @@ describe('cliFromCheckout: foedrum status of an installed package', () => {
     denylist: noDenylist,
     env: {},
     checkout: () => undefined,
-    packageCommit: () => commit,
+    // Only where the package of `commit` lies: the read of its commit file is the command's own.
+    packageModule: installedPackage(join(brewery.path, commit), commit),
   });
 
   it('says the recorded count for the installed package and for no other commit, asking GitHub nothing', async () => {

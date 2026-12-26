@@ -45,6 +45,18 @@ describe('fetchPackageBehind', () => {
     assert.deepEqual(store.packageBehind(), { commit: COMMIT, behind: 0 });
   });
 
+  it('asks for the second page of one commit, so the answer stays small however far main is', async () => {
+    // The first page of a compare lists every changed file, which can pass the client's limit.
+    const asked: (string | null)[][] = [];
+    const { exec } = ghOver(async (input) => {
+      const query = new URL(String(input)).searchParams;
+      asked.push([query.get('per_page'), query.get('page')]);
+      return new Response(JSON.stringify({ status: 'ahead', ahead_by: 41 }));
+    });
+    await ask(exec);
+    assert.deepEqual(asked, [['1', '2']]);
+  });
+
   it('asks GitHub nothing and records nothing for a package with no commit', async () => {
     const { exec, calls } = answering({ status: 'ahead', ahead_by: 41 });
     assert.equal(await fetchPackageBehind({ exec, commit: undefined, store }), undefined);

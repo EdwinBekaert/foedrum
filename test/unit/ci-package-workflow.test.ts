@@ -193,6 +193,16 @@ describe('ci.yml and the package it keeps', () => {
     assert.equal(downloaded, inputOf(uploadStep(), 'name'));
   });
 
+  it('uploads again what it downloaded, from the folder it downloaded it into', () => {
+    const [, job] = keeper();
+    const into = inputOf(stepUsing(job, 'download-artifact'), 'path')?.replace(/\/$/, '');
+    assert.ok(into, 'the download names no folder');
+    const from = inputOf(stepUsing(job, 'upload-artifact'), 'path') ?? '';
+    assert.ok(from.startsWith(into), `it uploads ${from}, not what lies in ${into}`);
+    // The folder, or the tarball in it: never another folder whose name only starts the same.
+    assert.match(from.slice(into.length), /^(\/([^/]*(\*|\.tgz))?)?$/, from);
+  });
+
   it('keeps the tarball as foedrum-<full sha> for 90 days', () => {
     const step = stepUsing(keeper()[1], 'upload-artifact');
     assert.equal(inputOf(step, 'name'), NAME);
@@ -213,7 +223,11 @@ describe('installing a kept package', () => {
     assert.equal(scripts['install:package'], 'node scripts/install-package.ts');
     assert.ok(existsSync(join(root, 'scripts', 'install-package.ts')), 'no such script');
     const script = read('scripts', 'install-package.ts');
-    assert.match(script, /installPackage\(\s*process\.argv\.slice\(2\)/);
+    // What the installer returns is the script's exit code, so a failed install fails the command.
+    assert.match(
+      script,
+      /process\.exitCode\s*=\s*await installPackage\(\s*process\.argv\.slice\(2\)/,
+    );
   });
 
   it('adds no foedrum command', () => {

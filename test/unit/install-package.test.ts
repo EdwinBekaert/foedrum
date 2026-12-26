@@ -291,6 +291,15 @@ describe('installPackage', () => {
       assertLine(RUNNING, /not (yet )?finished|still running/i);
     });
 
+    it('with no commit named passes over a newer one whose package is not kept yet, and says why', async () => {
+      const code = await install([], {
+        runs: [{ sha: NEWER, artifact: 'none' }, { sha: PASSED }],
+      });
+      assert.equal(code, 0, said());
+      assert.deepEqual(installed(), { commit: PASSED });
+      assertLine(NEWER, /missing|no package|not (yet )?kept|no artifact/i);
+    });
+
     it('is the one of a full commit named, also when it is older than the installed one', async () => {
       installedBefore(NEWER);
       const code = await install([OLDER], { runs: [{ sha: NEWER }, { sha: OLDER }] });
@@ -528,6 +537,9 @@ describe('installPackage', () => {
       ['npm', { npm: 'npm error code EACCES' }, /npm error code EACCES/],
     ] as const) {
       it(`ends the script with exit code 1 and the reason of ${what}`, async () => {
+        // The commit asked for is installed already, so the read of the installed commit cannot
+        // fail the run: only the tool's own exit code can.
+        installedBefore(PASSED);
         assert.equal(await install([PASSED], { runs: [{ sha: PASSED }], fails }), 1, said());
         assert.match(said(), reason);
       });
