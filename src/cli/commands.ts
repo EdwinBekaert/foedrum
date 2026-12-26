@@ -101,6 +101,7 @@ import {
   FileCommand,
   GrantCommand,
   GroupCommand,
+  givenName,
   HandoverCommand,
   InitCommand,
   LabelCommand,
@@ -497,7 +498,7 @@ const changeBrewery = async (
       saysIdle && noDriverRuns(context, () => leaseHolders(store, context, human.batchId))
         ? nothingRuns(calledOf(log.state(), human.batchId))
         : '';
-    // Only an answer or a rewind carries a note, which is recorded as typed.
+    // An answer's and a rewind's note are recorded as typed; a send-back's reaches here read already.
     const warning =
       'note' in human && human.note !== undefined ? noteWarning(human.note) : undefined;
     return done(
@@ -841,9 +842,6 @@ const aliasedTarget = (
   context: CliContext,
 ): Ordering | { refused: string } | undefined =>
   alias === undefined ? undefined : aliasedOrdering(alias, issue, context.config());
-
-/** An order as a person wrote it: `<alias>#<n>` or `#<n>`. */
-const givenName = ({ alias, issue }: OrderTarget): string => `${alias ?? ''}#${issue}`;
 
 /**
  * The order `target` names for `command`, as the pauses and ranks key it: a Brewery issue, a

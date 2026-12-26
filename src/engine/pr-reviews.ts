@@ -95,6 +95,10 @@ export const askedOf = (
   };
 };
 
+/** The notes `foedrum send-back` typed among those: only they have a `via`. */
+export const waitingNotes = (batch: Batch, url: string): AskedReview[] =>
+  askedOf(batch, url).reviews.filter(({ via }) => via !== undefined);
+
 /**
  * The record of the reviews `all` of a pull request, as many as one keeps, and how many more:
  * those it cuts and the `over` not in `all`.
@@ -163,9 +167,7 @@ export const recordReviews = async (
     // A review keeps the text it was recorded with: its comments are read once.
     const known = new Map((latest?.reviews ?? []).map((review) => [review.id, review]));
     // A send-back's note is no review GitHub lists: it stays until a round took it on.
-    const notesOf = (of: Batch) =>
-      askedOf(of, open.url).reviews.filter(({ via }) => via !== undefined);
-    const room = MOST_REVIEWS - notesOf(batch).length;
+    const room = MOST_REVIEWS - waitingNotes(batch, open.url).length;
     const listed: AskedReview[] = [];
     let over = 0;
     try {
@@ -198,7 +200,7 @@ export const recordReviews = async (
     if (signal.aborted) return;
     /** The record of what was listed, behind the notes that wait on `of`. */
     const recordOn = (of: Batch) =>
-      reviewsRecord(batchId, open.url, [...notesOf(of), ...listed], over);
+      reviewsRecord(batchId, open.url, [...waitingNotes(of, open.url), ...listed], over);
     const seen = recordOn(batch);
     if (sameReviews(latest, seen.reviews, seen.more ?? 0)) continue;
     // A note can be sent while GitHub is read: the waiting ones are read where the record is written.

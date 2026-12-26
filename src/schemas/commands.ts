@@ -50,6 +50,9 @@ export interface OrderTarget {
   issue: number;
 }
 
+/** An order as a person wrote it: `<alias>#<n>` or `#<n>`. */
+export const givenName = ({ alias, issue }: OrderTarget): string => `${alias ?? ''}#${issue}`;
+
 // `<alias>#<n>`, `#<n>` or `<n>`; `undefined` when it is none of them. `#` starts a comment in
 // bash and PowerShell, so a Brewery issue may go without it.
 const splitIssue = (text: string): OrderTarget | undefined => {

@@ -236,7 +236,7 @@ export const cliFromCheckout = async (
         const reads = createGitHubReads(client);
         return githubNipIssue(reads, client, config.brewery)(order);
       },
-      // The issues the Barkeeper's commands write, which count only what that login made.
+      // The issues `group`, `file`, `label` and `close` write, counting only what that login made.
       issueMarks: async (config) => {
         const client = ghClient(config);
         const login = await githubLogin(client);

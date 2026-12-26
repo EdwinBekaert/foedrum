@@ -124,7 +124,7 @@ import {
 } from './order-changes.ts';
 import { ORDER_CLEANED_QUESTION, ORDER_SECRET_QUESTION } from './order-secrets.ts';
 import { latestPlan } from './plan-comment.ts';
-import { askedOf, reviewsRecord } from './pr-reviews.ts';
+import { askedOf, reviewsRecord, waitingNotes } from './pr-reviews.ts';
 import { brewingOf, openedPullRequest, openOf } from './pull-request.ts';
 import { claimedPullRequestsOf } from './pull-request-claims.ts';
 import {
@@ -1088,7 +1088,7 @@ function sendBack(draft: Draft, { batchId, pullRequest, note, by, via }: SendBac
     );
   }
   const { reviews: waiting, more: leftOut } = askedOf(batch, pullRequest);
-  const notes = waiting.filter(({ via }) => via !== undefined);
+  const notes = waitingNotes(batch, pullRequest);
   if (notes.some(({ body }) => body === note)) {
     throw new Refusal('that note already waits for its round');
   }

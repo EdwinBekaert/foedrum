@@ -3,6 +3,7 @@
 // keeps what it did in the ledger. A marker on what it writes finds that again when it stopped
 // before the ledger had it, so a run again writes nothing twice.
 
+import { givenName } from '../schemas/commands.ts';
 import type { OrderRef, Surface } from '../schemas/events.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import type { z } from '../schemas/zod.ts';
@@ -63,7 +64,7 @@ const posted = (text: string): string =>
     '<!-- foedrum-quoted:',
   );
 
-const named = ({ alias }: Place, issue: number): string => `${alias ?? ''}#${issue}`;
+const named = (place: Place, issue: number): string => givenName({ ...place, issue });
 
 const orderIn = ({ repo }: Place, issue: number): OrderRef => ({
   issue,
