@@ -1853,7 +1853,7 @@ describe('SqliteEventStore on a file', () => {
     // What version 1 left: no pushed table, and no batch leases.
     const db = raw(path);
     db.exec(
-      'DROP TABLE pushed; DROP TABLE IF EXISTS batch_leases; DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; DROP TABLE IF EXISTS slow_loop; PRAGMA user_version = 1',
+      'DROP TABLE pushed; DROP TABLE IF EXISTS batch_leases; DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; DROP TABLE IF EXISTS slow_loop; DROP TABLE IF EXISTS package_behind; PRAGMA user_version = 1',
     );
     db.close();
 
@@ -1881,7 +1881,7 @@ describe('SqliteEventStore on a file', () => {
     first.close();
     const db = raw(path);
     db.exec(
-      'DROP TABLE IF EXISTS batch_leases; DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; DROP TABLE IF EXISTS slow_loop; PRAGMA user_version = 2',
+      'DROP TABLE IF EXISTS batch_leases; DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; DROP TABLE IF EXISTS slow_loop; DROP TABLE IF EXISTS package_behind; PRAGMA user_version = 2',
     );
     db.close();
 
@@ -1902,7 +1902,7 @@ describe('SqliteEventStore on a file', () => {
     closeAll();
     const db = raw(path);
     db.exec(
-      'DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; DROP TABLE IF EXISTS slow_loop; PRAGMA user_version = 3',
+      'DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; DROP TABLE IF EXISTS slow_loop; DROP TABLE IF EXISTS package_behind; PRAGMA user_version = 3',
     );
     db.close();
 
@@ -1927,6 +1927,43 @@ describe('SqliteEventStore on a file', () => {
     assert.deepEqual(reader.serveSeen(), at('2026-12-03T15:28:41Z'));
     first.close();
     assert.deepEqual(open(path).serveSeen(), at('2026-12-03T15:28:41Z'));
+  });
+
+  it('migrates a store from before the count of an installed package, keeping its events', () => {
+    /** The schema version of a store with no table for the count. */
+    const BEFORE_THE_COUNT = 8;
+    const first = open(path);
+    first.withTransaction((tx) => tx.append(orderedB1));
+    first.close();
+    const db = raw(path);
+    db.exec(`DROP TABLE IF EXISTS package_behind; PRAGMA user_version = ${BEFORE_THE_COUNT}`);
+    db.close();
+
+    const upgraded = open(path);
+    assert.ok(EVENT_STORE_VERSION > BEFORE_THE_COUNT, `still at version ${EVENT_STORE_VERSION}`);
+    assert.deepEqual(
+      { ...raw(path).prepare('PRAGMA user_version').get() },
+      { user_version: EVENT_STORE_VERSION },
+    );
+    assert.deepEqual(
+      upgraded.eventsAfter(0).map((stored) => stored.event),
+      [orderedB1],
+    );
+    assert.equal(upgraded.packageBehind(), undefined);
+  });
+
+  it('keeps one row for the count of an installed package, the last one recorded', () => {
+    const store = open(path);
+    const first = { commit: 'a1'.repeat(20), behind: 41 };
+    const second = { commit: 'b2'.repeat(20), behind: 3 };
+    store.withTransaction((tx) => tx.putPackageBehind(first));
+    assert.deepEqual(store.packageBehind(), first);
+    store.withTransaction((tx) => tx.putPackageBehind(second));
+    assert.deepEqual(open(path, { readOnly: true }).packageBehind(), second);
+    assert.deepEqual(
+      { ...raw(path).prepare('SELECT COUNT(*) AS rows FROM package_behind').get() },
+      { rows: 1 },
+    );
   });
 
   it('keeps the pushed-through marker across a reopen', () => {

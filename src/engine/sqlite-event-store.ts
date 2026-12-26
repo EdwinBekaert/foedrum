@@ -537,6 +537,9 @@ export const openSqliteEventStore = (
         const slowest = loop.slowest.map((part) => ({ ...part, ms: Math.max(0, part.ms) }));
         putSlowLoop.run(endedAt, loop.ms, JSON.stringify(slowest));
       },
+      putPackageBehind: () => {
+        throw new Error('not implemented');
+      },
       recordEffect: (key, result) => {
         ensureLive();
         append({ type: 'effect.applied', key: effectKey.encode(key), result: result ?? null }, key);
@@ -611,6 +614,10 @@ export const openSqliteEventStore = (
     serveSeen: () => {
       const row = selectServeSeen.get() as { seen_at: number } | undefined;
       return row === undefined ? undefined : new Date(row.seen_at);
+    },
+
+    packageBehind: () => {
+      throw new Error('not implemented');
     },
 
     slowLoop: () => {

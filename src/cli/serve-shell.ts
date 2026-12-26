@@ -72,6 +72,13 @@ export interface ServeShellOptions {
    */
   checkout?: () => string | undefined;
   /**
+   * The commit an installed package was built from, whose lag behind main serve asks GitHub for,
+   * none when there is none; default the commit file of the package Foedrum's own code runs from.
+   */
+  packageCommit?: () => string | undefined;
+  /** The process runner gh runs through, for GitHub; default `execProcess`. */
+  gh?: ExecProcess;
+  /**
    * The process runner the tasting comparison's script runs through, which needs the machine's
    * claude login and so is no sandbox; default `execProcess`.
    */
