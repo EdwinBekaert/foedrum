@@ -1394,6 +1394,7 @@ describe('brewerRunner', () => {
         blockerKind: 'environment',
         summary:
           "claude hit its org's monthly spend limit: no request goes through until the limit is raised, then retry the step",
+        outOfTokens: { kind: 'spend', limit: "org's monthly spend limit" },
       });
       assert.equal(calls.length, 1);
     }

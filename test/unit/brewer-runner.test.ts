@@ -299,6 +299,7 @@ describe('settleAttempt', () => {
       kind: 'failed',
       retryable: true,
       reason: `claude could not resume the session: ${said}`,
+      lostSession: true,
     });
   });
 

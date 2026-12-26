@@ -1179,7 +1179,7 @@ describe("step.finished's claude (ADR 0116)", () => {
     accepts(Event, finished(claude));
     accepts(Event, valid['step.finished']);
   });
-  // `program` replaces the key: there is no second reading of the old one (ADR 1600b).
+  // `program` replaces the key: there is no second reading of the old one.
   it('rejects a report under the key claude, alone or beside program', () => {
     rejects(Event, { ...valid['step.finished'], claude });
     rejects(Event, { ...finished(claude), claude });
