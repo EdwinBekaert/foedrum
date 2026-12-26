@@ -8,6 +8,7 @@ import { join, relative, sep } from 'node:path';
 import { describe, it } from 'node:test';
 import { markedComment } from '../../src/engine/claim-effects.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
+import { issueKey } from '../../src/engine/issue-ledger.ts';
 import { createGitHubClient } from '../../src/github/client.ts';
 import { githubOrderComments } from '../../src/github/order-text.ts';
 import { createGitHubReads } from '../../src/github/reads.ts';
@@ -249,9 +250,17 @@ describe('the comments an order holds', () => {
         { stepId: 'brett', attempt: 2 },
       ],
     ];
-    const posted = kinds.map(([effect, text, gap, at]) =>
-      markedComment(text, effectKey.encode({ batchId: 'web-7', effect, ...at }), gap),
-    );
+    // The reason a label or a close posts is keyed by the commands' ledger, not by a batch.
+    const closing = issueKey('close', 'acme/web', 7);
+    const posted = [
+      ...kinds.map(([effect, text, gap, at]) =>
+        markedComment(text, effectKey.encode({ batchId: 'web-7', effect, ...at }), gap),
+      ),
+      markedComment(
+        'Closed because: the report is fixed',
+        effectKey.encode({ ...closing, effect: `${closing.effect}.1` }),
+      ),
+    ];
     const { read } = commentsWith([
       list(
         ...posted.map((body, at) => comment(501 + at, body, { author: login })),
@@ -282,6 +291,7 @@ describe('the comments an order holds', () => {
         'engine/claim-effects.ts',
         'engine/comment-revisions.ts',
         'engine/guest-brief.ts',
+        'engine/issue-commands.ts',
         'engine/merge-brief-post.ts',
         'engine/mutants-cap.ts',
         'engine/pilot-actions.ts',

@@ -60,6 +60,7 @@ import {
   type ClaimHost,
   type ClaimOutcome,
   claimIssue,
+  groupedLabel,
   type IntakeFilter,
   isCandidate,
   type LabelAdded,
@@ -286,7 +287,7 @@ export const isBreweryOrder = (
   issue.state === 'open' &&
   !issue.pullRequest &&
   recipeLabels(issue.labels).length > 0 &&
-  !issue.labels.some((label) => same(label, SUB_ORDER)) &&
+  !issue.labels.some((label) => same(label, SUB_ORDER) || same(label, groupedLabel)) &&
   authors.some((author) => same(author, issue.author)) &&
   (state.orders.get(issue.number)?.batchIds.length ?? 0) === 0 &&
   !state.subOrders.has(issue.number) &&

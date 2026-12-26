@@ -25,8 +25,19 @@ export const KINDS = [
   'rewind',
   'pause',
 ] as const;
-/** The kinds no batch waits for: the counts of foedrum.jsonc, and small work for the Nipper. */
-export const MORE_KINDS = ['settings', 'nipper'] as const;
+/**
+ * The kinds no batch waits for: the counts of foedrum.jsonc, small work for the Nipper, what is
+ * done to issues and a pull request sent back.
+ */
+export const MORE_KINDS = [
+  'settings',
+  'nipper',
+  'group',
+  'file',
+  'label',
+  'close',
+  'send-back',
+] as const;
 /** Every kind the engineer may hand over. */
 export const ALL_KINDS = [...KINDS, ...MORE_KINDS] as const;
 export type Kind = (typeof ALL_KINDS)[number];

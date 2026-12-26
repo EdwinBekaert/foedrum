@@ -161,8 +161,22 @@ export const MAX_REVIEW_TEXT_LENGTH = 4000;
 /** The longest file path a review comment keeps. */
 export const MAX_REVIEW_PATH_LENGTH = 1000;
 
-/** A GitHub review's id: a positive whole number. */
+/** A GitHub review's id, or a send-back note's: a positive whole number. */
 export const ReviewId = z.int().positive();
+
+/** A send-back's note has an id above this, which no GitHub review's reaches. */
+export const SEND_BACK_IDS = 2 ** 50;
+
+/** How a text names the review `id`: a send-back's note by its number. */
+export const reviewName = (id: number): string =>
+  id > SEND_BACK_IDS ? `send-back note ${id - SEND_BACK_IDS}` : `review ${id}`;
+
+/**
+ * Where a command or answer came from. `once`: the Barkeeper typed it through `foedrum once`, on
+ * the engineer's word, so it counts as a person's.
+ */
+export const Surface = z.enum(['plugin', 'terminal', 'comment', 'dashboard', 'barkeeper', 'once']);
+export type Surface = z.infer<typeof Surface>;
 
 /**
  * A comment of a review at its file and, unless outdated or on the whole file, its line: a
@@ -180,6 +194,7 @@ export type ReviewComment = z.infer<typeof ReviewComment>;
 /**
  * A review that asks for changes, by `by`, someone in the Brewery's `users`: its body,
  * empty when it has none, the commit it reviewed, its comments and how many more it had.
+ * With `via`, it is no review of GitHub's but the note `foedrum send-back` typed there.
  */
 export const AskedReview = z.strictObject({
   id: ReviewId,
@@ -188,15 +203,9 @@ export const AskedReview = z.strictObject({
   body: z.string().max(MAX_REVIEW_TEXT_LENGTH),
   comments: z.array(ReviewComment).max(MOST_REVIEW_COMMENTS),
   more: z.int().positive().optional(),
+  via: Surface.optional(),
 });
 export type AskedReview = z.infer<typeof AskedReview>;
-
-/**
- * Where a command or answer came from. `once`: the Barkeeper typed it through `foedrum once`, on
- * the engineer's word, so it counts as a person's.
- */
-export const Surface = z.enum(['plugin', 'terminal', 'comment', 'dashboard', 'barkeeper', 'once']);
-export type Surface = z.infer<typeof Surface>;
 
 /**
  * A kind of command the engineer can hand the Barkeeper the right of
@@ -218,6 +227,11 @@ export const RightKind = z.enum([
   'pause',
   'settings',
   'nipper',
+  'group',
+  'file',
+  'label',
+  'close',
+  'send-back',
 ]);
 export type RightKind = z.infer<typeof RightKind>;
 
@@ -868,7 +882,7 @@ export const StuckReason = z.discriminatedUnion('kind', [
         z.strictObject({
           kind: z.literal('review'),
           reviews: z
-            .array(z.strictObject({ id: ReviewId, by: NonEmpty }))
+            .array(z.strictObject({ id: ReviewId, by: NonEmpty, via: Surface.optional() }))
             .min(1)
             .max(MOST_REVIEWS),
           more: Count,
@@ -1537,7 +1551,8 @@ export const Event = z.discriminatedUnion('type', [
   // The reviews of an open pull request that ask for changes and have not sent the batch back, by
   // someone in the Brewery's `users`, each that person's latest review that approves, asks for
   // changes or was dismissed, oldest first, and how many more; again when they change,
-  // none once they no longer ask.
+  // none once they no longer ask. The notes `foedrum send-back` typed stand first among them
+  // until a round took them on.
   z.strictObject({
     type: z.literal('pull_request.reviews_read'),
     batchId: BatchId,

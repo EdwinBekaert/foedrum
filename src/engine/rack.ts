@@ -2,7 +2,7 @@
 // old temporary files. The engine runs them itself, through the ledger, as it runs the
 // openPullRequest action; no brewer, no model (docs/design/recipes/defaults.md).
 
-import { AttemptEffectKey } from '../schemas/store.ts';
+import { AttemptEffectKey, ISSUE_LEDGER } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
 import { deleteOldFiles, NODE_FILES, type TemporaryFilesIo } from '../workspace/old-files.ts';
 import type { AttemptRef } from './attempt-key.ts';
@@ -201,8 +201,13 @@ export const rackActions = (options: RackActionsOptions): DriverActions => {
       forgetRead();
     }
     const date = clock().toISOString().slice(0, 10);
-    // Asked under the state branch's writer lock: a batch ordered meanwhile is known, and stays.
-    await shelf.shelve(ids, date, (batchId) => state().batches.has(batchId));
+    // Asked under the state branch's writer lock: a batch ordered meanwhile is known, and stays. So
+    // does the ledger of the commands on issues, which a rebuild reads only from `batches/`.
+    await shelf.shelve(
+      ids,
+      date,
+      (batchId) => batchId === ISSUE_LEDGER || state().batches.has(batchId),
+    );
     return ids;
   };
 

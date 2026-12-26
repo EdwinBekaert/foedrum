@@ -22,6 +22,13 @@ import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Question, StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { append, BARKEEPER, grantsOf, REASON } from '../helpers/barkeeper.ts';
+import {
+  BREWERY,
+  githubWith,
+  issueDesk,
+  issuesConfig,
+  sendBackRecipes,
+} from '../helpers/barkeeper-issues.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
 import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
 import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
@@ -315,6 +322,24 @@ describe('foedrum: commands that change state', () => {
       grant: ['grant', 'retry'],
       // Takes back the right the grant above handed over.
       revoke: ['revoke', 'retry'],
+      group: ['group', 'One ticket', '31', '32'],
+      file: ['file', 'A title', 'Where and why.'],
+      label: ['label', '33', 'bug'],
+      close: ['close', '34'],
+      // 93-1 is on tap with its pull request acme/api#12.
+      'send-back': ['send-back', 'api#12', 'Name the flag.'],
+    };
+    // group, file, label and close write the issues of a fake GitHub; send-back reads the alias of
+    // its repository and needs the recipe that takes a note back.
+    const github = githubWith(BREWERY, [31, 32, 33, 34]);
+    const onIssues: Partial<CliContext> = {
+      config: () => issuesConfig,
+      claims: () => github.host,
+      issueMarks: () => issueDesk(github),
+    };
+    const sentBack: Partial<CliContext> = {
+      recipes: () => sendBackRecipes(),
+      config: () => issuesConfig,
     };
     // rank reads the intake's queue: one labelled Brewery issue, #98.
     const queued: Partial<CliContext> = {
@@ -385,6 +410,17 @@ describe('foedrum: commands that change state', () => {
         }),
       }),
     };
+    // What a command reaches beyond the store; the others need none of it.
+    const overridesOf: Record<string, Partial<CliContext>> = {
+      rank: queued,
+      merged,
+      pr: claimed,
+      group: onIssues,
+      file: onIssues,
+      label: onIssues,
+      close: onIssues,
+      'send-back': sentBack,
+    };
     store.withTransaction((tx) => {
       tx.append(
         eventBuilders['batch.ordered']({ batchId: '90-1', order: { issue: 90 }, routeBy: iso(60) }),
@@ -399,6 +435,7 @@ describe('foedrum: commands that change state', () => {
           dependencies: [],
         }),
       );
+      for (const event of openedOnTap('93-1')) tx.append(event);
     });
     // concurrency is the Barkeeper's here, with the right it needs and a foedrum.jsonc in memory.
     append(store, grantsOf(['settings']));
@@ -418,16 +455,7 @@ describe('foedrum: commands that change state', () => {
     assert.deepStrictEqual(names, Object.keys(lines));
     for (const name of names) {
       opened = { readOnly: [], writable: [] };
-      const overrides =
-        name === 'rank'
-          ? queued
-          : name === 'merged'
-            ? merged
-            : name === 'pr'
-              ? claimed
-              : name === 'concurrency'
-                ? barkeeper
-                : {};
+      const overrides = name === 'concurrency' ? barkeeper : overridesOf[name];
       assert.equal((await run(lines[name] ?? [], overrides)).exitCode, 0, name);
       assert.deepStrictEqual(opened, { readOnly: [], writable: [storePath] }, name);
     }

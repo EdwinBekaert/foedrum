@@ -44,11 +44,18 @@ import { issueNumbers, refusedLines, sessionCommand, shortSha } from '../engine/
 import { oneLine, verdictAt } from '../engine/stuck-text.ts';
 import { plainReason } from '../engine/supervisor.ts';
 import { sameRepo } from '../engine/task-tree.ts';
-import { barkeeperTail } from '../engine/typed-by.ts';
+import { barkeeperTail, decider } from '../engine/typed-by.ts';
 import { utcMinute } from '../engine/wall-clock.ts';
 import { windDownLine } from '../engine/wind-down.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
-import type { OrderRef, StuckReason, Surface, Usage, WaitCondition } from '../schemas/events.ts';
+import {
+  type OrderRef,
+  reviewName,
+  type StuckReason,
+  type Surface,
+  type Usage,
+  type WaitCondition,
+} from '../schemas/events.ts';
 import { addUsage, number } from './brewer-report.ts';
 import { columns } from './columns.ts';
 import { numberedFindings } from './finding-lines.ts';
@@ -129,7 +136,7 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
       }
       if (reason.cause.kind === 'review') {
         const { reviews, more } = reason.cause;
-        const asked = reviews.map(({ id, by }) => `review ${id} by ${by}`);
+        const asked = reviews.map(({ id, by, via }) => `${reviewName(id)} by ${decider(by, via)}`);
         const rest = more > 0 ? [`and ${more} more`] : [];
         return `${reason.pullRequest} got changes asked for on ${reason.head} ${after}: ${[...asked, ...rest].join(', ')}`;
       }

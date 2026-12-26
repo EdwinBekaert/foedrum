@@ -542,6 +542,7 @@ export const wireDriver = async (
     const replies = reviewReplyEffects({
       host: { find: comments.find, create: comments.create },
       threads: githubReviewThreads({ client, login }),
+      login,
     });
     // The failed checks a round's brewer judged not this change's, run again once.
     const reruns = checksRerunEffects({ host: githubChecksRerun(client) });
