@@ -426,6 +426,7 @@ function shownLimit(spent: OutOfTokens): OutOfTokens {
 
 /** Why no request goes through, and what a human does before a retry. */
 function limitSummary(program: string, spent: OutOfTokens): string {
+  // No default: the return type makes a kind with no case a compile error.
   switch (spent.kind) {
     case 'window':
       return `${program} hit its ${spent.limit} limit, which resets ${spent.resets}: no request goes through until then, so switch the agent or wait, then retry the step`;
@@ -433,10 +434,6 @@ function limitSummary(program: string, spent: OutOfTokens): string {
       return `${program} hit its ${spent.limit}: no request goes through until the limit is raised, then retry the step`;
     case 'credit':
       return `${program}'s credit balance is too low: no request goes through until credits are added, then retry the step`;
-    default: {
-      const unhandled: never = spent;
-      throw new Error(`Unhandled limit ${JSON.stringify(unhandled)}`);
-    }
   }
 }
 
