@@ -369,6 +369,31 @@ describe('the default recipes that plan (ADR 0321)', () => {
       assert.match(bullet, /\babout 1\.8 times low\b/);
     });
 
+    it("the Brewmaster is told to ask when a plan passes twice its order's size", () => {
+      const section =
+        brewmaster()
+          .split(/^## /m)
+          .find((part) => part.startsWith('When the plan outgrows its order\n')) ??
+        assert.fail('no "## When the plan outgrows its order"');
+      assert.match(section, /\btogether pass twice the size the order states\b/);
+      assert.match(section, /\btwice \{firstPlanLines\}/);
+      assert.match(section, /\bend with `needs_input` and ask what to cut\b/);
+      assert.match(section, /\bbiggest sub-orders\b[^.]*\bwhat leaving each out would mean\b/);
+      assert.match(section, /\bNever cut the order on your own\b/);
+      assert.match(section, /\border that states no size is held only to \{firstPlanLines\}/);
+      assert.match(section, /\bis final\b[^.]*\bdo not ask again for the same size\b/);
+    });
+
+    it('asks for a few checks that say what must work, and what each sub-order takes and hands on', () => {
+      const text = brewmaster();
+      assert.doesNotMatch(text, /List every check|never drop an earlier check/);
+      assert.match(text, /\ba few checks\b[^.]*\bwhat must work\b/);
+      assert.match(text, /\bThe Gauger works out the cases\b/);
+      assert.match(text, /`takes`[^.]*\bfrom other sub-orders\b/);
+      assert.match(text, /`handsOn`/);
+      assert.match(text, /\{planLenses\}/);
+    });
+
     it('asks for each sub-order in exactly one repository, and for a small, clear order as one sub-order: regression test', () => {
       const bullet = sizeBullet();
       assert.match(bullet, /\bexactly one repository of \{repositories\}/);
@@ -749,6 +774,29 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     /** The text of input `name` in the prompt of attempt `key`, or none. */
     const inputOf = (key: string, name: string): string =>
       new RegExp(`name="${name}">([^<]*)<`).exec(prompts.get(key) ?? '')?.[1]?.trim() ?? '';
+
+    it('the planner reads the plan lenses of its recipe, and from the second plan on the size of the first', async () => {
+      const script = {
+        plan: [planned, replanned()],
+        coverage: [both(guide), approves],
+        sizing: [approves],
+      };
+      assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
+      const first = prompts.get('plan#1') ?? '';
+      const lensesIn = (prompt: string) => [...prompt.matchAll(/^# Lens: .*$/gm)].map(([l]) => l);
+      const own = defaults().catalog.lenses.filter(({ name }) =>
+        ['plan/coverage', 'plan/sizing'].includes(name),
+      );
+      assert.match(
+        first,
+        /source="lenses plan\/coverage \(file [^)]*\), plan\/sizing \(file [^)]*\)" name="planLenses">/,
+      );
+      assert.deepEqual(lensesIn(first).sort(), own.map(({ text }) => text.split('\n')[0]).sort());
+      assert.equal(inputOf('plan#1', 'firstPlanLines'), '');
+      assert.match(inputOf('plan#2', 'firstPlanLines'), /^[\d,]+ changed lines$/);
+      // A Taster reads its own lens alone.
+      assert.equal(lensesIn(prompts.get('coverage#1') ?? '').length, 1);
+    });
 
     it('only the major findings of a plan review reach the planner', async () => {
       const script = {

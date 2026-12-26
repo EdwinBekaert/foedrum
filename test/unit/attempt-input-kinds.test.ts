@@ -59,6 +59,8 @@ const OPTIONAL = [
   'outside-questions',
   'outside-answers',
   'older-tests',
+  'plan-lenses',
+  'first-plan-lines',
 ];
 
 const text = (name: string, source: PlannedInput['source'], value: string): PlannedInput => ({
@@ -98,6 +100,8 @@ describe('inputsOf: each kind of input', () => {
         ],
         subOrderMostLines: 2500,
         outside: { 'outside-questions': 'asked', 'outside-answers': 'answered' },
+        planLenses: [{ name: 'plan/sizing', path: 'lenses/plan/sizing.md', text: 'sized\n' }],
+        firstPlanLines: 1234,
       },
     );
     assert.deepEqual(planned, [
@@ -135,6 +139,12 @@ describe('inputsOf: each kind of input', () => {
       ),
       text('outside-questions', { kind: 'outside-questions' }, 'asked'),
       text('outside-answers', { kind: 'outside-answers' }, 'answered'),
+      text(
+        'plan-lenses',
+        { kind: 'lens', lens: 'plan/sizing', path: 'lenses/plan/sizing.md' },
+        'sized\n',
+      ),
+      text('first-plan-lines', { kind: 'first-plan-lines' }, '1,234 changed lines'),
       text('recipes', { kind: 'recipes' }, ''),
       {
         name: 'order',
