@@ -1283,6 +1283,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     scoutSkip,
     orderSecrets,
     attemptOf,
+    recipes,
     recipeOf: (ref) => recipeWith(log.state(), recipes, ref),
     actionOf: (ref) => actionOf(log.state(), recipes, ref),
     held,

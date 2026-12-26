@@ -227,10 +227,10 @@ export interface CliContext {
   behind?: () => Promise<string | undefined>;
   /**
    * The lines that say when each schedule of foedrum.jsonc is next due, read from the Brewery's
-   * issues; `foedrum status` shows them above the batches. Absent where the Brewery's issues cannot
-   * be reached.
+   * issues, with `state` saying whether a batch an entry waits on has asked; `foedrum status` shows
+   * them above the batches. Absent where the Brewery's issues cannot be reached.
    */
-  schedules?: () => Promise<readonly string[]>;
+  schedules?: (state: State) => Promise<readonly string[]>;
   /**
    * The problems of the Brewery's own files, as serve's setup finds them but for gh's login, one
    * line each, none when they pass; `recipe` and `order` refuse with them before they record

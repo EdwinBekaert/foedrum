@@ -1,6 +1,6 @@
 # 2351. A learning batch that ended with no pull request closes its issue
 
-Date: 2026-12-26 · Status: Accepted · Amends [1893](1893-foedrum-jsonc-schedules-are-run-by-serve.md) (the engine closes a learning issue too, not only the rack issue, when its batch opened no pull request)
+Date: 2026-12-26 · Status: Accepted · Amends [1893](1893-foedrum-jsonc-schedules-are-run-by-serve.md) (the engine closes a learning issue too, not only a cleanup's, when its batch opened no pull request)
 
 ## Context
 
@@ -11,7 +11,7 @@ A person could skip the step, but the learning issue stayed open, and an open is
 ## Decision
 
 - **A batch with no answered list has nothing to write.** Its `writeLearnings` step succeeds with no pull request, and the batch ends.
-- **The engine closes the learning issue of a repitch batch on tap whose write step opened no pull request**, with the comment `Repitch ended; Foedrum closes this learning issue.`, through the ledger as the rack issue's close (`dueClose`, `src/engine/brewery-closes.ts`).
+- **The engine closes the issue of a learning recipe's batch on tap whose write step opened no pull request**, whatever the recipe's name ([ADR 2339](2339-each-role-is-a-setting-and-rack-is-a-schedule.md)), with a comment such as `Repitch ended; Foedrum closes this learning issue.`, through the ledger as a cleanup issue's close (`dueClose`, `src/engine/brewery-closes.ts`).
   That covers a list with every proposal left out, an answer that accepted none, and a write step a person skipped.
 - A learning issue whose batch opened a pull request stays open until a person closes it, as before.
 

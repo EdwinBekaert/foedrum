@@ -9,7 +9,7 @@ import { breweryRecipes, loadBrewery } from '../engine/brewery-files.ts';
 import { driverConcurrency, driverRecordedCap, driverRuns } from '../engine/driver-lock.ts';
 import type { EventStore } from '../engine/event-store.ts';
 import { emptyState, type State } from '../engine/fold.ts';
-import { scheduleLines } from '../engine/schedules.ts';
+import { learningAsked, scheduleLines } from '../engine/schedules.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { archivedIds } from '../engine/state-branch-git.ts';
 import { sameRepo } from '../engine/task-tree.ts';
@@ -270,12 +270,15 @@ export const cliFromCheckout = async (
       },
       behind,
       // The next time of each schedule, from the Brewery's issues as serve reads them.
-      schedules: async () => {
+      schedules: async (state) => {
         const config = readConfig();
         if (config.brewery === undefined) return [];
         const client = ghClient(config);
         const issues = githubScheduleIssues(createGitHubReads(client), client, config.brewery);
-        return scheduleLines(config.schedules ?? [], issues, now(), zone());
+        const entries = config.schedules ?? [];
+        return scheduleLines(entries, issues, now(), zone(), undefined, (issue, recipe) =>
+          learningAsked(state, issue, recipe),
+        );
       },
       // Loaded only for serve: it brings the runner, git and the state branch.
       serve: async () => (await import('./serve-main.ts')).serveFromCheckout(cwd, options),

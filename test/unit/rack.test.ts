@@ -34,6 +34,8 @@ const recipes = fakeRecipes({
     olderThan: { 'delete-archives': 180 * day, 'delete-temporary': 2 * day },
     pullRequests: [],
   }),
+  // A cleanup recipe of the Brewery's own.
+  sweep: fakeRecipe({ steps: ['archive'], actions: { archive: 'archive' }, pullRequests: [] }),
 });
 
 const ordered = (batchId: string, issue: number, parentBatchId?: string): Event[] => [
@@ -334,6 +336,32 @@ describe('rack (ADR 0383)', () => {
       done.shelved.map(({ batchIds }) => batchIds),
       [['10-1', '11-1', '12-1']],
     );
+  });
+
+  it('keeps a finished batch of a cleanup recipe with another name until its close is applied', async () => {
+    const swept = (batchId: string, issue: number): Event[] => [
+      eventBuilders['batch.ordered']({
+        batchId,
+        order: { issue },
+        routeBy: '2026-12-31T00:00:00.000Z',
+      }),
+      recipeChosenBy.label({ batchId, recipe: 'sweep', reason: 'label' }),
+      eventBuilders['batch.on_tap']({ batchId, pullRequests: [] }),
+    ];
+    const events = [
+      // Its issue's close is still due.
+      ...swept('7-1', 7),
+      // Its issue's close is applied: this one goes.
+      ...swept('9-1', 9),
+      eventBuilders['effect.applied']({ key: JSON.stringify(['9-1', 'close.comment']), result: 1 }),
+      eventBuilders['effect.applied']({
+        key: JSON.stringify(['9-1', 'close.issue']),
+        result: null,
+      }),
+    ];
+    const ran = await run('archive', events, [7, 9]);
+    assert.deepStrictEqual(ran.batches, ['7-1', '20-1']);
+    assert.deepStrictEqual(ran.shelved[0]?.batchIds, ['9-1']);
   });
 
   it('leaves each batch one condition keeps: regression test', async () => {

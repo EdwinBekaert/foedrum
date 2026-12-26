@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Batch, Stop } from '../../src/engine/fold.ts';
-import { learningAsked } from '../../src/engine/rack-schedule.ts';
+import { learningAsked } from '../../src/engine/schedules.ts';
 import type { StuckReason } from '../../src/schemas/events.ts';
 import { stateOf, stuckBatch } from '../helpers/stuck-reasons.ts';
 
@@ -47,15 +47,16 @@ const brewingAfter = (...stops: Stop[]): Batch => ({
 
 describe('learningAsked after the answer', () => {
   it('is true for a repitch batch that is brewing again after its question was answered', () => {
-    assert.equal(learningAsked(stateOf(brewingAfter(stop(1, asking))), 41), true);
+    assert.equal(learningAsked(stateOf(brewingAfter(stop(1, asking))), 41, 'repitch'), true);
   });
 
   it('is false for a repitch batch whose only stops were of another reason', () => {
-    assert.equal(learningAsked(stateOf(brewingAfter(stop(1, blocked))), 41), false);
+    assert.equal(learningAsked(stateOf(brewingAfter(stop(1, blocked))), 41, 'repitch'), false);
   });
 
   it('is true when the question came after another stop', () => {
-    assert.equal(learningAsked(stateOf(brewingAfter(stop(1, blocked), stop(2, asking))), 41), true);
+    const state = stateOf(brewingAfter(stop(1, blocked), stop(2, asking)));
+    assert.equal(learningAsked(state, 41, 'repitch'), true);
   });
 
   it('is false for a batch of another recipe that was asked and answered', () => {
@@ -63,15 +64,16 @@ describe('learningAsked after the answer', () => {
       ...brewingAfter(stop(1, asking)),
       recipe: { name: 'stout', reason: 'the label recipe:stout', source: 'label' },
     };
-    assert.equal(learningAsked(stateOf(other), 41), false);
+    assert.equal(learningAsked(stateOf(other), 41, 'repitch'), false);
   });
 });
 
 describe('learningAsked for a target repository’s issue', () => {
   it('is false for a repitch batch of a target repository’s issue of the same number', () => {
     const claimed = stuckBatch(asking, ['answer'], { ...repitch, repo: 'acme/app' });
-    assert.equal(learningAsked(stateOf(claimed), 41), false);
+    assert.equal(learningAsked(stateOf(claimed), 41, 'repitch'), false);
     // The same batch without a repository is the Brewery's.
-    assert.equal(learningAsked(stateOf(stuckBatch(asking, ['answer'], repitch)), 41), true);
+    const own = stateOf(stuckBatch(asking, ['answer'], repitch));
+    assert.equal(learningAsked(own, 41, 'repitch'), true);
   });
 });

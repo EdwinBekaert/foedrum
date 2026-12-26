@@ -504,7 +504,11 @@ export const wireDriver = async (
       recipes: setup.recipes,
     });
     // The recipe an answer to the Innkeeper chose, as a label on the issue, once.
-    const recipeLabels = recipeLabelEffects({ brewery: setup.brewery, host: marks });
+    const recipeLabels = recipeLabelEffects({
+      brewery: setup.brewery,
+      host: marks,
+      recipes: setup.recipes,
+    });
     // A claimed batch the store has keeps its marks and release due, intake or not.
     const claimed = [
       ...createCommandLog({ store, recipes: setup.recipes }).state().batches.values(),
@@ -577,7 +581,12 @@ export const wireDriver = async (
       brewery: setup.brewery,
     });
     // A Brewery issue whose batch's pull requests merged, closed with a comment.
-    const closes = breweryCloseEffects({ marks, brewery: setup.brewery, login });
+    const closes = breweryCloseEffects({
+      marks,
+      brewery: setup.brewery,
+      login,
+      recipes: setup.recipes,
+    });
     // Who approves a claimed order's issue, and by which labels.
     const approvers = {
       users: setup.intake.users,
@@ -625,7 +634,9 @@ export const wireDriver = async (
       recipes: setup.recipes,
       writerOf: (recipe) => writingBrewerOf(setup.recipes, setup.brewers, recipe),
       // The lens text of a mixed change, which a person may have evaluated in an issue of its own.
+      evaluationRecipe: setup.evaluationRecipe,
       evaluation: evaluationHost({
+        recipe: setup.evaluationRecipe,
         state: () => state(),
         repositories: pushes,
         brewery: setup.brewery,
@@ -790,6 +801,7 @@ export const wireDriver = async (
         setup.brewers.find(recipe, stepId)?.brewer.guards.includes('testsUnchanged') === true,
       testsTaster: (recipe, stepId) =>
         setup.recipes.find(recipe)?.proofBefore(stepId) !== undefined,
+      pullRequestRecipe: setup.pullRequestRecipe,
       // A red proof applies a survivor's edit in a scratch tree to prove a round Brett sent back.
       ...(scratchTree === undefined ? {} : { tree: scratchTree }),
       exec: shell.exec,

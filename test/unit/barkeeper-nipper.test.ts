@@ -30,6 +30,7 @@ import {
 } from '../helpers/fake-github-api.ts';
 import { config } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
+import { ownCopy } from '../helpers/turned-off.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 /** The login gh uses, which is not in `users`: what Foedrum posts, it posts as this login. */
@@ -187,11 +188,12 @@ const foedrum = (argv: string[], surface: string | undefined = BARKEEPER): Promi
 const nip = (target: string, recipe = 'nip'): Promise<CliResult> =>
   foedrum(['recipe', target, recipe, 'a small fix', '--reason', REASON]);
 
-/** `run` orders `order` as the batch `batchId` of recipe nip, and records it under nipper. */
+/** `run` orders `order` as the batch `batchId` of recipe `recipe`, and records it under nipper. */
 const orders = async (
   run: () => Promise<CliResult>,
   batchId: string,
   order: BatchRef,
+  recipe = 'nip',
 ): Promise<Event[]> => {
   const count = recorded().length;
   const result = await run();
@@ -207,7 +209,7 @@ const orders = async (
     added.flatMap((event) =>
       event.type === 'batch.recipe_chosen' ? [[event.batchId, event.recipe]] : [],
     ),
-    [[batchId, 'nip']],
+    [[batchId, recipe]],
   );
   const kinds = added.flatMap((event) =>
     event.type === 'barkeeper.decided' ? [String(event.kind)] : [],
@@ -277,6 +279,24 @@ describe('recipe nip from the Barkeeper on an issue that never had a batch', () 
     const line = listed.stdout.split('\n').find((each) => each.includes(REASON));
     assert.match(line ?? '', /#7\b.*\brecipe nip\b/);
     assert.deepEqual(api.created, []);
+  });
+
+  it('the Barkeeper orders with barkeeperRecipe and with no other recipe', async () => {
+    const intake = { alias: 'web', intake: { labels: ['foedrum'] }, source: 'managed' };
+    writeFileSync(
+      join(dir.path, 'foedrum.jsonc'),
+      config({ barkeeperRecipe: 'house-nip' }, intake),
+    );
+    const own = ownCopy('recipes', 'nip', 'house-nip');
+    mkdirSync(join(dir.path, 'recipes'));
+    writeFileSync(join(dir.path, own.path), 'text' in own ? own.text : assert.fail());
+    seed(grantsOf(['nipper']));
+    // The default name is a recipe like any other now, by its command and by a label.
+    await refuses(brewery7, /\brecipe house-nip alone\b/);
+    fresh({ labels: ['recipe:nip'] });
+    await refuses(() => nip('#7', 'house-nip'), /\bwith house-nip alone\b/);
+    fresh({ labels: ['recipe:house-nip'] });
+    await orders(() => nip('#7', 'house-nip'), '7-1', BREWERY_7, 'house-nip');
   });
 
   it('says that it ordered the issue', async () => {
