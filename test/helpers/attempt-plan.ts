@@ -7,7 +7,7 @@ const assembled = assembleBrewerPrompt('Make the tests pass.', []);
 if (assembled.kind !== 'assembled') throw new Error('the test prompt was refused');
 const { prompt } = assembled;
 
-export const attemptPlan = (more: Partial<AttemptPlan> = {}): AttemptPlan => ({
+export const attemptPlan = (): AttemptPlan => ({
   cwd: '/work/tree',
   env: { PATH: '/usr/bin' },
   prompt,
@@ -19,5 +19,4 @@ export const attemptPlan = (more: Partial<AttemptPlan> = {}): AttemptPlan => ({
   },
   permissions: { allow: ['Read'], deny: [], sandbox: false },
   settingsFile: '/work/attempt/settings.json',
-  ...more,
 });
