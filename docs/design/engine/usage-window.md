@@ -11,7 +11,7 @@ flowchart LR
   S -->|"wait for the reset, foedrum retry"| R
 ```
 
-- An agent's object says a run-out limit or balance as one typed fact, out of tokens: a weekly `window` with its reset, a `spend` limit or `credit`, and the models it holds for ([ADR 1600b](../../adr/1600b-a-step-whose-model-differs-from-the-one-asked-for-stops.md)).
+- An agent's object says a run-out limit or balance as one typed fact, out of tokens: a usage `window` with its reset, a `spend` limit or `credit`, and the models it holds for ([ADR 1600b](../../adr/1600b-a-step-whose-model-differs-from-the-one-asked-for-stops.md)).
   claude's Opus and Sonnet limits hold for that model family (`models: "opus"` or `"sonnet"`); its weekly limit, a spend limit and a low credit balance name none, and hold for every model.
 - claude's reader takes the three weekly limits (`weekly`, `Opus`, `Sonnet`) as a `window` ([how a brewer runs](../recipes/how-a-brewer-runs.md), [ADR 0091](../../adr/0091-a-run-out-usage-window-blocks-on-the-environment.md), [ADR 2118](../../adr/2118-foedrum-looks-only-for-weekly-usage-windows.md)).
   The summary names the limit and its reset as claude wrote it, and what the engineer does: `claude hit its <limit> limit, which resets <reset>: no request goes through until then, so switch the agent or wait, then retry the step`; another agent's names its own program.
