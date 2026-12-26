@@ -150,7 +150,7 @@ import { brewOwner } from './driver-owner.ts';
 import { findingsWords } from './findings-words.ts';
 import { keptBranchLines } from './kept-branches.ts';
 import { formatLensModels, formatLensReport, lensModels, lensReport } from './lens-report.ts';
-import { newestDecisions, overviewOf, overviewText } from './overview.ts';
+import { newestDecisions, overviewOf } from './overview.ts';
 import { stopInstant } from './pause-time.ts';
 import { formatReplay } from './replay.ts';
 import { commitLacking, commitOffBatch } from './rewind-commits.ts';
@@ -2419,18 +2419,26 @@ export const commands: readonly RegisteredCommand[] = [
   }),
   define({
     name: 'barkeeper',
-    summary: 'Give what waits on you, what was decided, what brews and the rights',
+    summary: "Open the Barkeeper's session; with --json give the overview",
     changesState: false,
     positionals: [],
-    flags: ['json'],
-    terminalOnly: 'The side view and the dashboard read it, outside any session',
+    flags: ['json', 'new-window'],
     schema: BarkeeperCommand,
-    handler: async ({ json }, context) => {
-      const show = (events: readonly StoredEvent[], state: State) => {
-        const overview = overviewOf(events, state);
-        return done(json ? `${JSON.stringify(overview)}\n` : overviewText(overview));
-      };
-      return readBrewery('barkeeper', context, show, show([], emptyState));
+    handler: async ({ json, 'new-window': newWindow }, context) => {
+      if (json) {
+        const show = (events: readonly StoredEvent[], state: State) =>
+          done(`${JSON.stringify(overviewOf(events, state))}\n`);
+        return readBrewery('barkeeper', context, show, show([], emptyState));
+      }
+      if (typedByBarkeeper(context.surface)) {
+        return failed(
+          'barkeeper',
+          'the Barkeeper cannot open its own session: it reads the overview with --json',
+        );
+      }
+      return (
+        context.barkeeper?.(newWindow === true) ?? failed('barkeeper', 'no session can open here')
+      );
     },
   }),
 ];

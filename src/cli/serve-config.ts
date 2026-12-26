@@ -344,6 +344,12 @@ export const mergedModels = (
   return { ...mine, ...Object.fromEntries(merged) };
 };
 
+/** What a command says of an agent that none of the merged `agents` is. */
+export const undefinedAgent = (agents: Agents, name: string): string => {
+  const defined = Object.keys(agents).sort().join(', ');
+  return `the agent "${name}" is not defined: models.jsonc defines ${defined === '' ? 'no agent' : defined}`;
+};
+
 /** What a command that needs the Brewery's name says when foedrum.jsonc has none. */
 export const NAME_THE_BREWERY = 'foedrum.jsonc: name the Brewery with "brewery": "<owner>/<name>"';
 
@@ -390,6 +396,10 @@ export const attemptClone = (
   return managedClonePath(workRootOf(local, home, config.brewery), repo);
 };
 
+/** The ref of a repository's base in a clone of it. */
+export const baseRef = ({ base }: { base?: string | undefined }): string =>
+  `refs/remotes/origin/${base ?? DEFAULT_BASE}`;
+
 /**
  * The ref of `repo`'s base in the clone its attempt worktrees are added to, from the text of
  * foedrum.jsonc. Undefined when the file does not name the repository or does not read.
@@ -397,7 +407,7 @@ export const attemptClone = (
 export const attemptBase = (text: string | undefined, repo: string): string | undefined => {
   const config = read('foedrum.jsonc', text, BreweryConfig, undefined, []);
   const named = Object.entries(config?.repositories ?? {}).find(([name]) => sameRepo(name, repo));
-  return named && `refs/remotes/origin/${named[1].base ?? DEFAULT_BASE}`;
+  return named && baseRef(named[1]);
 };
 
 /**
@@ -444,10 +454,7 @@ export const breweryFileProblems = (
   const name = config?.agent ?? DEFAULT_AGENT;
   const agent = agents === undefined ? undefined : agentOf(agents, name);
   if (config !== undefined && agents !== undefined && agent === undefined) {
-    const defined = Object.keys(agents).sort().join(', ');
-    problems.push(
-      `foedrum.jsonc: the agent "${name}" is not defined: models.jsonc defines ${defined === '' ? 'no agent' : defined}`,
-    );
+    problems.push(`foedrum.jsonc: ${undefinedAgent(agents, name)}`);
   }
   if (config !== undefined && Object.keys(config.repositories).length === 0) {
     problems.push(
