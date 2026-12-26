@@ -8,6 +8,7 @@ import { describe, it } from 'node:test';
 import { commandLines, lastingLines } from '../../src/cli/serve-lines.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
+import { issueKey } from '../../src/engine/issue-ledger.ts';
 import { Event, Surface } from '../../src/schemas/events.ts';
 import { schemaTakes } from '../helpers/barkeeper.ts';
 import {
@@ -52,6 +53,20 @@ const oneLine = (typed: Event[], setup: Event[] = known): string => {
 
 const resumed = (over: Partial<Omit<Extract<Event, { type: 'batch.resumed' }>, 'type'>>): Event =>
   eventBuilders['batch.resumed']({ batchId: '12-1', ...over });
+
+/** What a command on issues records of what it did, and of who gave it. */
+const onIssue = (
+  kind: 'group' | 'file' | 'label' | 'close',
+  result: unknown,
+  given: { by: string; via: Surface } = { by: 'bea as foedrum-consultant', via: 'terminal' },
+): Event => {
+  const { batchId, effect } = issueKey(kind);
+  return eventBuilders['effect.applied']({
+    key: effectKey.encode({ batchId, effect: `${effect}.1` }),
+    result,
+    ...given,
+  });
+};
 
 interface Row {
   /** The event type a person causes that the row proves has a line. */
@@ -312,6 +327,41 @@ const rows: Row[] = [
     ],
     line: /\bpick/i,
     includes: ['#12', 'recipe porter', 'the runner was down'],
+  },
+  {
+    covers: 'effect.applied',
+    name: 'a group of issues a person made, ending with who typed it',
+    events: [onIssue('group', { ticket: { issue: 9 }, originals: [3, 5] })],
+    line: /(\bgrouped\b|\btakes over\b).* by foedrum-consultant$/i,
+    includes: ['#3', '#5', '#9'],
+  },
+  {
+    covers: 'effect.applied',
+    name: 'an issue a person filed, ending with who typed it',
+    events: [onIssue('file', { ticket: { issue: 9 }, originals: [] })],
+    line: /\bfiled\b.* by foedrum-consultant$/i,
+    includes: ['#9'],
+  },
+  {
+    covers: 'effect.applied',
+    name: 'the labels a person added to an issue, ending with who typed it',
+    events: [onIssue('label', { order: { issue: 3 } })],
+    line: /\blabell?ed\b.* by foedrum-consultant$/i,
+    includes: ['#3'],
+  },
+  {
+    covers: 'effect.applied',
+    name: 'an issue a person closed, ending with who typed it',
+    events: [onIssue('close', { order: { issue: 3 } })],
+    line: /\bclosed\b.* by foedrum-consultant$/i,
+    includes: ['#3'],
+  },
+  {
+    covers: 'effect.applied',
+    name: "a close of a target repository's issue, which it names with its repository",
+    events: [onIssue('close', { order: { issue: 3, repo: 'acme/web' } })],
+    line: /\bclosed\b/i,
+    includes: ['web#3'],
   },
 ];
 
@@ -673,6 +723,24 @@ describe('commandLines', () => {
   });
 
   describe('the Barkeeper', () => {
+    for (const via of ['barkeeper', 'once'] as const) {
+      it(`says its command on an issue once, by the line of its decision: ${via}`, () => {
+        const events = [
+          onIssue('close', { order: { issue: 3 } }, { by: 'ada', via }),
+          barkeeperDecidedEvent({
+            kind: 'close',
+            command: 'close',
+            order: { issue: 3 },
+            ...(via === 'once' ? { engineerAsked: true } : {}),
+          }),
+        ];
+        schemaTakes(events);
+        const lines = said(events);
+        assert.equal(lines.length, 1, lines.join('\n'));
+        assert.match(lines[0] ?? '', /^#3 the Barkeeper's close\b/);
+      });
+    }
+
     it('prints no line for a refusal, of a batch or of none, and still the command beside it', () => {
       const { batchId, ...ofNoBatch } = commandRefusedEvent({
         kind: 'pause',
@@ -699,6 +767,12 @@ describe('commandLines', () => {
   });
 
   describe('events no person typed', () => {
+    it('prints nothing for an effect the engine applied by itself, which names no giver', () => {
+      const applied = eventBuilders['effect.applied']();
+      schemaTakes([applied]);
+      assert.deepEqual(said([applied]), []);
+    });
+
     it('prints nothing for what serve and the engine wrote, and still prints the command beside them', () => {
       const lines = said([
         eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: at }),

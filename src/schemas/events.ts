@@ -1696,8 +1696,15 @@ export const Event = z.discriminatedUnion('type', [
     via: Surface,
     at: Timestamp,
   }),
-  // The idempotency ledger for external side effects: each is applied at most once.
-  z.strictObject({ type: z.literal('effect.applied'), key: EffectKeyText, result: z.unknown() }),
+  // The idempotency ledger for external side effects: each is applied at most once. `by` and `via`
+  // say who gave a command on an issue; an effect the engine applies by itself has no giver.
+  z.strictObject({
+    type: z.literal('effect.applied'),
+    key: EffectKeyText,
+    result: z.unknown(),
+    by: NonEmpty.exactOptional(),
+    via: Surface.exactOptional(),
+  }),
   // A person paused an order, or with no `order` the whole Brewery and its intake: no
   // new attempt of it starts. `stopAt`: when what still runs of it is stopped, with the IANA zone
   // of the machine it was given on.

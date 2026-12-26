@@ -313,6 +313,20 @@ describe('a pull request the Barkeeper sends back', () => {
 
     await notSentBack(store, /skip|left/i);
   });
+
+  it('is taken again once a new head was pushed after a person skipped what was wrong', async () => {
+    const store = onTap();
+    append(store, [stuckOnChecks()]);
+    person(store, { kind: 'skip', batchId: 'b1' });
+    append(store, [pushed('b1', secondHead, 2)]);
+
+    succeeds(await sendBack(store));
+
+    assert.deepEqual(
+      recordedReviews(store)?.reviews.map(({ body }) => body),
+      [NOTE],
+    );
+  });
 });
 
 describe("a send-back note in its round's prompt", () => {

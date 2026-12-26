@@ -4,12 +4,15 @@
 import { attemptKey } from '../engine/attempt-key.ts';
 import { calledAs, latestBatch, orderName, orderSaid } from '../engine/claim-orders.ts';
 import type { DriverNotice } from '../engine/driver.ts';
+import { effectKey } from '../engine/effect-key.ts';
 import { type Batch, fold, foldedBatch, type State } from '../engine/fold.ts';
 import type { IntakeNotice } from '../engine/intake.ts';
+import { OnIssue, OpenedTicket } from '../engine/issue-ledger.ts';
 import { atGate } from '../engine/plan-applied.ts';
 import { claimedPullRequestOf } from '../engine/pull-request-claims.ts';
 import { counted, testRunsOf, timeOf } from '../engine/receipt.ts';
 import { reviewedAt } from '../engine/scope-review.ts';
+import { issueNumbers } from '../engine/status-comment.ts';
 import { notedSurvivors } from '../engine/survivors.ts';
 import { typedByBarkeeper } from '../engine/typed-by.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -411,12 +414,24 @@ const commandLine = (
         event.batchId,
         `the Barkeeper's pick ${plain([event.command, ...event.answer].join(' '))}${after(plain(event.reason))}`,
       );
+    case 'effect.applied': {
+      // Only a command on an issue names a giver, and the Barkeeper's is said by its decision.
+      const { by, via, key, result } = event;
+      if (by === undefined || typedByBarkeeper(via)) return undefined;
+      const opened = OpenedTicket.safeParse(result);
+      if (opened.success) {
+        const { ticket, originals } = opened.data;
+        const took = issueNumbers(originals);
+        return ofOrder(took === '' ? 'filed' : `takes over ${took}`, ticket, who({ by, via }));
+      }
+      const closed = effectKey.decode(key).effect.startsWith('close.');
+      return ofOrder(closed ? 'closed' : 'labelled', OnIssue.parse(result).order, who({ by, via }));
+    }
     // What the engine, serve or a brewer wrote, a refused command, which did nothing, or what a
     // command's other event already said, as a pick's comparison does.
     case 'barkeeper.compared':
     case 'command.refused':
     case 'order.ended':
-    case 'effect.applied':
     case 'bottle.opened':
     case 'release.observed':
     case 'system.mapped':
