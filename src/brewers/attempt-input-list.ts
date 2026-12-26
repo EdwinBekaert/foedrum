@@ -29,6 +29,7 @@ import type { OrderPartText } from '../engine/order-secrets.ts';
 import { type OrdersInput, ordersInput, ordersListed } from '../engine/orders-input.ts';
 import { outsideTexts } from '../engine/outside-questions.ts';
 import {
+  firstPlanLines,
   planEntryPaths,
   planEntryText,
   planNotesText,
@@ -475,6 +476,8 @@ export function createInputsFor(
             ),
       subOrderLines: options.subOrderLines,
       subOrderMostLines: options.subOrderMostLines,
+      planLenses: found.planLenses,
+      firstPlanLines: firstPlanLines(batch),
       orders: lists?.orders,
       openPullRequests: lists?.pulls,
       recheck,

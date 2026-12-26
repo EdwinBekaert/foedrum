@@ -91,7 +91,7 @@ const factLines = ({ facts = [] }: PlannedSubOrder, told: Told, shown: Shown): s
   });
 
 /**
- * A sub-order's section: what it builds, when it is done, why its recipe, its security mark, why it
+ * A sub-order's section: what it builds, when it is done, what it takes and hands on, why its recipe, its security mark, why it
  * is not ready, its facts, the `more` lines its caller adds, and its touched paths folded away,
  * since a list of twenty paths is read only on demand.
  */
@@ -114,6 +114,8 @@ const section = (
     '',
     `- Builds in ${shown(repo)}: ${shown(told(size.mechanism))}, about ${size.lines} lines`,
     ...doneWhenLines(doneWhen, (check) => shown(told(check))),
+    ...(subOrder.takes === undefined ? [] : [`- Takes: ${shown(told(subOrder.takes))}`]),
+    ...(subOrder.handsOn === undefined ? [] : [`- Hands on: ${shown(told(subOrder.handsOn))}`]),
     `- Recipe ${code(told(recipe))}: ${shown(told(why))}${off}`,
     ...(subOrder.securityMark === undefined
       ? []
@@ -535,6 +537,20 @@ export const latestPlan = (
     decided.add(stepId);
     const plan = planOf(ended.outcome.output);
     if (plan !== undefined) return { stepId, attempt, plan };
+  }
+  return undefined;
+};
+
+/**
+ * The lines of the first plan `batch` wrote, its sub-orders' sizes together: what a later plan is
+ * held to. Undefined before the first plan.
+ */
+export const firstPlanLines = (batch: Batch): number | undefined => {
+  for (const { stepId, attempt } of batch.path ?? []) {
+    const ended = batch.steps.get(stepId)?.attempts.get(attempt);
+    if (ended?.phase !== 'finished' || ended.outcome.kind !== 'succeeded') continue;
+    const plan = planOf(ended.outcome.output);
+    if (plan !== undefined) return plan.subOrders.reduce((sum, { size }) => sum + size.lines, 0);
   }
   return undefined;
 };

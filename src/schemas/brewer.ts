@@ -28,7 +28,7 @@ const SchemaName = z
 
 // What each source holds, and when it is left out, is on the brewers page.
 const source =
-  /^(?:order|repositories|recipes|sub-order-lines|sub-order-most-lines|earlier-sections|plan|plan-entry|release|checks|test-line|test-changed|older-tests|learnings|orders|open-pull-requests|earlier-findings|changed-files|stocktake-findings|docs-part|hunters|outside-questions|outside-answers|step:(.+)|group:(.+)|file:(.+)|lens:(.+))$/;
+  /^(?:order|repositories|recipes|sub-order-lines|sub-order-most-lines|earlier-sections|plan|plan-entry|plan-lenses|first-plan-lines|release|checks|test-line|test-changed|older-tests|learnings|orders|open-pull-requests|earlier-findings|changed-files|stocktake-findings|docs-part|hunters|outside-questions|outside-answers|step:(.+)|group:(.+)|file:(.+)|lens:(.+))$/;
 
 const Input = z.strictObject({
   name: Identifier,
@@ -36,7 +36,7 @@ const Input = z.strictObject({
     .string()
     .regex(
       source,
-      'Must be "order", "repositories", "recipes", "sub-order-lines", "sub-order-most-lines", "earlier-sections", "earlier-findings", "changed-files", "stocktake-findings", "docs-part", "hunters", "outside-questions", "outside-answers", "plan", "plan-entry", "release", "checks", "test-line", "test-changed", "older-tests", "learnings", "orders", "open-pull-requests", "step:<step id>", "group:<group step id>", "file:<path in the repository>" or "lens:<folder>/<lens name>"',
+      'Must be "order", "repositories", "recipes", "sub-order-lines", "sub-order-most-lines", "earlier-sections", "earlier-findings", "changed-files", "stocktake-findings", "docs-part", "hunters", "outside-questions", "outside-answers", "plan-lenses", "first-plan-lines", "plan", "plan-entry", "release", "checks", "test-line", "test-changed", "older-tests", "learnings", "orders", "open-pull-requests", "step:<step id>", "group:<group step id>", "file:<path in the repository>" or "lens:<folder>/<lens name>"',
     )
     .refine((from) => {
       const [, step, group, file, lens] = source.exec(from) ?? [];

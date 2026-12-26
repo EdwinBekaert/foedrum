@@ -128,6 +128,8 @@ export interface StepBrewer {
   lenses?: ReadonlyMap<string, Lens>;
   /** On a Taster's or Stocktaker's step: the lens it reads through, `diff/<name>` or `plan/<name>`. */
   lens?: string;
+  /** On a step that writes a plan: the plan lenses its recipe reviews it through, in the recipe's order. */
+  planLenses?: readonly Lens[];
   /** On a Taster's step of several lenses: each, in the step's order, reviewed together. */
   together?: readonly string[];
   /** On a Stocktaker's step that names its attack classes: those it hunts. */
@@ -2200,13 +2202,22 @@ export function loadRecipes(breweryFiles: BreweryFiles, turnedOff: TurnedOff = {
   const verdicts = choices.map(({ name }) => name).filter((name) => verdictRecipes.has(name));
   for (const [recipe, steps] of stepBrewers) {
     const chooses = choosingSteps.get(recipe) ?? [];
+    const planLenses = [...steps.values()].flatMap(({ lens, together = [], lenses: read }) => {
+      const names = together.length > 0 ? together : lens === undefined ? [] : [lens];
+      return names
+        .filter((name) => name.startsWith('plan/'))
+        .flatMap((name) => read?.get(name) ?? []);
+    });
     const given = [...steps].map(([id, found]): [string, StepBrewer] => {
       if (chooses.includes(id)) return [id, { ...found, choices, verdicts }];
       const names = found.brewer.inputs.some(({ from }) => from === 'recipes');
       // A panel's orders name a recipe as a plan's sub-orders do.
       const plans = ORDER_SCHEMAS.includes(found.brewer.output.schema);
       const tastesPlan = (found.together?.[0] ?? found.lens)?.startsWith('plan/') === true;
-      return names || plans || tastesPlan ? [id, { ...found, choices: building }] : [id, found];
+      const reviewed = plans && planLenses.length > 0 ? { planLenses } : {};
+      return names || plans || tastesPlan
+        ? [id, { ...found, ...reviewed, choices: building }]
+        : [id, found];
     });
     stepBrewers.set(recipe, new Map(given));
   }
