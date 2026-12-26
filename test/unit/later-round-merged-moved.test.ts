@@ -19,7 +19,7 @@ import {
 const zero = ['def test_zero():', '    assert add(0, 0) == 0'];
 const far = ['def test_far():', '    assert add(0, 2) == 2'];
 const addFile = 'tests/test_add.py';
-const farFile = 'tests/test_far.py';
+const farFile = 'tests/test_remote.py';
 const movedFile = 'tests/test_distance.py';
 const commented = appended(addFile, zero, ['# zero']);
 const noNewTest = {
