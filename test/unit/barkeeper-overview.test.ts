@@ -20,6 +20,7 @@ import {
 import { fixPullRequest, openedOnTap } from '../helpers/open-pull-request.ts';
 
 const older = '2026-10-13T12:00:00.000Z';
+const middle = '2026-10-13T18:00:00.000Z';
 const newer = '2026-10-14T12:00:00.000Z';
 
 interface Overview {
@@ -59,15 +60,16 @@ describe('foedrum barkeeper --json', () => {
       rightGrantedEvent({ kind: 'retry', by: 'bea', at: older }),
       rightGrantedEvent({ kind: 'skip', by: 'bea', at: older }),
       rightRevokedEvent({ kind: 'skip', by: 'bea', at: newer }),
-      // The newer decision first in the log: the overview lists by when, the newest first.
-      barkeeperDecidedEvent({ command: 'continue', reason: 'the fix is in', at: newer }),
+      // Neither the log's order nor its reverse is the order by when, the newest first.
       barkeeperDecidedEvent({ command: 'pause', reason: 'the base is red', at: older }),
+      barkeeperDecidedEvent({ command: 'continue', reason: 'the fix is in', at: newer }),
+      barkeeperDecidedEvent({ command: 'retry', reason: 'a runner fell over', at: middle }),
     ]);
     const count = eventsOf(store).length;
 
     const found = await overview(store, { surface: BARKEEPER });
 
-    assert.deepEqual(counts(found), [1, 2, 0, 0, 1]);
+    assert.deepEqual(counts(found), [1, 3, 0, 0, 1]);
     assert.partialDeepStrictEqual(found, {
       waits: [
         {
@@ -78,6 +80,7 @@ describe('foedrum barkeeper --json', () => {
       ],
       decided: [
         { command: 'continue', reason: 'the fix is in', by: 'ada', at: newer },
+        { command: 'retry', reason: 'a runner fell over', by: 'ada', at: middle },
         { command: 'pause', reason: 'the base is red', by: 'ada', at: older },
       ],
       rights: [{ kind: 'retry', by: 'bea', since: older }],

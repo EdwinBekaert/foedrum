@@ -6,10 +6,13 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import { breweryCloseEffects } from '../../src/engine/brewery-closes.ts';
 import { type Driver, openDriver } from '../../src/engine/driver.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
+import { pullRequestKey } from '../../src/engine/pull-request.ts';
 import { findSecrets } from '../../src/formats/secrets.ts';
-import { eventsOf } from '../helpers/barkeeper.ts';
+import { append, eventsOf } from '../helpers/barkeeper.ts';
 import {
+  API,
   BREWERY,
   brewed,
   commentsOn,
@@ -25,6 +28,7 @@ import {
   WEB,
 } from '../helpers/barkeeper-issues.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import type { FakeGitHub } from '../helpers/fake-github.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -109,11 +113,109 @@ describe('grouping issues', () => {
       assert.deepEqual(naming(github, BREWERY, number), []);
     }
 
+    // The work of another issue of the same repository merges first.
+    const other = 'https://github.com/acme/web/pull/33';
+    brewed(store, '9-1', { issue: 9 }, 'merged', { pullRequest: other });
+    await tick(store, github);
+    assert.equal(stateOf(github, BREWERY, 9), 'closed');
+    for (const number of [3, 5]) {
+      assert.equal(stateOf(github, BREWERY, number), 'open', "closed with another issue's work");
+      assert.deepEqual(commentsOn(github, BREWERY, number), []);
+    }
+
     brewed(store, '6-1', { issue: 6 }, 'merged');
     await tick(store, github);
     // A driver started again writes nothing twice.
     await tick(store, github);
 
+    for (const number of [3, 5]) {
+      assert.equal(stateOf(github, BREWERY, number), 'closed');
+      assert.equal(naming(github, BREWERY, number).length, 1);
+    }
+  });
+
+  it('the originals stay open until every pull request of the ticket merged', async () => {
+    const github = githubWith(BREWERY, [3, 5]);
+    const store = storeWithRights(['group']);
+    succeeds(await typed(store, github, group));
+    const second = 'https://github.com/acme/api/pull/32';
+
+    brewed(store, '6-1', { issue: 6 }, 'merged', { alsoOpen: second });
+    await tick(store, github);
+    for (const number of [3, 5]) {
+      assert.equal(stateOf(github, BREWERY, number), 'open', 'closed with one still open');
+      assert.deepEqual(naming(github, BREWERY, number), []);
+    }
+
+    append(store, [
+      eventBuilders['pull_request.ended']({
+        batchId: '6-1',
+        pullRequest: second,
+        state: 'merged',
+      }),
+    ]);
+    await tick(store, github);
+    for (const number of [3, 5]) {
+      assert.equal(stateOf(github, BREWERY, number), 'closed');
+      assert.equal(naming(github, BREWERY, number).length, 1);
+    }
+  });
+
+  it('the originals of a split ticket stay open until every sub-order merged', async () => {
+    const github = githubWith(BREWERY, [3, 5]);
+    const store = storeWithRights(['group']);
+    succeeds(await typed(store, github, group));
+    const routeBy = '2026-11-01T10:00:00.000Z';
+    const subOrders = [
+      { issue: 12, url: 'https://github.com/acme/web/pull/31' },
+      { issue: 13, url: 'https://github.com/acme/web/pull/32' },
+    ];
+    append(store, [
+      eventBuilders['batch.ordered']({ batchId: '6-1', order: { issue: 6 }, routeBy }),
+      eventBuilders['order.decomposed']({
+        batchId: '6-1',
+        subOrders: subOrders.map(({ issue }) => ({ issue, repo: WEB })),
+        dependencies: [],
+      }),
+      eventBuilders['batch.on_tap']({ batchId: '6-1', pullRequests: [] }),
+      ...subOrders.flatMap(({ issue, url }) => {
+        const batchId = `${issue}-1`;
+        return [
+          eventBuilders['batch.ordered']({
+            batchId,
+            order: { issue },
+            parentBatchId: '6-1',
+            routeBy,
+          }),
+          eventBuilders['effect.applied']({
+            key: effectKey.encode(pullRequestKey(batchId)),
+            result: url,
+          }),
+          eventBuilders['batch.on_tap']({ batchId, pullRequests: [url] }),
+        ];
+      }),
+    ]);
+    const merge = async ({ issue, url }: (typeof subOrders)[number]): Promise<void> => {
+      append(store, [
+        eventBuilders['pull_request.ended']({
+          batchId: `${issue}-1`,
+          pullRequest: url,
+          state: 'merged',
+        }),
+      ]);
+      await tick(store, github);
+    };
+    const [first, last] = subOrders;
+    assert.ok(first && last);
+
+    await merge(first);
+    assert.equal(stateOf(github, BREWERY, 12), 'closed');
+    for (const number of [3, 5]) {
+      assert.equal(stateOf(github, BREWERY, number), 'open', 'closed with a sub-order open');
+      assert.deepEqual(commentsOn(github, BREWERY, number), []);
+    }
+
+    await merge(last);
     for (const number of [3, 5]) {
       assert.equal(stateOf(github, BREWERY, number), 'closed');
       assert.equal(naming(github, BREWERY, number).length, 1);
@@ -202,6 +304,25 @@ describe('grouping issues', () => {
       assert.match(result.stderr, /two/i);
       assert.deepEqual(github.opened(BREWERY), []);
       untouched(github, BREWERY, [3]);
+    }
+  });
+
+  it('issues of two repositories are not grouped, though their numbers match', async () => {
+    for (const issues of [
+      ['web#3', '5'],
+      ['3', 'web#3'],
+      ['web#3', 'api#5'],
+    ]) {
+      const github = githubWith(BREWERY, [3, 5]);
+      Object.assign(github.issue(WEB, 3), { title: 'Report 3', body: 'x' });
+      Object.assign(github.issue(WEB, 5), { title: 'Report 5', body: 'x' });
+      Object.assign(github.issue(API, 5), { title: 'Report 5', body: 'x' });
+      const result = await typed(storeWithRights(['group']), github, ['group', TITLE, ...issues]);
+      refused(result, /repositor/i);
+      for (const repo of [BREWERY, WEB, API]) assert.deepEqual(github.opened(repo), []);
+      untouched(github, BREWERY, [3, 5]);
+      untouched(github, WEB, [3, 5]);
+      untouched(github, API, [5]);
     }
   });
 

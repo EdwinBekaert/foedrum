@@ -16,6 +16,7 @@ import { storeCliContext } from './cli-context.ts';
 import { eventBuilders } from './events.ts';
 import { type FakeGitHub, type FakeIssue, fakeGitHub } from './fake-github.ts';
 import { fakeRecipe, fakeRecipes } from './fake-recipes.ts';
+import { OPEN } from './open-pull-request.ts';
 
 export const BREWERY = 'alice/brewery';
 export const WEB = 'acme/web';
@@ -131,20 +132,20 @@ export const posted = (github: FakeGitHub, repo: string, numbers: readonly numbe
 
 export const PULL_REQUEST = 'https://github.com/acme/web/pull/31';
 
-const closingRecipes = fakeRecipes({
-  one: fakeRecipe({ steps: ['plan'], pullRequests: [PULL_REQUEST] }),
-});
-
 /**
- * Takes the batch `batchId` of `order` to on tap with `PULL_REQUEST`, and records how that ended.
+ * Takes the batch `batchId` of `order` to on tap with `pullRequest`, and with `alsoOpen` when it is
+ * given, and records how `pullRequest` ended; `alsoOpen` stays open.
  */
 export const brewed = (
   store: EventStore,
   batchId: string,
   order: OrderRef,
   ended: 'merged' | 'closed',
+  { pullRequest = PULL_REQUEST, alsoOpen }: { pullRequest?: string; alsoOpen?: string } = {},
 ): void => {
-  const log = createCommandLog({ store, recipes: closingRecipes });
+  const pullRequests = alsoOpen === undefined ? [pullRequest] : [pullRequest, alsoOpen];
+  const recipes = fakeRecipes({ one: fakeRecipe({ steps: ['plan'], pullRequests }) });
+  const log = createCommandLog({ store, recipes });
   const issue = (command: Parameters<typeof log.issue>[0]): void => {
     const decision = log.issue(command, new Date('2026-10-16T12:00:00.000Z'));
     assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
@@ -157,10 +158,24 @@ export const brewed = (
   issue({ kind: 'finish', ...ref, ending: { kind: 'succeeded', output } });
   issue({
     kind: 'record',
-    event: eventBuilders['pull_request.ended']({
-      batchId,
-      pullRequest: PULL_REQUEST,
-      state: ended,
-    }),
+    event: eventBuilders['pull_request.ended']({ batchId, pullRequest, state: ended }),
   });
 };
+
+/**
+ * The recipe `ale` of a batch that `openedOnTap` takes on tap, with `routes` back from its pull
+ * request, for at most `maxRounds` rounds.
+ */
+export const sendBackRecipes = (
+  routes: Record<string, Record<string, string>> = { [OPEN]: { pull_request: 'plan' } },
+  maxRounds = 3,
+) =>
+  fakeRecipes({
+    ale: fakeRecipe({
+      steps: ['plan', OPEN],
+      actions: { [OPEN]: 'openPullRequest' },
+      routes,
+      maxRounds,
+      pullRequests: [],
+    }),
+  });

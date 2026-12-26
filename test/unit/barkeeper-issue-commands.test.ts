@@ -20,12 +20,15 @@ import {
   issuesConfig,
   LOGIN,
   refused,
+  sendBackRecipes,
   storeWithRights,
   succeeds,
   typed,
   WEB,
   WHY,
 } from '../helpers/barkeeper-issues.ts';
+import { history } from '../helpers/barkeeper-stands.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { openedOnTap } from '../helpers/open-pull-request.ts';
 
@@ -152,15 +155,18 @@ describe('a command of the Barkeeper on an issue', () => {
   });
 
   it("records the Barkeeper's decision with its reason", async () => {
-    const github = githubWith(BREWERY, [3]);
     for (const [kind, argv] of [
+      ['group', ['group', 'One ticket', '3', '5']],
       ['label', ['label', '3', 'bug']],
       ['close', ['close', '3']],
       ['file', file],
+      ['send-back', ['send-back', 'api#12', 'Name the flag.']],
     ] as const) {
+      const github = githubWith(BREWERY, [3, 5]);
       const store = storeWithRights([kind]);
+      append(store, openedOnTap());
       const count = eventsOf(store).length;
-      succeeds(await typed(store, github, argv));
+      succeeds(await typed(store, github, argv, { recipes: () => sendBackRecipes() }));
       const decided = eventsOf(store)
         .slice(count)
         .flatMap((event) =>
@@ -204,8 +210,9 @@ describe('a command on an issue run again after a restart halfway through', () =
     const desk = issueDesk(github);
     await twice(storeWithRights(['close']), github, ['close', '3'], () => ({
       ...desk,
-      setIssueState: async () => {
-        throw new Error('GitHub is unreachable');
+      comment: async (repo, number, body) => {
+        await desk.comment(repo, number, body);
+        throw new Error('the process died');
       },
     }));
     assert.equal(stateOf(github, BREWERY, 3), 'closed');
@@ -225,6 +232,37 @@ describe('a command on an issue run again after a restart halfway through', () =
     assert.deepEqual(github.issue(BREWERY, 3).labels, ['bug']);
     assert.equal(reasons(github, BREWERY, 3), 1);
   });
+});
+
+describe("a command on an issue whose order holds a person's decision", () => {
+  const person = { by: 'bea', via: 'terminal' } as const;
+  const decided = {
+    'ordered by hand': () => history({ ordered: person }),
+    ranked: () => [eventBuilders['order.ranked']({ order: { issue: 100 }, ...person })],
+  };
+
+  for (const [what, events] of Object.entries(decided)) {
+    it(`neither groups nor closes an issue a person ${what}`, async () => {
+      for (const argv of [
+        ['close', '100'],
+        ['group', 'One ticket', '101', '100'],
+      ]) {
+        const github = githubWith(BREWERY, [100, 101]);
+        const store = storeWithRights(['group', 'close']);
+        append(store, events());
+        const count = eventsOf(store).length;
+
+        refused(await typed(store, github, argv), /\bbea\b/);
+
+        assert.equal(eventsOf(store).length, count);
+        assert.deepEqual(github.opened(BREWERY), []);
+        for (const number of [100, 101]) {
+          const { labels, comments } = github.issue(BREWERY, number);
+          assert.deepEqual([labels, comments, stateOf(github, BREWERY, number)], [[], [], 'open']);
+        }
+      }
+    });
+  }
 });
 
 describe('the Nipper and what the Barkeeper filed', () => {

@@ -381,6 +381,20 @@ describe('the table of what stands', () => {
       }
     }
     for (const decision of Object.keys(ROWS)) assert.ok(found.has(decision), `no row ${decision}`);
+    // The cells of the commands on an issue or a pull request that a command's test runs.
+    const refuses = (column: OfGitHub, decision: string): boolean =>
+      'refused' in (found.get(decision)?.cells[column] ?? {});
+    for (const column of ['group', 'close'] as const) {
+      for (const decision of ['ordered by hand', 'ranked']) {
+        assert.ok(refuses(column, decision), `${decision}, ${column}`);
+      }
+    }
+    for (const decision of ['stopped', 'taken over']) {
+      assert.ok(refuses('send-back', decision), `${decision}, send-back`);
+    }
+    for (const decision of ['paused', 'review that asks for changes']) {
+      assert.ok(!refuses('send-back', decision), `${decision}, send-back`);
+    }
   });
 
   it('has a column for each command and answer word of the Barkeeper', () => {
