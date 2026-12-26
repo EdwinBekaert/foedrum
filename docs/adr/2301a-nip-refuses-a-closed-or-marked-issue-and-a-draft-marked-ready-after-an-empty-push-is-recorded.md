@@ -18,7 +18,7 @@ The intake did not read a draft Foedrum made itself, so surfaces went on saying 
   This takes the place of reading the order marker of an archived batch at the end of a body.
 - **Each intake pass of `foedrum serve` also reads a draft Foedrum made itself** while the latest push pushed nothing and the pull request is still its batch's own, and records the ready mark once it is ready.
   For a pull request that never had a brief the mark is of brief 0.
-- **The `Next:` line of a pull request Foedrum follows no more, which the ledger opened and whose marks say it is ready, says to review and merge it without a merge brief.**
+- **The `Next:` line of a pull request Foedrum follows no more, which the ledger opened, whose marks say it is ready and which waits for nothing else, says to review and merge it without a merge brief.**
   One the ledger did not open keeps `or mark it ready yourself`.
 
 ## Consequences
