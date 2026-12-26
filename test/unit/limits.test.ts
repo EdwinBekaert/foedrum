@@ -1071,9 +1071,11 @@ describe('the limits of a pass (ADR 0217)', () => {
     });
 
     it('an order that waits for its evaluation issue holds no slot', async () => {
-      brewing(1, 'half');
-      start('1-1');
-      awaitsEvaluation('1-1');
+      // A finished step lies beside the one that waits.
+      brewing(1, 'pair');
+      ran('1-1', succeeded);
+      start('1-1', 'implement');
+      awaitsEvaluation('1-1', 'implement');
       assert.equal(lane('1-1'), 'brewing');
       assert.deepStrictEqual(open(), []);
       await pollAt(1, [1, 2]);
