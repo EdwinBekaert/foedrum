@@ -2,6 +2,7 @@
 // either that it left the part unchanged, or the whole part cleaned of text aimed at an AI agent,
 // with one short reason.
 
+import { MOST_CHECKED_PARTS } from './events.ts';
 import { lineOf, outDocFrontmatter } from './out-doc.ts';
 import { z } from './zod.ts';
 
@@ -12,7 +13,7 @@ export const SANITIZED = 'sanitized';
 export const MAX_SANITIZED_REASON = 300;
 
 /** The most parts one out doc answers: as many as one record of checked parts holds. */
-export const MOST_SANITIZED_PARTS = 500;
+export const MOST_SANITIZED_PARTS = MOST_CHECKED_PARTS;
 
 /** A part's id: `issue`, or `comment-<number>`. */
 const PartId = z
