@@ -62,6 +62,9 @@ const blocks = (id: string, model: string) => ({
   model,
 });
 
+/** The plan lenses, in the order deep-mash runs them. */
+const PLAN_LENSES = ['coverage', 'sizing', 'order-and-overlap', 'testability', 'security'];
+
 describe('the default recipes that plan (ADR 0321)', () => {
   it('deep-mash reviews a plan through five lenses and mash through two', () => {
     assert.deepStrictEqual(lensesOf('deep-mash'), [
@@ -98,11 +101,11 @@ describe('the default recipes that plan (ADR 0321)', () => {
 
   it('each default plan lens loads under plan/ and names its question', () => {
     const questions: Record<string, string> = {
-      coverage: 'builds what the order asks',
-      sizing: 'within the most changed lines the Brewery lets a sub-order hold',
+      coverage: 'together build everything the order asks',
+      sizing: 'cut in sensible places',
       'naive-reader': 'as the brewer that builds it',
       'order-and-overlap': 'touch the same files',
-      testability: 'a test or a run can show',
+      testability: 'claims to deliver can be tested',
       'recipe-fit': 'the recipe each sub-order names',
       security: 'lets outside input reach something that acts on it',
     };
@@ -209,98 +212,52 @@ describe('the default recipes that plan (ADR 0321)', () => {
     });
   });
 
-  describe("the testability plan lens and the checks of a sub-order's done-when (#2031)", () => {
-    const lensText = (): string =>
-      defaults().catalog.lenses.find(({ name }) => name === 'plan/testability')?.text ??
-      assert.fail('no plan/testability');
-    /** The first of `parts` that matches every pattern, or a failure naming them. */
-    const partWith = (parts: string[], patterns: RegExp[]): string =>
-      parts.find((part) => patterns.every((pattern) => pattern.test(part))) ??
-      assert.fail(`nothing in the lens matches ${patterns.join(' and ')}`);
-    /** A paragraph or bullet of the lens is one line of its file. */
-    const paragraphWith = (...patterns: RegExp[]): string =>
-      partWith(lensText().split('\n'), patterns);
-    const sentenceWith = (...patterns: RegExp[]): string =>
-      partWith(lensText().split(/\n+|(?<=[.!?])\s+(?=[A-Z`*])/), patterns);
+  describe('what each plan lens asks, and what it holds a plan back for', () => {
+    const lensText = (name: string): string =>
+      defaults().catalog.lenses.find((lens) => lens.name === `plan/${name}`)?.text ??
+      assert.fail(`no plan/${name}`);
+    const reportingOf = (name: string): string =>
+      lensText(name).split(/^## Reporting$/m)[1] ?? assert.fail(`no ## Reporting in ${name}`);
 
-    it('says a `doneWhen` is a list of checks, and reads each check on its own', () => {
-      sentenceWith(/`doneWhen`/, /\bis a list of checks\b/i);
-      sentenceWith(/\beach check on its own\b/i);
-    });
+    for (const name of PLAN_LENSES) {
+      it(`${name} reports a missing name, file, wording or edge case never as major`, () => {
+        assert.match(
+          reportingOf(name),
+          /\bmissing name, file, wording or edge case is never `major`/,
+        );
+        assert.match(reportingOf(name), /`major` only when the plan itself must change: /);
+        assert.doesNotMatch(lensText(name), /naive reader|recipe fit/);
+      });
+    }
 
-    it('asks for a missing check as an entry of its own', () => {
-      paragraphWith(/\bmissing\b/i, /\bentry of its own\b/i);
-    });
-
-    it("names an earlier round's check that is gone as dropped, and asks for it back", () => {
-      paragraphWith(/\bearlier round\b/i, /\bas dropped\b/i, /\bask for it back\b/i);
-    });
-
-    it('asks for a split only for too much work or too many checks, never for a long check', () => {
-      paragraphWith(
-        /\bsplit only when\b[^.]*\btoo much work\b/i,
-        /\bmore checks than a `doneWhen` may list\b/i,
-        /\bnever because a check is long\b/i,
-      );
-    });
-  });
-
-  describe("the sizing plan lens and the Brewery's sub-order size (#1802)", () => {
-    const lensText = (): string =>
-      defaults().catalog.lenses.find(({ name }) => name === 'plan/sizing')?.text ??
-      assert.fail('no plan/sizing');
-    /** The "Look for" bullet that starts with the bold `label`, its continuation lines joined. */
-    const bulletOf = (label: string): string =>
-      lensText()
-        .split(/^- /m)
-        .find((bullet) => bullet.startsWith(`**${label}.**`)) ?? assert.fail(`no bullet ${label}`);
-
-    it('names no fixed number of lines: the Brewery gives it', () => {
-      assert.doesNotMatch(lensText(), /1,000|1,500|\b1000\b|\b1500\b/);
-      assert.match(bulletOf('Too big'), /^\*\*Too big\.\*\* An entry past the most\b/);
-    });
-
-    it('reports no finding for a sub-order that holds several mechanisms while it stays under the most', () => {
-      assert.doesNotMatch(lensText(), /^- \*\*Two mechanisms\.\*\*/m);
+    it('coverage reads the code for a place the change must reach that the order does not name', () => {
+      const text = lensText('coverage');
+      assert.match(text, /^- \*\*Forgotten\.\*\*[^\n]*\bcheckout\b/m);
       assert.match(
-        lensText(),
-        /^- report an entry under the most because it holds several mechanisms\b/m,
+        text,
+        /\bJudge what a sub-order takes on, not whether its checks list every detail\b/,
       );
     });
 
-    it('calls independent entries that together fit under the most cut too fine, whether they chain or could be built side by side', () => {
-      const bullet = bulletOf('Cut too fine');
-      assert.match(bullet, /\btogether fit under the most\b/);
-      assert.match(bullet, /\bside by side\b/);
+    it('sizing reports parts that only make sense together, and one that holds nearly everything past the most', () => {
+      const text = lensText('sizing');
+      assert.match(text, /^- \*\*Only sensible together\.\*\*/m);
+      assert.match(text, /^- \*\*Nearly everything in one\.\*\*[^\n]*\bpast `subOrderMostLines`/m);
+      assert.match(text, /\bAn order under it is rightly one sub-order\b/);
     });
 
-    it('reports a sub-order past the most, and a plan cut too fine, as major', () => {
-      assert.match(
-        lensText(),
-        /`major` when a sub-order is past the most\b[^.]*\bor when entries are cut too fine\b/,
-      );
+    it('sizing counts no lines against a minimum or a maximum, and names no fixed number', () => {
+      const text = lensText('sizing');
+      assert.doesNotMatch(text, /Too big|Cut too fine|near the aim/);
+      assert.match(text, /^- count the lines of a sub-order against a least or a most\b/m);
+      assert.doesNotMatch(text, /1,000|1,500|\b1000\b|\b1500\b/);
     });
 
-    it('calls a chain of entries on the same files that together fit under the most cut too fine, and proposes the merge', () => {
-      const bullet = bulletOf('Cut too fine');
-      assert.match(bullet, /\bchain\b/i);
-      assert.match(bullet, /\bsame files\b/i);
-      assert.match(bullet, /\bunder\b/i);
-      assert.match(bullet, /\bmerge\b/i);
-    });
-
-    it('still tells a plan cut too fine by a function and its only caller in the next entry: regression test', () => {
-      assert.match(
-        bulletOf('Cut too fine'),
-        /a function in one and its only caller in the next, with nothing to show in between/,
-      );
-    });
-
-    it('still judges the work a person reviews, not a raw count: regression test', () => {
-      assert.match(
-        lensText(),
-        /A tool's generated output and a fixture count for less than code: judge the work a person reviews, not a raw count\./,
-      );
+    it('testability asks whether a claim can be tested, and for no extra check', () => {
+      const text = lensText('testability');
+      assert.match(text, /"Checkout shows the discount"[^\n]*"checkout works well"/);
+      assert.match(text, /^- ask for another check or an edge case\b/m);
+      assert.doesNotMatch(text, /\bdropped\b|earlier round|\bmissing as an entry\b/);
     });
   });
 
