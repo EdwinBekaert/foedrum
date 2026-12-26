@@ -124,6 +124,14 @@ describe('a command on issues that is refused', () => {
     assert.deepEqual(commentsOn(github, BREWERY, 3), []);
   });
 
+  it('files no text longer than GitHub takes', async () => {
+    const github = fakeGitHub();
+    const store = storeWithRights(['file']);
+    const long = 'long '.repeat(14_000);
+    refused(await typed(store, github, ['file', 'A title', long]), /too long/);
+    assert.deepEqual(github.opened(BREWERY), []);
+  });
+
   it('neither labels nor closes a deleted issue', async () => {
     const github = githubWith(BREWERY, [3]);
     github.issue(BREWERY, 3).state = 'gone';
@@ -280,6 +288,12 @@ describe('a send-back that is refused or cut', () => {
     assert.equal(latest?.reviews[0]?.body, 'Mine first.');
     assert.equal(latest?.reviews.length, 5);
     assert.equal(latest?.more, 3);
+  });
+
+  it("names a pull request of the Brewery's own by its number alone", async () => {
+    const store = onTap();
+    refused(await typed(store, fakeGitHub(), ['send-back', '#12', 'A note.']), /: #12 is no pull/);
+    assert.equal(recorded(store), undefined);
   });
 
   it('finds the pull request past a batch that opened none', async () => {

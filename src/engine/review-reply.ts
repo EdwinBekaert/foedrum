@@ -17,6 +17,7 @@ import { withoutSecrets } from './out-doc-text.ts';
 import { knownCommits, recordedPushes, unlinked } from './pull-request.ts';
 import { type ReviewAnswer, reviewAnswers } from './review-remarks.ts';
 import { plain } from './status-comment.ts';
+import { decider } from './typed-by.ts';
 
 /** The code host side of a reply: the Brewery's own comments on a pull request. */
 export type ReviewReplyHost = Pick<MergeBriefHost, 'find' | 'create'>;
@@ -127,7 +128,9 @@ const replyText = (
   { reviews, remarks }: Pick<ReviewAnswer, 'reviews' | 'remarks'>,
   isCommit: IsCommit,
 ): string => {
-  const names = reviews.map(({ id, by }) => `${reviewName(id)} by ${plain(by)}`).join(', ');
+  const names = reviews
+    .map(({ id, by, via }) => `${reviewName(id)} by ${decider(plain(by), via)}`)
+    .join(', ');
   const lines = remarks.map(({ remark, disposition }) => {
     const where =
       remark.file === undefined

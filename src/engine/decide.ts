@@ -165,7 +165,7 @@ import { mergedRefusal } from './sub-order-merged.ts';
 import { succeededIn } from './succeeded-attempt.ts';
 import { survivorsOf } from './survivors.ts';
 import { ranAfter } from './task-tree.ts';
-import { typedByBarkeeper } from './typed-by.ts';
+import { decider, typedByBarkeeper } from './typed-by.ts';
 
 /** Who issued a human command, and from where. */
 interface Issuer {
@@ -2500,7 +2500,8 @@ function stuckChecks(
     return { failed: [], more: 0, cause: { kind: 'conflict', branch, tip, files: [...conflicts] } };
   }
   if (problem.kind === 'review') {
-    const reviews = problem.reviews.map(({ id, by }) => ({ id, by }));
+    // A send-back's note keeps who typed it, which the texts of a Stuck batch name.
+    const reviews = problem.reviews.map(({ id, by, via }) => ({ id, by: decider(by, via) }));
     return { failed: [], more: 0, cause: { kind: 'review', reviews, more: problem.more } };
   }
   if (problem.kind === 'merged_check') {
