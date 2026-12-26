@@ -3660,7 +3660,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
           [
             brewerStep('plan', 'brewmaster'),
             brewerStep('taste', 'taster', {
-              lens: 'plan/naive-reader',
+              lens: 'plan/stands-alone',
               onFindings: { goto: 'plan', maxRounds: 1 },
             }),
           ],
@@ -3668,7 +3668,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
         ),
       },
     ],
-    lenses: [{ path: 'lenses/plan/naive-reader.md', text: 'Read each sub-order alone.\n' }],
+    lenses: [{ path: 'lenses/plan/stands-alone.md', text: 'Read each sub-order alone.\n' }],
   });
   assert.ok(tasting.valid, tasting.valid ? '' : tasting.problems.join('\n'));
   const deadlineAt = '2026-10-17T13:00:00.000Z';
@@ -3784,7 +3784,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
             [
               brewerStep('plan', 'brewmaster'),
               brewerStep('taste', 'taster', {
-                lenses: ['plan/naive-reader', 'plan/sizing'],
+                lenses: ['plan/stands-alone', 'plan/sizing'],
                 onFindings: { goto: 'plan', maxRounds: 1 },
               }),
             ],
@@ -3793,7 +3793,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
         },
       ],
       lenses: [
-        { path: 'lenses/plan/naive-reader.md', text: 'Read each sub-order alone.\n' },
+        { path: 'lenses/plan/stands-alone.md', text: 'Read each sub-order alone.\n' },
         { path: 'lenses/plan/sizing.md', text: 'Weigh each sub-order.\n' },
       ],
     });
@@ -3885,7 +3885,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
             [
               brewerStep('plan', 'brewmaster'),
               brewerStep('taste', 'taster', {
-                lenses: ['plan/naive-reader', 'plan/sizing'],
+                lenses: ['plan/stands-alone', 'plan/sizing'],
                 onFindings: { goto: 'plan', maxRounds: 1 },
               }),
             ],
@@ -3894,7 +3894,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
         },
       ],
       lenses: [
-        { path: 'lenses/plan/naive-reader.md', text: 'Read each sub-order alone.\n' },
+        { path: 'lenses/plan/stands-alone.md', text: 'Read each sub-order alone.\n' },
         { path: 'lenses/plan/sizing.md', text: 'Weigh each sub-order.\n' },
       ],
     });
@@ -3921,7 +3921,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
             [
               brewerStep('plan', 'brewmaster'),
               brewerStep('taste', 'taster', {
-                lenses: ['plan/naive-reader', 'plan/sizing'],
+                lenses: ['plan/stands-alone', 'plan/sizing'],
                 onFindings: { goto: 'plan', maxRounds: 1 },
               }),
             ],
@@ -3930,7 +3930,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
         },
       ],
       lenses: [
-        { path: 'lenses/plan/naive-reader.md', text: 'Read each sub-order alone.\n' },
+        { path: 'lenses/plan/stands-alone.md', text: 'Read each sub-order alone.\n' },
         { path: 'lenses/plan/sizing.md', text: 'Weigh each sub-order.\n' },
       ],
     });
@@ -3944,7 +3944,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
     assert.doesNotMatch(text, /Review the change/);
     assert.match(
       text,
-      /\{ "lens": "plan\/naive-reader", "severity": …, "why": "<the sub-order's id>: …", "introduced": …, "confidence": … \}/,
+      /\{ "lens": "plan\/stands-alone", "severity": …, "why": "<the sub-order's id>: …", "introduced": …, "confidence": … \}/,
     );
     assert.doesNotMatch(text.slice(0, text.indexOf('When you finish')), /"file": …/);
   });

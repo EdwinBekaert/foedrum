@@ -125,10 +125,10 @@ const kettleSetup = (maxRounds: number): ServeSetup => {
     'kettle',
     [
       brewerStep('plan', 'brewmaster', { model: 'strong', effort: 'larger' }),
-      brewerStep('naive', 'taster', {
+      brewerStep('alone', 'taster', {
         model: 'standard',
         effort: 'moderate',
-        lens: 'plan/naive-reader',
+        lens: 'plan/stands-alone',
         onFindings: { goto: 'plan', maxRounds },
       }),
     ],
@@ -142,7 +142,7 @@ const kettleSetup = (maxRounds: number): ServeSetup => {
         brewery: {
           ...files.brewery,
           recipes: [...files.brewery.recipes, { path: 'recipes/kettle.jsonc', text: kettle }],
-          lenses: [{ path: 'lenses/plan/naive-reader.md', text: 'Read each sub-order alone.\n' }],
+          lenses: [{ path: 'lenses/plan/stands-alone.md', text: 'Read each sub-order alone.\n' }],
           ...withDefaults,
         },
       },
@@ -273,7 +273,7 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
             // Taster's under its own name, which the route and a later round read.
             if (end.outDoc !== undefined) {
               mkdirSync(made.cwd, { recursive: true });
-              const doc = start.ref.stepId === 'naive' ? 'taste.md' : 'plan.md';
+              const doc = start.ref.stepId === 'alone' ? 'taste.md' : 'plan.md';
               writeFileSync(join(made.cwd, doc), end.outDoc);
             }
             return end;
@@ -572,7 +572,7 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
       api = kettleIssue();
     });
 
-    it('a recipe of plan then a plan/naive-reader taste sends its findings back once, then lists them open (ADR 0354)', async () => {
+    it('a recipe of plan then a plan/stands-alone taste sends its findings back once, then lists them open (ADR 0354)', async () => {
       const finding = {
         severity: 'major',
         why: 'writer: its entry says "the flag" without naming it, so its brewer cannot build it alone',
@@ -595,7 +595,7 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
         },
       };
       assert.equal(await runBrew(setup, tasting, request), 3, lines.join('\n'));
-      assert.deepStrictEqual(started, ['plan#1', 'naive#1', 'plan#2', 'naive#2']);
+      assert.deepStrictEqual(started, ['plan#1', 'alone#1', 'plan#2', 'alone#2']);
       // Its house yeast, and the bases the system map is read at, and no change: no
       // diff is read for a plan.
       assert.deepStrictEqual(
@@ -612,7 +612,7 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
       const { lane } = log().state().batches.get('12-1') ?? assert.fail('no batch 12-1');
       assert.equal(lane.kind === 'stuck' ? lane.reason.kind : lane.kind, 'plan_review');
       const shown = planComment() ?? assert.fail(JSON.stringify(comments()));
-      assert.ok(shown.includes(`- ${code('naive')} #2: major, open: ${plain(finding.why)}`), shown);
+      assert.ok(shown.includes(`- ${code('alone')} #2: major, open: ${plain(finding.why)}`), shown);
     });
   });
 
@@ -673,7 +673,7 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
         3,
         lines.join('\n'),
       );
-      assert.deepStrictEqual(started, ['plan#1', 'naive#1', 'plan#2', 'naive#2']);
+      assert.deepStrictEqual(started, ['plan#1', 'alone#1', 'plan#2', 'alone#2']);
       const { lane } = log().state().batches.get('12-1') ?? assert.fail('no batch 12-1');
       assert.deepStrictEqual(lane.kind === 'stuck' ? lane.reason : lane, {
         kind: 'plan_review',
@@ -689,7 +689,7 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
         lines.join('\n'),
       );
       const route =
-        /<[^>]*source="why step plan runs again: the findings of step naive" name="route">([^<]*)</.exec(
+        /<[^>]*source="why step plan runs again: the findings of step alone" name="route">([^<]*)</.exec(
           prompts[2] ?? '',
         )?.[1];
       assert.ok(route !== undefined, prompts[2]);
@@ -737,7 +737,7 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
       assert.equal(
         earlier.trim(),
         [
-          'Round naive#1:',
+          'Round alone#1:',
           `- major in the plan as a whole: ${flag.why}`,
           '  fixed',
           `- major in the plan as a whole: ${guide.why}`,
@@ -762,17 +762,17 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
         [
           '**Review**',
           '',
-          `- ${code('naive')} #1: major, dismissed: ${plain(guide.why)}`,
+          `- ${code('alone')} #1: major, dismissed: ${plain(guide.why)}`,
           `  - why: ${plain(evidence)}`,
         ].join('\n'),
       );
     });
 
     it("shows no note of a plan lens's round before the latest plan: regression test (ADR 0318)", async () => {
-      // naive#2 reviews nothing: its environment blocks it, so its latest round is naive#1, on plan#1.
+      // alone#2 reviews nothing: its environment blocks it, so its latest round is alone#1, on plan#1.
       const script = [planned, blocks, replanned, behave.blocked('environment', 'No checkout')];
       assert.equal(await runBrew(setup, tasting(script), request), 3, lines.join('\n'));
-      assert.deepStrictEqual(started, ['plan#1', 'naive#1', 'plan#2', 'naive#2']);
+      assert.deepStrictEqual(started, ['plan#1', 'alone#1', 'plan#2', 'alone#2']);
       const shown = planComment() ?? assert.fail(JSON.stringify(comments()));
       const review = shown.slice(shown.indexOf('**Review**'), shown.indexOf('**Gate**')).trim();
       assert.equal(review, '**Review**\n\nNone yet.');
@@ -787,7 +787,7 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
       assert.equal(await runBrew(setup, tasting(script), request), 3, lines.join('\n'));
       const { lane } = log().state().batches.get('12-1') ?? assert.fail('no batch 12-1');
       assert.equal(lane.kind === 'stuck' ? lane.reason.kind : lane.kind, 'plan_review');
-      const last = started.filter((ref) => ref.startsWith('naive#')).length;
+      const last = started.filter((ref) => ref.startsWith('alone#')).length;
       const shown = planComment() ?? assert.fail(JSON.stringify(comments()));
       const review = shown.slice(shown.indexOf('**Review**'), shown.indexOf('**Gate**')).trim();
       // The dismissal of the first round with its evidence, then the last round's finding, open;
@@ -797,9 +797,9 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
         [
           '**Review**',
           '',
-          `- ${code('naive')} #1: major, dismissed: ${plain(guide.why)}`,
+          `- ${code('alone')} #1: major, dismissed: ${plain(guide.why)}`,
           `  - why: ${plain(evidence)}`,
-          `- ${code('naive')} #${last}: major, open: ${plain(flag.why)}`,
+          `- ${code('alone')} #${last}: major, open: ${plain(flag.why)}`,
         ].join('\n'),
       );
     });
@@ -834,7 +834,7 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
         [
           '**Review**',
           '',
-          `- ${code('naive')} #1: major, pre-existing: ${plain(guide.why)}`,
+          `- ${code('alone')} #1: major, pre-existing: ${plain(guide.why)}`,
           `  - why: ${plain(before)}`,
         ].join('\n'),
       );
