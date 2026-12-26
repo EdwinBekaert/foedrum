@@ -45,6 +45,11 @@ import {
 } from '../helpers/session-events.ts';
 
 const failedFor = (reason: string): StepOutcome => ({ kind: 'failed', retryable: true, reason });
+/** The end of an attempt whose agent could not resume its session, as its outcome marks it. */
+const lost = (reason: string): StepOutcome => {
+  const marked = { ...failedFor(reason), lostSession: true };
+  return marked;
+};
 /** Attempt `n` as the driver ends one whose brewer never ran: it could not reach GitHub. */
 const couldNot = (n: number): Event[] => [
   eventBuilders['step.started']({ ...plan(n) }),
@@ -113,12 +118,29 @@ describe('the retry of attempts that could not reach GitHub (#2131)', () => {
       ...couldNot(2),
       scheduled(3),
       eventBuilders['step.started']({ ...plan(3) }),
-      eventBuilders['step.finished']({ ...plan(3), outcome: failedFor(UNRESUMED_REASON) }),
+      eventBuilders['step.finished']({ ...plan(3), outcome: lost(UNRESUMED_REASON) }),
     ]);
     const step = batch.steps.get('plan');
     const third = step?.attempts.get(3);
     assert.ok(step !== undefined && third?.phase === 'finished');
     assert.equal(unresumedAfterDriverStop(step, third), true);
+  });
+
+  it('knows a lost session by the mark on its outcome, not by the start of its reason', () => {
+    const spent = (outcome: StepOutcome): boolean => {
+      const batch = batchOf([
+        ...fresh(1, stoppedDriver),
+        scheduled(2),
+        eventBuilders['step.started']({ ...plan(2) }),
+        eventBuilders['step.finished']({ ...plan(2), outcome }),
+      ]);
+      const step = batch.steps.get('plan');
+      const second = step?.attempts.get(2);
+      assert.ok(step !== undefined && second?.phase === 'finished');
+      return unresumedAfterDriverStop(step, second);
+    };
+    assert.equal(spent(lost('the session is gone')), true);
+    assert.equal(spent(failedFor(UNRESUMED_REASON)), false);
   });
 
   it('is told why the attempt before them failed, not that they could not reach GitHub', () => {
@@ -152,7 +174,7 @@ describe('a fresh retry after the answered attempt could not reach GitHub (#2131
         ...plan(3),
         session: { id: id(1), resumes: id(1), agent: 'claude_sub', worktree: worktree(1).path },
       }),
-      eventBuilders['step.finished']({ ...plan(3), outcome: crashed, claude }),
+      eventBuilders['step.finished']({ ...plan(3), outcome: crashed, program: claude }),
       scheduled(4),
     ]);
 
@@ -167,7 +189,7 @@ describe('a fresh retry after the answered attempt could not reach GitHub (#2131
         ...plan(2),
         session: { id: id(1), resumes: id(1), agent: 'claude_sub', worktree: worktree(1).path },
       }),
-      eventBuilders['step.finished']({ ...plan(2), outcome: crashed, claude }),
+      eventBuilders['step.finished']({ ...plan(2), outcome: crashed, program: claude }),
     ]);
 
     assert.equal(followsResumedAnswer(batch, plan(2)), false);

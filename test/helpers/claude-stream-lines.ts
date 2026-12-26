@@ -42,6 +42,13 @@ export const assistantLine = (
     ...more,
   });
 
+/** A message that names `model` as the one that wrote it; `more` adds to the line. */
+export const modelLine = (id: string, model: string, more: Record<string, unknown> = {}): string =>
+  assistantLine(id, [], {
+    message: { id, role: 'assistant', model, content: [{ type: 'text', text: 'working' }] },
+    ...more,
+  });
+
 /** A tool call, as the content of a message. */
 export const toolUse = (id: string, name: string, input: Record<string, unknown>) => ({
   type: 'tool_use',

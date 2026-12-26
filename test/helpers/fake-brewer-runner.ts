@@ -61,10 +61,10 @@ const settle = (doc: string | undefined, more: Partial<AttemptFacts> = {}): Beha
 });
 
 /**
- * The error claude's result reported when it stopped at `--max-turns`, read in process from the
- * recorded stream, so the fake breaks when the real format drifts.
+ * The error claude's result reported when it stopped at `--max-turns` and the fact the reader makes
+ * of it, read in process from the recorded stream, so the fake breaks when the real format drifts.
  */
-const maxTurnsError = (): string => {
+const maxTurnsStop = (): Pick<AttemptFacts, 'streamError' | 'outOfTurns'> => {
   const file = join(import.meta.dirname, '..', 'fixtures', 'claude-stream', 'max-turns.jsonl');
   const reader = readClaudeStream(
     { sessionId: '00000000-0000-4000-8000-000000000059', tools: ['Read'] },
@@ -73,9 +73,9 @@ const maxTurnsError = (): string => {
   for (const line of readFileSync(file, 'utf8').split('\n')) {
     if (line !== '') reader.read(line, new Date(0));
   }
-  const { streamError } = reader.facts();
+  const { streamError, outOfTurns } = reader.facts();
   if (streamError === undefined) throw new Error('max-turns.jsonl reports no error');
-  return streamError;
+  return { streamError, ...(outOfTurns === undefined ? {} : { outOfTurns }) };
 };
 
 export const question: Question = {
@@ -130,7 +130,7 @@ export const behave = {
   exceedBudget: (turns: number): Behaviour =>
     settle(undefined, {
       exit: { kind: 'exited', code: 1 },
-      streamError: maxTurnsError(),
+      ...maxTurnsStop(),
       turns,
       sessionStarted: true,
     }),

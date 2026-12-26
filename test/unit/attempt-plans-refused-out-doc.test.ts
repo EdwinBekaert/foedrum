@@ -82,7 +82,7 @@ const resumedAfter = (reason: string, claude?: { version: string; model: string 
     at: '2026-10-15T12:10:00.000Z',
     ...ref(1),
     outcome: { kind: 'failed', retryable: true, reason },
-    ...(claude === undefined ? {} : { claude }),
+    ...(claude === undefined ? {} : { program: claude }),
   }),
   eventBuilders['step.scheduled']({ ...ref(2), deadlineAt, retry: true }),
   eventBuilders['step.started']({

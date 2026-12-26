@@ -406,6 +406,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       // The rules it was given go with its end onto its step.finished.
       const plan = {
         ...planned,
+        // What a refused or a switched model's reason says.
+        asked: { level: found.brewer.model, agent: session.agent },
         ...(lostIn === undefined ? {} : { lostIn }),
         ...(earlier === undefined ? {} : { earlier }),
         ...(houseYeast === undefined ? {} : { houseYeast }),

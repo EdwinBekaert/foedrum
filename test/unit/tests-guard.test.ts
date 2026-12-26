@@ -311,7 +311,7 @@ describe('guardTests (ADR 0078)', () => {
           at: '2026-10-15T12:00:00.000Z',
           ...at(1),
           outcome: crashed,
-          claude,
+          program: claude,
         }),
         eventBuilders['step.scheduled']({ ...at(2), deadlineAt, retry: true }),
         eventBuilders['step.started']({
@@ -330,7 +330,7 @@ describe('guardTests (ADR 0078)', () => {
         stepId: 'gauge',
         attempt: 2,
         outcome: { kind: 'succeeded', output: null },
-        claude,
+        program: claude,
         tip: gaugeTip,
       }),
       ...resumedOnce('implement', implementStart),
@@ -1701,7 +1701,7 @@ describe('guardTests after a start merge that kept a conflict (ADR 0358, ADR 024
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-        claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
+        program: { version: '2.1.301', model: 'claude-sonnet-5-5' },
       }),
       eventBuilders['step.scheduled']({ ...ref, attempt: 2, deadlineAt, retry: true }),
       eventBuilders['step.started']({

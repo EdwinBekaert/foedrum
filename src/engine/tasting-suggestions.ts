@@ -82,11 +82,11 @@ export const modelsUsed = (events: readonly Event[]): ModelUsed[] => {
       case 'step.finished': {
         const at = scheduled.get(attemptKey(event));
         const agent = agents.get(attemptKey(event));
-        if (event.claude === undefined || at === undefined || agent === undefined) break;
+        if (event.program === undefined || at === undefined || agent === undefined) break;
         used.push({
           recipe: at.recipe,
           stepId: event.stepId,
-          model: event.claude.model,
+          model: event.program.model,
           agent,
           deadlineAt: new Date(at.deadlineAt),
         });

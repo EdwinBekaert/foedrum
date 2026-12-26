@@ -175,7 +175,7 @@ describe('doctorFromCheckout: the models brewer attempts reported (ADR 0419)', (
               at: '2026-10-15T12:00:00.000Z',
               ...ref,
               outcome: { kind: 'succeeded', output: null },
-              claude: { version: '2.1.301', model: 'claude-opus-5-6' },
+              program: { version: '2.1.301', model: 'claude-opus-5-6' },
             }),
           );
         });

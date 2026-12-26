@@ -27,14 +27,18 @@ import type {
   CommitsScanned,
   CommitsSeen,
 } from '../../src/engine/brewer-runner.ts';
+import type { Ending } from '../../src/engine/decide.ts';
 import type { FilesRead } from '../../src/engine/finding-places.ts';
 import type { PathsRead, PlanRepository } from '../../src/engine/plan-touches.ts';
+import { resumeOf } from '../../src/engine/session-resume.ts';
+import { renderStatus } from '../../src/engine/status-comment.ts';
 import type { StreamOptions, StreamResult } from '../../src/platform/processes.ts';
 import { FiningOutDoc, OutDocFrontmatter, TastingOutDoc } from '../../src/schemas/out-doc.ts';
 import { PlanOutDoc } from '../../src/schemas/plan.ts';
 import type { BaseMerge } from '../../src/workspace/attempt-commits-git.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import {
+  documentedSpendLimits,
   documentedUsageLimits,
   limitResults,
   rejectedRateLimit,
@@ -43,6 +47,7 @@ import {
 import { baseMerge } from '../helpers/base-merge.ts';
 import { assistantLine, initLine, resultLine } from '../helpers/claude-stream-lines.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
+import { finishedBatch } from '../helpers/finished-batch.ts';
 import { descheduled } from '../helpers/load.ts';
 import { agentSetup, brewerEnvOf, MACHINE_ANTHROPIC_ENV } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
@@ -936,10 +941,10 @@ describe('brewerRunner', () => {
     );
     const end = await runner.start(attempt).ended;
     assert.equal(end.ending.kind, 'blocked');
-    assert.match(
-      end.ending.kind === 'blocked' ? end.ending.summary : '',
-      /claude failed before the model replied: model_not_found/,
-    );
+    assert.equal(end.ending.kind === 'blocked' && end.ending.blockerKind, 'environment');
+    const summary = end.ending.kind === 'blocked' ? end.ending.summary : '';
+    assert.match(summary, /\brefus/i);
+    assert.match(summary, /\bmodel\b/i);
   });
 
   // The same prompt is refused again (Brewery #380): the end names the step and what each input
@@ -1340,7 +1345,12 @@ describe('brewerRunner', () => {
         assert.equal(ending.kind, 'blocked');
         if (ending.kind !== 'blocked') continue;
         assert.equal(ending.blockerKind, 'environment');
-        assert.deepEqual(ending.usageLimit, { limit, resets });
+        assert.deepEqual(ending.outOfTokens, {
+          kind: 'window',
+          limit,
+          resets,
+          ...(limit === 'weekly' ? {} : { models: limit.toLowerCase() }),
+        });
         assert.ok(
           ending.summary.startsWith(`claude hit its ${limit} limit, which resets ${resets}`),
           ending.summary,
@@ -1384,6 +1394,7 @@ describe('brewerRunner', () => {
         blockerKind: 'environment',
         summary:
           "claude hit its org's monthly spend limit: no request goes through until the limit is raised, then retry the step",
+        outOfTokens: { kind: 'spend', limit: "org's monthly spend limit" },
       });
       assert.equal(calls.length, 1);
     }
@@ -1821,6 +1832,154 @@ describe('brewerRunner: the system prompt file (ADR 0183)', () => {
     assert.deepEqual(calls, []);
     assert.equal(ending.kind, 'failed');
     assert.match(ending.kind === 'failed' ? ending.reason : '', /EACCES/);
+  });
+});
+
+describe('brewerRunner: what a claude attempt records of a limit, a key and a session (ADR 1600b)', () => {
+  /** A masked key as a provider's text quotes it, built at run time. */
+  const masked = [['sk', 'ant', 'api03'].join('-'), '****wXyZ'].join('-');
+  const said = `API Error: 401 authentication_error: invalid x-api-key ${masked} · Please run /login`;
+  const failed = [
+    assistantLine('msg_9', [{ type: 'text', text: said }], { error: 'authentication_failed' }),
+    resultLine({ is_error: true, terminal_reason: 'api_error', result: said }),
+  ];
+
+  /** How the attempt ends whose claude wrote `lines` and then ended as `result` says. */
+  const endingOf = async (lines: string[], result: StreamResult, planned = plan(1)) => {
+    const { runner, calls } = setup(
+      { lines, result },
+      { plan: async () => planned, outDoc: undefined },
+    );
+    const { ending, session: reported } = await runner.start(attempt).ended;
+    return { ending, reported, calls };
+  };
+
+  /** What `step.finished` and the Stuck batch hold of a refused key: the fact, and none of its text. */
+  const assertRefusedKeyAlone = (ending: Ending): void => {
+    assert.ok(ending.kind === 'blocked', JSON.stringify(ending));
+    assert.equal(ending.blockerKind, 'environment');
+    assert.equal(ending.refusedKey, true);
+    assert.match(ending.summary, /key/i);
+    const { finished, events, batch } = finishedBatch(ending);
+    assert.equal((finished as { refusedKey?: unknown }).refusedKey, true);
+    assert.equal(batch.lane.kind, 'stuck');
+    const shown = [JSON.stringify(ending), JSON.stringify(events), renderStatus(batch)];
+    for (const text of shown) {
+      for (const part of ['wXyZ', 'x-api-key', 'authentication_error', 'Please run /login']) {
+        assert.ok(!text.includes(part), `${part} in: ${text}`);
+      }
+    }
+  };
+
+  it('makes authentication_failed in the stream a refused key, recorded and shown as that fact alone, with none of its masked key', async () => {
+    const { ending } = await endingOf([initLine(['Read']), ...failed], exited(1));
+    assertRefusedKeyAlone(ending);
+  });
+
+  it('makes authentication_failed after the model replied a refused key too, with none of its text', async () => {
+    const reply = assistantLine('msg_1', [{ type: 'text', text: 'working' }]);
+    const { ending } = await endingOf([initLine(['Read']), reply, ...failed], exited(1));
+    assertRefusedKeyAlone(ending);
+  });
+
+  it('makes claude’s Invalid API key on stderr a refused key, recorded and shown as that fact alone', async () => {
+    const stderr = `Invalid API key ${masked} · Please run /login\n`;
+    const { ending, calls } = await endingOf([], exited(1, stderr));
+    assertRefusedKeyAlone(ending);
+    assert.equal(calls.length, 1);
+  });
+
+  it('records out of tokens on step.finished with the reset as claude wrote it, for the family of an Opus or Sonnet limit and else for every model', async () => {
+    const cases = [
+      ...documentedUsageLimits.map(({ text, limit, resets }) => ({
+        text,
+        resets,
+        models: limit === 'weekly' ? undefined : limit.toLowerCase(),
+      })),
+      ...documentedSpendLimits.map(({ text }) => ({ text, resets: undefined, models: undefined })),
+    ];
+    for (const { text, resets, models } of cases) {
+      const [end = ''] = limitResults(text);
+      const { ending } = await endingOf([initLine(['Read']), end], exited(1));
+      const { finished } = finishedBatch(ending);
+      const { outOfTokens } = finished as { outOfTokens?: { resets?: string; models?: string } };
+      assert.ok(outOfTokens !== undefined, text);
+      assert.equal(outOfTokens.resets, resets, text);
+      assert.equal(outOfTokens.models, models, text);
+    }
+  });
+
+  it('records neither out of tokens nor a refused key on any other end', async () => {
+    const reply = assistantLine('msg_1', [{ type: 'text', text: 'working' }]);
+    const overloaded = resultLine({ is_error: true, terminal_reason: 'api_error' });
+    const ends: [string[], StreamResult][] = [
+      [[initLine(['Read']), reply, resultLine()], exited(0)],
+      [[initLine(['Read']), reply, overloaded], exited(1)],
+      [[initLine(['Read', 'Bash']), reply], exited(0)],
+      // A run that wrote its stream is no refused key for what its stderr mentions.
+      [[initLine(['Read']), reply, overloaded], exited(1, 'MCP server: Invalid API key\n')],
+    ];
+    for (const [lines, result] of ends) {
+      const { ending } = await endingOf(lines, result);
+      const { finished } = finishedBatch(ending);
+      assert.equal('outOfTokens' in finished, false, JSON.stringify(ending));
+      assert.equal('refusedKey' in finished, false, JSON.stringify(ending));
+    }
+  });
+
+  it('ends a weekly limit, a spend limit and a low credit balance with the summaries they had', async () => {
+    const summaries = [
+      [
+        "You've hit your weekly limit · resets Mon 12:00am",
+        'claude hit its weekly limit, which resets Mon 12:00am: no request goes through until then, so switch the agent or wait, then retry the step',
+      ],
+      [
+        "You've hit your team's shared budget · ask your admin to raise it",
+        "claude hit its team's shared budget: no request goes through until the limit is raised, then retry the step",
+      ],
+      [
+        'Credit balance is too low',
+        "claude's credit balance is too low: no request goes through until credits are added, then retry the step",
+      ],
+    ] as const;
+    for (const [text, summary] of summaries) {
+      const [end = ''] = limitResults(text);
+      const { ending } = await endingOf([initLine(['Read']), end], exited(1));
+      assert.ok(ending.kind === 'blocked', text);
+      assert.equal(ending.blockerKind, 'environment', text);
+      assert.equal(ending.summary, summary);
+    }
+  });
+
+  it('ends a stop at the turn limit with the reason it had', async () => {
+    const { ending } = await endingOf(fixture('max-turns.jsonl'), exited(1), plan(59));
+    assert.deepEqual(ending, {
+      kind: 'failed',
+      retryable: false,
+      reason: 'claude reported an error: max_turns: Reached maximum number of turns (1)',
+    });
+  });
+
+  it('marks the recorded resume-not-found stream a lost session, and the next attempt starts a fresh session', async () => {
+    const resuming = plan(1);
+    const resume: AttemptPlan = {
+      ...resuming,
+      call: { ...resuming.call, session: { kind: 'resume', id: session(1) } },
+    };
+    const { ending, reported } = await endingOf(
+      fixture('resume-not-found.jsonl'),
+      exited(1),
+      resume,
+    );
+    assert.ok(ending.kind === 'failed' && ending.retryable, JSON.stringify(ending));
+    assert.equal((ending as { lostSession?: unknown }).lostSession, true);
+    const second = { batchId: 'b1', stepId: 'plan', attempt: 2 };
+    assert.equal(resumeOf(finishedBatch(ending, reported).batch, second)?.kind, 'fresh');
+    // The same batch resumes after a failure whose run reported its program, so the fresh start
+    // above comes from what the runner gave.
+    const overloaded = { kind: 'failed', retryable: true, reason: 'overloaded' } as const;
+    const started = { sessionId: session(1), model: 'claude-haiku-5-5', claudeVersion: '2.1.301' };
+    assert.equal(resumeOf(finishedBatch(overloaded, started).batch, second)?.kind, 'resume');
   });
 });
 

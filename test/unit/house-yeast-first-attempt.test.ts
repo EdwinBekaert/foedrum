@@ -198,7 +198,7 @@ const ran = (
               end === 'failed'
                 ? { kind: 'failed', retryable: true, reason: 'claude exited' }
                 : { kind: 'succeeded', output: output as null },
-            ...(end === 'failed' ? { claude: { version: '2.1.301', model: 'opus' } } : {}),
+            ...(end === 'failed' ? { program: { version: '2.1.301', model: 'opus' } } : {}),
           }),
         ]),
   ];

@@ -5,7 +5,6 @@
 import type { CheckoutRef, HeardComments, Usage, WorktreeRef } from '../schemas/events.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import type { AttemptRef } from './attempt-key.ts';
-import { UNRESUMED_REASON } from './brewer-runner.ts';
 import { type Attempt, attemptBefore, type Batch, type Step } from './fold.ts';
 import { refusedByGuard } from './guard-refusal.ts';
 import { lostToStoppedDriver } from './lost-reason.ts';
@@ -253,9 +252,9 @@ export function afterRefusedOutDoc(batch: Batch | undefined, ref: AttemptRef): b
 
 /**
  * Whether the finished `attempt` of `step` is the retry of an attempt lost because its driver
- * stopped, and claude could not resume its session: the stop came before claude set the session up,
- * while the repository's setup ran. The loss spent no attempt, so this failure spends none either;
- * the attempt after it starts fresh, as it has no claude report.
+ * stopped, and whose session is lost: the stop came before the agent set the session up, while the
+ * repository's setup ran. The loss spent no attempt, so this failure spends none either; the
+ * attempt after it starts fresh, as it has no program report.
  */
 export function unresumedAfterDriverStop(
   step: Step,
@@ -265,7 +264,7 @@ export function unresumedAfterDriverStop(
   const previous = attemptBefore(step, startsAs(step, attempt.attempt));
   return (
     outcome.kind === 'failed' &&
-    outcome.reason.startsWith(UNRESUMED_REASON) &&
+    outcome.lostSession === true &&
     previous?.phase === 'finished' &&
     lostToStoppedDriver(previous.outcome)
   );
@@ -309,7 +308,7 @@ export function followsResumedAnswer(batch: Batch, ref: AttemptRef): boolean {
 
 /**
  * Whether `attempt` has a session claude started: it finished through its runner's end, which
- * carries claude's report, or the supervisor stopped it at a limit, or its driver stopped and its
+ * carries the program's report, or the supervisor stopped it at a limit, or its driver stopped and its
  * lease ran out with a session recorded, or its out doc was refused after the session ended.
  */
 const claudeStarted = (attempt: Exclude<Attempt, { phase: 'scheduled' }>): boolean =>

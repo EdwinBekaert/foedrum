@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { readClaudeStream } from '../../src/brewers/claude-stream.ts';
 import {
   type AttemptFacts,
   type AttemptLimits,
@@ -19,6 +20,7 @@ import {
 } from '../../src/schemas/out-doc.ts';
 import { z } from '../../src/schemas/zod.ts';
 import { documentedSpendLimits, documentedUsageLimits } from '../fixtures/claude-usage-limits.ts';
+import { initLine, resultLine, streamSession } from '../helpers/claude-stream-lines.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
 
 const limits: AttemptLimits = {
@@ -52,7 +54,7 @@ const assertUsageEnding = (
   assert.equal(ending.kind, 'blocked', why);
   if (ending.kind !== 'blocked') return;
   assert.equal(ending.blockerKind, 'environment', why);
-  assert.deepStrictEqual(ending.usageLimit, usageLimit, why);
+  assert.deepStrictEqual(ending.outOfTokens, { kind: 'window', ...usageLimit }, why);
   const { limit, resets } = usageLimit;
   assert.ok(
     ending.summary.startsWith(`claude hit its ${limit} limit, which resets ${resets}`),
@@ -125,6 +127,16 @@ describe('settleAttempt', () => {
     });
   });
 
+  it('says an environment of several lines on one line', () => {
+    const environment =
+      'claude failed before the model replied: billing_error: no funds\r\n## forged\u2028heading';
+    const ending = settleAttempt(facts({ environment }), limits);
+    assert.equal(
+      ending.kind === 'blocked' ? ending.summary : '',
+      'claude did not set up the session the runner asked for: claude failed before the model replied: billing_error: no funds ## forged heading',
+    );
+  });
+
   // The same prompt is refused again, so a retry fails the same way (Brewery #380): the summary says
   // what was too long, by step and by input, instead of a session the runner did not get.
   it('blocks on the environment when the API refused a prompt for being too long, naming the step and the size of each input', () => {
@@ -177,8 +189,8 @@ describe('settleAttempt', () => {
   it('puts a prompt that was too long before every rule below it: limits, an unresumed session, denials and every exit', () => {
     const promptTooLong = { step: 'crop', chars: 6_800_000, inputs: [] };
     const lower: Partial<AttemptFacts>[] = [
-      { usageLimit: { limit: 'Opus', resets: '3:45pm' } },
-      { spendLimit: { kind: 'credit' } },
+      { outOfTokens: { kind: 'window', limit: 'Opus', resets: '3:45pm' } },
+      { outOfTokens: { kind: 'credit' } },
       { unresumed: 'No conversation found with session ID: 0f8fad5b-d9cb-469f-a165-708677289500' },
       { denials: 9, deniedTools: ['WebFetch'] },
       { exit: { kind: 'unstartable', reason: 'claude was not found' } },
@@ -198,7 +210,7 @@ describe('settleAttempt', () => {
         ending.summary,
       );
       assert.ok(ending.summary.includes('6800000'), ending.summary);
-      assert.equal('usageLimit' in ending, false, why);
+      assert.equal('outOfTokens' in ending, false, why);
     }
   });
 
@@ -208,7 +220,7 @@ describe('settleAttempt', () => {
     for (const { limit, resets } of documentedUsageLimits) {
       const ending = settleAttempt(
         facts({
-          usageLimit: { limit, resets },
+          outOfTokens: { kind: 'window', limit, resets },
           exit: { kind: 'exited', code: 1 },
           streamError: 'api_error: rejected',
           outDoc: undefined,
@@ -231,7 +243,11 @@ describe('settleAttempt', () => {
     ] as const;
     for (const exit of exits) {
       const ending = settleAttempt(
-        facts({ exit, usageLimit: { limit: 'Opus', resets: '3:45pm' }, outDoc: undefined }),
+        facts({
+          exit,
+          outOfTokens: { kind: 'window', limit: 'Opus', resets: '3:45pm' },
+          outDoc: undefined,
+        }),
         limits,
       );
       assertUsageEnding(ending, { limit: 'Opus', resets: '3:45pm' }, exit.kind);
@@ -257,7 +273,7 @@ describe('settleAttempt', () => {
       for (const exit of exits) {
         const ending = settleAttempt(
           facts({
-            spendLimit,
+            outOfTokens: spendLimit,
             exit,
             streamError: 'api_error: rejected',
             outDoc: undefined,
@@ -266,7 +282,12 @@ describe('settleAttempt', () => {
           }),
           limits,
         );
-        assert.deepStrictEqual(ending, { kind: 'blocked', blockerKind: 'environment', summary });
+        assert.deepStrictEqual(ending, {
+          kind: 'blocked',
+          blockerKind: 'environment',
+          summary,
+          outOfTokens: spendLimit,
+        });
       }
     }
   });
@@ -288,6 +309,7 @@ describe('settleAttempt', () => {
       kind: 'failed',
       retryable: true,
       reason: `claude could not resume the session: ${said}`,
+      lostSession: true,
     });
   });
 
@@ -295,26 +317,40 @@ describe('settleAttempt', () => {
   it('puts a usage or spend limit before a session claude could not resume (review of #371)', () => {
     const unresumed = 'You have hit your limit';
     const usageLimit = { limit: 'weekly', resets: '3:45pm' } as const;
-    assertUsageEnding(settleAttempt(facts({ unresumed, usageLimit }), limits), usageLimit);
-    const spendLimit = { kind: 'credit' } as const;
-    const ending = settleAttempt(facts({ unresumed, spendLimit }), limits);
+    const window = { kind: 'window', ...usageLimit } as const;
+    assertUsageEnding(settleAttempt(facts({ unresumed, outOfTokens: window }), limits), usageLimit);
+    const outOfTokens = { kind: 'credit' } as const;
+    const ending = settleAttempt(facts({ unresumed, outOfTokens }), limits);
     assert.equal(ending.kind === 'blocked' && ending.blockerKind, 'environment');
   });
 
   it('puts a session that is not what was asked, and a usage limit, before a spend limit', () => {
-    const spendLimit = { kind: 'credit' } as const;
-    assert.deepStrictEqual(settleAttempt(facts({ environment: 'no init', spendLimit }), limits), {
+    const outOfTokens = { kind: 'credit' } as const;
+    assert.deepStrictEqual(settleAttempt(facts({ environment: 'no init', outOfTokens }), limits), {
       kind: 'blocked',
       blockerKind: 'environment',
       summary: 'claude did not set up the session the runner asked for: no init',
     });
-    const usageLimit = { limit: 'weekly', resets: '3:45pm' } as const;
-    assertUsageEnding(settleAttempt(facts({ usageLimit, spendLimit }), limits), usageLimit);
+    // One error result that names both: claude's reader types the window, not the spend limit.
+    const reader = readClaudeStream({ sessionId: streamSession(1), tools: ['Read'] }, new Date(0));
+    const both = resultLine({
+      is_error: true,
+      errors: ['Credit balance is too low', "You've hit your weekly limit · resets 3:45pm"],
+    });
+    for (const line of [initLine(['Read']), both]) reader.read(line, new Date(0));
+    const { outOfTokens: typed } = reader.facts();
+    assertUsageEnding(settleAttempt(facts({ outOfTokens: typed }), limits), {
+      limit: 'weekly',
+      resets: '3:45pm',
+    });
   });
 
   it('puts a session that is not what was asked before a usage limit', () => {
     const ending = settleAttempt(
-      facts({ environment: 'no init', usageLimit: { limit: 'weekly', resets: 'Mon 12:00am' } }),
+      facts({
+        environment: 'no init',
+        outOfTokens: { kind: 'window', limit: 'weekly', resets: 'Mon 12:00am' },
+      }),
       limits,
     );
     assert.deepStrictEqual(ending, {
@@ -428,6 +464,7 @@ describe('settleAttempt', () => {
       exit: { kind: 'exited', code: 1 },
       outDoc: undefined,
       streamError: reached,
+      outOfTurns: true,
       turns: 100,
       sessionStarted: true,
     });
@@ -466,7 +503,7 @@ describe('settleAttempt', () => {
     });
 
     it('does not mark another stream error', () => {
-      const other = { ...stopped, streamError: 'api_error: overloaded' };
+      const other = { ...stopped, streamError: 'api_error: overloaded', outOfTurns: undefined };
       assert.deepStrictEqual(settleAttempt(other, { ...limits, resumable: true }), {
         kind: 'failed',
         retryable: true,
@@ -477,6 +514,76 @@ describe('settleAttempt', () => {
     it('puts the denials before the stop at its maximum turns', () => {
       const ending = settleAttempt({ ...stopped, denials: 5 }, { ...limits, resumable: true });
       assert.equal(ending.kind, 'blocked');
+    });
+  });
+
+  // The facts an agent's reader types: each ends the attempt whatever came after it.
+  describe('a refused key, a refused model and a switched model (ADR 1600b)', () => {
+    const asked = { model: 'opus', level: 'strong', agent: 'claude_sub' } as const;
+    const below: Partial<AttemptFacts>[] = [
+      {},
+      { unresumed: 'No conversation found with session ID: 0f8fad5b-d9cb-469f-a165-708677289500' },
+      { denials: 9, deniedTools: ['WebFetch'] },
+      { exit: { kind: 'unstartable', reason: 'claude was not found' } },
+      { exit: { kind: 'stopped' } },
+      { exit: { kind: 'killed', signal: 'SIGTERM' } },
+      { exit: { kind: 'overflowed', what: 'a stream line passed 8388608 bytes' } },
+      { exit: { kind: 'exited', code: 1 }, streamError: 'api_error: rejected' },
+      { exit: { kind: 'exited', code: 3 } },
+      { garbage: 'x' },
+      { outDocUnread: 'it is larger than 1 MiB' },
+      { outDoc: undefined },
+    ];
+    /** Every rule below gives way to `fact`, which blocks on the environment. */
+    const assertBlocksFirst = (fact: Partial<AttemptFacts>, summary: RegExp): void => {
+      for (const also of below) {
+        const ending = settleAttempt(facts({ asked, ...also, ...fact }), limits);
+        const why = JSON.stringify(also);
+        assert.ok(ending.kind === 'blocked', `${why}: ${JSON.stringify(ending)}`);
+        assert.equal(ending.blockerKind, 'environment', why);
+        assert.match(ending.summary, summary, why);
+      }
+    };
+
+    it('blocks on a refused key before every rule below it', () => {
+      assertBlocksFirst({ refusedKey: true }, /key/i);
+    });
+
+    it('blocks on a refused model before every rule below it', () => {
+      assertBlocksFirst({ refusedModel: true }, /strong of claude_sub/);
+    });
+
+    it('blocks on a switched model before every rule below it', () => {
+      assertBlocksFirst(
+        { switchedModel: { ran: 'claude-sonnet-5-5' } },
+        /strong of claude_sub asks for opus, but claude-sonnet-5-5 ran/,
+      );
+    });
+  });
+
+  describe('a stop at the turn limit an agent reports in words of its own', () => {
+    const resumable = { ...limits, resumable: true };
+    const spent = {
+      exit: { kind: 'exited', code: 1 },
+      outDoc: undefined,
+      streamError: 'turn budget spent',
+      outOfTurns: true,
+      sessionStarted: true,
+    } as const;
+
+    it('is marked by the fact, whatever the words', () => {
+      const ending = settleAttempt(facts(spent), resumable);
+      assert.ok(ending.kind === 'failed', JSON.stringify(ending));
+      assert.equal(ending.retryable, true);
+      assert.equal(ending.overran, 'turns');
+    });
+
+    it('is not read from claude’s words without the fact', () => {
+      const words = { ...spent, outOfTurns: undefined, streamError: 'max_turns: Reached' };
+      const ending = settleAttempt(facts(words), resumable);
+      assert.ok(ending.kind === 'failed', JSON.stringify(ending));
+      assert.equal(ending.retryable, true);
+      assert.equal(ending.overran, undefined);
     });
   });
 

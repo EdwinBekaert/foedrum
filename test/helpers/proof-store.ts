@@ -103,7 +103,7 @@ const attemptEvents = (
             at: finishedAt,
             ...(handover === undefined ? {} : { handover }),
             ...(receipt === undefined ? {} : { receipt }),
-            ...(model === undefined ? {} : { claude: { version: '2.1.0', model } }),
+            ...(model === undefined ? {} : { program: { version: '2.1.0', model } }),
             ...(failed === undefined
               ? {}
               : { outcome: { kind: 'failed' as const, retryable: false, reason: failed } }),
