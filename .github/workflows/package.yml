@@ -2,7 +2,9 @@
 # empty folder outside the checkout, so no module or dependency of the checkout can stand in for one
 # the package lacks, and started there. CI runs it for every pull request, push and nightly run, and
 # the release workflow before it publishes (ADR 0388): one copy of the steps. It runs on Linux,
-# Windows and macOS, except on CI's pull requests, which pass macos: false (ADR 0407).
+# Windows and macOS, except on CI's pull requests, which pass macos: false (ADR 0407). The package
+# names the commit it was built from, and with upload: true the Linux leg hands the tarball on for
+# CI to keep (docs/design/delivery.md).
 name: Package
 
 on:
@@ -11,6 +13,9 @@ on:
       macos:
         type: boolean
         default: true
+      upload:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -48,6 +53,9 @@ jobs:
       # scripts (ADR 0004).
       - run: npm run build
 
+      - name: Write the commit into the package
+        run: node scripts/package-commit.ts
+
       - name: Pack
         run: |
           name=$(npm pack --pack-destination "$RUNNER_TEMP" | tail -n 1)
@@ -58,6 +66,11 @@ jobs:
       - name: Install the tarball into an empty folder
         working-directory: ${{ runner.temp }}/install
         run: npm install --no-audit --no-fund "$TARBALL"
+
+      - name: The installed package names the run's commit
+        working-directory: ${{ runner.temp }}/install
+        run: |
+          test "$(node -p "require('./node_modules/foedrum/dist/commit.json').commit")" = "$GITHUB_SHA"
 
       # --version, --help and doctor start the installed bin. --version prints the version on its
       # first line, then the copyright and the source. Doctor exits 1 on a runner without a
@@ -98,3 +111,13 @@ jobs:
       - name: npx --package=<tarball> foedrum --version
         working-directory: ${{ runner.temp }}/npx
         run: npx --yes --package="$TARBALL" foedrum --version
+
+      # Artifact names are unique in a run, so one leg uploads. A run whose jobs run again uploads
+      # over its own.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ inputs.upload && matrix.os == 'ubuntu-latest' }}
+        with:
+          name: foedrum-${{ github.sha }}
+          path: ${{ env.TARBALL }}
+          if-no-files-found: error
+          overwrite: true
