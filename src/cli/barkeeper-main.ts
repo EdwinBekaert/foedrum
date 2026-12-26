@@ -93,6 +93,8 @@ const said = (exitCode: number, line: string): CliResult => ({
   exitCode,
 });
 
+const stoppedBeforeOpen = (): CliResult => said(130, 'stopped before the session opened');
+
 const openWindow = async (
   cwd: string,
   run: BarkeeperRun,
@@ -142,10 +144,12 @@ const whyNoVersion = ({ killed, exitCode, signal, stderr }: ExecResult): string 
   const stopped = whyKilled(killed, VERSION_TIMEOUT_MS);
   if (stopped !== undefined) return ` (${stopped})`;
   if (exitCode === 0) return '';
-  const ended = signal === undefined ? [] : [`ended by ${signal}`];
-  if (exitCode !== null) ended.push(`exit code ${exitCode}`);
-  const said = oneLine(printable(stderr.trim()));
-  return ` (${[...ended, ...(said === '' ? [] : [said])].join(': ')})`;
+  const parts = [
+    signal === undefined ? '' : `ended by ${signal}`,
+    exitCode === null ? '' : `exit code ${exitCode}`,
+    oneLine(printable(stderr.trim())),
+  ];
+  return ` (${parts.filter((part) => part !== '').join(': ')})`;
 };
 
 /** Why the session cannot open on the `claude` found, or undefined when it can. */
@@ -222,14 +226,14 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
     const stopped = stopOnSignals(listening.listen);
     const options = { cwd, env, timeoutMs: VERSION_TIMEOUT_MS, signal: stopped };
     const refusal = await claudeRefusal(claude, options, run.exec ?? execProcess);
-    if (stopped.aborted) return said(130, 'stopped before the session opened');
+    if (stopped.aborted) return stoppedBeforeOpen();
     if (refusal !== undefined) return said(1, refusal);
     const folder = await openSessionFolder(runGitWith(run.exec), workRoot, sources);
     try {
       const checkouts = await folder.addCheckouts(stopped, (line) =>
         shell.say(`foedrum barkeeper: ${line}`),
       );
-      if (stopped.aborted) return said(130, 'stopped before the session opened');
+      if (stopped.aborted) return stoppedBeforeOpen();
       const settingsFile = join(folder.path, 'settings.json');
       const webAccess = config.webAccess ?? true;
       const settings = barkeeperSettings({
