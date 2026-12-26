@@ -60,10 +60,7 @@ export type CommandObject = z.infer<typeof CommandObject>;
 export const Command = z.union([CommandLine, CommandObject]);
 export type Command = z.infer<typeof Command>;
 
-/**
- * The words a rule may use. What tool each stands for is each agent's own to say
- * (docs/design/recipes/how-a-brewer-runs.md).
- */
+/** The words a rule may use. What tool each stands for is each agent's own to say (ADR 1600d). */
 const RULE_WORDS = [
   'read',
   'search',
@@ -337,7 +334,7 @@ function asksGitCredential(name: string, rest: string, star: boolean): boolean {
 
 // Rules whose specifier is a command (Claude Code splits it on shell operators) or a path
 // (gitignore-style, where `*` stays within one folder and `**` crosses folders). Each is named by
-// its word and by claude's tool, whose settings check reads its rules here too.
+// its word and by claude's tool; claude's settings check reads its shell rules here too.
 type Shell = 'bash' | 'powershell';
 const shellOf = new Map<string, Shell>([
   ['run', 'bash'],
