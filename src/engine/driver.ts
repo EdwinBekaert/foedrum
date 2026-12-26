@@ -1378,10 +1378,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     for (const batch of log.state().batches.values()) {
       if (batch.lane.kind !== 'brewing') continue;
       // A batch whose order waited for a slot is taken again once the slot comes, before the
-      // supervisor, which holds its deadline only while it waits.
-      const freed = slotWaited.has(batch.id) && !waitsForOpenSlot(log.state(), batch, openOrders());
-      if (freed) slotWaited.delete(batch.id);
-      else if (taken.has(batch.id)) continue;
+      // supervisor, which holds its deadline only while it waits. The wait is noted here too: the
+      // supervisor may free a slot by making its holder Stuck, and the drive then takes the batch.
+      const waits = waitsForOpenSlot(log.state(), batch, openOrders());
+      const freed = !waits && slotWaited.delete(batch.id);
+      if (waits) slotWaited.add(batch.id);
+      if (!freed && taken.has(batch.id)) continue;
       try {
         take(batch);
       } catch (error) {
