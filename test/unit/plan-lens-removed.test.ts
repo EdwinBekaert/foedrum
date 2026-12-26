@@ -133,13 +133,13 @@ describe('a batch in flight whose recipe lost a step after its plan lenses', () 
     const decision = log.issue(command, now);
     assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
   };
-  const batch = () => log.state().batches.get(batchId) ?? assert.fail('no batch');
+  const batch = (id = batchId) => log.state().batches.get(id) ?? assert.fail('no batch');
   /** The attempt of `stepId` that is scheduled, started and ended with `ending`. */
-  const run = (stepId: string, ending: Ending): void => {
-    const step = batch().steps.get(stepId);
+  const run = (stepId: string, ending: Ending, id = batchId): void => {
+    const step = batch(id).steps.get(stepId);
     const attempt = step && runningAttempt(step);
     assert.equal(attempt?.phase, 'scheduled', `${stepId} is scheduled`);
-    const ref = { batchId, stepId, attempt: attempt.attempt };
+    const ref = { batchId: id, stepId, attempt: attempt.attempt };
     accept({
       kind: 'record',
       event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
@@ -171,6 +171,36 @@ describe('a batch in flight whose recipe lost a step after its plan lenses', () 
       current = kettle('ready', 'code');
       run('prepare', ending);
       stopsFor('prepare');
+    });
+  }
+
+  for (const [answers, findings] of [
+    ['a fix', { fix: 'all', ignore: [] }],
+    ['an ignore', { fix: [], ignore: 'all' }],
+  ] as const) {
+    it(`names retry when ${answers} answers a findings stop at a lens the recipe lost`, () => {
+      current = kettle('prepare', 'code', ['sizing', 'coverage', 'testability']);
+      accept({ kind: 'order', batchId: 'web-8', order: { issue: 8 } });
+      accept({ kind: 'route', batchId: 'web-8', recipe: 'kettle', reason: 'l', source: 'label' });
+      for (const plan of ['the first', 'the corrected']) {
+        run('plan', planned, 'web-8');
+        run('sizing', asksChanges, 'web-8');
+        if (plan === 'the corrected') continue;
+        run('coverage', approves, 'web-8');
+        run('testability', approves, 'web-8');
+      }
+      assert.equal(batch('web-8').lane.kind, 'stuck');
+      current = kettle('prepare', 'code', ['coverage', 'testability']);
+      const decision = log.issue(
+        { kind: 'answer', batchId: 'web-8', ...by, answers: [], findings },
+        now,
+      );
+      assert.equal(decision.kind, 'refused', JSON.stringify(decision));
+      assert.match(JSON.stringify(decision), /sizing.*foedrum retry web-8/);
+      // The way it names does go on.
+      accept({ kind: 'retry', batchId: 'web-8', ...by });
+      const prepare = batch('web-8').steps.get('prepare') ?? assert.fail('prepare not scheduled');
+      assert.equal(runningAttempt(prepare)?.phase, 'scheduled');
     });
   }
 
@@ -286,6 +316,19 @@ describe('a mash batch in flight whose recipe lost a plan lens step', () => {
       waitsForReviewOf(1);
     });
   }
+
+  it('goes on without the removed lens when its deadline passed while no driver ran', () => {
+    run('coverage', approves);
+    run('testability', approves);
+    current = after;
+    const back = new Date('2026-11-12T09:00:00.000Z');
+    assert.equal(log.issue({ kind: 'take', batchId }, back).kind, 'accepted');
+    const late = log.issue({ kind: 'expire', batchId, stepId: 'sizing', attempt: 1 }, back);
+    assert.equal(late.kind, 'refused', JSON.stringify(late));
+    // It starts with no brewer, which ends it.
+    run('sizing', { kind: 'failed', retryable: true, reason: 'recipe mash has no step sizing' });
+    waitsForReviewOf(1);
+  });
 
   it('runs the lenses that had not ended when a person retries the stop of the removed one', () => {
     run('coverage', approves);
