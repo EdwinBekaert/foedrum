@@ -41,7 +41,7 @@ const loaded = loadRecipes({
     building('tasted', [
       brewerStep('plan', 'brewmaster'),
       brewerStep('taste', 'taster', {
-        lens: 'plan/naive-reader',
+        lens: 'plan/coverage',
         onFindings: { goto: 'plan', maxRounds: 1 },
       }),
     ]),

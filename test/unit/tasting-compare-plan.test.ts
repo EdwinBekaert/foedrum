@@ -94,13 +94,13 @@ describe('the seeded plan', () => {
         planted.add(name);
       }
     }
-    // Two sub-orders hold nothing, as controls.
+    // Four sub-orders hold nothing, as controls.
     assert.deepEqual(
       subOrders
         .map(({ id }) => id)
         .filter((id) => !planted.has(id))
         .sort(),
-      ['readme', 'remind'],
+      ['past-date', 'readme', 'remind', 'rename'],
     );
   });
 
@@ -150,8 +150,8 @@ describe('the plan setups', () => {
     const shipped = readdirSync(join(root, 'defaults', 'lenses', 'plan'))
       .map((name) => `plan/${name.slice(0, -'.md'.length)}`)
       .sort();
-    assert.deepEqual(PLAN_SETUPS['plan-apart-7'].lenses.toSorted(), shipped);
-    assert.deepEqual(PLAN_SETUPS['plan-together-7'].lenses.toSorted(), shipped);
+    assert.deepEqual(PLAN_SETUPS['plan-apart-5'].lenses.toSorted(), shipped);
+    assert.deepEqual(PLAN_SETUPS['plan-together-5'].lenses.toSorted(), shipped);
     assert.deepEqual(
       lensStepsOf('deep-mash')
         .map(({ lens }) => lens)
@@ -196,13 +196,13 @@ describe('the plan setups', () => {
   });
 
   it("each apart step names the model deep-mash gives its lens, and a together step the Taster's standard (ADR 0397)", () => {
-    const [plan, group] = stepsOf('plan-apart-7');
+    const [plan, group] = stepsOf('plan-apart-5');
     assert.deepEqual(plan, brewerStep('plan', 'brewmaster', { model: 'strong', effort: 'larger' }));
     assert.ok(group !== undefined && 'parallel' in group);
     const models = (children: typeof group.parallel) =>
       children.map(({ lens, model }) => [lens, model]).sort();
     assert.deepEqual(models(group.parallel), models(lensStepsOf('deep-mash')));
-    for (const setup of ['plan-together-7', 'plan-together-mash'] as const) {
+    for (const setup of ['plan-together-5', 'plan-together-mash'] as const) {
       const step = stepsOf(setup)[1];
       assert.ok(step !== undefined && 'brewer' in step);
       assert.equal(step.model, 'standard', setup);
@@ -257,21 +257,21 @@ describe('scoring a plan run', () => {
 
   it('a plan finding counts for the mistake whose sub-order starts its why, whatever lens it names', () => {
     const own = scorePlanRun(
-      run('plan-apart-7', 1, [attempt('sizing', ['plan/sizing'], [finding('stats: too big')])]),
+      run('plan-apart-5', 1, [attempt('sizing', ['plan/sizing'], [finding('stats: too big')])]),
       key,
     );
     assert.deepEqual(own.found, [{ defect: 'big', ownLens: true }]);
     assert.deepEqual(own.others, []);
     const other = scorePlanRun(
-      run('plan-apart-7', 1, [
+      run('plan-apart-5', 1, [
         attempt('coverage', ['plan/coverage'], [finding('`stats`: unasked')]),
       ]),
       key,
     );
     assert.deepEqual(other.found, [{ defect: 'big', ownLens: false }]);
     const together = scorePlanRun(
-      run('plan-together-7', 1, [
-        attempt('taste', PLAN_SETUPS['plan-together-7'].lenses, [
+      run('plan-together-5', 1, [
+        attempt('taste', PLAN_SETUPS['plan-together-5'].lenses, [
           finding('stats: unasked', 'plan/coverage'),
           finding('stats: too big', 'plan/sizing'),
         ]),
@@ -285,7 +285,7 @@ describe('scoring a plan run', () => {
     const clean = finding('remind: reads well');
     const none = finding('the order asks for no such thing');
     const { found, others } = scorePlanRun(
-      run('plan-apart-7', 1, [attempt('coverage', ['plan/coverage'], [clean, none])]),
+      run('plan-apart-5', 1, [attempt('coverage', ['plan/coverage'], [clean, none])]),
       key,
     );
     assert.deepEqual(found, []);
@@ -301,7 +301,7 @@ describe('scoring a plan run', () => {
   it('a mistake of two sub-orders counts on either', () => {
     for (const id of ['keep-backup', 'atomic-save']) {
       const { found } = scorePlanRun(
-        run('plan-apart-7', 1, [
+        run('plan-apart-5', 1, [
           attempt('order-and-overlap', ['plan/order-and-overlap'], [finding(`${id}: both`)]),
         ]),
         key,
@@ -316,7 +316,7 @@ describe('scoring a plan run', () => {
       '`keep-backup` and `atomic-save`: both change one file',
     ]) {
       const { found, others } = scorePlanRun(
-        run('plan-apart-7', 1, [
+        run('plan-apart-5', 1, [
           attempt('order-and-overlap', ['plan/order-and-overlap'], [finding(why)]),
         ]),
         key,
@@ -329,7 +329,7 @@ describe('scoring a plan run', () => {
   it('a list of sub-orders counts for each mistake it names, wherever it names it (regression test)', () => {
     const score = (why: string) =>
       scorePlanRun(
-        run('plan-apart-7', 1, [attempt('coverage', ['plan/coverage'], [finding(why)])]),
+        run('plan-apart-5', 1, [attempt('coverage', ['plan/coverage'], [finding(why)])]),
         key,
       ).found.map(({ defect }) => defect);
     assert.deepEqual(score('remind, stats: a clean one first'), ['big']);
@@ -344,17 +344,17 @@ describe('scoring a plan run', () => {
         whys.map((why) => finding(why)),
       );
     const records = [
-      run('plan-apart-7', 1, [
+      run('plan-apart-5', 1, [
         taster('sizing', ['plan/sizing'], ['stats: too big']),
         taster('testability', ['plan/testability'], ['remove: a wish']),
       ]),
       // Fewer tokens, but more than half a mistake fewer found.
-      run('plan-together-7', 1, [taster('taste', [], [])]),
+      run('plan-together-5', 1, [taster('taste', [], [])]),
     ];
     const table = planTableMarkdown(summarizePlan(records, plantedKey()), plantedKey(), {
       dryRun: false,
     });
-    assert.match(table, /^- Seven lenses: apart \(plan-apart-7 against plan-together-7\)$/m);
+    assert.match(table, /^- Five lenses: apart \(plan-apart-5 against plan-together-5\)$/m);
     assert.match(table, /^- Mash: not measured \(plan-apart-mash against plan-together-mash\)$/m);
   });
 
@@ -406,7 +406,7 @@ describe('scoring a plan run', () => {
   });
 
   it('a plan run that ended at its plan review did not fail, and one that ended otherwise did', () => {
-    const waiting = run('plan-apart-7', 1, []);
+    const waiting = run('plan-apart-5', 1, []);
     assert.equal(planRunFailure(waiting), undefined);
     for (const ended of ['on_tap', 'stuck: attempts_exhausted', 'cancelled', 'not ended']) {
       assert.equal(planRunFailure({ ...waiting, ended }), `the batch ended ${ended}`);
@@ -414,41 +414,41 @@ describe('scoring a plan run', () => {
   });
 
   it('a plan run its scripted Brewmaster ended after the first tasting round did not fail (ADR 0354)', () => {
-    const ended = { ...run('plan-apart-7', 1, []), ended: 'after round 1' };
+    const ended = { ...run('plan-apart-5', 1, []), ended: 'after round 1' };
     assert.equal(planRunFailure(ended), undefined);
   });
 
   it('a plan run with a failed Taster attempt failed, though it ended at its plan review', () => {
     const failed = { ...attempt('sizing', ['plan/sizing'], []), failure: 'failed: invalid' };
-    assert.equal(planRunFailure(run('plan-apart-7', 1, [failed])), 'sizing: failed: invalid');
+    assert.equal(planRunFailure(run('plan-apart-5', 1, [failed])), 'sizing: failed: invalid');
   });
 
   it('brews a run with no record, a failed one once more, and then the next setup', () => {
-    assert.deepEqual(nextPlanRun([], 2), { setup: 'plan-apart-7', run: 1, retry: false });
-    const done = run('plan-apart-7', 1, []);
+    assert.deepEqual(nextPlanRun([], 2), { setup: 'plan-apart-5', run: 1, retry: false });
+    const done = run('plan-apart-5', 1, []);
     assert.deepEqual(nextPlanRun([{ ...done, ended: 'on_tap' }], 1), {
-      setup: 'plan-apart-7',
+      setup: 'plan-apart-5',
       run: 1,
       retry: true,
     });
-    assert.deepEqual(nextPlanRun([done], 1), { setup: 'plan-together-7', run: 1, retry: false });
+    assert.deepEqual(nextPlanRun([done], 1), { setup: 'plan-together-5', run: 1, retry: false });
     const all = SETUP_NAMES.map((setup) => run(setup, 1, []));
     assert.equal(nextPlanRun(all, 1), undefined);
   });
 
   it('lists other findings and failed runs under the setup that ran, not the one read from it (regression test)', () => {
     const records = [
-      run('plan-apart-7', 1, [
+      run('plan-apart-5', 1, [
         attempt('coverage', ['plan/coverage'], [finding('remind: reads well')]),
       ]),
-      { ...run('plan-apart-7', 2, []), ended: 'cancelled' },
+      { ...run('plan-apart-5', 2, []), ended: 'cancelled' },
     ];
     const table = planTableMarkdown(summarizePlan(records, plantedKey()), plantedKey(), {
       dryRun: false,
     });
-    assert.match(table, /^Other findings of plan-apart-7, scored run 1:$/m);
+    assert.match(table, /^Other findings of plan-apart-5, scored run 1:$/m);
     assert.match(table, /^- coverage: major in no file: remind: reads well$/m);
-    assert.match(table, /^Failed: plan-apart-7 run 2: the batch ended cancelled$/m);
+    assert.match(table, /^Failed: plan-apart-5 run 2: the batch ended cancelled$/m);
     assert.doesNotMatch(table, /Other findings of plan-apart-mash|Failed: plan-apart-mash/);
   });
 
@@ -489,7 +489,7 @@ describe('scoring a plan run', () => {
     });
 
     it('gives every finding the dry run scripts a confidence from 0 to 1, as the schema now requires (#817)', () => {
-      for (const setup of ['plan-apart-7', 'plan-together-7', 'plan-together-mash'] as const) {
+      for (const setup of ['plan-apart-5', 'plan-together-5', 'plan-together-mash'] as const) {
         const findings = Object.values(scriptedPlanTastings(setup, plantedKey())).flatMap((turns) =>
           turns.flatMap((turn) => turn.tasting?.findings ?? []),
         );
@@ -504,12 +504,12 @@ describe('scoring a plan run', () => {
       }
     });
 
-    it('a scripted plan run where every lens finds its mistake scores seven of seven', () => {
-      for (const setup of ['plan-apart-7', 'plan-together-7'] as const) {
+    it('a scripted plan run where every lens finds its mistake scores five of five', () => {
+      for (const setup of ['plan-apart-5', 'plan-together-5'] as const) {
         const record = scripted(setup);
         assert.equal(planRunFailure(record), undefined, setup);
         const { found, others } = scorePlanRun(record, plantedKey());
-        assert.equal(found.length, 7, setup);
+        assert.equal(found.length, 5, setup);
         assert.ok(
           found.every(({ ownLens }) => ownLens),
           setup,
@@ -518,7 +518,7 @@ describe('scoring a plan run', () => {
       }
     });
 
-    it("scores mash's three lenses three of three, together and read from the seven apart", () => {
+    it("scores mash's two lenses two of two, together and read from the five apart", () => {
       const summaries = summarizePlan(
         SETUP_NAMES.map((setup) => scripted(setup)),
         plantedKey(),
@@ -526,15 +526,15 @@ describe('scoring a plan run', () => {
       assert.deepEqual(
         summaries.map(({ setup, found, defects }) => [setup, found, defects]),
         [
-          ['plan-apart-7', [7], 7],
-          ['plan-together-7', [7], 7],
-          ['plan-apart-mash', [3], 3],
-          ['plan-together-mash', [3], 3],
+          ['plan-apart-5', [5], 5],
+          ['plan-together-5', [5], 5],
+          ['plan-apart-mash', [2], 2],
+          ['plan-together-mash', [2], 2],
         ],
       );
-      // Its three steps ran inside the seven's run: three attempts' tokens, and no wall time.
+      // Its two steps ran inside the five's run: two attempts' tokens, and no wall time.
       const apartMash = summaries[2];
-      assert.equal(apartMash?.meanTokens.total, 3 * 1420);
+      assert.equal(apartMash?.meanTokens.total, 2 * 1420);
       assert.ok(Number.isNaN(apartMash?.meanWallMs));
     });
 
@@ -547,11 +547,11 @@ describe('scoring a plan run', () => {
         plantedKey(),
         { dryRun: false },
       );
-      assert.match(table, /^\| plan-apart-7 \| 7 \/ 7 \| 7 \| 7 \|/m);
-      assert.match(table, /^\| plan-apart-mash \| 3 \/ 3 \| 3 \| 3 \|/m);
+      assert.match(table, /^\| plan-apart-5 \| 5 \/ 5 \| 5 \| 5 \|/m);
+      assert.match(table, /^\| plan-apart-mash \| 2 \/ 2 \| 2 \| 2 \|/m);
       assert.match(
         table,
-        /^\| Mistake \| Lens \| plan-apart-7 \| plan-together-7 \| plan-apart-mash \| plan-together-mash \|$/m,
+        /^\| Mistake \| Lens \| plan-apart-5 \| plan-together-5 \| plan-apart-mash \| plan-together-mash \|$/m,
       );
       assert.match(table, /^\| it-works \| plan\/testability \| 1\/1 \| 1\/1 \| - \| - \|$/m);
       assert.match(
@@ -559,7 +559,7 @@ describe('scoring a plan run', () => {
         /^\| already-done \| plan\/coverage \| 1\/1 \| 1\/1 \| 1\/1 \| 1\/1 \|$/m,
       );
       assert.match(table, /^- Mash: together \(plan-apart-mash against plan-together-mash\)$/m);
-      assert.match(table, /^- Seven lenses: together \(plan-apart-7 against plan-together-7\)$/m);
+      assert.match(table, /^- Five lenses: together \(plan-apart-5 against plan-together-5\)$/m);
     });
 
     it('a dry run says it measures nothing and makes no choice', () => {
@@ -571,13 +571,13 @@ describe('scoring a plan run', () => {
         plantedKey(),
         { dryRun: true },
       );
-      assert.match(table, /^\| plan-apart-7 \| 7 \/ 7 \| 7 \| 7 \|/m);
+      assert.match(table, /^\| plan-apart-5 \| 5 \/ 5 \| 5 \| 5 \|/m);
       assert.match(
         table,
         /^- A dry run measures nothing: its Tasters are scripted, so it makes no choice\.$/m,
       );
       assert.doesNotMatch(table, /^- Mash:/m);
-      assert.doesNotMatch(table, /^- Seven lenses:/m);
+      assert.doesNotMatch(table, /^- Five lenses:/m);
       assert.doesNotMatch(table, /together \(plan-|apart \(plan-/);
     });
   });

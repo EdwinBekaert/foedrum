@@ -247,14 +247,14 @@ describe('split-batch in the docs and the decision record (#1770)', () => {
 });
 
 describe('the default plan lens (ADR 0312)', () => {
-  it('a step after plan that names plan/naive-reader loads it from defaults/lenses/plan/', () => {
+  it('a step after plan that names plan/testability loads it from defaults/lenses/plan/', () => {
     const files = readBreweryFiles(join(root, '..', 'no-brewery'));
     const steps = [
       brewerStep('plan', 'brewmaster', { model: 'strong', effort: 'larger' }),
-      brewerStep('naive', 'taster', {
+      brewerStep('claims', 'taster', {
         model: 'standard',
         effort: 'moderate',
-        lens: 'plan/naive-reader',
+        lens: 'plan/testability',
         onFindings: { goto: 'plan', maxRounds: 1 },
       }),
     ];
@@ -271,8 +271,8 @@ describe('the default plan lens (ADR 0312)', () => {
       recipes: [{ path: 'recipes/kettle.jsonc', text: JSON.stringify(kettle) }],
     });
     assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
-    const lens = loaded.brewers.find('kettle', 'naive')?.lenses?.get('plan/naive-reader');
-    assert.equal(lens?.path, 'defaults/lenses/plan/naive-reader.md');
+    const lens = loaded.brewers.find('kettle', 'claims')?.lenses?.get('plan/testability');
+    assert.equal(lens?.path, 'defaults/lenses/plan/testability.md');
   });
 });
 

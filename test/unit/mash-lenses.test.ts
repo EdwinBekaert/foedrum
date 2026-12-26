@@ -103,10 +103,8 @@ describe('the default recipes that plan (ADR 0321)', () => {
     const questions: Record<string, string> = {
       coverage: 'together build everything the order asks',
       sizing: 'cut in sensible places',
-      'naive-reader': 'as the brewer that builds it',
       'order-and-overlap': 'touch the same files',
       testability: 'claims to deliver can be tested',
-      'recipe-fit': 'the recipe each sub-order names',
       security: 'lets outside input reach something that acts on it',
     };
     const { lenses } = defaults().catalog;
@@ -393,7 +391,7 @@ describe('the default recipes that plan (ADR 0321)', () => {
       brewerStep('read', 'taster', {
         model: 'standard',
         effort: 'moderate',
-        lenses: ['plan/naive-reader', 'plan/sizing'],
+        lenses: ['plan/coverage', 'plan/sizing'],
         onFindings: { goto: 'plan', maxRounds: 1 },
       }),
     ];
@@ -942,25 +940,23 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
 
   it('deep-mash runs its five lenses after the plan, and the plan waits for its review', async () => {
     api = fakeGitHubApi({ login: 'ann', issues: { 'acme/brewery': [issue('deep-mash')] } });
-    const lenses = ['coverage', 'sizing', 'order-and-overlap', 'testability', 'security'];
     const script = {
       plan: [planned],
-      ...Object.fromEntries(lenses.map((lens) => [lens, [approves]])),
+      ...Object.fromEntries(PLAN_LENSES.map((lens) => [lens, [approves]])),
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     assert.deepStrictEqual(
       [...started].sort(),
-      ['plan', ...lenses].map((step) => `${step}#1`).sort(),
+      ['plan', ...PLAN_LENSES].map((step) => `${step}#1`).sort(),
     );
     assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 1 });
   });
 
   it("a recipe's guidance reaches a plan lens's recipes input", async () => {
     api = fakeGitHubApi({ login: 'ann', issues: { 'acme/brewery': [issue('deep-mash')] } });
-    const lenses = ['coverage', 'sizing', 'order-and-overlap', 'testability', 'security'];
     const script = {
       plan: [planned],
-      ...Object.fromEntries(lenses.map((lens) => [lens, [approves]])),
+      ...Object.fromEntries(PLAN_LENSES.map((lens) => [lens, [approves]])),
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
     const recipes =
@@ -981,15 +977,15 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     }
   });
 
-  it('a Brewery recipe of plan then a single plan/naive-reader still runs: regression test', async () => {
+  it('a Brewery recipe of plan then a single plan/testability still runs: regression test', async () => {
     const files = serveInputs().files;
     const brewery = readBreweryFiles(dir.path);
     const steps = [
       brewerStep('plan', 'brewmaster', { model: 'strong', effort: 'larger' }),
-      brewerStep('naive', 'taster', {
+      brewerStep('claims', 'taster', {
         model: 'standard',
         effort: 'moderate',
-        lens: 'plan/naive-reader',
+        lens: 'plan/testability',
         onFindings: { goto: 'plan', maxRounds: 1 },
       }),
     ];
@@ -1009,10 +1005,10 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     );
     setup = result.kind === 'ready' ? result.setup : assert.fail(JSON.stringify(result));
     api = fakeGitHubApi({ login: 'ann', issues: { 'acme/brewery': [issue('kettle')] } });
-    const script = { plan: [planned], naive: [approves] };
+    const script = { plan: [planned], claims: [approves] };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
-    assert.deepStrictEqual(started, ['plan#1', 'naive#1']);
-    assert.equal(models.get('naive#1'), 'sonnet');
+    assert.deepStrictEqual(started, ['plan#1', 'claims#1']);
+    assert.equal(models.get('claims#1'), 'sonnet');
     assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 1 });
   });
 
@@ -1027,9 +1023,9 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
         {
           id: 'taste',
           parallel: [
-            brewerStep('naive', 'taster', {
+            brewerStep('claims', 'taster', {
               effort: 'moderate',
-              lens: 'plan/naive-reader',
+              lens: 'plan/testability',
               model: 'strong',
             }),
           ],
@@ -1056,7 +1052,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     assert.ok(result.kind === 'refused', result.kind);
     assert.ok(
       result.problems.includes(
-        'recipes/kettle.jsonc: step "naive" of the brewer "taster" names the level "strong", which the agent "claude_sub" in models.jsonc has no model for',
+        'recipes/kettle.jsonc: step "claims" of the brewer "taster" names the level "strong", which the agent "claude_sub" in models.jsonc has no model for',
       ),
       result.problems.join('\n'),
     );
