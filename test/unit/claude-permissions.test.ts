@@ -194,6 +194,11 @@ describe("the check of claude's settings file", () => {
     assert.deepEqual(sources.flatMap(takenBy), []);
   });
 
+  it('refuses an allow rule of AskUserQuestion with a specifier', () => {
+    assert.deepEqual(refusedAt(fileOf([])), []);
+    assert.deepEqual(refusedAt(fileOf(['AskUserQuestion(*)'])), ['permissions.allow.1']);
+  });
+
   it('reads a rule as a tool name with an optional specifier on one line, in allow and deny', () => {
     const readable = ['WebFetch', 'mcp__docs__get-page', 'WebFetch(domain:example.com)'];
     assert.deepEqual(refusedAt(fileOf(readable, readable)), []);
