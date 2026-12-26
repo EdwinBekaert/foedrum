@@ -22,6 +22,7 @@ import type { Event, RecordedFindings, Usage } from '../../src/schemas/events.ts
 import type { Disposition, TastingFinding } from '../../src/schemas/out-doc.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { alternatives, subOrder } from '../helpers/mash-plan.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const deadlineAt = '2026-10-26T10:00:00.000Z';
@@ -1402,5 +1403,77 @@ describe('lensSource', () => {
       made.lenses.map(({ name }) => name),
       ['diff/security', 'diff/unused'],
     );
+  });
+});
+
+describe('lensReport of a plan review, whose planner answers only the major findings', () => {
+  const planned = (...dispositions: Disposition[]): Outcome => ({
+    kind: 'succeeded',
+    output: {
+      status: 'done',
+      summary: 'planned',
+      assumptions: [],
+      subOrders: [subOrder('schema')],
+      alternatives,
+      dispositions,
+    },
+  });
+  const about = (severity: TastingFinding['severity'], ofLens: string): TastingFinding => ({
+    severity,
+    lens: ofLens,
+    why: `schema: a ${severity} one`,
+    introduced: true,
+    confidence: 0.9,
+  });
+  /** The first plan, a review with a note before the major finding, and the corrected plan. */
+  const corrected = (answer: Disposition) => [
+    ...ordered('b1', 1),
+    ...attempt('b1', 'plan', 1, planned()),
+    ...attempt('b1', 'together', 1, blocked, {
+      findings: kept(about('minor', 'diff/correctness'), about('major', 'diff/security')),
+    }),
+    ...attempt('b1', 'plan', 2, planned(answer), { from: 'together' }),
+  ];
+  const none = { fixed: 0, dismissed: 0, 'pre-existing': 0, open: 0 };
+
+  it('counts the major finding as fixed and the note before it as open', () => {
+    const made = report(corrected({ disposition: 'fixed' }));
+    assert.deepStrictEqual(lens(made, 'diff/security')?.ends, { ...none, fixed: 1 });
+    assert.deepStrictEqual(lens(made, 'diff/correctness')?.ends, { ...none, open: 1 });
+  });
+
+  it('counts the major finding as dismissed and the note before it as open', () => {
+    const made = report(corrected({ disposition: 'dismissed', why: 'the order asks for it' }));
+    assert.deepStrictEqual(lens(made, 'diff/security')?.ends, { ...none, dismissed: 1 });
+    assert.deepStrictEqual(lens(made, 'diff/correctness')?.ends, { ...none, open: 1 });
+  });
+
+  it('counts a note a person marked fix as fixed, and the major finding they ignored as open', () => {
+    const open = [about('major', 'diff/security'), about('minor', 'diff/correctness')].map(
+      ({ confidence: _, ...finding }) => finding,
+    );
+    const made = report([
+      ...ordered('b1', 1),
+      ...attempt('b1', 'plan', 1, planned()),
+      ...attempt('b1', 'together', 1, blocked, { findings: { kept: open, more: 0 } }),
+      eventBuilders['batch.stuck']({
+        batchId: 'b1',
+        reason: {
+          kind: 'blocked',
+          stepId: 'together',
+          blockerKind: 'findings',
+          summary: 'fix it',
+          roundsOut: { rounds: 1, open, more: 0 },
+        },
+      }),
+      eventBuilders['batch.resumed']({
+        batchId: 'b1',
+        action: 'answer',
+        findings: { fix: [2], ignore: [1] },
+      }),
+      ...attempt('b1', 'plan', 2, planned({ disposition: 'fixed' }), { from: 'together' }),
+    ]);
+    assert.deepStrictEqual(lens(made, 'diff/correctness')?.ends, { ...none, fixed: 1 });
+    assert.deepStrictEqual(lens(made, 'diff/security')?.ends, { ...none, open: 1 });
   });
 });
