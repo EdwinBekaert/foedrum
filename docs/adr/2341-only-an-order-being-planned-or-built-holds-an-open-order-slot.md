@@ -1,6 +1,6 @@
 # 2341. Only an order being planned or built holds an open-order slot
 
-Date: 2026-12-26 · Status: Accepted · Amends [0217](0217-a-recipe-s-concurrency-and-the-open-order-limit-hold-what-the-intake-starts.md) (what an open order is), [0275](0275-a-finished-plan-waits-stuck-for-its-review-and-every-comment-links-the-doc-it-sums-up.md) (a `mash` batch that waits holds no place under the limit), [0464](0464-a-paused-order-holds-no-open-order-slot-and-a-continued-one-waits-for-the-next-free-one.md) (an order that waits for a person no longer keeps its slot), [1570](1570-foedrum-drop-records-that-a-sub-order-is-not-built-and-no-longer-keeps-its-order-open.md) (a sub-order that waits for a dropped one holds no slot) and [1758](1758-limits-hold-answers-and-continued-stuck-orders-held-pushes-retry-ci-step-named-counts-live.md) (a continued Stuck order takes a slot only once it has work to start)
+Date: 2026-12-26 · Status: Accepted · Amends [0217](0217-a-recipe-s-concurrency-and-the-open-order-limit-hold-what-the-intake-starts.md) (what an open order is), [0230](0230-open-pull-requests-of-one-repository-are-merge-tree-checked-against-each-other.md) (the open-order limit does not bound how many pull requests are open), [0275](0275-a-finished-plan-waits-stuck-for-its-review-and-every-comment-links-the-doc-it-sums-up.md) (a `mash` batch that waits holds no place under the limit), [0464](0464-a-paused-order-holds-no-open-order-slot-and-a-continued-one-waits-for-the-next-free-one.md) (an order that waits for a person no longer keeps its slot), [1570](1570-foedrum-drop-records-that-a-sub-order-is-not-built-and-no-longer-keeps-its-order-open.md) (a sub-order that waits for a dropped one holds no slot) and [1758](1758-limits-hold-answers-and-continued-stuck-orders-held-pushes-retry-ci-step-named-counts-live.md) (a continued Stuck order takes a slot only once it has work to start)
 
 ## Context
 The open-order limit counted every order with work left: a batch Ordered, Brewing, Conditioning or Stuck, or a sub-order without a batch. Orders that only waited, for a person or for an earlier order or part, filled it, so the Brewery stood idle while it could plan or build something else. With the default of 3, three plans that wait for approval stopped every new order.
@@ -17,6 +17,7 @@ The open-order limit counted every order with work left: a batch Ordered, Brewin
 - The count stays a function of the folded state: no new event, and a restart gives the same answer.
 - More orders can be under way than before. There is no second limit on how many may wait; the board shows them.
 - `foedrum status` can show more open orders than the limit.
+- The open-order limit and each recipe's `concurrency` pace only what is planned or built, so they put no cap on how many pull requests are open at once, nor on the merge-trees that check them against each other.
 - By hand in an existing Brewery: nothing. A Brewery that raised `openOrders` because of waiting orders may lower it again.
 
 ## Alternatives considered
