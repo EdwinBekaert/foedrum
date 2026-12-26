@@ -47,6 +47,28 @@ const after = readySetup(
   ),
 ).recipes;
 
+/** A recipe that builds after its plan review: `prepare` and `code` run once the group has ended. */
+const kettleOf = (prepare: string, code: string, lenses = ['sizing', 'coverage']) => ({
+  path: 'recipes/kettle.jsonc',
+  text: recipeText(
+    'kettle',
+    [
+      brewerStep('plan', 'brewmaster'),
+      {
+        id: 'taste',
+        parallel: lenses.map((lens) => brewerStep(lens, 'taster', { lens: `plan/${lens}` })),
+        onFindings: { goto: 'plan', maxRounds: 1 },
+      },
+      brewerStep(prepare, 'cellarman'),
+      brewerStep(code, 'cellarman'),
+      { id: 'pour', action: 'openPullRequest' },
+    ],
+    { testFirst: false },
+  ),
+});
+const kettle = (...names: Parameters<typeof kettleOf>): Recipes =>
+  readySetup(defaultInputs({}, { recipes: [kettleOf(...names)] })).recipes;
+
 const planned: Ending = {
   kind: 'succeeded',
   output: {
@@ -85,6 +107,89 @@ const noCheckout: Ending = {
   blockerKind: 'environment',
   summary: 'No checkout',
 };
+
+describe('a batch in flight whose recipe lost a step after its plan lenses', () => {
+  const pushed: Ending = {
+    kind: 'succeeded',
+    output: { status: 'done', summary: 'Built', assumptions: [] },
+  };
+  let store: EventStore;
+  let log: CommandLog;
+  let current: Recipes;
+
+  beforeEach(() => {
+    store = openSqliteEventStore(':memory:');
+    current = kettle('prepare', 'code');
+    log = createCommandLog({ store, recipes: { find: (name) => current.find(name) } });
+    accept({ kind: 'order', batchId, order: { issue: 7 } });
+    accept({ kind: 'route', batchId, recipe: 'kettle', reason: 'label', source: 'label' });
+    run('plan', planned);
+    run('sizing', approves);
+    run('coverage', approves);
+  });
+  afterEach(() => store.close());
+
+  const accept = (command: Parameters<CommandLog['issue']>[0]): void => {
+    const decision = log.issue(command, now);
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+  };
+  const batch = () => log.state().batches.get(batchId) ?? assert.fail('no batch');
+  /** The attempt of `stepId` that is scheduled, started and ended with `ending`. */
+  const run = (stepId: string, ending: Ending): void => {
+    const step = batch().steps.get(stepId);
+    const attempt = step && runningAttempt(step);
+    assert.equal(attempt?.phase, 'scheduled', `${stepId} is scheduled`);
+    const ref = { batchId, stepId, attempt: attempt.attempt };
+    accept({
+      kind: 'record',
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
+    });
+    accept({ kind: 'finish', ...ref, ending });
+  };
+  const stopsFor = (stepId: string): void => {
+    const { lane } = batch();
+    assert.deepStrictEqual(lane.kind === 'stuck' ? lane.reason : lane, {
+      kind: 'blocked',
+      stepId,
+      blockerKind: 'divergence',
+      summary: `recipe kettle has no step ${stepId} any more: its file changed under the batch`,
+    });
+  };
+
+  for (const [how, ending] of [
+    ['succeeds', pushed],
+    ['is blocked by findings', asksChanges],
+  ] as const) {
+    it(`stops when a renamed step after the group ${how}`, () => {
+      run('prepare', pushed);
+      current = kettle('prepare', 'build');
+      run('code', ending);
+      stopsFor('code');
+    });
+
+    it(`stops when the renamed first step after the group ${how}`, () => {
+      current = kettle('ready', 'code');
+      run('prepare', ending);
+      stopsFor('prepare');
+    });
+  }
+
+  for (const kind of ['retry', 'skip'] as const) {
+    for (const lost of ['prepare', 'code'] as const) {
+      it(`refuses a person's ${kind} of the stop of the renamed step ${lost}`, () => {
+        if (lost === 'code') run('prepare', pushed);
+        run(lost, noCheckout);
+        const { lane } = batch();
+        assert.equal(lane.kind, 'stuck');
+        current = lost === 'code' ? kettle('prepare', 'build') : kettle('ready', 'code');
+        const decision = log.issue({ kind, batchId, ...by }, now);
+        assert.equal(decision.kind, 'refused', JSON.stringify(decision));
+        assert.match(JSON.stringify(decision), new RegExp(`recipe kettle has no step ${lost}`));
+        assert.deepStrictEqual(batch().lane, lane);
+      });
+    }
+  }
+});
 
 describe('a mash batch in flight whose recipe lost a plan lens step', () => {
   let store: EventStore;
