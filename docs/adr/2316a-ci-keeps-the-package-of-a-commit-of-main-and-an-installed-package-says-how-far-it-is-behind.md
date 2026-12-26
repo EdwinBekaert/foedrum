@@ -23,6 +23,7 @@ This is #652, a sub-order of #646.
 - A package CI keeps runs as `foedrum` on the maintainer's machine, so whoever may push to `main` may change what it runs, as for a checkout.
 - The count is as old as serve's last start, as a checkout's is.
 - After 90 days a package is gone, and going back further means a checkout.
+- What `gh`, `tar` and `npm` do with the installer's commands runs in no test: its unit tests make their answers up.
 
 ## Alternatives considered
 - **A `foedrum` command that installs CI packages.** It needs no checkout, and gives every user a public command, with registry, plugin and docs entries, for the maintainer's channel.

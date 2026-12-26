@@ -34,10 +34,11 @@ A person installs one from a checkout of Foedrum, with `gh` logged in to github.
 
 The script takes a package only from a run of a push to `main` of `EdwinBekaert/foedrum` on github.com whose own `ci-ok` job succeeded, whatever the run's result.
 It installs nothing when the commit inside the downloaded tarball is not the run's, installs with `npm install --global --ignore-scripts`, and fails when the installed package then names another commit, which it reads since every such package has the same version.
+A `gh`, `tar` or `npm` call that has not ended after 5 minutes is stopped, as Ctrl+C stops the running one, and the script then fails.
 The `foedrum` command that `foedrum init` offers from a checkout is a shim in a folder on the PATH, and it can hide the installed `foedrum`: remove the shim, or call the installed one by its path, under the folder `npm prefix --global` names (in its `bin/` outside Windows).
 
 At its start, `foedrum serve` of such a package asks GitHub how many commits `main` has beyond the package's commit, records the count, and says to install the newest package and restart serve when it is not 0.
-An installed package has no checkout, so it cannot do the measuring step of a split-batch check step, which a serve run from a checkout does ([ADR 1770](../adr/1770-an-order-of-text-a-model-reads-is-brewed-by-split-batch-which-measures-the-old-and-the-new-text.md)).
+An installed package has no checkout, so it cannot do the measuring step of the recipe `split-batch`, which a serve run from a checkout does ([ADR 1770](../adr/1770-an-order-of-text-a-model-reads-is-brewed-by-split-batch-which-measures-the-old-and-the-new-text.md)).
 
 ### Going back and the event store
 
