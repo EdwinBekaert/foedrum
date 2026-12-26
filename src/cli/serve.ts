@@ -229,11 +229,12 @@ export interface ServeShell {
   /** Present only where `serve` keeps its live lines, one for each batch. */
   liveLines?: LiveLinesTerminal;
   /**
-   * Fetches origin's main into the checkout of Foedrum's code and gives the line that says how far the
-   * checkout is behind it, or why the fetch failed; nothing when it is not behind. Present only
-   * where `serve` runs; absent, serve says nothing of it. Its git stops with `signal`.
+   * The line that says how far Foedrum's own code is behind main, or why that could not be asked;
+   * nothing when it is not behind. A checkout fetches origin's main; an installed package asks
+   * GitHub and records the count in `store`. Present only where `serve` runs; absent, serve says
+   * nothing of it. What it starts stops with `signal`.
    */
-  behind?: (signal?: AbortSignal) => Promise<string | undefined>;
+  behind?: (signal?: AbortSignal, store?: EventStore) => Promise<string | undefined>;
 }
 
 /** The interval between the ticks of the commands that run the driver, serve's own. */
@@ -807,8 +808,8 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         });
     };
     say(`brewing for ${setup.brewery} in ${setup.workRoot}; Ctrl+C stops it`);
-    // Said, never refused: a checkout behind origin/main, or a fetch that failed, does not stop serve.
-    const behind = await shell.behind?.(signal);
+    // Said, never refused: code behind main, or a main that could not be asked, does not stop serve.
+    const behind = await shell.behind?.(signal, store);
     if (behind !== undefined) say(behind);
     // The first tick loses these attempts, and schedules each again without a person.
     const cutOff = cutOffLine(driver.state(), driver.started.expired);

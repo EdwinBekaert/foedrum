@@ -153,6 +153,15 @@ const migrations = [
   ALTER TABLE deadlines_by_attempt RENAME TO deadlines;
   CREATE INDEX deadlines_by_time ON deadlines (deadline_at);
   `,
+  `
+  -- How far main is past the commit of the installed package, as serve last asked GitHub: one
+  -- row, mutable like serve_seen, no event.
+  CREATE TABLE package_behind (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    commit_sha TEXT NOT NULL,
+    behind INTEGER NOT NULL
+  ) STRICT;
+  `,
 ];
 
 // node:sqlite reports the extended result code in `errcode`.
@@ -265,6 +274,11 @@ export const openSqliteEventStore = (
     'INSERT INTO slow_loop (singleton, ended_at, ms, slowest) VALUES (1, ?, ?, ?) ' +
       'ON CONFLICT (singleton) DO UPDATE SET ended_at = excluded.ended_at, ms = excluded.ms, ' +
       'slowest = excluded.slowest',
+  );
+  const selectPackageBehind = db.prepare('SELECT commit_sha, behind FROM package_behind');
+  const putPackageBehind = db.prepare(
+    'INSERT INTO package_behind (singleton, commit_sha, behind) VALUES (1, ?, ?) ' +
+      'ON CONFLICT (singleton) DO UPDATE SET commit_sha = excluded.commit_sha, behind = excluded.behind',
   );
   const putPushed = db.prepare(
     'INSERT INTO pushed (singleton, event_id, commit_sha) VALUES (1, ?, ?) ' +
@@ -537,6 +551,10 @@ export const openSqliteEventStore = (
         const slowest = loop.slowest.map((part) => ({ ...part, ms: Math.max(0, part.ms) }));
         putSlowLoop.run(endedAt, loop.ms, JSON.stringify(slowest));
       },
+      putPackageBehind: ({ commit, behind }) => {
+        ensureLive();
+        putPackageBehind.run(commit, behind);
+      },
       recordEffect: (key, result) => {
         ensureLive();
         append({ type: 'effect.applied', key: effectKey.encode(key), result: result ?? null }, key);
@@ -611,6 +629,11 @@ export const openSqliteEventStore = (
     serveSeen: () => {
       const row = selectServeSeen.get() as { seen_at: number } | undefined;
       return row === undefined ? undefined : new Date(row.seen_at);
+    },
+
+    packageBehind: () => {
+      const row = selectPackageBehind.get() as { commit_sha: string; behind: number } | undefined;
+      return row === undefined ? undefined : { commit: row.commit_sha, behind: row.behind };
     },
 
     slowLoop: () => {
