@@ -308,7 +308,10 @@ export interface HistoryInput {
 
 const named = (values: readonly string[]): string => [...new Set(values)].join(', ');
 
-/** One JSON line per run number of `input.records`, each scored over all its tastings. */
+/**
+ * One JSON line per run number of the tastings `input.keys` names, each scored and costed over those
+ * alone: the folder of their records also holds the tastings of other choices of cases.
+ */
 export const historyLinesOf = ({
   date,
   commit,
@@ -318,9 +321,12 @@ export const historyLinesOf = ({
   records,
 }: HistoryInput): string[] => {
   const defects = Object.values(keys).reduce((sum, key) => sum + key.defects.length, 0);
+  const own = records.filter((record) => Object.hasOwn(keys, record.setup));
   const numbers = [...new Set(records.map(({ run }) => run))].sort((a, b) => a - b);
-  return numbers.map((run) => {
-    const inRun = ofRun(records, run);
+  return numbers.flatMap((run) => {
+    const inRun = ofRun(own, run);
+    // A run that tasted none of the defects has no score.
+    if (inRun.size === 0 && defects > 0) return [];
     const attempts = [...inRun.values()].flatMap((record) => record.attempts);
     const tastings = Object.entries(keys).map(([name, key]) => ({
       key,
@@ -369,7 +375,7 @@ const HistoryLine = z.union([
     wallMs: z.int(),
   }),
   // A run of the changed script (docs/design/claude-5-6.md) kept its score only.
-  z.strictObject({ ...Scored, commit: z.string().exactOptional(), script: z.literal('changed') }),
+  z.strictObject({ ...Scored, script: z.literal('changed') }),
 ]);
 
 /**
@@ -412,3 +418,13 @@ export const historyPathOf = (root: string, dryRun: boolean): string =>
 /** Appends `lines` to the run's history file; a dry run's lines never reach the repository's own. */
 export const appendHistory = (root: string, dryRun: boolean, lines: readonly string[]): void =>
   appendFileSync(historyPathOf(root, dryRun), lines.map((line) => `${line}\n`).join(''));
+
+/** Appends `lines` as `appendHistory` does, and returns the table of the file they went to. */
+export const tableWithHistory = (
+  root: string,
+  dryRun: boolean,
+  lines: readonly string[],
+): string => {
+  appendHistory(root, dryRun, lines);
+  return historyTableOf(readFileSync(historyPathOf(root, dryRun), 'utf8'));
+};

@@ -31,11 +31,9 @@ import {
   tasterLine,
 } from './tasting-compare/core.ts';
 import {
-  appendHistory,
   escapedRunOf,
   historyLinesOf,
-  historyPathOf,
-  historyTableOf,
+  tableWithHistory,
   targetOf,
 } from './tasting-compare/escaped.ts';
 import {
@@ -470,8 +468,7 @@ const escapedRun = async (chosenMode: ModeOf<'escaped'>): Promise<void> => {
   const added = historyLinesOf({ ...input, records: readRecordsIn<string>(folder) }).filter(
     (line) => !before.includes(line),
   );
-  appendHistory(root, dryRun, added);
-  process.stdout.write(`\n${historyTableOf(readFileSync(historyPathOf(root, dryRun), 'utf8'))}`);
+  process.stdout.write(`\n${tableWithHistory(root, dryRun, added)}`);
 };
 
 switch (chosen.kind) {
