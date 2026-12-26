@@ -12,6 +12,7 @@ import { atGate } from '../engine/plan-applied.ts';
 import { claimedPullRequestOf } from '../engine/pull-request-claims.ts';
 import { counted, testRunsOf, timeOf } from '../engine/receipt.ts';
 import { reviewedAt } from '../engine/scope-review.ts';
+import { issueNumbers } from '../engine/status-comment.ts';
 import { notedSurvivors } from '../engine/survivors.ts';
 import { typedByBarkeeper } from '../engine/typed-by.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -420,7 +421,7 @@ const commandLine = (
       const opened = OpenedTicket.safeParse(result);
       if (opened.success) {
         const { ticket, originals } = opened.data;
-        const took = originals.map((issue) => `#${issue}`).join(', ');
+        const took = issueNumbers(originals);
         return ofOrder(took === '' ? 'filed' : `takes over ${took}`, ticket, who({ by, via }));
       }
       const closed = effectKey.decode(key).effect.startsWith('close.');
