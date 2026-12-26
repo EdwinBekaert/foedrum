@@ -5,17 +5,21 @@
 import { rightOf } from '../engine/barkeeper.ts';
 import { orderName, orderSaid } from '../engine/claim-orders.ts';
 import type { StoredEvent } from '../engine/event-store.ts';
-import { type Batch, type State, unendedPullRequests } from '../engine/fold.ts';
-import { openedPullRequest } from '../engine/pull-request.ts';
+import type { Batch, State } from '../engine/fold.ts';
+import { pullRequestsOf } from '../engine/open-pull-requests-input.ts';
 import { RightKind } from '../schemas/events.ts';
 
 /** The pull requests of `batch` with no recorded end, the one it brews a round for included. */
 const openPullRequests = (state: State, batch: Batch): string[] => {
   if (batch.lane.kind === 'cancelled') return [];
-  const opened = openedPullRequest(state, batch.id);
-  const urls = new Set([...unendedPullRequests(batch), ...(opened === undefined ? [] : [opened])]);
-  return [...urls].filter((url) => batch.pullRequestEnds?.[url] === undefined);
+  return pullRequestsOf(state, batch).filter((url) => batch.pullRequestEnds?.[url] === undefined);
 };
+
+/** The Barkeeper's decisions of `events`, the newest first. */
+export const newestDecisions = (events: readonly StoredEvent[]) =>
+  events
+    .flatMap(({ event }) => (event.type === 'barkeeper.decided' ? [event] : []))
+    .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at));
 
 export const overviewOf = (events: readonly StoredEvent[], state: State) => {
   const batches = [...state.batches.values()];
@@ -27,17 +31,14 @@ export const overviewOf = (events: readonly StoredEvent[], state: State) => {
       const questions = reason.kind === 'needs_input' ? reason.questions.map(({ q }) => q) : [];
       return [{ ...of(batch), stop: reason.kind, options, questions }];
     }),
-    decided: events
-      .flatMap(({ event }) => (event.type === 'barkeeper.decided' ? [event] : []))
-      .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at))
-      .map(({ order, command, answer, reason, by, at }) => ({
-        order: order === 'all' ? order : orderSaid(state, order),
-        command,
-        answer,
-        reason,
-        by,
-        at,
-      })),
+    decided: newestDecisions(events).map(({ order, command, answer, reason, by, at }) => ({
+      order: order === 'all' ? order : orderSaid(state, order),
+      command,
+      answer,
+      reason,
+      by,
+      at,
+    })),
     brewing: batches.filter(({ lane }) => lane.kind === 'brewing').map(of),
     pullRequests: batches.flatMap((batch) =>
       openPullRequests(state, batch).map((url) => ({ ...of(batch), url })),

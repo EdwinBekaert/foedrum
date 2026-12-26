@@ -160,8 +160,7 @@ const originalCloses = (
   batch: Batch,
 ): { keys: BatchEffectKey[]; close: DueClose }[] => {
   const { issue, repo } = batch;
-  const order = { issue, ...(repo === undefined ? {} : { repo }) };
-  const originals = openedTickets(state).get(orderKey(order)) ?? [];
+  const originals = openedTickets(state).get(orderKey(batch)) ?? [];
   if (latestBatch(state.batches.values(), issue, repo)?.id !== batch.id) return [];
   const merged = ticketWork(state, batch);
   if (merged.length === 0) return [];

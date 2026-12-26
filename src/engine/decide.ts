@@ -89,7 +89,6 @@ import { effectKey } from './effect-key.ts';
 import { cutFindingText } from './finding-text.ts';
 import {
   type Attempt,
-  actedOn,
   type Batch,
   blockedBy,
   foldedBatch,
@@ -125,6 +124,7 @@ import {
 } from './order-changes.ts';
 import { ORDER_CLEANED_QUESTION, ORDER_SECRET_QUESTION } from './order-secrets.ts';
 import { latestPlan } from './plan-comment.ts';
+import { askedOf } from './pr-reviews.ts';
 import { brewingOf, openedPullRequest, openOf } from './pull-request.ts';
 import { claimedPullRequestsOf } from './pull-request-claims.ts';
 import {
@@ -1087,9 +1087,7 @@ function sendBack(draft: Draft, { batchId, pullRequest, note, by, via }: SendBac
       `a person skipped what was wrong with ${pullRequest}: a note would wait unread until a new push`,
     );
   }
-  const latest = batch.pullRequestReviews?.[pullRequest];
-  const acted = actedOn(batch, pullRequest);
-  const waiting = (latest?.reviews ?? []).filter(({ id }) => !acted.has(id));
+  const { reviews: waiting, more: leftOut } = askedOf(batch, pullRequest);
   const notes = waiting.filter(({ via }) => via !== undefined);
   if (notes.some(({ body }) => body === note)) {
     throw new Refusal('that note already waits for its round');
@@ -1104,7 +1102,7 @@ function sendBack(draft: Draft, { batchId, pullRequest, note, by, via }: SendBac
     ...waiting.filter((review) => review.via === undefined),
   ];
   const reviews = all.slice(0, MOST_REVIEWS);
-  const more = (latest?.more ?? 0) + all.length - reviews.length;
+  const more = leftOut + all.length - reviews.length;
   draft.push({
     type: 'pull_request.reviews_read',
     batchId,

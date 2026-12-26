@@ -16,6 +16,7 @@ import { issueKey, OnIssue, OpenedTicket } from './issue-ledger.ts';
 import type { LaneLabelHost } from './lane-labels.ts';
 import type { MutantsIssueHost } from './mutants-cap.ts';
 import { withoutSecretLines } from './out-doc-text.ts';
+import { MAX_BODY } from './pull-request.ts';
 import { recipeLabels } from './recipe-labels.ts';
 
 /** What the commands read and write of a repository's issues. */
@@ -49,9 +50,6 @@ export interface IssueContext {
 
 export type IssueOutcome = { said: string } | { refused: string };
 
-/** The longest body GitHub takes for an issue. */
-const MOST_BODY = 65_536;
-
 const LEFT_OUT = '[left out: a line that looks like a secret]';
 
 /**
@@ -72,6 +70,10 @@ const orderIn = ({ repo }: Place, issue: number): OrderRef => ({
 });
 
 const list = (words: readonly string[]): string => words.join(', ');
+
+/** Why, as it is posted; none for a person, who gives no reason. */
+const because = ({ reason }: IssueContext, did: string): string[] =>
+  reason === undefined ? [] : [`${did} because: ${posted(reason)}`];
 
 /** Why `command` may not be given now; a want of a right is recorded. */
 const barred = (context: IssueContext, command: IssueCommand): string | undefined => {
@@ -126,9 +128,9 @@ const openOnce = async (
   const text = await body();
   if (typeof text !== 'string') return text;
   const whole = `${text}\n\n${markerOf(key)}`;
-  if (whole.length > MOST_BODY) {
+  if (whole.length > MAX_BODY) {
     return {
-      refused: `the issue would be ${whole.length} characters, too long for GitHub, which takes ${MOST_BODY}; nothing is cut`,
+      refused: `the issue would be ${whole.length} characters, too long for GitHub, which takes ${MAX_BODY}; nothing is cut`,
     };
   }
   return desk.openIssue(place.host, posted(title), whole, []);
@@ -165,7 +167,7 @@ export const groupIssues = async (
   title: string,
   originals: readonly number[],
 ): Promise<IssueOutcome> => {
-  const { by, via, reason } = context;
+  const { by, via } = context;
   const orders = originals.map((issue) => orderIn(place, issue));
   const command = { kind: 'group', orders, by, via } as const;
   const why = barred(context, command);
@@ -185,8 +187,7 @@ export const groupIssues = async (
       parts.push(part);
     }
     const head = `This issue takes over ${list(originals.map((issue) => `#${issue}`))}. Each stays open until the work here merged, and Foedrum closes it then.`;
-    const because = reason === undefined ? [] : [`Grouped because: ${posted(reason)}`];
-    return [head, ...because, ...parts].join('\n\n');
+    return [head, ...because(context, 'Grouped'), ...parts].join('\n\n');
   });
   if (typeof number !== 'number') return number;
   await desk.createLabel(place.host, groupedLabel);
@@ -203,7 +204,7 @@ export const fileIssue = async (
   title: string,
   text: string,
 ): Promise<IssueOutcome> => {
-  const { by, via, reason } = context;
+  const { by, via } = context;
   const command = { kind: 'file', by, via } as const;
   const why = barred(context, command);
   if (why !== undefined) return { refused: why };
@@ -212,10 +213,9 @@ export const fileIssue = async (
   if (before.success) {
     return { said: `filed already as ${named(place, before.data.ticket.issue)}` };
   }
-  const number = await openOnce(await context.desk(), place, key, title, async () => {
-    const because = reason === undefined ? [] : [`Filed because: ${posted(reason)}`];
-    return [posted(text), ...because].join('\n\n');
-  });
+  const number = await openOnce(await context.desk(), place, key, title, async () =>
+    [posted(text), ...because(context, 'Filed')].join('\n\n'),
+  );
   if (typeof number !== 'number') return number;
   const order = orderIn(place, number);
   const effect = { key, result: { ticket: order, originals: [] } };
@@ -237,16 +237,16 @@ const nextKey = (
 
 /** Posts why once, under `key`'s marker; a person gives no reason to post. */
 const postReason = async (
-  { reason }: IssueContext,
+  context: IssueContext,
   desk: Desk,
   place: Place,
   issue: number,
   key: BatchEffectKey,
   did: string,
 ): Promise<void> => {
-  if (reason === undefined) return;
+  const [text] = because(context, did);
+  if (text === undefined) return;
   if ((await desk.findComment(place.host, issue, markerOf(key))) !== undefined) return;
-  const text = `${did} because: ${posted(reason)}`;
   await desk.comment(place.host, issue, markedComment(text, effectKey.encode(key)));
 };
 

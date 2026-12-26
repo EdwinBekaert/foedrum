@@ -149,7 +149,7 @@ import { brewOwner } from './driver-owner.ts';
 import { findingsWords } from './findings-words.ts';
 import { keptBranchLines } from './kept-branches.ts';
 import { formatLensModels, formatLensReport, lensModels, lensReport } from './lens-report.ts';
-import { overviewOf, overviewText } from './overview.ts';
+import { newestDecisions, overviewOf, overviewText } from './overview.ts';
 import { stopInstant } from './pause-time.ts';
 import { formatReplay } from './replay.ts';
 import { commitLacking, commitOffBatch } from './rewind-commits.ts';
@@ -388,14 +388,9 @@ const NO_DECISIONS = 'No decisions of the Barkeeper yet.\n';
 
 /** The Barkeeper's decisions, the newest first. */
 const formatDecisions = (state: State, events: readonly StoredEvent[]): string => {
-  const decided = events.flatMap(({ event }) =>
-    event.type === 'barkeeper.decided' ? [event] : [],
-  );
+  const decided = newestDecisions(events);
   if (decided.length === 0) return NO_DECISIONS;
-  return decided
-    .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at))
-    .map((each) => `${decisionLine(state, each)}\n`)
-    .join('');
+  return decided.map((each) => `${decisionLine(state, each)}\n`).join('');
 };
 
 const NO_PICKS = 'No pick of the Barkeeper has had your answer yet.\n';
@@ -664,11 +659,11 @@ const ISSUE_WRITE =
 
 /** Sends the pull request `<alias>#<n>` of `foedrum send-back` back with the note. */
 const sendBack = async (
-  { alias, issue: number }: OrderTarget,
+  target: OrderTarget,
   note: string,
   context: CliContext,
 ): Promise<CliResult> => {
-  const place = placeOf(alias, context.config());
+  const place = placeOf(target.alias, context.config());
   if ('refused' in place) return failed('send-back', place.refused);
   // As a review's text is: without the lines that look like a secret, which the log would keep.
   const { text, hasWords } = readNote(note);
@@ -676,7 +671,6 @@ const sendBack = async (
   if (text.length > MAX_REVIEW_TEXT_LENGTH) {
     return failed('send-back', `the note is longer than ${MAX_REVIEW_TEXT_LENGTH} characters`);
   }
-  const named = `${alias ?? ''}#${number}`;
   return changeBrewery(
     'send-back',
     context,
@@ -685,13 +679,13 @@ const sendBack = async (
         const url = openedPullRequest(state(), batchId);
         if (url === undefined) return [];
         const found = pullRequestOf(url);
-        const same = found.number === number && sameRepo(found.repo, place.host);
+        const same = found.number === target.issue && sameRepo(found.repo, place.host);
         return same ? [{ batchId, url }] : [];
       });
       // The latest batch that opened it holds it now.
       const latest = opened.at(-1);
       if (latest === undefined) {
-        return { refused: `${named} is no pull request the Brewery opened` };
+        return { refused: `${givenName(target)} is no pull request the Brewery opened` };
       }
       const { batchId, url } = latest;
       return { kind: 'send-back', ...issued(batchId), pullRequest: url, note: text };

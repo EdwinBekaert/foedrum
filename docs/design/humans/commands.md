@@ -225,7 +225,7 @@ A line of a text they post that looks like a secret is left out.
 - `foedrum file <title> <body> [--repo <alias>]` opens an issue with no label.
 - `foedrum label <issue> <labels>...` adds the labels, but no `recipe:<name>` label and none of the repository's intake labels, which order an issue and are a person's to give.
 - `foedrum close <issue>` closes an open issue.
-- `foedrum send-back <alias>#<n> <note>` sends a pull request the Brewery opened back to its brewers: the note is recorded as one more review that asks for changes, so a round runs as after a review on GitHub ([ADR 0382](../../adr/0382-a-change-requesting-review-sends-the-batch-back-to-its-cellarman.md)).
+- `foedrum send-back <alias>#<n> <note>` sends a pull request the Brewery opened back to its brewers: the note is recorded as one more review that asks for changes, so a round runs as after a review on GitHub ([ADR 0382](../../adr/0382-a-review-that-asks-for-changes-sends-a-batch-back-along-its-pull-request-route.md)).
   It takes a batch on tap, or one brewing a round for that pull request, whose next round then takes the note.
   It is refused for a pull request that ended, a Stuck batch, a recipe with no `onPullRequestFail`, a head a person skipped, a note that already waits, and past the most reviews a record keeps.
 
