@@ -223,17 +223,19 @@ A line that looks like a secret is left out of what they post, and of the note `
   It labels each original `foedrum:grouped`, which neither intake takes, and leaves it open; a command that orders an issue does not read the label.
   It refuses a pull request, a closed or deleted issue, one with that label and one whose batch has not ended, and a ticket whose text would pass what GitHub takes, since no reporter's text is cut.
   Once every pull request of the ticket's work merged, serve comments on each original, naming them, and closes it.
-  Run again with the same title and issues, it does nothing while that ticket is open and every original is still labelled, and groups them anew otherwise.
+  Run again with the same title and issues, it does nothing while that ticket is open and every original is still labelled, and opens a new ticket once a person took the label off each of them; in between, as with that ticket closed and the labels left on, it is refused.
   The number of a claimed order's Brewery issue reaches that order's batch and what a person decided on it, for `group` and for `close`.
 - `foedrum file <title> <body> [--repo <alias>]` opens an issue with no label.
   Run again with the same title and text, it does nothing while the issue it opened is open, and files anew once that one was closed or deleted.
 - `foedrum label <issue> <labels>...` adds the labels, but no `recipe:<name>` label and none of the repository's intake labels, which order an issue and are a person's to give.
+  It refuses a label that looks like a secret, a pull request and a deleted issue.
 - `foedrum close <issue>` closes an open issue.
+  A person's `close` posts nothing to be found by, so one that stopped after closing the issue is refused as closed already when run again.
 - `foedrum send-back <pull-request> <note>` sends a pull request the Brewery opened back to its brewers: the note is recorded as one more review that asks for changes, so a round runs as after a review on GitHub ([ADR 0382](../../adr/0382-a-review-that-asks-for-changes-sends-a-batch-back-along-its-pull-request-route.md)).
   It takes a batch on tap, or one brewing a round for that pull request, which takes the note on as it does a review submitted while it brews ([open pull requests](../intake/open-pull-requests.md)).
   It is refused for a pull request that ended or whose branch someone else pushed to or deleted, a Stuck batch, a recipe with no `onPullRequestFail`, a head a person skipped, a note that already waits, a sixth waiting note, and a note longer than 4,000 characters or with nothing left once its secret lines are out.
   It writes nothing on GitHub, and the Barkeeper's `--reason` is recorded with its decision and not posted.
-  The reply on the pull request and the status comment name the GitHub login gh uses for who typed a note, never the terminal's user name ([ADR 0497](../../adr/0497-public-text-names-the-github-login-of-who-answered-never-the-terminal-user-name.md)).
+  For who typed a note, the reply on the pull request and the status comment name the GitHub login gh uses, never the terminal's user name ([ADR 0497](../../adr/0497-public-text-names-the-github-login-of-who-answered-never-the-terminal-user-name.md)); the Barkeeper's note is named `the Barkeeper`'s, and one typed through [`foedrum once`](#foedrum-once) by that login, `typed by the Barkeeper`.
 
 **Code, issues:** `src/engine/issue-commands.ts`; **the originals' closes:** `originalCloses` (`src/engine/brewery-closes.ts`); **send-back:** `sendBack` (`src/engine/decide.ts`)
 
@@ -277,7 +279,7 @@ A command of the Barkeeper with a secret-shaped word in any argument or option i
 
 A command that is accepted and run, which a [pick](#what-the-barkeeper-would-have-done) is not, records `barkeeper.decided` with it: the kind, the command, the order (or `all` for the whole Brewery), what was asked (the questions, or the kind of the stop and its step), what was suggested (each question's recommended option, or the `retry` or `rewind` Foedrum recommends), what was answered (the answers given, the recipe chosen, the step rewound to, each count of `concurrency`, old and new, the originals of a `group` or the labels of a `label`) and the reason.
 Through [`foedrum once`](#foedrum-once), an answer that no kind names records the kind `questions`, and a skip of a list of proposals `skip`.
-A pause, a continue, `concurrency`, a `recipe` that orders an issue and a command on a batch that is not Stuck have nothing asked, and a stop where Foedrum recommends neither has no suggestion.
+A pause, a continue, `concurrency`, a `recipe` that orders an issue, `group`, `file`, `label`, `close` and a command on a batch that is not Stuck have nothing asked, and a stop where Foedrum recommends neither has no suggestion.
 
 `foedrum decisions` lists them, the newest first, one line each, and marks with `(differs)` one that did other than what was suggested; a rewind agrees with a suggested rewind when it goes to the same step, whatever its commits and note.
 It only reads, the Barkeeper needs no right for it, and it still lists a decision whose batch rack's archive forgot.
