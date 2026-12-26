@@ -531,7 +531,7 @@ export async function readLoadable(
   const listed = await readFilesAt(git, cwd, commit, signal);
   if ('error' in listed) return { why: `the files at ${commit} cannot be read: ${listed.error}` };
   const code = listed.files.filter((path) => isTest(path) && isCodeFile(path));
-  const tests = code.filter(namesTestFile);
+  const tests = listed.files.filter((path) => isTest(path) && namesTestFile(path));
   const loaded = new Set([...named, ...code.filter((path) => !namesTestFile(path))]);
   // A set's iteration also reaches what is added to it on the way.
   for (const path of loaded) {
