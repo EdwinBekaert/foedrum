@@ -461,6 +461,9 @@ const issuedBy =
   ({ user, surface }: CliContext): Issued =>
   (batchId) => ({ batchId, by: user(), via: surface });
 
+/** The command `changeBrewery` issues, or why it issues none. */
+type Built = HumanCommand | SendBack | { refused: string };
+
 // Issues the human command `build` makes from the folded state (or the reason it makes none)
 // through the command log, so it is decided against the latest events, and says where the batch
 // is now, and with `saysIdle` that nothing runs it when no driver holds the Brewery. `state` folds the latest events each time, for a build that waits on the code host.
@@ -468,14 +471,7 @@ const issuedBy =
 const changeBrewery = async (
   command: string,
   context: CliContext,
-  build: (
-    state: () => State,
-    issued: Issued,
-  ) =>
-    | HumanCommand
-    | SendBack
-    | { refused: string }
-    | Promise<HumanCommand | SendBack | { refused: string }>,
+  build: (state: () => State, issued: Issued) => Built | Promise<Built>,
   saysIdle = false,
 ): Promise<CliResult> =>
   writeBrewery(command, context, async (log, store) => {
@@ -680,8 +676,8 @@ const sendBack = async (
         const url = openedPullRequest(state(), batchId);
         if (url === undefined) return [];
         const found = pullRequestOf(url);
-        const same = found.number === target.issue && sameRepo(found.repo, place.host);
-        return same ? [{ batchId, url }] : [];
+        const named = found.number === target.issue && sameRepo(found.repo, place.host);
+        return named ? [{ batchId, url }] : [];
       });
       // The latest batch that opened it holds it now.
       const latest = opened.at(-1);

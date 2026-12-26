@@ -114,7 +114,7 @@ const closeOf = (
     batchId: batch.id,
     effect: `${why}.${issue}.${part}`,
   })),
-  close: { repo, issue, body },
+  close: { repo, issue, body, original: why === 'original' },
 });
 
 /**
@@ -174,10 +174,7 @@ const originalCloses = (
   const merged = ticketWork(state, batch);
   if (merged.length === 0) return [];
   const body = `Merged as ${namesOf(merged).join(', ')} with #${issue}, which took this issue over; Foedrum closes it.`;
-  return originals.map((original) => {
-    const { keys, close } = closeOf(batch, 'original', original, body, repo);
-    return { keys, close: { ...close, original: true } };
-  });
+  return originals.map((original) => closeOf(batch, 'original', original, body, repo));
 };
 
 /**
