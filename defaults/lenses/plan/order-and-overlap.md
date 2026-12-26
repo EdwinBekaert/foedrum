@@ -20,13 +20,11 @@ Two entries that touch one file are in order when one depends on the other; that
 ## Do not
 
 - judge whether the plan builds what the order asks: coverage does;
-- judge whether a sub-order is too big: sizing does;
-- judge whether an entry can be built from its own words: naive reader does;
+- judge how a sub-order is cut: sizing does;
 - judge whether a `doneWhen` can be shown by a test or a run: testability does;
-- judge the recipe each sub-order names: recipe fit does;
 - judge a trust boundary: security does;
 - rewrite the plan: say which dependency to add, drop or change.
 
 ## Reporting
 
-Report each as a finding: `major` when a sub-order would fail, wait forever or meet a conflict as the plan stands; `minor` when the plan works and only runs slower than it could. Start the `why` with the sub-order's id, such as `writer: …`, and name the other sub-order it is about. Leave `file` and `line` out, unless the finding points at a file and line you read in a repository. Every finding is introduced: the plan is new. In the body of your out doc, give the order you drew and the paths two entries share. When the order holds and nothing overlaps, say so; do not invent findings.
+Report `major` only when the plan itself must change: `major` when a sub-order would fail, wait forever or meet a conflict as the plan stands; `minor` when the plan works and only runs slower than it could. A missing name, file, wording or edge case is never `major`: two entries whose touches leave out a file both would change are a conflict only when you read that both must change it. Start the `why` with the sub-order's id, such as `writer: …`, and name the other sub-order it is about. Leave `file` and `line` out, unless the finding points at a file and line you read in a repository. Every finding is introduced: the plan is new. In the body of your out doc, give the order you drew and the paths two entries share. When the order holds and nothing overlaps, say so; do not invent findings.
