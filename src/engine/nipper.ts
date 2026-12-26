@@ -47,15 +47,7 @@ export const nipRefusal = (
     comments,
     login,
   }: NipIssue,
-  {
-    users,
-    everyComment,
-  }: {
-    users: readonly string[];
-    everyComment: boolean;
-    /** Decides nothing: the marker refuses an archived batch's order issue as any other. */
-    archived?: ReadonlySet<string>;
-  },
+  { users, everyComment }: { users: readonly string[]; everyComment: boolean },
 ): string | undefined => {
   if (pullRequest) return `${name} is a pull request: the Barkeeper orders issues alone`;
   if (state === 'closed') return `${name} is closed: the Barkeeper orders open issues alone`;
