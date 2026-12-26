@@ -208,6 +208,7 @@ const actionsFor = (
   brewery: FakeDestination,
   repositories: FakeDestination[],
   changes: RepositoryChange[],
+  more: Partial<LearningPullRequestsOptions> = {},
 ) => {
   const options: LearningPullRequestsOptions = {
     brewery: brewery.destination,
@@ -218,6 +219,7 @@ const actionsFor = (
     env: { PATH: '/usr/bin' },
     now: () => new Date(at),
     plan: () => ({ changes, leftOut: [] }),
+    ...more,
   };
   return learningPullRequestActions(options);
 };
@@ -544,6 +546,175 @@ describe('the writeLearnings action (ADR 1190e)', () => {
       assert.equal(fakes.commits.size, 0);
       assert.deepEqual(web.pushes, []);
       assert.deepEqual(fakes.requests, []);
+    });
+  });
+
+  describe("a repository's setup", () => {
+    const setup: RepositorySetup = { command: 'npm ci', timeout: '5m' };
+
+    it('runs in the worktree before afterRules, with the signal of the effect', async () => {
+      const fakes = world();
+      const signals: (AbortSignal | undefined)[] = [];
+      const exec: ExecProcess = async (file, args, options) => {
+        signals.push(options.signal);
+        return fakes.exec(file, args, options);
+      };
+      const web = fakes.fakeDestination(WEB, afterRules());
+      web.destination.setup = setup;
+      const actions = actionsFor(
+        { ...fakes, exec },
+        fakes.fakeDestination(BREWERY_REPO),
+        [web],
+        [change(WEB, [ruleFile('two')])],
+      );
+      const [commit] = actions.due(fold(ordered()), ref());
+      const controller = new AbortController();
+      await actions.target.apply(effectKey.encode(commit ?? assert.fail()), controller.signal);
+      assert.deepEqual(
+        fakes.runs.map(({ file }) => file),
+        ['npm ci', 'npm run rules:write'],
+      );
+      assert.equal(fakes.runs[0]?.cwd, fakes.runs[1]?.cwd);
+      assert.deepEqual(signals, [controller.signal, controller.signal]);
+    });
+
+    it('does not run where there is no afterRules to run after it', async () => {
+      const fakes = world();
+      const web = fakes.fakeDestination(WEB);
+      web.destination.setup = setup;
+      const brewery = fakes.fakeDestination(BREWERY_REPO);
+      await drive(actionsFor(fakes, brewery, [web], [change(WEB, [ruleFile('two')])]), ordered());
+      assert.deepEqual(fakes.runs, []);
+      assert.equal(web.pushes.length, 1);
+    });
+
+    it('stops the commit when it fails, before afterRules, naming the setup and what it printed', async () => {
+      const fakes = world({}, { [WEB]: 1 });
+      const web = fakes.fakeDestination(WEB, afterRules());
+      web.destination.setup = setup;
+      const brewery = fakes.fakeDestination(BREWERY_REPO);
+      const { thrown } = await drive(
+        actionsFor(fakes, brewery, [web], [change(WEB, [ruleFile('two')])]),
+        ordered(),
+      );
+      assert.equal(fakes.runs.length, 1);
+      assert.match(String(thrown[0]), /setup of acme.web ended with exit code 1/);
+      assert.match(String(thrown[0]), /rules failed/);
+      assert.equal(fakes.commits.size, 0);
+    });
+  });
+
+  /** What the commit effect throws when afterRules ends as `end`. */
+  const thrownBy = async (end: Partial<Awaited<ReturnType<ExecProcess>>>) => {
+    const fakes = world();
+    const exec: ExecProcess = async () => ({
+      exitCode: null,
+      stdout: '',
+      stderr: '',
+      output: '',
+      ...end,
+    });
+    const { thrown } = await drive(
+      actionsFor(
+        { ...fakes, exec },
+        fakes.fakeDestination(BREWERY_REPO),
+        [fakes.fakeDestination(WEB, afterRules())],
+        [change(WEB, [ruleFile('two')])],
+      ),
+      ordered(),
+    );
+    return String(thrown[0]);
+  };
+
+  it('says what a failing afterRules printed, without a line that looks like a secret', async () => {
+    const key = ['AKIA', 'QWERTYUIOPASDFGH'].join('');
+    const output = `Error [ERR_MODULE_NOT_FOUND]: no zod\nkey ${key}\n`;
+    const said = await thrownBy({ exitCode: 1, output });
+    assert.match(said, /afterRules of acme.web ended with exit code 1/);
+    assert.match(said, /ERR_MODULE_NOT_FOUND/);
+    assert.ok(!said.includes(key));
+  });
+
+  it('says that a command the runner stopped was killed', async () => {
+    assert.match(
+      await thrownBy({ killed: 'timed-out' }),
+      /afterRules of acme.web was killed \(timed-out\)/,
+    );
+  });
+
+  describe('the files at the bases', () => {
+    /** Bases a process reads once: unread until `read` ran. */
+    const basesOf = () => {
+      const made = { reads: 0, fails: false };
+      const bases: NonNullable<LearningPullRequestsOptions['bases']> = {
+        unread: () => made.reads === 0,
+        read: async () => {
+          if (made.fails) throw new Error('the fetch failed');
+          made.reads++;
+        },
+      };
+      return { made, bases };
+    };
+    const over = (
+      fakes: World,
+      web: FakeDestination,
+      brewery: FakeDestination,
+      bases: NonNullable<LearningPullRequestsOptions['bases']>,
+    ) => actionsFor(fakes, brewery, [web], [change(WEB, [ruleFile('two')])], { bases });
+
+    it('are read by an effect of their own before anything is planned', async () => {
+      const fakes = world();
+      const web = fakes.fakeDestination(WEB);
+      const { made, bases } = basesOf();
+      const actions = over(fakes, web, fakes.fakeDestination(BREWERY_REPO), bases);
+      const events = ordered();
+      assert.deepEqual(actions.due(fold(events), ref()), [{ ...ref(), effect: 'bases:1' }]);
+      const { ending } = await drive(actions, events);
+      assert.equal(made.reads, 1);
+      assert.equal(urlsOf(ending).length, 1);
+    });
+
+    it('are read again by the next process, whose ledger holds the read of the first', async () => {
+      const fakes = world();
+      const web = fakes.fakeDestination(WEB);
+      const brewery = fakes.fakeDestination(BREWERY_REPO);
+      const events = ordered();
+      const kill = killOnce(() => web.pushes.length === 1);
+      await assert.rejects(
+        drive(over(fakes, web, brewery, basesOf().bases), events, 1, kill),
+        Killed,
+      );
+      const next = basesOf();
+      const { ending } = await drive(over(fakes, web, brewery, next.bases), events);
+      assert.equal(next.made.reads, 1);
+      assert.equal(web.pushes.length, 1);
+      assert.equal(urlsOf(ending).length, 1);
+    });
+
+    it('that cannot be read fail the effect, and nothing is planned over none', async () => {
+      const fakes = world();
+      const web = fakes.fakeDestination(WEB);
+      const { made, bases } = basesOf();
+      made.fails = true;
+      const actions = over(fakes, web, fakes.fakeDestination(BREWERY_REPO), bases);
+      const { thrown } = await drive(actions, ordered());
+      assert.match(String(thrown[0]), /the fetch failed/);
+      assert.deepEqual(web.opened, []);
+    });
+  });
+
+  it('names in its output each accepted proposal that was left out, with why', async () => {
+    const fakes = world();
+    const web = fakes.fakeDestination(WEB);
+    const changes = [change(WEB, [ruleFile('two')])];
+    const leftOut = [{ id: 'one-way', why: 'rule dup-a is not in house-yeast/ of brewery' }];
+    const actions = actionsFor(fakes, fakes.fakeDestination(BREWERY_REPO), [web], changes, {
+      plan: () => ({ changes, leftOut }),
+    });
+    const { ending } = await drive(actions, ordered());
+    assert.deepEqual(ending, {
+      kind: 'succeeded',
+      output: { pullRequests: ['https://github.com/acme/web/pull/1'], leftOut },
     });
   });
 

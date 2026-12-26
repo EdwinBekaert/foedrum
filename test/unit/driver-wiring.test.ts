@@ -336,6 +336,20 @@ describe('learningDestinations', () => {
     assert.equal(wired.brewery.afterRules, undefined);
   });
 
+  it("gives a repository the setup of its configuration, which its attempts' worktrees run too", () => {
+    const { setup, shell } = shellOf();
+    const installs: RepositorySetup = { command: 'npm ci', timeout: '5m' };
+    const [web, api] = setup.repositories;
+    assert.ok(web !== undefined && api !== undefined);
+    const wired =
+      learningDestinations({ ...setup, repositories: [web, { ...api, setup: installs }] }, shell) ??
+      assert.fail('no destinations');
+    assert.deepStrictEqual(
+      wired.repositories.map((each) => each.setup),
+      [web.setup, installs],
+    );
+  });
+
   it('has no destinations where the shell has no learning clones', () => {
     assert.equal(learningDestinations(f.setup, f.shell()), undefined);
   });

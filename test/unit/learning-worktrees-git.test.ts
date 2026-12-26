@@ -161,6 +161,40 @@ describe('openLearningWorktrees', () => {
     }
   });
 
+  describe('files', () => {
+    const held = {
+      '.foedrum/house-yeast/a.md': 'rule a, é',
+      'house-yeast/acme/web/b.md': 'rule b',
+      'recipes/ale.jsonc': '{}',
+      'defaults/recipes/stout.jsonc': '{ "name": "stout" }',
+    };
+
+    it('reads the rules and recipes at the tip of the base, after a fetch, and no other file', async () => {
+      const { worktrees, calls } = opener(
+        {
+          remote: { develop: DEVELOP },
+          files: { [DEVELOP]: { ...held, 'src/a.ts': 'code' }, [MAIN]: { 'recipes/x.jsonc': 'x' } },
+        },
+        'origin/develop',
+      );
+      assert.deepStrictEqual(await worktrees.files(), held);
+      const commands = calls.map(([, command]) => command);
+      assert.ok(commands.indexOf('fetch') >= 0, JSON.stringify(calls));
+      assert.ok(commands.indexOf('fetch') < commands.indexOf('ls-tree'), JSON.stringify(calls));
+    });
+
+    it('holds a file that is no text as an empty one, so its path is still taken', async () => {
+      const text = `not ${String.fromCodePoint(0xfffd)} text`;
+      const { worktrees } = opener({ files: { [MAIN]: { 'house-yeast/a.md': text } } });
+      assert.deepStrictEqual(await worktrees.files(), { 'house-yeast/a.md': '' });
+    });
+
+    it('holds nothing where the base has no such file, and refuses a base that is no commit', async () => {
+      assert.deepStrictEqual(await opener().worktrees.files(), {});
+      await assert.rejects(() => opener({}, 'origin/gone').worktrees.files(), /origin.gone/);
+    });
+  });
+
   describe('write', () => {
     it('writes each file into the worktree, making its folders, and replaces a file that is there', async () => {
       const { worktrees } = opener();

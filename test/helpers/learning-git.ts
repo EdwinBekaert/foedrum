@@ -5,6 +5,7 @@
 // a revision is a sha, `origin/<branch>` or `refs/remotes/origin/<branch>`, and a worktree is
 // added with or without `--detach` or a branch of its own.
 
+import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Git, GitOptions, GitResult } from '../../src/workspace/git.ts';
@@ -36,6 +37,8 @@ export interface LearningGitOptions {
    * by name without `origin/`: a fetch that prunes forgets them, one that does not keeps them.
    */
   stale?: Record<string, string>;
+  /** The files each commit holds, by its sha and then their path; a commit without holds none. */
+  files?: Record<string, Record<string, string>>;
   /** Whether the worktrees hold changes to commit; default they do. */
   dirty?: boolean;
 }
@@ -65,6 +68,9 @@ const addedAt = (args: readonly string[]): { path: string; revision: string } | 
   return path === undefined || revision === undefined ? undefined : { path, revision };
 };
 
+/** The id the simulation gives a file's text. */
+const blobOf = (text: string): string => createHash('sha1').update(text).digest('hex');
+
 /** A git with a remote and the worktrees added to its clone. */
 export const learningGit = (options: LearningGitOptions = {}) => {
   const remote: Record<string, string> = { main: MAIN, ...options.remote };
@@ -76,7 +82,17 @@ export const learningGit = (options: LearningGitOptions = {}) => {
   const worktrees = new Map<string, AddedWorktree>();
   const noRevision = failed('fatal: Needed a single revision\n');
 
-  const answer = async (cwd: string, args: readonly string[]): Promise<GitResult> => {
+  const blobs = new Map(
+    Object.values(options.files ?? {}).flatMap((held) =>
+      Object.values(held).map((text) => [blobOf(text), text] as const),
+    ),
+  );
+
+  const answer = async (
+    cwd: string,
+    args: readonly string[],
+    stdin?: string,
+  ): Promise<GitResult> => {
     if (args.includes('--show-object-format')) return ok(`${join(cwd, '.git')}\nsha1\n`);
     const first = args[0] ?? '';
     // The git directory of Foedrum's own, which the base fetch makes and reads.
@@ -122,6 +138,31 @@ export const learningGit = (options: LearningGitOptions = {}) => {
         const tip = resolve(revision, tracking);
         return tip === undefined ? { code: 1, stdout: '', stderr: '' } : ok(`${tip}\n`);
       }
+      case 'ls-tree': {
+        const dashes = args.indexOf('--');
+        const held = options.files?.[resolve(args[dashes - 1] ?? '', tracking) ?? ''] ?? {};
+        const listed = Object.entries(held).filter(([path]) =>
+          args.slice(dashes + 1).some((folder) => path.startsWith(folder)),
+        );
+        return ok(
+          listed
+            .map(
+              ([path, text]) => `100644 blob ${blobOf(text)} ${Buffer.byteLength(text)}\t${path}\0`,
+            )
+            .join(''),
+        );
+      }
+      case 'cat-file':
+        return ok(
+          (stdin ?? '')
+            .split('\n')
+            .filter((id) => id !== '')
+            .map((id) => {
+              const text = blobs.get(id) ?? '';
+              return `${id} blob ${Buffer.byteLength(text)}\n${text}\n`;
+            })
+            .join(''),
+        );
       case 'worktree': {
         if (args[1] === 'list') {
           return ok(porcelain([...worktrees.values()].map(({ path }) => ({ path }))));
@@ -154,7 +195,7 @@ export const learningGit = (options: LearningGitOptions = {}) => {
   const git: Git = async (cwd, args, extra) => {
     calls.push([cwd, ...args]);
     given.push(extra);
-    return answer(cwd, args);
+    return answer(cwd, args, extra?.stdin);
   };
   return { git, calls, given, added: worktrees, state, remote };
 };

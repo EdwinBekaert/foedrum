@@ -289,11 +289,12 @@ describe('the pull request on a decision of the Barkeeper', () => {
 const learningBody = (store: EventStore): string => {
   const setup = { brewery: 'acme/brewery', repositories: [] };
   const brewery = { repo: 'acme/brewery' };
-  const destinations = { brewery, repositories: [], files: new Map([[brewery, () => ({})]]) };
-  const plan = learningPlan(
+  const destinations = { brewery, repositories: [], files: new Map() };
+  const { plan } = learningPlan(
     setup as unknown as Parameters<typeof learningPlan>[0],
     destinations as unknown as Parameters<typeof learningPlan>[1],
     () => new Date('2026-10-15T12:00:00.000Z'),
+    () => {},
   );
   const { changes } = plan(fold(eventsOf(store)), { batchId: 'b1', stepId: 'crop', attempt: 1 });
   assert.equal(changes.length, 1, 'the accepted proposal changes one repository');

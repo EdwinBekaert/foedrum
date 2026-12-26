@@ -3307,23 +3307,31 @@ describe('statusEffects: the pull requests the write step of a learning batch op
       attempt: 1,
       effect: `pull_request:${repo}`,
     });
+  type LeftOut = { id: string; why: string }[];
   /** The write step, finished with the pull requests `urls` as its output. */
-  const written = (urls: string[]): [string, Step] =>
+  const written = (urls: string[], leftOut?: LeftOut): [string, Step] =>
     step('write', {
       phase: 'finished',
       finishedAt: at,
       startedAt: at,
       attempt: 1,
       deadlineAt: at,
-      outcome: { kind: 'succeeded', output: { pullRequests: urls } },
+      outcome: {
+        kind: 'succeeded',
+        output: { pullRequests: urls, ...(leftOut === undefined ? {} : { leftOut }) },
+      },
     });
-  const learned = (urls: string[]): Batch =>
+  const learned = (urls: string[], leftOut?: LeftOut): Batch =>
     batch({
       recipe: { name: 'repitch', reason: 'label', source: 'label' },
       lane: { kind: 'on_tap', pullRequests: [] },
-      steps: new Map([written(urls)]),
+      steps: new Map([written(urls, leftOut)]),
     });
-  const shown = async (urls: string[], ledger: [string, string][]): Promise<string[]> => {
+  const shown = async (
+    urls: string[],
+    ledger: [string, string][],
+    leftOut?: LeftOut,
+  ): Promise<string[]> => {
     const comments = fakeComments('alice');
     const recipes = fakeRecipes({
       repitch: fakeRecipe({
@@ -3340,7 +3348,7 @@ describe('statusEffects: the pull requests the write step of a learning batch op
     });
     const state: State = {
       ...emptyState,
-      batches: new Map([['7-1', learned(urls)]]),
+      batches: new Map([['7-1', learned(urls, leftOut)]]),
       effects: new Map(ledger),
     };
     const [due] = status.due(state, '7-1');
@@ -3370,6 +3378,19 @@ describe('statusEffects: the pull requests the write step of a learning batch op
     const lines = await shown([web], [[key('acme/web'), web]]);
     assert.equal(linking(lines, web).length, 1, lines.join('\n'));
     assert.doesNotMatch(lines.join('\n'), /no pull request/i);
+  });
+
+  it('names each accepted proposal the write step left out, with why, on one line and with no mention', async () => {
+    const leftOut = [{ id: 'one-way', why: 'rule dup-a cannot\nbe read: @ann' }];
+    for (const lines of [
+      await shown([web], [[key('acme/web'), web]], leftOut),
+      await shown([], [], leftOut),
+    ]) {
+      const at = lines.indexOf('**Accepted, but left out**');
+      assert.ok(at >= 0, lines.join('\n'));
+      assert.equal(lines[at + 1], '- `one-way`: rule dup-a cannot be read: ann');
+    }
+    assert.doesNotMatch((await shown([], [])).join('\n'), /left out/);
   });
 
   it('says no pull request when the write step opened none (regression test)', async () => {

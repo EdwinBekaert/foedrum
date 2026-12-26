@@ -248,6 +248,28 @@ describe('serveShell: the clones of the learning branches (#1906)', () => {
     });
   });
 
+  describe('the files at the base', () => {
+    const rule = { '.foedrum/house-yeast/a.md': 'rule a' };
+
+    it("reads the Brewery's at its main, making its managed clone first", async () => {
+      const { learning, calls } = shellOver({ files: { [MAIN]: rule } });
+      const read = learning.brewery().files ?? assert.fail('the Brewery clone reads no files');
+      assert.deepStrictEqual(await read(), rule);
+      assert.equal(callsOf(calls, 'clone').length, 1, JSON.stringify(calls));
+      assert.ok(callsOf(calls, 'ls-tree').every(([cwd]) => cwd === breweryClone()));
+    });
+
+    it("reads a repository's in its own clone, at its own base", async () => {
+      const { learning, calls } = shellOver({
+        remote: { develop: DEVELOP },
+        files: { [DEVELOP]: rule },
+      });
+      const { files } = learning.repository(web({ base: 'origin/develop' }));
+      assert.deepStrictEqual(await (files ?? assert.fail('the clone reads no files'))(), rule);
+      assert.ok(callsOf(calls, 'ls-tree').every(([cwd]) => cwd === clone));
+    });
+  });
+
   describe('the shell as it is made', () => {
     it('runs no git for the clones while the shell is made', () => {
       const { calls } = shellOver();
