@@ -197,6 +197,83 @@ describe('foedrum status reads the check slots as the driver counts them (ADR 13
     assert.match(stderr, /EISDIR/);
   });
 
+  describe('foedrum status <order> counts the slots as foedrum status does', () => {
+    const ordered = async (issue: number): Promise<string> => {
+      const { exitCode, stdout, stderr } = await cliFromCheckout(
+        ['status', String(issue)],
+        brewery.path,
+        { exec: cannedGhLogin(startsNothing), resolve: madeUpPath, denylist: noDenylist, env: {} },
+      );
+      assert.equal(stderr, '');
+      assert.equal(exitCode, 0);
+      return stdout;
+    };
+    /** The row of `batchId` in a status, its columns closed up: their widths follow the other rows. */
+    const rowOf = (stdout: string, batchId: string): string =>
+      stdout
+        .split('\n')
+        .find((line) => line.trimStart().startsWith(`${batchId} `))
+        ?.trim()
+        .replace(/ {2,}/g, ' ') ?? '';
+    // The batches 90 runs a check of, and 91 and 92 wait with one.
+    const queued = (leased: string[]): void =>
+      brewing(
+        2,
+        [
+          ...deepBrewStep(90, 'green', true),
+          ...deepBrewStep(91, 'green', false),
+          ...deepBrewStep(92, 'green', false),
+        ],
+        leased,
+      );
+
+    it('shows the check-slot wait that foedrum status shows for the batch', async () => {
+      brewing(1, [...deepBrewStep(91, 'mutants', true), ...deepBrewStep(92, 'green', false)]);
+      const row = rowOf(await ordered(92), '92-1');
+      assert.match(row, /green #1 waits for a check slot \(1 of 1 running\)/);
+      assert.equal(row, rowOf(await status(), '92-1'));
+    });
+
+    it('holds a check back behind the checks of batches a driver holds a lease of', async () => {
+      queued(['91-1']);
+      assert.match(
+        rowOf(await ordered(92), '92-1'),
+        /green #1 waits for a check slot \(1 of 2 running\)/,
+      );
+    });
+
+    it('holds no check back behind the checks of batches no driver holds: regression test', async () => {
+      queued([]);
+      const stdout = await ordered(92);
+      assert.match(stdout, /92-1 .*ready /);
+      assert.doesNotMatch(stdout, /waits for a check slot/);
+    });
+
+    it('prints none of the lines foedrum status puts above its batches: regression test', async () => {
+      // A serve with a concurrency and no cap, where foedrum.jsonc names one now: both get a line.
+      brewing(2, deepBrewStep(91, 'green', true));
+      held.push(lockDriver(workRoot, { brewery: 'Acme/Brewery', owner: 'cellar', concurrency: 3 }));
+      const board = (await status()).split('\n');
+      assert.ok(board.includes('serve runs with concurrency 3'), board.join('\n'));
+      assert.ok(
+        board.some((line) => line.startsWith('serve runs with no checkConcurrency; ')),
+        board.join('\n'),
+      );
+      assert.equal(
+        await ordered(91),
+        [
+          '1 batch',
+          '',
+          '  91-1  #91  running  green #1 started',
+          '',
+          'planning: none reported',
+          'brewing: none reported',
+          '',
+        ].join('\n'),
+      );
+    });
+  });
+
   describe('the watch board counts the slots as foedrum status does', () => {
     // The batches 90 runs a check of, and 91 and 92 wait with one: the free slot of a cap of 2 goes
     // to 91 when a driver holds its batch, and to 92 when none does.

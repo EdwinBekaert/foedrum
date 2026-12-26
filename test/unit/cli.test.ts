@@ -1481,6 +1481,47 @@ describe('foedrum status <order> (ADR 0295)', () => {
     );
   });
 
+  it('status of an order shows the times that foedrum status shows for the batch', async () => {
+    const fiveLater = '2026-10-15T10:05:00.000Z';
+    const step = { batchId: '11-1', stepId: 'plan' };
+    const next = { batchId: '11-1', stepId: 'implement' };
+    const events: Event[] = [
+      eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 }, at: D1 }),
+      eventBuilders['step.scheduled']({ ...step, deadlineAt: D2 }),
+      eventBuilders['step.started']({ ...step, at: fiveLater }),
+      eventBuilders['step.finished']({
+        ...step,
+        at: fiveLater,
+        outcome: succeeded,
+        receipt: {
+          complete: true,
+          durationMs: 158_000,
+          turns: 31,
+          edits: 4,
+          toolErrors: [],
+          denied: [],
+        },
+      }),
+      eventBuilders['step.scheduled']({ ...next, deadlineAt: D2 }),
+      eventBuilders['step.started']({ ...next, at: fiveLater }),
+      eventBuilders['batch.failing']({ batchId: '11-1', since: '2026-10-15T11:00:00.000Z' }),
+    ];
+    const rowOf = async (argv: string[]): Promise<string> => {
+      const { stdout, stderr } = await run(argv, {
+        openStore: () => storeWith(events),
+        config: roomy,
+        now: () => new Date(D2),
+      });
+      assert.equal(stderr, '');
+      return stdout.split('\n').find((line) => line.trimStart().startsWith('11-1 ')) ?? '';
+    };
+    const row = await rowOf(['status', '11']);
+    // The age of the time it has failed since, and the batch's wall time up to now.
+    assert.match(row, /failing in drive since 2026-10-15 11:00 UTC \(1 h\): /);
+    assert.match(row, /; batch total: 1 attempt \/ 2h 0m wall /);
+    assert.equal(row, await rowOf(['status']));
+  });
+
   it('status of an order shows the interactive driver that leases one of its batches', async () => {
     const store = storeWith([
       eventBuilders['batch.ordered']({ batchId: '11-1', order: { issue: 11 } }),

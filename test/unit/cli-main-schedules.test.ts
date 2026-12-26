@@ -12,7 +12,7 @@ import type { ExecProcess } from '../../src/platform/processes.ts';
 import { removeTree } from '../../src/platform/remove.ts';
 import { MADE_UP_GH, noDenylist } from '../helpers/canned-gh.ts';
 import { eventBuilders } from '../helpers/events.ts';
-import { ghOver } from '../helpers/fake-gh.ts';
+import { flagValue, ghOver } from '../helpers/fake-gh.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { config } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
@@ -62,7 +62,7 @@ describe('cliFromCheckout and the schedule lines of status (#1893)', () => {
       denylist: noDenylist,
       env: {},
     });
-    return { ...result, requests: github.requests };
+    return { ...result, requests: github.requests, calls: gh.calls };
   };
 
   it("says the next time of each schedule of the Brewery's foedrum.jsonc, from its issues on GitHub", async () => {
@@ -78,6 +78,18 @@ describe('cliFromCheckout and the schedule lines of status (#1893)', () => {
     assert.deepEqual(requests, [
       'GET /repos/Acme/Brewery/issues?labels=recipe%3Astout&state=all&per_page=10',
     ]);
+  });
+
+  it("reads them from the host foedrum.jsonc's githubApi names: regression test", async () => {
+    const githubApi = 'https://ghe.example.com/api/v3';
+    const { calls, stderr } = await status(
+      config({ githubApi, schedules: [{ recipe: 'stout', every: '7d' }] }),
+    );
+    assert.equal(stderr, '');
+    assert.deepEqual(
+      calls.map(({ args }) => flagValue(args, '--hostname')),
+      ['ghe.example.com'],
+    );
   });
 
   it('says none, and asks GitHub nothing, for a foedrum.jsonc that does not name the Brewery', async () => {
