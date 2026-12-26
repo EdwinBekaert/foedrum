@@ -234,6 +234,31 @@ describe('foedrum status reads the check slots as the driver counts them (ADR 13
       assert.equal(row, rowOf(await status(), '92-1'));
     });
 
+    it("shows the wait for a slot that a brewer's test run holds", async () => {
+      brewing(1, deepBrewStep(92, 'green', false));
+      runs.push(lockTestRun(workRoot, { owner: 'cellarman-91-1-1' }));
+      const row = rowOf(await ordered(92), '92-1');
+      assert.match(row, /green #1 waits for a check slot \(1 of 1 running\)/);
+      assert.equal(row, rowOf(await status(), '92-1'));
+    });
+
+    it("shows the wait under the running serve's cap, with the cap that takes effect next", async () => {
+      brewing(4, [
+        ...deepBrewStep(91, 'green', true),
+        ...deepBrewStep(92, 'green', true),
+        ...deepBrewStep(93, 'green', false),
+      ]);
+      held.push(
+        lockDriver(workRoot, { brewery: 'Acme/Brewery', owner: 'cellar', checkConcurrency: 2 }),
+      );
+      const row = rowOf(await ordered(93), '93-1');
+      assert.match(
+        row,
+        /green #1 waits for a check slot \(2 of 2 running; checkConcurrency 4 takes effect at serve's next tick\)/,
+      );
+      assert.equal(row, rowOf(await status(), '93-1'));
+    });
+
     it('holds a check back behind the checks of batches a driver holds a lease of', async () => {
       queued(['91-1']);
       assert.match(
