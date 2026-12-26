@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import { dirname, join, resolve, sep } from 'node:path';
 import { beforeEach, describe, it } from 'node:test';
 import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
@@ -245,6 +246,62 @@ describe('serveShell', () => {
       blockerKind: 'environment',
       summary: 'the setup "npm ci" failed with exit code 1',
     });
+  });
+
+  // The real runner reaches its checks only after claude and git ran, so this shell is a copy of its
+  // own whose `brewerRunner` answers with what it was handed.
+  it('hands the brewer runner the OS sandbox of the checks, for those before its end', async (t) => {
+    const mark = '?recording-runner';
+    const source = (path: string) => new URL(`../../src/${path}`, import.meta.url).href;
+    const recording = `data:text/javascript,${encodeURIComponent(
+      [
+        `export * from ${JSON.stringify(source('brewers/runner.ts'))};`,
+        'export const brewerRunner = (handed) => ({ handed });',
+      ].join('\n'),
+    )}`;
+    const hooks = registerHooks({
+      resolve: (specifier, context, nextResolve) => {
+        const resolved = nextResolve(specifier, context);
+        if (!context.parentURL?.endsWith(mark)) return resolved;
+        if (resolved.url === source('brewers/runner.ts')) return { ...resolved, url: recording };
+        return resolved.url === source('brewers/interactive-runner.ts')
+          ? { ...resolved, url: `${resolved.url}${mark}` }
+          : resolved;
+      },
+    });
+    t.after(() => hooks.deregister());
+    const copy: typeof import('../../src/cli/serve-shell.ts') = await import(
+      `${source('cli/serve-shell.ts')}${mark}`
+    );
+    const started: string[][] = [];
+    const shell = copy.serveShell(setup, {
+      root: 'brewery',
+      git: fakeGit().git,
+      out: () => {},
+      listen: () => {},
+      checks: {
+        exec: async (file: string, args: readonly string[]) => {
+          started.push([file, ...args]);
+          return { exitCode: 0, stdout: '', stderr: '', output: '' };
+        },
+        platform: 'linux' as const,
+        findBwrap: () => '/usr/bin/bwrap',
+        realPath: (path: string) => path,
+        gitDirOf: () => undefined,
+        home: '/home/brewer',
+      },
+    });
+    const runner = shell.runner('/opt/claude/bin/claude', async () =>
+      assert.fail('no plan is made'),
+    );
+    const { handed } = runner as unknown as { handed: { checks?: ExecProcess } };
+    assert.ok(handed.checks !== undefined, 'the runner got no process runner for its checks');
+    await handed.checks('tsc', [], { cwd: '/work/wt', shell: true });
+    assert.equal(started[0]?.[0], '/usr/bin/bwrap');
+    assert.deepStrictEqual(started[0]?.slice(-3), ['/bin/sh', '-c', 'tsc']);
+    // The checks' sandbox has no network: only a setup's gets a user-mode network stack.
+    assert.ok(started[0]?.includes('--unshare-net'));
+    assert.ok(!started[0]?.includes('--info-fd'));
   });
 
   const managed = () => join(workRoot, 'acme.web', 'clone.git');
