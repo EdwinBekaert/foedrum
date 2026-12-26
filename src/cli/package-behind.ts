@@ -12,6 +12,11 @@ import { GitHubAheadBy } from '../schemas/github.ts';
 import { CommitSha } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
 
+/** Foedrum's own repository on github.com, whose main an installed package is measured against. */
+export const FOEDRUM_REPOSITORY = 'EdwinBekaert/foedrum';
+/** Where a package names its commit, from the package's root. */
+export const COMMIT_FILE = 'dist/commit.json';
+
 const CommitFile = z.object({ commit: CommitSha });
 
 /** The full commit a package's commit file names; none when its `text` names no full commit. */
@@ -25,7 +30,7 @@ export const commitIn = (text: string): string | undefined =>
  */
 export const packageCommit = (moduleUrl: string = import.meta.url): string | undefined => {
   try {
-    return commitIn(readFileSync(new URL('../../dist/commit.json', moduleUrl), 'utf8'));
+    return commitIn(readFileSync(new URL(`../../${COMMIT_FILE}`, moduleUrl), 'utf8'));
   } catch (error) {
     if (errorCode(error) === 'ENOENT') return undefined;
     throw error;
@@ -40,7 +45,7 @@ const behindLine = (commits: number): string | undefined =>
 // The second page of one commit: the first lists every changed file, which can pass the client's
 // limit however small the page.
 const compareWithMain = (commit: string): string =>
-  `/repos/EdwinBekaert/foedrum/compare/${commit}...main?per_page=1&page=2`;
+  `/repos/${FOEDRUM_REPOSITORY}/compare/${commit}...main?per_page=1&page=2`;
 
 /** How many commits Foedrum's main has beyond `commit`, asked of github.com whatever the Brewery's host. */
 const askBehind = async (

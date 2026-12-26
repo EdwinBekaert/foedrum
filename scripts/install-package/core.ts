@@ -5,7 +5,7 @@
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { commitIn } from '../../src/cli/package-behind.ts';
+import { COMMIT_FILE, commitIn, FOEDRUM_REPOSITORY } from '../../src/cli/package-behind.ts';
 import { parseJson } from '../../src/formats/json.ts';
 import { messageOf } from '../../src/platform/errors.ts';
 import { removeTree } from '../../src/platform/remove.ts';
@@ -21,7 +21,6 @@ export interface InstallOptions {
   root: string;
 }
 
-const REPOSITORY = 'EdwinBekaert/foedrum';
 /** How many of the newest runs are looked through for a package when no commit is named. */
 const NEWEST_RUNS = 30;
 const COMMIT_ARGUMENT = /^[0-9a-f]{7,40}$/i;
@@ -58,7 +57,12 @@ const installer = ({ run, out, root }: InstallOptions) => {
   // origin chooses where the package comes from.
   const api = async (path: string): Promise<unknown> =>
     parseJson(
-      await printed('gh', ['api', '--hostname', 'github.com', `repos/${REPOSITORY}/${path}`]),
+      await printed('gh', [
+        'api',
+        '--hostname',
+        'github.com',
+        `repos/${FOEDRUM_REPOSITORY}/${path}`,
+      ]),
     );
 
   const runsOfMain = async (query: string) =>
@@ -111,7 +115,7 @@ const installer = ({ run, out, root }: InstallOptions) => {
       'download',
       String(id),
       '--repo',
-      `github.com/${REPOSITORY}`,
+      `github.com/${FOEDRUM_REPOSITORY}`,
       '--name',
       artifactOf(sha),
       '--dir',
@@ -121,7 +125,7 @@ const installer = ({ run, out, root }: InstallOptions) => {
     if (tarball === undefined) throw new Error(`the package of ${sha} holds no tarball`);
     // By its bare name: the tar of Git Bash reads a path with a drive letter as a remote host.
     const commit = commitIn(
-      await printed('tar', ['-xOf', tarball, 'package/dist/commit.json'], folder),
+      await printed('tar', ['-xOf', tarball, `package/${COMMIT_FILE}`], folder),
     );
     if (commit !== sha) {
       throw new Error(
@@ -140,7 +144,7 @@ const installer = ({ run, out, root }: InstallOptions) => {
       .map((line) => line.trim())
       .findLast((line) => isAbsolute(line));
     if (modules === undefined) throw new Error(`npm root --global named no folder: ${answer}`);
-    return commitIn(readFileSync(join(modules, 'foedrum', 'dist', 'commit.json'), 'utf8'));
+    return commitIn(readFileSync(join(modules, 'foedrum', COMMIT_FILE), 'utf8'));
   };
 
   return async (asked: string | undefined): Promise<void> => {

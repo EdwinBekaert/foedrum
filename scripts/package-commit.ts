@@ -3,10 +3,11 @@
 
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { COMMIT_FILE } from '../src/cli/package-behind.ts';
 
 /** Writes `commit` into `dist/commit.json` of the checkout at `root`. */
 export const writePackageCommit = (root: string, commit: string): void => {
-  writeFileSync(join(root, 'dist', 'commit.json'), `${JSON.stringify({ commit })}\n`);
+  writeFileSync(join(root, COMMIT_FILE), `${JSON.stringify({ commit })}\n`);
 };
 
 /** What the command does, or nothing when the file is imported and not the script run. */
