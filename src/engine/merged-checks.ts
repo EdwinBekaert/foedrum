@@ -18,7 +18,7 @@ import type { CommandLog } from './command-log.ts';
 import type { RecordedEvent } from './decide.ts';
 import type { Batch } from './fold.ts';
 import type { StepChecks } from './recipe-files.ts';
-import type { Recipes } from './recipes.ts';
+import type { Asked, Recipes } from './recipes.ts';
 
 /** A pull request whose base moved to `tip` and merges cleanly with it, due for its checks. */
 export interface MergedCheckDue {
@@ -63,12 +63,13 @@ export const mergedCheckStep = (
   recipes: Recipes,
   checks: StepChecks,
   batch: Batch,
+  asked?: Asked,
 ): MergedCheckStep | undefined => {
   const name = batch.recipe?.name;
-  const recipe = name === undefined ? undefined : recipes.find(name);
+  const recipe = name === undefined ? undefined : recipes.find(name, asked);
   const stepId = recipe?.steps.find((id) => recipe.mergesBase(id));
   if (name === undefined || recipe === undefined || stepId === undefined) return undefined;
-  const refs = checks.find(name, stepId);
+  const refs = checks.find(name, stepId, asked);
   if (refs === undefined || refs.length === 0) return undefined;
   return { stepId, refs, deadlineMs: Math.min(recipe.deadlineMs(stepId), MOST_RUN_MS) };
 };

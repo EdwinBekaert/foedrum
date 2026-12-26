@@ -89,6 +89,7 @@ Orders come from Brewery issues and from issues claimed in target repositories, 
 
 **[Brewers and recipes](design/recipes/README.md).**
 A brewer is a reusable agent role; a recipe puts brewers, checks and actions in order, with loops: [brewers](design/recipes/brewers.md), [the out doc contract](design/recipes/out-doc.md), [recipes](design/recipes/recipes.md), [tasting](design/recipes/tasting.md), [leftovers](design/recipes/follow-on-issues.md), [writing a lens](design/recipes/writing-a-lens.md), [fining](design/recipes/fining.md), [the openPullRequest action](design/recipes/open-pull-request.md), [interactive steps](design/recipes/interactive-steps.md), [how a brewer runs](design/recipes/how-a-brewer-runs.md), [a session on another machine](design/recipes/sessions-elsewhere.md), [defaults](design/recipes/defaults.md), [configuration files](design/recipes/configuration.md).
+One object gives a batch its recipes, brewers and lenses, asked with its repository and commit ([ADR 2269b](adr/2269b-one-object-answers-for-recipes-brewers-and-lenses.md)).
 
 **[Checks](design/checks/README.md).**
 Gravity readings run the repository's own commands at zero model tokens, in an OS sandbox where one exists, and the red proof makes recipes test-first by structure: [check steps](design/checks/check-steps.md), [the check sandbox](design/checks/sandbox.md), [the red proof](design/checks/red-proof.md), [the test map](design/checks/test-map.md).

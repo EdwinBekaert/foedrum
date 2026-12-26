@@ -2,32 +2,90 @@
 // the batch that asks (docs/design/recipes/recipes.md).
 
 import type { TurnedOff } from '../schemas/brewery-config.ts';
+import { PathSafeId } from '../schemas/ids.ts';
 import type { State } from './fold.ts';
-import type { LoadedRecipes, StepBrewers } from './recipe-files.ts';
+import type { LoadedRecipes, ShelvedBrewer, StepBrewers } from './recipe-files.ts';
 import type { Asked, Recipes } from './recipes.ts';
+import { ownRepoOf } from './repository-of.ts';
+import { recordedStocktake } from './stocktake-record.ts';
 
 export type ShelfKind = 'recipe' | 'brewer' | 'lens';
+
+/** The Brewery's repositories, as far as a question needs them. */
+export type Repositories = readonly { readonly repo: string }[];
 
 export interface Shelf {
   readonly recipes: Recipes;
   readonly brewers: StepBrewers & Required<Pick<StepBrewers, 'lens'>>;
+  /** The brewer called `name`, for one Foedrum runs outside every recipe. */
+  brewer(name: string, asked?: Asked): Pick<ShelvedBrewer, 'brewer' | 'instructions'> | undefined;
   /** The names of `kind` that a new choice may take: none that is turned off. */
   offers(kind: ShelfKind, asked?: Asked): readonly string[];
 }
 
 /** The shelf over the loaded files of a Brewery, with what its foedrum.jsonc turns off. */
 export function shelfOf(
-  _loaded: Extract<LoadedRecipes, { valid: true }>,
-  _turnedOff?: TurnedOff,
+  loaded: Extract<LoadedRecipes, { valid: true }>,
+  turnedOff: TurnedOff = {},
 ): Shelf {
-  throw new Error('not implemented');
+  const { recipes, brewers, catalog, recipeNames } = loaded;
+  const names = {
+    recipe: recipeNames,
+    brewer: catalog.brewers.map(({ name }) => name),
+    lens: catalog.lenses.map(({ name }) => name),
+  };
+  const off = { recipe: turnedOff.recipes, brewer: turnedOff.brewers, lens: turnedOff.lenses };
+  return {
+    recipes,
+    brewers: { ...brewers, lens: (name, asked) => brewers.lens?.(name, asked) },
+    brewer: (name) => catalog.brewers.find((each) => each.name === name),
+    offers: (kind) => names[kind].filter((name) => !off[kind]?.includes(name)),
+  };
 }
 
-/** What the batch `batchId` asks the shelf with, in a Brewery of `repositories`. */
+/** The repositories a foedrum.jsonc names. */
+export const configuredRepositories = (config: {
+  repositories?: Readonly<Record<string, unknown>>;
+}): Repositories => Object.keys(config.repositories ?? {}).map((repo) => ({ repo }));
+
+/**
+ * What to ask with for the repository `repo`, or for an order without one: the only repository of
+ * the Brewery, else nothing.
+ */
+export function askedFor(repositories: Repositories, repo?: string): Asked {
+  const own = repo ?? (repositories.length === 1 ? repositories[0]?.repo : undefined);
+  return own === undefined ? {} : { repo: own };
+}
+
+/**
+ * What the batch `batchId` asks the shelf with, in a Brewery of `repositories`; nothing for a
+ * reader with no state to read it from.
+ */
 export function askedOf(
-  _state: State,
-  _batchId: string,
-  _repositories: readonly { readonly repo: string }[],
+  state: State | undefined,
+  batchId: string,
+  repositories: Repositories = [],
 ): Asked {
-  throw new Error('not implemented');
+  // An id that is no path segment has recorded nothing; whoever builds its path refuses it.
+  if (state === undefined || !PathSafeId.safeParse(batchId).success) return {};
+  const asked = askedFor(repositories, ownRepoOf(state, batchId));
+  // Only a claimed pull request and a stocktake have recorded the commit their change starts at.
+  const commit =
+    state.batches.get(batchId)?.claimedPullRequest?.head ??
+    recordedStocktake(state, batchId)?.commit;
+  return asked.repo === undefined || commit === undefined ? asked : { ...asked, commit };
+}
+
+/** `recipes` as the batch `batchId` asks them, for the readers below that ask by name alone. */
+export function recipesFor(
+  recipes: Recipes,
+  state: State,
+  batchId: string,
+  repositories: Repositories = [],
+): Recipes {
+  const asked = askedOf(state, batchId, repositories);
+  return {
+    find: (name) => recipes.find(name, asked),
+    turnedOff: (name) => recipes.turnedOff?.(name, asked),
+  };
 }

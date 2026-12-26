@@ -8,6 +8,7 @@ import type { OpenPullRequest } from '../engine/open-pull-requests-input.ts';
 import type { Approval } from '../engine/order-changes.ts';
 import type { OrderPartText } from '../engine/order-secrets.ts';
 import type { StepBrewers } from '../engine/recipe-files.ts';
+import type { Asked } from '../engine/recipes.ts';
 import type { OrderComment, OrderIssue } from '../github/order-text.ts';
 import type { RepositorySetup } from '../schemas/brewery-config.ts';
 import type { Event } from '../schemas/events.ts';
@@ -36,7 +37,7 @@ export interface AttemptPlansOptions {
    */
   repoChecks?: (repo: string) => RepositoryChecks | undefined;
   /** The step a recipe's red proof proves, whose test files those checks run. */
-  provenStep?: (recipe: string) => string | undefined;
+  provenStep?: (recipe: string, asked?: Asked) => string | undefined;
   /** A repository's test line (`foedrum.jsonc`), for a brewer that asks for it. */
   repoTestLine?: (repo: string) => Command | null | undefined;
   /** Whether the isolation level relies on Claude Code's sandbox. */

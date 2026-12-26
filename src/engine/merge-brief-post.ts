@@ -73,7 +73,7 @@ import {
 import { pairsOf } from './pull-request-pairs.ts';
 import { readFirstLine } from './read-first.ts';
 import { counted } from './receipt.ts';
-import type { Recipe, Recipes } from './recipes.ts';
+import type { Asked, Recipe, Recipes } from './recipes.ts';
 import {
   dispositionKey,
   type StepLenses,
@@ -83,6 +83,7 @@ import {
   withheldFinding,
   withheldOfStep,
 } from './security-findings.ts';
+import { askedOf, type Repositories, recipesFor } from './shelf.ts';
 import { endedText, leftOpenBy, pastBySkip, skipNamed } from './skip-past.ts';
 import { capped, link, plain, readingText, shortSha } from './status-comment.ts';
 import {
@@ -117,8 +118,9 @@ export interface MergeBriefHost {
 export interface MergeBriefEffectsOptions {
   host: MergeBriefHost;
   recipes: Recipes;
+  repositories?: Repositories | undefined;
   /** The red proof step of the recipe `recipe`, when it has one. */
-  redProof?: (recipe: string) => string | undefined;
+  redProof?: (recipe: string, asked?: Asked) => string | undefined;
   /** The GitHub login gh uses, which the brief names for who answered; none says "a person". */
   login?: string;
   /** The proof branch on the code host, whose files the Lab tech's proof links; none links none. */
@@ -942,12 +944,15 @@ export const mergeBriefEffects = (options: MergeBriefEffectsOptions): DriverEffe
         hides.set(effectKey.encode(key), { repo: where.repo, comment: brief.comment });
         return [key];
       });
-      const ready = readyOf(state, batch, recipes);
+      const bound = recipesFor(recipes, state, batchId, options.repositories);
+      const ready = readyOf(state, batch, bound);
       if (ready === undefined || currentBrief(state, batchId, ready) !== undefined) return outdated;
       const where = whereOf(ready.pullRequest);
       if (where === undefined) return outdated;
       const key = briefKey(batchId, latestBrief(state, batchId).next);
-      const rest = briefRest(state, batch, ready, recipes, redProof, login, proofUrl);
+      const asked = askedOf(state, batchId, options.repositories);
+      const proofStep = (recipe: string) => redProof(recipe, asked);
+      const rest = briefRest(state, batch, ready, bound, proofStep, login, proofUrl);
       briefs.set(effectKey.encode(key), { ...where, rest, ready });
       return [...outdated, key];
     },

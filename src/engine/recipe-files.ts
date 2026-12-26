@@ -222,7 +222,10 @@ export interface StepBrewers {
   find(recipe: string, stepId: string, asked?: Asked): StepBrewer | undefined;
   /** Whether recipe `recipe` has a step of id `stepId`, of a brewer or not. */
   has(recipe: string, stepId: string, asked?: Asked): boolean;
-  /** The lens called `name`, `diff/<name>` or `plan/<name>`, or `undefined` when there is none. */
+  /**
+   * The lens called `name`, `diff/<name>` or `plan/<name>`, or `undefined` when there is none.
+   * Optional: without it a brewer's lens texts are those of its `StepBrewer.lenses`.
+   */
   lens?(name: string, asked?: Asked): Lens | undefined;
 }
 
@@ -271,6 +274,8 @@ export type LoadedRecipes =
   | {
       valid: true;
       recipes: Recipes;
+      /** The name of every recipe, turned off or not. */
+      recipeNames: readonly string[];
       brewers: StepBrewers;
       checks: StepChecks;
       /** The paths of the default files in use: those the Brewery has no file of its name for. */
@@ -2251,11 +2256,13 @@ export function loadRecipes(breweryFiles: BreweryFiles, turnedOff: TurnedOff = {
       find: (name) => recipes.get(name),
       turnedOff: (name) => (off.has(name) ? turnedOffReason(name) : undefined),
     },
+    recipeNames: [...recipes.keys()],
     testFirst: testFirstRecipes,
     turnedOffProblems: turnedOffProblems(turnedOff, { recipes: stepBrewers, brewers, lenses }),
     brewers: {
       find: (recipe, id) => stepBrewers.get(recipe)?.get(id),
       has: (recipe, id) => recipes.get(recipe)?.has(id) ?? false,
+      lens: (name) => lenses.get(name),
     },
     checks: {
       find: (recipe, id) => stepChecks.get(recipe)?.get(id)?.checks,

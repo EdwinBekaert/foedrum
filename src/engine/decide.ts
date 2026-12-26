@@ -156,6 +156,7 @@ import {
 } from './recipes.ts';
 import { atScope, scopeAt } from './scope-review.ts';
 import { unreached, unresumedAfterDriverStop } from './session-resume.ts';
+import { type Repositories, recipesFor } from './shelf.ts';
 import { remediesFor } from './stop-history.ts';
 import {
   answerForms,
@@ -637,6 +638,8 @@ export type Command = FromBarkeeper &
 export interface Context {
   now: Date;
   recipes: Recipes;
+  /** The Brewery's repositories, which a batch with none of its own may ask the recipes with. */
+  repositories?: Repositories | undefined;
   /** How long a Conditioning or Stuck batch waits before the next reminder, in milliseconds. */
   reminderMs: number;
   /** How long an Ordered batch may wait to be routed, in milliseconds. */
@@ -782,7 +785,7 @@ function reasonOf({ barkeeperReason }: FromBarkeeper): string {
 function ofBarkeeper(
   state: State,
   command: Extract<Command, { via: Surface }>,
-  { recipes, now }: Context,
+  { recipes: shelved, repositories, now }: Context,
   events: readonly Event[],
 ): Decision {
   const refused = (reason: string): Decision => ({ kind: 'refused', reason });
@@ -791,6 +794,8 @@ function ofBarkeeper(
   }
   const because = reasonOf(command);
   const asked = command as typeof command & KindCommand;
+  const recipes =
+    'batchId' in asked ? recipesFor(shelved, state, asked.batchId, repositories) : shelved;
   const need = needOf(state, recipes, asked);
   const at = now.toISOString();
   const once = command.via === 'once';
@@ -849,7 +854,7 @@ function ofBarkeeper(
 function ofPick(
   state: State,
   command: Extract<Command, { via: Surface }>,
-  { recipes, now }: Context,
+  { recipes, repositories, now }: Context,
   events: readonly Event[],
 ): Decision {
   // A pause, a continue, a count of foedrum.jsonc and the order of a new issue answer no stop.
@@ -863,7 +868,7 @@ function ofPick(
   }
   const because = reasonOf(command);
   const asked = command as typeof command & OnBatch;
-  const need = needOf(state, recipes, asked);
+  const need = needOf(state, recipesFor(recipes, state, command.batchId, repositories), asked);
   if (need.kept !== undefined) throw new Refusal(keptText(need.kept));
   if (rightOf(state, need.kind) !== undefined) {
     throw new Refusal(
@@ -1005,6 +1010,12 @@ class Draft {
     return batch;
   }
 
+  /** The recipes as the batch `batchId` asks them. */
+  recipes(batchId: string): Recipes {
+    const { recipes, repositories } = this.context;
+    return recipesFor(recipes, this.state, batchId, repositories);
+  }
+
   /** `ms` from now, as the events write times. */
   after(ms: number): string {
     return new Date(this.context.now.getTime() + ms).toISOString();
@@ -1086,7 +1097,7 @@ function sendBack(draft: Draft, { batchId, pullRequest, note, by, via }: SendBac
   }
   const { name } = batch.recipe as NonNullable<Batch['recipe']>;
   // A recipe that does not load runs nothing until it does, as for a review left on GitHub.
-  const recipe = draft.context.recipes.find(name);
+  const recipe = draft.recipes(batchId).find(name);
   if (recipe !== undefined) {
     // A note takes a review's route, so a route back for a conflict alone takes none.
     const from = pullRequestRoute(recipe);
@@ -1195,7 +1206,7 @@ function run(draft: Draft, command: Command): Event[] {
     case 'route': {
       requireLane(draft.batch(command.batchId), 'route', ['ordered', 'conditioning']);
       const { batchId, recipe, reason, source } = command;
-      const { type: recipeType, firstStep } = findToStart(draft, recipe);
+      const { type: recipeType, firstStep } = findToStart(draft, batchId, recipe);
       draft.push({ type: 'batch.recipe_chosen', batchId, recipe, recipeType, reason, source });
       enter(draft, batchId, firstStep);
       break;
@@ -1208,7 +1219,7 @@ function run(draft: Draft, command: Command): Event[] {
       const batch = draft.batch(batchId);
       requireLane(batch, 'recipe', ['ordered', 'conditioning', 'stuck']);
       requireOffer(batch, 'recipe');
-      const { type: recipeType, firstStep } = findToStart(draft, recipe);
+      const { type: recipeType, firstStep } = findToStart(draft, batchId, recipe);
       draft.push({
         type: 'batch.recipe_chosen',
         batchId,
@@ -2033,7 +2044,7 @@ function provableSources(draft: Draft, question: Question, id: string): Proposal
     return innkeeperSources(
       draft.state,
       lesson.sources,
-      (recipe, step) => draft.context.recipes.find(recipe)?.choosesRecipe(step) === true,
+      (recipe, step, batch) => draft.recipes(batch).find(recipe)?.choosesRecipe(step) === true,
     );
   }
   const sources = lesson !== undefined && 'sources' in lesson ? lesson.sources : [];
@@ -3379,12 +3390,12 @@ function chooseRecipe(
     );
   }
   // The question may have been asked before the recipe was turned off.
-  const { type: recipeType, firstStep } = findToStart(draft, recipe);
+  const { type: recipeType, firstStep } = findToStart(draft, batchId, recipe);
   // As the router holds a route at the recipe's limit: an answer is no way past it.
   const held = routeHold(
     draft.state,
     recipe,
-    limitsOf(Number.POSITIVE_INFINITY, draft.context.recipes),
+    limitsOf(Number.POSITIVE_INFINITY, draft.recipes(batchId)),
   );
   if (held !== undefined) {
     throw new Refusal(
@@ -4082,17 +4093,17 @@ function stuckLane(batch: Batch, option: StuckOption): Extract<Lane, { kind: 'st
   return lane;
 }
 
-function find(draft: Draft, name: string): Recipe {
-  const recipe = draft.context.recipes.find(name);
+function find(draft: Draft, batchId: string, name: string): Recipe {
+  const recipe = draft.recipes(batchId).find(name);
   if (recipe === undefined) throw new Refusal(`the Brewery has no recipe ${name}`);
   return recipe;
 }
 
 /** `find` to start a batch: refuses a recipe the Brewery turned off; a batch already on it goes on. */
-function findToStart(draft: Draft, name: string): Recipe {
-  const off = draft.context.recipes.turnedOff?.(name);
+function findToStart(draft: Draft, batchId: string, name: string): Recipe {
+  const off = draft.recipes(batchId).turnedOff?.(name);
   if (off !== undefined) throw new Refusal(off);
-  return find(draft, name);
+  return find(draft, batchId, name);
 }
 
 /** Refuses a step the batch's recipe does not have: its file changed under the batch. */
@@ -4104,7 +4115,7 @@ function requireStep(draft: Draft, batch: Batch, stepId: string): void {
 
 function recipeOf(draft: Draft, batch: Batch): Recipe {
   if (batch.recipe === undefined) throw new Refusal(`batch ${batch.id} has no recipe`);
-  return find(draft, batch.recipe.name);
+  return find(draft, batch.id, batch.recipe.name);
 }
 
 /**
@@ -4215,7 +4226,7 @@ function lift(draft: Draft, command: Extract<Command, { kind: 'continue' }>): vo
 function rescheduleWaiting(draft: Draft, batchId: string, delayMs = 0): void {
   const batch = draft.batch(batchId);
   if (pauseOf(draft.state, batch) !== undefined || batch.lane.kind !== 'brewing') return;
-  const recipe = batch.recipe && draft.context.recipes.find(batch.recipe.name);
+  const recipe = batch.recipe && draft.recipes(batchId).find(batch.recipe.name);
   for (const [stepId, step] of batch.steps) {
     if (recipe === undefined) continue;
     // A plan lens its recipe file dropped waits as long as a lens left, so that it starts, ends with
@@ -4276,7 +4287,7 @@ function rescheduleCheck(
   // The recipe the attempt was scheduled under, which a later choice does not change.
   // The fold refuses the event for an attempt that is not waiting to start.
   const named =
-    current?.recipe === undefined ? undefined : draft.context.recipes.find(current.recipe);
+    current?.recipe === undefined ? undefined : draft.recipes(batchId).find(current.recipe);
   const recipe = named?.has(stepId) === true ? named : recipeOf(draft, batch);
   draft.push({
     type: 'step.rescheduled',

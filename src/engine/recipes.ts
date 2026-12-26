@@ -204,11 +204,16 @@ export const reviewsPlan = (recipe: Pick<Recipe, 'lenses'>, stepId: string): boo
   recipe.lenses(stepId)[0]?.startsWith('plan/') === true;
 
 /** The recipe the attempt `ref` was scheduled under, which defines its step. */
-export const recipeOf = (state: State, recipes: Recipes, ref: AttemptRef): Recipe | undefined => {
+export const recipeOf = (
+  state: State,
+  recipes: Recipes,
+  ref: AttemptRef,
+  asked?: Asked,
+): Recipe | undefined => {
   const batch = state.batches.get(ref.batchId);
   const name =
     batch?.steps.get(ref.stepId)?.attempts.get(ref.attempt)?.recipe ?? batch?.recipe?.name;
-  return name === undefined ? undefined : recipes.find(name);
+  return name === undefined ? undefined : recipes.find(name, asked);
 };
 
 /** Whether `batch` skipped `stepId` by its `when`, so a route back to it has nothing to run. */

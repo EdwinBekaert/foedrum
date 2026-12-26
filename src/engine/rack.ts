@@ -18,6 +18,7 @@ import { type Batch, batchEnded, type State } from './fold.ts';
 import { PILOT_EFFECT } from './pilot-actions.ts';
 import type { ProofShelf } from './proof.ts';
 import { type RecipeAction, type Recipes, recipeOf } from './recipes.ts';
+import { askedOf, type Repositories } from './shelf.ts';
 import { STOCKTAKE_EFFECT } from './stocktake-actions.ts';
 import { TASTING_DAYS } from './tasting-suggestions.ts';
 
@@ -42,6 +43,7 @@ export interface RackActionsOptions {
   /** The Brewery's repository, `owner/name`, where its issues are. */
   brewery: string;
   recipes: Recipes;
+  repositories?: Repositories | undefined;
   /** The folded state, as it is after a forget. */
   state(): State;
   store: Pick<EventStore, 'forget'>;
@@ -154,8 +156,11 @@ export const rackActions = (options: RackActionsOptions): DriverActions => {
   const { brewery, recipes, state, store, shelf, proof, issueState, temporary, clock } = options;
   const { files = NODE_FILES } = options;
 
+  const recipeIn = (current: State, ref: AttemptRef) =>
+    recipeOf(current, recipes, ref, askedOf(current, ref.batchId, options.repositories));
+
   const olderThanOf = (ref: AttemptRef): number => {
-    const olderThan = recipeOf(state(), recipes, ref)?.olderThan(ref.stepId);
+    const olderThan = recipeIn(state(), ref)?.olderThan(ref.stepId);
     if (olderThan === undefined) throw new Error(`step ${ref.stepId} has no olderThan`);
     return olderThan;
   };
@@ -227,7 +232,7 @@ export const rackActions = (options: RackActionsOptions): DriverActions => {
   };
 
   const due = (current: State, ref: AttemptRef): AttemptEffectKey[] => {
-    const action = recipeOf(current, recipes, ref)?.action(ref.stepId);
+    const action = recipeIn(current, ref)?.action(ref.stepId);
     const effect = action === undefined ? undefined : EFFECTS[action];
     return effect === undefined ? [] : [{ ...ref, effect }];
   };
@@ -284,9 +289,13 @@ const beside = (
   effects: RegExp,
   own: DriverActions,
   others: DriverActions,
+  repositories: Repositories | undefined,
 ): DriverActions =>
   routed(
-    (state, ref) => (recipeOf(state, recipes, ref)?.action(ref.stepId) === action ? own : others),
+    (state, ref) => {
+      const asked = askedOf(state, ref.batchId, repositories);
+      return recipeOf(state, recipes, ref, asked)?.action(ref.stepId) === action ? own : others;
+    },
     (key) => (effects.test(effectKey.decode(key).effect) ? own.target : others.target),
   );
 
@@ -298,21 +307,26 @@ export const withLearning = (
   recipes: Recipes,
   learning: DriverActions,
   others: DriverActions,
-): DriverActions => beside(recipes, 'writeLearnings', LEARNING_EFFECT, learning, others);
+  repositories?: Repositories,
+): DriverActions =>
+  beside(recipes, 'writeLearnings', LEARNING_EFFECT, learning, others, repositories);
 
 /** The writeReport action beside `others`. */
 export const withStocktake = (
   recipes: Recipes,
   stocktake: DriverActions,
   others: DriverActions,
-): DriverActions => beside(recipes, 'writeReport', STOCKTAKE_EFFECT, stocktake, others);
+  repositories?: Repositories,
+): DriverActions =>
+  beside(recipes, 'writeReport', STOCKTAKE_EFFECT, stocktake, others, repositories);
 
 /** The writeFindings action beside `others`. */
 export const withPilot = (
   recipes: Recipes,
   pilot: DriverActions,
   others: DriverActions,
-): DriverActions => beside(recipes, 'writeFindings', PILOT_EFFECT, pilot, others);
+  repositories?: Repositories,
+): DriverActions => beside(recipes, 'writeFindings', PILOT_EFFECT, pilot, others, repositories);
 
 /**
  * The openPullRequest action and rack's together, for the driver: each attempt goes to the one its
@@ -322,12 +336,13 @@ export const withRack = (
   recipes: Recipes,
   openPullRequest: DriverActions,
   rack: DriverActions,
+  repositories?: Repositories,
 ): DriverActions => {
   return routed(
-    (state, ref) =>
-      recipeOf(state, recipes, ref)?.action(ref.stepId) === 'openPullRequest'
-        ? openPullRequest
-        : rack,
+    (state, ref) => {
+      const recipe = recipeOf(state, recipes, ref, askedOf(state, ref.batchId, repositories));
+      return recipe?.action(ref.stepId) === 'openPullRequest' ? openPullRequest : rack;
+    },
     (key) =>
       Object.values(EFFECTS).includes(effectKey.decode(key).effect)
         ? rack.target

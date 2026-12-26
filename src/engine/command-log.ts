@@ -8,6 +8,7 @@ import type { EventStore, EventStoreTransaction } from './event-store.ts';
 import { emptyState, fold, refusalKey, type State } from './fold.ts';
 import { foldStore } from './fold-slices.ts';
 import type { Recipes } from './recipes.ts';
+import type { Repositories } from './shelf.ts';
 
 /** Time between Conditioning and Stuck reminders: 2 days (architecture §4.3). */
 export const defaultReminderMs = 2 * 24 * 3_600_000;
@@ -17,6 +18,8 @@ export const defaultRoutingMs = 3_600_000;
 export interface CommandLogOptions {
   store: EventStore;
   recipes: Recipes;
+  /** The Brewery's repositories, read at each decision. */
+  repositories?: Repositories | undefined;
   /** Default `defaultReminderMs`. */
   reminderMs?: number;
   /** Default `defaultRoutingMs`. */
@@ -96,6 +99,7 @@ export const createCommandLog = (options: CommandLogOptions): FoldingCommandLog 
     return decide(state(), asked, {
       now,
       recipes,
+      repositories: options.repositories,
       reminderMs,
       routingMs,
       lessonRepeats,

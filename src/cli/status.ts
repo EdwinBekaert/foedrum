@@ -39,6 +39,7 @@ import { fixRoundPaused, recipeHasWayBack, shownPause } from '../engine/pull-req
 import { counted, totalParts } from '../engine/receipt.ts';
 import type { Recipes } from '../engine/recipes.ts';
 import { reviewedAt, scopeLines } from '../engine/scope-review.ts';
+import { type Repositories, recipesFor } from '../engine/shelf.ts';
 import { byHandText } from '../engine/sibling-pull-requests.ts';
 import { issueNumbers, refusedLines, sessionCommand, shortSha } from '../engine/status-comment.ts';
 import { oneLine, verdictAt } from '../engine/stuck-text.ts';
@@ -253,7 +254,7 @@ const underWay = (batch: Batch, checks?: SlotsIn): string[] =>
     if (
       checks !== undefined &&
       attempt.phase === 'scheduled' &&
-      checks.slots.isCheck(batch, step.id) &&
+      checks.slots.isCheck(batch, step.id, checks.state) &&
       waitsForSlot(checks.state, checks.slots, ref, checks.slots.starts)
     ) {
       return [`${step.id} #${attempt.attempt} ${slotWait(checks)}`];
@@ -417,7 +418,10 @@ export const describeState = (
   slots?: CheckSlots,
   /** The Brewery's recipes, which say whether a fix round can start at all. */
   recipes?: () => Recipes,
+  repositories?: Repositories,
 ): DescribedState => {
+  // The recipes as this batch asks them.
+  const bound = recipes && (() => recipesFor(recipes(), state, batch.id, repositories));
   const rows = batchRows(state, batch);
   const now = batchState(batch, rows);
   const words = stateWords[now.kind];
@@ -461,14 +465,14 @@ export const describeState = (
           merged: lane.pullRequests.filter((url) => ends[url] === 'merged'),
           closed: lane.pullRequests.filter((url) => ends[url] === 'closed'),
         });
-        const unready = mergeWaits(state, batch, loadedRecipes(recipes));
+        const unready = mergeWaits(state, batch, loadedRecipes(bound));
         const on = unreadyOnTap(batch, unready);
         const asks = on === undefined ? what : unreadyWords[on];
         // Beside one to merge, one that is not ready is named apart.
         const held = on === undefined ? now.for.pullRequests.filter((url) => unready.has(url)) : [];
         const open = now.for.pullRequests.filter((url) => !held.includes(url)).join(' ');
         const notYet = held.length === 0 ? '' : `not ready to merge yet: ${held.join(' ')}`;
-        const waits = [...fixWait(state, batch, recipes), ...mergedTreeWait(state, batch, slots)];
+        const waits = [...fixWait(state, batch, bound), ...mergedTreeWait(state, batch, slots)];
         const message = [open, notYet, ended, ...waits].filter((part) => part !== '').join('; ');
         return {
           state: words,
@@ -539,11 +543,12 @@ export const statusRow = (
   slots?: CheckSlots,
   /** The Brewery's recipes, which say whether a fix round can start at all. */
   recipes?: () => Recipes,
+  repositories?: Repositories,
 ): string[] => {
   const failing = failingParts(batch, at);
   // A batch whose rendering throws is still shown, with its mark, and the board goes on.
   try {
-    const { state: now, detail } = describeState(state, batch, at, slots, recipes);
+    const { state: now, detail } = describeState(state, batch, at, slots, recipes, repositories);
     const pause = shownPause(state, batch);
     const paused = pause === undefined ? [] : [`paused ${pauseLine(pause)}`];
     const owner = interactive.get(batch.id);
@@ -581,11 +586,13 @@ export const boardRow = (
   slots?: CheckSlots,
   /** The Brewery's recipes, which say whether a fix round can start at all. */
   recipes?: () => Recipes,
+  repositories?: Repositories,
 ): { cells: [string, string, string]; message: string; paused?: string } => {
   const failing = failingParts(batch, at);
   // A batch whose rendering throws is still shown, with its mark, and the board goes on.
   try {
-    const { state: now, short, message } = describeState(state, batch, at, slots, recipes);
+    const described = describeState(state, batch, at, slots, recipes, repositories);
+    const { state: now, short, message } = described;
     const pause = shownPause(state, batch);
     // A findings stop numbers its open findings and says the line to type, as the status row does.
     const open = numberedFindings(state, batch);
@@ -637,6 +644,7 @@ export const formatStatus = (
   all?: boolean,
   /** The Brewery's recipes, which say whether a fix round can start at all. */
   recipes?: () => Recipes,
+  repositories?: Repositories,
 ): string => {
   const every = [...state.batches.values()];
   const batches = all === true ? every : every.filter((batch) => !isFinished(state, batch));
@@ -653,7 +661,9 @@ export const formatStatus = (
           counted(batches.length, 'batch', 'batches'),
           '',
           ...columns(
-            batches.map((batch) => statusRow(state, batch, interactive, now, slots, recipes)),
+            batches.map((batch) =>
+              statusRow(state, batch, interactive, now, slots, recipes, repositories),
+            ),
           ),
         ];
   const hidden =
@@ -764,8 +774,11 @@ export const formatOrderStatus = (
   now?: Date,
   /** The Brewery's cap on check steps, whose waiting checks it names. */
   slots?: CheckSlots,
+  repositories?: Repositories,
 ): string => {
-  const rows = batches.map((batch) => statusRow(state, batch, interactive, now, slots, recipes));
+  const rows = batches.map((batch) =>
+    statusRow(state, batch, interactive, now, slots, recipes, repositories),
+  );
   const count = `${batches.length} ${batches.length === 1 ? 'batch' : 'batches'}`;
   const { planning, brewing } = orderTokens(state, batches);
   const byHand = mergedByHandLines(state, batches);

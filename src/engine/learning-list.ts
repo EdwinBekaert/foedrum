@@ -215,7 +215,7 @@ const runnable = (state: State, { batch, step, attempt }: LessonSource): Finishe
 export const innkeeperSources = (
   state: State,
   sources: readonly LessonSource[],
-  chooses: (recipe: string, step: string) => boolean,
+  chooses: (recipe: string, step: string, batch: string) => boolean,
 ): LessonSource[] =>
   sources.flatMap((cited) => {
     const steps = state.batches.get(cited.batch)?.steps ?? [];
@@ -229,7 +229,7 @@ export const innkeeperSources = (
       return (
         ran?.outcome.kind === 'needs_input' &&
         ran.recipe !== undefined &&
-        chooses(ran.recipe, each.step)
+        chooses(ran.recipe, each.step, each.batch)
       );
     });
     return found === undefined ? [] : [found];

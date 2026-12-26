@@ -18,6 +18,7 @@ import { batchRows, type SubOrderRow } from './order-end.ts';
 import { orderEnd } from './order-end-rows.ts';
 import { planApproval } from './plan-applied.ts';
 import type { Recipes } from './recipes.ts';
+import { type Repositories, recipesFor } from './shelf.ts';
 
 /** The labels of the lanes, in the order a batch moves through them. */
 export const laneLabels = LaneLabelName.options;
@@ -114,6 +115,7 @@ export interface LaneLabelEffectsOptions {
   host: LaneLabelHost;
   /** Tells which recipes have a way back from their pull request; without them, all do. */
   recipes?: Recipes;
+  repositories?: Repositories | undefined;
 }
 
 /**
@@ -122,7 +124,7 @@ export interface LaneLabelEffectsOptions {
  * recorded; its target issue keeps only `foedrum:claimed`.
  */
 export const laneLabelEffects = (options: LaneLabelEffectsOptions): DriverEffects => {
-  const { brewery, host, recipes } = options;
+  const { brewery, host, recipes, repositories } = options;
   // The revision behind each key `due` gave; the driver asks `due` before it applies a key.
   const dues = new Map<string, DueLabel>();
   const dueFor = (key: string): DueLabel => {
@@ -152,7 +154,8 @@ export const laneLabelEffects = (options: LaneLabelEffectsOptions): DriverEffect
       const revision = revisions.length + 1;
       const previous = revisions.at(-1);
       // On tap with no pull request ready to merge, no merge waits on the person.
-      const unready = unreadyOnTap(batch, mergeWaits(state, batch, recipes));
+      const bound = recipes && recipesFor(recipes, state, batchId, repositories);
+      const unready = unreadyOnTap(batch, mergeWaits(state, batch, bound));
       const label =
         unready === undefined ? (laneLabel(batch, batchRows(state, batch)) ?? null) : null;
       // Nothing to show, or shown already; a batch cancelled before its first label has none.

@@ -9,6 +9,8 @@ import type { AttemptEnd, BrewerRunner } from '../engine/brewer-runner.ts';
 import { passedTreeBefore } from '../engine/check-readings.ts';
 import type { Batch, State } from '../engine/fold.ts';
 import type { StepChecks } from '../engine/recipe-files.ts';
+import type { Asked } from '../engine/recipes.ts';
+import { askedOf, type Repositories } from '../engine/shelf.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
 import type { CoverageFormat, ReadCoverage } from '../formats/coverage-report.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
@@ -86,6 +88,8 @@ export interface CheckRunnerOptions {
   state: () => State;
   /** The checks of the recipes' check steps (`loadRecipes`). */
   checks: StepChecks;
+  /** The Brewery's repositories, which say what a batch asks its recipe's steps with. */
+  repositories?: Repositories;
   /** The commands of a repository's checks (`foedrum.jsonc`), or undefined when it lists none. */
   repositoryChecks: (repo: string) => RepositoryChecks | undefined;
   /** The test report `foedrum.jsonc` names: where a run's tests outside the test map are found. */
@@ -102,12 +106,12 @@ export interface CheckRunnerOptions {
    * Whether a step is the Cellarman's, whose failed route hands a Gauger round back as a findings
    * route does: a red proof may prove such a round by passing. Without it, no failed route does.
    */
-  cellarman?: (recipe: string, stepId: string) => boolean;
+  cellarman?: (recipe: string, stepId: string, asked?: Asked) => boolean;
   /**
    * Whether a step is the lone Taster that reads the tests right after the red proof: it reads the
    * round its own findings send back, so such a round on code may rewrite the first round's tests.
    */
-  testsTaster?: (recipe: string, stepId: string) => boolean;
+  testsTaster?: (recipe: string, stepId: string, asked?: Asked) => boolean;
   /**
    * A scratch worktree of a commit of a repository, where a red proof applies a surviving mutant's
    * edit to prove a Gauger round a mutant step's findings route sent back. Without it no such round
@@ -533,7 +537,8 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       );
     }
     const recipe = batch.recipe?.name ?? '';
-    const refs = checks.find(recipe, stepId);
+    const asked = askedOf(state(), batchId, options.repositories);
+    const refs = checks.find(recipe, stepId, asked);
     if (refs === undefined)
       return blocked('divergence', `recipe ${recipe} has no check step ${stepId}`);
     // A claimed pull request's head is a stranger's code: its setup and checks run only where an OS
@@ -541,7 +546,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     // of a stranger's tree judge nothing, so none is read, and a red proof, which needs them, is
     // refused rather than read as a pass.
     if (batch.claimedPullRequest !== undefined) {
-      if (checks.proves(recipe, stepId) !== undefined) {
+      if (checks.proves(recipe, stepId, asked) !== undefined) {
         return blocked(
           'environment',
           `step ${stepId} of recipe ${recipe} is a red proof, which a claimed pull request's batch cannot run: brew it with the guest-tasting recipe`,
@@ -555,7 +560,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
           `the head of a claimed pull request is a stranger's code and nothing sandboxes it ${where}: serve it on Linux or macOS at the sandboxed level`,
         );
       }
-      if (checks.runsSystem?.(recipe, stepId) === true) {
+      if (checks.runsSystem?.(recipe, stepId, asked) === true) {
         const system = options.systemRun?.(worktree.repo) ?? DEFAULT_SYSTEM_RUN;
         const line = 'start' in system ? system.start : system.command;
         const settle = 'start' in system ? { settleMs: durationMs(system.settle) } : {};
@@ -564,11 +569,13 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       }
       return checksOf(refs, worktree, current.deadlineAt, signal, { goOn: true });
     }
-    if (checks.measures?.(recipe, stepId) === true) return measure(batch, stepId, worktree, signal);
-    const of = checks.proves(recipe, stepId);
+    if (checks.measures?.(recipe, stepId, asked) === true) {
+      return measure(batch, stepId, worktree, signal);
+    }
+    const of = checks.proves(recipe, stepId, asked);
     // A survey's check reads the map the survey proposed against one run: none when the survey
     // found the map fresh, or kept by the Brewery, or changed its docs part only.
-    const survey = checks.surveys?.(recipe, stepId);
+    const survey = checks.surveys?.(recipe, stepId, asked);
     if (
       survey !== undefined &&
       (surveyNeedsNoRun(batch, survey.of) || (await surveyedDocsOnly(batch, worktree, signal)))

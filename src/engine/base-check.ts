@@ -19,6 +19,7 @@ import { pullRequestRoute, pullRequestWhy, sentBackFrom } from './pull-request-f
 import { personsDraft } from './ready-for-review.ts';
 import { type Recipes, skippedByWhen } from './recipes.ts';
 import { repositoryOf } from './repository-of.ts';
+import { type Repositories, recipesFor } from './shelf.ts';
 import { plain, readingText, roundsText } from './status-comment.ts';
 
 /** What a merge-tree of a pull request's head and its base's tip came to. */
@@ -291,6 +292,7 @@ export interface BaseConflictEffectsOptions {
   marks: Pick<IssueMarks, 'findComment' | 'comment'>;
   /** The Brewery's recipes: a batch whose recipe has the route back is fixed. */
   recipes: Recipes;
+  repositories?: Repositories | undefined;
   /** How long one effect may take; the driver's default when left out (`DriverEffects`). */
   deadlineMs?: number;
 }
@@ -354,16 +356,17 @@ export const baseConflictEffects = (options: BaseConflictEffectsOptions): Driver
           ? new Set([...sentBackFrom(batch), ...stuckOn])
           : undefined;
       if (kind !== 'on_tap' && sentBack === undefined) return [];
+      const bound = recipesFor(recipes, state, batchId, options.repositories);
       const posts = [
         ...conflictPosts(batch).map(({ n, check }) => ({
           check,
           key: conflictKey(batchId, n),
-          text: conflictText(batchId, check, fixRounds(recipes, batch, true)),
+          text: conflictText(batchId, check, fixRounds(bound, batch, true)),
         })),
         ...failurePosts(batch).map(({ n, check }) => ({
           check,
           key: failureKey(batchId, n),
-          text: failureText(batchId, check, fixRounds(recipes, batch, false)),
+          text: failureText(batchId, check, fixRounds(bound, batch, false)),
         })),
       ];
       const due = [];

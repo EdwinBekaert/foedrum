@@ -97,6 +97,7 @@ import { mergedOf, readySubOrders } from './ready-set.ts';
 import { recipeLabels } from './recipe-labels.ts';
 import type { Recipe, Recipes } from './recipes.ts';
 import { type ReleaseReader, recordReleases } from './releases.ts';
+import { askedOf, type Repositories } from './shelf.ts';
 
 /**
  * What the intake reads: the open issues of a target repository (architecture §3.1's `Tracker`)
@@ -215,6 +216,8 @@ export interface IntakeOptions {
    * without them, every recipe has a way back.
    */
   recipes?: Recipes;
+  /** Every repository of the Brewery, with or without an intake filter, which the recipes are asked with. */
+  breweryRepositories?: Repositories | undefined;
   /**
    * What reads the latest release of each repository a `release` blocker waits on, which each pass
    * records once it holds the blockers' merges; none by default.
@@ -1012,7 +1015,8 @@ export const createIntake = (options: IntakeOptions): Intake => {
       const recipe = label ?? fallback;
       if (recipe === undefined) continue;
       // A claimed batch or a retry, whose recipe the walk could not see: it waits.
-      const hold = routeHold(log.state(), recipe, limits);
+      const asked = askedOf(log.state(), batch.id, options.breweryRepositories);
+      const hold = routeHold(log.state(), recipe, limits, asked);
       if (hold !== undefined) {
         notRouted(batch.id, holdText(hold));
         continue;
@@ -1059,7 +1063,8 @@ export const createIntake = (options: IntakeOptions): Intake => {
     }
     // After the checks and reviews, which say whether a brief is still current.
     if (drafts !== undefined && !signal.aborted) {
-      await recordDraftHolds({ log, drafts, recipes: options.recipes, clock, failed }, signal);
+      const { recipes, breweryRepositories: repositories } = options;
+      await recordDraftHolds({ log, drafts, recipes, repositories, clock, failed }, signal);
     }
     if (bases.length > 0 && !signal.aborted) {
       await checkBases({ log, repositories: bases, clock, failed }, signal);

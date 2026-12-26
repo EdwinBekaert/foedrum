@@ -21,7 +21,8 @@ import {
   type StepBrewers,
   type StepChecks,
 } from '../engine/recipe-files.ts';
-import type { Recipes } from '../engine/recipes.ts';
+import type { Asked, Recipes } from '../engine/recipes.ts';
+import { askedFor, shelfOf } from '../engine/shelf.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { SANITIZER } from '../engine/turned-off.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
@@ -232,8 +233,12 @@ export const repositoryIn = (
 export const storePath = (root: string): string => join(root, '.foedrum', 'index.db');
 
 /** The recipes the step `stepId` of `recipe` offers a person to choose from. */
-export const offered = (setup: Pick<ServeSetup, 'brewers'>, recipe: string, stepId: string) =>
-  setup.brewers.find(recipe, stepId)?.choices ?? [];
+export const offered = (
+  setup: Pick<ServeSetup, 'brewers'>,
+  recipe: string,
+  stepId: string,
+  asked?: Asked,
+) => setup.brewers.find(recipe, stepId, asked)?.choices ?? [];
 
 /**
  * Why the Brewery's default recipe cannot brew an issue with no recipe label, or undefined: the
@@ -242,14 +247,17 @@ export const offered = (setup: Pick<ServeSetup, 'brewers'>, recipe: string, step
  * issue and has fewer than the two options a question needs. The rules are
  * docs/design/intake/routing.md's.
  */
-export const defaultRefusal = (setup: ServeSetup): string | undefined => {
+export const defaultRefusal = (
+  setup: ServeSetup,
+  asked: Asked = askedFor(setup.repositories),
+): string | undefined => {
   const name = setup.defaultRecipe;
-  const recipe = setup.recipes.find(name);
+  const recipe = setup.recipes.find(name, asked);
   if (recipe === undefined) return `the Brewery has no recipe ${name} to brew it with by default`;
   if (recipe.type !== 'mash')
     return `the Brewery's default recipe ${name} is of type ${recipe.type}`;
   if (!recipe.choosesRecipe(recipe.firstStep)) return undefined;
-  const choices = offered(setup, name, recipe.firstStep);
+  const choices = offered(setup, name, recipe.firstStep, asked);
   if (choices.length >= 2) return undefined;
   const [only] = choices;
   return only === undefined
@@ -634,7 +642,9 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
   }
   const { brewery } = config;
   const workRoot = workRootOf(local, home, brewery);
-  const sanitizer = loaded.catalog.brewers.find(({ name }) => name === SANITIZER);
+  const shelf = shelfOf(loaded, config.turnedOff);
+  // The sanitizer runs outside every batch, so no batch gives its repository.
+  const sanitizer = shelf.brewer(SANITIZER, askedFor(repositories));
   return {
     kind: 'ready',
     setup: {
@@ -647,10 +657,10 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       repositories,
       agent: resolved.name,
       models: resolved.agent,
-      recipes: loaded.recipes,
+      recipes: shelf.recipes,
       defaultRecipe: config.defaultRecipe ?? MASH_IN,
       webAccess: config.webAccess ?? true,
-      brewers: loaded.brewers,
+      brewers: shelf.brewers,
       ...(sanitizer === undefined ? {} : { sanitizer }),
       ...(files.houseYeast === undefined ? {} : { houseYeast: files.houseYeast }),
       checks: loaded.checks,

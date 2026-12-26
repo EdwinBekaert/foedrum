@@ -145,6 +145,8 @@ An input that names a check, an action or a group of the recipe is a mistake in 
 
 **Escalation:** a brewer may set `"escalate": "<recipe>"` in its out doc; the batch re-routes (for example Pint → Deep-brew).
 
+**Code, finding by name:** `shelfOf` in `src/engine/shelf.ts` gives the recipes, brewers and lenses `loadRecipes` (`src/engine/recipe-files.ts`) loads; `askedOf` says which repository and commit a batch asks with ([ADR 2269b](../../adr/2269b-one-object-answers-for-recipes-brewers-and-lenses.md))
+
 **Code, recipe type:** `RecipeType` in `src/schemas/recipe.ts`; what each step is offered by type in `loadRecipes` (`src/engine/recipe-files.ts`); a plan's sub-orders checked by `planOutDocOf` (`src/schemas/plan.ts`); `recipeType` on `batch.recipe_chosen`, read by status through `attemptRecipeTypeOf` ([ADR 0365](../../adr/0365-a-recipe-has-a-type-mash-or-brew.md))
 
 **Code, recipe guidance:** `RecipeGuidance` in `src/schemas/recipe.ts`, required of every recipe offered as a choice, which `loadRecipes` (`src/engine/recipe-files.ts`) refuses without it; rendered by `recipesInput` in `src/brewers/attempt-inputs.ts` ([ADR 0375](../../adr/0375-every-recipe-offered-as-a-choice-carries-guidance-the-models-that-choose-read.md)); one line written into a recipe's text, comments kept, by `editGuidance` in `src/engine/guidance-edit.ts` ([ADR 1190c](../../adr/1190c-guidance-line-is-spliced-into-the-recipe-text-as-one-string.md))

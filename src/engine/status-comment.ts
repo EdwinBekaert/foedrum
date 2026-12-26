@@ -84,6 +84,7 @@ import { counted, engineParts, receiptLinesOf, receiptParts, totalParts } from '
 import type { Recipe, Recipes } from './recipes.ts';
 import { reviewedAt, scopeAt, scopeLines } from './scope-review.ts';
 import { resumedAfterOverrun, unreached } from './session-resume.ts';
+import { type Repositories, recipesFor } from './shelf.ts';
 import { stateText } from './sibling-pull-requests.ts';
 import { pastBySkip, pastLine } from './skip-past.ts';
 import { outDocLink, outDocPlace } from './state-branch.ts';
@@ -2054,6 +2055,7 @@ export interface StatusEffectsOptions {
   brewery: string;
   comments: StatusComments;
   recipes: Recipes;
+  repositories?: Repositories | undefined;
   clock: () => Date;
   /** The state branch on the code host, `https://<host>/<brewery>/blob/foedrum/state`. */
   stateBranchUrl?: string;
@@ -2100,6 +2102,7 @@ export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
     if (byBatch.has(batchId)) return byBatch.get(batchId);
     const batch = state.batches.get(batchId);
     const name = batch?.recipe?.name;
+    const bound = recipesFor(recipes, state, batchId, options.repositories);
     // A batch whose end was shown has no revision due, so nothing renders its plan comment either.
     const due =
       batch === undefined || batch.endShown === true
@@ -2107,8 +2110,8 @@ export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
         : statusDue(
             state,
             batchId,
-            recipes,
-            name === undefined ? undefined : listedSteps(recipes.find(name)),
+            bound,
+            name === undefined ? undefined : listedSteps(bound.find(name)),
             stateBranchUrl,
             planComment?.(state, batchId),
             login,

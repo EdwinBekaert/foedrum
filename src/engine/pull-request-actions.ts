@@ -62,9 +62,10 @@ import {
 import type { PushRefusal } from './push-refused.ts';
 import { type ChangedFile, sizeOf } from './read-first.ts';
 import { type Brewed, brewedOf } from './receipt.ts';
-import type { Recipes } from './recipes.ts';
+import type { Asked, Recipes } from './recipes.ts';
 import { repositoryOf } from './repository-of.ts';
 import { stepLensesOf } from './security-findings.ts';
+import { askedOf, recipesFor } from './shelf.ts';
 import { siblingSection, type VisibilityOf } from './sibling-pull-requests.ts';
 import { taskTreeStart } from './task-tree.ts';
 import { textNeedingCode } from './text-needs-code.ts';
@@ -206,7 +207,7 @@ export interface PullRequestActionsOptions {
    * The brewer a recipe has write How it works, as the body names it after "the"; none when the
    * recipe cannot tell.
    */
-  writerOf?: (recipe: string) => string | undefined;
+  writerOf?: (recipe: string, asked?: Asked) => string | undefined;
   /**
    * What a change of a lens file and code is evaluated with: without it the
    * Brewery cannot take the text off a branch, so such a change is not stopped.
@@ -217,6 +218,8 @@ export interface PullRequestActionsOptions {
 /** What the pull request's body is rendered from, read when the effect applies. */
 interface BodyFrom {
   order: OrderIssue;
+  /** What the batch asks the recipes with. */
+  asked: Asked;
   /** The claimed target issue a sub-order of its order is part of. */
   partOf?: PullRequestTextInput['partOf'];
   reports: readonly StepReport[];
@@ -545,7 +548,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
 
   const render = async (from: BodyFrom, signal?: AbortSignal) => {
     const { order, partOf, reports, isCommit, recipe, brewed, key, siblings, testFirstOff } = from;
-    const writer = recipe === undefined ? undefined : writerOf?.(recipe);
+    const writer = recipe === undefined ? undefined : writerOf?.(recipe, from.asked);
     return pullRequestText({
       unmeasuredText: await from.unmeasuredText(signal),
       title: await orderTitle(order, signal),
@@ -866,11 +869,14 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       };
       // A skip with a note of its own, such as the documentation step's, was not for the plan.
       const testSteps = [...(batch.skipped ?? [])].filter((id) => !batch.skipNotes?.has(id));
+      const asked = askedOf(state, batchId, repositories);
+      const bound = options.recipes && recipesFor(options.recipes, state, batchId, repositories);
       const from = (key: BatchEffectKey): BodyFrom => ({
         unmeasuredText,
         order,
+        asked,
         ...(partOf === undefined ? {} : { partOf }),
-        reports: stepReports(batch, stepLensesOf(batch, options.recipes)),
+        reports: stepReports(batch, stepLensesOf(batch, bound)),
         isCommit: knownCommits(state, batchId),
         ...(batch.recipe === undefined ? {} : { recipe: batch.recipe.name }),
         ...(brewed === undefined ? {} : { brewed }),

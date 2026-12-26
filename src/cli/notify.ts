@@ -10,6 +10,7 @@ import { type State, unendedPullRequests } from '../engine/fold.ts';
 import { kindOfStop } from '../engine/lane-labels.ts';
 import { mergeWaits } from '../engine/merge-wait.ts';
 import type { Recipes } from '../engine/recipes.ts';
+import { type Repositories, recipesFor } from '../engine/shelf.ts';
 import { wallClock } from '../engine/wall-clock.ts';
 import { type ExecProcess, whyKilled } from '../platform/processes.ts';
 import { LocalConfig } from '../schemas/local-config.ts';
@@ -165,7 +166,12 @@ export { kindOfStop };
  */
 export const waitingIn = (
   state: State,
-  { brewery, hostname, recipes }: { brewery: string; hostname: string; recipes?: Recipes },
+  {
+    brewery,
+    hostname,
+    recipes,
+    repositories,
+  }: { brewery: string; hostname: string; recipes?: Recipes; repositories?: Repositories },
 ): Waiting[] =>
   [...state.batches.values()].flatMap((batch): Waiting[] => {
     const { id: batchId, lane } = batch;
@@ -185,7 +191,8 @@ export const waitingIn = (
     }
     // A batch sent back to brew a fix is on tap again after more attempts: ready once more.
     const attempts = [...batch.steps.values()].reduce((sum, step) => sum + step.attempts.size, 0);
-    const waits = mergeWaits(state, batch, recipes);
+    const bound = recipes && recipesFor(recipes, state, batchId, repositories);
+    const waits = mergeWaits(state, batch, bound);
     return unendedPullRequests(batch)
       .filter((url) => !waits.has(url))
       .map((url) => ({ key: key(`notify.merge.${attempts}.${url}`), kind: 'merge', name, url }));

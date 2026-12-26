@@ -74,6 +74,7 @@ import { writingBrewerOf } from '../engine/recipe-writer.ts';
 import type { Recipes } from '../engine/recipes.ts';
 import { ownRepoOf, repositoryOf } from '../engine/repository-of.ts';
 import { reviewReplyEffects } from '../engine/review-reply.ts';
+import { askedOf, recipesFor } from '../engine/shelf.ts';
 import { siblingEffects } from '../engine/sibling-pull-requests.ts';
 import { StateBranchStopError } from '../engine/state-branch.ts';
 import { STATE_BRANCH, type StartResult } from '../engine/state-branch-git.ts';
@@ -416,8 +417,8 @@ export const wireDriver = async (
   await visibilities.read(signal);
   // What the state machine decides by: the recipes of the setup of the moment.
   const recipes: Recipes = {
-    find: (name) => live().recipes.find(name),
-    turnedOff: (name) => live().recipes.turnedOff?.(name),
+    find: (name, asked) => live().recipes.find(name, asked),
+    turnedOff: (name, asked) => live().recipes.turnedOff?.(name, asked),
   };
   const orderText = githubOrderText(reads, setup.brewery);
   // The stocktake's read of the last findings file and its report's commit share the audits
@@ -430,6 +431,9 @@ export const wireDriver = async (
   const drafts = readyForReviewEffects({
     host: githubPullRequestDrafts({ client, reads }),
     recipes,
+    get repositories() {
+      return live().repositories;
+    },
   });
   let driver: Driver | undefined;
   const state = () => {
@@ -446,6 +450,8 @@ export const wireDriver = async (
   const clone = (repo: string) => worktreeClonePath(setup.workRoot, repositoryCalled(repo));
   /** Everything a step works with that comes from the Brewery's files, built from one setup. */
   const build = (setup: ServeSetup) => {
+    const { repositories } = setup;
+    const askedBy = (batchId: string) => askedOf(state(), batchId, repositories);
     const repositoryNamed = (repo: string) => repositoryIn(setup, repo);
     // A repository's test map at a commit of its clone, or the Brewery's for it.
     const mapKeptIn = (repo: string) =>
@@ -474,6 +480,7 @@ export const wireDriver = async (
       brewery: setup.brewery,
       comments,
       recipes: setup.recipes,
+      repositories,
       clock,
       stateBranchUrl,
       proofUrl,
@@ -501,16 +508,17 @@ export const wireDriver = async (
       brewery: setup.brewery,
       host: marks,
       recipes: setup.recipes,
+      repositories,
     });
     // The recipe an answer to the Innkeeper chose, as a label on the issue, once.
     const recipeLabels = recipeLabelEffects({ brewery: setup.brewery, host: marks });
     // A claimed batch the store has keeps its marks and release due, intake or not.
     const claimed = [
-      ...createCommandLog({ store, recipes: setup.recipes }).state().batches.values(),
+      ...createCommandLog({ store, recipes: setup.recipes, repositories }).state().batches.values(),
     ].some((batch) => batch.repo !== undefined);
     // A conflict with a base that moved, posted on its pull request, and a failing check on its
     // merged tree, which says when the recipe sends the batch back to fix it.
-    const conflicts = baseConflictEffects({ marks, recipes: setup.recipes });
+    const conflicts = baseConflictEffects({ marks, recipes: setup.recipes, repositories });
     // A ready pull request's merge brief, on it, its title read as an issue's.
     const briefs = mergeBriefEffects({
       host: {
@@ -521,7 +529,8 @@ export const wireDriver = async (
         hide: comments.hide,
       },
       recipes: setup.recipes,
-      redProof: (recipe) => setup.checks.redProof(recipe)?.id,
+      repositories,
+      redProof: (recipe, asked) => setup.checks.redProof(recipe, asked)?.id,
       login,
       proofUrl,
     });
@@ -536,10 +545,12 @@ export const wireDriver = async (
         hide: comments.hide,
       },
       recipes: setup.recipes,
+      repositories,
       login,
       proofUrl,
       systemRun: (repo) => repositoryNamed(repo)?.systemRun,
-      runsSystem: (recipe, stepId) => setup.checks.runsSystem?.(recipe, stepId) === true,
+      runsSystem: (recipe, stepId, asked) =>
+        setup.checks.runsSystem?.(recipe, stepId, asked) === true,
     });
     // What a review round did with each remark, replied on the pull request.
     const replies = reviewReplyEffects({
@@ -559,6 +570,7 @@ export const wireDriver = async (
       host: { ...subIssues, createLabel: marks.createLabel },
       brewery: setup.brewery,
       recipes: setup.recipes,
+      repositories,
     });
     // What a merged batch leaves in each repository, in that repository's leftovers issue, and the
     // note on the pull request of the survivors a blocking Brett step left, before the status comment
@@ -566,6 +578,7 @@ export const wireDriver = async (
     const mutantsCaps = mutantsCapEffects({
       host: { ...marks, find: comments.find, create: comments.create },
       recipes: setup.recipes,
+      repositories,
       subOrderLines: setup.subOrderLines,
     });
     const pullRequests = githubPullRequests({ client, reads, login: async () => login });
@@ -622,14 +635,14 @@ export const wireDriver = async (
       visibility: visibilities.of,
       login,
       recipes: setup.recipes,
-      writerOf: (recipe) => writingBrewerOf(setup.recipes, setup.brewers, recipe),
+      writerOf: (recipe, asked) => writingBrewerOf(setup.recipes, setup.brewers, recipe, asked),
       // The lens text of a mixed change, which a person may have evaluated in an issue of its own.
       evaluation: evaluationHost({
         state: () => state(),
         repositories: pushes,
         brewery: setup.brewery,
         issues: subIssues,
-        log: createCommandLog({ store, recipes }),
+        log: createCommandLog({ store, recipes, repositories }),
         blockers: (issue, signal) =>
           githubTargetTracker(reads).blockers(setup.brewery, issue, signal),
         restore: (repo, revision, base, paths, message, signal) =>
@@ -681,9 +694,9 @@ export const wireDriver = async (
       clone: learning?.brewery,
       marks,
       brewery: setup.brewery,
-      isTrial: pilotTrialOf(setup.brewers),
+      isTrial: pilotTrialOf(setup.brewers, repositories),
     });
-    const mapLog = createCommandLog({ store, recipes });
+    const mapLog = createCommandLog({ store, recipes, repositories });
     // Rack's actions beside the pull request's, where the state branch archives.
     const { shelve, dates, drop } = stateBranch;
     const rackOf = (actions: DriverActions): DriverActions =>
@@ -695,6 +708,7 @@ export const wireDriver = async (
             rackActions({
               brewery: setup.brewery,
               recipes: setup.recipes,
+              repositories,
               state,
               store,
               shelf: { shelve, dates, drop },
@@ -704,6 +718,7 @@ export const wireDriver = async (
               temporary: join(dirname(setup.store), 'tmp'),
               clock,
             }),
+            repositories,
           );
     const plans = createAttemptPlans({
       state,
@@ -720,7 +735,7 @@ export const wireDriver = async (
       // A brewer that writes code runs the quick checks before its end, the red step's tests among
       // them.
       repoChecks: (repo) => repositoryNamed(repo)?.checks,
-      provenStep: (recipe) => setup.checks.redProof(recipe)?.of,
+      provenStep: (recipe, asked) => setup.checks.redProof(recipe, asked)?.of,
       // Where a commit-producing attempt's commits are counted.
       clone,
       // A plan's paths are checked in each repository once it is done; the brewers that read the
@@ -785,10 +800,12 @@ export const wireDriver = async (
       // A Brewery-kept map that is stale is named, never failed for: a batch cannot change it.
       testMap: { at: mapAt, keptIn: mapKeptIn },
       // The Cellarman's step is the one whose brewer keeps the red proof's tests.
-      cellarman: (recipe, stepId) =>
-        setup.brewers.find(recipe, stepId)?.brewer.guards.includes('testsUnchanged') === true,
-      testsTaster: (recipe, stepId) =>
-        setup.recipes.find(recipe)?.proofBefore(stepId) !== undefined,
+      cellarman: (recipe, stepId, asked) =>
+        setup.brewers.find(recipe, stepId, asked)?.brewer.guards.includes('testsUnchanged') ===
+        true,
+      testsTaster: (recipe, stepId, asked) =>
+        setup.recipes.find(recipe, asked)?.proofBefore(stepId) !== undefined,
+      repositories,
       // A red proof applies a survivor's edit in a scratch tree to prove a round Brett sent back.
       ...(scratchTree === undefined ? {} : { tree: scratchTree }),
       exec: shell.exec,
@@ -820,7 +837,7 @@ export const wireDriver = async (
     // The repository a batch's attempts work in.
     const repositoryOfBatch = (batchId: string) => repositoryOf(state(), batchId, worktrees).repo;
     // An attempt's brewer is the one of the recipe it was scheduled under, as its plan's.
-    const attempts = attemptBrewers({ state, brewers: setup.brewers });
+    const attempts = attemptBrewers({ state, brewers: setup.brewers, repositories });
     // The Lab tech's proof: rack's shelf, and the runner that stops a step without agent-browser and
     // writes the files of one that ran.
     const proof = proofWiring({
@@ -863,7 +880,7 @@ export const wireDriver = async (
       // The attempt's brewer has the guard; the batch's recipe says which step's tests it proves red.
       protects: (ref) =>
         attempts.guarded(ref, 'testsUnchanged')
-          ? setup.checks.redProof(recipeOf(ref.batchId) ?? '')?.of
+          ? setup.checks.redProof(recipeOf(ref.batchId) ?? '', askedBy(ref.batchId))?.of
           : undefined,
       git: shell.git,
       clone,
@@ -906,7 +923,10 @@ export const wireDriver = async (
       runner: claiming,
       keptOf: keptTestsReader({
         state,
-        provenOf: (ref) => gaugerInRecipe(setup.recipes, attemptRecipeOf(state(), ref), ref.stepId),
+        provenOf: (ref) => {
+          const bound = recipesFor(setup.recipes, state(), ref.batchId, repositories);
+          return gaugerInRecipe(bound, attemptRecipeOf(state(), ref), ref.stepId);
+        },
         git: shell.git,
         clone,
         testMap: mapAt,
@@ -927,7 +947,9 @@ export const wireDriver = async (
     });
     const isCheck = ({ batchId, stepId }: AttemptRef) => {
       const recipe = recipeOf(batchId);
-      return recipe !== undefined && setup.checks.find(recipe, stepId) !== undefined;
+      return (
+        recipe !== undefined && setup.checks.find(recipe, stepId, askedBy(batchId)) !== undefined
+      );
     };
     const runner = stepRunner({
       brewer: proof.runner(brewer),
@@ -935,9 +957,11 @@ export const wireDriver = async (
       isCheck,
       refuse: startRefusal({
         batch: (batchId) => state().batches.get(batchId),
-        redProof: (recipe) => setup.checks.redProof(recipe)?.id,
-        survey: (recipe) => setup.checks.surveyCheck?.(recipe)?.id,
-        skip: (recipe, batch, stepId) => setup.recipes.find(recipe)?.skip(batch, stepId),
+        asked: askedBy,
+        redProof: (recipe, asked) => setup.checks.redProof(recipe, asked)?.id,
+        survey: (recipe, asked) => setup.checks.surveyCheck?.(recipe, asked)?.id,
+        skip: (recipe, batch, stepId, asked) =>
+          setup.recipes.find(recipe, asked)?.skip(batch, stepId),
         repository: repositoryOfBatch,
         keptIn: mapKeptIn,
         breweryHasMap: (repo) => repositoryNamed(repo)?.testMap?.text !== undefined,
@@ -960,8 +984,10 @@ export const wireDriver = async (
           stocktakeAction,
           learningAction === undefined
             ? rackOf(pullRequestAction)
-            : withLearning(setup.recipes, learningAction, rackOf(pullRequestAction)),
+            : withLearning(setup.recipes, learningAction, rackOf(pullRequestAction), repositories),
+          repositories,
         ),
+        repositories,
       ),
       // Before each attempt of a claimed order, what changed on its issue since someone in users
       // approved it: anything asks the engineer.
@@ -989,7 +1015,10 @@ export const wireDriver = async (
       },
       runsSystem: (ref: AttemptRef) => {
         const recipe = attemptRecipeOf(state(), ref);
-        return recipe !== undefined && setup.checks.runsSystem?.(recipe, ref.stepId) === true;
+        const asked = askedBy(ref.batchId);
+        return (
+          recipe !== undefined && setup.checks.runsSystem?.(recipe, ref.stepId, asked) === true
+        );
       },
       // Then the secret scan of the text its brewers read, a commit of the repository's clone being no key.
       orderSecrets: createOrderSecretGate({
@@ -1023,6 +1052,9 @@ export const wireDriver = async (
         ),
     }),
     recipes,
+    get repositories() {
+      return live().repositories;
+    },
     clock,
     lock: () => lock,
     takes,

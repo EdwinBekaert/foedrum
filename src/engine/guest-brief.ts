@@ -51,7 +51,9 @@ import { withoutClosingKeywords } from './plain-within.ts';
 import { answerer, findingText } from './pull-request.ts';
 import { claimedPullRequestOf } from './pull-request-claims.ts';
 import { type ChangedFile, readFirstLine, sizeOf } from './read-first.ts';
+import type { Asked } from './recipes.ts';
 import { securityFinding, stepLensesOf, withheldFinding } from './security-findings.ts';
+import { askedOf, recipesFor } from './shelf.ts';
 import { pastBySkip } from './skip-past.ts';
 import { plain, readingText, shortSha } from './status-comment.ts';
 import { decider } from './typed-by.ts';
@@ -69,7 +71,7 @@ export interface GuestBriefHost
 
 export type GuestBriefEffectsOptions = Pick<
   MergeBriefEffectsOptions,
-  'recipes' | 'login' | 'proofUrl'
+  'recipes' | 'repositories' | 'login' | 'proofUrl'
 > & {
   host: GuestBriefHost;
   /**
@@ -81,7 +83,7 @@ export type GuestBriefEffectsOptions = Pick<
    * Whether step `stepId` of recipe `recipe` is the recipe's system run, as its check says; without
    * it, the step named `run`.
    */
-  runsSystem?: (recipe: string, stepId: string) => boolean;
+  runsSystem?: (recipe: string, stepId: string, asked?: Asked) => boolean;
 };
 
 const READY = '**Ready to merge.** Every check and the system run passed.';
@@ -361,11 +363,16 @@ export const guestBriefEffects = (options: GuestBriefEffectsOptions): DriverEffe
       const text = effectKey.encode(key);
       if (state.effects.has(text)) return [];
       const { repo, number } = pullRequestOf(claimed.url);
-      briefs.set(text, {
-        repo,
-        number,
-        render: renderOf(state, batch, repo, claimed.head, options),
-      });
+      const { recipes, repositories, runsSystem } = options;
+      const asked = askedOf(state, batchId, repositories);
+      const bound = {
+        ...options,
+        recipes: recipesFor(recipes, state, batchId, repositories),
+        ...(runsSystem === undefined
+          ? {}
+          : { runsSystem: (name: string, stepId: string) => runsSystem(name, stepId, asked) }),
+      };
+      briefs.set(text, { repo, number, render: renderOf(state, batch, repo, claimed.head, bound) });
       // Before the brief, so the pull request never shows two at once.
       const earlier = earlierBriefComments(state, batch).flatMap((comment) => {
         const hideKey = guestBriefHiddenKey(batchId, comment);

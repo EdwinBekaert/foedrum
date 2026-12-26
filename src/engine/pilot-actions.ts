@@ -20,6 +20,7 @@ import { plainWithin } from './plain-within.ts';
 import { brewedOf, counted, tokens as tokensText } from './receipt.ts';
 import type { StepBrewers } from './recipe-files.ts';
 import { scopeAt } from './scope-review.ts';
+import { askedOf, type Repositories } from './shelf.ts';
 import { type BreweryClone, filingActions } from './stocktake-actions.ts';
 
 export interface PilotActionsOptions {
@@ -37,13 +38,17 @@ export interface PilotActionsOptions {
  * pilot's findings. Throws, naming it, when the attempt has no recipe.
  */
 export const pilotTrialOf =
-  (brewers: Pick<StepBrewers, 'find'>): PilotActionsOptions['isTrial'] =>
+  (
+    brewers: Pick<StepBrewers, 'find'>,
+    repositories?: Repositories,
+  ): PilotActionsOptions['isTrial'] =>
   (state, ref, stepId) => {
     const recipe = attemptRecipeOf(state, ref);
     if (recipe === undefined) {
       throw new Error(`the batch ${ref.batchId} has no recipe to find the pilot's trial in`);
     }
-    return brewers.find(recipe, stepId)?.brewer.output.schema === PILOT_FINDINGS;
+    const asked = askedOf(state, ref.batchId, repositories);
+    return brewers.find(recipe, stepId, asked)?.brewer.output.schema === PILOT_FINDINGS;
   };
 
 /** What the action writes, as the batch recorded it. */

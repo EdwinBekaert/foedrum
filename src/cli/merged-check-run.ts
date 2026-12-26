@@ -13,6 +13,7 @@ import {
   mergedCheckStep,
 } from '../engine/merged-checks.ts';
 import { repositoryOf } from '../engine/repository-of.ts';
+import { askedOf } from '../engine/shelf.ts';
 import type { MergedTree } from '../workspace/merge-tree-git.ts';
 import type { ServeRepository, ServeSetup } from './serve-config.ts';
 
@@ -57,7 +58,14 @@ export const mergedCheckRun =
     const state = log.state();
     const batch = state.batches.get(due.batchId);
     const step =
-      batch === undefined ? undefined : mergedCheckStep(setup.recipes, setup.checks, batch);
+      batch === undefined
+        ? undefined
+        : mergedCheckStep(
+            setup.recipes,
+            setup.checks,
+            batch,
+            askedOf(state, batch.id, setup.repositories),
+          );
     if (batch === undefined || step === undefined) {
       return {
         kind: 'unchecked',

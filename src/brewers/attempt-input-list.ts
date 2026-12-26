@@ -37,7 +37,9 @@ import {
 } from '../engine/plan-comment.ts';
 import { changedFilesText, earlierFindingsText } from '../engine/recheck-input.ts';
 import { inputLensesOf, MAX_INPUT_BYTES, type StepBrewer } from '../engine/recipe-files.ts';
+import type { Asked } from '../engine/recipes.ts';
 import { releaseInput } from '../engine/release-input.ts';
+import { askedOf } from '../engine/shelf.ts';
 import { stocktakePlan } from '../engine/stocktake.ts';
 import { walkThroughText } from '../engine/stocktake-decisions.ts';
 import { earlierRecorded, recordedStocktake } from '../engine/stocktake-record.ts';
@@ -163,6 +165,18 @@ export function createInputsFor(
     Pick<ReturnType<typeof createCloneReads>, 'isAncestor'>,
 ) {
   const { state, brewers, now = Date.now } = options;
+
+  /** The lenses the inputs of `found` name, by name, as the batch that asks with `asked` gets them. */
+  const lensesOf = (found: StepBrewer, asked: Asked): StepBrewer['lenses'] => {
+    if (brewers.lens === undefined) return found.lenses;
+    const named = found.brewer.inputs.flatMap(({ from }) => inputLensesOf(from));
+    return new Map(
+      named.flatMap((name) => {
+        const lens = brewers.lens?.(name, asked);
+        return lens === undefined ? [] : [[name, lens] as const];
+      }),
+    );
+  };
 
   /**
    * The Brewery's other orders and the open pull requests of the batch's repository, read from
@@ -345,12 +359,14 @@ export function createInputsFor(
   }> => {
     // The recipe this attempt brews; an earlier attempt's out doc is named by its own.
     const recipe = attemptRecipeOf(state(), ref) ?? '';
+    const asked = askedOf(state(), batch.id, options.repositories ?? []);
     const stepBrewer = (id: string, attempt?: number) =>
       brewers.find(
         attempt === undefined
           ? recipe
           : (attemptRecipeOf(state(), { batchId: batch.id, stepId: id, attempt }) ?? ''),
         id,
+        asked,
       );
     // A Brewery order's folder of checkouts is no repository's, and holds each one.
     const own = 'repo' in worktree ? worktree : undefined;
@@ -450,13 +466,13 @@ export function createInputsFor(
       batch,
       stepBrewer,
       worktree: worktree.path,
-      lenses: found.lenses,
+      lenses: lensesOf(found, asked),
       brewery: repositories,
       choices: found.choices,
       corrects: found.chosenBy !== undefined || routed?.why === 'findings',
       planEntry: entry,
       release,
-      recipeHas: (id) => brewers.has(recipe, id),
+      recipeHas: (id) => brewers.has(recipe, id, asked),
       checks,
       breweryIssue: claimOrderOf(state(), batch.id).issue,
       earlierSections,

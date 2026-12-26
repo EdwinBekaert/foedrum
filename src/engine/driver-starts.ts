@@ -49,6 +49,7 @@ import {
   resumeOf,
   retriedBy,
 } from './session-resume.ts';
+import { askedOf, type Repositories } from './shelf.ts';
 import { recordedStocktake } from './stocktake-record.ts';
 import { attemptStart, sameRepo } from './task-tree.ts';
 
@@ -63,6 +64,8 @@ export interface AttemptStartsOptions {
   /** The attempt keys of the leases this driver's start expired. */
   expired: readonly string[];
   recipes: Recipes;
+  /** The Brewery's repositories, which its recipes are asked with; read at each use. */
+  repositories?: Repositories | undefined;
   worktrees: readonly RepositoryWorktrees[];
   brews: (attempt: AttemptRef) => boolean;
   reads: (attempt: AttemptRef) => boolean;
@@ -165,6 +168,10 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     withinDeadline,
   } = options;
 
+  /** The recipe `name` as the batch `batchId` asks it. */
+  const recipeCalled = (batchId: string, name: string) =>
+    recipes.find(name, askedOf(currentState(), batchId, options.repositories));
+
   /**
    * Whether attempt `ref` of `batch` merges the base at its start, keeping a conflict:
    * `startsWithMerge`, with the merging steps of the recipe the attempt was scheduled
@@ -174,7 +181,8 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     const name = attemptRecipeOf(currentState(), ref);
     return startsWithMerge(
       mergeRouteOf(batch, ref),
-      (stepId) => name !== undefined && recipes.find(name)?.mergesBase(stepId) === true,
+      (stepId) =>
+        name !== undefined && recipeCalled(ref.batchId, name)?.mergesBase(stepId) === true,
     );
   };
 
@@ -270,7 +278,8 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
           : sourceStart(state, proof);
       if (sha === undefined) {
         const name = attemptRecipeOf(state, ref);
-        const proven = name !== undefined && recipes.find(name)?.proven(ref.stepId) === true;
+        const proven =
+          name !== undefined && recipeCalled(ref.batchId, name)?.proven(ref.stepId) === true;
         made = await repository.manager.create(
           ref,
           attemptStart(batch, ref.stepId, repository, proven),
@@ -393,7 +402,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     // failed check, or findings with `needsBase`, its conflict kept for the brewer: what the round
     // answers is only there.
     const keep = routedStart(batch, ref);
-    const merges = recipes.find(name)?.mergesBase(ref.stepId) === true || keep;
+    const merges = recipeCalled(ref.batchId, name)?.mergesBase(ref.stepId) === true || keep;
     if (!merges) return true;
     let ending: Ending | undefined;
     // The signal of the fetch of the base under way: a deadline that aborts it found GitHub hung,
@@ -453,7 +462,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
         const sentOnly =
           batch !== undefined &&
           name !== undefined &&
-          recipes.find(name)?.skip(batch, ref.stepId) === ONLY_WHEN_SENT;
+          recipeCalled(ref.batchId, name)?.skip(batch, ref.stepId) === ONLY_WHEN_SENT;
         // Nothing in progress and no change but the step's own out doc, which its brewer wrote there.
         const clean = async (): Promise<boolean> => {
           const { merge } = repositoryOf(state, ref.batchId, worktrees);
