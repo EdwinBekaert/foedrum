@@ -32,8 +32,6 @@ const now = new Date('2026-10-26T09:00:00.000Z');
 const head = 'a'.repeat(40);
 const fixed = 'f'.repeat(40);
 const OPEN = 'open';
-// A posted text may name who typed a note by the command's `by` (ada) or by gh's login: these
-// tests pin the note and the Barkeeper around the name, not which of the two names it is.
 const login = 'octocat';
 const recipes = fakeRecipes({
   bare: fakeRecipe({
@@ -132,7 +130,7 @@ describe('the texts of a round a note of the Barkeeper sent back', () => {
     }
     assert.match(
       comments.at(-1) ?? '',
-      /remarks of send-back note 1 by (?:ada|octocat), typed by the Barkeeper:\n\n- the change as a whole: open/,
+      /remarks of send-back note 1 by octocat, typed by the Barkeeper:\n\n- the change as a whole: open/,
     );
   });
 
@@ -187,7 +185,7 @@ describe('the texts of a round a note of the Barkeeper sent back', () => {
     );
     assert.match(
       renderStatus(batch, undefined, { login }),
-      /after 1 round: send-back note 2 by (?:ada|octocat), typed by the Barkeeper/,
+      /after 1 round: send-back note 2 by octocat, typed by the Barkeeper/,
     );
   });
 });
