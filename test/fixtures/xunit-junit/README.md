@@ -53,3 +53,35 @@ public class CalcTests
     public void ThrownException() => throw new InvalidOperationException("boom");
 }
 ```
+
+## Asserts with their own message
+
+`own-message.xml` is what the same versions wrote in the same image for asserts that carry their own message, run in a Podman container with only the project folder mounted at `/work`:
+
+```bash
+podman run --rm -v <project folder>:/work -w /work mcr.microsoft.com/dotnet/sdk:9.0 dotnet test --logger "junit;LogFilePath=report.xml"
+```
+
+The build warns xUnit2020 on the `Assert.True(false, …)` and `Assert.False(true, …)` lines and goes on; all 4 tests failed. The machine's name in `hostname` was replaced by `host`, and line endings and a byte order mark were not kept.
+
+To record it again, make the project as above with the same `Calc.csproj`, give it this `Tests.cs` as its only source file, run the command and keep its `report.xml` as `own-message.xml`.
+
+```csharp
+using System;
+using Xunit;
+
+public class CalcTests
+{
+    [Fact]
+    public void TrueWithMessage() => Assert.True(false, "why");
+
+    [Fact]
+    public void FalseWithMessage() => Assert.False(true, "why");
+
+    [Fact]
+    public void FailWithMessage() => Assert.Fail("why");
+
+    [Fact]
+    public void ThrownException() => throw new InvalidOperationException("boom");
+}
+```
