@@ -14,10 +14,10 @@ import {
   type AttemptFacts,
   type AttemptLimits,
   type AttemptStart,
+  agentText,
   type BrewerRunner,
   type CommitsScanned,
   type CommitsSeen,
-  cut,
   type ProcessExit,
   scannedEnding,
   settleAttempt,
@@ -234,7 +234,7 @@ const exitOf = (result: StreamResult): ProcessExit => {
       if (result.exitCode !== null) return { kind: 'exited', code: result.exitCode };
       // A crash or the OOM killer on macOS and Linux: it ran, so it is retried.
       if (result.signal !== undefined) return { kind: 'killed', signal: result.signal };
-      return { kind: 'unstartable', reason: cut(result.stderr.trim()) };
+      return { kind: 'unstartable', reason: agentText(result.stderr.trim()) };
     case 'stopped':
     case 'timed-out':
       return { kind: 'stopped' };
@@ -264,11 +264,11 @@ const environmentOf = (
   // Past 255 it is a Windows crash status (NTSTATUS), which no agent exits with: a crash.
   if (exit.code > 255) return undefined;
   // stderr is the CLI's, but it may quote what the brewer wrote: a reason quotes one line of it,
-  // cut as the stream's are.
+  // shortened as the stream's are.
   const said = lastLine(stderr);
   return said === undefined
     ? `${name} refused to start with exit code ${exit.code}`
-    : `${name} refused to start: ${cut(said)}`;
+    : `${name} refused to start: ${agentText(said)}`;
 };
 
 /** Resolves after `ms`, or at once when `signal` aborts or had aborted. */
