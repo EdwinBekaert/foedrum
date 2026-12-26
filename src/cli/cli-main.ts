@@ -249,8 +249,7 @@ export const cliFromCheckout = async (
       schedules: async () => {
         const config = readConfig();
         if (config.brewery === undefined) return [];
-        // The client reads only its own keys of `options`: its runner, `exec`.
-        const client = createGitHubClient({ ...options, hostname: githubHostname(config), cwd });
+        const client = ghClient(config);
         const issues = githubScheduleIssues(createGitHubReads(client), client, config.brewery);
         return scheduleLines(config.schedules ?? [], issues, now(), zone());
       },
