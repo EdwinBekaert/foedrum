@@ -82,10 +82,14 @@ const withPartToStart = (state: State): Set<string> =>
   new Set(
     readySubOrders(state)
       // The ready set has checked the releases, not the `code` dependencies.
-      .filter(({ order, issue }) =>
-        (state.orders.get(order)?.dependencies ?? []).every(
-          ({ subOrder, blockedBy }) => subOrder !== issue || mergedOf(state, blockedBy).length > 0,
-        ),
+      .filter(
+        ({ order, issue }) =>
+          !state.orders
+            .get(order)
+            ?.dependencies.some(
+              ({ subOrder, blockedBy }) =>
+                subOrder === issue && mergedOf(state, blockedBy).length === 0,
+            ),
       )
       .map(({ order }) => orderKey(orderRefOf(state, order))),
   );
