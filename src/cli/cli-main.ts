@@ -261,12 +261,13 @@ export const cliFromCheckout = async (
         const issues = githubScheduleIssues(createGitHubReads(client), client, config.brewery);
         // Read only when an entry waits on a batch: most status runs ask nothing.
         const asked = (issue: number, recipe: string): boolean => {
-          const store = openStore(storePath(cwd));
+          // status asks only once it has read the store, so there is one to open.
+          const store = openSqliteEventStore(storePath(cwd), { readOnly: true });
           try {
-            const events = store?.eventsAfter(0) ?? [];
-            return learningAsked(fold(events.map(({ event }) => event)), issue, recipe);
+            const events = store.eventsAfter(0).map(({ event }) => event);
+            return learningAsked(fold(events), issue, recipe);
           } finally {
-            store?.close();
+            store.close();
           }
         };
         const entries = config.schedules ?? [];

@@ -216,7 +216,8 @@ export const createStartGates = (options: StartGatesOptions) => {
   const bumpSkips = async (batch: Batch, ref: AttemptRef, key: string): Promise<boolean> => {
     const system = runsSystem?.(ref) === true;
     if (bumpCheck === undefined || !(system || brews(ref))) return false;
-    if (recipes.find(attemptRecipeOf(currentState(), ref) ?? '')?.guest !== true) return false;
+    // An attempt a Taster or a system run reaches has a recipe.
+    if (recipes.find(String(attemptRecipeOf(currentState(), ref)))?.guest !== true) return false;
     const bump = await readOrThrow(
       'the pull request could not be checked for a Dependabot bump',
       () => bumpCheck(batch),
