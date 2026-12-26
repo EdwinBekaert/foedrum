@@ -4,6 +4,7 @@
 // its name, a lens the default of its folder and name. brewery-files.ts reads the files.
 
 import { BrewerFrontmatter } from '../schemas/brewer.ts';
+import type { TurnedOff } from '../schemas/brewery-config.ts';
 import { INFECTION_VERDICT } from '../schemas/infection-verdict.ts';
 import { LEARNING_LIST } from '../schemas/learning-list.ts';
 import type { Effort, ModelLevel } from '../schemas/models.ts';
@@ -70,6 +71,7 @@ import {
 import { resolveRecipe } from './resolve-recipe.ts';
 import { REFUTE_STEP } from './stocktake-record.ts';
 import { storedFieldsOf } from './succeeded-attempt.ts';
+import { turnedOffProblems, turnedOffReason } from './turned-off.ts';
 
 /** A file of the Brewery, by its path from the Brewery's root with `/`: its text, or why not. */
 export type BreweryFile = { path: string } & ({ text: string } | { unreadable: string });
@@ -266,6 +268,8 @@ export type LoadedRecipes =
       catalog: Catalog;
       /** The recipes that prove their tests red, by name: `foedrum doctor` reads their test lines. */
       testFirst: readonly string[];
+      /** One line for each name turned off that cannot be, as `turnedOffProblems` words it. */
+      turnedOffProblems: readonly string[];
     }
   /** One line per problem, each starting with the file it is about. */
   | { valid: false; problems: readonly string[] };
@@ -1995,8 +1999,12 @@ function watching(found: StepBrewer, id: string, steps: readonly LoadedStep[]): 
   return { ...found, hunters, brewer: { ...found.brewer, output } };
 }
 
-/** The recipes of `files`, or every problem they have; never some of them. */
-export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
+/**
+ * The recipes of `files`, or every problem they have; never some of them. What `turnedOff` names
+ * loads too, and only the recipes it names are offered to nobody.
+ */
+export function loadRecipes(breweryFiles: BreweryFiles, turnedOff: TurnedOff = {}): LoadedRecipes {
+  const off = new Set(turnedOff.recipes);
   const files = filesInUse(breweryFiles);
   const { lenses, unreported, problems: lensProblems } = readLenses(files.lenses);
   const { read: brewerFiles, problems: brewerProblems } = readBrewers(
@@ -2158,7 +2166,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
   const choices: RecipeChoice[] = [];
   const scoping = new Set<string>();
   for (const { path, guidance, ...choice } of offered.values()) {
-    if (choosingSteps.has(choice.name)) continue;
+    if (choosingSteps.has(choice.name) || off.has(choice.name)) continue;
     // A recipe with no brewer, as rack, one that takes stock, as stocktake, or a guest's, which
     // `foedrum pr` chooses, is a person's to start, never a model's choice.
     if (guests.has(choice.name)) continue;
@@ -2208,8 +2216,12 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       },
       stepLevels,
     },
-    recipes: { find: (name) => recipes.get(name) },
+    recipes: {
+      find: (name) => recipes.get(name),
+      turnedOff: (name) => (off.has(name) ? turnedOffReason(name) : undefined),
+    },
     testFirst: testFirstRecipes,
+    turnedOffProblems: turnedOffProblems(turnedOff, { recipes: stepBrewers, brewers, lenses }),
     brewers: {
       find: (recipe, id) => stepBrewers.get(recipe)?.get(id),
       has: (recipe, id) => recipes.get(recipe)?.has(id) ?? false,

@@ -19,6 +19,7 @@ import type { BreweryFile } from '../../src/engine/recipe-files.ts';
 import type { ModelLevel } from '../../src/schemas/models.ts';
 import { brewerForcedEnv } from '../../src/schemas/runner-env.ts';
 import { breweryConfig } from '../helpers/brewery-config.ts';
+import { recipeText, writerFile } from '../helpers/brewery-files.ts';
 import { linux, loggedIn, macos, ran, windows } from '../helpers/doctor-facts.ts';
 import { agentsFile } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
@@ -37,6 +38,7 @@ import {
   root,
   serveInputs,
 } from '../helpers/serve-brewery.ts';
+import { assertLine, defaultInputs, type OwnFiles } from '../helpers/turned-off.ts';
 
 const inputs = serveInputs;
 // What the helper's foedrum.jsonc maps acme/web's checks to.
@@ -1083,5 +1085,130 @@ describe('serveSetup: keeping the machine awake (ADR 0195)', () => {
     assert.equal(keepAwake({}, { keepAwake: false }), false);
     assert.equal(keepAwake({ keepAwake: false }, { keepAwake: true }), true);
     assert.equal(keepAwake({ keepAwake: true }, { keepAwake: false }), false);
+  });
+});
+
+describe('serveSetup: what foedrum.jsonc turns off', () => {
+  const lens = (name: string) => ({
+    path: `lenses/diff/${name}.md`,
+    text: `# ${name}\n\nMind the ${name}.\n`,
+  });
+  const roaster = writerFile('roaster');
+  // It reads two lenses in one input.
+  const reader = writerFile('roaster', {
+    inputs: [{ name: 'rules', from: 'lens:diff/malt,diff/hops' }],
+  });
+  const sniff = brewerStep('sniff', 'taster', {
+    lens: 'diff/hops',
+    onFindings: { goto: 'malting', maxRounds: 2 },
+  });
+  /** A recipe of the Brewery's own: the roaster's step, then `more`. */
+  const amber = (...more: unknown[]) => ({
+    path: 'recipes/amber.jsonc',
+    text: recipeText(
+      'amber',
+      [brewerStep('malting', 'roaster'), ...more, { action: 'openPullRequest' }],
+      { testFirst: false },
+    ),
+  });
+  const turningOff = (turnedOff: Record<string, string[]>, own: OwnFiles = {}) =>
+    defaultInputs({ turnedOff }, own);
+
+  it('takes a file of the Brewery and a default turned off, of each kind', () => {
+    const setup = ready(
+      turningOff(
+        {
+          recipes: ['stout', 'deep-mash'],
+          brewers: ['roaster', 'lab-tech'],
+          lenses: ['diff/malt', 'plan/security'],
+        },
+        { brewers: [roaster], lenses: [lens('malt')] },
+      ),
+    );
+    for (const name of ['stout', 'deep-mash']) {
+      assert.notEqual(setup.recipes.find(name), undefined, `${name} is no longer found`);
+    }
+  });
+
+  it('refuses a name to turn off that no file has, naming its kind and the name', () => {
+    const problems = refused(
+      turningOff({ recipes: ['phantom'], brewers: ['wraith'], lenses: ['diff/spectre'] }),
+    );
+    assertLine(problems, /\brecipes?\b/, /\bphantom\b/);
+    assertLine(problems, /\bbrewers?\b/, /\bwraith\b/);
+    assertLine(problems, /\blens(es)?\b/, /\bdiff\/spectre\b/);
+  });
+
+  it('refuses a name to turn off as a brewer that only a recipe has', () => {
+    assertLine(refused(turningOff({ brewers: ['stout'] })), /\bbrewers?\b/, /\bstout\b/);
+  });
+
+  it('refuses turning off a brewer that a recipe in use names, naming the recipe and its step', () => {
+    const own = { brewers: [roaster], recipes: [amber()] };
+    ready(defaultInputs({}, own));
+    const problems = refused(turningOff({ brewers: ['roaster', 'cellarman'] }, own));
+    assertLine(problems, /\broaster\b/, /\bamber\b/, /\bmalting\b/);
+    assertLine(problems, /\bcellarman\b/, /\bstout\b/, /\bbrew\b/);
+  });
+
+  it('refuses turning off a lens that a step of a recipe in use names, naming the recipe and its step', () => {
+    const own = { brewers: [roaster], lenses: [lens('hops')], recipes: [amber(sniff)] };
+    ready(defaultInputs({}, own));
+    const problems = refused(turningOff({ lenses: ['diff/hops'] }, own));
+    assertLine(problems, /\bdiff\/hops\b/, /\bamber\b/, /\bsniff\b/);
+  });
+
+  it('refuses turning off a lens that a brewer in use names in an input, naming the brewer', () => {
+    const own = { brewers: [reader], lenses: [lens('malt'), lens('hops')], recipes: [amber()] };
+    ready(defaultInputs({}, own));
+    const problems = refused(turningOff({ lenses: ['diff/hops'] }, own));
+    assertLine(problems, /\bdiff\/hops\b/, /\broaster\b/);
+  });
+
+  it('takes turning off a brewer and a lens that only recipes turned off with them name', () => {
+    ready(
+      turningOff(
+        {
+          recipes: ['amber', 'pilot-batch'],
+          brewers: ['roaster', 'pilot-formulate', 'pilot-trial', 'panelist'],
+          lenses: ['diff/malt', 'diff/hops'],
+        },
+        { brewers: [reader], lenses: [lens('malt'), lens('hops')], recipes: [amber(sniff)] },
+      ),
+    );
+  });
+
+  it('refuses turning off each recipe and brewer Foedrum starts by its name, naming what starts it', () => {
+    const started: [string, RegExp][] = [
+      ['rack', /\bserve\b/],
+      ['repitch', /\bserve\b|\bschedules?\b|learning/i],
+      ['mash-in', /foedrum mash\b(?!-)/],
+      ['guest-tasting', /foedrum pr\b/],
+      ['nip', /foedrum nip\b|Barkeeper/],
+      ['split-batch', /evaluat/i],
+      ['sanitizer', /claim/i],
+    ];
+    const problems = refused(
+      turningOff({
+        recipes: started.map(([name]) => name).filter((name) => name !== 'sanitizer'),
+        brewers: ['sanitizer'],
+      }),
+    );
+    for (const [name, starter] of started) {
+      assertLine(problems, new RegExp(`\\b${name}\\b`), starter);
+    }
+  });
+
+  it('refuses turning off the recipe defaultRecipe names, naming that setting', () => {
+    const problems = refused(
+      defaultInputs({ defaultRecipe: 'mash', turnedOff: { recipes: ['mash'] } }),
+    );
+    assertLine(problems, /\bdefaultRecipe\b/, /\bmash\b(?!-)/);
+  });
+
+  it('refuses turning off a recipe of schedules, naming that setting', () => {
+    const schedules = [{ recipe: 'stout', every: '7d' }];
+    const problems = refused(defaultInputs({ schedules, turnedOff: { recipes: ['stout'] } }));
+    assertLine(problems, /\bschedules\b/, /\bstout\b/);
   });
 });

@@ -24,6 +24,7 @@ import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { config, local, recipe, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture } from '../helpers/serve-fixture.ts';
+import { TURNED_OFF } from '../helpers/turned-off.ts';
 
 // A second recipe like stout, so the Innkeeper has two to offer beside porter and nip.
 const mild = JSON.stringify({ ...JSON.parse(recipe), name: 'mild', description: 'A mild.' });
@@ -209,6 +210,20 @@ describe('runBrew on an issue with no recipe label (ADR 0370)', () => {
       assert.equal(await runBrew(ready(), again, brew(issue)), 5, f.lines.join('\n'));
       assert.equal(f.lines.at(-1), line);
     }
+    assert.equal(log().state().batches.size, 0);
+    assert.deepStrictEqual(f.started, []);
+  });
+
+  it('foedrum brew refuses an issue labelled with a recipe turned off, before it orders it', async () => {
+    f.api = fakeGitHubApi({
+      login: 'ann',
+      issues: {
+        'acme/brewery': [{ number: 16, labels: ['recipe:stout'], author: 'ann', title: 'Dark' }],
+      },
+    });
+    const off = ready({ config: config({ turnedOff: { recipes: ['stout'] } }) });
+    assert.equal(await runBrew(off, shell(behave.succeed()), brew(16)), 5, f.lines.join('\n'));
+    assert.match(f.lines.at(-1) ?? '', TURNED_OFF);
     assert.equal(log().state().batches.size, 0);
     assert.deepStrictEqual(f.started, []);
   });

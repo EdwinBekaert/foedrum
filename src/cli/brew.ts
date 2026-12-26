@@ -488,6 +488,9 @@ export const runBrew = async (
       if (recipe !== undefined && setup.recipes.find(recipe) === undefined) {
         return refuse(`${named} carries recipe:${recipe}, which names no recipe of this Brewery`);
       }
+      // A default that is turned off never gets here: the setup refuses it.
+      const off = recipe && setup.recipes.turnedOff?.(recipe);
+      if (off) return refuse(`${named} carries recipe:${recipe}, and ${off}`);
     }
     // --take, once nothing else refuses the brew: the batch is this driver's at once, and the one
     // that held it stops. A lease that lapsed meanwhile leaves nothing to take over.

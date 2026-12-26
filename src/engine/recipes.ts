@@ -182,6 +182,11 @@ export interface Recipe {
 export interface Recipes {
   /** The recipe called `name`, or `undefined` when the Brewery has none. */
   find(name: string): Recipe | undefined;
+  /**
+   * Why no batch is started on the recipe `name`, when the Brewery turned it off; `find` still
+   * gives it, for the batches already on it.
+   */
+  turnedOff?(name: string): string | undefined;
 }
 
 /** The recipe the attempt `ref` was scheduled under, which defines its step. */

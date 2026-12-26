@@ -31,6 +31,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
 import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
+import { decomposedCommand } from '../helpers/decomposed.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { createdOf } from '../helpers/fake-github-api.ts';
@@ -43,6 +44,7 @@ import {
   openedOnTap,
   secondHead,
 } from '../helpers/open-pull-request.ts';
+import { defaultInputs, readySetup, TURNED_OFF } from '../helpers/turned-off.ts';
 import { endWindDownCommand, windDownCommand } from '../helpers/wind-down.ts';
 
 const web = 'acme/web';
@@ -1728,6 +1730,30 @@ describe('createIntake', () => {
       // What the dead pass does with the late listing settles in the next turns.
       for (let turn = 0; turn < 5; turn++) await new Promise((resolve) => setImmediate(resolve));
       assert.deepStrictEqual(lanes(), ['12-1 ordered']);
+    });
+
+    it('does not route a sub-order filed before its recipe was turned off, with the reason any order gets', async () => {
+      const setup = readySetup(defaultInputs({ turnedOff: { recipes: ['porter'] } }));
+      log = createCommandLog({ store, recipes: setup.recipes });
+      accept({ kind: 'order', batchId: '1-1', order: { issue: 1 } });
+      accept(decomposedCommand('1-1', [2], web));
+      accept({ kind: 'order', batchId: '2-1', order: { issue: 2 }, parentBatchId: '1-1' });
+      // Its issue got the label when the plan was approved; #12 is an order of its own.
+      const filed = { labels: ['recipe:porter'] };
+      const { tracker } = fakeTracker({
+        [brewery]: [labelled(2, filed), labelled(12, filed)],
+        [web]: [],
+        [api]: [],
+      });
+      await breweryIntake(tracker).poll();
+      assert.deepStrictEqual(lanes(), ['1-1 ordered', '2-1 ordered', '12-1 ordered']);
+      const reasons = new Map(
+        notices.flatMap((notice) =>
+          notice.kind === 'unrouted' ? [[notice.batchId, notice.reason] as const] : [],
+        ),
+      );
+      assert.match(reasons.get('2-1') ?? '', TURNED_OFF);
+      assert.equal(reasons.get('2-1'), reasons.get('12-1'));
     });
 
     it('never orders a sub-order: its decomposition does', async () => {

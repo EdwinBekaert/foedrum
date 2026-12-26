@@ -1026,6 +1026,28 @@ describe('BreweryConfig: sensitive paths (ADR 0201)', () => {
   });
 });
 
+describe('BreweryConfig: turnedOff', () => {
+  const turnedOff = (value: Record<string, unknown>) => config({}, { turnedOff: value });
+  const names = { recipes: ['dry-hop'], brewers: ['panelist'], lenses: ['plan/security'] };
+
+  it('takes the names turned off of each kind, recipes, brewers and lenses, each left out at will', () => {
+    for (const value of [names, { recipes: ['dry-hop'] }, { lenses: ['diff/security'] }, {}]) {
+      const result = BreweryConfig.safeParse(turnedOff(value));
+      assert.ok(result.success, JSON.stringify(result.error?.issues));
+      assert.deepEqual((result.data as { turnedOff?: unknown }).turnedOff, value);
+    }
+  });
+
+  it('refuses a kind of file it does not know under turnedOff', () => {
+    assert.equal(accepted(turnedOff(names)), true);
+    const result = BreweryConfig.safeParse(turnedOff({ ...names, models: ['claude_sub'] }));
+    assert.deepEqual(
+      result.error?.issues.map(({ path }) => path.join('.')),
+      ['turnedOff'],
+    );
+  });
+});
+
 describe('BreweryConfig: schedules (#1893)', () => {
   const schedules = (...entries: unknown[]) => config({}, { schedules: entries });
   // The paths of the issues a refused value raises, so a refusal is checked on its own field.

@@ -17,6 +17,7 @@ import { claudeModels } from '../helpers/models.ts';
 import { findingsDoc } from '../helpers/pilot-findings.ts';
 import { type PanelAnswer, panelDoc, scaledUp } from '../helpers/pilot-panel.ts';
 import { scopeDoc } from '../helpers/pilot-scope.ts';
+import { defaultInputs, outDocOfStep, readySetup } from '../helpers/turned-off.ts';
 
 const BATCH = '13-1';
 const now = new Date('2026-10-17T12:00:00.000Z');
@@ -244,6 +245,24 @@ describe('the out doc of a panel attempt (#1982)', () => {
       { scaleUp: [first, later] },
       { scaleUp: [first, scaledUp(3, 'later')] },
       /^✖ Must not form a cycle.*\n {2}→ at scaleUp$/m,
+    );
+  });
+
+  it('refuses an order whose recipe the Brewery turned off', () => {
+    const setup = readySetup(defaultInputs({ turnedOff: { recipes: ['dry-hop'] } }));
+    const schema = outDocOfStep(setup, 'pilot-batch', 'panel', {
+      panel: { points: [1], room: 5 },
+    });
+    const answered = (recipe: string) => {
+      const doc = panelDoc({ scaleUp: [scaledUp(1, 'cache', { recipe })] });
+      return readOutDoc(`---\n${JSON.stringify(doc)}\n---\n# Panel\n`, schema);
+    };
+    const accepted = answered('pint');
+    assert.equal(accepted.valid, true, accepted.valid ? '' : accepted.reason);
+    const result = answered('dry-hop');
+    assert.match(
+      result.valid ? '' : result.reason,
+      /\bdry-hop\b[\s\S]*→ at scaleUp\[0\]\.order\.recipe$/m,
     );
   });
 

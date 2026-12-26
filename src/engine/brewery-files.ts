@@ -7,6 +7,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { errorCode, messageOf } from '../platform/errors.ts';
+import { TurnedOff } from '../schemas/brewery-config.ts';
+import { readJsonc } from '../schemas/read.ts';
+import { z } from '../schemas/zod.ts';
 import {
   type BreweryFile,
   type BreweryFiles,
@@ -91,9 +94,29 @@ export function readBreweryFiles(root: string, defaults = FOEDRUM_DEFAULTS): Bre
   };
 }
 
+/** Only `turnedOff` of foedrum.jsonc: its other keys are checked where they are read. */
+const TurnedOffInConfig = z.looseObject({ turnedOff: TurnedOff.optional() });
+
+/**
+ * What foedrum.jsonc in `root` turns off, none without the file; throws when it cannot be read, so
+ * a file in error never turns a recipe back on.
+ */
+function readTurnedOff(root: string): TurnedOff | undefined {
+  let text: string;
+  try {
+    text = readFileSync(join(root, 'foedrum.jsonc'), 'utf8');
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return undefined;
+    throw error;
+  }
+  const read = readJsonc(text, TurnedOffInConfig);
+  if (!read.valid) throw new Error(`foedrum.jsonc: ${read.reason.replaceAll('\n', ' ')}`);
+  return read.value.turnedOff;
+}
+
 /** The Brewery's loaded files; throws doctor's message when they are not valid. */
 export function loadBrewery(root: string): Extract<LoadedRecipes, { valid: true }> {
-  const loaded = loadRecipes(readBreweryFiles(root));
+  const loaded = loadRecipes(readBreweryFiles(root), readTurnedOff(root));
   if (!loaded.valid) throw new Error(invalidRecipes(loaded.problems));
   return loaded;
 }

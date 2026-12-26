@@ -113,6 +113,37 @@
       "type": "string",
       "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
     },
+    "turnedOff": {
+      "description": "Names of the Brewery's and Foedrum's recipes, brewers and lenses to turn off",
+      "type": "object",
+      "properties": {
+        "recipes": {
+          "description": "Recipes no order is offered or started with; a batch already on one goes on",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+          }
+        },
+        "brewers": {
+          "description": "Brewers no recipe in use names",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+          }
+        },
+        "lenses": {
+          "description": "Lenses no recipe or brewer in use reads, as diff/<name> or plan/<name>",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?:diff|plan)\\/(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "webAccess": {
       "description": "Whether a Hop scout looks an order's outside questions up on the web; when off, its step is skipped and the plan is told they were not looked up; default true",
       "type": "boolean"

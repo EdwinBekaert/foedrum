@@ -16,6 +16,7 @@ import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { defaultInputs, outDocOfStep, readySetup } from '../helpers/turned-off.ts';
 
 const choices = [
   {
@@ -85,6 +86,16 @@ describe('recipeChoiceOutDocOf (ADR 0232)', () => {
       assert.match(JSON.stringify(read.error?.issues), reason);
     });
   }
+
+  it('refuses the option of a recipe the Brewery turned off, naming it', () => {
+    const setup = readySetup(defaultInputs({ turnedOff: { recipes: ['dry-hop'] } }));
+    const limited = outDocOfStep(setup, 'mash-in', 'innkeep');
+    const accepted = limited.safeParse(needs([asked(['pint', 'nip'], 'pint')]));
+    assert.ok(accepted.success, JSON.stringify(accepted.error?.issues));
+    const read = limited.safeParse(needs([asked(['pint', 'dry-hop'], 'pint')]));
+    assert.equal(read.success, false);
+    assert.match(JSON.stringify(read.error?.issues), /\bdry-hop\b/);
+  });
 
   it('reads blocked and failed as for any brewer', () => {
     for (const doc of [

@@ -28,7 +28,7 @@ import { pastaResolverGap, pastaUpstream, setupStack } from '../platform/check-s
 import { environmentVariable } from '../platform/executables.ts';
 import type { AwakeMechanism } from '../platform/keep-awake.ts';
 import { agentEnv, loginNames } from '../schemas/attempt-settings.ts';
-import { BreweryConfig } from '../schemas/brewery-config.ts';
+import { BreweryConfig, type TurnedOff } from '../schemas/brewery-config.ts';
 import { agentOf, DEFAULT_AGENT } from '../schemas/models.ts';
 import { readJsonc } from '../schemas/read.ts';
 import { columns } from './columns.ts';
@@ -206,6 +206,8 @@ export interface Diagnosis {
    * and they load: those it has no file of the same name for.
    */
   defaults?: readonly string[];
+  /** What foedrum.jsonc turns off, when doctor read it and it says so. */
+  turnedOff?: TurnedOff;
   /** Each brewer in use's prompt from its own files, when doctor read them and they load. */
   prompts?: readonly PromptSize[];
   /** What doctor noticed about the Brewery's files, when it read them; never a problem. */
@@ -693,6 +695,14 @@ const replacementNotice = (own: BreweryFile, replaced: BreweryFile): string => {
     : `${replaces} and drops: ${dropped.join(', ')}`;
 };
 
+/** The line of what the Brewery turned off, by kind, or none when it turned nothing off. */
+const turnedOffLines = (turnedOff: TurnedOff): string[] => {
+  const kinds = Object.entries(turnedOff)
+    .filter(([, names]) => names?.length)
+    .map(([kind, names]) => `${kind} ${names?.join(', ')}`);
+  return kinds.length === 0 ? [] : [`Turned off: ${kinds.join('; ')}`];
+};
+
 /** Costly prompts, then the Brewery's brewers and lenses nothing names. */
 const catalogNotices = (
   catalog: Catalog,
@@ -763,11 +773,11 @@ const recipesOf = ({
   steps?: (recipe: string, stepId: string) => StepInUse | undefined;
 } => {
   if (brewery === undefined) return { problems: [] };
-  const loaded = loadRecipes(brewery);
+  const read = config === undefined ? undefined : readJsonc(config, BreweryConfig);
+  const loaded = loadRecipes(brewery, read?.valid ? read.value.turnedOff : undefined);
   const replacements = replacedDefaults(brewery).map(({ own, replaced }) =>
     replacementNotice(own, replaced),
   );
-  const read = config === undefined ? undefined : readJsonc(config, BreweryConfig);
   const refused: string[] = [];
   if (config !== undefined) {
     breweryFileProblems(read?.valid ? read.value : undefined, { models, brewery }, loaded, refused);
@@ -1023,6 +1033,7 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     advice,
     problems,
     ...(recipes.defaults === undefined ? {} : { defaults: recipes.defaults }),
+    ...(read?.valid && read.value.turnedOff ? { turnedOff: read.value.turnedOff } : {}),
     ...(recipes.prompts === undefined ? {} : { prompts: recipes.prompts }),
     ...(notices === undefined ? {} : { notices }),
     ...(facts.denylist === undefined ? {} : { denylist: facts.denylist }),
@@ -1173,6 +1184,7 @@ export const formatDiagnosis = ({
   advice,
   problems,
   defaults,
+  turnedOff = {},
   prompts = [],
   notices = [],
   denylist,
@@ -1213,6 +1225,7 @@ export const formatDiagnosis = ({
                   : ''
               })`,
         ]),
+    ...turnedOffLines(turnedOff),
     ...(denylist === undefined ? [] : [denylistLine(denylist)]),
     ...(keepAwake === undefined ? [] : [keepAwakeLine(keepAwake)]),
     ...(notify === undefined ? [] : [notifyLines[notify]]),
