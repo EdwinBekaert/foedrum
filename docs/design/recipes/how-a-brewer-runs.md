@@ -150,7 +150,7 @@ It holds no `ANTHROPIC_*` variable either, so a brewer's login is its agent's an
 
 An interactive step's attempt runs as a person's `claude` session in `foedrum brew`'s terminal instead, and ends by the out doc it wrote through the same `settleAttempt`: [interactive steps](interactive-steps.md).
 
-**Code, the agent object:** `AgentProgram`, `AgentRun` and `AttemptPlan` in `src/brewers/agent.ts`; `claudeAgent` in `src/brewers/claude/agent.ts`, its login in `src/brewers/claude/login.ts`, its rules and the check of its settings file in `src/brewers/claude/permissions.ts`, over `claudeArgs` (`src/brewers/claude-command.ts`), `attemptSettings` (`src/brewers/attempt-settings.ts`), `readClaudeStream` (`src/brewers/claude-stream.ts`) and `isAskedModel` (`src/brewers/claude/model.ts`)
+**Code, the agent object:** `AgentProgram`, `AgentRun` and `AttemptPlan` in `src/brewers/agent.ts`; `claudeAgent` in `src/brewers/claude/agent.ts`, its login in `src/brewers/claude/login.ts`, its rules and the check of its settings file in `src/brewers/claude/permissions.ts`, that file's content in `src/brewers/claude/settings.ts`, over `claudeArgs` (`src/brewers/claude-command.ts`), `attemptSettings` (`src/brewers/attempt-settings.ts`), `readClaudeStream` (`src/brewers/claude-stream.ts`) and `isAskedModel` (`src/brewers/claude/model.ts`)
 
 **Code, the runner's run:** `attemptRun` in `src/brewers/runner.ts` holds the order of its steps, which share one `AttemptRun` that the stall clock reads too ([ADR 2244c](../../adr/2244c-the-mapped-red-proof-and-the-claude-runner-run-as-named-steps-and-one-function-reads-a-file-at-a-commit.md))
 
