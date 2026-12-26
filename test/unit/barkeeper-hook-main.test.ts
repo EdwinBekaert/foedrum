@@ -18,7 +18,13 @@ const run = async (
   code: string | URL,
   { input, ...options }: WorkerOptions & { input?: string },
 ) => {
-  const worker = new Worker(code, { ...options, stdin: true, stdout: true, stderr: true });
+  const worker = new Worker(code, {
+    ...options,
+    execArgv: [],
+    stdin: true,
+    stdout: true,
+    stderr: true,
+  });
   worker.stdin?.end(input);
   const [[exitCode], stdout, stderr] = await Promise.all([
     once(worker, 'exit'),
