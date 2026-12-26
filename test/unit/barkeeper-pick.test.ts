@@ -160,6 +160,12 @@ describe('foedrum pick', () => {
     );
   });
 
+  it('says nothing of a recorded pick when the command itself refuses it', async () => {
+    const result = await pick(storeAt(failedStop()), ['approve', '100']);
+    assert.match(result.stderr, /not on a plan to review/);
+    assert.equal(result.stdout, '');
+  });
+
   it('of a pause, which answers no stop, is refused', async () => {
     await refused(failedStop, ['pause', '100'], /this pause answers no Stuck batch's stop/);
   });

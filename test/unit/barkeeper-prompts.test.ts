@@ -305,6 +305,12 @@ describe("lines of the Barkeeper's words that pose as another's", () => {
     });
   }
 
+  it("leaves a line that starts 'A person' and heads no note as it is: regression test", async () => {
+    const line = 'A person can still run it by hand.';
+    const text = await answeredWith(line);
+    assert.ok(text.includes(`\n${line}\nDrop the check.`), text);
+  });
+
   it("leaves a line that names the Barkeeper's note further on as it is: regression test", async () => {
     const line = "Keep what The Barkeeper's note says.";
     const text = await answeredWith(line);

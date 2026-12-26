@@ -106,6 +106,8 @@ export const ran = (tests: ReportedTest[], module?: string): TestRunEnd => ({
 });
 
 export interface SurvivorRound {
+  /** The step whose findings sent the round back; the Cellarman's `implement` owes no kill. */
+  from?: 'mutants' | 'implement';
   /** The change of the round for the survivors. */
   round: string;
   /** The first round's own change. */
@@ -114,6 +116,10 @@ export interface SurvivorRound {
   startText?: string;
   /** The files git lists. */
   listed?: string[];
+  /** The files git lists at the batch's base, else every one of `listed`. */
+  atBase?: string[];
+  /** The repository's `testFiles` line, else the run is the whole test check. */
+  testFiles?: string;
   /** The text each survivor's edit rewrites, read for every other file git is asked for. */
   source?: string;
   /** What the run on the round's own code reports. */
@@ -145,10 +151,13 @@ export interface SurvivorRound {
 
 /** The red proof of that round, after the mutant step found `survivors`. */
 export const proveSurvivorRound = async ({
+  from = 'mutants',
   round,
   first = firstRound,
   startText = "test('adds two numbers', () => {\n  assert.equal(add(1, 2), 3);\n});\n",
   listed = ['src/add.mjs', testFile],
+  testFiles,
+  atBase,
   source = `${addSurvivor.original}\n`,
   onCode = [passing('adds two numbers')],
   survivors = [addSurvivor],
@@ -177,7 +186,7 @@ export const proveSurvivorRound = async ({
       outcome: { kind: 'failed', retryable: false, reason: 'blocked (findings): a mutant lived' },
       mutants: survivors,
     }),
-    ...attemptStartedAt('gauge', 2, coded, { route: { from: 'mutants', why: 'findings' } }),
+    ...attemptStartedAt('gauge', 2, coded, { route: { from, why: 'findings' } }),
     ...attemptStartedAt('red', 1, redStart).slice(0, 2),
     ...(merge === undefined
       ? []
@@ -213,6 +222,9 @@ export const proveSurvivorRound = async ({
     if (args[0] === 'cat-file') return ok(source);
     if (args.includes('--diff-filter=D')) return ok('');
     if (args[0] === 'ls-tree') {
+      if (atBase !== undefined && args.includes(start)) {
+        return ok(atBase.map((path) => `${path}\0`).join(''));
+      }
       // A file the round adds is not there as it starts, nor one a merge brings before it.
       const commit = [coded, beforeMerge, mergeCommit, mergedTip].find((each) =>
         args.includes(each),
@@ -267,6 +279,7 @@ export const proveSurvivorRound = async ({
       lint: null,
       format: null,
       test: 'npm test',
+      ...(testFiles === undefined ? {} : { testFiles }),
     }),
     platform: 'linux',
     clock: () => new Date('2026-10-18T12:00:00.000Z'),

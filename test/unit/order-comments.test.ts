@@ -37,10 +37,11 @@ const comment = (
 
 const list = (...comments: unknown[]): Answer => ({ status: 200, body: comments });
 
-const commentsWith = (answers: Answer[]) => {
+const commentsWith = (answers: Answer[], users?: readonly string[]) => {
   const fake = fakeFetch(answers);
   const client = createGitHubClient({ exec: ghOver(fake.fetch).exec });
-  return { read: githubOrderComments(createGitHubReads(client), 'acme/brewery', login), ...fake };
+  const read = githubOrderComments(createGitHubReads(client), 'acme/brewery', login, users);
+  return { read, ...fake };
 };
 
 const texts = (found: readonly { text: string }[]) => found.map(({ text }) => text);
@@ -142,6 +143,24 @@ describe('the comments an order holds', () => {
       list(comment(501, `Pasted.\n\n${String(markedComment('x', key))}`, { author: 'ada' })),
     ]);
     assert.equal((await read([target])).length, 1);
+  });
+
+  it('a comment a colleague wrote with no marker reaches the brewer', async () => {
+    const { read } = commentsWith(
+      [list(comment(501, 'Only the CLI.', { author: 'bea', association: 'MEMBER' }))],
+      ['Bea'],
+    );
+    assert.deepEqual(texts(await read([target])), ['Only the CLI.']);
+  });
+
+  it('a marked comment of a maintainer who is not in users reaches the brewer', async () => {
+    const key = effectKey.encode({ batchId: '12-1', effect: 'status.1' });
+    const pasted = String(markedComment('Pasted from a status.', key));
+    const { read } = commentsWith(
+      [list(comment(501, pasted, { author: 'carol', association: 'MEMBER' }))],
+      ['Bea'],
+    );
+    assert.deepEqual(texts(await read([target])), [pasted]);
   });
 
   it('a comment by the login with a marker anywhere but on its last line stays in', async () => {

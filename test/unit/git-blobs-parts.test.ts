@@ -6,7 +6,8 @@ import { describe, it } from 'node:test';
 import { readBlobs, type SizedBlob } from '../../src/workspace/git-blobs.ts';
 
 const small: SizedBlob = { path: 'small.txt', blob: 'a'.repeat(40), size: 5 };
-const binary: SizedBlob = { path: 'binary.png', blob: 'b'.repeat(40), size: 100 };
+// Printed with its frame of 50 bytes it passes 200 only at three bytes a byte, not at two.
+const binary: SizedBlob = { path: 'binary.png', blob: 'b'.repeat(40), size: 60 };
 
 describe('readBlobs: a blob too big to print even alone', () => {
   it('is left out when only its bytes decoded to three each pass the cap, and the others are read', async () => {

@@ -678,6 +678,18 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
       assert.ok(list.includes(`\n${fence}\n`));
     });
 
+    it('fences a diff of 200,000 separate runs of backticks, one longer than the longest', () => {
+      // More runs than one call takes as arguments; the longest comes last.
+      const diff = `+${'` '.repeat(199_999)}\`\`\`\``;
+      const runs = brewerRecord(OPUS_SETUP, 1, { diff });
+      let list = '';
+      assert.doesNotThrow(() => {
+        list = brewerBlinded([runs], 'a seed').lists['855'] ?? '';
+      });
+      assert.ok(list.includes('\n`````diff\n'), 'the fence is not one backtick longer');
+      assert.ok(list.endsWith('\n`````\n'), 'the block is not closed with the same fence');
+    });
+
     it("codes.md names each code's setup, model, effort, checks, rounds, tokens and time", () => {
       const { codes } = brewerBlinded(records, 'a seed');
       const row = codes.split('\n').find((line) => line.includes(codeOf('a seed', SONNET, 1)));

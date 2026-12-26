@@ -41,6 +41,31 @@ describe('foedrum serve: the order holds the comments', () => {
     assert.doesNotMatch(prompt, /THE-STRANGER-TEXT/);
   });
 
+  /**
+   * The prompt of the first brewer, in a Brewery whose users are ann, whose login gh uses, and
+   * their colleague Bea, with `comments` on the order's issue.
+   */
+  const promptWith = async (
+    ...comments: { id: number; author: string; body: string; association?: string }[]
+  ): Promise<string> => {
+    f.api.comments.set('acme/brewery#12', comments);
+    const users = ['ann', 'Bea'];
+    const setup = { ...f.setup, intake: { ...f.setup.intake, users } };
+    assert.equal(await runServe(setup, f.shell()), 0);
+    return f.plans[0]?.prompt ?? '';
+  };
+  const statusOf = (text: string) =>
+    markedComment(text, effectKey.encode({ batchId: '12-1', effect: 'status.1' }));
+
+  it("a comment a colleague's Foedrum posted does not reach the brewer", async () => {
+    const prompt = await promptWith(
+      { id: 9001, author: 'bea', body: statusOf('THE-COLLEAGUE-STATUS'), association: 'MEMBER' },
+      { id: 9002, author: 'ann', body: 'THE-MAINTAINER-TEXT' },
+    );
+    assert.match(prompt, /THE-MAINTAINER-TEXT/);
+    assert.doesNotMatch(prompt, /THE-COLLEAGUE-STATUS/);
+  });
+
   it('the comments serve itself posts stay out of what the next attempt reads', async () => {
     assert.equal(await runServe(f.setup, f.shell()), 0);
     // It posted on the issue as the login that reads as OWNER, with nothing else there.

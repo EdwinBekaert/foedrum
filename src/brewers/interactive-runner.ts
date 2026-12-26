@@ -318,9 +318,15 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
  * fresh attempt's.
  */
 export const headlessRunner =
-  (claude: string, setup: ExecProcess, checks?: ExecProcess) =>
+  (
+    claude: string,
+    setup: ExecProcess,
+    checks?: ExecProcess,
+    /** Builds the runner from what this factory chooses. */
+    build: typeof brewerRunner = brewerRunner,
+  ) =>
   (plan: (attempt: AttemptStart) => Promise<AttemptPlan>): BrewerRunner =>
-    brewerRunner({
+    build({
       agent: claudeAgent,
       program: claude,
       plan,
