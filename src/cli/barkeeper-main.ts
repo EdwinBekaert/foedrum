@@ -15,24 +15,30 @@ import { loadBrewery, readBreweryFiles } from '../engine/brewery-files.ts';
 import { resolveExecutable } from '../platform/executables.ts';
 import { openInNewWindow } from '../platform/new-window.ts';
 import {
+  type ExecOptions,
   type ExecProcess,
+  type ExecResult,
   execProcess,
   type ForegroundProcess,
   foregroundProcess,
   type LaunchProcess,
   launchProcess,
   stopOnSignals,
+  whyKilled,
 } from '../platform/processes.ts';
+import { isBefore, printedVersion } from '../platform/tool-versions.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import { agentOf } from '../schemas/models.ts';
 import { openSessionFolder } from '../workspace/barkeeper-checkouts.ts';
 import { runGitWith } from '../workspace/git.ts';
 import { noSessionsOf, outsideSession, thisMachine } from './brew-main.ts';
 import { done, failed } from './commands.ts';
+import { oneLine, printable } from './printable.ts';
 import type { CliResult } from './run.ts';
 import {
   attemptClone,
   barkeeperChoice,
+  barkeeperTurnedOff,
   baseRef,
   mergedModels,
   readBreweryConfig,
@@ -128,24 +134,34 @@ const modelAndEffort = (cwd: string, config: BreweryConfig, models: string | und
 
 // Before it, a call the session's hook fails on goes on to the permission rules
 // (docs/design/humans/barkeeper.md, Limits).
-const CLAUDE_NEEDED = '2.1.295';
+const CLAUDE_NEEDED = [2, 1, 295] as const;
 const VERSION_TIMEOUT_MS = 10_000;
+
+/** How a `claude --version` that gave no version went wrong; empty where it ended well. */
+const whyNoVersion = ({ killed, exitCode, signal, stderr }: ExecResult): string => {
+  const stopped = whyKilled(killed, VERSION_TIMEOUT_MS);
+  if (stopped !== undefined) return ` (${stopped})`;
+  if (exitCode === 0) return '';
+  const ended = signal === undefined ? [] : [`ended by ${signal}`];
+  if (exitCode !== null) ended.push(`exit code ${exitCode}`);
+  const said = oneLine(printable(stderr.trim()));
+  return ` (${[...ended, ...(said === '' ? [] : [said])].join(': ')})`;
+};
 
 /** Why the session cannot open on the `claude` found, or undefined when it can. */
 const claudeRefusal = async (
   claude: string,
-  cwd: string,
-  env: NodeJS.ProcessEnv,
+  options: ExecOptions,
   exec: ExecProcess,
 ): Promise<string | undefined> => {
-  const options = { cwd, env, timeoutMs: VERSION_TIMEOUT_MS };
-  const { exitCode, stdout } = await exec(claude, ['--version'], options);
-  const found = exitCode === 0 ? /^\d+\.\d+\.\d+/.exec(stdout)?.[0] : undefined;
+  const run = await exec(claude, ['--version'], options);
+  const found = printedVersion({ exitCode: run.exitCode, output: run.stdout });
+  const needed = CLAUDE_NEEDED.join('.');
   if (found === undefined) {
-    return `claude --version gave no version, and foedrum barkeeper needs ${CLAUDE_NEEDED} or later`;
+    return `claude --version gave no version${whyNoVersion(run)}, and foedrum barkeeper needs ${needed} or later`;
   }
-  if (found.localeCompare(CLAUDE_NEEDED, 'en', { numeric: true }) >= 0) return undefined;
-  return `claude ${found} is older than ${CLAUDE_NEEDED}, which foedrum barkeeper needs; update Claude Code`;
+  if (!isBefore(found, CLAUDE_NEEDED)) return undefined;
+  return `claude ${found} is older than ${needed}, which foedrum barkeeper needs; update Claude Code`;
 };
 
 /**
@@ -175,7 +191,7 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
     local: readText('.foedrum', 'local.jsonc'),
   };
   const config = readBreweryConfig(files.config, cwd);
-  if (config.turnedOff?.brewers?.includes('barkeeper')) {
+  if (barkeeperTurnedOff(config)) {
     return said(
       1,
       'foedrum.jsonc: turnedOff names the brewer barkeeper, so no session opens; take it out of turnedOff to open one',
@@ -189,8 +205,6 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
   const claude = resolve('claude');
   if (claude === undefined) return said(1, 'claude is not on the PATH');
   const env = barkeeperEnv(run.env, shell.platform);
-  const refusal = await claudeRefusal(claude, cwd, env, run.exec ?? execProcess);
-  if (refusal !== undefined) return said(1, refusal);
   const instructions = loadBrewery(cwd)
     .catalog.brewers.filter(({ name }) => name === 'barkeeper')
     .map((brewer) => brewer.instructions.trim())
@@ -201,11 +215,15 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
     base: baseRef(repository),
   }));
 
-  // Listened for from before the first checkout: with no listener a signal ends the process with
-  // the checkouts left.
+  // Listened for from before the first process starts: with no listener a signal ends this one,
+  // leaving claude's version read running or the checkouts on disk.
   const listening = listenWhileServing(shell.signals);
   try {
     const stopped = stopOnSignals(listening.listen);
+    const options = { cwd, env, timeoutMs: VERSION_TIMEOUT_MS, signal: stopped };
+    const refusal = await claudeRefusal(claude, options, run.exec ?? execProcess);
+    if (stopped.aborted) return said(130, 'stopped before the session opened');
+    if (refusal !== undefined) return said(1, refusal);
     const folder = await openSessionFolder(runGitWith(run.exec), workRoot, sources);
     try {
       const checkouts = await folder.addCheckouts(stopped, (line) =>

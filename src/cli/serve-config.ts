@@ -460,6 +460,10 @@ export const barkeeperChoice = ({ agent, barkeeper }: BreweryConfig) => ({
   } as const,
 });
 
+/** Whether the Brewery turns the Barkeeper off, so that its session never opens. */
+export const barkeeperTurnedOff = ({ turnedOff }: BreweryConfig): boolean =>
+  turnedOff?.brewers?.includes('barkeeper') === true;
+
 // `breweryAgent` is the agent foedrum.jsonc names, whose absence is already a line of its own.
 const barkeeperProblems = (
   config: BreweryConfig,
@@ -573,8 +577,8 @@ export const breweryFileProblems = (
       }
     }
   }
-  // Only for a Brewery that has the key: one that never opens the session need not map its levels.
-  if (config?.barkeeper !== undefined && agents !== undefined) {
+  // Only for a Brewery that has the key and may open the session: any other need not map its levels.
+  if (config?.barkeeper !== undefined && !barkeeperTurnedOff(config) && agents !== undefined) {
     barkeeperProblems(config, agents, name, problems);
   }
   return agent === undefined ? undefined : { name, agent };
