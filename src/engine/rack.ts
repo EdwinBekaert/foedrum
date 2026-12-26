@@ -78,6 +78,14 @@ const EFFECTS: Partial<Record<RecipeAction, string>> = {
   deleteTemporary: 'rack.delete-temporary',
 };
 
+/** The recipe the attempt `ref` was scheduled under, as its batch asks it. */
+const scheduledRecipe = (
+  state: State,
+  recipes: Recipes,
+  ref: AttemptRef,
+  repositories: Repositories | undefined,
+) => recipeOf(state, recipes, ref, askedOf(state, ref.batchId, repositories));
+
 /**
  * Whether `batch` is finished, as far as its events say: ended with its status comment showing it,
  * or on tap with no pull request; with no close still due, and a claim released.
@@ -167,11 +175,8 @@ export const rackActions = (options: RackActionsOptions): DriverActions => {
   const { brewery, recipes, state, store, shelf, proof, issueState, temporary, clock } = options;
   const { files = NODE_FILES, repositories } = options;
 
-  const recipeIn = (current: State, ref: AttemptRef) =>
-    recipeOf(current, recipes, ref, askedOf(current, ref.batchId, repositories));
-
   const olderThanOf = (ref: AttemptRef): number => {
-    const olderThan = recipeIn(state(), ref)?.olderThan(ref.stepId);
+    const olderThan = scheduledRecipe(state(), recipes, ref, repositories)?.olderThan(ref.stepId);
     if (olderThan === undefined) throw new Error(`step ${ref.stepId} has no olderThan`);
     return olderThan;
   };
@@ -244,7 +249,7 @@ export const rackActions = (options: RackActionsOptions): DriverActions => {
   };
 
   const due = (current: State, ref: AttemptRef): AttemptEffectKey[] => {
-    const action = recipeIn(current, ref)?.action(ref.stepId);
+    const action = scheduledRecipe(current, recipes, ref, repositories)?.action(ref.stepId);
     const effect = action === undefined ? undefined : EFFECTS[action];
     return effect === undefined ? [] : [{ ...ref, effect }];
   };
@@ -304,10 +309,10 @@ const beside = (
   repositories: Repositories | undefined,
 ): DriverActions =>
   routed(
-    (state, ref) => {
-      const asked = askedOf(state, ref.batchId, repositories);
-      return recipeOf(state, recipes, ref, asked)?.action(ref.stepId) === action ? own : others;
-    },
+    (state, ref) =>
+      scheduledRecipe(state, recipes, ref, repositories)?.action(ref.stepId) === action
+        ? own
+        : others,
     (key) => (effects.test(effectKey.decode(key).effect) ? own.target : others.target),
   );
 
@@ -351,10 +356,10 @@ export const withRack = (
   repositories?: Repositories,
 ): DriverActions => {
   return routed(
-    (state, ref) => {
-      const recipe = recipeOf(state, recipes, ref, askedOf(state, ref.batchId, repositories));
-      return recipe?.action(ref.stepId) === 'openPullRequest' ? openPullRequest : rack;
-    },
+    (state, ref) =>
+      scheduledRecipe(state, recipes, ref, repositories)?.action(ref.stepId) === 'openPullRequest'
+        ? openPullRequest
+        : rack,
     (key) =>
       Object.values(EFFECTS).includes(effectKey.decode(key).effect)
         ? rack.target
