@@ -1093,7 +1093,7 @@ ${JSON.stringify({
   inputs: [{ name: 'order', from: 'order' }],
   output: { doc: 'plan.md', schema: 'plan' },
   produces: 'report',
-  tools: { allow: ['Read'] },
+  tools: { allow: ['read'] },
   access: 'read',
   tree: 'task',
   deadline: '10m',
@@ -1180,7 +1180,7 @@ Plan the order in {order}.
       inputs: [{ name: 'order', from: 'order' }],
       output: { doc: 'plan.md', schema: 'plan' },
       produces: 'report',
-      tools: { allow: ['Read'] },
+      tools: { allow: ['read'] },
       access: 'read',
       tree: 'task',
       deadline: '10m',
@@ -1437,7 +1437,7 @@ Plan the order in {order}.
 
   it("gives each brewer its repository's toolchain rules", async () => {
     assert.equal(await runServe(f.setup, shell()), 0);
-    assert.ok(f.plans[0]?.permissions.allow.includes('Bash(npm test*)'));
+    assert.ok(f.plans[0]?.permissions.allow.includes('run(npm test*)'));
   });
 
   // The brewer finds the repository's dependencies in its worktree.

@@ -84,7 +84,7 @@ const planned = async ({
 }: Plans = {}): Promise<Read> => {
   const file = brewerText('brewmaster', {
     output: { doc: 'brew.md', schema: 'outDoc' },
-    tools: { allow: ['Read', 'Write'] },
+    tools: { allow: ['read', 'write'] },
     inputs: [
       { name: 'order', from: 'order' },
       { name: 'focus', from: 'lens:diff/test-design' },

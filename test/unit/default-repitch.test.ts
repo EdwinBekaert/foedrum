@@ -115,7 +115,7 @@ describe('the default repitch recipe (ADR 0908g)', () => {
     const { cropper } = stepsOf();
     const { access, tools, output } = cropper.brewer;
     assert.equal(access, 'read');
-    assert.deepEqual(tools?.allow, ['Read', 'Grep', 'Glob', `Edit(${output.doc})`]);
+    assert.deepEqual(tools?.allow, ['read', 'search', 'find', `edit(${output.doc})`]);
   });
 
   it("answers with a learning list, which the engine turns into a person's question", () => {

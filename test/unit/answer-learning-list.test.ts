@@ -137,7 +137,7 @@ describe("attemptLimits: a learning list's question (ADR 0908a)", () => {
       inputs: [{ name: 'order', from: 'order' }],
       output: { doc: 'crop.md', schema: 'learningList' },
       produces: 'report',
-      tools: { allow: ['Read', 'Grep', 'Glob', 'Edit(crop.md)'] },
+      tools: { allow: ['read', 'search', 'find', 'edit(crop.md)'] },
       access: 'read',
       tree: 'task',
       deadline: '10m',

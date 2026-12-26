@@ -244,12 +244,12 @@ describe('the nipper, the default brewer of nip (#1877)', () => {
   it('can start a subagent and read, search and edit, with no Bash rule of its own: git comes from its grant', () => {
     const { brewer } = shippedBrewer('nipper');
     const allowed = brewer.tools?.allow ?? [];
-    for (const tool of ['Read', 'Edit', 'Write', 'Grep', 'Glob']) {
+    for (const tool of ['read', 'edit', 'write', 'search', 'find']) {
       assert.ok(allowed.includes(tool), `${tool} is not allowed: ${allowed.join(', ')}`);
     }
-    // Claude Code's init event reports the subagent tool as Task, and the start check compares names exactly.
-    assert.ok(allowed.includes('Task'), allowed.join(', '));
-    assert.ok(!allowed.some((tool) => tool.startsWith('Bash')), allowed.join(', '));
+    // The word for the subagent tool.
+    assert.ok(allowed.includes('helpers'), allowed.join(', '));
+    assert.ok(!allowed.some((tool) => /^(?:run|powershell)\b/.test(tool)), allowed.join(', '));
   });
 
   it('names the lens input and the map input in its prompt, so it knows where to read', () => {

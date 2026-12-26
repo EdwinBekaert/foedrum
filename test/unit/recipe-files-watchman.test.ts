@@ -126,8 +126,8 @@ describe('the default Watchman and its out doc schema threat-model (#1986)', () 
     assert.equal(brewer.output.fields, undefined);
     assert.deepEqual(
       brewer.tools.allow.map(String).sort(),
-      [`Edit(${brewer.output.doc})`, 'Glob', 'Grep', 'Read'].sort(),
+      [`edit(${brewer.output.doc})`, 'find', 'search', 'read'].sort(),
     );
-    assert.deepEqual(brewer.tools.deny.map(String).sort(), ['WebFetch', 'WebSearch']);
+    assert.deepEqual(brewer.tools.deny.map(String).sort(), ['web-fetch', 'web-search']);
   });
 });

@@ -10,8 +10,8 @@
   "output": { "doc": "map.md", "schema": "map" },
   "produces": "report",
   "tools": {
-    "allow": ["Read", "Grep", "Glob", "Edit(map.md)"],
-    "deny": ["WebFetch", "WebSearch"]
+    "allow": ["read", "search", "find", "edit(map.md)"],
+    "deny": ["web-fetch", "web-search"]
   },
   "access": "read",
   "tree": "task",

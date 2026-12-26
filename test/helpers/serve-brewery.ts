@@ -21,12 +21,12 @@ export const config = (fields: Record<string, unknown> = {}, web: Record<string,
   JSON.stringify({
     brewery: 'Acme/Brewery',
     users: ['ann'],
-    permissionCeiling: ['Bash(npm *)'],
+    permissionCeiling: ['run(npm *)'],
     ...breweryConfig({
       repositories: {
         'acme/web': repositoryConfig({
           checks: repositoryChecks({ test: 'npm test' }),
-          tools: ['Bash(npm test*)'],
+          tools: ['run(npm test*)'],
           ...web,
         }),
       },
@@ -67,7 +67,7 @@ export const porter = JSON.stringify({
   ],
   testFirst: false,
 });
-// As the docs' example brewer: it produces commits with Read, Write and git.commit, which gives it
+// As the docs' example brewer: it produces commits with read, write and git.commit, which gives it
 // git status, add and commit.
 export const brewer = `---
 {
@@ -77,7 +77,7 @@ export const brewer = `---
   "inputs": [{ "name": "order", "from": "order" }],
   "output": { "doc": "brew.md", "schema": "outDoc" },
   "produces": "commits",
-  "tools": { "allow": ["Read", "Write"] },
+  "tools": { "allow": ["read", "write"] },
   "access": "write",
   "tree": "task",
   "git": { "commit": true },

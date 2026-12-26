@@ -18,12 +18,7 @@ const checks = repositoryChecks({ lint: 'npm run lint', test: 'npm test' });
 // tests below name in one (#1957).
 const config = (repository: Record<string, unknown>, fields: Record<string, unknown> = {}) =>
   breweryConfig({
-    permissionCeiling: [
-      'Bash(npm *)',
-      'Bash(npx vitest *)',
-      'Bash(vitest *)',
-      'Bash(vitest.cmd *)',
-    ],
+    permissionCeiling: ['run(npm *)', 'run(npx vitest *)', 'run(vitest *)', 'run(vitest.cmd *)'],
     repositories: { 'acme/web': repositoryConfig({ checks, ...repository }) },
     ...fields,
   });
@@ -68,13 +63,25 @@ describe('BreweryConfig', () => {
   });
 
   it('accepts repository tools within the permission ceiling', () => {
-    assert.equal(accepted(config({ tools: ['Bash(npm test*)', 'Bash(npm run lint*)'] })), true);
+    assert.equal(accepted(config({ tools: ['run(npm test*)', 'run(npm run lint*)'] })), true);
+  });
+
+  it("refuses claude's Bash(npm test) in the ceiling and in a repository's tools, with the words it may use", () => {
+    const result = BreweryConfig.safeParse(
+      config({ tools: ['Bash(npm test)'] }, { permissionCeiling: ['Bash(npm test)'] }),
+    );
+    const issues = result.error?.issues ?? [];
+    assert.deepEqual(issues.map(({ path }) => path.join('.')).sort(), [
+      'permissionCeiling.0',
+      'repositories.acme/web.tools.0',
+    ]);
+    for (const { message } of issues) assert.match(message, /web-fetch/);
   });
 
   // The ceiling bounds what a repository adds; it is not an allowlist.
   it('accepts a ceiling of every shell command, and rules that only look like gh', () => {
     assert.equal(
-      accepted(config({ tools: ['Bash(npm test)'] }, { permissionCeiling: ['Bash(*)'] })),
+      accepted(config({ tools: ['run(npm test)'] }, { permissionCeiling: ['run(*)'] })),
       true,
     );
     assert.equal(
@@ -83,10 +90,10 @@ describe('BreweryConfig', () => {
           {},
           {
             permissionCeiling: [
-              'Bash(ghc *)',
-              'Bash(cat gh.txt)',
-              'PowerShell(npm run gh)',
-              'Bash(env *)',
+              'run(ghc *)',
+              'run(cat gh.txt)',
+              'powershell(npm run gh)',
+              'run(env *)',
             ],
           },
         ),
@@ -156,7 +163,7 @@ describe('BreweryConfig', () => {
     );
 
   it('refuses a testChanged line outside the permission ceiling, pointing at it (#1957)', () => {
-    const issues = refusedAt({ ...checks, testChanged: changedLine }, ['Bash(npm *)']);
+    const issues = refusedAt({ ...checks, testChanged: changedLine }, ['run(npm *)']);
     assert.deepEqual(
       issues?.map(({ path }) => path),
       [checkRule],
@@ -176,7 +183,7 @@ describe('BreweryConfig', () => {
       accepted(
         config(
           { checks: { ...checks, testChanged: changedLine } },
-          ceilingOf('Bash(node scripts/test-changed.ts *)'),
+          ceilingOf('run(node scripts/test-changed.ts *)'),
         ),
       ),
       true,
@@ -184,7 +191,7 @@ describe('BreweryConfig', () => {
   });
 
   it('accepts the testChanged line under a ceiling of every shell command: regression test', () => {
-    const value = config({ checks: { ...checks, testChanged: changedLine } }, ceilingOf('Bash(*)'));
+    const value = config({ checks: { ...checks, testChanged: changedLine } }, ceilingOf('run(*)'));
     assert.equal(accepted(value), true);
   });
 
@@ -195,7 +202,7 @@ describe('BreweryConfig', () => {
   it('refuses a testChanged line that a ceiling star would stretch over a shell operator (#1957)', () => {
     const chained = `${changedLine} && echo done`;
     assert.deepEqual(
-      refusedAt({ ...checks, testChanged: chained }, ['Bash(node scripts/test-changed.ts *)'])?.map(
+      refusedAt({ ...checks, testChanged: chained }, ['run(node scripts/test-changed.ts *)'])?.map(
         ({ path }) => path,
       ),
       [checkRule],
@@ -207,7 +214,7 @@ describe('BreweryConfig', () => {
       run: changedLine,
       windows: 'node.exe scripts/test-changed.ts --base {base} --merged {merged}',
     };
-    const issues = refusedAt({ ...checks, testChanged }, ['Bash(node scripts/test-changed.ts *)']);
+    const issues = refusedAt({ ...checks, testChanged }, ['run(node scripts/test-changed.ts *)']);
     assert.equal(issues?.length, 1);
     assert.deepEqual(issues?.[0]?.path.slice(0, checkRule.length), checkRule);
   });
@@ -219,7 +226,7 @@ describe('BreweryConfig', () => {
     };
     const value = config(
       { checks: { ...checks, testChanged } },
-      ceilingOf('Bash(node scripts/test-changed.ts *)', 'Bash(node.exe scripts/test-changed.ts *)'),
+      ceilingOf('run(node scripts/test-changed.ts *)', 'run(node.exe scripts/test-changed.ts *)'),
     );
     assert.equal(accepted(value), true);
   });
@@ -227,7 +234,7 @@ describe('BreweryConfig', () => {
   it('accepts a testChanged line with {base} and no {merged} inside the ceiling: regression test', () => {
     const value = config(
       { checks: { ...checks, testChanged: 'node scripts/test-changed.ts --base {base}' } },
-      ceilingOf('Bash(node scripts/test-changed.ts *)'),
+      ceilingOf('run(node scripts/test-changed.ts *)'),
     );
     assert.equal(accepted(value), true);
   });
@@ -400,8 +407,8 @@ describe('BreweryConfig', () => {
     ['a setup with an invalid timeout', config({ setup: { command: 'npm ci', timeout: 'ten' } })],
     ['a setup as a plain command', config({ setup: 'npm ci' })],
     ['AskUserQuestion in the repository tools', config({ tools: ['AskUserQuestion'] })],
-    ['an invalid tool rule', config({ tools: ['Bash(npm test*'] })],
-    ['an invalid ceiling rule', config({}, { permissionCeiling: ['Bash('] })],
+    ['an invalid tool rule', config({ tools: ['run(npm test*'] })],
+    ['an invalid ceiling rule', config({}, { permissionCeiling: ['run('] })],
     ['an alias in upper case', config({ alias: 'Web' })],
     ['an alias that starts with a digit, as a Brewery batch id does', config({ alias: '1web' })],
     ['an alias with a hyphen, which would split its batch ids', config({ alias: 'my-web' })],
@@ -502,38 +509,38 @@ describe('BreweryConfig', () => {
   const gh: [string, unknown, (string | number)[]][] = [
     [
       'gh in the ceiling',
-      config({}, { permissionCeiling: ['Bash(gh *)'] }),
+      config({}, { permissionCeiling: ['run(gh *)'] }),
       ['permissionCeiling', 0],
     ],
     [
       'gh by path in the ceiling',
-      config({}, { permissionCeiling: ['Read', 'PowerShell(C:\\Tools\\gh.exe api *)'] }),
+      config({}, { permissionCeiling: ['read', 'powershell(C:\\Tools\\gh.exe api *)'] }),
       ['permissionCeiling', 1],
     ],
     [
       'gh after a wrapper in the ceiling',
-      config({}, { permissionCeiling: ['Bash(env gh pr list)'] }),
+      config({}, { permissionCeiling: ['run(env gh pr list)'] }),
       ['permissionCeiling', 0],
     ],
     [
       'gh by path after a wrapper in the ceiling',
-      config({}, { permissionCeiling: ['Bash(env /usr/bin/gh pr list)'] }),
+      config({}, { permissionCeiling: ['run(env /usr/bin/gh pr list)'] }),
       ['permissionCeiling', 0],
     ],
     // A star right after the name still names gh.
     [
       'gh with a star in the ceiling',
-      config({}, { permissionCeiling: ['Bash(gh*)'] }),
+      config({}, { permissionCeiling: ['run(gh*)'] }),
       ['permissionCeiling', 0],
     ],
     [
       'gh by path with a star in the repository tools',
-      config({ tools: ['Bash(/usr/bin/gh*)'] }, { permissionCeiling: ['Bash(*)'] }),
+      config({ tools: ['run(/usr/bin/gh*)'] }, { permissionCeiling: ['run(*)'] }),
       ['repositories', 'acme/web', 'tools', 0],
     ],
     [
       'gh in the repository tools, under a ceiling of every command',
-      config({ tools: ['Bash(npm test)', 'Bash(gh pr list)'] }, { permissionCeiling: ['Bash(*)'] }),
+      config({ tools: ['run(npm test)', 'run(gh pr list)'] }, { permissionCeiling: ['run(*)'] }),
       ['repositories', 'acme/web', 'tools', 1],
     ],
   ];
@@ -562,36 +569,36 @@ describe('BreweryConfig', () => {
   };
 
   it('rejects gh after npm exec in the ceiling, pointing at the rule', () => {
-    refusesGh(config({}, { permissionCeiling: ['Bash(npm exec gh *)'] }), ['permissionCeiling', 0]);
+    refusesGh(config({}, { permissionCeiling: ['run(npm exec gh *)'] }), ['permissionCeiling', 0]);
   });
 
   it('rejects gh after pnpm in the ceiling, pointing at the rule', () => {
-    refusesGh(config({}, { permissionCeiling: ['Bash(pnpm gh *)'] }), ['permissionCeiling', 0]);
+    refusesGh(config({}, { permissionCeiling: ['run(pnpm gh *)'] }), ['permissionCeiling', 0]);
   });
 
   it('rejects gh after yarn dlx in the ceiling, pointing at the rule', () => {
-    refusesGh(config({}, { permissionCeiling: ['Bash(yarn dlx gh pr list)'] }), [
+    refusesGh(config({}, { permissionCeiling: ['run(yarn dlx gh pr list)'] }), [
       'permissionCeiling',
       0,
     ]);
   });
 
   it('rejects gh behind corepack and pnpm in the ceiling, pointing at the rule', () => {
-    refusesGh(config({}, { permissionCeiling: ['Bash(corepack pnpm gh *)'] }), [
+    refusesGh(config({}, { permissionCeiling: ['run(corepack pnpm gh *)'] }), [
       'permissionCeiling',
       0,
     ]);
   });
 
   it('rejects gh after an equals sign in the ceiling, pointing at the rule', () => {
-    refusesGh(config({}, { permissionCeiling: ['Bash(npx --call=gh auth token)'] }), [
+    refusesGh(config({}, { permissionCeiling: ['run(npx --call=gh auth token)'] }), [
       'permissionCeiling',
       0,
     ]);
   });
 
   it('rejects gh after bunx in the ceiling, pointing at the rule', () => {
-    refusesGh(config({}, { permissionCeiling: ['PowerShell(bunx gh auth token)'] }), [
+    refusesGh(config({}, { permissionCeiling: ['powershell(bunx gh auth token)'] }), [
       'permissionCeiling',
       0,
     ]);
@@ -600,15 +607,15 @@ describe('BreweryConfig', () => {
   it('rejects gh after npm exec in the repository tools, under a ceiling of every command', () => {
     refusesGh(
       config(
-        { tools: ['Bash(npm test)', 'Bash(npm exec gh pr list)'] },
-        { permissionCeiling: ['Bash(*)'] },
+        { tools: ['run(npm test)', 'run(npm exec gh pr list)'] },
+        { permissionCeiling: ['run(*)'] },
       ),
       ['repositories', 'acme/web', 'tools', 1],
     );
   });
 
   it('rejects gh after pnpm in the repository tools, under a ceiling of every command', () => {
-    refusesGh(config({ tools: ['Bash(pnpm gh pr list)'] }, { permissionCeiling: ['Bash(*)'] }), [
+    refusesGh(config({ tools: ['run(pnpm gh pr list)'] }, { permissionCeiling: ['run(*)'] }), [
       'repositories',
       'acme/web',
       'tools',
@@ -619,8 +626,8 @@ describe('BreweryConfig', () => {
   it('rejects gh after pnpm in the repository tools, under a ceiling of npm and pnpm', () => {
     refusesGh(
       config(
-        { tools: ['Bash(pnpm gh pr list)'] },
-        { permissionCeiling: ['Bash(npm *)', 'Bash(pnpm *)'] },
+        { tools: ['run(pnpm gh pr list)'] },
+        { permissionCeiling: ['run(npm *)', 'run(pnpm *)'] },
       ),
       ['repositories', 'acme/web', 'tools', 0],
     );
@@ -628,16 +635,16 @@ describe('BreweryConfig', () => {
 
   // Rules that load today and must keep loading: regression tests for the reading.
   it('accepts Bash(npm *) and Bash(pnpm *) in the ceiling, which is no allowlist', () => {
-    assert.equal(accepted(config({}, { permissionCeiling: ['Bash(npm *)'] })), true);
-    assert.equal(accepted(config({}, { permissionCeiling: ['Bash(pnpm *)'] })), true);
+    assert.equal(accepted(config({}, { permissionCeiling: ['run(npm *)'] })), true);
+    assert.equal(accepted(config({}, { permissionCeiling: ['run(pnpm *)'] })), true);
   });
 
   it('accepts npm and pnpm scripts in the repository tools, under their ceiling', () => {
     assert.equal(
       accepted(
         config(
-          { tools: ['Bash(npm run lint)', 'Bash(pnpm run lint)'] },
-          { permissionCeiling: ['Bash(npm *)', 'Bash(pnpm *)'] },
+          { tools: ['run(npm run lint)', 'run(pnpm run lint)'] },
+          { permissionCeiling: ['run(npm *)', 'run(pnpm *)'] },
         ),
       ),
       true,
@@ -647,17 +654,17 @@ describe('BreweryConfig', () => {
   const beyond: [string, unknown, (string | number)[]][] = [
     [
       'a tool broader than the ceiling',
-      config({ tools: ['Bash(npm test*)', 'Bash(*)'] }),
+      config({ tools: ['run(npm test*)', 'run(*)'] }),
       ['repositories', 'acme/web', 'tools', 1],
     ],
     [
       'a tool when the ceiling is empty',
-      config({ tools: ['Read'] }, { permissionCeiling: [] }),
+      config({ tools: ['read'] }, { permissionCeiling: [] }),
       ['repositories', 'acme/web', 'tools', 0],
     ],
     [
       'a tool when there is no ceiling',
-      { repositories: { 'acme/web': { checks, tools: ['Bash(npm test*)'] } } },
+      { repositories: { 'acme/web': { checks, tools: ['run(npm test*)'] } } },
       ['repositories', 'acme/web', 'tools', 0],
     ],
   ];

@@ -13,8 +13,8 @@
   "output": { "doc": "mash-in.md", "schema": "recipeChoice" },
   "produces": "report",
   "tools": {
-    "allow": ["Read", "Grep", "Glob", "Edit(mash-in.md)"],
-    "deny": ["WebFetch", "WebSearch"]
+    "allow": ["read", "search", "find", "edit(mash-in.md)"],
+    "deny": ["web-fetch", "web-search"]
   },
   "access": "read",
   "tree": "task",

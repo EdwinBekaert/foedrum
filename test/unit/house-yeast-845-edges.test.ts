@@ -49,7 +49,7 @@ describe('attemptLimits of a brewer that writes pilot findings', () => {
         version: 1,
         output: { doc: 'findings.md', schema: PILOT_FINDINGS },
         produces: 'report',
-        tools: { allow: ['Read'], deny: [] },
+        tools: { allow: ['read'], deny: [] },
         access: 'read',
         tree: 'task',
         deadline: '30m',

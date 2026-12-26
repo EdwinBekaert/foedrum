@@ -62,7 +62,9 @@ import {
 import { SANITIZED, SanitizedOutDoc } from '../schemas/sanitized.ts';
 import { SCOUTING, scoutingOutDocOf } from '../schemas/scouting.ts';
 import { attemptFolder } from '../workspace/attempt-worktrees.ts';
+import type { AgentProgram } from './agent.ts';
 import { type AttemptPermissions, toolchainOf } from './attempt-settings.ts';
+import { claudePermissions } from './claude/permissions.ts';
 
 /** What `attemptLimits` reads the limits of an attempt of `brewer` from. */
 export interface LimitsOptions {
@@ -215,7 +217,7 @@ const own = <V>(record: Readonly<Partial<Record<string, V>>>, key: string): V | 
   Object.hasOwn(record, key) ? record[key] : undefined;
 
 /**
- * The git rules `git.commit: true` grants: fixed subcommands that never push, in Bash, `git rm`
+ * The git rules `git.commit: true` grants: `run` rules of fixed subcommands that never push, `git rm`
  * among them since a brewer has no tool that deletes a file, and `git restore` since it has none
  * that undoes a change; none for any other brewer.
  */
@@ -226,11 +228,11 @@ export function gitRulesOf(brewer: BrewerFrontmatter): string[] {
   // template from any file, so a brewer writes its message with `-m`.
   return commits(brewer)
     ? [
-        'Bash(git status *)',
-        'Bash(git add *)',
-        'Bash(git rm *)',
-        'Bash(git commit *)',
-        'Bash(git restore *)',
+        'run(git status *)',
+        'run(git add *)',
+        'run(git rm *)',
+        'run(git commit *)',
+        'run(git restore *)',
       ]
     : [];
 }
@@ -239,14 +241,14 @@ export const commits = (brewer: BrewerFrontmatter): boolean =>
   brewer.access === 'write' && brewer.git.commit;
 
 /**
- * The shell commands `rules` allow, once each, in the order first named: each Bash rule's command
- * without its trailing star; none when one of them allows any program. PowerShell rules are left
+ * The shell commands `rules` allow, once each, in the order first named: each `run` rule's command
+ * without its trailing star; none when one of them allows any program. `powershell` rules are left
  * out: the runner's sessions have no PowerShell tool.
  */
 function shellCommandsOf(rules: readonly string[]): string[] {
   const commands = rules.flatMap((rule) => {
     const { tool, specifier } = parseRule(rule);
-    return tool === 'Bash' ? [(specifier ?? '').replace(/:?\*$/, '').trim()] : [];
+    return tool === 'run' ? [(specifier ?? '').replace(/:?\*$/, '').trim()] : [];
   });
   const anyProgram = commands.some((command) => command === '' || command.startsWith('*'));
   return anyProgram ? [] : [...new Set(commands)];
@@ -368,11 +370,16 @@ export function attemptSystemPrompt(
   brewer: BrewerFrontmatter,
   allow: readonly string[],
   settingsFile: string,
+  /** The agent whose object names the tools the rules mention. */
+  agent: Pick<AgentProgram, 'permissions'> = { permissions: claudePermissions },
 ): AttemptSystemPrompt {
   const committing = commits(brewer);
   const commands = shellCommandsOf(allow);
-  const tools = toolsOf(allow);
-  const writers = ['Edit', 'Write'].filter((tool) => tools.includes(tool));
+  const words = toolsOf(allow);
+  const { tools: writers } = agent.permissions({
+    allow: ['edit', 'write'].filter((word) => words.includes(word)),
+    deny: [],
+  });
   // Only `git` itself could start one, and no rule may allow it.
   const refused = READ_ONLY_GIT.filter((example) => !commands.includes(example));
   const shell =
@@ -384,7 +391,7 @@ export function attemptSystemPrompt(
         ];
   const rules = [
     ...shell,
-    ...(tools.includes('Bash') && writers.length > 0
+    ...(words.includes('run') && writers.length > 0
       ? [
           `Write and change files with ${listed(writers)}, never through the shell (no \`cat >\`, \`echo >\`, heredocs, \`sed -i\` or scripts).`,
         ]
@@ -433,7 +440,7 @@ export function attemptPermissions(
       ...brewer.tools.allow,
       ...gitRulesOf(brewer),
       ...(ownOnly ? [] : repoTools),
-      ...(testChanged === undefined ? [] : [`Bash(${testChanged})`]),
+      ...(testChanged === undefined ? [] : [`run(${testChanged})`]),
     ]),
   ];
   return {

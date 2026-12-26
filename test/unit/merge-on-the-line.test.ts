@@ -155,7 +155,7 @@ const plansOf = (git?: Git, testMapAt: ReadTestMapAt = async () => map) =>
     state: () => fold(events),
     brewers: loaded.brewers,
     models: claudeModels({ standard: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' }),
-    repoTools: () => ['Bash(npm test)'],
+    repoTools: () => ['run(npm test)'],
     repoChecks: () => ({
       build: null,
       typecheck: 'tsc',

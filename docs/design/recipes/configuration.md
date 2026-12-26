@@ -7,7 +7,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
 ```jsonc
 {
   "$schema": "./.foedrum/schemas/foedrum.json",                  // for editors; `foedrum init` writes none yet
-  "permissionCeiling": ["Bash(npm *)", "Bash(dotnet *)"],       // the most a repository may add
+  "permissionCeiling": ["run(npm *)", "run(dotnet *)"],         // the most a repository may add
   "schedules": [                                                 // the Brewery issues serve opens when due (ADR 1893, ADR 2339)
     { "recipe": "repitch", "every": "28d" },
     { "recipe": "rack", "every": "28d", "after": "repitch" }
@@ -31,7 +31,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
       "setup": { "command": "dotnet restore", "timeout": "15m" },  // before a brewer attempt and a check step's checks (ADR 0163)
       "afterRules": { "command": "dotnet run --project tools/index", "timeout": "5m" }, // after the repository's rules are written (ADR 1190b)
       "systemRun": { "start": "dotnet run", "settle": "20s" },   // the system run of a proven Dependabot bump (ADR 2008)
-      "tools": ["Bash(dotnet test*)", "Bash(dotnet build*)"],    // added to every brewer's allowlist but a pilot's and a Hop scout's (ADR 1981d, ADR 0841b)
+      "tools": ["run(dotnet test*)", "run(dotnet build*)"],      // added to every brewer's allowlist but a pilot's and a Hop scout's (ADR 1981d, ADR 0841b)
       "houseYeast": "repo",                                      // or "brewery" (ADR 0018)
       "testMap": "repo",                                         // or "brewery" (ADR 0274)
       "alias": "billing",                                        // batches billing-<issue>
@@ -72,24 +72,25 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   A proposal a person left out counts only the batches after that list, and a guidance change only the batches a sign of a wrong recipe is on ([ADR 0908e](../../adr/0908e-a-learning-list-offers-only-the-proposals-that-enough-batches-cite.md)).
   A curation of the house yeast (a merge, a combine or a retire) cites no batch, so it reaches a person at once; once a person left it out, it waits for that many batches after that answer ([ADR 1189](../../adr/1189-the-learning-list-proposes-curating-the-house-yeast-merging-combining-and-retiring-rules.md)).
   An exception (a `do not apply when` for one rule) cites batches as a rule does, and reaches a person only when at least 2 distinct batches cite it, so a `lessonRepeats` of 1 never offers one for a single dismissal ([ADR 2061](../../adr/2061-the-cropper-proposes-a-do-not-apply-when-for-a-rule-argued-as-not-applying-in-more-than-one-batch.md)).
+- `permissionCeiling` and `tools` hold rules in the words of [a brewer file's](brewers.md), such as `run(npm test)`; any other word is refused when the file is loaded, with the words it may use ([ADR 1600d](../../adr/1600d-a-brewer-s-rules-are-written-in-foedrum-s-own-words.md)).
 - Every `tools` rule must stay within `permissionCeiling`, which fails closed ([ADR 0026](../../adr/0026-how-a-permission-ceiling-covers-a-rule.md)).
-  A ceiling rule covers the same tool when it has no specifier, when its specifier is the rule's, or when its specifier, read as a glob, matches the rule's specifier (`Bash(dotnet *)` covers `Bash(dotnet test*)`, not the other way round).
-  In a `Bash` or `PowerShell` rule a `*` never stands for a shell operator or grouping (`;&|` backtick `$<>(){}`; PowerShell runs a parenthesised argument), so `Bash(npm *)` does not cover `Bash(npm test && curl …)`.
-  In a path rule (`Read`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`) a `*` stays within one folder and `**` crosses folders, so `Edit(docs/*)` does not cover `Edit(docs/**)`.
+  A ceiling rule covers the same word when it has no specifier, when its specifier is the rule's, or when its specifier, read as a glob, matches the rule's specifier (`run(dotnet *)` covers `run(dotnet test*)`, not the other way round).
+  In a `run` or `powershell` rule a `*` never stands for a shell operator or grouping (`;&|` backtick `$<>(){}`; PowerShell runs a parenthesised argument), so `run(npm *)` does not cover `run(npm test && curl …)`.
+  In a path rule (`read`, `edit`, `write`) a `*` stays within one folder and `**` crosses folders, so `edit(docs/*)` does not cover `edit(docs/**)`.
   A rule with a `..` segment, or a path rule anchored at `/` or `~`, is only covered by the same specifier or a bare tool.
   Without a ceiling, a repository adds no tools.
   `AskUserQuestion` is never allowed.
-  A `tools` rule that reaches git with no fixed subcommand (`Bash(git *)`, `Bash(npm exec *)`) is refused like a brewer's, but only when an attempt is planned, not when the file is loaded: each attempt for that repository then fails with `the brewer could not start` ([ADR 0062](../../adr/0062-brewers-never-allow-git-with-no-fixed-subcommand.md), [ADR 0165](../../adr/0165-a-brewer-s-tool-rules-read-a-package-manager-s-runner-as-a-wrapper.md)); the ceiling may still hold `Bash(npm *)`.
-  Neither the ceiling nor `tools` may name `gh` (`Bash(gh *)`, `Bash(gh*)`, `Bash(env gh *)`, `Bash(npm exec gh *)`, `Bash(pnpm gh *)`), which is refused when the file is loaded; a broad ceiling such as `Bash(*)` or `Bash(env *)` stays, and a `tools` rule that reaches `gh` in another spelling is refused when an attempt is planned ([ADR 0082](../../adr/0082-brewers-never-allow-gh.md), [ADR 0165](../../adr/0165-a-brewer-s-tool-rules-read-a-package-manager-s-runner-as-a-wrapper.md)).
-  So is a `tools` rule that is a `Write`, `MultiEdit`, `NotebookEdit` or `Glob` path rule ([ADR 0093](../../adr/0093-brewers-file-tool-rules-are-read-and-edit-rules-scoped-to-the-worktree.md)).
+  A `tools` rule that reaches git with no fixed subcommand (`run(git *)`, `run(npm exec *)`) is refused like a brewer's, but only when an attempt is planned, not when the file is loaded: each attempt for that repository then fails with `the brewer could not start` ([ADR 0062](../../adr/0062-brewers-never-allow-git-with-no-fixed-subcommand.md), [ADR 0165](../../adr/0165-a-brewer-s-tool-rules-read-a-package-manager-s-runner-as-a-wrapper.md)); the ceiling may still hold `run(npm *)`.
+  Neither the ceiling nor `tools` may name `gh` (`run(gh *)`, `run(gh*)`, `run(env gh *)`, `run(npm exec gh *)`, `run(pnpm gh *)`), which is refused when the file is loaded; a broad ceiling such as `run(*)` or `run(env *)` stays, and a `tools` rule that reaches `gh` in another spelling is refused when an attempt is planned ([ADR 0082](../../adr/0082-brewers-never-allow-gh.md), [ADR 0165](../../adr/0165-a-brewer-s-tool-rules-read-a-package-manager-s-runner-as-a-wrapper.md)).
+  So is a `tools` rule that is a `write` or `find` path rule ([ADR 0093](../../adr/0093-brewers-file-tool-rules-are-read-and-edit-rules-scoped-to-the-worktree.md)).
 - A `testChanged` line must stay within `permissionCeiling` too, each platform's line with `{base}` and `{merged}` replaced by a commit id, and is refused when the file is loaded if it does not.
-  The brewers that take the `test-changed` input, a resumed attempt of their session too, have their shell allowed exactly that line, and no other ([ADR 1957](../../adr/1957-a-brewer-that-takes-the-testchanged-input-has-its-shell-allowed-exactly-that-line.md)).
-- `setup` runs in the worktree of every attempt of a brewer with a shell (a `Bash` or `PowerShell` rule, its own or from `tools`), before the brewer, and of every check step, before its checks, in the check sandbox with the network kept ([ADR 0158](../../adr/0158-a-repository-s-setup-runs-in-the-check-sandbox-with-the-network-kept.md), [ADR 0163](../../adr/0163-a-repository-s-setup-runs-before-a-brewer-attempt.md)).
+  The brewers that take the `test-changed` input, a resumed attempt of their session too, have their shell allowed exactly that line, as one `run(…)` rule, and no other ([ADR 1957](../../adr/1957-a-brewer-that-takes-the-testchanged-input-has-its-shell-allowed-exactly-that-line.md)).
+- `setup` runs in the worktree of every attempt of a brewer with a shell (a `run` or `powershell` rule, its own or from `tools`), before the brewer, and of every check step, before its checks, in the check sandbox with the network kept ([ADR 0158](../../adr/0158-a-repository-s-setup-runs-in-the-check-sandbox-with-the-network-kept.md), [ADR 0163](../../adr/0163-a-repository-s-setup-runs-before-a-brewer-attempt.md)).
   So a brewer can run the repository's format, lint, typecheck and tests itself, which the default Gauger and Cellarman do when `tools` allows the commands; the check step after them stays the gate.
   Foedrum's own repository allows them within a ceiling that names them and nothing broader, and its check steps run only the test files closest to the change, since its CI runs every test:
 
   ```jsonc
-  "permissionCeiling": ["Bash(npm run *)", "Bash(node --test *)", "Bash(node scripts/test-changed.ts *)"],
+  "permissionCeiling": ["run(npm run *)", "run(node --test *)", "run(node scripts/test-changed.ts *)"],
   "repositories": {
     "edwinbekaert/foedrum": {
       "checks": {
@@ -99,17 +100,17 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
       },
       "setup": { "command": "npm ci", "timeout": "10m" },
       "tools": [
-        "Bash(npm run lint)",
-        "Bash(npm run typecheck)",
-        "Bash(npm run lint -- --write *)",                        // format and fix the files it changed
-        "Bash(node --test *)"                                     // the test files it touched
+        "run(npm run lint)",
+        "run(npm run typecheck)",
+        "run(npm run lint -- --write *)",                         // format and fix the files it changed
+        "run(node --test *)"                                      // the test files it touched
       ]
     }
   }
   ```
 
   A brewer's command runs in Claude Code's sandbox where the isolation level is sandboxed (ADR 0010); a command `tools` does not allow is denied and counts toward the brewer's denials.
-  Format through the repository's own script (`npm run lint -- --write <path>`), not `npx` or `npm exec`: they run the rest of their line as a command, so `Bash(npx biome format --write *)` and `Bash(npm exec biome format --write *)` pass the ceiling but fail each attempt when it is planned, since their star could start git or gh ([ADR 0062](../../adr/0062-brewers-never-allow-git-with-no-fixed-subcommand.md), [ADR 0082](../../adr/0082-brewers-never-allow-gh.md), [ADR 0165](../../adr/0165-a-brewer-s-tool-rules-read-a-package-manager-s-runner-as-a-wrapper.md)).
+  Format through the repository's own script (`npm run lint -- --write <path>`), not `npx` or `npm exec`: they run the rest of their line as a command, so `run(npx biome format --write *)` and `run(npm exec biome format --write *)` pass the ceiling but fail each attempt when it is planned, since their star could start git or gh ([ADR 0062](../../adr/0062-brewers-never-allow-git-with-no-fixed-subcommand.md), [ADR 0082](../../adr/0082-brewers-never-allow-gh.md), [ADR 0165](../../adr/0165-a-brewer-s-tool-rules-read-a-package-manager-s-runner-as-a-wrapper.md)).
 - `afterRules` is written as `setup` is, with a timeout of at most an hour, and is optional: the command line a repository names to run in a worktree after its rules are written, so a file that must follow them can be regenerated.
   `runAfterRules` starts it through the platform shell in a Job Object, in the check sandbox with the network kept, and says so when no sandbox held it (native Windows); a Brewery sets it by hand ([ADR 1190b](../../adr/1190b-a-repository-names-a-command-to-run-after-its-rules-are-written.md)).
 - `systemRun` says what the system run of a proven Dependabot bump is, and is optional: exactly one of `command` and `start`, each a command line as a check's is, with a per-platform form too.

@@ -7,8 +7,8 @@
   "output": { "doc": "scope.md", "schema": "pilotScope" },
   "produces": "report",
   "tools": {
-    "allow": ["Read", "Grep", "Glob", "Task", "Edit(scope.md)"],
-    "deny": ["WebFetch", "WebSearch"]
+    "allow": ["read", "search", "find", "helpers", "edit(scope.md)"],
+    "deny": ["web-fetch", "web-search"]
   },
   "access": "read",
   "tree": "task",

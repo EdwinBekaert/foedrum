@@ -117,7 +117,7 @@ describe('the sub-order-lines input (#1802)', () => {
       version: 1,
       output: { doc: 'plan.md', schema: 'plan' },
       produces: 'report',
-      tools: { allow: ['Read'], deny: [] },
+      tools: { allow: ['read'], deny: [] },
       access: 'read',
       tree: 'task',
       deadline: '30m',

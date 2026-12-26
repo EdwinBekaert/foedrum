@@ -104,8 +104,8 @@ export interface AttemptPlans {
   rebuildInputs(ref: AttemptRef): Promise<PromptInput[]>;
 }
 
-/** The tools that run a command: a brewer without one cannot use an install. */
-const shellTools = new Set(['Bash', 'PowerShell']);
+/** The words of a rule that runs a command: a brewer without one cannot use an install. */
+const shellWords = new Set(['run', 'powershell']);
 
 const realFiles = {
   read: readOutDocFile,
@@ -417,7 +417,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       // Every attempt's worktree gets its repository's dependencies before the brewer starts: a
       // resumed one too, since the driver may have added its worktree again. Not for a brewer
       // that cannot run a command, such as a read-only Taster: it could not use them.
-      const shell = plan.permissions.allow.some((rule) => shellTools.has(parseRule(rule).tool));
+      const shell = plan.permissions.allow.some((rule) => shellWords.has(parseRule(rule).tool));
       const setup = shell && own !== undefined ? options.repoSetup?.(own.repo) : undefined;
       const prepared =
         setup === undefined || started === undefined
