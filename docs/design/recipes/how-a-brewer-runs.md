@@ -96,16 +96,20 @@ claude --print --verbose --output-format stream-json
 
 ## The agent object
 
-What the runner knows of an agent program is one object, `AgentProgram` (`src/brewers/agent.ts`); `claude`'s is `claudeAgent` (`src/brewers/claude/agent.ts`), and the runner drives any object the same way ([ADR 1600a](../../adr/1600a-each-agent-is-one-object-and-claude-is-the-first.md)). The program is this code; the named agent is a block of `models.jsonc`, whose models, efforts and login settings reach the object in the attempt's plan.
+What the runner knows of an agent program is one object, `AgentProgram` (`src/brewers/agent.ts`); `claude`'s is `claudeAgent` (`src/brewers/claude/agent.ts`), and the runner drives any object the same way ([ADR 1600a](../../adr/1600a-each-agent-is-one-object-and-claude-is-the-first.md)).
+The program is this code; the named agent is a block of `models.jsonc`, whose models, efforts and login settings reach the object in the attempt's plan.
 
 - `name` is the program's, as a refusal to start names it.
-- `login` names the variables its login needs, by name and by the start of a name. `claude`'s are `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_GIT_BASH_PATH` and every `ANTHROPIC_*` name, and a check's and a setup's environment hold none of them.
+- `login` names the variables its login needs, by name and by the start of a name.
+  `claude`'s are `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_GIT_BASH_PATH` and every `ANTHROPIC_*` name, and a check's and a setup's environment hold none of them.
 - `lastingRefusal` says whether what the program wrote on stderr is a refusal its next start would meet again.
 - `runTask` builds a run that starts the plan's session: its arguments, environment, stdin, settings file and system prompt file.
 - `continueTask` builds a run that resumes that session with a message: the attempt's prompt for a retry or an answer that resumes, and the failed check for a send-back.
 - `read` gives the reader of one run's output, which turns it into Foedrum's facts, receipt and progress.
 
-The setup, the retry after a passing failure, the commit count, the secret scan, the checks before the end and the lockfile refresh are the runner's, the same for every agent. The runner writes a run's settings and system prompt files before it starts the run. `foedrum resume`, interactive steps and `foedrum doctor` know `claude` alone.
+The setup, the retry after a passing failure, the commit count, the secret scan, the checks before the end and the lockfile refresh are the runner's, the same for every agent.
+The runner writes a run's settings and system prompt files before it starts the run.
+`foedrum resume`, interactive steps and `foedrum doctor` know `claude` alone.
 
 ## The runner in the engine
 
