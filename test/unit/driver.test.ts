@@ -46,7 +46,7 @@ import { guardRefusedOutcome } from '../helpers/commit-round-events.ts';
 import { attemptReadEvent, eventBuilders } from '../helpers/events.ts';
 import { unreachableOutcome } from '../helpers/failed-attempt.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
-import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import { FAKE_COMMIT, type FakeWorktrees, fakeWorktrees } from '../helpers/fake-worktrees.ts';
 import { continueCommand, pauseCommand } from '../helpers/pause-commands.ts';
 import { windDownCommand } from '../helpers/wind-down.ts';
@@ -57,6 +57,8 @@ const at = (minutes: number): Date => new Date(t0.getTime() + minutes * minute);
 const recipes = fakeRecipes({
   pint: fakeRecipe({ steps: ['plan', 'implement'] }),
   half: fakeRecipe({ steps: ['plan'] }),
+  // As half, with a step deadline of six hours.
+  cask: fakeRecipe({ steps: ['plan'], deadlineMs: 6 * hour }),
   // One check step.
   checked: fakeRecipe({ steps: ['green'], checks: ['green'] }),
   // Its plan step is interactive: a person's session.
@@ -6191,7 +6193,9 @@ describe('openDriver', () => {
 
     it('gives a continued order no deadline while it waits for a slot, so it is not Stuck past its step deadline', async () => {
       const { runner, started } = handRunner();
-      for (const batchId of ['b1', 'b2', 'b3']) orderAs(batchId, 'half');
+      // The two that hold the slots must not run out of time: a Stuck order holds none.
+      for (const batchId of ['b1', 'b2']) orderAs(batchId, 'cask');
+      orderAs('b3', 'half');
       pause(3);
       const driver = await open({ runner, openOrders: 2 });
       await driver.tick();
@@ -6245,12 +6249,12 @@ describe('openDriver', () => {
       );
     });
 
-    it('keeps the slot of an order that waits at a first-step gate, rack as the recipe: regression test', async () => {
+    it('holds no slot for an order that waits at a first-step gate, rack as the recipe', async () => {
       orderAs('b1', 'rack');
       const driver = await open({ openOrders: 1 });
       await driver.drive();
       assert.equal(lane(driver, 'b1'), 'stuck');
-      assert.deepStrictEqual([...openOrders(driver.state()).keys()], ['#1']);
+      assert.deepStrictEqual([...openOrders(driver.state()).keys()], []);
     });
   });
 

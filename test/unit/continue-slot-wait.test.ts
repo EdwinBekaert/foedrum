@@ -98,7 +98,7 @@ describe('the orders a continue makes wait for a slot (ADR 0464)', () => {
       assert.deepStrictEqual([...openOrders(log.state(), 1).keys()], ['#1']);
     });
 
-    it('keeps an order whose batch is Conditioning and has no sub-orders when it continues, and it waits at the limit', () => {
+    it('keeps an order whose batch is Conditioning among the continued, with no slot and no wait for one', () => {
       brewing(2);
       accept({ kind: 'order', batchId: '1-1', order: { issue: 1 } });
       accept({ kind: 'order', batchId: '9-1', order: { issue: 9 } });
@@ -108,8 +108,8 @@ describe('the orders a continue makes wait for a slot (ADR 0464)', () => {
       accept(pauseCommand(1));
       accept(continueCommand(1));
       assert.deepStrictEqual(waiting(), ['#1']);
-      assert.deepStrictEqual([...waitingOrders(log.state(), 1).keys()], ['#1']);
-      assert.deepStrictEqual([...openOrders(log.state(), 1).keys()], ['#2']);
+      assert.deepStrictEqual([...waitingOrders(log.state(), 1).keys()], []);
+      assert.deepStrictEqual([...openOrders(log.state(), 2).keys()], ['#2']);
     });
 
     it('ends the wait of an order that is paused again, and of every order under --all', () => {
@@ -162,14 +162,14 @@ describe('the orders a continue makes wait for a slot (ADR 0464)', () => {
   });
 
   describe('a Stuck order (#1758, amends ADR 0464)', () => {
-    it('waits for a slot when it continues and another order took the one its pause freed', () => {
+    it('takes no slot and waits for none while it only waits for a person, though it stays among the continued', () => {
       stuck(2);
       accept(pauseCommand(2));
       brewing(1);
       accept(continueCommand(2));
       assert.deepStrictEqual(waiting(), ['#2']);
-      assert.deepStrictEqual([...waitingOrders(log.state(), 1).keys()], ['#2']);
-      assert.deepStrictEqual([...openOrders(log.state(), 1).keys()], ['#1']);
+      assert.deepStrictEqual([...waitingOrders(log.state(), 1).keys()], []);
+      assert.deepStrictEqual([...openOrders(log.state(), 2).keys()], ['#1']);
     });
 
     it('keeps waiting when a retry gives its step another attempt', () => {
@@ -183,13 +183,19 @@ describe('the orders a continue makes wait for a slot (ADR 0464)', () => {
       assert.deepStrictEqual([...openOrders(log.state(), 1).keys()], ['#1']);
     });
 
-    it('lists each Stuck order a continue --all lets go, in the order of their batches, behind the one that takes the slot', () => {
+    it('a continued order that waits for a person holds up no continued order behind it', () => {
       stuck(1);
       brewing(2);
       stuck(3);
       accept(pauseCommand());
       accept(continueCommand());
       assert.deepStrictEqual(waiting(), ['#1', '#2', '#3']);
+      assert.deepStrictEqual([...openOrders(log.state(), 1).keys()], ['#2']);
+      assert.deepStrictEqual([...waitingOrders(log.state(), 1).keys()], []);
+      // Retried, each takes its place again in the order it continued.
+      for (const number of [3, 1]) {
+        accept({ kind: 'retry', batchId: `${number}-1`, by: 'ada', via: 'terminal' });
+      }
       assert.deepStrictEqual([...openOrders(log.state(), 1).keys()], ['#1']);
       assert.deepStrictEqual([...waitingOrders(log.state(), 1).keys()], ['#2', '#3']);
     });
@@ -199,6 +205,7 @@ describe('the orders a continue makes wait for a slot (ADR 0464)', () => {
       accept(pauseCommand(2));
       brewing(1);
       accept(continueCommand(2));
+      accept({ kind: 'retry', batchId: '2-1', by: 'ada', via: 'terminal' });
       assert.deepStrictEqual([...openOrders(log.state(), 2).keys()].sort(), ['#1', '#2']);
       assert.deepStrictEqual([...waitingOrders(log.state(), 2).keys()], []);
     });
@@ -469,7 +476,7 @@ describe('foedrum continue at the open-order limit (ADR 0464)', () => {
     assert.match((await run(['status'], 1)).stdout, /^winding down: 1 batch still brewing,/);
   });
 
-  it('names a Stuck order that waits for a slot after continue, as it names a Brewing one', async () => {
+  it('says nothing of a slot when it continues a Stuck order, which waits for a person', async () => {
     order(1);
     order(2);
     const log = createCommandLog({ store, recipes });
@@ -493,10 +500,7 @@ describe('foedrum continue at the open-order limit (ADR 0464)', () => {
     for (const command of stuck) assert.equal(log.issue(command, t0).kind, 'accepted');
     assert.equal(log.state().batches.get('2-1')?.lane.kind, 'stuck');
     assert.equal((await run(['pause', '2'], 1)).exitCode, 0);
-    assert.equal(
-      (await run(['continue', '2'], 1)).stdout,
-      `#2 continues; #2 waits for a slot: ${because}\n`,
-    );
+    assert.equal((await run(['continue', '2'], 1)).stdout, '#2 continues\n');
   });
 
   it('names only the order it continues, though an earlier continue waits too', async () => {

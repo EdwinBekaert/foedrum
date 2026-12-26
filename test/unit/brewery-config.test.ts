@@ -815,6 +815,15 @@ describe('BreweryConfig for the intake in foedrum serve (ADR 0068)', () => {
     assert.equal(parsed.openOrders, undefined);
   });
 
+  it('says in the description of openOrders that orders being planned or built count, and that the default is 3', () => {
+    const schema = JSON.parse(
+      readFileSync(join(import.meta.dirname, '..', '..', 'schemas', 'foedrum.json'), 'utf8'),
+    ) as { properties?: { openOrders?: { description?: string } } };
+    const description = schema.properties?.openOrders?.description ?? '';
+    assert.match(description, /\b(planned|built|brew)/i);
+    assert.match(description, /default 3\b/);
+  });
+
   it('takes a checkConcurrency of 1 to 20 check steps, and leaves it out when the file does (ADR 0526)', () => {
     for (const checkConcurrency of [1, 20]) {
       const parsed = BreweryConfig.safeParse(config({}, { checkConcurrency }));

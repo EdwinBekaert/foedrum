@@ -8,9 +8,10 @@ import { runServe } from '../../src/cli/serve.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import type { Command } from '../../src/engine/decide.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
+import { fold, foldedBatch, hasRunningAttempt } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { brewingCount, windDownLine } from '../../src/engine/wind-down.ts';
-import { eventBuilders } from '../helpers/events.ts';
+import { eventBuilders, proofChosenEvent, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { continueCommand, pauseCommand } from '../helpers/pause-commands.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
@@ -71,6 +72,31 @@ describe('what keeps a wind-down going, beside a pause (ADR 0472)', () => {
     assert.equal(brewingCount(log.state()), 1);
   });
 
+  it('counts a paused batch whose earlier prove attempt runs after a later one ended (ADR 1192e)', () => {
+    const at = t0.toISOString();
+    const prove = (attempt: number) => ({ batchId: 'b12', stepId: 'prove', attempt });
+    const proof = (attempt: number, proposal: string) => [
+      eventBuilders['step.scheduled'](prove(attempt)),
+      proofChosenEvent({
+        ...prove(attempt),
+        proposal,
+        source: { batch: '9-1', step: 'plan', attempt: 1 },
+      }),
+      eventBuilders['step.started']({ ...prove(attempt), at }),
+    ];
+    const batch = foldedBatch(
+      fold([
+        eventBuilders['batch.ordered']({ batchId: 'b12', order: { issue: 12 } }),
+        recipeChosenBy.label({ batchId: 'b12', recipe: 'pint', reason: 'label' }),
+        ...proof(1, 'first-rule'),
+        ...proof(2, 'second-rule'),
+        eventBuilders['step.finished']({ ...prove(2), at }),
+      ]),
+      'b12',
+    );
+    assert.equal(hasRunningAttempt(batch), true);
+  });
+
   it('says on its line that none brews while a pause holds the only batch', () => {
     brewing();
     accept({ kind: 'pause', ...who });
@@ -107,7 +133,7 @@ describe('runServe over a continued order that waits for a slot, while the Brewe
     const log = () => createCommandLog({ store: f.store, recipes: f.setup.recipes });
     const accept = (command: Command): void =>
       assert.equal(log().issue(command, t0).kind, 'accepted', JSON.stringify(command));
-    // 12-1 asks a question: it is Stuck, and keeps the one slot.
+    // 12-1 asks a question: it is Stuck, and brews nothing.
     accept({
       kind: 'record',
       event: eventBuilders['step.started']({
@@ -129,6 +155,8 @@ describe('runServe over a continued order that waits for a slot, while the Brewe
         ],
       },
     });
+    // 14-1 is Ordered and never routed: it keeps the one slot, and a wind-down counts no such batch.
+    accept({ kind: 'order', batchId: '14-1', order: { issue: 14 } });
     // 13-1 was paused, and its continue finds the limit full.
     accept({ kind: 'order', batchId: '13-1', order: { issue: 13 } });
     accept({ kind: 'route', batchId: '13-1', recipe: 'stout', reason: 'label', source: 'label' });
@@ -144,6 +172,7 @@ describe('runServe over a continued order that waits for a slot, while the Brewe
     assert.equal(ran, 0, f.lines.join('\n'));
     assert.equal(f.controller.signal.aborted, false, 'serve stopped itself, not Ctrl+C');
     assert.equal(log().state().batches.get('13-1')?.lane.kind, 'brewing');
+    assert.equal(log().state().batches.get('14-1')?.lane.kind, 'ordered');
     const started = f.store
       .eventsAfter(0)
       .filter(({ event }) => event.type === 'step.started' && event.batchId === '13-1');

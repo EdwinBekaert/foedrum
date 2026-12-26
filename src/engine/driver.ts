@@ -36,7 +36,14 @@ import type {
 } from './event-store.ts';
 import { createFailingBatches } from './failing-batches.ts';
 import { createFailureLines } from './failure-lines.ts';
-import { type Batch, pauseOf, runningAttempt, type State, stuckOnFailing } from './fold.ts';
+import {
+  attemptsUnderWay,
+  type Batch,
+  pauseOf,
+  proofOf,
+  type State,
+  stuckOnFailing,
+} from './fold.ts';
 import type { BumpCheck } from './guest-tasting.ts';
 import { waitsForOpenSlot } from './limits.ts';
 import { createNetworkWaits } from './network-waits.ts';
@@ -929,6 +936,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     }
   };
 
+  /** Whether `a` and `b`, attempts of one step, prove two rules. */
+  const provesAnother = (a: AttemptRef, b: AttemptRef): boolean => {
+    const [one, two] = [a, b].map((ref) => proofOf(log.state(), ref)?.proposal);
+    return one !== undefined && two !== undefined && one !== two;
+  };
+
   /**
    * The live one of `leases` that another attempt of `ref`'s step holds, if any: one Stuck abandoned,
    * whose stopped run has not ended. `ref` starts once that lease is released or expired, which
@@ -936,7 +949,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
    * most, and `ref`'s deadline runs through it: a step whose deadline is shorter than what is left
    * of that lease goes Stuck with its deadline passed before `ref` started. That is intended: the
    * step could not start in time. A deadline that passed while no driver ran is no such case: the
-   * driver moves it on when it first takes the batch.
+   * driver moves it on when it first takes the batch. The prove attempts of a step run side by
+   * side, so one waits only for the lease of an attempt that proves the same rule.
    */
   const stepLease = (leases: readonly AttemptLease[], ref: AttemptRef): AttemptLease | undefined =>
     leases.find(
@@ -944,7 +958,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         other.batchId === ref.batchId &&
         other.stepId === ref.stepId &&
         // Or `ref` itself, which a driver that lost the batch to a takeover is starting.
-        (other.attempt !== ref.attempt || holder !== owner),
+        (other.attempt !== ref.attempt ? !provesAnother(other, ref) : holder !== owner),
     );
   // The attempts it said wait for a lease, by key: each is said once, not on every pass.
   // A key goes when its attempt starts; one whose batch went Stuck or ended first stays, one key
@@ -964,14 +978,14 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   // The batches whose take threw in the current tick: they keep their old deadline, so neither the
   // supervisor expires them nor the drive starts them before the next take.
   let untaken = new Set<string>();
-  // The batches whose order waited for a slot when the drive last read them, taken again when it
+  // The batches whose order waited for a slot when the driver last read them, taken again when it
   // does not.
   const slotWaited = new Set<string>();
 
   /** Moves the deadline of `batch`'s scheduled attempt on, when it has one and this driver takes it. */
   const take = (batch: Batch): void => {
-    const scheduled = [...batch.steps.values()].some(
-      (step) => runningAttempt(step)?.phase === 'scheduled',
+    const scheduled = [...batch.steps.values()].some((step) =>
+      attemptsUnderWay(step).some(({ phase }) => phase === 'scheduled'),
     );
     if (!scheduled || !claim(batch.id)) return;
     issue({ kind: 'take', batchId: batch.id, delayMs: waits.delayMs(batch.id, clock()) });
@@ -1003,20 +1017,22 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     // A cleanup reads its claims once and then acts: a new attempt's branch and folder in its scope
     // would be removed as stale. The drive after the cleanup starts it.
     if (cleaning.isCleaning(batch.id)) return moved;
-    for (const [stepId, step] of batch.steps) {
-      const latest = runningAttempt(step);
-      if (latest?.phase !== 'scheduled') continue;
+    const scheduled = [...batch.steps].flatMap(([stepId, step]) =>
+      attemptsUnderWay(step)
+        .filter(({ phase }) => phase === 'scheduled')
+        .map(({ attempt }) => ({ batchId: batch.id, stepId, attempt })),
+    );
+    for (const ref of scheduled) {
       // Another driver's batch, or one this driver does not take, is not its to start.
       if (!claim(batch.id)) continue;
       taken.add(batch.id);
-      const ref = { batchId: batch.id, stepId, attempt: latest.attempt };
       const key = attemptKey.encode(ref);
       if (refused.has(key)) continue;
       // Not before its wait for GitHub is over, and nothing is read for it until then.
       if (waits.delayMs(batch.id, clock()) > 0) continue;
       // Under the Brewery's cap, a check waits while the slots are full or taken by the checks
       // that wait before it; a brewer step or an action never waits for it.
-      const capped = slots?.isCheck(batch, stepId) === true ? slots : undefined;
+      const capped = slots?.isCheck(batch, ref.stepId, ref.attempt) === true ? slots : undefined;
       if (capped !== undefined && waitsForSlot(log.state(), capped, ref, starts)) continue;
       const lease = stepLease(leases, ref);
       if (lease !== undefined) {
@@ -1379,10 +1395,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     for (const batch of log.state().batches.values()) {
       if (batch.lane.kind !== 'brewing') continue;
       // A batch whose order waited for a slot is taken again once the slot comes, before the
-      // supervisor, which holds its deadline only while it waits.
-      const freed = slotWaited.has(batch.id) && !waitsForOpenSlot(log.state(), batch, openOrders());
-      if (freed) slotWaited.delete(batch.id);
-      else if (taken.has(batch.id)) continue;
+      // supervisor, which holds its deadline only while it waits. The wait is noted here too: the
+      // supervisor may free a slot by making its holder Stuck, and the drive then takes the batch.
+      const waits = waitsForOpenSlot(log.state(), batch, openOrders());
+      const freed = !waits && slotWaited.delete(batch.id);
+      if (waits) slotWaited.add(batch.id);
+      if (!freed && taken.has(batch.id)) continue;
       try {
         take(batch);
       } catch (error) {

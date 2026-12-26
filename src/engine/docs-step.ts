@@ -119,6 +119,8 @@ export const createDocsSkip =
     const batch = state.batches.get(ref.batchId);
     const step = batch?.steps.get(ref.stepId);
     if (batch === undefined || step === undefined) return undefined;
+    // A prove attempt runs its source's work again, in the source's repository: its batch may name none.
+    if (step.attempts.get(ref.attempt)?.proof !== undefined) return undefined;
     // A round a route sent back has findings to answer.
     if (roundRouteOf(step, ref.attempt) !== undefined) return undefined;
     // So have the findings about docs that a code round left to this step.

@@ -20,10 +20,10 @@ import { claimOfOrder, claimOrderOf } from '../engine/claim-order-of.ts';
 import { calledAs, orderName, saidAs } from '../engine/claim-orders.ts';
 import {
   attemptRecipeTypeOf,
+  attemptsUnderWay,
   type Batch,
   type Failing,
   type Pause,
-  runningAttempt,
   type State,
   type Stop,
   stuckOnFailing,
@@ -244,22 +244,22 @@ interface SlotsIn {
   slots: CheckSlots;
 }
 
-// The latest attempt of each step that is still under way; an abandoned one never will be.
+// The attempts of each step that are still under way; an abandoned one never will be.
 const underWay = (batch: Batch, checks?: SlotsIn): string[] =>
-  [...batch.steps.values()].flatMap((step) => {
-    const attempt = runningAttempt(step);
-    if (attempt === undefined) return [];
-    const ref = { batchId: batch.id, stepId: step.id, attempt: attempt.attempt };
-    if (
-      checks !== undefined &&
-      attempt.phase === 'scheduled' &&
-      checks.slots.isCheck(batch, step.id) &&
-      waitsForSlot(checks.state, checks.slots, ref, checks.slots.starts)
-    ) {
-      return [`${step.id} #${attempt.attempt} ${slotWait(checks)}`];
-    }
-    return [`${step.id} #${attempt.attempt} ${attempt.phase}`];
-  });
+  [...batch.steps.values()].flatMap((step) =>
+    attemptsUnderWay(step).map(({ attempt, phase }) => {
+      const ref = { batchId: batch.id, stepId: step.id, attempt };
+      if (
+        checks !== undefined &&
+        phase === 'scheduled' &&
+        checks.slots.isCheck(batch, step.id, attempt) &&
+        waitsForSlot(checks.state, checks.slots, ref, checks.slots.starts)
+      ) {
+        return `${step.id} #${attempt} ${slotWait(checks)}`;
+      }
+      return `${step.id} #${attempt} ${phase}`;
+    }),
+  );
 
 /** What the cap foedrum.jsonc names now, `nextCap`, does: serve takes it at its next tick. */
 const takesEffect = (nextCap: number | 'none'): string =>

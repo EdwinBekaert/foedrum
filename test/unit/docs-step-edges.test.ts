@@ -16,12 +16,13 @@ import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-fil
 import { createDocsSkip, type Docs } from '../../src/engine/docs-step.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes, type StepChecks } from '../../src/engine/recipe-files.ts';
+import { repositoryOf } from '../../src/engine/repository-of.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
 import { docsMapOf } from '../helpers/docs-map.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { eventBuilders, proofChosenEvent, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { claimOrigin } from '../helpers/pull-request-claim.ts';
 
@@ -76,6 +77,32 @@ describe('createDocsSkip, on a batch that says little', () => {
 
   it('runs the step when no attempt ran in the repository, so no change has a start', async () => {
     assert.equal(await skipOf([...ordered(), scheduled]), undefined);
+  });
+
+  it("never skips a prove attempt, whose batch need not name a repository: it runs its source's work again", async () => {
+    const proves = { batchId: 'b1', stepId: 'prove', attempt: 1 };
+    const events: Event[] = [
+      eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 100 }, routeBy: deadlineAt }),
+      eventBuilders['step.scheduled']({ ...proves, deadlineAt }),
+      proofChosenEvent({
+        ...proves,
+        proposal: 'name-every-constant',
+        source: { batch: batchId, step: 'docs', attempt: 1 },
+      }),
+    ];
+    const state = fold(events);
+    const skip = createDocsSkip({
+      state: () => state,
+      docsStep: () => true,
+      // A Brewery of several repositories: a repitch batch names none of them.
+      repository: (id) =>
+        repositoryOf(state, id, [{ repo: 'acme/api' }, { repo: 'acme/web' }]).repo,
+      keptIn: () => 'repo',
+      mapAt: async () => docsMapOf(docs),
+      git: answering(''),
+      clone,
+    });
+    assert.equal(await skip(proves), undefined);
   });
 
   it('confirms no docs part for a claimed pull request, whose head is not its own work', async () => {
