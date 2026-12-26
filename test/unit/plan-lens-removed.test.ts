@@ -1,0 +1,194 @@
+// A batch in flight whose recipe lost a plan lens step: the file changed under it, because Foedrum's
+// default dropped the lens or because the Brewery took it out of its own recipe and turned it off.
+// The recipes are loaded ones, the command log the real one on a store in memory.
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
+import type { Ending } from '../../src/engine/decide.ts';
+import type { EventStore } from '../../src/engine/event-store.ts';
+import { runningAttempt } from '../../src/engine/fold.ts';
+import type { Recipes } from '../../src/engine/recipes.ts';
+import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders } from '../helpers/events.ts';
+import { alternatives, subOrder } from '../helpers/mash-plan.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
+import { defaultInputs, readySetup } from '../helpers/turned-off.ts';
+
+const now = new Date('2026-11-10T09:00:00.000Z');
+const batchId = 'web-7';
+const by = { by: 'ann', via: 'terminal' } as const;
+
+/** The Brewery's own mash, whose plan the plan lenses `lenses` review side by side. */
+const mashOf = (...lenses: string[]) => ({
+  path: 'recipes/mash.jsonc',
+  text: recipeText(
+    'mash',
+    [
+      brewerStep('plan', 'brewmaster'),
+      {
+        id: 'taste',
+        parallel: lenses.map((lens) => brewerStep(lens, 'taster', { lens: `plan/${lens}` })),
+        onFindings: { goto: 'plan', maxRounds: 1 },
+      },
+    ],
+    { testFirst: false, type: 'mash' },
+  ),
+});
+const before = readySetup(
+  defaultInputs({}, { recipes: [mashOf('sizing', 'coverage', 'testability')] }),
+).recipes;
+/** The same Brewery once it took sizing out of its mash and turned the lens off. */
+const after = readySetup(
+  defaultInputs(
+    { turnedOff: { recipes: ['deep-mash'], lenses: ['plan/sizing'] } },
+    { recipes: [mashOf('coverage', 'testability')] },
+  ),
+).recipes;
+
+const planned: Ending = {
+  kind: 'succeeded',
+  output: {
+    status: 'done',
+    summary: 'Planned',
+    assumptions: [],
+    subOrders: [subOrder('schema')],
+    alternatives,
+  },
+};
+const approves: Ending = {
+  kind: 'succeeded',
+  output: {
+    status: 'done',
+    summary: 'Nothing here',
+    assumptions: [],
+    verdict: 'approve',
+    findings: [],
+  },
+};
+const asksChanges: Ending = {
+  kind: 'blocked',
+  blockerKind: 'findings',
+  summary: 'Changes asked for',
+  findings: [
+    {
+      severity: 'major',
+      why: 'schema: it holds nearly everything',
+      introduced: true,
+      confidence: 0.9,
+    },
+  ],
+};
+const noCheckout: Ending = {
+  kind: 'blocked',
+  blockerKind: 'environment',
+  summary: 'No checkout',
+};
+
+describe('a mash batch in flight whose recipe lost a plan lens step', () => {
+  let store: EventStore;
+  let log: CommandLog;
+  let current: Recipes;
+
+  beforeEach(() => {
+    store = openSqliteEventStore(':memory:');
+    current = before;
+    log = createCommandLog({ store, recipes: { find: (name) => current.find(name) } });
+    accept({ kind: 'order', batchId, order: { issue: 7 } });
+    accept({ kind: 'route', batchId, recipe: 'mash', reason: 'label', source: 'label' });
+    run('plan', planned);
+  });
+  afterEach(() => store.close());
+
+  const accept = (command: Parameters<CommandLog['issue']>[0]): void => {
+    const decision = log.issue(command, now);
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+  };
+  const batch = () => log.state().batches.get(batchId) ?? assert.fail('no batch');
+  /** The steps with an attempt scheduled or started. */
+  const underWay = (): string[] =>
+    [...batch().steps.values()].filter(runningAttempt).map(({ id }) => id);
+  /** The scheduled attempt of `stepId`, started and ended with `ending`. */
+  const run = (stepId: string, ending: Ending): void => {
+    const step = batch().steps.get(stepId);
+    const attempt = step && runningAttempt(step);
+    assert.equal(attempt?.phase, 'scheduled', `${stepId} is scheduled`);
+    const ref = { batchId, stepId, attempt: attempt.attempt };
+    accept({
+      kind: 'record',
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
+    });
+    accept({ kind: 'finish', ...ref, ending });
+  };
+  const waitsForReviewOf = (attempt: number): void => {
+    const { lane } = batch();
+    assert.deepStrictEqual(lane.kind === 'stuck' ? lane.reason : lane, {
+      kind: 'plan_review',
+      stepId: 'plan',
+      attempt,
+    });
+  };
+
+  it('a mash batch whose lens step was removed goes on with the lenses left', () => {
+    run('coverage', approves);
+    current = after;
+    // The removed step's session was under way: what it found counts for nothing any more.
+    run('sizing', asksChanges);
+    assert.deepStrictEqual(underWay(), ['testability']);
+    run('testability', approves);
+    waitsForReviewOf(1);
+  });
+
+  it('goes to its review when the removed lens is the last to end', () => {
+    run('coverage', approves);
+    run('testability', approves);
+    current = after;
+    run('sizing', { kind: 'failed', retryable: true, reason: 'the session ended' });
+    waitsForReviewOf(1);
+  });
+
+  it('goes to its review after a correction only the removed lens asked for', () => {
+    run('coverage', approves);
+    run('testability', approves);
+    run('sizing', asksChanges);
+    assert.deepStrictEqual(underWay(), ['plan']);
+    current = after;
+    run('plan', planned);
+    waitsForReviewOf(2);
+  });
+
+  it('counts the round the removed lens asked for', () => {
+    // The round is recorded under sizing, the first of the two that asked for changes.
+    run('sizing', asksChanges);
+    run('coverage', asksChanges);
+    run('testability', approves);
+    run('plan', planned);
+    current = after;
+    run('sizing', approves);
+    run('coverage', asksChanges);
+    waitsForReviewOf(2);
+  });
+
+  for (const kind of ['retry', 'skip'] as const) {
+    it(`goes on without the removed lens at a person's ${kind} of its stop`, () => {
+      run('coverage', approves);
+      run('testability', approves);
+      run('sizing', noCheckout);
+      assert.equal(batch().lane.kind, 'stuck');
+      current = after;
+      accept({ kind, batchId, ...by });
+      waitsForReviewOf(1);
+    });
+  }
+
+  it('runs the lenses that had not ended when a person retries the stop of the removed one', () => {
+    run('coverage', approves);
+    run('sizing', noCheckout);
+    current = after;
+    accept({ kind: 'retry', batchId, ...by });
+    assert.deepStrictEqual(underWay(), ['testability']);
+    run('testability', approves);
+    waitsForReviewOf(1);
+  });
+});
