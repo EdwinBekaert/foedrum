@@ -21,12 +21,14 @@ A Brewery could replace those files but not name others, could turn none of them
 
 - A setting written down that names nothing, or what cannot fill its role, is refused when the file is loaded, in one line with its fix, by `serve`, `brew`, `recipe`, `order` and `doctor`.
   What a setting left out names is not checked against its role, so a Brewery that replaced a default with something else is not stopped by a role it never uses.
-  Such a replacement is used as it is: where the role is used, only a missing name is told, as `foedrum pr` refuses a Brewery with no recipe of the name.
+  Such a replacement passes the load.
+  The default recipe is still checked where it is used, left out or not: `foedrum brew` and `foedrum serve` route no unlabelled issue to one that is not of type `mash`, and `foedrum mash` refuses one that asks no question.
 - `foedrum mash` needs a default recipe that asks which recipe brews, and refuses one that does not, naming the setting.
   A recipe that asks which recipe brews is never written on an issue as its label.
   `foedrum mash --override` cuts the answers given before it to the default recipe it restarts on, and to `mash-in`, so a store written before the settings folds to the same state.
 - A changed setting counts for new work in a running serve.
   A batch goes on with its own recipe, and the Dependabot skip reads whether that recipe is a guest's.
+  A person's answer to the evaluation question counts though `evaluationRecipe` changed since the question named its recipe.
 - What `turnedOff` cannot turn off is what a setting names, the default included, and the line names the setting.
   The lenses the brewer of `sanitizerBrewer` reads count as needed.
 
