@@ -82,7 +82,7 @@ import { HEARTBEAT_MS } from './serve-seen.ts';
 import { slowLoopLine, slowLoopOf } from './serve-slow-loop.ts';
 
 /** The files a learning clone holds at its base, by their path from its root. */
-export type BaseFilesRead = () => BaseFiles;
+export type BaseFilesRead = (signal?: AbortSignal) => Promise<BaseFiles>;
 
 /** The terminal `foedrum brew` keeps its live line on. */
 export interface LiveTerminal {
@@ -163,7 +163,7 @@ export interface ServeShell {
    * The clones the writeLearnings action writes to, each with its worktrees and the push that
    * carries git's credentials: the Brewery's own, and each target repository's. Absent, no
    * writeLearnings step runs. `files` reads what the clone holds at its base, which the changes of
-   * an answered list are planned over; a clone without it holds none.
+   * an answered list are planned over; for a clone without it they are planned as unread.
    */
   learning?: {
     brewery: () => Pick<LearningDestination, 'base' | 'worktree' | 'push'> & {

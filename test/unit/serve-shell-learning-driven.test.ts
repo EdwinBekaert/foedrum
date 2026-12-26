@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { formatRule } from '../../src/brewers/house-yeast.ts';
 import { wireDriver } from '../../src/cli/driver-wiring.ts';
 import { serveShell } from '../../src/cli/serve-shell.ts';
 import type { BrewerRunner } from '../../src/engine/brewer-runner.ts';
@@ -15,6 +16,7 @@ import { bottleBranch } from '../../src/engine/pull-request.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { AUDITS_BRANCH } from '../../src/engine/stocktake.ts';
+import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import { managedClonePath, remoteBranch } from '../../src/workspace/attempt-worktrees.ts';
 import { answeredList, repitchOrdered } from '../helpers/answered-list.ts';
 import type { Call } from '../helpers/attempt-worktrees.ts';
@@ -29,7 +31,7 @@ import {
   learningGit,
   MAIN,
 } from '../helpers/learning-git.ts';
-import { cite, proposalOf } from '../helpers/learning-store.ts';
+import { cite, proposalOf, RULE_PLACE } from '../helpers/learning-store.ts';
 import { clone } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 
@@ -71,7 +73,12 @@ describe("wireDriver on serve's learning clones (#1906)", () => {
   };
   const breweryClone = () => managedClonePath(f.dir.path, f.setup.brewery);
 
-  it("a repitch's accepted rules reach their push, the Brewery's from its managed clone and a repository's from its own", async () => {
+  /** The repitch of issue 12, answered with the numbers `accepted`, driven for eight ticks. */
+  const repitched = async (
+    proposals: LearningProposal[],
+    accepted: number[],
+    git: LearningGitOptions = {},
+  ) => {
     const loaded = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
     assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
     const writeStep =
@@ -81,15 +88,7 @@ describe("wireDriver on serve's learning clones (#1906)", () => {
     const batchId = '12-1';
     store.replay([
       ...repitchOrdered(batchId, 12),
-      ...answeredList(
-        batchId,
-        1,
-        [
-          proposalOf('brewery-rule', 'A rule for the Brewery', [cite('1-1')]),
-          proposalOf('web-rule', 'A rule for web', [cite('1-1')], { repo: 'acme/web' }),
-        ],
-        [1, 2],
-      ),
+      ...answeredList(batchId, 1, proposals, accepted),
       eventBuilders['step.scheduled']({ batchId, stepId: 'crop', attempt: 2 }),
       eventBuilders['step.started']({ batchId, stepId: 'crop', attempt: 2 }),
       eventBuilders['step.finished']({
@@ -108,7 +107,7 @@ describe("wireDriver on serve's learning clones (#1906)", () => {
         deadlineAt: '2026-10-17T13:00:00.000Z',
       }),
     ]);
-    const { learning, calls, added } = realLearning({});
+    const { learning, calls, added } = realLearning(git);
     const shell = f.shell({ openStore: () => store, learning });
     const { driver } = await wireDriver(
       setup,
@@ -120,6 +119,56 @@ describe("wireDriver on serve's learning clones (#1906)", () => {
       await driver.tick();
       await driver.applyEffects();
     }
+    return { driver, setup, batchId, calls, added };
+  };
+
+  const ruleOf = (id: string) =>
+    formatRule(
+      {
+        id,
+        scope: { globs: ['src/**'] },
+        kind: 'semantic',
+        source: 'learning list 1-1',
+        because: 'It broke once.',
+        created: '2026-10-01',
+        status: 'active',
+      },
+      `${id} text`,
+    );
+
+  it("a repitch's accepted combine is written over the rules the Brewery's base holds, and retires them", async () => {
+    const combine = {
+      ...RULE_PLACE,
+      id: 'one-way',
+      kind: 'combine',
+      text: 'Handle errors one way.',
+      rules: ['dup-a', 'dup-b'],
+    } as unknown as LearningProposal;
+    const { added, driver } = await repitched([combine], [1], {
+      files: {
+        [MAIN]: {
+          'house-yeast/dup-a.md': ruleOf('dup-a'),
+          'house-yeast/dup-b.md': ruleOf('dup-b'),
+        },
+      },
+    });
+    const [worktree] = [...added.values()];
+    const path = join(worktree?.path ?? assert.fail('nothing was written'), 'house-yeast');
+    assert.match(readFileSync(join(path, 'one-way.md'), 'utf8'), /Handle errors one way/);
+    for (const id of ['dup-a', 'dup-b']) {
+      assert.match(readFileSync(join(path, `${id}.md`), 'utf8'), /"status": "retired"/);
+    }
+    assert.equal(driver.state().batches.get('12-1')?.lane.kind, 'on_tap');
+  });
+
+  it("a repitch's accepted rules reach their push, the Brewery's from its managed clone and a repository's from its own", async () => {
+    const { setup, batchId, calls, added } = await repitched(
+      [
+        proposalOf('brewery-rule', 'A rule for the Brewery', [cite('1-1')]),
+        proposalOf('web-rule', 'A rule for web', [cite('1-1')], { repo: 'acme/web' }),
+      ],
+      [1, 2],
+    );
 
     const branchOf = (repo: string) => remoteBranch(setup.brewery, bottleBranch(batchId, repo));
     const pushes = callsOf(calls, 'push')

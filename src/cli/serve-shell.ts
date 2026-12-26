@@ -162,7 +162,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
       ...(clone === undefined ? {} : { reference: clone }),
     });
   // The worktrees and the push of a repository's learning branches, in the clone its attempt
-  // worktrees use. A managed clone is made when the first branch opens, once (docs/design/engine/drivers.md).
+  // worktrees use. A managed clone is made when its files are first read or its first branch opens, once (docs/design/engine/drivers.md).
   const learningOf = (
     repository: Pick<ServeRepository, 'repo' | 'source' | 'clone'>,
     base: string,
@@ -173,8 +173,12 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     const ready = asked(async () => {
       if (source === 'managed') await managedClone(repository);
     });
-    const worktree = openLearningWorktrees({ git, workRoot, repo, clone, base });
+    const { files, ...worktree } = openLearningWorktrees({ git, workRoot, repo, clone, base });
     return {
+      files: async (signal?: AbortSignal) => {
+        await ready(signal);
+        return files(signal);
+      },
       worktree: {
         ...worktree,
         open: async (branch: string, signal?: AbortSignal) => {
