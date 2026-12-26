@@ -20,6 +20,37 @@ No lifecycle script builds it: CI runs `npm run build` before `npm pack`.
 CI's `package` job builds, packs and installs the tarball into an empty folder outside the checkout on Linux, Windows and macOS for every push to `main`, nightly run and run by hand, and on Linux and Windows only for a pull request ([ADR 0407](../adr/0407-a-pull-request-asks-for-one-macos-job.md)), then starts the installed `foedrum` (`--version`, `--help`, `doctor`), imports every emitted module and runs it once more through `npx` with the tarball as the package; `ci-ok` needs it.
 The job is the reusable workflow `.github/workflows/package.yml`, which CI and the release both run ([ADR 0388](../adr/0388-a-tag-on-a-green-main-publishes-through-trusted-publishing-and-a-dry-run-proves-the-rest.md)).
 
+## The kept package of a commit of main
+
+After its build, the package job writes the commit it builds into `dist/commit.json` (`scripts/package-commit.ts`), and fails unless the installed package names it ([ADR 2316a](../adr/2316a-ci-keeps-the-package-of-a-commit-of-main-and-an-installed-package-says-how-far-it-is-behind.md)).
+On a push to `main`, and only there, its Linux leg uploads the tarball, and the job `keep-package`, which runs once `ci-ok` passed, stores it as the artifact `foedrum-<full sha>` for 90 days.
+The release calls the package job without asking for the upload, and the tarball it publishes to npm carries no commit file.
+
+A person installs one from a checkout of Foedrum, with `gh` logged in to github.com, `npm` and `tar`:
+
+- Stop `foedrum serve` first, since the install replaces the files a running serve loads.
+- `npm run install:package` installs the package of the newest commit of `main` that passed, and names each newer one it passed over with why.
+- `npm run install:package -- <commit>` installs the package of the commit named, by 7 to 40 hex characters, also an older one: that is how to go back.
+
+The script takes a package only from a run of a push to `main` of `EdwinBekaert/foedrum` on github.com whose own `ci-ok` job succeeded, whatever the run's result.
+It reads the commit in the downloaded tarball before npm runs, installs it with `npm install --global --ignore-scripts`, and reads the installed commit afterwards, since every such package has the same version.
+The `foedrum` command that `foedrum init` offers from a checkout is a shim in a folder on the PATH, and it can hide the installed `foedrum`: remove the shim, or call the installed one by its path, under the folder `npm prefix --global` names (in its `bin/` outside Windows).
+
+At its start, `foedrum serve` of such a package asks GitHub how many commits `main` has beyond the package's commit, records the count, and says to install the newest package and restart serve when it is not 0.
+An installed package has no checkout, so it cannot do the measuring step of a split-batch check step, which a serve run from a checkout does ([ADR 1770](../adr/1770-an-order-of-text-a-model-reads-is-brewed-by-split-batch-which-measures-the-old-and-the-new-text.md)).
+
+### Going back and the event store
+
+An older package refuses an event store that a newer one upgraded, in one line, and changes nothing.
+So going back stops at the last change of the store's version: a package from before it cannot read the store.
+Then install the newer package again.
+Or move the database `.foedrum/index.db`, with its `-wal` and `-shm` files, aside, so that the older serve rebuilds it from the state branch.
+What was not pushed to the state branch is lost that way, and the older package refuses a log that holds an event it does not know.
+
+### The proof after the merge
+
+Once after this is merged, with two kept packages: install the newer one and run it, brew one batch, then install the one before and run that.
+
 ## Releases
 
 A tag `v<version>` pushed on a commit of `main` runs `.github/workflows/release.yml` ([ADR 0388](../adr/0388-a-tag-on-a-green-main-publishes-through-trusted-publishing-and-a-dry-run-proves-the-rest.md)):
@@ -60,4 +91,4 @@ A `v*` tag on a commit outside `main` runs that commit's `release.yml`, so whoev
 
 The engine runs in a terminal or as a service the user sets up (documented for systemd, launchd and Task Scheduler); it never depends on an open Claude Code session.
 
-**Code, release:** `.github/workflows/release.yml` (a tag `v*` on a green `main`; build without `id-token`, publish the tarball in the `npm` environment; a dry run on a pull request that changes it) and the reusable `.github/workflows/package.yml` that CI calls; the maintainer's steps before the first tag on this page ([ADR 0388](../adr/0388-a-tag-on-a-green-main-publishes-through-trusted-publishing-and-a-dry-run-proves-the-rest.md))
+**Code, release:** `.github/workflows/release.yml` (a tag `v*` on a green `main`; build without `id-token`, publish the tarball in the `npm` environment; a dry run on a pull request that changes it) and the reusable `.github/workflows/package.yml` that CI calls; the maintainer's steps before the first tag on this page ([ADR 0388](../adr/0388-a-tag-on-a-green-main-publishes-through-trusted-publishing-and-a-dry-run-proves-the-rest.md)); the kept package: `.github/workflows/ci.yml` (`keep-package`), `scripts/package-commit.ts`, `scripts/install-package.ts` and `src/cli/package-behind.ts`
