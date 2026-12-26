@@ -81,6 +81,7 @@ import {
   readFileAt,
   readFileIfHeld,
   readFilesAt,
+  readLoadable,
   sentBackRound,
   sentFromCellarman,
   spanOf,
@@ -807,10 +808,10 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   /**
    * A test the report places at no line is judged by the files as they were at the round's start:
    * those the round changed, and the test files the step changed that the round did not add. What a
-   * merge of the base midway added is as old, though the start holds none of it: it counts only in
-   * the test files the run covers, so a namesake the run never executes hides no new test, and in
-   * those the round changed, whose tests it may have moved into a covered file. They are read only
-   * then, each once.
+   * merge of the base midway added is as old, though the start holds none of it: it counts in the
+   * test files a `testFiles` run can load, so a namesake the run never executes hides no new test,
+   * and in those the round changed, whose tests it may have moved into one of them. The texts at the
+   * start are read only then, each once.
    */
   const readAtStart = async (
     { modules, worktree, signal, diff, sentBack, only, testFiles }: Proof,
@@ -834,6 +835,20 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         if (!made.has(path) && isTestFile(modules, path)) paths.add(path);
       }
       const started = await textsAt(worktree.repo, sentBack.from, paths, signal, changed);
+      const isTest = (path: string): boolean => isTestFile(modules, path);
+      // With no merge there is nothing to count, so nothing is read for it.
+      const run =
+        only === undefined || sentBack.ranges.length < 2
+          ? undefined
+          : await readLoadable(
+              git,
+              clone(worktree.repo),
+              worktree.commit,
+              testFiles,
+              isTest,
+              signal,
+            );
+      if (run !== undefined && 'why' in run) return stuck(run.why);
       const read =
         'why' in started
           ? started
@@ -842,9 +857,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
               clone(worktree.repo),
               started.texts,
               sentBack.ranges,
-              (path) =>
-                isTestFile(modules, path) &&
-                (only === undefined || testFiles.includes(path) || changed.has(path)),
+              (path) => isTest(path) && (run === undefined || run.loads(path) || changed.has(path)),
               signal,
               paths,
             );

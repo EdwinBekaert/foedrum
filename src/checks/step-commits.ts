@@ -24,6 +24,7 @@ import { type GaugeReport, gaugeOf } from '../schemas/out-doc.ts';
 import type { Git } from '../workspace/git.ts';
 import { runsOf } from '../workspace/plan-paths-git.ts';
 import { diffArgs } from './adr-list.ts';
+import { isCodeFile, namesTestFile } from './gravity.ts';
 
 /**
  * Where a check step reads the tree it checked: the attempt's branch, which holds the base merge
@@ -512,6 +513,37 @@ export async function readRounds(
     files.push(...read.files);
   }
   return { files };
+}
+
+/**
+ * Which test files at `commit` a run of the `named` ones can load: any whose name marks no test,
+ * the named ones, and each that one of these names, as an import does, however many files lie
+ * between. A chance mention counts too, which only leaves more tests older.
+ */
+export async function readLoadable(
+  git: Git,
+  cwd: string,
+  commit: string,
+  named: readonly string[],
+  isTest: (path: string) => boolean,
+  signal: AbortSignal,
+): Promise<{ loads: (path: string) => boolean } | { why: string }> {
+  const listed = await readFilesAt(git, cwd, commit, signal);
+  if ('error' in listed) return { why: `the files at ${commit} cannot be read: ${listed.error}` };
+  const code = listed.files.filter((path) => isTest(path) && isCodeFile(path));
+  const tests = code.filter(namesTestFile);
+  const loaded = new Set([...named, ...code.filter((path) => !namesTestFile(path))]);
+  // A set's iteration also reaches what is added to it on the way.
+  for (const path of loaded) {
+    const read = await readFileIfHeld(git, cwd, commit, path, signal);
+    if ('error' in read) return { why: `${path} at ${commit} cannot be read: ${read.error}` };
+    for (const test of tests) {
+      // An import writes a file's name without its extension.
+      const module = test.slice(test.lastIndexOf('/') + 1, test.lastIndexOf('.'));
+      if (read.text.includes(module)) loaded.add(test);
+    }
+  }
+  return { loads: (path) => !namesTestFile(path) || loaded.has(path) };
 }
 
 /**

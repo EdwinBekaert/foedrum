@@ -54,4 +54,15 @@ describe('parseLcov, several records of one file', () => {
       [2, 0, 1],
     ]);
   });
+
+  it('matches the nth FNDA of a record with the nth of its FN lines', () => {
+    const listing = 'SF:a.ts\nBRDA:5,0,0,1\nBRDA:5,0,1,0\nDA:5,1\nend_of_record\n';
+    const functions = 'FN:1,pick\nFN:5,drop\nFNDA:1,pick\nFNDA:0,drop\n';
+    // It ran both declarations and lists no branch of the second, a function it never called.
+    const uncalled = `SF:a.ts\n${functions}BRDA:1,0,0,1\nDA:1,1\nDA:5,1\nend_of_record\n`;
+    assert.deepEqual(branchesOf(listing + uncalled, 'a.ts'), [
+      [1, 1, 1],
+      [5, 1, 2],
+    ]);
+  });
 });

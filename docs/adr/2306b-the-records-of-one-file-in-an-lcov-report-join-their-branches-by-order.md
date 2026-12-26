@@ -19,7 +19,8 @@ node's LCOV also leaves out a branch that ran as often as the code around it, so
 
 ## Consequences
 
-- A record that leaves out a branch before others it lists shifts those after it, so the joined count of that line can be wrong.
+- A record that leaves out a branch before others it lists shifts those after it, so the joined count of that line can be wrong, too high as well as too low.
+  Records listing `[taken, not]` and `[not, taken, not]` of one line give 3 of 3, where the truth can be 2 of 3: a branch no test took then reads as taken.
 - Two reports that took different halves of a branch still show the higher count, not their union.
 - An existing Brewery need do nothing.
 - Design: [the red proof](../design/checks/red-proof.md).

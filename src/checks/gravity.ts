@@ -155,6 +155,9 @@ export const inSupportFolder = (path: string): boolean => SUPPORT_FOLDER.test(pa
 const CODE_NAME =
   /\.(?:[cm]?[jt]sx?|py|rb|go|java|kt|kts|scala|groovy|cs|fs|vb|php|rs|swift|c|cc|cpp|h|hpp|ex|exs|clj|dart|lua|pl|r|sh|ps1)$/i;
 
+/** Whether the file name of `path` is one of code a test runner loads. */
+export const isCodeFile = (path: string): boolean => CODE_NAME.test(fileName(path));
+
 /**
  * Whether `path`, a file of a test area, is a helper, a fixture, a mock or a data file, or of a
  * language not among `own`: told by its name, folder or extension, as the engine reads no content.
