@@ -68,7 +68,7 @@ describe('npm run demo', () => {
       cwd: root,
       env: { ...env, GIT_CONFIG_GLOBAL: noIdentity, GIT_CONFIG_NOSYSTEM: '1' },
       // Only a guard against a hang: two runs of the demo's recipe and the mash's
-      // Innkeeper, Brewmaster and three Tasters, counted by the attempts its script plays in a
+      // Innkeeper, Brewmaster and two Tasters, counted by the attempts its script plays in a
       // batch, the tasting loop's second round too.
       timeoutMs: scriptedAttempts * hangGuardMs,
     });
@@ -470,16 +470,14 @@ describe('npm run demo', () => {
     );
   });
 
-  it("step 12 shows the three plan lenses after the plan, and the naive reader's note sending it back once (ADR 0321, ADR 0354)", () => {
+  it("step 12 shows the two plan lenses after the plan, and coverage's finding sending it back once (ADR 0321, ADR 0354)", () => {
     const mash = part('mash');
     assert.ok(
-      mash.includes(
-        '`plan #1` ✅ → `coverage #1` ✅ → `sizing #1` ✅ → `naive-reader #1` ❌ blocked (findings)',
-      ),
+      mash.includes('`plan #1` ✅ → `coverage #1` ❌ blocked (findings) → `sizing #1` ✅'),
       mash,
     );
-    // Only the naive reader, whose note sent the plan back, reads plan 2.
-    assert.ok(mash.includes('`plan #2` ✅ → `naive-reader #2` ✅'), mash);
+    // Only coverage, whose finding sent the plan back, reads plan 2.
+    assert.ok(mash.includes('`plan #2` ✅ → `coverage #2` ✅'), mash);
   });
 
   it("the walkthrough has twelve steps, step 12's heading among them", () => {

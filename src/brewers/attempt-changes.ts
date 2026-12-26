@@ -11,6 +11,7 @@ import { isCommitSha } from '../schemas/store.ts';
 import {
   changeInput,
   commitsOfLog,
+  correctedRoundsOf,
   earlierFindingsInput,
   earlierRoundsOf,
   earlierRoundsOfSteps,
@@ -193,7 +194,8 @@ export function createChangeReads({
   /**
    * For a later round of a lens step or an audit: the earlier rounds' findings with their
    * dispositions, a blocked round's as its event records them; none for a first round. With
-   * `ownOnly`, the step's own rounds alone: no other step's held findings, no review's remarks.
+   * `ownOnly`, the step's own rounds alone: no other step's held findings, no review's remarks. A
+   * plan lens reads only what sent the plan back (`correctedRoundsOf`).
    */
   const earlierFindingsFor = (
     batch: Batch,
@@ -202,7 +204,8 @@ export function createChangeReads({
     ownOnly: boolean,
     groupOf: GroupOf,
   ) => {
-    const all = earlierRoundsOf(batch, ref, groupOf);
+    const all =
+      of === 'plan' ? correctedRoundsOf(batch, ref) : earlierRoundsOf(batch, ref, groupOf);
     const rounds = ownOnly ? all.filter(({ step }) => step.startsWith(`${ref.stepId}#`)) : all;
     return rounds.length === 0 ? undefined : earlierFindingsInput(ref.stepId, rounds, of);
   };

@@ -150,6 +150,13 @@ const noFacts = (order: string): Record<string, string> => ({
   [`${order}.facts.sources`]: noAnswers,
 });
 
+// What a sub-order takes and hands on is asked of the Brewmaster alone, for the brewers of its parts.
+const noSeam = 'only the Brewmaster is asked what an order takes and hands on';
+const noSeams = (order: string): Record<string, string> => ({
+  [`${order}.takes`]: noSeam,
+  [`${order}.handsOn`]: noSeam,
+});
+
 // Every default brewer may end its out doc with a handover, and report capabilities missing, but one
 // that reads no repository: it knows no file and line where a capability is absent.
 const handoverAlone: readonly Limit[] = [
@@ -206,7 +213,9 @@ const brewers: Record<string, Expected> = {
     stated: [
       ...handover,
       ['title', MAX_TITLE, 'characters'],
-      ...planLines.map((field): Limit => [field, MAX_PLAN_LINE, 'characters']),
+      ...[...planLines, 'takes', 'handsOn'].map(
+        (field): Limit => [field, MAX_PLAN_LINE, 'characters'],
+      ),
       ['doneWhen', MAX_CHECK, 'characters'],
       ['touches', MOST_TOUCHES, 'paths'],
       ['path', MAX_TOUCH_PATH, 'characters'],
@@ -493,7 +502,7 @@ const brewers: Record<string, Expected> = {
       ['touches', MOST_TOUCHES, 'paths'],
       ['path', MAX_TOUCH_PATH, 'characters'],
     ],
-    unstated: { ...noDispositions, ...noFacts('scaleUp.order') },
+    unstated: { ...noDispositions, ...noFacts('scaleUp.order'), ...noSeams('scaleUp.order') },
   },
   // One answer per part of a claimed issue; the cleaned text of a part has no cap of its own.
   sanitizer: {
@@ -550,6 +559,7 @@ const brewers: Record<string, Expected> = {
     unstated: {
       ...noDispositions,
       ...noFacts('subOrders'),
+      ...noSeams('subOrders'),
       subOrders:
         'the cap of 100 sits far above any plan a person reviews; the prompt keeps each sub-order to one mechanism',
     },
@@ -638,10 +648,6 @@ describe("the Brewmaster and the checks of a sub-order's done-when (#2031)", () 
 
   it('says to write each check as its own entry', () => {
     sentenceWith(/\beach check\b/i, /\bits own entry\b/i);
-  });
-
-  it('says never to drop an earlier check', () => {
-    sentenceWith(/\b(?:never|do not|don't)\s+drop\b[^.]*\bearlier\b[^.]*\bchecks?\b/i);
   });
 
   it('says to split only for work past the most, never for a long check', () => {

@@ -70,7 +70,7 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
   node scripts/tasting-compare.ts --plan --dry-run
   ```
 
-  It tastes `seeded/plan/` with the seven default plan lenses apart and together, and mash's three together; the plan itself is scripted ([ADR 0323](../adr/0323-a-seeded-plan-measures-the-plan-lenses-apart-and-together-after-the-merge.md)).
+  It tastes `seeded/plan/` with the five default plan lenses apart and together, and mash's two together; the plan itself is scripted ([ADR 0323](../adr/0323-a-seeded-plan-measures-the-plan-lenses-apart-and-together-after-the-merge.md)).
   It writes its records and table under `.foedrum/tmp/tasting-compare/plan/`.
 - **Real heads:** what do fixed Taster setups find on the heads of three real orders?
 

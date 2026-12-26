@@ -168,7 +168,10 @@ const SUB_ORDERS: readonly Record<string, unknown>[] = [
     title: 'greet takes a language',
     repo: TARGET,
     size: { lines: 40, mechanism: 'a second parameter and a table of greetings' },
-    doneWhen: ["greet('Ann', 'fr') returns 'Bonjour, Ann!'"],
+    doneWhen: [
+      "greet('Ann', 'fr') returns 'Bonjour, Ann!'",
+      "greet('Ann', 'nl') returns 'Dag, Ann!'",
+    ],
     touches: [{ path: 'greet.mjs' }, { path: 'greet.test.mjs' }],
     recipe: 'pint',
     why: 'one small change, test-first',
@@ -191,14 +194,14 @@ const SUB_ORDERS: readonly Record<string, unknown>[] = [
 ];
 
 /**
- * The Brewmaster's plan of the third order: two sub-orders in the target
+ * The Brewmaster's corrected plan of the third order: two sub-orders in the target
  * repository, the README's after greet's, so the plan comment draws their order; with its
  * assumptions and the cut it did not choose.
  */
 const PLAN: Scripted = {
   files: {},
   message: '',
-  summary: 'Greet in a language first, then show it in the README.',
+  summary: 'Greet in French and Dutch first, then show it in the README.',
   doc: {
     subOrders: SUB_ORDERS,
     alternatives: {
@@ -212,20 +215,31 @@ const PLAN: Scripted = {
   },
 };
 
-/** The plan corrected for the naive reader's finding, and what came of it. */
-const PLAN_CORRECTED: Scripted = {
+/** The first plan, which forgets one of the two languages the order asks for. */
+const FIRST_PLAN: Scripted = {
   ...PLAN,
-  summary: 'Greet in a language first, then show it in a section of the README after its title.',
+  summary: 'Greet in French first, then show it in the README.',
   doc: {
     ...PLAN.doc,
     subOrders: SUB_ORDERS.map((entry) =>
-      entry.id === 'readme'
-        ? { ...entry, size: { lines: 15, mechanism: 'one section, after the title' } }
+      entry.id === 'languages'
+        ? {
+            ...entry,
+            title: 'greet speaks French',
+            size: { lines: 30, mechanism: 'a second parameter and a French greeting' },
+            doneWhen: ["greet('Ann', 'fr') returns 'Bonjour, Ann!'"],
+          }
         : entry,
     ),
-    dispositions: [
-      { disposition: 'fixed', why: 'the readme entry says the section goes after the title' },
-    ],
+  },
+};
+
+/** The plan corrected for the coverage lens's finding, and what came of it. */
+const PLAN_CORRECTED: Scripted = {
+  ...PLAN,
+  doc: {
+    ...PLAN.doc,
+    dispositions: [{ disposition: 'fixed', why: 'the languages entry greets in Dutch too' }],
   },
 };
 
@@ -304,38 +318,30 @@ export const DEMO_SCRIPT: Readonly<Record<string, readonly Scripted[]>> = {
   'test-design': [testDesign, approved('diff/test-design')],
   'design-conformance': [designConformance, approved('diff/design-conformance')],
   mutants: [MUTANTS],
-  // The third order's mash: the naive reader's note sends the plan back once, and the corrected
-  // plan passes all three Tasters.
+  // The third order's mash: the coverage lens's finding sends the plan back once, and the corrected
+  // plan passes.
   innkeep: [INNKEEP],
-  plan: [PLAN, PLAN_CORRECTED],
+  plan: [FIRST_PLAN, PLAN_CORRECTED],
   coverage: [
-    planTasting('The two sub-orders build what the order asks, and nothing more.'),
-    planTasting('The two sub-orders still build what the order asks, and nothing more.'),
-  ],
-  sizing: [
-    planTasting('Each sub-order is one mechanism, far under 1,000 lines.'),
-    planTasting('Each sub-order is still one mechanism, far under 1,000 lines.'),
-  ],
-  'naive-reader': [
-    // Asks for changes: an approval with only a minor finding it introduced goes on.
     {
       files: {},
       message: '',
-      summary: 'One entry leaves a guess that sends the plan back.',
+      summary: 'No sub-order builds one of the two languages the order asks for.',
       tasting: {
         verdict: 'changes',
         findings: [
           {
             severity: 'major',
-            why: 'readme: "one section" does not say where in the README it goes',
+            why: 'No sub-order greets in Dutch, which the order asks for: the languages entry stops at French',
             introduced: true,
             confidence: 0.9,
           },
         ],
       },
     },
-    planTasting('The readme entry now says where its section goes.'),
+    planTasting('The languages entry now greets in Dutch too.'),
   ],
+  sizing: [planTasting('Each part makes sense on its own, and the whole is small.')],
 };
 
 export const demoBrewers = (options: DemoBrewersOptions): BrewerRunner => {

@@ -1,15 +1,15 @@
-// Deep-mash: a careful plan of an order whose cut carries a risk, Mash's steps with all seven plan
+// Deep-mash: a careful plan of an order whose cut carries a risk, Mash's steps with all five plan
 // lenses in its group, after a Hop scout that looks the order's outside questions up.
 // docs/design/recipes/defaults.md owns its steps.
 {
   "$schema": "../../schemas/recipe.json",
   "name": "deep-mash",
   "type": "mash",
-  "description": "A careful plan of an order whose cut carries a risk, through all seven plan lenses, shown on its issue; nothing is built",
+  "description": "A careful plan of an order whose cut carries a risk, through all five plan lenses, shown on its issue; nothing is built",
   "guidance": {
     "chooseWhen": "An order to plan before anything is built whose cut carries a risk: it can reach a lot across repositories, or touches a credential, a migration or a public interface.",
     "notWhen": "An order clear enough to build as written: choose a brew recipe. A broad order whose cut is plain: mash plans it for less.",
-    "bestUsed": "When the plan itself needs the most care. All seven plan lenses review it, and a person approves it before any sub-order brews."
+    "bestUsed": "When the plan itself needs the most care. All five plan lenses review it, and a person approves it before any sub-order brews."
   },
   // It commits nothing, so there is no test to write first.
   "testFirst": false,
@@ -29,7 +29,8 @@
       "houseYeast": "everywhere"
     },
     {
-      // The findings go back to the Brewmaster only once every lens has ended.
+      // The findings go back to the Brewmaster once, when every lens has ended; what is still open
+      // after that is listed for the person who reviews the plan.
       "id": "taste",
       "parallel": [
         {
@@ -48,13 +49,6 @@
           "lens": "plan/sizing"
         },
         {
-          "id": "naive-reader",
-          "brewer": "taster",
-          "model": "standard",
-          "effort": "moderate",
-          "lens": "plan/naive-reader"
-        },
-        {
           "id": "order-and-overlap",
           "brewer": "taster",
           "model": "standard",
@@ -69,13 +63,6 @@
           "lens": "plan/testability"
         },
         {
-          "id": "recipe-fit",
-          "brewer": "taster",
-          "model": "standard",
-          "effort": "moderate",
-          "lens": "plan/recipe-fit"
-        },
-        {
           "id": "security",
           "brewer": "taster",
           "effort": "moderate",
@@ -83,7 +70,7 @@
           "model": "strong"
         }
       ],
-      "onFindings": { "goto": "plan", "maxRounds": 2 }
+      "onFindings": { "goto": "plan", "maxRounds": 1 }
     },
     {
       "id": "lauter",
