@@ -6,11 +6,11 @@ Date: 2026-12-26 · Status: Accepted · Amends [0377](0377-the-package-ships-the
 Running Foedrum from a checkout runs whatever its working tree holds, and going back means moving that tree.
 CI already builds, packs and starts the package of every commit of `main`, then drops the tarball.
 An installed package has no checkout, so [ADR 1376](1376-serve-and-status-say-that-no-serve-runs-and-that-the-checkout-is-behind-origin-main-and-refuse-neither.md) leaves it saying nothing of how old it is.
-This is #652, a sub-order of #646.
+This is #2316.
 
 ## Decision
 - **The package names its commit.** After its build the package job writes `dist/commit.json`, `{"commit": "<40 hex>"}`, and fails unless the installed package names the run's commit. A file that names no full commit counts as none.
-- **CI keeps the package of a commit of main whose `ci-ok` passed.** On a push to `main` the Linux leg of the package job uploads the tarball, and a job after `ci-ok` stores it as `foedrum-<full sha>` for 90 days. That job asks for `ci-ok`'s own result, with `always()`, since a run whose macOS jobs got no runner is no success while its `ci-ok` is. The release asks for no upload.
+- **CI keeps the package of a commit of main whose `ci-ok` passed.** On a push to `main` the Linux leg of the package job uploads the tarball for one day, and a job after `ci-ok` stores it as `foedrum-<full sha>` for 90 days. That job asks for `ci-ok`'s own result, with `always()`, since a run whose macOS jobs got no runner is no success while its `ci-ok` is. The release asks for no upload.
 - **A script installs one, not a `foedrum` command**: `npm run install:package -- [<commit>]`, run from a checkout. A command would give every user a public channel that only the maintainer needs.
 - **The script takes a package only from a run of a push to `main`** of `EdwinBekaert/foedrum` on github.com whose `ci-ok` job succeeded, and names the host and the repository on every `gh` call. It checks the commit inside the tarball before npm runs and the installed one afterwards, and installs with install scripts off.
 - **An installed package says how far it is behind main.** `foedrum serve` asks GitHub's compare at its start, on github.com for Foedrum's own repository, and records the count with the package's commit in a table of one row. `foedrum status` and the watch board say that record for the same commit and ask GitHub nothing. A checkout stays as ADR 1376 has it, and wins where there is one.

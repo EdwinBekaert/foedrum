@@ -113,11 +113,12 @@ jobs:
         run: npx --yes --package="$TARBALL" foedrum --version
 
       # Artifact names are unique in a run, so one leg uploads. A run whose jobs run again uploads
-      # over its own.
+      # over its own. ci-ok has not passed yet, so this copy lasts one day; ci.yml keeps a passed one.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ inputs.upload && matrix.os == 'ubuntu-latest' }}
         with:
           name: foedrum-${{ github.sha }}
           path: ${{ env.TARBALL }}
           if-no-files-found: error
+          retention-days: 1
           overwrite: true

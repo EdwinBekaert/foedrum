@@ -137,6 +137,10 @@ describe('package.yml and the commit of the package', () => {
     assert.equal(uploads('windows-latest', true), false);
   });
 
+  it('keeps what a leg uploads for one day, since ci-ok has not passed yet', () => {
+    assert.equal(inputOf(uploadStep(), 'retention-days'), '1');
+  });
+
   it("is called by the release's workflow without the upload input", () => {
     const smoke = jobOf(workflow('release.yml'), 'smoke');
     assert.ok(smoke.includes('uses: ./.github/workflows/package.yml'), smoke);
