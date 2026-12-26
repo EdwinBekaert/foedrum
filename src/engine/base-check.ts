@@ -7,6 +7,7 @@ import { MAX_CONFLICTS } from '../schemas/store.ts';
 import { mergeResults } from './base-merge.ts';
 import { checkOf } from './check-of.ts';
 import { commentId, effectMarker, type IssueMarks, markedComment } from './claim-effects.ts';
+import { fenceAround } from './code-fence.ts';
 import type { CommandLog } from './command-log.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
@@ -262,8 +263,7 @@ const conflictText = (
  * opened as `<!- -`: a marker a check printed would let a later post be found as posted.
  */
 const fenced = (text: string): string => {
-  const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map(([run]) => run.length));
-  const fence = '`'.repeat(Math.max(3, longest + 1));
+  const fence = fenceAround(text);
   return `${fence}\n${text.replace(/\n$/, '').replaceAll('<!--', '<!- -')}\n${fence}`;
 };
 

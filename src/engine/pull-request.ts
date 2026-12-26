@@ -36,6 +36,7 @@ import {
 } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
 import { repoFolder } from '../workspace/attempt-worktrees.ts';
+import { fenceAround } from './code-fence.ts';
 import { latestSections } from './earlier-sections.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
 import { type Attempt, type Batch, latestAttempt, type State, type Step } from './fold.ts';
@@ -809,12 +810,6 @@ const MAX_SHOWN_SEE = 1_200;
  * it, which comes twice, as long as `text`.
  */
 export const shortRuns = (text: string): string => text.replace(/`{17,}/g, '`'.repeat(16));
-
-/** A fence longer than any run of backticks in `text`. */
-export const fenceAround = (text: string): string => {
-  const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map(([run]) => run.length));
-  return '`'.repeat(Math.max(3, longest + 1));
-};
 
 /**
  * A table cell of model text. Made one line, escaped and cut before `unlinked`, which then pairs
