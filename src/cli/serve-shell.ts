@@ -38,6 +38,7 @@ import type { Git } from '../workspace/git.ts';
 import { openLearningWorktrees } from '../workspace/learning-worktrees-git.ts';
 import { openCommitTree, openMergedTree, openMergeTree } from '../workspace/merge-tree-git.ts';
 import { inWorktree } from '../workspace/worktree-git.ts';
+import { fetchPackageBehind, packageCommit } from './package-behind.ts';
 import type { ServeShell } from './serve.ts';
 import { repositoryIn, type ServeRepository, type ServeSetup } from './serve-config.ts';
 import { setupFilesIn, watchSetupFiles } from './setup-files.ts';
@@ -131,6 +132,8 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     comparison = execProcess,
     notify = execProcess,
     headless = headlessRunner,
+    packageModule,
+    gh = execProcess,
   } = options;
   const { workRoot } = setup;
   const code = checkout();
@@ -200,8 +203,18 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
       watch: (changed) => watchSetupFiles(root, changed),
     },
     // In the checkout Foedrum's code runs from, not the Brewery's folder, whose origin is the Brewery's
-    // repository.
-    behind: (stop) => fetchBehind(git, checkout(), stop),
+    // repository. An installed package has no checkout, and asks GitHub for its own commit.
+    behind: (stop, store) => {
+      const at = checkout();
+      return at === undefined && store !== undefined
+        ? fetchPackageBehind({
+            exec: gh,
+            commit: packageCommit(packageModule),
+            store,
+            signal: stop,
+          })
+        : fetchBehind(git, at, stop);
+    },
     openStore: (path) => {
       mkdirSync(dirname(path), { recursive: true });
       return openSqliteEventStore(path);
@@ -282,7 +295,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     runner: (claude, plan) => headless(claude, setupExec, checksExec)(plan),
     exec: checksExec,
     setup: setupExec,
-    gh: execProcess,
+    gh,
     git,
     notify,
     // The script of the checkout runs on the machine's own claude login, so its process is no

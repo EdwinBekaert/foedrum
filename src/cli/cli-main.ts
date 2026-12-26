@@ -43,6 +43,7 @@ import { readKeptBranches } from './kept-branches-git.ts';
 import { lensSource } from './lens-report.ts';
 import { boardTerminal, liveTerminal, type TerminalStream } from './live-terminal.ts';
 import { sendExample } from './notify.ts';
+import { packageCommit, readPackageBehind } from './package-behind.ts';
 import { firstParentLine, resolveRewindCommits } from './rewind-commits.ts';
 import { type CliResult, runCli } from './run.ts';
 import {
@@ -130,8 +131,18 @@ export const cliFromCheckout = async (
   const openStore = (path: string) =>
     existsSync(path) ? openSqliteEventStore(path, { readOnly: true }) : undefined;
   // The checkout Foedrum's code runs from against origin/main as serve's last fetch left it, not the
-  // Brewery's folder: `status` fetches nothing.
-  const behind = () => readBehind(runGitWith(options?.exec), (options?.checkout ?? codeCheckout)());
+  // Brewery's folder: `status` fetches nothing. An installed package has no checkout: the count serve
+  // recorded in the Brewery's store says it.
+  const behind = async () => {
+    const at = (options?.checkout ?? codeCheckout)();
+    if (at !== undefined) return readBehind(runGitWith(options?.exec), at);
+    const store = openStore(storePath(cwd));
+    try {
+      return readPackageBehind(packageCommit(options?.packageModule), store?.packageBehind());
+    } finally {
+      store?.close();
+    }
+  };
   // The clone of a repository as serve finds it.
   const repoClone = (repo: string) => attemptClone(configFiles(), homedir(), repo);
   // A rewind's commits are read there.

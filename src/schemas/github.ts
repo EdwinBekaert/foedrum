@@ -235,6 +235,9 @@ export const GitHubCompare = z.object({
   status: z.enum(['ahead', 'behind', 'identical', 'diverged']),
 });
 
+/** The same answer, read for how many commits head has that base has not. */
+export const GitHubAheadBy = z.object({ ahead_by: z.number().int().nonnegative() });
+
 /** The head of `GET /repos/{owner}/{repo}/pulls/{n}`. */
 export const GitHubPullRequestHead = z.object({ head: z.object({ sha: CommitSha }) });
 
