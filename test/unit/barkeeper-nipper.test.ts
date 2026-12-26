@@ -9,6 +9,7 @@ import { join, parse } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { cliFromCheckout } from '../../src/cli/cli-main.ts';
 import type { CliResult } from '../../src/cli/run.ts';
+import { effectMarker } from '../../src/engine/claim-effects.ts';
 import { claimRef } from '../../src/engine/issue-claims.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
@@ -499,6 +500,35 @@ describe('recipe nip from the Barkeeper on an issue that never had a batch', () 
     await ordersBrewery7();
   });
 
+  it('orders an issue whose recipe label names nip in another case', async () => {
+    fresh({ labels: ['recipe:Nip'] });
+    seed(grantsOf(['nipper']));
+    await ordersBrewery7();
+  });
+
+  it('refuses a closed Brewery issue as githubNipIssue reads it from GitHub, saying it is closed, and orders nothing', async () => {
+    fresh({ state: 'closed' });
+    seed(grantsOf(['nipper']));
+    await refuses(brewery7, /\bclosed\b/);
+  });
+
+  it('refuses a closed target issue as githubNipIssue reads it from GitHub, and claims nothing', async () => {
+    fresh({}, { state: 'closed' });
+    seed(grantsOf(['nipper']));
+    await refuses(web7, /\bclosed\b/);
+    assert.deepEqual(api.created, []);
+  });
+
+  /** A body as Foedrum files one: its text, then its marker. */
+  const filed = `A finding there before the change.\n\n${effectMarker('["9-1","leftovers.acme/web"]')}`;
+
+  it('refuses a target issue with a Foedrum marker, and claims nothing', async () => {
+    fresh({}, { body: filed });
+    seed(grantsOf(['nipper']));
+    await refuses(web7, /Foedrum/);
+    assert.deepEqual(api.created, []);
+  });
+
   it('refuses a Brewery issue that is the number of a pull request', async () => {
     fresh({ pullRequest: true });
     seed(grantsOf(['nipper']));
@@ -572,6 +602,12 @@ describe('the other limits under nipper', () => {
 
   it('orders a target issue beside archived batches of other numbers and of the Brewery', async () => {
     for (const batchId of ['7-1', 'web-70', 'api-7']) archive(batchId);
+    seed(grantsOf(['nipper']));
+    await ordersWeb7();
+  });
+
+  it('orders a target issue beside an archived batch of a repository whose alias ends in its alias', async () => {
+    archive('myweb-7');
     seed(grantsOf(['nipper']));
     await ordersWeb7();
   });
@@ -664,5 +700,15 @@ describe('foedrum once recipe nip', () => {
   it('still refuses an issue a login outside users opened', async () => {
     fresh({ author: 'mallory' });
     await refuses(once, /\bmallory\b/);
+  });
+
+  it('refuses a closed issue', async () => {
+    fresh({ state: 'closed' });
+    await refuses(once, /\bclosed\b/);
+  });
+
+  it('refuses an issue Foedrum filed', async () => {
+    fresh({ body: `Do this.\n\n${effectMarker('["7-1","plan.api.issue"]')}` });
+    await refuses(once, /Foedrum/);
   });
 });

@@ -1,6 +1,8 @@
 // Whether the Barkeeper may have an issue with no batch ordered, by what GitHub says of it: its
-// kind, its labels and who wrote the text its brewers read (docs/design/security.md). Pure.
+// kind, its state, its labels and who wrote the text its brewers read (docs/design/security.md).
+// Pure.
 
+import { hasMarkerLine } from './claim-effects.ts';
 import { same } from './issue-claims.ts';
 import { isFoedrums, MAINTAINERS, type OrderActivity } from './order-changes.ts';
 import { recipeLabels } from './recipe-labels.ts';
@@ -15,6 +17,7 @@ export const ONLY_NEW = 'the Barkeeper orders only an issue that never had one';
 export interface NipIssue extends OrderActivity {
   /** Who opened it; undefined for a deleted account. */
   author: string | undefined;
+  state: 'open' | 'closed';
   pullRequest: boolean;
   labels: readonly string[];
   body: string;
@@ -26,27 +29,39 @@ export interface NipIssue extends OrderActivity {
   login: string;
 }
 
-// The marker that ends the Brewery issue Foedrum opens as the order of a claimed batch.
-const ORDER_OF = /<!-- foedrum:\["([^"]+)","order\.issue"\] -->\s*$/;
-
 /**
  * Why the Barkeeper may not have `name` ordered; undefined when it may. `everyComment`: its brewers
- * read every comment on it, as of a claimed issue, not its maintainers' alone. `archived`: the
- * batch ids the archive holds.
+ * read every comment on it, as of a claimed issue, not its maintainers' alone.
  */
 export const nipRefusal = (
   name: string,
-  { author, pullRequest, labels, body, renamed, edited, moreEdits, comments, login }: NipIssue,
+  {
+    author,
+    state,
+    pullRequest,
+    labels,
+    body,
+    renamed,
+    edited,
+    moreEdits,
+    comments,
+    login,
+  }: NipIssue,
   {
     users,
     everyComment,
-    archived,
-  }: { users: readonly string[]; everyComment: boolean; archived: ReadonlySet<string> },
+  }: {
+    users: readonly string[];
+    everyComment: boolean;
+    /** Decides nothing: the marker refuses an archived batch's order issue as any other. */
+    archived?: ReadonlySet<string>;
+  },
 ): string | undefined => {
   if (pullRequest) return `${name} is a pull request: the Barkeeper orders issues alone`;
-  // Its batches are under the claimed issue's ids, so the number finds none of them.
-  if (archived.has(ORDER_OF.exec(body)?.[1] ?? '')) {
-    return `${name} is the order of a batch that rack archived: ${ONLY_NEW}`;
+  if (state === 'closed') return `${name} is closed: the Barkeeper orders open issues alone`;
+  // A brewer can write the text of an issue Foedrum files, which gh's login then opens.
+  if (hasMarkerLine(body)) {
+    return `${name} has a line that is a Foedrum marker, as an issue Foedrum filed has: the Barkeeper orders only what users wrote`;
   }
   const other = recipeLabels(labels).find((recipe) => !same(recipe, NIP));
   if (other !== undefined) {

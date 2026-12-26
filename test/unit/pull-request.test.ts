@@ -9,8 +9,10 @@ import {
   bodyKey,
   bodyOwner,
   bottleBranch,
+  brewingOf,
   latestBody,
   openedPullRequest,
+  openOf,
   pullRequestText,
   stepReports,
   unlinked,
@@ -20,6 +22,7 @@ import type { Event, MutantRecord } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { cpuTimeMs, descheduled } from '../helpers/load.ts';
+import { fixPullRequest, openedOnTap } from '../helpers/open-pull-request.ts';
 
 type Output = Extract<StepOutcome, { kind: 'succeeded' }>['output'];
 
@@ -62,6 +65,15 @@ const outDoc = (summary: string, assumptions: string[] = []) => ({
   status: 'done',
   summary,
   assumptions,
+});
+
+describe('brewingOf', () => {
+  it('gives no pull request for a batch on tap with an open one, which openOf gives', () => {
+    const state = fold(openedOnTap());
+    const batch = state.batches.get('b1') ?? assert.fail('no batch b1');
+    assert.equal(openOf(state, batch)?.url, fixPullRequest);
+    assert.equal(brewingOf(state, batch), undefined);
+  });
 });
 
 describe('bottleBranch', () => {

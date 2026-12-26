@@ -23,6 +23,7 @@ import {
   firstHead,
   fixPullRequest,
   heldDraft,
+  openedDraftlessOnTap,
   openedOnTap,
   passedCheck,
   pushed,
@@ -176,6 +177,38 @@ describe('what an open pull request waits for (#2263)', () => {
     assert.match(
       body,
       /^Next: Foedrum follows <[^>]+> no more: look at a pull request someone else pushed to\.$/m,
+    );
+  });
+});
+
+describe('the Next line of a pull request the log knows is ready, followed no more', () => {
+  const nextOf = async (events: readonly Event[]): Promise<string> =>
+    (await commentOf(events)).split('\n').find((line) => line.startsWith('Next:')) ?? '';
+
+  const readyAs = async (events: readonly Event[]): Promise<void> => {
+    const next = await nextOf(events);
+    assert.match(next, /review and merge it without a merge brief/);
+    assert.doesNotMatch(next, /mark .*ready/);
+  };
+
+  it('says to review and merge one Foedrum marked ready, and not to mark it ready', () =>
+    readyAs([...readyOnTap(), emptyPush]));
+
+  it('says the same of one opened ready, in a repository without drafts', () =>
+    readyAs([...openedDraftlessOnTap(), emptyPush]));
+
+  it('keeps the words for a pull request the ledger did not open, beside one it knows is ready', async () => {
+    const other = 'https://github.com/acme/web/pull/3';
+    const both = eventBuilders['batch.on_tap']({
+      batchId: 'b1',
+      pullRequests: [fixPullRequest, other],
+    });
+    const next = await nextOf([...readyOnTap(), emptyPush, both]);
+    assert.ok(
+      next.includes(
+        `<${other}> no more: review and merge it without a merge brief, or mark it ready yourself`,
+      ),
+      next,
     );
   });
 });
