@@ -11,9 +11,14 @@ import { writeCommitWhenMain } from '../../scripts/package-commit.ts';
 import type { RunProcess } from '../../scripts/process-runner.ts';
 import { cliFromCheckout } from '../../src/cli/cli-main.ts';
 import { fetchPackageBehind, packageCommit } from '../../src/cli/package-behind.ts';
+import { serveSetup } from '../../src/cli/serve-config.ts';
+import { serveShell } from '../../src/cli/serve-shell.ts';
+import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { fakeGit } from '../helpers/attempt-worktrees.ts';
 import { cannedGhLogin, MADE_UP_GH, noDenylist } from '../helpers/canned-gh.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import { installedPackage } from '../helpers/installed-package.ts';
+import { local, serveInputs } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 const COMMIT = 'a1'.repeat(20);
@@ -135,6 +140,34 @@ describe('the reader of an installed package', () => {
     const broken = module.replace('/package/', '/broken/');
     assert.equal(packageCommit(module), COMMIT);
     assert.throws(() => packageCommit(broken), { code: 'EISDIR' });
+  });
+
+  it('does not end serve for a commit file it cannot read, and says so in one line', async () => {
+    mkdirSync(join(folder.path, 'broken', 'dist', 'commit.json'), { recursive: true });
+    const module = installedPackage(join(folder.path, 'package'), COMMIT);
+    const ready = serveSetup(
+      serveInputs({
+        files: { ...serveInputs().files, local: local({ workRoot: join(folder.path, 'work') }) },
+      }),
+    );
+    const setup = ready.kind === 'ready' ? ready.setup : assert.fail(ready.problems.join('; '));
+    const shell = serveShell(setup, {
+      root: folder.path,
+      git: fakeGit().git,
+      out: () => {},
+      listen: () => {},
+      checkout: () => undefined,
+      packageModule: module.replace('/package/', '/broken/'),
+    });
+    const store = openSqliteEventStore(':memory:');
+    try {
+      assert.match(
+        (await shell.behind?.(undefined, store)) ?? '',
+        /^could not read the commit of this installed package: EISDIR[^\n]*$/,
+      );
+    } finally {
+      store.close();
+    }
   });
 
   it('says in one line that the count could not be recorded', async () => {

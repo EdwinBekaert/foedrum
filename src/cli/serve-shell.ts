@@ -15,6 +15,7 @@ import {
   type SandboxedChecksOptions,
   sandboxedChecks,
 } from '../platform/check-sandbox.ts';
+import { firstLineOf, messageOf } from '../platform/errors.ts';
 import { type AwakeMechanism, awakeCommand, keepAwake } from '../platform/keep-awake.ts';
 import { samePath } from '../platform/paths.ts';
 import {
@@ -204,16 +205,15 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     },
     // In the checkout Foedrum's code runs from, not the Brewery's folder, whose origin is the Brewery's
     // repository. An installed package has no checkout, and asks GitHub for its own commit.
-    behind: (stop, store) => {
+    behind: async (stop, store) => {
       const at = checkout();
-      return at === undefined && store !== undefined
-        ? fetchPackageBehind({
-            exec: gh,
-            commit: packageCommit(packageModule),
-            store,
-            signal: stop,
-          })
-        : fetchBehind(git, at, stop);
+      if (at !== undefined || store === undefined) return fetchBehind(git, at, stop);
+      try {
+        const commit = packageCommit(packageModule);
+        return await fetchPackageBehind({ exec: gh, commit, store, signal: stop });
+      } catch (error) {
+        return `could not read the commit of this installed package: ${firstLineOf(messageOf(error))}`;
+      }
     },
     openStore: (path) => {
       mkdirSync(dirname(path), { recursive: true });
