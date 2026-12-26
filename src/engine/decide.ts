@@ -2279,17 +2279,20 @@ function succeedWithoutCommit(
 
 /**
  * The parallel group of plan lenses that `stepId`, a step the batch's recipe no longer has, was a
- * child of: the group whose children the batch entered after its latest plan. The batch goes on with
- * the lenses left. `undefined` for any other step, such as the one a person's lauter chose.
+ * child of: the group with a plan lens it ran side by side with, which no step outside the group
+ * does. The batch goes on with the lenses left. `undefined` for any other step, such as one after the
+ * group.
  */
 function lensGroupLeft(batch: Batch, recipe: Recipe, stepId: string): string | undefined {
   if (recipe.has(stepId)) return undefined;
   const step = batch.steps.get(stepId);
   const plan = latestPlan(batch);
-  if (!step || latestAttempt(step)?.chosen !== undefined) return undefined;
-  if (plan === undefined || !recipe.has(plan.stepId)) return undefined;
+  if (step === undefined || plan === undefined || !recipe.has(plan.stepId)) return undefined;
   const child = recipe.steps.find(
-    (id) => recipe.group(id) !== undefined && reviewsPlan(recipe, id) && batch.steps.has(id),
+    (id) =>
+      recipe.group(id) !== undefined &&
+      reviewsPlan(recipe, id) &&
+      (step.beside?.includes(id) || batch.steps.get(id)?.beside?.includes(stepId)),
   );
   return child === undefined ? undefined : recipe.group(child);
 }
