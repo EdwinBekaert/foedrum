@@ -5,7 +5,6 @@
 // restart holds the same. An issue "blocked by" an open issue on GitHub is a hold too, but the
 // intake reads its links.
 
-import type { OrderRef } from '../schemas/events.ts';
 import { breweryIssueOf, orderRefOf } from './claim-order-of.ts';
 import { orderName } from './claim-orders.ts';
 import {
@@ -67,11 +66,10 @@ const orderedOrBrewing = ({ lane }: Batch): boolean =>
  */
 const plannedOrBuilt = (batch: Batch): boolean => {
   if (!orderedOrBrewing(batch)) return false;
-  const started = [...batch.steps.values()].flatMap((step) => {
-    const attempt = runningAttempt(step);
-    return attempt?.phase === 'started' ? [attempt] : [];
-  });
-  return started.length === 0 || started.some((attempt) => !deadlineHeld(attempt));
+  const started = [...batch.steps.values()]
+    .map(runningAttempt)
+    .filter((attempt) => attempt?.phase === 'started');
+  return started.length === 0 || !started.every(deadlineHeld);
 };
 
 /**
@@ -111,9 +109,6 @@ const slots = (
   limit: number,
 ): { open: Map<string, string>; waiting: Map<string, string> } => {
   const keeping = new Map<string, string>();
-  // A sub-order's batch is named by its order, a claimed batch as status names it.
-  const nameOf = (order: OrderRef, batch: Batch): string =>
-    order.repo === undefined ? `#${order.issue}` : orderName(state, batch);
   const continued = state.pauses.continued ?? [];
   const toStart = withPartToStart(state);
   const names = new Map<string, string>();
@@ -122,8 +117,10 @@ const slots = (
   for (const batch of state.batches.values()) {
     const order = orderOfBatch(state, batch);
     const key = orderKey(order);
-    // The order's first batch names it: a claimed order's is the claim's own, never a part's.
-    const name = names.get(key) ?? nameOf(order, batch);
+    // The order's first batch names it: a claimed order's is the claim's own, never a part's. A
+    // sub-order's batch is named by its order, a claimed batch as status names it.
+    const name =
+      names.get(key) ?? (order.repo === undefined ? `#${order.issue}` : orderName(state, batch));
     names.set(key, name);
     const held = pauseOf(state, batch) !== undefined && !hasRunningAttempt(batch);
     const wants = continued.includes(key) && toStart.has(key);
@@ -236,7 +233,7 @@ export const startTally = (
     const name = recipeOf(breweryIssueOf(state, batch));
     if (name !== undefined) counts.set(name, (counts.get(name) ?? 0) + 1);
   }
-  const counted = new Set(slots(state, limits.openOrders).open.keys());
+  const counted = new Set(openOrders(state, limits.openOrders).keys());
   const continued = state.pauses.continued ?? [];
   // The sub-orders that are Ordered or Brewing, or that this walk started.
   const active = activeSubOrders(state).map(({ subOrder }) => subOrder);
