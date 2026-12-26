@@ -7,7 +7,7 @@ import { same } from './issue-claims.ts';
 import { isFoedrums, MAINTAINERS, type OrderActivity } from './order-changes.ts';
 import { recipeLabels } from './recipe-labels.ts';
 
-/** The one recipe of an order the Barkeeper gives. */
+/** barkeeperRecipe's default: the one recipe of an order the Barkeeper gives. */
 export const NIP = 'nip';
 
 /** Why an issue that had a batch gets no order from the Barkeeper. */
@@ -47,7 +47,11 @@ export const nipRefusal = (
     comments,
     login,
   }: NipIssue,
-  { users, everyComment }: { users: readonly string[]; everyComment: boolean },
+  {
+    users,
+    everyComment,
+    recipe: nip = NIP,
+  }: { users: readonly string[]; everyComment: boolean; recipe?: string },
 ): string | undefined => {
   if (pullRequest) return `${name} is a pull request: the Barkeeper orders issues alone`;
   if (state === 'closed') return `${name} is closed: the Barkeeper orders open issues alone`;
@@ -55,9 +59,9 @@ export const nipRefusal = (
   if (hasMarkerLine(body)) {
     return `${name} has a line that is a Foedrum marker, as an issue Foedrum filed has: the Barkeeper orders only what users wrote`;
   }
-  const other = recipeLabels(labels).find((recipe) => !same(recipe, NIP));
+  const other = recipeLabels(labels).find((recipe) => !same(recipe, nip));
   if (other !== undefined) {
-    return `${name} has the label of the recipe ${other}: the Barkeeper orders with ${NIP} alone`;
+    return `${name} has the label of the recipe ${other}: the Barkeeper orders with ${nip} alone`;
   }
   const read = comments.filter(
     ({ by, body, association }) =>

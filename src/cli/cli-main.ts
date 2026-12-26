@@ -8,8 +8,8 @@ import { breweryMapPath, testMaps } from '../checks/test-map.ts';
 import { breweryRecipes, loadBrewery } from '../engine/brewery-files.ts';
 import { driverConcurrency, driverRecordedCap, driverRuns } from '../engine/driver-lock.ts';
 import type { EventStore } from '../engine/event-store.ts';
-import { emptyState, type State } from '../engine/fold.ts';
-import { scheduleLines } from '../engine/schedules.ts';
+import { emptyState, fold, type State } from '../engine/fold.ts';
+import { learningAsked, scheduleLines } from '../engine/schedules.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { archivedIds } from '../engine/state-branch-git.ts';
 import { sameRepo } from '../engine/task-tree.ts';
@@ -259,7 +259,18 @@ export const cliFromCheckout = async (
         if (config.brewery === undefined) return [];
         const client = ghClient(config);
         const issues = githubScheduleIssues(createGitHubReads(client), client, config.brewery);
-        return scheduleLines(config.schedules ?? [], issues, now(), zone());
+        // Read only when an entry waits on a batch: most status runs ask nothing.
+        const asked = (issue: number, recipe: string): boolean => {
+          const store = openStore(storePath(cwd));
+          try {
+            const events = store?.eventsAfter(0) ?? [];
+            return learningAsked(fold(events.map(({ event }) => event)), issue, recipe);
+          } finally {
+            store?.close();
+          }
+        };
+        const entries = config.schedules ?? [];
+        return scheduleLines(entries, issues, now(), zone(), undefined, asked);
       },
       // Loaded only for serve: it brings the runner, git and the state branch.
       serve: async () => (await import('./serve-main.ts')).serveFromCheckout(cwd, options),

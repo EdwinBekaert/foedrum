@@ -212,6 +212,8 @@ export interface PullRequestActionsOptions {
    * Brewery cannot take the text off a branch, so such a change is not stopped.
    */
   evaluation?: EvaluationHost;
+  /** The recipe the question names, which measures that text; split-batch by default. */
+  evaluationRecipe?: string;
 }
 
 /** What the pull request's body is rendered from, read when the effect applies. */
@@ -519,7 +521,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
     if (scanned === undefined) return { kind: 'scan', start };
     const answers = (batch.steps.get(stepId)?.inputs ?? []).flatMap((input) => input.answers);
     const { files, needing } = Changes.parse(scanned);
-    const step = evaluateStep(files, answers, needing);
+    const step = evaluateStep(files, answers, needing, options.evaluationRecipe);
     if (step.kind === 'proceed') return { kind: 'go' };
     if (step.kind === 'ask') return { kind: 'ask', questions: step.questions };
     const handed = state.effects.get(effectKey.encode(evaluateKey(batch.id, revision)));

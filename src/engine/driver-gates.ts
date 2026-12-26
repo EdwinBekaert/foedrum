@@ -12,7 +12,6 @@ import type { EventStoreTransaction } from './event-store.ts';
 import { type Attempt, attemptRecipeOf, type Batch, type State } from './fold.ts';
 import { heardUpTo } from './order-changes.ts';
 import { checkedPartsOf, cleanedShown, type OrderSecretGate } from './order-secrets.ts';
-import { PULL_REQUEST_RECIPE } from './pull-request-claims.ts';
 import { fixRoundEnded } from './pull-request-fix.ts';
 import { type Recipe, type RecipeAction, STOCKTAKING_GROUP } from './recipes.ts';
 import { commentsReadBefore, commentsReadBy } from './session-resume.ts';
@@ -34,6 +33,7 @@ export interface StartGatesOptions {
   worktrees: readonly RepositoryWorktrees[];
   brews: (attempt: AttemptRef) => boolean;
   attemptOf: (state: State, ref: AttemptRef) => Attempt | undefined;
+  recipes: DriverOptions['recipes'];
   /** The recipe of `ref`'s batch, when it has `ref`'s step. */
   recipeOf: (ref: AttemptRef) => Recipe | undefined;
   /** The action `ref`'s step is in its batch's recipe, or `undefined` for any other step. */
@@ -91,6 +91,7 @@ export const createStartGates = (options: StartGatesOptions) => {
     scoutSkip,
     orderSecrets,
     attemptOf,
+    recipes,
     recipeOf,
     actionOf,
     held,
@@ -215,7 +216,7 @@ export const createStartGates = (options: StartGatesOptions) => {
   const bumpSkips = async (batch: Batch, ref: AttemptRef, key: string): Promise<boolean> => {
     const system = runsSystem?.(ref) === true;
     if (bumpCheck === undefined || !(system || brews(ref))) return false;
-    if (attemptRecipeOf(currentState(), ref) !== PULL_REQUEST_RECIPE) return false;
+    if (recipes.find(attemptRecipeOf(currentState(), ref) ?? '')?.guest !== true) return false;
     const bump = await readOrThrow(
       'the pull request could not be checked for a Dependabot bump',
       () => bumpCheck(batch),

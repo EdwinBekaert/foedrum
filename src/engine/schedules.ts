@@ -1,12 +1,13 @@
 // The schedules of foedrum.jsonc: each entry opens a Brewery issue labelled
 // recipe:<recipe> when it is due. Serve keeps no date: the issues it opened are its own record, found
 // by the next read, so a crash after an open opens no second, and a time missed while serve was
-// stopped opens one issue, since the next time counts from the last issue's opening.
+// stopped opens one issue, since the next time counts from the last issue's opening. An entry with
+// `after` waits for the other entry's issue too (docs/design/recipes/configuration.md).
 
 import type { Schedule } from '../schemas/brewery-config.ts';
-import type { State } from './fold.ts';
+import { askingOf, type State } from './fold.ts';
 import { createHourlyPoller, type HourlyPoller } from './hourly-poller.ts';
-import { newestOf } from './rack-schedule.ts';
+import type { RecipeDuties } from './recipes.ts';
 import { fromWallClock, utcMinute, wallClock } from './wall-clock.ts';
 
 export type { Schedule } from '../schemas/brewery-config.ts';
@@ -29,6 +30,9 @@ export interface ScheduleIssues {
 }
 
 const DAY_MS = 86_400_000;
+
+/** How old an issue gets before it no longer holds off an entry that runs after its entry. */
+const HOLDS_MS = 28 * DAY_MS;
 
 /** `Date.getUTCDay`'s order. */
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -103,6 +107,16 @@ const entryText = (schedule: Schedule): string => {
 export const scheduleLine = (schedule: Schedule, next: Date): string =>
   `${entryText(schedule)}: next ${utcMinute(next.toISOString())}`;
 
+/** The issue opened last, by its time, wherever the code host lists it. */
+const newestOf = (issues: readonly ScheduleIssue[]): ScheduleIssue | undefined =>
+  issues.reduce<ScheduleIssue | undefined>(
+    (newest, issue) =>
+      newest === undefined || Date.parse(issue.created) > Date.parse(newest.created)
+        ? issue
+        : newest,
+    undefined,
+  );
+
 /** The newest issue of each entry, in their order: the label of each is read once. */
 const lastIssues = async (
   schedules: readonly Schedule[],
@@ -133,10 +147,147 @@ const dueAt = (
 
 /**
  * Whether the batch of Brewery issue `issue` on the recipe `recipe`, one that learns, has asked its
- * list or ended.
+ * list: it is Stuck with its question, or was and a person has answered since, which serve's hourly
+ * read may not have seen. A batch that ended without a question (no proposal kept, or cancelled) has
+ * nothing more to ask.
  */
-export const learningAsked = (_state: State, _issue: number, _recipe: string): boolean => {
-  throw new Error('not implemented');
+export const learningAsked = (state: State, issue: number, recipe: string): boolean =>
+  [...state.batches.values()].some(
+    (batch) =>
+      batch.issue === issue &&
+      batch.repo === undefined &&
+      batch.recipe?.name === recipe &&
+      (askingOf(batch.lane) !== undefined ||
+        batch.lane.kind === 'on_tap' ||
+        batch.lane.kind === 'cancelled' ||
+        batch.stops?.some((stop) => stop.reason.kind === 'needs_input')),
+  );
+
+/**
+ * Where in `schedules` the entry each one runs after is: another entry, of the recipe `after` names
+ * and the same repository.
+ */
+const entriesBefore = (schedules: readonly Schedule[]): (number | undefined)[] =>
+  schedules.map(({ after, repository }, index) => {
+    const found = schedules.findIndex(
+      (other, at) =>
+        at !== index &&
+        other.recipe === after &&
+        other.repository?.toLowerCase() === repository?.toLowerCase(),
+    );
+    return found === -1 ? undefined : found;
+  });
+
+/**
+ * What each entry still waits for from the entry it runs after, in words, or undefined. A newer issue
+ * there than the entry's own is a cycle under way: the entry opens once that issue's batch has asked,
+ * or the issue is closed or 28 days old, so a learning that never asks never holds a cleanup off.
+ */
+const holds = (
+  schedules: readonly Schedule[],
+  lasts: readonly (ScheduleIssue | undefined)[],
+  now: Date,
+  asked: SchedulesOptions['asked'],
+): ((index: number) => string | undefined) => {
+  const before = entriesBefore(schedules);
+  return (index) => {
+    const after = schedules[index]?.after;
+    if (after === undefined) return undefined;
+    const at = before[index];
+    const other = at === undefined ? undefined : lasts[at];
+    const own = lasts[index];
+    if (
+      other === undefined ||
+      (own !== undefined && Date.parse(other.created) <= Date.parse(own.created))
+    ) {
+      return `the next ${after} issue`;
+    }
+    const free =
+      other.state === 'closed' ||
+      now.getTime() - Date.parse(other.created) >= HOLDS_MS ||
+      asked?.(other.number, after) === true;
+    return free ? undefined : `the ${after} issue #${other.number}`;
+  };
+};
+
+/**
+ * Why the entries of `schedules` do not put each cleanup after what learns from the batches it
+ * archives, one line each: an `after` that names no other entry, a cleanup entry that runs after no
+ * learning recipe's while the Brewery has one, and entries that wait for each other.
+ */
+export const scheduleOrderProblems = (
+  schedules: readonly Schedule[],
+  { cleanup, learning }: RecipeDuties,
+): string[] => {
+  const before = entriesBefore(schedules);
+  /** The entries of the circle `start` is in, or none. */
+  const circleOf = (start: number): number[] => {
+    const walked = [start];
+    for (let at = before[start]; at !== undefined; at = before[at]) {
+      if (at === start) return walked;
+      if (walked.includes(at)) return [];
+      walked.push(at);
+    }
+    return [];
+  };
+  return schedules.flatMap(({ recipe, after }, index) => {
+    const entry = `foedrum.jsonc: schedules[${index}] of the recipe "${recipe}"`;
+    const at = before[index];
+    if (after !== undefined && at === undefined) {
+      return [
+        `${entry} has "after": "${after}", which names no other entry of the same repository: name one, or leave "after" out`,
+      ];
+    }
+    const prior = at === undefined ? undefined : schedules[at]?.recipe;
+    const [learner] = learning;
+    if (
+      cleanup.includes(recipe) &&
+      learner !== undefined &&
+      (prior === undefined || !learning.includes(prior))
+    ) {
+      return [
+        `${entry}, which cleans up, does not run after a learning recipe: add "after": "${learner}", with an entry of ${learner} for the same repository`,
+      ];
+    }
+    const circle = circleOf(index);
+    // Said once, by its first entry.
+    if (circle.length === 0 || Math.min(...circle) !== index) return [];
+    const names = circle.map((each) => schedules[each]?.recipe).join(', ');
+    return [
+      `foedrum.jsonc: the schedules entries of ${names} wait for each other through "after", in a circle: take one "after" out`,
+    ];
+  });
+};
+
+/**
+ * The entry to add for each cleanup or learning recipe that no entry of `schedules` opens: no built-in
+ * timer opens their issues. A cleanup's runs after the learning entry, on its repository.
+ */
+export const missingSchedules = (
+  schedules: readonly Schedule[],
+  { cleanup, learning }: RecipeDuties,
+): { what: string; fix: string }[] => {
+  const [first] = learning;
+  const learner =
+    schedules.find((each) => learning.includes(each.recipe)) ??
+    (first === undefined ? undefined : { recipe: first, repository: undefined });
+  return [...new Set([...learning, ...cleanup])]
+    .filter((recipe) => !schedules.some((each) => each.recipe === recipe))
+    .map((recipe) => {
+      const waits = cleanup.includes(recipe) ? learner : undefined;
+      const fields = Object.entries({
+        recipe,
+        every: '28d',
+        after: waits?.recipe,
+        repository: waits?.repository,
+      })
+        .filter(([, value]) => value !== undefined)
+        .map(([key, value]) => `"${key}": ${JSON.stringify(value)}`);
+      return {
+        what: `foedrum.jsonc has no schedule for the ${recipe} recipe`,
+        fix: `add { ${fields.join(', ')} } under "schedules": no issue of the recipe opens without it`,
+      };
+    });
 };
 
 /** One line for each entry, in their order: reads the issues of each label once. */
@@ -146,15 +297,18 @@ export const scheduleLines = async (
   now: Date,
   zone: string,
   signal?: AbortSignal,
-  _asked?: SchedulesOptions['asked'],
+  asked?: SchedulesOptions['asked'],
 ): Promise<string[]> => {
   const lasts = await lastIssues(schedules, issues, signal);
+  const held = holds(schedules, lasts, now, asked);
   return schedules.map((schedule, index) => {
     const last = lasts[index];
     // An open issue holds the entry off, as `check` has it: its time may be long past.
-    return last?.state === 'open'
-      ? `${entryText(schedule)}: waits for #${last.number} to close`
-      : scheduleLine(schedule, dueAt(schedule, last, now, zone));
+    if (last?.state === 'open') return `${entryText(schedule)}: waits for #${last.number} to close`;
+    const waits = held(index);
+    return waits === undefined
+      ? scheduleLine(schedule, dueAt(schedule, last, now, zone))
+      : `${entryText(schedule)}: waits for ${waits}`;
   });
 };
 
@@ -185,12 +339,14 @@ export const createSchedules = (options: SchedulesOptions): HourlyPoller => {
     const { schedules } = options;
     const lasts = await lastIssues(schedules, issues, signal);
     const now = clock();
+    const held = holds(schedules, lasts, now, options.asked);
     for (const [index, schedule] of schedules.entries()) {
       const last = lasts[index];
       // An open issue holds the entry off, however long ago its time passed.
       if (last?.state === 'open' || dueAt(schedule, last, now, zone).getTime() > now.getTime()) {
         continue;
       }
+      if (held(index) !== undefined) continue;
       const { title, body } = scheduleText(schedule);
       options.opened(schedule, await issues.open(labelOf(schedule), title, body, signal));
     }

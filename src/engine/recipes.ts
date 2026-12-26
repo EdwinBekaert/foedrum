@@ -56,6 +56,20 @@ export interface Stall {
   minutes: number;
 }
 
+/** Whether `recipe` cleans up the Brewery: one of its steps archives finished batches. */
+export const cleansUp = (recipe: Recipe): boolean =>
+  recipe.steps.some((stepId) => recipe.action(stepId) === 'archive');
+
+/** Whether `recipe` learns: one of its steps lists proposals for a person to choose. */
+export const learns = (recipe: Recipe): boolean =>
+  recipe.steps.some((stepId) => recipe.choosesProposals(stepId));
+
+/** The recipes that need a schedules entry, by name: those that clean up and those that learn. */
+export interface RecipeDuties {
+  cleanup: readonly string[];
+  learning: readonly string[];
+}
+
 export interface Recipe {
   /** What kind of work it does: `mash` chooses a recipe or makes a plan, `brew` builds. */
   readonly type: RecipeType;

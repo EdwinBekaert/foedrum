@@ -20,7 +20,7 @@ import { openedTickets } from './issue-ledger.ts';
 import { batchRows, subOrderRows } from './order-end.ts';
 import { droppedOf, orderEnd } from './order-end-rows.ts';
 import { answerer } from './pull-request.ts';
-import type { Recipes } from './recipes.ts';
+import { cleansUp, type Recipes } from './recipes.ts';
 import { plain } from './status-comment.ts';
 
 export interface BreweryClosesOptions {
@@ -67,7 +67,7 @@ const mergedWork = (batch: Batch): readonly string[] => {
  * The close due for `batch`: a Brewery issue's own batch whose pull requests all merged, while it
  * is the issue's latest batch, so an older one never closes an issue ordered again since.
  */
-const dueClose = (state: State, batch: Batch): DueClose | undefined => {
+const dueClose = (state: State, batch: Batch, recipes?: Recipes): DueClose | undefined => {
   if (batch.repo !== undefined) return undefined;
   const issue = breweryIssueOf(state, batch);
   if (issue === undefined || !latestOf(state, batch, issue)) return undefined;
@@ -92,10 +92,18 @@ const dueClose = (state: State, batch: Batch): DueClose | undefined => {
       body: dropped === '' ? merged : `${merged}\n\nDropped, not built: ${dropped}.`,
     };
   }
-  // Rack ran to its end, with no pull request: its issue is closed, so the next opens.
+  // A cleanup ran to its end, with no pull request: its issue is closed, so the next opens.
   const { lane } = batch;
-  if (batch.recipe?.name === 'rack' && lane.kind === 'on_tap' && lane.pullRequests.length === 0) {
-    return { issue, body: 'Rack ran; Foedrum closes this cleanup.' };
+  const recipe = recipes?.find(batch.recipe?.name ?? '');
+  if (
+    recipe !== undefined &&
+    cleansUp(recipe) &&
+    lane.kind === 'on_tap' &&
+    lane.pullRequests.length === 0
+  ) {
+    const name = String(batch.recipe?.name);
+    const titled = name.charAt(0).toUpperCase() + name.slice(1);
+    return { issue, body: `${titled} ran; Foedrum closes this cleanup.` };
   }
   const merged = mergedWork(batch);
   if (merged.length === 0) return undefined;
@@ -183,12 +191,13 @@ const originalCloses = (
 /**
  * Whether the close of `batch`'s Brewery issue, of a sub-order merged or dropped by hand it
  * carries, or of an issue grouped into it, is due and not all applied: rack keeps the batch until
- * it is.
+ * it is. Without `recipes` no batch counts as a cleanup.
  */
-export const closeStillDue = (state: State, batch: Batch): boolean => {
+export const closeStillDue = (state: State, batch: Batch, recipes?: Recipes): boolean => {
   const applied = (effect: string) =>
     state.effects.has(effectKey.encode({ batchId: batch.id, effect }));
-  const own = dueClose(state, batch) !== undefined && !Object.values(closeEffects).every(applied);
+  const own =
+    dueClose(state, batch, recipes) !== undefined && !Object.values(closeEffects).every(applied);
   // Who the comment names does not change which keys are due.
   const byHand = [
     ...mergedByHandCloses(state, batch, undefined),
@@ -256,7 +265,7 @@ export const breweryCloseEffects = (options: BreweryClosesOptions): DriverEffect
     due: (state, batchId) => {
       const batch = state.batches.get(batchId);
       if (batch === undefined) return [];
-      const found = dueClose(state, batch);
+      const found = dueClose(state, batch, options.recipes);
       const closes = [
         ...(found === undefined
           ? []

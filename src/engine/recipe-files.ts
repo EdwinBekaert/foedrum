@@ -59,9 +59,12 @@ import {
 } from './fold.ts';
 import { MASH_IN } from './mash-in.ts';
 import {
+  cleansUp,
+  learns,
   ONLY_WHEN_SENT,
   type Recipe,
   type RecipeAction,
+  type RecipeDuties,
   type Recipes,
   type RouteWhy,
   ranPastTestFirst,
@@ -69,6 +72,7 @@ import {
   type Stall,
 } from './recipes.ts';
 import { resolveRecipe } from './resolve-recipe.ts';
+import { type RoleSettings, type Roles, rolesOf } from './roles.ts';
 import { REFUTE_STEP } from './stocktake-record.ts';
 import { storedFieldsOf } from './succeeded-attempt.ts';
 import { turnedOffProblems, turnedOffReason } from './turned-off.ts';
@@ -268,6 +272,8 @@ export type LoadedRecipes =
       catalog: Catalog;
       /** The recipes that prove their tests red, by name: `foedrum doctor` reads their test lines. */
       testFirst: readonly string[];
+      /** The recipes not turned off that need a schedules entry. */
+      duties: RecipeDuties;
       /** One line for each name turned off that cannot be, as `turnedOffProblems` words it. */
       turnedOffProblems: readonly string[];
     }
@@ -2003,7 +2009,11 @@ function watching(found: StepBrewer, id: string, steps: readonly LoadedStep[]): 
  * The recipes of `files`, or every problem they have; never some of them. What `turnedOff` names
  * loads too, and only the recipes it names are offered to nobody.
  */
-export function loadRecipes(breweryFiles: BreweryFiles, turnedOff: TurnedOff = {}): LoadedRecipes {
+export function loadRecipes(
+  breweryFiles: BreweryFiles,
+  turnedOff: TurnedOff = {},
+  roles: Roles = rolesOf(),
+): LoadedRecipes {
   const off = new Set(turnedOff.recipes);
   const files = filesInUse(breweryFiles);
   const { lenses, unreported, problems: lensProblems } = readLenses(files.lenses);
@@ -2118,6 +2128,7 @@ export function loadRecipes(breweryFiles: BreweryFiles, turnedOff: TurnedOff = {
       ...(value.laterRoundAfter === undefined
         ? {}
         : { laterRoundAfterMs: durationMs(value.laterRoundAfter) }),
+      ...(value.guest === true ? { guest: true as const } : {}),
     });
     const { name, type, description, guidance } = value;
     offered.set(name, { name, type, description, guidance, path });
@@ -2184,6 +2195,9 @@ export function loadRecipes(breweryFiles: BreweryFiles, turnedOff: TurnedOff = {
     else choices.push({ ...choice, guidance });
   }
   if (problems.length > 0) return { valid: false, problems };
+  const offering = [...recipes].filter(([name]) => !off.has(name));
+  const named = (has: (recipe: Recipe) => boolean): string[] =>
+    offering.filter(([, recipe]) => has(recipe)).map(([name]) => name);
   const building = choices.filter(({ name, type }) => type === 'brew' && !scoping.has(name));
   const verdicts = choices.map(({ name }) => name).filter((name) => verdictRecipes.has(name));
   for (const [recipe, steps] of stepBrewers) {
@@ -2221,7 +2235,12 @@ export function loadRecipes(breweryFiles: BreweryFiles, turnedOff: TurnedOff = {
       turnedOff: (name) => (off.has(name) ? turnedOffReason(name) : undefined),
     },
     testFirst: testFirstRecipes,
-    turnedOffProblems: turnedOffProblems(turnedOff, { recipes: stepBrewers, brewers, lenses }),
+    duties: { cleanup: named(cleansUp), learning: named(learns) },
+    turnedOffProblems: turnedOffProblems(
+      turnedOff,
+      { recipes: stepBrewers, brewers, lenses },
+      roles,
+    ),
     brewers: {
       find: (recipe, id) => stepBrewers.get(recipe)?.get(id),
       has: (recipe, id) => recipes.get(recipe)?.has(id) ?? false,
@@ -2266,4 +2285,56 @@ export function defaultRecipeProblem(
   const found = recipes.find(defaultRecipe);
   if (found === undefined) return { what: `${named}, which is no recipe of this Brewery`, fix };
   return found.type === 'mash' ? undefined : { what: `${named}, of type ${found.type}`, fix };
+}
+
+/**
+ * Why each role setting foedrum.jsonc writes down, other than `defaultRecipe`, names something that
+ * cannot fill it, as doctor's problems. A setting left out is not checked here but where it is used,
+ * so a Brewery that replaced a default it never uses still serves.
+ */
+export function roleProblems(
+  settings: RoleSettings,
+  { recipes, checks, catalog }: Extract<LoadedRecipes, { valid: true }>,
+): { what: string; fix: string }[] {
+  // A recipe Foedrum brews to build something: never a guest's, which reviews a pull request.
+  const builds = (name: string, has: (stepId: string, recipe: Recipe) => boolean): boolean => {
+    const recipe = recipes.find(name);
+    if (recipe === undefined || recipe.type !== 'brew' || recipe.guest === true) return false;
+    return recipe.steps.some((stepId) => has(stepId, recipe));
+  };
+  const roles = [
+    {
+      setting: 'pullRequestRecipe',
+      fills: (name: string) => recipes.find(name)?.guest === true,
+      unfit: 'no guest recipe',
+      wanted: 'a recipe with "guest": true',
+    },
+    {
+      setting: 'barkeeperRecipe',
+      fills: (name: string) =>
+        builds(name, (stepId, recipe) => recipe.action(stepId) === 'openPullRequest'),
+      unfit: "no recipe of type brew that opens a pull request and is no guest's",
+      wanted: 'such a recipe',
+    },
+    {
+      setting: 'evaluationRecipe',
+      fills: (name: string) => builds(name, (stepId) => checks.measures?.(name, stepId) === true),
+      unfit: "no recipe of type brew with a measureText check that is no guest's",
+      wanted: 'such a recipe',
+    },
+    {
+      setting: 'sanitizerBrewer',
+      fills: (name: string) =>
+        catalog.brewers.find((brewer) => brewer.name === name)?.brewer.output.schema === SANITIZED,
+      unfit: `no brewer whose output.schema is ${SANITIZED}`,
+      wanted: 'such a brewer',
+    },
+  ] as const;
+  const left = rolesOf();
+  return roles.flatMap(({ setting, fills, unfit, wanted }) => {
+    const name = settings[setting];
+    if (name === undefined || fills(name)) return [];
+    const what = `foedrum.jsonc's ${setting} names ${name}, which is ${unfit}`;
+    return [{ what, fix: `name ${wanted}, or leave it out for ${left[setting]}` }];
+  });
 }

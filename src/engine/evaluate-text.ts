@@ -1,14 +1,15 @@
 // Evaluating the text of a mixed change: a batch whose change holds a lens file and also code
 // stops before its pull request and asks whether to evaluate the lens text, and whether the order
-// waits for the result. Other text a model reads is not asked about, since split-batch cannot
+// waits for the result. Other text a model reads is not asked about, since that recipe cannot
 // measure it. On `evaluate` the lens text goes off the batch's branch and into an issue of the
-// recipe split-batch, which is claimed before any other waiting issue.
+// recipe evaluationRecipe names, which is claimed before any other waiting issue.
 
 import { isMeasured, isOfTextChange } from '../checks/text-measure.ts';
 import type { Question } from '../schemas/step-outcome.ts';
 import { fenceAround, longestBacktickRun } from './code-fence.ts';
 import type { CommandLog } from './command-log.ts';
 import { withoutSecrets } from './out-doc-text.ts';
+import { EVALUATION_RECIPE } from './roles.ts';
 import { oneLine } from './stuck-text.ts';
 import type { BreweryIssue, SubIssues } from './sub-issues.ts';
 
@@ -89,10 +90,9 @@ export interface EvaluateInput {
   wait: boolean;
   /** The repository the text came from, `owner/name`, which the issue's body names. */
   repo?: string;
+  /** The recipe the issue is brewed with; split-batch by default. */
+  recipe?: string | undefined;
 }
-
-/** The label that sends an issue to the recipe split-batch. */
-const LABEL = 'recipe:split-batch';
 
 /** The most files a question names, and the longest name of one: the question stays one bounded line. */
 const MOST_NAMED = 5;
@@ -122,15 +122,15 @@ const named = (files: readonly string[]): string => `${files.length} files: ${li
 const questionsOf = (
   textFiles: readonly string[],
   needing: readonly string[],
+  recipe: string,
 ): [Question, Question] => {
   const needs = needing.length > 0;
   return [
     {
-      q: `Evaluate the text a model reads in this change (${named(textFiles)})? Foedrum takes it off this branch and hands it to its own issue of the recipe split-batch, which measures it and makes it better.${needs ? ` It needs the code of this change in ${listed(needing)}, so that issue could not merge before this order.` : ''}`,
+      q: `Evaluate the text a model reads in this change (${named(textFiles)})? Foedrum takes it off this branch and hands it to its own issue of the recipe ${recipe}, which measures it and makes it better.${needs ? ` It needs the code of this change in ${listed(needing)}, so that issue could not merge before this order.` : ''}`,
       options: ['evaluate', 'no'],
       recommended: needs ? 'no' : 'evaluate',
-      whyBlocking:
-        'The change holds text a model reads and also code: the recipe split-batch measures such text and this recipe does not.',
+      whyBlocking: `The change holds text a model reads and also code: the recipe ${recipe} measures such text and this recipe does not.`,
     },
     {
       q: 'Should this order wait until that issue is closed, so it goes on from the improved text?',
@@ -151,6 +151,7 @@ export const evaluateStep = (
   changed: readonly string[],
   answers: readonly StopAnswer[] | undefined,
   needing: readonly string[] = [],
+  recipe = EVALUATION_RECIPE,
 ): EvaluateStep => {
   const textFiles = changed.filter(isMeasured);
   // A planted sample is no code: it goes with the text it measures.
@@ -158,7 +159,7 @@ export const evaluateStep = (
     return { kind: 'proceed' };
   }
   // Only a file that would be handed over can keep its issue from merging first.
-  const questions = questionsOf(textFiles, needing.filter(isMeasured));
+  const questions = questionsOf(textFiles, needing.filter(isMeasured), recipe);
   const [evaluate, wait] = questions;
   const answered = (question: Question) => answers?.findLast(({ q }) => q === question.q)?.answer;
   const choice = answered(evaluate);
@@ -210,6 +211,7 @@ export const evaluationOf = (
   changes: readonly TextChange[],
   original: number,
   repo?: string,
+  recipe = EVALUATION_RECIPE,
 ): Evaluation => {
   const [only] = changes;
   const title = clean(
@@ -243,7 +245,7 @@ export const evaluationOf = (
     ...(hidden > 0 ? [`…and ${hidden} more files, which do not fit in an issue.`] : []),
     ...(anyCut ? [CUT] : []),
   ].join('\n\n');
-  return { title, body, labels: [LABEL] };
+  return { title, body, labels: [`recipe:${recipe}`] };
 };
 
 /**
@@ -257,9 +259,9 @@ export const evaluateText = async (
   signal?: AbortSignal,
 ): Promise<{ issue: BreweryIssue }> => {
   const { issues, restore, log, now } = deps;
-  const { original, marker, orderedAt, changes, wait, repo } = input;
+  const { original, marker, orderedAt, changes, wait, repo, recipe } = input;
   const found = await issues.findIssue(marker, signal, orderedAt);
-  const { title, body, labels } = evaluationOf(changes, original, repo);
+  const { title, body, labels } = evaluationOf(changes, original, repo, recipe);
   const issue = found ?? (await issues.openIssue(title, `${body}\n\n${marker}`, labels, signal));
   // A rank the log refuses (the intake claimed the issue already) leaves the rest to do.
   log.issue(

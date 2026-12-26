@@ -1530,7 +1530,9 @@ function apply(state: State, event: Event): State {
           ...batch,
           ...(batch.path === undefined ? {} : { runFrom: batch.path.length }),
           runStarts: runStartsOf(batch),
-          ...(event.reason === MASH_OVERRIDE_REASON ? { steps: withAnswersCut(batch.steps) } : {}),
+          ...(event.reason === MASH_OVERRIDE_REASON
+            ? { steps: withAnswersCut(batch.steps, name) }
+            : {}),
           ...(event.source === 'human'
             ? {
                 humanChoices: put(
@@ -2870,18 +2872,23 @@ function unfinished(steps: ReadonlyMap<string, Step>): StoppedAttempt[] {
 }
 
 /**
- * `steps` after a `foedrum mash --override`: an answer to the Innkeeper that no earlier override cut
- * reaches its step's latest attempt and no later one.
+ * `steps` after a `foedrum mash --override` onto the recipe `asking`: an answer to the Innkeeper
+ * that no earlier override cut reaches its step's latest attempt and no later one. An attempt of
+ * mash-in is one of the Innkeeper's too, whatever defaultRecipe names by now.
  */
-const withAnswersCut = (steps: ReadonlyMap<string, Step>): ReadonlyMap<string, Step> =>
+const withAnswersCut = (
+  steps: ReadonlyMap<string, Step>,
+  asking: string,
+): ReadonlyMap<string, Step> =>
   new Map(
     [...steps].map(([id, step]) => {
       const latest = nextAttemptOf(step) - 1;
-      const inputs = step.inputs.map((input) =>
-        input.cutAt === undefined && step.attempts.get(input.attempt)?.recipe === MASH_IN
+      const inputs = step.inputs.map((input) => {
+        const recipe = step.attempts.get(input.attempt)?.recipe;
+        return input.cutAt === undefined && (recipe === asking || recipe === MASH_IN)
           ? { ...input, cutAt: latest }
-          : input,
-      );
+          : input;
+      });
       return [id, { ...step, inputs }];
     }),
   );

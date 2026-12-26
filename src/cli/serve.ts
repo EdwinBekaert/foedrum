@@ -24,17 +24,13 @@ import { limitsOf } from '../engine/limits.ts';
 import { createMergedChecks, type MergedChecks, mergedCheckStep } from '../engine/merged-checks.ts';
 import type { OrderSanitizer } from '../engine/order-secrets.ts';
 import type { BranchPush, PullRequestRepository } from '../engine/pull-request-actions.ts';
-import { PULL_REQUEST_RECIPE } from '../engine/pull-request-claims.ts';
-import { createRackSchedule, learningAsked } from '../engine/rack-schedule.ts';
 import type { PullRequestDrafts } from '../engine/ready-for-review.ts';
-import type { Recipe } from '../engine/recipes.ts';
-import { createSchedules } from '../engine/schedules.ts';
+import { createSchedules, learningAsked } from '../engine/schedules.ts';
 import { archivedIds, type StateBranch } from '../engine/state-branch-git.ts';
 import { brewingCount, windDownLine } from '../engine/wind-down.ts';
 import { githubCheckReader } from '../github/checks.ts';
 import { GitHubRateLimited } from '../github/client.ts';
 import { githubBumpOrderReads, githubPullRequestDrafts } from '../github/pull-requests.ts';
-import { githubLearningIssues, githubRackIssues } from '../github/rack-issues.ts';
 import { githubReleaseReader } from '../github/releases.ts';
 import { githubReviewReader } from '../github/reviews.ts';
 import { githubScheduleIssues } from '../github/schedule-issues.ts';
@@ -497,8 +493,6 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   }
   const opened: Opened = { lock };
   let polling: Promise<void> | undefined;
-  // The read of the rack issues, every hour where the Brewery has a rack recipe.
-  let racking: HourlyPoller | undefined;
   // The read of the issues of foedrum.jsonc's schedules, every hour.
   let scheduling: HourlyPoller | undefined;
   // The passes that wait for the next tick to apply the effects of what they ordered.
@@ -708,6 +702,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         capacity: intake.capacity,
         limits: limitsOf(intake.openOrders, recipes),
         defaultRecipe: { name: defaultRecipe, ...(refusal === undefined ? {} : { refusal }) },
+        pullRequestRecipe: settings.pullRequestRecipe,
         clock,
         report: (notice) => {
           if (notice.kind === 'failed') pausedBy(notice.error);
@@ -731,7 +726,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             ({ repo }) =>
               repositories.find((each) => each.repo === repo)?.orderDependabot !== false,
           ),
-          guest: recipes.find(PULL_REQUEST_RECIPE),
+          guest: recipes.find(settings.pullRequestRecipe),
         },
         ...(shell.intakeDeadlineMs === undefined ? {} : { deadlineMs: shell.intakeDeadlineMs }),
         bases,
@@ -748,29 +743,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     };
     let intakeFor = setup;
     let intake = intakeWith(intakeFor);
-    // Beside the ticks as the pass is; a Brewery without a rack recipe gets no rack issue.
-    let rack: Recipe;
-    const pollRack = (): void => {
-      const found = live.setup().recipes.find('rack');
-      if (found === undefined) return;
-      rack = found;
-      racking ??= createRackSchedule({
-        issues: githubRackIssues(reads, client, setup.brewery),
-        learning: githubLearningIssues(reads, client, setup.brewery),
-        asked: (issue) => learningAsked(log.state(), issue),
-        get rack() {
-          return rack;
-        },
-        clock,
-        signal,
-        opened: (issue) => say(`opened the rack issue ${setup.brewery}#${issue}`),
-        failed: (error) => {
-          pausedBy(error);
-          say(`the rack check failed: ${messageOf(error)}`);
-        },
-      });
-      racking.poll();
-    };
+    // Beside the ticks as the pass is.
     scheduling = createSchedules({
       get schedules() {
         return live.setup().schedules;
@@ -779,6 +752,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       clock,
       zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       signal,
+      asked: (issue, recipe) => learningAsked(log.state(), issue, recipe),
       opened: ({ recipe }, issue) => say(`opened the ${recipe} issue ${setup.brewery}#${issue}`),
       failed: (error) => {
         pausedBy(error);
@@ -807,6 +781,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         });
     };
     say(`brewing for ${setup.brewery} in ${setup.workRoot}; Ctrl+C stops it`);
+    for (const { what, fix } of setup.unscheduled) say(`${what}: ${fix}`);
     // Said, never refused: a checkout behind origin/main, or a fetch that failed, does not stop serve.
     const behind = await shell.behind?.(signal);
     if (behind !== undefined) say(behind);
@@ -913,10 +888,9 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         }
       }
       polled('intake poll', parts, poll);
-      // The rack read and the schedules' are one part of the loop: a pause holds both off.
+      // The schedules' read keeps the part's name, which stored slow loops hold.
       polled('rack poll', parts, () => {
         if (clock().getTime() < pausedUntil) return;
-        pollRack();
         scheduling?.poll();
       });
       polled('merged checks poll', parts, () => merged?.poll(runs));
@@ -1005,7 +979,6 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     live.stop();
     ticksStopped();
     await polling;
-    await racking?.settled();
     await scheduling?.settled();
     await merged?.settled();
     await beating;
