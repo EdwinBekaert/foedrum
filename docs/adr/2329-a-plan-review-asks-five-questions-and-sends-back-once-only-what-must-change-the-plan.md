@@ -24,7 +24,8 @@ The brewers of a sub-order, meanwhile, read their own entry alone and could not 
   The planner keeps aiming at `planning.subOrderLines` and `planning.subOrderMostLines` ([ADR 2116](2116-a-plan-aims-at-the-brewery-s-sub-order-size-and-keeps-an-order-whole-up-to-its-most.md)), and an order under the most stays one sub-order.
 - **A finding on a plan is `major` only when the plan itself must change:** a sub-order is missing or not asked for, cut wrong, in the wrong order, cannot be tested, or lets outside input in with nothing said about how it is held.
   Missing names, files, wording and edge cases are never `major`.
-- **Only major findings go to the planner.** The route input of a planner lists the major findings of the round, from the record, not a Taster's out doc.
+- **Only major findings go to the planner.** The route input of a planner lists the major findings of the round, from the record, not a Taster's out doc, and the notes are what is cut first when a round has more findings than its event keeps.
+  The planner's answers are paired with the findings it was given, in one place, for everything that says how a finding ended.
   Every other finding is a note: it stays in the plan comment's Review, and reaches the brewers of the sub-order whose id starts its `why`.
   A note that starts with no id is shown to the person only.
 - **One correction round.** Only the lenses that asked for changes run again; one that approved keeps its approval and its notes.
@@ -33,8 +34,11 @@ The brewers of a sub-order, meanwhile, read their own entry alone and could not 
   A person's `retry` there starts a full review, with a correction round of its own.
   This holds in a recipe that ends at that review; one that builds after its plan lenses goes Stuck when the rounds run out, as before, since nobody would see the findings.
 - **A plan lens step that left the recipe leaves its group.** A batch in flight goes on with the lenses left, as it does when a Brewery turns the lens off ([ADR 2269a](2269a-a-brewery-can-turn-off-a-recipe-brewer-or-lens-in-foedrum-jsonc.md)), instead of going Stuck on a divergence.
+  Only a step that ran side by side with a plan lens still in the group counts, which the fold reads from the order the attempts were scheduled in: any other step renamed or removed stops the batch, as before.
+  An answer to the findings stop of a lost lens is refused and names `foedrum retry`, which goes on without it.
 - **The planner writes less.** A sub-order has a few checks that say what must work, and may say what it `takes` from others and what it `handsOn`, two optional lines of the plan.
   Before it hands the plan over, the planner asks itself the questions of its recipe's plan lenses, which the engine gives it from the lens files (`plan-lenses`), so no copy in its prompt grows old.
+  Of a plan it corrects, it asks them only about what it changed and what depends on that.
 - **A plan that outgrows its order asks.** Past twice the size the order states, or twice the batch's first plan (`first-plan-lines`), the planner asks what to cut, with the biggest sub-orders and what leaving each out would mean.
   It never cuts on its own, and an answer to go on at a size is final for the batch.
 - **A sub-order's brewers read the whole plan.** Every brewer that reads `plan-entry` also gets the other sub-orders (`restOfPlan`) and the notes on its own (`planNotes`), from the engine, as inputs of their own.
@@ -47,6 +51,7 @@ The brewers of a sub-order, meanwhile, read their own entry alone and could not 
 - A mistake in a correction that no lens had reported is not looked for in that round; the person's review and the tasting of each sub-order are what is left to find it.
 - A detail no reviewer sends back can still be missed when the sub-order is built, though its brewers now read the note.
 - Every brewer of a sub-order reads more input.
+- `foedrum lenses` reads the answers to a plan round from before this change as answers to its major findings, so a note that such a round's planner fixed may count as open.
 - The numbers a plan's length was judged by are gone from the lenses, so whether plans stay near the aim is the planner's alone.
 
 **Migration**, by hand in an existing Brewery:
