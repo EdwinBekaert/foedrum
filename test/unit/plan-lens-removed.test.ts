@@ -196,7 +196,7 @@ describe('a batch in flight whose recipe lost a step after its plan lenses', () 
         now,
       );
       assert.equal(decision.kind, 'refused', JSON.stringify(decision));
-      assert.match(JSON.stringify(decision), /sizing.*foedrum retry web-8/);
+      assert.match(JSON.stringify(decision), /plan lens sizing.*foedrum retry 8 /);
       // The way it names does go on.
       accept({ kind: 'retry', batchId: 'web-8', ...by });
       const prepare = batch('web-8').steps.get('prepare') ?? assert.fail('prepare not scheduled');

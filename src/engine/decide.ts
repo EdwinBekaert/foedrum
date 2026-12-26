@@ -3080,8 +3080,14 @@ function answerFindings(
       'answer --note is for the fix round: mark a finding fix, or leave the note out',
     );
   }
-  requireStep(draft, batch, stepId);
   const recipe = recipeOf(draft, batch);
+  // Its route left the recipe with it.
+  if (lensGroupLeft(batch, recipe, stepId) !== undefined) {
+    throw new Refusal(
+      `recipe ${batch.recipe?.name} has no plan lens ${stepId} any more, so its findings take no answer: foedrum retry ${calledAs(draft.state, batch)} goes on without it`,
+    );
+  }
+  requireStep(draft, batch, stepId);
   const back = fix.length === 0 ? undefined : recipe.routesTo(stepId, 'findings');
   if (fix.length > 0 && back === undefined) {
     throw new Refusal(`step ${stepId} has no onFindings route any more`);
@@ -4198,8 +4204,17 @@ function rescheduleWaiting(draft: Draft, batchId: string, delayMs = 0): void {
   if (pauseOf(draft.state, batch) !== undefined || batch.lane.kind !== 'brewing') return;
   const recipe = batch.recipe && draft.context.recipes.find(batch.recipe.name);
   for (const [stepId, step] of batch.steps) {
-    // A step its recipe file dropped keeps its deadline: the recipe cannot give it another.
-    if (!recipe?.has(stepId)) continue;
+    if (recipe === undefined) continue;
+    // A plan lens its recipe file dropped waits as long as a lens left, so that it starts, ends with
+    // no brewer and leaves its group. Any other step the file dropped keeps its deadline: the recipe
+    // cannot give it another.
+    const group = lensGroupLeft(batch, recipe, stepId);
+    const timed = recipe.has(stepId)
+      ? stepId
+      : group === undefined
+        ? undefined
+        : recipe.children(group)?.[0];
+    if (timed === undefined) continue;
     // The step's latest attempt, and each prove attempt, which run side by side.
     const latest = runningAttempt(step);
     for (const each of step.attempts.values()) {
@@ -4210,7 +4225,7 @@ function rescheduleWaiting(draft: Draft, batchId: string, delayMs = 0): void {
         batchId,
         stepId,
         attempt: each.attempt,
-        deadlineAt: draft.after(delayMs + recipe.deadlineMs(stepId)),
+        deadlineAt: draft.after(delayMs + recipe.deadlineMs(timed)),
       });
     }
   }
