@@ -375,6 +375,7 @@ At a step means each stop there, also once its attempts are used up, and a paral
 | wound down | accepted | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | accepted | accepted | accepted | accepted |
 | cancelled | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
 | right handed over or taken back | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
+| command on an issue | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
 | command of the Barkeeper | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
 
 Where a row holds, and how long:

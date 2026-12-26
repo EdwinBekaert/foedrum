@@ -7081,7 +7081,22 @@
           "type": "string",
           "pattern": "^\\[\"(?:[^\"\\\\]|\\\\.)+\",(?:\"(?:[^\"\\\\]|\\\\.)+\",[1-9][0-9]*,)?\"(?:[^\"\\\\]|\\\\.)+\"\\]$"
         },
-        "result": {}
+        "result": {},
+        "by": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "via": {
+          "type": "string",
+          "enum": [
+            "plugin",
+            "terminal",
+            "comment",
+            "dashboard",
+            "barkeeper",
+            "once"
+          ]
+        }
       },
       "required": [
         "type",

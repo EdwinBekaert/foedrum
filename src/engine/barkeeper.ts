@@ -201,6 +201,7 @@ const ROWS = [
   // What names who decided and leaves the Barkeeper nothing to undo.
   row('cancelled', ['batch.cancelled'], [], 'cancelled the batch'),
   row('right handed over or taken back', ['right.granted', 'right.revoked'], [], 'set a right'),
+  row('command on an issue', ['effect.applied'], [], 'changed an issue'),
   row(
     'command of the Barkeeper',
     ['command.refused', 'barkeeper.decided', 'barkeeper.picked', 'barkeeper.compared'],
