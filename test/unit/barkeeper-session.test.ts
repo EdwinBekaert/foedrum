@@ -301,6 +301,13 @@ describe("the Barkeeper session's environment and prompt", () => {
     await barkeeper.open();
     assert.equal(readFileSync(file, 'utf8'), '{"projects":{}}\n');
   });
+
+  it('ends with the exit code claude ended with', async () => {
+    const barkeeper = session();
+    const result = await barkeeper.run({ during: () => 3 });
+    assert.equal(barkeeper.starts.length, 1, result.stderr);
+    assert.equal(result.exitCode, 3, result.stderr);
+  });
 });
 
 describe("the Barkeeper session's model and effort", () => {

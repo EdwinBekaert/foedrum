@@ -104,6 +104,29 @@ describe("the checkouts of the Barkeeper's session", () => {
     assert.equal(barkeeper.starts.length, 0);
   });
 
+  it('are not made for a further repository once an interrupt came', async () => {
+    const barkeeper = session();
+    barkeeper.hooks.onAdd = () => barkeeper.signals.emit('SIGINT');
+    await barkeeper.run();
+    assert.deepEqual(
+      barkeeper.made.map(({ repo }) => repo),
+      ['acme/web'],
+    );
+  });
+
+  it('leave no lock file of their session in the work root when it ends', async () => {
+    const barkeeper = session();
+    const root = join(barkeeper.workRoot, 'barkeeper');
+    let during: string[] = [];
+    await barkeeper.open({
+      during: () => {
+        during = readdirSync(root);
+      },
+    });
+    assert.equal(during.filter((name) => name.endsWith('.lock')).length, 1, during.join(' '));
+    assert.deepEqual(readdirSync(root), []);
+  });
+
   it('are removed at the next start after Foedrum was killed', async () => {
     const barkeeper = session();
     // What a killed Foedrum leaves: the files as they are while claude runs.

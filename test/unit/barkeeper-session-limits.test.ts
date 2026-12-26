@@ -12,6 +12,7 @@ import { runCli } from '../../src/cli/run.ts';
 import { undefinedAgent } from '../../src/cli/serve-config.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
+import { FETCH_TIMEOUT_MS } from '../../src/workspace/attempt-worktrees-git.ts';
 import { openSessionFolder } from '../../src/workspace/barkeeper-checkouts.ts';
 import { runGitWith } from '../../src/workspace/git.ts';
 import { type BarkeeperSession, barkeeperSession } from '../helpers/barkeeper-session.ts';
@@ -166,6 +167,25 @@ describe("the login and the environment of the Barkeeper's session", () => {
 });
 
 describe("a checkout of the Barkeeper's session", () => {
+  it("gives its fetch and its worktree add a fetch's time limit, not git's shorter default", async () => {
+    const dir = makeTempDir('barkeeper-checkout');
+    opened.push(dir);
+    const limits: [string | undefined, number | undefined][] = [];
+    const exec: ExecProcess = async (_file, args, options) => {
+      limits.push([args.find((arg) => arg === 'fetch' || arg === 'add'), options.timeoutMs]);
+      return { exitCode: 0, stdout: '', stderr: '', output: '' };
+    };
+    const folder = await openSessionFolder(runGitWith(exec), dir.path, [
+      { repo: 'acme/web', clone: dir.path, base: 'refs/remotes/origin/main' },
+    ]);
+    await folder.addCheckouts(new AbortController().signal, assert.fail);
+    await folder.remove();
+    assert.deepEqual(limits, [
+      ['fetch', FETCH_TIMEOUT_MS],
+      ['add', FETCH_TIMEOUT_MS],
+    ]);
+  });
+
   it('writes a symbolic link of the repository as a plain file, so none leads out of it', async () => {
     const dir = makeTempDir('barkeeper-checkout');
     opened.push(dir);
