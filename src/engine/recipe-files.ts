@@ -989,7 +989,9 @@ const roundsTo = (
     const round = attempts.filter(({ attempt }) => roundStartOf(goto, attempt) === start.attempt);
     return (
       start.route !== undefined &&
-      from.includes(start.route.from) &&
+      // A plan lens the recipe lost shared its group's rounds.
+      (from.includes(start.route.from) ||
+        (route.sinceFresh === true && !line.includes(start.route.from))) &&
       start.route.why === why &&
       start.attempt >= Math.max(first, fresh) &&
       // In a pass or a `life` count, a round a Stuck abandoned before any of it started is no
