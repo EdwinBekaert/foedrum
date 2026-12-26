@@ -126,7 +126,7 @@ const attempt = (
     outcome,
     ...(ran.usage === undefined ? {} : { usage: ran.usage }),
     ...(ran.findings === undefined ? {} : { findings: ran.findings }),
-    ...(ran.model === undefined ? {} : { claude: { version: '2.1.0', model: ran.model } }),
+    ...(ran.model === undefined ? {} : { program: { version: '2.1.0', model: ran.model } }),
   }),
 ];
 /** A Taster's success: advisory, or approving. */

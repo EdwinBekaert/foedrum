@@ -226,7 +226,7 @@ describe('fold', () => {
           at: finishedAt,
           outcome,
           usage,
-          claude,
+          program: claude,
           receipt,
         }),
       ]),

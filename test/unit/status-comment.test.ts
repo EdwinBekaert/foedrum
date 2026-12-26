@@ -2607,7 +2607,7 @@ describe('statusEffects', () => {
         blockerKind: 'environment',
         summary:
           'claude hit its weekly limit, which resets 3:45pm: no request goes through until then, so switch the agent or wait, then retry the step',
-        usageLimit: { limit: 'weekly', resets: '3:45pm' },
+        outOfTokens: { kind: 'window', limit: 'weekly', resets: '3:45pm' },
       },
     });
     later(minute);

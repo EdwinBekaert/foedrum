@@ -1173,11 +1173,16 @@ describe('SessionRef', () => {
 
 describe("step.finished's claude (ADR 0116)", () => {
   const claude = { version: '2.1.301', model: 'claude-sonnet-5-5' };
-  const finished = (value: unknown) => ({ ...valid['step.finished'], claude: value });
+  const finished = (value: unknown) => ({ ...valid['step.finished'], program: value });
 
   it('accepts the version and the model claude reported, or none of them', () => {
     accepts(Event, finished(claude));
     accepts(Event, valid['step.finished']);
+  });
+  // `program` replaces the key: there is no second reading of the old one (ADR 1600b).
+  it('rejects a report under the key claude, alone or beside program', () => {
+    rejects(Event, { ...valid['step.finished'], claude });
+    rejects(Event, { ...finished(claude), claude });
   });
   // The login claude named is not recorded: the agent a brewer ran under is on step.started.
   for (const apiKeySource of ['none', 'apiKeyHelper', '/login managed key', 'ANTHROPIC_API_KEY']) {

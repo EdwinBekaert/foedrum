@@ -33,7 +33,7 @@ export const fresh = (n: number, outcome: StepOutcome = crashed, retry = n > 1):
     session: { id: id(n), agent: 'claude_sub', worktree: worktree(n).path },
     worktree: worktree(n),
   }),
-  eventBuilders['step.finished']({ ...plan(n), outcome, claude }),
+  eventBuilders['step.finished']({ ...plan(n), outcome, program: claude }),
 ];
 export const scheduled = (n: number, retry = true): Event =>
   eventBuilders['step.scheduled']({

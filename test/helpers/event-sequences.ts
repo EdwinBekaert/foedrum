@@ -234,7 +234,7 @@ export const generateEvents = (seed: number, length = 60): Event[] => {
         outcome: outcome(),
         ...(random.chance(0.5) ? { usage } : {}),
         ...(random.chance(0.5)
-          ? { claude: { version: '2.1.301', model: 'claude-sonnet-5-5' } }
+          ? { program: { version: '2.1.301', model: 'claude-sonnet-5-5' } }
           : {}),
       });
     },

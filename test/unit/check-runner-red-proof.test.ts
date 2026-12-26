@@ -418,7 +418,7 @@ describe('createCheckRunner: the red proof (ADR 0078)', () => {
       eventBuilders['step.finished']({
         ...gauge(1),
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-        claude,
+        program: claude,
       }),
       eventBuilders['step.scheduled']({ ...gauge(2), deadlineAt, retry: true }),
       // No worktree of its own: it ran in gauge#1's.
@@ -429,7 +429,7 @@ describe('createCheckRunner: the red proof (ADR 0078)', () => {
       eventBuilders['step.finished']({
         ...gauge(2),
         outcome: { kind: 'succeeded', output: null },
-        claude,
+        program: claude,
         tip: gaugeTip,
       }),
     ];

@@ -53,7 +53,7 @@ const ran = (n: number, outcome: StepOutcome, mark?: { retry: true } | { answere
     at: '2026-10-15T12:00:00.000Z',
     ...plan(n),
     outcome,
-    claude,
+    program: claude,
   }),
 ];
 /** Answered attempt `n` of plan, which resumed the session of attempt `of` and ended as `outcome`. */
@@ -73,7 +73,7 @@ const resumedAnswer = (n: number, of: number, outcome: StepOutcome): Event[] => 
     at: '2026-10-15T12:00:00.000Z',
     ...plan(n),
     outcome,
-    claude,
+    program: claude,
   }),
 ];
 const answered = { answered: true } as const;

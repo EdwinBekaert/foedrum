@@ -47,7 +47,7 @@ const resumedEvents = (): Event[] => [
   eventBuilders['step.finished']({
     ...ref,
     outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-    claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
+    program: { version: '2.1.301', model: 'claude-sonnet-5-5' },
   }),
   eventBuilders['step.scheduled']({ ...second, deadlineAt, retry: true }),
   eventBuilders['step.started']({

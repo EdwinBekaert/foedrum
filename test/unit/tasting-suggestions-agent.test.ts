@@ -13,7 +13,7 @@ describe('modelsUsed: the agent of an attempt’s start', () => {
       at,
       ...ref(attempt),
       outcome: { kind: 'succeeded', output: null },
-      claude: { version: '2.1.301', model: 'claude-opus-5-6' },
+      program: { version: '2.1.301', model: 'claude-opus-5-6' },
     });
 
   it('lists an attempt whose start named a session and skips one whose start had none', () => {

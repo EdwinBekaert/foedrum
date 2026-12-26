@@ -102,7 +102,7 @@ const brewed = (
             ...ref,
             at: hour(to),
             outcome: outcome ?? { kind: 'succeeded', output: null },
-            ...(outcome?.kind === 'failed' ? { claude } : {}),
+            ...(outcome?.kind === 'failed' ? { program: claude } : {}),
             ...(heard === undefined ? {} : { commentsHeard: heard }),
           }),
         ]),

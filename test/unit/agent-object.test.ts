@@ -17,22 +17,28 @@ import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
 import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import { claudeArgs, interactiveArgs } from '../../src/brewers/claude-command.ts';
 import type { SessionFacts } from '../../src/brewers/claude-init.ts';
-import { assembleBrewerPrompt, type BrewerPrompt } from '../../src/brewers/prompt.ts';
-import { brewerRunnerWith, type RunnerDeps, realRunnerDeps } from '../../src/brewers/runner.ts';
-import type { SendBackPlan } from '../../src/brewers/send-back.ts';
+import { realRunnerDeps } from '../../src/brewers/runner.ts';
 import { checksEnv } from '../../src/checks/setup.ts';
-import type { AttemptLimits, AttemptStart } from '../../src/engine/brewer-runner.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { loadRecipes, type StepBrewer } from '../../src/engine/recipe-files.ts';
-import type { StreamOptions, StreamResult } from '../../src/platform/processes.ts';
-import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
-import { outDoc } from '../helpers/fake-brewer-runner.ts';
+import { renderStatus } from '../../src/engine/status-comment.ts';
+import { finishedBatch } from '../helpers/finished-batch.ts';
 import { claudeModels } from '../helpers/models.ts';
+import {
+  attempt,
+  clean,
+  fixture,
+  limits,
+  type Play,
+  plan,
+  prompt,
+  report,
+  runnerOf,
+  SESSION,
+  SETTINGS,
+  sendBack,
+} from '../helpers/played-runner.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
-
-const SESSION = '00000000-0000-4000-8000-000000000001';
-const SETTINGS = '/work/attempt/settings.json';
-const START = 'c'.repeat(40);
 
 // --- Every brewer step of every default recipe ---------------------------------------------------
 
@@ -179,119 +185,6 @@ const expectedOf = (found: StepBrewer, interactive: boolean) => {
   return { args, resumed: headless('--resume'), settings, env };
 };
 
-// --- The runner over fakes -----------------------------------------------------------------------
-
-const assembled = assembleBrewerPrompt('Make the tests pass.', []);
-if (assembled.kind !== 'assembled') throw new Error('the test prompt was refused');
-const prompt: BrewerPrompt = assembled.prompt;
-
-const limits: AttemptLimits = {
-  outDoc: { file: 'brew.md', schema: OutDocFrontmatter },
-  maxTurns: 3,
-  commitsSince: START,
-};
-const attempt: AttemptStart = { ref: { batchId: '21-1', stepId: 'implement', attempt: 1 }, limits };
-
-const plan = (more: Partial<AttemptPlan> = {}): AttemptPlan => ({
-  cwd: '/work/tree',
-  env: { PATH: '/usr/bin' },
-  prompt,
-  call: {
-    model: 'claude-haiku-5-5',
-    effort: 'low',
-    maxTurns: 3,
-    tools: ['Read'],
-    session: { kind: 'new', id: SESSION },
-  },
-  permissions: { allow: ['Read'], deny: [], sandbox: false },
-  settingsFile: SETTINGS,
-  commits: { clone: '/work/clone.git', branch: 'foedrum/21-1/implement/1', baseMerges: [] },
-  ...more,
-});
-
-const sendBack = (command: string, check: 'typecheck' | 'lint'): SendBackPlan => ({
-  checks: [{ check, command, files: false }],
-  redTests: [],
-  deadlineAt: '2026-10-16T13:00:00.000Z',
-  env: { PATH: '/usr/bin' },
-  unsandboxed: false,
-});
-
-const report = outDoc({ status: 'done', summary: 'Implemented' });
-
-interface Play {
-  lines: string[];
-  result: StreamResult;
-}
-const clean: StreamResult = { exitCode: 0, stderr: '' };
-
-/** A runner for `agent` over fakes: each start plays the next of `plays`, the last one again. */
-const runnerOf = (
-  agent: AgentProgram,
-  planned: AttemptPlan,
-  plays: readonly Play[],
-  options: { failingCheck?: boolean } = {},
-) => {
-  const log: string[] = [];
-  const starts: { file: string; args: readonly string[]; options: StreamOptions }[] = [];
-  const written: { file: string; settings: object; starts: number }[] = [];
-  const prompted: { file: string; text: string; starts: number }[] = [];
-  const waits: number[] = [];
-  const answer = (failed: boolean) => ({
-    exitCode: failed ? 1 : 0,
-    stdout: '',
-    stderr: '',
-    output: failed ? 'src/a.ts:3 a problem\n' : '',
-  });
-  const deps: RunnerDeps = {
-    agent,
-    program: '/opt/agent/bin/agent',
-    plan: async () => planned,
-    stream: async (file, args, streamOptions) => {
-      starts.push({ file, args, options: streamOptions });
-      log.push(`start ${args.join(' ').includes('resume') ? 'resumed' : 'new'}`);
-      const play = plays[Math.min(starts.length, plays.length) - 1];
-      for (const line of play?.lines ?? []) streamOptions.onLine(line);
-      return play?.result ?? clean;
-    },
-    setup: async (command) => {
-      log.push(`setup ${command}`);
-      return answer(false);
-    },
-    checks: async (command) => {
-      log.push(`check ${command}`);
-      return answer(options.failingCheck === true);
-    },
-    changed: async () => ({ kind: 'listed', paths: ['src/a.ts'] }),
-    files: {
-      writeSettings: (file, settings) => {
-        written.push({ file, settings, starts: starts.length });
-      },
-      writeSystemPrompt: (file, text) => {
-        prompted.push({ file, text, starts: starts.length });
-      },
-      readOutDoc: () => ({ kind: 'text', text: report }),
-      clearOutDoc: () => {},
-      restoreOutDoc: () => {},
-      copyOutDoc: () => {},
-    },
-    now: () => new Date('2026-10-16T12:00:00.000Z'),
-    wait: async (ms) => {
-      waits.push(ms);
-    },
-    commits: async () => {
-      log.push('count');
-      return { kind: 'counted', count: 1 };
-    },
-    scan: async () => {
-      log.push('scan');
-      return { kind: 'scanned', findings: [] };
-    },
-    touches: async (_clone, _commit, paths) => ({ kind: 'read', present: new Set(paths) }),
-  };
-  return { log, starts, written, prompted, waits, runner: brewerRunnerWith(deps) };
-};
-
 // --- The second agent ----------------------------------------------------------------------------
 
 const otherSession: SessionFacts = {
@@ -366,14 +259,36 @@ const otherPlan = (more: Partial<AttemptPlan> = {}): AttemptPlan => {
   return { ...made, call: { ...made.call, model: 'other-large' } };
 };
 
-// --- claude's runs -------------------------------------------------------------------------------
-
-const fixture = (file: string): Play => ({
-  lines: readFileSync(join(import.meta.dirname, '..', 'fixtures', 'claude-stream', file), 'utf8')
-    .split('\n')
-    .filter((line) => line !== ''),
-  result: clean,
+/** The second agent, whose reader also types `told` of a run that exits 1. */
+const reporting = (told: Partial<ReturnType<OutputReader['facts']>>): AgentProgram => ({
+  ...otherAgent,
+  read: (asked) => {
+    const reader = readOther(asked);
+    return { ...reader, facts: () => ({ ...reader.facts(), ...told }) };
+  },
 });
+
+/** How a run of the second agent ends when its reader types `told`. */
+const endingOf = async (
+  told: Partial<ReturnType<OutputReader['facts']>>,
+  more: Partial<AttemptPlan> = {},
+) => {
+  const failed: Play = { lines: [`ready ${SESSION}`], result: { exitCode: 1, stderr: '' } };
+  const { runner } = runnerOf(reporting(told), otherPlan(more), [failed]);
+  const resumable = { ...attempt, limits: { ...limits, resumable: true } };
+  return (await runner.start(resumable).ended).ending;
+};
+
+/** The status comment of a batch whose step ended as the second agent's run did. */
+const statusAfter = async (told: Partial<ReturnType<OutputReader['facts']>>): Promise<string> => {
+  const { batch } = finishedBatch(await endingOf(told));
+  assert.equal(batch.lane.kind, 'stuck');
+  return renderStatus(batch);
+};
+
+const ONE_LINE = /^[^\r\n\u2028\u2029]*$/;
+
+// --- claude's runs -------------------------------------------------------------------------------
 
 /** claude's line that resumes the session of `plan()`. */
 const RESUME_LINE = [
@@ -653,6 +568,97 @@ describe('a second agent, made for the test', () => {
     assert.deepEqual(starts[1]?.args, starts[0]?.args);
     assert.deepEqual(waits, [5000]);
     assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+  });
+
+  it('makes the batch Stuck on a limit it reports, naming its reset time and its program', async () => {
+    const ending = await endingOf({
+      outOfTokens: { kind: 'window', limit: 'daily quota', resets: 'tomorrow 06:00' },
+      streamError: 'quota spent for this key holder',
+    });
+    const { batch } = finishedBatch(ending);
+    assert.equal(batch.lane.kind, 'stuck', JSON.stringify(ending));
+    if (batch.lane.kind !== 'stuck') return;
+    const { reason } = batch.lane;
+    assert.equal(reason.kind, 'blocked');
+    if (reason.kind !== 'blocked') return;
+    assert.equal(reason.blockerKind, 'environment');
+    assert.match(reason.summary, /^other hit its daily quota/);
+    assert.match(reason.summary, /resets tomorrow 06:00/);
+    assert.doesNotMatch(reason.summary, /claude/);
+  });
+
+  it('ends a run that is out of turns as claude’s, in words unlike claude’s', async () => {
+    const ending = await endingOf({ outOfTurns: true, streamError: 'turn budget spent' });
+    assert.equal(ending.kind, 'failed', JSON.stringify(ending));
+    if (ending.kind !== 'failed') return;
+    assert.equal(ending.retryable, true);
+    assert.equal(ending.overran, 'turns');
+    assert.match(ending.reason, /turn budget spent/);
+  });
+
+  it('ends a run whose model was refused as claude’s, in words unlike claude’s', async () => {
+    const ending = await endingOf(
+      { refusedModel: true, streamError: 'no engine of that name' },
+      { asked: { level: 'strong', agent: 'codex_sub' } },
+    );
+    assert.equal(ending.kind, 'blocked', JSON.stringify(ending));
+    if (ending.kind !== 'blocked') return;
+    assert.equal(ending.blockerKind, 'environment');
+    assert.match(ending.summary, /strong/);
+    assert.match(ending.summary, /codex_sub/);
+  });
+
+  it('has a limit and a reset it reports cut at 200 characters and kept on one line', async () => {
+    const ending = await endingOf({
+      outOfTokens: {
+        kind: 'window',
+        limit: `daily\nquota\u2028${'q'.repeat(400)}`,
+        resets: `at\r\nsix\u2029${'r'.repeat(400)}`,
+      },
+    });
+    assert.equal(ending.kind, 'blocked', JSON.stringify(ending));
+    if (ending.kind !== 'blocked') return;
+    const { outOfTokens } = ending;
+    assert.ok(outOfTokens?.kind === 'window', JSON.stringify(ending));
+    for (const [text, letter] of [
+      [ending.summary, 'q'],
+      [ending.summary, 'r'],
+      [outOfTokens.limit, 'q'],
+      [outOfTokens.resets, 'r'],
+    ] as const) {
+      assert.match(text, ONE_LINE);
+      assert.ok(text.includes(letter.repeat(180)), text);
+      assert.ok(!text.includes(letter.repeat(200)), text);
+    }
+  });
+
+  it('has an error it reports cut at 200 characters and kept on one line in the reason', async () => {
+    const ending = await endingOf({ streamError: `broke\n## forged\u2028${'z'.repeat(400)}` });
+    assert.equal(ending.kind, 'failed', JSON.stringify(ending));
+    if (ending.kind !== 'failed') return;
+    assert.match(ending.reason, ONE_LINE);
+    assert.ok(ending.reason.includes('z'.repeat(170)), ending.reason);
+    assert.ok(!ending.reason.includes('z'.repeat(200)), ending.reason);
+  });
+
+  it('has a reason that looks like a secret left out of the status comment', async () => {
+    const keyLike = ['ghp', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'].join('_');
+    const body = await statusAfter({
+      outOfTokens: { kind: 'window', limit: 'daily quota', resets: `with ${keyLike}` },
+    });
+    assert.match(body, /`plan` is blocked \(environment\)/);
+    assert.ok(!body.includes('ghp_'), body);
+  });
+
+  it('has a reason whose secret the cut would break left out of the status comment', async () => {
+    const keyLike = ['ghp', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'].join('_');
+    // The key starts before the 200th character and ends after it.
+    const resets = `${'wait '.repeat(37)}${keyLike}`;
+    const body = await statusAfter({
+      outOfTokens: { kind: 'window', limit: 'daily quota', resets },
+    });
+    assert.match(body, /`plan` is blocked \(environment\)/);
+    assert.ok(!body.includes('ghp_'), body);
   });
 
   it("has its settings written by the real runner as its object built them, not held to claude's shape", () => {

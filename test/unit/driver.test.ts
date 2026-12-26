@@ -3203,10 +3203,10 @@ describe('openDriver', () => {
       end(implement, { kind: 'failed', retryable: false, reason: 'claude was not found on PATH' });
       await driver.drive();
       const [planned, implemented] = recorded('step.finished');
-      assert.deepStrictEqual(planned?.claude, claude);
+      assert.deepStrictEqual(planned?.program, claude);
       assert.ok(!('session' in (planned ?? {})), 'the session id stays on step.started');
       assert.equal(implemented?.stepId, 'implement');
-      assert.equal(implemented?.claude, undefined);
+      assert.equal(implemented?.program, undefined);
     });
 
     it('records the house-yeast rules an attempt ended with on its step.finished (ADR 0169)', async () => {
@@ -3358,7 +3358,7 @@ describe('openDriver', () => {
       await driver.drive();
       const [planned] = recorded('step.finished');
       assert.equal(planned?.outcome.kind, 'succeeded');
-      assert.equal(planned?.claude, undefined);
+      assert.equal(planned?.program, undefined);
     });
 
     // A runner that still carries the login claude named is no reason to record it, blank or not.
@@ -3379,7 +3379,7 @@ describe('openDriver', () => {
         await driver.drive();
         const [planned] = recorded('step.finished');
         assert.equal(planned?.outcome.kind, 'succeeded');
-        assert.deepStrictEqual(planned?.claude, claude);
+        assert.deepStrictEqual(planned?.program, claude);
       });
     }
   });
@@ -3699,11 +3699,11 @@ describe('openDriver', () => {
         .eventsAfter(0)
         .flatMap(({ event }) => (event.type === 'step.finished' ? [event] : []));
       assert.deepStrictEqual(
-        finished.map(({ stepId, attempt, outcome, claude, stopped }) => ({
+        finished.map(({ stepId, attempt, outcome, program, stopped }) => ({
           stepId,
           attempt,
           outcome,
-          claude,
+          program,
           stopped,
         })),
         [
@@ -3711,7 +3711,7 @@ describe('openDriver', () => {
             stepId: 'plan',
             attempt: 1,
             outcome: { kind: 'cancelled' },
-            claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
+            program: { version: '2.1.301', model: 'claude-sonnet-5-5' },
             stopped: true,
           },
         ],
@@ -5804,7 +5804,7 @@ describe('openDriver', () => {
         kind: 'blocked',
         blockerKind: 'environment',
         summary: 'claude hit its weekly limit, which resets 3:45pm',
-        usageLimit: { limit: 'weekly', resets: '3:45pm' },
+        outOfTokens: { kind: 'window', limit: 'weekly', resets: '3:45pm' },
       });
       await driver.tick();
       assert.equal(driver.state().batches.get('b2')?.lane.kind, 'stuck');
@@ -6433,7 +6433,7 @@ describe('openDriver', () => {
       kind: 'blocked',
       blockerKind: 'environment',
       summary: `claude hit its ${limit} limit, which resets ${resets}: no request goes through until then, so switch the agent or wait, then retry the step`,
-      usageLimit: { limit, resets },
+      outOfTokens: { kind: 'window', limit, resets },
     });
     const limited = limitedBy('weekly');
     const stuckAt = (driver: Driver, batchId: string) => {

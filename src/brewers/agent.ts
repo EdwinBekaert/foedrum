@@ -9,6 +9,7 @@ import type { ReviewedTree } from '../engine/finding-places.ts';
 import type { PlanRepository } from '../engine/plan-touches.ts';
 import type { AttemptReads, HeardComments, Usage } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
+import type { ModelLevel } from '../schemas/models.ts';
 import type { BaseMerge } from '../workspace/attempt-commits-git.ts';
 import type { OwnRemote } from '../workspace/clone-git.ts';
 import type { AttemptSystemPrompt } from './attempt-session.ts';
@@ -29,6 +30,11 @@ export interface AttemptPlan {
   /** Each input of the prompt and its size in characters, in the prompt's order. */
   inputSizes?: readonly InputSize[];
   call: Omit<ClaudeCall, 'settingsFile'>;
+  /**
+   * The level the call's model is named for and the agent that names it, which a refused or a
+   * switched model's reason says; every plan of a recipe's brewer step has them.
+   */
+  asked?: { level: ModelLevel; agent: string };
   permissions: AttemptPermissions;
   /** Where the runner writes the attempt's settings file. */
   settingsFile: string;

@@ -70,7 +70,7 @@ import {
   standsAgainst,
 } from './barkeeper.ts';
 import { comparisons } from './barkeeper-picks.ts';
-import type { UsageLimit } from './brewer-runner.ts';
+import type { OutOfTokens, UsageLimit } from './brewer-runner.ts';
 import { checkOf } from './check-of.ts';
 import { passedOn } from './check-readings.ts';
 import { claimOfOrder } from './claim-order-of.ts';
@@ -265,6 +265,10 @@ export type Ending =
       needsBase?: true;
       /** The usage window claude said ran out, on an end blocked on the environment. */
       usageLimit?: UsageLimit;
+      /** The limit that refused the run, which `step.finished` records. */
+      outOfTokens?: OutOfTokens;
+      /** The provider refused the agent's key, which `step.finished` records. */
+      refusedKey?: true;
       /** The push the secret scan refused, on an openPullRequest action's end. */
       refused?: PushRefusal;
       /** The push the remote refused or another pull request's branch held, on an openPullRequest action's end: a retry pushes it again. */

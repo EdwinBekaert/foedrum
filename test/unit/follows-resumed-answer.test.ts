@@ -48,7 +48,7 @@ describe('startsAgainOf after a resumed answered attempt (ADR 0505)', () => {
   it('says the run was continued when claude started the resumed session and the attempt failed', () => {
     const text = textOf([
       ...resumedStart,
-      eventBuilders['step.finished']({ at, ...plan(2), outcome: crashed, claude }),
+      eventBuilders['step.finished']({ at, ...plan(2), outcome: crashed, program: claude }),
     ]);
     assert.match(text, continued);
     assert.doesNotMatch(text, notContinued);

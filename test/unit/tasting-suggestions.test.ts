@@ -221,7 +221,7 @@ describe('modelsUsed', () => {
         at,
         ...ref('b1', 'brew', 1),
         outcome: succeeded,
-        claude: ranOn('claude-opus-5-6'),
+        program: ranOn('claude-opus-5-6'),
       }),
       eventBuilders['step.scheduled']({
         ...ref('b1', 'brew', 2),
@@ -233,13 +233,13 @@ describe('modelsUsed', () => {
         at,
         ...ref('b2', 'brew', 1),
         outcome: succeeded,
-        claude: ranOn('claude-sonnet-5-6'),
+        program: ranOn('claude-sonnet-5-6'),
       }),
       eventBuilders['step.finished']({
         at,
         ...ref('b1', 'brew', 2),
         outcome: succeeded,
-        claude: ranOn('claude-opus-5-7'),
+        program: ranOn('claude-opus-5-7'),
       }),
     ];
     assert.deepEqual(modelsUsed(events), [
@@ -284,7 +284,7 @@ describe('modelsUsed', () => {
         at,
         ...ref('b1', 'gauge', 1),
         outcome: succeeded,
-        claude: ranOn('claude-opus-5-6'),
+        program: ranOn('claude-opus-5-6'),
       }),
     ];
     assert.deepEqual(
@@ -309,7 +309,7 @@ describe('modelsUsed', () => {
         at,
         ...ref('b1', 'gauge', 1),
         outcome: succeeded,
-        claude: ranOn('claude-opus-5-6'),
+        program: ranOn('claude-opus-5-6'),
       }),
     ];
     assert.deepEqual(

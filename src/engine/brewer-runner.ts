@@ -18,6 +18,7 @@ import type {
   Usage,
 } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
+import type { ModelLevel } from '../schemas/models.ts';
 import {
   auditFindingsOf,
   type Disposition,
@@ -240,6 +241,19 @@ export type SpendLimit =
     }
   | { kind: 'credit' };
 
+/**
+ * A limit or balance that refuses every request of an agent: a window that resets, a spend limit,
+ * or a credit balance that is too low.
+ */
+export type OutOfTokens = (
+  | { kind: 'window'; limit: string; resets: string }
+  | { kind: 'spend'; limit: string }
+  | { kind: 'credit' }
+) & {
+  /** The model family the limit holds for; left out, it holds for every model. */
+  models?: string;
+};
+
 /** One input of a prompt and its size in characters. */
 export interface InputSize {
   name: string;
@@ -281,6 +295,18 @@ export interface AttemptFacts {
   usageLimit?: UsageLimit | undefined;
   /** The spend limit or credit balance the error result said refused it, as documented. */
   spendLimit?: SpendLimit | undefined;
+  /** The limit or balance that refused the run, as its agent's reader typed it. */
+  outOfTokens?: OutOfTokens | undefined;
+  /** The provider refused the agent's login key. */
+  refusedKey?: true | undefined;
+  /** The provider refused the model asked for. */
+  refusedModel?: true | undefined;
+  /** A main-thread message named another model than the one asked for. */
+  switchedModel?: { ran: string } | undefined;
+  /** The agent stopped the run at its turn limit. */
+  outOfTurns?: true | undefined;
+  /** The model the run asked for, its level and the name of the agent that names it. */
+  asked?: { model: string; level: ModelLevel; agent: string } | undefined;
   /** Why the runner did not read the out doc it found (larger than its limit, not a file). */
   outDocUnread?: string | undefined;
   /** The first line of the event stream that was not a stream-json event. */
