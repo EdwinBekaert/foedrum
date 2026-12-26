@@ -735,6 +735,68 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     );
   });
 
+  describe('the correction round', () => {
+    const minor = (why: string) => ({
+      severity: 'minor',
+      why,
+      introduced: true,
+      confidence: 0.6,
+    });
+    const lowLines = minor('schema: its lines are a little low');
+    const wording = minor('writer: its title could be clearer');
+    const both = (...findings: Record<string, unknown>[]): Behaviour =>
+      behave.succeedWith({ verdict: 'changes', findings }, 'Changes asked for');
+    /** The text of input `name` in the prompt of attempt `key`, or none. */
+    const inputOf = (key: string, name: string): string =>
+      new RegExp(`name="${name}">([^<]*)<`).exec(prompts.get(key) ?? '')?.[1]?.trim() ?? '';
+
+    it('only the major findings of a plan review reach the planner', async () => {
+      const script = {
+        plan: [planned, replanned()],
+        coverage: [both(wording, guide), approves],
+        sizing: [both(big, lowLines), approves],
+      };
+      assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
+      const route = inputOf('plan#2', 'route');
+      assert.match(route, /- major in the plan as a whole: writer: the guide the order asks for/);
+      // The other lens of the round too, under its step, which the disposition names.
+      assert.match(route, /Of step sizing.*\n- major in the plan as a whole: schema: its entry/);
+      const told = prompts.get('plan#2') ?? '';
+      for (const { why } of [lowLines, wording]) assert.ok(!told.includes(why), told);
+      // Both stay in the Review.
+      for (const { why } of [lowLines, wording]) assert.ok(review().includes(plain(why)), review());
+    });
+
+    it('a reviewer of the corrected plan reads only its own major findings, and raises no new ones', async () => {
+      const script = {
+        plan: [planned, replanned()],
+        coverage: [both(wording, guide), approves],
+        sizing: [both(big, lowLines), approves],
+      };
+      assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
+      assert.equal(
+        inputOf('coverage#2', 'earlierFindings'),
+        ['Round coverage#1:', `- major in the plan as a whole: ${guide.why}`, '  fixed'].join('\n'),
+      );
+      assert.match(prompts.get('coverage#2') ?? '', /^- Raise no new finding\b/m);
+      assert.doesNotMatch(prompts.get('coverage#1') ?? '', /Raise no new finding/);
+    });
+
+    it("a full review after a person's retry gives a lens no earlier findings", async () => {
+      const script = {
+        plan: [planned, replanned(), planned],
+        coverage: [both(guide), both(guide), approves],
+        sizing: [approves, approves],
+      };
+      assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
+      const at = new Date('2026-11-05T12:00:00.000Z');
+      log().issue({ kind: 'retry', batchId: '12-1', by: 'ann', via: 'terminal' }, at);
+      assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
+      assert.equal(inputOf('coverage#3', 'earlierFindings'), '');
+      assert.doesNotMatch(prompts.get('coverage#3') ?? '', /Raise no new finding/);
+    });
+  });
+
   it('a lens with no major finding does not run again after the correction', async () => {
     const note = {
       severity: 'minor',

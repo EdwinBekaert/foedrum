@@ -693,8 +693,8 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
           prompts[2] ?? '',
         )?.[1];
       assert.ok(route !== undefined, prompts[2]);
-      // The Taster's out doc as it wrote it: its findings in JSON.
-      const said = [flag.why, guide.why].map((why) => JSON.stringify(why));
+      // Each on a line of its own, with how bad it is.
+      const said = [flag.why, guide.why].map((why) => `- major in the plan as a whole: ${why}`);
       assert.ok(
         said.every((why) => route.includes(why)),
         route,
