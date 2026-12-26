@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { EventStore } from '../../src/engine/event-store.ts';
-import { EVENT_STORE_VERSION, openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
@@ -83,14 +83,16 @@ describe('the deadlines table of a store from before prove attempts', () => {
     const path = join(dir.path, 'foedrum.db');
     openSqliteEventStore(path).close();
     const old = new DatabaseSync(path);
+    // Version 7 had the key without the attempt; the tables made after it go.
     old.exec(
-      `DROP TABLE deadlines;
+      `DROP TABLE IF EXISTS package_behind;
+       DROP TABLE deadlines;
        CREATE TABLE deadlines (
          batch_id TEXT NOT NULL, step_id TEXT NOT NULL, attempt INTEGER NOT NULL,
          deadline_at INTEGER NOT NULL, PRIMARY KEY (batch_id, step_id)
        ) STRICT;
        INSERT INTO deadlines VALUES ('b1', 'prove', 1, ${Date.parse('2026-10-15T11:00:00Z')});
-       PRAGMA user_version = ${EVENT_STORE_VERSION - 1}`,
+       PRAGMA user_version = 7`,
     );
     old.close();
 
