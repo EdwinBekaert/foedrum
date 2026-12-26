@@ -147,7 +147,13 @@ An input that names a check, an action or a group of the recipe is a mistake in 
 
 **Escalation:** a brewer may set `"escalate": "<recipe>"` in its out doc; the batch re-routes (for example Pint → Deep-brew).
 
-**Code, finding by name:** `shelfOf` in `src/engine/shelf.ts`, built by `serveSetup` (`src/cli/serve-config.ts`) over what `loadRecipes` (`src/engine/recipe-files.ts`) loads; `askedOf`, `askedOfOrder` and `askedFor` there say which repository and commit are asked with; a command that reads the files for itself asks `loadBrewery` (`src/engine/brewery-files.ts`) ([ADR 2269b](../../adr/2269b-one-object-answers-for-recipes-brewers-and-lenses.md))
+**Finding by name.** One object gives a batch its recipes, brewers and lenses, so all three are asked the same way ([ADR 2269b](../../adr/2269b-one-object-answers-for-recipes-brewers-and-lenses.md)).
+A batch asks with its own repository, or with the Brewery's only one when it has none of its own.
+A batch with none of its own in a Brewery of several repositories asks with no repository and no commit.
+A commit is asked with only where one is recorded already: a claimed pull request's head and a stocktake's commit.
+Today the answer is the same whatever a batch asks with.
+
+**Code, finding by name:** `shelfOf` in `src/engine/shelf.ts`, built by `serveSetup` (`src/cli/serve-config.ts`) over what `loadRecipes` (`src/engine/recipe-files.ts`) loads; which repository and commit are asked with, `askedOf`, `askedOfOrder` and `askedFor` in `src/engine/shelf.ts`; a command that reads the files for itself asks `loadBrewery` (`src/engine/brewery-files.ts`)
 
 **Code, recipe type:** `RecipeType` in `src/schemas/recipe.ts`; what each step is offered by type in `loadRecipes` (`src/engine/recipe-files.ts`); a plan's sub-orders checked by `planOutDocOf` (`src/schemas/plan.ts`); `recipeType` on `batch.recipe_chosen`, read by status through `attemptRecipeTypeOf` ([ADR 0365](../../adr/0365-a-recipe-has-a-type-mash-or-brew.md))
 
