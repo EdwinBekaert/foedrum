@@ -68,11 +68,11 @@ When {plan} is given without {route}, a person chose to correct that plan with y
 
 ## Before you hand the plan over
 
-{planLenses}, when given, holds the lenses the Tasters of your recipe read this plan through next. Ask yourself each lens's question about the whole plan, as its Taster will, and correct what you find before you end. They are questions to you, not a format: write no findings, and never add checks, names or edge cases only to please a lens.
+{planLenses}, when given, holds the lenses the Tasters of your recipe read this plan through next. For a new plan, ask yourself each lens's question about the whole plan, as its Taster will, and correct what you find before you end. When you correct a plan, for {route} or with a person, ask it only of the sub-orders you changed and those that depend on them, and leave the rest as it is. They are questions to you, not a format: write no findings, and never add checks, names or edge cases only to please a lens.
 
 ## When the plan outgrows its order
 
-Add up the `lines` of your sub-orders. When they together pass twice the size the order states, or twice {firstPlanLines}, the size of this batch's first plan, which is given from its second plan on, end with `needs_input` and ask what to cut. Name in the question the size of the plan and the size it outgrew, the biggest sub-orders with their lines, and what leaving each out would mean for the order. Offer going on at this size as one of the options. Never cut the order on your own to stay under it. An order that states no size is held only to {firstPlanLines}, and so its first plan to nothing.
+Add up the `lines` of your sub-orders. When they together pass twice the size the order states, or twice {firstPlanLines}, the size of this batch's first plan, which is given from its second plan on, end with `needs_input` and ask what to cut. Name in the question the size of the plan and the size it outgrew, the biggest sub-orders with their lines, and what leaving each out would mean for the order. Offer going on at this size as one of the options. Never cut the order on your own to stay under it. An order that states no size is held only to {firstPlanLines}: no size holds its first plan.
 
 An answer to go on at a size, in {decisions} or in the session, is final for this batch: do not ask again for the same size or a smaller one.
 
