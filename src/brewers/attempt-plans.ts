@@ -36,6 +36,7 @@ import {
   startsAs,
   usageRecordedOn,
 } from '../engine/session-resume.ts';
+import { askedOf } from '../engine/shelf.ts';
 import { stocktakePlan } from '../engine/stocktake.ts';
 import { walkedFindings } from '../engine/stocktake-decisions.ts';
 import { readOutDocFile } from '../platform/bounded-read.ts';
@@ -189,7 +190,9 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
   const brewerOf = (ref: AttemptRef) => {
     const of = brewerRefOf(state(), ref);
     const recipe = attemptRecipeOf(state(), of);
-    return recipe === undefined ? undefined : brewers.find(recipe, of.stepId);
+    return recipe === undefined
+      ? undefined
+      : brewers.find(recipe, of.stepId, askedOf(state(), ref.batchId, options.repositories));
   };
 
   const outDocOf = (ref: AttemptRef) => brewerOf(ref)?.brewer.output.doc;
@@ -491,7 +494,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
               state: state(),
               batch,
               repo: own.repo,
-              of: options.provenStep?.(recipe),
+              of: options.provenStep?.(recipe, askedOf(state(), ref.batchId, options.repositories)),
               platform,
             });
       const sendBack = {

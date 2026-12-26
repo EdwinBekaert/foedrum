@@ -28,6 +28,7 @@ import { OpenedIssue, openedIssue } from './plan-applied.ts';
 import { knownCommits } from './pull-request.ts';
 import type { Recipes } from './recipes.ts';
 import { type StepLenses, securityFinding, stepLensesOf } from './security-findings.ts';
+import { type Repositories, recipesFor } from './shelf.ts';
 import { latestFirst } from './stuck-text.ts';
 import type { SubIssues } from './sub-issues.ts';
 
@@ -52,6 +53,7 @@ export interface PreExistingIssueEffectsOptions {
   brewery: string;
   /** The Brewery's recipes, which say what lenses the step of a finding runs. */
   recipes: Recipes;
+  repositories?: Repositories | undefined;
 }
 
 /** An issue the ledger has for a security finding of a batch. */
@@ -289,7 +291,8 @@ export const preExistingIssueEffects = (options: PreExistingIssueEffectsOptions)
     due: (state, batchId) => {
       const batch = state.batches.get(batchId);
       if (batch === undefined || !merged(batch) || endShownIn(state, batchId)) return [];
-      return preExistingOf(batch, stepLensesOf(batch, recipes))
+      const bound = recipesFor(recipes, state, batchId, options.repositories);
+      return preExistingOf(batch, stepLensesOf(batch, bound))
         .filter((found): found is Tasted => found.by === 'taster' && found.security)
         .map((found) => {
           const { orderedAt } = batch;

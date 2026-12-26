@@ -33,6 +33,7 @@ import {
   type State,
 } from '../engine/fold.ts';
 import { resumeOf } from '../engine/session-resume.ts';
+import { askedOf } from '../engine/shelf.ts';
 import { sessionCommand } from '../engine/status-comment.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { envNameKey } from '../platform/env.ts';
@@ -415,7 +416,8 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
     // the brewer of the attempt it proves.
     const of = brewerRefOf(state, ref);
     const recipe = attemptRecipeOf(state, of) ?? '';
-    const found = setup.brewers.find(recipe, of.stepId);
+    const asked = askedOf(state, batchId, setup.repositories);
+    const found = setup.brewers.find(recipe, of.stepId, asked);
     if (found === undefined) return failed(`recipe ${recipe} has no step ${of.stepId}`);
 
     // The attempt's lease alone: the cleanup keeps its worktree, also of an ended batch

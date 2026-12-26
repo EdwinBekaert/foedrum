@@ -95,8 +95,9 @@ import { hasSubOrdersLeft, type QueuedOrder, rankQueue } from './ranks.ts';
 import { type PullRequestDrafts, recordDraftHolds } from './ready-for-review.ts';
 import { mergedOf, readySubOrders } from './ready-set.ts';
 import { recipeLabels } from './recipe-labels.ts';
-import type { Recipe, Recipes } from './recipes.ts';
+import type { Asked, Recipe, Recipes } from './recipes.ts';
 import { type ReleaseReader, recordReleases } from './releases.ts';
+import { askedOf, type Repositories } from './shelf.ts';
 
 /**
  * What the intake reads: the open issues of a target repository (architecture §3.1's `Tracker`)
@@ -173,9 +174,10 @@ export interface IntakeOptions {
   /**
    * The Brewery's default recipe: `name`, which routes a claimed batch whose Brewery issue carries
    * no recipe label, or `refusal`, why it cannot run it, which keeps the batch waiting for a label
-   * and is said once. None by default: such a batch waits for its label.
+   * and is said once. A function says it for what the batch asks the shelf with. None by default:
+   * such a batch waits for its label.
    */
-  defaultRecipe?: { name: string; refusal?: string };
+  defaultRecipe?: { name: string; refusal?: string | ((asked: Asked) => string | undefined) };
   /** The recipe a claimed pull request with no recipe label is routed to; guest-tasting by default. */
   pullRequestRecipe?: string;
   clock: () => Date;
@@ -217,6 +219,8 @@ export interface IntakeOptions {
    * without them, every recipe has a way back.
    */
   recipes?: Recipes;
+  /** Every repository of the Brewery, with or without an intake filter, which the recipes are asked with. */
+  breweryRepositories?: Repositories | undefined;
   /**
    * What reads the latest release of each repository a `release` blocker waits on, which each pass
    * records once it holds the blockers' merges; none by default.
@@ -1005,16 +1009,21 @@ export const createIntake = (options: IntakeOptions): Intake => {
       // No recipe label: a person's Brewery issue waits for its deadline, then a person chooses; a
       // claimed order's read issue goes to the default recipe.
       if (label === undefined && (read === undefined || batch.repo === undefined)) continue;
-      if (label === undefined && !pullRequest && defaultRecipe?.refusal !== undefined) {
-        notRouted(batch.id, defaultRecipe.refusal);
-        continue;
+      const asked = askedOf(log.state(), batch.id, options.breweryRepositories);
+      if (label === undefined && !pullRequest) {
+        const given = defaultRecipe?.refusal;
+        const refusal = typeof given === 'function' ? given(asked) : given;
+        if (refusal !== undefined) {
+          notRouted(batch.id, refusal);
+          continue;
+        }
       }
       const fallback = pullRequest ? pullRequestRecipe : defaultRecipe?.name;
       const fallbackReason = pullRequest ? PULL_REQUEST_REASON : DEFAULT_REASON;
       const recipe = label ?? fallback;
       if (recipe === undefined) continue;
       // A claimed batch or a retry, whose recipe the walk could not see: it waits.
-      const hold = routeHold(log.state(), recipe, limits);
+      const hold = routeHold(log.state(), recipe, limits, asked);
       if (hold !== undefined) {
         notRouted(batch.id, holdText(hold));
         continue;
@@ -1061,7 +1070,8 @@ export const createIntake = (options: IntakeOptions): Intake => {
     }
     // After the checks and reviews, which say whether a brief is still current.
     if (drafts !== undefined && !signal.aborted) {
-      await recordDraftHolds({ log, drafts, recipes: options.recipes, clock, failed }, signal);
+      const { recipes, breweryRepositories: repositories } = options;
+      await recordDraftHolds({ log, drafts, recipes, repositories, clock, failed }, signal);
     }
     if (bases.length > 0 && !signal.aborted) {
       await checkBases({ log, repositories: bases, clock, failed }, signal);

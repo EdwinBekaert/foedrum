@@ -59,6 +59,7 @@ import {
 } from './fold.ts';
 import { MASH_IN } from './mash-in.ts';
 import {
+  type Asked,
   cleansUp,
   learns,
   ONLY_WHEN_SENT,
@@ -222,32 +223,41 @@ export interface StepLevels {
 /** The brewers of the loaded recipes' steps. */
 export interface StepBrewers {
   /** The brewer of step `stepId` of recipe `recipe`, or `undefined` when there is no such step. */
-  find(recipe: string, stepId: string): StepBrewer | undefined;
+  find(recipe: string, stepId: string, asked?: Asked): StepBrewer | undefined;
   /** Whether recipe `recipe` has a step of id `stepId`, of a brewer or not. */
-  has(recipe: string, stepId: string): boolean;
+  has(recipe: string, stepId: string, asked?: Asked): boolean;
+  /**
+   * The lens called `name`, `diff/<name>` or `plan/<name>`, or `undefined` when there is none.
+   * Optional: without it a brewer's lens texts are those of its `StepBrewer.lenses`.
+   */
+  lens?(name: string, asked?: Asked): Lens | undefined;
 }
 
 /** The checks of the loaded recipes' check steps. */
 export interface StepChecks {
   /** The checks of step `stepId` of recipe `recipe`, or `undefined` when it is no check step. */
-  find(recipe: string, stepId: string): readonly CheckRef[] | undefined;
+  find(recipe: string, stepId: string, asked?: Asked): readonly CheckRef[] | undefined;
   /** Whether any recipe has a check step. */
   any(): boolean;
   /** The step whose tests step `stepId` of recipe `recipe` proves red, when it is a red proof. */
-  proves(recipe: string, stepId: string): string | undefined;
+  proves(recipe: string, stepId: string, asked?: Asked): string | undefined;
   /** The first red proof of recipe `recipe` and the step it proves, when it has one. */
-  redProof(recipe: string): { id: string; of: string } | undefined;
+  redProof(recipe: string, asked?: Asked): { id: string; of: string } | undefined;
   /**
    * The survey whose map step `stepId` of recipe `recipe` reads against one run, with the rounds
    * its onFail route sends back to it, when it is a survey's check.
    */
-  surveys?(recipe: string, stepId: string): { of: string; maxRounds: number } | undefined;
+  surveys?(
+    recipe: string,
+    stepId: string,
+    asked?: Asked,
+  ): { of: string; maxRounds: number } | undefined;
   /** The check of recipe `recipe` that reads a survey's map, when it has one. */
-  surveyCheck?(recipe: string): { id: string; of: string } | undefined;
+  surveyCheck?(recipe: string, asked?: Asked): { id: string; of: string } | undefined;
   /** Whether step `stepId` of recipe `recipe` measures the batch's change to text. */
-  measures?(recipe: string, stepId: string): boolean;
+  measures?(recipe: string, stepId: string, asked?: Asked): boolean;
   /** Whether step `stepId` of recipe `recipe` runs the system of a proven Dependabot bump. */
-  runsSystem?(recipe: string, stepId: string): boolean;
+  runsSystem?(recipe: string, stepId: string, asked?: Asked): boolean;
 }
 
 /**
@@ -268,6 +278,8 @@ export type LoadedRecipes =
   | {
       valid: true;
       recipes: Recipes;
+      /** The name of every recipe, turned off or not. */
+      recipeNames: readonly string[];
       brewers: StepBrewers;
       checks: StepChecks;
       /** The paths of the default files in use: those the Brewery has no file of its name for. */
@@ -2256,6 +2268,7 @@ export function loadRecipes(
       find: (name) => recipes.get(name),
       turnedOff: (name) => (off.has(name) ? turnedOffReason(name) : undefined),
     },
+    recipeNames: [...recipes.keys()],
     testFirst: testFirstRecipes,
     duties: { cleanup: named(cleansUp), learning: named(learns) },
     turnedOffProblems: turnedOffProblems(
@@ -2266,6 +2279,7 @@ export function loadRecipes(
     brewers: {
       find: (recipe, id) => stepBrewers.get(recipe)?.get(id),
       has: (recipe, id) => recipes.get(recipe)?.has(id) ?? false,
+      lens: (name) => lenses.get(name),
     },
     checks: {
       find: (recipe, id) => stepChecks.get(recipe)?.get(id)?.checks,

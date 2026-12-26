@@ -26,6 +26,7 @@ import type { OrderSanitizer } from '../engine/order-secrets.ts';
 import type { BranchPush, PullRequestRepository } from '../engine/pull-request-actions.ts';
 import type { PullRequestDrafts } from '../engine/ready-for-review.ts';
 import { createSchedules, learningAsked } from '../engine/schedules.ts';
+import { askedFor, askedOf } from '../engine/shelf.ts';
 import { archivedIds, type StateBranch } from '../engine/state-branch-git.ts';
 import { brewingCount, windDownLine } from '../engine/wind-down.ts';
 import { githubCheckReader } from '../github/checks.ts';
@@ -362,6 +363,7 @@ const baseChecks = (
   pushes: readonly PullRequestRepository[],
   merged: MergedChecks | undefined,
   isDraft: PullRequestDrafts['isDraft'],
+  state: () => State,
 ): BaseCheckRepository[] => {
   const { mergeTree } = shell;
   if (mergeTree === undefined) return [];
@@ -381,8 +383,12 @@ const baseChecks = (
               ? {}
               : {
                   checks: {
-                    wants: (batch: Batch) =>
-                      mergedCheckStep(setup.recipes, setup.checks, batch) !== undefined,
+                    wants: (batch: Batch) => {
+                      const asked = askedOf(state(), batch.id, setup.repositories);
+                      return (
+                        mergedCheckStep(setup.recipes, setup.checks, batch, asked) !== undefined
+                      );
+                    },
                     due: merged.due,
                     isDraft,
                   },
@@ -550,7 +556,8 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
           // lock by then: its event is after the store's last at open and, after a restore, after the
           // events the restore brought in.
           starting: (store) => {
-            const first = createCommandLog({ store, recipes: setup.recipes });
+            const { recipes, repositories } = setup;
+            const first = createCommandLog({ store, recipes, repositories });
             const opened = store.lastEventId();
             return async ({ decision }) => {
               const from =
@@ -616,7 +623,13 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         ];
       });
     // A second writer on the store, as a terminal command is.
-    const log = createCommandLog({ store, recipes });
+    const log = createCommandLog({
+      store,
+      recipes,
+      get repositories() {
+        return live.setup().repositories;
+      },
+    });
     leading = () => windDownLine(driver.state(), live.setup().intake.openOrders);
     // One run at a time in the Cellar, beside the ticks and the pass, stopped on every
     // way out of serve.
@@ -678,7 +691,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             starts: driver.starts,
           });
     const drafts = githubPullRequestDrafts({ client, reads });
-    const bases = baseChecks(checked, shell, pushes, merged, drafts.isDraft);
+    const bases = baseChecks(checked, shell, pushes, merged, drafts.isDraft, () => log.state());
     // GitHub's rate limit holds requests until then: no pass starts before it.
     let pausedUntil = 0;
     const pausedBy = (error: unknown): void => {
@@ -688,8 +701,6 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     };
     const holding = heldIssues();
     const intakeWith = (settings: ServeSetup) => {
-      // Why the default recipe cannot brew a claimed order with no recipe label, which then waits.
-      const refusal = defaultRefusal(settings);
       const { defaultRecipe, intake, recipes, repositories } = settings;
       return createIntake({
         log,
@@ -701,8 +712,13 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         authors: intake.users,
         repositories: intake.repositories,
         capacity: intake.capacity,
-        limits: limitsOf(intake.openOrders, recipes),
-        defaultRecipe: { name: defaultRecipe, ...(refusal === undefined ? {} : { refusal }) },
+        limits: limitsOf(intake.openOrders, recipes, repositories),
+        breweryRepositories: repositories,
+        // Why it cannot brew a claimed order with no recipe label, which then waits.
+        defaultRecipe: {
+          name: defaultRecipe,
+          refusal: (asked) => defaultRefusal(settings, asked),
+        },
         pullRequestRecipe: settings.pullRequestRecipe,
         clock,
         report: (notice) => {
@@ -727,7 +743,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             ({ repo }) =>
               repositories.find((each) => each.repo === repo)?.orderDependabot !== false,
           ),
-          guest: recipes.find(settings.pullRequestRecipe),
+          guest: recipes.find(settings.pullRequestRecipe, askedFor(repositories)),
         },
         ...(shell.intakeDeadlineMs === undefined ? {} : { deadlineMs: shell.intakeDeadlineMs }),
         bases,
@@ -833,6 +849,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         brewery: setup.brewery,
         hostname: setup.github.hostname,
         recipes,
+        repositories: live.setup().repositories,
       }).filter(({ key }) => !state.effects.has(key));
       for (const each of waits) notifier.add(each);
       const keys = new Set(waits.map(({ key }) => key));

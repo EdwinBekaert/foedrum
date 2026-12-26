@@ -5,6 +5,7 @@
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
 import type { Batch } from '../engine/fold.ts';
 import { unreportedOf } from '../engine/named-tests.ts';
+import { askedOf } from '../engine/shelf.ts';
 import { foldsCase } from '../platform/paths.ts';
 import { realPath } from '../platform/real-path.ts';
 import { isAncestorIn } from '../workspace/clone-git.ts';
@@ -27,7 +28,8 @@ export type NamesSince = (
 
 /** What the comparison uses of the check runner. */
 export interface NamesSinceOptions
-  extends Pick<CheckRunnerOptions, 'checks' | 'git' | 'clone' | 'testMap'> {
+  extends Pick<CheckRunnerOptions, 'checks' | 'git' | 'clone' | 'testMap'>,
+    Partial<Pick<CheckRunnerOptions, 'state' | 'repositories'>> {
   platform: NodeJS.Platform;
   testReportsOf: ModuleReports;
 }
@@ -37,7 +39,8 @@ export function createNamesSince(options: NamesSinceOptions): NamesSince {
 
   /** Anything unread leaves the earlier record standing whole. */
   return async (batch, end, worktree, maps, signal) => {
-    const found = namedOfPassing(checks, batch, end, maps);
+    const asked = askedOf(options.state?.(), batch.id, options.repositories);
+    const found = namedOfPassing(checks, batch, end, maps, asked);
     const commits =
       found === undefined
         ? undefined

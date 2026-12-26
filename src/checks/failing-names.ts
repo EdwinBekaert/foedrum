@@ -4,6 +4,8 @@
 
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
 import type { Batch } from '../engine/fold.ts';
+import type { Asked } from '../engine/recipes.ts';
+import { askedOf } from '../engine/shelf.ts';
 import type { GravityReading } from '../schemas/events.ts';
 import type { CheckRunnerOptions, MergedCommits, TreeIn } from './check-runner.ts';
 import { settleReadings, withFailing } from './gravity.ts';
@@ -30,7 +32,9 @@ export interface FailingNames {
 }
 
 /** What the naming uses of the check runner. */
-export interface FailingNamesOptions extends Pick<CheckRunnerOptions, 'checks' | 'testMap'> {
+export interface FailingNamesOptions
+  extends Pick<CheckRunnerOptions, 'checks' | 'testMap'>,
+    Partial<Pick<CheckRunnerOptions, 'state' | 'repositories'>> {
   testReportsOf: ModuleReports;
 }
 
@@ -43,8 +47,9 @@ export const namedOfPassing = (
   batch: Batch,
   end: AttemptEnd,
   { before, after }: StepMaps,
+  asked?: Asked,
 ) => {
-  const proven = checks.redProof(batch.recipe?.name ?? '')?.of;
+  const proven = checks.redProof(batch.recipe?.name ?? '', asked)?.of;
   const named = proven === undefined ? undefined : stepTests(batch, proven);
   const passing = end.readings?.some(
     (reading) => reading.check === 'test' && reading.result === 'exited' && reading.exitCode === 0,
@@ -92,7 +97,8 @@ export function createFailingNames(options: FailingNamesOptions): FailingNames {
     worktree: TreeIn,
     maps: StepMaps,
   ): AttemptEnd => {
-    const found = namedOfPassing(checks, batch, end, maps);
+    const asked = askedOf(options.state?.(), batch.id, options.repositories);
+    const found = namedOfPassing(checks, batch, end, maps, asked);
     if (found === undefined) return end;
     const read: MappedReport[] = [];
     for (const { module } of found.modules) {

@@ -5,6 +5,7 @@
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
 import type { Batch } from '../engine/fold.ts';
+import { askedOf } from '../engine/shelf.ts';
 import { survivorText } from '../engine/survivors.ts';
 import { isAbsolutePath } from '../formats/coverage-report.ts';
 import { MAX_REPORT_BYTES, type ReportedTest, testPath } from '../formats/test-report.ts';
@@ -125,7 +126,7 @@ export interface MappedProof {
 /** What a red proof uses of the check runner: its options and how it runs a check and the setup. */
 export interface MappedProofOptions
   extends Pick<CheckRunnerOptions, 'repositoryChecks' | 'git' | 'clone' | 'testMap' | 'cellarman'>,
-    Partial<Pick<CheckRunnerOptions, 'state' | 'testsTaster'>> {
+    Partial<Pick<CheckRunnerOptions, 'state' | 'testsTaster' | 'repositories'>> {
   /** Default the system clock. */
   clock?: () => Date;
   platform: NodeJS.Platform;
@@ -1157,10 +1158,11 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   ): Promise<StartedRound | AttemptEnd | undefined> => {
     const { cellarman, testsTaster } = options;
     if (base === undefined || cellarman === undefined) return undefined;
+    const asked = askedOf(options.state?.(), batch.id, options.repositories);
     const round = sentBackRound(
       batch,
       of,
-      (id, scheduledUnder) => cellarman(scheduledUnder, id),
+      (id, scheduledUnder) => cellarman(scheduledUnder, id, asked),
       true,
       red,
     );
@@ -1194,10 +1196,10 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       rewrites = changed.files.some((file) => removedOf(file, firstLines).length > 0);
       // Only a round on code that the Cellarman, whose code ran it, or the Taster of the tests,
       // which reads it next, sent back may correct a line.
-      const sentBy = (step: (recipe: string, stepId: string) => boolean): boolean =>
+      const sentBy = (step: NonNullable<CheckRunnerOptions['testsTaster']>): boolean =>
         onCode &&
         round.first !== undefined &&
-        sentFromCellarman(batch, of, (id, scheduledUnder) => step(scheduledUnder, id), red);
+        sentFromCellarman(batch, of, (id, scheduledUnder) => step(scheduledUnder, id, asked), red);
       tasted = testsTaster !== undefined && sentBy(testsTaster);
       corrects = tasted || sentBy(cellarman);
       // A round sent for survivors is judged by its kills, which a rewrite does not waive.

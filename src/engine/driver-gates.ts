@@ -20,6 +20,7 @@ import {
   recipeOf as scheduledRecipeOf,
 } from './recipes.ts';
 import { commentsReadBefore, commentsReadBy } from './session-resume.ts';
+import { askedOf } from './shelf.ts';
 import { earlierStocktake, readStocktakeOrder, type StocktakeSource } from './stocktake.ts';
 import { recordedKey, recordedStocktake, StocktakeRecorded } from './stocktake-record.ts';
 
@@ -39,6 +40,7 @@ export interface StartGatesOptions {
   brews: (attempt: AttemptRef) => boolean;
   attemptOf: (state: State, ref: AttemptRef) => Attempt | undefined;
   recipes: DriverOptions['recipes'];
+  repositories?: DriverOptions['repositories'];
   /** The recipe of `ref`'s batch, when it has `ref`'s step. */
   recipeOf: (ref: AttemptRef) => Recipe | undefined;
   /** The action `ref`'s step is in its batch's recipe, or `undefined` for any other step. */
@@ -221,7 +223,8 @@ export const createStartGates = (options: StartGatesOptions) => {
   const bumpSkips = async (batch: Batch, ref: AttemptRef, key: string): Promise<boolean> => {
     const system = runsSystem?.(ref) === true;
     if (bumpCheck === undefined || !(system || brews(ref))) return false;
-    if (scheduledRecipeOf(currentState(), recipes, ref)?.guest !== true) return false;
+    const asked = askedOf(currentState(), ref.batchId, options.repositories);
+    if (scheduledRecipeOf(currentState(), recipes, ref, asked)?.guest !== true) return false;
     const bump = await readOrThrow(
       'the pull request could not be checked for a Dependabot bump',
       () => bumpCheck(batch),

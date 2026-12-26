@@ -10,6 +10,7 @@ import { fold, pauseOf, type State } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { reviewsRead } from '../helpers/answered-round.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import {
   checksFinished,
   firstHead,
@@ -17,6 +18,7 @@ import {
   openedOnTap,
   passedCheck,
 } from '../helpers/open-pull-request.ts';
+import { assertAllAsked, type Lookup, recordedRecipes } from '../helpers/shelf.ts';
 import { windDownStarted } from '../helpers/wind-down.ts';
 
 const now = new Date('2026-12-19T19:00:00.000Z');
@@ -63,6 +65,15 @@ describe('a batch on tap under a pause of its order (#2042)', () => {
   it('says its fix round waits on the pause while a check on its pull request failed', () => {
     const detail = detailOf(onTap(checksFinished('b1', firstHead)));
     assert.ok(detail.includes(waits), detail);
+  });
+
+  it('asks for the recipe of a Brewery order on tap with the one repository of its Brewery', () => {
+    const lookups: Lookup[] = [];
+    const recipes = recordedRecipes(fakeRecipes({ ale: fakeRecipe({ steps: ['plan'] }) }), lookups);
+    const state = onTap(checksFinished('b1', firstHead));
+    const only = [{ repo: 'acme/web' }];
+    statusRow(state, batchOf(state), new Map(), now, undefined, () => recipes, only);
+    assertAllAsked(lookups, { repo: 'acme/web' });
   });
 
   it('says its fix round waits on the pause while a review asks for changes', () => {

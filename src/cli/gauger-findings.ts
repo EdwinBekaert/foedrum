@@ -7,7 +7,8 @@ import { firstWorktree, spanOf, stepCommits } from '../checks/step-commits.ts';
 import type { ReadTestMapAt } from '../checks/test-map.ts';
 import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
 import { provenStepOf } from '../engine/guard-refusal.ts';
-import type { Recipes } from '../engine/recipes.ts';
+import type { Asked, Recipes } from '../engine/recipes.ts';
+import { askedOf, type Repositories } from '../engine/shelf.ts';
 import { comparedPath, foldsCase } from '../platform/paths.ts';
 import type { OpenFinding } from '../schemas/events.ts';
 import { isAncestorIn } from '../workspace/clone-git.ts';
@@ -17,6 +18,8 @@ export interface GaugerSources {
   git: Git;
   /** The Brewery's recipes, which say what each proves. */
   recipes: Recipes;
+  /** The repositories they are asked with. */
+  repositories?: Repositories;
   /** The clone of `repo` as serve finds it; undefined when the Brewery's files do not name it. */
   clone: (repo: string) => string | undefined;
   /** The reader of the repository's test map, given its clone. */
@@ -29,7 +32,7 @@ export interface GaugerSources {
  * batch's recipe now or one a person moved it away from, as its attempts name them, with the clone
  * of its repository; rejects when git cannot place its rounds.
  */
-const gaugerOf = async (batch: Batch, { git, recipes, clone }: GaugerSources) => {
+const gaugerOf = async (batch: Batch, asked: Asked, { git, recipes, clone }: GaugerSources) => {
   const attempts = [...batch.steps.values()].flatMap(({ attempts }) => [...attempts.values()]);
   const names = new Set(
     [batch.recipe?.name, ...attempts.map(({ recipe }) => recipe)].filter(
@@ -37,7 +40,7 @@ const gaugerOf = async (batch: Batch, { git, recipes, clone }: GaugerSources) =>
     ),
   );
   for (const name of names) {
-    const recipe = recipes.find(name);
+    const recipe = recipes.find(name, asked);
     const proven = recipe === undefined ? undefined : provenStepOf(recipe);
     if (proven === undefined) continue;
     const worktree = firstWorktree(batch, proven);
@@ -63,7 +66,8 @@ export async function gaugerFixes(
 ): Promise<number[]> {
   const { git, testMap, platform } = sources;
   const batch = foldedBatch(state, batchId);
-  const gauger = await gaugerOf(batch, sources).catch(() => undefined);
+  const asked = askedOf(state, batchId, sources.repositories);
+  const gauger = await gaugerOf(batch, asked, sources).catch(() => undefined);
   if (gauger === undefined) return [];
   const files = await redTestFiles({
     git,

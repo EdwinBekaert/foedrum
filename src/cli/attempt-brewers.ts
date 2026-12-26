@@ -5,6 +5,7 @@ import type { AttemptRef } from '../engine/attempt-key.ts';
 import { attemptRecipeOf, brewerRefOf, type State } from '../engine/fold.ts';
 import type { StepBrewers } from '../engine/recipe-files.ts';
 import { afterRefusedOutDoc } from '../engine/session-resume.ts';
+import { askedOf, type Repositories } from '../engine/shelf.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import { LAB_TECH, MUTANTS, SURVEY } from '../schemas/out-doc.ts';
 import { SCOUTING } from '../schemas/scouting.ts';
@@ -13,6 +14,7 @@ export interface AttemptBrewersOptions {
   state: () => State;
   /** The brewers of the recipes' steps (`loadRecipes`). */
   brewers: StepBrewers;
+  repositories?: Repositories;
 }
 
 export interface AttemptBrewers {
@@ -34,23 +36,30 @@ export interface AttemptBrewers {
 
 // In its batch's recipe for an attempt that recorded none; a prove attempt has the brewer of the
 // attempt it proves.
-const brewerIn = (state: () => State, brewers: StepBrewers) => (ref: AttemptRef) => {
-  const of = brewerRefOf(state(), ref);
-  const recipe = attemptRecipeOf(state(), of);
-  return recipe === undefined ? undefined : brewers.find(recipe, of.stepId);
-};
+const brewerIn =
+  (state: () => State, brewers: StepBrewers, repositories: Repositories) => (ref: AttemptRef) => {
+    const of = brewerRefOf(state(), ref);
+    const recipe = attemptRecipeOf(state(), of);
+    return recipe === undefined
+      ? undefined
+      : brewers.find(recipe, of.stepId, askedOf(state(), ref.batchId, repositories));
+  };
 
 /**
  * Whether the attempt's brewer proposes mutants, which the engine runs: the attempts besides a
  * check step's that take a check slot, which the driver and `foedrum status` both count.
  */
 export const mutatesIn =
-  (state: () => State, brewers: StepBrewers) =>
+  (state: () => State, brewers: StepBrewers, repositories: Repositories = []) =>
   (ref: AttemptRef): boolean =>
-    brewerIn(state, brewers)(ref)?.brewer.output.schema === MUTANTS;
+    brewerIn(state, brewers, repositories)(ref)?.brewer.output.schema === MUTANTS;
 
-export const attemptBrewers = ({ state, brewers }: AttemptBrewersOptions): AttemptBrewers => {
-  const brewerOf = brewerIn(state, brewers);
+export const attemptBrewers = ({
+  state,
+  brewers,
+  repositories = [],
+}: AttemptBrewersOptions): AttemptBrewers => {
+  const brewerOf = brewerIn(state, brewers, repositories);
   return {
     reads: (ref) => brewerOf(ref)?.brewer.access === 'read',
     // An interactive step's retry continues the session only when its out doc was refused; any
@@ -64,7 +73,7 @@ export const attemptBrewers = ({ state, brewers }: AttemptBrewersOptions): Attem
     surveys: (ref) => brewerOf(ref)?.brewer.output.schema === SURVEY,
     scouts: (ref) => brewerOf(ref)?.brewer.output.schema === SCOUTING,
     labTechs: (ref) => brewerOf(ref)?.brewer.output.schema === LAB_TECH,
-    mutates: mutatesIn(state, brewers),
+    mutates: mutatesIn(state, brewers, repositories),
     guarded: (ref, guard) => brewerOf(ref)?.brewer.guards.includes(guard) ?? false,
   };
 };

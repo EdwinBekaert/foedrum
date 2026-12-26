@@ -373,17 +373,38 @@ describe('runServe: the settings taken over while serve runs', () => {
     });
   });
 
-  describe('what the Brewery turns off', () => {
-    /** The cellarman, who reads the lens diff/house too. */
-    const housed = (words: string) => ({
-      path: 'brewers/cellarman.md',
-      text: cellarman(words)
-        .text.replace(
-          '{ "name": "order", "from": "order" }',
-          '{ "name": "order", "from": "order" }, { "name": "house", "from": "lens:diff/house" }',
-        )
-        .replace('{houseYeast}', '{houseYeast}\n{house}'),
+  /** The cellarman, who reads the lens diff/house too. */
+  const housed = (words: string) => ({
+    path: 'brewers/cellarman.md',
+    text: cellarman(words)
+      .text.replace(
+        '{ "name": "order", "from": "order" }',
+        '{ "name": "order", "from": "order" }, { "name": "house", "from": "lens:diff/house" }',
+      )
+      .replace('{houseYeast}', '{houseYeast}\n{house}'),
+  });
+
+  describe('the lens of a running step', () => {
+    it('a running step keeps the lens text it began with', async () => {
+      const reading = (text: string) => ({
+        recipes: [stout()],
+        brewers: [housed('Brew the order in')],
+        lenses: [{ path: 'lenses/diff/house.md', text }],
+      });
+      const serve = await serving(files({}, { brewery: reading('Mind the malt.\n') }));
+      const first = await serve.attempt(0);
+      serve.watched.write({ brewery: reading('Mind the hops.\n') });
+      await serve.matching(/diff\/house/);
+      // Planned only now: the step began before the change.
+      const { prompt } = await first.plan();
+      assert.match(prompt, /Mind the malt\./);
+      assert.doesNotMatch(prompt, /Mind the hops\./);
+      first.succeed();
+      assert.match((await (await serve.attempt(1)).plan()).prompt, /Mind the hops\./);
     });
+  });
+
+  describe('what the Brewery turns off', () => {
     const brewery = {
       recipes: [stout()],
       brewers: [housed('Brew the order in')],

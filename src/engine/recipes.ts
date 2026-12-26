@@ -195,14 +195,24 @@ export interface Recipe {
   maxRounds(stepId: string, why: RouteWhy): number | undefined;
 }
 
+/**
+ * What a recipe, brewer or lens is asked with: the repository of the batch that asks and the commit
+ * its change starts at. Without a single repository neither is given; without a recorded start,
+ * no commit.
+ */
+export interface Asked {
+  readonly repo?: string;
+  readonly commit?: string;
+}
+
 export interface Recipes {
   /** The recipe called `name`, or `undefined` when the Brewery has none. */
-  find(name: string): Recipe | undefined;
+  find(name: string, asked?: Asked): Recipe | undefined;
   /**
    * Why no batch is started on the recipe `name`, when the Brewery turned it off; `find` still
    * gives it, for the batches already on it.
    */
-  turnedOff?(name: string): string | undefined;
+  turnedOff?(name: string, asked?: Asked): string | undefined;
 }
 
 /** Whether the Taster at `stepId` reviews a plan, not a diff: its lenses are plan lenses. */
@@ -210,11 +220,16 @@ export const reviewsPlan = (recipe: Pick<Recipe, 'lenses'>, stepId: string): boo
   recipe.lenses(stepId)[0]?.startsWith('plan/') === true;
 
 /** The recipe the attempt `ref` was scheduled under, which defines its step. */
-export const recipeOf = (state: State, recipes: Recipes, ref: AttemptRef): Recipe | undefined => {
+export const recipeOf = (
+  state: State,
+  recipes: Recipes,
+  ref: AttemptRef,
+  asked?: Asked,
+): Recipe | undefined => {
   const batch = state.batches.get(ref.batchId);
   const name =
     batch?.steps.get(ref.stepId)?.attempts.get(ref.attempt)?.recipe ?? batch?.recipe?.name;
-  return name === undefined ? undefined : recipes.find(name);
+  return name === undefined ? undefined : recipes.find(name, asked);
 };
 
 /** Whether `batch` skipped `stepId` by its `when`, so a route back to it has nothing to run. */

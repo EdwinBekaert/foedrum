@@ -25,6 +25,7 @@ import {
   someoneElsePushed,
 } from './pull-request.ts';
 import type { Recipes } from './recipes.ts';
+import { type Repositories, recipesFor } from './shelf.ts';
 
 /** The draft state of a pull request on the code host, by its URL. */
 export interface PullRequestDrafts {
@@ -40,6 +41,7 @@ export interface ReadyForReviewEffectsOptions {
   host: PullRequestDrafts;
   /** Tells which recipes have a way back from their pull request; without them, all do. */
   recipes?: Recipes;
+  repositories?: Repositories | undefined;
 }
 
 /** The `k`th mark of the pull request of the `n`th merge brief of `batchId`, ready or a draft. */
@@ -116,6 +118,7 @@ export interface DraftHoldOptions {
   log: CommandLog;
   drafts: Pick<PullRequestDrafts, 'isDraft'>;
   recipes?: Recipes | undefined;
+  repositories?: Repositories | undefined;
   clock: () => Date;
   failed: (what: string, error: unknown) => void;
 }
@@ -133,7 +136,11 @@ interface AwaitedMark {
  * brief follows to mark it ready; else a person's hold of one Foedrum marked ready. The latter only
  * while the brief is current: else the driver turns it into a draft itself, under that key.
  */
-const awaitedMark = (state: State, batchId: string, recipes?: Recipes): AwaitedMark | undefined => {
+const awaitedMark = (
+  state: State,
+  batchId: string,
+  { recipes, repositories }: Pick<DraftHoldOptions, 'recipes' | 'repositories'>,
+): AwaitedMark | undefined => {
   const batch = state.batches.get(batchId);
   const n = latestBrief(state, batchId).next - 1;
   const next = (to: 'ready' | 'draft') => markKey(batchId, n, to, marks(state, batchId, n, to) + 1);
@@ -143,7 +150,8 @@ const awaitedMark = (state: State, batchId: string, recipes?: Recipes): AwaitedM
     const url = batch && ownPullRequestOf(state, batch);
     return url === undefined ? undefined : { url, key: next('ready'), draft: false };
   }
-  const brief = batch && briefNow(state, batch, recipes);
+  const bound = recipes && recipesFor(recipes, state, batchId, repositories);
+  const brief = batch && briefNow(state, batch, bound);
   if (brief === undefined || !personsDraft(state, batchId)) return undefined;
   return { url: brief.pullRequest, key: next('draft'), draft: true };
 };
@@ -157,10 +165,10 @@ export const recordDraftHolds = async (
   options: DraftHoldOptions,
   signal: AbortSignal,
 ): Promise<void> => {
-  const { log, drafts, recipes, clock, failed } = options;
+  const { log, drafts, clock, failed } = options;
   for (const batchId of [...log.state().batches.keys()]) {
     if (signal.aborted) return;
-    const open = awaitedMark(log.state(), batchId, recipes);
+    const open = awaitedMark(log.state(), batchId, options);
     if (open === undefined) continue;
     let draft: boolean;
     try {
@@ -170,7 +178,7 @@ export const recordDraftHolds = async (
       continue;
     }
     // Read again: the driver may have marked it while the code host answered.
-    const still = awaitedMark(log.state(), batchId, recipes);
+    const still = awaitedMark(log.state(), batchId, options);
     if (draft !== open.draft || signal.aborted || still?.key.effect !== open.key.effect) continue;
     const event = {
       type: 'effect.applied',
@@ -222,7 +230,8 @@ export const readyForReviewEffects = (options: ReadyForReviewEffectsOptions): Dr
       // Ready on the code host while it has one more mark to ready than to a draft.
       const ready = marks(state, batchId, n, 'ready');
       const drafted = marks(state, batchId, n, 'draft');
-      if (briefNow(state, batch, recipes) !== undefined) {
+      const bound = recipes && recipesFor(recipes, state, batchId, options.repositories);
+      if (briefNow(state, batch, bound) !== undefined) {
         if (heldByPerson(state, batchId, n)) return [];
         return ready > drafted
           ? []

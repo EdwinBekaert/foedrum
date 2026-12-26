@@ -9,6 +9,7 @@ import { orderName } from '../engine/claim-orders.ts';
 import type { Batch, State } from '../engine/fold.ts';
 import { openedPullRequest } from '../engine/pull-request.ts';
 import type { Recipes } from '../engine/recipes.ts';
+import type { Repositories } from '../engine/shelf.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { laneStatus } from '../engine/worktree-claims.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -38,6 +39,8 @@ export interface WatchShell {
   slots?: (state: State) => CheckSlots | undefined;
   /** The Brewery's recipes, which say whether a fix round can start at all. */
   recipes?: () => Recipes;
+  /** The repositories those recipes are asked with, read once from foedrum.jsonc. */
+  repositories?: () => Repositories;
   /** How the lines under a row name a repository, read once from foedrum.jsonc. */
   names?: () => BoardNames | undefined;
   /**
@@ -149,6 +152,7 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
   const { terminal, state, signal, clock, wait } = shell;
   if (terminal === undefined) return { exitCode: 1, stdout: '', stderr: `${refusal}\n` };
   const names = shell.names?.();
+  const repositories = shell.repositories?.();
   // Read once: it changes only when serve starts, and a board redrawn each second runs no git.
   const behind = await behindOrNothing(shell.behind);
   // When this board first saw each running attempt run, as `brew` counts `seenAt`.
@@ -173,7 +177,8 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
           return `  ${label} / ${elapsed(Math.max(0, at - first))}`;
         },
       );
-      const { cells, message, paused } = boardRow(folded, batch, now, slots, shell.recipes);
+      const row = boardRow(folded, batch, now, slots, shell.recipes, repositories);
+      const { cells, message, paused } = row;
       const issue = breweryIssueOf(folded, batch);
       const number = issue === undefined ? orderName(folded, batch) : `#${issue}`;
       const lines = [

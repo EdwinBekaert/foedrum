@@ -76,7 +76,14 @@ import { shownPause } from '../engine/pull-request-fix.ts';
 import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import { onePerOrder, placeAt, rankQueue, rankRefusal } from '../engine/ranks.ts';
 import { recipeLabels } from '../engine/recipe-labels.ts';
+import type { Asked } from '../engine/recipes.ts';
 import { rolesOf } from '../engine/roles.ts';
+import {
+  askedFor,
+  askedOfOrder,
+  configuredRepositories,
+  type Repositories,
+} from '../engine/shelf.ts';
 import { batchOf } from '../engine/state-branch.ts';
 import { answerForms, answerFormsOf, typedAnswers } from '../engine/stuck-text.ts';
 import { sameRepo } from '../engine/task-tree.ts';
@@ -253,11 +260,13 @@ export const failed = (command: string, message: string): CliResult => ({
  * The lines of the limits that hold now, from foedrum.jsonc and the recipes, read only
  * while a limit can hold; one line when they do not load.
  */
-const limitsHeld = (state: State, { config, recipes }: CliContext): string[] => {
+const limitsHeld = (state: State, context: CliContext): string[] => {
   if (!mayHold(state)) return [];
+  const { config, recipes } = context;
   let limits: Limits;
   try {
-    limits = limitsOf(config().openOrders ?? DEFAULT_OPEN_ORDERS, recipes());
+    const open = config().openOrders ?? DEFAULT_OPEN_ORDERS;
+    limits = limitsOf(open, recipes(), repositoriesOf(context));
   } catch (error) {
     const [first] = messageOf(error).split('\n');
     return [`the limits could not be read: ${first}`];
@@ -275,6 +284,27 @@ const lessonRepeatsOf = ({ config }: CliContext): number | undefined => {
   } catch {
     return undefined;
   }
+};
+
+/** The repositories foedrum.jsonc names; none while it cannot be read. */
+export const repositoriesOf = ({ config }: Pick<CliContext, 'config'>): Repositories => {
+  try {
+    return configuredRepositories(config());
+  } catch {
+    return [];
+  }
+};
+
+/** What `foedrum recipe` asks the recipes with, for the order it names. */
+const askedForOrdering = (
+  state: State,
+  ordering: ReturnType<typeof orderingOf>,
+  repositories: Repositories,
+): Asked => {
+  if ('refused' in ordering) return askedFor(repositories);
+  const { issue, repo } = ordering.order;
+  const latest = latestBatch(state.batches.values(), issue, repo);
+  return askedOfOrder(state, latest, repo, repositories);
 };
 
 /** The open-order limit foedrum.jsonc gives, or undefined while it cannot be read. */
@@ -313,7 +343,8 @@ export const breweryCheckSlots = (
   const served = servedCheckConcurrency?.();
   const testRuns = testRunsHeld?.();
   try {
-    const { checkConcurrency, openOrders = DEFAULT_OPEN_ORDERS } = config();
+    const brewery = config();
+    const { checkConcurrency, openOrders = DEFAULT_OPEN_ORDERS } = brewery;
     // A serve that runs with no cap counts every check, whatever cap foedrum.jsonc names now.
     const servedCap = served === 'none' ? undefined : served;
     const slots = checkSlots(
@@ -322,6 +353,7 @@ export const breweryCheckSlots = (
       openOrders,
       takesCheckSlot?.(reads.state),
       now,
+      configuredRepositories(brewery),
     );
     if (slots === undefined) return undefined;
     return {
@@ -559,6 +591,7 @@ const writeBrewery = async (
     const log = createCommandLog({
       store,
       recipes: recipes(),
+      repositories: repositoriesOf(context),
       lessonRepeats: lessonRepeatsOf(context),
       barkeeperReason: context.barkeeperReason,
       pick: context.picking,
@@ -888,7 +921,17 @@ const orderStatus = async (target: OrderTarget, context: CliContext): Promise<Cl
       if (batches.length === 0) return none;
       const owners = interactiveOwners(store, context);
       const slots = breweryCheckSlots(context, { state, leased: leasedBatches(store, context) });
-      return done(formatOrderStatus(state, batches, owners, context.recipes, context.now(), slots));
+      return done(
+        formatOrderStatus(
+          state,
+          batches,
+          owners,
+          context.recipes,
+          context.now(),
+          slots,
+          repositoriesOf(context),
+        ),
+      );
     },
     none,
   );
@@ -1381,6 +1424,7 @@ export const commands: readonly RegisteredCommand[] = [
             slots,
             input.all === true,
             context.recipes,
+            repositoriesOf(context),
           );
           return done(above.length === 0 ? text : `${above.join('\n')}\n\n${text}`);
         },
@@ -1720,12 +1764,13 @@ export const commands: readonly RegisteredCommand[] = [
           const issued = issuedBy(context);
           // Before anything is ordered or claimed; decide checks it again.
           const recipes = context.recipes();
-          const off = recipes.turnedOff?.(recipe);
+          const ordering = orderingOf(log.state(), target, aliased, 'recipe', context);
+          const asked = askedForOrdering(log.state(), ordering, repositoriesOf(context));
+          const off = recipes.turnedOff?.(recipe, asked);
           if (off !== undefined) return failed('recipe', off);
-          if (recipes.find(recipe) === undefined) {
+          if (recipes.find(recipe, asked) === undefined) {
             return failed('recipe', `the Brewery has no recipe ${recipe}`);
           }
-          const ordering = orderingOf(log.state(), target, aliased, 'recipe', context);
           if ('refused' in ordering) return failed('recipe', ordering.refused);
           const { order, name, claim } = ordering;
           const latest = latestBatch(log.state().batches.values(), order.issue, order.repo);
@@ -2178,7 +2223,7 @@ export const commands: readonly RegisteredCommand[] = [
       const { repo } = claim;
       const named = `${repo}#${issue}`;
       const guest = rolesOf(context.config()).pullRequestRecipe;
-      if (context.recipes().find(guest) === undefined) {
+      if (context.recipes().find(guest, { repo }) === undefined) {
         return failed(
           'pr',
           `the Brewery has no recipe ${guest}, which reviews a pull request: ${named} is not claimed`,

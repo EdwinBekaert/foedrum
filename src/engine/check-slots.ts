@@ -8,6 +8,7 @@ import type { AttemptRef } from './attempt-key.ts';
 import { attemptsUnderWay, type Batch, pauseOf, runningAttempt, type State } from './fold.ts';
 import { waitsForOpenSlot } from './limits.ts';
 import type { Recipes } from './recipes.ts';
+import { askedOf, type Repositories } from './shelf.ts';
 
 /** The cap, and which steps it counts. */
 export interface CheckSlots {
@@ -15,10 +16,11 @@ export interface CheckSlots {
   /** The Brewery's open-order limit: an order that waits for one of its slots starts no check. */
   openOrders: number;
   /**
-   * Whether `stepId` of `batch` is a check step under the recipe its attempt runs: the running one,
-   * or `attempt`, as each prove attempt of a step has the brewer of the attempt it proves.
+   * Whether `stepId` of `batch` in `state` is a check step under the recipe its attempt runs: the
+   * running one, or `attempt`, as each prove attempt of a step has the brewer of the attempt it
+   * proves.
    */
-  isCheck: (batch: Batch, stepId: string, attempt?: number) => boolean;
+  isCheck: (batch: Batch, stepId: string, attempt?: number, state?: State) => boolean;
   /** The time, where a record of a merged tree's check may lapse at its deadline. */
   now?: () => Date;
   /**
@@ -54,18 +56,20 @@ export const checkSlots = (
   openOrders: number = Number.POSITIVE_INFINITY,
   alsoTakes: (ref: AttemptRef) => boolean = () => false,
   now?: () => Date,
+  repositories?: Repositories,
 ): CheckSlots | undefined => {
   if (cap === undefined) return undefined;
   return {
     cap,
     openOrders,
     ...(now === undefined ? {} : { now }),
-    isCheck: (batch, stepId, n) => {
+    isCheck: (batch, stepId, n, state) => {
       const step = batch.steps.get(stepId);
       const attempt = n === undefined ? step && runningAttempt(step) : step?.attempts.get(n);
       // The recipe the attempt was scheduled under, which a later choice does not change.
       const name = attempt?.recipe ?? batch.recipe?.name;
-      const recipe = name === undefined ? undefined : recipes.find(name);
+      const asked = askedOf(state, batch.id, repositories);
+      const recipe = name === undefined ? undefined : recipes.find(name, asked);
       return (
         (recipe?.has(stepId) === true && recipe.check(stepId)) ||
         (attempt !== undefined &&
@@ -130,7 +134,9 @@ const stepChecksIn = (
     }
     return [...batch.steps.values()].flatMap((step) =>
       attemptsUnderWay(step)
-        .filter((each) => each.phase === phase && slots.isCheck(batch, step.id, each.attempt))
+        .filter(
+          (each) => each.phase === phase && slots.isCheck(batch, step.id, each.attempt, state),
+        )
         .map(({ attempt, deadlineAt }) => ({
           batchId: batch.id,
           stepId: step.id,

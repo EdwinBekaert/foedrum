@@ -21,6 +21,7 @@ import { batchRows, subOrderRows } from './order-end.ts';
 import { droppedOf, orderEnd } from './order-end-rows.ts';
 import { answerer } from './pull-request.ts';
 import { cleansUp, learns, type Recipes } from './recipes.ts';
+import { type Repositories, recipesFor } from './shelf.ts';
 import { learnedPullRequests, plain } from './status-comment.ts';
 
 export interface BreweryClosesOptions {
@@ -33,6 +34,7 @@ export interface BreweryClosesOptions {
   login: string | undefined;
   /** The Brewery's recipes, which say which batch cleaned up or learned (`cleansUp`, `learns`). */
   recipes?: Recipes;
+  repositories?: Repositories | undefined;
 }
 
 /** The effects of a close, by the name its key carries: the comment first, then the close. */
@@ -276,7 +278,9 @@ export const breweryCloseEffects = (options: BreweryClosesOptions): DriverEffect
     due: (state, batchId) => {
       const batch = state.batches.get(batchId);
       if (batch === undefined) return [];
-      const found = dueClose(state, batch, options.recipes);
+      const { recipes, repositories } = options;
+      const bound = recipes && recipesFor(recipes, state, batchId, repositories);
+      const found = dueClose(state, batch, bound);
       const closes = [
         ...(found === undefined
           ? []

@@ -18,6 +18,7 @@ import {
   recipeHasWayBack,
 } from './pull-request-fix.ts';
 import type { Recipes, Stall } from './recipes.ts';
+import { type Repositories, recipesFor } from './shelf.ts';
 import type { FlushResult } from './state-branch-git.ts';
 
 /** Why an attempt is lost, as the supervisor records it: whose lease ran out, and when. */
@@ -63,6 +64,7 @@ export interface TickInput {
   expiredLeases: readonly Lease[];
   progress: ProgressSource;
   recipes: Recipes;
+  repositories?: Repositories | undefined;
   now: Date;
   /** The Brewery's open-order limit, which a continued order's wait for a slot reads; none by default. */
   openOrders?: number;
@@ -106,12 +108,17 @@ export const planTick = (input: TickInput): TickPlan => {
   // A check that waits for a slot, until its driver gives it the slot and its deadline.
   const waitsForCheck = (batch: Batch, ref: AttemptRef): boolean => {
     if (checkSlots === undefined) return false;
-    if (!checkSlots.isCheck(batch, ref.stepId, ref.attempt) || input.slotGiven?.(ref) === true)
+    if (
+      !checkSlots.isCheck(batch, ref.stepId, ref.attempt, state) ||
+      input.slotGiven?.(ref) === true
+    ) {
       return false;
+    }
     // A check no driver would start has nobody to give it the slot: its deadline holds.
     if (input.starts?.(ref) === false) return false;
     return queuedForSlot(state, checkSlots, ref, input.starts);
   };
+  const recipesOf = (batch: Batch) => recipesFor(recipes, state, batch.id, input.repositories);
   // One command per batch: the first one decided makes the others moot.
   const commands = new Map<string, BatchCommand>();
   const issue = (command: BatchCommand | undefined): void => {
@@ -141,7 +148,7 @@ export const planTick = (input: TickInput): TickPlan => {
     const batch = state.batches.get(batchId);
     if (batch !== undefined) {
       reading(batchId, () =>
-        dueCommand(state, batch, now, recipes, openOrders, waitsForCheck, lostAtStart),
+        dueCommand(state, batch, now, recipesOf(batch), openOrders, waitsForCheck, lostAtStart),
       );
     }
   }
@@ -173,10 +180,10 @@ export const planTick = (input: TickInput): TickPlan => {
     else issue(command);
   }
   for (const batch of state.batches.values()) {
-    reading(batch.id, () => stallCommand(batch, progress, recipes, now));
+    reading(batch.id, () => stallCommand(batch, progress, recipesOf(batch), now));
   }
   for (const batch of state.batches.values()) {
-    reading(batch.id, () => fixCommand(state, batch, recipes));
+    reading(batch.id, () => fixCommand(state, batch, recipesOf(batch)));
   }
   for (const batch of state.batches.values()) {
     reading(batch.id, () =>

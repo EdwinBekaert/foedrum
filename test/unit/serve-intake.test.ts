@@ -21,6 +21,7 @@ import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { clone, config, local, recipe, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
+import { assertAllAsked, type Lookup, recordedRecipes } from '../helpers/shelf.ts';
 import { windDownCommand } from '../helpers/wind-down.ts';
 
 describe('runServe', () => {
@@ -212,6 +213,36 @@ describe('runServe', () => {
         f.lines.join('\n'),
       );
       assert.deepStrictEqual(seen[0], { result: { label: 'foedrum:ordered' } });
+    });
+
+    it('asks for the recipe of a Brewery order it routes with the one repository of its Brewery', async () => {
+      f.store = empty();
+      const setup = intakeSetup({ concurrency: 1 });
+      const lookups: Lookup[] = [];
+      f.setup = { ...setup, recipes: recordedRecipes(setup.recipes, lookups) };
+      // Ordered already, so the pass routes it without ordering it first.
+      const decision = createCommandLog({ store: f.store, recipes: setup.recipes }).issue(
+        { kind: 'order', batchId: '12-1', order: { issue: 12 } },
+        t0,
+      );
+      assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+      const github = fakeGitHubApi({
+        login: 'ann',
+        issues: {
+          'acme/brewery': [
+            { number: 12, labels: ['recipe:stout'], author: 'ann', body: 'Add it.' },
+          ],
+        },
+      });
+      const routed = () => lane('12-1') === 'brewing';
+      const ran = await runServe(
+        f.setup,
+        shell({ fetch: github.fetch, runner: () => hanging, ...ticking(routed) }),
+      );
+      assert.equal(ran, 0);
+      assert.ok(routed(), f.lines.join('\n'));
+      const ofStout = lookups.filter(({ of, name }) => of === 'recipe' && name === 'stout');
+      assertAllAsked(ofStout, { repo: 'acme/web' });
     });
 
     describe('a wind-down left over by a serve that ended another way (#1239)', () => {

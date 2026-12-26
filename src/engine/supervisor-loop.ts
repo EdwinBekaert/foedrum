@@ -10,6 +10,7 @@ import { createCommandLog, defaultReminderMs, defaultRoutingMs } from './command
 import type { EngineCommand } from './decide.ts';
 import type { EventStore, Lease } from './event-store.ts';
 import type { Recipes } from './recipes.ts';
+import type { Repositories } from './shelf.ts';
 import { StateBranchStopError } from './state-branch.ts';
 import type { FlushResult, StateBranch } from './state-branch-git.ts';
 import { type FlushWatch, type ProgressSource, planTick, watchFlush } from './supervisor.ts';
@@ -45,6 +46,8 @@ export interface SupervisorOptions {
   store: EventStore;
   stateBranch: Pick<StateBranch, 'flush'>;
   recipes: Recipes;
+  /** The Brewery's repositories, read at every tick and command. */
+  repositories?: Repositories | undefined;
   progress: ProgressSource;
   clock: () => Date;
   /** Time between Conditioning and Stuck reminders; default 2 days (architecture §4.3). */
@@ -109,7 +112,15 @@ export const createSupervisor = (options: SupervisorOptions): Supervisor => {
   };
   // Every command is decided against the events committed when it is appended, also those another
   // writer appended after the tick read the store.
-  const log = createCommandLog({ store, recipes, reminderMs, routingMs });
+  const log = createCommandLog({
+    store,
+    recipes,
+    reminderMs,
+    routingMs,
+    get repositories() {
+      return options.repositories;
+    },
+  });
   let watch: FlushWatch;
 
   const flush = async (now: Date): Promise<FlushResult> => {
@@ -172,6 +183,7 @@ export const createSupervisor = (options: SupervisorOptions): Supervisor => {
         }),
         progress,
         recipes,
+        repositories: options.repositories,
         now,
         ...(options.openOrders === undefined ? {} : { openOrders: options.openOrders }),
         ...(options.checkSlots === undefined ? {} : { checkSlots: options.checkSlots }),

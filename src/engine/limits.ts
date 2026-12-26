@@ -22,7 +22,8 @@ import type { TargetIssue } from './issue-claims.ts';
 import type { QueuedOrder } from './ranks.ts';
 import { mergedOf, readySubOrders } from './ready-set.ts';
 import { recipeLabels } from './recipe-labels.ts';
-import type { Recipes } from './recipes.ts';
+import type { Asked, Recipes } from './recipes.ts';
+import { askedFor, type Repositories } from './shelf.ts';
 import { sameRepo } from './task-tree.ts';
 
 /** Three orders planned or built at once, by default (decided by the maintainer, 2026-10-26). */
@@ -33,7 +34,7 @@ export interface Limits {
   /** How many orders may be open at once: `openOrders` in foedrum.jsonc. */
   openOrders: number;
   /** The `concurrency` of the recipe called `name`, or undefined when it has none. */
-  recipe(name: string): number | undefined;
+  recipe(name: string, asked?: Asked): number | undefined;
 }
 
 /** A link that holds an issue: `#3` in its own repository, `owner/name#3` else. */
@@ -51,10 +52,14 @@ export type Hold =
   /** The issues it is "blocked by" on GitHub that hold it: open ones, and for a sub-order the dropped ones its plan names. */
   | { kind: 'blocked'; by: readonly HoldingLink[] };
 
-/** The limits of `openOrders` and the recipes' own `concurrency`. */
-export const limitsOf = (openOrders: number, recipes: Recipes): Limits => ({
+/** The limits of `openOrders` and the recipes' own `concurrency`, in a Brewery of `repositories`. */
+export const limitsOf = (
+  openOrders: number,
+  recipes: Recipes,
+  repositories: Repositories = [],
+): Limits => ({
   openOrders,
-  recipe: (name) => recipes.find(name)?.concurrency,
+  recipe: (name, asked = askedFor(repositories)) => recipes.find(name, asked)?.concurrency,
 });
 
 const orderedOrBrewing = ({ lane }: Batch): boolean =>
@@ -248,7 +253,12 @@ export const startTally = (
   return {
     hold: (entry) => {
       const name = entryRecipe(entry);
-      const limit = name === undefined ? undefined : limits.recipe(name);
+      // Asked with the sub-order's repository; any other entry has none of its own yet.
+      const repo = subOrderOf(entry)?.repo;
+      const limit =
+        name === undefined
+          ? undefined
+          : limits.recipe(name, repo === undefined ? undefined : { repo });
       if (name !== undefined && limit !== undefined && (counts.get(name) ?? 0) >= limit) {
         return { kind: 'recipe', recipe: name, limit };
       }
@@ -274,8 +284,13 @@ export const startTally = (
 };
 
 /** What holds the route of an Ordered batch to `recipe`: its batches Brewing at its limit. */
-export const routeHold = (state: State, recipe: string, limits: Limits): Hold | undefined => {
-  const limit = limits.recipe(recipe);
+export const routeHold = (
+  state: State,
+  recipe: string,
+  limits: Limits,
+  asked?: Asked,
+): Hold | undefined => {
+  const limit = limits.recipe(recipe, asked);
   const brewing = brewingByRecipe(state).get(recipe)?.length ?? 0;
   return limit !== undefined && brewing >= limit ? { kind: 'recipe', recipe, limit } : undefined;
 };

@@ -51,7 +51,9 @@ import { withoutClosingKeywords } from './plain-within.ts';
 import { answerer, findingText } from './pull-request.ts';
 import { claimedPullRequestOf } from './pull-request-claims.ts';
 import { type ChangedFile, readFirstLine, sizeOf } from './read-first.ts';
+import type { Asked } from './recipes.ts';
 import { securityFinding, stepLensesOf, withheldFinding } from './security-findings.ts';
+import { askedOf, recipesFor } from './shelf.ts';
 import { pastBySkip } from './skip-past.ts';
 import { plain, readingText, shortSha } from './status-comment.ts';
 import { decider } from './typed-by.ts';
@@ -69,7 +71,7 @@ export interface GuestBriefHost
 
 export type GuestBriefEffectsOptions = Pick<
   MergeBriefEffectsOptions,
-  'recipes' | 'login' | 'proofUrl'
+  'recipes' | 'repositories' | 'login' | 'proofUrl'
 > & {
   host: GuestBriefHost;
   /**
@@ -81,7 +83,7 @@ export type GuestBriefEffectsOptions = Pick<
    * Whether step `stepId` of recipe `recipe` is the recipe's system run, as its check says; without
    * it, the step named `run`.
    */
-  runsSystem?: (recipe: string, stepId: string) => boolean;
+  runsSystem?: (recipe: string, stepId: string, asked?: Asked) => boolean;
 };
 
 const READY = '**Ready to merge.** Every check and the system run passed.';
@@ -96,13 +98,17 @@ const INTRO =
 const SYSTEM_RUN_STEP = 'run';
 
 /** The step of the batch's recipe that runs the system of a proven Dependabot bump, when it has one. */
-const systemStepOf = (steps: Steps, options: GuestBriefEffectsOptions): string | undefined => {
+const systemStepOf = (
+  steps: Steps,
+  options: GuestBriefEffectsOptions,
+  asked: Asked,
+): string | undefined => {
   const name = steps.batch.recipe?.name;
   const runs =
     options.runsSystem ?? ((_recipe: string, stepId: string) => stepId === SYSTEM_RUN_STEP);
   return name === undefined
     ? undefined
-    : steps.ids.find((stepId) => steps.recipe?.has(stepId) === true && runs(name, stepId));
+    : steps.ids.find((stepId) => steps.recipe?.has(stepId) === true && runs(name, stepId, asked));
 };
 
 /** The most characters of the log of the system run, and of the build's output, a brief shows. */
@@ -256,17 +262,19 @@ interface DueBrief {
 const renderOf =
   (state: State, batch: Batch, repo: string, head: string, options: GuestBriefEffectsOptions) =>
   (title: string, files: readonly ChangedFile[]): string => {
+    const asked = askedOf(state, batch.id, options.repositories);
+    const recipes = recipesFor(options.recipes, state, batch.id, options.repositories);
     const { told, toldClaim } = toldFrame(state, batch, withoutClosingKeywords);
-    const { steps, onHead } = stepsOf(state, batch, options.recipes);
+    const { steps, onHead } = stepsOf(state, batch, recipes);
     const size = sizeOf(files);
     const does = doesLines(steps, told);
     // The run step has its own section, so it is no line of the checks.
-    const systemStep = systemStepOf(steps, options);
+    const systemStep = systemStepOf(steps, options, asked);
     const checks = [
       ...checkLines(steps, told, systemStep),
       ...notRunLines(steps, systemStep, told),
     ];
-    const lensesOf = stepLensesOf(batch, options.recipes);
+    const lensesOf = stepLensesOf(batch, recipes);
     const withheld = withheldFinding(batch, lensesOf);
     // What the brief does not name, the merge brief would not either.
     let leftOut = false;

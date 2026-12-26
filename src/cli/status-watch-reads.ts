@@ -7,6 +7,7 @@ import type { EventStore } from '../engine/event-store.ts';
 import { emptyState, fold, type State } from '../engine/fold.ts';
 import type { StepBrewers } from '../engine/recipe-files.ts';
 import type { Recipes } from '../engine/recipes.ts';
+import { configuredRepositories } from '../engine/shelf.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import { mutatesIn } from './attempt-brewers.ts';
 import { breweryCheckSlots } from './commands.ts';
@@ -77,11 +78,13 @@ export const boardSlots = (
   const brewers = once(reads.brewers);
   const workRoot = once(reads.workRoot);
   const { testRunsHeld } = reads;
+  const config = once(reads.config);
   const counted = {
-    config: once(reads.config),
+    config,
     recipes: once(reads.recipes),
     now: reads.now,
-    takesCheckSlot: (state: State) => mutatesIn(() => state, brewers()),
+    takesCheckSlot: (state: State) =>
+      mutatesIn(() => state, brewers(), configuredRepositories(config())),
     servedCheckConcurrency: () => reads.servedCheckConcurrency(workRoot()),
     ...(testRunsHeld === undefined ? {} : { testRunsHeld: () => testRunsHeld(workRoot()) }),
   };

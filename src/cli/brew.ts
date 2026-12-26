@@ -34,6 +34,8 @@ import { slotWaitText, waitsForOpenSlot } from '../engine/limits.ts';
 import { MASH_OVERRIDE_REASON } from '../engine/mash-in.ts';
 import { planCommentOf } from '../engine/plan-comment.ts';
 import { recipeLabels } from '../engine/recipe-labels.ts';
+import type { Asked } from '../engine/recipes.ts';
+import { askedOf, askedOfOrder, recipesFor } from '../engine/shelf.ts';
 import { archivedIds } from '../engine/state-branch-git.ts';
 import { statusCommentOf } from '../engine/status-comment.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
@@ -122,17 +124,18 @@ const mashRefusal = (
   override: boolean,
   named: string,
   called: string,
+  asked: Asked,
 ): string | undefined => {
   if (latest?.recipe !== undefined && !override) {
     return `${named} already brews the recipe ${latest.recipe.name}; foedrum mash ${called} --override asks the Innkeeper again, or foedrum recipe ${called} <recipe> <reason> brews it with another`;
   }
   const name = setup.defaultRecipe;
-  const asking = setup.recipes.find(name);
+  const asking = setup.recipes.find(name, asked);
   if (asking === undefined) return `the Brewery has no recipe ${name}`;
   if (!asking.choosesRecipe(asking.firstStep)) {
     return `the recipe ${name} does not ask which recipe brews an order: name one that does as defaultRecipe in foedrum.jsonc`;
   }
-  const choices = offered(setup, name, asking.firstStep);
+  const choices = offered(setup, name, asking.firstStep, asked);
   // A question needs two options.
   if (choices.length >= 2) return undefined;
   const [only] = choices;
@@ -299,7 +302,8 @@ export const runBrew = async (
         await tick(driver, report);
         await driver.cleaning();
       });
-    const log = createCommandLog({ store, recipes: setup.recipes });
+    const { recipes, repositories } = setup;
+    const log = createCommandLog({ store, recipes, repositories });
     const heldElsewhere = (id: string): BatchLease | undefined =>
       store.batchLeases(clock()).find((lease) => lease.batchId === id && lease.owner !== owner);
 
@@ -351,7 +355,11 @@ export const runBrew = async (
       latest !== undefined &&
       (unendedPullRequests(latest).length > 0 ||
         standing === 'releasing' ||
-        closeStillDue(log.state(), latest, setup.recipes))
+        closeStillDue(
+          log.state(),
+          latest,
+          recipesFor(recipes, log.state(), latest.id, repositories),
+        ))
         ? latest
         : undefined;
     // A re-mash plans the order again, which would leave its plan's unfinished sub-orders with no
@@ -463,8 +471,9 @@ export const runBrew = async (
     let recipe: string | undefined;
     // Whether the batch is routed to the Brewery's default recipe, for want of a label.
     let byDefault = false;
+    const asked = askedOfOrder(log.state(), latest, order.repo, repositories);
     if (request.mash === true) {
-      const refused = mashRefusal(setup, live, override, named, called(log.state()));
+      const refused = mashRefusal(setup, live, override, named, called(log.state()), asked);
       if (refused !== undefined) return refuse(refused);
     } else if (!waitsForOrder && (latest === undefined || latest.lane.kind === 'ordered')) {
       const labels = githubOrderLabels(reads, setup.brewery);
@@ -474,7 +483,7 @@ export const runBrew = async (
       const names = recipeLabels(on);
       // No label: the Brewery's default recipe brews it, once it can.
       if (names.length === 0) {
-        const why = defaultRefusal(setup);
+        const why = defaultRefusal(setup, asked);
         if (why !== undefined) {
           return refuse(
             `${named} has no recipe:<name> label, and ${why}; label it with the recipe to brew it with, or choose one with foedrum recipe ${called(log.state())} <recipe> "<reason>"`,
@@ -488,11 +497,11 @@ export const runBrew = async (
       }
       recipe = names.length === 0 ? setup.defaultRecipe : names[0];
       // Checked before anything is ordered or claimed, as the intake leaves it unrouted.
-      if (recipe !== undefined && setup.recipes.find(recipe) === undefined) {
+      if (recipe !== undefined && recipes.find(recipe, asked) === undefined) {
         return refuse(`${named} carries recipe:${recipe}, which names no recipe of this Brewery`);
       }
       // A default that is turned off never gets here: the setup refuses it.
-      const off = recipe && setup.recipes.turnedOff?.(recipe);
+      const off = recipe && recipes.turnedOff?.(recipe, asked);
       if (off) return refuse(`${named} carries recipe:${recipe}, and ${off}`);
     }
     // --take, once nothing else refuses the brew: the batch is this driver's at once, and the one
@@ -577,7 +586,7 @@ export const runBrew = async (
         recipe = copied[0];
       } else {
         // Otherwise the Brewery's default recipe brews it.
-        const why = defaultRefusal(setup);
+        const why = defaultRefusal(setup, askedOf(driver.state(), batch.id, repositories));
         // Two recipe labels on the target issue copy none, and a person who put them there would
         // wait for one: the line says so, one conditional read on this line alone, and is left
         // out when that read fails. With the default routed below, the line names foedrum recipe.

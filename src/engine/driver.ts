@@ -55,6 +55,7 @@ import { knownCommits } from './pull-request.ts';
 import type { PullRequestHeadCheck } from './pull-request-claims.ts';
 import type { Recipes } from './recipes.ts';
 import { unreached } from './session-resume.ts';
+import { askedOf, type Repositories } from './shelf.ts';
 import type { StateBranch } from './state-branch-git.ts';
 import type { StocktakeSource } from './stocktake.ts';
 import type { AttemptProgress } from './supervisor.ts';
@@ -155,6 +156,8 @@ export interface DriverOptions {
   store: EventStore;
   runner: BrewerRunner;
   recipes: Recipes;
+  /** The Brewery's repositories, which its recipes are asked with; read at each use. */
+  repositories?: Repositories | undefined;
   clock: () => Date;
   /** Takes the driver's lock: `lockDriver` on the Brewery's work root. */
   lock: () => DriverLock;
@@ -465,19 +468,33 @@ export const isOver = (attempt: ReturnType<typeof attemptOf>): boolean =>
   attempt?.phase === 'finished' || attempt?.abandoned === true;
 
 /** The recipe of `ref`'s batch, when it has `ref`'s step. */
-const recipeWith = (state: State, recipes: Recipes, ref: AttemptRef) => {
+const recipeWith = (
+  state: State,
+  recipes: Recipes,
+  ref: AttemptRef,
+  repositories: Repositories | undefined,
+) => {
   const name = state.batches.get(ref.batchId)?.recipe?.name;
-  const recipe = name === undefined ? undefined : recipes.find(name);
+  const asked = askedOf(state, ref.batchId, repositories);
+  const recipe = name === undefined ? undefined : recipes.find(name, asked);
   return recipe?.has(ref.stepId) === true ? recipe : undefined;
 };
 
 /** Whether `ref` is an attempt of an interactive step, a person's session. */
-const interactiveOf = (state: State, recipes: Recipes, ref: AttemptRef): boolean =>
-  recipeWith(state, recipes, ref)?.interactive(ref.stepId) === true;
+const interactiveOf = (
+  state: State,
+  recipes: Recipes,
+  ref: AttemptRef,
+  repositories: Repositories | undefined,
+): boolean => recipeWith(state, recipes, ref, repositories)?.interactive(ref.stepId) === true;
 
 /** The action `ref`'s step is in its batch's recipe, or `undefined` for any other step. */
-const actionOf = (state: State, recipes: Recipes, ref: AttemptRef) =>
-  recipeWith(state, recipes, ref)?.action(ref.stepId);
+const actionOf = (
+  state: State,
+  recipes: Recipes,
+  ref: AttemptRef,
+  repositories: Repositories | undefined,
+) => recipeWith(state, recipes, ref, repositories)?.action(ref.stepId);
 
 /**
  * Takes the driver's lock and starts it on the store (`startDriver`), then returns it. Rejects,
@@ -558,6 +575,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     recipes,
     reminderMs,
     routingMs,
+    get repositories() {
+      return options.repositories;
+    },
     get lessonRepeats() {
       return options.lessonRepeats;
     },
@@ -660,7 +680,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   // mutant runs and the brewers' test runs under it; the record of a merged tree's check lapses at
   // its deadline.
   const slotsOf = (cap: number | undefined): CheckSlots | undefined => {
-    const made = checkSlots(recipes, cap, openOrders(), takesCheckSlot, clock);
+    const { repositories } = options;
+    const made = checkSlots(recipes, cap, openOrders(), takesCheckSlot, clock, repositories);
     return made === undefined
       ? undefined
       : {
@@ -701,6 +722,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       },
     },
     recipes,
+    get repositories() {
+      return options.repositories;
+    },
     // Read at every tick: the cap follows foedrum.jsonc (`setCheckConcurrency`).
     get checkSlots() {
       return slots;
@@ -921,7 +945,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         return (
           progress.turn !== undefined ||
           progress.settingUp === true ||
-          interactiveOf(state, recipes, run.ref)
+          interactiveOf(state, recipes, run.ref, options.repositories)
         );
       });
       if (
@@ -1032,7 +1056,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       if (waits.delayMs(batch.id, clock()) > 0) continue;
       // Under the Brewery's cap, a check waits while the slots are full or taken by the checks
       // that wait before it; a brewer step or an action never waits for it.
-      const capped = slots?.isCheck(batch, ref.stepId, ref.attempt) === true ? slots : undefined;
+      const capped =
+        slots?.isCheck(batch, ref.stepId, ref.attempt, log.state()) === true ? slots : undefined;
       if (capped !== undefined && waitsForSlot(log.state(), capped, ref, starts)) continue;
       const lease = stepLease(leases, ref);
       if (lease !== undefined) {
@@ -1058,12 +1083,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         continue;
       }
       // A person runs an interactive step's session, in a driver that opens one.
-      if (!sessions && interactiveOf(log.state(), recipes, ref)) {
+      if (!sessions && interactiveOf(log.state(), recipes, ref, options.repositories)) {
         // A refusal (the attempt moved on meanwhile) is not asked again this drive.
         if (!issue({ kind: 'await_session', ...ref })) refused.add(key);
         continue;
       }
-      const action = actionOf(log.state(), recipes, ref);
+      const action = actionOf(log.state(), recipes, ref, options.repositories);
       if (action !== undefined) {
         if (!attempts.startAction(ref, action)) refused.add(key);
         continue;
@@ -1148,7 +1173,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   const lauterRuns = () => {
     const state = log.state();
     return [...runs.values()].filter(
-      ({ ref }) => recipeWith(state, recipes, ref)?.chosen('lauter') === ref.stepId,
+      ({ ref }) =>
+        recipeWith(state, recipes, ref, options.repositories)?.chosen('lauter') === ref.stepId,
     );
   };
   const stopLauter = (): void => {
@@ -1252,7 +1278,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     actions,
     deadlineMs,
     attemptOf,
-    actionOf: (state, ref) => actionOf(state, recipes, ref),
+    actionOf: (state, ref) => actionOf(state, recipes, ref, options.repositories),
     claim,
     heartbeat,
     itsOwn,
@@ -1284,8 +1310,11 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     orderSecrets,
     attemptOf,
     recipes,
-    recipeOf: (ref) => recipeWith(log.state(), recipes, ref),
-    actionOf: (ref) => actionOf(log.state(), recipes, ref),
+    get repositories() {
+      return options.repositories;
+    },
+    recipeOf: (ref) => recipeWith(log.state(), recipes, ref, options.repositories),
+    actionOf: (ref) => actionOf(log.state(), recipes, ref, options.repositories),
     held,
     heartbeat,
     deadlineMs,
@@ -1304,6 +1333,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     openedAt,
     expired: started.expired,
     recipes,
+    get repositories() {
+      return options.repositories;
+    },
     worktrees,
     brews,
     reads,
@@ -1313,7 +1345,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     agent,
     actions,
     attemptOf,
-    interactive: (ref) => interactiveOf(log.state(), recipes, ref),
+    interactive: (ref) => interactiveOf(log.state(), recipes, ref, options.repositories),
     runs,
     startedHere,
     recordStart,

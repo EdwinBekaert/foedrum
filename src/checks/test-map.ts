@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import type { Batch } from '../engine/fold.ts';
 import { matchesWithDots } from '../engine/path-globs.ts';
+import type { Asked } from '../engine/recipes.ts';
 import { joinedWithSemicolons, lastLine, messageOf } from '../platform/errors.ts';
 import { pathInside } from '../platform/paths.ts';
 import { realPath } from '../platform/real-path.ts';
@@ -77,12 +78,14 @@ export const refusalCommit = (batch: Batch, ref: AttemptRef, repo: string): stri
 export interface StartRefusalSources {
   /** The batch of an attempt, or undefined when the state has none. */
   batch: (batchId: string) => Batch | undefined;
+  /** What a batch asks the recipes and checks with. */
+  asked?: (batchId: string) => Asked;
   /** The step id of a recipe's red proof, or undefined when it has none. */
-  redProof: (recipe: string) => string | undefined;
+  redProof: (recipe: string, asked?: Asked) => string | undefined;
   /** The step id of a recipe's survey check, or undefined when it has none. */
-  survey: (recipe: string) => string | undefined;
+  survey: (recipe: string, asked?: Asked) => string | undefined;
   /** Why a recipe skips a step for a batch, or undefined when it runs it. */
-  skip: (recipe: string, batch: Batch, stepId: string) => string | undefined;
+  skip: (recipe: string, batch: Batch, stepId: string, asked?: Asked) => string | undefined;
   /** The repository a batch's attempts work in; throws when the batch names none it can find. */
   repository: (batchId: string) => string;
   /** Where a repository's map is kept: in it, or in the Brewery. */
@@ -103,8 +106,11 @@ export const startRefusal =
     const batch = sources.batch(ref.batchId);
     const name = batch?.recipe?.name;
     if (batch === undefined || name === undefined) return undefined;
-    const proof = sources.redProof(name);
-    if (proof === undefined || sources.skip(name, batch, proof) !== undefined) return undefined;
+    const asked = sources.asked?.(ref.batchId);
+    const proof = sources.redProof(name, asked);
+    if (proof === undefined || sources.skip(name, batch, proof, asked) !== undefined) {
+      return undefined;
+    }
     let repo: string;
     try {
       repo = sources.repository(ref.batchId);
@@ -117,8 +123,10 @@ export const startRefusal =
       return sources.breweryHasMap(repo) ? undefined : needsTestMap(name, repo, 'brewery');
     }
     // A repository that keeps its test map has its survey propose one.
-    const survey = sources.survey(name);
-    if (survey !== undefined && sources.skip(name, batch, survey) === undefined) return undefined;
+    const survey = sources.survey(name, asked);
+    if (survey !== undefined && sources.skip(name, batch, survey, asked) === undefined) {
+      return undefined;
+    }
     // A map that cannot be read is the red proof's to name.
     const at = refusalCommit(batch, ref, repo);
     if (at === undefined) return undefined;

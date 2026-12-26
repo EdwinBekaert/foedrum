@@ -38,6 +38,7 @@ import { MAX_BODY, openedPullRequest } from './pull-request.ts';
 import { ranIn } from './ran-in.ts';
 import { type Recipes, recipeOf } from './recipes.ts';
 import { stepLensesOf } from './security-findings.ts';
+import { type Repositories, recipesFor } from './shelf.ts';
 import { editOf, survivorsOf } from './survivors.ts';
 import { sameRepo } from './task-tree.ts';
 
@@ -111,6 +112,7 @@ const milestoneFor = async (
 export interface MutantsCapEffectsOptions {
   host: MutantsCapHost;
   recipes: Recipes;
+  repositories?: Repositories | undefined;
   /** The Brewery's `planning.subOrderLines`, which sizes the open leftovers issue. */
   subOrderLines: number;
 }
@@ -337,7 +339,8 @@ export const mutantsCapEffects = (options: MutantsCapEffectsOptions): DriverEffe
         return [];
       }
       const writer = issueWriter(state, batchId);
-      const capped = cappedOf(state, batch, recipes);
+      const bound = recipesFor(recipes, state, batchId, options.repositories);
+      const capped = cappedOf(state, batch, bound);
       const url = openedPullRequest(state, batchId);
       const due: EffectKey[] = [];
       if (url !== undefined) {
@@ -350,7 +353,7 @@ export const mutantsCapEffects = (options: MutantsCapEffectsOptions): DriverEffe
       if (batch.lane.kind !== 'on_tap' || !merged(batch)) return due;
       const order = orderOfBatch(state, batch);
       const pullRequests = batch.lane.pullRequests.map(pullRequestOf);
-      for (const left of leftByRepo(state, batch, recipes, capped)) {
+      for (const left of leftByRepo(state, batch, bound, capped)) {
         const key = leftoversKey(batchId, left.repo);
         sections.set(effectKey.encode(key), {
           repo: left.repo,

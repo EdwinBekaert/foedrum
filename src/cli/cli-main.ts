@@ -10,6 +10,7 @@ import { driverConcurrency, driverRecordedCap, driverRuns } from '../engine/driv
 import type { EventStore } from '../engine/event-store.ts';
 import { emptyState, type State } from '../engine/fold.ts';
 import { learningAsked, scheduleLines } from '../engine/schedules.ts';
+import { configuredRepositories } from '../engine/shelf.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { archivedIds } from '../engine/state-branch-git.ts';
 import { sameRepo } from '../engine/task-tree.ts';
@@ -35,7 +36,7 @@ import { runGitWith } from '../workspace/git.ts';
 import { mutatesIn } from './attempt-brewers.ts';
 import type { BarkeeperShell } from './barkeeper-main.ts';
 import { brewerSource } from './brewer-report.ts';
-import { leasedBatches } from './commands.ts';
+import { leasedBatches, repositoriesOf } from './commands.ts';
 import type { DoctorShell } from './doctor-facts.ts';
 import { doctorFromCheckout } from './doctor-main.ts';
 import { foedrumVersion } from './foedrum-version.ts';
@@ -120,7 +121,8 @@ export const cliFromCheckout = async (
   const readConfig = () => readBreweryConfig(readText('foedrum.jsonc'), cwd);
   // The Brett steps the driver counts toward the cap on check steps, as `foedrum status`
   // counts them.
-  const takesCheckSlot = (state: State) => mutatesIn(() => state, loadBrewery(cwd).brewers);
+  const takesCheckSlot = (state: State) =>
+    mutatesIn(() => state, loadBrewery(cwd).brewers, configuredRepositories(readConfig()));
   const workRoot = () => workRootOfFiles(configFiles(), homedir());
   // The cap the running serve runs with, from the holder file it keeps up to date: `none` for a serve
   // with no cap, undefined when none runs.
@@ -194,6 +196,7 @@ export const cliFromCheckout = async (
         return gaugerFixes(state, batchId, open, fix, {
           git,
           recipes: breweryRecipes(cwd),
+          repositories: configuredRepositories({ repositories }),
           clone: repoClone,
           testMap: (cloneOf) =>
             testMaps({
@@ -356,6 +359,8 @@ export const cliFromCheckout = async (
             // counts it.
             slots: (state) => countSlots({ state, leased }),
             recipes,
+            // The repositories the rows' recipes are asked with.
+            repositories: () => repositoriesOf({ config: readConfig }),
             // The Brewery's owner and the aliases the lines under a row name repositories by; a
             // foedrum.jsonc that does not read names every repository in full.
             names: () => {
