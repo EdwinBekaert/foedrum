@@ -28,7 +28,12 @@ import {
 import type { OrderPartText } from '../engine/order-secrets.ts';
 import { type OrdersInput, ordersInput, ordersListed } from '../engine/orders-input.ts';
 import { outsideTexts } from '../engine/outside-questions.ts';
-import { planEntryPaths, planEntryText } from '../engine/plan-comment.ts';
+import {
+  planEntryPaths,
+  planEntryText,
+  planNotesText,
+  planRestText,
+} from '../engine/plan-comment.ts';
 import { changedFilesText, earlierFindingsText } from '../engine/recheck-input.ts';
 import { inputLensesOf, MAX_INPUT_BYTES, type StepBrewer } from '../engine/recipe-files.ts';
 import { releaseInput } from '../engine/release-input.ts';
@@ -36,6 +41,7 @@ import { stocktakePlan } from '../engine/stocktake.ts';
 import { walkThroughText } from '../engine/stocktake-decisions.ts';
 import { earlierRecorded, recordedStocktake } from '../engine/stocktake-record.ts';
 import { sameRepo } from '../engine/task-tree.ts';
+import { bounded, MAX_ROUTE_INPUT_BYTES } from '../formats/input-text.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import type { CheckoutRef, WorktreeRef } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
@@ -519,6 +525,27 @@ export function createInputsFor(
             ? { body: text }
             : { body: text, until: rebuilding.until, before: rebuilding.heardBefore };
         inputs.push(...(await orderCommentsFor(input.name, batch, comments)));
+      }
+    }
+    // Every brewer that reads its plan entry gets what is around it, each input apart from the entry,
+    // which alone is its scope.
+    if (entry !== undefined && batch.plan !== undefined) {
+      const origin = batch.plan;
+      const rest = planRestText(state(), origin);
+      const notes = planNotesText(state(), origin);
+      if (rest !== undefined) {
+        inputs.push({
+          name: 'restOfPlan',
+          source: { kind: 'plan-rest', origin },
+          text: bounded(rest, MAX_ROUTE_INPUT_BYTES, 'rest of the plan'),
+        });
+      }
+      if (notes !== undefined) {
+        inputs.push({
+          name: 'planNotes',
+          source: { kind: 'plan-notes', origin },
+          text: bounded(notes, MAX_ROUTE_INPUT_BYTES, 'plan notes'),
+        });
       }
     }
     // The paths the order is expected to touch: the map's, else a sub-order's plan entry's.

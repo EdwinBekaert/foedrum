@@ -39,6 +39,10 @@ export type InputSource =
   | { kind: 'adr-list'; repo: string; since: string }
   /** The entry of the approved plan a sub-order was ordered from. */
   | { kind: 'plan-entry'; origin: PlanOrigin }
+  /** The other sub-orders of that plan, as background. */
+  | { kind: 'plan-rest'; origin: PlanOrigin }
+  /** The notes the review of that plan left on the entry. */
+  | { kind: 'plan-notes'; origin: PlanOrigin }
   /** The releases a sub-order waited for, each tag as written. */
   | { kind: 'release'; issue: number; releases: readonly { repo: string; version: string }[] }
   /** The checks that ran on the commit an attempt starts at, how each ended. */
@@ -176,6 +180,14 @@ function describeSource(source: InputSource): string {
     case 'plan-entry': {
       const { batchId, stepId, attempt, entry } = source.origin;
       return `entry ${entry} of the plan of batch ${batchId}, step ${stepId}#${attempt}`;
+    }
+    case 'plan-rest': {
+      const { batchId, stepId, attempt } = source.origin;
+      return `the other sub-orders of the plan of batch ${batchId}, step ${stepId}#${attempt}`;
+    }
+    case 'plan-notes': {
+      const { batchId, entry } = source.origin;
+      return `the notes of the review of the plan of batch ${batchId} on its entry ${entry}`;
     }
     case 'release': {
       const released = source.releases.map(({ repo, version }) => `${repo} ${version}`);

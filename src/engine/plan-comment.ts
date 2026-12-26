@@ -212,6 +212,47 @@ export const planEntryText = (state: State, origin: PlanOrigin): string => {
   ].join('\n');
 };
 
+/**
+ * The other sub-orders of the plan of the entry `origin` names, laid out and escaped as the entry is;
+ * undefined for a plan of that entry alone.
+ */
+export const planRestText = (state: State, origin: PlanOrigin): string | undefined => {
+  const { batchId, stepId, entry } = origin;
+  const others = planEntryOf(state, origin).plan.subOrders.filter(({ id }) => id !== entry);
+  if (others.length === 0) return undefined;
+  const isCommit = knownCommits(state, batchId);
+  const told: Told = (text) => withoutSecrets(text, stepId, isCommit);
+  return others
+    .map((other) =>
+      section(other, told, [`- Depends on: ${waitsOf(other, told)}`], plainWhole).join('\n'),
+    )
+    .join('\n\n');
+};
+
+/** Whether a finding's `why` starts with the id `entry`: it is about that part of the plan. */
+const isAbout = (why: string, entry: string): boolean => {
+  const text = why.trimStart().replace(/^`/, '');
+  return text.startsWith(entry) && !/^[a-z0-9-]/i.test(text.slice(entry.length));
+};
+
+/**
+ * The notes the review of the plan left on the entry `origin` names: the findings that asked for no
+ * change of the plan, one a line, escaped as the entry is; undefined when it left none.
+ */
+export const planNotesText = (state: State, origin: PlanOrigin): string | undefined => {
+  const { batchId, stepId, attempt, entry } = origin;
+  const batch = state.batches.get(batchId);
+  if (batch === undefined) return undefined;
+  const isCommit = knownCommits(state, batchId);
+  const lines = (reviewNotes(batch, stepId, attempt) ?? [])
+    .filter(({ left, finding }) => left === 'advisory' && isAbout(finding.why, entry))
+    .map(
+      (note) =>
+        `- ${code(note.stepId)}: ${plainWhole(withoutSecrets(note.finding.why, note.stepId, isCommit))}`,
+    );
+  return lines.length === 0 ? undefined : lines.join('\n');
+};
+
 /** Where the session that wrote a plan was chosen from, and when it opened. */
 export interface ChangedInSession {
   via: Surface;

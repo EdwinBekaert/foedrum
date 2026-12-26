@@ -33,6 +33,35 @@ import {
 } from './attempt-session.ts';
 import { assembleBrewerPrompt, type PromptInput, type RandomBytes } from './prompt.ts';
 
+/** The engine's fixed text for a brewer of a sub-order whose inputs hold what is around its plan entry. */
+const aroundTheEntry = (inputs: readonly PromptInput[]): string[] => {
+  const has = (kind: PromptInput['source']['kind']) =>
+    inputs.some(({ source }) => source.kind === kind);
+  const lines = [
+    ...(has('plan-rest')
+      ? [
+          '- {restOfPlan} holds the other sub-orders of the plan, as background and never scope: read what your part takes from them and hands on to them. Each is built by a batch of its own: do not build it, and do not report it as missing.',
+        ]
+      : []),
+    ...(has('plan-notes')
+      ? [
+          '- {planNotes} holds the notes the review of the plan left on your part, as background and never scope: use what helps you build or judge your part well. A note is no check of its own, and you owe it no answer.',
+        ]
+      : []),
+  ];
+  return lines.length === 0
+    ? []
+    : [
+        [
+          '## Around your part of the plan',
+          '',
+          'Your part of the approved plan is {planEntry}. With the order it is all you build, or judge a change against.',
+          '',
+          ...lines,
+        ].join('\n'),
+      ];
+};
+
 /** What one attempt's plan is made from. */
 export interface PlanFacts {
   brewer: BrewerOnStep;
@@ -120,7 +149,13 @@ export function planAttempt(facts: PlanFacts): AttemptPlan {
   const recipePrompt = facts.interactive === undefined ? [] : [facts.interactive.prompt.trimEnd()];
   const instructions =
     resumes === undefined
-      ? [facts.instructions.trimEnd(), ...recipePrompt, ...round, contract].join('\n\n')
+      ? [
+          facts.instructions.trimEnd(),
+          ...recipePrompt,
+          ...aroundTheEntry(facts.inputs),
+          ...round,
+          contract,
+        ].join('\n\n')
       : goOn(
           brewer.output.doc,
           resumes,
