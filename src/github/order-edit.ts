@@ -24,7 +24,6 @@ export const githubOrderEdit =
   async (batch, part, text, signal) => {
     const { repo, issue } = batch;
     if (repo === undefined) throw new Error(`batch ${batch.id} has no target repository to edit`);
-    const where = `/repos/${repoPath(repo)}/issues`;
     const patch = async (
       path: string,
       request: object,
@@ -40,7 +39,8 @@ export const githubOrderEdit =
     };
     if (part.what === 'comment') {
       const what = `editing the comment ${part.comment} of ${repo}`;
-      return patch(`${where}/comments/${part.comment}`, { body: text }, what, EditedComment);
+      const path = `/repos/${repoPath(repo)}/issues/comments/${part.comment}`;
+      return patch(path, { body: text }, what, EditedComment);
     }
     // The part is the title, a line break and the body: the title has no line break.
     const lineBreak = text.indexOf('\n');

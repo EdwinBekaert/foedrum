@@ -33,6 +33,7 @@ import { codeCheckout, readBehind } from '../workspace/checkout-behind.ts';
 import { runGitWith } from '../workspace/git.ts';
 import { mutatesIn } from './attempt-brewers.ts';
 import { brewerSource } from './brewer-report.ts';
+import { leasedBatches } from './commands.ts';
 import type { DoctorShell } from './doctor-facts.ts';
 import { doctorFromCheckout } from './doctor-main.ts';
 import { foedrumVersion } from './foedrum-version.ts';
@@ -316,7 +317,7 @@ export const cliFromCheckout = async (
             state: () => {
               const open = watched();
               if (open === undefined) return emptyState;
-              leased = new Set(open.store.batchLeases(now()).map(({ batchId }) => batchId));
+              leased = leasedBatches(open.store, { now });
               return open.state();
             },
             // The heartbeat a serve left in it, read as the state is; none yet is no serve.

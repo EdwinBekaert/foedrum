@@ -739,7 +739,7 @@ const interactiveOwners = (store: EventStore, { now }: CliContext): Map<string, 
   );
 
 /** The batches a driver, `serve`'s or an interactive one, holds with a live lease. */
-const leasedBatches = (store: EventStore, { now }: CliContext): Set<string> =>
+export const leasedBatches = (store: EventStore, { now }: Pick<CliContext, 'now'>): Set<string> =>
   new Set(store.batchLeases(now()).map(({ batchId }) => batchId));
 
 /**
